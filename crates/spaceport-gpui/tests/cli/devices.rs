@@ -168,3 +168,88 @@ fn device_commands_change_one_saved_device_without_the_app() {
     assert!(!restore.contains(r#""target":"lab""#), "{restore}");
     assert!(restore.contains(r#""target":"box""#), "{restore}");
 }
+
+/// A catalog holding the record a readdress leaves, written as the app writes
+/// it, beside one nobody moved. The question is in the file the app reads, so
+/// this command is how a caller learns that the next Connect asks.
+fn moved_and_plain(state: &std::path::Path) -> std::path::PathBuf {
+    let root = state.join("spaceport");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let hosts = root.join("rex-hosts.json");
+    std::fs::write(
+        &hosts,
+        r#"[
+            {"account":"alex","gid":10,"host_id":"machine","label":"Lab","target":"bench","uid":1000,"unconfirmed":true},
+            {"account":"alex","gid":10,"host_id":"machine","label":"Box","target":"box","uid":1000}
+        ]"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&hosts, std::fs::Permissions::from_mode(0o600)).unwrap();
+    hosts
+}
+
+#[test]
+fn show_reports_a_connect_the_person_still_has_to_confirm() {
+    let state = root("spcli-devices-confirm");
+    moved_and_plain(state.path());
+
+    // The device a readdress moved: the connection it kept is off, and the
+    // next Connect is the person's to answer. No command answers it for them.
+    let moved = isolated(&["rex", "devices", "show", "Lab"], state.path());
+    assert_eq!(moved.status.code(), Some(0), "{moved:?}");
+    let text = String::from_utf8_lossy(&moved.stdout);
+    assert!(text.contains("automatic  off"), "{text}");
+    assert!(
+        text.contains(
+            "next connect  unconfirmed: the address moved, so the app asks before it dials"
+        ),
+        "{text}"
+    );
+    let device = json(&isolated(
+        &["rex", "devices", "show", "Lab", "--json"],
+        state.path(),
+    ));
+    assert_eq!(device["unconfirmed"], true, "{device}");
+    assert_eq!(device["target"], "bench", "{device}");
+
+    // A device nobody moved says nothing about a question, and a reading of
+    // this machine's older records says the same: the field is the pending
+    // one, so a record written before it existed reads as answered.
+    let plain = isolated(&["rex", "devices", "show", "Box"], state.path());
+    assert_eq!(plain.status.code(), Some(0), "{plain:?}");
+    let text = String::from_utf8_lossy(&plain.stdout);
+    assert!(!text.contains("next connect"), "{text}");
+    let device = json(&isolated(
+        &["rex", "devices", "show", "Box", "--json"],
+        state.path(),
+    ));
+    assert_eq!(device["unconfirmed"], false, "{device}");
+}
+
+/// The command line is the other way to reach the combination the launch must
+/// never see: a record whose address moved and whose automatic connection was
+/// turned back on. The answer belongs to the person, so the switch waits for
+/// it, on the record it moved and no other.
+#[test]
+fn a_moved_device_cannot_be_switched_on_from_the_command_line() {
+    let state = root("spcli-devices-confirm-automatic");
+    let hosts = moved_and_plain(state.path());
+    let before = std::fs::read_to_string(&hosts).unwrap();
+    let refused = isolated(&["rex", "devices", "automatic", "Lab", "on"], state.path());
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    assert!(
+        String::from_utf8_lossy(&refused.stderr)
+            .contains("next Connect has to be confirmed in the app"),
+        "{refused:?}"
+    );
+    assert_eq!(std::fs::read_to_string(&hosts).unwrap(), before);
+
+    let plain = isolated(&["rex", "devices", "automatic", "Box", "on"], state.path());
+    assert_eq!(plain.status.code(), Some(0), "{plain:?}");
+    assert!(
+        std::fs::read_to_string(&hosts)
+            .unwrap()
+            .contains(r#""automatic":true"#)
+    );
+}

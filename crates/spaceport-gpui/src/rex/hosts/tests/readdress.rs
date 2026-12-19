@@ -40,9 +40,13 @@ fn a_checked_address_replaces_the_address_and_keeps_the_rest() -> anyhow::Result
     assert_eq!(record.account, saved.account);
     assert_eq!(record.host_id, saved.host_id);
     assert_eq!(record.uid, saved.uid);
-    // The switch the panel owns is the saved one, not whatever the checked
-    // record was built with.
-    assert!(record.automatic);
+    // The new address proves it is the same Rex server, not that the person
+    // wanted this one opened by itself: the preference saved for the old
+    // address does not travel with the record.
+    assert!(!record.automatic);
+    // What the move does leave is one question: the next Connect is the
+    // person's to answer, wherever it is asked from.
+    assert!(record.unconfirmed);
     assert_eq!(load_from(dir)?, checked);
     // The old address names nothing now, so a device saved under it is gone
     // rather than reachable two ways.
@@ -114,6 +118,11 @@ fn a_record_that_answers_as_another_server_is_refused() -> anyhow::Result<()> {
         Err(Error::Identity)
     ));
     assert_eq!(fs::read(dir.join(FILE))?, before);
+    // A refusal is no move: neither the launch preference nor the question a
+    // move would raise changed.
+    let kept = load_from(dir)?;
+    assert!(!kept[0].automatic);
+    assert!(!kept[0].unconfirmed);
     Ok(())
 }
 
@@ -123,6 +132,13 @@ fn an_address_another_saved_device_answers_to_is_refused() -> anyhow::Result<()>
     let dir = temp.path();
     save_in(dir, &host("lab", "Lab"))?;
     save_in(dir, &host("office", "Office"))?;
+    update_in(
+        dir,
+        Mutation::SetAutomatic {
+            on: true,
+            target: "lab".into(),
+        },
+    )?;
     let before = fs::read(dir.join(FILE))?;
     assert!(matches!(
         update_in(
@@ -135,6 +151,10 @@ fn an_address_another_saved_device_answers_to_is_refused() -> anyhow::Result<()>
         Err(Error::Conflict)
     ));
     assert_eq!(fs::read(dir.join(FILE))?, before);
+    // The device the move was refused for still opens by itself, and nothing
+    // asks about a Connect the person never made.
+    assert!(load_from(dir)?[0].automatic);
+    assert!(!load_from(dir)?[0].unconfirmed);
     // The label stays taken as well: a readdress never renames, so a checked
     // record whose label is another device's is still a conflict on the target
     // it would replace.
@@ -255,5 +275,139 @@ fn a_readdress_leaves_a_layout_record_that_names_another_device_as_it_was() -> a
         },
     )?;
     assert_eq!(fs::read(dir.join("rex-restore.json"))?, before);
+    Ok(())
+}
+
+/// A catalog saved before the question existed: the records hold no such
+/// field, so an upgrade asks nobody anything. Answering a Connect is what
+/// writes the field out, and the record that carries it reads as confirmed.
+#[test]
+fn a_record_saved_before_the_question_reads_as_confirmed() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    save_in(dir, &host("lab", "Lab"))?;
+    let text = fs::read_to_string(dir.join(FILE))?;
+    assert!(!text.contains("unconfirmed"), "{text}");
+    assert!(!load_from(dir)?[0].unconfirmed);
+    // The answer a person gives is cleared from the catalog, not written into
+    // it: an answered record is indistinguishable from one never asked.
+    let answered = update_in(
+        dir,
+        Mutation::ConfirmConnect {
+            target: "lab".into(),
+        },
+    )?;
+    assert!(!answered[0].unconfirmed);
+    assert_eq!(load_from(dir)?, answered);
+    assert!(!fs::read_to_string(dir.join(FILE))?.contains("unconfirmed"));
+    Ok(())
+}
+
+/// What a readdress writes is what the next launch reads: the file says the
+/// question is open, and the record it loads asks the same.
+#[test]
+fn a_readdressed_record_reads_back_as_pending() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    save_in(dir, &host("lab", "Lab"))?;
+    update_in(
+        dir,
+        Mutation::SetAutomatic {
+            on: true,
+            target: "lab".into(),
+        },
+    )?;
+    let moved = update_in(
+        dir,
+        Mutation::Readdress {
+            addressed: addressed("bench"),
+            target: "lab".into(),
+        },
+    )?;
+    let text = fs::read_to_string(dir.join(FILE))?;
+    assert!(text.contains("\"unconfirmed\":true"), "{text}");
+    assert!(!text.contains("\"automatic\":true"), "{text}");
+    assert_eq!(load_from(dir)?, moved);
+    let record = &moved[0];
+    assert_eq!(record.target, "bench");
+    assert!(record.unconfirmed);
+    assert!(!record.automatic);
+    Ok(())
+}
+
+/// The launch opens only the devices that are turned on, so a record the move
+/// turned off stays off until the person answers the Connect it left: turning
+/// it back on first would make the next launch the thing that acts on the move.
+/// Turning it off is nothing to refuse, and an answered record is an ordinary
+/// device again.
+#[test]
+fn a_pending_record_cannot_be_turned_back_on() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    save_in(dir, &host("lab", "Lab"))?;
+    save_in(dir, &host("office", "Office"))?;
+    update_in(
+        dir,
+        Mutation::SetAutomatic {
+            on: true,
+            target: "lab".into(),
+        },
+    )?;
+    update_in(
+        dir,
+        Mutation::Readdress {
+            addressed: addressed("bench"),
+            target: "lab".into(),
+        },
+    )?;
+    let before = fs::read(dir.join(FILE))?;
+    assert!(matches!(
+        update_in(
+            dir,
+            Mutation::SetAutomatic {
+                on: true,
+                target: "bench".into(),
+            }
+        ),
+        Err(Error::Unconfirmed)
+    ));
+    assert_eq!(fs::read(dir.join(FILE))?, before);
+    let record = &load_from(dir)?[0];
+    assert!(!record.automatic);
+    assert!(record.unconfirmed);
+    // Another device's switch still takes its answer, and off is never
+    // refused: only turning a pending record on is.
+    assert!(
+        update_in(
+            dir,
+            Mutation::SetAutomatic {
+                on: true,
+                target: "office".into(),
+            }
+        )?[1]
+            .automatic
+    );
+    update_in(
+        dir,
+        Mutation::SetAutomatic {
+            on: false,
+            target: "bench".into(),
+        },
+    )?;
+    update_in(
+        dir,
+        Mutation::ConfirmConnect {
+            target: "bench".into(),
+        },
+    )?;
+    let answered = update_in(
+        dir,
+        Mutation::SetAutomatic {
+            on: true,
+            target: "bench".into(),
+        },
+    )?;
+    assert!(answered[0].automatic);
+    assert!(!answered[0].unconfirmed);
     Ok(())
 }

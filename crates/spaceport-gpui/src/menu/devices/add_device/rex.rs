@@ -19,6 +19,7 @@ use std::{
     sync::{Arc, Weak},
 };
 mod abilities;
+mod jobs;
 mod manage;
 #[cfg(all(target_os = "macos", feature = "integration-test"))]
 mod native;
@@ -90,6 +91,13 @@ impl Action {
 #[derive(Default)]
 pub(crate) struct Devices {
     pub(crate) background: Vec<Monitor>,
+    /// The newest catalog write an answer has been applied from. A write whose
+    /// answer resumes after a later one is already superseded on disk, so it
+    /// has nothing to put back.
+    catalog_applied: u64,
+    /// The number of the catalog write a panel is starting, which every answer
+    /// is compared against so only the newest list reaches the window.
+    catalog_writes: u64,
     error: Option<String>,
     hosts: Vec<Host>,
     input_workers: Vec<futures_channel::oneshot::Receiver<()>>,
@@ -103,6 +111,10 @@ pub(crate) struct Devices {
     restore: Option<restore::Record>,
     /// The automatic devices this launch still has to open, in catalog order.
     startup: VecDeque<String>,
+    /// The catalog jobs a test answers itself: nothing in a test dials the
+    /// address a readdress checks or writes this machine's saved devices.
+    #[cfg(test)]
+    writes: Vec<futures_channel::oneshot::Sender<Result<Vec<Host>, hosts::Error>>>,
 }
 
 /// One request to open a device: what to open, the saved record it must still
@@ -607,6 +619,18 @@ impl SpaceportWindow {
             cx.notify();
             return false;
         }
+        // A record whose address moved is a trust decision the person has not
+        // made yet, so it is asked before anything is dialled. The question is
+        // raised here, where the saved record is in hand, so the row, its
+        // keyboard action and a pane's Reconnect all reach it. The launch never
+        // does: a readdress turns the automatic connection off, and the launch
+        // opens only devices that are turned on.
+        if saved.as_ref().is_some_and(|host| host.unconfirmed) {
+            if keys == Keys::Person {
+                self.ask_rex_connect(&target, window, cx);
+            }
+            return false;
+        }
         let ticket = self.begin_rex(add, window, cx);
         if let Some(monitor) = Monitor::find_mut(Some(&target), cx) {
             monitor.attempting();
@@ -665,7 +689,9 @@ impl SpaceportWindow {
         let destination = target.clone();
         let name = label.clone();
         let app = cx.to_async();
-        let job = cx.background_spawn(open_rex(target, label, saved, add, ticket.clone()));
+        let job = cx.update_global::<Devices, _>(|devices, cx| {
+            devices.start_connect_job(open_rex(target, label, saved, add, ticket.clone()), cx)
+        });
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
             let outcome = app.update(|cx| {

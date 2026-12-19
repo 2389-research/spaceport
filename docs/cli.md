@@ -384,8 +384,9 @@ Spaceport running, and no preset is written to the log.
 this machine's private `rex-hosts.json`, without asking the running app. `list`
 prints each saved label, its address and whether it connects by itself, in the
 order Spaceport opens them. `show DEVICE` adds the account and server ID the
-address was verified against, so the label, the address and the identity are
-read apart. `rename DEVICE NAME` writes the label only: the address and the
+address was verified against and whether the device's next Connect still has to
+be confirmed in the app, so the label, the address and the identity are read
+apart. `rename DEVICE NAME` writes the label only: the address and the
 verified identity stay as they were, so no rename re-verifies anything, and a
 name another saved device answers to is refused. `forget DEVICE` removes the
 record, its automatic connection and the restore layout a restart would have
@@ -397,10 +398,15 @@ another's address is refused (exit 5) rather than guessed, and so is one the
 catalog does not hold. `readdress DEVICE ADDRESS` changes the device's address:
 the new address is opened once and must answer as the same Rex server under the
 same account, so a different server is refused and the saved record is left as
-it was. The label, place, automatic connection and the layout a restart would
-open follow the device, so they stay as they were, and the server's shells keep
-running. A running Spaceport applies the address when it next starts rather
-than changing a live connection now. A rename whose `NAME` is empty, too long or carries a
+it was. The label, place and the layout a restart would open follow the device;
+its automatic connection does not, because a moved address is a new trust
+decision. The move turns that connection off and leaves the record needing one
+answer, so the next Connect in the app asks before it dials and `show` reports
+it; no command answers that question, and while that answer is pending `automatic
+DEVICE on` is refused (exit 1), so the next launch is not the thing that acts on
+the move. The server's shells keep running, and a
+running Spaceport applies the address when it next starts rather than changing
+a live connection now. A rename whose `NAME` is empty, too long or carries a
 control character is refused as bad arguments (exit 2) before any write, and a
 name another saved device answers to is refused as a conflict (exit 1). Every
 change is one record edit under the catalog's own

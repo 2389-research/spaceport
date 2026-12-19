@@ -41,6 +41,10 @@ pub enum Error {
     Probe(#[from] spaceport_rex_client::Error),
     #[error("Could not read or save Rex devices")]
     State(#[from] spaceport_state_file::Error),
+    #[error(
+        "That device's next Connect has to be confirmed in the app before it connects by itself"
+    )]
+    Unconfirmed,
     #[error("Rex needs a private Spaceport state file")]
     UnsafePath,
 }
@@ -63,6 +67,12 @@ pub(crate) struct Host {
     pub(crate) target: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     uid: Option<u32>,
+    /// Whether the next Connect still has to be answered by a person before
+    /// anything is dialled. A changed address is a new trust decision, so it
+    /// turns this on and only that answer turns it off. A record saved before
+    /// this existed reads as confirmed, so no upgrade starts asking.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub(crate) unconfirmed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     user_id: Option<String>,
 }
@@ -89,6 +99,7 @@ impl Host {
             label: device_label(label, target)?,
             target: target.to_owned(),
             uid: pin.principal.uid,
+            unconfirmed: false,
             user_id: pin.principal.user_id,
         };
         host.validate()?;
@@ -126,11 +137,13 @@ impl Host {
         Ok(())
     }
 
-    /// The label and launch setting belong to the client. All other fields bind the server.
+    /// The label, launch setting and pending confirmation belong to the
+    /// client. All other fields bind the server.
     pub(crate) fn same_device(&self, other: &Self) -> bool {
         let mut observed = other.clone();
         observed.automatic = self.automatic;
         observed.label.clone_from(&self.label);
+        observed.unconfirmed = self.unconfirmed;
         self == &observed
     }
 
@@ -141,16 +154,20 @@ impl Host {
         self.account == other.account && self.host_id == other.host_id
     }
 
-    /// The record a new address verified as, keeping the switches this panel
-    /// owns and the name the device is saved under. The identity is the one
-    /// the new address answered, never the one the old address was saved with.
+    /// The record a new address verified as, keeping the name the device is
+    /// saved under. The identity is the one the new address answered, never the
+    /// one the old address was saved with. The automatic connection saved for
+    /// the old address does not transfer: the new address proves it is the same
+    /// server, not that the person wanted this one opened by itself, so the
+    /// launch stops opening it and the next Connect asks first.
     fn readdressed(&self, addressed: Host) -> Result<Self, Error> {
         if !addressed.answers_like(self) {
             return Err(Error::Identity);
         }
         let readdressed = Self {
-            automatic: self.automatic,
+            automatic: false,
             label: self.label.clone(),
+            unconfirmed: true,
             ..addressed
         };
         readdressed.validate()?;
@@ -290,9 +307,12 @@ fn resolve_in(hosts: &[Host], device: &str) -> Result<Host, Error> {
 /// One change to a saved device, applied under the catalog's lock so it reads
 /// what is on disk now rather than what the window last saw. `Readdress`
 /// replaces the record at its `target` with the `addressed` record a checked
-/// address answered with, which `readdress` built.
+/// address answered with, which `readdress` built. `ConfirmConnect` records the
+/// person's answer to the question a readdress left: the next Connect dials
+/// without asking again.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Mutation {
+    ConfirmConnect { target: String },
     Forget { target: String },
     Move { target: String, up: bool },
     Readdress { addressed: Host, target: String },
@@ -304,7 +324,8 @@ impl Mutation {
     /// The saved device this change is about.
     pub(crate) fn target(&self) -> &str {
         match self {
-            Self::Forget { target }
+            Self::ConfirmConnect { target }
+            | Self::Forget { target }
             | Self::Move { target, .. }
             | Self::Readdress { target, .. }
             | Self::Rename { target, .. }
@@ -320,6 +341,7 @@ impl Mutation {
             .position(|saved| saved.target == self.target())
             .ok_or(Error::Missing)?;
         match self {
+            Self::ConfirmConnect { .. } => hosts[index].unconfirmed = false,
             Self::Forget { .. } => {
                 hosts.remove(index);
             }
@@ -357,7 +379,17 @@ impl Mutation {
                 }
                 hosts[index] = renamed;
             }
-            Self::SetAutomatic { on, .. } => hosts[index].automatic = on,
+            Self::SetAutomatic { on, .. } => {
+                // The move turned the automatic connection off because the new
+                // address is a decision the person has not made yet. Turning it
+                // back on before they answer would let the next launch be the
+                // thing that acts on the move, which is what the pending record
+                // exists to prevent. Turning it off is always allowed.
+                if on && hosts[index].unconfirmed {
+                    return Err(Error::Unconfirmed);
+                }
+                hosts[index].automatic = on;
+            }
         }
         Ok(())
     }
