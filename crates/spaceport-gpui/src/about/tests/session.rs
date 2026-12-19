@@ -24,28 +24,26 @@ fn every_open_takes_a_fresh_token() {
     assert_eq!(first.scene, second.scene);
 }
 
-/// Every control acts but the Music toggle: the arrows and the picker choose the
-/// scene the live stage draws, motion pauses it, and the options and the
-/// expansion are the page's own surfaces. Sound is #1407's, so its toggle is the
-/// one control that claims nothing.
+/// Every control acts in a box whose process may play a sound: the arrows and
+/// the picker choose the scene the live stage draws, motion pauses it, the
+/// options and the expansion are the page's own surfaces, and Music is the
+/// reader's consent to the score. A process that may play no sound at all is the
+/// one case where a control says it cannot act.
 #[test]
-fn the_music_toggle_is_the_only_control_that_cannot_act() {
+fn the_music_toggle_acts_where_the_process_may_play() {
+    let session = open();
     let offered: Vec<_> = Control::ALL
         .into_iter()
-        .filter(|control| control.enabled())
+        .filter(|control| control.enabled(&session))
         .collect();
-    assert_eq!(
-        offered,
-        [
-            Control::Previous,
-            Control::Picker,
-            Control::Next,
-            Control::Pause,
-            Control::Options,
-            Control::Expand,
-        ]
-    );
-    assert!(!Control::Music.enabled());
+    assert_eq!(offered, Control::ALL);
+    assert!(!Control::Music.enabled(&mute(session)));
+}
+
+/// The same session in a process that may play no sound at all.
+fn mute(mut session: AboutSession) -> AboutSession {
+    session.sound = false;
+    session
 }
 
 /// Tab walks the stops a still can honour, in document order, and wraps; with
@@ -187,7 +185,7 @@ fn the_development_switch_picks_the_legacy_route() {
 /// The clocks, run forward by a frame of the box's own tick.
 fn ran(session: &mut AboutSession, seconds: f64) -> bool {
     let token = session.token();
-    session.tick(token, seconds)
+    session.tick(token, seconds, None)
 }
 
 /// A selection is a new picture: both clocks start from zero. Selecting the
@@ -348,4 +346,53 @@ fn the_box_keeps_the_scene_it_opened_on() {
     session.toggle_expanded();
     assert_eq!(session.scene, Scene::OuterTrack);
     assert_eq!(AboutSession::default().scene, Scene::OuterTrack);
+}
+
+/// The sound is where the picture is while a song plays: the box reads the
+/// seconds the device has presented rather than counting frames of its own, so
+/// the two are one phase however many times the score has looped. A motion pause
+/// freezes the picture and not the song, and turning the music off keeps the
+/// phase the reader was looking at instead of jumping back to it.
+#[test]
+fn a_song_is_the_clock_and_a_pause_holds_the_picture() {
+    let mut session = open();
+    session.start_music();
+    assert!(!session.music_off);
+    let token = session.token();
+    // The device has presented 40.25 seconds of a score that loops every 33.1.
+    assert!(session.tick(token, 0.5, Some(40.25)));
+    assert_eq!(session.scene_time.seconds(), 40.25);
+    assert_eq!(session.module_time.seconds(), 40.25);
+
+    // A pause holds every pixel while the song plays on.
+    session.toggle_motion();
+    assert!(session.tick(token, 0.5, Some(41.)), "the song stopped");
+    assert_eq!(session.scene_time.seconds(), 40.25, "a pause moved");
+    assert_eq!(session.module_time.seconds(), 41.);
+
+    // Resuming plays against the audio position, not the frozen frame.
+    session.toggle_motion();
+    assert!(session.tick(token, 0.5, Some(41.5)));
+    assert_eq!(session.scene_time.seconds(), 41.5);
+
+    // Music off rebases the visual clock at the phase it is showing, and the box
+    // counts its own frames from there.
+    session.stop_music(Some(41.5));
+    assert!(session.tick(token, 1., None));
+    assert_eq!(session.scene_time.seconds(), 42.5);
+}
+
+/// A box that may play no sound keeps its Music control out of the keyboard's
+/// walk, so Tab never stops on a control that cannot act.
+#[test]
+fn a_box_that_may_not_play_keeps_no_music_stop() {
+    let mut session = open();
+    session.focused = Field::Expand;
+    assert_eq!(session.step(false), Field::Music, "Music keeps its stop");
+    session.focused = Field::Music;
+    assert_eq!(session.step(true), Field::Expand);
+    session.sound = false;
+    session.focused = Field::Expand;
+    assert_eq!(session.step(false), Field::Copy, "a silent box skips Music");
+    assert_eq!(session.step(true), Field::Options);
 }

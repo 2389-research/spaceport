@@ -10,9 +10,9 @@
 //!
 //! The session owns the box's two clocks: the scene's own seconds, which every
 //! drawing pass reads, and the module's playhead, which the music resumes from.
-//! A frame of the window hands both the seconds it has run ([`tick`]); the
-//! session never reads a clock itself, so a test poses time instead of waiting
-//! for it.
+//! A frame of the window hands both the seconds it has run, and the second the
+//! song has presented when one is playing ([`tick`]); the session never reads a
+//! clock itself, so a test poses time instead of waiting for it.
 //!
 //! Every open takes a fresh [`AboutSession::token`]. Work started under one
 //! open carries the token it started with, so it can tell it is looking at a
@@ -73,6 +73,7 @@ pub(crate) enum Field {
     Lettering,
     License,
     Mono,
+    Music,
     Next,
     Notices,
     Ok,
@@ -133,7 +134,28 @@ pub(crate) enum Palette {
     Mono,
     Tint,
 }
+
+/// Why the box's music stopped by itself, which the box says in its own words
+/// and never retries on its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Stopped {
+    /// The audio device would not open, or went away under the stream.
+    Device,
+    /// The scene's score would not decode.
+    Score,
+}
 // keep-sorted end
+
+impl Stopped {
+    /// The message the box shows for this: one line, in the footer's own words
+    /// rather than a row of its own, so nothing moves and nothing waits.
+    pub(crate) fn message(self) -> String {
+        match self {
+            Self::Device => fl!("about-music-device"),
+            Self::Score => fl!("about-music-score"),
+        }
+    }
+}
 
 impl Control {
     /// Every control the transport row draws, in the order it draws them.
@@ -148,12 +170,12 @@ impl Control {
     ];
 
     /// Whether the stage can honour this control. Every control but the Music
-    /// toggle can act: the arrows and the picker choose a scene the live stage
-    /// draws, motion pauses it, and the options and the expansion are the
-    /// page's own surfaces. Sound is #1407's, so a toggle that cannot play is
-    /// still not drawn as one.
-    pub(crate) fn enabled(self) -> bool {
-        !matches!(self, Self::Music)
+    /// toggle can always act: the arrows and the picker choose a scene the live
+    /// stage draws, motion pauses it, and the options and the expansion are the
+    /// page's own surfaces. Music needs a process that may play a sound at all,
+    /// and says so where it cannot.
+    pub(crate) fn enabled(self, session: &AboutSession) -> bool {
+        !matches!(self, Self::Music) || session.sound
     }
 }
 
@@ -188,6 +210,7 @@ impl Field {
             Self::Lettering => "about-lettering",
             Self::License => "about-license",
             Self::Mono => "about-palette-mono",
+            Self::Music => "about-music",
             Self::Next => "about-next",
             Self::Notices => "about-notices",
             Self::Ok => "about-close",
@@ -220,6 +243,7 @@ impl Field {
             | Self::GroundLight
             | Self::Lettering
             | Self::Mono
+            | Self::Music
             | Self::Next
             | Self::Ok
             | Self::Options
@@ -232,17 +256,51 @@ impl Field {
         }
     }
 
+    /// The transport control this stop holds, for the stops the row draws.
+    pub(crate) fn control(self) -> Option<Control> {
+        match self {
+            Self::Expand => Some(Control::Expand),
+            Self::Music => Some(Control::Music),
+            Self::Next => Some(Control::Next),
+            Self::Options => Some(Control::Options),
+            Self::Pause => Some(Control::Pause),
+            Self::Picker => Some(Control::Picker),
+            Self::Previous => Some(Control::Previous),
+            Self::Copy
+            | Self::FullColor
+            | Self::GroundDark
+            | Self::GroundLight
+            | Self::Lettering
+            | Self::License
+            | Self::Mono
+            | Self::Notices
+            | Self::Ok
+            | Self::Pixel
+            | Self::Repository
+            | Self::Tint
+            | Self::Upstream
+            | Self::Vector
+            | Self::Website => None,
+        }
+    }
+
+    /// Whether Tab stops here: a control the stage cannot honour keeps no stop,
+    /// because a stop that does nothing is a stop that lies.
+    pub(crate) fn available(self, session: &AboutSession) -> bool {
+        self.control()
+            .is_none_or(|control| control.enabled(session))
+    }
+
     /// Every stop of the page's keyboard, in the order Tab walks them: the
     /// transport's row from its left, the copy affordance, every link and OK.
-    /// A control the stage cannot honour keeps no stop, because a stop that
-    /// does nothing is a stop that lies.
-    pub(crate) const ALL: [Self; 13] = [
+    pub(crate) const ALL: [Self; 14] = [
         Self::Previous,
         Self::Picker,
         Self::Next,
         Self::Pause,
         Self::Options,
         Self::Expand,
+        Self::Music,
         Self::Copy,
         Self::Repository,
         Self::Website,
@@ -297,6 +355,15 @@ impl Clock {
             self.seconds += seconds;
         }
     }
+
+    /// Moves the clock to `seconds`, if that is time at all: what the box does
+    /// when the sound, rather than a frame of its own, says where the picture
+    /// is.
+    fn set(&mut self, seconds: f64) {
+        if seconds.is_finite() && seconds >= 0. {
+            self.seconds = seconds;
+        }
+    }
 }
 
 impl Style {
@@ -335,9 +402,11 @@ pub(crate) struct AboutSession {
     /// Whether the artwork draws its decorative lettering.
     pub(crate) lettering: bool,
     /// The module's playhead: what playing music resumes from. It runs while
-    /// the music does, whatever the drawing is doing.
+    /// the music does, whatever the drawing is doing, and a song that is playing
+    /// is where it points.
     pub(crate) module_time: Clock,
-    /// Whether the Music control reads off. Sound is slice 5's; nothing plays.
+    /// Whether the Music control reads off: the box opened silent, or the reader
+    /// turned the sound off, or it stopped by itself.
     pub(crate) music_off: bool,
     /// The token this open holds; see [`Self::token`].
     open: u64,
@@ -363,6 +432,12 @@ pub(crate) struct AboutSession {
     pub(crate) scene: Scene,
     /// The scene's own seconds: the instant every drawing pass reads.
     pub(crate) scene_time: Clock,
+    /// Whether this process may play a sound at all: `HERDR_DISABLE_SOUND` and a
+    /// test run say it may not, and the Music control says so rather than
+    /// offering a sound nothing would play.
+    pub(crate) sound: bool,
+    /// Why the music stopped by itself, until the box is asked for sound again.
+    pub(crate) stopped: Option<Stopped>,
     /// The treatment the stage draws in.
     pub(crate) style: Style,
 }
@@ -390,6 +465,8 @@ impl Default for AboutSession {
             route: Route::Document,
             scene: Scene::OuterTrack,
             scene_time: Clock::default(),
+            sound: true,
+            stopped: None,
             style: Style::default(),
         }
     }
@@ -441,15 +518,7 @@ impl AboutSession {
 
     /// The control the keyboard holds, when the transport holds it.
     pub(crate) fn focused_control(&self) -> Option<Control> {
-        match self.focused {
-            Field::Expand => Some(Control::Expand),
-            Field::Next => Some(Control::Next),
-            Field::Options => Some(Control::Options),
-            Field::Pause => Some(Control::Pause),
-            Field::Picker => Some(Control::Picker),
-            Field::Previous => Some(Control::Previous),
-            _ => None,
-        }
+        self.focused.control()
     }
 
     /// The stop Tab takes after this one, and Shift-Tab the one before. A
@@ -462,7 +531,10 @@ impl AboutSession {
         } else if self.expanded {
             Field::EXPANDED.to_vec()
         } else {
-            Field::ALL.to_vec()
+            Field::ALL
+                .into_iter()
+                .filter(|stop| stop.available(self))
+                .collect()
         };
         let at = stops
             .iter()
@@ -585,15 +657,32 @@ impl AboutSession {
 /// the page's keys call the rest.
 impl AboutSession {
     /// Moves the box's clocks on by `seconds` of the window's time, for the open
-    /// `open` names. The scene clock runs while the reader has motion on, and
+    /// `open` names, with `heard` the second the box's song has presented when
+    /// one is playing. The scene clock runs while the reader has motion on, and
     /// the module clock while music would play; neither runs while the window is
-    /// hidden or when the tick belongs to an open that has closed. Answers
-    /// whether either clock moved: with motion paused and music on only the
-    /// module clock does, so the answer is a clock fact, not a promise that the
-    /// picture changed.
-    pub(crate) fn tick(&mut self, open: u64, seconds: f64) -> bool {
+    /// hidden or when the tick belongs to an open that has closed.
+    ///
+    /// A song that is playing is the clock the picture follows: while the music
+    /// runs the box reads the seconds the device has presented rather than its
+    /// own frames, so the picture and the score are one phase and the animation
+    /// counts on across the score's loops. A motion pause freezes every pixel
+    /// even with the sound on, and resuming plays against the audio position:
+    /// the picture catches up with what the reader has been hearing.
+    ///
+    /// Answers whether either clock moved: with motion paused and music on only
+    /// the module clock does, so the answer is a clock fact, not a promise that
+    /// the picture changed.
+    pub(crate) fn tick(&mut self, open: u64, seconds: f64, heard: Option<f64>) -> bool {
         if open != self.open || self.hidden {
             return false;
+        }
+        if let Some(heard) = heard {
+            self.module_time.set(heard);
+            if self.paused {
+                return true;
+            }
+            self.scene_time.set(heard);
+            return true;
         }
         let mut moved = false;
         if !self.paused {
@@ -648,6 +737,34 @@ impl AboutSession {
     /// already playing carries on through a motion pause.
     pub(crate) fn toggle_motion(&mut self) {
         self.paused = !self.paused;
+    }
+
+    /// The reader asked for sound: the box clears whatever it last said about
+    /// the music stopping, and the song plays from the instant the picture
+    /// shows.
+    pub(crate) fn start_music(&mut self) {
+        self.music_off = false;
+        self.stopped = None;
+    }
+
+    /// The music is off, by the reader's choice or on its own: the picture keeps
+    /// the phase it was showing, so the animation clock rebases on the second the
+    /// box last heard. A paused picture keeps the instant the reader paused on.
+    pub(crate) fn stop_music(&mut self, heard: Option<f64>) {
+        self.music_off = true;
+        if self.paused {
+            return;
+        }
+        if let Some(heard) = heard {
+            self.scene_time.set(heard);
+        }
+    }
+
+    /// The sound stopped by itself, and the box says why: consent goes with it,
+    /// and nothing is retried until the reader asks again.
+    pub(crate) fn music_stopped(&mut self, reason: Stopped, heard: Option<f64>) {
+        self.stop_music(heard);
+        self.stopped = Some(reason);
     }
 
     /// Swaps the treatment, Vector for Pixel and back, keeping the instant the

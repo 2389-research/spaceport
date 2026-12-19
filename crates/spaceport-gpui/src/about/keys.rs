@@ -2,8 +2,8 @@
 //! stops, Enter takes the one it is on, and the box's own keys drive the stage —
 //! Left and Right for the previous and next scene, 1–9 and 0 for a scene by its
 //! picker number, V for the treatment, H for the lettering, Space for the
-//! drawing's motion, F to expand and return, and Escape to unwind the page's
-//! surfaces before the box itself closes.
+//! drawing's motion, M for the sound, F to expand and return, and Escape to
+//! unwind the page's surfaces before the box itself closes.
 //!
 //! The page owns these keys because the box is a menu page: the overlay hands
 //! every key to the page first, and a key the page does not spend falls through
@@ -54,6 +54,12 @@ impl SpaceportWindow {
             }
             "space" if plain => {
                 self.about.toggle_motion();
+                self.spend(window, cx);
+            }
+            // The sound is the reader's to ask for, and asking is the consent:
+            // the same press the Music control takes.
+            "m" if plain => {
+                self.toggle_about_music(cx);
                 self.spend(window, cx);
             }
             // The arrows walk the catalog's display order, as the picker menu
@@ -117,6 +123,10 @@ impl SpaceportWindow {
             }
             Field::Pause => {
                 self.about.toggle_motion();
+                self.spend(window, cx);
+            }
+            Field::Music => {
+                self.toggle_about_music(cx);
                 self.spend(window, cx);
             }
             Field::Picker => {

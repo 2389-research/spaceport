@@ -20,26 +20,28 @@ fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> 
         .unwrap_or_else(|| panic!("{selector} is not drawn"))
 }
 
-/// The one control that cannot act takes no press: its box is drawn, and
-/// pressing it changes nothing and opens nothing.
+/// A process that may play no sound at all takes no press on the Music control:
+/// its box is drawn, it says it is unavailable, and pressing it turns nothing on
+/// and asks for nothing.
 #[gpui::test]
-fn the_music_toggle_ignores_a_press(cx: &mut TestAppContext) {
+fn the_music_toggle_takes_no_press_where_the_process_plays_nothing(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
     draw(&view, cx);
-    for control in Control::ALL
-        .into_iter()
-        .filter(|control| !control.enabled())
-    {
-        let shell = bounds(cx, control.id());
-        cx.simulate_click(shell.center(), Modifiers::default());
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        view.read_with(cx, |view, _| {
-            assert_eq!(view.menu.page, Some(Page::About));
-            assert!(!view.about.options, "{control:?} opened the options");
-            assert!(!view.about.expanded, "{control:?} expanded the stage");
-        });
-        assert_eq!(cx.opened_url(), None, "{control:?} opened an address");
-    }
+    view.update(cx, |view, cx| {
+        view.about.sound = false;
+        cx.notify();
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let shell = bounds(cx, Control::Music.id());
+    cx.simulate_click(shell.center(), Modifiers::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    view.read_with(cx, |view, _| {
+        assert!(view.about.music_off, "a silent box turned its music on");
+        assert!(view.about_music.asked().is_empty(), "a silent box asked");
+        assert_eq!(view.about_music.decoded(), 0, "a silent box decoded");
+    });
+    // Nor does any other press of that control reach anything else.
+    assert_eq!(cx.opened_url(), None);
 }
 
 /// The page's own two surfaces answer a press: the display options open over the
@@ -82,13 +84,12 @@ fn tab_walks_the_stops_the_box_offers(cx: &mut TestAppContext) {
         walked.push(view.read_with(cx, |view, _| view.about.focused));
     }
     assert_eq!(walked, Field::ALL);
-    for control in Control::ALL
-        .into_iter()
-        .filter(|control| !control.enabled())
-    {
+    // Every one of those stops is a control the stage can honour in a process
+    // that may play a sound.
+    for stop in walked {
         assert!(
-            !walked.iter().any(|field| field.id() == control.id()),
-            "Tab stops on {control:?}, which cannot act"
+            stop.available(&view.read_with(cx, |view, _| view.about.clone())),
+            "Tab stops on {stop:?}, which cannot act"
         );
     }
     // Shift-Tab walks the same ring backwards.
@@ -186,15 +187,16 @@ fn the_controls_announce_themselves_as_they_behave(cx: &mut TestAppContext) {
     let tree = cx
         .update(|window, _| window.debug_a11y_tree_json())
         .unwrap_or_else(|| panic!("accessibility was not activated"));
+    let session = view.read_with(cx, |view, _| view.about.clone());
     for control in Control::ALL {
-        let label = view.read_with(cx, |view, _| control.label(&view.about));
+        let label = control.label(&session);
         let node = tree
             .split("\"accesskit_id\": \"")
             .skip(1)
             .find(|node| node.contains(format!("\"label\": \"{label}\"").as_str()))
             .unwrap_or_else(|| panic!("{control:?} is not announced"));
         let acts = node.contains("\"on_action\"");
-        assert_eq!(acts, control.enabled(), "{control:?}: {node}");
+        assert_eq!(acts, control.enabled(&session), "{control:?}: {node}");
     }
 }
 

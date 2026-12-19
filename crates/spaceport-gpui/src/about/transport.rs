@@ -2,10 +2,11 @@
 //! the height it keeps, growing with the text instead of shrinking it.
 //!
 //! Every control that can act says what it will do. The arrows and the picker
-//! choose the scene the live stage draws, motion pauses it, and the options and
-//! the expansion are the page's own surfaces; the Music toggle is the one
-//! control that cannot act until sound lands (#1407), so it says so and takes no
-//! press rather than claiming an effect it does not have.
+//! choose the scene the live stage draws, motion pauses it, the options and the
+//! expansion are the page's own surfaces, and the Music toggle is the reader's
+//! consent to sound: pressing it on plays the scene's score and pressing it off
+//! stops it. A process that may play no sound at all says so on that control and
+//! takes no press, rather than claiming an effect it does not have.
 //!
 //! The row keeps [`TRANSPORT`] as a floor and grows with the text size, wrapping
 //! its controls rather than shrinking them: an artwork preference never gets to
@@ -54,11 +55,14 @@ pub(super) enum Words {
 
 impl Control {
     /// The message the control announces: what pressing it will do, and for the
-    /// Music toggle the state it is stuck in.
+    /// Music toggle the state it is in.
     pub(super) fn label(self, session: &AboutSession) -> String {
         match self {
             Self::Expand if session.expanded => fl!("about-transport-return"),
             Self::Expand => fl!("about-transport-expand"),
+            // A box that may play no sound keeps the same words whether the
+            // toggle is on or off: it can never be on there.
+            Self::Music if !session.sound => fl!("about-transport-music-unavailable"),
             Self::Music if session.music_off => fl!("about-transport-music-off"),
             Self::Music => fl!("about-transport-music-on"),
             Self::Next => fl!("about-transport-next"),
@@ -183,13 +187,18 @@ impl SpaceportWindow {
         let label = control.label(&self.about);
         // The name and the caret that opens the menu sit on one line, as a
         // control reads: a box of its own would stack them.
-        let shell = control_shell(&self.theme, control.id(), label, control.enabled())
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(PICKER_GAP))
-            .child(div().flex_none().child(words.label(&self.about)))
-            .child(control.glyph(&self.about));
+        let shell = control_shell(
+            &self.theme,
+            control.id(),
+            label,
+            control.enabled(&self.about),
+        )
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(PICKER_GAP))
+        .child(div().flex_none().child(words.label(&self.about)))
+        .child(control.glyph(&self.about));
         self.transport_focus(shell, control, cx)
     }
 
@@ -197,8 +206,13 @@ impl SpaceportWindow {
     /// label that says what it is doing where it cannot.
     fn render_transport_button(&self, control: Control, cx: &mut Context<Self>) -> Stateful<Div> {
         let label = control.label(&self.about);
-        let shell = control_shell(&self.theme, control.id(), label, control.enabled())
-            .child(control.glyph(&self.about));
+        let shell = control_shell(
+            &self.theme,
+            control.id(),
+            label,
+            control.enabled(&self.about),
+        )
+        .child(control.glyph(&self.about));
         let shell = self.transport_focus(shell, control, cx);
         match control {
             Control::Previous => shell.on_click(cx.listener(|this, _, _, cx| {
@@ -226,8 +240,11 @@ impl SpaceportWindow {
                 this.about.toggle_expanded();
                 cx.notify();
             })),
-            // The Music toggle has no action until sound lands (#1407).
-            Control::Music | Control::Picker => shell,
+            Control::Music => shell.on_click(cx.listener(|this, _, _, cx| {
+                cx.stop_propagation();
+                this.toggle_about_music(cx);
+            })),
+            Control::Picker => shell,
         }
     }
 

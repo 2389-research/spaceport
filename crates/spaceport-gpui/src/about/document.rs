@@ -181,8 +181,19 @@ impl SpaceportWindow {
     }
 
     /// The sign-off: the greeting an NFO file closes on, and the localized OK.
+    /// A box whose music stopped by itself says so here, in the line the greeting
+    /// would have taken: one line either way, so no row of the document moves and
+    /// nothing waits to be dismissed.
     pub(super) fn render_about_footer(&self, text: f32, cx: &mut Context<Self>) -> Div {
         let muted = rgb(RowInk::on_surface(&self.theme).muted);
+        let said = match self.about.stopped {
+            Some(stopped) => stopped.message(),
+            None => fl!(
+                "about-marquee",
+                publisher = super::PUBLISHER,
+                name = crate::constants::WINDOW_TITLE
+            ),
+        };
         div()
             .debug_selector(|| "about-footer".into())
             .flex()
@@ -195,11 +206,14 @@ impl SpaceportWindow {
             .pt(px(text * 0.4))
             .px(px(text * 0.4))
             .text_color(muted)
-            .child(div().flex_1().child(label_text(&fl!(
-                "about-marquee",
-                publisher = super::PUBLISHER,
-                name = crate::constants::WINDOW_TITLE
-            ))))
+            .child(
+                div()
+                    .flex_1()
+                    .when(self.about.stopped.is_some(), |word| {
+                        word.debug_selector(|| "about-music-stopped".into())
+                    })
+                    .child(label_text(&said)),
+            )
             .child(div().flex_none().child(self.render_about_close(text, cx)))
     }
 }

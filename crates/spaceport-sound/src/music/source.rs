@@ -22,7 +22,9 @@ use std::{
     time::Duration,
 };
 
-/// The two channels the ten scores are written in.
+/// The two channels the ten scores are written in. The counts are the library's
+/// non-zero types and these are not zero, which is why the match has no other
+/// arm: a build that could not say so would not compile.
 const CHANNELS: ChannelCount = match ChannelCount::new(2) {
     Some(count) => count,
     None => unreachable!(),

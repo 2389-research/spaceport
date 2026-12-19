@@ -12,6 +12,7 @@ mod document;
 mod en_xa;
 mod ink;
 mod links;
+mod music;
 mod options;
 mod palette;
 mod pick;

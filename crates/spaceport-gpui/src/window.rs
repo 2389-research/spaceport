@@ -106,6 +106,8 @@ pub(crate) use server_keys::ActiveServerKeymap;
 
 pub(crate) struct SpaceportWindow {
     // keep-sorted start
+    /// Another window may take the app's one About song from this box.
+    pub(crate) _about_music: Subscription,
     pub(crate) _activation: Subscription,
     pub(crate) _appearance: Subscription,
     pub(crate) _browser_tabs: Subscription,
@@ -134,6 +136,10 @@ pub(crate) struct SpaceportWindow {
     /// at, the job drawing the next one and the textures the window no longer
     /// paints. See [`crate::about::FrameView`].
     pub(crate) about_frame: Entity<crate::about::FrameView>,
+    /// The box's own sound: the stream, the song it plays and the score it is
+    /// waiting on. One an open, and replaced by every open, so nothing of the
+    /// last box is heard. See [`crate::about::Music`].
+    pub(crate) about_music: crate::about::Music,
     /// When the box was last handed the window's time, so a frame hands it the
     /// seconds that have run since and no more than
     /// [`crate::about::scene::FPS`] a second.
@@ -572,8 +578,12 @@ impl SpaceportWindow {
             return;
         }
         self.about_since = Some(now);
+        // The sound before the clocks: a song that is playing is the animation
+        // clock the picture follows, and a device that failed is read here, on
+        // the frame that would have drawn its song.
+        self.follow_about_music(cx);
         let open = self.about.token();
-        let moved = self.about.tick(open, seconds);
+        let moved = self.about.tick(open, seconds, self.about_music.heard());
         let stage = self.about_stage_box(window.viewport_size());
         let elapsed = self.about.scene_time.seconds();
         let session = &self.about;
