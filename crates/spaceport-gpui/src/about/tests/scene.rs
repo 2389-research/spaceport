@@ -171,3 +171,28 @@ fn the_marquee_gives_bidi_controls_no_glyph_slot() {
     assert_eq!(scene::letters(wrapped), scene::letters(plain));
     assert_eq!(scene::letters(wrapped).len(), plain.chars().count());
 }
+
+/// The legacy overlay draws none of the 1.0 page's stops, so it keeps the
+/// chrome's own keys: one Escape closes the box, Tab moves nothing that is not
+/// on screen, and one Enter closes it too, as it always did.
+#[gpui::test]
+fn the_legacy_overlay_closes_in_one_step(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    open_about_with(&view, Demo::Starfield, cx);
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let opened = view.read_with(cx, |view, _| view.about.focused);
+    cx.simulate_keystrokes("tab");
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert_eq!(
+        view.read_with(cx, |view, _| view.about.focused),
+        opened,
+        "the overlay walked a stop it does not draw"
+    );
+    cx.simulate_keystrokes("escape");
+    view.read_with(cx, |view, _| assert!(view.menu.page.is_none()));
+
+    open_about_with(&view, Demo::Starfield, cx);
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.simulate_keystrokes("enter");
+    view.read_with(cx, |view, _| assert!(view.menu.page.is_none()));
+}

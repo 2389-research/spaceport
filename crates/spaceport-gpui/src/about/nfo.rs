@@ -12,12 +12,15 @@
 use super::demos::{Demo, Ink};
 use super::mark;
 use super::scene;
+use super::session::{Copy, Field, Route};
 use super::{
     ALACRITTY_NAME, AUTHOR, COPYRIGHT_YEAR, GPUI_NAME, LICENSE, LICENSE_URL, NOTICE, PUBLISHER,
     REPOSITORY, RUST_NAME, SHEPRD_NAME, UPSTREAM_REPOSITORY, WEBSITE,
 };
 use crate::SpaceportWindow;
+use crate::config::Theme;
 use crate::constants::HERDR_NAME;
+use crate::contrast::ink;
 use crate::fonts::StyledFont;
 use crate::i18n::fl;
 use crate::sidebar::label_text;
@@ -31,6 +34,39 @@ const ROW_SHARE: f32 = 0.85;
 /// The row size's own bounds, so a huge or tiny window text size still sets
 /// the document as a document.
 const ROW_SIZE: std::ops::RangeInclusive<f32> = 9.0..=13.0;
+
+/// The two inks the document's rows draw in: the one a field name is muted
+/// into, and the one the facts themselves are set in.
+///
+/// The legacy route measures both against the scene painted under them —
+/// [`Ink`]'s own recipe — because a row over a moving field has to clear the
+/// worst cell of it. The 1.0 route reads them against the panel's own surface
+/// and nothing else, so a scene can never tint release text.
+#[derive(Clone, Copy)]
+pub(super) struct RowInk {
+    pub(super) body: u32,
+    pub(super) muted: u32,
+}
+
+impl RowInk {
+    /// The rows' ink against the solid the panel paints behind them.
+    pub(super) fn on_surface(theme: &Theme) -> Self {
+        let asked = theme.contrast.mark_ratio();
+        Self {
+            body: ink(theme.foreground, &[theme.surface], asked),
+            muted: ink(theme.muted, &[theme.surface], asked),
+        }
+    }
+}
+
+impl From<&Ink> for RowInk {
+    fn from(ink: &Ink) -> Self {
+        Self {
+            body: ink.body,
+            muted: ink.credits,
+        }
+    }
+}
 
 /// The size one cell of the wordmark is drawn at, at a window text size of
 /// `text`: whole pixels, so the rows it stacks to land on the pixel grid and a
@@ -48,6 +84,7 @@ impl SpaceportWindow {
     /// The document the box says, over the stage `demo` paints in `ink`.
     pub(super) fn render_about_nfo(&self, demo: Demo, ink: &Ink, cx: &mut Context<Self>) -> Div {
         let text = row_size(self.config.ui.size);
+        let rows = RowInk::from(ink);
         div()
             .debug_selector(|| "about".into())
             .flex()
@@ -61,17 +98,22 @@ impl SpaceportWindow {
             .text_size(px(text))
             .line_height(px(text * 1.2))
             .child(self.render_about_mark(ink))
-            .child(
-                div()
-                    .debug_selector(|| "about-name".into())
-                    .child(crate::constants::WINDOW_TITLE), // i18n: data
-            )
-            .child(self.render_about_fields(text, ink))
-            .children(self.render_about_build(ink))
+            .child(self.render_about_name())
+            .child(self.render_about_fields(text, rows, false, cx))
+            .children(self.render_about_build(rows))
             .child(self.render_about_sites(text))
-            .child(self.render_about_fine_print(text, ink))
-            .child(self.render_about_greets(text, ink))
+            .child(self.render_about_fine_print(text, rows))
+            .child(self.render_about_greets(text, rows))
             .child(self.render_about_close(text, cx))
+    }
+
+    /// The name, set once in the document: a title above the fields on the 1.0
+    /// route, and the line under the mark on the legacy one. It is the window's
+    /// own title, kept verbatim in every language.
+    pub(super) fn render_about_name(&self) -> Div {
+        div()
+            .debug_selector(|| "about-name".into())
+            .child(crate::constants::WINDOW_TITLE) // i18n: data
     }
 
     /// The mark: the wordmark in block letters, each cell bevelled as the art
@@ -96,17 +138,20 @@ impl SpaceportWindow {
 
     /// The fields: which version this is, who made it, where the code lives,
     /// and what it is.
-    fn render_about_fields(&self, text: f32, ink: &Ink) -> Div {
-        let muted = rgb(ink.credits);
+    pub(super) fn render_about_fields(
+        &self,
+        text: f32,
+        ink: RowInk,
+        copy: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let muted = rgb(ink.muted);
         div()
             .flex()
             .flex_col()
             .items_start()
             .w_full()
-            .child(row("about-version", muted).child(label_text(&fl!(
-                "about-version",
-                version = crate::APP_VERSION
-            ))))
+            .child(self.render_about_version(ink, copy, cx))
             .child(row("about-publisher", rgb(ink.body)).child(label_text(&fl!(
                 "about-publisher",
                 name = crate::constants::WINDOW_TITLE,
@@ -134,8 +179,54 @@ impl SpaceportWindow {
             ))))
     }
 
+    /// The version, and the copy affordance the 1.0 route makes of it: a press
+    /// copies the version alone. What came of it is said in the row's own words,
+    /// which take the line they already had, so no other row moves.
+    fn render_about_version(
+        &self,
+        ink: RowInk,
+        copy: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let version = crate::APP_VERSION;
+        let says = match (copy, self.about.copy) {
+            (true, Copy::Copied) => fl!("about-version-copied", version = version),
+            (true, Copy::Failed) => fl!("about-version-copy-failed", version = version),
+            _ => fl!("about-version", version = version),
+        };
+        let row = div()
+            .id("about-version-row")
+            .debug_selector(|| "about-version".into())
+            .w_full()
+            .text_color(rgb(ink.muted))
+            .child(label_text(&says));
+        if !copy {
+            return row;
+        }
+        let focused = self.about.focused == Field::Copy;
+        // The name says what happened once something has: a row that has just
+        // copied the version does not keep offering to copy it.
+        let announces = if self.about.copy == Copy::Idle {
+            fl!("about-copy-version", version = version)
+        } else {
+            says.clone()
+        };
+        row.role(Role::Button)
+            .aria_label(announces)
+            .cursor_pointer()
+            .when(focused, |row| {
+                row.rounded(px(2.))
+                    .border_1()
+                    .border_color(crate::menu::accent(&self.theme))
+            })
+            .on_click(cx.listener(|this, _, _, cx| {
+                cx.stop_propagation();
+                this.copy_version(cx);
+            }))
+    }
+
     /// Worktree builds are throwaway; name the branch that produced this one.
-    fn render_about_build(&self, ink: &Ink) -> Option<Div> {
+    pub(super) fn render_about_build(&self, ink: RowInk) -> Option<Div> {
         (env!("HERDR_BUILD_WORKTREE") == "1").then(|| {
             let pr = env!("HERDR_BUILD_PR");
             div()
@@ -144,7 +235,7 @@ impl SpaceportWindow {
                 .flex_col()
                 .items_start()
                 .w_full()
-                .child(row("about-branch", rgb(ink.credits)).child(label_text(&fl!(
+                .child(row("about-branch", rgb(ink.muted)).child(label_text(&fl!(
                     "about-branch",
                     branch = env!("HERDR_BUILD_BRANCH")
                 ))))
@@ -159,7 +250,7 @@ impl SpaceportWindow {
     }
 
     /// The two upstream teams' own addresses.
-    fn render_about_sites(&self, text: f32) -> Div {
+    pub(super) fn render_about_sites(&self, text: f32) -> Div {
         div()
             .flex()
             .flex_col()
@@ -187,8 +278,8 @@ impl SpaceportWindow {
     }
 
     /// The fine print: this fork's copyright, and the work it stands on.
-    fn render_about_fine_print(&self, text: f32, ink: &Ink) -> Div {
-        let muted = rgb(ink.credits);
+    pub(super) fn render_about_fine_print(&self, text: f32, ink: RowInk) -> Div {
+        let muted = rgb(ink.muted);
         div()
             .debug_selector(|| "about-copyright".into())
             .flex()
@@ -226,10 +317,10 @@ impl SpaceportWindow {
     /// The greetz row an NFO file signs off with: the tools this one stands
     /// on, and the catch-all every release file closes on. The three names are
     /// placeables, so the words between them are the translator's.
-    fn render_about_greets(&self, text: f32, ink: &Ink) -> Div {
+    pub(super) fn render_about_greets(&self, text: f32, ink: RowInk) -> Div {
         div()
             .pt(px(text * 0.4))
-            .child(row("about-greets", rgb(ink.credits)).child(label_text(&fl!(
+            .child(row("about-greets", rgb(ink.muted)).child(label_text(&fl!(
                 "about-greets",
                 gpui = GPUI_NAME,
                 rust = RUST_NAME,
@@ -238,17 +329,28 @@ impl SpaceportWindow {
     }
 
     /// OK, framed as a release file's own sign-off.
-    fn render_about_close(&self, text: f32, cx: &mut Context<Self>) -> Stateful<Div> {
+    ///
+    /// It is the last stop of the page's keyboard, so it says so the way every
+    /// other stop does: the accent ring the version row and the transport draw.
+    /// OK already carries the panel's own frame, so its ring is that frame in
+    /// the accent and a pixel heavier, rather than a second border beside it.
+    pub(super) fn render_about_close(&self, text: f32, cx: &mut Context<Self>) -> Stateful<Div> {
         let theme = &self.theme;
+        let accent = crate::menu::accent(theme);
+        let focused = self.about.route == Route::Document && self.about.focused == Field::Ok;
         div()
             .id("about-close")
             .debug_selector(|| "about-close".into())
             .mt(px(text * 0.6))
             .px(px(text))
             .cursor_pointer()
-            .border_1()
-            .border_color(rgb(theme.active))
-            .hover(|style| style.border_color(crate::menu::accent(theme)))
+            .border(px(if focused { 2. } else { 1. }))
+            .border_color(if focused { accent } else { rgb(theme.active) })
+            // A stop the keyboard already holds needs no hover: the ring is
+            // saying where the next Enter goes.
+            .when(!focused, move |ok| {
+                ok.hover(move |style| style.border_color(accent))
+            })
             .child(fl!("about-ok"))
             .on_click(cx.listener(|this, _, window, cx| {
                 cx.stop_propagation();
@@ -266,6 +368,15 @@ impl SpaceportWindow {
     ) -> Stateful<Div> {
         let url = url.into();
         let accent = crate::menu::accent(&self.theme);
+        // The page's keyboard says which link it is on, and the link says so
+        // back: the same underline the pointer draws, held while it has the
+        // keyboard.
+        let focused = self.about.route == Route::Document && self.about.focused.id() == id;
+        let underline = if focused {
+            Hsla::from(accent)
+        } else {
+            transparent_black()
+        };
         div()
             .id(id)
             .debug_selector(move || id.into())
@@ -274,8 +385,11 @@ impl SpaceportWindow {
             .cursor_pointer()
             .text_color(accent)
             .border_b_1()
-            .border_color(transparent_black())
-            .hover(|style| style.border_color(accent))
+            .border_color(underline)
+            .when(!focused, |link| {
+                link.hover(|style| style.border_color(accent))
+            })
+            .aria_label(url.clone())
             .child(label)
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();

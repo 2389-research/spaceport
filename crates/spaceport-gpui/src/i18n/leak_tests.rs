@@ -123,6 +123,17 @@ pub(crate) fn under_en_xa(
     name: &'static str,
     test: impl Fn(&mut TestAppContext, &Recorder) + std::panic::RefUnwindSafe,
 ) {
+    under_pseudo(name, Pseudo::Accented, test);
+}
+
+/// The same harness in any pseudo-locale: `en-XA`'s accented letters, or
+/// `en-XB`'s right-to-left runs, which a surface that lays its own text out has
+/// to keep whole.
+pub(crate) fn under_pseudo(
+    name: &'static str,
+    pseudo: Pseudo,
+    test: impl Fn(&mut TestAppContext, &Recorder) + std::panic::RefUnwindSafe,
+) {
     let recorder = Arc::new(Recorder::new());
     gpui::run_test(
         1,
@@ -134,7 +145,7 @@ pub(crate) fn under_en_xa(
                 Some(name),
                 recorder.clone(),
             );
-            cx.update(|cx| toggle_pseudo(Pseudo::Accented, cx));
+            cx.update(|cx| toggle_pseudo(pseudo, cx));
             test(&mut cx, &recorder);
             cx.update(|cx| cx.quit());
             cx.run_until_parked();

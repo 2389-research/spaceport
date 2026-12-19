@@ -20,7 +20,7 @@ fn spaceport_is_the_primary_repository() {
 fn ownership_rows_and_project_links_fit_the_about_box(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
     for width in [800., 360.] {
-        cx.update(|window, cx| view.update(cx, |view, cx| view.open_about(window, cx)));
+        open_about_with(&view, Demo::Starfield, cx);
         cx.simulate_resize(size(px(width), px(600.)));
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let about = cx.debug_bounds("about").unwrap();

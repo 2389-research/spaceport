@@ -372,6 +372,7 @@ impl AssetSource for Icons {
             .chain(&STATUS_ICONS)
             .copied()
             .chain(crate::brand::assets())
+            .chain(crate::still::assets())
             .find(|(name, _)| *name == path)
             .map(|(_, bytes)| bytes);
         Ok(bytes.map(Cow::Borrowed))
@@ -384,6 +385,7 @@ impl AssetSource for Icons {
             .chain(AgentIcon::ALL.iter().map(|icon| icon.path()))
             .chain(STATUS_ICONS.iter().map(|(name, _)| *name))
             .chain(crate::brand::assets().map(|(name, _)| name))
+            .chain(crate::still::assets().map(|(name, _)| name))
             .filter(|name| name.starts_with(path))
             .map(Into::into)
             .collect())
