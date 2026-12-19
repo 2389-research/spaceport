@@ -8,8 +8,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::super::frame;
-use super::super::tests::{Peaks, fleet, shift, uniform};
-use super::*;
+use super::super::tests::support::{dump, peaks_reach, peaks_within};
+use super::super::tests::{shift, uniform};
 use crate::ambient::draw::Frame;
 use crate::ambient::draw::{Draw, Part};
 use spaceport_client::protocol::AgentStatus;
@@ -22,53 +22,18 @@ const WARD: usize = 9;
 /// from, and the longest path.
 const HANDOFF: [usize; 7] = [1462, 161, 1357, 1251, 106, 5278, 210];
 
-/// The strict ceilings the slice holds the family to, whatever the handoff's own
-/// maxima: a study that crossed one of these would cost the sidebar more than a
-/// frame of it is worth.
-const CEILING: (usize, usize) = (3_000, 6_000);
-
-/// Every peak the handoff counts for Ward, named in [`HANDOFF`]'s order, against
-/// the handoff's own and then against the ceilings.
+/// Every peak the handoff counts for Ward, against the handoff's own row and then
+/// against the family's draw ceiling.
 #[test]
 fn the_peaks_stay_within_the_handoffs_own_counts() {
-    let peaks = Peaks::of(WARD, 4);
-    for (found, handoff, what) in [
-        (peaks.commands, HANDOFF[0], "commands"),
-        (peaks.quads, HANDOFF[1], "quads"),
-        (peaks.paths, HANDOFF[2], "paths"),
-        (peaks.strokes, HANDOFF[3], "strokes"),
-        (peaks.fills, HANDOFF[4], "fills"),
-        (peaks.vertices, HANDOFF[5], "vertices"),
-        (peaks.longest, HANDOFF[6], "longest path"),
-    ] {
-        assert!(
-            found <= handoff,
-            "{found} {what} against the handoff's {handoff}"
-        );
-    }
-    assert!(
-        peaks.commands < CEILING.0,
-        "{} commands against the {CEILING:?} ceiling",
-        peaks.commands
-    );
-    assert!(
-        peaks.vertices < CEILING.1,
-        "{} vertices against the {CEILING:?} ceiling",
-        peaks.vertices
-    );
+    peaks_within(WARD, HANDOFF);
 }
 
 /// The peaks are the handoff's own order, not a quiet walk of the matrix: a frame
 /// of Ward draws well over half of what the handoff counts for it.
 #[test]
 fn the_matrix_reaches_the_handoffs_own_order_of_magnitude() {
-    let peaks = Peaks::of(WARD, 8);
-    assert!(
-        peaks.commands * 2 > HANDOFF[0],
-        "{} commands is a narrower walk than the handoff's {}",
-        peaks.commands,
-        HANDOFF[0]
-    );
+    peaks_reach(WARD, HANDOFF);
 }
 
 /// What Ward's station machinery draws: a blank, a bow, a cutter and a scale, and
@@ -146,107 +111,9 @@ fn the_working_room_draws_more_light_than_the_still_one() {
 /// The dump adapter for the handoff's comparator: `SPACEPORT_NEARFIELD_WARD_CASES`
 /// names Ward's own fixture of one JSON input per frame, and
 /// `SPACEPORT_NEARFIELD_WARD_DUMP` the file each input's ordered draws are written
-/// to, for `compare.cjs` to hold against `core.js` frame by frame. The input is
-/// echoed exactly as the fixture carries it, so the comparator's own key matches.
+/// to, for `compare.cjs` to hold against `core.js` frame by frame.
 #[test]
 #[ignore = "reads the handoff's fixture and writes a dump it does not own"]
 fn the_ward_frames_export_for_the_handoffs_comparator() {
-    let (Some(cases), Some(dump)) = (
-        std::env::var_os("SPACEPORT_NEARFIELD_WARD_CASES"),
-        std::env::var_os("SPACEPORT_NEARFIELD_WARD_DUMP"),
-    ) else {
-        return;
-    };
-    let cases = std::fs::read_to_string(cases).unwrap();
-    let fixtures: serde_json::Value = serde_json::from_str(&cases).unwrap();
-    let mut written = String::new();
-    for fixture in fixtures.as_array().unwrap() {
-        let input = &fixture["input"];
-        let w = input["w"].as_f64().unwrap() as f32;
-        let h = input["h"].as_f64().unwrap() as f32;
-        let seconds = input["seconds"].as_f64().unwrap() as f32;
-        let bands = input["bands"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|band| {
-                let band = band.as_array().unwrap();
-                (
-                    band[0].as_f64().unwrap() as f32,
-                    band[1].as_f64().unwrap() as f32,
-                )
-            })
-            .collect::<Vec<_>>();
-        let statuses = input["fleet"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|agent| named(agent["status"].as_str().unwrap()))
-            .collect::<Vec<_>>();
-        let drawn = frame(WARD, w, h, seconds, &bands, &fleet(&statuses));
-        written.push_str(
-            &serde_json::json!({
-                "input": input,
-                "draws": drawn.draws.iter().map(exported).collect::<Vec<_>>(),
-            })
-            .to_string(),
-        );
-        written.push('\n');
-    }
-    std::fs::write(dump, written).unwrap();
-}
-
-/// One draw as the handoff's comparator reads it: the primitive, its ink, its
-/// opacity and its own geometry, in the order the study drew it.
-fn exported(draw: &Draw) -> serde_json::Value {
-    match draw {
-        Draw::Quad {
-            x,
-            y,
-            w,
-            h,
-            ink,
-            alpha,
-            ..
-        } => serde_json::json!({
-            "type": "quad", "x": x, "y": y, "w": w, "h": h,
-            "alpha": alpha, "ink": ink_name(*ink),
-        }),
-        Draw::Path {
-            points,
-            width,
-            ink,
-            alpha,
-            ..
-        } => serde_json::json!({
-            "type": "path", "points": points, "width": width,
-            "alpha": alpha, "ink": ink_name(*ink),
-        }),
-    }
-}
-
-/// The name `core.js` draws an ink under: the two structural inks are `Primary`
-/// and `Muted`, and a status mark carries the daemon's own name for the state its
-/// row draws the ink in.
-fn ink_name(ink: Ink) -> &'static str {
-    match ink {
-        Ink::Primary => "Primary",
-        Ink::Muted => "Muted",
-        Ink::Blocked => "blocked",
-        Ink::Working => "working",
-        Ink::Idle => "idle",
-        Ink::Done => "done",
-        Ink::Unknown => "unknown",
-    }
-}
-
-/// The status the handoff's own name for a state stands for.
-fn named(status: &str) -> AgentStatus {
-    match status {
-        "blocked" => AgentStatus::Blocked,
-        "working" => AgentStatus::Working,
-        "idle" => AgentStatus::Idle,
-        "done" => AgentStatus::Done,
-        _ => AgentStatus::Unknown,
-    }
+    dump(WARD, "WARD");
 }
