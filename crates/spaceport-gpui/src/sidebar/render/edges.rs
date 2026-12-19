@@ -70,9 +70,12 @@ impl SpaceportWindow {
                     "down" => -lane::STEP,
                     _ => return,
                 };
+                #[cfg(any(target_os = "macos", target_os = "linux", test))]
                 let rex = cx
                     .try_global::<crate::rex::Monitor>()
                     .is_some_and(crate::rex::Monitor::standalone);
+                #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
+                let rex = false;
                 this.adjust_ambient_lane(delta, rex);
                 cx.stop_propagation();
                 cx.notify();
