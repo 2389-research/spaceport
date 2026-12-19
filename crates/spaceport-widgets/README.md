@@ -27,7 +27,7 @@ Open that file in a browser. It works offline except for GitHub links. The catal
 - The [command palette](../spaceport-gpui/src/palette.rs) and [theme picker](../spaceport-gpui/src/theme_picker.rs) both create `SearchInput` entities. Use that path for filter fields rather than copying the editing model.
 - The [Settings scrollbar](../spaceport-settings-window/src/scrollbar.rs) owns the scroll handle and delegates thumb geometry to `Thumb::of`. Keep pointer capture and drag state with the host.
 - [Chat card controls](../spaceport-gpui/src/chat/view/widgets/components.rs) mix general marks with card-specific actions. Share the mark, not the submission path: a card toggle already draws `controls::switch_track` and keeps only the edit of the card's own form. Do not lift chart or table renderers until another surface needs them.
-- [Choice notes](CHOICES.md) compare the settings strip, the menu rows, a card choice and an ACP answer. Settings and cards both let you pick one value. Menu actions and ACP answers stay separate.
+- [Choice notes](CHOICES.md) compare the settings strip, the menu rows, a card choice and an ACP answer. Settings and cards both let you pick one value and share `choices::strip`. Menu actions and ACP answers stay separate.
 - [Direction tests](src/direction/tests.rs) cover mirroring. [Toggle tests](src/toggles/tests.rs) exercise contrast, not visual placement. Check switch position and focus with native fixtures before changing geometry. [Accessibility tests](src/accessibility/tests.rs) check expansion. GPUI’s debug output omits the disabled flag. Use a screen reader in a native window to verify that disabled controls are announced as unavailable and cannot be activated. The catalog checks declarations, not behavior.
 
 ## Audit
@@ -37,6 +37,7 @@ The last column lists what to check at a new call site, not a claim that native 
 | Control | Scope | Owner | Source | Symbol | Use and verification |
 |---|---|---|---|---|---|
 | Bordered button | Shared | widgets | controls.rs | button | Use a stable ID and a translated label. A disabled button must do nothing when pressed. Log overrides the default padding and removes the border. |
+| Choice strip | Shared | widgets | choices.rs | strip | Pick one of several options. Name the group when nothing else does, keep the selected index in the host and map the picked index to its value. Check that a chosen or disabled option reports nothing and that the options announce which one is chosen. |
 | Switch control | Shared | widgets | controls.rs | switch_track | Give the switch a name even when its label sits outside the track. Check that only the track activates it. |
 | Switch row | Shared | widgets | controls.rs | switch_row | Pass the label's text size: the widget keeps none of its own. Use one whole-row hit target. Never add a second handler on the mark. |
 | Checkbox | Shared | widgets | toggles.rs | checkbox | Draw the mark for an independent choice. The tag picker still builds its own row. Check both states. |

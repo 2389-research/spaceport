@@ -10,7 +10,7 @@ use crate::{
     config::corners,
 };
 use gpui::{prelude::*, *};
-use spaceport_widgets::{controls, metric, slider};
+use spaceport_widgets::{choices, controls, metric, slider};
 
 /// A control that edits one value of the card's form: its element id, the
 /// value's name in the form, and its label.
@@ -86,27 +86,34 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> Div {
         let theme = &self.theme;
-        let choices =
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(px(6.))
-                .children(options.iter().enumerate().map(|(index, option)| {
-                    let request = card.request.clone();
-                    let name = control.name.to_owned();
-                    let value = Value::Text(option.clone());
-                    button(
-                        theme,
-                        format!("{}-{index}", control.id),
-                        option.clone(),
-                        selected.as_ref() == Some(&value),
-                    )
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        cx.stop_propagation();
-                        this.change_widget(&request, &name, value.clone(), cx);
-                    }))
-                }));
-        field(theme, control.label, choices)
+        let values = options.to_vec();
+        let items = values
+            .iter()
+            .map(|option| choices::Choice {
+                label: option.clone().into(),
+                enabled: true,
+            })
+            .collect::<Vec<_>>();
+        let selected_index = match selected {
+            Some(Value::Text(value)) => values.iter().position(|option| *option == value),
+            _ => None,
+        };
+        let request = card.request.clone();
+        let name = control.name.to_owned();
+        let listener = cx.listener(move |this: &mut Self, index: &usize, _, cx| {
+            this.change_widget(&request, &name, Value::Text(values[*index].clone()), cx);
+        });
+        let choice = choices::strip(
+            theme,
+            control.id.clone(),
+            Some(control.label.to_owned().into()),
+            choices::StripLook::Inline,
+            true,
+            &items,
+            selected_index,
+            move |index, window, cx| listener(&index, window, cx),
+        );
+        field(theme, control.label, choice)
     }
 
     /// The shared switch track, which flips the value on a click. The field's

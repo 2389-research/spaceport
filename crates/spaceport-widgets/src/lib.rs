@@ -16,6 +16,7 @@
 //! [`direction::set`] as it switches the catalog.
 
 pub mod accessibility;
+pub mod choices;
 pub mod controls;
 pub mod direction;
 pub mod focus;
