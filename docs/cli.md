@@ -402,7 +402,9 @@ it was. The label, place and the layout a restart would open follow the device;
 its automatic connection does not, because a moved address is a new trust
 decision. The move turns that connection off and leaves the record needing one
 answer, so the next Connect in the app asks before it dials and `show` reports
-it; no command answers that question. The server's shells keep running, and a
+it; no command answers that question, and while that answer is pending `automatic
+DEVICE on` is refused (exit 1), so the next launch is not the thing that acts on
+the move. The server's shells keep running, and a
 running Spaceport applies the address when it next starts rather than changing
 a live connection now. A rename whose `NAME` is empty, too long or carries a
 control character is refused as bad arguments (exit 2) before any write, and a
