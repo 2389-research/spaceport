@@ -283,8 +283,12 @@ fn the_markers_keep_their_own_cycle() {
             assert!(pair[1] > pair[0], "{pair:?}");
             assert!(pair[1] - pair[0] >= step - 1e-3, "{pair:?} of {step}");
         }
-        // The markers stand outside the towers' own lane.
-        assert!(exit::marker(side, 13, 2.).foot.x.abs() > 0.);
+        // The markers stand nearer the centre line than the towers do: a foot
+        // is 399 ± (13 + 119d), where a tower is 400 ± (23 + 298d).
+        let last: Marker = exit::marker(side, 13, 2.);
+        let reach = (last.foot.x - 399.).abs();
+        assert!(reach > 13., "the marker sits on the crown: {last:?}");
+        assert!(reach < 13. + 119., "the marker leaves the lane: {last:?}");
     }
 }
 

@@ -250,23 +250,52 @@ pub(in crate::about) fn bead_shade(across: i32, down: i32, radius: i32, rot: f32
     Some(shade)
 }
 
+/// One pass of the trefoil at `t`: the phases that stay the same for all 343
+/// of its samples, worked out once per pass rather than per sample.
+pub(in crate::about) struct Pass {
+    clock: f32,
+    offset: f32,
+    sway: f32,
+    twist: f32,
+    v: f32,
+}
+
+impl Pass {
+    /// The `strand`th pass of the trefoil at `t`.
+    pub(in crate::about) fn new(strand: usize, t: f32) -> Self {
+        let index = strand as f32;
+        Self {
+            clock: 0.44 * t,
+            offset: 0.073 * index,
+            sway: 0.09 * index,
+            twist: 0.33 * t,
+            v: t * 0.26 + index * 0.011,
+        }
+    }
+
+    /// The point `sample` of the way round this pass. The terms are added in
+    /// the kit's own order so the f32 rounding is the same either way.
+    pub(in crate::about) fn point(&self, sample: usize) -> Pos {
+        let u = math::TAU * sample as f32 / SAMPLES as f32;
+        let radius = 99.
+            + 24. * phase::cs(3. * u + self.v)
+            + 14. * phase::sn((3. * u - self.twist) + self.sway);
+        let (across, down) = (
+            radius * phase::cs(2. * u + self.v),
+            radius * phase::sn(2. * u + self.v),
+        );
+        let out = (3. * u + self.clock) + self.offset;
+        Pos {
+            x: CENTRE.x + across + OFFSET * phase::cs(out),
+            y: CENTRE.y + down + OFFSET * phase::sn(out),
+        }
+    }
+}
+
 /// The point `sample` of the way round the `strand`th pass of the trefoil at
 /// `t`.
 pub(in crate::about) fn strand(strand: usize, sample: usize, t: f32) -> Pos {
-    let u = math::TAU * sample as f32 / SAMPLES as f32;
-    let v = t * 0.26 + strand as f32 * 0.011;
-    let radius = 99.
-        + 24. * phase::cs(3. * u + v)
-        + 14. * phase::sn(3. * u - 0.33 * t + strand as f32 * 0.09);
-    let (across, down) = (
-        radius * phase::cs(2. * u + v),
-        radius * phase::sn(2. * u + v),
-    );
-    let out = 3. * u + 0.44 * t + strand as f32 * 0.073;
-    Pos {
-        x: CENTRE.x + across + OFFSET * phase::cs(out),
-        y: CENTRE.y + down + OFFSET * phase::sn(out),
-    }
+    Pass::new(strand, t).point(sample)
 }
 
 /// How strongly the `strand`th pass is drawn: the two boundary strands are the
@@ -437,9 +466,10 @@ fn trefoil(surface: &mut Surface, inks: &Ink, t: f32) {
     let head = (t * 37.) as i32 % SAMPLES as i32;
     for pass in 0..STRANDS {
         let colour = blend(inks.third, inks.hot, pass as f32 / (STRANDS - 1) as f32);
-        let mut last = strand(pass, 0, t);
+        let run = Pass::new(pass, t);
+        let mut last = run.point(0);
         for sample in 0..=SAMPLES {
-            let point = strand(pass, sample, t);
+            let point = run.point(sample);
             if sample > 0 {
                 vector::seg(surface, last, point, colour, strand_alpha(pass));
             }
