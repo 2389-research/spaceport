@@ -39,7 +39,7 @@ fn pixel(t: f32) -> Surface {
 }
 
 /// The colour the sample nearest the logical point `x`, `y` holds.
-fn sample(surface: &Surface, x: f32, y: f32) -> Rgba {
+fn sample_at(surface: &Surface, x: f32, y: f32) -> Rgba {
     surface.pixels()[(y * 2.) as usize * surface.width() + (x * 2.) as usize]
 }
 
@@ -55,7 +55,7 @@ fn inked(surface: &Surface, point: Pos, reach: f32) -> bool {
     let steps = (reach * 2.) as i32;
     for down in -steps..=steps {
         for across in -steps..=steps {
-            let at = sample(
+            let at = sample_at(
                 surface,
                 point.x + across as f32 / 2.,
                 point.y + down as f32 / 2.,
@@ -84,7 +84,7 @@ fn moved(one: &Surface, other: &Surface, centre: Pos, reach: f32) -> bool {
     for down in -steps..=steps {
         for across in -steps..=steps {
             let (x, y) = (centre.x + across as f32 / 2., centre.y + down as f32 / 2.);
-            if sample(one, x, y) != sample(other, x, y) {
+            if sample_at(one, x, y) != sample_at(other, x, y) {
                 return true;
             }
         }
@@ -150,7 +150,7 @@ fn the_globe_projects_longitude_and_latitude_where_the_kit_does() {
 }
 
 /// The 23 candidate radii, `181 + 5.2i`, without the sixteenth to the
-/// eighteenth: 20 rings, from 181 to 295.6.
+/// eighteenth: 20 rings, from 181 to 295.4.
 #[test]
 fn the_rings_are_the_kits_candidates_with_three_left_out() {
     let mut drawn = Vec::new();
@@ -174,12 +174,20 @@ fn the_rings_are_the_kits_candidates_with_three_left_out() {
 /// half is painted when.
 #[test]
 fn the_ring_halves_meet_at_the_ellipses_ends() {
-    for major in [181., 220.4, 295.6] {
+    for major in [181., 220.4, 295.4] {
         let start = outer::ring_point(outer::CENTRE, major, outer::ring_angle(0, 0));
-        let end = outer::ring_point(outer::CENTRE, major, outer::ring_angle(1, 143));
+        let end = outer::ring_point(
+            outer::CENTRE,
+            major,
+            outer::ring_angle(1, outer::RING_SAMPLES),
+        );
         assert!(start.x > outer::CENTRE.x && start.y < outer::CENTRE.y);
         assert!((start.x - end.x).abs() < 1e-3 && (start.y - end.y).abs() < 1e-3);
-        let meeting = outer::ring_point(outer::CENTRE, major, outer::ring_angle(0, 143));
+        let meeting = outer::ring_point(
+            outer::CENTRE,
+            major,
+            outer::ring_angle(0, outer::RING_SAMPLES),
+        );
         let other = outer::ring_point(outer::CENTRE, major, outer::ring_angle(1, 0));
         assert!((meeting.x - other.x).abs() < 1e-3 && (meeting.y - other.y).abs() < 1e-3);
         for sample in 0..=outer::RING_SAMPLES {
@@ -218,7 +226,7 @@ fn the_globe_occludes_the_far_linework() {
                 if reach >= outer::RADIUS - 2. || near_node(point, 3., t) {
                     continue;
                 }
-                let ink = ring_ink(sample_of(&surface, point));
+                let ink = ring_ink(sample_at(&surface, point.x, point.y));
                 match side {
                     0 => {
                         assert!(!ink, "the far rings reach {point:?} inside the globe");
@@ -236,11 +244,6 @@ fn the_globe_occludes_the_far_linework() {
         "only {erased} far samples inside the globe"
     );
     assert!(standing > 20, "only {standing} near samples on the globe");
-}
-
-/// The colour of the Vector sample nearest `point`.
-fn sample_of(surface: &Surface, point: Pos) -> Rgba {
-    sample(surface, point.x, point.y)
 }
 
 /// The visibility predicate is the C's: a node is hidden when the sine of its
@@ -310,7 +313,7 @@ fn the_eight_tracked_nodes_orbit_on_the_rings_plane() {
         let speed = outer::tracked_angle(index, 1.) - outer::tracked_angle(index, 0.);
         assert!((speed - (0.22 + 0.035 * index as f32)).abs() < 1e-5);
         speeds.push(speed);
-        assert!(outer::tracked_size(index) >= 3. && outer::tracked_size(index) <= 6.1);
+        assert!((3. ..=6.).contains(&outer::tracked_size(index)));
         let point = outer::tracked_node(index, 2.);
         match point {
             Some(point) => assert!(
