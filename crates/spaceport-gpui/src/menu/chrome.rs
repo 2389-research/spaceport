@@ -18,6 +18,9 @@ use spaceport_menu::chrome::{Metrics, Text};
 
 impl SpaceportWindow {
     pub(crate) fn open_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // Any page starts here, so a box left open by another page — or by a
+        // guard that then refused this open — is torn down on the way in.
+        self.close_about();
         self.shift_taps.cancel();
         if !self.cancel_theme_preview(cx) {
             return false;
@@ -42,6 +45,9 @@ impl SpaceportWindow {
         if !self.cancel_theme_preview(cx) {
             return;
         }
+        // OK and Escape both leave through here, and the box goes with the
+        // page it was drawn in.
+        self.close_about();
         // A gallery closed here puts back the style it opened on and writes
         // nothing; a pick took the gallery first, so it keeps its own style.
         self.cancel_ambient_preview(cx);

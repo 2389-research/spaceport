@@ -9,6 +9,7 @@ mod ink;
 mod palette;
 mod scene;
 mod selection;
+mod session;
 mod wordmark;
 
 /// Opens the box with `demo` pinned: [`SpaceportWindow::open_about`] picks one
@@ -17,7 +18,9 @@ fn open_about_with(view: &Entity<SpaceportWindow>, demo: Demo, cx: &mut VisualTe
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.open_about(window, cx);
-            view.about_demo = demo;
+            if let Some(about) = view.about.as_mut() {
+                about.select(demo, motion::now());
+            }
         })
     });
 }
