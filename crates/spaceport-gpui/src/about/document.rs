@@ -10,7 +10,7 @@
 //! The stage is the one elastic piece. [`Room::stage`] makes it 16:9 of the
 //! narrower of the panel's width and the height the document leaves it, so a
 //! compact window shrinks the picture instead of pushing the document off the
-//! panel, and the reading area keeps [`READING_FLOOR`] at any size.
+//! panel, and the reading area keeps [`reading_room`] at any size.
 
 use super::nfo::RowInk;
 use crate::SpaceportWindow;
@@ -40,8 +40,11 @@ const STAGE_MIN: f32 = 120.;
 /// The gap between the stage and the transport under it.
 const STAGE_GAP: f32 = 4.;
 /// The share of the window's text size the reading area sets its rows at,
-/// against the 12 px the window's chrome starts from: the reference asks for
-/// about 13 px mono at the normal size.
+/// against the 12 px the window's chrome starts from. The reference asks for
+/// near 13 px mono at the normal size; this reads a little under it, because at
+/// 13 px four more rows of the standard English release wrap at the panel's
+/// width and the still loses a quarter of its height at 505 × 627 to make the
+/// room back. A larger window text size still sets a larger document.
 const READING_SHARE: f32 = 12.5 / 12.;
 /// The bounds a huge or tiny window text size still sets the document in.
 const READING_SIZE: std::ops::RangeInclusive<f32> = 11.0..=16.0;
@@ -116,7 +119,8 @@ impl Room {
 }
 
 impl SpaceportWindow {
-    /// The whole document, in the route the session opened on.
+    /// The whole document: the still's stage, the transport, the reading area
+    /// and the footer, in the order the reader reads them.
     pub(super) fn render_about_document(&self, room: Room, cx: &mut Context<Self>) -> Div {
         let text = reading_size(self.config.ui.size);
         let ink = RowInk::on_surface(&self.theme);

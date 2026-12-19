@@ -205,3 +205,33 @@ fn the_transport_keeps_its_floor_and_grows_with_the_text(cx: &mut TestAppContext
         );
     }
 }
+
+/// Expanding the stage takes the document off the panel and returning brings it
+/// back where the reader left it: the reading area's own scroll position is the
+/// session's, not the element's.
+#[gpui::test]
+fn an_expansion_keeps_the_readers_place(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    cx.simulate_resize(size(px(320.), px(580.)));
+    open_document(&view, cx);
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    view.update(cx, |view, cx| {
+        view.about.reading.set_offset(point(px(0.), px(-30.)));
+        cx.notify();
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let scrolled = view.read_with(cx, |view, _| view.about.reading.offset());
+    assert!(scrolled.y < px(0.), "the reading area did not scroll");
+    let place = bounds(cx, "about-greets").origin;
+
+    cx.simulate_keystrokes("f");
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.simulate_keystrokes("f");
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert_eq!(
+        view.read_with(cx, |view, _| view.about.reading.offset()),
+        scrolled,
+        "returning lost the reader's place"
+    );
+    assert_eq!(bounds(cx, "about-greets").origin, place);
+}
