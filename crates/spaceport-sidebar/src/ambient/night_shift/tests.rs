@@ -13,6 +13,8 @@ use spaceport_client::protocol::AgentStatus;
 mod contract;
 mod fleet;
 mod peaks;
+mod spans;
+mod watch;
 
 /// The panels the handoff checks every study in: the sidebar at its own width,
 /// a little wider, short and wide, tall and narrow, and large.
@@ -36,12 +38,15 @@ fn occupancies(h: f32) -> [Vec<(f32, f32)>; 4] {
     ]
 }
 
-/// Every study this family has ported, in the handoff's order. The three the
-/// fleet's own rework still owns draw the floor and nothing else, so they are
-/// not studies a frame test can ask about.
+/// Every study this family has ported, in the handoff's order.
 fn studies() -> impl Iterator<Item = usize> {
     (0..PROGRAMS.len()).filter(|i| PROGRAMS[*i].is_some())
 }
+
+/// The three watch designs the Night Shift's rework brought over from the fleet
+/// designs — Dunnage, Muster and Brood — by the config key and the handoff's
+/// index.
+const WATCH: [(&str, usize); 3] = [("dunnage", 3), ("muster", 5), ("brood", 6)];
 
 /// The statuses a census lays its marks in, in its own order: what a fleet of
 /// one status is built from.

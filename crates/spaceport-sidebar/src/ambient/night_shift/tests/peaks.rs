@@ -7,11 +7,14 @@ use super::*;
 /// The commands the reference drew at its busiest, per study, taken from the
 /// handoff's `counts.json`: the most it drew in any panel of its sweep, over
 /// eighteen sizes, five occupancies, six fleet states and twenty-four phases.
-const PEAKS: [(usize, usize); 7] = [
+const PEAKS: [(usize, usize); 10] = [
     (0, 1410), // Rainfall
     (1, 1235), // Nightline
     (2, 1371), // Shoal
+    (3, 1534), // Dunnage
     (4, 1172), // Landfall
+    (5, 1329), // Muster
+    (6, 902),  // Brood
     (7, 1817), // Dispatch
     (8, 2241), // Orchard
     (9, 1317), // Galley

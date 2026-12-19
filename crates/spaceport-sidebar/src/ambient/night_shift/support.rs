@@ -180,12 +180,14 @@ impl Slice {
         self.slots.len()
     }
 
+    /// How many of the module's agents the fleet reports in `status`.
+    pub(super) fn count(&self, status: AgentStatus) -> usize {
+        self.slots.iter().filter(|held| **held == status).count()
+    }
+
     /// How many of the module's agents are blocked.
     pub(super) fn blocked(&self) -> usize {
-        self.slots
-            .iter()
-            .filter(|status| **status == AgentStatus::Blocked)
-            .count()
+        self.count(AgentStatus::Blocked)
     }
 }
 
