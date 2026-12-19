@@ -78,7 +78,36 @@ fn duty_cycle() -> [(Ambient, usize); 7] {
     ]
 }
 
-/// Every style that draws a study, with the scene it selects.
+/// The Far Reach's twenty, in the handoff's order, beside the styles that
+/// select them. Its studies are drawn from the census, so a still fleet leaves
+/// the floor alone and they are not among the still studies below.
+fn far_reach() -> [(Ambient, usize); 20] {
+    [
+        (Ambient::Pelagia, 0),
+        (Ambient::Tempest, 1),
+        (Ambient::Snowpack, 2),
+        (Ambient::Roost, 3),
+        (Ambient::Fenlight, 4),
+        (Ambient::Hotwork, 5),
+        (Ambient::Brocade, 6),
+        (Ambient::Grist, 7),
+        (Ambient::Rinse, 8),
+        (Ambient::Resonance, 9),
+        (Ambient::Carillon, 10),
+        (Ambient::Stacks, 11),
+        (Ambient::Bunting, 12),
+        (Ambient::Stillwater, 13),
+        (Ambient::Concourse, 14),
+        (Ambient::Regatta, 15),
+        (Ambient::Buoyancy, 16),
+        (Ambient::Seine, 17),
+        (Ambient::Auger, 18),
+        (Ambient::Pennon, 19),
+    ]
+}
+
+/// Every style that draws a study from the loop alone, with the scene it
+/// selects: the Alien, Exo and Duty Cycle families.
 fn studies() -> impl Iterator<Item = (Ambient, Scene)> {
     alien()
         .into_iter()
@@ -128,7 +157,58 @@ fn every_style_selects_its_study_in_the_handoffs_order() {
         scene(Ambient::Assay),
         Some(Scene::Study(Study::DutyCycle(9)))
     );
+    assert_eq!(
+        scene(Ambient::Pelagia),
+        Some(Scene::Study(Study::FarReach(0)))
+    );
+    assert_eq!(
+        scene(Ambient::Pennon),
+        Some(Scene::Study(Study::FarReach(19)))
+    );
     assert_eq!(scene(Ambient::Beacon), Some(Scene::Beacon));
+}
+
+/// Every Far Reach style selects the study its index names, and every one of
+/// them reads the census: the family is the fleet's own rooms.
+#[test]
+fn every_far_reach_style_selects_its_study_in_the_handoffs_order() {
+    for (style, index) in far_reach() {
+        let shown = Scene::Study(Study::FarReach(index));
+        assert_eq!(scene(style), Some(shown), "{style:?}");
+        assert!(shown.reads_fleet(), "{style:?} reads no fleet");
+    }
+}
+
+/// A Far Reach study is drawn from the census and nothing else: a still fleet
+/// leaves the floor alone, the same census always draws the same frame, and a
+/// fleet in another state draws another.
+#[test]
+fn a_far_reach_study_draws_its_room_from_the_census() {
+    let empty = Fleet::default();
+    let idle = fleet_of(&[AgentStatus::Idle; 3]);
+    let working = fleet_of(&[
+        AgentStatus::Working,
+        AgentStatus::Blocked,
+        AgentStatus::Done,
+    ]);
+    for (style, index) in far_reach() {
+        let shown = Scene::Study(Study::FarReach(index));
+        assert_eq!(
+            frame(shown, 232., 640., 3., &OCCUPIED, &empty).draws.len(),
+            1,
+            "{style:?} drew a room with nobody in it"
+        );
+        assert_eq!(
+            frame(shown, 232., 640., 3., &OCCUPIED, &idle).draws,
+            frame(shown, 232., 640., 3., &OCCUPIED, &idle).draws,
+            "{style:?} is not the census's alone"
+        );
+        assert_ne!(
+            frame(shown, 232., 640., 3., &OCCUPIED, &idle).draws,
+            frame(shown, 232., 640., 3., &OCCUPIED, &working).draws,
+            "{style:?} drew the same room for another census"
+        );
+    }
 }
 
 /// A Duty Cycle study is decorative: its figure is the loop's, so the fleet
