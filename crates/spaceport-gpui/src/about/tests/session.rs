@@ -24,16 +24,28 @@ fn every_open_takes_a_fresh_token() {
     assert_eq!(first.scene, second.scene);
 }
 
-/// Only the controls that need no renderer are offered: a play button over a
-/// still and a music toggle that cannot play would each claim an effect they do
-/// not have.
+/// Every control acts but the Music toggle: the arrows and the picker choose the
+/// scene the live stage draws, motion pauses it, and the options and the
+/// expansion are the page's own surfaces. Sound is #1407's, so its toggle is the
+/// one control that claims nothing.
 #[test]
-fn the_stage_offers_only_the_controls_that_need_no_renderer() {
+fn the_music_toggle_is_the_only_control_that_cannot_act() {
     let offered: Vec<_> = Control::ALL
         .into_iter()
         .filter(|control| control.enabled())
         .collect();
-    assert_eq!(offered, [Control::Options, Control::Expand]);
+    assert_eq!(
+        offered,
+        [
+            Control::Previous,
+            Control::Picker,
+            Control::Next,
+            Control::Pause,
+            Control::Options,
+            Control::Expand,
+        ]
+    );
+    assert!(!Control::Music.enabled());
 }
 
 /// Tab walks the stops a still can honour, in document order, and wraps; with
@@ -68,21 +80,58 @@ fn tab_walks_the_stops_the_document_offers() {
 }
 
 /// Escape unwinds the page's own surfaces in the reference's order, and only
-/// then belongs to the box: the options first, then the expansion, then the
-/// close.
+/// then belongs to the box: whatever is over the artwork first, then the
+/// expansion, then the close.
 #[test]
-fn escape_unwinds_the_options_then_the_expansion() {
+fn escape_unwinds_the_surface_then_the_expansion() {
     let mut session = open();
     session.toggle_options();
     assert!(session.escape(), "the options are the first surface");
     assert!(!session.options);
     assert!(!session.escape(), "nothing else was open");
 
+    session.toggle_picker();
+    assert!(session.escape(), "the scene menu is a surface too");
+    assert!(!session.picker);
+
     session.toggle_expanded();
     assert!(session.expanded);
     assert!(session.escape());
     assert!(!session.expanded);
     assert!(!session.escape(), "the box itself is the chrome's to close");
+}
+
+/// One surface over the artwork at a time: opening either dismisses the other,
+/// and expanding the stage dismisses both.
+#[test]
+fn one_surface_at_a_time_stands_over_the_artwork() {
+    let mut session = open();
+    session.toggle_options();
+    session.toggle_picker();
+    assert!(session.picker && !session.options);
+    session.toggle_options();
+    assert!(session.options && !session.picker);
+    session.toggle_picker();
+    session.toggle_expanded();
+    assert!(session.expanded && !session.options && !session.picker);
+}
+
+/// The digits name the scenes the way the picker numbers them, and 0 is the
+/// tenth: the whole catalog is reachable without a tenth key.
+#[test]
+fn the_digits_choose_the_scenes_the_picker_lists() {
+    let mut session = open();
+    assert_eq!(session.scene, Scene::ALL[0]);
+    // From the second scene on, in the order the menu lists them, with 0 for
+    // the tenth.
+    for (at, scene) in Scene::ALL.iter().enumerate().skip(1) {
+        let number = ((at + 1) % 10) as u8;
+        assert!(session.choose(number), "{number} chose nothing");
+        assert_eq!(session.scene, *scene, "{number}");
+    }
+    // The current scene's own digit is the reference's no-op.
+    assert!(!session.choose(0));
+    assert_eq!(session.scene, Scene::ALL[Scene::ALL.len() - 1]);
 }
 
 /// A refused copy marks the version rather than pretending it was written.
@@ -103,15 +152,25 @@ fn a_refused_copy_marks_the_version() {
     assert_eq!(written.as_deref(), Some("9.9.9"));
 }
 
-/// The picker names the still as a still, with its slot, its scene and how many
-/// there are: the one fact the transport can honestly state.
+/// The picker names the scene with its slot, its name and the tempo of its
+/// score; the whole of that is what it announces, and the two shorter forms a
+/// narrow row draws keep the slot.
 #[test]
-fn the_picker_names_the_still() {
+fn the_picker_names_the_scene() {
     let session = open();
-    let label = session.still_label();
+    let label = session.scene_label();
     assert!(label.contains("01"), "{label}");
     assert!(label.contains(Scene::OuterTrack.name()), "{label}");
-    assert!(label.contains("still"), "{label}");
+    assert!(label.contains("116"), "{label}");
+    let without_tempo = session.scene_label_without_tempo();
+    assert!(
+        without_tempo.contains(Scene::OuterTrack.name()),
+        "{without_tempo}"
+    );
+    assert!(!without_tempo.contains("116"), "{without_tempo}");
+    let slot = session.slot_label();
+    assert!(slot.contains("01") && slot.contains("10"), "{slot}");
+    assert!(!slot.contains(Scene::OuterTrack.name()), "{slot}");
 }
 
 /// The development switch picks the animated overlay and nothing else does: the

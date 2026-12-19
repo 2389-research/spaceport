@@ -1,11 +1,17 @@
 //! What the keyboard does while the About box has it: Tab walks the page's own
-//! stops, Enter takes the one it is on, F expands the stage or returns it, and
-//! Escape unwinds the page's surfaces before the box itself closes.
+//! stops, Enter takes the one it is on, and the box's own keys drive the stage —
+//! Left and Right for the previous and next scene, 1–9 and 0 for a scene by its
+//! picker number, V for the treatment, H for the lettering, Space for the
+//! drawing's motion, F to expand and return, and Escape to unwind the page's
+//! surfaces before the box itself closes.
 //!
 //! The page owns these keys because the box is a menu page: the overlay hands
 //! every key to the page first, and a key the page does not spend falls through
 //! to the chrome, which closes the box as it always has. Nothing here reaches
-//! another page, another window or a pane.
+//! another page, another window or a pane. A key held with a platform modifier —
+//! Command, Control, Alt — is never spent here: the box's own state does not
+//! move on it. What the overlay does with a key no page spends is the overlay's
+//! own business and this page leaves it as it was.
 //!
 //! Only the 1.0 route's stops exist to walk. The legacy overlay has none of them
 //! on screen, so it keeps the chrome's own keys — Enter and Escape close the box
@@ -27,14 +33,49 @@ impl SpaceportWindow {
         if self.menu.page != Some(Page::About) || self.about.route != Route::Document {
             return false;
         }
-        match event.keystroke.key.as_str() {
+        let key = event.keystroke.key.as_str();
+        let plain = !event.keystroke.modifiers.modified();
+        match key {
             "tab" => {
                 self.about.focused = self.about.step(event.keystroke.modifiers.shift);
                 self.spend(window, cx);
             }
-            "f" => {
+            "f" if plain => {
                 self.about.toggle_expanded();
                 self.spend(window, cx);
+            }
+            "v" if plain => {
+                self.about.toggle_style();
+                self.spend(window, cx);
+            }
+            "h" if plain => {
+                self.about.toggle_lettering();
+                self.spend(window, cx);
+            }
+            "space" if plain => {
+                self.about.toggle_motion();
+                self.spend(window, cx);
+            }
+            // The arrows walk the catalog's display order, as the picker menu
+            // lists it, and wrap at both ends.
+            "left" if plain => {
+                self.about.skip(false);
+                self.spend(window, cx);
+            }
+            "right" if plain => {
+                self.about.skip(true);
+                self.spend(window, cx);
+            }
+            // 1 to 9 count up from the first scene, and 0 is the tenth: the
+            // digits name every scene without a tenth key.
+            "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if plain => {
+                if let Ok(number) = key.parse::<u8>() {
+                    self.about.choose(number);
+                    self.about.picker = false;
+                    self.spend(window, cx);
+                } else {
+                    return false;
+                }
             }
             "enter" => {
                 self.about_enter(window, cx);
@@ -44,12 +85,12 @@ impl SpaceportWindow {
             // does. Keys move the document only while it is on screen and no
             // surface is over it.
             "up" | "down" | "pageup" | "pagedown"
-                if !self.about.options && !self.about.expanded =>
+                if plain && !self.about.options && !self.about.picker && !self.about.expanded =>
             {
-                self.about_scroll(event.keystroke.key.as_str(), cx);
+                self.about_scroll(key, cx);
                 self.spend(window, cx);
             }
-            // The page's own surfaces go first: the options, then the
+            // The page's own surfaces go first: the options, the scene menu, the
             // expansion, and only then the box, which the chrome closes.
             "escape" if self.about.escape() => self.spend(window, cx),
             _ => return false,
@@ -65,9 +106,37 @@ impl SpaceportWindow {
                 self.about.toggle_expanded();
                 self.spend(window, cx);
             }
+            Field::Next => {
+                self.about.skip(true);
+                self.spend(window, cx);
+            }
             Field::Ok => self.dismiss_menu(window, cx),
             Field::Options => {
                 self.about.toggle_options();
+                self.spend(window, cx);
+            }
+            Field::Pause => {
+                self.about.toggle_motion();
+                self.spend(window, cx);
+            }
+            Field::Picker => {
+                self.about.toggle_picker();
+                self.spend(window, cx);
+            }
+            Field::Previous => {
+                self.about.skip(false);
+                self.spend(window, cx);
+            }
+            // One of the display options: what the stage draws and how.
+            option @ (Field::FullColor
+            | Field::Mono
+            | Field::Tint
+            | Field::Vector
+            | Field::Pixel
+            | Field::Lettering
+            | Field::GroundDark
+            | Field::GroundLight) => {
+                self.take_option(option);
                 self.spend(window, cx);
             }
             field => {

@@ -1,4 +1,4 @@
-//! The 1.0 route's document: the still's stage in its own box, the transport
+//! The 1.0 route's document: the stage in its own box, the transport
 //! under it, the reading area with every release fact in it, and the footer.
 //!
 //! These are the bounds A1 asks for: no animated pixel and no options surface
@@ -46,7 +46,7 @@ fn overlap(left: Bounds<Pixels>, right: Bounds<Pixels>) -> bool {
         && right.top() < left.bottom()
 }
 
-/// The box reads top to bottom: the still's stage, the transport that drives it,
+/// The box reads top to bottom: the stage, the transport that drives it,
 /// the document, and the sign-off.
 #[gpui::test]
 fn the_document_lays_the_stage_above_the_reading_area(cx: &mut TestAppContext) {
@@ -59,23 +59,23 @@ fn the_document_lays_the_stage_above_the_reading_area(cx: &mut TestAppContext) {
     assert!(stage.bottom() <= transport.top());
     assert!(transport.bottom() <= reading.top());
     assert!(reading.bottom() <= footer.top());
-    // The reading area is the panel's own width, and the still is centred in it.
+    // The reading area is the panel's own width, and the stage is centred in it.
     assert_eq!(reading.size.width, px(room(505., 627.).width));
     assert!(
         (f32::from(stage.center().x) - f32::from(reading.center().x)).abs() <= 1.,
-        "the still is not centred in the document"
+        "the stage is not centred in the document"
     );
 }
 
-/// The still keeps the surface's aspect in its own clipped box at every size:
+/// The stage keeps the surface's aspect in its own clipped box at every size:
 /// never stretched, never drawn past the box it was given.
 #[gpui::test]
-fn the_stage_keeps_the_stills_aspect_at_every_size(cx: &mut TestAppContext) {
+fn the_stage_keeps_its_aspect_at_every_size(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
     for (width, height) in SIZES {
         draw_at(&view, cx, width, height);
         let stage = bounds(cx, "about-stage");
-        let still = bounds(cx, "about-still");
+        let frame = bounds(cx, "about-frame");
         let reading = bounds(cx, "about-reading");
         let aspect = f32::from(stage.size.width) / f32::from(stage.size.height);
         assert!(
@@ -86,9 +86,9 @@ fn the_stage_keeps_the_stills_aspect_at_every_size(cx: &mut TestAppContext) {
             stage.size.width <= reading.size.width,
             "{width} × {height}: the stage is wider than the document"
         );
-        // The still fills the box it is clipped to, and the box is clipped.
-        assert_eq!(still.size, stage.size);
-        assert_eq!(still.origin, stage.origin);
+        // The picture fills the box it is clipped to, and the box is clipped.
+        assert_eq!(frame.size, stage.size);
+        assert_eq!(frame.origin, stage.origin);
     }
 }
 
@@ -230,10 +230,12 @@ fn a_worktree_build_says_its_branch_in_the_reading_area(cx: &mut TestAppContext)
     }
 }
 
-/// Nothing on the 1.0 route asks for a frame: the stage is one still, so a
-/// redraw happens when the reader does something, never on a clock.
+/// Nothing on the 1.0 route asks for a frame of its own: the box's frames come
+/// from the window's tick, which hands the stage's clocks the time once a frame
+/// and stops them when the reader pauses or the window hides. A second clock
+/// ticking here would ask for the box's frames twice.
 #[gpui::test]
-fn nothing_on_the_document_asks_for_a_frame(cx: &mut TestAppContext) {
+fn the_document_asks_for_no_frame_of_its_own(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
     draw_at(&view, cx, 505., 627.);
     let frames = std::rc::Rc::new(std::cell::Cell::new(0));
@@ -249,7 +251,7 @@ fn nothing_on_the_document_asks_for_a_frame(cx: &mut TestAppContext) {
     assert_eq!(
         frames.get(),
         0,
-        "the still asked for {} frames, and a still does not move",
+        "the document asked for {} frames of its own",
         frames.get()
     );
 }

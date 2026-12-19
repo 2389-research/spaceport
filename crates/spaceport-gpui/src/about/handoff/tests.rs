@@ -11,6 +11,7 @@ use core::prelude::v1::test;
 
 mod bytes;
 mod lifecycle;
+mod switch;
 mod view;
 
 /// A box someone has opened: the session every request below is built for.
@@ -18,9 +19,9 @@ fn opened() -> AboutSession {
     AboutSession::open(false, Demo::Starfield, Field::Ok)
 }
 
-/// The stage's box at 1×: 400 × 225 device pixels.
-fn stage() -> Bounds<Pixels> {
-    Bounds::new(point(px(0.), px(0.)), size(px(400.), px(225.)))
+/// The stage's box: 400 × 225 logical pixels, which is what it draws at 1×.
+fn stage() -> Size<Pixels> {
+    size(px(400.), px(225.))
 }
 
 /// The same box as a destination.

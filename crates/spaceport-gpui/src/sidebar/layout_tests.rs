@@ -641,6 +641,8 @@ pub(crate) fn fixture_window(
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         _rex_surface: SpaceportWindow::release_rex_surface(cx),
         about: Default::default(),
+        about_frame: cx.new(|_| crate::about::FrameView::new()),
+        about_since: None,
         chrome_region: None,
         chats: Default::default(),
         sound: Default::default(),

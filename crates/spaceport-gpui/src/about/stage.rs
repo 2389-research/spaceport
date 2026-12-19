@@ -1,49 +1,51 @@
-//! The stage the 1.0 layout shows above the transport: one still, in a box of
+//! The stage the 1.0 layout shows above the transport: one scene, in a box of
 //! its own, clipped to that box.
 //!
-//! Slice 1 ships a picture, not a renderer. The still is the Dev Kit's own
-//! capture of scene 01 · Outer Track in the Vector treatment at t = 2.000 s,
-//! cropped to the 800 × 450 surface the renderer will paint, and embedded in the
-//! binary: nothing here reads a file at run time, calls a daemon or fetches
-//! anything. There is no clock and no frame job on this route, so nothing on the
-//! stage moves and nothing asks the window to repaint.
+//! A frame is the handoff's ([`super::handoff`]): the view asks for a picture at
+//! the size this box gives it, the drawing runs off the window's thread, and the
+//! picture is painted here, clipped to the stage. Between one picture and the
+//! next — and while a new scene's first frame is still being drawn — the stage
+//! shows the ground the new look resolves, never the picture it replaced, so the
+//! name under the artwork never identifies the scene it has left.
 //!
 //! The box is 16:9 of the narrower of its width and the height the rest of the
 //! document leaves it, so a compact window shrinks the picture rather than
-//! pushing the words off the panel.
+//! pushing the words off the panel. The surfaces the page opens over the artwork
+//! — the display options and the scene menu — are children of this box, so they
+//! can never reach the reading area.
 
-use super::document::{Room, reading_size};
-use super::session::{Palette, Style};
+use super::document::Room;
+use super::session::{Field, Ground, Palette, Style, TINT};
+use super::transport::control_shell;
 use crate::SpaceportWindow;
 use crate::fonts::StyledFont;
 use crate::i18n::fl;
 use crate::sidebar::label_text;
 use gpui::{prelude::*, *};
 
-/// The instant the still was captured at, in the scene's own seconds. A still
-/// has no clock; this is where the renderer and the music will resume from.
-pub(super) const AT: f64 = 2.;
-
-/// The still's path in the app's one asset source, where GPUI decodes it off the
-/// window thread and keeps the texture. The Dev Kit's capture of scene 01 in the
-/// Vector treatment at t = 2.000 s, cropped to its 800 × 450 surface — the kit's
-/// 451st row is the surface's own bottom rule.
-///
-/// Provenance: the Spaceport About Dev Kit, artifact
-/// `spaceport-about-dev-kit-source`, path `docs/frames/outer-track-vector.png`
-/// (800 × 451, scene 01 · Outer Track, Vector treatment, Full color, dark panel,
-/// wordmark on, t = 2.000 s), cropped to its first 800 × 450 rows and checked
-/// in as `assets/about/outer-track-vector-800x450.png`.
-///
-/// The kit's source SHA-256 is
-/// `5c51e361953824dc73498d2cd3746b1357ee25f0ce082ead4c3283d61c59bd6f`; the
-/// cropped asset's is
-/// `12f7d0e078aabf2d8e0e2f3b746ed0e7690720a000aa0c822f5d3d8b6212e648`.
-pub(super) const STILL: &str = spaceport_icons::ABOUT_STILL;
+/// One control the display options offer: the stop of the page's keyboard it
+/// holds, the words it draws, whether it is the one in use, and whether it
+/// carries the tint's own swatch beside those words.
+struct Offer {
+    chosen: bool,
+    field: Field,
+    name: String,
+    swatch: bool,
+}
 
 impl SpaceportWindow {
-    /// The still, in its own clipped box, centred in the panel.
-    pub(super) fn render_about_stage(&self, room: &Room, text: f32) -> Div {
+    /// The box the stage has in a window `viewport` big, which is the box a
+    /// frame is drawn for: the one place the stage's size is measured, so the
+    /// frame and the element it is painted into never disagree.
+    pub(crate) fn about_stage_box(&self, viewport: Size<Pixels>) -> Size<Pixels> {
+        let text = super::document::reading_size(self.config.ui.size);
+        Room::of(viewport).stage(self.about.expanded, text)
+    }
+
+    /// The stage, centred in the panel, holding the frame the handoff draws and
+    /// whichever surface the page has opened over it.
+    pub(super) fn render_about_stage(&self, room: &Room, cx: &mut Context<Self>) -> Div {
+        let text = super::document::reading_size(self.config.ui.size);
         let stage = room.stage(self.about.expanded, text);
         div()
             .debug_selector(|| "about-stage".into())
@@ -53,48 +55,32 @@ impl SpaceportWindow {
             .h(stage.height)
             .overflow_hidden()
             .bg(rgb(self.theme.background))
-            .child(
-                // One element per open, named by the session's own token: a
-                // decoded still, and the row it was drawn over, belong to the
-                // session that asked for them.
-                img(STILL)
-                    .id(ElementId::Name(
-                        format!("{}-{}", "about-still", self.about.token()).into(),
-                    ))
-                    .size_full()
-                    .object_fit(ObjectFit::Contain)
-                    .debug_selector(|| "about-still".into()),
-            )
-            .children(self.about.options.then(|| self.render_about_options()))
+            .child(self.about_frame.clone())
+            .children(self.about.options.then(|| self.render_about_options(cx)))
+            .children(self.about.picker.then(|| self.render_about_picker(cx)))
     }
 
     /// The display options, anchored over the artwork: the surface is a child of
     /// the stage's own box, so it can never reach the reading area, and it
-    /// scrolls inside a short stage rather than growing past it.
+    /// replaces the art on a short stage, scrolling inside it rather than growing
+    /// past it.
     ///
-    /// What it offers is what the still can say about itself — its scene, its
-    /// instant, its palette and its treatment — with the palette and treatment
-    /// drawn as the one in use rather than as a choice. The still is one fixed
-    /// capture, so recolouring or redrawing it is exactly the kind of control
-    /// slice 2 brings, and a control that cannot do what it says is not drawn as
-    /// one.
-    fn render_about_options(&self) -> Stateful<Div> {
-        let text = reading_size(self.config.ui.size);
-        let palette = Palette::ALL
-            .into_iter()
-            .map(|offered| mark(self.about.palette == offered, offered.name()))
-            .collect::<Vec<_>>()
-            .join("  ");
-        let styles = Style::ALL
-            .into_iter()
-            .map(|offered| mark(self.about.style == offered, offered.name()))
-            .collect::<Vec<_>>()
-            .join("  ");
-        div()
+    /// Every offer is a control that says what it will do: the palette, the
+    /// treatment, the lettering and the panel the drawing is previewed on. The
+    /// Tint carries the swatch of the colour its marks are drawn in, because a
+    /// palette named Tint says nothing about what the reader would get.
+    fn render_about_options(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let text = super::document::reading_size(self.config.ui.size);
+        let mut panel = div()
             .id("about-options")
             .debug_selector(|| "about-options".into())
+            .role(Role::Group)
+            .aria_label(fl!("about-transport-options"))
             .absolute()
             .inset(px(0.))
+            .flex()
+            .flex_col()
+            .items_start()
             .overflow_y_scroll()
             .bg(rgb(self.theme.surface))
             .px(px(text * 0.6))
@@ -104,26 +90,141 @@ impl SpaceportWindow {
             .line_height(px(super::document::reading_leading(text)))
             .text_color(rgb(self.theme.foreground))
             .child(label_text(&fl!(
-                "about-options-still",
+                "about-options-scene",
                 slot = format!("{:02}", self.about.scene.slot()),
-                scene = self.about.scene.name(),
-                seconds = format!("{:.3}", AT)
-            )))
-            .child(label_text(&fl!("about-options-palette", palette = palette)))
-            .child(label_text(&fl!("about-options-style", style = styles)))
-            .child(label_text(&fl!(
-                "about-options-lettering",
-                lettering = if self.about.lettering {
-                    fl!("about-options-lettering-on")
+                scene = self.about.scene.name()
+            )));
+        let palette = Palette::ALL
+            .into_iter()
+            .map(|offered| Offer {
+                chosen: self.about.palette == offered,
+                field: match offered {
+                    Palette::FullColor => Field::FullColor,
+                    Palette::Mono => Field::Mono,
+                    Palette::Tint => Field::Tint,
+                },
+                name: offered.name(),
+                swatch: offered == Palette::Tint,
+            })
+            .collect();
+        panel = panel.child(self.render_options_row(fl!("about-options-palette"), palette, cx));
+        let styles = Style::ALL
+            .into_iter()
+            .map(|offered| Offer {
+                chosen: self.about.style == offered,
+                field: match offered {
+                    Style::Vector => Field::Vector,
+                    Style::Pixel => Field::Pixel,
+                },
+                name: offered.name(),
+                swatch: false,
+            })
+            .collect();
+        panel = panel.child(self.render_options_row(fl!("about-options-style"), styles, cx));
+        panel = panel.child(self.render_options_row(
+            fl!("about-options-lettering"),
+            vec![Offer {
+                chosen: self.about.lettering,
+                field: Field::Lettering,
+                name: if self.about.lettering {
+                    fl!("about-options-lettering-hide")
                 } else {
-                    fl!("about-options-lettering-off")
-                }
-            )))
+                    fl!("about-options-lettering-show")
+                },
+                swatch: false,
+            }],
+            cx,
+        ));
+        let panels = Ground::ALL
+            .into_iter()
+            .map(|offered| Offer {
+                chosen: self.about.ground == offered,
+                field: match offered {
+                    Ground::Dark => Field::GroundDark,
+                    Ground::Light => Field::GroundLight,
+                },
+                name: offered.name(),
+                swatch: false,
+            })
+            .collect();
+        panel.child(self.render_options_row(fl!("about-options-preview"), panels, cx))
+    }
+
+    /// One row of the options: the field's own name and the controls it offers
+    /// beside it, wrapping rather than leaving the panel.
+    fn render_options_row(&self, name: String, offers: Vec<Offer>, cx: &mut Context<Self>) -> Div {
+        let text = super::document::reading_size(self.config.ui.size);
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(text * 0.4))
+            .w_full()
+            .child(div().flex_none().child(label_text(&name)))
+            .children(
+                offers
+                    .into_iter()
+                    .map(|offer| self.render_options_control(offer, cx))
+                    .collect::<Vec<_>>(),
+            )
+    }
+
+    /// One offer of the options, as a control that acts: the one in use says so
+    /// with the panel's accent, and the stop the keyboard holds is ringed.
+    fn render_options_control(&self, offer: Offer, cx: &mut Context<Self>) -> Stateful<Div> {
+        let field = offer.field;
+        let held = self.about.focused == field;
+        let chosen = offer.chosen;
+        control_shell(&self.theme, field.id(), offer.name.clone(), true)
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(4.))
+            .aria_selected(chosen)
+            .when(chosen, |shell| {
+                shell
+                    .border_1()
+                    .border_color(crate::menu::accent(&self.theme))
+                    .text_color(crate::menu::accent(&self.theme))
+            })
+            .when(held, |shell| {
+                shell
+                    .border_1()
+                    .border_color(crate::menu::accent(&self.theme))
+            })
+            .child(div().flex_none().child(label_text(&offer.name)))
+            .when(offer.swatch, |shell| shell.child(swatch()))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.take_option(field);
+                cx.notify();
+            }))
+    }
+
+    /// Takes one offer of the display options: what the stage draws and how.
+    /// Anything else is not an offer, and nothing happens.
+    pub(super) fn take_option(&mut self, option: Field) {
+        match option {
+            Field::FullColor => self.about.show_palette(Palette::FullColor),
+            Field::Mono => self.about.show_palette(Palette::Mono),
+            Field::Tint => self.about.show_palette(Palette::Tint),
+            Field::Vector => self.about.draw_as(Style::Vector),
+            Field::Pixel => self.about.draw_as(Style::Pixel),
+            Field::Lettering => self.about.toggle_lettering(),
+            Field::GroundDark => self.about.preview_on(Ground::Dark),
+            Field::GroundLight => self.about.preview_on(Ground::Light),
+            _ => {}
+        }
     }
 }
 
-/// One offer of the display options, the one in use marked: the panel says what
-/// the still is, and marks the choice rather than pretending to take one.
-fn mark(chosen: bool, name: String) -> String {
-    if chosen { format!("[{name}]") } else { name }
+/// The tint's own colour, as the options show it beside the palette that draws
+/// in it.
+fn swatch() -> impl IntoElement {
+    div()
+        .debug_selector(|| "about-tint-swatch".into())
+        .flex_none()
+        .size(px(10.))
+        .rounded(px(2.))
+        .bg(rgb(TINT))
 }

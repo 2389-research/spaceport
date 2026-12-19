@@ -12,11 +12,14 @@ mod document;
 mod en_xa;
 mod ink;
 mod links;
+mod options;
 mod palette;
 mod pick;
+mod picker;
 mod scene;
 mod selection;
 mod session;
+mod stage;
 mod transport;
 mod wordmark;
 

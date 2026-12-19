@@ -165,7 +165,9 @@ impl SpaceportWindow {
             return;
         }
         // The About box owns its own keys: Tab walks its stops, Enter takes one,
-        // F expands the stage and Escape unwinds the page before it closes.
+        // the arrows and 1–9/0 choose a scene, V, H and Space are the drawing's
+        // presentation, F expands the stage and Escape unwinds the page before
+        // it closes. A key it does not spend is the chrome's, as before.
         if self.about_key(event, window, cx) {
             return;
         }

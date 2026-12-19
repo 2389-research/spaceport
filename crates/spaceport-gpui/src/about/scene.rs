@@ -32,12 +32,8 @@ pub(super) const ROOM_BOTTOM: f32 = 12.;
 /// The room the stage leaves above the marquee's band, so it sits off the
 /// panel's own edge.
 const BAND_TOP: f32 = 2.;
-/// The most frames a second the scene asks for. The About box is the one place
-/// allowed to burn a frame: the cost is a window scene rebuild per frame, about
-/// what a working agent's mark costs at [`spaceport_motion::MARK_MAX_FPS`], and
-/// it stops the moment the box closes, because the scene goes with it. Thirty
-/// was enough to keep a demo's drift smooth; at sixty the frame test that
-/// counts the scene's requests stops counting them, so the raise waits on that.
+/// The most frames a second the legacy scene asks for, which is the live stage's
+/// rate too: one home for the box's frame budget ([`super::FPS`]).
 pub(super) const FPS: f32 = 30.;
 
 /// Whether the legacy overlay is asked for: the variable is set, and this is a

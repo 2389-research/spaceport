@@ -1,4 +1,4 @@
-//! The 1.0 route's document: the still's stage, the transport that drives it,
+//! The 1.0 route's document: the stage, the transport that drives it,
 //! the reading area the release facts live in, and the footer that closes it.
 //!
 //! The reading area is where every word of the box lives, and nothing may enter
@@ -19,7 +19,7 @@ use crate::i18n::fl;
 use crate::sidebar::label_text;
 use gpui::{prelude::*, *};
 
-/// The still's aspect: the Dev Kit's Vector surface is 800 × 450.
+/// The stage's aspect: the Dev Kit's Vector surface is 800 × 450.
 pub(super) const ASPECT: f32 = 16. / 9.;
 /// The height the transport row keeps at the window's normal text size. The
 /// reference starts every control from this, and a larger text size grows the
@@ -43,7 +43,7 @@ const STAGE_GAP: f32 = 4.;
 /// against the 12 px the window's chrome starts from. The reference asks for
 /// near 13 px mono at the normal size; this reads a little under it, because at
 /// 13 px four more rows of the standard English release wrap at the panel's
-/// width and the still loses a quarter of its height at 505 × 627 to make the
+/// width and the stage loses a quarter of its height at 505 × 627 to make the
 /// room back. A larger window text size still sets a larger document.
 const READING_SHARE: f32 = 12.5 / 12.;
 /// The bounds a huge or tiny window text size still sets the document in.
@@ -119,8 +119,8 @@ impl Room {
 }
 
 impl SpaceportWindow {
-    /// The whole document: the still's stage, the transport, the reading area
-    /// and the footer, in the order the reader reads them.
+    /// The whole document: the stage, the transport that drives it, the reading
+    /// area and the footer, in the order the reader reads them.
     pub(super) fn render_about_document(&self, room: Room, cx: &mut Context<Self>) -> Div {
         let text = reading_size(self.config.ui.size);
         let ink = RowInk::on_surface(&self.theme);
@@ -134,8 +134,8 @@ impl SpaceportWindow {
             .text_font(&self.config.terminal)
             .text_size(px(text))
             .line_height(px(reading_leading(text)))
-            .child(self.render_about_stage(&room, text))
-            .child(self.render_about_transport(text, cx))
+            .child(self.render_about_stage(&room, cx))
+            .child(self.render_about_transport(room.width, text, cx))
             .child(
                 div()
                     .flex_none()

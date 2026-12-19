@@ -43,7 +43,7 @@ mod tests;
 use super::AboutSession;
 use super::catalog::Scene;
 use super::render::{Rgba, Surface, mask, outer};
-use super::session::{Palette, Style};
+use super::session::{Ground, Palette, Style};
 use gpui::{prelude::*, *};
 use image::RgbaImage;
 use std::sync::Arc;
@@ -63,15 +63,15 @@ struct Destination {
 }
 
 impl Destination {
-    /// The box `bounds` gives the stage at `scale`, or `None` when it holds no
-    /// pixels: a zero-sized stage draws nothing and asks for nothing.
-    fn of(bounds: Bounds<Pixels>, scale: f32) -> Option<Self> {
+    /// The box the stage is given at `scale`, or `None` when it holds no pixels:
+    /// a zero-sized stage draws nothing and asks for nothing.
+    fn of(box_: Size<Pixels>, scale: f32) -> Option<Self> {
         let side = |length: Pixels| {
             let device = f64::from(f32::from(length)) * f64::from(scale);
             // A box that rounds to no pixels is no box at all.
             (device.is_finite() && device >= 0.5).then(|| device.round() as u32)
         };
-        Self::bounded(side(bounds.size.width)?, side(bounds.size.height)?)
+        Self::bounded(side(box_.width)?, side(box_.height)?)
     }
 
     /// `width` by `height`, shrunk together until neither side nor the bytes
@@ -105,6 +105,8 @@ struct FrameInput {
     /// The generation of the look below, stamped by [`Handoff::want`]: a frame
     /// drawn for an earlier one is stale.
     generation: u64,
+    /// The panel the drawing is previewed on.
+    ground: Ground,
     lettering: bool,
     palette: Palette,
     scene: Scene,
@@ -121,6 +123,7 @@ impl FrameInput {
         Self {
             elapsed,
             generation: 0,
+            ground: look.ground,
             lettering: look.lettering,
             palette: look.palette,
             scene: look.scene,
@@ -132,6 +135,7 @@ impl FrameInput {
     /// Everything but the clock: a change here is a different picture.
     fn look(self) -> Look {
         Look {
+            ground: self.ground,
             lettering: self.lettering,
             palette: self.palette,
             scene: self.scene,
@@ -146,6 +150,7 @@ impl FrameInput {
 /// picture and must not starve the job that is already drawing it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Look {
+    ground: Ground,
     lettering: bool,
     palette: Palette,
     scene: Scene,
@@ -156,6 +161,7 @@ struct Look {
 impl Look {
     fn of(session: &AboutSession) -> Self {
         Self {
+            ground: session.ground,
             lettering: session.lettering,
             palette: session.palette,
             scene: session.scene,
@@ -363,7 +369,7 @@ impl Handoff {
     /// what a selection change shows instead of the picture it replaced.
     fn ground(&self) -> Option<Rgba> {
         self.look
-            .map(|look| draw::ground(look.scene, look.palette, look.style))
+            .map(|look| draw::ground(look.scene, look.palette, look.style, look.ground))
     }
 
     /// Shuts the box: every completion is invalidated before the requests and
@@ -407,6 +413,15 @@ impl Handoff {
             || self.waiting == Some(*input)
     }
 
+    /// Whether `input` at `destination` is a look or a box this handoff has not
+    /// been asked for: the stage's look or its size moved since the last
+    /// request. A paused box asks nothing of its clocks, so this is what tells
+    /// the window that a palette, a style, a ground, the lettering or a chosen
+    /// scene still wants a picture.
+    fn stale(&self, input: &FrameInput, destination: Destination) -> bool {
+        self.look != Some(input.look()) || self.destination != Some(destination)
+    }
+
     /// Takes the presented picture off the stage, keeping its texture for the
     /// window to drop at the next paint.
     fn retire(&mut self) {
@@ -429,18 +444,18 @@ impl FrameView {
         }
     }
 
-    /// Asks for the frame `session` wants at `elapsed` in the box `bounds` gives
-    /// the stage. One job at a time; the newest request waits behind it, and a
-    /// zero-sized stage asks for nothing.
+    /// Asks for the frame `session` wants at `elapsed` in the box the stage has.
+    /// One job at a time; the newest request waits behind it, and a zero-sized
+    /// stage asks for nothing.
     pub(crate) fn request(
         &mut self,
         session: &AboutSession,
         elapsed: f64,
-        bounds: Bounds<Pixels>,
+        stage: Size<Pixels>,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(destination) = Destination::of(bounds, window.scale_factor()) else {
+        let Some(destination) = Destination::of(stage, window.scale_factor()) else {
             return;
         };
         if let Some(input) = self
@@ -449,6 +464,22 @@ impl FrameView {
         {
             self.start(input, destination, cx);
         }
+    }
+
+    /// Whether the box's look or the stage's size has moved since the last
+    /// request, so a box whose motion is paused still asks for its new picture.
+    pub(crate) fn stale(
+        &self,
+        session: &AboutSession,
+        elapsed: f64,
+        stage: Size<Pixels>,
+        window: &Window,
+    ) -> bool {
+        let Some(destination) = Destination::of(stage, window.scale_factor()) else {
+            return false;
+        };
+        self.handoff
+            .stale(&FrameInput::of(session, elapsed), destination)
     }
 
     /// Ends the handoff of a box that is closing.

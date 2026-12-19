@@ -121,8 +121,7 @@ fn a_zero_sized_stage_asks_for_nothing(cx: &mut TestAppContext) {
     let session = opened();
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            for size in [size(px(0.), px(225.)), size(px(400.), px(0.))] {
-                let empty = Bounds::new(point(px(0.), px(0.)), size);
+            for empty in [size(px(0.), px(225.)), size(px(400.), px(0.))] {
                 view.request(&session, 0., empty, window, cx);
             }
         });
@@ -143,7 +142,7 @@ fn a_box_larger_than_the_atlas_is_bounded(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|window, _| window.set_scale_factor(2.));
     let session = opened();
-    let huge = Bounds::new(point(px(0.), px(0.)), size(px(10_000.), px(5_625.)));
+    let huge = size(px(10_000.), px(5_625.));
     cx.update(|window, cx| {
         view.update(cx, |view, cx| view.request(&session, 0., huge, window, cx));
     });

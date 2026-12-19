@@ -99,6 +99,8 @@ impl SpaceportWindow {
             _window_closed: effects.window_closed,
             _worktree_notes: effects.worktree_notes,
             about: Default::default(),
+            about_frame: cx.new(|_| crate::about::FrameView::new()),
+            about_since: None,
             active: window.is_window_active(),
             activity: Default::default(),
             agent_section_folds: [sidebar::AgentSection::Quiet].into(),
@@ -343,6 +345,7 @@ impl SpaceportWindow {
                 }
                 this.pressed_terminal_link = None;
             }
+            this.about_visibility(window, cx);
             this.report_focus();
             cx.notify();
         });
