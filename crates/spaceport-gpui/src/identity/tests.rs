@@ -2,10 +2,13 @@
 use super::*;
 
 mod collisions;
+mod displays;
 mod fixtures;
 mod hashing;
 mod labels;
+mod measuring;
 mod owners;
+mod painting;
 mod requests;
 mod slots;
 mod states;
