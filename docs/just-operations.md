@@ -22,6 +22,7 @@ recipe rather than a note.
 | `just crates` | the architecture map: every crate and its manifest `description` |
 | `just check-i18n` | Fluent catalog: messages valid and used |
 | `just check-widget-catalog` | the Vibes catalog: check toolkit inventory and declarations, plus platform coverage, proof and notes for agent status |
+| `just check-board-sync` | GitHub issues and the spaceport-crew board agree: an uncarded open issue or a done card on an open issue fails, reverse drifts are listed (needs `gh` and `$ARTIFACT_HOST_URL`) |
 | `just check-spec` | the `docs/spaceport` package's validator + tool tests |
 | `just check-just-operations` | every recipe is documented in this guide (self-enforcing) |
 | `just check-artwork` | generated icon sources match their inputs |
