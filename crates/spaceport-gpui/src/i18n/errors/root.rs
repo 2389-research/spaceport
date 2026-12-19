@@ -58,6 +58,7 @@ impl Localize for Error {
                 path = path(file),
                 error = source.to_string()
             ),
+            Self::Identity(error) => error.localize(),
             Self::ImageAnimationResize => fl!("error-image-animation-resize"),
             Self::ImageDecode(_) => fl!("error-image-decode"),
             Self::ImageDecodeLimit => fl!("error-image-decode-limit"),
