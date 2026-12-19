@@ -11,16 +11,17 @@
 //! for is GPUI's to change, and a Pixel treatment scaled by a filtered sampler
 //! is not the treatment the Dev Kit draws.
 //!
-//! Four scenes have a pass of their own here — Outer Track, whose globe
+//! Six scenes have a pass of their own here — Outer Track, whose globe
 //! projection Bounce Test shares; Deep Packet, whose five passes every scene
-//! after it borrows from; and Last Exit and Chrome Relay, the first two of the
-//! ten the pool is drawn from. The ground, the edge scales and the score strips
-//! are what every scene wears; the rest arrive a slice at a time, and nothing
-//! about the picture's journey to the window changes with them.
+//! after it borrows from; and the four the pool is drawn from so far, Last Exit,
+//! Chrome Relay, Bad Sector and Sea of RAM. The ground, the edge scales and the
+//! score strips are what every scene wears; the rest arrive a slice at a time,
+//! and nothing about the picture's journey to the window changes with them.
 
 use super::{Destination, Frame, FrameInput, Painted, Scratch};
 use crate::about::render::{
-    Rgba, Surface, edges, exit, mask, outer, packet, palette::Ink, pixel, relay, score, vector,
+    Rgba, Surface, edges, exit, mask, outer, packet, palette::Ink, pixel, relay, score, sea,
+    sector, vector,
 };
 use crate::about::session::{Palette, Scene, Style};
 use image::RgbaImage;
@@ -101,7 +102,7 @@ fn kit(scene: Scene) -> (usize, f32) {
     }
 }
 
-/// A scene's own Vector pass, by the renderer id its family sits at. Four of the
+/// A scene's own Vector pass, by the renderer id its family sits at. Six of the
 /// ten are ported so far; the catalog of slice 4 is what makes every id of
 /// `field.c`'s `switch` reachable, and a scene with no pass yet draws the ground
 /// and the frame it wears.
@@ -109,6 +110,8 @@ fn vector_pass(surface: &mut Surface, renderer: usize, t: f32, lettering: bool, 
     match renderer {
         exit::RENDERER => exit::draw_vector(surface, inks, t, lettering),
         relay::RENDERER => relay::draw_vector(surface, inks, t, lettering),
+        sector::RENDERER => sector::draw_vector(surface, inks, t, lettering),
+        sea::RENDERER => sea::draw_vector(surface, inks, t, lettering),
         outer::RENDERER => outer::draw_vector(surface, inks, t, lettering),
         packet::RENDERER => packet::draw_vector(surface, inks, t, lettering),
         _ => {}
@@ -130,6 +133,8 @@ fn pixel_pass(
     match renderer {
         exit::RENDERER => exit::draw_pixel(surface, inks, t, lettering, plate),
         relay::RENDERER => relay::draw_pixel(surface, inks, t, lettering, plate),
+        sector::RENDERER => sector::draw_pixel(surface, inks, t, lettering, plate),
+        sea::RENDERER => sea::draw_pixel(surface, inks, t, lettering, plate),
         outer::RENDERER => outer::draw_pixel(
             surface,
             inks,
