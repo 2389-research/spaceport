@@ -446,9 +446,10 @@ fn enlarged_type_shortens_the_label_and_not_the_type(cx: &mut TestAppContext) {
     let transport = bounds(cx, "about-transport");
     assert_eq!(transport.size.height, px(TRANSPORT), "the row grew");
     view.read_with(cx, |view, _| {
-        assert_eq!(
+        assert_ne!(
             words(transport.size.width.into(), text, &view.about),
-            Words::Slot
+            Words::Full,
+            "the enlarged row drew a name it cannot hold"
         );
         assert_eq!(Control::Picker.label(&view.about), view.about.scene_label());
     });

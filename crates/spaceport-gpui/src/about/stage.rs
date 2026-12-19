@@ -15,12 +15,23 @@
 //! can never reach the reading area.
 
 use super::document::Room;
-use super::session::{Palette, Style};
+use super::session::{Field, Ground, Palette, Style, TINT};
+use super::transport::control_shell;
 use crate::SpaceportWindow;
 use crate::fonts::StyledFont;
 use crate::i18n::fl;
 use crate::sidebar::label_text;
 use gpui::{prelude::*, *};
+
+/// One control the display options offer: the stop of the page's keyboard it
+/// holds, the words it draws, whether it is the one in use, and whether it
+/// carries the tint's own swatch beside those words.
+struct Offer {
+    chosen: bool,
+    field: Field,
+    name: String,
+    swatch: bool,
+}
 
 impl SpaceportWindow {
     /// The box the stage has in a window `viewport` big, which is the box a
@@ -45,30 +56,31 @@ impl SpaceportWindow {
             .overflow_hidden()
             .bg(rgb(self.theme.background))
             .child(self.about_frame.clone())
-            .children(self.about.options.then(|| self.render_about_options()))
+            .children(self.about.options.then(|| self.render_about_options(cx)))
             .children(self.about.picker.then(|| self.render_about_picker(cx)))
     }
 
     /// The display options, anchored over the artwork: the surface is a child of
     /// the stage's own box, so it can never reach the reading area, and it
-    /// scrolls inside a short stage rather than growing past it.
-    fn render_about_options(&self) -> Stateful<Div> {
+    /// replaces the art on a short stage, scrolling inside it rather than growing
+    /// past it.
+    ///
+    /// Every offer is a control that says what it will do: the palette, the
+    /// treatment, the lettering and the panel the drawing is previewed on. The
+    /// Tint carries the swatch of the colour its marks are drawn in, because a
+    /// palette named Tint says nothing about what the reader would get.
+    fn render_about_options(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let text = super::document::reading_size(self.config.ui.size);
-        let palette = Palette::ALL
-            .into_iter()
-            .map(|offered| mark(self.about.palette == offered, offered.name()))
-            .collect::<Vec<_>>()
-            .join("  ");
-        let styles = Style::ALL
-            .into_iter()
-            .map(|offered| mark(self.about.style == offered, offered.name()))
-            .collect::<Vec<_>>()
-            .join("  ");
-        div()
+        let mut panel = div()
             .id("about-options")
             .debug_selector(|| "about-options".into())
+            .role(Role::Group)
+            .aria_label(fl!("about-transport-options"))
             .absolute()
             .inset(px(0.))
+            .flex()
+            .flex_col()
+            .items_start()
             .overflow_y_scroll()
             .bg(rgb(self.theme.surface))
             .px(px(text * 0.6))
@@ -81,21 +93,138 @@ impl SpaceportWindow {
                 "about-options-scene",
                 slot = format!("{:02}", self.about.scene.slot()),
                 scene = self.about.scene.name()
-            )))
-            .child(label_text(&fl!("about-options-palette", palette = palette)))
-            .child(label_text(&fl!("about-options-style", style = styles)))
-            .child(label_text(&fl!(
-                "about-options-lettering",
-                lettering = if self.about.lettering {
-                    fl!("about-options-lettering-on")
+            )));
+        let palette = Palette::ALL
+            .into_iter()
+            .map(|offered| Offer {
+                chosen: self.about.palette == offered,
+                field: match offered {
+                    Palette::FullColor => Field::FullColor,
+                    Palette::Mono => Field::Mono,
+                    Palette::Tint => Field::Tint,
+                },
+                name: offered.name(),
+                swatch: offered == Palette::Tint,
+            })
+            .collect();
+        panel = panel.child(self.render_options_row(fl!("about-options-palette"), palette, cx));
+        let styles = Style::ALL
+            .into_iter()
+            .map(|offered| Offer {
+                chosen: self.about.style == offered,
+                field: match offered {
+                    Style::Vector => Field::Vector,
+                    Style::Pixel => Field::Pixel,
+                },
+                name: offered.name(),
+                swatch: false,
+            })
+            .collect();
+        panel = panel.child(self.render_options_row(fl!("about-options-style"), styles, cx));
+        panel = panel.child(self.render_options_row(
+            fl!("about-options-lettering"),
+            vec![Offer {
+                chosen: self.about.lettering,
+                field: Field::Lettering,
+                name: if self.about.lettering {
+                    fl!("about-options-lettering-hide")
                 } else {
-                    fl!("about-options-lettering-off")
-                }
-            )))
+                    fl!("about-options-lettering-show")
+                },
+                swatch: false,
+            }],
+            cx,
+        ));
+        let panels = Ground::ALL
+            .into_iter()
+            .map(|offered| Offer {
+                chosen: self.about.ground == offered,
+                field: match offered {
+                    Ground::Dark => Field::GroundDark,
+                    Ground::Light => Field::GroundLight,
+                },
+                name: offered.name(),
+                swatch: false,
+            })
+            .collect();
+        panel.child(self.render_options_row(fl!("about-options-preview"), panels, cx))
+    }
+
+    /// One row of the options: the field's own name and the controls it offers
+    /// beside it, wrapping rather than leaving the panel.
+    fn render_options_row(&self, name: String, offers: Vec<Offer>, cx: &mut Context<Self>) -> Div {
+        let text = super::document::reading_size(self.config.ui.size);
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(text * 0.4))
+            .w_full()
+            .child(div().flex_none().child(label_text(&name)))
+            .children(
+                offers
+                    .into_iter()
+                    .map(|offer| self.render_options_control(offer, cx))
+                    .collect::<Vec<_>>(),
+            )
+    }
+
+    /// One offer of the options, as a control that acts: the one in use says so
+    /// with the panel's accent, and the stop the keyboard holds is ringed.
+    fn render_options_control(&self, offer: Offer, cx: &mut Context<Self>) -> Stateful<Div> {
+        let field = offer.field;
+        let held = self.about.focused == field;
+        let chosen = offer.chosen;
+        control_shell(&self.theme, field.id(), offer.name.clone(), true)
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(4.))
+            .aria_selected(chosen)
+            .when(chosen, |shell| {
+                shell
+                    .border_1()
+                    .border_color(crate::menu::accent(&self.theme))
+                    .text_color(crate::menu::accent(&self.theme))
+            })
+            .when(held, |shell| {
+                shell
+                    .border_1()
+                    .border_color(crate::menu::accent(&self.theme))
+            })
+            .child(div().flex_none().child(label_text(&offer.name)))
+            .when(offer.swatch, |shell| shell.child(swatch()))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.take_option(field);
+                cx.notify();
+            }))
+    }
+
+    /// Takes one offer of the display options: what the stage draws and how.
+    /// Anything else is not an offer, and nothing happens.
+    pub(super) fn take_option(&mut self, option: Field) {
+        match option {
+            Field::FullColor => self.about.show_palette(Palette::FullColor),
+            Field::Mono => self.about.show_palette(Palette::Mono),
+            Field::Tint => self.about.show_palette(Palette::Tint),
+            Field::Vector => self.about.draw_as(Style::Vector),
+            Field::Pixel => self.about.draw_as(Style::Pixel),
+            Field::Lettering => self.about.toggle_lettering(),
+            Field::GroundDark => self.about.preview_on(Ground::Dark),
+            Field::GroundLight => self.about.preview_on(Ground::Light),
+            _ => {}
+        }
     }
 }
 
-/// One offer of the display options, the one in use marked.
-fn mark(chosen: bool, name: String) -> String {
-    if chosen { format!("[{name}]") } else { name }
+/// The tint's own colour, as the options show it beside the palette that draws
+/// in it.
+fn swatch() -> impl IntoElement {
+    div()
+        .debug_selector(|| "about-tint-swatch".into())
+        .flex_none()
+        .size(px(10.))
+        .rounded(px(2.))
+        .bg(rgb(TINT))
 }

@@ -58,21 +58,26 @@ about-transport-music-on = Music on, unavailable
 # The numbered scene menu the picker opens over the artwork.
 about-picker = Scenes
 
-## The display options, anchored over the artwork. They name what the still is
-## rather than offering a change it cannot take.
+## The display options, anchored over the artwork: what the stage draws and how
+## it draws it, each a control that says what pressing it does. The captions are
+## the NFO's own field names, padded out the way the document's are.
 
 # $slot is the scene's number and $scene its name, kept verbatim.
 about-options-scene = Scene { $slot } · { $scene }
-about-options-palette = palette...: { $palette }
-about-options-style = style.....: { $style }
-about-options-lettering = lettering.: { $lettering }
-about-options-lettering-on = on
-about-options-lettering-off = off
+about-options-palette = palette...:
+about-options-style = style.....:
+about-options-lettering = lettering.:
+about-options-preview = preview...:
+about-options-lettering-hide = Hide the lettering
+about-options-lettering-show = Show the lettering
 about-palette-full-color = Full color
 about-palette-mono = Mono
 about-palette-tint = Tint
 about-style-vector = Vector
 about-style-pixel = Pixel
+# The local preview of the drawing on a light or a dark panel.
+about-ground-dark = Dark panel
+about-ground-light = Light panel
 
 ## Copying the version: the row says what happened in the space it already
 ## takes, so nothing on the panel moves.

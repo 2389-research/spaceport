@@ -67,17 +67,34 @@ pub(crate) enum Copy {
 pub(crate) enum Field {
     Copy,
     Expand,
+    FullColor,
+    GroundDark,
+    GroundLight,
+    Lettering,
     License,
+    Mono,
     Next,
     Notices,
     Ok,
     Options,
     Pause,
     Picker,
+    Pixel,
     Previous,
     Repository,
+    Tint,
     Upstream,
+    Vector,
     Website,
+}
+
+/// The two panels the stage can preview the artwork on: the local light and dark
+/// preview, which changes the drawing and leaves the document alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Ground {
+    #[default]
+    Dark,
+    Light,
 }
 
 /// The two treatments the stage can draw in.
@@ -91,7 +108,7 @@ pub(crate) enum Style {
 /// How the box draws its document.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Route {
-    /// The 1.0 layout: a still in its own clipped stage, the transport under
+    /// The 1.0 layout: a live stage in a box of its own, the transport under
     /// it, the reading area, and the footer. The ordinary route.
     Document,
     /// The animated overlay the box has always drawn: the demo's canvas behind
@@ -102,6 +119,11 @@ pub(crate) enum Route {
     /// the stage falls back to. Slice 1 defines the seam; nothing selects it.
     Plain,
 }
+
+/// The colour the Tint palette draws its marks in: the kit's own neutral white,
+/// which its lift mixes a dark tint toward, and the colour the options show in
+/// the Tint's swatch.
+pub(crate) const TINT: u32 = 0xf8_f8_f8;
 
 /// The three palettes the display options offer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -141,22 +163,43 @@ impl Field {
     /// reach.
     pub(crate) const EXPANDED: [Self; 3] = [Self::Options, Self::Expand, Self::Ok];
 
+    /// The stops the display options hold while they are over the artwork: what
+    /// the stage draws and how it draws it, in the order the panel lists them.
+    pub(crate) const OPTIONS: [Self; 8] = [
+        Self::FullColor,
+        Self::Mono,
+        Self::Tint,
+        Self::Vector,
+        Self::Pixel,
+        Self::Lettering,
+        Self::GroundDark,
+        Self::GroundLight,
+    ];
+
     /// The debug selector of the control this stop holds, so the painter can
     /// ring it and a test can find it.
     pub(crate) fn id(self) -> &'static str {
         match self {
             Self::Copy => "about-version",
             Self::Expand => "about-expand",
+            Self::FullColor => "about-palette-full-color",
+            Self::GroundDark => "about-preview-dark",
+            Self::GroundLight => "about-preview-light",
+            Self::Lettering => "about-lettering",
             Self::License => "about-license",
+            Self::Mono => "about-palette-mono",
             Self::Next => "about-next",
             Self::Notices => "about-notices",
             Self::Ok => "about-close",
             Self::Options => "about-display-options",
             Self::Pause => "about-pause",
             Self::Picker => "about-picker",
+            Self::Pixel => "about-style-pixel",
             Self::Previous => "about-previous",
             Self::Repository => "about-repository",
+            Self::Tint => "about-palette-tint",
             Self::Upstream => "about-upstream-repository",
+            Self::Vector => "about-style-vector",
             Self::Website => "about-website",
         }
     }
@@ -172,12 +215,20 @@ impl Field {
             Self::Website => Some(super::WEBSITE),
             Self::Copy
             | Self::Expand
+            | Self::FullColor
+            | Self::GroundDark
+            | Self::GroundLight
+            | Self::Lettering
+            | Self::Mono
             | Self::Next
             | Self::Ok
             | Self::Options
             | Self::Pause
             | Self::Picker
-            | Self::Previous => None,
+            | Self::Pixel
+            | Self::Previous
+            | Self::Tint
+            | Self::Vector => None,
         }
     }
 
@@ -200,6 +251,19 @@ impl Field {
         Self::Notices,
         Self::Ok,
     ];
+}
+
+impl Ground {
+    /// Both panels, in the order the options offer them.
+    pub(crate) const ALL: [Self; 2] = [Self::Dark, Self::Light];
+
+    /// The panel's own name, as the options word it.
+    pub(crate) fn name(self) -> String {
+        match self {
+            Self::Dark => fl!("about-ground-dark"),
+            Self::Light => fl!("about-ground-light"),
+        }
+    }
 }
 
 impl Palette {
@@ -263,6 +327,8 @@ pub(crate) struct AboutSession {
     expanded_from: Option<Field>,
     /// The stop of the page's keyboard that holds it.
     pub(crate) focused: Field,
+    /// The panel the stage previews the artwork on.
+    pub(crate) ground: Ground,
     /// Whether the window is hidden, minimized or wholly covered. Both clocks
     /// are suspended while it is, and drawing asks for nothing.
     pub(crate) hidden: bool,
@@ -277,6 +343,9 @@ pub(crate) struct AboutSession {
     open: u64,
     /// Whether the display options surface is open.
     pub(crate) options: bool,
+    /// The stop the page held when the options took the keyboard, so dismissing
+    /// them gives it back.
+    options_from: Option<Field>,
     /// The palette the display options name.
     pub(crate) palette: Palette,
     /// Whether the reader paused the motion of the artwork, which is the scene
@@ -306,12 +375,14 @@ impl Default for AboutSession {
             expanded: false,
             expanded_from: None,
             focused: Field::Ok,
+            ground: Ground::default(),
             hidden: false,
             lettering: true,
             module_time: Clock::default(),
             music_off: true,
             open: 0,
             options: false,
+            options_from: None,
             palette: Palette::default(),
             paused: false,
             picker: false,
@@ -381,11 +452,14 @@ impl AboutSession {
         }
     }
 
-    /// The stop Tab takes after this one, and Shift-Tab the one before. With
-    /// the box expanded the document is out of reach, so only the transport and
-    /// OK keep a stop.
+    /// The stop Tab takes after this one, and Shift-Tab the one before. A
+    /// surface over the artwork holds the keyboard while it is open: the options
+    /// walk their own controls, and an expanded stage keeps only the transport
+    /// and OK.
     pub(crate) fn step(&self, back: bool) -> Field {
-        let stops: Vec<Field> = if self.expanded {
+        let stops: Vec<Field> = if self.options {
+            Field::OPTIONS.to_vec()
+        } else if self.expanded {
             Field::EXPANDED.to_vec()
         } else {
             Field::ALL.to_vec()
@@ -423,11 +497,28 @@ impl AboutSession {
 
     /// Opens the display options over the artwork, or dismisses them. One
     /// surface at a time: the scene menu closes as this one opens, and the other
-    /// way round.
+    /// way round. Opening takes the keyboard to the options' first control and
+    /// dismissing gives back the stop the page held before them.
     pub(crate) fn toggle_options(&mut self) {
-        self.options = !self.options;
         if self.options {
-            self.picker = false;
+            self.close_options();
+            return;
+        }
+        self.options = true;
+        self.picker = false;
+        self.options_from = Some(self.focused);
+        self.focused = Field::FullColor;
+    }
+
+    /// Dismisses the display options and gives the keyboard back to the stop
+    /// that held it before them, so a reader who opened them mid-document keeps
+    /// their place.
+    fn close_options(&mut self) {
+        self.options = false;
+        if let Some(from) = self.options_from.take()
+            && Field::ALL.contains(&from)
+        {
+            self.focused = from;
         }
     }
 
@@ -468,11 +559,12 @@ impl AboutSession {
     }
 
     /// The Escape stack, in the reference's order: dismiss the surface over the
-    /// artwork, then return from the expansion, and only then close the box.
+    /// artwork (giving the keyboard back), then return from the expansion, and
+    /// only then close the box.
     /// Answers whether this press was spent on the page.
     pub(crate) fn escape(&mut self) -> bool {
         if self.options {
-            self.options = false;
+            self.close_options();
             return true;
         }
         if self.picker {
@@ -561,15 +653,33 @@ impl AboutSession {
     /// Swaps the treatment, Vector for Pixel and back, keeping the instant the
     /// drawing has reached.
     pub(crate) fn toggle_style(&mut self) {
-        self.style = match self.style {
+        self.draw_as(match self.style {
             Style::Vector => Style::Pixel,
             Style::Pixel => Style::Vector,
-        };
+        });
+    }
+
+    /// Draws the stage in `style`, keeping the instant it has reached and every
+    /// other choice of the reader's.
+    pub(crate) fn draw_as(&mut self, style: Style) {
+        self.style = style;
+    }
+
+    /// Draws the stage in `palette`, keeping the instant it has reached.
+    pub(crate) fn show_palette(&mut self, palette: Palette) {
+        self.palette = palette;
     }
 
     /// Hides or shows the decorative lettering, and nothing else: the drawing,
     /// the clock and the palette are the reader's as they were.
     pub(crate) fn toggle_lettering(&mut self) {
         self.lettering = !self.lettering;
+    }
+
+    /// Previews the artwork on a light or a dark panel, which changes the drawing
+    /// and nothing else: the clock, the treatment, the palette and the document
+    /// are the reader's as they were.
+    pub(crate) fn preview_on(&mut self, ground: Ground) {
+        self.ground = ground;
     }
 }

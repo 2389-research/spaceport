@@ -1,4 +1,4 @@
-//! The 1.0 route's document: the still's stage, the transport that drives it,
+//! The 1.0 route's document: the stage, the transport that drives it,
 //! the reading area the release facts live in, and the footer that closes it.
 //!
 //! The reading area is where every word of the box lives, and nothing may enter
@@ -19,7 +19,7 @@ use crate::i18n::fl;
 use crate::sidebar::label_text;
 use gpui::{prelude::*, *};
 
-/// The still's aspect: the Dev Kit's Vector surface is 800 × 450.
+/// The stage's aspect: the Dev Kit's Vector surface is 800 × 450.
 pub(super) const ASPECT: f32 = 16. / 9.;
 /// The height the transport row keeps at the window's normal text size. The
 /// reference starts every control from this, and a larger text size grows the
@@ -43,7 +43,7 @@ const STAGE_GAP: f32 = 4.;
 /// against the 12 px the window's chrome starts from. The reference asks for
 /// near 13 px mono at the normal size; this reads a little under it, because at
 /// 13 px four more rows of the standard English release wrap at the panel's
-/// width and the still loses a quarter of its height at 505 × 627 to make the
+/// width and the stage loses a quarter of its height at 505 × 627 to make the
 /// room back. A larger window text size still sets a larger document.
 const READING_SHARE: f32 = 12.5 / 12.;
 /// The bounds a huge or tiny window text size still sets the document in.

@@ -126,6 +126,18 @@ impl SpaceportWindow {
                 self.about.skip(false);
                 self.spend(window, cx);
             }
+            // One of the display options: what the stage draws and how.
+            option @ (Field::FullColor
+            | Field::Mono
+            | Field::Tint
+            | Field::Vector
+            | Field::Pixel
+            | Field::Lettering
+            | Field::GroundDark
+            | Field::GroundLight) => {
+                self.take_option(option);
+                self.spend(window, cx);
+            }
             field => {
                 if let Some(url) = field.url() {
                     cx.open_url(url);

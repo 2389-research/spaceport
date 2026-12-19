@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::about::catalog::Scene;
+use crate::about::session::Ground;
 
 /// The stage's frame opened as the document opens it: a view of its own, with no
 /// About box around it.
@@ -64,7 +65,12 @@ fn a_selection_puts_its_ground_up_until_its_first_frame(cx: &mut TestAppContext)
         );
         assert_eq!(
             view.handoff.ground(),
-            Some(draw::ground(session.scene, session.palette, session.style)),
+            Some(draw::ground(
+                session.scene,
+                session.palette,
+                session.style,
+                session.ground,
+            )),
             "the stage is not the new scene's ground"
         );
     });
@@ -132,5 +138,46 @@ fn a_hundred_switches_leave_nothing_behind(cx: &mut TestAppContext) {
     view.read_with(cx, |view, _| {
         let shown = view.handoff.shown.as_ref().expect("the last frame");
         assert_eq!(shown.input.scene, last);
+    });
+}
+
+/// The light preview is a different drawing, not a different document: the frame
+/// the stage asks for is drawn on the light panel, and a preview taken while the
+/// drawing runs keeps the instant it had reached.
+#[gpui::test]
+fn a_light_preview_draws_the_artwork_on_a_light_panel(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let mut session = opened();
+    ask(&view, &session, 1.25, cx);
+    cx.run_until_parked();
+    paint(cx);
+    let lit = shown_picture(&view, cx);
+
+    session.preview_on(Ground::Light);
+    ask(&view, &session, 1.25, cx);
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.handoff.shown.is_none(),
+            "the dark picture is still on the stage"
+        );
+        assert_eq!(
+            view.handoff.ground(),
+            Some(draw::ground(
+                session.scene,
+                session.palette,
+                session.style,
+                session.ground,
+            )),
+            "the stage is not the light ground"
+        );
+    });
+    cx.run_until_parked();
+    paint(cx);
+    let light = shown_picture(&view, cx);
+    assert_ne!(lit, light, "the light panel drew the same picture");
+    view.read_with(cx, |view, _| {
+        let shown = view.handoff.shown.as_ref().expect("the light frame");
+        assert_eq!(shown.input.elapsed, 1.25, "the preview cost a phase");
+        assert_eq!(shown.input.ground, Ground::Light);
     });
 }

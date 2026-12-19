@@ -25,13 +25,8 @@ use crate::about::render::{
     Rgba, Surface, bounce, burn, edges, exit, liquid, mask, outer, packet, palette::Ink, pixel,
     relay, score, sea, sector, sprite, vector,
 };
-use crate::about::session::{Palette, Style};
+use crate::about::session::{Ground, Palette, Style, TINT};
 use image::RgbaImage;
-
-/// The colour the Tint palette reduces to until the display options offer the
-/// reader a swatch (slice 4): the kit's own neutral white, the colour its lift
-/// mixes a dark tint toward.
-const TINT: u32 = 0xf8_f8_f8;
 
 /// The size each treatment's raster draws at before it is resampled: Vector's
 /// two samples a logical unit over 800 × 450, and Pixel's whole pixels over
@@ -44,8 +39,8 @@ pub(super) fn raster(style: Style) -> (usize, usize) {
 }
 
 /// The ground the stage paints until the session's first frame arrives.
-pub(super) fn ground(scene: Scene, mode: Palette, style: Style) -> Rgba {
-    inks(kit(scene).0, mode, style).ground
+pub(super) fn ground(scene: Scene, mode: Palette, style: Style, panel: Ground) -> Rgba {
+    inks(kit(scene).0, mode, style, panel).ground
 }
 
 /// Draws `input`'s frame at `destination` and gives the scratch back with it.
@@ -55,7 +50,7 @@ pub(super) fn frame(
     mut scratch: Scratch,
 ) -> (Frame, Scratch) {
     let (renderer, bpm) = kit(input.scene);
-    let inks = inks(renderer, input.palette, input.style);
+    let inks = inks(renderer, input.palette, input.style, input.ground);
     // The clock is kept in full precision and narrowed here, once.
     let t = input.elapsed as f32;
     let filter = match input.style {
@@ -151,11 +146,17 @@ fn pixel_pass(
     }
 }
 
-/// The inks a scene is drawn in, by the renderer id its family sits at. The
-/// light stage is a display option of slice 4, so every frame this slice draws
-/// is the dark one.
-fn inks(renderer: usize, mode: Palette, style: Style) -> Ink {
-    Ink::resolve(renderer, mode, false, style == Style::Pixel, TINT)
+/// The inks a scene is drawn in, by the renderer id its family sits at, in the
+/// palette the reader chose and on the panel they previewed. The light panel is
+/// the display options' local preview: it never changes the document's ground.
+fn inks(renderer: usize, mode: Palette, style: Style, panel: Ground) -> Ink {
+    Ink::resolve(
+        renderer,
+        mode,
+        panel == Ground::Light,
+        style == Style::Pixel,
+        TINT,
+    )
 }
 
 /// How a raster becomes the stage's picture: the treatment's own sampler, so

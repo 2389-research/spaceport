@@ -43,7 +43,7 @@ mod tests;
 use super::AboutSession;
 use super::catalog::Scene;
 use super::render::{Rgba, Surface, mask, outer};
-use super::session::{Palette, Style};
+use super::session::{Ground, Palette, Style};
 use gpui::{prelude::*, *};
 use image::RgbaImage;
 use std::sync::Arc;
@@ -105,6 +105,8 @@ struct FrameInput {
     /// The generation of the look below, stamped by [`Handoff::want`]: a frame
     /// drawn for an earlier one is stale.
     generation: u64,
+    /// The panel the drawing is previewed on.
+    ground: Ground,
     lettering: bool,
     palette: Palette,
     scene: Scene,
@@ -121,6 +123,7 @@ impl FrameInput {
         Self {
             elapsed,
             generation: 0,
+            ground: look.ground,
             lettering: look.lettering,
             palette: look.palette,
             scene: look.scene,
@@ -132,6 +135,7 @@ impl FrameInput {
     /// Everything but the clock: a change here is a different picture.
     fn look(self) -> Look {
         Look {
+            ground: self.ground,
             lettering: self.lettering,
             palette: self.palette,
             scene: self.scene,
@@ -146,6 +150,7 @@ impl FrameInput {
 /// picture and must not starve the job that is already drawing it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Look {
+    ground: Ground,
     lettering: bool,
     palette: Palette,
     scene: Scene,
@@ -156,6 +161,7 @@ struct Look {
 impl Look {
     fn of(session: &AboutSession) -> Self {
         Self {
+            ground: session.ground,
             lettering: session.lettering,
             palette: session.palette,
             scene: session.scene,
@@ -363,7 +369,7 @@ impl Handoff {
     /// what a selection change shows instead of the picture it replaced.
     fn ground(&self) -> Option<Rgba> {
         self.look
-            .map(|look| draw::ground(look.scene, look.palette, look.style))
+            .map(|look| draw::ground(look.scene, look.palette, look.style, look.ground))
     }
 
     /// Shuts the box: every completion is invalidated before the requests and
