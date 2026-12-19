@@ -5,12 +5,17 @@ use core::prelude::v1::test;
 use gpui::{VisualTestContext, px, size};
 
 mod attribution;
+mod bidi;
+mod copy;
 mod document;
 mod en_xa;
 mod ink;
+mod links;
 mod palette;
 mod scene;
 mod selection;
+mod session;
+mod transport;
 mod wordmark;
 
 /// Opens the box on the legacy route with `demo` pinned: the legacy fixtures

@@ -204,8 +204,15 @@ impl SpaceportWindow {
             return row;
         }
         let focused = self.about.focused == Field::Copy;
+        // The name says what happened once something has: a row that has just
+        // copied the version does not keep offering to copy it.
+        let announces = if self.about.copy == Copy::Idle {
+            fl!("about-copy-version", version = version)
+        } else {
+            says.clone()
+        };
         row.role(Role::Button)
-            .aria_label(fl!("about-copy-version", version = version))
+            .aria_label(announces)
             .cursor_pointer()
             .when(focused, |row| {
                 row.rounded(px(2.))

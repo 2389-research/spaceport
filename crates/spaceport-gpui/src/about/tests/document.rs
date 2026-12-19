@@ -8,7 +8,6 @@
 
 use super::document::Room;
 use super::*;
-use crate::about::session::{Palette, Style};
 
 /// The window sizes the layout is read at: the PRD's compact pair, its phone,
 /// the reference's own box, a middling desktop window and a large one.
@@ -159,7 +158,7 @@ fn a_switch_moves_no_row_at_a_fixed_size(cx: &mut TestAppContext) {
     ];
     for (palette, style) in switches {
         view.update(cx, |view, cx| {
-            for scene in session::Scene::ALL {
+            for scene in Scene::ALL {
                 view.about.scene = scene;
             }
             view.about.palette = palette;
@@ -199,20 +198,20 @@ fn the_release_fits_the_panel_without_scrolling(cx: &mut TestAppContext) {
     }
 }
 
-/// A window shorter or narrower than the reference scrolls the document rather
-/// than clipping a word of it: the rows keep their whole height, and the long
-/// notices address keeps its whole width.
+/// A window narrower than the reference scrolls the reading area rather than
+/// clipping a word of it: the rows are laid out whole — every one of them past
+/// the box they are read in — and the long notices address keeps its whole
+/// width.
 #[gpui::test]
-fn a_short_window_scrolls_the_document_instead_of_clipping_it(cx: &mut TestAppContext) {
+fn a_short_window_scrolls_the_reading_area_instead_of_clipping_it(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
     draw_at(&view, cx, 320., 580.);
-    let about = bounds(cx, "about");
-    let allowed = room(320., 580.).height;
-    assert!(
-        f32::from(about.size.height) > allowed,
-        "the document fits, so this size proves nothing"
-    );
     let reading = bounds(cx, "about-reading");
+    let greets = bounds(cx, "about-greets");
+    assert!(
+        greets.bottom() > reading.bottom(),
+        "the reading area fits, so this size proves nothing"
+    );
     for row in ROWS.into_iter().filter(|row| *row != "about-close") {
         let row = bounds(cx, row);
         assert!(row.size.height > px(0.), "{row} was clipped away");
@@ -248,4 +247,28 @@ fn a_worktree_build_says_its_branch_in_the_reading_area(cx: &mut TestAppContext)
             assert!(inner.left() >= reading.left() && inner.right() <= reading.right());
         }
     }
+}
+
+/// Nothing on the 1.0 route asks for a frame: the stage is one still, so a
+/// redraw happens when the reader does something, never on a clock.
+#[gpui::test]
+fn nothing_on_the_document_asks_for_a_frame(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    draw_at(&view, cx, 505., 627.);
+    let frames = std::rc::Rc::new(std::cell::Cell::new(0));
+    let counted = frames.clone();
+    cx.update(|_, cx| {
+        cx.observe(&view, move |_, _| counted.set(counted.get() + 1))
+            .detach()
+    });
+    // The panel's own entrance settles first; after that the box is still.
+    crate::sidebar::layout_tests::run_frames(cx, 4, std::time::Duration::from_millis(60));
+    frames.set(0);
+    crate::sidebar::layout_tests::run_frames(cx, 4, std::time::Duration::from_millis(60));
+    assert_eq!(
+        frames.get(),
+        0,
+        "the still asked for {} frames, and a still does not move",
+        frames.get()
+    );
 }

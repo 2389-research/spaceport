@@ -32,8 +32,9 @@ mod transport;
 pub(crate) use demos::Demo;
 use demos::Ink;
 use document::Room;
-pub(crate) use session::AboutSession;
-use session::Route;
+pub(crate) use session::{AboutSession, Field, Route};
+#[cfg(test)]
+pub(crate) use session::{Control, Palette, Scene, Style};
 
 pub(super) const WEBSITE: &str = "https://herdr.dev/";
 pub(super) const REPOSITORY: &str = "https://github.com/2389-research/spaceport";
@@ -64,7 +65,7 @@ impl SpaceportWindow {
         // One session an open, holding the route this build draws, the demo a
         // QA pin may have named, and every fact the page owns for as long as it
         // is open. Nothing of it survives the close.
-        self.about = AboutSession::open(scene::classic(), demos::choose(), session::Field::Ok);
+        self.about = AboutSession::open(scene::classic(), demos::choose(), Field::Ok);
         self.menu.page = Some(Page::About);
     }
 

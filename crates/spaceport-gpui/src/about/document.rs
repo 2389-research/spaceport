@@ -58,6 +58,10 @@ const PANEL_PADDING: f32 = 12.;
 const PANEL_BORDER: f32 = 2.;
 const PANEL_GUTTER: f32 = 24.;
 const PANEL_WIDTH: f32 = 480.;
+/// The few pixels the document leaves under its footer: a panel whose content
+/// is exactly its own maximum height rounds one way or the other, and the box
+/// would be clipped by a pixel. The stage gives up these pixels first.
+const HEADROOM: f32 = 6.;
 
 /// The size the reading area's rows are set at, at a window text size of `text`.
 pub(super) fn reading_size(text: f32) -> f32 {
@@ -92,7 +96,7 @@ impl Room {
         let height = f32::from(viewport.height);
         Self {
             width: (width - PANEL_GUTTER).min(PANEL_WIDTH) - PANEL_PADDING - PANEL_BORDER,
-            height: height - PANEL_INSET - PANEL_PADDING - PANEL_BORDER,
+            height: height - PANEL_INSET - PANEL_PADDING - PANEL_BORDER - HEADROOM,
         }
     }
 

@@ -128,10 +128,12 @@ impl SpaceportWindow {
     }
 }
 
-/// The height the transport row keeps: the reference's floor, or one line of text
-/// with the padding its controls draw, whichever is taller.
+/// The height the transport row keeps: the reference's 34 px floor, or one line
+/// of text — set at the reading area's 1.35 line height — with the padding its
+/// controls draw, whichever is taller. The type is never shrunk to keep the
+/// floor; the row wraps and grows instead.
 pub(super) fn transport_height(text: f32) -> f32 {
-    TRANSPORT.max(text + 12.)
+    TRANSPORT.max(super::document::reading_leading(text) + 8.)
 }
 
 /// The box a control draws in: the theme's own border, the name it announces, and
