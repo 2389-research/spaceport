@@ -89,7 +89,9 @@ fn a_row_swaps_the_picture_and_closes_the_menu(cx: &mut TestAppContext) {
     draw(&view, cx);
     let before = on_stage(&view, cx);
     open_menu(cx);
-    let chosen = Scene::LiquidSignal;
+    // The box opens on whichever scene this launch drew, so the row pressed is
+    // the one a step on from it — the press has to move the picture.
+    let chosen = before.step(true);
     assert_ne!(chosen, before, "the fixture must move the picture");
     let row = bounds(cx, row_selector(chosen));
     cx.simulate_click(row.center(), Modifiers::default());
