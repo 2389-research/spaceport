@@ -115,11 +115,19 @@ pub use spaceport_settings::AgentSort;
 /// The configuration a preference save reloads once its write landed: what the
 /// files this process resolves now hold, or, when a test owns the overrides
 /// file, what that file holds.
+///
+/// Only a test owns an overrides file (`preference_overrides` answers `None`
+/// outside one), and `Config::parse_under_defaults` exists only for tests, so
+/// the arm that reads the file is gated with them: a release build reloads
+/// through `Config::load` alone.
 fn reload_config(overrides: Option<&Path>) -> crate::Result<Config> {
-    Ok(match overrides {
-        Some(path) => Config::parse_under_defaults(&fs::read_to_string(path)?)?,
-        None => Config::load()?,
-    })
+    #[cfg(test)]
+    if let Some(path) = overrides {
+        return Ok(Config::parse_under_defaults(&fs::read_to_string(path)?)?);
+    }
+    #[cfg(not(test))]
+    let _ = overrides;
+    Ok(Config::load()?)
 }
 
 /// The window chrome this endpoint remembers between runs.
