@@ -43,10 +43,11 @@ impl SpaceportWindow {
         }
         let light = crate::app::light_appearance(cx);
         let text_system = cx.text_system().clone();
+        let overrides = self.preference_overrides();
         self.load_gui_config_with(
             move || {
                 save()?;
-                let mut config = Config::load()?;
+                let mut config = reload_config(overrides.as_deref())?;
                 config.resolve_fonts(|| text_system.all_font_names());
                 let keymap = crate::config::keymap(&config)?;
                 let theme = if ThemeName::follows_herdr(&config.theme, light) {
@@ -58,6 +59,19 @@ impl SpaceportWindow {
             },
             cx,
         );
+    }
+
+    /// The overrides file this window's preference saves write and read back:
+    /// the one the process resolves, or the one a test owns in its place.
+    pub(crate) fn preference_overrides(&self) -> Option<PathBuf> {
+        #[cfg(test)]
+        {
+            self.preference_overrides.clone()
+        }
+        #[cfg(not(test))]
+        {
+            None
+        }
     }
 
     /// Saves the click a theme save held back, now that nothing else owns the
@@ -97,6 +111,16 @@ impl SpaceportWindow {
 }
 
 pub use spaceport_settings::AgentSort;
+
+/// The configuration a preference save reloads once its write landed: what the
+/// files this process resolves now hold, or, when a test owns the overrides
+/// file, what that file holds.
+fn reload_config(overrides: Option<&Path>) -> crate::Result<Config> {
+    Ok(match overrides {
+        Some(path) => Config::parse_under_defaults(&fs::read_to_string(path)?)?,
+        None => Config::load()?,
+    })
+}
 
 /// The window chrome this endpoint remembers between runs.
 #[derive(Clone, Debug, Default, PartialEq)]

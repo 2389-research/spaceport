@@ -185,6 +185,8 @@ impl SpaceportWindow {
             pending_resize: None,
             pending_toast: None,
             port_forwards: Default::default(),
+            #[cfg(test)]
+            preference_overrides: None,
             prefix_armed: false,
             presentation: Default::default(),
             pressed_terminal_link: None,
