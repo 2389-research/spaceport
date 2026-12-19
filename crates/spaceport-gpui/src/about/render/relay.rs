@@ -117,9 +117,6 @@ const METAL: [Rgba; 8] = [
     rgb(0x9852ff),
     rgb(0xaafcfe),
 ];
-/// What a bead's limb blends toward, and the white of its glint.
-const LIMB: Rgba = rgb(0xf9ffff);
-const GLINT: Rgba = [0xff, 0xff, 0xff, 0xff];
 
 /// A point of the knot before it is turned: the three-dimensional figure the
 /// kit's two rotations are applied to.
@@ -230,24 +227,10 @@ pub(in crate::about) fn beads(t: f32, pulse: f32) -> [Bead; POINTS] {
 
 /// The colour one sample of a bead is stamped in, or `None` outside the disc:
 /// `across` and `down` are measured from the bead's centre, `radius` is how big
-/// it was stamped, and `rot` is what its shading is measured from.
+/// it was stamped, and `rot` is what its shading is measured from. The stamp is
+/// the raster's own ([`pixel::sphere`]); the ramp is the knot's metal.
 pub(in crate::about) fn bead_shade(across: i32, down: i32, radius: i32, rot: f32) -> Option<Rgba> {
-    let a = across as f32 / radius as f32;
-    let b = down as f32 / radius as f32;
-    let reach = 1. - a * a - b * b;
-    if reach <= 0. {
-        return None;
-    }
-    let z = reach.sqrt();
-    let lit = 0.5 + 0.48 * b * z + 0.075 * phase::s(rot + 5. * a) * z;
-    let mut shade = pixel::ramp(&METAL, lit);
-    if z < 0.24 {
-        shade = blend(shade, LIMB, 1. - z * 4.);
-    }
-    if (a + 0.34) * (a + 0.34) + (b + 0.49) * (b + 0.49) < 0.018 {
-        shade = GLINT;
-    }
-    Some(shade)
+    pixel::sphere(across, down, radius, rot, &METAL)
 }
 
 /// One pass of the trefoil at `t`: the phases that stay the same for all 343
@@ -444,13 +427,7 @@ pub(in crate::about) fn draw_pixel(
     }
     let pulse = score::kick(score::beat(t, BPM));
     for bead in beads(t, pulse) {
-        for down in -bead.radius..=bead.radius {
-            for across in -bead.radius..=bead.radius {
-                if let Some(shade) = bead_shade(across, down, bead.radius, bead.rot) {
-                    pixel::dot(surface, bead.centre.0 + across, bead.centre.1 + down, shade);
-                }
-            }
-        }
+        pixel::stamp(surface, bead.centre, bead.radius, bead.rot, &METAL);
     }
     if lettering {
         mask::draw(surface, plate, &mask::ARTWORK, RENDERER, t);
