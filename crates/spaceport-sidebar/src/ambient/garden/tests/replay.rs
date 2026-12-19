@@ -401,10 +401,6 @@ fn digest_printed_in(printed: &str) -> Option<u64> {
 /// that has one: that comparison is what a redrawn shape moves, where the
 /// process-to-process one only says two processes agreed.
 #[test]
-#[allow(
-    clippy::disallowed_methods,
-    reason = "2026-12-19: the fresh-process check runs this test binary, which opens no console window"
-)]
 fn the_scripted_run_replays_in_a_fresh_process() {
     let here = replay(&script());
     // The process this test spawns is this test with the variable set: it
@@ -414,7 +410,7 @@ fn the_scripted_run_replays_in_a_fresh_process() {
         return;
     }
     let binary = std::env::current_exe().expect("the test binary's own path");
-    let spawned = std::process::Command::new(binary)
+    let spawned = spaceport_client::new_command(binary)
         .args(["--exact", &listed_as(), "--nocapture"])
         .env(CHILD, "1")
         .output()
