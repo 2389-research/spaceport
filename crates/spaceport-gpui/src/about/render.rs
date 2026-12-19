@@ -28,16 +28,18 @@
 //! Nothing here reads a clock, names a GPUI type or draws a scene. The caller
 //! owns the instant, the surface and the draw order.
 
-mod edges;
+// The handoff that draws a frame of its own reads the frame's edges and score,
+// the inks they are drawn in, and the two rasters' own sizes.
+pub(in crate::about) mod edges;
 mod glyphs;
 mod mask;
 mod math;
-mod palette;
+pub(in crate::about) mod palette;
 mod phase;
-mod pixel;
-mod score;
+pub(in crate::about) mod pixel;
+pub(in crate::about) mod score;
 mod ticker;
-mod vector;
+pub(in crate::about) mod vector;
 
 /// One pixel of a surface, in the order the stage is uploaded in: red, green,
 /// blue, then an alpha the kit always sets to 255.
@@ -61,6 +63,13 @@ impl Surface {
             pixels,
             width,
         }
+    }
+
+    /// Paints every pixel `ground`, keeping the surface's size and its
+    /// allocation: a frame redraws over the one before it rather than
+    /// allocating the raster again.
+    pub(in crate::about) fn clear(&mut self, ground: Rgba) {
+        self.pixels.fill(ground);
     }
 
     pub(in crate::about) fn height(&self) -> usize {
