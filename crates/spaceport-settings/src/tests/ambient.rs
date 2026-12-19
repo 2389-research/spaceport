@@ -3,8 +3,9 @@ use crate::Ambient;
 
 /// Every style with the spelling the file uses for it, in the display order:
 /// off, the fleet's two scenes, the ten Alien Instruments studies, the sixteen
-/// Exo Array studies, the seven Duty Cycle ones, then the twenty Far Reach ones.
-const SPELLINGS: [(&str, Ambient); 56] = [
+/// Exo Array studies, the seven Duty Cycle ones, the twenty Far Reach ones,
+/// then the Night Shift's ten.
+const SPELLINGS: [(&str, Ambient); 66] = [
     ("off", Ambient::Off),
     ("beacon", Ambient::Beacon),
     ("garden", Ambient::Garden),
@@ -61,6 +62,16 @@ const SPELLINGS: [(&str, Ambient); 56] = [
     ("seine", Ambient::Seine),
     ("auger", Ambient::Auger),
     ("pennon", Ambient::Pennon),
+    ("rainfall", Ambient::Rainfall),
+    ("nightline", Ambient::Nightline),
+    ("shoal", Ambient::Shoal),
+    ("dunnage", Ambient::Dunnage),
+    ("landfall", Ambient::Landfall),
+    ("muster", Ambient::Muster),
+    ("brood", Ambient::Brood),
+    ("dispatch", Ambient::Dispatch),
+    ("orchard", Ambient::Orchard),
+    ("galley", Ambient::Galley),
 ];
 
 #[test]
@@ -97,6 +108,10 @@ fn malformed_ambient_values_are_refused() -> anyhow::Result<()> {
         "\"Branchia\"",
         "\"branchiae\"",
         "\"gill\"",
+        "\"Rainfall\"",
+        "\"night shift\"",
+        "\"night-shift\"",
+        "\"galley_\"",
         "\"Pelagia\"",
         "\"pelagiae\"",
         "\"hot-work\"",

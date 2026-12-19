@@ -101,8 +101,9 @@ impl DeviceFooter {
 /// exactly as it did without it. Off comes first, then the two scenes that read
 /// the fleet rather than an instrument the handoff drew — the blocked beacon and
 /// the fleet garden; the ten alien instruments, the sixteen Exo Array studies,
-/// the Duty Cycle's seven decorative studies and the Far Reach's twenty fleet
-/// scenes follow them in the handoff's order.
+/// the Duty Cycle's seven decorative studies, the Far Reach's twenty fleet
+/// scenes and the Night Shift's ten fleet scenes follow them in the handoff's
+/// order.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Ambient {
@@ -296,12 +297,46 @@ pub enum Ambient {
     /// stronger bend down its body and opening its fins, the fleet's marks
     /// beside it.
     Pennon,
+    /// Five residential towers over a distant skyline, one lit apartment for
+    /// every agent the fleet lists, and a rain that falls harder as the fleet
+    /// takes up work.
+    Rainfall,
+    /// A cable shuttle crossing a ring ferry's shaft, one lit window for every
+    /// passenger the fleet lists, the brake lamps and the barrier down whenever
+    /// anyone is blocked.
+    Nightline,
+    /// A school of glass rays in a dark water column, one ray for every agent
+    /// the fleet lists, each banking on two articulated fins.
+    Shoal,
+    /// A folding barge's manifest split across an articulated rack, one crate
+    /// for every agent the fleet lists, with a crane travelling to the next bay.
+    Dunnage,
+    /// A watch tower on a headland sweeps its beam across an anchorage, one
+    /// tender for every agent the fleet lists.
+    Landfall,
+    /// A relay carrier seen from above, its forks read clockwise from the crown,
+    /// with one berth for every agent the fleet lists.
+    Muster,
+    /// A hive ferry's incubation trays, each occupied cup counting one agent the
+    /// fleet lists, with the clutch drawn in that agent's own state.
+    Brood,
+    /// A continuous fanfold of pressure-printed receipts, one embossed mark for
+    /// every assignment the fleet lists, the printhead running further down the
+    /// paper as the load rises.
+    Dispatch,
+    /// A trellised fruit tree carries one graft for every agent the fleet lists,
+    /// its crown and taproot sharing one stem.
+    Orchard,
+    /// A line of stockpots on a foundry tender's range, one dumpling in the
+    /// broth for every agent the fleet lists, the vats heating as they work.
+    Galley,
 }
 
 impl Ambient {
     /// Every style, in the handoff's display order: off, the fleet's two
     /// scenes, then the ten Alien Instruments studies, the sixteen Exo Array
-    /// studies, the seven Duty Cycle ones and the twenty Far Reach ones.
+    /// studies, the seven Duty Cycle ones, the twenty Far Reach ones and the
+    /// Night Shift's ten.
     pub const ALL: &[Self] = &[
         Self::Off,
         Self::Beacon,
@@ -359,6 +394,16 @@ impl Ambient {
         Self::Seine,
         Self::Auger,
         Self::Pennon,
+        Self::Rainfall,
+        Self::Nightline,
+        Self::Shoal,
+        Self::Dunnage,
+        Self::Landfall,
+        Self::Muster,
+        Self::Brood,
+        Self::Dispatch,
+        Self::Orchard,
+        Self::Galley,
     ];
 
     /// The style after this one in [`Self::ALL`], wrapping from the last back
@@ -430,6 +475,16 @@ impl Ambient {
             Self::Seine => "settings-sidebar-ambient-seine",
             Self::Auger => "settings-sidebar-ambient-auger",
             Self::Pennon => "settings-sidebar-ambient-pennon",
+            Self::Rainfall => "settings-sidebar-ambient-rainfall",
+            Self::Nightline => "settings-sidebar-ambient-nightline",
+            Self::Shoal => "settings-sidebar-ambient-shoal",
+            Self::Dunnage => "settings-sidebar-ambient-dunnage",
+            Self::Landfall => "settings-sidebar-ambient-landfall",
+            Self::Muster => "settings-sidebar-ambient-muster",
+            Self::Brood => "settings-sidebar-ambient-brood",
+            Self::Dispatch => "settings-sidebar-ambient-dispatch",
+            Self::Orchard => "settings-sidebar-ambient-orchard",
+            Self::Galley => "settings-sidebar-ambient-galley",
         }
     }
 
@@ -492,6 +547,16 @@ impl Ambient {
             Self::Seine => "seine",
             Self::Auger => "auger",
             Self::Pennon => "pennon",
+            Self::Rainfall => "rainfall",
+            Self::Nightline => "nightline",
+            Self::Shoal => "shoal",
+            Self::Dunnage => "dunnage",
+            Self::Landfall => "landfall",
+            Self::Muster => "muster",
+            Self::Brood => "brood",
+            Self::Dispatch => "dispatch",
+            Self::Orchard => "orchard",
+            Self::Galley => "galley",
         }
     }
 }

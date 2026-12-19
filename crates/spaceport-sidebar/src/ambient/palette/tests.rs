@@ -8,7 +8,7 @@ use spaceport_settings::{Ambient, Theme};
 /// from the review pages' own scripts: each row there is `[dark primary, light
 /// primary, dark muted, light muted]`, named here in the order
 /// `(study, name, dark primary, light primary, dark muted, light muted)`.
-const HANDOFF: [(Study, &str, u32, u32, u32, u32); 53] = [
+const HANDOFF: [(Study, &str, u32, u32, u32, u32); 63] = [
     (
         Study::Alien(0),
         "Phase Lock",
@@ -433,6 +433,86 @@ const HANDOFF: [(Study, &str, u32, u32, u32, u32); 53] = [
         0xa2ffec,
         0x004435,
     ),
+    (
+        Study::NightShift(0),
+        "Rainfall",
+        0x9bccff,
+        0x00366a,
+        0xffd682,
+        0x5b3200,
+    ),
+    (
+        Study::NightShift(1),
+        "Nightline",
+        0xffbe86,
+        0x612507,
+        0x93f3ff,
+        0x003f4c,
+    ),
+    (
+        Study::NightShift(2),
+        "Shoal",
+        0x7ef5e0,
+        0x004535,
+        0xffa0cf,
+        0x722041,
+    ),
+    (
+        Study::NightShift(3),
+        "Dunnage",
+        0x97ccff,
+        0x003d73,
+        0xffbb7b,
+        0x602905,
+    ),
+    (
+        Study::NightShift(4),
+        "Landfall",
+        0x88e1fc,
+        0x003967,
+        0xffee9c,
+        0x593100,
+    ),
+    (
+        Study::NightShift(5),
+        "Muster",
+        0xffe785,
+        0x553500,
+        0xa6beff,
+        0x223976,
+    ),
+    (
+        Study::NightShift(6),
+        "Brood",
+        0xffadcc,
+        0x721943,
+        0xbfff77,
+        0x304305,
+    ),
+    (
+        Study::NightShift(7),
+        "Dispatch",
+        0xffe0a0,
+        0x5a3400,
+        0xffa39d,
+        0x732325,
+    ),
+    (
+        Study::NightShift(8),
+        "Orchard",
+        0xb6fa92,
+        0x174813,
+        0xffa8c2,
+        0x6b1734,
+    ),
+    (
+        Study::NightShift(9),
+        "Galley",
+        0xffd389,
+        0x613100,
+        0x84f4da,
+        0x00443c,
+    ),
 ];
 
 /// A light theme, made of the handoff's own light tokens on a theme that needs
@@ -502,13 +582,22 @@ fn the_table_holds_every_study_once() {
             .map(Study::FarReach)
             .collect::<Vec<_>>()
     );
+    // The Night Shift's ten are all drawn, each from the fleet's census.
+    let night_shift = studies(|study| matches!(study, Study::NightShift(_)));
+    assert_eq!(
+        night_shift,
+        (0..NIGHT_SHIFT.len())
+            .map(Study::NightShift)
+            .collect::<Vec<_>>()
+    );
     let listed = alien
         .iter()
         .chain(&exo)
         .chain(&duty_cycle)
         .chain(&far_reach)
+        .chain(&night_shift)
         .count();
-    assert_eq!(listed, 53, "the handoff authored fifty-three studies");
+    assert_eq!(listed, 63, "the handoffs authored sixty-three studies");
     let offered = Ambient::ALL
         .iter()
         .filter(|style| matches!(scene(**style), Some(Scene::Study(_))))
@@ -579,7 +668,7 @@ fn a_panel_on_either_reference_side_draws_the_authored_values() {
     }
 }
 
-/// The rescue leaves the app's own themes alone: all two hundred and twelve
+/// The rescue leaves the app's own themes alone: all two hundred and fifty-two
 /// values the handoff authored are drawn as written on every theme the app
 /// ships, so a theme that already reads keeps the handoff's colours rather than
 /// a lifted ink that happens to be near them.
@@ -587,8 +676,8 @@ fn a_panel_on_either_reference_side_draws_the_authored_values() {
 fn every_authored_value_is_drawn_unchanged_on_every_builtin_theme() {
     assert_eq!(
         HANDOFF.len() * 4,
-        212,
-        "the handoff authored two hundred and twelve values"
+        252,
+        "the handoffs authored two hundred and fifty-two values"
     );
     for name in Theme::BUILTIN_NAMES {
         let theme = Theme::builtin(name).unwrap_or_else(|| panic!("missing theme {name}"));
@@ -638,9 +727,11 @@ fn a_panel_far_from_both_sides_lifts_the_inks_that_would_not_read() {
             assert_ne!(new, old, "{name} did not lift {old:06x}");
             // The least movement that reads, not a run at the pole.
             assert!(ratio < RESCUE + 0.5, "{name} {new:06x} reads {ratio}");
+            // A hue either side of the circle's seam turns a fraction of a
+            // degree, not most of a turn, so the movement is measured on it.
             let turn = (contrast::hue_degrees(new) - contrast::hue_degrees(old)).abs();
             assert!(
-                turn < 3.,
+                turn.min(360. - turn) < 3.,
                 "{name} {old:06x} -> {new:06x} turned {turn} degrees"
             );
         }

@@ -90,6 +90,19 @@ settings-sidebar-ambient-buoyancy = Buoyancy
 settings-sidebar-ambient-seine = Seine
 settings-sidebar-ambient-auger = Auger
 settings-sidebar-ambient-pennon = Pennon
+## Ambient fleet studies: the ten Night Shift displays, which draw the fleet's
+## own census rather than an instrument.
+
+settings-sidebar-ambient-rainfall = Rainfall
+settings-sidebar-ambient-nightline = Nightline
+settings-sidebar-ambient-shoal = Shoal
+settings-sidebar-ambient-dunnage = Dunnage
+settings-sidebar-ambient-landfall = Landfall
+settings-sidebar-ambient-muster = Muster
+settings-sidebar-ambient-brood = Brood
+settings-sidebar-ambient-dispatch = Dispatch
+settings-sidebar-ambient-orchard = Orchard
+settings-sidebar-ambient-galley = Galley
 
 settings-sidebar-placement-panel = Own section
 settings-sidebar-placement-nested = Under workspaces

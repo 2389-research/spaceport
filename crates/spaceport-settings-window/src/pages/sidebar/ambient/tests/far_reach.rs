@@ -4,10 +4,10 @@
 
 use super::*;
 
-/// The Far Reach is one group holding its twenty studies, listed last, after
-/// the Duty Cycle's seven, in the handoff's own order.
+/// The Far Reach is one group holding its twenty studies, listed after the Duty
+/// Cycle's seven and before the Night Shift's ten, in the handoff's own order.
 #[test]
-fn the_far_reach_section_lists_its_twenty_studies_last() {
+fn the_far_reach_section_lists_its_twenty_studies() {
     let listed = items("");
     let heading = listed
         .iter()
@@ -17,6 +17,7 @@ fn the_far_reach_section_lists_its_twenty_studies_last() {
     assert_eq!(section(Ambient::Pennon), Section::FarReach);
     let tiles: Vec<Ambient> = listed[heading + 1..]
         .iter()
+        .take_while(|item| !matches!(item, Item::Heading(_)))
         .filter_map(|item| match item {
             Item::Tile(style) => Some(*style),
             _ => None,
@@ -78,15 +79,23 @@ fn the_far_reach_section_lists_its_twenty_studies_last() {
         ],
         "the handoff's own names"
     );
-    // The group is the last one the gallery lists: its heading and its twenty
-    // tiles are the whole tail of the list, and the Duty Cycle's heading comes
-    // before it.
-    assert_eq!(heading, listed.len() - tiles.len() - 1);
+    // The group sits between two others: its heading and its twenty tiles are
+    // a whole run of the list, the Duty Cycle's heading comes before it and
+    // the Night Shift's heading follows its last tile.
+    let night_shift = Ambient::ALL
+        .iter()
+        .filter(|style| section(**style) == Section::NightShift)
+        .count();
+    assert_eq!(heading, listed.len() - tiles.len() - 1 - night_shift - 1);
     assert!(
         listed[..heading]
             .iter()
             .any(|item| matches!(item, Item::Heading(Section::DutyCycle)))
     );
+    assert!(matches!(
+        listed[heading + tiles.len() + 1],
+        Item::Heading(Section::NightShift)
+    ));
 }
 
 /// The gallery draws the Far Reach's twenty tiles, each with the study's own

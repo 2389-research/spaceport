@@ -78,6 +78,26 @@ fn duty_cycle() -> [(Ambient, usize); 7] {
     ]
 }
 
+/// The Night Shift's ten, in the handoff's order, beside the styles that select
+/// them. Every one of them draws the fleet's census rather than an instrument of
+/// its own, so they stay out of `studies()` below: with no agent in the fleet a
+/// Night Shift study draws the floor alone.
+fn night_shift() -> [(Ambient, usize); 10] {
+    [
+        (Ambient::Rainfall, 0),
+        (Ambient::Nightline, 1),
+        (Ambient::Shoal, 2),
+        (Ambient::Dunnage, 3),
+        (Ambient::Landfall, 4),
+        (Ambient::Muster, 5),
+        (Ambient::Brood, 6),
+        (Ambient::Dispatch, 7),
+        (Ambient::Orchard, 8),
+        (Ambient::Galley, 9),
+    ]
+}
+
+/// Every style that draws a study, with the scene it selects.
 /// The Far Reach's twenty, in the handoff's order, beside the styles that
 /// select them. Its studies are drawn from the census, so a still fleet leaves
 /// the floor alone and they are not among the still studies below.
@@ -229,6 +249,42 @@ fn a_duty_cycle_study_draws_the_same_frame_whatever_the_fleet() {
             frame(shown, 232., 640., 3., &OCCUPIED, &busy).draws,
             "{style:?} drew a fleet"
         );
+    }
+}
+
+/// The study each Night Shift style selects, in the handoff's picker order: the
+/// ten are the first ten indices of the family, one style each, and each scene
+/// reads the fleet its figure is drawn from.
+#[test]
+fn every_night_shift_style_selects_its_study_in_the_handoffs_order() {
+    for (style, index) in night_shift() {
+        let shown = Scene::Study(Study::NightShift(index));
+        assert_eq!(scene(style), Some(shown), "{style:?}");
+        assert!(shown.reads_fleet(), "{style:?} reads no fleet");
+    }
+    let listed: Vec<Ambient> = Ambient::ALL
+        .iter()
+        .copied()
+        .filter(|style| matches!(scene(*style), Some(Scene::Study(Study::NightShift(_)))))
+        .collect();
+    assert_eq!(
+        listed,
+        night_shift().map(|(style, _)| style).to_vec(),
+        "every Night Shift style is in the list once, in the handoff's order"
+    );
+}
+
+/// A Night Shift study's figure is the fleet's: an empty fleet draws the floor
+/// alone, and any agent in it draws the study's own scene.
+#[test]
+fn a_night_shift_study_draws_the_floor_until_the_fleet_has_an_agent() {
+    let busy = fleet_of(&[AgentStatus::Working, AgentStatus::Blocked]);
+    for (style, index) in night_shift() {
+        let shown = Scene::Study(Study::NightShift(index));
+        let clear = frame(shown, 232., 640., 3., &OCCUPIED, &Fleet::default());
+        assert_eq!(clear.draws.len(), 1, "{style:?} drew a fleet it had not");
+        let drawn = frame(shown, 232., 640., 3., &OCCUPIED, &busy);
+        assert!(drawn.draws.len() > 1, "{style:?} drew only its floor");
     }
 }
 

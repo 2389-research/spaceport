@@ -12,7 +12,8 @@ use spaceport_sidebar::ambient::study::{Scene, Study, scene};
 
 /// A group of [`Ambient::ALL`]: Off alone, the fleet the beacon belongs to, the
 /// ten Alien Instruments studies, the sixteen Exo Array ones, the Duty Cycle's
-/// seven decorative studies, or the Far Reach's twenty fleet scenes.
+/// seven decorative studies, the Far Reach's twenty fleet scenes or the Night
+/// Shift's ten fleet studies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     Alien,
@@ -35,6 +36,7 @@ impl Section {
         Self::Exo,
         Self::DutyCycle,
         Self::FarReach,
+        Self::NightShift,
     ];
 
     /// The message naming the group.
