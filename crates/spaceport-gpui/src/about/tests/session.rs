@@ -523,6 +523,26 @@ fn reduced_motion_freezes_mid_playback_and_resumes_from_the_frame_it_held() {
     assert_eq!(session.scene_time.seconds(), 2.5);
 }
 
+/// A song that stops by itself under a reduced still does not jump the picture
+/// to the playhead: the still holds the frame the reader was looking at, as the
+/// reader's own pause already did.
+#[test]
+fn a_stop_under_a_reduced_still_keeps_the_frame_it_held() {
+    let mut session = open();
+    session.start_music();
+    let token = session.token();
+    assert!(session.tick(token, 2., Some(40.), false));
+    assert_eq!(session.scene_time.seconds(), 40.);
+    session.reduced = true;
+    // The sound stops by itself while the host asks for a still.
+    session.music_stopped(crate::about::session::Stopped::Device, Some(41.5));
+    assert_eq!(
+        session.scene_time.seconds(),
+        40.,
+        "a stop under a still jumped the picture to the playhead"
+    );
+}
+
 /// The stage asks for a picture when its look or its box moved, and otherwise
 /// only when the scene clock ran: a still — the reader's pause, or the host's
 /// reduced motion — never asks for one because a song is playing beside it.

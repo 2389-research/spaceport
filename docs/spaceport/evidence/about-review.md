@@ -32,18 +32,18 @@ is what holds it.
 
 | NFO row (debug selector) | In the 1.0 document? | Where it is built | Test |
 |---|---|---|---|
-| wordmark `about-icon` | **No — by design** | `nfo.rs:121` only; the PRD replaces the old marquee margin with the framed stage and asks for the name once, so the 1.0 route draws no second oversized wordmark (§04 "Change map") | `tests/classic.rs::every_row_the_classic_nfo_draws_is_in_the_document` |
-| name `about-name` | Yes | `nfo.rs:113`, in the reading area at `document.rs:175` | same; `tests/document.rs::the_document_lays_the_stage_above_the_reading_area` |
-| version `about-version` | Yes, and it is now a press: copying the version is a control, its result said in the row's own line | `nfo.rs:185` | `tests/copy.rs`, `tests/classic.rs` |
-| publisher `about-publisher` | Yes | `nfo.rs:141` | `tests/classic.rs`, `tests/attribution.rs` |
+| wordmark `about-icon` | **No — by design** | `nfo.rs:125` only; the PRD replaces the old marquee margin with the framed stage and asks for the name once, so the 1.0 route draws no second oversized wordmark (§04 "Change map") | `tests/classic.rs::every_row_the_classic_nfo_draws_is_in_the_document` |
+| name `about-name` | Yes | `nfo.rs:115`, in the reading area at `document.rs:175` | same; `tests/document.rs::the_document_lays_the_stage_above_the_reading_area` |
+| version `about-version` | Yes, and it is now a press: copying the version is a control, its result said in the row's own line | `nfo.rs:199` | `tests/copy.rs`, `tests/classic.rs` |
+| publisher `about-publisher` | Yes | `nfo.rs:155` | `tests/classic.rs`, `tests/attribution.rs` |
 | repository `about-repository` | Yes, same target `https://github.com/2389-research/spaceport` | `nfo.rs:161` | `tests/classic.rs::the_links_open_the_same_addresses_on_both_routes`, `tests/links.rs` |
 | summary `about-summary` | Yes | `nfo.rs:166` | `tests/classic.rs` |
 | upstream credits `about-upstream-credits` | Yes | `nfo.rs:170` | `tests/classic.rs`, `tests/en_xa.rs` |
 | independence `about-unaffiliated` | Yes | `nfo.rs:175` | `tests/classic.rs` |
-| development build `about-build`, `about-branch`, `about-pr` | Yes, `render_about_build` is called by both routes (`document.rs:176`) | `nfo.rs:229` | `tests/document.rs::a_worktree_build_says_its_branch_in_the_reading_area` |
+| development build `about-build`, `about-branch`, `about-pr` | Yes, `render_about_build` is called by both routes (`document.rs:176`) | `nfo.rs:233` | `tests/document.rs::a_worktree_build_says_its_branch_in_the_reading_area` |
 | site `about-website` | Yes, `https://herdr.dev/` | `nfo.rs:261` | `tests/classic.rs::the_links_open_the_same_addresses_on_both_routes` |
 | site `about-upstream-repository` | Yes, `https://github.com/sheprd-labs/sheprd` | `nfo.rs:270` | same |
-| fine print `about-copyright` | Yes, as the wrapper both routes put the three credit rows in | `nfo.rs:281` | `tests/classic.rs` |
+| fine print `about-copyright` | Yes, as the wrapper both routes put the three credit rows in | `nfo.rs:284` | `tests/classic.rs` |
 | modifications `about-modifications` | Yes | `nfo.rs:291` | `tests/attribution.rs` |
 | upstream copyright `about-original-copyright` | Yes | `nfo.rs:298` | `tests/attribution.rs` |
 | license `about-license` | Yes, `https://www.apache.org/licenses/LICENSE-2.0` | `nfo.rs:306` | `tests/classic.rs`, `tests/links.rs` |
@@ -51,7 +51,7 @@ is what holds it.
 | greetz `about-greets` | Yes | `nfo.rs:323`, in the reading area at `document.rs:180` | `tests/classic.rs` |
 | marquee band `about-marquee` | **No — by design** | the classic overlay's band (`scene.rs`) rides the demo; the 1.0 route says the same `about-marquee` message once, still, as the footer's greeting `about-greeting` (`document.rs:191-226`) | `tests/classic.rs::the_marquees_message_is_the_footers_greeting` |
 | overlay canvas `about-scene` | **No — by design** | the classic overlay only; the 1.0 route has the framed `about-stage` and `about-frame` | `tests/stage.rs` |
-| OK `about-close` | Yes, the same localized `about-ok`, drawn by the same builder (`nfo.rs:337`) from the footer at `document.rs:225` | `nfo.rs:337` | `tests/classic.rs`, `tests/transport.rs::closing_the_box_gives_the_keyboard_back` |
+| OK `about-close` | Yes, the same localized `about-ok`, drawn by the same builder (`nfo.rs:343`) from the footer at `document.rs:225` | `nfo.rs:343` | `tests/classic.rs`, `tests/transport.rs::closing_the_box_gives_the_keyboard_back` |
 
 **Nothing lost.** Every credit row the NFO has ever said is drawn by the 1.0
 route, from the same builder, with the same link targets, and the localized OK

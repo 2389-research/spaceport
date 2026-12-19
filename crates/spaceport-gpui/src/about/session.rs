@@ -837,7 +837,9 @@ impl AboutSession {
     /// box last heard. A paused picture keeps the instant the reader paused on.
     pub(crate) fn stop_music(&mut self, heard: Option<f64>) {
         self.music_off = true;
-        if self.paused {
+        // A still — the reader's pause or the host's reduced motion — keeps the
+        // displayed phase: a stop does not jump the picture to the playhead.
+        if self.still() {
             return;
         }
         if let Some(heard) = heard {

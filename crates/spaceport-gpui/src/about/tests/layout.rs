@@ -179,6 +179,8 @@ fn the_transport_keeps_the_references_floor_and_no_control_leaves_the_row(cx: &m
 fn the_reading_area_keeps_the_references_line_height_and_never_shrinks(cx: &mut TestAppContext) {
     for text in [11., 12., 13., 16., 20., 32.] {
         let size = reading_size(text);
+        // This guards the leading constant against drifting out of the PRD band;
+        // it is the constant's ratio, not a measure of laid-out text.
         let leading = reading_leading(size) / size;
         assert!(
             (1.35..=1.45).contains(&leading),
