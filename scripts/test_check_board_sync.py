@@ -75,6 +75,36 @@ class CheckBoardSyncTests(unittest.TestCase):
         self.assertIn("done-open", lines[0])
         self.assertIn("open-closed", lines[1])
 
+    def test_an_issue_carded_under_an_older_key_is_not_uncarded(self) -> None:
+        # The three rows that predate g<number> keys: jst1 (#968), q9dd (#974),
+        # zfkr (#981) all link their issue in the body.
+        issues = [issue(968), issue(974), issue(981), issue(1000)]
+        tasks = {
+            "jst1": {"title": "t", "status": "backlog", "body": f"GitHub: https://github.com/{sync.REPO}/issues/968\n\nx"},
+            "q9dd": {"title": "t", "status": "backlog", "body": f"GitHub: https://github.com/{sync.REPO}/issues/974\n\nx"},
+            "zfkr": {"title": "t", "status": "backlog", "body": f"see https://github.com/{sync.REPO}/issues/981 for the run"},
+            "g1000": task(1000)[1],
+        }
+        finding = sync.drift(issues, tasks)
+        self.assertEqual(finding.uncarded, [])
+        self.assertEqual(sync.drift(issues, tasks).done_open, [])
+
+    def test_a_body_link_to_a_longer_number_does_not_count(self) -> None:
+        issues = [issue(968), issue(9681)]
+        tasks = {
+            "jst1": {"title": "t", "status": "backlog", "body": f"GitHub: https://github.com/{sync.REPO}/issues/9681\n\nx"},
+            "g9681": {"title": "t", "status": "backlog", "body": ""},
+        }
+        finding = sync.drift(issues, tasks)
+        self.assertEqual(finding.uncarded, [968], "968 is carded only by the 9681 link")
+
+    def test_a_body_carded_card_still_reports_done_open_drift(self) -> None:
+        issues = [issue(974)]
+        tasks = {"q9dd": {"title": "t", "status": "done", "body": f"GitHub: https://github.com/{sync.REPO}/issues/974\n\nx"}}
+        finding = sync.drift(issues, tasks)
+        self.assertEqual(finding.done_open, [974])
+        self.assertEqual(finding.uncarded, [])
+
     def test_a_card_key_that_names_no_issue_is_ignored(self) -> None:
         tasks = {"d7x9": {"status": "done"}, "r844": {"status": "review"}}
         finding = sync.drift([issue(1)], tasks)
