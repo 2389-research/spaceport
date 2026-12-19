@@ -181,3 +181,44 @@ fn a_light_preview_draws_the_artwork_on_a_light_panel(cx: &mut TestAppContext) {
         assert_eq!(shown.input.ground, Ground::Light);
     });
 }
+
+/// Every treatment the transport offers is its own picture: the twenty scenes and
+/// styles in three palettes, on both panels and with the lettering on and off are
+/// each a different look, so no combination is served the picture of another.
+#[gpui::test]
+fn every_treatment_is_its_own_picture() {
+    let mut handoff = Handoff::default();
+    let mut drawn = 0;
+    for scene in Scene::ALL {
+        for style in Style::ALL {
+            for palette in Palette::ALL {
+                for panel in Ground::ALL {
+                    for lettering in [true, false] {
+                        let mut session = opened();
+                        session.scene = scene;
+                        session.style = style;
+                        session.palette = palette;
+                        session.ground = panel;
+                        session.lettering = lettering;
+                        let input = FrameInput::of(&session, 0.);
+                        let asked = handoff.want(input, destination());
+                        assert!(
+                            asked.is_some(),
+                            "{} {style:?} {palette:?} {panel:?} lettering {lettering} \
+                             is not a picture of its own",
+                            scene.name()
+                        );
+                        let asked = asked.expect("asked for above");
+                        handoff.accept(finished(asked, destination()), Scratch::default());
+                        drawn += 1;
+                        assert!(
+                            handoff.want(input, destination()).is_none(),
+                            "a picture already in hand was asked for again"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(drawn, Scene::ALL.len() * 2 * 3 * 2 * 2);
+}
