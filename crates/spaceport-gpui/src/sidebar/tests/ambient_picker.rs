@@ -6,7 +6,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::SpaceportWindow;
-use crate::config::Config;
 use crate::controls::Command;
 use crate::menu::Page;
 use crate::sidebar::layout_tests::{fixture_window, full_draw};
@@ -72,17 +71,19 @@ fn hidden_gallery_window(
     (view, cx)
 }
 
-/// The overrides file a pick writes, seeded with the style in force and a key
-/// no pick touches, and the text it held.
-fn seed(ambient: Ambient) -> (PathBuf, String) {
-    let path = Config::local_path().expect("the overrides path");
-    std::fs::create_dir_all(path.parent().expect("a parent directory")).expect("the config root");
+/// A config file this test owns, seeded with the style in force and a key no
+/// pick touches, and the text it held. The window writes that file and reloads
+/// it, so a pick lands in a file of the test's own rather than the overrides
+/// file every test in this binary would otherwise share.
+fn seed(ambient: Ambient) -> (tempfile::TempDir, PathBuf, String) {
+    let dir = tempfile::tempdir().expect("a scratch directory");
+    let path = dir.path().join("config.local.toml");
     let text = format!(
         "[sidebar]\nambient = \"{}\"\nactivity_bar = true\n",
         ambient.as_str()
     );
     std::fs::write(&path, &text).expect("the seeded overrides");
-    (path, text)
+    (dir, path, text)
 }
 
 /// The command opens the gallery past the sidebar, and its field takes the
@@ -194,13 +195,15 @@ fn a_right_to_left_window_opens_the_gallery_on_the_other_side(cx: &mut TestAppCo
 /// style that was in force and writes nothing at all, and a pick keeps that one
 /// style in `[sidebar] ambient` and nowhere else in the file.
 ///
-/// Every phase is one test, because the overrides file a pick writes is the one
-/// this process resolves: two tests seeding it at once would race.
+/// Every phase is one test, because they share the window and the file it
+/// writes; the file is this test's own, so no other test's pick can land in it.
 #[gpui::test]
 fn the_gallery_previews_writes_one_key_and_never_saves_on_a_dismissal(cx: &mut TestAppContext) {
+    // Anything else the window resolves stays off the developer's own settings.
     spaceport_client::isolate_config_home_for_tests();
-    let (path, opened) = seed(Ambient::Lock);
+    let (_dir, path, opened) = seed(Ambient::Lock);
     let (view, cx) = gallery_window(Ambient::Lock, cx);
+    view.update(cx, |view, _| view.preference_overrides = Some(path.clone()));
     let written = || std::fs::read_to_string(&path).expect("the overrides");
     open(&view, cx);
     assert!(

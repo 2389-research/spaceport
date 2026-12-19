@@ -697,6 +697,7 @@ pub(crate) fn fixture_window(
         network_quality_seen: 0,
         devices_overview: Default::default(),
         port_forwards: Default::default(),
+        preference_overrides: None,
         listening_ports: Default::default(),
         tunnels: Default::default(),
         sidebar_visible: true,

@@ -288,6 +288,10 @@ pub(crate) struct SpaceportWindow {
     pub(crate) pending_toast: Option<u64>,
     /// Remote ports forwarded to this machine; they end with the window.
     pub(crate) port_forwards: crate::port_forward::PortForwards,
+    /// The overrides file a preference save writes and reloads, when a test
+    /// owns one in place of the file this process resolves.
+    #[cfg(test)]
+    pub(crate) preference_overrides: Option<std::path::PathBuf>,
     /// Comment, merge, and review reads for the focused branch's open PR.
     /// The daemon's prefix was typed, so the next keystroke completes a chord.
     pub(crate) prefix_armed: bool,

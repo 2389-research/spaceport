@@ -151,6 +151,20 @@ impl SpaceportWindow {
     /// Keeps `style` in `[sidebar] ambient`, and nothing else, through the
     /// same preference write every other sidebar choice takes.
     fn set_ambient_style(&mut self, style: Ambient, cx: &mut Context<Self>) {
+        // A test that owns the overrides file writes that one, so the pick it
+        // exercises reaches no other test's settings.
+        #[cfg(test)]
+        if let Some(overrides) = self.preference_overrides() {
+            self.set_ambient_style_with(
+                style,
+                move |style| {
+                    Config::save_preference_path(Preference::SidebarAmbient(style), &overrides)
+                        .map_err(crate::Error::from)
+                },
+                cx,
+            );
+            return;
+        }
         self.set_ambient_style_with(style, save_ambient_style, cx);
     }
 
