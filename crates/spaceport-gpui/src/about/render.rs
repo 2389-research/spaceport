@@ -43,6 +43,8 @@ mod phase;
 pub(in crate::about) mod pixel;
 pub(in crate::about) mod relay;
 pub(in crate::about) mod score;
+pub(in crate::about) mod sea;
+pub(in crate::about) mod sector;
 mod ticker;
 pub(in crate::about) mod vector;
 
