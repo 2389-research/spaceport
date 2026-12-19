@@ -1,10 +1,10 @@
-//! The transport row and the page's keyboard: which controls the still can
-//! honour, what the ones it cannot say about themselves, and the order Tab and
-//! Escape take through the box.
+//! The transport row and the page's keyboard: what each control does, what the
+//! one that cannot act says about itself, how much of the picker's name the row
+//! draws at each width, and the order Tab and Escape take through the box.
 
 use super::*;
 use crate::about::document::TRANSPORT;
-use crate::about::transport::transport_height;
+use crate::about::transport::{Words, transport_height, words};
 
 /// Draws the box on the ordinary route at the reference's size.
 fn draw(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
@@ -20,10 +20,10 @@ fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> 
         .unwrap_or_else(|| panic!("{selector} is not drawn"))
 }
 
-/// A control the still cannot honour takes no press: its box is drawn, and
+/// The one control that cannot act takes no press: its box is drawn, and
 /// pressing it changes nothing and opens nothing.
 #[gpui::test]
-fn the_controls_the_still_cannot_honour_ignore_a_press(cx: &mut TestAppContext) {
+fn the_music_toggle_ignores_a_press(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
     draw(&view, cx);
     for control in Control::ALL
@@ -42,10 +42,10 @@ fn the_controls_the_still_cannot_honour_ignore_a_press(cx: &mut TestAppContext) 
     }
 }
 
-/// The two controls that need no renderer are the two that answer a press: the
-/// display options open over the artwork, and the stage expands and returns.
+/// The page's own two surfaces answer a press: the display options open over the
+/// artwork, and the stage expands and returns.
 #[gpui::test]
-fn the_controls_that_need_no_renderer_work(cx: &mut TestAppContext) {
+fn the_pages_own_surfaces_work(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
     draw(&view, cx);
     let options = bounds(cx, Control::Options.id());
@@ -119,6 +119,17 @@ fn escape_unwinds_the_page_before_the_box(cx: &mut TestAppContext) {
         assert!(!view.about.options, "the options are the first surface");
         assert_eq!(view.menu.page, Some(Page::About));
     });
+
+    let picker = bounds(cx, Control::Picker.id());
+    cx.simulate_click(picker.center(), Modifiers::default());
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(cx.debug_bounds("about-picker-menu").is_some());
+    cx.simulate_keystrokes("escape");
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    view.read_with(cx, |view, _| {
+        assert!(!view.about.picker, "the scene menu is a surface too");
+        assert_eq!(view.menu.page, Some(Page::About));
+    });
     cx.simulate_keystrokes("escape");
     view.read_with(cx, |view, _| assert!(view.menu.page.is_none()));
 }
@@ -140,11 +151,10 @@ fn closing_the_box_gives_the_keyboard_back(cx: &mut TestAppContext) {
     });
 }
 
-/// The display options say what the stage is rather than offering a change it
-/// cannot take: the scene, its instant, and the palette and treatment in use,
-/// with the one in use marked.
+/// The display options stay inside the artwork's own box, whatever the window:
+/// the scene they name, and the palette and treatment in use.
 #[gpui::test]
-fn the_display_options_name_the_still(cx: &mut TestAppContext) {
+fn the_display_options_stay_over_the_artwork(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
     cx.simulate_resize(size(px(505.), px(627.)));
     open_document(&view, cx);
@@ -250,7 +260,7 @@ fn the_ok_says_so_while_it_holds_the_keyboard(cx: &mut TestAppContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
     assert_eq!(
         view.read_with(cx, |view, _| view.about.focused),
-        Field::Options
+        Field::Previous
     );
     let left = bounds(cx, "about-close");
     assert_ne!(left.size, held.size, "OK is drawn the same focused or not");
@@ -299,4 +309,158 @@ fn the_keys_scroll_the_reading_area_and_an_expansion_keeps_the_place(cx: &mut Te
         back,
         "returning lost the place the keys left"
     );
+}
+
+/// The controls that drive the stage change the box: Previous and Next walk the
+/// catalog's order, and Pause holds the drawing without touching the treatment.
+#[gpui::test]
+fn the_transports_controls_change_the_box(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    draw(&view, cx);
+    let opened = view.read_with(cx, |view, _| view.about.scene);
+    for (control, expected) in [
+        (Control::Next, opened.step(true)),
+        (Control::Previous, opened),
+        (Control::Pause, opened),
+    ] {
+        let shell = bounds(cx, control.id());
+        cx.simulate_click(shell.center(), Modifiers::default());
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        view.read_with(cx, |view, _| {
+            assert_eq!(view.about.scene, expected, "{control:?}");
+            assert_eq!(view.menu.page, Some(Page::About));
+        });
+    }
+    assert!(view.read_with(cx, |view, _| view.about.paused));
+    // A paused box keeps its treatment, its palette and its scene.
+    assert!(view.read_with(cx, |view, _| {
+        view.about.scene == opened && view.about.style == Style::Vector
+    }));
+}
+
+/// The picker's name drops its tempo first and the scene's name second, and
+/// what it announces is the whole of it however little it draws.
+#[gpui::test]
+fn the_picker_drops_the_tempo_before_the_name(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    let text =
+        crate::about::document::reading_size(view.read_with(cx, |view, _| view.config.ui.size));
+    view.read_with(cx, |view, _| {
+        let session = &view.about;
+        // The same row at a smaller type has room for the tempo, and a narrower
+        // one has room for neither the tempo nor the scene's name.
+        assert_eq!(words(520., text / 2.5, session), Words::Full);
+        assert_eq!(words(456., text, session), Words::NoTempo);
+        assert_eq!(words(300., text, session), Words::Slot);
+        assert!(words(456., text, session).label(session) != session.scene_label());
+    });
+}
+
+/// A row too narrow for the whole name draws fewer words and still announces
+/// all of them: the name a screen reader hears never depends on the width.
+#[gpui::test]
+fn a_shortened_picker_keeps_its_accessible_name(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    let mut widths = Vec::new();
+    for width in [900., 320.] {
+        cx.simulate_resize(size(px(width), px(627.)));
+        open_document(&view, cx);
+        cx.simulate_accessibility_activation();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let announced = view.read_with(cx, |view, _| Control::Picker.label(&view.about));
+        let full = view.read_with(cx, |view, _| view.about.scene_label());
+        assert_eq!(announced, full, "{width}: the picker lost its name");
+        let tree = cx
+            .update(|window, _| window.debug_a11y_tree_json())
+            .unwrap_or_else(|| panic!("accessibility was not activated"));
+        assert!(tree.contains(&full), "{width}: {full} is not announced");
+        widths.push(bounds(cx, "about-picker").size.width);
+    }
+    assert!(
+        widths[1] < widths[0],
+        "the narrow row drew the whole name anyway: {widths:?}"
+    );
+}
+
+/// The box's own keys drive the picture: V swaps the treatment, H the lettering,
+/// Space the motion, and the arrows the scene. None of them moves another.
+#[gpui::test]
+fn the_boxes_own_keys_drive_the_picture(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    draw(&view, cx);
+    let opened = view.read_with(cx, |view, _| view.about.scene);
+
+    cx.simulate_keystrokes("v");
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.about.style, Style::Pixel);
+        assert!(view.about.lettering && !view.about.paused);
+        assert_eq!(view.about.scene, opened, "V changed the scene");
+    });
+    cx.simulate_keystrokes("h");
+    view.read_with(cx, |view, _| {
+        assert!(!view.about.lettering);
+        assert_eq!(view.about.style, Style::Pixel, "H changed the treatment");
+    });
+    cx.simulate_keystrokes("space");
+    view.read_with(cx, |view, _| {
+        assert!(view.about.paused);
+        assert_eq!(view.menu.page, Some(Page::About), "Space closed the box");
+    });
+    cx.simulate_keystrokes("right");
+    assert_eq!(
+        view.read_with(cx, |view, _| view.about.scene),
+        opened.step(true)
+    );
+    cx.simulate_keystrokes("left");
+    assert_eq!(view.read_with(cx, |view, _| view.about.scene), opened);
+}
+
+/// A key held with a platform modifier is not the box's: the system's own
+/// shortcuts keep working while About is open.
+#[gpui::test]
+fn a_system_shortcut_is_never_swallowed(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    draw(&view, cx);
+    let opened = view.read_with(cx, |view, _| (view.about.scene, view.about.style));
+    for keystroke in ["cmd-v", "cmd-h", "ctrl-right", "alt-left", "cmd-1"] {
+        cx.simulate_keystrokes(keystroke);
+    }
+    view.read_with(cx, |view, _| {
+        assert_eq!((view.about.scene, view.about.style), opened);
+        assert_eq!(view.menu.page, Some(Page::About));
+    });
+}
+
+/// Enlarged type shortens the picker's name rather than growing the row past the
+/// panel or shrinking a word: the row keeps its floor, every control keeps its
+/// box inside the row, and the picker still announces the whole name.
+#[gpui::test]
+fn enlarged_type_shortens_the_label_and_not_the_type(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    view.update(cx, |view, _| view.config.ui.size = 32.);
+    cx.simulate_resize(size(px(505.), px(627.)));
+    open_document(&view, cx);
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let text =
+        crate::about::document::reading_size(view.read_with(cx, |view, _| view.config.ui.size));
+    let transport = bounds(cx, "about-transport");
+    assert_eq!(transport.size.height, px(TRANSPORT), "the row grew");
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            words(transport.size.width.into(), text, &view.about),
+            Words::Slot
+        );
+        assert_eq!(Control::Picker.label(&view.about), view.about.scene_label());
+    });
+    for control in Control::ALL {
+        let shell = bounds(cx, control.id());
+        assert!(
+            shell.left() >= transport.left() && shell.right() <= transport.right(),
+            "{control:?} left the row"
+        );
+        assert!(
+            shell.bottom() <= transport.bottom(),
+            "{control:?} is clipped"
+        );
+    }
 }

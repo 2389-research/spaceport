@@ -63,15 +63,15 @@ struct Destination {
 }
 
 impl Destination {
-    /// The box `bounds` gives the stage at `scale`, or `None` when it holds no
-    /// pixels: a zero-sized stage draws nothing and asks for nothing.
-    fn of(bounds: Bounds<Pixels>, scale: f32) -> Option<Self> {
+    /// The box the stage is given at `scale`, or `None` when it holds no pixels:
+    /// a zero-sized stage draws nothing and asks for nothing.
+    fn of(box_: Size<Pixels>, scale: f32) -> Option<Self> {
         let side = |length: Pixels| {
             let device = f64::from(f32::from(length)) * f64::from(scale);
             // A box that rounds to no pixels is no box at all.
             (device.is_finite() && device >= 0.5).then(|| device.round() as u32)
         };
-        Self::bounded(side(bounds.size.width)?, side(bounds.size.height)?)
+        Self::bounded(side(box_.width)?, side(box_.height)?)
     }
 
     /// `width` by `height`, shrunk together until neither side nor the bytes
@@ -429,18 +429,18 @@ impl FrameView {
         }
     }
 
-    /// Asks for the frame `session` wants at `elapsed` in the box `bounds` gives
-    /// the stage. One job at a time; the newest request waits behind it, and a
-    /// zero-sized stage asks for nothing.
+    /// Asks for the frame `session` wants at `elapsed` in the box the stage has.
+    /// One job at a time; the newest request waits behind it, and a zero-sized
+    /// stage asks for nothing.
     pub(crate) fn request(
         &mut self,
         session: &AboutSession,
         elapsed: f64,
-        bounds: Bounds<Pixels>,
+        stage: Size<Pixels>,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(destination) = Destination::of(bounds, window.scale_factor()) else {
+        let Some(destination) = Destination::of(stage, window.scale_factor()) else {
             return;
         };
         if let Some(input) = self

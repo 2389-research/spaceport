@@ -125,11 +125,19 @@ pub(crate) struct SpaceportWindow {
     pub(crate) _window_closed: Subscription,
     /// Another window may edit a note this one shows.
     pub(crate) _worktree_notes: Subscription,
-    /// The About box's own state while it is open: the route it draws, the still
+    /// The About box's own state while it is open: the route it draws, the scene
     /// it shows and what the reader has done to it. Replaced by every open, so a
     /// redraw never changes the scene under the reader and nothing survives the
     /// close.
     pub(crate) about: crate::about::AboutSession,
+    /// The stage's frame handoff, one an open: the picture the reader is looking
+    /// at, the job drawing the next one and the textures the window no longer
+    /// paints. See [`crate::about::FrameView`].
+    pub(crate) about_frame: Entity<crate::about::FrameView>,
+    /// When the box was last handed the window's time, so a frame hands it the
+    /// seconds that have run since and no more than
+    /// [`crate::about::scene::FPS`] a second.
+    pub(crate) about_since: Option<std::time::Instant>,
     pub(crate) active: bool,
     /// The activity bar's panel and filter.
     pub(crate) activity: sidebar::Activity,
@@ -520,7 +528,9 @@ impl SpaceportWindow {
     fn poll_on_frame(this: WeakEntity<Self>, window: &mut Window) {
         window.on_next_frame(move |window, cx| {
             let alive = this.update(cx, |view, cx| {
-                if view
+                if view.menu.page == Some(menu::Page::About) {
+                    view.advance_about(window, cx);
+                } else if view
                     .endpoints
                     .iter()
                     .any(|endpoint| endpoint.connection.has_update())
@@ -537,6 +547,37 @@ impl SpaceportWindow {
                 Self::poll_on_frame(this, window);
             }
         });
+    }
+
+    /// One display frame while the About box is open: the seconds the window has
+    /// run go to the box's clocks, which are the box's to keep, and the stage
+    /// asks for the picture at this instant. A box whose reader paused the
+    /// motion with the sound off keeps its clocks still, so it asks for nothing
+    /// and redraws nothing, and no frame is drawn while the box is hidden.
+    fn advance_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.about.route != crate::about::Route::Document {
+            return;
+        }
+        // No more than the scene's own rate: the clock is handed whole frames,
+        // so a display that runs faster than the drawing composes nothing.
+        let now = crate::motion::now();
+        let since = self.about_since.unwrap_or(now);
+        let seconds = now.saturating_duration_since(since).as_secs_f64();
+        if seconds < 1. / f64::from(crate::about::FPS) {
+            return;
+        }
+        self.about_since = Some(now);
+        let open = self.about.token();
+        if !self.about.tick(open, seconds) {
+            return;
+        }
+        let stage = self.about_stage_box(window.viewport_size());
+        let elapsed = self.about.scene_time.seconds();
+        let session = &self.about;
+        self.about_frame.update(cx, |frame, cx| {
+            frame.request(session, elapsed, stage, window, cx)
+        });
+        cx.notify();
     }
 
     /// Stored chrome yields to anything changed before it arrived. A stored

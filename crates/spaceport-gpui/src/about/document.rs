@@ -119,8 +119,8 @@ impl Room {
 }
 
 impl SpaceportWindow {
-    /// The whole document: the still's stage, the transport, the reading area
-    /// and the footer, in the order the reader reads them.
+    /// The whole document: the stage, the transport that drives it, the reading
+    /// area and the footer, in the order the reader reads them.
     pub(super) fn render_about_document(&self, room: Room, cx: &mut Context<Self>) -> Div {
         let text = reading_size(self.config.ui.size);
         let ink = RowInk::on_surface(&self.theme);
@@ -134,8 +134,8 @@ impl SpaceportWindow {
             .text_font(&self.config.terminal)
             .text_size(px(text))
             .line_height(px(reading_leading(text)))
-            .child(self.render_about_stage(&room, text))
-            .child(self.render_about_transport(text, cx))
+            .child(self.render_about_stage(&room, cx))
+            .child(self.render_about_transport(room.width, text, cx))
             .child(
                 div()
                     .flex_none()

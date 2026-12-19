@@ -6,9 +6,9 @@
 //! opens, and kept in the window, so a redraw never changes the demo under
 //! the person reading it.
 //!
-//! `SPACEPORT_ABOUT_DEMO` pins one of them by name for QA and tests; without
-//! it the pick comes from [`RandomState`]'s own seed, which is std's source
-//! of process randomness and adds no dependency.
+//! `SPACEPORT_ABOUT_DEMO` pins one of them by name for QA and tests; the pick
+//! itself is [`super::pick`]'s, which resolves that pin against both this pool
+//! and the ten scenes of [`super::catalog`].
 
 use super::effects::ramp::{self, mix, saturate};
 use super::effects::scroller::{COUNTER, RIDE, Wave};
@@ -16,11 +16,7 @@ use super::effects::{copper, plasma, rotozoom, starfield};
 use crate::config::Theme;
 use crate::contrast::ink;
 use gpui::{Bounds, Pixels, Window};
-use std::{
-    collections::hash_map::RandomState,
-    ffi::OsStr,
-    hash::{BuildHasher, Hasher},
-};
+use std::ffi::OsStr;
 
 /// The variable that pins the demo, for QA and tests.
 pub(super) const PIN: &str = "SPACEPORT_ABOUT_DEMO";
@@ -121,19 +117,6 @@ pub(super) fn choose_with(pinned: Option<&OsStr>, entropy: u64) -> Demo {
         .and_then(OsStr::to_str)
         .and_then(Demo::named)
         .unwrap_or_else(|| POOL[(entropy % POOL.len() as u64) as usize])
-}
-
-/// The demo this launch shows.
-pub(super) fn choose() -> Demo {
-    choose_with(std::env::var_os(PIN).as_deref(), entropy())
-}
-
-/// A number that differs between processes: `RandomState` is seeded from the
-/// process's own randomness, and hashing a constant still mixes that seed in.
-fn entropy() -> u64 {
-    let mut hasher = RandomState::new().build_hasher();
-    hasher.write_u8(0);
-    hasher.finish()
 }
 
 /// The colours the stage paints with, taken from the window's theme so the

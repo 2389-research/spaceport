@@ -207,12 +207,7 @@ fn a_shut_handoff_asks_for_and_accepts_nothing() {
 
 #[test]
 fn a_stage_that_holds_no_pixels_asks_for_no_frame() {
-    let flat = |width: f32, height: f32| {
-        Destination::of(
-            Bounds::new(point(px(0.), px(0.)), size(px(width), px(height))),
-            1.,
-        )
-    };
+    let flat = |width: f32, height: f32| Destination::of(size(px(width), px(height)), 1.);
     assert_eq!(flat(0., 225.), None);
     assert_eq!(flat(400., 0.), None);
     assert_eq!(flat(0.2, 225.), None, "a box that rounds to no pixels");
@@ -222,11 +217,8 @@ fn a_stage_that_holds_no_pixels_asks_for_no_frame() {
 
 #[test]
 fn a_box_larger_than_the_atlas_is_bounded_before_its_row() {
-    let huge = Destination::of(
-        Bounds::new(point(px(0.), px(0.)), size(px(10_000.), px(5_625.))),
-        2.,
-    )
-    .expect("a huge box still holds pixels");
+    let huge =
+        Destination::of(size(px(10_000.), px(5_625.)), 2.).expect("a huge box still holds pixels");
     assert!(huge.width <= MAX_SIDE && huge.height <= MAX_SIDE);
     assert!(u64::from(huge.width) * u64::from(huge.height) * 4 <= MAX_BYTES);
     let ratio = f64::from(huge.width) / f64::from(huge.height);

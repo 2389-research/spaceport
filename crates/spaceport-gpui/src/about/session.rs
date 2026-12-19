@@ -68,9 +68,13 @@ pub(crate) enum Field {
     Copy,
     Expand,
     License,
+    Next,
     Notices,
     Ok,
     Options,
+    Pause,
+    Picker,
+    Previous,
     Repository,
     Upstream,
     Website,
@@ -121,12 +125,13 @@ impl Control {
         Self::Music,
     ];
 
-    /// Whether the stage can honour this control. Only expansion and the
-    /// display options surface need no renderer, so only they are offered: a
-    /// play button over a still, or a music toggle that cannot play, would be a
-    /// control that lies about what pressing it does. Slice 2 flips the rest on.
+    /// Whether the stage can honour this control. Every control but the Music
+    /// toggle can act: the arrows and the picker choose a scene the live stage
+    /// draws, motion pauses it, and the options and the expansion are the
+    /// page's own surfaces. Sound is #1407's, so a toggle that cannot play is
+    /// still not drawn as one.
     pub(crate) fn enabled(self) -> bool {
-        matches!(self, Self::Options | Self::Expand)
+        !matches!(self, Self::Music)
     }
 }
 
@@ -143,9 +148,13 @@ impl Field {
             Self::Copy => "about-version",
             Self::Expand => "about-expand",
             Self::License => "about-license",
+            Self::Next => "about-next",
             Self::Notices => "about-notices",
             Self::Ok => "about-close",
             Self::Options => "about-display-options",
+            Self::Pause => "about-pause",
+            Self::Picker => "about-picker",
+            Self::Previous => "about-previous",
             Self::Repository => "about-repository",
             Self::Upstream => "about-upstream-repository",
             Self::Website => "about-website",
@@ -161,15 +170,26 @@ impl Field {
             Self::Repository => Some(super::REPOSITORY),
             Self::Upstream => Some(super::UPSTREAM_REPOSITORY),
             Self::Website => Some(super::WEBSITE),
-            Self::Copy | Self::Expand | Self::Ok | Self::Options => None,
+            Self::Copy
+            | Self::Expand
+            | Self::Next
+            | Self::Ok
+            | Self::Options
+            | Self::Pause
+            | Self::Picker
+            | Self::Previous => None,
         }
     }
 
     /// Every stop of the page's keyboard, in the order Tab walks them: the
-    /// transport's two live controls, the copy affordance, every link and OK.
-    /// The controls the still cannot honour keep no stop, because a stop that
+    /// transport's row from its left, the copy affordance, every link and OK.
+    /// A control the stage cannot honour keeps no stop, because a stop that
     /// does nothing is a stop that lies.
-    pub(crate) const ALL: [Self; 9] = [
+    pub(crate) const ALL: [Self; 13] = [
+        Self::Previous,
+        Self::Picker,
+        Self::Next,
+        Self::Pause,
         Self::Options,
         Self::Expand,
         Self::Copy,
@@ -196,10 +216,6 @@ impl Palette {
     }
 }
 
-#[allow(
-    dead_code,
-    reason = "2026-12-19: the clocks' seconds and step are read by the window's frame tick, which lands with the live stage in this branch's next commit"
-)]
 impl Clock {
     /// The seconds the clock has run.
     pub(crate) fn seconds(self) -> f64 {
@@ -266,6 +282,8 @@ pub(crate) struct AboutSession {
     /// Whether the reader paused the motion of the artwork, which is the scene
     /// clock's own state rather than the music's.
     pub(crate) paused: bool,
+    /// Whether the numbered scene menu is open over the artwork.
+    pub(crate) picker: bool,
     /// The reading area's own scroll position. It lives here rather than in the
     /// element so an expansion, which takes the document off the panel, comes
     /// back to the row the reader left it on.
@@ -296,6 +314,7 @@ impl Default for AboutSession {
             options: false,
             palette: Palette::default(),
             paused: false,
+            picker: false,
             reading: ScrollHandle::default(),
             route: Route::Document,
             scene: Scene::OuterTrack,
@@ -330,22 +349,34 @@ impl AboutSession {
         self.open
     }
 
-    /// The still the transport's picker names, in the words it names it: the
-    /// slot, the scene, and the fact that what the stage shows does not move.
-    pub(crate) fn still_label(&self) -> String {
-        fl!(
-            "about-transport-still",
-            slot = format!("{:02}", self.scene.slot()),
-            total = format!("{:02}", Scene::ALL.len()),
-            scene = self.scene.name()
-        )
+    /// The scene the stage draws, in the words the transport names it: its slot,
+    /// its name and the tempo its score runs at. This is what the picker
+    /// announces whatever the row has room to draw of it.
+    pub(crate) fn scene_label(&self) -> String {
+        super::picker::label(self.scene)
+    }
+
+    /// The same without the tempo: the first thing a narrow row drops.
+    pub(crate) fn scene_label_without_tempo(&self) -> String {
+        super::picker::short_label(self.scene)
+    }
+
+    /// The slot alone: what the picker draws where even the scene's name does
+    /// not fit, while the name it announces is still the whole of
+    /// [`Self::scene_label`].
+    pub(crate) fn slot_label(&self) -> String {
+        super::picker::slot_label(self.scene)
     }
 
     /// The control the keyboard holds, when the transport holds it.
     pub(crate) fn focused_control(&self) -> Option<Control> {
         match self.focused {
             Field::Expand => Some(Control::Expand),
+            Field::Next => Some(Control::Next),
             Field::Options => Some(Control::Options),
+            Field::Pause => Some(Control::Pause),
+            Field::Picker => Some(Control::Picker),
+            Field::Previous => Some(Control::Previous),
             _ => None,
         }
     }
@@ -379,6 +410,7 @@ impl AboutSession {
     pub(crate) fn toggle_expanded(&mut self) {
         self.expanded = !self.expanded;
         self.options = false;
+        self.picker = false;
         if self.expanded {
             if !Field::EXPANDED.contains(&self.focused) {
                 self.expanded_from = Some(self.focused);
@@ -389,9 +421,37 @@ impl AboutSession {
         }
     }
 
-    /// Opens the display options over the artwork, or dismisses them.
+    /// Opens the display options over the artwork, or dismisses them. One
+    /// surface at a time: the scene menu closes as this one opens, and the other
+    /// way round.
     pub(crate) fn toggle_options(&mut self) {
         self.options = !self.options;
+        if self.options {
+            self.picker = false;
+        }
+    }
+
+    /// Opens the numbered scene menu over the artwork, or dismisses it.
+    pub(crate) fn toggle_picker(&mut self) {
+        self.picker = !self.picker;
+        if self.picker {
+            self.options = false;
+        }
+    }
+
+    /// Selects the scene the picker's number `number` names, the way the
+    /// reference numbers them: 1 to 9 count up from the first, and 0 is the
+    /// tenth, so the digits are a full keyboard without a tenth key.
+    pub(crate) fn choose(&mut self, number: u8) -> bool {
+        let at = if number == 0 {
+            Scene::ALL.len() - 1
+        } else {
+            usize::from(number) - 1
+        };
+        match Scene::ALL.get(at).copied() {
+            Some(scene) => self.select(scene),
+            None => false,
+        }
     }
 
     /// Copies `version` and records what came of it. `write` is the platform's
@@ -407,12 +467,16 @@ impl AboutSession {
         self.copy
     }
 
-    /// The Escape stack, in the reference's order: dismiss the options, then
-    /// return from the expansion, and only then close the box. Answers whether
-    /// this press was spent on the page.
+    /// The Escape stack, in the reference's order: dismiss the surface over the
+    /// artwork, then return from the expansion, and only then close the box.
+    /// Answers whether this press was spent on the page.
     pub(crate) fn escape(&mut self) -> bool {
         if self.options {
             self.options = false;
+            return true;
+        }
+        if self.picker {
+            self.picker = false;
             return true;
         }
         if self.expanded {
@@ -424,13 +488,9 @@ impl AboutSession {
 }
 /// The box's clocks and what moves them: the frame the window draws, the
 /// visibility it has, and the reader's own selection, motion, treatment and
-/// lettering. The window's tick, its visibility observer and the page's keys
-/// that call these land with the live stage, in this branch's next commit; the
-/// contract each keeps is asserted here.
-#[allow(
-    dead_code,
-    reason = "2026-12-19: the window's tick, its visibility observer and the page's keys land with the live stage in this branch's next commit"
-)]
+/// lettering. The window's frame hands [`AboutSession::tick`] the time, its
+/// visibility observer asks [`AboutSession::hide`] or [`AboutSession::show`], and
+/// the page's keys call the rest.
 impl AboutSession {
     /// Moves the box's clocks on by `seconds` of the window's time, for the open
     /// `open` names. The scene clock runs while the reader has motion on, and

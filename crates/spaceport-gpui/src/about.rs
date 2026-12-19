@@ -5,11 +5,16 @@
 //! The words are the panel's own — the version, the publisher, the links and
 //! the credits, each row one message [`nfo`] lays out. They are read in one of
 //! three routes, chosen once an open and kept in [`session`]: the 1.0 layout, a
-//! still in its own stage above a transport with the document below it
-//! ([`document`]); the animated overlay the box has always drawn, which
-//! `SPACEPORT_ABOUT_CLASSIC` asks for in a development build ([`scene`], with
-//! [`demos`] picking the demo it paints); and the credits alone, which is where a
-//! build that cannot draw the stage belongs.
+//! live stage above a transport with the document below it ([`document`], whose
+//! stage paints the frames of [`handoff`]); the animated overlay the box has
+//! always drawn, which `SPACEPORT_ABOUT_CLASSIC` asks for in a development build
+//! ([`scene`], with [`demos`] picking the demo it paints); and the credits alone,
+//! which is where a build that cannot draw the stage belongs.
+//!
+//! The stage shows one of the ten scenes of [`catalog`] in [`session::Style`] and
+//! [`session::Palette`], picked once an open by [`pick`]. The window hands the
+//! box's clocks the time once a frame, stops them when it is hidden, and closes
+//! the handoff — and with it every texture — when the page leaves.
 //!
 //! Everything the box says is an embedded constant: no daemon, no network, no
 //! file at run time.
@@ -21,29 +26,18 @@ mod catalog;
 mod demos;
 mod document;
 mod effects;
-// The frame lifecycle lands before any scene asks it for a frame: the handoff
-// draws the ground and chrome every scene shares, so nothing starts a job yet.
-#[allow(
-    dead_code,
-    reason = "2026-12-19: the frame handoff lands once, for the scenes that ask it for a frame from slice 3 on"
-)]
 mod handoff;
 mod keys;
 mod mark;
 mod nfo;
-// The typed catalog's resolver lands once: what an open starts on is read by
-// the live stage and the transport, which are the next commit of this branch.
-#[allow(
-    dead_code,
-    reason = "2026-12-19: the opening the pins resolve is read by the transport and the live stage in this branch's next commit"
-)]
 mod pick;
-// The foundation lands before any scene reads it: the rasters, the lettering,
-// the score strips, the frame and the ticker are for the scenes of slice 3, so
-// nothing here is used yet.
+mod picker;
+// Several of a scene's own helpers — a road's row, a bead's shade, a
+// strand's sample — are read by the parity tests that hold the drawing to the
+// kit, and by no run-time pass. They stay beside the drawing they belong to.
 #[allow(
     dead_code,
-    reason = "2026-12-19: the render foundation lands once, for the scenes that draw on it from slice 3 on"
+    reason = "2026-12-20: a scene's helpers are read by its parity tests"
 )]
 mod render;
 mod scene;
@@ -51,12 +45,21 @@ mod session;
 mod stage;
 mod transport;
 
+/// The most frames a second the box asks for. The About box is the one place
+/// allowed to burn a frame: the cost is a window scene rebuild per frame, about
+/// what a working agent's mark costs at [`spaceport_motion::MARK_MAX_FPS`], and
+/// it stops the moment the box closes, because the scene goes with it. Thirty
+/// was enough to keep a demo's drift smooth; at sixty the frame test that
+/// counts the scene's requests stops counting them, so the raise waits on that.
+pub(crate) const FPS: f32 = scene::FPS;
+
 #[cfg(test)]
 pub(crate) use catalog::Scene;
 #[cfg(test)]
 pub(crate) use demos::Demo;
 use demos::Ink;
 use document::Room;
+pub(crate) use handoff::FrameView;
 pub(crate) use session::{AboutSession, Field, Route};
 #[cfg(test)]
 pub(crate) use session::{Control, Palette, Style};
@@ -87,10 +90,18 @@ impl SpaceportWindow {
         if !self.open_menu(window, cx) {
             return;
         }
-        // One session an open, holding the route this build draws, the demo a
-        // QA pin may have named, and every fact the page owns for as long as it
-        // is open. Nothing of it survives the close.
-        self.about = AboutSession::open(scene::classic(), demos::choose(), Field::Ok);
+        // What this open starts on: the scene the stage draws and the demo the
+        // legacy overlay paints, picked once by [`pick`] and never rotated.
+        let opening = pick::opening();
+        // One session an open, holding the route this build draws and every fact
+        // the page owns for as long as it is open. Nothing of it survives the
+        // close.
+        self.about = AboutSession::open(scene::classic(), opening.demo, Field::Ok);
+        self.about.scene = opening.scene;
+        // The stage's own view, one an open: its textures and the job in flight
+        // belong to this box, and closing it gives them back.
+        self.about_frame = cx.new(|_| FrameView::new());
+        self.about_since = None;
         self.menu.page = Some(Page::About);
     }
 
@@ -109,6 +120,33 @@ impl SpaceportWindow {
                 scene::panel(credits, ink, self.config.ui.size, plain, about.demo)
             }
         }
+    }
+
+    /// The window went away or came back. A box that is not being looked at
+    /// suspends both its clocks and asks for no picture; a box that is back
+    /// resumes only what the same open still asks for, so a pause stays a pause
+    /// across a trip to another window.
+    pub(crate) fn about_visibility(&mut self, window: &Window, cx: &mut Context<Self>) {
+        if self.menu.page != Some(Page::About) {
+            return;
+        }
+        let open = self.about.token();
+        if window.is_window_active() {
+            // The first frame back is a whole frame, not the whole absence.
+            self.about_since = None;
+            self.about.show(open);
+        } else {
+            self.about.hide();
+        }
+        cx.notify();
+    }
+
+    /// The box's stage gives its picture and its job back: called wherever the
+    /// page leaves About, so a frame that lands afterwards finds nothing to
+    /// accept and releases only its own memory.
+    pub(crate) fn close_about_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.about_frame.update(cx, |frame, _| frame.close(window));
+        self.about_since = None;
     }
 }
 

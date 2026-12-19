@@ -1,0 +1,136 @@
+//! What a reader switching scenes does to the handoff: the new scene's ground
+//! stands on the stage until its first frame arrives, and a hundred switches
+//! leave one picture, one job and nothing waiting behind them.
+
+use super::*;
+use crate::about::catalog::Scene;
+
+/// The stage's frame opened as the document opens it: a view of its own, with no
+/// About box around it.
+fn open(cx: &mut TestAppContext) -> (Entity<FrameView>, &mut VisualTestContext) {
+    let (view, cx) = cx.add_window_view(|_, _| FrameView::new());
+    cx.update(|window, _| window.set_scale_factor(1.));
+    (view, cx)
+}
+
+/// Asks `view` for the frame `session` wants at `elapsed` in the test stage.
+fn ask(view: &Entity<FrameView>, session: &AboutSession, elapsed: f64, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.request(session, elapsed, stage(), window, cx)
+        });
+    });
+}
+
+/// Paints the window once, which is when a retired texture is dropped.
+fn paint(cx: &mut VisualTestContext) {
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+/// The picture the stage shows, as the bytes the window uploaded.
+fn shown_picture(view: &Entity<FrameView>, cx: &mut VisualTestContext) -> Vec<u8> {
+    view.read_with(cx, |view, _| {
+        view.handoff
+            .shown
+            .as_ref()
+            .expect("the frame arrived")
+            .texture
+            .as_bytes(0)
+            .expect("the picture has bytes")
+            .to_vec()
+    })
+}
+
+/// A selection shows the new scene's ground until the new scene's first frame
+/// arrives, so the picture the reader is looking at never belongs to the scene
+/// the name under it has left.
+#[gpui::test]
+fn a_selection_puts_its_ground_up_until_its_first_frame(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let mut session = opened();
+    ask(&view, &session, 0., cx);
+    cx.run_until_parked();
+    paint(cx);
+    let before = shown_picture(&view, cx);
+
+    let chosen = Scene::BounceTest;
+    assert_ne!(chosen, session.scene, "the fixture must move the picture");
+    assert!(session.select(chosen), "the selection was a no-op");
+    ask(&view, &session, 0., cx);
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.handoff.shown.is_none(),
+            "the scene it left is still on the stage"
+        );
+        assert_eq!(
+            view.handoff.ground(),
+            Some(draw::ground(session.scene, session.palette, session.style)),
+            "the stage is not the new scene's ground"
+        );
+    });
+    cx.run_until_parked();
+    paint(cx);
+    assert_ne!(
+        before,
+        shown_picture(&view, cx),
+        "the new scene's frame never arrived"
+    );
+}
+
+/// The same scene again is a no-op: the picture already in hand stays, and no
+/// job is started for it.
+#[gpui::test]
+fn selecting_the_current_scene_asks_for_nothing(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let session = opened();
+    ask(&view, &session, 0., cx);
+    cx.run_until_parked();
+    paint(cx);
+    let mut again = session.clone();
+    assert!(!again.select(session.scene));
+    ask(&view, &again, 0., cx);
+    view.read_with(cx, |view, _| {
+        assert!(view.handoff.drawing.is_none(), "a job was started");
+        assert!(view.handoff.shown.is_some(), "the picture was dropped");
+    });
+}
+
+/// A hundred switches leave one picture, one job and nothing waiting: the stage
+/// keeps no cache entry per frame and no queue of requests behind it.
+#[gpui::test]
+fn a_hundred_switches_leave_nothing_behind(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let mut session = opened();
+    let mut last = None;
+    for at in 0..100 {
+        let scene = if at % 2 == 0 {
+            Scene::BounceTest
+        } else {
+            Scene::OuterTrack
+        };
+        last = Some(scene);
+        assert!(session.select(scene));
+        ask(&view, &session, 0., cx);
+        cx.run_until_parked();
+        paint(cx);
+        view.read_with(cx, |view, _| {
+            assert!(view.handoff.drawing.is_none(), "a job outlived its frame");
+            assert!(view.handoff.waiting.is_none(), "a request was left over");
+            assert!(view.handoff.shown.is_some());
+            assert!(
+                view.handoff.retired.is_empty(),
+                "a texture waited for a paint that has already happened"
+            );
+            assert_eq!(
+                view.handoff.dropped, at,
+                "every replaced texture goes back, one a switch"
+            );
+        });
+    }
+    // And the picture on the stage is the one the last selection asked for.
+    let last = last.expect("the loop ran");
+    view.read_with(cx, |view, _| {
+        let shown = view.handoff.shown.as_ref().expect("the last frame");
+        assert_eq!(shown.input.scene, last);
+    });
+}

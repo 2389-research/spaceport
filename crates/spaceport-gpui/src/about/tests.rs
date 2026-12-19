@@ -14,9 +14,11 @@ mod ink;
 mod links;
 mod palette;
 mod pick;
+mod picker;
 mod scene;
 mod selection;
 mod session;
+mod stage;
 mod transport;
 mod wordmark;
 

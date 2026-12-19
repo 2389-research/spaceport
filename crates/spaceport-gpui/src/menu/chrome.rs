@@ -64,6 +64,10 @@ impl SpaceportWindow {
             .and_then(|menu| menu.return_focus.clone())
             .or_else(|| self.core_menu_return_focus(cx))
             .or_else(|| self.core_close_return_focus(window, cx));
+        // The About box's stage gives its picture and its job back.
+        if self.menu.page == Some(Page::About) {
+            self.close_about_frame(window, cx);
+        }
         // A page that animates out keeps what it reads from the reset.
         if let Some(page) = self.menu.page.filter(|page| super::appear::leaves(*page)) {
             let kept = super::appear::Kept::take(&mut self.menu);
