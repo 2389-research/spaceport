@@ -80,13 +80,10 @@ impl SpaceportWindow {
             .w_full()
             .min_h(px(transport_height(text)))
             .px(px(text * 0.4))
-            .child(self.render_transport_button(Control::Previous, cx))
-            .child(self.render_transport_picker())
-            .child(self.render_transport_button(Control::Next, cx))
-            .child(self.render_transport_button(Control::Pause, cx))
-            .child(self.render_transport_button(Control::Options, cx))
-            .child(self.render_transport_button(Control::Expand, cx))
-            .child(self.render_transport_button(Control::Music, cx))
+            .children(Control::ALL.into_iter().map(|control| match control {
+                Control::Picker => self.render_transport_picker().into_any_element(),
+                control => self.render_transport_button(control, cx).into_any_element(),
+            }))
     }
 
     /// The picker: the numbered scene menu the reference shows between the

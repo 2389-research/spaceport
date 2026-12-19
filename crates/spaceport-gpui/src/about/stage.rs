@@ -20,10 +20,6 @@ use crate::i18n::fl;
 use crate::sidebar::label_text;
 use gpui::{prelude::*, *};
 
-/// The scene whose still the stage shows, in the words the transport's picker
-/// names it with.
-pub(super) const SLOT: u8 = 1;
-pub(super) const SCENE: &str = "Outer Track"; // i18n: data
 /// The instant the still was captured at, in the scene's own seconds. A still
 /// has no clock; this is where the renderer and the music will resume from.
 pub(super) const AT: f64 = 2.;
@@ -58,7 +54,13 @@ impl SpaceportWindow {
             .overflow_hidden()
             .bg(rgb(self.theme.background))
             .child(
+                // One element per open, named by the session's own token: a
+                // decoded still, and the row it was drawn over, belong to the
+                // session that asked for them.
                 img(STILL)
+                    .id(ElementId::Name(
+                        format!("{}-{}", "about-still", self.about.token()).into(),
+                    ))
                     .size_full()
                     .object_fit(ObjectFit::Contain)
                     .debug_selector(|| "about-still".into()),

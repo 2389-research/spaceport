@@ -164,6 +164,11 @@ impl SpaceportWindow {
             // Printable input and IME commands must reach the native text handler.
             return;
         }
+        // The About box owns its own keys: Tab walks its stops, Enter takes one,
+        // F expands the stage and Escape unwinds the page before it closes.
+        if self.about_key(event, window, cx) {
+            return;
+        }
         cx.stop_propagation();
         window.prevent_default();
         match event.keystroke.key.as_str() {

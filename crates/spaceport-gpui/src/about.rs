@@ -20,6 +20,7 @@ use gpui::{prelude::*, *};
 mod demos;
 mod document;
 mod effects;
+mod keys;
 mod mark;
 mod nfo;
 mod scene;

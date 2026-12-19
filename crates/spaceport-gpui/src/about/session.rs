@@ -14,6 +14,7 @@
 
 use super::demos::Demo;
 use crate::i18n::fl;
+use gpui::ScrollHandle;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Bumped by every open, so two opens of the box never share a token.
@@ -120,6 +121,35 @@ impl Control {
 }
 
 impl Field {
+    /// The debug selector of the control this stop holds, so the painter can
+    /// ring it and a test can find it.
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Self::Copy => "about-version",
+            Self::Expand => "about-expand",
+            Self::License => "about-license",
+            Self::Notices => "about-notices",
+            Self::Ok => "about-close",
+            Self::Options => "about-display-options",
+            Self::Repository => "about-repository",
+            Self::Upstream => "about-upstream-repository",
+            Self::Website => "about-website",
+        }
+    }
+
+    /// The address this stop opens, for the stops that are links: the same
+    /// address the row behind it opens with the pointer.
+    pub(crate) fn url(self) -> Option<&'static str> {
+        match self {
+            Self::License => Some(super::LICENSE_URL),
+            Self::Notices => Some(super::NOTICE),
+            Self::Repository => Some(super::REPOSITORY),
+            Self::Upstream => Some(super::UPSTREAM_REPOSITORY),
+            Self::Website => Some(super::WEBSITE),
+            Self::Copy | Self::Expand | Self::Ok | Self::Options => None,
+        }
+    }
+
     /// Every stop of the page's keyboard, in the order Tab walks them: the
     /// transport's two live controls, the copy affordance, every link and OK.
     /// The controls the still cannot honour keep no stop, because a stop that
@@ -185,7 +215,7 @@ impl Style {
 }
 
 /// Everything a window knows about the open box.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub(crate) struct AboutSession {
     /// What the last copy of the version did this open.
     pub(crate) copy: Copy,
@@ -209,9 +239,10 @@ pub(crate) struct AboutSession {
     /// Whether the reader paused the still. Nothing moves either way; this only
     /// records the intent slice 2's renderer resumes from.
     pub(crate) paused: bool,
-    /// Where the reading area was scrolled when the box expanded, so returning
-    /// leaves the reader where they were.
-    pub(crate) reading_scroll: f32,
+    /// The reading area's own scroll position. It lives here rather than in the
+    /// element so an expansion, which takes the document off the panel, comes
+    /// back to the row the reader left it on.
+    pub(crate) reading: ScrollHandle,
     /// How the box draws its document.
     pub(crate) route: Route,
     /// The still the stage shows.
@@ -233,7 +264,7 @@ impl Default for AboutSession {
             options: false,
             palette: Palette::default(),
             paused: false,
-            reading_scroll: 0.,
+            reading: ScrollHandle::default(),
             route: Route::Document,
             scene: Scene::OuterTrack,
             style: Style::default(),
@@ -318,10 +349,17 @@ impl AboutSession {
         self.options = !self.options;
     }
 
-    /// Records what copying the version did. A failure marks the version so the
-    /// reader can select it instead; either way no row moves.
-    pub(crate) fn copied(&mut self, copied: bool) {
-        self.copy = if copied { Copy::Copied } else { Copy::Failed };
+    /// Copies `version` and records what came of it. `write` is the platform's
+    /// clipboard: the box hands it the version alone, and a test poses one that
+    /// refuses the write, which is the state the failure wording and the marked
+    /// version are for.
+    pub(crate) fn copy(&mut self, version: &str, write: impl FnOnce(&str) -> bool) -> Copy {
+        self.copy = if write(version) {
+            Copy::Copied
+        } else {
+            Copy::Failed
+        };
+        self.copy
     }
 
     /// The Escape stack, in the reference's order: dismiss the options, then

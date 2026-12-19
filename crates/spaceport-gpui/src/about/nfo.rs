@@ -12,6 +12,7 @@
 use super::demos::{Demo, Ink};
 use super::mark;
 use super::scene;
+use super::session::{Copy, Field, Route};
 use super::{
     ALACRITTY_NAME, AUTHOR, COPYRIGHT_YEAR, GPUI_NAME, LICENSE, LICENSE_URL, NOTICE, PUBLISHER,
     REPOSITORY, RUST_NAME, SHEPRD_NAME, UPSTREAM_REPOSITORY, WEBSITE,
@@ -98,7 +99,7 @@ impl SpaceportWindow {
             .line_height(px(text * 1.2))
             .child(self.render_about_mark(ink))
             .child(self.render_about_name())
-            .child(self.render_about_fields(text, rows))
+            .child(self.render_about_fields(text, rows, false, cx))
             .children(self.render_about_build(rows))
             .child(self.render_about_sites(text))
             .child(self.render_about_fine_print(text, rows))
@@ -137,17 +138,20 @@ impl SpaceportWindow {
 
     /// The fields: which version this is, who made it, where the code lives,
     /// and what it is.
-    pub(super) fn render_about_fields(&self, text: f32, ink: RowInk) -> Div {
+    pub(super) fn render_about_fields(
+        &self,
+        text: f32,
+        ink: RowInk,
+        copy: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let muted = rgb(ink.muted);
         div()
             .flex()
             .flex_col()
             .items_start()
             .w_full()
-            .child(row("about-version", muted).child(label_text(&fl!(
-                "about-version",
-                version = crate::APP_VERSION
-            ))))
+            .child(self.render_about_version(ink, copy, cx))
             .child(row("about-publisher", rgb(ink.body)).child(label_text(&fl!(
                 "about-publisher",
                 name = crate::constants::WINDOW_TITLE,
@@ -173,6 +177,45 @@ impl SpaceportWindow {
                 herdr = HERDR_NAME,
                 sheprd = SHEPRD_NAME
             ))))
+    }
+
+    /// The version, and the copy affordance the 1.0 route makes of it: a press
+    /// copies the version alone. What came of it is said in the row's own words,
+    /// which take the line they already had, so no other row moves.
+    fn render_about_version(
+        &self,
+        ink: RowInk,
+        copy: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let version = crate::APP_VERSION;
+        let says = match (copy, self.about.copy) {
+            (true, Copy::Copied) => fl!("about-version-copied", version = version),
+            (true, Copy::Failed) => fl!("about-version-copy-failed", version = version),
+            _ => fl!("about-version", version = version),
+        };
+        let row = div()
+            .id("about-version-row")
+            .debug_selector(|| "about-version".into())
+            .w_full()
+            .text_color(rgb(ink.muted))
+            .child(label_text(&says));
+        if !copy {
+            return row;
+        }
+        let focused = self.about.focused == Field::Copy;
+        row.role(Role::Button)
+            .aria_label(fl!("about-copy-version", version = version))
+            .cursor_pointer()
+            .when(focused, |row| {
+                row.rounded(px(2.))
+                    .border_1()
+                    .border_color(crate::menu::accent(&self.theme))
+            })
+            .on_click(cx.listener(|this, _, _, cx| {
+                cx.stop_propagation();
+                this.copy_version(cx);
+            }))
     }
 
     /// Worktree builds are throwaway; name the branch that produced this one.
@@ -307,6 +350,15 @@ impl SpaceportWindow {
     ) -> Stateful<Div> {
         let url = url.into();
         let accent = crate::menu::accent(&self.theme);
+        // The page's keyboard says which link it is on, and the link says so
+        // back: the same underline the pointer draws, held while it has the
+        // keyboard.
+        let focused = self.about.route == Route::Document && self.about.focused.id() == id;
+        let underline = if focused {
+            Hsla::from(accent)
+        } else {
+            transparent_black()
+        };
         div()
             .id(id)
             .debug_selector(move || id.into())
@@ -315,8 +367,11 @@ impl SpaceportWindow {
             .cursor_pointer()
             .text_color(accent)
             .border_b_1()
-            .border_color(transparent_black())
-            .hover(|style| style.border_color(accent))
+            .border_color(underline)
+            .when(!focused, |link| {
+                link.hover(|style| style.border_color(accent))
+            })
+            .aria_label(url.clone())
             .child(label)
             .on_click(move |_, _, cx| {
                 cx.stop_propagation();

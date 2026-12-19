@@ -1,0 +1,88 @@
+//! What the keyboard does while the About box has it: Tab walks the page's own
+//! stops, Enter takes the one it is on, F expands the stage or returns it, and
+//! Escape unwinds the page's surfaces before the box itself closes.
+//!
+//! The page owns these keys because the box is a menu page: the overlay hands
+//! every key to the page first, and a key the page does not spend falls through
+//! to the chrome, which closes the box as it always has. Nothing here reaches
+//! another page, another window or a pane.
+
+use super::session::{Copy, Field};
+use crate::{SpaceportWindow, menu::Page};
+use gpui::*;
+
+impl SpaceportWindow {
+    /// One key press while the About box is open. Answers whether the page spent
+    /// it; a key it does not spend is the chrome's, exactly as before.
+    pub(crate) fn about_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.menu.page != Some(Page::About) {
+            return false;
+        }
+        match event.keystroke.key.as_str() {
+            "tab" => {
+                self.about.focused = self.about.step(event.keystroke.modifiers.shift);
+                self.spend(window, cx);
+            }
+            "f" => {
+                self.about.toggle_expanded();
+                self.spend(window, cx);
+            }
+            "enter" => {
+                self.about_enter(window, cx);
+            }
+            // The page's own surfaces go first: the options, then the
+            // expansion, and only then the box, which the chrome closes.
+            "escape" if self.about.escape() => self.spend(window, cx),
+            _ => return false,
+        }
+        true
+    }
+
+    /// What Enter does on the stop the page's keyboard is holding.
+    fn about_enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.about.focused {
+            Field::Copy => self.copy_version(cx),
+            Field::Expand => {
+                self.about.toggle_expanded();
+                self.spend(window, cx);
+            }
+            Field::Ok => self.dismiss_menu(window, cx),
+            Field::Options => {
+                self.about.toggle_options();
+                self.spend(window, cx);
+            }
+            field => {
+                if let Some(url) = field.url() {
+                    cx.open_url(url);
+                    self.spend(window, cx);
+                }
+            }
+        }
+    }
+
+    /// Copies the version alone, and says so in the row's own words: success
+    /// marks the row as copied, and a clipboard that refuses the write leaves
+    /// the version on screen to be selected instead. Neither moves a row.
+    pub(crate) fn copy_version(&mut self, cx: &mut Context<Self>) {
+        let version = crate::APP_VERSION;
+        let copied = self.about.copy(version, |version| {
+            cx.write_to_clipboard(ClipboardItem::new_string(version.to_owned()));
+            true
+        });
+        debug_assert!(matches!(copied, Copy::Copied | Copy::Failed));
+        cx.notify();
+    }
+
+    /// The page's claim on a key it acted on: nothing above it sees the press,
+    /// and the window does not act on the platform's own meaning for it.
+    fn spend(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        cx.stop_propagation();
+        window.prevent_default();
+        cx.notify();
+    }
+}

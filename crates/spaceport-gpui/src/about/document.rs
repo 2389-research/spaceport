@@ -69,6 +69,12 @@ pub(super) fn reading_leading(size: f32) -> f32 {
     size * READING_LEADING
 }
 
+/// The room the reading area keeps: the lines the standard release sets at the
+/// panel's width, which is what the stage is asked to leave it.
+pub(super) fn reading_room(text: f32) -> f32 {
+    READING_LINES * reading_leading(text)
+}
+
 /// The room the box has to lay itself out in: the panel's own content box, in
 /// the logical pixels the stage and the document are measured in.
 #[derive(Clone, Copy, Debug)]
@@ -97,7 +103,7 @@ impl Room {
         let reserved = if expanded {
             TRANSPORT + FOOTER
         } else {
-            TRANSPORT + FOOTER + STAGE_GAP + READING_LINES * reading_leading(text)
+            TRANSPORT + FOOTER + STAGE_GAP + reading_room(text)
         };
         let asked = (self.height - reserved).max(STAGE_MIN);
         let width = self.width.min(asked * ASPECT).max(0.);
@@ -110,7 +116,7 @@ impl SpaceportWindow {
     pub(super) fn render_about_document(&self, room: Room, cx: &mut Context<Self>) -> Div {
         let text = reading_size(self.config.ui.size);
         let ink = RowInk::on_surface(&self.theme);
-        let reading = (!self.about.expanded).then(|| self.render_about_reading(text, ink));
+        let reading = (!self.about.expanded).then(|| self.render_about_reading(text, ink, cx));
         div()
             .debug_selector(|| "about".into())
             .flex()
@@ -134,18 +140,32 @@ impl SpaceportWindow {
 
     /// The release facts, in their own ground: every row the NFO has always
     /// said, one line a field, with no pixel and no control among them.
-    pub(super) fn render_about_reading(&self, text: f32, ink: RowInk) -> Div {
+    ///
+    /// The box keeps the room the standard release needs and scrolls a longer
+    /// one — a translation that runs on, a worktree's two extra rows, a larger
+    /// text size — rather than growing the document past the panel. Its scroll
+    /// position lives in the session, so an expansion gives it back.
+    pub(super) fn render_about_reading(
+        &self,
+        text: f32,
+        ink: RowInk,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
         div()
+            .id("about-reading")
             .debug_selector(|| "about-reading".into())
             .flex()
             .flex_col()
             .items_start()
             .w_full()
             .flex_none()
+            .max_h(px(reading_room(text)))
+            .overflow_y_scroll()
+            .track_scroll(&self.about.reading)
             .bg(rgb(self.theme.surface))
             .px(px(text * 0.4))
             .child(self.render_about_name())
-            .child(self.render_about_fields(text, ink))
+            .child(self.render_about_fields(text, ink, true, cx))
             .children(self.render_about_build(ink))
             .child(self.render_about_sites(text))
             .child(self.render_about_fine_print(text, ink))
