@@ -11,8 +11,8 @@ use crate::{
 fn a_stale_rex_device_is_reported_with_its_reason(cx: &mut gpui::TestAppContext) {
     let (_view, cx) = cx.add_window_view(|window, cx| {
         let mut monitor = rex_device();
-        monitor.health = Health::Stale;
-        cx.set_global(monitor);
+        monitor.session.set_health(Health::Stale);
+        monitor.register(cx);
         cx.set_global(RexDevices::default());
         fixture_window(window, cx)
     });
@@ -28,7 +28,7 @@ fn a_stale_rex_device_is_reported_with_its_reason(cx: &mut gpui::TestAppContext)
 #[gpui::test]
 fn a_workspace_in_flight_refuses_a_second_request(cx: &mut gpui::TestAppContext) {
     let (_view, cx) = cx.add_window_view(|window, cx| {
-        cx.set_global(rex_device());
+        rex_device().register(cx);
         cx.set_global(RexDevices::default());
         fixture_window(window, cx)
     });

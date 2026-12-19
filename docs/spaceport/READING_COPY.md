@@ -1536,10 +1536,12 @@ version or method set is `incompatible_api` for that device alone.
 | Concern | Owner | Where | It may never |
 | --- | --- | --- | --- |
 | Endpoint choice and transport | `spaceport-rex-client` | `device/mod.rs` (`Target::parse`), `local.rs`, `ssh/`, `device/channel.rs` | fall back to another transport, open an implicit listener, or hold UI state |
-| Identity verification | `control::Pin`, compared by the saved record | `control/projection.rs`, `crates/spaceport-gpui/src/rex/hosts.rs` (`Host::verify`) | accept a pin that differs from the saved one |
+| Identity verification | `control::Pin`, compared by the saved record | `control/projection.rs`, `crates/spaceport-gpui/src/rex/hosts.rs` (`Host::verify`, `hosts::readdress`) | accept a pin that differs from the saved one; replace a saved record with one that answers as another server |
 | Roster decode and layout projection | `spaceport-rex-client::control` | `lib.rs` (`Roster::decode`), `control/projection.rs` | publish a mixed or partial read |
 | Terminal decode | `spaceport-rex-client::surface` | `surface/`, behind the `terminal` feature | answer a terminal query on an observing stream |
-| Device supervision, recovery, fleet budgets | the runtime: `rex::Monitor` with `recovery` and `budget` today, `spaceport-rex-runtime` after #1046 | `crates/spaceport-gpui/src/rex.rs`, `rex/recovery.rs`, `rex/budget.rs` | depend on GPUI, or render anything |
+| Connection record | the runtime: `session::Session`, one per device, held by `registry::Registry<V: HasSession>` | `crates/spaceport-rex-runtime/src/session.rs`, `registry.rs`; the window's `rex::Monitor` is its view | depend on GPUI, hold a window or spawn a task |
+| Executor that waits a backoff and opens the device again | `rex/recovery.rs` today, the runtime's after #1047 | `crates/spaceport-gpui/src/rex/recovery.rs` | decide the curve itself: it reads the schedule the connection record holds |
+| Fleet budgets | `rex/budget.rs` until slice 2 of #1046 | `crates/spaceport-gpui/src/rex/budget.rs` | hold a connection record, or render anything |
 | Session and agent state | the runtime projects it; `rex/spaces.rs`, `rex/fleet.rs` and `rex/attention.rs` shape it for the window | `crates/spaceport-rex-client/src/control/projection.rs` | infer state from screen text |
 | Operation tracking | runtime receipts | `control/session.rs`, `crates/spaceport-gpui/src/rex/workspace/mutation.rs` | repeat a write whose outcome is unknown |
 | Rendering and input translation | `spaceport-gpui` | `rex/input.rs`, `rex/panes.rs`, `core_terminals/`, `spaceport-terminal` | send input without a verified destination |
@@ -1554,10 +1556,10 @@ what lets `spaceport rex` answer without starting a window.
 
 | Identity | Spelling | Owner | Lifetime | Never used for |
 | --- | --- | --- | --- | --- |
-| Device | the saved target string, `Host::target` | the saved catalog, `rex-hosts.json` (64 records, 256 KiB) | until the record is forgotten | naming a device to a person; labels are display only and may repeat |
+| Device | the saved target string, `Host::target` | the saved catalog, `rex-hosts.json` (64 records, 256 KiB) | until the record is forgotten or its address is checked and changed | naming a device to a person; labels are display only and may repeat |
 | Run-local device number | `d1`, `d2`, … (`protocol::rex::Device::id`) | the running app, for one report | one `spaceport rex doctor` answer | any routing or lookup |
 | Verified pin | `control::Pin`: account, api revision, endpoint, host, instance, principal, server version | the device's last verification | one connection, checked again on every attempt | proving a key reached a shell |
-| Connection generation | a runtime value paired with the device, introduced by #1046 | the runtime | one verified connection | anything the server saw |
+| Connection generation | `epoch::Epoch { device, generation }`, minted only by `subscription::open` from a process-global monotonic counter, so a generation is never reused for an address within one run | `session::Session` | one verified connection | anything the server saw |
 | Session, block | `Session::session_id`, `Block::block_id`, `Key = (Arc<str>, Arc<str>)` | the server | until Rex removes it | identifying a pane without its device |
 | View revision | `Session::revision` | the server | one session view | standing in for the connection sequence |
 | Observation time | `Observation::observed_at`, unix seconds | the runtime | one published roster | proving liveness |
@@ -1639,7 +1641,7 @@ operation record survives one.
 | Status records | 256 per terminal, 4096 snapshot records, 10 000 history lines | `spaceport-rex-client` | one terminal's records and history |
 | Terminal snapshot | 4 MiB records, 32 MiB pixels | `surface/snapshot.rs` | one first paint or resume |
 | Watch history | 4096 session IDs, 1 MiB of ID bytes | `spaceport-rex-client` | hidden sessions kept for a return |
-| Queued rosters | 1 per device (newest replaces) | `rex/budget.rs` | a flood's cost to the window |
+| Queued rosters | 1 per device (newest replaces) | `spaceport-rex-runtime::subscription` | a flood's cost to the window |
 | Parked streams | 4 together, 2 per device | `rex/budget.rs` | attachments kept for the next tab |
 | Input workers | `INPUT_WORKERS` = `PARKED_STREAMS` + 2, so 6 | `rex/budget.rs` | concurrent attachments, including the ones still detaching |
 | Recovery records | `MAX_RECOVERY` 8 per device | `protocol/rex.rs` | one doctor answer |
@@ -1787,9 +1789,15 @@ the receipt states, the fixture hooks and the acceptance owners for A–D.
 
 Left open, with its owner:
 
-- The exact shape of the generation type, and whether `spaceport-rex-runtime` keeps `Monitor` or
-  replaces it, is #1046's decision. The constraint here is that it exists, that GPUI never mints
-  one, and that every event carries it.
+- The generation type is `epoch::Epoch { device, generation }`. Only
+  `subscription::open` mints one, from a process-global monotonic counter, so a generation is
+  never reused for an address within one run; GPUI never mints one, and every event carries it.
+- Each device's connection record is the runtime's `session::Session`, and one window's fleet is
+  `registry::Registry<V: HasSession>`; `rex::Monitor` stays the window's view of one record,
+  gains a `session`, and the registry is installed as the GPUI global. What stays in GPUI for
+  now: the executor that waits a backoff and opens the device again (`rex/recovery.rs`), which
+  is [#1047](https://github.com/2389-research/spaceport/issues/1047)'s, and the fleet stream
+  pools (`rex/budget.rs`), which are slice 2 of #1046.
 - Mobile consumption of the runtime is #552's, under its own build, trust and release rules; the
   shared types here are the ones it may use.
 - Direct Tailscale HTTPS has no recorded live qualification yet (#1068), and no live mixed-version

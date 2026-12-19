@@ -52,11 +52,15 @@ pub(crate) fn install(target: &spaceport_client::ConnectTarget, cx: &mut App) {
     let shared = !isolated
         && cfg!(feature = "rex-terminal-preview")
         && std::env::var_os("SPACEPORT_REX_SCREENS").is_some();
-    cx.set_global(if shared {
+    let monitor = if shared {
         Monitor::alongside_herdr()
     } else {
         Monitor::default()
-    });
+    };
+    monitor.register(cx);
+    // The preview surface is the one device this launch shows, whatever the
+    // catalog opened before it.
+    Monitor::foreground(None, cx);
     #[cfg(feature = "rex-terminal-preview")]
     if std::env::var_os("SPACEPORT_REX_SCREENS").is_some() {
         screens::install(PathBuf::from(&path), cx);
@@ -65,18 +69,18 @@ pub(crate) fn install(target: &spaceport_client::ConnectTarget, cx: &mut App) {
     // generation and hands back the handoff with it, so the monitor holds the
     // one epoch this connection's rosters carry.
     let (epoch, send, receive) = open(DeviceKey::new(&path.to_string_lossy()));
-    cx.global_mut::<Monitor>().epoch = Some(epoch);
+    Monitor::current_mut(cx).session.connect(epoch);
     let socket = std::io::stdin()
         .as_fd()
         .try_clone_to_owned()
         .map(UnixStream::from);
     let Ok(socket) = socket else {
-        cx.global_mut::<Monitor>().fail(Failure::Unreachable);
+        Monitor::current_mut(cx).fail(Failure::Unreachable);
         return;
     };
     let Ok(reader) = socket.try_clone() else {
         let _ = socket.shutdown(Shutdown::Both);
-        cx.global_mut::<Monitor>().fail(Failure::Unreachable);
+        Monitor::current_mut(cx).fail(Failure::Unreachable);
         return;
     };
     let worker = std::thread::Builder::new()
@@ -89,7 +93,7 @@ pub(crate) fn install(target: &spaceport_client::ConnectTarget, cx: &mut App) {
         });
     if worker.is_err() {
         let _ = socket.shutdown(Shutdown::Both);
-        cx.global_mut::<Monitor>().fail(Failure::Unreachable);
+        Monitor::current_mut(cx).fail(Failure::Unreachable);
         return;
     }
     let socket = std::sync::Arc::new(socket);
@@ -126,22 +130,22 @@ pub(super) fn receive_observations(
                 },
                 None => continue,
             };
-            let superseded = receive.superseded();
             let ended = matches!(delivered, Delivery::Ended(_));
             let mut ours = true;
             cx.update(|cx| {
                 let Some(monitor) = Monitor::find_mut(device.as_deref(), cx) else {
+                    // A delivery for a device the fleet no longer holds is
+                    // dropped, never put back as a record of its own.
                     ours = false;
                     return;
                 };
                 // A delivery stamped with a generation this device has left is
                 // dropped before it reaches a cell, a selection or a receipt
                 // (RX04), and its connection's end is not this device's loss.
-                if receive.stale(monitor.epoch.as_ref()) {
+                if !monitor.session.accept(&receive) {
                     ours = false;
                     return;
                 }
-                monitor.coalesced = superseded;
                 match delivered {
                     Delivery::Roster(frame) => {
                         monitor.publish(frame);

@@ -113,8 +113,8 @@ fn a_receipt_carries_no_device_address_or_label() {
 fn a_refused_new_workspace_keeps_the_reason_it_did_not_ask(cx: &mut gpui::TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut monitor = rex_device();
-        monitor.health = Health::Stale;
-        cx.set_global(monitor);
+        monitor.session.set_health(Health::Stale);
+        monitor.register(cx);
         cx.set_global(RexDevices::default());
         crate::sidebar::layout_tests::fixture_window(window, cx)
     });
@@ -124,7 +124,7 @@ fn a_refused_new_workspace_keeps_the_reason_it_did_not_ask(cx: &mut gpui::TestAp
                 view.run_command(Command::Workspace, window, cx),
                 Err(crate::window::Refusal::RexWorkspace(Error::Unverified))
             );
-            let record = cx.global::<Monitor>().workspace_receipt();
+            let record = Monitor::current(cx).workspace_receipt();
             assert_eq!(record.outcome, Outcome::Refused);
             assert!(record.next.contains("Devices"), "{}", record.next);
         })
@@ -134,12 +134,12 @@ fn a_refused_new_workspace_keeps_the_reason_it_did_not_ask(cx: &mut gpui::TestAp
 #[gpui::test]
 fn a_lost_reply_leaves_the_answer_the_window_showed(cx: &mut gpui::TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
-        cx.set_global(rex_device());
+        rex_device().register(cx);
         crate::sidebar::layout_tests::fixture_window(window, cx)
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            let Some(request) = cx.global_mut::<Monitor>().reserve_workspace(None) else {
+            let Some(request) = Monitor::current_mut(cx).reserve_workspace(None) else {
                 panic!("no request")
             };
             let lost: Result<Key, Receipt> = Err(Receipt::Unconfirmed("u".into()));
@@ -151,7 +151,7 @@ fn a_lost_reply_leaves_the_answer_the_window_showed(cx: &mut gpui::TestAppContex
                 window,
                 cx
             ));
-            let record = cx.global::<Monitor>().workspace_receipt();
+            let record = Monitor::current(cx).workspace_receipt();
             assert_eq!(record.outcome, Outcome::Partial);
             assert_eq!(record.session_id.as_deref(), Some("u"));
         })

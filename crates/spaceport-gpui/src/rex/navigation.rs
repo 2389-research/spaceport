@@ -121,7 +121,8 @@ impl Monitor {
             let target = monitors
                 .get(endpoint - host.endpoints.len())?
                 .device
-                .clone();
+                .as_deref()
+                .map(str::to_owned);
             if agents {
                 Some(Destination::Agent(
                     target,

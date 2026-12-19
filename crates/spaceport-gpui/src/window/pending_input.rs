@@ -141,7 +141,7 @@ impl SpaceportWindow {
     pub(crate) fn interrupt_rex_resume(&self, _cx: &mut Context<Self>) {
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if self.menu.page.is_none() {
-            _cx.global_mut::<crate::rex::Monitor>().interrupt_resume();
+            crate::rex::Monitor::current_mut(_cx).interrupt_resume();
         }
     }
 

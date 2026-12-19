@@ -323,8 +323,8 @@ impl Monitor {
     }
 
     pub(super) fn input_status(&self, cx: &App) -> Option<String> {
-        self.pin.as_ref()?;
-        if self.health != Health::Live {
+        self.session.pin()?;
+        if self.session.health() != Health::Live {
             return None;
         }
         let space = self.space()?;
@@ -361,8 +361,8 @@ impl SpaceportWindow {
     }
 
     pub(super) fn request_rex_input(&self, key: &Key, window: &mut Window, cx: &mut Context<Self>) {
-        let monitor = cx.global::<Monitor>();
-        let Some((pin, target)) = monitor.pin.clone().zip(monitor.device.clone()) else {
+        let monitor = Monitor::current(cx);
+        let Some((pin, target)) = monitor.session.identity().zip(monitor.device.clone()) else {
             return;
         };
         let Some(space) = monitor.space() else { return };
@@ -370,14 +370,15 @@ impl SpaceportWindow {
         let Some(window_id) = tab.id.clone() else {
             return;
         };
-        if monitor.health != Health::Live || !tab.current().supported || tab.key() != key {
+        if monitor.session.health() != Health::Live || !tab.current().supported || tab.key() != key
+        {
             return;
         }
-        let monitor = cx.global_mut::<Monitor>();
+        let monitor = Monitor::current_mut(cx);
         if let Some(active) = monitor.take_parked(key, &window_id) {
             active.view.update(cx, |view, cx| view.resume_shared(cx));
             window.focus(&active.view.read(cx).focus_handle().clone(), cx);
-            cx.global_mut::<Monitor>().activate(active);
+            Monitor::current_mut(cx).activate(active);
             cx.notify();
             return;
         }
@@ -404,7 +405,7 @@ impl SpaceportWindow {
             return;
         };
         let restore_scroll = {
-            let monitor = cx.global_mut::<Monitor>();
+            let monitor = Monitor::current_mut(cx);
             match monitor.restore_scroll.as_ref() {
                 Some((saved, offset)) if saved == key => Some(*offset),
                 _ => None,
@@ -415,7 +416,7 @@ impl SpaceportWindow {
             .global_mut::<crate::menu::devices::RexDevices>()
             .track_input()
         else {
-            cx.global_mut::<Monitor>().input = Input::Failed;
+            Monitor::current_mut(cx).input = Input::Failed;
             return;
         };
         #[cfg(all(target_os = "macos", feature = "integration-test"))]
@@ -424,7 +425,7 @@ impl SpaceportWindow {
             #[cfg(all(target_os = "macos", feature = "integration-test"))]
             socket: socket.clone(),
             key: key.clone(),
-            target,
+            target: target.to_string(),
             window: window_id.clone(),
             pin,
             pending: Arc::downgrade(&pending),
@@ -438,7 +439,7 @@ impl SpaceportWindow {
             Role::Active,
             worker::Writes::GroupText,
         ) else {
-            cx.global_mut::<Monitor>().input = Input::Failed;
+            Monitor::current_mut(cx).input = Input::Failed;
             return;
         };
         let mailbox = link.mailbox.clone();
@@ -455,7 +456,7 @@ impl SpaceportWindow {
             view.shared_grid = Some((self.config.terminal.size, self.terminal_theme().clone()))
         });
         window.focus(&view.read(cx).focus_handle().clone(), cx);
-        cx.global_mut::<Monitor>().activate(Active {
+        Monitor::current_mut(cx).activate(Active {
             key: key.clone(),
             window: window_id,
             mailbox,
@@ -470,10 +471,7 @@ impl SpaceportWindow {
 }
 
 pub(crate) fn poll(host: &SpaceportWindow, window: &mut Window, cx: &mut Context<SpaceportWindow>) {
-    let Some(monitor) = cx
-        .try_global::<Monitor>()
-        .filter(|m| m.shows(host.window_id))
-    else {
+    let Some(monitor) = Monitor::try_current(cx).filter(|m| m.shows(host.window_id)) else {
         return;
     };
     let siblings = monitor
@@ -493,7 +491,7 @@ pub(crate) fn poll(host: &SpaceportWindow, window: &mut Window, cx: &mut Context
             cx.notify();
         }
     }
-    let monitor = cx.global::<Monitor>();
+    let monitor = Monitor::current(cx);
     let Input::Attached(active) = &monitor.input else {
         return;
     };
@@ -507,11 +505,11 @@ pub(crate) fn poll(host: &SpaceportWindow, window: &mut Window, cx: &mut Context
             // Give a simultaneous roster loss first chance to replace the whole connection.
             let attempt = monitor.terminal_attempt.saturating_add(1);
             if lost.elapsed() < super::recovery::delay(attempt, jitter)
-                || monitor.health == Health::Connecting
+                || monitor.session.health() == Health::Connecting
             {
                 return;
             }
-            if monitor.health == Health::Live {
+            if monitor.session.health() == Health::Live {
                 // Wait for the owning window. An explicit interruption or
                 // navigation revokes the attachment while we wait.
                 if host.menu.page.is_some()
@@ -522,7 +520,7 @@ pub(crate) fn poll(host: &SpaceportWindow, window: &mut Window, cx: &mut Context
                 }
                 let key = active.key.clone();
                 let scroll = monitor.recovery_scroll(cx);
-                let monitor = cx.global_mut::<Monitor>();
+                let monitor = Monitor::current_mut(cx);
                 monitor.restore_scroll = scroll;
                 monitor.terminal_attempt = attempt;
                 monitor.input.release();
@@ -539,7 +537,7 @@ pub(crate) fn poll(host: &SpaceportWindow, window: &mut Window, cx: &mut Context
             return;
         }
         let ended = view.read(cx).ended();
-        let monitor = cx.global_mut::<Monitor>();
+        let monitor = Monitor::current_mut(cx);
         if ended {
             if let Input::Attached(active) = &mut monitor.input {
                 active.ended = true;
@@ -571,8 +569,7 @@ pub(crate) fn poll(host: &SpaceportWindow, window: &mut Window, cx: &mut Context
 // Take output at display refresh as well as on the idle timer. The terminal
 // redraws itself. Only the first frame changes the window's connection label.
 pub(crate) fn poll_frame(cx: &mut Context<SpaceportWindow>) {
-    let Some(view) = cx
-        .try_global::<Monitor>()
+    let Some(view) = Monitor::try_current(cx)
         .and_then(Monitor::input_view)
         .filter(|v| v.read(cx).changed())
         .cloned()
@@ -582,7 +579,7 @@ pub(crate) fn poll_frame(cx: &mut Context<SpaceportWindow>) {
     let starting = view.read(cx).live_frame().is_none();
     if view.update(cx, |view, cx| view.poll(cx)) && starting {
         let live = view.read(cx).live_frame().is_some();
-        let monitor = cx.global_mut::<Monitor>();
+        let monitor = Monitor::current_mut(cx);
         if live {
             monitor.terminal_attempt = 0;
         }

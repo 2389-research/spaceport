@@ -483,7 +483,7 @@ impl SpaceportWindow {
             self.sidebar_workspaces()
         };
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
-        if let Some(monitor) = cx.try_global::<crate::rex::Monitor>() {
+        if let Some(monitor) = crate::rex::Monitor::try_current(cx) {
             let step = monitor.step(self, rows, agents, command, cx);
             if let Some(step) = step {
                 step.open(self, _window, cx);

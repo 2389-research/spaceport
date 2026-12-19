@@ -1,6 +1,7 @@
 // ABOUTME: Name one Rex device by the target its saved record holds, not by a label.
 // ABOUTME: Keep the one key every generation, retry seed and handoff is spelled with.
 
+use std::ops::Deref;
 use std::sync::Arc;
 
 /// One Rex device. The saved target string is the device's only identity: a
@@ -15,6 +16,31 @@ impl DeviceKey {
     /// saved record is looked up by.
     pub fn new(target: &str) -> Self {
         Self(target.into())
+    }
+
+    /// The saved target string, as the record that holds it spells it.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl Deref for DeviceKey {
+    type Target = str;
+
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl From<&str> for DeviceKey {
+    fn from(target: &str) -> Self {
+        Self::new(target)
+    }
+}
+
+impl std::fmt::Display for DeviceKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
     }
 }
 

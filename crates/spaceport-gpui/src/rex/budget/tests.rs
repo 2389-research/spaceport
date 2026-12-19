@@ -1,4 +1,4 @@
-// ABOUTME: Check which device gives up a parked stream and when a device lags.
+// ABOUTME: Check which device gives up a parked stream.
 // ABOUTME: Keep the pool's room, its rotation and the foreground device's reservation.
 #![allow(
     clippy::unwrap_used,
@@ -68,21 +68,4 @@ fn the_pool_keeps_four_recent_streams_across_devices() {
     let full = [1; PARKED_STREAMS];
     assert_eq!(full.iter().sum::<usize>(), PARKED_STREAMS);
     assert_eq!(evict(&full, Some(PARKED_STREAMS)), Some(PARKED_STREAMS - 1));
-}
-
-#[test]
-fn a_device_is_overloaded_only_past_the_rosters_it_may_skip() {
-    let coalescing = Monitor {
-        coalesced: SUPERSEDED_ROSTERS,
-        ..Monitor::default()
-    };
-    assert!(
-        !coalescing.overloaded(),
-        "the budget itself is coalescing, not overload"
-    );
-    let behind = Monitor {
-        coalesced: SUPERSEDED_ROSTERS + 1,
-        ..Monitor::default()
-    };
-    assert!(behind.overloaded());
 }

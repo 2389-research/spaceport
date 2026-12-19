@@ -13,7 +13,7 @@ fn rex_window(
     cx: &mut gpui::TestAppContext,
 ) -> (gpui::Entity<SpaceportWindow>, &mut gpui::VisualTestContext) {
     cx.add_window_view(|window, cx| {
-        cx.set_global(rex_device());
+        rex_device().register(cx);
         cx.set_global(RexDevices::default());
         fixture_window(window, cx)
     })
@@ -87,7 +87,10 @@ fn a_pane_step_is_answered_here_and_asked_of_no_one(cx: &mut gpui::TestAppContex
         assert!(message(&stepped).starts_with("Ran "), "{stepped:?}");
         // A fixture with no workspace has nowhere to step, and nothing was
         // asked of a device that has no connection.
-        assert_eq!(cx.global::<crate::rex::Monitor>().health, Health::Live);
+        assert_eq!(
+            crate::rex::Monitor::current(cx).session.health(),
+            Health::Live
+        );
         assert!(view.read(cx).rex_pane_key(cx).is_none());
     });
 }

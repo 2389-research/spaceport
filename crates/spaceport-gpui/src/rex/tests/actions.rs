@@ -118,7 +118,7 @@ fn a_rex_workspace_routes_creation_and_pane_focus_to_its_own_surface(
     cx.update(|cx| {
         let mut monitor = Monitor::default();
         monitor.publish(quad());
-        cx.set_global(monitor);
+        monitor.register(cx);
         // Rex creates the workspace, and its receipt is the confirmation.
         assert_eq!(route(Command::Workspace), Route::Create);
         // Pane focus moves the selection this window keeps, not the server's.
@@ -150,7 +150,7 @@ fn a_pane_step_moves_the_selection_inside_the_tab(cx: &mut gpui::TestAppContext)
     let (host, cx) = cx.add_window_view(|window, cx| {
         let mut monitor = Monitor::default();
         monitor.publish(quad());
-        cx.set_global(monitor);
+        monitor.register(cx);
         crate::sidebar::layout_tests::fixture_window(window, cx)
     });
     cx.update(|window, cx| {
@@ -179,7 +179,7 @@ fn a_refused_action_says_why_and_leaves_the_selection_alone(cx: &mut gpui::TestA
     let (host, cx) = cx.add_window_view(|window, cx| {
         let mut monitor = Monitor::default();
         monitor.publish(quad());
-        cx.set_global(monitor);
+        monitor.register(cx);
         crate::sidebar::layout_tests::fixture_window(window, cx)
     });
     cx.update(|window, cx| {

@@ -68,7 +68,7 @@ impl SpaceportWindow {
     ) -> Stateful<Div> {
         let font = &self.config.sidebar;
         let theme = &self.theme;
-        let connected = monitor.health == crate::rex::Health::Live;
+        let connected = monitor.session.health() == crate::rex::Health::Live;
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         let (title, origin, detail) = crate::menu::devices::RexDevices::header(name, cx);
         #[cfg(not(any(target_os = "macos", target_os = "linux")))]

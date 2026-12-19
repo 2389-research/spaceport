@@ -33,8 +33,7 @@ pub(super) enum Keys {
 
 impl SpaceportWindow {
     pub(crate) fn reconnect_rex(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(target) = cx
-            .try_global::<Monitor>()
+        let Some(target) = Monitor::try_current(cx)
             .and_then(Monitor::stale_device)
             .map(str::to_owned)
         else {
@@ -199,7 +198,7 @@ impl SpaceportWindow {
         match resumed {
             Resume::Open { key, scroll } => {
                 if scroll > 0 {
-                    cx.global_mut::<Monitor>().hold_restore_scroll(&key, scroll);
+                    Monitor::current_mut(cx).hold_restore_scroll(&key, scroll);
                 }
                 self.show_rex_pane(Some(&key), cx);
             }

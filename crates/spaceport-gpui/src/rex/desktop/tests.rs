@@ -25,7 +25,7 @@ fn targets_use_exact_session_and_block_even_when_rows_reorder() {
     }
     assert!(!allows(&monitor, &second));
     assert!(allows(&monitor, &first));
-    monitor.health = Health::Stale;
+    monitor.session.set_health(Health::Stale);
     assert!(!allows(&monitor, &first));
 }
 

@@ -200,7 +200,7 @@ fn a_report_time_is_read_in_its_own_offset_and_never_invented() {
 #[gpui::test]
 fn the_answer_carries_every_connected_device(cx: &mut gpui::TestAppContext) {
     cx.update(|cx| {
-        cx.set_global(device("lab", blocked()));
+        device("lab", blocked()).register(cx);
         let reply = report(cx);
         assert_eq!(reply["devices"][0]["target"], "lab");
         assert_eq!(reply["devices"][0]["state"], "live");

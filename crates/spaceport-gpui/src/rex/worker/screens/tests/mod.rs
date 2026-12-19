@@ -37,13 +37,13 @@ fn a_failed_export_never_leaves_ready_samples_behind(cx: &mut gpui::TestAppConte
     cx.update(|cx| {
         let mut monitor = Monitor::alongside_herdr();
         monitor.device = Some("fixture".into());
-        monitor.health = Health::Connecting;
+        monitor.session.set_health(Health::Connecting);
         monitor.screens.health = Some(Health::Connecting);
-        cx.set_global(monitor);
+        monitor.register(cx);
         assert!(interrupted(Some("fixture"), &Error::Disconnected, cx).is_none());
-        assert_eq!(cx.global::<Monitor>().screens.health, Some(Health::Error));
+        assert_eq!(Monitor::current(cx).screens.health, Some(Health::Error));
 
-        let monitor = cx.global_mut::<Monitor>();
+        let monitor = Monitor::current_mut(cx);
         let sample = crate::rex::tests::spaces::workspace_sample();
         let Ok(pin) = control::Pin::decode(sample.roster.to_string().as_bytes()) else {
             panic!("bad fixture")
@@ -52,7 +52,7 @@ fn a_failed_export_never_leaves_ready_samples_behind(cx: &mut gpui::TestAppConte
         monitor.publish(sample);
         monitor.screens.blank.insert(("s".into(), "a".into()));
         assert!(interrupted(Some("fixture"), &Error::Disconnected, cx).is_some());
-        let screens = &cx.global::<Monitor>().screens;
+        let screens = &Monitor::current(cx).screens;
         assert_eq!(screens.health, Some(Health::Connecting));
         assert!(screens.blank.is_empty());
     });
@@ -64,12 +64,12 @@ fn losing_sample_stream_does_not_disable_live_workspace_selection(cx: &mut gpui:
         let mut monitor = Monitor::alongside_herdr();
         monitor.device = Some("fixture".into());
         monitor.publish(crate::rex::tests::sample());
-        cx.set_global(monitor);
+        monitor.register(cx);
         failed(Some("fixture"), cx);
-        let monitor = cx.global_mut::<Monitor>();
+        let monitor = Monitor::current_mut(cx);
         assert!(monitor.screens.health == Some(Health::Error));
         assert!(monitor.select(&("s".into(), "b".into()), crate::rex::tests::surface()));
-        assert!(monitor.health == Health::Live);
+        assert!(monitor.session.health() == Health::Live);
         monitor.fail(Failure::Unreachable);
         assert!(!monitor.select(&("s".into(), "a".into()), crate::rex::tests::surface()));
     })

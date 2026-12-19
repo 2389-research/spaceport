@@ -228,7 +228,7 @@ impl SpaceportWindow {
     ) -> bool {
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if self.rex_visible(cx) {
-            let Some(space) = cx.global::<crate::rex::Monitor>().space() else {
+            let Some(space) = crate::rex::Monitor::current(cx).space() else {
                 return true;
             };
             let keys: Vec<_> = space.tabs.iter().map(|t| t.key().clone()).collect();

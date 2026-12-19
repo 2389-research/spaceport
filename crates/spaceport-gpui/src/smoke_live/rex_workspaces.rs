@@ -118,8 +118,8 @@ async fn verify(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
                 .surface
                 .as_ref()
                 .is_some_and(|s| shell_ready(&s.frame))
-            && cx.try_global::<Monitor>().is_some_and(|m| {
-                m.health == Health::Live
+            && Monitor::try_current(cx).is_some_and(|m| {
+                m.session.health() == Health::Live
                     && m.observation.as_ref().is_some_and(|o| !o.spaces.is_empty())
             })
     })
@@ -134,7 +134,7 @@ async fn verify(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
     .await?;
     click(handle, cx, true)?;
     until(handle, cx, "Rex screen", |host, cx| {
-        let monitor = cx.global::<Monitor>();
+        let monitor = Monitor::current(cx);
         monitor.space().is_some_and(|space| {
             host.rex_pane_key(cx)
                 .and_then(|k| monitor.screen(&k, space.revision))

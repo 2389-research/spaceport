@@ -19,7 +19,7 @@ fn press(position: gpui::Point<gpui::Pixels>) -> MouseDownEvent {
 #[gpui::test]
 fn rex_surface_keeps_the_pointer_off_the_pane_it_covers(cx: &mut gpui::TestAppContext) {
     let (fixture, cx) = cx.add_window_view(|window, cx| {
-        cx.set_global(Monitor::default());
+        Monitor::default().register(cx);
         Fixture(cx.new(|cx| crate::sidebar::layout_tests::fixture_window(window, cx)))
     });
     let view = fixture.update(cx, |fixture, _| fixture.0.clone());
@@ -55,7 +55,7 @@ fn rex_surface_keeps_the_pointer_off_the_pane_it_covers(cx: &mut gpui::TestAppCo
             // Herdr is the window's surface again, as choosing it there makes
             // it, and the sentinel is then the first thing the pane hears: no
             // gesture over the Rex surface was queued behind it.
-            cx.set_global(Monitor::alongside_herdr());
+            Monitor::alongside_herdr().register(cx);
             assert!(!view.rex_visible(cx));
             view.send(ClientPaneInputEvent::TextCommit("sentinel".into()), cx);
         });

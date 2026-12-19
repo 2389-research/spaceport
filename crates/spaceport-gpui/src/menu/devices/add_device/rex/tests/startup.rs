@@ -33,7 +33,7 @@ fn connected(cx: &mut App, target: &str) {
     let mut monitor = Monitor::alongside_herdr();
     monitor.device = Some(target.into());
     monitor.publish(roster("studio", "docs"));
-    cx.set_global(monitor);
+    monitor.register(cx);
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn a_launch_takes_the_saved_pane_without_claiming_the_surface_or_the_keys(cx: &m
     cx.update(|window, cx| {
         let focus = window.focused(cx);
         view.update(cx, |view, cx| {
-            assert!(!cx.global::<Monitor>().visible());
+            assert!(!Monitor::current(cx).visible());
             view.resume_rex_startup(
                 "lab",
                 Resume::Open {
@@ -146,8 +146,8 @@ fn a_launch_takes_the_saved_pane_without_claiming_the_surface_or_the_keys(cx: &m
             // The surface stays on Herdr and the keys where the user left
             // them, while the device points at the pane the last quit saved.
             assert_eq!(window.focused(cx), focus);
-            assert!(!cx.global::<Monitor>().visible());
-            assert_eq!(cx.global::<Monitor>().selected_pane(), Some(&key("b")));
+            assert!(!Monitor::current(cx).visible());
+            assert_eq!(Monitor::current(cx).selected_pane(), Some(&key("b")));
             assert!(cx.global::<Devices>().input_workers.is_empty());
             assert!(view.rex_pane_key(cx).is_none());
             assert!(view.flash.is_none());
@@ -177,10 +177,10 @@ fn a_launch_names_a_saved_pane_the_device_no_longer_has(cx: &mut TestAppContext)
                 );
                 // Neither opens a replacement: the device keeps the pane the
                 // roster selected for it.
-                assert_eq!(cx.global::<Monitor>().selected_pane(), Some(&key("a")));
+                assert_eq!(Monitor::current(cx).selected_pane(), Some(&key("a")));
             }
             assert_eq!(window.focused(cx), focus);
-            assert!(!cx.global::<Monitor>().visible());
+            assert!(!Monitor::current(cx).visible());
             assert!(cx.global::<Devices>().input_workers.is_empty());
         });
     });

@@ -90,7 +90,6 @@ impl Action {
 
 #[derive(Default)]
 pub(crate) struct Devices {
-    pub(crate) background: Vec<Monitor>,
     /// The newest catalog write an answer has been applied from. A write whose
     /// answer resumes after a later one is already superseded on disk, so it
     /// has nothing to put back.
@@ -271,7 +270,7 @@ impl Devices {
         (title, origin, detail)
     }
     pub(crate) fn reserves_window(cx: &App) -> bool {
-        cx.has_global::<Monitor>()
+        Monitor::present(cx)
             || match cx.try_global::<Self>().and_then(|d| d.pending.as_ref()) {
                 Some(Pending::Add(ticket)) => ticket.strong_count() > 0,
                 Some(Pending::Reconnect(_)) => true,
@@ -381,15 +380,8 @@ impl Devices {
     }
 
     fn shutdown(cx: &mut App) {
-        let devices = cx.global_mut::<Self>();
-        devices.pending = None;
-        devices.background.clear();
-        if cx
-            .try_global::<Monitor>()
-            .is_some_and(|m| m.device.is_some() || m.choosing_a_destination())
-        {
-            cx.remove_global::<Monitor>();
-        }
+        cx.global_mut::<Self>().pending = None;
+        Monitor::shutdown(cx);
     }
 
     pub(crate) fn report(
@@ -407,7 +399,10 @@ impl Devices {
         };
         let mut report =
             observation.unwrap_or_else(|| json!({"state":state,"observed_at":null,"roster":null}));
-        if let Some(target) = cx.try_global::<Monitor>().and_then(|m| m.device.as_ref()) {
+        if let Some(target) = Monitor::try_current(cx)
+            .and_then(|m| m.device.as_ref())
+            .map(|target| target.as_str())
+        {
             report["target"] = json!(target);
         }
         report["devices"] = self
@@ -415,7 +410,8 @@ impl Devices {
             .iter()
             .map(|host| {
                 let monitor = Monitor::find(Some(&host.target), cx);
-                let state = monitor.map_or_else(|| json!("disconnected"), |m| json!(m.health));
+                let state =
+                    monitor.map_or_else(|| json!("disconnected"), |m| json!(m.session.health()));
                 let sessions = monitor
                     .and_then(|m| m.observation.as_ref())
                     .map(|o| o.spaces.len());
@@ -515,28 +511,24 @@ impl SpaceportWindow {
     }
 
     fn disconnect_rex(&mut self, target: &str, cx: &mut Context<Self>) {
-        if cx.try_global::<Monitor>().and_then(|m| m.device.as_deref()) == Some(target) {
+        if Monitor::try_current(cx).and_then(|m| m.device.as_deref()) == Some(target) {
             self.clear_pending_input();
             // A shared window that was showing the device keeps the Rex
             // surface with nothing selected, so the next key cannot land in
             // the Herdr shell it was covering. A window already on Herdr was
             // given it by the user, and a Rex-only window has no shell behind
             // it to fall into.
-            if cx
-                .try_global::<Monitor>()
-                .is_some_and(|m| !m.standalone() && m.visible())
-            {
+            let shared = Monitor::try_current(cx).is_some_and(|m| !m.standalone() && m.visible());
+            // The device is gone: its record leaves the fleet, and the device
+            // left behind it, if any, stands in front.
+            Monitor::forget(Some(target), cx);
+            if shared {
                 let surface = self.window_id;
-                cx.set_global(Monitor::choosing(surface));
-            } else if let Some(next) = cx.global_mut::<Devices>().background.pop() {
-                cx.set_global(next);
-            } else {
-                cx.remove_global::<Monitor>();
+                Monitor::choosing(surface).register(cx);
+                Monitor::foreground(None, cx);
             }
         } else {
-            cx.global_mut::<Devices>()
-                .background
-                .retain(|m| m.device.as_deref() != Some(target));
+            Monitor::forget(Some(target), cx);
         }
         cx.global_mut::<Devices>().error = None;
         cx.notify();
@@ -544,8 +536,7 @@ impl SpaceportWindow {
 
     pub(crate) fn rex_recovery(&self, cx: &Context<Self>) -> AnyElement {
         let devices = cx.global::<Devices>();
-        let message = cx
-            .global::<Monitor>()
+        let message = Monitor::current(cx)
             .reconnect_error
             .clone()
             .unwrap_or_else(|| fl!("sidebar-rex-lost"));
@@ -683,9 +674,9 @@ impl SpaceportWindow {
             target,
         } = opening;
         let reconnecting = Monitor::find(Some(&target), cx).is_some();
-        let restore = self
-            .rex_pane_key(cx)
-            .filter(|_| reconnecting && cx.global::<Monitor>().device.as_ref() == Some(&target));
+        let restore = self.rex_pane_key(cx).filter(|_| {
+            reconnecting && Monitor::current(cx).device.as_deref() == Some(target.as_str())
+        });
         let destination = target.clone();
         let name = label.clone();
         let app = cx.to_async();

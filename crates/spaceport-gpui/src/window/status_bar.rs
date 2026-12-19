@@ -54,13 +54,11 @@ impl SpaceportWindow {
         };
         let show_dot = !self.live.status.is_connected();
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
-        let (status, show_dot) = match cx
-            .try_global::<crate::rex::Monitor>()
-            .filter(|m| m.shows(self.window_id))
-        {
-            Some(m) => (Some(m.pane_status(cx)), false),
-            None => (status, show_dot),
-        };
+        let (status, show_dot) =
+            match crate::rex::Monitor::try_current(cx).filter(|m| m.shows(self.window_id)) {
+                Some(m) => (Some(m.pane_status(cx)), false),
+                None => (status, show_dot),
+            };
         #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
         let (status, show_dot) = match &self.rex_terminal {
             Some(pane) => (Some(pane.active.status(cx)), false),

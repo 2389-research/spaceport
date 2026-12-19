@@ -157,12 +157,12 @@ pub(crate) fn diagnose_at(named: Option<&str>, now: u64, cx: &App) -> Answer {
                 .all(|c| m.device.as_deref() != Some(c.target.as_str()))
         })
         .collect();
-    unsaved.sort_by_key(|m| m.device.clone());
+    unsaved.sort_by_key(|m| m.device.as_deref().map(str::to_owned));
     for monitor in unsaved {
         candidates.push(Candidate {
             monitor: Some(monitor),
             saved: None,
-            target: monitor.device.clone().unwrap_or_default(),
+            target: monitor.device.as_deref().unwrap_or_default().to_owned(),
         });
     }
     // A named device is one the caller can point at without its address.
@@ -231,9 +231,12 @@ impl Candidate<'_> {
     /// Only a device that is not connected now, and has an address a probe
     /// may open, is worth reading again.
     fn probeable(&self) -> bool {
-        self.monitor
-            .is_none_or(|m| matches!(m.health, Health::Stale | Health::Denied | Health::Error))
-            && !self.target.is_empty()
+        self.monitor.is_none_or(|m| {
+            matches!(
+                m.session.health(),
+                Health::Stale | Health::Denied | Health::Error
+            )
+        }) && !self.target.is_empty()
     }
 
     fn device(&self, index: usize, now: u64, cx: &App) -> Device {
@@ -246,7 +249,7 @@ impl Candidate<'_> {
             ..
         } = proof;
         let observed = monitor.and_then(|m| m.observation.as_ref());
-        let mut failure = monitor.and_then(|m| m.failure);
+        let mut failure = monitor.and_then(|m| m.session.failure());
         if failure.is_none()
             && roster == State::Live
             && [screens, input].contains(&Some(State::Error))
@@ -333,7 +336,7 @@ pub(crate) struct Proof {
 pub(crate) fn proof(monitor: Option<&Monitor>, cx: &App) -> Proof {
     Proof {
         standing: monitor.and_then(|m| m.observation.as_ref()).is_some(),
-        roster: monitor.map_or(State::Disconnected, |m| state_of(m.health)),
+        roster: monitor.map_or(State::Disconnected, |m| state_of(m.session.health())),
         screens: monitor.and_then(|m| m.screens_health()).map(state_of),
         input: monitor.and_then(|m| m.input_health(cx)).map(state_of),
     }

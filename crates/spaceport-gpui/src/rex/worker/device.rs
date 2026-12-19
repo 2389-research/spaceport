@@ -89,27 +89,27 @@ impl Ready {
     }
 
     pub(crate) fn install(self, cx: &mut App) {
+        let target = Some(self.host.target);
         let mut monitor = Monitor::alongside_herdr();
-        monitor.epoch = Some(self.epoch);
-        monitor.guard = Some(self.guard);
+        monitor.device = target.as_deref().map(DeviceKey::new);
+        monitor.session.connect(self.epoch);
+        monitor.session.hold_guard(self.guard);
         #[cfg(all(target_os = "macos", feature = "integration-test"))]
         {
             monitor.screen_socket = self.screen_socket;
         }
-        let target = Some(self.host.target);
-        monitor.device = target.clone();
         if let Some(old) = Monitor::find_mut(target.as_deref(), cx) {
             monitor.collapsed = old.collapsed;
             monitor.recovery = std::mem::take(&mut old.recovery);
             if old.same_pane(&self.initial, &self.identity) {
                 monitor.restore_scroll = old.restore_scroll.take();
             }
-            if old.pin.as_deref() == Some(&self.identity) {
+            if old.session.pin() == Some(&self.identity) {
                 monitor.selected = old.selected.take();
                 monitor.observation = old.observation.take();
             }
         }
-        monitor.pin = Some(self.identity.into());
+        monitor.session.hold_pin(self.identity.into());
         monitor.publish(self.initial);
         // The roster this device was verified with is read into the inbox at
         // once, so an agent blocked before it was added is found too.

@@ -506,8 +506,8 @@ fn a_lost_channel_under_a_standing_roster_is_a_stale_roster() {
     let mut monitor = Monitor::default();
     monitor.publish(sample());
     monitor.fail(failure(&Error::Disconnected));
-    assert_eq!(monitor.failure, Some(Failure::StaleRoster));
-    assert!(monitor.health == Health::Stale);
+    assert_eq!(monitor.session.failure(), Some(Failure::StaleRoster));
+    assert!(monitor.session.health() == Health::Stale);
     assert_eq!(
         monitor.recovery.back().map(|record| record.failure),
         Some(Some(Failure::StaleRoster))
@@ -516,6 +516,6 @@ fn a_lost_channel_under_a_standing_roster_is_a_stale_roster() {
     // With no roster standing, the same error is an unreachable device.
     let mut unopened = Monitor::default();
     unopened.fail(failure(&Error::Disconnected));
-    assert!(unopened.health == Health::Error);
-    assert_eq!(unopened.failure, Some(Failure::Unreachable));
+    assert!(unopened.session.health() == Health::Error);
+    assert_eq!(unopened.session.failure(), Some(Failure::Unreachable));
 }

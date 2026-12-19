@@ -3,7 +3,7 @@
 use super::*;
 
 fn live(cx: &App, target: &str) -> bool {
-    let monitor = cx.global::<Monitor>();
+    let monitor = Monitor::current(cx);
     monitor.device.as_deref() == Some(target)
         && monitor
             .input_view()
@@ -53,7 +53,7 @@ pub(super) async fn exercise(
     check_background_recovery(handle, cx, first, second).await?;
     let before = cx
         .update(|cx| {
-            cx.global::<Monitor>()
+            Monitor::current(cx)
                 .observation
                 .as_ref()
                 .map(|o| o.spaces.iter().map(|s| s.id.clone()).collect::<Vec<_>>())
@@ -67,15 +67,14 @@ pub(super) async fn exercise(
     }
     until(handle, cx, |cx| {
         live(cx, second)
-            && cx
-                .global::<Monitor>()
+            && Monitor::current(cx)
                 .space()
                 .is_some_and(|s| !before.contains(&s.id))
     })
     .await
     .context("opening created terminal")?;
     let created = cx.update(|cx| {
-        let m = cx.global::<Monitor>();
+        let m = Monitor::current(cx);
         let workspace = m.space()?;
         eprintln!("rex_created={} {}", workspace.id, workspace.label);
         m.input_view().map(Entity::entity_id)
@@ -88,14 +87,14 @@ pub(super) async fn exercise(
     ensure!(
         cx.update(|cx| live(cx, second)
             && Monitor::find(Some(first), cx).is_none()
-            && cx.global::<Monitor>().input_view().map(Entity::entity_id) == created),
+            && Monitor::current(cx).input_view().map(Entity::entity_id) == created),
         "lost second connection"
     );
     handle.update(cx, |view, _, cx| view.disconnect_rex(second, cx))?;
     cx.update(Devices::finish_input).await;
     ensure!(
-        cx.update(|cx| cx.global::<Monitor>().choosing_a_destination()
-            && cx.global::<Monitor>().input_view().is_none()
+        cx.update(|cx| Monitor::current(cx).choosing_a_destination()
+            && Monitor::current(cx).input_view().is_none()
             && Monitor::find(Some(first), cx).is_none()
             && Monitor::find(Some(second), cx).is_none()
             && cx.global::<Devices>().hosts.len() == 2),
@@ -112,7 +111,7 @@ async fn check_background_recovery(
     first: &str,
     second: &str,
 ) -> Result<()> {
-    let selected = cx.update(|cx| cx.global::<Monitor>().input_view().map(Entity::entity_id));
+    let selected = cx.update(|cx| Monitor::current(cx).input_view().map(Entity::entity_id));
     cx.update(|cx| {
         Monitor::find_mut(Some(first), cx)
             .context("missing background device")?
@@ -121,13 +120,13 @@ async fn check_background_recovery(
     })?;
     for expected in [crate::rex::Health::Stale, crate::rex::Health::Live] {
         until(handle, cx, |cx| {
-            Monitor::find(Some(first), cx).is_some_and(|m| m.health == expected)
+            Monitor::find(Some(first), cx).is_some_and(|m| m.session.health() == expected)
         })
         .await
         .context("recovering the background device")?;
         ensure!(
             cx.update(|cx| live(cx, second)
-                && cx.global::<Monitor>().input_view().map(Entity::entity_id) == selected
+                && Monitor::current(cx).input_view().map(Entity::entity_id) == selected
                 && Monitor::find(Some(first), cx).is_some_and(|m| m.input_view().is_none())),
             "background recovery took over the selected terminal"
         );
@@ -140,8 +139,11 @@ async fn select_external_tab(handle: Handle, cx: &mut AsyncApp, before: &[Arc<st
     // Signal only after Spaceport selects the new workspace and observes the exit.
     until_checked(handle, cx, |cx| {
         use crate::rex::Health;
-        let monitor = cx.global::<Monitor>();
-        ensure!(monitor.health == Health::Live, "lost the local roster");
+        let monitor = Monitor::current(cx);
+        ensure!(
+            monitor.session.health() == Health::Live,
+            "lost the local roster"
+        );
         let Some(space) = monitor.space().filter(|s| !before.contains(&s.id)) else {
             ensure!(
                 live(cx, monitor.device.as_deref().context("missing device")?),
@@ -158,9 +160,9 @@ async fn select_external_tab(handle: Handle, cx: &mut AsyncApp, before: &[Arc<st
     .context("observing the sandbox login exit")?;
     println!("rex_fixture_workspace_ready");
     until_checked(handle, cx, |cx| {
-        let monitor = cx.global::<Monitor>();
+        let monitor = Monitor::current(cx);
         ensure!(
-            monitor.health == crate::rex::Health::Live,
+            monitor.session.health() == crate::rex::Health::Live,
             "lost the local roster"
         );
         Ok(monitor
@@ -170,10 +172,7 @@ async fn select_external_tab(handle: Handle, cx: &mut AsyncApp, before: &[Arc<st
     .await
     .context("observing external tab")?;
     let key = handle.update(cx, |view, window, cx| -> Result<_> {
-        let space = cx
-            .global::<Monitor>()
-            .space()
-            .context("missing workspace")?;
+        let space = Monitor::current(cx).space().context("missing workspace")?;
         ensure!(
             space
                 .tab()

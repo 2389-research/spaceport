@@ -6,14 +6,14 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
     // The Add Device capture ends at 390px. Use the desktop viewport for the split.
     handle.update(cx, |_, window, _| window.resize(size(px(1280.), px(800.))))?;
     until(handle, cx, |cx| {
-        cx.global::<Monitor>()
+        Monitor::current(cx)
             .input_view()
             .is_some_and(|v| v.read(cx).live_frame().is_some())
     })
     .await
     .context("opening the Pixel pane")?;
     let (other, color) = handle.update(cx, |_, _, cx| -> Result<_> {
-        let m = cx.global::<Monitor>();
+        let m = Monitor::current(cx);
         let tab = m.space().and_then(|s| s.tab()).context("missing split")?;
         ensure!(
             tab.panes.len() == 2 && tab.panes[1].key == *tab.key(),
@@ -53,7 +53,7 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
         "missing sibling terminal"
     );
     until(handle, cx, |cx| {
-        cx.global::<Monitor>().input_view().is_some_and(|v| {
+        Monitor::current(cx).input_view().is_some_and(|v| {
             v.read(cx)
                 .live_frame()
                 .is_some_and(|f| f.cells.iter().any(|cell| !cell.symbol.trim().is_empty()))
@@ -63,14 +63,14 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
     .context("opening the shell beside Pixel")?;
     painted(handle, cx, color, "sibling").await?;
     if let Ok(session) = std::env::var("SPACEPORT_REX_TEST_OTHER_SESSION") {
-        let initial = cx.update(|cx| cx.global::<Monitor>().input_view().map(Entity::entity_id));
+        let initial = cx.update(|cx| Monitor::current(cx).input_view().map(Entity::entity_id));
         ensure!(
             handle.update(cx, |view, window, cx| view
                 .select_rex_space(&session, window, cx))?,
             "missing second workspace"
         );
         until(handle, cx, |cx| {
-            let m = cx.global::<Monitor>();
+            let m = Monitor::current(cx);
             m.space().is_some_and(|s| s.id.as_ref() == session)
                 && m.input_view()
                     .is_some_and(|v| v.read(cx).live_frame().is_some())
@@ -94,7 +94,7 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
             "missing original workspace"
         );
         ensure!(
-            cx.update(|cx| cx.global::<Monitor>().input_view().map(Entity::entity_id)) == initial,
+            cx.update(|cx| Monitor::current(cx).input_view().map(Entity::entity_id)) == initial,
             "switch replaced shell"
         );
         painted(handle, cx, color, "returned").await?;
@@ -108,12 +108,11 @@ async fn follow_links(handle: Handle, cx: &mut AsyncApp, color: [u8; 3]) -> Resu
         [215, 85, 19] => [0, 102, 187],
         _ => anyhow::bail!("unexpected browser fixture"),
     };
-    let initial = cx.update(|cx| cx.global::<Monitor>().input_view().map(Entity::entity_id));
+    let initial = cx.update(|cx| Monitor::current(cx).input_view().map(Entity::entity_id));
     for (expected, stage) in [(other, "linked"), (color, "back")] {
         let (target, location) = with_root(handle, cx, |_, window, cx| {
             draw(window, cx);
-            let bounds = cx
-                .global::<Monitor>()
+            let bounds = Monitor::current(cx)
                 .input_view()
                 .and_then(|v| v.read(cx).bounds())
                 .context("missing browser bounds")?;
@@ -126,8 +125,7 @@ async fn follow_links(handle: Handle, cx: &mut AsyncApp, color: [u8; 3]) -> Resu
         drop(target);
         painted(handle, cx, expected, stage).await?;
         ensure!(
-            cx.update(|cx| cx
-                .global::<Monitor>()
+            cx.update(|cx| Monitor::current(cx)
                 .input_view()
                 .is_some_and(
                     |v| Some(v.entity_id()) == initial && v.read(cx).live_frame().is_some()

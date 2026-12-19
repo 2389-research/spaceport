@@ -146,7 +146,7 @@ fn a_readdress_of_a_background_device_ends_it_too(cx: &mut TestAppContext) {
         // user switching windows leaves behind.
         assert!(Monitor::find(Some("lab"), cx).is_some());
         assert!(Monitor::find(Some("office"), cx).is_some());
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("lab"));
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("lab"));
     });
     view.update_in(cx, |view, window, cx| {
         let saved = saved_after_readdress("office", "bench", cx);
@@ -165,7 +165,7 @@ fn a_readdress_of_a_background_device_ends_it_too(cx: &mut TestAppContext) {
     cx.run_until_parked();
     view.read_with(cx, |_, cx| {
         assert_eq!(cx.global::<Devices>().hosts[1].target, "bench");
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("lab"));
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("lab"));
         assert!(
             Monitor::find(Some("office"), cx).is_none(),
             "a background connection keyed by the old address survived the readdress"
@@ -273,10 +273,7 @@ fn a_readdress_of_an_unconnected_device_leaves_nothing_to_end(cx: &mut TestAppCo
     manage_panel(&view, cx);
     cx.update(|_, cx| {
         // The device is saved but was never connected.
-        cx.remove_global::<Monitor>();
-        cx.global_mut::<crate::menu::devices::RexDevices>()
-            .background
-            .clear();
+        Monitor::shutdown(cx);
     });
     view.update_in(cx, |view, window, cx| {
         let saved = saved_after_readdress("lab", "bench", cx);

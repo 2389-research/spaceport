@@ -11,7 +11,7 @@ use gpui::{Context, Entity, TestAppContext};
 fn rex_window(window: &mut gpui::Window, cx: &mut Context<SpaceportWindow>) -> SpaceportWindow {
     let mut monitor = rex_device();
     monitor.publish(workspace_sample());
-    cx.set_global(monitor);
+    monitor.register(cx);
     cx.set_global(crate::menu::devices::RexDevices::default());
     fixture_window(window, cx)
 }
@@ -37,7 +37,7 @@ fn a_second_window_draws_no_part_of_the_surface_the_first_one_holds(cx: &mut Tes
     other.read_with(cx, |view, cx| {
         assert_eq!(view.rex_space_id(cx), None);
         assert_eq!(view.rex_pane_key(cx), None);
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("-fixture"));
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("-fixture"));
     });
     cx.update(|window, cx| full_draw(window, cx).clear(cx));
     assert!(cx.debug_bounds("rex-pane-0").is_none());
@@ -74,13 +74,13 @@ fn a_closed_window_gives_the_device_back_and_keeps_its_sessions(cx: &mut TestApp
     cx.run_until_parked();
     assert!(!shows_rex(&other, cx));
     cx.update(|_, cx| {
-        let monitor = cx.global::<Monitor>();
+        let monitor = Monitor::current(cx);
         assert!(
             monitor.surface.is_none(),
             "the closed window still holds the surface"
         );
         assert!(monitor.observation.is_some(), "the roster went with it");
-        assert_eq!(monitor.health, Health::Live);
+        assert_eq!(monitor.session.health(), Health::Live);
         assert!(
             Monitor::find(Some("-fixture"), cx).is_some(),
             "the device left with the window"
@@ -108,13 +108,13 @@ fn a_device_no_window_draws_types_and_samples_nothing(cx: &mut TestAppContext) {
             cx
         ))
     );
-    cx.update(|_, cx| assert!(cx.global::<Monitor>().screen_target().is_some()));
+    cx.update(|_, cx| assert!(Monitor::current(cx).screen_target().is_some()));
     owner.update_in(cx, |_, window, _| window.remove_window());
     cx.run_until_parked();
     cx.update(|_, cx| {
-        assert!(cx.global::<Monitor>().screen_target().is_none());
-        assert!(cx.global::<Monitor>().input_view().is_none());
-        assert!(cx.global::<Monitor>().parked.is_empty());
+        assert!(Monitor::current(cx).screen_target().is_none());
+        assert!(Monitor::current(cx).input_view().is_none());
+        assert!(Monitor::current(cx).parked.is_empty());
     });
     assert!(!shows_rex(&other, cx));
     assert!(
@@ -126,5 +126,5 @@ fn a_device_no_window_draws_types_and_samples_nothing(cx: &mut TestAppContext) {
         )),
         "the device did not come back to a window that picked it up"
     );
-    cx.update(|_, cx| assert!(cx.global::<Monitor>().screen_target().is_some()));
+    cx.update(|_, cx| assert!(Monitor::current(cx).screen_target().is_some()));
 }

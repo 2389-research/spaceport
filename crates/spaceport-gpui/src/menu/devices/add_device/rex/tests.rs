@@ -78,7 +78,7 @@ fn list_reports_devices_after_disconnect_without_opening_ssh(cx: &mut TestAppCon
                 |v| v["devices"] == serde_json::json!([]) && v["state"] == "disconnected"
             )
         );
-        assert!(!cx.has_global::<Monitor>());
+        assert!(!Monitor::present(cx));
     });
 }
 
@@ -104,7 +104,7 @@ fn device_picker_disconnects_the_selected_workspace_and_keeps_the_record(cx: &mu
         let mut monitor = Monitor::alongside_herdr();
         monitor.publish(crate::rex::tests::sample());
         monitor.device = Some("lab".into());
-        cx.set_global(monitor);
+        monitor.register(cx);
     });
     let (view, cx) = cx.add_window_view(fixture_window);
     cx.simulate_resize(size(px(900.), px(760.)));
@@ -122,7 +122,7 @@ fn device_picker_disconnects_the_selected_workspace_and_keeps_the_record(cx: &mu
     cx.update(|_, cx| {
         // The picker's device is gone, and the window waits for a choice
         // rather than handing the Herdr shell behind it the keyboard.
-        assert!(cx.global::<Monitor>().choosing_a_destination());
+        assert!(Monitor::current(cx).choosing_a_destination());
         assert!(crate::rex::report(cx).is_some_and(|r| r["devices"][0]["target"] == "lab"));
     });
 }
@@ -143,7 +143,7 @@ fn closing_main_window_disconnects_while_settings_stays_open(cx: &mut TestAppCon
         Devices::observe_windows(cx);
         let mut monitor = Monitor::alongside_herdr();
         monitor.device = Some("lab".into());
-        cx.set_global(monitor);
+        monitor.register(cx);
         assert!(
             main.update(cx, |_, window, _| window.remove_window())
                 .is_ok()
@@ -152,7 +152,7 @@ fn closing_main_window_disconnects_while_settings_stays_open(cx: &mut TestAppCon
     cx.run_until_parked();
     cx.update(|cx| {
         assert_eq!(cx.windows().len(), 1);
-        assert!(!cx.has_global::<Monitor>());
+        assert!(!Monitor::present(cx));
     });
 }
 
@@ -194,7 +194,7 @@ fn adding_another_target_checks_window_ownership_instead_of_refusing_the_host(
         let mut monitor = Monitor::alongside_herdr();
         monitor.device = Some("lab".into());
         monitor.publish(crate::rex::tests::sample());
-        cx.set_global(monitor);
+        monitor.register(cx);
         view.open_device_setup(window, cx);
         for (target, expected) in [
             ("office", fl!("add-device-rex-window")),
@@ -227,14 +227,14 @@ fn disconnect_and_recovery_apply_only_to_the_requested_target(cx: &mut TestAppCo
         view.disconnect_rex("lab", cx);
         assert!(Monitor::find(Some("lab"), cx).is_none());
         assert_eq!(view.rex_space_id(cx), Some("s"));
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("office"));
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("office"));
         view.disconnect_rex("office", cx);
         // The device that had the keys is gone, and the window takes none for
         // the Herdr shell until the user chooses one.
         assert!(view.rex_visible(cx));
-        assert!(cx.global::<Monitor>().choosing_a_destination());
+        assert!(Monitor::current(cx).choosing_a_destination());
         assert!(view.select_rex_device_space(Some("studio"), "s", window, cx));
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("studio"));
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("studio"));
         Devices::shutdown(cx);
         assert!(Monitor::all(cx).is_empty());
     });
@@ -286,7 +286,7 @@ fn device_review_stale_actions_follow_the_host(cx: &mut TestAppContext) {
             monitor.publish(crate::rex::tests::sample());
             monitor.device = Some(target.into());
             if target == "office" {
-                monitor.health = crate::rex::Health::Stale;
+                monitor.session.set_health(crate::rex::Health::Stale);
             }
             monitor.register(cx);
         }
@@ -312,11 +312,11 @@ fn device_review_stale_actions_follow_the_host(cx: &mut TestAppContext) {
             cx.global::<Devices>().error,
             Some(fl!("add-device-rex-window"))
         );
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("lab"));
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("lab"));
     });
     cx.simulate_keystrokes("down enter");
     cx.update(|_, cx| {
         assert!(Monitor::find(Some("office"), cx).is_none());
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("lab"));
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("lab"));
     });
 }

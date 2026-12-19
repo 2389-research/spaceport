@@ -19,7 +19,7 @@ fn choosing_a_distant_pane_reveals_its_tab(cx: &mut gpui::TestAppContext) {
             .collect();
         let mut m = Monitor::default();
         m.publish(Observation::prepare(&serde_json::from_value(json).unwrap()).unwrap());
-        cx.set_global(m);
+        m.register(cx);
         crate::sidebar::layout_tests::fixture_window(window, cx)
     });
     cx.simulate_resize(gpui::size(gpui::px(720.), gpui::px(600.)));
@@ -55,7 +55,7 @@ fn unsupported_panes_are_never_connecting(cx: &mut gpui::TestAppContext) {
         m.publish(workspace_sample());
         m.screens.health = Some(Health::Live);
         assert!(m.select(&("s".into(), "c".into()), surface()));
-        cx.set_global(m);
+        m.register(cx);
         assert_eq!(report(cx).unwrap()["selected"]["state"], "error");
     })
 }
@@ -66,14 +66,11 @@ fn report_identifies_the_selected_pane_without_screen_contents(cx: &mut gpui::Te
         let mut m = Monitor::default();
         m.publish(workspace_sample());
         m.screens.health = Some(Health::Connecting);
-        cx.set_global(m);
+        m.register(cx);
         let first = report(cx).unwrap();
         assert_eq!(first["selected"]["window_id"], "w0");
         assert_eq!(first["selected"]["state"], "connecting");
-        assert!(
-            cx.global_mut::<Monitor>()
-                .select(&("s".into(), "b".into()), surface())
-        );
+        assert!(Monitor::current_mut(cx).select(&("s".into(), "b".into()), surface()));
         let second = report(cx).unwrap();
         assert_eq!(second["selected"]["window_id"], "w1");
         assert_eq!(second["selected"]["block_id"], "b");
@@ -94,7 +91,7 @@ pub(crate) fn rex_device() -> Monitor {
     else {
         panic!("invalid workspace fixture")
     };
-    monitor.pin = Some(Arc::new(pin));
+    monitor.session.hold_pin(Arc::new(pin));
     sample.spaces.clear();
     sample.rows.clear();
     monitor.publish(sample);
@@ -186,7 +183,7 @@ fn selecting_a_space_replaces_the_local_connection_card(cx: &mut gpui::TestAppCo
     let (_, cx) = cx.add_window_view(|window, cx| {
         let mut m = Monitor::default();
         m.publish(workspace_sample());
-        cx.set_global(m);
+        m.register(cx);
         crate::sidebar::layout_tests::fixture_window(window, cx)
     });
     cx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(780.)));
@@ -196,7 +193,7 @@ fn selecting_a_space_replaces_the_local_connection_card(cx: &mut gpui::TestAppCo
     assert!(cx.debug_bounds("rex-pane-1").is_some());
     cx.update(|_, cx| {
         assert_eq!(
-            cx.global::<Monitor>()
+            Monitor::current(cx)
                 .space()
                 .unwrap()
                 .key()
@@ -214,18 +211,18 @@ fn reconnect_never_falls_through_to_another_terminal(cx: &mut gpui::TestAppConte
     let (host, cx) = cx.add_window_view(|window, cx| {
         let mut m = Monitor::alongside_herdr();
         m.publish(workspace_sample());
-        cx.set_global(m);
+        m.register(cx);
         crate::sidebar::layout_tests::fixture_window(window, cx)
     });
     cx.update(|window, cx| {
         host.update(cx, |view, cx| {
             view.restore_rex_pane(None, false, window, cx);
-            assert!(cx.global::<Monitor>().visible());
-            assert!(cx.global::<Monitor>().space().is_none());
+            assert!(Monitor::current(cx).visible());
+            assert!(Monitor::current(cx).space().is_none());
             Monitor::show_herdr(cx);
             view.restore_rex_pane(Some(&("s".into(), "gone".into())), true, window, cx);
-            cx.global_mut::<Monitor>().publish(workspace_sample());
-            let monitor = cx.global::<Monitor>();
+            Monitor::current_mut(cx).publish(workspace_sample());
+            let monitor = Monitor::current(cx);
             assert!(monitor.visible());
             assert!(monitor.space().is_none());
             assert!(monitor.input_view().is_none());
@@ -241,7 +238,7 @@ fn split_frames_leave_a_gutter_and_align_with_the_terminal_grid(cx: &mut gpui::T
         monitor.publish(workspace_sample());
         let surface = window.window_handle().window_id();
         assert!(monitor.select(&("s".into(), "b".into()), surface));
-        cx.set_global(monitor);
+        monitor.register(cx);
         crate::sidebar::layout_tests::fixture_window(window, cx)
     });
     for width in [1280., 390.] {
@@ -275,17 +272,14 @@ fn external_tabs_and_splits_follow_their_device_without_taking_focus(
             roster.sessions[0].revision -= 1;
             let mut monitor = Monitor::alongside_herdr();
             monitor.device = Some(target.into());
-            monitor.epoch = Some(epoch);
+            monitor.session.connect(epoch);
             monitor.publish(Observation::prepare(&roster).unwrap());
             monitor.register(cx);
             worker::receive_observations(receive, Some(target.into()), cx);
         }
         let surface = window.window_handle().window_id();
-        assert!(
-            cx.global_mut::<Monitor>()
-                .select(&("s".into(), "b".into()), surface)
-        );
-        cx.observe_global::<Monitor>(|_, cx| cx.notify()).detach();
+        assert!(Monitor::current_mut(cx).select(&("s".into(), "b".into()), surface));
+        cx.observe_global::<Fleet>(|_, cx| cx.notify()).detach();
         crate::sidebar::layout_tests::fixture_window(window, cx)
     });
     cx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(780.)));
@@ -300,7 +294,7 @@ fn external_tabs_and_splits_follow_their_device_without_taking_focus(
     cx.update(|_, cx| {
         let office = Monitor::find(Some("office"), cx).unwrap();
         assert_eq!(office.observation.as_ref().unwrap().spaces.len(), 2);
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("lab"));
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("lab"));
     });
     assert!(cx.debug_bounds("rex-tab-1").is_none());
     assert!(cx.debug_bounds("rex-pane-1").is_none());
@@ -311,7 +305,7 @@ fn external_tabs_and_splits_follow_their_device_without_taking_focus(
     assert!(cx.debug_bounds("rex-tab-1").is_some());
     assert!(cx.debug_bounds("rex-pane-1").is_some());
     cx.update(|_, cx| {
-        let space = cx.global::<Monitor>().space().unwrap();
+        let space = Monitor::current(cx).space().unwrap();
         assert_eq!(space.key(), Some(&("s".into(), "b".into())));
     });
 }
@@ -333,13 +327,13 @@ fn passive_focus_refuses_ambiguous_native_ids_and_tracks_the_sole_host(
         }
         let key = ("s".into(), "a".into());
         assert!(!view.preview_unique_rex_pane(&key, window, cx));
-        assert!(!cx.global::<Monitor>().visible());
-        cx.global_mut::<Monitor>().fail(Failure::Unreachable);
+        assert!(!Monitor::current(cx).visible());
+        Monitor::current_mut(cx).fail(Failure::Unreachable);
         assert!(!view.preview_unique_rex_pane(&key, window, cx));
-        cx.global_mut::<Monitor>().observation = None;
+        Monitor::current_mut(cx).observation = None;
         assert!(view.preview_unique_rex_pane(&key, window, cx));
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("office"));
-        assert!(cx.global::<Monitor>().input_view().is_none());
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("office"));
+        assert!(Monitor::current(cx).input_view().is_none());
         assert_eq!(report(cx).unwrap()["selected"]["read_only"], true);
     });
 }
@@ -361,14 +355,14 @@ fn a_named_device_selects_its_own_copy_of_a_shared_id(cx: &mut gpui::TestAppCont
         // Two hosts name the same block, so only a named device can pick one.
         assert!(!view.preview_unique_rex_pane(&key, window, cx));
         assert!(view.preview_rex_device_pane("lab", &key, window, cx));
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("lab"));
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("lab"));
         assert_eq!(view.rex_pane_key(cx).as_ref(), Some(&key));
         // A device that is not connected, or holds no such block, picks nothing.
         assert!(!view.preview_rex_device_pane("studio", &key, window, cx));
         let missing = ("s".into(), "z".into());
         assert!(!view.preview_rex_device_pane("office", &missing, window, cx));
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("lab"));
-        assert!(cx.global::<Monitor>().input_view().is_none());
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("lab"));
+        assert!(Monitor::current(cx).input_view().is_none());
     });
 }
 
@@ -385,7 +379,7 @@ fn observers_follow_the_connection_when_the_foreground_changes(cx: &mut gpui::Te
         ] {
             let mut monitor = Monitor::alongside_herdr();
             monitor.device = Some(target.into());
-            monitor.epoch = Some(epoch);
+            monitor.session.connect(epoch);
             monitor.publish(sample());
             monitor.register(cx);
             worker::receive_observations(feed, Some(target.into()), cx);
@@ -403,9 +397,9 @@ fn observers_follow_the_connection_when_the_foreground_changes(cx: &mut gpui::Te
         .advance_clock(std::time::Duration::from_millis(80));
     cx.run_until_parked();
     cx.update(|cx| {
-        assert_eq!(cx.global::<Monitor>().stale_device(), Some("office"));
+        assert_eq!(Monitor::current(cx).stale_device(), Some("office"));
         let lab = Monitor::find(Some("lab"), cx).unwrap();
-        assert!(lab.health == Health::Live);
+        assert!(lab.session.health() == Health::Live);
         assert_eq!(
             lab.observation.as_ref().unwrap().spaces[0].label,
             "updated lab"
@@ -552,14 +546,14 @@ fn mouse_and_keyboard_return_to_a_tabs_split_after_a_refresh(cx: &mut gpui::Test
         monitor.publish(workspace_sample());
         assert!(monitor.select(&("s".into(), "c".into()), surface()));
         assert!(monitor.select(&("s".into(), "a".into()), surface()));
-        cx.set_global(monitor);
+        monitor.register(cx);
         crate::sidebar::layout_tests::fixture_window(window, cx)
     });
     cx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(780.)));
-    cx.update(|_, cx| cx.global_mut::<Monitor>().publish(workspace_sample()));
+    cx.update(|_, cx| Monitor::current_mut(cx).publish(workspace_sample()));
     let tab = cx.debug_bounds("rex-tab-1").unwrap();
     cx.simulate_click(tab.center(), gpui::Modifiers::default());
-    let selected = |cx: &App| cx.global::<Monitor>().space().and_then(Space::key).cloned();
+    let selected = |cx: &App| Monitor::current(cx).space().and_then(Space::key).cloned();
     cx.update(|_, cx| assert_eq!(selected(cx), Some(("s".into(), "c".into()))));
     cx.update(|window, cx| {
         host.update(cx, |view, cx| {

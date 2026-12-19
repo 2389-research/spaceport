@@ -5,7 +5,7 @@ use crate::sidebar::layout_tests::{fixture_window, full_draw};
 use gpui::{Entity, px, size};
 
 fn search_window(window: &mut Window, cx: &mut Context<SpaceportWindow>) -> SpaceportWindow {
-    cx.set_global(rex_device());
+    rex_device().register(cx);
     cx.set_global(RexDevices::default());
     fixture_window(window, cx)
 }
@@ -14,7 +14,7 @@ fn search_window(window: &mut Window, cx: &mut Context<SpaceportWindow>) -> Spac
 fn request(cx: &mut gpui::VisualTestContext) -> Request {
     cx.update(|window, cx| {
         let focus = window.focused(cx);
-        let Some(request) = cx.global_mut::<Monitor>().reserve_workspace(focus) else {
+        let Some(request) = Monitor::current_mut(cx).reserve_workspace(focus) else {
             panic!("no request")
         };
         request
@@ -36,7 +36,7 @@ fn finish(
 }
 
 fn publish(cx: &mut gpui::VisualTestContext) {
-    cx.update(|_, cx| cx.global_mut::<Monitor>().publish(workspace_sample()));
+    cx.update(|_, cx| Monitor::current_mut(cx).publish(workspace_sample()));
 }
 
 /// Puts the keyboard in the sidebar search and types, drawing the field so its
@@ -90,7 +90,7 @@ fn assert_search_kept(cx: &mut gpui::TestAppContext, roster_first: bool) {
         "the query survives the reply"
     );
     view.read_with(cx, |view, cx| {
-        assert!(cx.global::<Monitor>().pending_workspace.is_none());
+        assert!(Monitor::current(cx).pending_workspace.is_none());
         assert!(view.rex_pane_key(cx).is_none(), "the reply opened a shell");
         assert!(view.pending_navigation.is_none());
     });
@@ -125,7 +125,7 @@ fn the_receipt_that_arrives_before_its_roster_leaves_the_search_alone(
 fn a_vanished_session_keeps_the_confirmed_workspace_in_the_list(cx: &mut gpui::TestAppContext) {
     let (view, cx) = cx.add_window_view(search_window);
     cx.update(|_, cx| {
-        let monitor = cx.global_mut::<Monitor>();
+        let monitor = Monitor::current_mut(cx);
         monitor.publish(workspace_sample());
         assert!(monitor.select(&("s".into(), "a".into()), crate::rex::tests::surface()));
     });
@@ -133,14 +133,14 @@ fn a_vanished_session_keeps_the_confirmed_workspace_in_the_list(cx: &mut gpui::T
     let mut after = workspace_sample();
     after.rows.retain(|row| row.key.0.as_ref() != "s");
     after.spaces.retain(|space| space.id.as_ref() != "s");
-    cx.update(|_, cx| cx.global_mut::<Monitor>().publish(after));
+    cx.update(|_, cx| Monitor::current_mut(cx).publish(after));
     let result = Ok(("t".into(), "d".into()));
     assert!(finish(cx, &view, &request, &result));
     view.read_with(cx, |view, cx| {
-        assert!(cx.global::<Monitor>().pending_workspace.is_none());
+        assert!(Monitor::current(cx).pending_workspace.is_none());
         assert!(view.rex_space_id(cx).is_none(), "opened a shell instead");
         assert!(
-            cx.global::<Monitor>()
+            Monitor::current(cx)
                 .observation
                 .as_ref()
                 .is_some_and(|o| o.spaces.iter().any(|space| space.id.as_ref() == "t")),
@@ -165,16 +165,11 @@ fn assert_opened_once(cx: &mut gpui::TestAppContext, roster_first: bool) {
     }
     view.read_with(cx, |view, cx| {
         assert_eq!(view.rex_space_id(cx), Some("t"));
-        assert!(cx.global::<Monitor>().pending_workspace.is_none());
+        assert!(Monitor::current(cx).pending_workspace.is_none());
     });
     // The request is spent: it opens nothing again, even after a move.
     let surface = view.read_with(cx, |view, _| view.window_id);
-    cx.update(|_, cx| {
-        assert!(
-            cx.global_mut::<Monitor>()
-                .select(&("s".into(), "a".into()), surface)
-        )
-    });
+    cx.update(|_, cx| assert!(Monitor::current_mut(cx).select(&("s".into(), "a".into()), surface)));
     assert!(finish(cx, &view, &request, &result), "spent request");
     view.read_with(cx, |view, cx| assert_eq!(view.rex_space_id(cx), Some("s")));
 }
@@ -215,7 +210,7 @@ fn the_shortcut_never_moves_the_keyboard_out_of_search(cx: &mut gpui::TestAppCon
             panic!("the shortcut never asked for a workspace")
         };
         assert_eq!(flash.text.as_ref(), fl!("sidebar-rex-workspace-reconnect"));
-        assert!(cx.global::<Monitor>().pending_workspace.is_none());
+        assert!(Monitor::current(cx).pending_workspace.is_none());
         assert!(view.rex_pane_key(cx).is_none());
         assert!(view.menu.page.is_none());
     });

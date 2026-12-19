@@ -53,7 +53,7 @@ fn reconnected(cx: &mut App) {
         panic!("fixture observation")
     };
     monitor.publish(observation);
-    cx.set_global(monitor);
+    monitor.register(cx);
 }
 
 /// The pane the user was typing in before the device went stale.
@@ -113,7 +113,7 @@ fn the_palette_keeps_the_keys_when_a_reconnect_finishes(cx: &mut TestAppContext)
     // The pane comes back on screen without asking for a stream.
     view.read_with(cx, |view, cx| {
         assert_eq!(view.rex_pane_key(cx), Some(pane()));
-        assert!(cx.global::<Monitor>().visible());
+        assert!(Monitor::current(cx).visible());
         assert!(cx.global::<Devices>().input_workers.is_empty());
     });
     cx.simulate_input("marker");
@@ -126,7 +126,7 @@ fn the_palette_keeps_the_keys_when_a_reconnect_finishes(cx: &mut TestAppContext)
         "marker"
     );
     cx.update(|_, cx| {
-        assert!(cx.global::<Monitor>().input_view().is_none());
+        assert!(Monitor::current(cx).input_view().is_none());
         assert!(cx.global::<Devices>().input_workers.is_empty());
     });
 }
@@ -241,7 +241,7 @@ fn a_reconnect_the_app_made_by_itself_never_takes_the_keys(cx: &mut TestAppConte
     // The pane is back on screen with the selection it had, read-only.
     view.read_with(cx, |view, cx| {
         assert_eq!(view.rex_pane_key(cx), Some(pane()));
-        assert!(cx.global::<Monitor>().input_view().is_none());
+        assert!(Monitor::current(cx).input_view().is_none());
         assert!(cx.global::<Devices>().input_workers.is_empty());
     });
     cx.simulate_input("marker");

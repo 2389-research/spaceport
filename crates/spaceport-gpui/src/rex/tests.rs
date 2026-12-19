@@ -32,7 +32,7 @@ async fn rex_workspaces_use_the_normal_tab_strip(cx: &mut gpui::TestAppContext) 
     let (_, cx) = cx.add_window_view(|window, cx| {
         let mut monitor = Monitor::default();
         monitor.publish(sample());
-        cx.set_global(monitor);
+        monitor.register(cx);
         crate::sidebar::layout_tests::fixture_window(window, cx)
     });
     cx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(780.)));
@@ -68,14 +68,14 @@ fn loss_keeps_the_observation_without_claiming_it_is_live(cx: &mut gpui::TestApp
         assert!(report(cx).is_none());
         let mut monitor = Monitor::default();
         monitor.fail(Failure::AuthorizationDenied);
-        cx.set_global(monitor);
+        monitor.register(cx);
         assert_eq!(report(cx).unwrap()["state"], "denied");
         let mut monitor = Monitor::default();
         monitor.publish(sample());
-        cx.set_global(monitor);
+        monitor.register(cx);
         let live = report(cx).unwrap();
         assert_eq!(live["state"], "live");
-        cx.global_mut::<Monitor>().fail(Failure::Unreachable);
+        Monitor::current_mut(cx).fail(Failure::Unreachable);
         let stale = report(cx).unwrap();
         assert_eq!(stale["state"], "stale");
         assert_eq!(live["roster"], stale["roster"]);
@@ -85,13 +85,24 @@ fn loss_keeps_the_observation_without_claiming_it_is_live(cx: &mut gpui::TestApp
 
 #[gpui::test]
 fn a_device_whose_intake_is_behind_reports_itself_overloaded(cx: &mut gpui::TestAppContext) {
+    use spaceport_rex_runtime::{
+        device::DeviceKey,
+        session::SUPERSEDED_ROSTERS,
+        subscription::{Delivered, open},
+    };
     cx.update(|cx| {
         let mut monitor = Monitor::default();
+        let (epoch, publish, feed) = open::<Observation, Error>(DeviceKey::new("local://"));
+        monitor.session.connect(epoch);
         monitor.publish(sample());
-        cx.set_global(monitor);
+        monitor.register(cx);
         assert_eq!(report(cx).unwrap()["overloaded"], false);
-        // The newest roster still stands; what is behind is its intake.
-        cx.global_mut::<Monitor>().coalesced = budget::SUPERSEDED_ROSTERS + 1;
+        // The newest roster still stands; what is behind is its intake, which
+        // the runtime counts per device when a delivery is taken.
+        for _ in 0..=SUPERSEDED_ROSTERS + 1 {
+            publish.publish(Delivered::Roster(sample())).unwrap();
+        }
+        assert!(Monitor::current_mut(cx).session.accept(&feed));
         let behind = report(cx).unwrap();
         assert_eq!(behind["overloaded"], true);
         assert_eq!(behind["state"], "live");
@@ -177,7 +188,7 @@ fn a_delivery_from_a_replaced_connection_changes_nothing(cx: &mut gpui::TestAppC
         let mut monitor = Monitor::alongside_herdr();
         monitor.device = Some("lab".into());
         let (epoch, _, _) = open::<Observation, Error>(DeviceKey::new("lab"));
-        monitor.epoch = Some(epoch);
+        monitor.session.connect(epoch);
         monitor.publish(sample());
         monitor.screens.health = Some(Health::Live);
         monitor.register(cx);
@@ -198,7 +209,7 @@ fn a_delivery_from_a_replaced_connection_changes_nothing(cx: &mut gpui::TestAppC
             lab.observation.as_ref().unwrap().spaces[0].label,
             "replaced"
         );
-        assert_eq!(lab.health, Health::Live);
+        assert_eq!(lab.session.health(), Health::Live);
     });
     // The old connection's end is not the new one's loss: the device keeps the
     // roster it verified, and nothing is armed as though it had failed.
@@ -208,9 +219,39 @@ fn a_delivery_from_a_replaced_connection_changes_nothing(cx: &mut gpui::TestAppC
     tick(cx);
     cx.update(|_, cx| {
         let lab = Monitor::find(Some("lab"), cx).unwrap();
-        assert_eq!(lab.health, Health::Live);
-        assert_eq!(lab.failure, None);
-        assert!(!lab.retry.waiting());
+        assert_eq!(lab.session.health(), Health::Live);
+        assert_eq!(lab.session.failure(), None);
+        assert!(!lab.session.schedule().waiting());
+    });
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
+fn a_delivery_for_a_forgotten_device_never_comes_back(cx: &mut gpui::TestAppContext) {
+    use spaceport_rex_runtime::subscription::Delivered;
+    use std::time::Duration;
+    let (publish, feed, epoch) = observer("lab");
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let mut monitor = Monitor::alongside_herdr();
+        monitor.device = Some("lab".into());
+        monitor.session.connect(epoch);
+        monitor.publish(sample());
+        monitor.register(cx);
+        worker::receive_observations(feed, Some("lab".into()), cx);
+        crate::sidebar::layout_tests::fixture_window(window, cx)
+    });
+    // The user disconnected the device, so its record left the fleet.
+    cx.update(|_, cx| {
+        Monitor::forget(Some("lab"), cx);
+    });
+    // A delivery the old connection published late is dropped: the device the
+    // fleet no longer holds is never put back as a record of its own.
+    publish.publish(Delivered::Roster(sample())).unwrap();
+    cx.executor().advance_clock(Duration::from_millis(100));
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        assert!(Monitor::find(Some("lab"), cx).is_none());
+        assert!(Monitor::all(cx).is_empty());
     });
 }
 

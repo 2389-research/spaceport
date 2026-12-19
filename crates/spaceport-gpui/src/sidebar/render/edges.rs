@@ -71,8 +71,7 @@ impl SpaceportWindow {
                     _ => return,
                 };
                 #[cfg(any(target_os = "macos", target_os = "linux", test))]
-                let rex = cx
-                    .try_global::<crate::rex::Monitor>()
+                let rex = crate::rex::Monitor::try_current(cx)
                     .is_some_and(crate::rex::Monitor::standalone);
                 #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
                 let rex = false;

@@ -61,16 +61,15 @@ impl SpaceportWindow {
         let menu = menu::MenuState::new(cx);
         let sidebar_search = sidebar::SidebarSearch::new(cx);
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
-        if crate::rex_feature::enabled(cx) || cx.has_global::<crate::rex::Monitor>() {
-            cx.observe_global::<crate::rex::Monitor>(|_, cx| cx.notify())
+        if crate::rex_feature::enabled(cx) || crate::rex::Monitor::present(cx) {
+            cx.observe_global::<crate::rex::Fleet>(|_, cx| cx.notify())
                 .detach();
         }
         // A device whose surface no window draws is this window's to draw, so
         // opening a window after the one that held it closed brings it back.
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
-        if cx.has_global::<crate::rex::Monitor>() {
-            cx.global_mut::<crate::rex::Monitor>()
-                .claim_unheld(window_id);
+        if crate::rex::Monitor::present(cx) {
+            crate::rex::Monitor::current_mut(cx).claim_unheld(window_id);
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if crate::rex_feature::enabled(cx) {
@@ -288,10 +287,7 @@ impl SpaceportWindow {
             return this;
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
-        if cx
-            .try_global::<crate::rex::Monitor>()
-            .is_some_and(crate::rex::Monitor::standalone)
-        {
+        if crate::rex::Monitor::try_current(cx).is_some_and(crate::rex::Monitor::standalone) {
             return this;
         }
         this.start(core_key, window, cx);

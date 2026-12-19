@@ -55,9 +55,9 @@ fn a_request_records_its_device_identity_and_fleet_before_it_is_sent() {
     assert_eq!(request.intent.target, "-fixture");
     assert!(
         monitor
-            .pin
-            .as_ref()
-            .is_some_and(|pin| Arc::ptr_eq(pin, &request.intent.pin))
+            .session
+            .identity()
+            .is_some_and(|pin| Arc::ptr_eq(&pin, &request.intent.pin))
     );
     // The sessions the window already lists cannot become this creation.
     assert!(matches!(

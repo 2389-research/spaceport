@@ -39,7 +39,7 @@ fn attached_split(
         ended: false,
         _pending: Arc::new(()),
     });
-    cx.set_global(monitor);
+    monitor.register(cx);
     (picked, mailbox)
 }
 
@@ -50,13 +50,10 @@ fn a_failed_replacement_preserves_only_its_own_pending_scroll(cx: &mut gpui::Tes
         let (picked, mailbox) = attached_split(&host, cx);
         mailbox.stop();
         let other = ("s".into(), "different".into());
-        cx.global_mut::<Monitor>().hold_restore_scroll(&other, 12);
-        assert_eq!(cx.global::<Monitor>().recovery_scroll(cx), None);
-        cx.global_mut::<Monitor>().hold_restore_scroll(&picked, 40);
-        assert_eq!(
-            cx.global::<Monitor>().recovery_scroll(cx),
-            Some((picked, 40))
-        );
+        Monitor::current_mut(cx).hold_restore_scroll(&other, 12);
+        assert_eq!(Monitor::current(cx).recovery_scroll(cx), None);
+        Monitor::current_mut(cx).hold_restore_scroll(&picked, 40);
+        assert_eq!(Monitor::current(cx).recovery_scroll(cx), Some((picked, 40)));
         host
     });
 }
@@ -66,14 +63,14 @@ fn a_program_that_ended_keeps_its_last_screen_on_view(cx: &mut gpui::TestAppCont
     cx.add_window_view(|window, cx| {
         let host = crate::sidebar::layout_tests::fixture_window(window, cx);
         let (picked, mailbox) = attached_split(&host, cx);
-        let Some(view) = cx.global::<Monitor>().input_view().cloned() else {
+        let Some(view) = Monitor::current(cx).input_view().cloned() else {
             panic!("missing input view")
         };
         view.update(cx, |view, cx| view.end_for_test(cx));
         // Its worker stops as it reports that exit.
         mailbox.stop();
         poll(&host, window, cx);
-        let monitor = cx.global::<Monitor>();
+        let monitor = Monitor::current(cx);
         assert!(monitor.input.view(&picked).is_some());
         assert!(monitor.input_view().is_some());
         assert_eq!(monitor.input_health(cx), Some(Health::Stale));
@@ -85,9 +82,9 @@ fn a_program_that_ended_keeps_its_last_screen_on_view(cx: &mut gpui::TestAppCont
         );
         assert_eq!(report["selected"]["read_only"], serde_json::json!(true));
         // An attempted key during a gap cannot discard a program's final screen.
-        cx.global_mut::<Monitor>().interrupt_resume();
+        Monitor::current_mut(cx).interrupt_resume();
         poll(&host, window, cx);
-        assert!(cx.global::<Monitor>().input_view().is_some());
+        assert!(Monitor::current(cx).input_view().is_some());
         host
     });
 }
@@ -100,14 +97,14 @@ fn a_clean_read_loss_waits_for_the_menu_without_giving_it_the_terminal(
         let mut host = crate::sidebar::layout_tests::fixture_window(window, cx);
         let (key, mailbox) = attached_split(&host, cx);
         mailbox.expired_read_for_test();
-        assert!(!cx.global::<Monitor>().can_resume_input(cx));
-        cx.global_mut::<Monitor>().mark_replacement(Some(&key));
+        assert!(!Monitor::current(cx).can_resume_input(cx));
+        Monitor::current_mut(cx).mark_replacement(Some(&key));
         host.menu.page = Some(crate::menu::Page::Devices);
-        assert!(cx.global::<Monitor>().can_resume_input(cx));
+        assert!(Monitor::current(cx).can_resume_input(cx));
         poll(&host, window, cx);
-        assert!(cx.global::<Monitor>().can_resume_input(cx));
-        cx.global_mut::<Monitor>().interrupt_resume();
-        assert!(!cx.global::<Monitor>().can_resume_input(cx));
+        assert!(Monitor::current(cx).can_resume_input(cx));
+        Monitor::current_mut(cx).interrupt_resume();
+        assert!(!Monitor::current(cx).can_resume_input(cx));
         host
     });
 }
@@ -132,7 +129,7 @@ fn another_window_cannot_consume_the_owners_stream_loss(cx: &mut gpui::TestAppCo
                     // A stopped stream is hidden immediately. Only the owner
                     // may consume its failure and retire the attachment.
                     assert_eq!(
-                        matches!(cx.global::<Monitor>().input, Input::Attached(_)),
+                        matches!(Monitor::current(cx).input, Input::Attached(_)),
                         attached
                     );
                 })
@@ -148,7 +145,7 @@ fn a_stream_that_stopped_without_ending_hands_the_pane_back(cx: &mut gpui::TestA
         let (picked, mailbox) = attached_split(&host, cx);
         mailbox.stop();
         poll(&host, window, cx);
-        let monitor = cx.global::<Monitor>();
+        let monitor = Monitor::current(cx);
         assert!(monitor.input.view(&picked).is_none());
         assert!(monitor.input_view().is_none());
         assert_eq!(monitor.input_health(cx), Some(Health::Error));

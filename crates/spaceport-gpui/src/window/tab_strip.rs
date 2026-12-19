@@ -505,9 +505,8 @@ impl SpaceportWindow {
                 && !self.tab_drag_in(group)
                 && {
                     #[cfg(any(target_os = "macos", target_os = "linux", test))]
-                    if let Some(space) = cx
-                        .try_global::<crate::rex::Monitor>()
-                        .and_then(|m| m.space())
+                    if let Some(space) =
+                        crate::rex::Monitor::try_current(cx).and_then(|m| m.space())
                     {
                         return space.tabs.len() <= 1;
                     }

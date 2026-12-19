@@ -20,7 +20,7 @@ fn save_device(cx: &mut TestAppContext, monitor: Option<Monitor>) {
         devices.remember(host);
         cx.set_global(devices);
         if let Some(monitor) = monitor {
-            cx.set_global(monitor);
+            monitor.register(cx);
         }
     });
 }

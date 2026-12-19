@@ -121,7 +121,7 @@ fn lost(cx: &mut App, target: &str) {
     let mut monitor = Monitor::alongside_herdr();
     monitor.device = Some(target.into());
     monitor.publish(crate::rex::tests::sample());
-    monitor.health = crate::rex::Health::Stale;
+    monitor.session.set_health(crate::rex::Health::Stale);
     monitor.register(cx);
 }
 
