@@ -17,14 +17,15 @@
 //! Liquid Signal, Sprite Rider and Bounce Test. The ground, the edge scales and
 //! the score strips are what every scene wears, and nothing about the picture's
 //! journey to the window changes from one of them to the next; the typed catalog
-//! of slice 4 is what makes every one of them reachable.
+//! is what makes every one of them reachable.
 
 use super::{Destination, Frame, FrameInput, Painted, Scratch};
+use crate::about::catalog::Scene;
 use crate::about::render::{
     Rgba, Surface, bounce, burn, edges, exit, liquid, mask, outer, packet, palette::Ink, pixel,
     relay, score, sea, sector, sprite, vector,
 };
-use crate::about::session::{Palette, Scene, Style};
+use crate::about::session::{Palette, Style};
 use image::RgbaImage;
 
 /// The colour the Tint palette reduces to until the display options offer the
@@ -92,20 +93,15 @@ pub(super) fn frame(
     )
 }
 
-/// The kit's renderer id and tempo for `scene`: the family its inks come from
-/// and the beat its score is read at. The Dev Kit's `spec/scenes.json` lists its
-/// scenes in picker order while a scene is drawn by its renderer id, so scene 01
-/// is renderer 9; `field.c`'s `bpm[]` reads 116 for it. The typed scene catalog
-/// of slice 4 takes this over.
+/// The renderer id and tempo `scene` is drawn at, from the catalog: the family
+/// its inks come from and the beat its score is read at.
 fn kit(scene: Scene) -> (usize, f32) {
-    match scene {
-        Scene::OuterTrack => (9, 116.),
-    }
+    (scene.renderer(), scene.bpm())
 }
 
 /// A scene's own Vector pass, by the renderer id its family sits at: every id of
-/// `field.c`'s `switch` has one, and the catalog of slice 4 is what makes them
-/// all reachable.
+/// `field.c`'s `switch` has one, and the catalog is what makes them all
+/// reachable.
 fn vector_pass(surface: &mut Surface, renderer: usize, t: f32, lettering: bool, inks: &Ink) {
     match renderer {
         exit::RENDERER => exit::draw_vector(surface, inks, t, lettering),

@@ -6,12 +6,14 @@ use gpui::{VisualTestContext, px, size};
 
 mod attribution;
 mod bidi;
+mod catalog;
 mod copy;
 mod document;
 mod en_xa;
 mod ink;
 mod links;
 mod palette;
+mod pick;
 mod scene;
 mod selection;
 mod session;

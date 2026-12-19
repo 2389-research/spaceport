@@ -41,8 +41,9 @@ mod draw;
 mod tests;
 
 use super::AboutSession;
+use super::catalog::Scene;
 use super::render::{Rgba, Surface, mask, outer};
-use super::session::{Palette, Scene, Style};
+use super::session::{Palette, Style};
 use gpui::{prelude::*, *};
 use image::RgbaImage;
 use std::sync::Arc;
