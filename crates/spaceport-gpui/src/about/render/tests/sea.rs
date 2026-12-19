@@ -1,5 +1,5 @@
 //! Sea of RAM: the one midline both Vector passes read, the soundings that ride
-//! it, the Pixel march between the banks, both treatments' frames, and §03's two
+//! it, the Pixel march between the banks, both treatments' frames, and §03's three
 //! Checks as named tests.
 
 use super::*;
