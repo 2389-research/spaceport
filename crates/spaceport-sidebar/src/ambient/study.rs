@@ -47,8 +47,7 @@ pub enum Study {
     /// The Nearfield's ten: Keel, Sounder, Cantor, Flashover, Transfer, Chit,
     /// Pinion, Caldera, Cascade and Ward. Each is a machine aboard a ship that
     /// works the fleet's census into its own figure, so they read the fleet as
-    /// the Night Shift's do. Keel, Chit, Pinion, Cascade and Ward are ported; the
-    /// five beside them have no figure here yet.
+    /// the Night Shift's do. All ten are ported.
     Nearfield(usize),
 }
 

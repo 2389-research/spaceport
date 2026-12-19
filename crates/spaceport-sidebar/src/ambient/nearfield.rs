@@ -24,12 +24,15 @@
 //! [`support`]'s.
 //!
 //! The handoff marks no ornament groups of its own: every shape a study draws is
-//! the machine. Ward therefore tags its whole figure [`Part::Figure`] — its blank,
-//! its bow and its scale are the machine and not furniture about one — so a config
-//! that drops the ornamentals leaves Ward's frame exactly as the study drew it.
-//! Keel draws the family's one piece of furniture so far: the motes drifting
-//! behind its field are the bench's haze, [`Part::Atmosphere`], so a config that
-//! drops the ornamentals leaves the field on the floor and the dust out of it.
+//! the machine. Each study therefore tags its whole figure [`Part::Figure`], so
+//! a config that drops the ornamentals leaves the frame exactly as the study drew
+//! it: Ward's blank and its bow, Sounder's fan and the ice over it, are the
+//! machine rather than furniture about one. Keel draws the family's one piece of
+//! furniture: the motes drifting behind its field are the bench's haze,
+//! [`Part::Atmosphere`], so a config that drops the ornamentals leaves the field
+//! on the floor and the dust out of it. A study that lays a bed under its figure
+//! or a measure over it tags those [`Part::Plate`] and [`Part::Hud`] as the other
+//! families do.
 
 use super::{
     census::{self, Unit},
@@ -39,11 +42,16 @@ use super::{
 };
 
 mod bench;
+mod caldera;
+mod cantor;
 mod cascade;
 mod chit;
+mod flashover;
 mod keel;
 mod pinion;
+mod sounder;
 mod support;
+mod transfer;
 mod ward;
 
 use bench::Bench;
@@ -61,20 +69,18 @@ const REVEALS: [f32; 10] = [4.5, 7., 5.5, 8., 3.5, 6., 4., 7.5, 5., 6.5];
 /// One study's figure, drawn on the bench its frame was measured in.
 type Plot = fn(&mut G, Bench);
 
-/// The study at each index, in the handoff's order. Keel, Chit, Pinion, Cascade
-/// and Ward are ported; the five beside them draw the floor alone until their
-/// own slices land.
+/// The study at each index, in the handoff's order. All ten are ported.
 const STUDIES: [Option<Plot>; 10] = [
-    Some(keel::plot),    // Keel
-    None,                // Sounder
-    None,                // Cantor
-    None,                // Flashover
-    None,                // Transfer
-    Some(chit::plot),    // Chit
-    Some(pinion::plot),  // Pinion
-    None,                // Caldera
-    Some(cascade::plot), // Cascade
-    Some(ward::plot),    // Ward
+    Some(keel::plot),      // Keel
+    Some(sounder::plot),   // Sounder
+    Some(cantor::plot),    // Cantor
+    Some(flashover::plot), // Flashover
+    Some(transfer::plot),  // Transfer
+    Some(chit::plot),      // Chit
+    Some(pinion::plot),    // Pinion
+    Some(caldera::plot),   // Caldera
+    Some(cascade::plot),   // Cascade
+    Some(ward::plot),      // Ward
 ];
 
 /// The control the app draws every study at: the handoff's neutral setting. The

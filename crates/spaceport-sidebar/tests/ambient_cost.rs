@@ -64,6 +64,11 @@ const PHASES: usize = 120;
 /// How many times the loop above is walked; the quickest walk is reported.
 const SAMPLES: usize = 15;
 
+/// The slots the Nearfield's table holds, in the handoff's order: the family's
+/// ten studies, one per slot. An index past the family's table lays out at the
+/// first study's span, so the walk stops at the table's own length.
+const NEARFIELD_SLOTS: usize = 10;
+
 /// How many ticks a cartridge's game is measured over: one whole loop at the
 /// ambient rate, so every phase of the loop is ticked and no part of it is
 /// measured more than another.
@@ -382,29 +387,30 @@ fn what_each_new_study_costs_against_the_handoffs_budget() {
     );
 }
 
-/// The Nearfield studies the port draws, which no style selects yet: the family
-/// lands one slice at a time, and these rows belong beside the styles' ones
-/// because they are the ported part of a family whose own cost gate is still open.
+/// The Nearfield's studies, which no style selects yet: the family lands one
+/// study at a time, and the rows belong beside the styles' own because they are
+/// the first of a family whose cost gate is still open. A slot the family has
+/// not filled yet draws the floor alone and has no row.
 ///
-/// Keel is the pack's slowest study in Node — 0.928 ms mean and 2.536 ms at the
-/// ninety-fifth percentile — so it is the row to watch against #1321's 0.75 ms
-/// average at 232 x 780 and the cached-geometry pass it opens.
+/// #1321's safe default is to hold each study to the 0.75 ms average across the
+/// existing studies at 232 x 780, and to start the cached-geometry pass on the
+/// slowest one named here only if it exceeds that.
 #[test]
 #[ignore = "a measurement, not a regression: run with --release --ignored --nocapture"]
-fn what_a_frame_of_each_ported_nearfield_study_costs() {
-    for (name, index) in [
-        ("Keel", 0),
-        ("Chit", 5),
-        ("Pinion", 6),
-        ("Cascade", 8),
-        ("Ward", 9),
-    ] {
-        let scene = study::Scene::Study(study::Study::Nearfield(index));
-        for panel in &PANELS {
+fn what_a_frame_of_each_nearfield_study_costs() {
+    for panel in &PANELS {
+        let mut studied = Vec::new();
+        for i in 0..NEARFIELD_SLOTS {
+            let scene = study::Scene::Study(study::Study::Nearfield(i));
+            let probe = study::frame(scene, panel.width, panel.height, 0., panel.bands, &fleet());
+            if probe.draws.len() <= 1 {
+                continue;
+            }
             let cost = measure(scene, panel).counted_by(counts(scene, panel));
             eprintln!(
-                "COST   study={name} panel={} {}x{} gen={:.3}ms stroke={:.3}ms fill={:.3}ms \
-                 total={:.3}ms core60={:.1}% draws={} quads={} strokes={} fills={} points={}",
+                "COST   study=Nearfield({i}) panel={} {}x{} gen={:.3}ms stroke={:.3}ms \
+                 fill={:.3}ms total={:.3}ms core60={:.1}% draws={} quads={} strokes={} fills={} \
+                 points={}",
                 panel.name,
                 panel.width,
                 panel.height,
@@ -419,7 +425,19 @@ fn what_a_frame_of_each_ported_nearfield_study_costs() {
                 cost.fills,
                 cost.points,
             );
+            studied.push((i, cost));
         }
+        let (slowest, cost) = studied
+            .iter()
+            .max_by(|a, b| a.1.total_ms().total_cmp(&b.1.total_ms()))
+            .expect("a ported study");
+        eprintln!(
+            "COST panel={} nearfield={} slowest=Nearfield({slowest}) total={:.3}ms core60={:.1}%",
+            panel.name,
+            studied.len(),
+            cost.total_ms(),
+            cost.core_at_60(),
+        );
     }
 }
 
