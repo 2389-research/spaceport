@@ -34,9 +34,10 @@ pub enum Study {
     Exo(usize),
     /// The Far Reach's twenty: the five Habitats studies first — Pelagia,
     /// Tempest, Snowpack, Roost and Fenlight — then the five Workshop ones —
-    /// Hotwork, Brocade, Grist, Rinse and Resonance — and the Commons and
-    /// Exterior ones as their slices land. Unlike the other two families, every
-    /// one of them is drawn from the fleet's census.
+    /// Hotwork, Brocade, Grist, Rinse and Resonance — the five Commons ones —
+    /// Carillon, Stacks, Bunting, Stillwater and Concourse — and the Exterior
+    /// ones as their slice lands. Unlike the other two families, every one of
+    /// them is drawn from the fleet's census.
     FarReach(usize),
     /// The Night Shift's ten: Rainfall, Nightline, Shoal, Dunnage, Landfall,
     /// Muster, Brood, Dispatch, Orchard and Galley. Each draws the fleet rather
