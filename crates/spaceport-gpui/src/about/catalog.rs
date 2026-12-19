@@ -70,70 +70,70 @@ const ENTRIES: [SceneEntry; 10] = [
     SceneEntry {
         bpm: 116.,
         module: "music/10.mod",
-        name: "Outer Track",
+        name: "Outer Track", // i18n: data
         renderer: 9,
         slug: "outer-track",
     },
     SceneEntry {
         bpm: 132.,
         module: "music/01.mod",
-        name: "Last Exit",
+        name: "Last Exit", // i18n: data
         renderer: 0,
         slug: "last-exit",
     },
     SceneEntry {
         bpm: 145.,
         module: "music/02.mod",
-        name: "Chrome Relay",
+        name: "Chrome Relay", // i18n: data
         renderer: 1,
         slug: "chrome-relay",
     },
     SceneEntry {
         bpm: 158.,
         module: "music/03.mod",
-        name: "Bad Sector",
+        name: "Bad Sector", // i18n: data
         renderer: 2,
         slug: "bad-sector",
     },
     SceneEntry {
         bpm: 120.,
         module: "music/04.mod",
-        name: "Sea of RAM",
+        name: "Sea of RAM", // i18n: data
         renderer: 3,
         slug: "sea-of-ram",
     },
     SceneEntry {
         bpm: 150.,
         module: "music/05.mod",
-        name: "Burn Rate",
+        name: "Burn Rate", // i18n: data
         renderer: 4,
         slug: "burn-rate",
     },
     SceneEntry {
         bpm: 128.,
         module: "music/06.mod",
-        name: "Liquid Signal",
+        name: "Liquid Signal", // i18n: data
         renderer: 5,
         slug: "liquid-signal",
     },
     SceneEntry {
         bpm: 162.,
         module: "music/07.mod",
-        name: "Sprite Rider",
+        name: "Sprite Rider", // i18n: data
         renderer: 6,
         slug: "sprite-rider",
     },
     SceneEntry {
         bpm: 140.,
         module: "music/08.mod",
-        name: "Deep Packet",
+        name: "Deep Packet", // i18n: data
         renderer: 7,
         slug: "deep-packet",
     },
     SceneEntry {
         bpm: 125.,
         module: "music/09.mod",
-        name: "Bounce Test",
+        name: "Bounce Test", // i18n: data
         renderer: 8,
         slug: "bounce-test",
     },
