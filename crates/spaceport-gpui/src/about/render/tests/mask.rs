@@ -37,8 +37,8 @@ fn measured(mask: &mask::Mask) -> Measured {
 }
 
 /// The plate, its three outlines and the clear ground measure what disk.c
-/// measures over the same 420 × 60 samples: 7,746 raised, and 1,353 / 1,963 /
-/// 2,415 reaching out one, two and three samples.
+/// measures over the same 420 × 60 samples: 7,746 raised, and 2,415 / 1,963 /
+/// 1,353 reaching out one, two and three samples.
 #[test]
 fn the_stencil_expands_to_the_plates_the_kit_measures() {
     let mut cache = mask::Cache::new(&mask::ARTWORK);

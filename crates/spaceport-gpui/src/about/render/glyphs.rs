@@ -119,7 +119,8 @@ pub(in crate::about) enum Style {
     Blocks,
     /// As it is drawn on the lattice.
     Plain,
-    /// Squashed toward the right of the figure.
+    /// Narrowed to .94 across and its height compressed the further right it
+    /// sits (field.c: `v*=1-.00165f*u; u*=.94f`).
     Perspective,
     /// Turned a quarter-ish radian off the vertical.
     Rotate,
