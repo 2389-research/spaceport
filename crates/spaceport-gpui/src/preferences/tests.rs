@@ -63,6 +63,7 @@ fn roundtrip_and_reset_drain_after_drop() {
             activity_last_opened: Default::default(),
             sidebar_width: Some(width as f32),
             sidebar_split: Some(0.4),
+            sidebar_ambient_lane: None,
             agent_sort: Some(AgentSort::Priority),
             device_order: Vec::new(),
             collapsed_repos: Vec::new(),
@@ -80,6 +81,7 @@ fn roundtrip_and_reset_drain_after_drop() {
             activity_last_opened: Default::default(),
             sidebar_width: Some(100.0),
             sidebar_split: Some(0.4),
+            sidebar_ambient_lane: None,
             agent_sort: Some(AgentSort::Priority),
             device_order: Vec::new(),
             collapsed_repos: Vec::new(),
@@ -104,6 +106,7 @@ fn only_a_toggled_sort_is_stored_and_older_files_migrate() {
         activity_last_opened: Default::default(),
         sidebar_width: Some(240.0),
         sidebar_split: None,
+        sidebar_ambient_lane: None,
         agent_sort,
         device_order: Vec::new(),
         collapsed_repos: Vec::new(),
@@ -188,6 +191,7 @@ fn malformed_files_fall_back_to_default() {
                     activity_last_opened: Default::default(),
                     sidebar_width: Some(width),
                     sidebar_split: None,
+                    sidebar_ambient_lane: None,
                     agent_sort: None,
                     device_order: Vec::new(),
                     collapsed_repos: Vec::new(),
@@ -201,6 +205,7 @@ fn malformed_files_fall_back_to_default() {
         activity_last_opened: Default::default(),
         sidebar_width: Some(237.5),
         sidebar_split: None,
+        sidebar_ambient_lane: None,
         agent_sort: None,
         device_order: Vec::new(),
         collapsed_repos: Vec::new(),
@@ -219,6 +224,7 @@ fn invalid_sidebar_splits_preserve_other_preferences() {
         activity_last_opened: Default::default(),
         sidebar_width: Some(240.0),
         sidebar_split: None,
+        sidebar_ambient_lane: None,
         agent_sort: Some(AgentSort::Priority),
         device_order: Vec::new(),
         collapsed_repos: Vec::new(),
@@ -265,6 +271,7 @@ fn sidebar_split_roundtrips_including_boundaries_and_reset() {
             activity_last_opened: Default::default(),
             sidebar_width: Some(240.0),
             sidebar_split,
+            sidebar_ambient_lane: None,
             agent_sort: Some(AgentSort::Priority),
             device_order: Vec::new(),
             collapsed_repos: Vec::new(),
@@ -298,3 +305,67 @@ mod activity_panel;
 mod device_order;
 mod sidebar_width;
 mod worktree_folds;
+
+#[core::prelude::v1::test]
+fn an_invalid_sidebar_ambient_lane_is_dropped_alone() {
+    let directory = TestDirectory::new();
+    let path = directory.0.join("preferences.json");
+    let expected = Chrome {
+        activity_panel: None,
+        activity_last_opened: Default::default(),
+        sidebar_width: Some(240.0),
+        sidebar_split: Some(0.4),
+        sidebar_ambient_lane: None,
+        agent_sort: Some(AgentSort::Priority),
+        device_order: Vec::new(),
+        collapsed_repos: Vec::new(),
+    };
+    for lane in [
+        "null", "0", "-1", "-0.5", "1e100", "1e-100", "\"160\"", "true", "[]", "{}",
+    ] {
+        fs::write(
+            &path,
+            format!(
+                r#"{{"sidebar_width_px":240,"sidebar_split":0.4,"agent_sort":"priority","sidebar_ambient_lane":{lane}}}"#
+            ),
+        )
+        .unwrap();
+        assert_eq!(read_chrome(&path).unwrap(), expected, "{lane}");
+    }
+    for lane in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.0, -1.0] {
+        write_chrome(
+            &path,
+            Chrome {
+                sidebar_ambient_lane: Some(lane),
+                ..expected.clone()
+            },
+        )
+        .unwrap();
+        assert_eq!(read_chrome(&path).unwrap(), expected, "{lane}");
+    }
+}
+
+#[core::prelude::v1::test]
+fn sidebar_ambient_lane_roundtrips_including_reset() {
+    let directory = TestDirectory::new();
+    let path = directory.0.join("preferences.json");
+    for sidebar_ambient_lane in [Some(56.0), Some(160.0), Some(478.5), None] {
+        let chrome = Chrome {
+            activity_panel: None,
+            activity_last_opened: Default::default(),
+            sidebar_width: Some(240.0),
+            sidebar_split: Some(0.4),
+            sidebar_ambient_lane,
+            agent_sort: Some(AgentSort::Priority),
+            device_order: Vec::new(),
+            collapsed_repos: Vec::new(),
+        };
+        write_chrome(&path, chrome.clone()).unwrap();
+        let stored: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(
+            stored["sidebar_ambient_lane"],
+            serde_json::json!(sidebar_ambient_lane)
+        );
+        assert_eq!(read_chrome(&path).unwrap(), chrome);
+    }
+}

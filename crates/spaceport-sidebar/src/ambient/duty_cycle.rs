@@ -78,7 +78,7 @@ pub fn frame(
     control: f32,
     off: bool,
 ) -> Frame {
-    frame_retaining(i, w, h, seconds, bands, control, off, None)
+    frame_retaining_in(i, w, h, seconds, bands, control, off, None, None)
 }
 
 /// The same frame, keeping `retained` — the gap the ambient layer last drew a
@@ -88,7 +88,7 @@ pub fn frame(
     clippy::too_many_arguments,
     reason = "2026-12-18: the frame's seven inputs are the handoff's contract; the retained gap is the eighth"
 )]
-pub(super) fn frame_retaining(
+pub(super) fn frame_retaining_in(
     i: usize,
     w: f32,
     h: f32,
@@ -97,16 +97,18 @@ pub(super) fn frame_retaining(
     control: f32,
     off: bool,
     retained: Option<(f32, f32)>,
+    lane: Option<(f32, f32)>,
 ) -> Frame {
     // An index past the table is not a study: it lays out at the first one's span
     // rather than panicking on a caller's arithmetic.
-    let stage = stage::stage_span_retaining(
+    let stage = stage::stage_span_retaining_in(
         SPANS.get(i).copied().unwrap_or(SPANS[0]),
         w,
         h,
         bands,
         off,
         retained,
+        lane,
     );
     let mut draws = Vec::new();
     if off || w <= 0. || h <= 0. {

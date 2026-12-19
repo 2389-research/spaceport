@@ -34,12 +34,17 @@ pub struct Panel {
 }
 
 /// A panel's size and the runs of it the sidebar's parts occupy, in pixels from
-/// the panel's top edge, sorted and merged.
+/// the panel's top edge, sorted and merged. `lane` is the locked ambient lane's
+/// run when the sidebar fixes one, which the layer draws in instead of the
+/// roomiest run the parts leave.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Occupied {
     pub width: f32,
     pub height: f32,
     pub bands: Vec<(f32, f32)>,
+    /// The locked ambient lane's `top..bottom`, in panel pixels, when one was
+    /// measured on the frame the layer draws against.
+    pub lane: Option<(f32, f32)>,
 }
 
 /// The sidebar's measurement, shared between the frame that lays it out and the
@@ -52,6 +57,10 @@ pub struct Occupancy {
     laying_out: Rc<RefCell<Vec<(f32, f32)>>>,
     /// The runs the frame before reported, waiting for the ambient layer.
     laid_out: Rc<RefCell<Vec<(f32, f32)>>>,
+    /// The lane this frame's parts reported, in window pixels.
+    laying_out_lane: Rc<Cell<Option<(f32, f32)>>>,
+    /// The lane the frame before reported, waiting for the ambient layer.
+    laid_out_lane: Rc<Cell<Option<(f32, f32)>>>,
     /// The gap the ambient layer last drew a study in, in panel pixels, kept
     /// while it is still in contention with the roomiest run the rows leave.
     retained: Rc<Cell<Option<(f32, f32)>>>,
@@ -67,6 +76,7 @@ impl Occupancy {
     pub fn begin(&self) {
         let mut laying_out = self.laying_out.borrow_mut();
         *self.laid_out.borrow_mut() = core::mem::take(&mut *laying_out);
+        self.laid_out_lane.set(self.laying_out_lane.take());
     }
 
     /// Reports the panel the ambient layer paints into, in window pixels.
@@ -108,6 +118,15 @@ impl Occupancy {
         }));
     }
 
+    /// Reports `bounds` as the locked ambient lane the sidebar laid out, in
+    /// window pixels: the layer draws the scene in that run rather than in the
+    /// roomiest run the parts leave. It is not an occupied band, so a study does
+    /// not treat the lane as a row.
+    pub fn see_lane(&self, bounds: Bounds<Pixels>) {
+        self.laying_out_lane
+            .set(Some((f32::from(bounds.top()), f32::from(bounds.bottom()))));
+    }
+
     /// The panel and the runs it occupied when the sidebar last laid out, in
     /// panel pixels, or `None` while the layer has not painted into a panel.
     pub fn occupied(&self) -> Option<Occupied> {
@@ -122,6 +141,10 @@ impl Occupancy {
             width: panel.width,
             height: panel.height,
             bands: merge(&runs, panel.height),
+            lane: self
+                .laid_out_lane
+                .get()
+                .map(|(lo, hi)| (lo - panel.y, hi - panel.y)),
         })
     }
 

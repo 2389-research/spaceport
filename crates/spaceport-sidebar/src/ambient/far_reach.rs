@@ -91,7 +91,7 @@ const CONTROL: f32 = 0.5;
 /// same arguments always give the same frame, which is what lets the handoff's
 /// own frames be compared against these.
 pub fn frame(i: usize, w: f32, h: f32, seconds: f32, bands: &[(f32, f32)], fleet: &Fleet) -> Frame {
-    frame_retaining(i, w, h, seconds, bands, fleet, None)
+    frame_retaining_in(i, w, h, seconds, bands, fleet, None, None)
 }
 
 /// The same frame, keeping `retained` — the gap the ambient layer last drew a
@@ -101,7 +101,11 @@ pub fn frame(i: usize, w: f32, h: f32, seconds: f32, bands: &[(f32, f32)], fleet
 /// Off never reaches a study: [`super::study::scene`] answers [`None`] for it, so
 /// the stage is asked for the animating one and a gap with no room for a figure
 /// fades its own strength away instead.
-pub(super) fn frame_retaining(
+#[allow(
+    clippy::too_many_arguments,
+    reason = "2026-12-18: the frame's seven inputs are the handoff's contract; the locked lane is the eighth"
+)]
+pub(super) fn frame_retaining_in(
     i: usize,
     w: f32,
     h: f32,
@@ -109,16 +113,18 @@ pub(super) fn frame_retaining(
     bands: &[(f32, f32)],
     fleet: &Fleet,
     retained: Option<(f32, f32)>,
+    lane: Option<(f32, f32)>,
 ) -> Frame {
     // An index past the table is not a study: it lays out at the first one's span
     // rather than panicking on a caller's arithmetic.
-    let stage = stage::stage_span_retaining(
+    let stage = stage::stage_span_retaining_in(
         SPANS.get(i).copied().unwrap_or(SPANS[0]),
         w,
         h,
         bands,
         false,
         retained,
+        lane,
     );
     let mut draws = Vec::new();
     if w <= 0. || h <= 0. {
