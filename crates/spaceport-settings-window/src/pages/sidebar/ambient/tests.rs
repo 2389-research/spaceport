@@ -495,8 +495,8 @@ fn the_grid_draws_the_columns_the_keys_step(cx: &mut TestAppContext) {
     );
 }
 
-/// The line above the gallery counts what the query left of the forty-six
-/// there are, or names the forty-six while it is empty.
+/// The line above the gallery counts what the query left of the seventy-six
+/// there are, or names the seventy-six while it is empty.
 #[test]
 fn the_count_names_what_the_query_left() {
     let counted_for = |query: &str| {
