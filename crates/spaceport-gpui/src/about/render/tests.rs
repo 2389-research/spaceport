@@ -7,6 +7,7 @@
 use super::*;
 
 mod arithmetic;
+mod bounce;
 mod burn;
 mod coverage;
 mod edges;
@@ -22,6 +23,7 @@ mod score;
 mod sea;
 mod sector;
 mod spans;
+mod sprite;
 mod surface;
 mod tables;
 mod ticker;

@@ -10,9 +10,9 @@
 //! The kit's sprites are stamped a pixel at a time: [`glint`] is one of them, a
 //! plus of mixed light laid over whatever is already drawn, [`stars`] is a field
 //! of them, and [`sphere`] is the shaded disc Chrome Relay's knot and Liquid
-//! Signal's stamps are built from. [`sky`] and [`terrain`] are the two grounds
-//! the Pixel scenes share: a row-by-row ramp and the value noise a marching
-//! landscape reads.
+//! Signal's stamps are built from, with [`checked`] the same disc in Bounce
+//! Test's chequer. [`sky`] and [`terrain`] are the two grounds the Pixel scenes
+//! share: a row-by-row ramp and the value noise a marching landscape reads.
 
 use super::palette::rgb;
 use super::{Rgba, Surface, blend, math, phase};
@@ -119,6 +119,41 @@ pub(in crate::about) fn glint(surface: &mut Surface, x: i32, y: i32, radius: i32
 const LIMB: Rgba = rgb(0xf9ffff);
 const HIGHLIGHT: Rgba = [0xff, 0xff, 0xff, 0xff];
 
+/// The two colours disk.c's checked stamp alternates between, indexed by the low
+/// bit of the sample's tile, and the violet its far side falls to. Bounce Test's
+/// balls are the only stamp drawn in them.
+const CHECK: [Rgba; 2] = [rgb(0xfffdeb), rgb(0xff2145)];
+const CHECK_DARK: Rgba = rgb(0x401446);
+
+/// Where a sample of a sphere stamp lies on its disc: the kit's local `a` and
+/// `b` either side of the middle, the depth `z` it reconstructs for them, and the
+/// shading weight its lit styles ramp along. `None` outside the disc.
+fn on_disc(across: i32, down: i32, radius: i32, rot: f32) -> Option<(f32, f32, f32, f32)> {
+    let a = across as f32 / radius as f32;
+    let b = down as f32 / radius as f32;
+    let reach = 1. - a * a - b * b;
+    if reach <= 0. {
+        return None;
+    }
+    let z = reach.sqrt();
+    let lit = 0.5 + 0.48 * b * z + 0.075 * phase::s(rot + 5. * a) * z;
+    Some((a, b, z, lit))
+}
+
+/// The shell every sphere stamp wears, whatever its shading: the limb blends
+/// toward white and the highlight is white, so a stamped ball reads as a ball in
+/// any ramp.
+fn shell(a: f32, b: f32, z: f32, shade: Rgba) -> Rgba {
+    let mut shade = shade;
+    if z < 0.24 {
+        shade = blend(shade, LIMB, 1. - z * 4.);
+    }
+    if (a + 0.34) * (a + 0.34) + (b + 0.49) * (b + 0.49) < 0.018 {
+        shade = HIGHLIGHT;
+    }
+    shade
+}
+
 /// One sample of a sphere stamp, `across` and `down` from its middle, or `None`
 /// outside its disc. disk.c's `ball` in its lit styles: the ramp is the sphere's
 /// own, and the limb and the highlight are the same on every one of them.
@@ -132,22 +167,31 @@ pub(in crate::about) fn sphere(
     rot: f32,
     stops: &[Rgba],
 ) -> Option<Rgba> {
-    let a = across as f32 / radius as f32;
-    let b = down as f32 / radius as f32;
-    let reach = 1. - a * a - b * b;
-    if reach <= 0. {
-        return None;
-    }
-    let z = reach.sqrt();
-    let lit = 0.5 + 0.48 * b * z + 0.075 * phase::s(rot + 5. * a) * z;
-    let mut shade = ramp(stops, lit);
-    if z < 0.24 {
-        shade = blend(shade, LIMB, 1. - z * 4.);
-    }
-    if (a + 0.34) * (a + 0.34) + (b + 0.49) * (b + 0.49) < 0.018 {
-        shade = HIGHLIGHT;
-    }
-    Some(shade)
+    let (a, b, z, lit) = on_disc(across, down, radius, rot)?;
+    Some(shell(a, b, z, ramp(stops, lit)))
+}
+
+/// One sample of disk.c's checked stamp, `across` and `down` from its middle, or
+/// `None` outside its disc: the sphere's normals are turned onto the stamp's own
+/// two axes, and a four-lobed product of them decides which of the two colours
+/// the tile the sample lands on is drawn in. Bounce Test's balls are this one,
+/// and they wear the same limb and highlight as every other stamped sphere.
+pub(in crate::about) fn checked(across: i32, down: i32, radius: i32, rot: f32) -> Option<Rgba> {
+    let (a, b, z, _) = on_disc(across, down, radius, rot)?;
+    let across_turned = b * 0.925 + a * 0.38;
+    let down_turned = a * 0.925 - b * 0.38;
+    let m = down_turned * phase::c(rot) + z * phase::s(rot);
+    let n = z * phase::c(rot) - down_turned * phase::s(rot);
+    // The kit xors a whole-numbered tile index with whether the sample falls in
+    // one of the four lobes, and the low bit of that picks the colour.
+    let lobe = m * n * (m * m - n * n) * (m * m * m * m - 6. * m * m * n * n + n * n * n * n) > 0.;
+    let tile = (4.5 * across_turned).floor() as i32 ^ i32::from(lobe);
+    let shade = blend(
+        CHECK_DARK,
+        CHECK[(tile & 1) as usize],
+        0.45 + 0.56 * z - 0.25 * (a + b),
+    );
+    Some(shell(a, b, z, shade))
 }
 
 /// A whole sphere stamped about `centre`: every sample of the disc that
