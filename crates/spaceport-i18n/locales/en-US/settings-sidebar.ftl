@@ -67,6 +67,29 @@ settings-sidebar-ambient-selvage = Selvage
 settings-sidebar-ambient-umbra = Umbra
 settings-sidebar-ambient-assay = Assay
 
+## Ambient fleet scenes: the twenty Far Reach displays, each a place the fleet
+## is working in rather than an instrument on its own.
+
+settings-sidebar-ambient-pelagia = Pelagia
+settings-sidebar-ambient-tempest = Tempest
+settings-sidebar-ambient-snowpack = Snowpack
+settings-sidebar-ambient-roost = Roost
+settings-sidebar-ambient-fenlight = Fenlight
+settings-sidebar-ambient-hotwork = Hotwork
+settings-sidebar-ambient-brocade = Brocade
+settings-sidebar-ambient-grist = Grist
+settings-sidebar-ambient-rinse = Rinse
+settings-sidebar-ambient-resonance = Resonance
+settings-sidebar-ambient-carillon = Carillon
+settings-sidebar-ambient-stacks = Stacks
+settings-sidebar-ambient-bunting = Bunting
+settings-sidebar-ambient-stillwater = Stillwater
+settings-sidebar-ambient-concourse = Concourse
+settings-sidebar-ambient-regatta = Regatta
+settings-sidebar-ambient-buoyancy = Buoyancy
+settings-sidebar-ambient-seine = Seine
+settings-sidebar-ambient-auger = Auger
+settings-sidebar-ambient-pennon = Pennon
 ## Ambient fleet studies: the ten Night Shift displays, which draw the fleet's
 ## own census rather than an instrument.
 

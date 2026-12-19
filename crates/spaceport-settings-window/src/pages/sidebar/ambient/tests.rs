@@ -10,6 +10,7 @@ use core::prelude::v1::test;
 use spaceport_settings::{AmbientColours, AmbientOrnaments, Theme};
 use std::{cell::RefCell, rc::Rc};
 
+mod far_reach;
 mod sections;
 
 /// Every report the picker made, in the order its controls made them.

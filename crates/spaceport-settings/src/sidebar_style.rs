@@ -101,8 +101,9 @@ impl DeviceFooter {
 /// exactly as it did without it. Off comes first, then the two scenes that read
 /// the fleet rather than an instrument the handoff drew — the blocked beacon and
 /// the fleet garden; the ten alien instruments, the sixteen Exo Array studies,
-/// the Duty Cycle's seven decorative studies and the Night Shift's ten fleet
-/// studies follow them in the handoff's order.
+/// the Duty Cycle's seven decorative studies, the Far Reach's twenty fleet
+/// scenes and the Night Shift's ten fleet scenes follow them in the handoff's
+/// order.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Ambient {
@@ -219,6 +220,83 @@ pub enum Ambient {
     /// A thin sheet of light crosses a tilted lattice, and each facet sends a
     /// sample to the receiving comb.
     Assay,
+    /// Lantern jellies drift through a brine tank, the fleet's work contracting
+    /// their bells while the tendrils follow a beat later, and small rim lights
+    /// record the occupants.
+    Pelagia,
+    /// A gas giant turns under a squall, each counted agent a place on its
+    /// orbit, and more work tightening the cloud bands and spinning up the
+    /// storm eye.
+    Tempest,
+    /// A snowfield of ridged drifts under a flat sun, marked stakes crossing it
+    /// and the fleet setting the wind that carries the snow.
+    Snowpack,
+    /// A flock on suspended wires: a working bird leaves its perch and banks, a
+    /// blocked one holds close to the wire, and the wires are added with the
+    /// population.
+    Roost,
+    /// Marsh reeds stand in banks over water, each agent a firefly above them,
+    /// and the water records each passing light as a short chain of glints.
+    Fenlight,
+    /// An articulated welding arm follows a bead across a ribbed hull, a station
+    /// taking every nth mark, with the seam heating and throwing sparks as the
+    /// fleet works.
+    Hotwork,
+    /// A loom whose every warp thread carries a job, the shed opening wider with
+    /// load while a shuttle draws the next bright course across the growing
+    /// weave.
+    Brocade,
+    /// A mill of measuring glasses, each fed from its own hopper and taking its
+    /// own share of the fleet, the busy shifts widening the stream and
+    /// releasing more grain.
+    Grist,
+    /// A chain of cradles carries sealed sample jars under a spray bar, each
+    /// counted agent a jar, and the jets reach further the harder the fleet is
+    /// washing.
+    Rinse,
+    /// A bed of magnetic fluid under a row of ferrite pole pieces, its surface
+    /// growing peaks beneath the loudest actuators as the fleet's work rises.
+    Resonance,
+    /// Suspended watch bells rock on a shared frame, a working shift driving
+    /// their clappers out of phase while the bright arcs of a strike show
+    /// without a sound.
+    Carillon,
+    /// The flight logs reshelved, each agent owning a volume of its own: a
+    /// working spine rises out of the shelf and twin clasps mark a blocked
+    /// return.
+    Stacks,
+    /// The signal flags dry on their lines, each flag one agent's assignment in
+    /// folds and stitching, and a working shift stiffens the wind to lift the
+    /// free hems.
+    Bunting,
+    /// A cistern skimmed by reed lamps, each agent floating one, with the work
+    /// laying raindrop rings and wakes between the lily pads and a pair of bars
+    /// marking a blocked lamp.
+    Stillwater,
+    /// Passenger marks climb alternating banks of moving stairs, the step lights
+    /// chasing faster at rush hour while blocked passengers hold still and light
+    /// the gates.
+    Concourse,
+    /// A spread of foil sails catches the stellar wind, each vessel's mast
+    /// carrying its own share of the crew, and more work bowing the battens and
+    /// tugging the rigging.
+    Regatta,
+    /// Gas bags rise, roll and tow their gondolas, each bag taking every nth
+    /// mark on external stays, and work heating the burner while a blocked crew
+    /// keeps its ballast suspended.
+    Buoyancy,
+    /// A weighted diamond net stretches between two winches, every agent a
+    /// catch in its own cell, and a full shift draws the belly in and sends
+    /// bubbles to the surface.
+    Seine,
+    /// A cutter sinks through exposed rock, the flutes turning faster and
+    /// loosening chips as the fleet works, and the stop collar lighting above
+    /// the bit while a job is blocked.
+    Auger,
+    /// A jointed sky dragon flies on the gap's long axis, a busy watch sending a
+    /// stronger bend down its body and opening its fins, the fleet's marks
+    /// beside it.
+    Pennon,
     /// Five residential towers over a distant skyline, one lit apartment for
     /// every agent the fleet lists, and a rain that falls harder as the fleet
     /// takes up work.
@@ -257,7 +335,8 @@ pub enum Ambient {
 impl Ambient {
     /// Every style, in the handoff's display order: off, the fleet's two
     /// scenes, then the ten Alien Instruments studies, the sixteen Exo Array
-    /// studies, the seven Duty Cycle ones and the Night Shift's ten.
+    /// studies, the seven Duty Cycle ones, the twenty Far Reach ones and the
+    /// Night Shift's ten.
     pub const ALL: &[Self] = &[
         Self::Off,
         Self::Beacon,
@@ -295,6 +374,26 @@ impl Ambient {
         Self::Selvage,
         Self::Umbra,
         Self::Assay,
+        Self::Pelagia,
+        Self::Tempest,
+        Self::Snowpack,
+        Self::Roost,
+        Self::Fenlight,
+        Self::Hotwork,
+        Self::Brocade,
+        Self::Grist,
+        Self::Rinse,
+        Self::Resonance,
+        Self::Carillon,
+        Self::Stacks,
+        Self::Bunting,
+        Self::Stillwater,
+        Self::Concourse,
+        Self::Regatta,
+        Self::Buoyancy,
+        Self::Seine,
+        Self::Auger,
+        Self::Pennon,
         Self::Rainfall,
         Self::Nightline,
         Self::Shoal,
@@ -356,6 +455,26 @@ impl Ambient {
             Self::Selvage => "settings-sidebar-ambient-selvage",
             Self::Umbra => "settings-sidebar-ambient-umbra",
             Self::Assay => "settings-sidebar-ambient-assay",
+            Self::Pelagia => "settings-sidebar-ambient-pelagia",
+            Self::Tempest => "settings-sidebar-ambient-tempest",
+            Self::Snowpack => "settings-sidebar-ambient-snowpack",
+            Self::Roost => "settings-sidebar-ambient-roost",
+            Self::Fenlight => "settings-sidebar-ambient-fenlight",
+            Self::Hotwork => "settings-sidebar-ambient-hotwork",
+            Self::Brocade => "settings-sidebar-ambient-brocade",
+            Self::Grist => "settings-sidebar-ambient-grist",
+            Self::Rinse => "settings-sidebar-ambient-rinse",
+            Self::Resonance => "settings-sidebar-ambient-resonance",
+            Self::Carillon => "settings-sidebar-ambient-carillon",
+            Self::Stacks => "settings-sidebar-ambient-stacks",
+            Self::Bunting => "settings-sidebar-ambient-bunting",
+            Self::Stillwater => "settings-sidebar-ambient-stillwater",
+            Self::Concourse => "settings-sidebar-ambient-concourse",
+            Self::Regatta => "settings-sidebar-ambient-regatta",
+            Self::Buoyancy => "settings-sidebar-ambient-buoyancy",
+            Self::Seine => "settings-sidebar-ambient-seine",
+            Self::Auger => "settings-sidebar-ambient-auger",
+            Self::Pennon => "settings-sidebar-ambient-pennon",
             Self::Rainfall => "settings-sidebar-ambient-rainfall",
             Self::Nightline => "settings-sidebar-ambient-nightline",
             Self::Shoal => "settings-sidebar-ambient-shoal",
@@ -408,6 +527,26 @@ impl Ambient {
             Self::Selvage => "selvage",
             Self::Umbra => "umbra",
             Self::Assay => "assay",
+            Self::Pelagia => "pelagia",
+            Self::Tempest => "tempest",
+            Self::Snowpack => "snowpack",
+            Self::Roost => "roost",
+            Self::Fenlight => "fenlight",
+            Self::Hotwork => "hotwork",
+            Self::Brocade => "brocade",
+            Self::Grist => "grist",
+            Self::Rinse => "rinse",
+            Self::Resonance => "resonance",
+            Self::Carillon => "carillon",
+            Self::Stacks => "stacks",
+            Self::Bunting => "bunting",
+            Self::Stillwater => "stillwater",
+            Self::Concourse => "concourse",
+            Self::Regatta => "regatta",
+            Self::Buoyancy => "buoyancy",
+            Self::Seine => "seine",
+            Self::Auger => "auger",
+            Self::Pennon => "pennon",
             Self::Rainfall => "rainfall",
             Self::Nightline => "nightline",
             Self::Shoal => "shoal",

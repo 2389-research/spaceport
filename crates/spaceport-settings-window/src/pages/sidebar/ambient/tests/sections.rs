@@ -16,9 +16,8 @@ fn the_gallery_lists_every_style_under_its_group() {
             _ => None,
         })
         .collect();
-    // A group whose styles have not landed yet lists no heading, because the
-    // gallery skips a group with no tile in it: the Far Reach's group is listed
-    // by the picker slice that gives it styles to draw.
+    // Every group in Section::ALL now holds styles, so every one is a heading:
+    // the gallery skips a group with no tile in it.
     let with_styles: Vec<Section> = Section::ALL
         .iter()
         .copied()
@@ -55,25 +54,14 @@ fn every_style_has_one_group_and_only_the_exo_array_has_families() {
     assert_eq!(section(Ambient::Cleavage), Section::Exo);
     assert_eq!(family(Ambient::Beacon), None);
     assert_eq!(family(Ambient::Lock), None);
-    // Every group holds the styles whose scene names it. The Far Reach's own
-    // styles land with the picker slice that draws them, so its group holds none
-    // yet and borrows none from another: a style's group comes from the scene it
-    // draws and never from its neighbours in [`Ambient::ALL`].
-    for listed in Section::ALL
-        .iter()
-        .copied()
-        .filter(|group| *group != Section::FarReach)
-    {
+    // Every group holds the styles whose scene names it: a style's group comes
+    // from the scene it draws and never from its neighbours in [`Ambient::ALL`].
+    for listed in Section::ALL.iter().copied() {
         assert!(
             Ambient::ALL.iter().any(|style| section(*style) == listed),
             "{listed:?} lists no style"
         );
     }
-    assert!(
-        !Ambient::ALL
-            .iter()
-            .any(|style| section(*style) == Section::FarReach)
-    );
     for style in Ambient::ALL {
         let group = section(*style);
         assert!(Section::ALL.contains(&group), "{style:?}");
@@ -136,12 +124,13 @@ fn the_duty_cycle_section_lists_its_seven_studies() {
     );
     // The group sits between two others: its heading and its seven tiles are a
     // whole run of the list, the Exo Array's heading comes before it and the
-    // Night Shift's follows its last tile.
-    let night_shift = Ambient::ALL
+    // Far Reach's heading follows its last tile.
+    let listed_after = Ambient::ALL
         .iter()
-        .filter(|style| section(**style) == Section::NightShift)
+        .filter(|style| matches!(section(**style), Section::FarReach | Section::NightShift))
         .count();
-    assert_eq!(heading, listed.len() - tiles.len() - 1 - night_shift - 1);
+    // Two groups follow, each with its heading and its tiles.
+    assert_eq!(heading, listed.len() - tiles.len() - 1 - listed_after - 2);
     assert!(
         listed[..heading]
             .iter()
@@ -149,7 +138,7 @@ fn the_duty_cycle_section_lists_its_seven_studies() {
     );
     assert!(matches!(
         listed[heading + tiles.len() + 1],
-        Item::Heading(Section::NightShift)
+        Item::Heading(Section::FarReach)
     ));
 }
 

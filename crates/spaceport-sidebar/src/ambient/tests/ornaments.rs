@@ -132,12 +132,13 @@ fn a_preview_draws_the_parts_the_config_asks_for() {
                 .all(|draw| !Part::ORNAMENTALS.contains(&draw.part())),
             "{style:?} kept an ornamental without them"
         );
+        // The decorative studies always draw an ornamental around their
+        // figure. A fleet study's dressing is its own -- Snowpack keeps a
+        // plate and a HUD while Brocade and Shoal draw their figures alone --
+        // so a fleet study is not required to have drawn one.
         let Some(Scene::Study(_)) = study::scene(style) else {
             continue;
         };
-        // Shoal names no ornament group of its own, so the setting leaves its
-        // frame exactly as the study drew it; every other study's preview keeps
-        // an ornamental the bare setting drops.
         if all
             .draws
             .iter()

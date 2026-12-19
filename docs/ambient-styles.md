@@ -12,9 +12,9 @@ layer reads a workspace name, a device, a measurement or terminal content.
 
 Product requirements for the ambient work — the three new handoff families, the gap rule, the locked ambient lane and the ornaments preference — are in [`docs/spaceport/notes/ambient-effects-prd.md`](spaceport/notes/ambient-effects-prd.md).
 
-It is off unless asked for. Forty-six styles are the `Ambient` enum in
+It is off unless asked for. Sixty-six styles are the `Ambient` enum in
 `crates/spaceport-settings/src/sidebar_style.rs`, listed by `Ambient::ALL` in
-the same file: off, the fleet's two scenes, then the handoffs' forty-three
+the same file: off, the fleet's two scenes, then the handoffs' sixty-three
 studies in order.
 
 ```text
@@ -31,6 +31,7 @@ crates/spaceport-sidebar/src/ambient/palette.rs  the two hues each study was dra
 crates/spaceport-sidebar/src/ambient/alien/      the ten Alien Instruments studies
 crates/spaceport-sidebar/src/ambient/exo/        the sixteen Exo Array studies
 crates/spaceport-sidebar/src/ambient/duty_cycle/ the seven Duty Cycle studies
+crates/spaceport-sidebar/src/ambient/far_reach/   the twenty Far Reach studies
 crates/spaceport-sidebar/src/ambient/night_shift/ the ten Night Shift studies
 crates/spaceport-sidebar/src/ambient/draw.rs     the ordered draws a study makes
 crates/spaceport-gpui/src/sidebar/view/ambient.rs  the view that paints the scene behind the rows
@@ -62,10 +63,10 @@ it was laid out at, and the layer draws against what the frame before
 reported. A pinned host, a search field in place of a heading and a footer
 that appears move the gap without changing any row count.
 
-## The 46 styles
+## The 66 styles
 
-Off, the fleet's two scenes, then the forty-three studies the handoffs ported.
-The spelling is what the config file takes, and the groups are the six the
+Off, the fleet's two scenes, then the sixty-three studies the handoffs ported.
+The spelling is what the config file takes, and the groups are the seven the
 picker groups them by.
 
 ### Off
@@ -195,6 +196,43 @@ handoff measured them at and the three slots stay empty.
 | Umbra | `umbra` | An occulting plate rocks across a lamp, and petals of scattered light reveal the unclean edge of the shade. |
 | Assay | `assay` | A thin sheet of light crosses a tilted lattice, and each facet sends a sample to the receiving comb. |
 
+### Far Reach
+
+Twenty census-driven studies of the places a fleet works in, from the Far
+Reach handoff: five Habitats, five Workshop, five Commons and five Exterior
+scenes. Unlike the instrument studies above, every one of them is drawn from
+the fleet — how many agents stand in each state, never which agent or which
+pane — so an empty fleet draws the floor and nothing else, and the same census
+at the same instant always draws the same room. A counted agent is a mark in
+each scene — a jelly's rim light, a satellite's watch, a stake in the snow, a
+bird on the wire — carrying its row's own status ink and a structural keyline,
+so a single-ink panel still tells a blocked agent from a working one by shape.
+The picker previews them with a small synthetic mixed fleet, the way the
+handoff's own review does; a live sidebar draws the connected hosts' census.
+
+| Style | Config spelling | What it draws |
+| --- | --- | --- |
+| Pelagia | `pelagia` | Lantern jellies drift through a brine tank, and the fleet's work contracts their bells, the tendrils following a beat later while small rim lights record the occupants. |
+| Tempest | `tempest` | A gas giant turns under a squall, each counted agent a place on its orbit, and more work tightens the cloud bands and spins up the storm eye. |
+| Snowpack | `snowpack` | A snowfield of ridged drifts under a flat sun, marked stakes crossing it and the fleet setting the wind that carries the snow. |
+| Roost | `roost` | A flock on suspended wires, each agent a bird whose flight mark counts the room: workers leave the perch, and blocked birds hold close to the wire. |
+| Fenlight | `fenlight` | Marsh reeds stand in banks over water, each agent a firefly above them, and the water records each passing light as a short chain of glints. |
+| Hotwork | `hotwork` | An articulated welding arm follows a bead across a ribbed hull, each station taking every nth mark, with the seam heating and throwing sparks as the fleet works. |
+| Brocade | `brocade` | A loom whose every warp thread carries a job, the shed opening wider with load while a shuttle draws the next bright course across the growing weave. |
+| Grist | `grist` | A mill of measuring glasses, each fed from its own hopper and taking its own share of the fleet, the busy shifts widening the stream and releasing more grain. |
+| Rinse | `rinse` | A chain of cradles carries sealed sample jars under a spray bar, each counted agent a jar, and the jets reach further the harder the fleet is washing. |
+| Resonance | `resonance` | A bed of magnetic fluid under ferrite pole pieces, its surface growing peaks beneath the loudest actuators as the fleet's work rises; no microphone is read. |
+| Carillon | `carillon` | Suspended watch bells rock on a shared frame, a working shift driving their clappers out of phase while bright arcs show a strike without a sound. |
+| Stacks | `stacks` | The flight logs reshelved, each agent owning a volume of its own: a working spine rises out of the shelf and twin clasps mark a blocked return. |
+| Bunting | `bunting` | The signal flags dry on their lines, each flag one agent's assignment in folds and stitching, and a working shift stiffens the wind to lift the free hems. |
+| Stillwater | `stillwater` | A cistern skimmed by reed lamps, each agent floating one, with the work laying rings and wakes between the lily pads and a pair of bars marking a blocked lamp. |
+| Concourse | `concourse` | Passenger marks climb alternating banks of moving stairs, the step lights chasing faster at rush hour while blocked passengers hold still and light the gates. |
+| Regatta | `regatta` | A spread of foil sails catches the stellar wind, each vessel's mast carrying its own share of the crew, and more work bows the battens and tugs the rigging. |
+| Buoyancy | `buoyancy` | Gas bags rise, roll and tow their gondolas, each bag taking every nth mark on external stays, and work heats the burner while a blocked crew keeps its ballast suspended. |
+| Seine | `seine` | A weighted diamond net stretches between two winches, every agent a catch in its own cell, and a full shift draws the belly in and sends bubbles to the surface. |
+| Auger | `auger` | A cutter sinks through exposed rock, the flutes turning faster and loosening chips as the fleet works, and the stop collar lights above the bit while a job is blocked. |
+| Pennon | `pennon` | A jointed sky dragon flies on the gap's long axis, a busy watch sending a stronger bend down its body and opening its fins, the fleet's marks beside it. |
+
 ### Night Shift
 
 Ten fleet studies of a world working through its night, from the Night Shift
@@ -231,7 +269,7 @@ under Ambient in Settings → Sidebar.
   primary accent for the figure and its muted colour for the marks that frame
   it. Every scene shares that one pair, so the layer reads as the panel's own
   light.
-- **`own`** gives each of the forty-three studies the two hues the handoff
+- **`own`** gives each of the sixty-three studies the two hues the handoff
   authored for it. The handoff picked four values per study — a dark panel's
   and a light panel's variant of each of its two inks — and they are ported
   unchanged in `crates/spaceport-sidebar/src/ambient/palette.rs`. A study is a
@@ -249,7 +287,7 @@ against such a panel — the WCAG minimum for meaningful graphics — is lifted 
 OKLCH lightness, keeping its hue and moving only as far as it must to reach
 3:1 (`contrast::ink`; the standard setting's 3:1, whatever the contrast setting
 asks of the chrome's own marks). A panel the handoff drew on, and every bundled
-theme's, is left exactly as authored, so all 172 values the handoffs wrote are
+theme's, is left exactly as authored, so all 252 values the handoffs wrote are
 drawn as written on every bundled theme; a panel a side's ink falls short on
 takes the rescue, whichever side it is nearer.
 
@@ -268,10 +306,10 @@ the handoff wrote it.
 ## How to pick one
 
 **Settings → Sidebar → Ambient.** The row shows the style in force; clicking
-it opens a searchable gallery over all forty-six styles, grouped Off, Fleet,
-Alien Instruments, Exo Array (with the four Exo families), Duty Cycle and Night
-Shift, the style in force checked; typing filters by name, section or family, the arrow keys step
-the tiles, Enter picks and Escape closes
+it opens a searchable gallery over all sixty-six styles, grouped Off, Fleet,
+Alien Instruments, Exo Array (with the four Exo families), Duty Cycle, Far
+Reach and Night Shift, the style in force checked; typing filters by name,
+section or family, the arrow keys step the tiles, Enter picks and Escape closes
 (`crates/spaceport-settings-window/src/pages/sidebar/ambient.rs`). Every
 thumbnail is painted in the inks in force, so the gallery shows the colours a
 style would be drawn in before it is picked. **Scene colours**, the row under
@@ -403,10 +441,11 @@ so a test can pin the shapes rather than the pixels.
 
 ## Sources, mockups and tests
 
-The scenes are ports of four handoff packages, **Alien Instruments** (ten
+The scenes are ports of five handoff packages, **Alien Instruments** (ten
 studies), **Exo Array** (sixteen, in four groups), **Duty Cycle** (ten, of
 which seven are decorative studies and three are the Night Shift's) and
-**Night Shift** (ten fleet studies). Each package ships a
+**Far Reach** (twenty, in four departments) and **Night Shift** (ten fleet
+studies). Each package ships a
 README with the port rules, `counts.json` with the peak quads, paths and path
 vertices per study, `check.cjs` regenerating the numeric fixtures, and packs
 of briefs, videos and reduced-motion stills. Its swatches and DOM rows are
@@ -417,6 +456,8 @@ Mockups:
 - [Alien Instruments](https://artifacts.folk-fujita.ts.net/p/spaceport-alien-instruments/)
 - [Exo Array](https://artifacts.folk-fujita.ts.net/p/spaceport-exo-array/)
 - [Duty Cycle](https://artifacts.folk-fujita.ts.net/p/spaceport-duty-cycle/)
+- [Far Reach](https://artifacts.folk-fujita.ts.net/p/spaceport-far-reach/)
+- [Far Reach contract](https://artifacts.folk-fujita.ts.net/p/spaceport-far-reach-contract/)
 - [Night Shift](https://artifacts.folk-fujita.ts.net/p/spaceport-night-shift/)
 - [Night Shift contract](https://artifacts.folk-fujita.ts.net/p/spaceport-night-shift-contract/)
 - [The ambient picker](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-picker/)
@@ -432,7 +473,7 @@ What the checks cover:
   It also pins the ported colours: every study's four values against the
   handoff's own table, the side the panel's light picks, that every style
   draws the theme's inks under the default setting, and that the rescue moves
-  an authored ink only on a panel far from both reference sides — all 172
+  an authored ink only on a panel far from both reference sides — all 252
   values stay as written on every bundled theme, a mid-grey panel lifts the
   inks that fall short of 3:1 there while keeping their hue, and a panel on
   either reference side is untouched
@@ -450,7 +491,7 @@ What the checks cover:
   frame tells the four states apart with a finished creature below a dozing one,
   no creature is drawn over a row, and the pointer marks only the creature it is
   on.
-- `cargo test -p spaceport-settings --lib` parses all forty-six spellings,
+- `cargo test -p spaceport-settings --lib` parses all sixty-six spellings,
   checks the default is `off`, and refuses malformed values; it does the same
   for `ambient_colours`'s and `ambient_ornaments`'s two spellings each, and
   checks a draft that changes only one of those keys writes only that key.
