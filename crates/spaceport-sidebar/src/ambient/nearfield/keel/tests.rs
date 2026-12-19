@@ -1,16 +1,16 @@
-//! Keel's frames against the handoff's own: the dump adapter `core.js`'s
-//! `compare.cjs` reads, the peaks its `counts.json` records for Keel, and the
-//! resize contract its `palette.json` names — height opens a longer approach, and
-//! width a wider rim.
+//! Keel's frames against the handoff's own: the peaks its `counts.json` records
+//! for Keel, and the resize contract its `palette.json` names — height opens a
+//! longer approach, and width a wider rim.
 //!
-//! The adapter is ignored because it reads a fixture and writes a file it does not
-//! own. What Keel promises by itself — the counts, the field's own layout and the
-//! posts a blocked job lowers — is the tests beside it.
+//! The dump `core.js`'s `compare.cjs` reads is the family's one, in
+//! `ambient::tests::parity`. What Keel promises by itself — the counts, the
+//! field's own layout and the posts a blocked job lowers — is the tests beside
+//! it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::super::frame;
-use super::super::tests::support::{counted, dump, peaks_reach, peaks_within, unit};
+use super::super::tests::support::{HANDOFF_COUNTS, counted, peaks_reach, peaks_within, unit};
 use super::super::tests::{shift, uniform};
 use super::*;
 use crate::ambient::draw::{Draw, Frame, Part};
@@ -23,7 +23,7 @@ const KEEL: usize = 0;
 /// Keel's row of the handoff's `counts.json`: the most commands it draws, the
 /// quads, paths, strokes and fills among them, the points those paths are built
 /// from, and the longest path.
-const HANDOFF: [usize; 7] = [667, 327, 474, 433, 41, 5747, 121];
+const HANDOFF: [usize; 7] = HANDOFF_COUNTS[KEEL];
 
 /// Every peak the handoff counts for Keel, against the handoff's own row and then
 /// against the family's draw ceiling.
@@ -98,16 +98,6 @@ fn ornaments_off_keeps_the_field_and_the_floor() {
         kept.draws.len() < drawn.draws.len(),
         "the haze stayed in the field's frame"
     );
-}
-
-/// The dump adapter for the handoff's comparator: `SPACEPORT_NEARFIELD_KEEL_CASES`
-/// names Keel's own fixture of one JSON input per frame, and
-/// `SPACEPORT_NEARFIELD_KEEL_DUMP` the file each input's ordered draws are written
-/// to, for `compare.cjs` to hold against `core.js` frame by frame.
-#[test]
-#[ignore = "reads the handoff's fixture and writes a dump it does not own"]
-fn the_keel_frames_export_for_the_handoffs_comparator() {
-    dump(KEEL, "KEEL");
 }
 
 /// The draws of `drawn` that carry `ink`.

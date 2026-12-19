@@ -124,7 +124,8 @@ pub(super) fn cases() -> impl Iterator<Item = (usize, f32, f32, Vec<(f32, f32)>)
 /// The largest of each of the handoff's own counts over the whole matrix, every
 /// `step` phases of the loop: the command, quad, path, stroke, fill, vertex and
 /// longest-path counts are maxima of their own, so a study that grew one of them
-/// shows at once.
+/// shows at once. The two command peaks split by the panel width the handoff's
+/// own review app allows each: a sidebar-width panel and a wider one.
 pub(super) struct Peaks {
     pub(super) commands: usize,
     pub(super) quads: usize,
@@ -133,6 +134,8 @@ pub(super) struct Peaks {
     pub(super) fills: usize,
     pub(super) vertices: usize,
     pub(super) longest: usize,
+    pub(super) sidebar: usize,
+    pub(super) wide: usize,
 }
 
 impl Peaks {
@@ -147,6 +150,8 @@ impl Peaks {
             fills: 0,
             vertices: 0,
             longest: 0,
+            sidebar: 0,
+            wide: 0,
         };
         let fleets = peak_fleets();
         for (w, h) in PEAK_SIZES {
@@ -172,7 +177,16 @@ impl Peaks {
                                 }
                             }
                         }
-                        peaks.commands = peaks.commands.max(drawn.draws.len());
+                        let commands = drawn.draws.len();
+                        peaks.commands = peaks.commands.max(commands);
+                        // The handoff's own review app allows a frame at or under
+                        // four hundred pixels three thousand commands and a wider
+                        // one twice that, so the two peaks are held apart.
+                        if w <= 400. {
+                            peaks.sidebar = peaks.sidebar.max(commands);
+                        } else {
+                            peaks.wide = peaks.wide.max(commands);
+                        }
                         peaks.quads = peaks.quads.max(quads);
                         peaks.paths = peaks.paths.max(paths);
                         peaks.strokes = peaks.strokes.max(strokes);

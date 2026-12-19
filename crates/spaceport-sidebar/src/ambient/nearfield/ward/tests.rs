@@ -1,14 +1,14 @@
-//! Ward's frames against the handoff's own: the dump adapter `core.js`'s
-//! `compare.cjs` reads, and the peaks its `counts.json` records for Ward.
+//! Ward's frames against the handoff's own: the peaks its `counts.json` records
+//! for Ward.
 //!
-//! The adapter is ignored because it reads a fixture and writes a file it does
-//! not own. What Ward promises by itself — the counts and the shapes only its own
-//! index draws — is the tests beside it.
+//! The dump `core.js`'s `compare.cjs` reads is the family's one, in
+//! `ambient::tests::parity`. What Ward promises by itself — the counts and the
+//! shapes only its own index draws — is the tests beside it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::super::frame;
-use super::super::tests::support::{dump, peaks_reach, peaks_within};
+use super::super::tests::support::{HANDOFF_COUNTS, peaks_reach, peaks_within};
 use super::super::tests::{shift, uniform};
 use crate::ambient::draw::Frame;
 use crate::ambient::draw::{Draw, Part};
@@ -20,7 +20,7 @@ const WARD: usize = 9;
 /// Ward's row of the handoff's `counts.json`: the most commands it draws, the
 /// quads, paths, strokes and fills among them, the points those paths are built
 /// from, and the longest path.
-const HANDOFF: [usize; 7] = [1462, 161, 1357, 1251, 106, 5278, 210];
+const HANDOFF: [usize; 7] = HANDOFF_COUNTS[WARD];
 
 /// Every peak the handoff counts for Ward, against the handoff's own row and then
 /// against the family's draw ceiling.
@@ -106,14 +106,4 @@ fn the_working_room_draws_more_light_than_the_still_one() {
         light(&working) > light(&still),
         "the reveal drew less than the still room"
     );
-}
-
-/// The dump adapter for the handoff's comparator: `SPACEPORT_NEARFIELD_WARD_CASES`
-/// names Ward's own fixture of one JSON input per frame, and
-/// `SPACEPORT_NEARFIELD_WARD_DUMP` the file each input's ordered draws are written
-/// to, for `compare.cjs` to hold against `core.js` frame by frame.
-#[test]
-#[ignore = "reads the handoff's fixture and writes a dump it does not own"]
-fn the_ward_frames_export_for_the_handoffs_comparator() {
-    dump(WARD, "WARD");
 }

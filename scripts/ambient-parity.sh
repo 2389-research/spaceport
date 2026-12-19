@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the handoffs' own comparator against the three new ambient families.
+# Run the handoffs' own comparator against the four new ambient families.
 #
 # The handoff package is authoritative for a family's geometry, so this script
 # does not translate the comparator: it dumps what the port draws for every
@@ -9,11 +9,12 @@
 #
 # Usage: scripts/ambient-parity.sh [HANDOFF_ROOT]
 #
-# HANDOFF_ROOT holds the three unpacked packages under their own names:
+# HANDOFF_ROOT holds the four packages under their own names:
 #
 #   $HANDOFF_ROOT/Duty-Cycle/{core.js,compare.cjs,fixtures/}
 #   $HANDOFF_ROOT/Far-Reach/{core.js,compare.cjs,fixtures/}
 #   $HANDOFF_ROOT/Night-Shift/{core.js,compare.cjs,fixtures/}
+#   $HANDOFF_ROOT/Nearfield/{core.js,compare.cjs,fixtures/}
 #
 # It defaults to $SPACEPORT_AMBIENT_HANDOFF, then /tmp/handoffs. Nothing here
 # reaches the network, unpacks an archive or installs a package.
@@ -29,6 +30,12 @@
 # the Duty Cycle run covers the seven studies the port owns (672 of its 1,536
 # fixtures). The 864 it leaves are the same 288 inputs per study the Night Shift
 # package draws, and the Night Shift run covers them.
+#
+# The first three packages arrived as archives to unpack under those names. The
+# Nearfield pack arrives as a directory that already holds core.js, compare.cjs
+# and fixtures/ beside each other, one fixture of 288 inputs per study, so this
+# script runs it without a special case; every one of its 2,880 fixtures is
+# matched exactly once.
 
 set -euo pipefail
 
@@ -51,6 +58,7 @@ packages=(
   "Duty-Cycle|duty-cycle|dunnage muster brood|672"
   "Far-Reach|far-reach||5760"
   "Night-Shift|night-shift||2880"
+  "Nearfield|nearfield||2880"
 )
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/spaceport-ambient-parity.XXXXXX")

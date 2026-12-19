@@ -1,16 +1,15 @@
-//! Transfer's frames against the handoff's own: the dump adapter `core.js`'s
-//! `compare.cjs` reads, its row of `counts.json`, and the promise its resize
-//! guidance makes — a longer gap adds paired reservoirs, and the valve marks are
-//! divided between the pairs rather than repeated in each.
+//! Transfer's frames against the handoff's own: its row of `counts.json`, and the
+//! promise its resize guidance makes — a longer gap adds paired reservoirs, and
+//! the valve marks are divided between the pairs rather than repeated in each.
 //!
-//! The adapter is ignored because it reads a fixture and writes a file it does
-//! not own. What Transfer promises by itself — the counts and the shapes only its
-//! own index draws — is the tests beside it.
+//! The dump `core.js`'s `compare.cjs` reads is the family's one, in
+//! `ambient::tests::parity`. What Transfer promises by itself — the counts and the
+//! shapes only its own index draws — is the tests beside it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::super::frame;
-use super::super::tests::support::{dump_frames, ink};
+use super::super::tests::support::{HANDOFF_COUNTS, ink};
 use super::super::tests::{Peaks, shift, uniform};
 use crate::ambient::draw::{Draw, Frame, Ink};
 use spaceport_client::protocol::AgentStatus;
@@ -21,7 +20,7 @@ const TRANSFER: usize = 4;
 /// Transfer's row of the handoff's `counts.json`: the most commands it draws,
 /// the quads, paths, strokes and fills among them, the points those paths are
 /// built from, and the longest path.
-const HANDOFF: [usize; 7] = [887, 377, 574, 454, 120, 15996, 47];
+const HANDOFF: [usize; 7] = HANDOFF_COUNTS[TRANSFER];
 
 /// The strict ceilings the slice holds the family to, whatever the handoff's own
 /// maxima: a study that crossed one of these would cost the sidebar more than a
@@ -207,25 +206,5 @@ fn the_working_room_overflows_the_tank() {
     assert!(
         light(&working) > light(&still),
         "the plume drew less light than the still tank"
-    );
-}
-
-/// The dump adapter for the handoff's comparator: `SPACEPORT_NEARFIELD_TRANSFER_CASES`
-/// names Transfer's own fixture of one JSON input per frame, and
-/// `SPACEPORT_NEARFIELD_TRANSFER_DUMP` the file each input's ordered draws are
-/// written to, for `compare.cjs` to hold against `core.js` frame by frame.
-#[test]
-#[ignore = "reads the handoff's fixture and writes a dump it does not own"]
-fn the_transfer_frames_export_for_the_handoffs_comparator() {
-    let (Some(cases), Some(path)) = (
-        std::env::var_os("SPACEPORT_NEARFIELD_TRANSFER_CASES"),
-        std::env::var_os("SPACEPORT_NEARFIELD_TRANSFER_DUMP"),
-    ) else {
-        return;
-    };
-    dump_frames(
-        TRANSFER,
-        &std::path::PathBuf::from(cases),
-        &std::path::PathBuf::from(path),
     );
 }

@@ -131,8 +131,8 @@ test-perf-rex:
 test-rex-failures:
     cargo test --locked -p spaceport-rex-client --all-features --lib -- control::tests:: control::attachment::tests:: control::projection::tests:: replay::tests:: tests::watch:: tests::control:: tests::scenarios:: performance
 
-# Golden parity for the Duty Cycle, Far Reach and Night Shift against the
-# handoffs' own compare.cjs; needs an unpacked handoff root and Node, else skips.
+# Golden parity for the Duty Cycle, Far Reach, Night Shift and Nearfield against
+# the handoffs' own compare.cjs; needs a handoff root and Node, else skips.
 ambient-parity root="/tmp/handoffs":
     bash scripts/ambient-parity.sh "{{root}}"
 

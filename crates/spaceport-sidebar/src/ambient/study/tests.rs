@@ -126,6 +126,25 @@ fn far_reach() -> [(Ambient, usize); 20] {
     ]
 }
 
+/// The Nearfield's ten, in the handoff's order, beside the styles that select
+/// them. Each is a machine a ship works the fleet's census into, so a fleet with
+/// no agent in it leaves the floor alone and they are not among the still
+/// studies below.
+fn nearfield() -> [(Ambient, usize); 10] {
+    [
+        (Ambient::Keel, 0),
+        (Ambient::Sounder, 1),
+        (Ambient::Cantor, 2),
+        (Ambient::Flashover, 3),
+        (Ambient::Transfer, 4),
+        (Ambient::Chit, 5),
+        (Ambient::Pinion, 6),
+        (Ambient::Caldera, 7),
+        (Ambient::Cascade, 8),
+        (Ambient::Ward, 9),
+    ]
+}
+
 /// Every style that draws a study from the loop alone, with the scene it
 /// selects: the Alien, Exo and Duty Cycle families.
 fn studies() -> impl Iterator<Item = (Ambient, Scene)> {
@@ -550,29 +569,50 @@ fn bounds_of(draw: &Draw) -> (f32, f32, f32, f32) {
     }
 }
 
-/// A Nearfield study is a machine the fleet works: its scene reads the census, an
-/// empty fleet leaves the floor alone, and a shift draws the figure. No style
-/// selects one yet — the family has its own section in slice 4 — so the scene is
-/// the only way in, and it answers exactly as the Night Shift's does.
+/// The study each Nearfield style selects, in the handoff's picker order: the ten
+/// are the family's ten indices, one style each, and each scene reads the fleet
+/// its machine is worked by.
 #[test]
-fn a_nearfield_study_draws_its_machine_from_the_census() {
-    let shown = Scene::Study(Study::Nearfield(9));
-    assert!(shown.reads_fleet(), "a Nearfield study reads no fleet");
-    assert!(shown.paints(&Fleet::default()), "the floor is its own");
+fn every_nearfield_style_selects_its_study_in_the_handoffs_order() {
+    for (style, index) in nearfield() {
+        let shown = Scene::Study(Study::Nearfield(index));
+        assert_eq!(scene(style), Some(shown), "{style:?}");
+        assert!(shown.reads_fleet(), "{style:?} reads no fleet");
+        assert!(shown.paints(&Fleet::default()), "{style:?} lost its floor");
+    }
+    let listed: Vec<Ambient> = Ambient::ALL
+        .iter()
+        .copied()
+        .filter(|style| matches!(scene(*style), Some(Scene::Study(Study::Nearfield(_)))))
+        .collect();
     assert_eq!(
-        frame(shown, 232., 640., 3., &OCCUPIED, &Fleet::default())
-            .draws
-            .len(),
-        1,
-        "drew a machine with nobody at it"
+        listed,
+        nearfield().map(|(style, _)| style).to_vec(),
+        "every Nearfield style is in the list once, in the handoff's order"
     );
+}
+
+/// A Nearfield study is a machine the fleet works: an empty fleet draws the floor
+/// alone, and any agent in it draws the study's own figure.
+#[test]
+fn a_nearfield_study_draws_the_floor_until_the_fleet_has_an_agent() {
     let shift = fleet_of(&[
         AgentStatus::Working,
         AgentStatus::Blocked,
         AgentStatus::Idle,
     ]);
-    assert!(
-        frame(shown, 232., 640., 3., &OCCUPIED, &shift).draws.len() > 1,
-        "drew only its floor for a working fleet"
-    );
+    for (style, index) in nearfield() {
+        let shown = Scene::Study(Study::Nearfield(index));
+        assert_eq!(
+            frame(shown, 232., 640., 3., &OCCUPIED, &Fleet::default())
+                .draws
+                .len(),
+            1,
+            "{style:?} drew a machine with nobody at it"
+        );
+        assert!(
+            frame(shown, 232., 640., 3., &OCCUPIED, &shift).draws.len() > 1,
+            "{style:?} drew only its floor for a working fleet"
+        );
+    }
 }
