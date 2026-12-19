@@ -450,6 +450,11 @@ pub(crate) struct AboutSession {
     /// element so an expansion, which takes the document off the panel, comes
     /// back to the row the reader left it on.
     pub(crate) reading: ScrollHandle,
+    /// Whether the host asks for reduced motion, as the window last read it.
+    /// The box answers with the composed still its PRD asks for: the scene clock
+    /// holds where it is while this is set, and the music is the reader's as it
+    /// was.
+    pub(crate) reduced: bool,
     /// How the box draws its document.
     pub(crate) route: Route,
     /// The scene the stage shows.
@@ -489,6 +494,7 @@ impl Default for AboutSession {
             paused: false,
             picker: false,
             reading: ScrollHandle::default(),
+            reduced: false,
             route: Route::Document,
             scene: Scene::OuterTrack,
             scene_time: Clock::default(),
@@ -505,11 +511,16 @@ impl AboutSession {
     /// switch asked for, the demo it pinned, and the reference's defaults —
     /// Vector, the host theme, Full color, lettering on and sound off. Which
     /// scene the pins start is [`super::pick`]'s, and lands with the live stage.
-    pub(super) fn open(classic: bool, demo: Demo, focused: Field) -> Self {
+    ///
+    /// `reduced_motion` is the host's own setting, and a box that opens under it
+    /// opens on a composed still: nothing of the scene's clock runs, though the
+    /// reader may still ask for the score.
+    pub(super) fn open(classic: bool, demo: Demo, focused: Field, reduced_motion: bool) -> Self {
         Self {
             demo,
             focused,
             open: OPENS.fetch_add(1, Ordering::Relaxed) + 1,
+            reduced: reduced_motion,
             route: if classic {
                 Route::Legacy
             } else {
@@ -686,27 +697,30 @@ impl AboutSession {
 impl AboutSession {
     /// Moves the box's clocks on by `seconds` of the window's time, for the open
     /// `open` names, with `heard` the second the box's song has presented when
-    /// one is playing. The scene clock runs while the reader has motion on, and
-    /// the module clock while music would play; neither runs while the window is
-    /// hidden or when the tick belongs to an open that has closed.
+    /// one is playing. The scene clock runs while the box is not a still
+    /// ([`Self::still`]), and the module clock while music would play; neither
+    /// runs while the window is hidden or when the tick belongs to an open that
+    /// has closed.
     ///
     /// A song that is playing is the clock the picture follows: while the music
     /// runs the box reads the seconds the device has presented rather than its
     /// own frames, so the picture and the score are one phase and the animation
-    /// counts on across the score's loops. A motion pause freezes every pixel
-    /// even with the sound on, and resuming plays against the audio position:
-    /// the picture catches up with what the reader has been hearing.
+    /// counts on across the score's loops. A still freezes every pixel even with
+    /// the sound on, and resuming — a press of Pause, or the host's reduced
+    /// motion going off — plays against the audio position: the picture catches
+    /// up with what the reader has been hearing. With the music off it resumes
+    /// from the frame it held, because a still advanced no clock at all.
     ///
-    /// Answers whether either clock moved: with motion paused and music on only
+    /// Answers whether either clock moved: with motion held and music on only
     /// the module clock does, so the answer is a clock fact, not a promise that
-    /// the picture changed.
+    /// the picture changed ([`Self::asks_for_picture`] is that one).
     pub(crate) fn tick(&mut self, open: u64, seconds: f64, heard: Option<f64>, slow: bool) -> bool {
         if open != self.open || self.hidden {
             return false;
         }
         if let Some(heard) = heard {
             self.module_time.set(heard);
-            if self.paused {
+            if self.still() {
                 return true;
             }
             // Under QA slow motion the picture runs on the scaled motion clock
@@ -720,7 +734,7 @@ impl AboutSession {
             return true;
         }
         let mut moved = false;
-        if !self.paused {
+        if !self.still() {
             self.scene_time.advance(seconds);
             moved = true;
         }
@@ -745,7 +759,26 @@ impl AboutSession {
             return false;
         }
         self.hidden = false;
-        !self.paused || !self.music_off
+        !self.still() || !self.music_off
+    }
+
+    /// Whether the box holds a still: the reader paused the motion, or the host
+    /// asks for reduced motion. The music is not part of it — a score may play
+    /// under a still picture — and neither is the window being hidden, which
+    /// suspends the clocks rather than holding a frame of them.
+    pub(crate) fn still(&self) -> bool {
+        self.paused || self.reduced
+    }
+
+    /// Whether the stage asks for a picture this frame: its look or its box moved
+    /// (`stale`), or the scene clock ran (`clocked`).
+    ///
+    /// A still asks for the last two only. While it holds, the only clock running
+    /// is the song's, and a song does not change the picture — so a paused or
+    /// reduced box paints once, when it opens or when the look moves, and never
+    /// once a second with the score.
+    pub(crate) fn asks_for_picture(&self, clocked: bool, stale: bool) -> bool {
+        stale || (clocked && !self.still())
     }
 
     /// Selects `scene`. A new picture starts both clocks from zero; selecting

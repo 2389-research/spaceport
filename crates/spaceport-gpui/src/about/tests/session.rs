@@ -9,7 +9,7 @@ use crate::about::session::{AboutSession, Control, Copy, Field, Route};
 
 /// The session one ordinary open starts with.
 fn open() -> AboutSession {
-    AboutSession::open(false, Demo::Starfield, Field::Ok)
+    AboutSession::open(false, Demo::Starfield, Field::Ok, false)
 }
 
 /// Two opens of the box never share a token, even on the same scene: late work
@@ -197,7 +197,7 @@ fn the_picker_names_the_scene() {
 #[test]
 fn the_development_switch_picks_the_legacy_route() {
     assert_eq!(
-        AboutSession::open(true, Demo::Plasma, Field::Ok).route,
+        AboutSession::open(true, Demo::Plasma, Field::Ok, false).route,
         Route::Legacy
     );
     assert_eq!(open().route, Route::Document);
@@ -461,4 +461,93 @@ fn a_fault_after_the_music_was_turned_off_is_no_notice() {
         playing.stopped,
         Some(crate::about::session::Stopped::Device)
     );
+}
+
+/// The host's reduced motion is the box's still: a box opened under it starts on
+/// a composed still — the scene clock at zero and nothing to draw again — while
+/// the score stays the reader's to ask for, and its playhead is not the picture's.
+#[test]
+fn reduced_motion_opens_on_a_composed_still_and_leaves_the_song_alone() {
+    let mut still = AboutSession::open(false, Demo::Starfield, Field::Ok, true);
+    assert!(
+        still.still(),
+        "a box opened under reduced motion is a still"
+    );
+    assert!(
+        !still.paused,
+        "the host's reduced motion is not the reader's pause"
+    );
+    // Silently, nothing runs at all: the picture is the frame it opened on.
+    assert!(!ran(&mut still, 1.), "a still ran its scene clock");
+    assert_eq!(still.scene_time.seconds(), 0.);
+    assert!(!still.asks_for_picture(false, false));
+    // The score may still play under a still picture, and it keeps its own
+    // place while the frame holds.
+    still.music_off = false;
+    assert!(ran(&mut still, 1.), "the song stopped under a still");
+    assert_eq!(still.scene_time.seconds(), 0., "a still moved the picture");
+    assert_eq!(still.module_time.seconds(), 1.);
+    assert!(
+        !still.asks_for_picture(true, false),
+        "a still painted again for its song"
+    );
+}
+
+/// Reduced motion turned on during playback freezes where the picture is, and
+/// turned off again it resumes from that frame rather than jumping to where the
+/// clock would have been: one path in, one path out, and the reader's own pause
+/// still holds through either.
+#[test]
+fn reduced_motion_freezes_mid_playback_and_resumes_from_the_frame_it_held() {
+    let mut session = open();
+    assert!(ran(&mut session, 2.));
+    assert_eq!(session.scene_time.seconds(), 2.);
+    // The host turns it on: the clock holds where the reader was looking.
+    session.reduced = true;
+    assert!(!ran(&mut session, 3.), "the still ran its clock");
+    assert_eq!(session.scene_time.seconds(), 2.);
+    // And off again: one frame's worth from the held frame, not the three
+    // seconds the still took.
+    session.reduced = false;
+    assert!(ran(&mut session, 0.5));
+    assert_eq!(session.scene_time.seconds(), 2.5);
+    // A reader's pause under the still survives it: the drawing stays where they
+    // left it once the host stops asking.
+    session.reduced = true;
+    session.toggle_motion();
+    session.reduced = false;
+    assert!(
+        !ran(&mut session, 1.),
+        "a pause lifted with the host's still"
+    );
+    assert_eq!(session.scene_time.seconds(), 2.5);
+}
+
+/// The stage asks for a picture when its look or its box moved, and otherwise
+/// only when the scene clock ran: a still — the reader's pause, or the host's
+/// reduced motion — never asks for one because a song is playing beside it.
+#[test]
+fn a_still_asks_for_a_picture_only_when_its_look_or_box_moves() {
+    let mut session = open();
+    assert!(session.asks_for_picture(true, false), "a running scene");
+    assert!(session.asks_for_picture(false, true), "a moved look");
+    assert!(session.asks_for_picture(true, true));
+    assert!(
+        !session.asks_for_picture(false, false),
+        "a still drew again"
+    );
+
+    session.toggle_motion();
+    assert!(
+        !session.asks_for_picture(true, false),
+        "a pause painted for its song"
+    );
+    assert!(
+        session.asks_for_picture(false, true),
+        "a pause kept an old look"
+    );
+
+    session.reduced = true;
+    assert!(!session.asks_for_picture(true, false));
+    assert!(session.asks_for_picture(false, true));
 }

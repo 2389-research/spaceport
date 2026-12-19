@@ -103,8 +103,14 @@ impl SpaceportWindow {
         let opening = pick::opening();
         // One session an open, holding the route this build draws and every fact
         // the page owns for as long as it is open. Nothing of it survives the
-        // close.
-        self.about = AboutSession::open(scene::classic(), opening.demo, Field::Ok);
+        // close. The host's reduced motion is one of those facts: a box that
+        // opens under it opens on a composed still.
+        self.about = AboutSession::open(
+            scene::classic(),
+            opening.demo,
+            Field::Ok,
+            cx.reduce_motion(),
+        );
         self.about.scene = opening.scene;
         // Every open starts silent: the reader's consent is the press of the
         // Music control, and nothing of the last open's sound is left to hear.
