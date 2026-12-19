@@ -11,7 +11,7 @@
 use super::super::{
     census::{Census, Unit},
     draw::{self, G, Ink},
-    stage::TAU,
+    stage::{self, TAU},
 };
 
 /// The steps a lamp's rings are sampled in: `core.js` draws every glow at the
@@ -23,9 +23,15 @@ const GLOW_STEPS: usize = 14;
 /// filled: a glow, not a disc.
 const GLOW: [(f32, f32); 4] = [(2., 0.045), (1., 0.1), (0.52, 0.21), (0.24, 0.49)];
 
-/// The least a lamp's stud is drawn at, in local units: a light a few pixels
-/// across reads as a glow rather than a dot whatever its ring was.
+/// The least a lamp's stud is drawn at, in the bench's own units: a light a few
+/// pixels across reads as a glow rather than a dot whatever its ring was.
 const STUD: f32 = 1.4;
+
+/// The gap's height a study's fine detail is faded in over, and the panel width
+/// it is faded in over: `core.js`'s own two ramps on `fine`, so a study keeps
+/// its close-set hatching only where the panel can show it.
+const FINE_ROOM: (f32, f32) = (88., 188.);
+const FINE_WIDTH: (f32, f32) = (76., 175.);
 
 /// An arc a study draws: where it starts, how far it runs, how far its circle is
 /// squashed across, and how many steps it is sampled in. The sample count is
@@ -67,6 +73,11 @@ pub(super) struct Bench<'c> {
     /// The fleet counted by status: the marks a study lays out and the load its
     /// structure is drawn at.
     pub(super) c: &'c Census,
+    /// How much of the panel's own detail the room and the width admit, in 0..1:
+    /// `core.js`'s `fine`, which thins a study's close-set hatching in a cramped
+    /// gap or a narrow panel. It is an opacity and nothing else, so it is read
+    /// from the panel rather than from the bench's own unit space.
+    pub(super) fine: f32,
     /// How hard the fleet is working, in 0..1.
     pub(super) load: f32,
     /// The loop's angle: one full turn per turn of the loop.
@@ -85,12 +96,14 @@ pub(super) struct Bench<'c> {
 }
 
 impl<'c> Bench<'c> {
-    /// The bench of one frame of `g`, reading `c`.
-    pub(super) fn new(g: &G, c: &'c Census) -> Self {
+    /// The bench of one frame of `g`, reading `c`, in a `w` wide panel.
+    pub(super) fn new(g: &G, c: &'c Census, w: f32) -> Self {
         let stage = g.stage;
         let unit = Unit::new(stage.scale_x, stage.scale_y, stage.span, stage.room);
         Self {
             c,
+            fine: stage::ramp(FINE_ROOM.0, FINE_ROOM.1, stage.room)
+                * stage::ramp(FINE_WIDTH.0, FINE_WIDTH.1, w),
             load: c.load(),
             q: g.q,
             x: stage.x / unit.u,
@@ -209,12 +222,17 @@ impl<'c> Bench<'c> {
 
     /// A lamp `r` across at `at`: four nested fills of falling opacity and a
     /// bright stud, so it reads as a glow rather than a disc.
+    ///
+    /// The stud keeps [`STUD`] of the bench's own units whatever part the lamp
+    /// is drawn in: the handoff floors the light it is laid out at, and a bay
+    /// scales the lamp's radius before that floor applies rather than after it.
     pub(super) fn light(&self, g: &mut G, at: (f32, f32), r: f32, a: f32, ink: Ink) {
         for (spread, share) in GLOW {
             let ring = draw::arc_points(at.0, at.1, r * spread, 0., TAU, GLOW_STEPS, 1.);
             self.fill(g, &ring, a * share, ink);
         }
-        self.dot(g, at, (r * 0.25).max(STUD), a, ink);
+        let least = STUD / self.scale;
+        self.dot(g, at, (r * 0.25).max(least), a, ink);
     }
 
     /// `points`, in bench units, pushed as one draw at the opacity already

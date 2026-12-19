@@ -35,9 +35,12 @@ pub use super::{
 };
 
 mod bench;
+mod brood;
 mod dispatch;
+mod dunnage;
 mod galley;
 mod landfall;
+mod muster;
 mod nightline;
 mod orchard;
 mod rainfall;
@@ -58,17 +61,16 @@ const SPANS: [f32; 10] = [246., 244., 254., 238., 244., 258., 268., 250., 266., 
 /// One study's figure, drawn on the bench its frame was measured in.
 type Plot = fn(&Bench, &mut G);
 
-/// The study at each index, in the handoff's order: the seven this slice ported
-/// are drawn, and the three the fleet's own rework still owns draw the floor
-/// alone.
+/// The study at each index, in the handoff's order: one plot per study, each
+/// drawing the fleet's own census.
 const PROGRAMS: [Option<Plot>; 10] = [
     Some(rainfall::plot),  // Rainfall
     Some(nightline::plot), // Nightline
     Some(shoal::plot),     // Shoal
-    None,                  // Dunnage, still to port
+    Some(dunnage::plot),   // Dunnage
     Some(landfall::plot),  // Landfall
-    None,                  // Muster, still to port
-    None,                  // Brood, still to port
+    Some(muster::plot),    // Muster
+    Some(brood::plot),     // Brood
     Some(dispatch::plot),  // Dispatch
     Some(orchard::plot),   // Orchard
     Some(galley::plot),    // Galley
@@ -137,7 +139,7 @@ pub(super) fn frame_retaining(
     }
     let census = census::census(fleet);
     let mut g = G::new(i, w, seconds, CONTROL, stage, &mut draws);
-    let bench = Bench::new(&g, &census);
+    let bench = Bench::new(&g, &census, w);
     if let Some(Some(plot)) = PROGRAMS.get(i) {
         plot(&bench, &mut g);
     }

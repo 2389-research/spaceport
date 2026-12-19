@@ -7,7 +7,7 @@ use super::*;
 use spaceport_settings::AmbientOrnaments;
 
 /// Shoal's place in the handoff's order: it names no ornament group of its own,
-/// so it is the one study a bare config leaves exactly as it is.
+/// so it is the one study a bare config leaves exactly as it is in every panel.
 const SHOAL: usize = 2;
 
 #[test]
@@ -158,9 +158,9 @@ fn an_index_past_the_span_table_lays_out_at_the_first_one() {
 /// keeps its floor and its figure: every mark that stands for an agent stays.
 #[test]
 fn the_dressing_a_bare_config_drops_is_the_dressing_alone() {
-    let fleet = mixed(13);
-    for i in studies() {
-        let drawn = frame(i, 232., 900., 3., &[], &fleet);
+    let mut dropped: Vec<usize> = Vec::new();
+    for (i, w, h, bands, fleet) in cases() {
+        let drawn = frame(i, w, h, 3., &bands, &fleet);
         let mut bare = drawn.clone();
         bare.retain_parts(AmbientOrnaments::None);
         for part in bare.draws.iter().map(Draw::part) {
@@ -170,10 +170,15 @@ fn the_dressing_a_bare_config_drops_is_the_dressing_alone() {
             );
         }
         assert_eq!(bare.draws.first(), drawn.draws.first(), "{i}");
-        if i == SHOAL {
-            assert_eq!(bare.draws.len(), drawn.draws.len(), "{i}");
-        } else {
-            assert!(bare.draws.len() < drawn.draws.len(), "{i}");
+        assert!(bare.draws.len() <= drawn.draws.len(), "{i}");
+        if bare.draws.len() < drawn.draws.len() && !dropped.contains(&i) {
+            dropped.push(i);
         }
     }
+    dropped.sort_unstable();
+    // A study names the groups of the figure it drew, so one whose panel draws a
+    // figure with no group of its own — Brood's linked incubators name none — is
+    // left exactly as it is in that panel; Shoal names none in any of them.
+    let named: Vec<usize> = studies().filter(|i| *i != SHOAL).collect();
+    assert_eq!(dropped, named);
 }
