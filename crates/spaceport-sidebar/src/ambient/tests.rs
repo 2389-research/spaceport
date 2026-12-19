@@ -127,6 +127,25 @@ fn a_study_draws_its_own_colours_when_asked() {
     }
 }
 
+/// The Nearfield has its scenes before it has a style, so Ward's colours are
+/// asked for by scene: its own authored pair on the side its panel is on while the
+/// config asks for it, and the theme's pair while it does not. Both paint, and a
+/// scene with no study still keeps the theme's.
+#[test]
+fn ward_draws_its_own_colours_or_the_themes() {
+    let ward = Some(Scene::Study(Study::Nearfield(9)));
+    for theme in [Theme::default(), light_theme()] {
+        let own = Ink::for_scene(&theme, ward, AmbientColours::Own);
+        let themed = Ink::for_scene(&theme, ward, AmbientColours::Theme);
+        assert_eq!(themed, Ink::of(&theme), "Ward took an ink of its own");
+        assert_ne!(own, themed, "Ward's own colours are the theme's");
+        let authored = palette::of(Study::Nearfield(9)).of_panel(theme.sidebar_background());
+        assert_eq!(own.accent, authored.primary, "Ward's primary");
+        assert_eq!(own.star, authored.muted, "Ward's muted");
+        assert_eq!(own.blocked, themed.blocked, "Ward's blocked is the theme's");
+    }
+}
+
 /// The styles with no study keep the theme's inks when the study's own colours
 /// are on: the beacon's red is the fleet's own state rather than an instrument
 /// the handoff drew, and off draws no scene at all.

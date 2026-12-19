@@ -12,8 +12,12 @@ use spaceport_sidebar::ambient::study::{Scene, Study, scene};
 
 /// A group of [`Ambient::ALL`]: Off alone, the fleet the beacon belongs to, the
 /// ten Alien Instruments studies, the sixteen Exo Array ones, the Duty Cycle's
-/// seven decorative studies, the Far Reach's twenty fleet scenes or the Night
-/// Shift's ten fleet studies.
+/// seven decorative studies, the Far Reach's twenty fleet scenes, the Night
+/// Shift's ten fleet studies or the Nearfield's ten machines at sea.
+///
+/// The Nearfield has its group and no tile in [`Ambient::ALL`] yet: the family's
+/// studies are ported a slice at a time, and the picker lists them with the style
+/// that selects them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
     Alien,
@@ -21,6 +25,7 @@ pub enum Section {
     Exo,
     FarReach,
     Fleet,
+    Nearfield,
     NightShift,
     Off,
 }
@@ -47,6 +52,7 @@ impl Section {
             Self::Fleet => "settings-ambient-section-fleet",
             Self::Exo => "settings-ambient-section-exo",
             Self::FarReach => "settings-ambient-section-far-reach",
+            Self::Nearfield => "settings-ambient-section-nearfield",
             Self::NightShift => "settings-ambient-section-night-shift",
             Self::Off => "settings-ambient-section-off",
         }
@@ -66,5 +72,6 @@ pub fn section(ambient: Ambient) -> Section {
         Some(Scene::Study(Study::DutyCycle(_))) => Section::DutyCycle,
         Some(Scene::Study(Study::FarReach(_))) => Section::FarReach,
         Some(Scene::Study(Study::NightShift(_))) => Section::NightShift,
+        Some(Scene::Study(Study::Nearfield(_))) => Section::Nearfield,
     }
 }

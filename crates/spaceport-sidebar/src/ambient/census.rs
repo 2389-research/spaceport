@@ -128,6 +128,12 @@ impl Census {
         &self.slots
     }
 
+    /// Every agent the fleet lists, however many of them the marks show: the
+    /// denominator a scene's own reveal reads a share of the fleet against.
+    pub(crate) fn total(&self) -> usize {
+        self.total
+    }
+
     /// The share of the whole fleet that is working, in 0..1: how large the
     /// fleet is weighs its busy agents here, whatever its marks show.
     pub(crate) fn activity(&self) -> f32 {

@@ -1,0 +1,381 @@
+//! The family's shared helpers against the handoff's own arithmetic: the reveal
+//! envelope, the relay that staggers it, the census's partition, the bays a roomy
+//! gap earns, the local transform a module is drawn in, and the decorative
+//! primitives — each pinned to the numbers `core.js` produces for the same input.
+//!
+//! The doubles the helpers measure in are the handoff's, so a value here is the
+//! handoff's to a rounding error; the reveal's own second is read from the loop's
+//! `f32` phase, which is why it is held to a hundredth of a thousandth.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use super::*;
+use crate::ambient::census::{self, Census, Unit};
+use crate::ambient::draw::{Draw, Ink, Part};
+use crate::ambient::nearfield::bench::{self, Bench, Stock, count, peak, ramp, seed, turn};
+use crate::ambient::nearfield::support::{Story, bays, relay, story};
+use crate::ambient::stage;
+
+/// The thirteen-agent fleet every golden below was taken with: three blocked,
+/// three working, three idle, two done and two unknown, one of each after another
+/// in the order the census lists them.
+const MIXED: [AgentStatus; 13] = [
+    AgentStatus::Working,
+    AgentStatus::Blocked,
+    AgentStatus::Idle,
+    AgentStatus::Done,
+    AgentStatus::Unknown,
+    AgentStatus::Working,
+    AgentStatus::Blocked,
+    AgentStatus::Idle,
+    AgentStatus::Done,
+    AgentStatus::Unknown,
+    AgentStatus::Working,
+    AgentStatus::Blocked,
+    AgentStatus::Idle,
+];
+
+/// The unit space the goldens were taken in: one local unit to the panel pixel on
+/// both axes, so a helper's own numbers are the numbers below.
+fn unit() -> Unit {
+    Unit::new(1., 1., 248., 400.)
+}
+
+/// The mixed fleet counted, for the bench that reads it.
+fn mixed() -> Census {
+    census::census(&fleet(&MIXED))
+}
+
+/// The reveal envelope of Ward's own second of the loop, over the mixed fleet: the
+/// handoff's `story()` read at `seconds`.
+#[test]
+fn the_reveal_envelope_is_the_handoffs() {
+    let counted = mixed();
+    let bench = Bench::new(&counted, unit(), (100., 140.), 1.);
+    let mut draws = Vec::new();
+    // `core.js`: story() over this census at each of these seconds.
+    for (seconds, u, e) in [
+        (0., 0., 0.),
+        (3., 0., 0.),
+        (4.5, 0., 0.),
+        (6.5, 0.5, 0.932_246_153_846_153_8),
+        (8., 0.875, 0.216_219_200_721_153_83),
+        (9., 1., 0.),
+    ] {
+        let story = story(&drawing(&mut draws, seconds), bench);
+        assert!((story.u - u).abs() < 1e-5, "u at {seconds}: {}", story.u);
+        assert!((story.e - e).abs() < 1e-5, "e at {seconds}: {}", story.e);
+        assert!((story.luxe - 1.).abs() < 1e-12, "luxe at {seconds}");
+    }
+    // A panel that keeps none of the study's detail shows the smallest luxe.
+    let coarse = Bench::new(&counted, unit(), (100., 140.), 0.);
+    assert!((story(&drawing(&mut draws, 6.5), coarse).luxe - 0.36).abs() < 1e-12);
+}
+
+/// The stagger a bank of bays opens on: the middle bay leads, and the ends are
+/// still opening or settling at the same instant.
+#[test]
+fn the_relay_is_the_handoffs_own_stagger() {
+    let three = Story {
+        u: 0.4,
+        e: 0.8,
+        luxe: 1.,
+    };
+    for (j, want) in [
+        (0, 0.798_972_800_925_926),
+        (1, 0.757_990_397_805_212_7),
+        (2, 0.309_046_532_064_472),
+    ] {
+        assert!((relay(three, j, 3) - want).abs() < 1e-12, "bay {j} of 3");
+    }
+    for (j, want) in [
+        (0, 0.798_972_800_925_926),
+        (1, 0.8),
+        (2, 0.757_990_397_805_212_7),
+        (3, 0.566_217_032_643_175_8),
+        (4, 0.309_046_532_064_472),
+    ] {
+        assert!((relay(three, j, 5) - want).abs() < 1e-12, "bay {j} of 5");
+    }
+    // A study that opens one bay has nothing to stagger: at the envelope's own
+    // plateau the single bay shows all of it.
+    let plateau = Story {
+        u: 0.5,
+        e: 0.8,
+        luxe: 1.,
+    };
+    assert!((relay(plateau, 0, 1) - 0.8).abs() < 1e-12);
+    assert!((relay(plateau, 1, 3) - 0.8).abs() < 1e-12);
+}
+
+/// `core.js`'s `partition()`: module `i` of `n` takes every `n`th mark from its own
+/// place, so no agent stands in two modules and none is dropped.
+#[test]
+fn a_partition_hands_each_module_a_disjoint_share() {
+    let counted = mixed();
+    let bench = Bench::new(&counted, unit(), (100., 140.), 1.);
+    let handoff = [
+        (0, "blocked,working,idle,done,unknown"),
+        (1, "blocked,working,idle,done"),
+        (2, "blocked,working,idle,unknown"),
+    ];
+    for (i, want) in handoff {
+        let slice = bench.partition(i, 3);
+        let held = (0..slice.len())
+            .map(|j| name(slice.get(j)))
+            .collect::<Vec<_>>()
+            .join(",");
+        assert_eq!(held, want, "module {i} of 3");
+    }
+}
+
+/// The bays a gap holds: `core.js`'s `bays()`, which fills the long axis, places
+/// the run's bays about the middle, and hands each its own marks.
+#[test]
+fn the_bays_fill_the_gaps_long_axis_as_the_handoff_lays_them() {
+    let counted = mixed();
+    // A wide gap holds three bays across.
+    let across = Bench::new(&counted, unit(), (350., 60.), 1.);
+    let laid = bays(across, 212., 8);
+    assert_eq!(laid.len(), 3);
+    let step = 228.666_666_666_666_66;
+    for (bay, x) in laid.iter().zip([-step, 0., step]) {
+        assert!((bay.step - step).abs() < 1e-9, "step");
+        assert!(!bay.v, "a wide gap runs across");
+        assert!(
+            (bay.x - x).abs() < 1e-9 && bay.y == 0.,
+            "bay {} at {x}",
+            bay.i
+        );
+    }
+    assert_eq!(
+        (0..laid[0].c.len())
+            .map(|j| name(laid[0].c.get(j)))
+            .collect::<Vec<_>>()
+            .join(","),
+        "blocked,working,idle,done,unknown"
+    );
+    // The same room turned down the panel is the same three bays, down.
+    let down = Bench::new(&counted, unit(), (60., 350.), 1.);
+    let laid = bays(down, 212., 8);
+    assert_eq!(laid.len(), 3);
+    assert!(
+        laid.iter().all(|bay| bay.v && bay.x == 0.),
+        "a tall gap runs down"
+    );
+    assert!((laid[2].y - step).abs() < 1e-9 && (laid[0].y + step).abs() < 1e-9);
+    // A short gap holds one bay, and a limit under the room's own is kept.
+    let narrow = Bench::new(&counted, unit(), (100., 140.), 1.);
+    assert_eq!(bays(narrow, 212., 8).len(), 1);
+    assert_eq!(bays(across, 212., 2).len(), 2);
+}
+
+/// The local transform a module is drawn in: `core.js`'s `inset()`, which carries a
+/// bay's own numbers to its origin at its own scale, so a module's geometry is
+/// written once.
+#[test]
+fn a_module_draws_in_its_own_inset_frame() {
+    let counted = mixed();
+    let bench = Bench::new(&counted, unit(), (100., 140.), 1.);
+    let within = bench.inset((10., -25.), 0.6);
+    // `core.js`: inset(g, 10, -25, .6) maps (2, 3) to (11.2, -23.2), and a
+    // radius of 4 to 2.4.
+    assert_close(within.point((2., 3.)), (11.2, -23.2), "the module's origin");
+    assert_close(within.size((4., 4.)), (2.4, 2.4), "the module's scale");
+    // A bay's own bench is the same transform, at the scale its room gives it.
+    let lone = &bays(bench, 212., 8)[0];
+    assert_close(lone.bench(bench).point((0., 0.)), (0., 0.), "the only bay");
+}
+
+/// The decorative primitives: a plate fills its shape and outlines it in its own
+/// ink, a stud is a small turned ring and its bolt, and the dust is a field of
+/// motes breathing on the loop.
+#[test]
+fn the_decorative_primitives_draw_what_the_handoff_draws() {
+    let counted = mixed();
+    let bench = Bench::new(&counted, unit(), (100., 140.), 1.);
+    let glow = f64::from(counted.glow());
+    let mut draws = Vec::new();
+    let square = [(0., 0.), (10., 0.), (10., 10.), (0., 10.)];
+    bench::plate(
+        &mut drawing(&mut draws, 0.),
+        bench,
+        &square,
+        0.17,
+        0.6,
+        Ink::Muted,
+        1.33,
+    );
+    // A plate is the area filled, then the closed outline stroked: two draws, the
+    // fill a little under the quarter, the stroke at the maximum.
+    assert_eq!(draws.len(), 2, "{draws:?}");
+    assert_eq!(draws[0].part(), Part::Figure);
+    let fill = f64::from(alpha(&draws[0]));
+    let stroke = f64::from(alpha(&draws[1]));
+    assert!(
+        (fill - 0.17 * 1.13 * glow).abs() < 1e-6,
+        "the fill at {fill}"
+    );
+    assert!((stroke - 0.6).abs() < 1e-6, "the stroke at {stroke}");
+    match &draws[1] {
+        Draw::Path { points, width, .. } => {
+            assert_eq!(points.len(), 5, "the outline closed");
+            assert!((width - 1.33).abs() < 1e-6, "the stroke at {width}");
+        }
+        other => panic!("{other:?}"),
+    }
+    // A stud is a ten-step ring and a bolt: an arc of ten steps and a square.
+    let mut studs = Vec::new();
+    bench::stud(
+        &mut drawing(&mut studs, 0.),
+        bench,
+        (5., 7.),
+        3.,
+        Ink::Muted,
+    );
+    assert_eq!(studs.len(), 2, "{studs:?}");
+    match &studs[0] {
+        Draw::Path { points, alpha, .. } => {
+            assert_eq!(points.len(), 11, "ten steps of a ring");
+            assert!((alpha - 0.6).abs() < 1e-6, "the ring at {alpha}");
+        }
+        other => panic!("{other:?}"),
+    }
+    match &studs[1] {
+        Draw::Quad { w, h, .. } => {
+            assert!(
+                (w - 1.55).abs() < 1e-4 && (h - 1.55).abs() < 1e-4,
+                "{h} by {w}"
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+    // The dust the handoff scatters over the gap, from its own fixed salt: five
+    // motes and the rule through the first.
+    let mut motes = Vec::new();
+    bench::dust(&mut drawing(&mut motes, 0.), bench, 5, 7);
+    assert_eq!(motes.len(), 6, "{motes:?}");
+    assert!(motes.iter().all(|mote| mote.part() == Part::Atmosphere));
+    // The first mote is the handoff's own: `core.js` scatters it 48.015 across and
+    // 44.7184 down a 100 by 140 half-gap, 2.4 across, breathing at 0.34658462 of
+    // its peak in the muted ink.
+    let (x, y, w, alpha, ink) = match &motes[0] {
+        Draw::Quad {
+            x,
+            y,
+            w,
+            alpha,
+            ink,
+            ..
+        } => (*x, *y, *w, *alpha, *ink),
+        other => panic!("{other:?}"),
+    };
+    // The frame is composed in a 232 by 640 panel, so the gap's middle is at 116.
+    let stage = stage::stage_span_retaining_in(248., 232., 640., &[], false, None, None);
+    assert!(
+        (x + w / 2. - (stage.x + 48.015)).abs() < 1e-3,
+        "the mote's x: {x}"
+    );
+    assert!(
+        (y + w / 2. - (stage.y + 44.7184)).abs() < 1e-3,
+        "the mote's y: {y}"
+    );
+    assert!((w - 2.4).abs() < 1e-5, "the mote's width: {w}");
+    assert_eq!(ink, Ink::Muted, "every seventh mote is the muted ink");
+    let breathed = 0.13 + (0.16 + 0.24 * f64::from(counted.load())) * peak(0.);
+    assert!(
+        (f64::from(alpha) - 1.13 * breathed * glow).abs() < 1e-5,
+        "the mote's breath: {alpha}"
+    );
+}
+
+/// The scale a lengthwise machine lays its marks down: one mark for each counted
+/// agent, and a mark that shrinks as the roster fills so a full scale still fits.
+#[test]
+fn the_scale_shrinks_as_the_roster_fills() {
+    let counted = mixed();
+    let bench = Bench::new(&counted, unit(), (100., 140.), 1.);
+    let stock = Stock::of(bench);
+    // Thirteen agents on a scale a hundred and forty units long: the marks stay at
+    // the handoff's own ceiling.
+    let r = 3.15f64.min(stock.len / bench.mark_count().max(1) as f64 * 0.84);
+    assert!((r - 3.15).abs() < 1e-9, "a thirteen-agent scale at {r}");
+    assert_eq!(bench.marks().len(), 13);
+    let full = census::census(&fleet(&[AgentStatus::Working; 40]));
+    let dense = Bench::new(&full, unit(), (100., 140.), 1.);
+    let dense_stock = Stock::of(dense);
+    let r = 3.15f64.min(dense_stock.len / dense.mark_count().max(1) as f64 * 0.84);
+    assert!(
+        (r - dense_stock.len / 40. * 0.84).abs() < 1e-9,
+        "a full scale at {r}"
+    );
+}
+
+/// The shared arithmetic the handoff's helpers are built on: the integer count a
+/// layout derives, the spike a mote's breath is drawn with, a smoothstep, and the
+/// fixed hash's ten thousand steps.
+#[test]
+fn the_shared_arithmetic_is_the_handoffs() {
+    assert_eq!(count(6.9, 7, 52), 7);
+    assert_eq!(count(52.9, 7, 52), 52);
+    assert_eq!(count(20.0, 7, 52), 20);
+    assert_eq!(count(19.9, 7, 52), 19);
+    // A bound a ten-millionth under a whole number is the handoff's whole number:
+    // the stage's own `f32` scales are what leave it there, and `core.js` counts
+    // nineteen of a genuinely nineteen-and-nine-tenths bound.
+    assert_eq!(count(19.999_999_9, 7, 52), 20);
+    assert!((peak(0.) - 1.).abs() < 1e-12);
+    assert!((ramp(0., 0.4, 0.2) - 0.5).abs() < 1e-12);
+    assert!((ramp(0., 0.4, 0.5) - 1.).abs() < 1e-12);
+    // The handoff's own hash, pinned: `core.js` scatters the same field.
+    for (i, j, want) in [(0, 7, 0.7475), (1, 8, 0.8918), (0, 8, 0.6497)] {
+        assert!((seed(i, j) - want).abs() < 1e-12, "seed({i}, {j})");
+    }
+}
+
+/// The loop's own angle: a whole turn per loop, in the doubles a study measures its
+/// geometry in.
+#[test]
+fn the_turn_is_a_whole_loop() {
+    let mut draws = Vec::new();
+    assert_eq!(turn(&drawing(&mut draws, 0.)), 0.);
+    let quarter = turn(&drawing(&mut draws, 3.));
+    assert!(
+        (quarter - std::f64::consts::TAU / 4.).abs() < 1e-6,
+        "a quarter of the loop turned {quarter}"
+    );
+}
+
+/// Ward's frame `seconds` into the loop, making its draws into `draws`: what a
+/// helper is tested with when it reads the loop's phase and leaves its own marks
+/// on the panel.
+fn drawing<'a>(draws: &'a mut Vec<Draw>, seconds: f32) -> G<'a> {
+    let stage = stage::stage_span_retaining_in(248., 232., 640., &[], false, None, None);
+    G::new(9, 232., seconds, 0.5, stage, draws)
+}
+
+/// The opacity one draw shows.
+fn alpha(draw: &Draw) -> f32 {
+    match draw {
+        Draw::Quad { alpha, .. } | Draw::Path { alpha, .. } => *alpha,
+    }
+}
+
+/// A local point held against the handoff's own to a rounding error.
+fn assert_close(got: (f32, f32), want: (f64, f64), what: &str) {
+    assert!(
+        (f64::from(got.0) - want.0).abs() < 1e-5 && (f64::from(got.1) - want.1).abs() < 1e-5,
+        "{what}: {got:?} against {want:?}"
+    );
+}
+
+/// The handoff's own name for a status, as its `partition()` lists them.
+fn name(status: AgentStatus) -> &'static str {
+    match status {
+        AgentStatus::Blocked => "blocked",
+        AgentStatus::Working => "working",
+        AgentStatus::Idle => "idle",
+        AgentStatus::Done => "done",
+        AgentStatus::Unknown => "unknown",
+    }
+}

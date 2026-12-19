@@ -784,6 +784,122 @@ const DUTY_CYCLE: [Palette; 10] = [
     },
 ];
 
+/// The ten Nearfield studies' palettes, in the family's own order: Keel,
+/// Sounder, Cantor, Flashover, Transfer, Chit, Pinion, Caldera, Cascade and
+/// Ward.
+const NEARFIELD: [Palette; 10] = [
+    // Keel
+    Palette {
+        dark: Pair {
+            primary: 0xffbf6d,
+            muted: 0x7eeaff,
+        },
+        light: Pair {
+            primary: 0x602900,
+            muted: 0x003f57,
+        },
+    },
+    // Sounder
+    Palette {
+        dark: Pair {
+            primary: 0x69f5df,
+            muted: 0xffd888,
+        },
+        light: Pair {
+            primary: 0x00483e,
+            muted: 0x5d3200,
+        },
+    },
+    // Cantor
+    Palette {
+        dark: Pair {
+            primary: 0xe0aaff,
+            muted: 0x7bfff1,
+        },
+        light: Pair {
+            primary: 0x542067,
+            muted: 0x004438,
+        },
+    },
+    // Flashover
+    Palette {
+        dark: Pair {
+            primary: 0xa2baff,
+            muted: 0xff9e98,
+        },
+        light: Pair {
+            primary: 0x2a346a,
+            muted: 0x712324,
+        },
+    },
+    // Transfer
+    Palette {
+        dark: Pair {
+            primary: 0xff997b,
+            muted: 0xfff1ad,
+        },
+        light: Pair {
+            primary: 0x6c2412,
+            muted: 0x4f3700,
+        },
+    },
+    // Chit
+    Palette {
+        dark: Pair {
+            primary: 0xf7dd99,
+            muted: 0x9ee4fd,
+        },
+        light: Pair {
+            primary: 0x583900,
+            muted: 0x003b56,
+        },
+    },
+    // Pinion
+    Palette {
+        dark: Pair {
+            primary: 0xa6faa1,
+            muted: 0xffbb80,
+        },
+        light: Pair {
+            primary: 0x22461a,
+            muted: 0x632900,
+        },
+    },
+    // Caldera
+    Palette {
+        dark: Pair {
+            primary: 0xa1caff,
+            muted: 0xffa8dd,
+        },
+        light: Pair {
+            primary: 0x1b365f,
+            muted: 0x60234c,
+        },
+    },
+    // Cascade
+    Palette {
+        dark: Pair {
+            primary: 0xffb989,
+            muted: 0x89f8ed,
+        },
+        light: Pair {
+            primary: 0x5e2b00,
+            muted: 0x003e44,
+        },
+    },
+    // Ward
+    Palette {
+        dark: Pair {
+            primary: 0xfc8fae,
+            muted: 0xc4edff,
+        },
+        light: Pair {
+            primary: 0x692233,
+            muted: 0x003a52,
+        },
+    },
+];
+
 /// The colours the handoff authored for `study`.
 pub fn of(study: Study) -> Palette {
     match study {
@@ -792,6 +908,7 @@ pub fn of(study: Study) -> Palette {
         Study::Exo(index) => EXO[index],
         Study::FarReach(index) => FAR_REACH[index],
         Study::NightShift(index) => NIGHT_SHIFT[index],
+        Study::Nearfield(index) => NEARFIELD[index],
     }
 }
 
