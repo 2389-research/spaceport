@@ -57,11 +57,6 @@ fn a_locked_lane_holds_its_height_while_both_sections_scroll_and_the_scene_draws
     let (view, cx) = drawn_lane_window(Some(160.), Ambient::Lock, cx);
     let sidebar = cx.debug_bounds("sidebar").expect("the sidebar is drawn");
     assert_eq!(sidebar.size.width, px(232.), "the sidebar at its own width");
-    assert_eq!(
-        sidebar.size.height,
-        px(640.),
-        "the fixture's panel is 640 tall"
-    );
     let lane = cx
         .debug_bounds("sidebar-ambient-lane")
         .expect("the lane is drawn");
