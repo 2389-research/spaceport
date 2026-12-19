@@ -48,6 +48,21 @@ fn a_launch_queues_only_the_devices_the_user_opted_into() {
     assert_eq!(queued, ["lab", "studio"]);
 }
 
+/// A readdress turns the saved automatic connection off, because the new
+/// address proved it is the same server and not that the person wanted this one
+/// opened by itself (`rex::hosts::tests::readdress` pins that write). The launch
+/// reads the same one field it always read, so it opens nothing, and the next
+/// Connect is where the move is answered.
+#[test]
+fn a_readdressed_device_is_not_queued_for_the_launch() {
+    let mut moved = host("bench", false);
+    moved.unconfirmed = true;
+    let mut devices = Devices::with_hosts(vec![moved, host("office", true)]);
+    devices.queue_startup();
+    let queued: Vec<&str> = devices.startup.iter().map(String::as_str).collect();
+    assert_eq!(queued, ["office"]);
+}
+
 #[gpui::test]
 fn rex_turned_off_opens_nothing_at_launch(cx: &mut TestAppContext) {
     let (_view, cx) = launch(cx, vec![host("lab", true)], None);

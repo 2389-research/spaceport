@@ -1,0 +1,396 @@
+// ABOUTME: Write one saved device's change to the catalog and apply its answer.
+// ABOUTME: Hold the panel while the write runs, and follow the device it answers for.
+use super::{Change, Devices, Step};
+use crate::SpaceportWindow;
+use crate::i18n::fl;
+use crate::rex::{
+    Monitor, hosts,
+    hosts::{Host, Mutation},
+};
+use gpui::{prelude::*, *};
+
+/// Why a catalog write was refused, in the panel's words. Matched by variant,
+/// never by its message: the log's sentence is not the panel's.
+fn save_failure(error: &hosts::Error) -> String {
+    match error {
+        hosts::Error::Conflict => fl!("add-device-rex-label-taken"),
+        hosts::Error::Missing => fl!("add-device-rex-missing"),
+        _ => fl!("add-device-rex-store"),
+    }
+}
+
+/// Why a checked address was refused. An address is not a name, so every
+/// refusal here says what the check found rather than what the name wanted.
+fn address_failure(error: &hosts::Error) -> String {
+    match error {
+        hosts::Error::Conflict => fl!("add-device-rex-address-taken"),
+        hosts::Error::Identity => fl!("add-device-rex-address-changed"),
+        hosts::Error::Invalid => fl!("add-device-rex-invalid"),
+        hosts::Error::Missing => fl!("add-device-rex-missing"),
+        _ => fl!("add-device-rex-address-unreached"),
+    }
+}
+
+impl SpaceportWindow {
+    fn rex_device_error(&mut self, error: String, cx: &mut Context<Self>) {
+        if let Some(manage) = self.menu.rex_device.as_mut() {
+            manage.error = Some(error);
+        }
+        cx.notify();
+    }
+
+    /// Writes the typed name, unless it is the one the device already has or
+    /// another saved device's.
+    pub(super) fn rename_rex_device(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(manage) = &self.menu.rex_device else {
+            return;
+        };
+        if manage.input.read(cx).is_composing() {
+            return;
+        }
+        let (target, saved) = (manage.target.clone(), manage.label.clone());
+        let typed = manage.input.read(cx).text().to_owned();
+        let Ok(label) = hosts::label(&typed, &target) else {
+            self.rex_device_error(fl!("add-device-rex-label-invalid"), cx);
+            return;
+        };
+        // Nothing to write when the name is the one the device already has.
+        if label == saved {
+            self.close_rex_device(window, cx);
+            return;
+        }
+        // A name another saved row answers to is refused here, so the refusal
+        // costs no write. The catalog checks again under its own lock in case
+        // another window renamed a device meanwhile.
+        if cx.try_global::<Devices>().is_some_and(|devices| {
+            devices
+                .hosts
+                .iter()
+                .any(|host| host.target != target && host.label == label)
+        }) {
+            self.rex_device_error(fl!("add-device-rex-label-taken"), cx);
+            return;
+        }
+        self.write_rex_device(Mutation::Rename { label, target }, window, cx);
+    }
+
+    /// What the address field holds, unless it is still composing: a field mid
+    /// composition has nothing to check yet.
+    fn typed_rex_address(&self, cx: &App) -> Option<String> {
+        let manage = self.menu.rex_device.as_ref()?;
+        if manage.address.read(cx).is_composing() {
+            return None;
+        }
+        Some(manage.address.read(cx).text().to_owned())
+    }
+
+    /// Checks the typed address against its server and saves only what answered.
+    pub(super) fn check_rex_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(manage) = &self.menu.rex_device else {
+            return;
+        };
+        let target = manage.target.clone();
+        let Some(typed) = self.typed_rex_address(cx) else {
+            return;
+        };
+        // The same rule the Add Device form runs, so the two cannot disagree
+        // about what an address is.
+        let Ok(address) = hosts::address(&typed) else {
+            self.rex_device_error(fl!("add-device-rex-invalid"), cx);
+            return;
+        };
+        // The address the device already has is nothing to check.
+        if address == target {
+            self.set_rex_step(Step::Manage, window, cx);
+            return;
+        }
+        // An address another saved row answers to is refused here, before the
+        // check opens anything. The catalog checks again under its own lock in
+        // case another window saved that address meanwhile.
+        if cx
+            .try_global::<Devices>()
+            .is_some_and(|devices| devices.hosts.iter().any(|host| host.target == address))
+        {
+            self.rex_device_error(fl!("add-device-rex-address-taken"), cx);
+            return;
+        }
+        // A readdress ends this device's live connection (its key stops
+        // matching anything saved), so the new address must not be one a
+        // connection is already open on: that would leave two live monitors
+        // for one server, and no row to disconnect the first from.
+        if Monitor::find(Some(&address), cx).is_some() {
+            self.rex_device_error(fl!("add-device-rex-address-connected"), cx);
+            return;
+        }
+        self.write_rex_address(target, address, window, cx);
+    }
+
+    /// One background job: read the new address, then write the record it
+    /// proved. Nothing between the two reads the panel's own state, so a check
+    /// that fails cannot leave half a change behind.
+    fn write_rex_address(
+        &mut self,
+        target: String,
+        address: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (checking, typed) = (target.clone(), address.clone());
+        let job = cx.background_spawn(async move {
+            let addressed = hosts::readdress(&checking, &typed)?;
+            hosts::update(Mutation::Readdress {
+                addressed,
+                target: checking,
+            })
+        });
+        self.await_rex_device_write(target, Change::Readdress { address }, job, window, cx);
+    }
+
+    pub(super) fn forget_rex_device(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(manage) = &self.menu.rex_device else {
+            return;
+        };
+        let target = manage.target.clone();
+        self.write_rex_device(Mutation::Forget { target }, window, cx);
+    }
+
+    /// Saves the person's answer to the question a readdress left. The answer
+    /// is written before the Connect it answers, so the connect reads a record
+    /// with nothing left to ask about, and a refused write dials nothing.
+    pub(super) fn confirm_rex_connect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(manage) = &self.menu.rex_device else {
+            return;
+        };
+        if manage.writing {
+            return;
+        }
+        let target = manage.target.clone();
+        self.write_rex_device(Mutation::ConfirmConnect { target }, window, cx);
+    }
+
+    pub(super) fn toggle_rex_automatic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(target) = self
+            .menu
+            .rex_device
+            .as_ref()
+            .map(|manage| manage.target.clone())
+        else {
+            return;
+        };
+        let Some(on) = cx
+            .try_global::<Devices>()
+            .and_then(|devices| devices.hosts.iter().find(|host| host.target == target))
+            .map(|host| !host.automatic)
+        else {
+            return;
+        };
+        self.write_rex_device(Mutation::SetAutomatic { on, target }, window, cx);
+    }
+
+    pub(super) fn move_rex_device(
+        &mut self,
+        up: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(target) = self
+            .menu
+            .rex_device
+            .as_ref()
+            .map(|manage| manage.target.clone())
+        else {
+            return;
+        };
+        self.write_rex_device(Mutation::Move { target, up }, window, cx);
+    }
+
+    /// Runs one catalog write on the background executor and applies the
+    /// catalog it answers. A panel that closed meanwhile, or moved to another
+    /// device, drops the answer.
+    fn write_rex_device(
+        &mut self,
+        mutation: Mutation,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let target = mutation.target().to_owned();
+        let change = match mutation {
+            Mutation::ConfirmConnect { .. } => Change::Confirm,
+            Mutation::Forget { .. } => Change::Forget,
+            _ => Change::Edit,
+        };
+        let job = cx.background_spawn(async move { hosts::update(mutation) });
+        self.await_rex_device_write(target, change, job, window, cx);
+    }
+
+    /// Holds the panel while `job` runs and hands its answer to the panel that
+    /// asked, so one change is written at a time and no key reaches a device the
+    /// catalog is already rewriting.
+    fn await_rex_device_write(
+        &mut self,
+        target: String,
+        change: Change,
+        job: Task<Result<Vec<Host>, hosts::Error>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(manage) = self.menu.rex_device.as_mut() {
+            manage.writing = true;
+            manage.error = None;
+        }
+        cx.notify();
+        cx.spawn_in(window, async move |this, cx| {
+            let result = job.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.rex_device_written(&target, change, result, window, cx)
+            });
+        })
+        .detach();
+    }
+
+    /// Applies a write's answer: the saved list replaces the window's, so the
+    /// picker shows what the catalog holds rather than what was asked for. A
+    /// refusal leaves the saved device exactly as it was and says why. A panel
+    /// that closed meanwhile still gets the saved list, and loses only the
+    /// errors it is no longer there to show.
+    pub(in crate::menu) fn rex_device_written(
+        &mut self,
+        target: &str,
+        change: Change,
+        result: Result<Vec<Host>, hosts::Error>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let open = self
+            .menu
+            .rex_device
+            .as_ref()
+            .is_some_and(|manage| manage.target == target);
+        // Where the device sits now: a checked address replaces the record at
+        // the address that answered, so the panel follows it there.
+        let at = match &change {
+            Change::Readdress { address } => address.clone(),
+            Change::Edit | Change::Forget | Change::Confirm => target.to_owned(),
+        };
+        match result {
+            Ok(saved) => {
+                {
+                    let devices = cx.global_mut::<Devices>();
+                    devices.hosts = saved;
+                    devices.error = None;
+                }
+                let remembered = cx.try_global::<Devices>().and_then(|devices| {
+                    devices
+                        .hosts
+                        .iter()
+                        .find(|host| host.target == at)
+                        .map(|host| host.label.clone())
+                });
+                if change == Change::Forget {
+                    // The saved device is gone, whether or not the panel that
+                    // asked is still open: its view detaches and its
+                    // reconnects stop. Its server and shells keep running,
+                    // because forgetting is this client's record alone.
+                    if open {
+                        self.menu.rex_device = None;
+                        window.focus(&self.menu.focus, cx);
+                    }
+                    self.disconnect_rex(target, cx);
+                }
+                if matches!(change, Change::Readdress { .. }) {
+                    // The saved layout belongs to the device, not the address
+                    // it was saved under: move it, so the next connect at the
+                    // new address offers the pane back instead of nothing,
+                    // and nothing stays behind under an address the catalog
+                    // no longer names. An entry that already sat at the new
+                    // address described the same server — the address step
+                    // proved that — so the pane this run's last save verified
+                    // is the one that keeps. The disk record catches up at
+                    // the next quit's capture, which writes only live
+                    // devices.
+                    if let Some(record) = cx.global_mut::<Devices>().restore.as_mut() {
+                        record.devices.retain(|saved| saved.target != *at);
+                        for saved in &mut record.devices {
+                            if saved.target == *target {
+                                saved.target = at.clone();
+                            }
+                        }
+                    }
+                }
+                if open && let Some(manage) = self.menu.rex_device.as_mut() {
+                    // A panel that closed meanwhile still replaced the list;
+                    // it has only stopped showing the saved name in.
+                    manage.writing = false;
+                    manage.error = None;
+                    if let Some(label) = remembered {
+                        manage.label = label;
+                    }
+                    if let Change::Readdress { address } = &change {
+                        // The device is saved at the address that checked: the
+                        // panel shows that address from now on, and offers the
+                        // name and the switches again rather than the field it
+                        // has already used.
+                        manage.target = address.clone();
+                        manage.step = Step::Manage;
+                        let fallback = address.clone();
+                        manage
+                            .input
+                            .update(cx, |input, cx| input.set_placeholder(&fallback, cx));
+                        let focus = manage.input.read(cx).focus.clone();
+                        window.focus(&focus, cx);
+                    }
+                }
+                // A readdress the check proved: the saved record moved to the
+                // new address, so a connection that was open under the old one
+                // is not the device's connection any more — its key names an
+                // address nothing in the catalog answers for, which leaves it
+                // unreachable by the picker, unreconnectable, and unrecorded
+                // at quit (#1210). The address step verified that the new
+                // address answers as the SAME server under the same account,
+                // so ending the live connection here is not a service outage:
+                // the same server keeps running, and the row now offers
+                // Connect at the new address, which opens the same device
+                // again. Whether or not the panel that asked is still open:
+                // the connection is not the panel's. This follows Forget's
+                // proven path instead of re-keying the live monitor, because
+                // the observation and screen tasks hold the old key and no way
+                // to re-feed them from the held transport exists. A rename,
+                // reorder or automatic-connect toggle leaves the address
+                // alone, so the connection keeps running.
+                if matches!(change, Change::Readdress { .. }) {
+                    self.disconnect_rex(target, cx);
+                }
+                if change == Change::Confirm {
+                    // The question is answered, so the panel that asked it
+                    // closes and the Connect the person pressed goes ahead
+                    // against the record the catalog now holds.
+                    self.menu.rex_device = None;
+                    window.focus(&self.menu.focus, cx);
+                    let confirmed = cx.try_global::<Devices>().and_then(|devices| {
+                        devices.hosts.iter().find(|host| host.target == at).cloned()
+                    });
+                    if let Some(host) = confirmed {
+                        self.join_rex(
+                            host.target.clone(),
+                            host.label.clone(),
+                            Some(host),
+                            super::super::Keys::Person,
+                            window,
+                            cx,
+                        );
+                    }
+                }
+            }
+            Err(error) => {
+                if open && let Some(manage) = self.menu.rex_device.as_mut() {
+                    manage.writing = false;
+                    manage.error = Some(match change {
+                        Change::Readdress { .. } => address_failure(&error),
+                        Change::Edit | Change::Forget | Change::Confirm => save_failure(&error),
+                    });
+                }
+            }
+        }
+        cx.notify();
+    }
+}

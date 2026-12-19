@@ -607,6 +607,18 @@ impl SpaceportWindow {
             cx.notify();
             return false;
         }
+        // A record whose address moved is a trust decision the person has not
+        // made yet, so it is asked before anything is dialled. The question is
+        // raised here, where the saved record is in hand, so the row, its
+        // keyboard action and a pane's Reconnect all reach it. The launch never
+        // does: a readdress turns the automatic connection off, and the launch
+        // opens only devices that are turned on.
+        if saved.as_ref().is_some_and(|host| host.unconfirmed) {
+            if keys == Keys::Person {
+                self.ask_rex_connect(&target, window, cx);
+            }
+            return false;
+        }
         let ticket = self.begin_rex(add, window, cx);
         if let Some(monitor) = Monitor::find_mut(Some(&target), cx) {
             monitor.attempting();

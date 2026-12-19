@@ -58,6 +58,9 @@ struct Device<'a> {
     transport: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     uid: Option<u32>,
+    /// Whether the next Connect has to be answered in the app before anything
+    /// is dialled: a moved address is a trust decision no command settles.
+    unconfirmed: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     user_id: Option<&'a str>,
 }
@@ -73,6 +76,7 @@ impl<'a> Device<'a> {
             target: &host.target,
             transport: transport_of(&host.target).map(transport),
             uid: host.uid(),
+            unconfirmed: host.unconfirmed,
             user_id: host.user_id(),
         }
     }
@@ -186,8 +190,10 @@ fn readdress(device: &str, typed: &str) -> crate::Result<Output> {
     })?;
     Ok(Output::message(format!(
         "{} now answers at {moved}: the same server and account answered the new address, \
-         so its identity is unchanged. A running Spaceport applies the address when it next \
-         starts, and the shells on the server keep running",
+         so its identity is unchanged. Its automatic connection is off and its next Connect \
+         asks in the app before it dials; the layout a restart would open still follows the \
+         device. A running Spaceport applies the address when it next starts, and the shells \
+         on the server keep running",
         host.label
     )))
 }
@@ -206,6 +212,12 @@ fn text(device: &Device<'_>) -> String {
         "automatic  {}",
         if device.automatic { "on" } else { "off" }
     ));
+    if device.unconfirmed {
+        lines.push(
+            "next connect  unconfirmed: the address moved, so the app asks before it dials"
+                .to_owned(),
+        );
+    }
     lines.push(format!("account  {}", device.account));
     lines.push(format!("host id  {}", device.host_id));
     if let (Some(uid), Some(gid)) = (device.uid, device.gid) {
