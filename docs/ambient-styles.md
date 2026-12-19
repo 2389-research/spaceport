@@ -470,6 +470,14 @@ What the checks cover:
   arguments giving the same frame, and each study's peak draw count against the
   handoff's `counts.json` (for example
   `ambient::alien::lock::tests::the_peaks_stay_near_the_handoffs_own_counts`).
+  For the three new families the maxima are pinned by study: the Duty Cycle's
+  seven check their quads, paths, path vertices, command count and longest path
+  (`ambient::duty_cycle::tests::every_frame_stays_within_the_handoffs_counts`),
+  each of the Far Reach's twenty its command, quad, path and vertex counts
+  (`ambient::far_reach::regatta::tests::the_peaks_stay_near_the_handoffs_own_counts`
+  is one), and the Night Shift's ten the same four counts
+  (`ambient::night_shift::tests::peaks`, whose hand-run sweep is the wider one
+  the handoff counted).
   It also pins the ported colours: every study's four values against the
   handoff's own table, the side the panel's light picks, that every style
   draws the theme's inks under the default setting, and that the rescue moves
@@ -515,6 +523,66 @@ What the checks cover:
 - `cargo test -p spaceport-settings-window --lib` covers the picker's groups,
   filter and keys, and the inks a thumbnail is painted in under either setting;
   the window-level tests open it, filter, pick and close.
+
+### Golden parity with the handoff's comparator
+
+The Duty Cycle, Far Reach and Night Shift ports are checked against the handoff's
+own geometry rather than against a translation of it. `ambient::tests::parity`
+writes, for every fixture input a package ships, one `{input, draws}` line of
+what this port draws there, and the package's own `compare.cjs` compares that
+dump frame by frame: exact command order, primitive types, ink roles, fill flags
+and vertex counts, coordinates and widths to 0.001 px, and alpha to 0.00001.
+One recipe runs all three:
+
+```sh
+just ambient-parity /path/to/handoff-root
+```
+
+The root holds the packages unpacked under their own names — `Duty-Cycle/`,
+`Far-Reach/` and `Night-Shift/`, each with `core.js`, `compare.cjs` and
+`fixtures/` — and defaults to `$SPACEPORT_AMBIENT_HANDOFF`, then `/tmp/handoffs`.
+The script copies each package to a temporary directory so the comparator reads
+its own `core.js` and fixtures, runs the dump, and pipes it back through the
+package's `compare.cjs`; it never edits a package and never reaches the network.
+
+- **Node is optional.** The handoff's comparator is the only reason Node is
+  needed at all, and CI has no handoff package, so a run without Node, or without
+  a package, prints what is missing and exits 0. The geometry the port promises by
+  itself is the in-tree suite.
+- **Duty Cycle's three watch-count studies** — Dunnage, Muster and Brood — are
+  the designs the Night Shift supersedes, and the port implements the Night
+  Shift's. The Duty Cycle run therefore covers the seven studies the port owns,
+  672 of its 1,536 fixtures. The 864 it leaves are the same 288 inputs per study
+  the Night Shift package draws, and the Night Shift run covers them. Far Reach
+  runs all 5,760 of its fixtures and the Night Shift all 2,880.
+- **Regenerating the fixtures** is the handoff's own operation, not this
+  repository's: in a package, `node check.cjs --write` rewrites that package's
+  `fixtures/*.json` and `counts.json` after an intentional change to its
+  `core.js`, and `node check.cjs` checks them unchanged. A regenerated package is
+  a new handoff revision: re-run `just ambient-parity` against it and read the
+  first frame the comparator names.
+
+### Frame cost against the handoff's budget
+
+`tests/ambient_cost` measures every style's geometry and path build, and
+`what_each_new_study_costs_against_the_handoffs_budget` prints a row for each of
+the thirty-seven new studies — seven Duty Cycle, twenty Far Reach, ten Night
+Shift — the slowest of each family, and the slowest overall:
+
+```sh
+cargo test --release --locked -p spaceport-sidebar --test ambient_cost \
+  what_each_new_study_costs_against_the_handoffs_budget -- --ignored --nocapture
+```
+
+The budget is the handoff's own, about 2 ms a frame at 232 x 780, which at the
+ambient rate is a little over a tenth of one core. The measurement asserts
+nothing about time — a busy machine must not fail a build — so the report is what
+is read. On the machine that ported the families the slowest study was
+`Sounding`, at 0.85 ms on a quiet run and 1.29 ms with the machine loaded, with
+`Selvage` and `Tempest` next and every other study under a millisecond: the
+smallest headroom any of the thirty-seven left was 0.71 ms of the 2 ms budget.
+A study that comes near it is one to cache its fixed geometry for before tuning
+anything else.
 
 ## Current caveats
 
