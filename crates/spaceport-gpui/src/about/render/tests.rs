@@ -1,17 +1,19 @@
 //! What the render foundation is pinned on: the arithmetic both rasters share,
 //! the two phase tables, the coverage and the spans they lay down, the palettes
 //! a scene resolves, the byte order of the surface they all paint into, the
-//! lettering, score, frame and ticker every scene shares, and the six scenes
+//! lettering, score, frame and ticker every scene shares, and the eight scenes
 //! ported on top of them.
 
 use super::*;
 
 mod arithmetic;
+mod burn;
 mod coverage;
 mod edges;
 mod exit;
 mod glyphs;
 mod inks;
+mod liquid;
 mod mask;
 mod outer;
 mod packet;

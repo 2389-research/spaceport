@@ -8,10 +8,13 @@
 //! at the final swap.
 //!
 //! The kit's sprites are stamped a pixel at a time: [`glint`] is one of them, a
-//! plus of mixed light laid over whatever is already drawn, and [`stars`] is a
-//! field of them. [`sky`] and [`terrain`] are the two grounds the Pixel scenes
-//! share: a row-by-row ramp and the value noise a marching landscape reads.
+//! plus of mixed light laid over whatever is already drawn, [`stars`] is a field
+//! of them, and [`sphere`] is the shaded disc Chrome Relay's knot and Liquid
+//! Signal's stamps are built from. [`sky`] and [`terrain`] are the two grounds
+//! the Pixel scenes share: a row-by-row ramp and the value noise a marching
+//! landscape reads.
 
+use super::palette::rgb;
 use super::{Rgba, Surface, blend, math, phase};
 
 /// The surface's width in pixels.
@@ -107,6 +110,61 @@ pub(in crate::about) fn glint(surface: &mut Surface, x: i32, y: i32, radius: i32
         let lit = blend(colour, [0xff, 0xff, 0xff, 0xff], reach);
         dot(surface, x + arm, y, lit);
         dot(surface, x, y + arm, lit);
+    }
+}
+
+/// What a sphere stamp's limb blends toward, and the white of its highlight:
+/// disk.c's `ball` gives both to every sphere it stamps, whatever ramp it is
+/// drawn in.
+const LIMB: Rgba = rgb(0xf9ffff);
+const HIGHLIGHT: Rgba = [0xff, 0xff, 0xff, 0xff];
+
+/// One sample of a sphere stamp, `across` and `down` from its middle, or `None`
+/// outside its disc. disk.c's `ball` in its lit styles: the ramp is the sphere's
+/// own, and the limb and the highlight are the same on every one of them.
+///
+/// This is the stamp Chrome Relay beads its knot with and Liquid Signal hangs
+/// between its bands, so it lives here rather than in either of them.
+pub(in crate::about) fn sphere(
+    across: i32,
+    down: i32,
+    radius: i32,
+    rot: f32,
+    stops: &[Rgba],
+) -> Option<Rgba> {
+    let a = across as f32 / radius as f32;
+    let b = down as f32 / radius as f32;
+    let reach = 1. - a * a - b * b;
+    if reach <= 0. {
+        return None;
+    }
+    let z = reach.sqrt();
+    let lit = 0.5 + 0.48 * b * z + 0.075 * phase::s(rot + 5. * a) * z;
+    let mut shade = ramp(stops, lit);
+    if z < 0.24 {
+        shade = blend(shade, LIMB, 1. - z * 4.);
+    }
+    if (a + 0.34) * (a + 0.34) + (b + 0.49) * (b + 0.49) < 0.018 {
+        shade = HIGHLIGHT;
+    }
+    Some(shade)
+}
+
+/// A whole sphere stamped about `centre`: every sample of the disc that
+/// [`sphere`] answers with a colour, laid down a pixel at a time.
+pub(in crate::about) fn stamp(
+    surface: &mut Surface,
+    centre: (i32, i32),
+    radius: i32,
+    rot: f32,
+    stops: &[Rgba],
+) {
+    for down in -radius..=radius {
+        for across in -radius..=radius {
+            if let Some(shade) = sphere(across, down, radius, rot, stops) {
+                dot(surface, centre.0 + across, centre.1 + down, shade);
+            }
+        }
     }
 }
 
