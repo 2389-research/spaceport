@@ -37,6 +37,10 @@ pub(in crate::about) const RENDERER: usize = 7;
 /// The scene's tempo, which is the beat its kick falls on.
 const BPM: f32 = 140.;
 
+/// The Vector treatment's dust: how many specks and how fast they drift.
+const SPECKS: u32 = 210;
+const SPECK_RATE: f32 = 0.003;
+
 /// The shutter's centre, the point every ring, vane and aperture is measured
 /// from.
 pub(in crate::about) const SHUTTER: Pos = Pos { x: 574., y: 210. };
@@ -237,7 +241,7 @@ fn colour(u: f32, v: f32, t: f32) -> Rgba {
 
 /// The Vector treatment at `t`, drawn in `inks`.
 pub(in crate::about) fn draw_vector(surface: &mut Surface, inks: &Ink, t: f32, lettering: bool) {
-    specks(surface, inks, t);
+    vector::specks(surface, SPECKS, SPECK_RATE, inks, t);
     route(surface, inks, t);
     send(surface, inks, t);
     if lettering {
@@ -284,26 +288,6 @@ fn fibre(channel: usize, inks: &Ink) -> Rgba {
         inks.primary
     } else {
         inks.hot
-    }
-}
-
-/// The scene's dust: 210 specks drifting left across a fixed spread, every
-/// nineteenth of them a cross in the third ink.
-fn specks(surface: &mut Surface, inks: &Ink, t: f32) {
-    for speck in 0..210_u32 {
-        let x = 28.
-            + 744.
-                * math::phase(math::sample(speck + 651) - t * 0.003 * (0.25 + math::sample(speck)));
-        let y = 40. + math::sample(speck + 511) * 361.;
-        let alpha = 0.24 + 0.36 * (0.5 + 0.5 * phase::sn(t + speck as f32 * 6.41));
-        if speck % 19 == 0 {
-            let reach = 1.4 + 2. * alpha;
-            vector::ln(surface, x - reach, y, x + reach, y, inks.third, alpha);
-            vector::ln(surface, x, y - reach, x, y + reach, inks.third, alpha);
-        } else {
-            let radius = 0.34 + math::sample(speck + 56) * 0.51;
-            vector::dot(surface, x, y, radius, inks.primary, alpha);
-        }
     }
 }
 

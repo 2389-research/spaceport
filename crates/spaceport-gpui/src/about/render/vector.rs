@@ -12,6 +12,7 @@
 //! is formed, and every destination write is a blend, so what a later draw puts
 //! down covers what an earlier one did.
 
+use super::palette::Ink;
 use super::{Rgba, Surface, math, phase};
 
 /// The surface's width in samples.
@@ -263,5 +264,33 @@ pub(in crate::about) fn dial(
             colour,
             if tick % 5 == 0 { 0.93 } else { 0.48 },
         );
+    }
+}
+
+/// The scene's dust, field.c's `specks`: `count` specks drifting left across a
+/// fixed spread at `rate` units a second, every nineteenth of them a cross in
+/// the third ink and the rest a dot in the primary one, each breathing on the
+/// scene's clock.
+pub(in crate::about) fn specks(surface: &mut Surface, count: u32, rate: f32, inks: &Ink, t: f32) {
+    for speck in 0..count {
+        let x = 28.
+            + 744.
+                * math::phase(math::sample(speck + 651) - t * rate * (0.25 + math::sample(speck)));
+        let y = 40. + math::sample(speck + 511) * 361.;
+        let alpha = 0.24 + 0.36 * (0.5 + 0.5 * phase::sn(t + speck as f32 * 6.41));
+        if speck % 19 == 0 {
+            let reach = 1.4 + 2. * alpha;
+            ln(surface, x - reach, y, x + reach, y, inks.third, alpha);
+            ln(surface, x, y - reach, x, y + reach, inks.third, alpha);
+        } else {
+            dot(
+                surface,
+                x,
+                y,
+                0.34 + math::sample(speck + 56) * 0.51,
+                inks.primary,
+                alpha,
+            );
+        }
     }
 }

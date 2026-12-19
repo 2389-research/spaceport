@@ -11,15 +11,15 @@
 //! for is GPUI's to change, and a Pixel treatment scaled by a filtered sampler
 //! is not the treatment the Dev Kit draws.
 //!
-//! One scene has a pass of its own here: Deep Packet, first because every scene
-//! after it reuses the helpers its five passes needed. The ground, the edge
-//! scales and the score strips are what every scene wears; the remaining nine
-//! arrive a slice at a time, and nothing about the picture's journey to the
-//! window changes with them.
+//! Two scenes have a pass of their own here — Outer Track, whose globe
+//! projection Bounce Test shares, and Deep Packet, whose five passes every scene
+//! after it borrows from. The ground, the edge scales and the score strips are
+//! what every scene wears; the remaining eight arrive a slice at a time, and
+//! nothing about the picture's journey to the window changes with them.
 
-use super::{Destination, Frame, FrameInput, Scratch};
+use super::{Destination, Frame, FrameInput, Painted, Scratch};
 use crate::about::render::{
-    Rgba, Surface, edges, mask, packet, palette::Ink, pixel, score, vector,
+    Rgba, Surface, edges, mask, outer, packet, palette::Ink, pixel, score, vector,
 };
 use crate::about::session::{Palette, Scene, Style};
 use image::RgbaImage;
@@ -59,7 +59,11 @@ pub(super) fn frame(
         Style::Pixel => Filter::Nearest,
     };
     let picture = {
-        let (surface, plate) = scratch.paint(input.style, inks.ground);
+        let Painted {
+            nebula,
+            plate,
+            surface,
+        } = scratch.paint(input.style, inks.ground);
         // A scene's own drawing, then the frame every Vector scene wears over
         // it: its edge scales and the score strips at the scene's beat. The
         // strips need the compiled score, which a build without it simply
@@ -71,7 +75,7 @@ pub(super) fn frame(
                     edges::edges(surface, renderer, score::beat(t, bpm), &inks, pitch);
                 }
             }
-            Style::Pixel => pixel_pass(surface, renderer, t, input.lettering, &inks, plate),
+            Style::Pixel => pixel_pass(surface, renderer, t, input.lettering, &inks, plate, nebula),
         }
         resample(surface, destination, filter)
     };
@@ -96,13 +100,15 @@ fn kit(scene: Scene) -> (usize, f32) {
     }
 }
 
-/// A scene's own Vector pass, by the renderer id its family sits at. Deep Packet
-/// is the one ported so far; the catalog of slice 4 is what makes every id of
-/// `field.c`'s `switch` reachable, and a scene with no pass yet draws the ground
-/// and the frame it wears.
+/// A scene's own Vector pass, by the renderer id its family sits at. Outer Track
+/// and Deep Packet are the two ported so far; the catalog of slice 4 is what
+/// makes every id of `field.c`'s `switch` reachable, and a scene with no pass
+/// yet draws the ground and the frame it wears.
 fn vector_pass(surface: &mut Surface, renderer: usize, t: f32, lettering: bool, inks: &Ink) {
-    if renderer == packet::RENDERER {
-        packet::draw_vector(surface, inks, t, lettering);
+    match renderer {
+        outer::RENDERER => outer::draw_vector(surface, inks, t, lettering),
+        packet::RENDERER => packet::draw_vector(surface, inks, t, lettering),
+        _ => {}
     }
 }
 
@@ -116,9 +122,19 @@ fn pixel_pass(
     lettering: bool,
     inks: &Ink,
     plate: &mut mask::Cache,
+    nebula: &mut Option<outer::Nebula>,
 ) {
-    if renderer == packet::RENDERER {
-        packet::draw_pixel(surface, inks, t, lettering, plate);
+    match renderer {
+        outer::RENDERER => outer::draw_pixel(
+            surface,
+            inks,
+            t,
+            lettering,
+            plate,
+            nebula.get_or_insert_with(outer::Nebula::new),
+        ),
+        packet::RENDERER => packet::draw_pixel(surface, inks, t, lettering, plate),
+        _ => {}
     }
 }
 

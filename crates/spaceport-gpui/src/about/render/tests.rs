@@ -12,6 +12,7 @@ mod edges;
 mod glyphs;
 mod inks;
 mod mask;
+mod outer;
 mod packet;
 mod score;
 mod spans;
