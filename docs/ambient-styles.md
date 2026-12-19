@@ -373,7 +373,15 @@ behind the figure, and the readouts that fill the room the figure does not use.
 `"all"` draws every part, which is what leaving the key out does, and `"none"`
 keeps the floor and the figure and drops the rest, before the painter cuts the
 frame to its clip. Settings lists the two under **Frames and readouts**, and
-the gallery paints its thumbnails with whichever is in force.
+the gallery paints its thumbnails with whichever is in force. Each of the three
+handoff families also names each study's own dressing in a per-study manifest:
+the Duty Cycle's seven tag the instruments they draw about their figures
+(`crates/spaceport-sidebar/src/ambient/duty_cycle/tests/ornaments.rs`), the Far
+Reach's twenty the beds, rules and hatches their scenes set a figure in
+(`crates/spaceport-sidebar/src/ambient/far_reach/tests/ornaments.rs`), and the
+Night Shift's ten the scenery and measure they lay over one
+(`crates/spaceport-sidebar/src/ambient/night_shift/tests/ornaments.rs`), so
+`"none"` takes those away as well.
 
 ## How it renders
 

@@ -12,6 +12,7 @@ use spaceport_client::protocol::AgentStatus;
 
 mod contract;
 mod fleet;
+mod ornaments;
 mod peaks;
 mod spans;
 mod watch;
