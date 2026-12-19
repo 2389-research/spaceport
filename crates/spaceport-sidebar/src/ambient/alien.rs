@@ -7,6 +7,11 @@
 //! [`INSTRUMENTS`], so a study can be read beside its original. What all ten
 //! share — the edge cues, the backlight and the readouts that fill the room the
 //! figure does not use — is [`readouts`](super::readouts)'s.
+//!
+//! A study draws its figure as [`Part::Figure`] and tags the dressing it draws
+//! about it — its beds, scales, frames and readouts — with [`Part::Plate`] or
+//! [`Part::Hud`], so `[sidebar] ambient_ornaments = "none"` leaves the figure
+//! alone. The ten studies' manifests are listed in `tests/ornaments.rs`.
 
 use super::{
     draw::{G, Part},

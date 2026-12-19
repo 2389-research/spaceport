@@ -6,7 +6,7 @@
 //! mechanical event reads before the aperture narrows.
 
 use super::super::{
-    draw::{G, Ink, Sweep, polar},
+    draw::{G, Ink, Part, Sweep, polar},
     stage::TAU,
 };
 use core::f32::consts::PI;
@@ -28,8 +28,8 @@ const CROSSES: usize = 4;
 pub(super) fn plot(g: &mut G) {
     let (q, m) = (g.q, g.m);
     let grip = grip(q);
-    spokes(g);
-    bezel(g);
+    g.part(Part::Plate, spokes);
+    g.part(Part::Plate, bezel);
     rotors(g, q, m, grip);
     iris(g, q, grip);
 }
@@ -102,14 +102,17 @@ fn rotors(g: &mut G, q: f32, m: f32, grip: f32) {
             }
             if j != 1 {
                 let at = polar(0., 0., r - 10., p + 0.38);
-                g.rune(
-                    at,
-                    3.4,
-                    (b * 3) as i32 + j as i32,
-                    0.56,
-                    if b == 0 { Ink::Muted } else { Ink::Primary },
-                    p + PI / 2. + 0.38,
-                );
+                let ink = if b == 0 { Ink::Muted } else { Ink::Primary };
+                g.part(Part::Hud, |g| {
+                    g.rune(
+                        at,
+                        3.4,
+                        (b * 3) as i32 + j as i32,
+                        0.56,
+                        ink,
+                        p + PI / 2. + 0.38,
+                    );
+                });
             }
         }
         // The wedge each bank carries at its bearing, and the lamp inside it.
@@ -151,11 +154,15 @@ fn iris(g: &mut G, q: f32, grip: f32) {
         1.75,
         Ink::Primary,
     );
-    g.rune((0., 0.), 13., 5, 0.59, Ink::Muted, 0.12 * q.sin());
-    for j in 0..CROSSES {
-        let at = polar(0., 0., 102., j as f32 * PI / 2.);
-        g.cross(at, 4., 0.56, Ink::Muted);
-    }
+    g.part(Part::Hud, |g| {
+        g.rune((0., 0.), 13., 5, 0.59, Ink::Muted, 0.12 * q.sin());
+    });
+    g.part(Part::Plate, |g| {
+        for j in 0..CROSSES {
+            let at = polar(0., 0., 102., j as f32 * PI / 2.);
+            g.cross(at, 4., 0.56, Ink::Muted);
+        }
+    });
     g.light((0., 0.), 27., 0.25 + 0.34 * grip, Ink::Primary);
 }
 

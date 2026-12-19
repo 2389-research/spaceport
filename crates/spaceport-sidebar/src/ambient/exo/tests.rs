@@ -6,6 +6,8 @@
 use super::*;
 use crate::ambient::draw::{Draw, Part};
 
+mod ornaments;
+
 /// The panels the handoff checks every study in: the sidebar at its own width,
 /// a little wider, short and wide, tall and narrow, and large.
 const SIZES: [(f32, f32); 5] = [

@@ -6,7 +6,7 @@
 //! moving the table under them.
 
 use super::super::{
-    draw::{G, Ink, Sweep},
+    draw::{G, Ink, Part, Sweep},
     stage::{TAU, hash, sample},
 };
 use core::f32::consts::PI;
@@ -29,15 +29,17 @@ const TABLE_Y: f32 = 25.;
 
 pub(super) fn plot(g: &mut G) {
     let (q, m) = (g.q, g.m);
-    hops(g);
-    posts(g);
+    g.part(Part::Plate, hops);
+    g.part(Part::Plate, posts);
     // The table's tilt, and the bearing the sweep reads at: both are the loop's.
     let tilt = 0.49 + 0.071 * q.sin();
     let bearing = q + 0.34;
     table(g, tilt, bearing);
     contacts(g, q, m, tilt, bearing);
-    g.corners((24., -47.), (24., 24.), 6., 0.6, Ink::Muted);
-    g.arc((24., -47.), 6., Sweep::ring(), 0.54, 1.2, Ink::Muted);
+    g.part(Part::Plate, |g| {
+        g.corners((24., -47.), (24., 24.), 6., 0.6, Ink::Muted);
+        g.arc((24., -47.), 6., Sweep::ring(), 0.54, 1.2, Ink::Muted);
+    });
 }
 
 /// A point `a` round the table, `r` out from its middle and `lift` above it:
@@ -80,56 +82,60 @@ fn posts(g: &mut G) {
 /// The table under the contacts: its orbits, the spokes across it, the ticks
 /// round its rim and the wedge the sweep reads.
 fn table(g: &mut G, tilt: f32, bearing: f32) {
-    for i in 1..=ORBITS {
-        g.arc(
-            (0., TABLE_Y),
-            16. * i as f32,
-            Sweep::ring().squashed(tilt),
-            if i % 3 != 0 { 0.23 } else { 0.48 },
-            0.93,
-            Ink::Primary,
-        );
-    }
-    for i in 0..SPOKES {
-        let a = i as f32 * TAU / SPOKES as f32;
-        g.path(
-            &[map(a, 5., 0., tilt), map(a, 99., 0., tilt)],
-            if i % 3 != 0 { 0.16 } else { 0.39 },
-            0.82,
-            Ink::Primary,
-        );
-    }
-    for j in 0..TICKS {
-        let a = j as f32 * TAU / TICKS as f32;
-        let reach = if j % 9 != 0 { 103. } else { 108. };
-        g.path(
-            &[map(a, 100., 0., tilt), map(a, reach, 0., tilt)],
-            if j % 9 != 0 { 0.27 } else { 0.56 },
-            1.1,
-            Ink::Primary,
-        );
-    }
+    g.part(Part::Plate, |g| {
+        for i in 1..=ORBITS {
+            g.arc(
+                (0., TABLE_Y),
+                16. * i as f32,
+                Sweep::ring().squashed(tilt),
+                if i % 3 != 0 { 0.23 } else { 0.48 },
+                0.93,
+                Ink::Primary,
+            );
+        }
+        for i in 0..SPOKES {
+            let a = i as f32 * TAU / SPOKES as f32;
+            g.path(
+                &[map(a, 5., 0., tilt), map(a, 99., 0., tilt)],
+                if i % 3 != 0 { 0.16 } else { 0.39 },
+                0.82,
+                Ink::Primary,
+            );
+        }
+        for j in 0..TICKS {
+            let a = j as f32 * TAU / TICKS as f32;
+            let reach = if j % 9 != 0 { 103. } else { 108. };
+            g.path(
+                &[map(a, 100., 0., tilt), map(a, reach, 0., tilt)],
+                if j % 9 != 0 { 0.27 } else { 0.56 },
+                1.1,
+                Ink::Primary,
+            );
+        }
+    });
     // The sweep's own reading: a wedge of sectors under the bearing, and the
     // beam that takes it.
-    for i in 0..SECTORS {
-        let p = bearing - i as f32 * 0.034;
-        g.path(
-            &[
-                map(p, 0., 0., tilt),
-                map(p, 98., 0., tilt),
-                map(p - 0.035, 98., 0., tilt),
-            ],
-            0.22 * (1. - i as f32 / SECTORS as f32),
-            0.,
+    g.part(Part::Hud, |g| {
+        for i in 0..SECTORS {
+            let p = bearing - i as f32 * 0.034;
+            g.path(
+                &[
+                    map(p, 0., 0., tilt),
+                    map(p, 98., 0., tilt),
+                    map(p - 0.035, 98., 0., tilt),
+                ],
+                0.22 * (1. - i as f32 / SECTORS as f32),
+                0.,
+                Ink::Primary,
+            );
+        }
+        g.ray(
+            &[map(bearing, 0., 0., tilt), map(bearing, 100., 0., tilt)],
+            0.58,
+            1.08,
             Ink::Primary,
         );
-    }
-    g.ray(
-        &[map(bearing, 0., 0., tilt), map(bearing, 100., 0., tilt)],
-        0.58,
-        1.08,
-        Ink::Primary,
-    );
+    });
 }
 
 /// The contacts: each one's altitude line down to its foot on the table, the

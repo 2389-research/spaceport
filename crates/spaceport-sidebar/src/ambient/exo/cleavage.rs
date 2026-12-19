@@ -7,7 +7,7 @@
 //! figure.
 
 use super::super::{
-    draw::{G, Ink, Sweep},
+    draw::{G, Ink, Part, Sweep},
     stage::{TAU, hash},
 };
 
@@ -53,19 +53,23 @@ pub(super) fn plot(g: &mut G) {
     }
     // The plane itself, seen at the same foreshortening as the frame, and the
     // two lamps that read its height on the beam.
-    g.arc(
-        (0., cut),
-        BEAM,
-        Sweep::ring().squashed(0.135),
-        0.56,
-        1.02,
-        Ink::Muted,
-    );
-    g.line((-BEAM, cut), (BEAM, cut), 0.46, 0.85, Ink::Muted);
-    for side in [-1., 1.] {
-        g.light((BEAM * side, cut), 6., 0.59, Ink::Muted);
-    }
-    g.corners((0., 0.), (201., 267.), 12., 0.46, Ink::Primary);
+    g.part(Part::Hud, |g| {
+        g.arc(
+            (0., cut),
+            BEAM,
+            Sweep::ring().squashed(0.135),
+            0.56,
+            1.02,
+            Ink::Muted,
+        );
+        g.line((-BEAM, cut), (BEAM, cut), 0.46, 0.85, Ink::Muted);
+        for side in [-1., 1.] {
+            g.light((BEAM * side, cut), 6., 0.59, Ink::Muted);
+        }
+    });
+    g.part(Part::Plate, |g| {
+        g.corners((0., 0.), (201., 267.), 12., 0.46, Ink::Primary);
+    });
 }
 
 /// A corner of the crystal at `layer`, `around` facets round its axis.

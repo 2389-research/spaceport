@@ -6,7 +6,7 @@
 //! cipher key sets the seal's width and which glyphs the columns carry.
 
 use super::super::{
-    draw::{G, Ink, Sweep},
+    draw::{G, Ink, Part, Sweep},
     stage::clamp,
 };
 use core::f32::consts::PI;
@@ -43,9 +43,11 @@ const CHAIN: [[f32; 2]; 11] = [
 pub(super) fn plot(g: &mut G) {
     let (q, m) = (g.q, g.m);
     let key = key(m);
-    columns(g, q, key);
-    g.corners((0., 0.), (115., 150.), 12., 0.58, Ink::Primary);
-    rails(g);
+    g.part(Part::Hud, |g| columns(g, q, key));
+    g.part(Part::Plate, |g| {
+        g.corners((0., 0.), (115., 150.), 12., 0.58, Ink::Primary);
+    });
+    g.part(Part::Plate, rails);
     seal(g, q, m);
     crossing(g, q, key);
 }
@@ -128,9 +130,11 @@ fn crossing(g: &mut G, q: f32, key: i32) {
     let y = 57. * (2. * q).sin();
     g.line((-55., y), (55., y), 0.44, 1.15, Ink::Muted);
     g.light((0., y), 10., 0.6, Ink::Muted);
-    for (side, id) in [(-1., key + 6), (1., key + 2)] {
-        g.rune((side * 25., 53.), 6., id, 0.58, Ink::Muted, 0.);
-    }
+    g.part(Part::Hud, |g| {
+        for (side, id) in [(-1., key + 6), (1., key + 2)] {
+            g.rune((side * 25., 53.), 6., id, 0.58, Ink::Muted, 0.);
+        }
+    });
 }
 
 /// The seal's chain on the loop's clock: each hinge sways by the share of the

@@ -8,7 +8,7 @@
 //! one, and the comb below measures what each line leaves.
 
 use super::super::{
-    draw::{G, Ink, Sweep, polar},
+    draw::{G, Ink, Part, Sweep, polar},
     stage::{TAU, hash, ramp, sample},
 };
 
@@ -65,20 +65,22 @@ fn scans(g: &mut G, x: f32, y: f32) {
 /// The marks round the rim, each a tick whose reach follows the loop, except
 /// those the transit is covering.
 fn ticks(g: &mut G, x: f32, y: f32, q: f32) {
-    for j in 0..RIM {
-        let angle = TAU * j as f32 / RIM as f32;
-        let (u, v) = polar(0., 0., DISC + 2., angle);
-        if (u - x).hypot(v - y) <= TRANSIT {
-            continue;
+    g.part(Part::Plate, |g| {
+        for j in 0..RIM {
+            let angle = TAU * j as f32 / RIM as f32;
+            let (u, v) = polar(0., 0., DISC + 2., angle);
+            if (u - x).hypot(v - y) <= TRANSIT {
+                continue;
+            }
+            let reach = 78. + 9. * hash(j, 43) + 3. * (q * 2. + angle * 4.).sin();
+            g.path(
+                &[(u, v), polar(0., 0., reach, angle)],
+                0.28,
+                0.89,
+                Ink::Primary,
+            );
         }
-        let reach = 78. + 9. * hash(j, 43) + 3. * (q * 2. + angle * 4.).sin();
-        g.path(
-            &[(u, v), polar(0., 0., reach, angle)],
-            0.28,
-            0.89,
-            Ink::Primary,
-        );
-    }
+    });
 }
 
 /// The disc and its occluder: the disc's own rim, the transit's, the transit's
@@ -103,14 +105,16 @@ fn rims(g: &mut G, x: f32, y: f32, q: f32) {
 /// The comb under the disc: one bar per column, its height measuring how far
 /// the transit has moved from that column, so a grazing one lifts a single end.
 fn comb(g: &mut G, along: f32, m: f32) {
-    for i in -COMB..=COMB {
-        let at = along + i as f32 * 0.054;
-        let reach = 77. * at.sin();
-        let depth = 24. * m + 17. * at.cos() - 11.;
-        let tall = 3. + 18. * ramp(0., 97., reach.hypot(depth));
-        let c = if i == 0 { Ink::Muted } else { Ink::Primary };
-        g.rect((4.1 * i as f32, 125. - tall), (2.9, tall), 0.42, c);
-    }
+    g.part(Part::Hud, |g| {
+        for i in -COMB..=COMB {
+            let at = along + i as f32 * 0.054;
+            let reach = 77. * at.sin();
+            let depth = 24. * m + 17. * at.cos() - 11.;
+            let tall = 3. + 18. * ramp(0., 97., reach.hypot(depth));
+            let c = if i == 0 { Ink::Muted } else { Ink::Primary };
+            g.rect((4.1 * i as f32, 125. - tall), (2.9, tall), 0.42, c);
+        }
+    });
 }
 
 /// The trace below the comb: one wave whose phase follows the loop and whose

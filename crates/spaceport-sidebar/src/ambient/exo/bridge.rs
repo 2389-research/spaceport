@@ -7,7 +7,7 @@
 //! no two arrive together.
 
 use super::super::{
-    draw::{G, Ink, Sweep},
+    draw::{G, Ink, Part, Sweep},
     stage::{TAU, fract, sample},
 };
 use core::f32::consts::PI;
@@ -47,10 +47,12 @@ pub(super) fn plot(g: &mut G) {
         g.light((0., side * pole), 14., 0.59, Ink::Muted);
     }
     // The picket of sockets the left-hand bank takes down the far edge.
-    for j in -6..=6 {
-        let y = j as f32 * 14.;
-        g.line((-91., y), (-85., y), 0.43, 0.97, Ink::Primary);
-    }
+    g.part(Part::Hud, |g| {
+        for j in -6..=6 {
+            let y = j as f32 * 14.;
+            g.line((-91., y), (-85., y), 0.43, 0.97, Ink::Primary);
+        }
+    });
 }
 
 /// The lines themselves, the charge each one carries and, on every third line,

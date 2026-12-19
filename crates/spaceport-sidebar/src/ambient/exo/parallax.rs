@@ -6,7 +6,7 @@
 //! corridor aside, and the near frames stay almost stationary as it does.
 
 use super::super::{
-    draw::{G, Ink, polar},
+    draw::{G, Ink, Part, polar},
     stage::{TAU, fract, ramp, sample},
 };
 use core::f32::consts::PI;
@@ -87,12 +87,14 @@ fn marks(g: &mut G, corridor: &Corridor) {
 /// at the place down the corridor the loop has reached and drawn as a shaft
 /// rather than a line, so each narrows as it recedes.
 fn rays(g: &mut G, corridor: &Corridor) {
-    for i in 0..RAYS {
-        let f = fract(g.t + i as f32 / RAYS as f32);
-        let a = TAU * (i as f32 + 0.5) / RAYS as f32;
-        let ray = sample(7, |v, _| corridor.at(f * (1. - v * 0.088), a));
-        g.ray(&ray, 0.59 * (f * PI).sin(), 1.48, Ink::Muted);
-    }
+    g.part(Part::Hud, |g| {
+        for i in 0..RAYS {
+            let f = fract(g.t + i as f32 / RAYS as f32);
+            let a = TAU * (i as f32 + 0.5) / RAYS as f32;
+            let ray = sample(7, |v, _| corridor.at(f * (1. - v * 0.088), a));
+            g.ray(&ray, 0.59 * (f * PI).sin(), 1.48, Ink::Muted);
+        }
+    });
 }
 
 #[cfg(test)]

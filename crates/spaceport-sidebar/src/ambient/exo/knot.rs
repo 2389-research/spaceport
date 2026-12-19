@@ -7,7 +7,7 @@
 //! projection turns the curve away from the camera.
 
 use super::super::{
-    draw::{G, Ink, polar},
+    draw::{G, Ink, Part, polar},
     stage::TAU,
 };
 
@@ -47,10 +47,12 @@ pub(super) fn plot(g: &mut G) {
     // The head rides the same share of the curve the camera has turned to.
     let head = knot(q, q);
     g.light((head[0], head[1]), 6., 0.55, Ink::Muted);
-    for j in 0..MARKS {
-        let at = polar(0., 0., BEZEL, j as f32 * TAU / MARKS as f32);
-        g.cross(at, 4., 0.54, Ink::Primary);
-    }
+    g.part(Part::Plate, |g| {
+        for j in 0..MARKS {
+            let at = polar(0., 0., BEZEL, j as f32 * TAU / MARKS as f32);
+            g.cross(at, 4., 0.54, Ink::Primary);
+        }
+    });
 }
 
 /// The cable as its rings: one per step round the knot, each the section's own

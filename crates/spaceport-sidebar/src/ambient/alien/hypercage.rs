@@ -7,7 +7,7 @@
 //! reads as depth without hiding what is behind it.
 
 use super::super::{
-    draw::{G, Ink, Sweep, polar},
+    draw::{G, Ink, Part, Sweep, polar},
     stage::{TAU, clamp},
 };
 use core::f32::consts::PI;
@@ -31,7 +31,7 @@ pub(super) fn plot(g: &mut G) {
     let (q, m) = (g.q, g.m);
     let nodes: Vec<[f32; 3]> = (0..VERTICES).map(|j| project(j, q, m)).collect();
     cells(g, &nodes);
-    bezel(g);
+    g.part(Part::Plate, bezel);
     edges(g, &nodes);
     ring(g, q);
 }
@@ -160,16 +160,20 @@ fn ring(g: &mut G, q: f32) {
             0.92,
             Ink::Primary,
         );
-        g.cross(polar(0., 0., 99., at), 3., 0.35, Ink::Primary);
+        g.part(Part::Plate, |g| {
+            g.cross(polar(0., 0., 99., at), 3., 0.35, Ink::Primary);
+        });
     }
-    for i in 0..TRACERS {
-        g.dot(
-            polar(0., 0., 93., q + i as f32 * 0.042),
-            1.8,
-            0.55 - i as f32 * 0.03,
-            Ink::Muted,
-        );
-    }
+    g.part(Part::Hud, |g| {
+        for i in 0..TRACERS {
+            g.dot(
+                polar(0., 0., 93., q + i as f32 * 0.042),
+                1.8,
+                0.55 - i as f32 * 0.03,
+                Ink::Muted,
+            );
+        }
+    });
 }
 
 /// A projected vertex as a point in the panel's local units.

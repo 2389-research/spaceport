@@ -6,7 +6,7 @@
 //! second emitter, which slides the collision through the array.
 
 use super::super::{
-    draw::{G, Ink, Sweep, arc_points},
+    draw::{G, Ink, Part, Sweep, arc_points},
     stage::TAU,
 };
 use core::f32::consts::PI;
@@ -58,7 +58,9 @@ pub(super) fn plot(g: &mut G) {
         g.arc((side * spacing, y), 14., Sweep::ring(), 0.58, 1.3, ink);
         g.light((side * spacing, y), 8., 0.6, ink);
     }
-    g.corners((0., 0.), (198., 229.), 10., 0.53, Ink::Primary);
+    g.part(Part::Plate, |g| {
+        g.corners((0., 0.), (198., 229.), 10., 0.53, Ink::Primary);
+    });
 }
 
 /// How strongly a front that has travelled `distance` lights a cell, at `phase`

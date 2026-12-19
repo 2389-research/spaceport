@@ -8,6 +8,11 @@
 //! sixteen share — the edge cues, the backlight and the readouts that fill the
 //! room the figure does not use — is [`readouts`]'s, the Exo Array's own
 //! preamble rather than the alien instruments'.
+//!
+//! A study draws its figure as [`Part::Figure`] and tags the dressing it draws
+//! about it — its beds, scales, frames and readouts — with [`Part::Plate`] or
+//! [`Part::Hud`], so `[sidebar] ambient_ornaments = "none"` leaves the figure
+//! alone. The sixteen studies' manifests are listed in `tests/ornaments.rs`.
 
 use super::{
     draw::{G, Part},

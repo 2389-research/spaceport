@@ -7,7 +7,7 @@
 //! envelope.
 
 use super::super::{
-    draw::{G, Ink, Sweep, polar},
+    draw::{G, Ink, Part, Sweep, polar},
     stage::{TAU, sample},
 };
 
@@ -35,16 +35,18 @@ pub(super) fn plot(g: &mut G) {
     }
     // The scale: one tick per station round the rosette, its length following
     // the same wave the envelopes sample.
-    for i in 0..TICKS {
-        let p = i as f32 * TAU / TICKS as f32;
-        g.line(
-            polar(0., 0., 100., p),
-            polar(0., 0., 102. + 6. * (5. * p + q).sin().powi(2), p),
-            0.43,
-            0.87,
-            if i % 5 == 0 { Ink::Muted } else { Ink::Primary },
-        );
-    }
+    g.part(Part::Plate, |g| {
+        for i in 0..TICKS {
+            let p = i as f32 * TAU / TICKS as f32;
+            g.line(
+                polar(0., 0., 100., p),
+                polar(0., 0., 102. + 6. * (5. * p + q).sin().powi(2), p),
+                0.43,
+                0.87,
+                if i % 5 == 0 { Ink::Muted } else { Ink::Primary },
+            );
+        }
+    });
     for i in 0..LAMPS {
         g.light(
             wave(q + i as f32 * TAU / LAMPS as f32, 0.54, q, m),

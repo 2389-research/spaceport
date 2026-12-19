@@ -6,7 +6,7 @@
 //! keeps its own turn and its own radius.
 
 use super::super::{
-    draw::{G, Ink, Sweep},
+    draw::{G, Ink, Part, Sweep},
     stage::TAU,
 };
 
@@ -98,8 +98,12 @@ fn deck(g: &mut G, q: f32, j: i32, sep: f32, squash: f32) {
             g.dot(point(a, r, 9.), 2.34, 0.59, Ink::Muted);
         }
     }
-    g.line((r + 1., v), (87., v), 0.38, 0.87, Ink::Primary);
-    g.rune((92., v), 4.6, 8 + j, 0.51, Ink::Primary, 0.);
+    g.part(Part::Plate, |g| {
+        g.line((r + 1., v), (87., v), 0.38, 0.87, Ink::Primary);
+    });
+    g.part(Part::Hud, |g| {
+        g.rune((92., v), 4.6, 8 + j, 0.51, Ink::Primary, 0.);
+    });
 }
 
 /// The fuel column: the strands hanging through the stack between the deck
@@ -133,9 +137,11 @@ fn core(g: &mut G, q: f32) {
     }
     g.ray(&[(-87., 2.), (87., 2.)], 0.53, 1.25, Ink::Primary);
     g.light((0., 2.), 25., 0.59, Ink::Primary);
-    for j in 0..STUDS {
-        g.dot((-89., -92. + 18. * j as f32), 2.2, 0.41, Ink::Primary);
-    }
+    g.part(Part::Hud, |g| {
+        for j in 0..STUDS {
+            g.dot((-89., -92. + 18. * j as f32), 2.2, 0.41, Ink::Primary);
+        }
+    });
 }
 
 #[cfg(test)]
