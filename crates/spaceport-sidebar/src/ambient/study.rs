@@ -164,6 +164,16 @@ pub fn scene(ambient: Ambient) -> Option<Scene> {
         Ambient::Dispatch => Scene::Study(Study::NightShift(7)),
         Ambient::Orchard => Scene::Study(Study::NightShift(8)),
         Ambient::Galley => Scene::Study(Study::NightShift(9)),
+        Ambient::Keel => Scene::Study(Study::Nearfield(0)),
+        Ambient::Sounder => Scene::Study(Study::Nearfield(1)),
+        Ambient::Cantor => Scene::Study(Study::Nearfield(2)),
+        Ambient::Flashover => Scene::Study(Study::Nearfield(3)),
+        Ambient::Transfer => Scene::Study(Study::Nearfield(4)),
+        Ambient::Chit => Scene::Study(Study::Nearfield(5)),
+        Ambient::Pinion => Scene::Study(Study::Nearfield(6)),
+        Ambient::Caldera => Scene::Study(Study::Nearfield(7)),
+        Ambient::Cascade => Scene::Study(Study::Nearfield(8)),
+        Ambient::Ward => Scene::Study(Study::Nearfield(9)),
     })
 }
 

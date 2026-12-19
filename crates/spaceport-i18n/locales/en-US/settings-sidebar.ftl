@@ -104,6 +104,20 @@ settings-sidebar-ambient-dispatch = Dispatch
 settings-sidebar-ambient-orchard = Orchard
 settings-sidebar-ambient-galley = Galley
 
+## Ambient fleet machines: the ten Nearfield displays, each a machine aboard a
+## ship that works the fleet's census into its own figure.
+
+settings-sidebar-ambient-keel = Keel
+settings-sidebar-ambient-sounder = Sounder
+settings-sidebar-ambient-cantor = Cantor
+settings-sidebar-ambient-flashover = Flashover
+settings-sidebar-ambient-transfer = Transfer
+settings-sidebar-ambient-chit = Chit
+settings-sidebar-ambient-pinion = Pinion
+settings-sidebar-ambient-caldera = Caldera
+settings-sidebar-ambient-cascade = Cascade
+settings-sidebar-ambient-ward = Ward
+
 settings-sidebar-placement-panel = Own section
 settings-sidebar-placement-nested = Under workspaces
 

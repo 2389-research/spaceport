@@ -4,17 +4,18 @@ The sidebar can paint an optional scene behind its rows: an instrument turning
 in an empty room, an invented specimen under a scan plane, or a small garden
 living in the space under the rows. The scenes are decoration, with a few
 that read the fleet: the beacon, which lights when any agent is blocked, the
-garden, which lives a creature for every agent, and the Night Shift's ten
-studies, whose figures are drawn from the fleet's census. Each reads the
-daemon's snapshot — a status and the row it stands for, never a name — so a
-supervisor can see from across the room what the house is doing. Nothing in the
-layer reads a workspace name, a device, a measurement or terminal content.
+garden, which lives a creature for every agent, and the Night Shift's ten and
+the Nearfield's ten studies, whose figures are drawn from the fleet's census.
+Each reads the daemon's snapshot — a status and the row it stands for, never a
+name — so a supervisor can see from across the room what the house is doing.
+Nothing in the layer reads a workspace name, a device, a measurement or terminal
+content.
 
 Product requirements for the ambient work — the three new handoff families, the gap rule, the locked ambient lane and the ornaments preference — are in [`docs/spaceport/notes/ambient-effects-prd.md`](spaceport/notes/ambient-effects-prd.md).
 
-It is off unless asked for. Sixty-six styles are the `Ambient` enum in
+It is off unless asked for. Seventy-six styles are the `Ambient` enum in
 `crates/spaceport-settings/src/sidebar_style.rs`, listed by `Ambient::ALL` in
-the same file: off, the fleet's two scenes, then the handoffs' sixty-three
+the same file: off, the fleet's two scenes, then the handoffs' seventy-three
 studies in order.
 
 ```text
@@ -33,6 +34,7 @@ crates/spaceport-sidebar/src/ambient/exo/        the sixteen Exo Array studies
 crates/spaceport-sidebar/src/ambient/duty_cycle/ the seven Duty Cycle studies
 crates/spaceport-sidebar/src/ambient/far_reach/   the twenty Far Reach studies
 crates/spaceport-sidebar/src/ambient/night_shift/ the ten Night Shift studies
+crates/spaceport-sidebar/src/ambient/nearfield/  the ten Nearfield studies
 crates/spaceport-sidebar/src/ambient/draw.rs     the ordered draws a study makes
 crates/spaceport-gpui/src/sidebar/view/ambient.rs  the view that paints the scene behind the rows
 crates/spaceport-gpui/src/sidebar/render/frame.rs  the sidebar frame; opens the occupancy measurement
@@ -63,10 +65,10 @@ it was laid out at, and the layer draws against what the frame before
 reported. A pinned host, a search field in place of a heading and a footer
 that appears move the gap without changing any row count.
 
-## The 66 styles
+## The 76 styles
 
-Off, the fleet's two scenes, then the sixty-three studies the handoffs ported.
-The spelling is what the config file takes, and the groups are the seven the
+Off, the fleet's two scenes, then the seventy-three studies the handoffs ported.
+The spelling is what the config file takes, and the groups are the eight the
 picker groups them by.
 
 ### Off
@@ -259,23 +261,54 @@ poses, because a still of an empty fleet would be the floor alone.
 | Orchard | `orchard` | A trellised fruit tree carries one graft for every agent the fleet lists, its crown and taproot sharing one stem. |
 | Galley | `galley` | A line of stockpots on a foundry tender's range, one dumpling in the broth for every agent the fleet lists, the vats heating as they work. |
 
+### Nearfield
+
+Ten machines aboard a ship that works the room's agents into its own figure,
+from the Nearfield handoff. Every one reads the fleet's census and nothing else
+about it — how many agents stand in each state, never which agent or which pane
+— and the census is a station on the machine: a gauge slider's cutter, a pin
+that feels for a dent, a chit punched for one row. Each mark carries the ink its
+row's own dot draws and a structural keyline as well, so a single-ink panel
+still tells a blocked agent from a working one by shape, and a fleet with no
+agent in it draws the floor alone. How hard the fleet works raises the glow a
+faint structural mark is drawn at and quickens each figure's sway, and a working
+or finished agent opens the family's one reveal, a four-second action each study
+places at its own second of the loop. The handoff marks no ornament groups of
+its own: every shape a study draws is the machine and is tagged `figure`, except
+Keel's drifting motes, which are the bench's haze and are tagged `atmosphere`.
+The picker draws each of them against the same small synthetic fleet the garden
+poses, because a still of an empty fleet would be the floor alone.
+
+| Style | Config spelling | What it draws |
+| --- | --- | --- |
+| Keel | `keel` | A height field rolls about a point just above its middle, its ladder staying plumb as the terrain banks and a dial turning with the roll, while the approach lights run out of the notch. |
+| Sounder | `sounder` | A transducer casts a fan of returns up into the ice overhead, and the scale down its sounding cable is the fleet's own: one mark per agent the fleet lists. |
+| Cantor | `cantor` | Two drives pull a sheet of light in perpendicular directions, so the trace stands between the oscillators at every point of the surface. |
+| Flashover | `flashover` | Two serrated conductors face each other with filaments jumping between their teeth, forking thicker and further as the fleet takes up work. |
+| Transfer | `transfer` | Two reservoirs deform under one tide, a stream of nested spirals piped out of the middle of the pair into the receiving tank. |
+| Chit | `chit` | A continuous punched strip turns over in space, one row for each agent the fleet lists, a blocked chit gaining two square punches of its own. |
+| Pinion | `pinion` | Two opposed banks of piston probes reach across the gap for a swept hull, a working pin extending further and a blocked one sitting short of the surface. |
+| Caldera | `caldera` | A bed of crest profiles is projected from the back of the room to its front, its relief sharpening as the fleet works, with the fleet's own scale along the receiving edge. |
+| Cascade | `cascade` | A rank of hinged relay faces stands up down each mail track as a moving wave reaches it, a blocked door staying shut whatever the wave does. |
+| Ward | `ward` | A key blank in a control track, with a gauge station either side of it and a cutter following each tooth: a working station bites in and a blocked one parks clear of the blade. |
+
 ## What a fleet scene reads
 
-Far Reach and Night Shift are drawn from one reading of the fleet, the census
-in `crates/spaceport-sidebar/src/ambient/census.rs`: how many agents stand in
-each state, never which agent or which pane. The five states are counted in
-one order — blocked, working, idle, done, and one the daemon has not named —
-and the marks a scene lays out follow it, so a blocked agent is placed before
-a working one however the fleet happens to list them. A scene lists at most
-forty marks; past that the marks saturate in that order while the load still
-reads the whole fleet, so a room this full does not read as busier than it is.
-The load is mostly the share of the fleet working and partly the working count
-against a dozen busy agents, the handoff's own peak, and it sets the glow a
-faint structural mark is drawn at and the sway a figure crosses between its
-slow and its fast harmonics. A status mark is exempt from both: it says what a
-row's dot says. Nothing here reads a name, a title, a pane or terminal text,
-so a fleet whose agents were renamed draws the same frame, and an empty fleet
-counts nothing at all, so its room is the floor alone.
+The Far Reach, the Night Shift and the Nearfield are drawn from one reading of
+the fleet, the census in `crates/spaceport-sidebar/src/ambient/census.rs`: how
+many agents stand in each state, never which agent or which pane. The five
+states are counted in one order — blocked, working, idle, done, and one the
+daemon has not named — and the marks a scene lays out follow it, so a blocked
+agent is placed before a working one however the fleet happens to list them. A
+scene lists at most forty marks; past that the marks saturate in that order
+while the load still reads the whole fleet, so a room this full does not read as
+busier than it is. The load is mostly the share of the fleet working and partly
+the working count against a dozen busy agents, the handoff's own peak, and it
+sets the glow a faint structural mark is drawn at and the sway a figure crosses
+between its slow and its fast harmonics. A status mark is exempt from both: it
+says what a row's dot says. Nothing here reads a name, a title, a pane or
+terminal text, so a fleet whose agents were renamed draws the same frame, and an
+empty fleet counts nothing at all, so its room is the floor alone.
 
 ## Scene colours: the theme's, or the study's own
 
@@ -287,7 +320,7 @@ under Ambient in Settings → Sidebar.
   primary accent for the figure and its muted colour for the marks that frame
   it. Every scene shares that one pair, so the layer reads as the panel's own
   light.
-- **`own`** gives each of the sixty-three studies the two hues the handoff
+- **`own`** gives each of the seventy-three studies the two hues the handoff
   authored for it. The handoff picked four values per study — a dark panel's
   and a light panel's variant of each of its two inks — and they are ported
   unchanged in `crates/spaceport-sidebar/src/ambient/palette.rs`. A study is a
@@ -305,7 +338,7 @@ against such a panel — the WCAG minimum for meaningful graphics — is lifted 
 OKLCH lightness, keeping its hue and moving only as far as it must to reach
 3:1 (`contrast::ink`; the standard setting's 3:1, whatever the contrast setting
 asks of the chrome's own marks). A panel the handoff drew on, and every bundled
-theme's, is left exactly as authored, so all 252 values the handoffs wrote are
+theme's, is left exactly as authored, so all 292 values the handoffs wrote are
 drawn as written on every bundled theme; a panel a side's ink falls short on
 takes the rescue, whichever side it is nearer.
 
@@ -388,11 +421,11 @@ Night Shift pages.
 ## How to pick one
 
 **Settings → Sidebar → Ambient.** The row shows the style in force; clicking
-it opens a searchable gallery over all sixty-six styles, grouped Off, Fleet,
+it opens a searchable gallery over all seventy-six styles, grouped Off, Fleet,
 Alien Instruments, Exo Array (with the four Exo families), Duty Cycle, Far
-Reach and Night Shift, the style in force checked; typing filters by name,
-section or family, the arrow keys step the tiles, Enter picks and Escape closes
-(`crates/spaceport-settings-window/src/pages/sidebar/ambient.rs`). Every
+Reach, Night Shift and Nearfield, the style in force checked; typing filters by
+name, section or family, the arrow keys step the tiles, Enter picks and Escape
+closes (`crates/spaceport-settings-window/src/pages/sidebar/ambient.rs`). Every
 thumbnail is painted in the inks in force, so the gallery shows the colours a
 style would be drawn in before it is picked. **Scene colours**, the row under
 it, switches between the theme's inks and the study's own.
@@ -525,14 +558,14 @@ so a test can pin the shapes rather than the pixels.
 
 ## Sources, mockups and tests
 
-The scenes are ports of five handoff packages, **Alien Instruments** (ten
-studies), **Exo Array** (sixteen, in four groups), **Duty Cycle** (ten, of
-which seven are decorative studies and three are the Night Shift's),
-**Far Reach** (twenty, in four departments) and **Night Shift** (ten fleet
-studies). Each package ships a
-README with the port rules, `counts.json` with the peak quads, paths and path
-vertices per study, `check.cjs` regenerating the numeric fixtures, and packs
-of briefs, videos and reduced-motion stills. Its swatches and DOM rows are
+The scenes are ports of six handoff packages, **Alien Instruments** (ten
+studies), **Exo Array** (sixteen, in four groups), **Duty Cycle** (ten, of which
+seven are decorative studies and three are the Night Shift's), **Far Reach**
+(twenty, in four departments), **Night Shift** (ten fleet studies) and
+**Nearfield** (ten machines, each worked by the fleet's census). Each package
+ships a README with the port rules, `counts.json` with the peak quads, paths and
+path vertices per study, `check.cjs` regenerating the numeric fixtures, and
+packs of briefs, videos and reduced-motion stills. Its swatches and DOM rows are
 illustrative, not native captures.
 
 Mockups:
@@ -567,7 +600,7 @@ What the checks cover:
   It also pins the ported colours: every study's four values against the
   handoff's own table, the side the panel's light picks, that every style
   draws the theme's inks under the default setting, and that the rescue moves
-  an authored ink only on a panel far from both reference sides — all 252
+  an authored ink only on a panel far from both reference sides — all 292
   values stay as written on every bundled theme, a mid-grey panel lifts the
   inks that fall short of 3:1 there while keeping their hue, and a panel on
   either reference side is untouched
@@ -585,7 +618,7 @@ What the checks cover:
   frame tells the four states apart with a finished creature below a dozing one,
   no creature is drawn over a row, and the pointer marks only the creature it is
   on.
-- `cargo test -p spaceport-settings --lib` parses all sixty-six spellings,
+- `cargo test -p spaceport-settings --lib` parses all seventy-six spellings,
   checks the default is `off`, and refuses malformed values; it does the same
   for `ambient_colours`'s and `ambient_ornaments`'s two spellings each, and
   checks a draft that changes only one of those keys writes only that key.
@@ -667,6 +700,10 @@ Shift — the slowest of each family, and the slowest overall:
 cargo test --release --locked -p spaceport-sidebar --test ambient_cost \
   what_each_new_study_costs_against_the_handoffs_budget -- --ignored --nocapture
 ```
+
+The Nearfield's ten have their own row-per-study measurement beside it,
+`what_a_frame_of_each_nearfield_study_costs`, taken per study as the family
+landed; Keel is the family's slowest at 0.69 ms mean at 232 x 780.
 
 The budget is the handoff's own, about 2 ms a frame at 232 x 780, which at the
 ambient rate is a little over a tenth of one core. The measurement asserts

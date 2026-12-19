@@ -408,10 +408,9 @@ fn what_each_new_study_costs_against_the_handoffs_budget() {
     );
 }
 
-/// The Nearfield's studies, which no style selects yet: the family lands one
-/// study at a time, and the rows belong beside the styles' own because they are
-/// the first of a family whose cost gate is still open. A slot the family has
-/// not filled yet draws the floor alone and has no row.
+/// The Nearfield's studies, listed in the family's own order: the rows belong
+/// beside the styles' own because the family's cost gate is still open. A slot
+/// the family has not filled yet draws the floor alone and has no row.
 ///
 /// Each row carries the handoff's own number for the same study beside it, so
 /// the row reads as the port's cost against the pack's rather than on its own.

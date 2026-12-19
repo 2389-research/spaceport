@@ -11,6 +11,7 @@ use spaceport_settings::{AmbientColours, AmbientOrnaments, Theme};
 use std::{cell::RefCell, rc::Rc};
 
 mod far_reach;
+mod nearfield;
 mod sections;
 
 /// Every report the picker made, in the order its controls made them.

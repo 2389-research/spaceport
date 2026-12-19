@@ -102,8 +102,8 @@ impl DeviceFooter {
 /// the fleet rather than an instrument the handoff drew — the blocked beacon and
 /// the fleet garden; the ten alien instruments, the sixteen Exo Array studies,
 /// the Duty Cycle's seven decorative studies, the Far Reach's twenty fleet
-/// scenes and the Night Shift's ten fleet scenes follow them in the handoff's
-/// order.
+/// scenes, the Night Shift's ten fleet scenes and the Nearfield's ten machines
+/// follow them in the handoff's order.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Ambient {
@@ -330,13 +330,48 @@ pub enum Ambient {
     /// A line of stockpots on a foundry tender's range, one dumpling in the
     /// broth for every agent the fleet lists, the vats heating as they work.
     Galley,
+    /// A height field rolls about a point just above its middle, its ladder
+    /// staying plumb as the terrain banks and a dial turning with the roll,
+    /// while the approach lights run out of the notch.
+    Keel,
+    /// A transducer casts a fan of returns up into the ice overhead, and the
+    /// scale down its sounding cable is the fleet's own: one mark per agent the
+    /// fleet lists.
+    Sounder,
+    /// Two drives pull a sheet of light in perpendicular directions, so the
+    /// trace stands between the oscillators at every point of the surface.
+    Cantor,
+    /// Two serrated conductors face each other with filaments jumping between
+    /// their teeth, forking thicker and further as the fleet takes up work.
+    Flashover,
+    /// Two reservoirs deform under one tide, a stream of nested spirals piped
+    /// out of the middle of the pair into the receiving tank.
+    Transfer,
+    /// A continuous punched strip turns over in space, one row for each agent
+    /// the fleet lists, a blocked chit gaining two square punches of its own.
+    Chit,
+    /// Two opposed banks of piston probes reach across the gap for a swept
+    /// hull, a working pin extending further and a blocked one sitting short of
+    /// the surface.
+    Pinion,
+    /// A bed of crest profiles is projected from the back of the room to its
+    /// front, its relief sharpening as the fleet works, with the fleet's own
+    /// scale along the receiving edge.
+    Caldera,
+    /// A rank of hinged relay faces stands up down each mail track as a moving
+    /// wave reaches it, a blocked door staying shut whatever the wave does.
+    Cascade,
+    /// A key blank in a control track, with a gauge station either side of it
+    /// and a cutter following each tooth: a working station bites in and a
+    /// blocked one parks clear of the blade.
+    Ward,
 }
 
 impl Ambient {
     /// Every style, in the handoff's display order: off, the fleet's two
     /// scenes, then the ten Alien Instruments studies, the sixteen Exo Array
-    /// studies, the seven Duty Cycle ones, the twenty Far Reach ones and the
-    /// Night Shift's ten.
+    /// studies, the seven Duty Cycle ones, the twenty Far Reach ones, the Night
+    /// Shift's ten and the Nearfield's ten.
     pub const ALL: &[Self] = &[
         Self::Off,
         Self::Beacon,
@@ -404,6 +439,16 @@ impl Ambient {
         Self::Dispatch,
         Self::Orchard,
         Self::Galley,
+        Self::Keel,
+        Self::Sounder,
+        Self::Cantor,
+        Self::Flashover,
+        Self::Transfer,
+        Self::Chit,
+        Self::Pinion,
+        Self::Caldera,
+        Self::Cascade,
+        Self::Ward,
     ];
 
     /// The style after this one in [`Self::ALL`], wrapping from the last back
@@ -485,6 +530,16 @@ impl Ambient {
             Self::Dispatch => "settings-sidebar-ambient-dispatch",
             Self::Orchard => "settings-sidebar-ambient-orchard",
             Self::Galley => "settings-sidebar-ambient-galley",
+            Self::Keel => "settings-sidebar-ambient-keel",
+            Self::Sounder => "settings-sidebar-ambient-sounder",
+            Self::Cantor => "settings-sidebar-ambient-cantor",
+            Self::Flashover => "settings-sidebar-ambient-flashover",
+            Self::Transfer => "settings-sidebar-ambient-transfer",
+            Self::Chit => "settings-sidebar-ambient-chit",
+            Self::Pinion => "settings-sidebar-ambient-pinion",
+            Self::Caldera => "settings-sidebar-ambient-caldera",
+            Self::Cascade => "settings-sidebar-ambient-cascade",
+            Self::Ward => "settings-sidebar-ambient-ward",
         }
     }
 
@@ -557,6 +612,16 @@ impl Ambient {
             Self::Dispatch => "dispatch",
             Self::Orchard => "orchard",
             Self::Galley => "galley",
+            Self::Keel => "keel",
+            Self::Sounder => "sounder",
+            Self::Cantor => "cantor",
+            Self::Flashover => "flashover",
+            Self::Transfer => "transfer",
+            Self::Chit => "chit",
+            Self::Pinion => "pinion",
+            Self::Caldera => "caldera",
+            Self::Cascade => "cascade",
+            Self::Ward => "ward",
         }
     }
 }

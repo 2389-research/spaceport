@@ -92,7 +92,7 @@ pub enum Report {
     /// What the ambient scene draws around its figure was switched to this.
     AmbientOrnaments(AmbientOrnaments),
     /// The ambient picker's control was clicked: the window opens the gallery
-    /// its sixty-six styles are picked in.
+    /// its seventy-six styles are picked in.
     AmbientOpen,
     /// When the device footer is drawn.
     DeviceFooter(DeviceFooter),
@@ -363,7 +363,7 @@ impl<'a> Drawn<'a> {
     }
 
     /// The ambient scene's row: the scene in force, over the control that opens
-    /// the gallery, which lists all sixty-six.
+    /// the gallery, which lists all seventy-six.
     fn ambient_row(&self, entry: &Entry) -> ui::Row<'a> {
         let on_report = self.on_report.clone();
         ui::row(self.look, entry).control(ambient::control(
