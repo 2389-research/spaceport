@@ -54,6 +54,7 @@ mod host_load;
 mod i18n;
 mod icon_font_notice;
 mod icons;
+mod identity;
 mod input;
 mod integrations;
 #[cfg(windows)]
