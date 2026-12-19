@@ -48,6 +48,27 @@ fn text_size(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> f32 
     view.read_with(cx, |view, _| view.config.ui.size)
 }
 
+/// Every row the document says, in the order the box says them: the reading
+/// area's rows and the OK that closes them. Declared once, so the suites that
+/// hold the box still read one list rather than two copies of it.
+const ROWS: [&str; 15] = [
+    "about-name",
+    "about-version",
+    "about-publisher",
+    "about-repository",
+    "about-summary",
+    "about-upstream-credits",
+    "about-unaffiliated",
+    "about-website",
+    "about-upstream-repository",
+    "about-modifications",
+    "about-original-copyright",
+    "about-license",
+    "about-notices",
+    "about-greets",
+    "about-close",
+];
+
 /// The height the wordmark's rows stack to at a window text size of `text`:
 /// its cell size, a whole number of pixels, times the rows
 /// [`crate::about::mark::MARK`] spells.

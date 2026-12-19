@@ -235,3 +235,68 @@ fn an_expansion_keeps_the_readers_place(cx: &mut TestAppContext) {
     );
     assert_eq!(bounds(cx, "about-greets").origin, place);
 }
+
+/// The last stop of the page's keyboard is drawn as held while it holds it: OK
+/// already carries the panel's own frame, so its ring is that frame in the
+/// accent and a pixel heavier, and the row measures differently either way. A
+/// stop the keyboard has left looks the way the box opened.
+#[gpui::test]
+fn the_ok_says_so_while_it_holds_the_keyboard(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    draw(&view, cx);
+    assert_eq!(view.read_with(cx, |view, _| view.about.focused), Field::Ok);
+    let held = bounds(cx, "about-close");
+    cx.simulate_keystrokes("tab");
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert_eq!(
+        view.read_with(cx, |view, _| view.about.focused),
+        Field::Options
+    );
+    let left = bounds(cx, "about-close");
+    assert_ne!(left.size, held.size, "OK is drawn the same focused or not");
+
+    for _ in 1..Field::ALL.len() {
+        cx.simulate_keystrokes("tab");
+    }
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert_eq!(view.read_with(cx, |view, _| view.about.focused), Field::Ok);
+    assert_eq!(bounds(cx, "about-close").size, held.size);
+}
+
+/// The reading area scrolls from the keyboard as it does from the wheel: a
+/// narrow window folds rows the reader can still reach, and an expansion gives
+/// the place back.
+#[gpui::test]
+fn the_keys_scroll_the_reading_area_and_an_expansion_keeps_the_place(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    cx.simulate_resize(size(px(320.), px(580.)));
+    open_document(&view, cx);
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert_eq!(
+        view.read_with(cx, |view, _| view.about.reading.offset()).y,
+        px(0.),
+        "the reading area starts at the top"
+    );
+    cx.simulate_keystrokes("down");
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let scrolled = view.read_with(cx, |view, _| view.about.reading.offset());
+    assert!(scrolled.y < px(0.), "a key did not scroll the reading area");
+    cx.simulate_keystrokes("pagedown");
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let further = view.read_with(cx, |view, _| view.about.reading.offset());
+    assert!(further.y < scrolled.y, "a page key did not move further");
+    cx.simulate_keystrokes("pageup");
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let back = view.read_with(cx, |view, _| view.about.reading.offset());
+    assert!(back.y >= further.y, "a page key did not come back");
+
+    cx.simulate_keystrokes("f");
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    cx.simulate_keystrokes("f");
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert_eq!(
+        view.read_with(cx, |view, _| view.about.reading.offset()),
+        back,
+        "returning lost the place the keys left"
+    );
+}

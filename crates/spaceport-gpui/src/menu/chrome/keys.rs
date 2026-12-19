@@ -262,6 +262,9 @@ impl SpaceportWindow {
             "enter" if self.menu.page == Some(Page::VersionMismatch) => {
                 self.act_on_version_mismatch(window, cx);
             }
+            // The 1.0 route's About page spends its own Enter on whichever stop
+            // it holds. This arm is the legacy overlay's: it draws none of those
+            // stops, so Enter closes the box in one step, as it always did.
             "enter" if self.menu.page == Some(Page::About) => {
                 self.dismiss_menu(window, cx);
             }

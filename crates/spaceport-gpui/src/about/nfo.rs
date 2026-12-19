@@ -329,17 +329,28 @@ impl SpaceportWindow {
     }
 
     /// OK, framed as a release file's own sign-off.
+    ///
+    /// It is the last stop of the page's keyboard, so it says so the way every
+    /// other stop does: the accent ring the version row and the transport draw.
+    /// OK already carries the panel's own frame, so its ring is that frame in
+    /// the accent and a pixel heavier, rather than a second border beside it.
     pub(super) fn render_about_close(&self, text: f32, cx: &mut Context<Self>) -> Stateful<Div> {
         let theme = &self.theme;
+        let accent = crate::menu::accent(theme);
+        let focused = self.about.route == Route::Document && self.about.focused == Field::Ok;
         div()
             .id("about-close")
             .debug_selector(|| "about-close".into())
             .mt(px(text * 0.6))
             .px(px(text))
             .cursor_pointer()
-            .border_1()
-            .border_color(rgb(theme.active))
-            .hover(|style| style.border_color(crate::menu::accent(theme)))
+            .border(px(if focused { 2. } else { 1. }))
+            .border_color(if focused { accent } else { rgb(theme.active) })
+            // A stop the keyboard already holds needs no hover: the ring is
+            // saying where the next Enter goes.
+            .when(!focused, move |ok| {
+                ok.hover(move |style| style.border_color(accent))
+            })
             .child(fl!("about-ok"))
             .on_click(cx.listener(|this, _, window, cx| {
                 cx.stop_propagation();

@@ -6,8 +6,12 @@
 //! every key to the page first, and a key the page does not spend falls through
 //! to the chrome, which closes the box as it always has. Nothing here reaches
 //! another page, another window or a pane.
+//!
+//! Only the 1.0 route's stops exist to walk. The legacy overlay has none of them
+//! on screen, so it keeps the chrome's own keys — Enter and Escape close the box
+//! in one step, as they did before this page had a keyboard of its own.
 
-use super::session::Field;
+use super::session::{Field, Route};
 use crate::{SpaceportWindow, menu::Page};
 use gpui::*;
 
@@ -20,7 +24,7 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.menu.page != Some(Page::About) {
+        if self.menu.page != Some(Page::About) || self.about.route != Route::Document {
             return false;
         }
         match event.keystroke.key.as_str() {
@@ -34,6 +38,16 @@ impl SpaceportWindow {
             }
             "enter" => {
                 self.about_enter(window, cx);
+            }
+            // The reading area scrolls whatever the window's size leaves out of
+            // its box, so a keyboard can reach a folded row the way the wheel
+            // does. Keys move the document only while it is on screen and no
+            // surface is over it.
+            "up" | "down" | "pageup" | "pagedown"
+                if !self.about.options && !self.about.expanded =>
+            {
+                self.about_scroll(event.keystroke.key.as_str(), cx);
+                self.spend(window, cx);
             }
             // The page's own surfaces go first: the options, then the
             // expansion, and only then the box, which the chrome closes.
@@ -63,6 +77,21 @@ impl SpaceportWindow {
                 }
             }
         }
+    }
+
+    /// Scrolls the reading area by one press: a line's worth for the arrows, a
+    /// page for the page keys, from the same three-line step the keybind list
+    /// takes.
+    fn about_scroll(&mut self, key: &str, cx: &mut Context<Self>) {
+        let reading = &self.about.reading;
+        let distance = if key.starts_with("page") {
+            reading.bounds().size.height * 0.8
+        } else {
+            px(self.config.ui.line_height() * 3.)
+        };
+        let direction = if key.ends_with("up") { 1. } else { -1. };
+        reading.set_offset(reading.offset() + point(px(0.), distance * direction));
+        cx.notify();
     }
 
     /// Copies the version alone, and says so in the row's own words: success

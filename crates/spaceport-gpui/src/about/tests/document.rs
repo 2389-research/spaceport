@@ -20,25 +20,6 @@ const SIZES: [(f32, f32); 6] = [
     (1024., 768.),
 ];
 
-/// Every row the document says, in the order the box says them.
-const ROWS: [&str; 15] = [
-    "about-name",
-    "about-version",
-    "about-publisher",
-    "about-repository",
-    "about-summary",
-    "about-upstream-credits",
-    "about-unaffiliated",
-    "about-website",
-    "about-upstream-repository",
-    "about-modifications",
-    "about-original-copyright",
-    "about-license",
-    "about-notices",
-    "about-greets",
-    "about-close",
-];
-
 /// The bounds of `selector` on the frame just drawn.
 fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> {
     cx.debug_bounds(selector)
