@@ -1,5 +1,5 @@
 [package]
-description            = "The notification-sound policy and the worker that plays bounded custom or bundled MP3s"
+description            = "The notification-sound policy, the worker that plays bounded custom or bundled MP3s, and the About box's tracker-module decoder"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-sound"

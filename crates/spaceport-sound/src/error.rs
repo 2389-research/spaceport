@@ -37,6 +37,8 @@ pub enum Error {
     Timeout,
     #[error("{0}")]
     Toml(#[from] toml::de::Error),
+    #[error(transparent)]
+    Tracker(#[from] crate::tracker::Error),
 }
 
 impl Error {
@@ -66,6 +68,7 @@ impl Error {
             Self::Stream(_) => "stream",
             Self::Timeout => "timeout",
             Self::Toml(_) => "toml",
+            Self::Tracker(_) => "tracker",
         }
     }
 }

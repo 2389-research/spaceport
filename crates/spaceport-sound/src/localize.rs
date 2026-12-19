@@ -26,6 +26,9 @@ impl Localize for Error {
             Self::Stream(error) => fl!("error-sound-stream", error = error.to_string()),
             Self::Timeout => fl!("error-sound-timeout"),
             Self::Toml(error) => error.to_string(),
+            // A bundled module that will not decode is a defect in the build,
+            // logged where it happens; the box draws its scene without music.
+            Self::Tracker(error) => error.to_string(),
         }
     }
 }
