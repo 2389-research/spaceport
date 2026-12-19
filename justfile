@@ -260,6 +260,13 @@ crates:
 sort:
     python3 scripts/check-sorted.py --fix
 
+# Fail when GitHub issues and the spaceport-crew board disagree: an open
+# issue with no card, or a done card on an open issue (g1414). Needs gh and
+# $ARTIFACT_HOST_URL; reverse drifts are listed, never fixed.
+check-board-sync:
+    PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_check_board_sync.py
+    python3 scripts/check-board-sync.py
+
 # Fail when the Spaceport specification's cross-file references, evidence
 # paths or generated views are out of step (docs/spaceport/tools/README.md).
 # Runs the tool tests in a virtual environment with the pinned requirements.
