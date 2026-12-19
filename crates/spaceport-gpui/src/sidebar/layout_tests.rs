@@ -825,6 +825,8 @@ pub(crate) fn fixture_window(
         _sidebar_invalidation: SpaceportWindow::invalidate_sidebar(cx),
         _host_theme: SpaceportWindow::observe_host_theme(cx),
         _notification_mutes: SpaceportWindow::observe_notification_mutes(cx),
+        _about_music: SpaceportWindow::observe_about_music(cx),
+        about_music: crate::about::Music::new(),
         browser: crate::browser::new_browser(cx),
         _browser_tabs: cx.observe_global::<crate::browser::Store>(|_, cx| cx.notify()),
         _device_tags: cx.observe_global::<crate::device_tags::DeviceTags>(|_, cx| cx.notify()),

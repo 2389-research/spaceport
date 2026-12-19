@@ -84,6 +84,7 @@ impl SpaceportWindow {
         let core_key = launched.core_key.clone();
         let mut this = Self {
             // keep-sorted start
+            _about_music: effects.about_music,
             _activation: effects.activation,
             _appearance: effects.appearance,
             _browser_tabs: effects.browser_tabs,
@@ -100,6 +101,7 @@ impl SpaceportWindow {
             _worktree_notes: effects.worktree_notes,
             about: Default::default(),
             about_frame: cx.new(|_| crate::about::FrameView::new()),
+            about_music: crate::about::Music::new(),
             about_since: None,
             active: window.is_window_active(),
             activity: Default::default(),
@@ -329,6 +331,7 @@ impl SpaceportWindow {
         let device_tags_changed = Self::observe_device_tags(cx);
         let worktree_notes = Self::observe_worktree_notes(window, cx);
         let notification_mutes = Self::observe_notification_mutes(cx);
+        let about_music = Self::observe_about_music(cx);
         let prefix_interceptor = Self::intercept_prefix(window, cx);
         let activation = cx.observe_window_activation(window, |this, window, cx| {
             this.active = window.is_window_active();
@@ -361,6 +364,7 @@ impl SpaceportWindow {
         let rex_surface = Self::release_rex_surface(cx);
         let terminal_focus = Self::leave_region_with_terminal(focus, window, cx);
         Effects {
+            about_music,
             activation,
             appearance,
             browser_tabs,
@@ -493,6 +497,7 @@ impl Launched {
 /// The subscriptions and task a new window holds, so [`SpaceportWindow::new`]
 /// can start them in one block and keep its fields sorted.
 struct Effects {
+    about_music: Subscription,
     activation: Subscription,
     appearance: Subscription,
     browser_tabs: Subscription,

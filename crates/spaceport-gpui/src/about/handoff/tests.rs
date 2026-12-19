@@ -11,6 +11,7 @@ use core::prelude::v1::test;
 
 mod bytes;
 mod lifecycle;
+mod music;
 mod switch;
 mod view;
 

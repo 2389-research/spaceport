@@ -13,6 +13,54 @@ use std::{
     time::Instant,
 };
 
+/// The ten modules the About box ships, under the kit's own file names: the
+/// scores [`tracker::decode`](crate::tracker::decode) reads, which the music
+/// plays two loops of and the box's own table names scene by scene.
+pub(crate) fn bundled() -> [(&'static str, &'static [u8]); 10] {
+    [
+        (
+            "01.mod",
+            include_bytes!("../../../assets/about/music/01.mod"),
+        ),
+        (
+            "02.mod",
+            include_bytes!("../../../assets/about/music/02.mod"),
+        ),
+        (
+            "03.mod",
+            include_bytes!("../../../assets/about/music/03.mod"),
+        ),
+        (
+            "04.mod",
+            include_bytes!("../../../assets/about/music/04.mod"),
+        ),
+        (
+            "05.mod",
+            include_bytes!("../../../assets/about/music/05.mod"),
+        ),
+        (
+            "06.mod",
+            include_bytes!("../../../assets/about/music/06.mod"),
+        ),
+        (
+            "07.mod",
+            include_bytes!("../../../assets/about/music/07.mod"),
+        ),
+        (
+            "08.mod",
+            include_bytes!("../../../assets/about/music/08.mod"),
+        ),
+        (
+            "09.mod",
+            include_bytes!("../../../assets/about/music/09.mod"),
+        ),
+        (
+            "10.mod",
+            include_bytes!("../../../assets/about/music/10.mod"),
+        ),
+    ]
+}
+
 /// One endpoint's live state as a poll reads it, owned by a test so it can
 /// change between polls as a reconnection or a newer snapshot would.
 pub(crate) struct Endpoint {

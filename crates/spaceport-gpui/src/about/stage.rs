@@ -175,30 +175,36 @@ impl SpaceportWindow {
         let field = offer.field;
         let held = self.about.focused == field;
         let chosen = offer.chosen;
-        control_shell(&self.theme, field.id(), offer.name.clone(), true)
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap(px(4.))
-            .aria_selected(chosen)
-            .when(chosen, |shell| {
-                shell
-                    .border_1()
-                    .border_color(crate::menu::accent(&self.theme))
-                    .text_color(crate::menu::accent(&self.theme))
-            })
-            .when(held, |shell| {
-                shell
-                    .border_1()
-                    .border_color(crate::menu::accent(&self.theme))
-            })
-            .child(div().flex_none().child(label_text(&offer.name)))
-            .when(offer.swatch, |shell| shell.child(swatch()))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                cx.stop_propagation();
-                this.take_option(field);
-                cx.notify();
-            }))
+        control_shell(
+            &self.theme,
+            field.id(),
+            offer.name.clone(),
+            Role::Button,
+            true,
+        )
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(4.))
+        .aria_selected(chosen)
+        .when(chosen, |shell| {
+            shell
+                .border_1()
+                .border_color(crate::menu::accent(&self.theme))
+                .text_color(crate::menu::accent(&self.theme))
+        })
+        .when(held, |shell| {
+            shell
+                .border_1()
+                .border_color(crate::menu::accent(&self.theme))
+        })
+        .child(div().flex_none().child(label_text(&offer.name)))
+        .when(offer.swatch, |shell| shell.child(swatch()))
+        .on_click(cx.listener(move |this, _, _, cx| {
+            cx.stop_propagation();
+            this.take_option(field);
+            cx.notify();
+        }))
     }
 
     /// Takes one offer of the display options: what the stage draws and how.

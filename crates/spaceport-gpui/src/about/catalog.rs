@@ -139,6 +139,34 @@ const ENTRIES: [SceneEntry; 10] = [
     },
 ];
 
+/// The ten scores, compiled in, in picker order: the module each scene plays,
+/// as the bytes the box ships. `01.mod` plays display `02`, because the kit
+/// numbers its files and its scenes apart; [`Scene::module`] carries the spec's
+/// own name for each one, and the test that decodes them holds this table to the
+/// loop lengths `render/score.json` gives the same picker.
+const SCORES: [&[u8]; 10] = [
+    // 01 Outer Track
+    include_bytes!("../../../../assets/about/music/10.mod"),
+    // 02 Last Exit
+    include_bytes!("../../../../assets/about/music/01.mod"),
+    // 03 Chrome Relay
+    include_bytes!("../../../../assets/about/music/02.mod"),
+    // 04 Bad Sector
+    include_bytes!("../../../../assets/about/music/03.mod"),
+    // 05 Sea of RAM
+    include_bytes!("../../../../assets/about/music/04.mod"),
+    // 06 Burn Rate
+    include_bytes!("../../../../assets/about/music/05.mod"),
+    // 07 Liquid Signal
+    include_bytes!("../../../../assets/about/music/06.mod"),
+    // 08 Sprite Rider
+    include_bytes!("../../../../assets/about/music/07.mod"),
+    // 09 Deep Packet
+    include_bytes!("../../../../assets/about/music/08.mod"),
+    // 10 Bounce Test
+    include_bytes!("../../../../assets/about/music/09.mod"),
+];
+
 impl Scene {
     /// Every scene the picker can land on, in display order.
     pub(crate) const ALL: [Self; 10] = [
@@ -196,14 +224,19 @@ impl Scene {
         self.entry().slug
     }
 
-    /// The tracker module written with the scene, by asset path: the score
-    /// slice 5 plays. Nothing that draws reads it.
-    #[allow(
-        dead_code,
-        reason = "2026-12-19: the module is what the music plays; sound is slice 5's"
-    )]
+    /// The tracker module written with the scene, by asset path: what the score
+    /// the box ships is named after. The spec's own name, held to the bytes by
+    /// the test that decodes them.
+    #[cfg(test)]
     pub(crate) fn module(self) -> &'static str {
         self.entry().module
+    }
+
+    /// The scene's score, the module's own bytes compiled in: what
+    /// [`crate::about::music`] decodes once the reader asks for sound, and
+    /// nothing before.
+    pub(crate) fn score(self) -> &'static [u8] {
+        SCORES[self.slot() as usize - 1]
     }
 
     /// The tempo the scene's score runs at.

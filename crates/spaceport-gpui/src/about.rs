@@ -16,6 +16,12 @@
 //! box's clocks the time once a frame, stops them when it is hidden, and closes
 //! the handoff — and with it every texture — when the page leaves.
 //!
+//! Sound is the reader's to ask for and never comes before the asking: pressing
+//! Music is the consent, and only then does [`music`] decode the scene's score
+//! and open the app's one About stream. While a song plays it is the animation
+//! clock, so the picture and the score are one phase; closing the box stops the
+//! song and gives the device back on the same route that retires the picture.
+//!
 //! Everything the box says is an embedded constant: no daemon, no network, no
 //! file at run time.
 // i18n: migrated
@@ -29,6 +35,7 @@ mod effects;
 mod handoff;
 mod keys;
 mod mark;
+mod music;
 mod nfo;
 mod pick;
 mod picker;
@@ -60,6 +67,7 @@ pub(crate) use demos::Demo;
 use demos::Ink;
 use document::Room;
 pub(crate) use handoff::FrameView;
+pub(crate) use music::{Music, Owner};
 pub(crate) use session::{AboutSession, Field, Route};
 #[cfg(test)]
 pub(crate) use session::{Control, Palette, Style};
@@ -98,6 +106,10 @@ impl SpaceportWindow {
         // close.
         self.about = AboutSession::open(scene::classic(), opening.demo, Field::Ok);
         self.about.scene = opening.scene;
+        // Every open starts silent: the reader's consent is the press of the
+        // Music control, and nothing of the last open's sound is left to hear.
+        self.about_music = Music::new();
+        self.about.sound = !self.about_music.silent();
         // The stage's own view, one an open: its textures and the job in flight
         // belong to this box, and closing it gives them back.
         self.about_frame = cx.new(|_| FrameView::new());
@@ -141,10 +153,14 @@ impl SpaceportWindow {
         cx.notify();
     }
 
-    /// The box's stage gives its picture and its job back: called wherever the
-    /// page leaves About, so a frame that lands afterwards finds nothing to
-    /// accept and releases only its own memory.
+    /// The box gives everything it was holding back: the sound it was playing and
+    /// the device it played on, the stage's picture and the job in flight. Called
+    /// wherever the page leaves About, so a song or a frame that lands afterwards
+    /// finds nothing to accept and releases only its own memory.
     pub(crate) fn close_about_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.about_music.close();
+        let held = cx.entity_id();
+        Owner::release(cx, held);
         self.about_frame.update(cx, |frame, _| frame.close(window));
         self.about_since = None;
     }

@@ -33,8 +33,9 @@ about-ok = [ OK ]
 about-greets = greetz....: { $gpui }, { $rust }, { $alacritty }, and all the rest.
 
 ## The transport under the 1.0 layout's stage. Every control that can act says
-## what it will do; the Music toggle says it cannot, because sound arrives
-## separately and a button that cannot play would be a button that lies.
+## what it will do, the Music toggle included: pressing it on plays the scene's
+## score once the reader has asked, and a process that may play no sound at all
+## says so there rather than offering a sound nothing would play.
 
 # $slot and $total are the scene's number and how many there are, $scene is a
 # scene's name kept verbatim, and $bpm is the tempo of its score.
@@ -53,10 +54,24 @@ about-transport-options = Display options
 about-transport-options-close = Close display options
 about-transport-expand = Expand the stage
 about-transport-return = Return to the document
-about-transport-music-off = Music off, unavailable
-about-transport-music-on = Music on, unavailable
+about-transport-music-off = Music off
+about-transport-music-on = Music on
+# Where this process may play no sound at all, whichever way the toggle stands.
+about-transport-music-unavailable = Music off, unavailable
+# The level the box's own music plays at: the value the row is set to is what a
+# screen reader hears, because a slider's own number is read beside its name.
+about-transport-volume = Music volume, { $percent }%
 # The numbered scene menu the picker opens over the artwork.
 about-picker = Scenes
+
+## What the box says when its music stopped by itself. One line, in the footer's
+## own line rather than a row of its own: nothing the reader is reading moves,
+## and nothing has to be dismissed.
+
+# The audio device would not open, or went away under the stream.
+about-music-device = Music stopped: the audio output was lost. Choose Music to play again.
+# The scene's score is a bundled module that would not decode.
+about-music-score = Music stopped: this scene's score could not be played.
 
 ## The display options, anchored over the artwork: what the stage draws and how
 ## it draws it, each a control that says what pressing it does. The captions are

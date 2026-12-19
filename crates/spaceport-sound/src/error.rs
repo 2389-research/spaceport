@@ -25,6 +25,8 @@ pub enum Error {
     FileSize,
     #[error("{0}")]
     Io(#[from] io::Error),
+    #[error("About music failed: {0}")]
+    Music(#[from] crate::music::Error),
     #[error("{}: {source}", path.display())]
     Path {
         path: PathBuf,
@@ -63,6 +65,7 @@ impl Error {
             Self::File { .. } => "file",
             Self::FileSize => "file-size",
             Self::Io(_) => "io",
+            Self::Music(_) => "music",
             // The path is the context; the failure is the source's kind.
             Self::Path { source, .. } => source.kind(),
             Self::Stream(_) => "stream",

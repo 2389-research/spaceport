@@ -26,9 +26,19 @@ const MAX_DURATION: Duration = Duration::from_secs(15);
 const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
 type SoundDecoder = Decoder<Cursor<Cow<'static, [u8]>>>;
 
-/// Whether this process plays no sound at all, as `HERDR_DISABLE_SOUND` asks.
+/// Whether this process plays no sound at all: `HERDR_DISABLE_SOUND` silences it,
+/// and so does a `NEXTEST` run, which is never a reader's own app.
 pub fn muted() -> bool {
-    std::env::var_os("HERDR_DISABLE_SOUND").is_some() || std::env::var_os("NEXTEST").is_some()
+    silenced(
+        std::env::var_os("HERDR_DISABLE_SOUND").is_some(),
+        std::env::var_os("NEXTEST").is_some(),
+    )
+}
+
+/// Whether a process with these two switches answers with silence, which is what
+/// [`muted`] reads and what a test holds it to without setting either.
+fn silenced(disabled: bool, testing: bool) -> bool {
+    disabled || testing
 }
 
 /// Rodio implementation of [`crate::Service`]'s worker-only, serial backend
@@ -77,10 +87,11 @@ pub(crate) fn play(
     )
 }
 
-/// The amplitude factor for a volume percent. Loudness follows amplitude
+/// The amplitude factor for a volume percent, which is the one curve every sound
+/// this process plays follows. Loudness follows amplitude
 /// roughly as its square, so a linear factor would leave the lower half of
 /// the range barely quieter than full: 50% plays at a quarter, about -12 dB.
-fn gain(percent: u8) -> f32 {
+pub(crate) fn gain(percent: u8) -> f32 {
     let level = f32::from(percent.min(MAX_VOLUME)) / 100.;
     level * level
 }
