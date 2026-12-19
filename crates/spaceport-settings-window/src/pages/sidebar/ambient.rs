@@ -112,6 +112,7 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     "settings-ambient-section-exo",
     "settings-ambient-section-far-reach",
     "settings-ambient-section-fleet",
+    "settings-ambient-section-nearfield",
     "settings-ambient-section-night-shift",
     "settings-ambient-section-off",
 ];

@@ -6,11 +6,13 @@
 use super::*;
 
 /// The counts the handoff's `counts.json` records for one study: the most
-/// commands it drew in a frame of its own sweep, and the most quads, paths and
-/// path vertices those commands ever held.
+/// commands it drew in a frame of its own sweep (`commands`, the `total` row),
+/// the most it drew through the sidebar's 400 pixel panel (`sidebar`), and the
+/// most quads, paths and path vertices those commands ever held.
 #[derive(Clone, Copy, Debug)]
 struct Peak {
     commands: usize,
+    sidebar: usize,
     quads: usize,
     paths: usize,
     vertices: usize,
@@ -26,6 +28,7 @@ const PEAKS: [(usize, Peak); 10] = [
         0,
         Peak {
             commands: 1410,
+            sidebar: 1410,
             quads: 1025,
             paths: 503,
             vertices: 1644,
@@ -35,6 +38,7 @@ const PEAKS: [(usize, Peak); 10] = [
         1,
         Peak {
             commands: 1235,
+            sidebar: 1235,
             quads: 582,
             paths: 715,
             vertices: 5123,
@@ -44,6 +48,7 @@ const PEAKS: [(usize, Peak); 10] = [
         2,
         Peak {
             commands: 1371,
+            sidebar: 1371,
             quads: 481,
             paths: 1011,
             vertices: 6637,
@@ -53,6 +58,7 @@ const PEAKS: [(usize, Peak); 10] = [
         3,
         Peak {
             commands: 1534,
+            sidebar: 1534,
             quads: 370,
             paths: 1264,
             vertices: 4832,
@@ -62,6 +68,7 @@ const PEAKS: [(usize, Peak); 10] = [
         4,
         Peak {
             commands: 1172,
+            sidebar: 1172,
             quads: 691,
             paths: 635,
             vertices: 2110,
@@ -71,6 +78,7 @@ const PEAKS: [(usize, Peak); 10] = [
         5,
         Peak {
             commands: 1329,
+            sidebar: 1329,
             quads: 750,
             paths: 687,
             vertices: 6187,
@@ -80,6 +88,7 @@ const PEAKS: [(usize, Peak); 10] = [
         6,
         Peak {
             commands: 902,
+            sidebar: 902,
             quads: 260,
             paths: 762,
             vertices: 7978,
@@ -89,6 +98,7 @@ const PEAKS: [(usize, Peak); 10] = [
         7,
         Peak {
             commands: 1817,
+            sidebar: 1615,
             quads: 1089,
             paths: 800,
             vertices: 2622,
@@ -98,6 +108,7 @@ const PEAKS: [(usize, Peak); 10] = [
         8,
         Peak {
             commands: 2241,
+            sidebar: 1791,
             quads: 425,
             paths: 1976,
             vertices: 11496,
@@ -107,6 +118,7 @@ const PEAKS: [(usize, Peak); 10] = [
         9,
         Peak {
             commands: 1317,
+            sidebar: 1317,
             quads: 664,
             paths: 813,
             vertices: 7746,
@@ -214,6 +226,21 @@ fn busiest(
     peak
 }
 
+/// The ceiling `w` wide a panel answers to: the handoff's `sidebar` figure for
+/// the sidebar's own widths and the `wide` one beyond them, since a 900 pixel
+/// panel holds more marks than a 400 pixel one and the handoff counted them
+/// apart.
+fn ceiling(peak: Peak, w: f32) -> Peak {
+    if w <= 400. {
+        Peak {
+            commands: peak.sidebar,
+            ..peak
+        }
+    } else {
+        peak
+    }
+}
+
 /// No panel, occupancy, phase or fleet this family tests draws more commands,
 /// quads, paths or path vertices than the handoff measured for the study.
 #[test]
@@ -224,9 +251,17 @@ fn no_study_draws_more_than_the_handoff_measured() {
         uniform(40, AgentStatus::Blocked),
     ];
     for (i, peak) in PEAKS {
-        let found = busiest(i, &PANELS, &rooms, &phases, &fleets);
-        let past = found.past(peak);
-        assert!(past.is_empty(), "{i} past the handoff's {peak:?}: {past:?}");
+        for panel in PANELS {
+            let found = busiest(i, &[panel], &rooms, &phases, &fleets);
+            let held = ceiling(peak, panel.0);
+            let past = found.past(held);
+            assert!(
+                past.is_empty(),
+                "{i} at {}x{} past the handoff's {held:?}: {past:?}",
+                panel.0,
+                panel.1
+            );
+        }
     }
 }
 
@@ -238,7 +273,7 @@ fn a_couple_of_phases_of_every_study_stay_within_the_peak() {
     for (i, peak) in PEAKS {
         for seconds in [0., 1.5, 10.5] {
             let found = Counts::of(&frame(i, 232., 780., seconds, &[], &mixed(23)));
-            let past = found.past(peak);
+            let past = found.past(ceiling(peak, 232.));
             assert!(past.is_empty(), "{i} at {seconds} past {past:?}");
         }
     }
@@ -276,8 +311,16 @@ fn the_whole_measured_sweep_stays_within_the_peaks() {
             .collect::<Vec<_>>()
     };
     for (i, peak) in PEAKS {
-        let found = busiest(i, &sizes, &sweep_rooms, &phases, &fleets);
-        let past = found.past(peak);
-        assert!(past.is_empty(), "{i} past the handoff's {peak:?}: {past:?}");
+        for size in sizes {
+            let found = busiest(i, &[size], &sweep_rooms, &phases, &fleets);
+            let held = ceiling(peak, size.0);
+            let past = found.past(held);
+            assert!(
+                past.is_empty(),
+                "{i} at {}x{} past the handoff's {held:?}: {past:?}",
+                size.0,
+                size.1
+            );
+        }
     }
 }

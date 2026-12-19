@@ -6,7 +6,7 @@
 //! packet rides its own path, its trail shortening as it reaches the far bank.
 
 use super::super::{
-    draw::{G, Ink},
+    draw::{G, Ink, Part},
     stage::{fract, hash, pulse, sample},
 };
 use core::f32::consts::PI;
@@ -58,28 +58,32 @@ pub(super) fn plot(g: &mut G) {
         g.dot(at(f), 2.7, 0.58, ink);
         // The meter at each bank: the near one fills with the packet's approach,
         // the far one with what its arrival has lit.
-        g.rect(
-            (-95., y - 1.7),
-            (11., 3.4),
-            0.23 + 0.32 * pulse(f * 5.),
-            ink,
-        );
-        g.rect(
-            (84., z - 1.7),
-            (4. + 10. * pulse(5. * (1. - f)), 3.4),
-            0.32 + 0.26 * pulse(5. * (1. - f)),
-            ink,
-        );
+        g.part(Part::Hud, |g| {
+            g.rect(
+                (-95., y - 1.7),
+                (11., 3.4),
+                0.23 + 0.32 * pulse(f * 5.),
+                ink,
+            );
+            g.rect(
+                (84., z - 1.7),
+                (4. + 10. * pulse(5. * (1. - f)), 3.4),
+                0.32 + 0.26 * pulse(5. * (1. - f)),
+                ink,
+            );
+        });
     }
-    for j in 0..FRAMES {
-        g.corners(
-            (0., 72. * j as f32 - 72.),
-            (204., 69.),
-            7.,
-            0.51,
-            if j % 2 == 0 { Ink::Primary } else { Ink::Muted },
-        );
-    }
+    g.part(Part::Plate, |g| {
+        for j in 0..FRAMES {
+            g.corners(
+                (0., 72. * j as f32 - 72.),
+                (204., 69.),
+                7.,
+                0.51,
+                if j % 2 == 0 { Ink::Primary } else { Ink::Muted },
+            );
+        }
+    });
 }
 
 #[cfg(test)]

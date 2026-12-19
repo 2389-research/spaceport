@@ -6,7 +6,7 @@
 //! around that setting, and every part keeps its registration marks on the
 //! guide it left.
 
-use super::super::draw::{G, Ink, Sweep};
+use super::super::draw::{G, Ink, Part, Sweep};
 
 /// How far the parts are pulled apart with the control at its middle, before
 /// the loop's own travel is added.
@@ -47,7 +47,7 @@ const STRUT: [(f32, f32); 3] = [(29., -15.), (52., 42.), (30., 26.)];
 
 pub(super) fn plot(g: &mut G) {
     let separation = SEPARATION + SWING * (1. + g.q.sin()) + REACH * g.m;
-    guides(g);
+    g.part(Part::Plate, guides);
     for side in [-1., 1.] {
         parts(g, side, separation);
     }
@@ -61,7 +61,9 @@ pub(super) fn plot(g: &mut G) {
         1.,
         Ink::Muted,
     );
-    g.corners((0., 0.), (200., 268.), 11., 0.45, Ink::Primary);
+    g.part(Part::Plate, |g| {
+        g.corners((0., 0.), (200., 268.), 11., 0.45, Ink::Primary);
+    });
 }
 
 /// The drafting grid the plan is laid out on: horizontals the length of the
@@ -105,51 +107,59 @@ fn parts(g: &mut G, side: f32, separation: f32) {
         );
     }
     for plate in 0..7 {
-        g.rect(
-            (side * (21. + bank) - 2., 46. + plate as f32 * 4.),
-            (4.4, 1.82),
-            0.57,
-            Ink::Muted,
-        );
+        g.part(Part::Hud, |g| {
+            g.rect(
+                (side * (21. + bank) - 2., 46. + plate as f32 * 4.),
+                (4.4, 1.82),
+                0.57,
+                Ink::Muted,
+            );
+        });
     }
     for brace in 0..5 {
         let step = brace as f32;
-        g.line(
-            (side * (separation + 29.), step * 5. + 25.),
-            (side * (separation + 37. + step * 3.), step * 6. + 33.),
-            0.47,
-            0.91,
-            Ink::Primary,
-        );
+        g.part(Part::Hud, |g| {
+            g.line(
+                (side * (separation + 29.), step * 5. + 25.),
+                (side * (separation + 37. + step * 3.), step * 6. + 33.),
+                0.47,
+                0.91,
+                Ink::Primary,
+            );
+        });
     }
-    for at in [-19., 30., 67.] {
-        g.line(
-            (13. * side, at),
-            ((28. + separation) * side, at),
-            0.57,
-            0.82,
+    g.part(Part::Hud, |g| {
+        for at in [-19., 30., 67.] {
+            g.line(
+                (13. * side, at),
+                ((28. + separation) * side, at),
+                0.57,
+                0.82,
+                Ink::Muted,
+            );
+        }
+    });
+    g.part(Part::Hud, |g| {
+        g.path(
+            &[
+                (side * (separation + 44.), 15.),
+                (side * 81., -34.),
+                (side * 81., -77.),
+                (side * 57., -77.),
+            ],
+            0.44,
+            0.9,
             Ink::Muted,
         );
-    }
-    g.path(
-        &[
-            (side * (separation + 44.), 15.),
-            (side * 81., -34.),
-            (side * 81., -77.),
-            (side * 57., -77.),
-        ],
-        0.44,
-        0.9,
-        Ink::Muted,
-    );
-    g.rune(
-        (side * 50., -77.),
-        5.4,
-        7 + side as i32,
-        0.53,
-        Ink::Muted,
-        0.,
-    );
+        g.rune(
+            (side * 50., -77.),
+            5.4,
+            7 + side as i32,
+            0.53,
+            Ink::Muted,
+            0.,
+        );
+    });
     let lamp = side * (21. + bank);
     g.ray(
         &[(lamp, 82.), (lamp, 92. + 10. * (2. * g.q).sin())],

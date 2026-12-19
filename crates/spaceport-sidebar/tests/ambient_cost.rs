@@ -382,6 +382,39 @@ fn what_each_new_study_costs_against_the_handoffs_budget() {
     );
 }
 
+/// The Nearfield's Ward, which no style selects yet: the family lands one study
+/// at a time, and the number belongs beside the styles' rows because it is the
+/// first row of a family whose own cost gate is still open.
+///
+/// #1321's safe default is to hold Ward to the 0.75 ms average across the
+/// existing studies at 232 x 780, and to start the cached-geometry pass here only
+/// if it exceeds that.
+#[test]
+#[ignore = "a measurement, not a regression: run with --release --ignored --nocapture"]
+fn what_a_frame_of_ward_costs() {
+    let ward = study::Scene::Study(study::Study::Nearfield(9));
+    for panel in &PANELS {
+        let cost = measure(ward, panel).counted_by(counts(ward, panel));
+        eprintln!(
+            "COST   study=Ward panel={} {}x{} gen={:.3}ms stroke={:.3}ms fill={:.3}ms \
+             total={:.3}ms core60={:.1}% draws={} quads={} strokes={} fills={} points={}",
+            panel.name,
+            panel.width,
+            panel.height,
+            cost.gen_ms,
+            cost.stroke_ms,
+            cost.fill_ms,
+            cost.total_ms(),
+            cost.core_at_60(),
+            cost.draws,
+            cost.quads,
+            cost.strokes,
+            cost.fills,
+            cost.points,
+        );
+    }
+}
+
 /// What one tick of each cartridge's game costs, against the budget a tick
 /// keeps: the frame the game's own tick entry point draws from the fleet, the
 /// panel's gap, the loop's seconds, and a pointer crossing the gap.

@@ -549,3 +549,30 @@ fn bounds_of(draw: &Draw) -> (f32, f32, f32, f32) {
         }
     }
 }
+
+/// A Nearfield study is a machine the fleet works: its scene reads the census, an
+/// empty fleet leaves the floor alone, and a shift draws the figure. No style
+/// selects one yet — the family has its own section in slice 4 — so the scene is
+/// the only way in, and it answers exactly as the Night Shift's does.
+#[test]
+fn a_nearfield_study_draws_its_machine_from_the_census() {
+    let shown = Scene::Study(Study::Nearfield(9));
+    assert!(shown.reads_fleet(), "a Nearfield study reads no fleet");
+    assert!(shown.paints(&Fleet::default()), "the floor is its own");
+    assert_eq!(
+        frame(shown, 232., 640., 3., &OCCUPIED, &Fleet::default())
+            .draws
+            .len(),
+        1,
+        "drew a machine with nobody at it"
+    );
+    let shift = fleet_of(&[
+        AgentStatus::Working,
+        AgentStatus::Blocked,
+        AgentStatus::Idle,
+    ]);
+    assert!(
+        frame(shown, 232., 640., 3., &OCCUPIED, &shift).draws.len() > 1,
+        "drew only its floor for a working fleet"
+    );
+}

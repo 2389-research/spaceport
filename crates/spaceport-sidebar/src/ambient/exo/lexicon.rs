@@ -6,7 +6,7 @@
 //! different set of glyphs into the gate at the same moment.
 
 use super::super::{
-    draw::{G, Ink, Sweep},
+    draw::{G, Ink, Part, Sweep},
     stage::{TAU, pulse, ramp},
 };
 use core::f32::consts::PI;
@@ -44,12 +44,14 @@ pub(super) fn plot(g: &mut G) {
                 0.,
             );
             for side in SIDES {
-                g.rect(
-                    (x + 20. * side - 1., y - 1.),
-                    (2.1, 3.),
-                    gain * 0.41,
-                    Ink::Primary,
-                );
+                g.part(Part::Hud, |g| {
+                    g.rect(
+                        (x + 20. * side - 1., y - 1.),
+                        (2.1, 3.),
+                        gain * 0.41,
+                        Ink::Primary,
+                    );
+                });
             }
             if hot > 0.03 {
                 g.light((x, y), 18., hot * 0.34, ink);
@@ -83,16 +85,18 @@ pub(super) fn plot(g: &mut G) {
         );
     }
     // The reading gate: the rules the drums run between, and its corner marks.
-    for side in SIDES {
-        g.line(
-            (-99., side * 18.),
-            (99., side * 18.),
-            0.55,
-            1.16,
-            Ink::Muted,
-        );
-    }
-    g.corners((0., 0.), (198., 46.), 10., 0.56, Ink::Muted);
+    g.part(Part::Plate, |g| {
+        for side in SIDES {
+            g.line(
+                (-99., side * 18.),
+                (99., side * 18.),
+                0.55,
+                1.16,
+                Ink::Muted,
+            );
+        }
+        g.corners((0., 0.), (198., 46.), 10., 0.56, Ink::Muted);
+    });
 }
 
 #[cfg(test)]

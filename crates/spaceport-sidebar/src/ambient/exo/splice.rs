@@ -7,7 +7,7 @@
 //! from the sites it joins.
 
 use super::super::{
-    draw::{G, Ink},
+    draw::{G, Ink, Part},
     stage::{hash, pulse, sample},
 };
 
@@ -30,7 +30,9 @@ pub(super) fn plot(g: &mut G) {
     let reader = 124. * (q - READER_PHASE).sin();
     rails(g, q, m);
     rungs(g, q, m, reader);
-    g.corners((0., reader), (145., 29.), 8., 0.58, Ink::Muted);
+    g.part(Part::Plate, |g| {
+        g.corners((0., reader), (145., 29.), 8., 0.58, Ink::Muted);
+    });
     for side in [-1., 1.] {
         g.light(strand(reader, side, 1., q, m), 8., 0.53, Ink::Muted);
     }
@@ -80,7 +82,9 @@ fn rungs(g: &mut G, q: f32, m: f32, reader: f32) {
         }
         for side in [-1., 1.] {
             let gate = (side * GATES - 4., y);
-            g.rect(gate, (3. + 8. * hash(i, 41), 2.3), 0.22 + 0.36 * lit, ink);
+            g.part(Part::Hud, |g| {
+                g.rect(gate, (3. + 8. * hash(i, 41), 2.3), 0.22 + 0.36 * lit, ink);
+            });
         }
     }
 }

@@ -3,6 +3,7 @@ use super::*;
 mod frame;
 mod gap;
 mod index;
+mod ornaments;
 mod phase;
 
 /// The panels the review app checks every study in: the sidebar at its own

@@ -7,7 +7,7 @@
 //! polygon: [`clip`] is the half-plane cut each neighbour makes, and the rings
 //! and lamps inside a cell are scaled from its own corners.
 
-use super::super::draw::{G, Ink, Sweep};
+use super::super::draw::{G, Ink, Part, Sweep};
 
 /// The nuclei scattered round the selected one, and the golden angle they are
 /// placed at so no two ever line up.
@@ -56,7 +56,9 @@ pub(super) fn plot(g: &mut G) {
             g.arc(middle, 11. + 3. * m, Sweep::ring(), 0.54, 1., Ink::Muted);
         }
     }
-    g.corners((0., 0.), (189., 237.), 12., 0.56, Ink::Muted);
+    g.part(Part::Plate, |g| {
+        g.corners((0., 0.), (189., 237.), 12., 0.56, Ink::Muted);
+    });
 }
 
 /// The nuclei: the selected cell at the middle, then the rest scattered round

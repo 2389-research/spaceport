@@ -8,7 +8,7 @@
 //! solid.
 
 use super::super::{
-    draw::{G, Ink, Sweep, polar},
+    draw::{G, Ink, Part, Sweep, polar},
     stage::{TAU, hash, ramp, sample},
 };
 use core::f32::consts::PI;
@@ -40,8 +40,10 @@ pub(super) fn plot(g: &mut G) {
     meridians(g, &globe);
     grid(g, &globe);
     routes(g, &globe);
-    bezel(g);
-    g.corners((0., 0.), (194., 211.), 11., 0.48, Ink::Primary);
+    g.part(Part::Plate, bezel);
+    g.part(Part::Plate, |g| {
+        g.corners((0., 0.), (194., 211.), 11., 0.48, Ink::Primary);
+    });
 }
 
 /// The globe's outline, so the sphere reads as a body rather than a net of
