@@ -46,8 +46,19 @@ impl SpaceportWindow {
                         this.save_chrome();
                     } else {
                         // The grip is drawn while the lane is dynamic too, so
-                        // pressing it locks the lane at the height it shows.
-                        this.sidebar_ambient_lane = Some(height);
+                        // pressing it locks the lane at the gap the scene is
+                        // filling now — the roomiest run the rows leave, what
+                        // a locked lane would have been — rather than at the
+                        // quiet room, which would read as the press losing the
+                        // scene.
+                        let measured = this.ambient_occupancy.occupied();
+                        let (top, bottom) = measured
+                            .map(|seen| {
+                                spaceport_sidebar::ambient::roomiest_gap(&seen.bands, seen.height)
+                            })
+                            .unwrap_or((0., 0.));
+                        let locked = (bottom - top).max(height);
+                        this.sidebar_ambient_lane = Some(locked.max(lane::MIN));
                         this.sidebar_drag = Some(SidebarDrag::Lane);
                     }
                     cx.notify();

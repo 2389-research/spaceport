@@ -316,7 +316,7 @@ fn chosen_gap(bands: &[(f32, f32)], h: f32, retained: Option<(f32, f32)>) -> (f3
 /// The largest run `bands` leave in a `h` tall panel, each side held
 /// [`PROTECT`] pixels clear of them and clipped to the panel, with a near tie
 /// going to the later run.
-fn gap(bands: &[(f32, f32)], h: f32) -> (f32, f32) {
+pub fn gap(bands: &[(f32, f32)], h: f32) -> (f32, f32) {
     let (mut top, mut bottom) = (0., 0.);
     let mut last = 0.;
     for (lo, hi) in bands.iter().copied().chain([(h, h)]) {

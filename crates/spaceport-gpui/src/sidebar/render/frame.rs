@@ -21,7 +21,12 @@ impl SpaceportWindow {
     /// Paints the panel: the spaces section with its heading, list and footer,
     /// the agents section below it, and the edges that resize them, with the
     /// pointer handlers that carry a drag on outside the panel.
-    #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 273 lines")]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "2026-12-18: 380 lines; the ambient lane
+and its drag arm joined the frame. The next addition splits the lane into
+lane.rs instead."
+    )]
     pub(super) fn sidebar_frame(
         &self,
         m: &SidebarMeasure<'_>,
