@@ -20,6 +20,13 @@ use gpui::{prelude::*, *};
 mod demos;
 mod document;
 mod effects;
+// The frame lifecycle lands before any scene asks it for a frame: the handoff
+// draws the ground and chrome every scene shares, so nothing starts a job yet.
+#[allow(
+    dead_code,
+    reason = "2026-12-19: the frame handoff lands once, for the scenes that ask it for a frame from slice 3 on"
+)]
+mod handoff;
 mod keys;
 mod mark;
 mod nfo;
