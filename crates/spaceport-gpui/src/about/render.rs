@@ -32,6 +32,7 @@
 // frame's edges and score, the inks they are drawn in, the Pixel plate's kept
 // mask, the Pixel ground a scene caches, and the two rasters' own sizes.
 pub(in crate::about) mod edges;
+pub(in crate::about) mod exit;
 mod glyphs;
 pub(in crate::about) mod mask;
 mod math;
@@ -40,6 +41,7 @@ pub(in crate::about) mod packet;
 pub(in crate::about) mod palette;
 mod phase;
 pub(in crate::about) mod pixel;
+pub(in crate::about) mod relay;
 pub(in crate::about) mod score;
 mod ticker;
 pub(in crate::about) mod vector;
