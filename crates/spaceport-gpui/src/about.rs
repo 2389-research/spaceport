@@ -17,6 +17,7 @@
 use crate::{SpaceportWindow, menu::Page};
 use gpui::{prelude::*, *};
 
+mod catalog;
 mod demos;
 mod document;
 mod effects;
@@ -30,6 +31,13 @@ mod handoff;
 mod keys;
 mod mark;
 mod nfo;
+// The typed catalog's resolver lands once: what an open starts on is read by
+// the live stage and the transport, which are the next commit of this branch.
+#[allow(
+    dead_code,
+    reason = "2026-12-19: the opening the pins resolve is read by the transport and the live stage in this branch's next commit"
+)]
+mod pick;
 // The foundation lands before any scene reads it: the rasters, the lettering,
 // the score strips, the frame and the ticker are for the scenes of slice 3, so
 // nothing here is used yet.
@@ -44,12 +52,14 @@ mod stage;
 mod transport;
 
 #[cfg(test)]
+pub(crate) use catalog::Scene;
+#[cfg(test)]
 pub(crate) use demos::Demo;
 use demos::Ink;
 use document::Room;
 pub(crate) use session::{AboutSession, Field, Route};
 #[cfg(test)]
-pub(crate) use session::{Control, Palette, Scene, Style};
+pub(crate) use session::{Control, Palette, Style};
 
 pub(super) const WEBSITE: &str = "https://herdr.dev/";
 pub(super) const REPOSITORY: &str = "https://github.com/2389-research/spaceport";

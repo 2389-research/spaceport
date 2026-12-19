@@ -1,0 +1,162 @@
+[
+  {
+    "picker": 1,
+    "name": "Outer Track",
+    "slug": "outer-track",
+    "renderer_id": 9,
+    "module": "music/10.mod",
+    "bpm": 116,
+    "composition": "Inclined name between the rings of a rotating globe",
+    "vector_dark": {
+      "ground": "#192628",
+      "primary": "#5ad7c1",
+      "hot": "#f6c175",
+      "third": "#8acde9"
+    },
+    "pixel_logo_y": 183
+  },
+  {
+    "picker": 2,
+    "name": "Last Exit",
+    "slug": "last-exit",
+    "renderer_id": 0,
+    "module": "music/01.mod",
+    "bpm": 132,
+    "composition": "Slanted letters on a receding wireframe horizon",
+    "vector_dark": {
+      "ground": "#1e242b",
+      "primary": "#76dfd5",
+      "hot": "#ffbe73",
+      "third": "#fa8584"
+    },
+    "pixel_logo_y": 90
+  },
+  {
+    "picker": 3,
+    "name": "Chrome Relay",
+    "slug": "chrome-relay",
+    "renderer_id": 1,
+    "module": "music/02.mod",
+    "bpm": 145,
+    "composition": "Double strokes feeding a rolling family of trefoils",
+    "vector_dark": {
+      "ground": "#22232d",
+      "primary": "#aab8ff",
+      "hot": "#f1a2c3",
+      "third": "#69e3dc"
+    },
+    "pixel_logo_y": 17
+  },
+  {
+    "picker": 4,
+    "name": "Bad Sector",
+    "slug": "bad-sector",
+    "renderer_id": 2,
+    "module": "music/03.mod",
+    "bpm": 158,
+    "composition": "Block portrait, scan head and dot lettering",
+    "vector_dark": {
+      "ground": "#192723",
+      "primary": "#92e3a5",
+      "hot": "#f6cb78",
+      "third": "#6be7d3"
+    },
+    "pixel_logo_y": 192
+  },
+  {
+    "picker": 5,
+    "name": "Sea of RAM",
+    "slug": "sea-of-ram",
+    "renderer_id": 3,
+    "module": "music/04.mod",
+    "bpm": 120,
+    "composition": "Valley profiles with the name above the peaks",
+    "vector_dark": {
+      "ground": "#222430",
+      "primary": "#96bef8",
+      "hot": "#f6a2a7",
+      "third": "#8de0e0"
+    },
+    "pixel_logo_y": 22
+  },
+  {
+    "picker": 6,
+    "name": "Burn Rate",
+    "slug": "burn-rate",
+    "renderer_id": 4,
+    "module": "music/05.mod",
+    "bpm": 150,
+    "composition": "Stencil cuts, nested cages and a flame trace",
+    "vector_dark": {
+      "ground": "#2a2322",
+      "primary": "#ffaf67",
+      "hot": "#ff746f",
+      "third": "#ffdb92"
+    },
+    "pixel_logo_y": 163
+  },
+  {
+    "picker": 7,
+    "name": "Liquid Signal",
+    "slug": "liquid-signal",
+    "renderer_id": 5,
+    "module": "music/06.mod",
+    "bpm": 128,
+    "composition": "Letters ride a wave between two harmonograph ribbons",
+    "vector_dark": {
+      "ground": "#1c272a",
+      "primary": "#6ae3ce",
+      "hot": "#ef9dce",
+      "third": "#9bb6fa"
+    },
+    "pixel_logo_y": 91
+  },
+  {
+    "picker": 8,
+    "name": "Sprite Rider",
+    "slug": "sprite-rider",
+    "renderer_id": 6,
+    "module": "music/07.mod",
+    "bpm": 162,
+    "composition": "The courier's exhaust frames the name",
+    "vector_dark": {
+      "ground": "#22252c",
+      "primary": "#85d5e6",
+      "hot": "#ffb564",
+      "third": "#f687a1"
+    },
+    "pixel_logo_y": 15
+  },
+  {
+    "picker": 9,
+    "name": "Deep Packet",
+    "slug": "deep-packet",
+    "renderer_id": 7,
+    "module": "music/08.mod",
+    "bpm": 140,
+    "composition": "Four signal bundles and a twelve-blade iris connect to stacked SPACE / PORT lettering",
+    "vector_dark": {
+      "ground": "#20212e",
+      "primary": "#bf9cff",
+      "hot": "#69eddd",
+      "third": "#ffb494"
+    },
+    "pixel_logo_y": 182
+  },
+  {
+    "picker": 10,
+    "name": "Bounce Test",
+    "slug": "bounce-test",
+    "renderer_id": 8,
+    "module": "music/09.mod",
+    "bpm": 125,
+    "composition": "A squared heading across three projected checker spheres",
+    "vector_dark": {
+      "ground": "#26252d",
+      "primary": "#f38487",
+      "hot": "#9fc6fb",
+      "third": "#ffdc96"
+    },
+    "pixel_logo_y": 16
+  }
+]

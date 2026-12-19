@@ -3,8 +3,9 @@
 //! window, because none of it needs one.
 
 use super::*;
+use crate::about::Scene;
 use crate::about::demos::Demo;
-use crate::about::session::{AboutSession, Control, Copy, Field, Route, Scene};
+use crate::about::session::{AboutSession, Control, Copy, Field, Route};
 
 /// The session one ordinary open starts with.
 fn open() -> AboutSession {
@@ -122,4 +123,170 @@ fn the_development_switch_picks_the_legacy_route() {
         Route::Legacy
     );
     assert_eq!(open().route, Route::Document);
+}
+
+/// The clocks, run forward by a frame of the box's own tick.
+fn ran(session: &mut AboutSession, seconds: f64) -> bool {
+    let token = session.token();
+    session.tick(token, seconds)
+}
+
+/// A selection is a new picture: both clocks start from zero. Selecting the
+/// scene already on the stage is a no-op, so pressing its own number never
+/// restarts it, and the reader's pause, treatment and palette survive either
+/// way.
+#[test]
+fn a_selection_restarts_both_clocks_and_the_current_scene_does_nothing() {
+    let mut session = open();
+    session.music_off = false;
+    assert!(ran(&mut session, 1.5));
+    assert_eq!(session.scene_time.seconds(), 1.5);
+    assert_eq!(session.module_time.seconds(), 1.5);
+    session.paused = true;
+    session.style = Style::Pixel;
+
+    assert!(session.select(Scene::BurnRate));
+    assert_eq!(session.scene, Scene::BurnRate);
+    assert_eq!(session.scene_time.seconds(), 0.);
+    assert_eq!(session.module_time.seconds(), 0.);
+    assert!(session.paused, "a pause is the reader's, not the scene's");
+    assert_eq!(session.style, Style::Pixel);
+
+    assert!(ran(&mut session, 2.));
+    let held = (session.scene_time, session.module_time);
+    assert!(!session.select(Scene::BurnRate), "the current scene again");
+    assert_eq!((session.scene_time, session.module_time), held);
+}
+
+/// V and H are the picture's presentation, not its clock: swapping the
+/// treatment keeps the instant, and hiding the lettering changes nothing but
+/// the lettering.
+#[test]
+fn the_treatment_and_the_lettering_keep_the_instant() {
+    let mut session = open();
+    assert!(ran(&mut session, 2.25));
+    let held = (session.scene_time, session.module_time);
+    session.style = Style::Vector;
+    session.toggle_style();
+    assert_eq!(session.style, Style::Pixel);
+    assert_eq!((session.scene_time, session.module_time), held);
+    assert!(session.lettering);
+    session.toggle_lettering();
+    assert!(!session.lettering);
+    assert_eq!(session.style, Style::Pixel, "H kept the treatment");
+    assert_eq!((session.scene_time, session.module_time), held);
+    assert!(!session.paused, "H kept the motion");
+    session.toggle_lettering();
+    assert!(session.lettering);
+}
+
+/// Space stops the drawing's motion and nothing else: the scene clock holds
+/// while the module clock keeps the song's place, so music that is already
+/// playing carries on through a motion pause.
+#[test]
+fn motion_pauses_the_scene_clock_and_leaves_the_module_running() {
+    let mut session = open();
+    session.music_off = false;
+    session.toggle_motion();
+    assert!(session.paused);
+    assert!(ran(&mut session, 1.));
+    assert_eq!(session.scene_time.seconds(), 0., "the drawing moved");
+    assert_eq!(session.module_time.seconds(), 1., "the song stopped");
+    // With the music off there is no playhead to keep: nothing moves at all.
+    session.music_off = true;
+    let held = (session.scene_time, session.module_time);
+    assert!(
+        !ran(&mut session, 1.),
+        "a paused, silent box asked for a frame"
+    );
+    assert_eq!((session.scene_time, session.module_time), held);
+    session.toggle_motion();
+    assert!(ran(&mut session, 1.));
+    assert_eq!(session.scene_time.seconds(), 1.);
+}
+
+/// Hide and show suspend both clocks, and only the open that asked resumes
+/// them: a tick or a show left over from a box that has closed moves nothing.
+/// A box whose reader paused stays paused across the suspension.
+#[test]
+fn hiding_suspends_both_clocks_and_only_the_same_open_resumes_them() {
+    let mut session = open();
+    session.music_off = false;
+    assert!(ran(&mut session, 1.));
+    session.hide();
+    assert!(!ran(&mut session, 1.), "a hidden box ran its clocks");
+    assert_eq!(session.scene_time.seconds(), 1.);
+    assert_eq!(session.module_time.seconds(), 1.);
+
+    let stale = session.token();
+    let reopened = AboutSession::default();
+    assert_ne!(
+        reopened.token(),
+        stale,
+        "the open that closed is not this one"
+    );
+    assert!(!session.show(reopened.token()), "another open's show");
+    assert!(!ran(&mut session, 1.), "a refused show left the box hidden");
+    assert!(session.show(stale));
+    assert!(ran(&mut session, 1.));
+    assert_eq!(session.scene_time.seconds(), 2.);
+
+    // The reader's pause survives the suspension, so showing the box again
+    // resumes only what the same open still asks for: the drawing stays where
+    // the reader paused it, and with the music off nothing moves at all.
+    session.toggle_motion();
+    session.music_off = true;
+    session.hide();
+    session.show(stale);
+    assert!(!ran(&mut session, 1.), "a paused box resumed on its own");
+}
+
+/// Expanding the stage keeps the clocks and the reading place, and gives back
+/// the stop the document held: nothing the reader had is lost to a look closer
+/// at the artwork.
+#[test]
+fn an_expansion_keeps_the_clocks_the_place_and_the_stop() {
+    let mut session = open();
+    assert!(ran(&mut session, 2.));
+    let held = (session.scene_time, session.module_time);
+    session.reading.set_offset(point(px(0.), px(-30.)));
+    let place = session.reading.offset();
+    session.focused = Field::Repository;
+    session.toggle_expanded();
+    assert!(session.expanded);
+    assert_eq!(
+        session.focused,
+        Field::Expand,
+        "the document left the panel"
+    );
+    assert_eq!(
+        (session.scene_time, session.module_time),
+        held,
+        "expanding cost a phase"
+    );
+    assert_eq!(session.reading.offset(), place, "expanding lost the place");
+    session.toggle_expanded();
+    assert!(!session.expanded);
+    assert_eq!(session.focused, Field::Repository, "the stop came back");
+    assert_eq!((session.scene_time, session.module_time), held);
+    assert_eq!(session.reading.offset(), place);
+}
+
+/// The box opens on one scene and stays on it: a tick, a treatment, the options
+/// or an expansion never picks again, so nothing rotates on its own. Which scene
+/// an open starts on is [`crate::about::pick`]'s, and lands with the live stage.
+#[test]
+fn the_box_keeps_the_scene_it_opened_on() {
+    let mut session = open();
+    assert_eq!(session.scene, Scene::OuterTrack);
+    for seconds in [0.5, 0.5, 2.] {
+        assert!(ran(&mut session, seconds));
+    }
+    session.toggle_style();
+    session.toggle_lettering();
+    session.toggle_options();
+    session.toggle_motion();
+    session.toggle_expanded();
+    assert_eq!(session.scene, Scene::OuterTrack);
+    assert_eq!(AboutSession::default().scene, Scene::OuterTrack);
 }
