@@ -1,7 +1,7 @@
-//! What one frame draws and how it reaches the window: the ground a session's
-//! palette resolves, the chrome every Vector scene wears at the scene's beat,
-//! the resample into the box the stage gives it, and the one channel swap into
-//! the byte order GPUI uploads.
+//! What one frame draws and how it reaches the window: a scene's own pass over
+//! the ground a session's palette resolves, the chrome every Vector scene wears
+//! at the scene's beat, the resample into the box the stage gives it, and the one
+//! channel swap into the byte order GPUI uploads.
 //!
 //! A frame is drawn at its treatment's own size — Vector's 1600 × 900 samples,
 //! Pixel's 480 × 270 pixels — because that is what the two rasters are measured
@@ -11,12 +11,16 @@
 //! for is GPUI's to change, and a Pixel treatment scaled by a filtered sampler
 //! is not the treatment the Dev Kit draws.
 //!
-//! There is no scene in here yet. The ground, the edge scales and the score
-//! strips are what every scene wears; slices 3–7 add a scene's own pass, and
-//! nothing about the picture's journey to the window changes with it.
+//! One scene has a pass of its own here: Deep Packet, first because every scene
+//! after it reuses the helpers its five passes needed. The ground, the edge
+//! scales and the score strips are what every scene wears; the remaining nine
+//! arrive a slice at a time, and nothing about the picture's journey to the
+//! window changes with them.
 
 use super::{Destination, Frame, FrameInput, Scratch};
-use crate::about::render::{Rgba, Surface, edges, palette::Ink, pixel, score, vector};
+use crate::about::render::{
+    Rgba, Surface, edges, mask, packet, palette::Ink, pixel, score, vector,
+};
 use crate::about::session::{Palette, Scene, Style};
 use image::RgbaImage;
 
@@ -55,20 +59,20 @@ pub(super) fn frame(
         Style::Pixel => Filter::Nearest,
     };
     let picture = {
-        let surface = scratch.raster(input.style, inks.ground);
-        // The frame every Vector scene wears: its edge scales and the score
-        // strips at the scene's beat. The strips need the compiled score, which
-        // a build without it simply leaves out rather than the whole frame.
-        // Lettering is a scene's own call (slice 3), so a hidden one draws
-        // nothing extra here yet.
-        if input.style == Style::Vector
-            && let Ok(pitch) = score::pitch()
-        {
-            edges::edges(surface, renderer, score::beat(t, bpm), &inks, pitch);
+        let (surface, plate) = scratch.paint(input.style, inks.ground);
+        // A scene's own drawing, then the frame every Vector scene wears over
+        // it: its edge scales and the score strips at the scene's beat. The
+        // strips need the compiled score, which a build without it simply
+        // leaves out rather than the whole frame.
+        match input.style {
+            Style::Vector => {
+                vector_pass(surface, renderer, t, input.lettering, &inks);
+                if let Ok(pitch) = score::pitch() {
+                    edges::edges(surface, renderer, score::beat(t, bpm), &inks, pitch);
+                }
+            }
+            Style::Pixel => pixel_pass(surface, renderer, t, input.lettering, &inks, plate),
         }
-        // Pixel's chrome is its plate wordmark, which is set at a column and in
-        // a hue its own scene chooses (slice 3): until then its frame is the
-        // ground alone.
         resample(surface, destination, filter)
     };
     (
@@ -89,6 +93,32 @@ pub(super) fn frame(
 fn kit(scene: Scene) -> (usize, f32) {
     match scene {
         Scene::OuterTrack => (9, 116.),
+    }
+}
+
+/// A scene's own Vector pass, by the renderer id its family sits at. Deep Packet
+/// is the one ported so far; the catalog of slice 4 is what makes every id of
+/// `field.c`'s `switch` reachable, and a scene with no pass yet draws the ground
+/// and the frame it wears.
+fn vector_pass(surface: &mut Surface, renderer: usize, t: f32, lettering: bool, inks: &Ink) {
+    if renderer == packet::RENDERER {
+        packet::draw_vector(surface, inks, t, lettering);
+    }
+}
+
+/// A scene's own Pixel pass, by the same id. Pixel's chrome is its plate
+/// wordmark, which is set at a column and in a hue its own scene chooses, so a
+/// scene with no pass yet draws the ground alone.
+fn pixel_pass(
+    surface: &mut Surface,
+    renderer: usize,
+    t: f32,
+    lettering: bool,
+    inks: &Ink,
+    plate: &mut mask::Cache,
+) {
+    if renderer == packet::RENDERER {
+        packet::draw_pixel(surface, inks, t, lettering, plate);
     }
 }
 

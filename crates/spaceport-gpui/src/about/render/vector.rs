@@ -221,3 +221,47 @@ pub(in crate::about) fn ring(
 ) {
     arc(surface, centre, radius, 0., math::TAU, colour, alpha);
 }
+
+/// A ring of `radius` units around `centre` with a dot at its middle: field.c's
+/// `node`, the mark a scene puts where two wires meet.
+pub(in crate::about) fn node(
+    surface: &mut Surface,
+    centre: Pos,
+    radius: f32,
+    colour: Rgba,
+    alpha: f32,
+) {
+    ring(surface, centre, radius, colour, alpha);
+    dot(surface, centre.x, centre.y, radius * 0.38, colour, alpha);
+}
+
+/// `count` ticks around a circle of `radius` units, from `start` through `length`
+/// radians, every fifth long and every tenth longer: field.c's `dial`.
+pub(in crate::about) fn dial(
+    surface: &mut Surface,
+    centre: Pos,
+    radius: f32,
+    start: f32,
+    length: f32,
+    count: usize,
+    colour: Rgba,
+) {
+    for tick in 0..count {
+        let angle = start + length * tick as f32 / count as f32;
+        let reach = radius
+            + if tick % 10 == 0 {
+                10.
+            } else if tick % 5 == 0 {
+                6.
+            } else {
+                3.
+            };
+        seg(
+            surface,
+            polar(centre.x, centre.y, radius, angle),
+            polar(centre.x, centre.y, reach, angle),
+            colour,
+            if tick % 5 == 0 { 0.93 } else { 0.48 },
+        );
+    }
+}

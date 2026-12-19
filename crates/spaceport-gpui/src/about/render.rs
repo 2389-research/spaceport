@@ -28,12 +28,14 @@
 //! Nothing here reads a clock, names a GPUI type or draws a scene. The caller
 //! owns the instant, the surface and the draw order.
 
-// The handoff that draws a frame of its own reads the frame's edges and score,
-// the inks they are drawn in, and the two rasters' own sizes.
+// The handoff that draws a frame of its own reads a scene's own pass, the
+// frame's edges and score, the inks they are drawn in, the Pixel plate's kept
+// mask, and the two rasters' own sizes.
 pub(in crate::about) mod edges;
 mod glyphs;
-mod mask;
+pub(in crate::about) mod mask;
 mod math;
+pub(in crate::about) mod packet;
 pub(in crate::about) mod palette;
 mod phase;
 pub(in crate::about) mod pixel;
@@ -83,6 +85,12 @@ impl Surface {
     /// The pixels in drawing order, a row at a time.
     pub(in crate::about) fn pixels(&self) -> &[Rgba] {
         &self.pixels
+    }
+
+    /// Every pixel, in drawing order: the one pass that recolours a finished
+    /// picture rather than drawing into it reads the surface here.
+    pub(in crate::about) fn pixels_mut(&mut self) -> &mut [Rgba] {
+        &mut self.pixels
     }
 
     /// The pixel at the signed point `x`, `y`, or `None` when it is off the
