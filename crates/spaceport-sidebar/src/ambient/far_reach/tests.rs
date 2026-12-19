@@ -527,18 +527,23 @@ fn the_workshop_studies_are_at_the_handoffs_own_indices() {
 
 /// Every Workshop study draws in the shortest gap the handoff draws a figure in,
 /// and its furniture is the only thing the ornament config drops: the floor and
-/// the figure stay, whatever the study.
+/// the figure stay, whatever the study. Brocade (index 6) draws no tagged
+/// furniture in the handoff at all, so ornaments off leaves its whole frame.
 #[test]
 fn ornaments_off_keeps_the_floor_and_the_figure() {
     for i in WORKSHOP {
         let mut drawn = shot(i, 240., 900., 3., &[]);
-        assert!(
-            drawn
-                .draws
-                .iter()
-                .any(|draw| draw.part() != Part::Figure && draw.part() != Part::Floor),
-            "{i}: no ornament to drop"
-        );
+        let furniture = drawn
+            .draws
+            .iter()
+            .any(|draw| draw.part() != Part::Figure && draw.part() != Part::Floor);
+        if i == 6 {
+            let full = shot(i, 240., 900., 3., &[]);
+            drawn.retain_parts(AmbientOrnaments::None);
+            assert_eq!(drawn, full, "{i}: brocade tags no furniture in the handoff");
+            continue;
+        }
+        assert!(furniture, "{i}: no ornament to drop");
         drawn.retain_parts(AmbientOrnaments::None);
         assert_eq!(
             drawn.draws.first().map(Draw::part),

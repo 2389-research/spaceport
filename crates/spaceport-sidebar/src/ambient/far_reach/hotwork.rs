@@ -65,15 +65,17 @@ fn station(g: &mut G, bench: Bench, q: f64, i: usize, marks: Slice<'_>) {
             path(g, bench, &hull, 0.13, 0.75, Ink::Primary);
         }
     });
-    plate(
-        g,
-        bench,
-        &[(-94., -91.), (4., -91.), (-9., -75.), (-85., -75.)],
-        0.17,
-        0.54,
-        Ink::Primary,
-        1.22,
-    );
+    g.part(Part::Plate, |g| {
+        plate(
+            g,
+            bench,
+            &[(-94., -91.), (4., -91.), (-9., -75.), (-85., -75.)],
+            0.17,
+            0.54,
+            Ink::Primary,
+            1.22,
+        );
+    });
     link(g, bench, (-51., -70.), elbow, 14.);
     link(g, bench, elbow, tip, 10.);
     for (u, v) in [(-51., -70.), elbow, tip] {

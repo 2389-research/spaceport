@@ -109,15 +109,13 @@ pub(super) fn plot(g: &mut G, bench: Bench) {
         Ink::Muted,
         1.22,
     );
-    g.part(Part::Hud, |g| {
-        ray(
-            g,
-            bench,
-            &[(shuttle - 11., fell - 11.), (shuttle + 11., fell - 11.)],
-            0.57,
-            1.42,
-        );
-    });
+    ray(
+        g,
+        bench,
+        &[(shuttle - 11., fell - 11.), (shuttle + 11., fell - 11.)],
+        0.57,
+        1.42,
+    );
     ticks(g, bench, bench.marks(), 2.9, |_, _, t, j| {
         (
             across * (1.75 * t - 0.875),
