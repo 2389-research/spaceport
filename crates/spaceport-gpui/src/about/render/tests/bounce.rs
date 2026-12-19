@@ -229,7 +229,16 @@ fn a_skipped_frame_cannot_accumulate() {
         let phase = bounce::phase_of(index, t);
         for back in 1..=9 {
             let from = math::phase(phase - back as f32 * 0.008);
-            assert_eq!(bounce::height(index, from), bounce::height(index, from));
+            // The parabola written out here from the kit's own numbers — floor
+            // 341, radius 47 + 9i, peak 116 − 8i — rather than read back from
+            // `height`.
+            let parabola = 341.
+                - (47. + 9. * index as f32)
+                - (116. - 8. * index as f32) * 4. * from * (1. - from);
+            assert!(
+                (bounce::height(index, from) - parabola).abs() < 1e-4,
+                "the height at {from} is not the kit's parabola"
+            );
         }
     }
 }
