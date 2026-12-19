@@ -449,7 +449,15 @@ anything else, `"art"` and `"Own"` included; leave it out and the scene draws
 the theme's inks, exactly as it did before the key existed.
 
 `ambient_ornaments` takes `"all"` or `"none"` and refuses anything else;
-**The parts of a frame** above says which shapes each one drops.
+**The parts of a frame** above says which shapes each one drops. Each of the three
+handoff families also names each study's own dressing in a per-study manifest:
+the Duty Cycle's seven tag the instruments they draw about their figures
+(`crates/spaceport-sidebar/src/ambient/duty_cycle/tests/ornaments.rs`), the Far
+Reach's twenty the beds, rules and hatches their scenes set a figure in
+(`crates/spaceport-sidebar/src/ambient/far_reach/tests/ornaments.rs`), and the
+Night Shift's ten the scenery and measure they lay over one
+(`crates/spaceport-sidebar/src/ambient/night_shift/tests/ornaments.rs`), so
+`"none"` takes those away as well.
 
 ## How it renders
 

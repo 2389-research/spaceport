@@ -434,17 +434,27 @@ fn the_table_holds_one_slot_per_study_the_handoff_drew() {
     }
 }
 
-/// Ward sits at the handoff's own index and is composed for the span its
-/// `palette.json` names: a table that pointed the slot at another study would
-/// show here.
+/// Each study the family has ported sits at the handoff's own index and is
+/// composed for the span its `palette.json` names, with its reveal on the loop's
+/// own second: a table that pointed a slot at another study would show here.
 #[test]
-fn ward_is_at_the_handoffs_own_index() {
-    let ward = STUDIES.len() - 1;
-    assert!(STUDIES[ward].is_some());
-    assert_eq!(SPANS[ward], 248., "Ward's own span");
-    assert_eq!(REVEALS[ward], 6.5, "Ward's own reveal");
-    let drawn = shot(ward, 240., 900., 3., &[]);
-    assert!(drawn.draws.len() > 1, "Ward drew only its floor");
+fn every_ported_study_sits_at_the_handoffs_own_index() {
+    // Keel, Chit, Pinion, Cascade and Ward, with each one's span and `at`.
+    for (i, span, at) in [
+        (0, 246., 4.5),
+        (5, 254., 6.),
+        (6, 246., 4.),
+        (8, 238., 5.),
+        (9, 248., 6.5),
+    ] {
+        assert!(STUDIES[i].is_some(), "{i} has no figure");
+        assert_eq!(SPANS[i], span, "{i}'s own span");
+        assert_eq!(REVEALS[i], at, "{i}'s own reveal");
+        assert!(
+            shot(i, 240., 900., 3., &[]).draws.len() > 1,
+            "{i} drew only its floor"
+        );
+    }
 }
 
 /// Ornaments off keeps the floor and the figure: every draw Ward makes is one of
@@ -509,4 +519,4 @@ fn a_tiny_panel_or_gap_draws_without_panicking() {
 }
 
 mod census;
-mod support;
+pub(super) mod support;

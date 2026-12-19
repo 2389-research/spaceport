@@ -37,7 +37,7 @@ const MIXED: [AgentStatus; 13] = [
 
 /// The unit space the goldens were taken in: one local unit to the panel pixel on
 /// both axes, so a helper's own numbers are the numbers below.
-fn unit() -> Unit {
+pub(crate) fn unit() -> Unit {
     Unit::new(1., 1., 248., 400.)
 }
 
@@ -377,5 +377,169 @@ fn name(status: AgentStatus) -> &'static str {
         AgentStatus::Idle => "idle",
         AgentStatus::Done => "done",
         AgentStatus::Unknown => "unknown",
+    }
+}
+
+/// The mixed thirteen-agent fleet of [`MIXED`], counted: what a study's own
+/// layout is measured over when a test builds a bench rather than a frame.
+pub(crate) fn counted() -> Census {
+    mixed()
+}
+
+/// Every peak the handoff counts for study `index`, against the handoff's own row
+/// of `counts.json` and then against the draw ceiling.
+///
+/// `handoff` is the study's row in the order [`Peaks`] counts it: commands,
+/// quads, paths, strokes, fills, path vertices and the longest path.
+pub(crate) fn peaks_within(index: usize, handoff: [usize; 7]) {
+    let peaks = Peaks::of(index, 4);
+    for (found, want, what) in [
+        (peaks.commands, handoff[0], "commands"),
+        (peaks.quads, handoff[1], "quads"),
+        (peaks.paths, handoff[2], "paths"),
+        (peaks.strokes, handoff[3], "strokes"),
+        (peaks.fills, handoff[4], "fills"),
+        (peaks.vertices, handoff[5], "vertices"),
+        (peaks.longest, handoff[6], "longest path"),
+    ] {
+        assert!(
+            found <= want,
+            "{index}: {found} {what} against the handoff's {want}"
+        );
+    }
+    assert!(
+        peaks.commands < COMMANDS,
+        "{index}: {} commands against the {COMMANDS} ceiling",
+        peaks.commands
+    );
+}
+
+/// The peaks are the handoff's own order rather than a quiet walk of the matrix:
+/// a study whose walk drew well under half of what the handoff counts for it
+/// would pass the maxima above and prove nothing.
+pub(crate) fn peaks_reach(index: usize, handoff: [usize; 7]) {
+    let peaks = Peaks::of(index, 8);
+    assert!(
+        peaks.commands * 2 > handoff[0],
+        "{index}: {} commands is a narrower walk than the handoff's {}",
+        peaks.commands,
+        handoff[0]
+    );
+}
+
+/// The most commands a frame of a study may draw: the handoff's own ceiling for a
+/// panel at or under four hundred pixels wide, held here over every panel the
+/// matrix walks.
+pub(super) const COMMANDS: usize = 3_000;
+
+/// The dump adapter for the handoff's comparator, which is the one authority on a
+/// study's geometry: `SPACEPORT_NEARFIELD_<STUDY>_CASES` names the study's own
+/// fixture of one JSON input per frame, and `SPACEPORT_NEARFIELD_<STUDY>_DUMP`
+/// the file each input's ordered draws are written to, for `compare.cjs` to hold
+/// against `core.js` frame by frame.
+///
+/// The input is echoed exactly as the fixture carries it, so the comparator's own
+/// key matches; it looks a frame up by its input and never reads the port's
+/// arithmetic, which is what lets a Rust port keep its own decimal formatting. A
+/// run with either variable unset writes nothing: the fixtures live with the
+/// handoff, not in this repository.
+pub(crate) fn dump(index: usize, study: &str) {
+    let (Some(cases), Some(dump)) = (
+        std::env::var_os(format!("SPACEPORT_NEARFIELD_{study}_CASES")),
+        std::env::var_os(format!("SPACEPORT_NEARFIELD_{study}_DUMP")),
+    ) else {
+        return;
+    };
+    let cases = std::fs::read_to_string(cases).unwrap();
+    let fixtures: serde_json::Value = serde_json::from_str(&cases).unwrap();
+    let mut written = String::new();
+    for fixture in fixtures.as_array().unwrap() {
+        let input = &fixture["input"];
+        let w = input["w"].as_f64().unwrap() as f32;
+        let h = input["h"].as_f64().unwrap() as f32;
+        let seconds = input["seconds"].as_f64().unwrap() as f32;
+        let bands = input["bands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|band| {
+                let band = band.as_array().unwrap();
+                (
+                    band[0].as_f64().unwrap() as f32,
+                    band[1].as_f64().unwrap() as f32,
+                )
+            })
+            .collect::<Vec<_>>();
+        let statuses = input["fleet"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|agent| named(agent["status"].as_str().unwrap()))
+            .collect::<Vec<_>>();
+        let drawn = frame(index, w, h, seconds, &bands, &fleet(&statuses));
+        written.push_str(
+            &serde_json::json!({
+                "input": input,
+                "draws": drawn.draws.iter().map(exported).collect::<Vec<_>>(),
+            })
+            .to_string(),
+        );
+        written.push('\n');
+    }
+    std::fs::write(dump, written).unwrap();
+}
+
+/// One draw as the handoff's comparator reads it: the primitive, its ink, its
+/// opacity and its own geometry, in the order the study drew it.
+fn exported(draw: &Draw) -> serde_json::Value {
+    match draw {
+        Draw::Quad {
+            x,
+            y,
+            w,
+            h,
+            ink,
+            alpha,
+            ..
+        } => serde_json::json!({
+            "type": "quad", "x": x, "y": y, "w": w, "h": h,
+            "alpha": alpha, "ink": ink_name(*ink),
+        }),
+        Draw::Path {
+            points,
+            width,
+            ink,
+            alpha,
+            ..
+        } => serde_json::json!({
+            "type": "path", "points": points, "width": width,
+            "alpha": alpha, "ink": ink_name(*ink),
+        }),
+    }
+}
+
+/// The name `core.js` draws an ink under: the two structural inks are `Primary`
+/// and `Muted`, and a status mark carries the daemon's own name for the state its
+/// row draws the ink in.
+fn ink_name(ink: Ink) -> &'static str {
+    match ink {
+        Ink::Primary => "Primary",
+        Ink::Muted => "Muted",
+        Ink::Blocked => "blocked",
+        Ink::Working => "working",
+        Ink::Idle => "idle",
+        Ink::Done => "done",
+        Ink::Unknown => "unknown",
+    }
+}
+
+/// The status the handoff's own name for a state stands for.
+fn named(status: &str) -> AgentStatus {
+    match status {
+        "blocked" => AgentStatus::Blocked,
+        "working" => AgentStatus::Working,
+        "idle" => AgentStatus::Idle,
+        "done" => AgentStatus::Done,
+        _ => AgentStatus::Unknown,
     }
 }
