@@ -109,6 +109,28 @@ fn the_plate_lands_at_the_scenes_base_row() {
     }
 }
 
+/// Deep Packet's plate sits at its own base row (182), so a plate drawn for
+/// scene 7 lands lower on the surface than scene 0's did.
+#[test]
+fn deep_packets_plate_lands_at_its_own_base_row() {
+    let mut cache = mask::Cache::new(&mask::ARTWORK);
+    let mut surface = page();
+    mask::draw(&mut surface, &mut cache, &mask::ARTWORK, 7, 0.);
+    let ground = page().pixels()[0];
+    let drawn: Vec<(usize, usize)> = surface
+        .pixels()
+        .iter()
+        .enumerate()
+        .filter(|(_, pixel)| **pixel != ground)
+        .map(|(at, _)| (at % surface.width(), at / surface.width()))
+        .collect();
+    assert!(drawn.len() > 6000, "{} samples drawn", drawn.len());
+    for (x, y) in drawn {
+        assert!((24..470).contains(&x), "x {x}");
+        assert!((172..259).contains(&y), "y {y}");
+    }
+}
+
 /// The chrome band, the sweeping highlight and the seven glints all move with
 /// the clock, so two instants are two drawings of one plate.
 #[test]
