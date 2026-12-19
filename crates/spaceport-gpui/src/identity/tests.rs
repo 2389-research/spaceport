@@ -1,0 +1,18 @@
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+use super::*;
+
+mod fixtures;
+mod hashing;
+mod slots;
+mod treatments;
+
+/// The assignment the PRD's §12 table states for row `index` of the golden
+/// fixtures, counted from zero in the table's order.
+fn expected(index: usize) -> allocator::Assignment {
+    let fixture = &fixtures::FIXTURES[index];
+    allocator::Assignment {
+        dye: fixture.dye,
+        sign: fixture.sign,
+        slot: fixture.slot,
+    }
+}
