@@ -77,11 +77,11 @@ Claude Code) — and points it at other agents. No scheduler, no amendment.
   only through the single-writer chat path in
   `crates/spaceport-chat-core/src/session.rs`: one command stream per conversation,
   with delivery uncertainty made explicit rather than guessed —
-  [`Refusal::DeliveryUnconfirmed`](../../../crates/spaceport-chat-core/src/session.rs)
+  `Refusal::DeliveryUnconfirmed` (`crates/spaceport-chat-core/src/session.rs:82`)
   ("The chat command was not acknowledged. It may have run. Check the conversation
   before trying again."),
-  [`Refusal::SessionChanged`](../../../crates/spaceport-chat-core/src/session.rs),
-  and [`Refusal::Remote`](../../../crates/spaceport-chat-core/src/session.rs)
+  `Refusal::SessionChanged` (`crates/spaceport-chat-core/src/session.rs:88`),
+  and `Refusal::Remote` (`crates/spaceport-chat-core/src/session.rs:84`)
   wrapping the program's own rejection. A manager built this way must surface that
   refusal to the person, never retry into a guess.
 - **What it cannot do:** schedule. A "wait for agent X, then run Y" in durable form
