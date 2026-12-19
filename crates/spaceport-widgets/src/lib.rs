@@ -1,4 +1,5 @@
-//! Shared desktop buttons, switches and checkbox rows ([`controls`]), selection marks
+//! Shared desktop buttons, switches and checkbox rows ([`controls`]),
+//! single-choice strips ([`choices`]), selection marks
 //! ([`toggles`]), the keyboard focus ring the chrome draws ([`focus`]), the
 //! metric a chat card and the Devices totals both draw
 //! ([`metric`]), where a pointer sits along a slider's track ([`slider`]),
@@ -16,6 +17,7 @@
 //! [`direction::set`] as it switches the catalog.
 
 pub mod accessibility;
+pub mod choices;
 pub mod controls;
 pub mod direction;
 pub mod focus;
