@@ -7,7 +7,7 @@
 //! to the chrome, which closes the box as it always has. Nothing here reaches
 //! another page, another window or a pane.
 
-use super::session::{Copy, Field};
+use super::session::Field;
 use crate::{SpaceportWindow, menu::Page};
 use gpui::*;
 
@@ -69,12 +69,10 @@ impl SpaceportWindow {
     /// marks the row as copied, and a clipboard that refuses the write leaves
     /// the version on screen to be selected instead. Neither moves a row.
     pub(crate) fn copy_version(&mut self, cx: &mut Context<Self>) {
-        let version = crate::APP_VERSION;
-        let copied = self.about.copy(version, |version| {
+        self.about.copy(crate::APP_VERSION, |version| {
             cx.write_to_clipboard(ClipboardItem::new_string(version.to_owned()));
             true
         });
-        debug_assert!(matches!(copied, Copy::Copied | Copy::Failed));
         cx.notify();
     }
 
