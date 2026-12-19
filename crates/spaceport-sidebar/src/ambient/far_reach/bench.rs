@@ -45,6 +45,10 @@ const ARC_STEPS: usize = 36;
 /// drawn in.
 pub(super) const SIGN: [f64; 2] = [-1., 1.];
 
+/// The share of its slow harmonic a sway keeps at no load: the census's own,
+/// read in the doubles a study's geometry is measured in.
+const SWAY: f64 = 0.22;
+
 /// The census a frame reads and the bench it draws on.
 ///
 /// The bench is a value, not a borrow: a study passes it down to its helpers and
@@ -103,9 +107,16 @@ impl<'a> Bench<'a> {
     }
 
     /// The sway a figure's phase crosses to as the fleet takes up work, at the
-    /// loop's angle `q`: [`Census::sway`]'s own reading of the fleet.
+    /// loop's angle `q`: [`Census::sway`]'s own reading of the fleet, crossed in
+    /// the doubles a study measures its geometry in.
+    ///
+    /// A phase is carried through a sine of a large radius, and a pennon reads
+    /// its own tangent off the difference of two of them a thousandth of the
+    /// loop apart: the `f32` a census crosses at would move a mark there by a
+    /// hundredth of a pixel.
     pub(super) fn sway(self, q: f64, bias: f64, turns: u32) -> f64 {
-        f64::from(self.census.sway(q as f32, bias as f32, turns))
+        let load = self.load();
+        SWAY * (1. - load) * (q + bias).sin() + load * (turns as f64 * q + bias).sin()
     }
 
     /// How many agents the fleet reports blocked, over the whole fleet: what a

@@ -28,15 +28,20 @@ use super::{
     stage,
 };
 
+mod auger;
 mod bench;
 mod brocade;
+mod buoyancy;
 mod fenlight;
 mod grist;
 mod hotwork;
 mod pelagia;
+mod pennon;
+mod regatta;
 mod resonance;
 mod rinse;
 mod roost;
+mod seine;
 mod snowpack;
 mod tempest;
 
@@ -53,9 +58,9 @@ const SPANS: [f32; 20] = [
 /// One study: the frame it draws in and the fleet's bench it draws on.
 type Study = fn(&mut G, bench::Bench);
 
-/// The study at each index, in the handoff's order. The five Habitats studies
-/// and the five Workshop ones are ported; an index that is [`None`] yet draws
-/// the floor alone, and the slices that follow fill it.
+/// The study at each index, in the handoff's order. The five Habitats, Workshop
+/// and Exterior studies are ported; an index that is [`None`] yet draws the
+/// floor alone, and the slices that follow fill it.
 const STUDIES: [Option<Study>; 20] = [
     Some(pelagia::plot),   // Pelagia
     Some(tempest::plot),   // Tempest
@@ -72,11 +77,11 @@ const STUDIES: [Option<Study>; 20] = [
     None,                  // Bunting
     None,                  // Stillwater
     None,                  // Concourse
-    None,                  // Regatta
-    None,                  // Buoyancy
-    None,                  // Seine
-    None,                  // Auger
-    None,                  // Pennon
+    Some(regatta::plot),   // Regatta
+    Some(buoyancy::plot),  // Buoyancy
+    Some(seine::plot),     // Seine
+    Some(auger::plot),     // Auger
+    Some(pennon::plot),    // Pennon
 ];
 
 /// The control every Far Reach study is drawn at: the handoff's own studies read

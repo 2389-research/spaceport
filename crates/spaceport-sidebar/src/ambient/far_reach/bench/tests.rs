@@ -132,3 +132,20 @@ fn every_span_is_long_enough_for_the_reclaims_ramp() {
         assert!(*span > 110., "{i}");
     }
 }
+
+#[test]
+fn a_sway_crosses_in_the_doubles_a_figures_geometry_is_measured_in() {
+    let census = census_of(13);
+    let stage = stage::stage(0, 232., 640., &[], false);
+    let bench = laid(&census, stage, 258., (116., 320.));
+    // The census's own reading of the fleet, to the precision it is read at.
+    for (q, bias, turns) in [(0.7, 1.3, 2), (2.1, 0., 3), (5.5, -4.2, 1)] {
+        let reading = f64::from(census.sway(q as f32, bias as f32, turns));
+        assert!((bench.sway(q, bias, turns) - reading).abs() < 1e-6);
+    }
+    // A study reads its own tangent off two phases a thousandth of the loop
+    // apart, and `f32` rounds both biases to one number: the bench crosses them
+    // in the doubles the rest of a figure is measured in.
+    let (q, bias) = (3.3, 13.);
+    assert_ne!(bench.sway(q, bias, 3), bench.sway(q, bias + 1e-7, 3));
+}
