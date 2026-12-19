@@ -1,27 +1,31 @@
 // ABOUTME: ID-02's collision suffix: base-32 characters of the stable key, and their allocation.
-// ABOUTME: One window keeps an allocated suffix while the pane that needs it exists.
+// ABOUTME: One window keeps an allocated suffix while the pane that earned it exists.
 
 //! The final visible labels of the reachable agent panes in one window —
 //! folded groups included — compared on their normalized text alone, with no
-//! colour and no ornament. A label nothing reads alike holds no suffix; two
-//! that do take a middle dot and at least two unambiguous base-32 characters
-//! taken from the stable key, never from the label, and the code extends while
-//! the collision persists.
+//! colour and no ornament. A label that names its own pane, shows a tab number
+//! and reads like nothing else holds no suffix; every other label, and every
+//! one of a set that reads alike, takes a middle dot and at least two
+//! unambiguous base-32 characters taken from the stable key, never from the
+//! label, and the code extends while the collision persists.
 //!
 //! Two owners whose keys share a full 32-bit digest can never be told apart by
 //! a derived code at any length, so they take an independent reserved local
-//! code instead.
+//! code instead. A title that reads like another pane's finished label is only
+//! visible once the suffix is on, so a last bounded pass compares the shown
+//! texts and extends the later owner's code until they differ.
 //!
 //! [`Suffixes`] is the window's allocation. It answers the same set in any
 //! order with the same codes, so reordering, resizing, filtering and folding
 //! change no suffix, and an owner keeps the code it holds for as long as it
-//! needs one.
+//! stays in the set: a collision going away does not take a suffix off the
+//! screen, and a code is dropped only when its owner leaves.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::allocator::Owner;
 use super::hash::owner_hash;
-use super::label::Label;
+use super::label::{Label, normalize};
 
 /// The base-32 alphabet a derived code is written in: no `I`, `L`, `O` or `U`,
 /// so no two codes a reader sees are read alike.
@@ -39,6 +43,11 @@ const LONGEST: usize = 7;
 /// upper-case base-32 digit.
 const RESERVED_LETTERS: usize = 26;
 
+/// The two-letter reserved codes one group of alike labels can hold. Past this
+/// the group has more tied owners than any layout draws, and the last code is
+/// repeated rather than the pass spinning.
+const RESERVED_CODES: usize = RESERVED_LETTERS * RESERVED_LETTERS;
+
 /// `length` base-32 characters of `hash`, least significant digit first, so a
 /// code that extends keeps the characters it already had. A request shorter
 /// than [`SHORTEST`] is answered at two and one past [`LONGEST`] at seven.
@@ -51,8 +60,7 @@ pub(crate) fn code(hash: u32, length: usize) -> String {
         .collect()
 }
 
-/// One window's suffixes: the code each owner holds while its label reads like
-/// another's.
+/// One window's suffixes: the code each owner holds while its label needs one.
 #[derive(Debug, Default)]
 pub(crate) struct Suffixes {
     /// The code each owner holds, by owner.
@@ -66,75 +74,137 @@ impl Suffixes {
     }
 
     /// The code for every entry, in the order the entries are given, and
-    /// `None` for a label that reads like nothing else and names its own pane.
-    /// An owner that has gone, or that no longer needs a code, gives its own
-    /// up.
+    /// `None` for a label that names its own pane, shows a tab number and
+    /// reads like nothing else. An owner that already holds a code keeps it for
+    /// as long as it stays in the entries, and a code is dropped only when its
+    /// owner leaves.
     pub(crate) fn resolve(&mut self, entries: &[(Owner, Label)]) -> Vec<Option<String>> {
         let mut codes: Vec<Option<String>> = vec![None; entries.len()];
         for group in alike(entries) {
-            self.place(entries, &group, &mut codes);
+            place(entries, &group, &self.held, &mut codes);
         }
-        let mut needed: BTreeSet<Owner> = BTreeSet::new();
+        settle(entries, &mut codes);
         for (index, (owner, _)) in entries.iter().enumerate() {
-            if codes[index].is_some() {
-                needed.insert(owner.clone());
+            if let Some(code) = &codes[index] {
+                self.held.insert(owner.clone(), code.clone());
             }
         }
-        self.held.retain(|owner, _| needed.contains(owner));
+        let present: BTreeSet<&Owner> = entries.iter().map(|(owner, _)| owner).collect();
+        self.held.retain(|owner, _| present.contains(owner));
         codes
-    }
-
-    /// Gives every entry of one group of alike labels its code. The group is
-    /// answered in canonical key order, so the same set always hands out the
-    /// same codes, and a code held already is kept.
-    fn place(&mut self, entries: &[(Owner, Label)], group: &[usize], codes: &mut [Option<String>]) {
-        if group.len() == 1 && !entries[group[0]].1.unnamed {
-            return;
-        }
-        let mut order = group.to_vec();
-        order.sort_by(|&left, &right| entries[left].0.cmp(&entries[right].0));
-        let digests: Vec<u32> = order
-            .iter()
-            .map(|&index| digest(&entries[index].0))
-            .collect();
-        let mut taken: BTreeSet<String> = BTreeSet::new();
-        for (&index, &digest) in order.iter().zip(&digests) {
-            if shared(&digests, digest) {
-                continue;
-            }
-            let Some(held) = self.held.get(&entries[index].0) else {
-                continue;
-            };
-            if taken.insert(held.clone()) {
-                codes[index] = Some(held.clone());
-            }
-        }
-        let mut ties = 0;
-        for (&index, &digest) in order.iter().zip(&digests) {
-            if codes[index].is_some() {
-                continue;
-            }
-            let code = if shared(&digests, digest) {
-                ties += 1;
-                reserved(ties - 1)
-            } else {
-                free(digest, &taken)
-            };
-            taken.insert(code.clone());
-            codes[index] = Some(code.clone());
-            self.held.insert(entries[index].0.clone(), code);
-        }
     }
 }
 
-/// The entries that read alike, by normalized label, in the order their
-/// entries were given.
+/// The entries that read alike, by normalized label, each group in the order
+/// its entries were given. This is the label before a suffix; the texts a
+/// reader finally sees are settled afterwards.
 fn alike(entries: &[(Owner, Label)]) -> Vec<Vec<usize>> {
     let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (index, (_, label)) in entries.iter().enumerate() {
         groups.entry(label.normalized()).or_default().push(index);
     }
     groups.into_values().collect()
+}
+
+/// Gives every entry of one group of alike labels its code. A group is
+/// answered in canonical key order, so the same set always hands out the same
+/// codes, and an owner that already holds one keeps it: that is what keeps a
+/// suffix on the screen after its collision goes away.
+fn place(
+    entries: &[(Owner, Label)],
+    group: &[usize],
+    held: &BTreeMap<Owner, String>,
+    codes: &mut [Option<String>],
+) {
+    if group.len() == 1 {
+        let index = group[0];
+        if !entries[index].1.needs_suffix() && !held.contains_key(&entries[index].0) {
+            return;
+        }
+    }
+    let mut order = group.to_vec();
+    order.sort_by(|&left, &right| entries[left].0.cmp(&entries[right].0));
+    let digests: Vec<u32> = order
+        .iter()
+        .map(|&index| digest(&entries[index].0))
+        .collect();
+    let mut taken: BTreeSet<String> = BTreeSet::new();
+    for &index in &order {
+        let Some(code) = held.get(&entries[index].0) else {
+            continue;
+        };
+        if taken.insert(code.clone()) {
+            codes[index] = Some(code.clone());
+        }
+    }
+    for (&index, &digest) in order.iter().zip(&digests) {
+        if codes[index].is_some() {
+            continue;
+        }
+        let code = if shared(&digests, digest) {
+            next_reserved(&taken)
+        } else {
+            free(digest, &taken)
+        };
+        taken.insert(code.clone());
+        codes[index] = Some(code);
+    }
+}
+
+/// The texts a reader finally sees, made distinct. A label is compared with
+/// the labels around it before a suffix is added, so a title that reads like
+/// another pane's finished label is visible only here: the later owner's code
+/// extends until the two texts differ. Canonical key order and the stable key
+/// decide every answer, and each round can only extend a code, so one round per
+/// entry settles the set.
+pub(super) fn settle(entries: &[(Owner, Label)], codes: &mut [Option<String>]) {
+    let mut order: Vec<usize> = (0..entries.len()).collect();
+    order.sort_by(|&left, &right| entries[left].0.cmp(&entries[right].0));
+    for _ in 0..entries.len() {
+        let mut shown: BTreeSet<String> = BTreeSet::new();
+        let mut changed = false;
+        for &index in &order {
+            let text = shown_text(&entries[index].1, codes[index].as_deref());
+            if shown.insert(text) {
+                continue;
+            }
+            let Some(extended) = extend(
+                &entries[index].0,
+                &entries[index].1,
+                codes[index].as_deref(),
+                &shown,
+            ) else {
+                continue;
+            };
+            shown.insert(shown_text(&entries[index].1, Some(&extended)));
+            codes[index] = Some(extended);
+            changed = true;
+        }
+        if !changed {
+            break;
+        }
+    }
+}
+
+/// The text ID-02 compares for one entry: the label with the code the window
+/// gave it, its whitespace collapsed and its letters lowercased.
+fn shown_text(label: &Label, code: Option<&str>) -> String {
+    normalize(&label.shown(code))
+}
+
+/// The first code of `owner`'s key, longer than the one it holds, whose text no
+/// entry of `shown` already reads. `None` once the whole digest is written.
+fn extend(
+    owner: &Owner,
+    label: &Label,
+    held: Option<&str>,
+    shown: &BTreeSet<String>,
+) -> Option<String> {
+    let digest = digest(owner);
+    let shortest = held.map_or(SHORTEST, |code| code.chars().count() + 1);
+    (shortest..=LONGEST)
+        .map(|length| code(digest, length))
+        .find(|candidate| !shown.contains(&shown_text(label, Some(candidate))))
 }
 
 /// One owner's stable hash, which a suffix is derived from. Never the label.
@@ -155,6 +225,15 @@ fn free(digest: u32, taken: &BTreeSet<String>) -> String {
         .map(|length| code(digest, length))
         .find(|candidate| !taken.contains(candidate))
         .unwrap_or_else(|| code(digest, LONGEST))
+}
+
+/// The first reserved local code the group has not taken, counted in canonical
+/// key order among the tied owners of one label.
+fn next_reserved(taken: &BTreeSet<String>) -> String {
+    (0..RESERVED_CODES)
+        .map(reserved)
+        .find(|candidate| !taken.contains(candidate))
+        .unwrap_or_else(|| reserved(0))
 }
 
 /// The reserved local code a full digest tie takes: two lowercase letters,

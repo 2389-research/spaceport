@@ -56,6 +56,19 @@ fn an_endpoint_that_needs_escaping_stays_one_scope_field() {
     );
 }
 
+/// A quote or a backslash in any field of the key stays inside that field: the
+/// pane ID is opaque and unescaped, the workspace is one escaped scope field,
+/// and a Core address is opaque the same way.
+#[test]
+fn ids_that_need_escaping_stay_one_field() {
+    let pane = owner::herdr1(LOCAL, &agent("a\"b\\c", "w\"0"));
+    assert_eq!(pane.owner().id, "a\"b\\c");
+    assert_eq!(pane.owner().scope, "[\"herdr1\",\"local\",\"w\\\"0\"]");
+    let terminal = owner::core(LOCAL, "w0", "box/\"t7\"");
+    assert_eq!(terminal.owner().id, "box/\"t7\"");
+    assert_eq!(terminal.owner().scope, "[\"core\",\"local\",\"w0\"]");
+}
+
 /// A Core terminal and a Herdr 1 pane whose literal IDs are both `t7` are two
 /// owners with two hashes: the runtime namespace is part of the key.
 #[test]

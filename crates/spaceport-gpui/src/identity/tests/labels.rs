@@ -7,6 +7,7 @@ use collision::SHORTEST;
 use label::{Host, Label, Source, Words, compact};
 use spaceport_client::protocol::{ClientShellAgent, ClientShellPane, ClientShellSnapshot};
 use spaceport_endpoint::LOCAL;
+use spaceport_sidebar::agents::PANE_CAPTION_LIMIT;
 
 /// The words a label is built from, as the app would pass them.
 const WORDS: Words<'static> = Words {
@@ -100,6 +101,41 @@ fn the_headline_is_the_sanitized_agent_title_without_a_rename() {
     let mut agent = agent(&listing, "p0", "t0");
     agent.title = Some("Fix\u{202e} the sidebar\u{1}".to_owned());
     assert_eq!(label(&listing, &agent, local()).headline, "Fix the sidebar");
+}
+
+/// A rename and a title that say nothing are no headline: the next rung names
+/// the pane.
+#[test]
+fn a_blank_rename_and_a_blank_title_fall_through_to_the_canonical_name() {
+    let mut listing = snapshot(1);
+    listing.panes = vec![pane("p0", "   ")];
+    let mut agent = agent(&listing, "p0", "t0");
+    agent.title = Some(" \t ".to_owned());
+    assert_eq!(label(&listing, &agent, local()).headline, "Claude Code");
+}
+
+/// A rename the canonical name already says reads once, not twice.
+#[test]
+fn a_rename_that_repeats_the_canonical_name_reads_once() {
+    let mut listing = snapshot(1);
+    listing.panes = vec![pane("p0", "Claude Code")];
+    let agent = agent(&listing, "p0", "t0");
+    assert_eq!(label(&listing, &agent, local()).headline, "Claude Code");
+}
+
+/// A runaway title is bounded, and a bounded headline still names the pane.
+#[test]
+fn a_headline_past_the_caption_limit_is_bounded_not_dropped() {
+    let listing = snapshot(1);
+    let mut agent = agent(&listing, "p0", "t0");
+    agent.title = Some("sidebar ".repeat(60));
+    let headline = label(&listing, &agent, local()).headline;
+    assert!(!headline.is_empty());
+    assert!(
+        headline.chars().count() <= PANE_CAPTION_LIMIT,
+        "{} characters",
+        headline.chars().count()
+    );
 }
 
 #[test]
@@ -199,7 +235,7 @@ fn the_tab_is_the_number_the_sidebar_shows() {
 }
 
 /// A tab the sidebar does not show omits the number rather than inventing a
-/// first one; the window then supplies the suffix instead.
+/// first one, and the label asks for the suffix that stands in its place.
 #[test]
 fn a_tab_the_sidebar_omits_takes_no_number() {
     let mut listing = snapshot(1);
@@ -207,9 +243,33 @@ fn a_tab_the_sidebar_omits_takes_no_number() {
     let omitted = label(&listing, &agent, local());
     assert_eq!(omitted.tab, None);
     assert!(!omitted.shown(None).contains('#'));
+    assert!(omitted.needs_suffix());
     // Its place gone, the agent has no tab either.
     listing.workspaces.clear();
     assert_eq!(label(&listing, &agent, local()).tab, None);
+}
+
+/// A tab ID reused in another workspace is not this agent's tab: the sidebar's
+/// row matches on both, so the badge reads the same record.
+#[test]
+fn a_tab_of_another_workspace_is_not_this_agents() {
+    let mut listing = snapshot(1);
+    listing.tabs[0].workspace_id = "another-workspace".to_owned();
+    let agent = agent(&listing, "p0", "t0");
+    assert_eq!(label(&listing, &agent, local()).tab, None);
+}
+
+/// A label that names its pane and shows a tab number reads on its own; one
+/// without a number has to carry a suffix.
+#[test]
+fn only_a_named_label_with_a_tab_number_reads_without_a_suffix() {
+    let listing = snapshot(1);
+    let tabbed = label(&listing, &agent(&listing, "p0", "t0"), local());
+    assert_eq!(tabbed.tab, Some(1));
+    assert!(!tabbed.needs_suffix());
+    let tabless = label(&listing, &agent(&listing, "p1", "none"), local());
+    assert_eq!(tabless.tab, None);
+    assert!(tabless.needs_suffix());
 }
 
 #[test]

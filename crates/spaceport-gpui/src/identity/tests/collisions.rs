@@ -3,7 +3,7 @@
 use super::*;
 
 use allocator::Owner;
-use collision::{SHORTEST, Suffixes, code};
+use collision::{SHORTEST, Suffixes, code, settle};
 use hash::owner_hash;
 use label::Label;
 
@@ -88,6 +88,55 @@ fn a_unique_label_holds_no_suffix() {
     assert_eq!(Suffixes::new().resolve(&entries), vec![None]);
 }
 
+/// ID-01's Tab row, at the point the suffix is allocated: a label the sidebar
+/// shows no tab number for takes a suffix even when it names its pane and
+/// nothing else reads alike. The same label beside a tab number holds none.
+#[test]
+fn a_label_without_a_tab_number_takes_a_suffix() {
+    let tabless = label("tinyboi", "AT", None);
+    let tabbed = label("indigo", "AT", Some(1));
+    assert!(tabless.needs_suffix());
+    assert!(!tabbed.needs_suffix());
+    let entries = [(owner("pane-1"), tabless), (owner("pane-2"), tabbed)];
+    let codes = Suffixes::new().resolve(&entries);
+    assert_eq!(codes[0].as_deref(), Some("6M"));
+    assert_eq!(codes[1], None);
+}
+
+/// A title can read like another pane's finished label, which the label
+/// comparison cannot see: the two texts a reader gets are still distinct.
+#[test]
+fn a_title_that_mimics_a_suffixed_label_still_reads_apart() {
+    let entries = [
+        (owner("pane-1"), alike()),
+        (owner("pane-2"), label("tinyboi #1 \u{b7} 6M", "AT", None)),
+    ];
+    assert_ne!(
+        entries[0].1.normalized(),
+        entries[1].1.normalized(),
+        "the mimic is not a label collision on its own"
+    );
+    let codes = Suffixes::new().resolve(&entries);
+    let first = entries[0].1.shown(codes[0].as_deref());
+    let second = entries[1].1.shown(codes[1].as_deref());
+    assert_ne!(first, second, "{first} reads {}", second);
+}
+
+/// The settling pass on its own: two entries whose shown texts collide are
+/// separated by extending the later owner's code, which a retained code and a
+/// title read as text can produce.
+#[test]
+fn the_settling_pass_extends_a_code_that_reads_like_another_text() {
+    let entries = [(owner("pane-1"), alike()), (owner("pane-2"), alike())];
+    let mut codes = vec![Some("6M".to_owned()), Some("6M".to_owned())];
+    settle(&entries, &mut codes);
+    assert_eq!(codes[0].as_deref(), Some("6M"));
+    assert_eq!(
+        codes[1].as_deref(),
+        Some(code(digest("pane-2"), SHORTEST + 1).as_str())
+    );
+}
+
 /// A label that is only the caller's word for an unnamed pane takes a suffix
 /// even when nothing reads alike.
 #[test]
@@ -143,6 +192,21 @@ fn suffixes_survive_reordering_resizing_filtering_and_folding() {
         answers(&reversed, &Suffixes::new().resolve(&reversed)),
         answers(&entries, &first)
     );
+}
+
+/// An allocated suffix stays while its pane exists, even once nothing reads
+/// alike: a neighbour closing does not take a suffix a reader has learned off
+/// the screen. A window that never drew the neighbour allocates none.
+#[test]
+fn a_pane_keeps_its_code_after_its_neighbour_leaves() {
+    let entries = [(owner("pane-1"), alike()), (owner("pane-2"), alike())];
+    let mut suffixes = Suffixes::new();
+    let kept = suffixes.resolve(&entries)[0]
+        .clone()
+        .expect("two alike labels take a suffix");
+    let survivor = [(owner("pane-1"), alike())];
+    assert_eq!(suffixes.resolve(&survivor), vec![Some(kept)]);
+    assert_eq!(Suffixes::new().resolve(&survivor), vec![None]);
 }
 
 /// A suffix already on screen is kept when a pane joins that would have taken

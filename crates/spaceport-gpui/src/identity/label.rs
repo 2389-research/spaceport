@@ -7,9 +7,10 @@
 //! the host is the configured display alias, this machine's word only when
 //! locality is confirmed, the safe machine label, else the caller's word for an
 //! unknown host and a code that tells two such hosts apart; the tab is the
-//! number the sidebar shows, omitted — never an invented `#1` — when the
-//! sidebar shows no tab; and the compact name is two initials of the name's
-//! words, or the first two graphemes of one word.
+//! number the sidebar shows, and a label the sidebar shows no tab for omits the
+//! number and takes a suffix instead — never an invented `#1`; and the compact
+//! name is two initials of the name's words, or the first two graphemes of one
+//! word.
 //!
 //! Every word is the caller's: the app localizes "Agent", "Local" and "Unknown
 //! host" and passes them in, as [`state_label`](spaceport_sidebar::agents::state_label)
@@ -159,12 +160,25 @@ impl Label {
     /// whitespace collapsed and its letters lowercased, so neither colour nor
     /// ornament nor a capital hides a collision.
     pub(crate) fn normalized(&self) -> String {
-        self.shown(None)
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
-            .to_lowercase()
+        normalize(&self.shown(None))
     }
+
+    /// Whether this label has to carry a suffix to identify its pane: its
+    /// headline is only the caller's word for an unknown agent, or the sidebar
+    /// shows no tab number for it (ID-01's Tab row supplies a suffix in place
+    /// of a number it cannot show).
+    pub(crate) fn needs_suffix(&self) -> bool {
+        self.unnamed || self.tab.is_none()
+    }
+}
+
+/// `text` as ID-02 compares it: its runs of whitespace collapsed and its
+/// letters lowercased, so neither spacing nor a capital hides a collision.
+pub(crate) fn normalize(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
 }
 
 /// ID-01's headline, and whether it is only the caller's stand-in word: the
@@ -197,14 +211,17 @@ fn canonical(agent: &ClientShellAgent, snapshot: &ClientShellSnapshot) -> Option
 }
 
 /// The number of the tab the sidebar shows this agent in, and `None` when its
-/// place has gone or the snapshot no longer lists that tab. The label then
-/// omits the number and the window supplies a suffix, so no `#1` is invented.
+/// place has gone or the snapshot no longer lists that tab. The sidebar's own
+/// row matches a tab on its workspace as well as its ID, so a tab ID reused in
+/// another workspace is not this agent's. The label omits an unavailable
+/// number and takes a suffix instead ([`Label::needs_suffix`]), so no `#1` is
+/// invented.
 fn tab(agent: &ClientShellAgent, snapshot: &ClientShellSnapshot) -> Option<usize> {
     agent_place(agent, snapshot)?;
     snapshot
         .tabs
         .iter()
-        .find(|tab| tab.tab_id == agent.tab_id)
+        .find(|tab| tab.workspace_id == agent.workspace_id && tab.tab_id == agent.tab_id)
         .map(|tab| tab.number)
 }
 
