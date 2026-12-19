@@ -59,7 +59,10 @@ impl SpaceportWindow {
                     "down" => -lane::STEP,
                     _ => return,
                 };
-                this.adjust_ambient_lane(delta);
+                let rex = cx
+                    .try_global::<crate::rex::Monitor>()
+                    .is_some_and(crate::rex::Monitor::standalone);
+                this.adjust_ambient_lane(delta, rex);
                 cx.stop_propagation();
                 cx.notify();
             }));

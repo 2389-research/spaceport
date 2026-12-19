@@ -259,9 +259,9 @@ impl SpaceportWindow {
             // draws in the lane's own run. A dynamic lane claims no height and
             // is not measured, so its frames read the gap the rows leave.
             .when(m.agents_panel, |sidebar| {
-                let lane = self
-                    .sidebar_ambient_lane
-                    .map(|chosen| lane::clamped(chosen, self.ambient_lane_panel(), font, m.look));
+                let lane = self.sidebar_ambient_lane.map(|chosen| {
+                    lane::clamped(chosen, self.ambient_lane_panel(m.rex), font, m.look)
+                });
                 let height = lane.unwrap_or(0.);
                 let body = div()
                     .debug_selector(|| "sidebar-ambient-lane".into())

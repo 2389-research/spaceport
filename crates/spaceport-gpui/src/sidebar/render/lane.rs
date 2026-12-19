@@ -39,13 +39,15 @@ pub(super) fn clamped(chosen: f32, panel: f32, font: &FontConfig, look: SidebarL
 impl SpaceportWindow {
     /// The space the sections and the lane share: the sidebar's last laid-out
     /// height less the device footer, or `INFINITY` before a frame has measured
-    /// it, so a stored lane is not clamped against an invented panel.
-    pub(super) fn ambient_lane_panel(&self) -> f32 {
+    /// it, so a stored lane is not clamped against an invented panel. The
+    /// footer is only drawn outside a Rex standalone sidebar, so the panel
+    /// subtracts it on the same condition the draw and the drag both use.
+    pub(super) fn ambient_lane_panel(&self, rex: bool) -> f32 {
         let height = self.sidebar_height_px.get();
         if height <= 0. {
             return f32::INFINITY;
         }
-        let footer = if self.device_footer_shown() {
+        let footer = if !rex && self.device_footer_shown() {
             DEVICE_FOOTER_HEIGHT
         } else {
             0.
@@ -54,13 +56,14 @@ impl SpaceportWindow {
     }
 
     /// Steps the locked lane by `delta` pixels, held to the panel's bounds, and
-    /// saves it as a drag does.
-    pub(super) fn adjust_ambient_lane(&mut self, delta: f32) {
+    /// saves it as a drag does. `rex` is whether this window shows the Rex
+    /// standalone sidebar, whose foot has no device footer to subtract.
+    pub(super) fn adjust_ambient_lane(&mut self, delta: f32, rex: bool) {
         let look = super::super::layout::for_config(&self.config, self.fill().mark());
         let current = self.sidebar_ambient_lane.unwrap_or(MIN);
         let next = clamped(
             current + delta,
-            self.ambient_lane_panel(),
+            self.ambient_lane_panel(rex),
             &self.config.sidebar,
             look,
         );
