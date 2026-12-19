@@ -100,13 +100,15 @@ impl SpaceportWindow {
         };
         let request = card.request.clone();
         let name = control.name.to_owned();
+        let group =
+            (!control.label.is_empty()).then(|| SharedString::from(control.label.to_owned()));
         let listener = cx.listener(move |this: &mut Self, index: &usize, _, cx| {
             this.change_widget(&request, &name, Value::Text(values[*index].clone()), cx);
         });
         let choice = choices::strip(
             theme,
             control.id.clone(),
-            Some(control.label.to_owned().into()),
+            group,
             choices::StripLook::Inline,
             true,
             &items,

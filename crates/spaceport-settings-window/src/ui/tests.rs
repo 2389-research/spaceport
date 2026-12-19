@@ -90,6 +90,8 @@ fn rows_render_their_parts_and_segments_report_picks(cx: &mut TestAppContext) {
     cx.simulate_click(selected, Default::default());
     let off = cx.debug_bounds("seg-off-1").unwrap().center();
     cx.simulate_click(off, Default::default());
+    let off_unchosen = cx.debug_bounds("seg-off-0").unwrap().center();
+    cx.simulate_click(off_unchosen, Default::default());
     cx.run_until_parked();
     assert_eq!(picked.get(), None);
     assert_eq!(pick_count.get(), 0);

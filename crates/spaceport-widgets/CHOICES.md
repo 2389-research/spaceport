@@ -69,7 +69,9 @@ picked. Settings saves the preference. The card keeps a local edit until sent.
   card string. A named group wraps the strip in a `Role::Group`; each option is
   a `Role::RadioButton` reporting its selection through `aria_toggled`. Chosen
   and disabled options have no click handler, and the strip stops the press so
-  the card body never sees it.
+  the card body never sees it. A strip-level disabled frame dims in both looks,
+  while an option dims only when the strip is enabled and that option is
+  disabled, so no option dims twice.
 - [#681](https://github.com/2389-research/spaceport/issues/681) covers both
   callers. `ui::segmented` is the Settings adapter: framed look, no group name,
   and `Choice.enabled` follows the strip. `widget_choice` uses the inline look,
