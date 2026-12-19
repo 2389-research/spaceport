@@ -10,6 +10,8 @@ use core::prelude::v1::test;
 use spaceport_settings::{AmbientColours, AmbientOrnaments, Theme};
 use std::{cell::RefCell, rc::Rc};
 
+mod far_reach;
+
 /// Every report the picker made, in the order its controls made them.
 type Reports = Rc<RefCell<Vec<Report>>>;
 
@@ -286,7 +288,7 @@ fn every_style_has_one_group_and_only_the_exo_array_has_families() {
 }
 
 /// The Duty Cycle is one group holding its seven studies, listed after the Exo
-/// Array's sixteen and before nothing else, in the handoff's own order.
+/// Array's sixteen, in the handoff's own order.
 #[test]
 fn the_duty_cycle_section_lists_its_seven_studies_last() {
     let listed = items("");
@@ -298,6 +300,7 @@ fn the_duty_cycle_section_lists_its_seven_studies_last() {
     assert_eq!(section(Ambient::Assay), Section::DutyCycle);
     let tiles: Vec<Ambient> = listed[heading + 1..]
         .iter()
+        .take_while(|item| !matches!(item, Item::Heading(_)))
         .filter_map(|item| match item {
             Item::Tile(style) => Some(*style),
             _ => None,
@@ -327,10 +330,12 @@ fn the_duty_cycle_section_lists_its_seven_studies_last() {
         ],
         "the handoff's own names"
     );
-    // The group is the last one the gallery lists: its heading and its seven
-    // tiles are the whole tail of the list, and the Exo Array's heading comes
-    // before it.
-    assert_eq!(heading, listed.len() - tiles.len() - 1);
+    // The run after the heading is the seven and no more: another family's
+    // heading follows them, and the Exo Array's own comes before.
+    assert!(
+        matches!(listed[heading + tiles.len() + 1], Item::Heading(_)),
+        "another family's heading follows the Duty Cycle's seven"
+    );
     assert!(
         listed[..heading]
             .iter()
@@ -425,6 +430,14 @@ fn a_query_keeps_only_what_matches() {
             Ambient::Assay,
         ],
         "the Duty Cycle's seven answer to its name"
+    );
+    assert_eq!(
+        listed("far reach").len(),
+        Ambient::ALL
+            .iter()
+            .filter(|style| section(**style) == Section::FarReach)
+            .count(),
+        "the Far Reach's twenty answer to its name"
     );
     assert_eq!(listed("phase lock"), vec![Ambient::Lock]);
     assert_eq!(listed("strata"), vec![Ambient::Strata]);
@@ -637,8 +650,8 @@ fn the_grid_draws_the_columns_the_keys_step(cx: &mut TestAppContext) {
     );
 }
 
-/// The line above the gallery counts what the query left of the thirty-six
-/// there are, or names the thirty-six while it is empty.
+/// The line above the gallery counts what the query left of the fifty-six
+/// there are, or names the fifty-six while it is empty.
 #[test]
 fn the_count_names_what_the_query_left() {
     let counted_for = |query: &str| {

@@ -8,7 +8,7 @@ use spaceport_settings::{Ambient, Theme};
 /// from the review pages' own scripts: each row there is `[dark primary, light
 /// primary, dark muted, light muted]`, named here in the order
 /// `(study, name, dark primary, light primary, dark muted, light muted)`.
-const HANDOFF: [(Study, &str, u32, u32, u32, u32); 33] = [
+const HANDOFF: [(Study, &str, u32, u32, u32, u32); 53] = [
     (
         Study::Alien(0),
         "Phase Lock",
@@ -273,6 +273,166 @@ const HANDOFF: [(Study, &str, u32, u32, u32, u32); 33] = [
         0x79faff,
         0x004354,
     ),
+    (
+        Study::FarReach(0),
+        "Pelagia",
+        0xa6bfff,
+        0x283364,
+        0x84ffde,
+        0x004535,
+    ),
+    (
+        Study::FarReach(1),
+        "Tempest",
+        0xffb780,
+        0x642713,
+        0xa2ecff,
+        0x003e54,
+    ),
+    (
+        Study::FarReach(2),
+        "Snowpack",
+        0x93e3ff,
+        0x004160,
+        0xffcf95,
+        0x643000,
+    ),
+    (
+        Study::FarReach(3),
+        "Roost",
+        0xffcb83,
+        0x5e3000,
+        0xd2acff,
+        0x512470,
+    ),
+    (
+        Study::FarReach(4),
+        "Fenlight",
+        0xb9ff88,
+        0x294500,
+        0xfff099,
+        0x543a00,
+    ),
+    (
+        Study::FarReach(5),
+        "Hotwork",
+        0xffab78,
+        0x672700,
+        0x91ebff,
+        0x003a55,
+    ),
+    (
+        Study::FarReach(6),
+        "Brocade",
+        0xffabbf,
+        0x751a35,
+        0x8cffee,
+        0x00443c,
+    ),
+    (
+        Study::FarReach(7),
+        "Grist",
+        0xffdf8f,
+        0x5e3100,
+        0xa3c6ff,
+        0x233670,
+    ),
+    (
+        Study::FarReach(8),
+        "Rinse",
+        0x8ffbec,
+        0x00443e,
+        0xffb0d1,
+        0x701935,
+    ),
+    (
+        Study::FarReach(9),
+        "Resonance",
+        0xe4a7ff,
+        0x552169,
+        0x8bfbff,
+        0x00414c,
+    ),
+    (
+        Study::FarReach(10),
+        "Carillon",
+        0xffda8a,
+        0x603100,
+        0x9bf5ff,
+        0x003c4b,
+    ),
+    (
+        Study::FarReach(11),
+        "Stacks",
+        0xa7ceff,
+        0x233b67,
+        0xffb38a,
+        0x652900,
+    ),
+    (
+        Study::FarReach(12),
+        "Bunting",
+        0xff99bc,
+        0x701238,
+        0xffe990,
+        0x583900,
+    ),
+    (
+        Study::FarReach(13),
+        "Stillwater",
+        0x84ffdf,
+        0x004537,
+        0xffab94,
+        0x712319,
+    ),
+    (
+        Study::FarReach(14),
+        "Concourse",
+        0xc4bdff,
+        0x42296b,
+        0xffd08a,
+        0x633100,
+    ),
+    (
+        Study::FarReach(15),
+        "Regatta",
+        0x97dcff,
+        0x004063,
+        0xffc592,
+        0x652a00,
+    ),
+    (
+        Study::FarReach(16),
+        "Buoyancy",
+        0xffae97,
+        0x6e2317,
+        0xabdeff,
+        0x173b5a,
+    ),
+    (
+        Study::FarReach(17),
+        "Seine",
+        0x86f8ff,
+        0x004050,
+        0xf6bbff,
+        0x622063,
+    ),
+    (
+        Study::FarReach(18),
+        "Auger",
+        0xffcc7c,
+        0x603100,
+        0x95e6ff,
+        0x003d53,
+    ),
+    (
+        Study::FarReach(19),
+        "Pennon",
+        0xffaabd,
+        0x701639,
+        0xa2ffec,
+        0x004435,
+    ),
 ];
 
 /// A light theme, made of the handoff's own light tokens on a theme that needs
@@ -333,8 +493,22 @@ fn the_table_holds_every_study_once() {
         duty_cycle,
         [0, 1, 2, 4, 7, 8, 9].map(Study::DutyCycle).to_vec()
     );
-    let listed = alien.iter().chain(&exo).chain(&duty_cycle).count();
-    assert_eq!(listed, 33, "the handoff authored thirty-three studies");
+    // The Far Reach's twenty are all census-driven places, so every one of them
+    // has its own row.
+    let far_reach = studies(|study| matches!(study, Study::FarReach(_)));
+    assert_eq!(
+        far_reach,
+        (0..FAR_REACH.len())
+            .map(Study::FarReach)
+            .collect::<Vec<_>>()
+    );
+    let listed = alien
+        .iter()
+        .chain(&exo)
+        .chain(&duty_cycle)
+        .chain(&far_reach)
+        .count();
+    assert_eq!(listed, 53, "the handoff authored fifty-three studies");
     let offered = Ambient::ALL
         .iter()
         .filter(|style| matches!(scene(**style), Some(Scene::Study(_))))
@@ -405,7 +579,7 @@ fn a_panel_on_either_reference_side_draws_the_authored_values() {
     }
 }
 
-/// The rescue leaves the app's own themes alone: all hundred and thirty-two
+/// The rescue leaves the app's own themes alone: all two hundred and twelve
 /// values the handoff authored are drawn as written on every theme the app
 /// ships, so a theme that already reads keeps the handoff's colours rather than
 /// a lifted ink that happens to be near them.
@@ -413,8 +587,8 @@ fn a_panel_on_either_reference_side_draws_the_authored_values() {
 fn every_authored_value_is_drawn_unchanged_on_every_builtin_theme() {
     assert_eq!(
         HANDOFF.len() * 4,
-        132,
-        "the handoff authored a hundred and thirty-two values"
+        212,
+        "the handoff authored two hundred and twelve values"
     );
     for name in Theme::BUILTIN_NAMES {
         let theme = Theme::builtin(name).unwrap_or_else(|| panic!("missing theme {name}"));

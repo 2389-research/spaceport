@@ -132,14 +132,19 @@ fn a_preview_draws_the_parts_the_config_asks_for() {
                 .all(|draw| !Part::ORNAMENTALS.contains(&draw.part())),
             "{style:?} kept an ornamental without them"
         );
-        let Some(Scene::Study(_)) = study::scene(style) else {
-            continue;
-        };
-        assert!(
-            all.draws
-                .iter()
-                .any(|draw| Part::ORNAMENTALS.contains(&draw.part())),
-            "{style:?} drew no ornamental to begin with"
-        );
+        // The decorative studies always draw an ornamental around their
+        // figure. A fleet study's dressing is its own -- Snowpack keeps a
+        // plate and a HUD while Brocade is its figure alone -- so one of those
+        // is not required to have drawn any.
+        if let Some(Scene::Study(Study::Alien(_) | Study::Exo(_) | Study::DutyCycle(_))) =
+            study::scene(style)
+        {
+            assert!(
+                all.draws
+                    .iter()
+                    .any(|draw| Part::ORNAMENTALS.contains(&draw.part())),
+                "{style:?} drew no ornamental to begin with"
+            );
+        }
     }
 }
