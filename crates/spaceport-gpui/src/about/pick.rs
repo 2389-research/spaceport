@@ -43,12 +43,16 @@ pub(crate) struct Opening {
     pub(crate) scene: Scene,
 }
 
-/// The opening this launch takes.
+/// The opening this launch takes. A release build reads neither pin, so the
+/// gate is the compile-time one rather than a flag it consults.
 pub(super) fn opening() -> Opening {
+    if !cfg!(debug_assertions) {
+        return opening_with(None, None, false, entropy());
+    }
     opening_with(
         std::env::var_os(PIN).as_deref(),
         std::env::var_os(SCENE_PIN).as_deref(),
-        cfg!(debug_assertions),
+        true,
         entropy(),
     )
 }

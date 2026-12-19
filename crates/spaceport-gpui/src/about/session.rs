@@ -436,7 +436,9 @@ impl AboutSession {
     /// `open` names. The scene clock runs while the reader has motion on, and
     /// the module clock while music would play; neither runs while the window is
     /// hidden or when the tick belongs to an open that has closed. Answers
-    /// whether a clock moved, which is whether the stage has a frame to ask for.
+    /// whether either clock moved: with motion paused and music on only the
+    /// module clock does, so the answer is a clock fact, not a promise that the
+    /// picture changed.
     pub(crate) fn tick(&mut self, open: u64, seconds: f64) -> bool {
         if open != self.open || self.hidden {
             return false;
