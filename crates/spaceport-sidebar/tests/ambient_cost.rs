@@ -75,6 +75,11 @@ const TICKS: usize = (LOOP * AMBIENT_MAX_FPS) as usize;
 /// everything it draws.
 const TICK_BUDGET_MS: f64 = 0.2;
 
+/// The budget one frame of a study keeps: about two milliseconds, which at the
+/// ambient rate is a little over a tenth of one core. It is the handoff's own
+/// target for a frame, and what the three new families were composed to hold.
+const STUDY_BUDGET_MS: f64 = 2.0;
+
 /// How many ticks the measured pointer takes to cross the panel's width: one
 /// second at the ambient rate.
 const CROSS: usize = AMBIENT_MAX_FPS as usize;
@@ -277,6 +282,104 @@ fn what_a_frame_of_each_style_costs() {
             worst.1.core_at_60()
         );
     }
+}
+
+/// Which handoff a study was ported from, in the order its package lists them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Family {
+    DutyCycle,
+    FarReach,
+    NightShift,
+}
+
+impl Family {
+    /// How many studies the package ports: the Duty Cycle's three watch-count
+    /// designs are the Night Shift's, so its seven are the decorative ones.
+    fn studies(self) -> usize {
+        match self {
+            Self::DutyCycle => 7,
+            Self::FarReach => 20,
+            Self::NightShift => 10,
+        }
+    }
+}
+
+/// The thirty-seven new studies and the family each came from, in each family's own
+/// order: the Duty Cycle's seven decorative figures, the Far Reach's twenty and
+/// the Night Shift's ten.
+fn new_studies() -> Vec<(Family, Ambient, study::Scene)> {
+    let mut studies = Vec::new();
+    for &ambient in Ambient::ALL {
+        let Some(scene) = scene_of(ambient) else {
+            continue;
+        };
+        let family = match scene {
+            study::Scene::Study(study::Study::DutyCycle(_)) => Family::DutyCycle,
+            study::Scene::Study(study::Study::FarReach(_)) => Family::FarReach,
+            study::Scene::Study(study::Study::NightShift(_)) => Family::NightShift,
+            _ => continue,
+        };
+        studies.push((family, ambient, scene));
+    }
+    studies
+}
+
+/// What one frame of each of the three new families' studies costs, against the
+/// handoff's own budget: a row per study, the slowest of each family, and the
+/// slowest of all, so the study to cache first is named rather than guessed.
+#[test]
+#[ignore = "a measurement, not a regression: run with --release --ignored --nocapture"]
+fn what_each_new_study_costs_against_the_handoffs_budget() {
+    let panel = &PANELS[0];
+    let mut studied = Vec::new();
+    for (family, ambient, scene) in new_studies() {
+        let cost = measure(scene, panel).counted_by(counts(scene, panel));
+        eprintln!(
+            "COST   study={ambient:?} family={family:?} gen={:.3}ms stroke={:.3}ms fill={:.3}ms total={:.3}ms core60={:.1}% draws={} quads={} strokes={} fills={} points={}",
+            cost.gen_ms,
+            cost.stroke_ms,
+            cost.fill_ms,
+            cost.total_ms(),
+            cost.core_at_60(),
+            cost.draws,
+            cost.quads,
+            cost.strokes,
+            cost.fills,
+            cost.points,
+        );
+        studied.push((family, ambient, cost));
+    }
+    for family in [Family::DutyCycle, Family::FarReach, Family::NightShift] {
+        let mut count = 0;
+        let mut worst: Option<(Ambient, &Cost)> = None;
+        for (of_family, ambient, cost) in &studied {
+            if *of_family != family {
+                continue;
+            }
+            count += 1;
+            if worst.is_none_or(|(_, best)| cost.total_ms() > best.total_ms()) {
+                worst = Some((*ambient, cost));
+            }
+        }
+        assert_eq!(count, family.studies(), "{family:?} has no row");
+        if let Some((ambient, cost)) = worst {
+            eprintln!(
+                "COST family={family:?} studies={count} slowest={ambient:?} total={:.3}ms core60={:.1}%",
+                cost.total_ms(),
+                cost.core_at_60(),
+            );
+        }
+    }
+    let (_, slowest, cost) = studied
+        .iter()
+        .max_by(|a, b| a.2.total_ms().total_cmp(&b.2.total_ms()))
+        .expect("a study");
+    eprintln!(
+        "COST studies={} budget={STUDY_BUDGET_MS:.3}ms slowest={slowest:?} total={:.3}ms headroom={:.3}ms",
+        studied.len(),
+        cost.total_ms(),
+        STUDY_BUDGET_MS - cost.total_ms(),
+    );
 }
 
 /// The Nearfield's Ward, which no style selects yet: the family lands one study

@@ -78,7 +78,7 @@ The real Spaceport sidebar is two flex sections sharing the height by the split 
 Sections in the picker: Off · Fleet (Beacon, Garden) · Alien Instruments (10) · Exo Array (16) · Duty Cycle (7) · Far Reach (20) · Night Shift (10) — 66 styles; `Ambient::ALL` order matches the handoffs' picker order; i18n names (`settings-sidebar-ambient-<config>`), section titles, 30 new palettes (40/80/40 authored values), previews (fleet scenes use a small synthetic mixed fleet in the picker only); config spellings round-trip; unknown refused. (#1276, #1281, #1288)
 
 ### R6 — Parity harness and cost
-A Rust dump adapter + the handoff `compare.cjs` comparator (exact command order, primitives, inks, fill flags, vertex counts; 0.001 px / 0.00001 alpha); all fixtures pass (Duty Cycle 1,536, Far Reach 5,760, Night Shift 2,880); in-tree peak tests against `counts.json`; `ambient_cost` rows for all 37; the ~2 ms per-frame budget (cache fixed geometry first for Far Reach's pelagia, tempest, hotwork, grist, resonance, bunting, stillwater, regatta, buoyancy and Night Shift's shoal, muster, brood, galley). (#1282)
+A Rust dump adapter + the handoff `compare.cjs` comparator (exact command order, primitives, inks, fill flags, vertex counts; 0.001 px / 0.00001 alpha); all ported fixtures pass (Duty Cycle 672 — the seven decorative studies; the three superseded watch slots are empty — Far Reach 5,760, Night Shift 2,880); in-tree peak tests against `counts.json`; `ambient_cost` rows for all 37; the ~2 ms per-frame budget (cache fixed geometry first for Far Reach's pelagia, tempest, hotwork, grist, resonance, bunting, stillwater, regatta, buoyancy and Night Shift's shoal, muster, brood, galley). (#1282)
 
 ### R7 — Configuration and command line
 `[sidebar] ambient`, `ambient_colours`, `ambient_ornaments` in the managed defaults; `config get/set` generic path; `cycle_ambient_style` unbound command; `ambient_style` in-place popover; lane in window preferences. Docs in `docs/cli.md` and `docs/ambient-styles.md`. (shipped: #1249/#1250/#1252; new: #1302, #1305)
@@ -147,7 +147,7 @@ Determinism (same inputs → same frame, 12 s loops, quantized phase); no names/
 
 ## 12. Acceptance measures
 
-- All 37 new scenes selectable; 66 styles; parity fixtures pass (Duty Cycle 1,536 · Far Reach 5,760 · Night Shift 2,880); `counts.json` peaks hold; `ambient_cost` within the ~2 ms budget.
+- All 37 new scenes selectable; 66 styles; parity fixtures pass (Duty Cycle 672 of 1,536 ported · Far Reach 5,760 · Night Shift 2,880); `counts.json` peaks hold; `ambient_cost` within the ~2 ms budget.
 - Ornaments: every study has a manifest; `none` drops every ornamental part and leaves a non-empty figure; `all` is byte-identical to today.
 - Dynamic: the gap is the largest free run the rows leave — the Workspaces tail when the list is short or collapsed (as in the app), the area below the agents rows when the tree fills its section; never overlapping a row; floor only when the rows fill the panel.
 - Lane: locked lane keeps its height across fleet changes and row scrolling; handle visible, draggable both ways, keyboard-operable, double-click resets; persisted.

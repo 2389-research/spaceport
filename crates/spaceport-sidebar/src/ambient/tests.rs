@@ -4,6 +4,7 @@ use core::prelude::v1::test;
 use spaceport_settings::{Ambient, AmbientColours, AmbientOrnaments, Theme};
 
 mod ornaments;
+mod parity;
 
 const INK: Ink = Ink {
     star: 0x827e91,

@@ -1,23 +1,129 @@
 //! The peaks the handoff measured for each Night Shift scene, checked against
 //! the port: no study may draw more commands, in any panel the handoff checked,
-//! than the reference did over its own sweep.
+//! than the reference did over its own sweep, and none may hold more quads,
+//! paths or path vertices than the busiest frame of that sweep.
 
 use super::*;
 
-/// The commands the reference drew at its busiest, per study, taken from the
-/// handoff's `counts.json`: the most it drew in any panel of its sweep, over
-/// eighteen sizes, five occupancies, six fleet states and twenty-four phases.
-const PEAKS: [(usize, usize); 10] = [
-    (0, 1410), // Rainfall
-    (1, 1235), // Nightline
-    (2, 1371), // Shoal
-    (3, 1534), // Dunnage
-    (4, 1172), // Landfall
-    (5, 1329), // Muster
-    (6, 902),  // Brood
-    (7, 1817), // Dispatch
-    (8, 2241), // Orchard
-    (9, 1317), // Galley
+/// The counts the handoff's `counts.json` records for one study: the most
+/// commands it drew in a frame of its own sweep (`commands`, the `total` row),
+/// the most it drew through the sidebar's 400 pixel panel (`sidebar`), and the
+/// most quads, paths and path vertices those commands ever held.
+#[derive(Clone, Copy, Debug)]
+struct Peak {
+    commands: usize,
+    sidebar: usize,
+    quads: usize,
+    paths: usize,
+    vertices: usize,
+}
+
+/// One study's ceiling, from the handoff's `counts.json`: its `total`, `quads`,
+/// `paths` and `vertices`, each a maximum of its own over eighteen sizes, five
+/// occupancies, six fleet states and twenty-four phases. The port is held to
+/// them, and the in-tree sweep below is a part of that same space, so a frame it
+/// draws may not exceed one.
+const PEAKS: [(usize, Peak); 10] = [
+    (
+        0,
+        Peak {
+            commands: 1410,
+            sidebar: 1410,
+            quads: 1025,
+            paths: 503,
+            vertices: 1644,
+        },
+    ), // Rainfall
+    (
+        1,
+        Peak {
+            commands: 1235,
+            sidebar: 1235,
+            quads: 582,
+            paths: 715,
+            vertices: 5123,
+        },
+    ), // Nightline
+    (
+        2,
+        Peak {
+            commands: 1371,
+            sidebar: 1371,
+            quads: 481,
+            paths: 1011,
+            vertices: 6637,
+        },
+    ), // Shoal
+    (
+        3,
+        Peak {
+            commands: 1534,
+            sidebar: 1534,
+            quads: 370,
+            paths: 1264,
+            vertices: 4832,
+        },
+    ), // Dunnage
+    (
+        4,
+        Peak {
+            commands: 1172,
+            sidebar: 1172,
+            quads: 691,
+            paths: 635,
+            vertices: 2110,
+        },
+    ), // Landfall
+    (
+        5,
+        Peak {
+            commands: 1329,
+            sidebar: 1329,
+            quads: 750,
+            paths: 687,
+            vertices: 6187,
+        },
+    ), // Muster
+    (
+        6,
+        Peak {
+            commands: 902,
+            sidebar: 902,
+            quads: 260,
+            paths: 762,
+            vertices: 7978,
+        },
+    ), // Brood
+    (
+        7,
+        Peak {
+            commands: 1817,
+            sidebar: 1615,
+            quads: 1089,
+            paths: 800,
+            vertices: 2622,
+        },
+    ), // Dispatch
+    (
+        8,
+        Peak {
+            commands: 2241,
+            sidebar: 1791,
+            quads: 425,
+            paths: 1976,
+            vertices: 11496,
+        },
+    ), // Orchard
+    (
+        9,
+        Peak {
+            commands: 1317,
+            sidebar: 1317,
+            quads: 664,
+            paths: 813,
+            vertices: 7746,
+        },
+    ), // Galley
 ];
 
 /// The panels the peaks were measured in: the sidebar at its own width, a taller
@@ -40,23 +146,121 @@ fn bands(h: f32, room: f32) -> Vec<(f32, f32)> {
     vec![(0., edge - 12.), (h - edge + 12., h)]
 }
 
-#[test]
-fn no_study_draws_more_than_the_handoff_measured() {
-    for (i, peak) in PEAKS {
-        for (w, h) in PANELS {
-            for room in rooms(h) {
-                for status in [AgentStatus::Working, AgentStatus::Blocked] {
-                    let fleet = uniform(40, status);
-                    for k in (0..8).step_by(2) {
-                        let drawn = frame(i, w, h, k as f32 * 1.5, &bands(h, room), &fleet);
-                        assert!(
-                            drawn.draws.len() <= peak,
-                            "{i} in {w}x{h} at {room} drew {} commands, past {peak}",
-                            drawn.draws.len()
-                        );
-                    }
+/// What one frame draws, counted the way the handoff counts it: every command,
+/// the quads among them, the paths, and every vertex those paths hold.
+#[derive(Clone, Copy, Debug, Default)]
+struct Counts {
+    commands: usize,
+    quads: usize,
+    paths: usize,
+    vertices: usize,
+}
+
+impl Counts {
+    /// The draws of one frame, counted.
+    fn of(drawn: &Frame) -> Self {
+        let mut counts = Self {
+            commands: drawn.draws.len(),
+            ..Self::default()
+        };
+        for draw in &drawn.draws {
+            match draw {
+                Draw::Quad { .. } => counts.quads += 1,
+                Draw::Path { points, .. } => {
+                    counts.paths += 1;
+                    counts.vertices += points.len();
                 }
             }
+        }
+        counts
+    }
+
+    /// The larger of each of these counts, so a walk over a sweep keeps the
+    /// busiest frame's.
+    fn max(self, other: Self) -> Self {
+        Self {
+            commands: self.commands.max(other.commands),
+            quads: self.quads.max(other.quads),
+            paths: self.paths.max(other.paths),
+            vertices: self.vertices.max(other.vertices),
+        }
+    }
+
+    /// The fields of these counts that outgrew the handoff's, if any: a study
+    /// that drew one more shape than the reference ever did has gained a figure
+    /// the handoff never drew.
+    fn past(&self, peak: Peak) -> Vec<(&'static str, usize, usize)> {
+        [
+            ("commands", self.commands, peak.commands),
+            ("quads", self.quads, peak.quads),
+            ("paths", self.paths, peak.paths),
+            ("vertices", self.vertices, peak.vertices),
+        ]
+        .into_iter()
+        .filter(|(_, found, ceiling)| found > ceiling)
+        .collect()
+    }
+}
+
+/// The busiest frame study `i` draws over `sizes`, each panel's `rooms` and
+/// `phases`, for every fleet in `fleets`: the maxima the handoff's `counts.json`
+/// keeps for it.
+fn busiest(
+    i: usize,
+    sizes: &[(f32, f32)],
+    rooms: &dyn Fn(f32) -> Vec<f32>,
+    phases: &[f32],
+    fleets: &[Fleet],
+) -> Counts {
+    let mut peak = Counts::default();
+    for (w, h) in sizes.iter().copied() {
+        for room in rooms(h) {
+            let bands = bands(h, room);
+            for fleet in fleets {
+                for seconds in phases.iter().copied() {
+                    peak = peak.max(Counts::of(&frame(i, w, h, seconds, &bands, fleet)));
+                }
+            }
+        }
+    }
+    peak
+}
+
+/// The ceiling `w` wide a panel answers to: the handoff's `sidebar` figure for
+/// the sidebar's own widths and the `wide` one beyond them, since a 900 pixel
+/// panel holds more marks than a 400 pixel one and the handoff counted them
+/// apart.
+fn ceiling(peak: Peak, w: f32) -> Peak {
+    if w <= 400. {
+        Peak {
+            commands: peak.sidebar,
+            ..peak
+        }
+    } else {
+        peak
+    }
+}
+
+/// No panel, occupancy, phase or fleet this family tests draws more commands,
+/// quads, paths or path vertices than the handoff measured for the study.
+#[test]
+fn no_study_draws_more_than_the_handoff_measured() {
+    let phases = [0., 3., 6., 9.];
+    let fleets = [
+        uniform(40, AgentStatus::Working),
+        uniform(40, AgentStatus::Blocked),
+    ];
+    for (i, peak) in PEAKS {
+        for panel in PANELS {
+            let found = busiest(i, &[panel], &rooms, &phases, &fleets);
+            let held = ceiling(peak, panel.0);
+            let past = found.past(held);
+            assert!(
+                past.is_empty(),
+                "{i} at {}x{} past the handoff's {held:?}: {past:?}",
+                panel.0,
+                panel.1
+            );
         }
     }
 }
@@ -68,12 +272,9 @@ fn no_study_draws_more_than_the_handoff_measured() {
 fn a_couple_of_phases_of_every_study_stay_within_the_peak() {
     for (i, peak) in PEAKS {
         for seconds in [0., 1.5, 10.5] {
-            let drawn = frame(i, 232., 780., seconds, &[], &mixed(23));
-            assert!(
-                drawn.draws.len() <= peak,
-                "{i} at {seconds} drew {} commands, past {peak}",
-                drawn.draws.len()
-            );
+            let found = Counts::of(&frame(i, 232., 780., seconds, &[], &mixed(23)));
+            let past = found.past(ceiling(peak, 232.));
+            assert!(past.is_empty(), "{i} at {seconds} past {past:?}");
         }
     }
 }
@@ -81,7 +282,7 @@ fn a_couple_of_phases_of_every_study_stay_within_the_peak() {
 /// The whole measured sweep: every size, room, fleet state and phase the
 /// handoff counted, checked against the peaks. Slow enough to be run by hand.
 #[test]
-#[ignore = "the handoff's whole measured sweep: eighteen sizes at twenty-four phases"]
+#[ignore = "the handoff's whole measured sweep: fourteen sizes at twenty-four phases"]
 fn the_whole_measured_sweep_stays_within_the_peaks() {
     let sizes = [
         (232., 640.),
@@ -99,21 +300,27 @@ fn the_whole_measured_sweep_stays_within_the_peaks() {
         (900., 232.),
         (900., 385.),
     ];
+    let phases = (0..24).map(|k| k as f32 * 0.5).collect::<Vec<_>>();
+    let fleets = STATES.map(|status| uniform(40, status));
+    // The rooms the handoff's own sweep leaves: the whole panel, and the
+    // shortest, a protected one and the tallest a study still draws in.
+    let sweep_rooms = |h: f32| {
+        [h, 60., 100., 169.]
+            .into_iter()
+            .filter(|room| *room <= h)
+            .collect::<Vec<_>>()
+    };
     for (i, peak) in PEAKS {
-        for (w, h) in sizes {
-            for room in [h, 60., 100., 169.].into_iter().filter(|room| *room <= h) {
-                for status in STATES {
-                    let fleet = uniform(40, status);
-                    for k in 0..24 {
-                        let drawn = frame(i, w, h, k as f32 * 0.5, &bands(h, room), &fleet);
-                        assert!(
-                            drawn.draws.len() <= peak,
-                            "{i} in {w}x{h} at {room} drew {} commands, past {peak}",
-                            drawn.draws.len()
-                        );
-                    }
-                }
-            }
+        for size in sizes {
+            let found = busiest(i, &[size], &sweep_rooms, &phases, &fleets);
+            let held = ceiling(peak, size.0);
+            let past = found.past(held);
+            assert!(
+                past.is_empty(),
+                "{i} at {}x{} past the handoff's {held:?}: {past:?}",
+                size.0,
+                size.1
+            );
         }
     }
 }
