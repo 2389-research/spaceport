@@ -700,7 +700,7 @@ impl AboutSession {
     /// Answers whether either clock moved: with motion paused and music on only
     /// the module clock does, so the answer is a clock fact, not a promise that
     /// the picture changed.
-    pub(crate) fn tick(&mut self, open: u64, seconds: f64, heard: Option<f64>) -> bool {
+    pub(crate) fn tick(&mut self, open: u64, seconds: f64, heard: Option<f64>, slow: bool) -> bool {
         if open != self.open || self.hidden {
             return false;
         }
@@ -709,7 +709,14 @@ impl AboutSession {
             if self.paused {
                 return true;
             }
-            self.scene_time.set(heard);
+            // Under QA slow motion the picture runs on the scaled motion clock
+            // while the sound stays at its own speed; the phase diverges until
+            // slow mode exits, as the reference says it may.
+            if slow {
+                self.scene_time.advance(seconds);
+            } else {
+                self.scene_time.set(heard);
+            }
             return true;
         }
         let mut moved = false;
@@ -808,8 +815,13 @@ impl AboutSession {
     /// The sound stopped by itself, and the box says why: consent goes with it,
     /// and nothing is retried until the reader asks again.
     pub(crate) fn music_stopped(&mut self, reason: Stopped, heard: Option<f64>) {
+        // A reader who already turned the music off chose the stop; a fault
+        // arriving after that is not news to put in the footer.
+        let told = self.music_off;
         self.stop_music(heard);
-        self.stopped = Some(reason);
+        if !told {
+            self.stopped = Some(reason);
+        }
     }
 
     /// Swaps the treatment, Vector for Pixel and back, keeping the instant the

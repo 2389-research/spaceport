@@ -166,7 +166,8 @@ impl Music {
         let source = Track::new(score, &song, RAMP);
         let Some(sender) = &self.sender else {
             // A build that plays nothing keeps the clock the box poses on the
-            // song; a worker that would not start has already told the box.
+            // song; a worker that would not start answers `None` from `play`,
+            // and the box reads that as no music.
             return (!plays).then_some(song);
         };
         sender
@@ -329,7 +330,8 @@ fn open(
     }
 }
 
-/// Records a fault for the box to read.
+/// Records a fault for the box to read. The first one wins: a second fault
+/// arriving before the box read the first does not overwrite it.
 fn report(faults: &AtomicU8, fault: Fault) {
-    faults.store(fault.code(), Ordering::Release);
+    let _ = faults.compare_exchange(0, fault.code(), Ordering::AcqRel, Ordering::Acquire);
 }

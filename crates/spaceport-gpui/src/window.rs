@@ -583,7 +583,12 @@ impl SpaceportWindow {
         // the frame that would have drawn its song.
         self.follow_about_music(cx);
         let open = self.about.token();
-        let moved = self.about.tick(open, seconds, self.about_music.heard());
+        let moved = self.about.tick(
+            open,
+            seconds,
+            self.about_music.heard(),
+            crate::motion::is_slow(),
+        );
         let stage = self.about_stage_box(window.viewport_size());
         let elapsed = self.about.scene_time.seconds();
         let session = &self.about;

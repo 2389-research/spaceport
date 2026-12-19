@@ -206,7 +206,7 @@ fn the_development_switch_picks_the_legacy_route() {
 /// The clocks, run forward by a frame of the box's own tick.
 fn ran(session: &mut AboutSession, seconds: f64) -> bool {
     let token = session.token();
-    session.tick(token, seconds, None)
+    session.tick(token, seconds, None, false)
 }
 
 /// A selection is a new picture: both clocks start from zero. Selecting the
@@ -381,25 +381,28 @@ fn a_song_is_the_clock_and_a_pause_holds_the_picture() {
     assert!(!session.music_off);
     let token = session.token();
     // The device has presented 40.25 seconds of a score that loops every 33.1.
-    assert!(session.tick(token, 0.5, Some(40.25)));
+    assert!(session.tick(token, 0.5, Some(40.25), false));
     assert_eq!(session.scene_time.seconds(), 40.25);
     assert_eq!(session.module_time.seconds(), 40.25);
 
     // A pause holds every pixel while the song plays on.
     session.toggle_motion();
-    assert!(session.tick(token, 0.5, Some(41.)), "the song stopped");
+    assert!(
+        session.tick(token, 0.5, Some(41.), false),
+        "the song stopped"
+    );
     assert_eq!(session.scene_time.seconds(), 40.25, "a pause moved");
     assert_eq!(session.module_time.seconds(), 41.);
 
     // Resuming plays against the audio position, not the frozen frame.
     session.toggle_motion();
-    assert!(session.tick(token, 0.5, Some(41.5)));
+    assert!(session.tick(token, 0.5, Some(41.5), false));
     assert_eq!(session.scene_time.seconds(), 41.5);
 
     // Music off rebases the visual clock at the phase it is showing, and the box
     // counts its own frames from there.
     session.stop_music(Some(41.5));
-    assert!(session.tick(token, 1., None));
+    assert!(session.tick(token, 1., None, false));
     assert_eq!(session.scene_time.seconds(), 42.5);
 }
 
@@ -416,4 +419,46 @@ fn a_box_that_may_not_play_keeps_no_music_stop() {
     session.focused = Field::Expand;
     assert_eq!(session.step(false), Field::Copy, "a silent box skips Music");
     assert_eq!(session.step(true), Field::Options);
+}
+
+/// Under QA slow motion the picture runs on the scaled motion clock while the
+/// sound keeps its own speed, so the two diverge until slow mode exits.
+#[test]
+fn slow_motion_scales_the_picture_and_not_the_song() {
+    let mut session = open();
+    session.start_music();
+    let token = session.token();
+    assert!(session.tick(token, 0.5, Some(40.25), true));
+    assert_eq!(session.module_time.seconds(), 40.25, "the song slowed down");
+    assert_eq!(
+        session.scene_time.seconds(),
+        0.5,
+        "the picture followed the song instead of the scaled clock"
+    );
+    assert!(session.tick(token, 0.25, Some(40.5), true));
+    assert_eq!(session.scene_time.seconds(), 0.75);
+    assert_eq!(session.module_time.seconds(), 40.5);
+}
+
+/// A stop the reader chose is not news: a device fault arriving after they
+/// turned the music off leaves no notice in the footer, while a fault during
+/// play is still reported.
+#[test]
+fn a_fault_after_the_music_was_turned_off_is_no_notice() {
+    let mut chosen = open();
+    chosen.start_music();
+    chosen.stop_music(None);
+    chosen.music_stopped(crate::about::session::Stopped::Device, None);
+    assert!(
+        chosen.stopped.is_none(),
+        "a stop the reader chose was reported as a fault"
+    );
+
+    let mut playing = open();
+    playing.start_music();
+    playing.music_stopped(crate::about::session::Stopped::Device, None);
+    assert_eq!(
+        playing.stopped,
+        Some(crate::about::session::Stopped::Device)
+    );
 }

@@ -77,7 +77,8 @@ fn frame(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext, seconds: f6
     view.update(cx, |view, cx| {
         view.follow_about_music(cx);
         let open = view.about.token();
-        view.about.tick(open, seconds, view.about_music.heard());
+        view.about
+            .tick(open, seconds, view.about_music.heard(), false);
     });
 }
 
