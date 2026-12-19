@@ -103,10 +103,12 @@ fn a_label_without_a_tab_number_takes_a_suffix() {
     assert_eq!(codes[1], None);
 }
 
-/// A title can read like another pane's finished label, which the label
-/// comparison cannot see: the two texts a reader gets are still distinct.
+/// A title that reads like another pane's finished label is told apart by its
+/// own code rather than by the label comparison: the mimic has no tab number,
+/// so ID-01's omitted-tab rule gives it a suffix. The settling pass is the
+/// bound behind that and is pinned on its own below.
 #[test]
-fn a_title_that_mimics_a_suffixed_label_still_reads_apart() {
+fn a_title_that_mimics_a_suffixed_label_is_told_apart_by_its_own_code() {
     let entries = [
         (owner("pane-1"), alike()),
         (owner("pane-2"), label("tinyboi #1 \u{b7} 6M", "AT", None)),
@@ -117,6 +119,13 @@ fn a_title_that_mimics_a_suffixed_label_still_reads_apart() {
         "the mimic is not a label collision on its own"
     );
     let codes = Suffixes::new().resolve(&entries);
+    // pane-1 reads alike with nobody and shows its tab, so it holds no code.
+    assert_eq!(codes[0], None);
+    // pane-2 has no tab number, so it takes the shortest code of its own key.
+    assert_eq!(
+        codes[1].as_deref(),
+        Some(code(digest("pane-2"), SHORTEST).as_str())
+    );
     let first = entries[0].1.shown(codes[0].as_deref());
     let second = entries[1].1.shown(codes[1].as_deref());
     assert_ne!(first, second, "{first} reads {}", second);
