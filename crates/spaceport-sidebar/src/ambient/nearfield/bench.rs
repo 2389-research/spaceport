@@ -340,6 +340,88 @@ pub(super) fn fill(g: &mut G, bench: Bench, p: &[(f64, f64)], a: f64, ink: Ink) 
     path(g, bench, p, a, 0., ink);
 }
 
+/// The points `p` with the first repeated at the end, so a stroke closes the
+/// shape it traces: `core.js`'s `closed()`.
+pub(super) fn closed(p: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let mut edge = Vec::with_capacity(p.len() + 1);
+    edge.extend_from_slice(p);
+    if let Some(&first) = p.first() {
+        edge.push(first);
+    }
+    edge
+}
+
+/// The ray `p` traces: a wide faint beam, a narrower brighter one and the line
+/// itself. `core.js`'s `ray()`, which a lance, a spine and a cable are all drawn
+/// with.
+pub(super) fn ray(g: &mut G, bench: Bench, p: &[(f64, f64)], a: f64, width: f64, ink: Ink) {
+    path(g, bench, p, a * 0.09, width * 8., ink);
+    path(g, bench, p, a * 0.23, width * 3., ink);
+    path(g, bench, p, a, width, ink);
+}
+
+/// A soft lamp `r` out about `at`: four rings, each narrower and brighter than
+/// the last, and the bead in their middle. `core.js`'s `light()`.
+pub(super) fn light(g: &mut G, bench: Bench, at: (f64, f64), r: f64, a: f64, ink: Ink) {
+    for (k, b) in [(2., 0.045), (1., 0.1), (0.52, 0.21), (0.24, 0.49)] {
+        fill(
+            g,
+            bench,
+            &arc_points(at, k * r, 0., TURN, 1., 14),
+            a * b,
+            ink,
+        );
+    }
+    dot(g, bench, at, 1.4f64.max(r * 0.25), a, ink);
+}
+
+/// A glint `r` out about `at`, open by `e`: a lamp with a turned four-point star
+/// over it. `core.js`'s `glint()`, which is the spark the reveal throws off.
+///
+/// The star's four long points alternate with four short ones, so its silhouette
+/// is the same however the reveal is drawn at it.
+pub(super) fn glint(g: &mut G, bench: Bench, at: (f64, f64), r: f64, e: f64, ink: Ink) {
+    if e < 0.005 {
+        return;
+    }
+    light(g, bench, at, r * 0.62, 0.6 * e, ink);
+    let star = sample(8, |_, i| {
+        let radius = if i % 2 == 0 { r } else { 0.145 * r };
+        let angle = i as f64 * TURN / 8.;
+        (
+            at.0 + radius * angle.cos(),
+            at.1 + radius * angle.sin() * 0.76,
+        )
+    });
+    fill(g, bench, &star, 0.22 * e, ink);
+    path(g, bench, &star, 0.59 * e, 1.72, ink);
+}
+
+/// The filled bar between the two stations `across` and the two `along` the
+/// machine: `core.js`'s `bar()`, the sleeve a piston runs in.
+pub(super) fn bar(
+    g: &mut G,
+    bench: Bench,
+    stock: Stock,
+    across: (f64, f64),
+    along: (f64, f64),
+    a: f64,
+    ink: Ink,
+) {
+    fill(
+        g,
+        bench,
+        &[
+            stock.at(across.0, along.0),
+            stock.at(across.1, along.0),
+            stock.at(across.1, along.1),
+            stock.at(across.0, along.1),
+        ],
+        a,
+        ink,
+    );
+}
+
 /// One straight stroke from `from` to `to`.
 pub(super) fn line(
     g: &mut G,
@@ -405,6 +487,16 @@ impl Arc {
     pub(super) fn steps(self, steps: usize) -> Self {
         Self { steps, ..self }
     }
+
+    /// The part of the same circle from `start` through `span` radians: the rim
+    /// of a dial, which is drawn round a share of the turn rather than all of it.
+    pub(super) fn sweep(self, start: f64, span: f64) -> Self {
+        Self {
+            start,
+            span,
+            ..self
+        }
+    }
 }
 
 /// The arc `arc` drawn as one stroke `width` wide, or as the area it encloses when
@@ -434,11 +526,7 @@ pub(super) fn plate(
     width: f64,
 ) {
     fill(g, bench, p, a, ink);
-    let mut edge = Vec::with_capacity(p.len() + 1);
-    edge.extend_from_slice(p);
-    if let Some(&first) = p.first() {
-        edge.push(first);
-    }
+    let edge = closed(p);
     if ink != Ink::Primary && ink != Ink::Muted {
         path(g, bench, &edge, 0.55, width + 1.23, Ink::Primary);
     }
