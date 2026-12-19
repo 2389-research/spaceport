@@ -29,8 +29,13 @@ use super::{
 };
 
 mod bench;
+mod brocade;
 mod fenlight;
+mod grist;
+mod hotwork;
 mod pelagia;
+mod resonance;
+mod rinse;
 mod roost;
 mod snowpack;
 mod tempest;
@@ -49,29 +54,29 @@ const SPANS: [f32; 20] = [
 type Study = fn(&mut G, bench::Bench);
 
 /// The study at each index, in the handoff's order. The five Habitats studies
-/// are ported; an index that is [`None`] yet draws the floor alone, and the
-/// slices that follow fill it.
+/// and the five Workshop ones are ported; an index that is [`None`] yet draws
+/// the floor alone, and the slices that follow fill it.
 const STUDIES: [Option<Study>; 20] = [
-    Some(pelagia::plot),  // Pelagia
-    Some(tempest::plot),  // Tempest
-    Some(snowpack::plot), // Snowpack
-    Some(roost::plot),    // Roost
-    Some(fenlight::plot), // Fenlight
-    None,                 // Hotwork
-    None,                 // Brocade
-    None,                 // Grist
-    None,                 // Rinse
-    None,                 // Resonance
-    None,                 // Carillon
-    None,                 // Stacks
-    None,                 // Bunting
-    None,                 // Stillwater
-    None,                 // Concourse
-    None,                 // Regatta
-    None,                 // Buoyancy
-    None,                 // Seine
-    None,                 // Auger
-    None,                 // Pennon
+    Some(pelagia::plot),   // Pelagia
+    Some(tempest::plot),   // Tempest
+    Some(snowpack::plot),  // Snowpack
+    Some(roost::plot),     // Roost
+    Some(fenlight::plot),  // Fenlight
+    Some(hotwork::plot),   // Hotwork
+    Some(brocade::plot),   // Brocade
+    Some(grist::plot),     // Grist
+    Some(rinse::plot),     // Rinse
+    Some(resonance::plot), // Resonance
+    None,                  // Carillon
+    None,                  // Stacks
+    None,                  // Bunting
+    None,                  // Stillwater
+    None,                  // Concourse
+    None,                  // Regatta
+    None,                  // Buoyancy
+    None,                  // Seine
+    None,                  // Auger
+    None,                  // Pennon
 ];
 
 /// The control every Far Reach study is drawn at: the handoff's own studies read

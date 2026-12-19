@@ -33,7 +33,8 @@ pub enum Study {
     /// Vector Hive, Shipwright, Flux Bridge, Knot Lab and Cleavage.
     Exo(usize),
     /// The Far Reach's twenty: the five Habitats studies first — Pelagia,
-    /// Tempest, Snowpack, Roost and Fenlight — then the Workshop, Commons and
+    /// Tempest, Snowpack, Roost and Fenlight — then the five Workshop ones —
+    /// Hotwork, Brocade, Grist, Rinse and Resonance — and the Commons and
     /// Exterior ones as their slices land. Unlike the other two families, every
     /// one of them is drawn from the fleet's census.
     FarReach(usize),

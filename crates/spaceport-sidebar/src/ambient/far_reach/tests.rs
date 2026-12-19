@@ -11,6 +11,7 @@ use crate::ambient::draw::Draw;
 use crate::ambient::fleet::Creature;
 use crate::ambient::stage::StageKind;
 use spaceport_client::protocol::AgentStatus;
+use spaceport_settings::AmbientOrnaments;
 
 /// The panels the handoff checks every study in: the sidebar at its own width, a
 /// little wider, short and wide, tall and narrow, and large.
@@ -496,5 +497,260 @@ fn the_table_holds_one_slot_per_study_the_handoff_drew() {
             SPANS[i] > 110.,
             "{i}: the reclaim's ramp divides by zero there"
         );
+    }
+}
+
+/// The Workshop studies, at the handoff's own indices 5 to 9: the department
+/// this slice ports, between the Habitats behind them and the Commons ahead.
+const WORKSHOP: [usize; 5] = [5, 6, 7, 8, 9];
+
+/// Each Workshop study sits at its handoff index and is composed for the span
+/// `palette.json` gives it. The five draw five different figures, so a table
+/// that pointed two indices at one study shows here, and each study's own tests
+/// pin the counts only that study's index draws.
+#[test]
+fn the_workshop_studies_are_at_the_handoffs_own_indices() {
+    for (index, span) in [(5, 252.), (6, 244.), (7, 256.), (8, 240.), (9, 250.)] {
+        assert!(STUDIES[index].is_some(), "{index}");
+        assert_eq!(SPANS[index], span, "{index}");
+    }
+    for (a, first) in WORKSHOP.iter().enumerate() {
+        for second in &WORKSHOP[a + 1..] {
+            assert_ne!(
+                shot(*first, 240., 900., 3., &[]),
+                shot(*second, 240., 900., 3., &[]),
+                "{first} and {second} drew one figure"
+            );
+        }
+    }
+}
+
+/// Every Workshop study draws in the shortest gap the handoff draws a figure in,
+/// and its furniture is the only thing the ornament config drops: the floor and
+/// the figure stay, whatever the study. Brocade (index 6) draws no tagged
+/// furniture in the handoff at all, so ornaments off leaves its whole frame.
+#[test]
+fn ornaments_off_keeps_the_floor_and_the_figure() {
+    for i in WORKSHOP {
+        let mut drawn = shot(i, 240., 900., 3., &[]);
+        let furniture = drawn
+            .draws
+            .iter()
+            .any(|draw| draw.part() != Part::Figure && draw.part() != Part::Floor);
+        if i == 6 {
+            let full = shot(i, 240., 900., 3., &[]);
+            drawn.retain_parts(AmbientOrnaments::None);
+            assert_eq!(drawn, full, "{i}: brocade tags no furniture in the handoff");
+            continue;
+        }
+        assert!(furniture, "{i}: no ornament to drop");
+        drawn.retain_parts(AmbientOrnaments::None);
+        assert_eq!(
+            drawn.draws.first().map(Draw::part),
+            Some(Part::Floor),
+            "{i}"
+        );
+        assert!(
+            drawn.draws.len() > 1,
+            "{i}: the figure went with the furniture"
+        );
+        for draw in &drawn.draws {
+            assert!(
+                matches!(draw.part(), Part::Floor | Part::Figure),
+                "{i}: {:?} survived ornaments off",
+                draw.part()
+            );
+        }
+    }
+}
+
+/// The load runs from a still room to a fully busy one, and every working count
+/// between draws a figure: what the load changes is the handoff's own — the glow
+/// a faint structural mark takes and the sway a phase crosses — and never the
+/// opacity ceiling or the panel's bounds.
+#[test]
+fn every_working_count_draws_a_bounded_frame() {
+    for i in WORKSHOP {
+        for working in 0..=40 {
+            let mut agents = vec![AgentStatus::Idle; 40];
+            for agent in &mut agents[..working] {
+                *agent = AgentStatus::Working;
+            }
+            let drawn = frame(i, 240., 640., 3., &[], &fleet(&agents));
+            assert!(drawn.draws.len() > 1, "{i} at {working} working");
+            for draw in drawn.draws.iter().skip(1) {
+                let alpha = match draw {
+                    Draw::Quad { alpha, .. } | Draw::Path { alpha, .. } => *alpha,
+                };
+                assert!(
+                    alpha > 0. && alpha <= crate::ambient::MAX_ALPHA,
+                    "{i} at {working} working: {draw:?}"
+                );
+            }
+        }
+    }
+}
+
+/// A panel with no area, and a gap a few pixels tall: the studies divide by the
+/// room and the width, and a caller's arithmetic must never panic there.
+#[test]
+fn a_tiny_panel_or_gap_draws_without_panicking() {
+    for i in WORKSHOP {
+        for (w, h) in [
+            (0., 0.),
+            (1., 1.),
+            (2., 640.),
+            (232., 57.),
+            (232., 58.),
+            (4., 4.),
+        ] {
+            for seconds in [0., 7.3] {
+                let drawn = frame(i, w, h, seconds, &[], &shift(13));
+                // A panel with no area draws nothing at all, by design.
+                assert_eq!(drawn.draws.is_empty(), w <= 0. || h <= 0., "{i} {w}x{h}");
+                for draw in &drawn.draws {
+                    match draw {
+                        Draw::Quad {
+                            x,
+                            y,
+                            w: wide,
+                            h: high,
+                            ..
+                        } => {
+                            assert!(x.is_finite() && y.is_finite(), "{i} {w}x{h}");
+                            assert!(wide.is_finite() && high.is_finite(), "{i} {w}x{h}");
+                        }
+                        Draw::Path { points, width, .. } => {
+                            assert!(width.is_finite(), "{i} {w}x{h}");
+                            assert!(
+                                points.iter().all(|(x, y)| x.is_finite() && y.is_finite()),
+                                "{i} {w}x{h}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The parity harness's own export: `SPACEPORT_FAR_REACH_CASES` names a file of
+/// one JSON input per line, and `SPACEPORT_FAR_REACH_DUMP` the file each input's
+/// ordered draws are written to, for the handoff's own `core.js` to be compared
+/// against frame by frame. Ignored because it writes a file and reads inputs it
+/// does not own; what the family promises by itself is the rest of this module.
+#[test]
+#[ignore]
+fn the_frames_export_for_the_handoffs_comparator() {
+    let (Some(cases), Some(dump)) = (
+        std::env::var_os("SPACEPORT_FAR_REACH_CASES"),
+        std::env::var_os("SPACEPORT_FAR_REACH_DUMP"),
+    ) else {
+        return;
+    };
+    let cases = std::fs::read_to_string(cases).unwrap();
+    let mut written = String::new();
+    for line in cases.lines().filter(|line| !line.trim().is_empty()) {
+        let case: serde_json::Value = serde_json::from_str(line).unwrap();
+        let i = case["i"].as_u64().unwrap() as usize;
+        let w = case["w"].as_f64().unwrap() as f32;
+        let h = case["h"].as_f64().unwrap() as f32;
+        let seconds = case["seconds"].as_f64().unwrap() as f32;
+        let bands = case["bands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|band| {
+                let band = band.as_array().unwrap();
+                (
+                    band[0].as_f64().unwrap() as f32,
+                    band[1].as_f64().unwrap() as f32,
+                )
+            })
+            .collect::<Vec<_>>();
+        let statuses = case["fleet"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|status| named(status.as_str().unwrap()))
+            .collect::<Vec<AgentStatus>>();
+        let drawn = frame(i, w, h, seconds, &bands, &fleet(&statuses));
+        let draws = drawn.draws.iter().map(exported).collect::<Vec<_>>();
+        let names = statuses.iter().map(|status| status_name(*status));
+        written.push_str(
+            &serde_json::json!({
+                "input": { "i": i, "w": w, "h": h, "seconds": seconds,
+                    "bands": bands, "fleet": names.collect::<Vec<&str>>() },
+                "draws": draws,
+            })
+            .to_string(),
+        );
+        written.push('\n');
+    }
+    std::fs::write(dump, written).unwrap();
+}
+
+/// One draw as the handoff's comparator reads it: the primitive, its ink, its
+/// opacity and its own geometry, in the order the study drew it.
+fn exported(draw: &Draw) -> serde_json::Value {
+    match draw {
+        Draw::Quad {
+            x,
+            y,
+            w,
+            h,
+            ink,
+            alpha,
+            ..
+        } => serde_json::json!({
+            "type": "quad", "x": x, "y": y, "w": w, "h": h,
+            "alpha": alpha, "ink": ink_name(*ink),
+        }),
+        Draw::Path {
+            points,
+            width,
+            ink,
+            alpha,
+            ..
+        } => serde_json::json!({
+            "type": "path", "points": points, "width": width,
+            "alpha": alpha, "ink": ink_name(*ink),
+        }),
+    }
+}
+
+/// The name `core.js` draws an ink under.
+fn ink_name(ink: Ink) -> &'static str {
+    match ink {
+        Ink::Primary => "Primary",
+        Ink::Muted => "Muted",
+        Ink::Blocked => "blocked",
+        Ink::Working => "working",
+        Ink::Idle => "idle",
+        Ink::Done => "done",
+        Ink::Unknown => "unknown",
+    }
+}
+
+/// The status `core.js` reads under `name`: the census counts by these, so a
+/// case that names one the handoff does not know is the harness's error.
+fn named(name: &str) -> AgentStatus {
+    match name {
+        "blocked" => AgentStatus::Blocked,
+        "working" => AgentStatus::Working,
+        "idle" => AgentStatus::Idle,
+        "done" => AgentStatus::Done,
+        _ => AgentStatus::Unknown,
+    }
+}
+
+/// The name `core.js` counts `status` under.
+fn status_name(status: AgentStatus) -> &'static str {
+    match status {
+        AgentStatus::Blocked => "blocked",
+        AgentStatus::Working => "working",
+        AgentStatus::Idle => "idle",
+        AgentStatus::Done => "done",
+        AgentStatus::Unknown => "unknown",
     }
 }

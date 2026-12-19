@@ -163,8 +163,13 @@ impl<'a> Bench<'a> {
 
 /// A number in 0..1 for `i` and `j`, hashed from them alone: every launch
 /// scatters the same field, and a test can name a mark's place.
+///
+/// The handoff's scatter is `n / 10000` in doubles, so the steps are divided
+/// here rather than carried through the `f32` [`stage::hash()`] hands the other
+/// families: a study lays a mark on the step its own count multiplies, and one
+/// step's width of `f32` noise moves that mark a pixel.
 pub(super) fn seed(i: i32, j: i32) -> f64 {
-    f64::from(stage::hash(i, j))
+    f64::from(stage::hash_units(i, j)) / 10_000.
 }
 
 /// A share of the census's marks: `core.js`'s `partition`, which hands module
@@ -207,6 +212,12 @@ impl<'a> Slice<'a> {
     /// The `j`th mark of the share.
     pub(super) fn get(self, j: usize) -> AgentStatus {
         self.slots[self.at + j * self.stride]
+    }
+
+    /// How many of the share's marks stand in `status`: what a study asks when
+    /// it lights a warning only for the room its own module holds.
+    pub(super) fn count(self, status: AgentStatus) -> usize {
+        (0..self.len()).filter(|j| self.get(*j) == status).count()
     }
 }
 
@@ -491,6 +502,11 @@ pub(super) fn arc(g: &mut G, bench: Bench, arc: Arc, a: f64, width: f64, ink: In
     );
 }
 
+/// The least a lamp's stud is drawn across, in the gap's own units: a lamp at
+/// the back of a bay drawn smaller than the gap keeps its bright eye rather than
+/// shrinking it away.
+const STUD: f64 = 1.4;
+
 /// A lamp `r` across at `at`: four nested fills of falling opacity and a bright
 /// stud, so it reads as a glow rather than a disc.
 pub(super) fn light(g: &mut G, bench: Bench, at: (f64, f64), r: f64, a: f64, ink: Ink) {
@@ -498,7 +514,10 @@ pub(super) fn light(g: &mut G, bench: Bench, at: (f64, f64), r: f64, a: f64, ink
         let glow = arc_points(at, r * spread, 0., TURN, 1., 14);
         fill(g, bench, &glow, a * share, ink);
     }
-    dot(g, bench, at, (r * 0.25).max(1.4), a, ink);
+    // The stud's floor is the gap's, not the bay's: a light is drawn at the size
+    // it was composed at however far the frame it sits in was scaled down.
+    let stud = (r * bench.scale * 0.25).max(STUD) / bench.scale;
+    dot(g, bench, at, stud, a, ink);
 }
 
 /// A body with a structural outline: the area `p` encloses filled at `a`, the
