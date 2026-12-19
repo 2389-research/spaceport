@@ -360,17 +360,23 @@ pub fn ramp(a: f32, b: f32, x: f32) -> f32 {
     x * x * (3. - 2. * x)
 }
 
-/// A number in 0..1 for `i` and `j`, hashed from them alone: every launch
-/// scatters the same field, and a test can name a mark's place. The two
-/// wrapping u32 multiplications are the format, so the values do not change.
-pub fn hash(i: i32, j: i32) -> f32 {
+/// Which of the `10_000` steps between 0 and 1 `i` and `j` hash to, as the
+/// handoff's own `seed()` counts them: the two wrapping u32 multiplications are
+/// the format, so the values do not change.
+pub fn hash_units(i: i32, j: i32) -> u32 {
     let mut hash = (i as u32)
         .wrapping_mul(0x9E37_79B9)
         .wrapping_add((j as u32).wrapping_mul(0x85EB_CA6B));
     hash ^= hash >> 15;
     hash = hash.wrapping_mul(0x2C1B_3C6D);
     hash ^= hash >> 12;
-    (hash % 10_000) as f32 / 10_000.
+    hash % 10_000
+}
+
+/// A number in 0..1 for `i` and `j`, hashed from them alone: every launch
+/// scatters the same field, and a test can name a mark's place.
+pub fn hash(i: i32, j: i32) -> f32 {
+    hash_units(i, j) as f32 / 10_000.
 }
 
 /// `n` steps from 0 to 1 inclusive, each with its index: a curve as the list of
