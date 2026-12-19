@@ -76,9 +76,9 @@ fn a_redraw_keeps_the_demo_the_box_opened_with(cx: &mut TestAppContext) {
         cx.update(|window, cx| window.draw(cx).clear(cx));
         for _ in 0..3 {
             cx.update(|window, cx| window.draw(cx).clear(cx));
-            view.read_with(cx, |view, _| assert_eq!(view.about_demo, demo));
+            view.read_with(cx, |view, _| assert_eq!(view.about.demo, demo));
         }
-        let riding = view.read_with(cx, |view, _| view.about_demo.rides().len());
+        let riding = view.read_with(cx, |view, _| view.about.demo.rides().len());
         let band = cx.debug_bounds("about-marquee").unwrap().size.height;
         let text = text_size(&view, cx);
         assert_eq!(band, px(demo.band(text)));

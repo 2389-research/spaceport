@@ -3,22 +3,36 @@
 //! the network; links open in the browser.
 //!
 //! The words are the panel's own — the version, the publisher, the links and
-//! the credits, each row one message [`nfo`] lays out — and the scene behind
-//! them is decoration: [`demos`] picks which one this launch shows and
-//! [`scene`] paints it. `SPACEPORT_ABOUT_CLASSIC` asks for the same document
-//! without the scene, for QA.
+//! the credits, each row one message [`nfo`] lays out. They are read in one of
+//! three routes, chosen once an open and kept in [`session`]: the 1.0 layout, a
+//! still in its own stage above a transport with the document below it
+//! ([`document`]); the animated overlay the box has always drawn, which
+//! `SPACEPORT_ABOUT_CLASSIC` asks for in a development build ([`scene`], with
+//! [`demos`] picking the demo it paints); and the credits alone, which is where a
+//! build that cannot draw the stage belongs.
+//!
+//! Everything the box says is an embedded constant: no daemon, no network, no
+//! file at run time.
 // i18n: migrated
 use crate::{SpaceportWindow, menu::Page};
 use gpui::{prelude::*, *};
 
 mod demos;
+mod document;
 mod effects;
 mod mark;
 mod nfo;
 mod scene;
+mod session;
+mod stage;
+mod transport;
 
+#[cfg(test)]
 pub(crate) use demos::Demo;
 use demos::Ink;
+use document::Room;
+pub(crate) use session::AboutSession;
+use session::Route;
 
 pub(super) const WEBSITE: &str = "https://herdr.dev/";
 pub(super) const REPOSITORY: &str = "https://github.com/2389-research/spaceport";
@@ -46,19 +60,28 @@ impl SpaceportWindow {
         if !self.open_menu(window, cx) {
             return;
         }
-        // One demo a launch: picked here, and kept for as long as the box is
-        // open, so a redraw never changes the scene under the reader.
-        self.about_demo = demos::choose();
+        // One session an open, holding the route this build draws, the demo a
+        // QA pin may have named, and every fact the page owns for as long as it
+        // is open. Nothing of it survives the close.
+        self.about = AboutSession::open(scene::classic(), demos::choose(), session::Field::Ok);
         self.menu.page = Some(Page::About);
     }
 
-    pub(super) fn render_about(&self, cx: &mut Context<Self>) -> Div {
-        let demo = self.about_demo;
-        // One ink for the stage and the words over it: what the credits are
-        // drawn in depends on what the demo paints under them.
-        let ink = Ink::of(&self.theme);
-        let credits = self.render_about_nfo(demo, &ink, cx);
-        scene::panel(credits, ink, self.config.ui.size, scene::classic(), demo)
+    /// The box, in the route its session opened on. `viewport` is the window's
+    /// own, which the 1.0 route measures its stage and document against.
+    pub(super) fn render_about(&self, viewport: Size<Pixels>, cx: &mut Context<Self>) -> Div {
+        let about = &self.about;
+        match about.route {
+            Route::Document => self.render_about_document(Room::of(viewport), cx),
+            Route::Legacy | Route::Plain => {
+                // One ink for the stage and the words over it: what the credits
+                // are drawn in depends on what the demo paints under them.
+                let ink = Ink::of(&self.theme);
+                let credits = self.render_about_nfo(about.demo, &ink, cx);
+                let plain = about.route == Route::Plain;
+                scene::panel(credits, ink, self.config.ui.size, plain, about.demo)
+            }
+        }
     }
 }
 

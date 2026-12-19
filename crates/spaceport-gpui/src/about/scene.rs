@@ -68,10 +68,10 @@ fn animation() -> Animation {
         .with_max_fps(FPS)
 }
 
-/// The box's panel: the credits alone when the plain panel was asked for,
-/// and the credits over the scene otherwise.
-pub(super) fn panel(credits: Div, ink: Ink, text: f32, classic: bool, demo: Demo) -> Div {
-    if classic {
+/// The box's legacy panel: the credits alone when the plain document was asked
+/// for, and the credits over the scene otherwise.
+pub(super) fn panel(credits: Div, ink: Ink, text: f32, plain: bool, demo: Demo) -> Div {
+    if plain {
         return credits;
     }
     stage(credits, ink, text, demo)

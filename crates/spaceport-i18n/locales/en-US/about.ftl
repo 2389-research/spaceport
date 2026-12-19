@@ -31,3 +31,45 @@ about-ok = [ OK ]
 # on, then the catch-all every one of them closes on. The three names stay
 # verbatim, and a language keeps its own way of listing them.
 about-greets = greetz....: { $gpui }, { $rust }, { $alacritty }, and all the rest.
+
+## The transport under the 1.0 layout's stage. Until the renderer lands the
+## stage shows one still, so the controls that would move, redraw or sound it
+## announce the state they are stuck in instead of an action they cannot take.
+## Every one of them keeps its name for the day slice 2 turns it on.
+
+# $slot and $total are numbers, and $scene is a scene's name, kept verbatim.
+about-transport-still = { $slot } / { $total }  { $scene }, still
+about-transport-previous-still = Previous scene, still
+about-transport-next-still = Next scene, still
+about-transport-pause-still = Motion, still
+about-transport-resume-still = Motion, played
+about-transport-options = Display options
+about-transport-options-close = Close display options
+about-transport-expand = Expand the stage
+about-transport-return = Return to the document
+about-transport-music-off = Music off, unavailable
+about-transport-music-on = Music on, unavailable
+
+## The display options, anchored over the artwork. They name what the still is
+## rather than offering a change it cannot take.
+
+# $slot is the scene's number, $scene its name, $seconds the instant captured.
+about-options-still = Scene { $slot } · { $scene } at { $seconds } s, still
+about-options-palette = palette...: { $palette }
+about-options-style = style.....: { $style }
+about-options-lettering = lettering.: { $lettering }
+about-options-lettering-on = on
+about-options-lettering-off = off
+about-palette-full-color = Full color
+about-palette-mono = Mono
+about-palette-tint = Tint
+about-style-vector = Vector
+about-style-pixel = Pixel
+
+## Copying the version: the row says what happened in the space it already
+## takes, so nothing on the panel moves.
+
+# $version is the app's version, such as "0.42.0".
+about-copy-version = Copy version { $version }
+about-version-copied = version...: { $version } (copied)
+about-version-copy-failed = version...: { $version } (select it to copy)

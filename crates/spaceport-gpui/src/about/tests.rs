@@ -1,9 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
+use crate::about::session::Route;
 use core::prelude::v1::test;
-use gpui::VisualTestContext;
+use gpui::{VisualTestContext, px, size};
 
 mod attribution;
+mod document;
 mod en_xa;
 mod ink;
 mod palette;
@@ -11,13 +13,27 @@ mod scene;
 mod selection;
 mod wordmark;
 
-/// Opens the box with `demo` pinned: [`SpaceportWindow::open_about`] picks one
-/// at random, and a test reads one arrangement.
+/// Opens the box on the legacy route with `demo` pinned: the legacy fixtures
+/// read the animated overlay the box has drawn for years, which the ordinary
+/// route no longer draws. The overlay's own demo is a launch's pick, and a test
+/// reads one arrangement.
 fn open_about_with(view: &Entity<SpaceportWindow>, demo: Demo, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.open_about(window, cx);
-            view.about_demo = demo;
+            view.about.demo = demo;
+            view.about.route = Route::Legacy;
+        })
+    });
+}
+
+/// Opens the box on the ordinary 1.0 route, with no demo pinned: what someone
+/// who opens Help → About sees.
+fn open_document(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_about(window, cx);
+            view.about.route = Route::Document;
         })
     });
 }

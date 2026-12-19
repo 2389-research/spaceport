@@ -17,7 +17,9 @@ use super::{
     REPOSITORY, RUST_NAME, SHEPRD_NAME, UPSTREAM_REPOSITORY, WEBSITE,
 };
 use crate::SpaceportWindow;
+use crate::config::Theme;
 use crate::constants::HERDR_NAME;
+use crate::contrast::ink;
 use crate::fonts::StyledFont;
 use crate::i18n::fl;
 use crate::sidebar::label_text;
@@ -31,6 +33,39 @@ const ROW_SHARE: f32 = 0.85;
 /// The row size's own bounds, so a huge or tiny window text size still sets
 /// the document as a document.
 const ROW_SIZE: std::ops::RangeInclusive<f32> = 9.0..=13.0;
+
+/// The two inks the document's rows draw in: the one a field name is muted
+/// into, and the one the facts themselves are set in.
+///
+/// The legacy route measures both against the scene painted under them —
+/// [`Ink`]'s own recipe — because a row over a moving field has to clear the
+/// worst cell of it. The 1.0 route reads them against the panel's own surface
+/// and nothing else, so a scene can never tint release text.
+#[derive(Clone, Copy)]
+pub(super) struct RowInk {
+    pub(super) body: u32,
+    pub(super) muted: u32,
+}
+
+impl RowInk {
+    /// The rows' ink against the solid the panel paints behind them.
+    pub(super) fn on_surface(theme: &Theme) -> Self {
+        let asked = theme.contrast.mark_ratio();
+        Self {
+            body: ink(theme.foreground, &[theme.surface], asked),
+            muted: ink(theme.muted, &[theme.surface], asked),
+        }
+    }
+}
+
+impl From<&Ink> for RowInk {
+    fn from(ink: &Ink) -> Self {
+        Self {
+            body: ink.body,
+            muted: ink.credits,
+        }
+    }
+}
 
 /// The size one cell of the wordmark is drawn at, at a window text size of
 /// `text`: whole pixels, so the rows it stacks to land on the pixel grid and a
@@ -48,6 +83,7 @@ impl SpaceportWindow {
     /// The document the box says, over the stage `demo` paints in `ink`.
     pub(super) fn render_about_nfo(&self, demo: Demo, ink: &Ink, cx: &mut Context<Self>) -> Div {
         let text = row_size(self.config.ui.size);
+        let rows = RowInk::from(ink);
         div()
             .debug_selector(|| "about".into())
             .flex()
@@ -61,17 +97,22 @@ impl SpaceportWindow {
             .text_size(px(text))
             .line_height(px(text * 1.2))
             .child(self.render_about_mark(ink))
-            .child(
-                div()
-                    .debug_selector(|| "about-name".into())
-                    .child(crate::constants::WINDOW_TITLE), // i18n: data
-            )
-            .child(self.render_about_fields(text, ink))
-            .children(self.render_about_build(ink))
+            .child(self.render_about_name())
+            .child(self.render_about_fields(text, rows))
+            .children(self.render_about_build(rows))
             .child(self.render_about_sites(text))
-            .child(self.render_about_fine_print(text, ink))
-            .child(self.render_about_greets(text, ink))
+            .child(self.render_about_fine_print(text, rows))
+            .child(self.render_about_greets(text, rows))
             .child(self.render_about_close(text, cx))
+    }
+
+    /// The name, set once in the document: a title above the fields on the 1.0
+    /// route, and the line under the mark on the legacy one. It is the window's
+    /// own title, kept verbatim in every language.
+    pub(super) fn render_about_name(&self) -> Div {
+        div()
+            .debug_selector(|| "about-name".into())
+            .child(crate::constants::WINDOW_TITLE) // i18n: data
     }
 
     /// The mark: the wordmark in block letters, each cell bevelled as the art
@@ -96,8 +137,8 @@ impl SpaceportWindow {
 
     /// The fields: which version this is, who made it, where the code lives,
     /// and what it is.
-    fn render_about_fields(&self, text: f32, ink: &Ink) -> Div {
-        let muted = rgb(ink.credits);
+    pub(super) fn render_about_fields(&self, text: f32, ink: RowInk) -> Div {
+        let muted = rgb(ink.muted);
         div()
             .flex()
             .flex_col()
@@ -135,7 +176,7 @@ impl SpaceportWindow {
     }
 
     /// Worktree builds are throwaway; name the branch that produced this one.
-    fn render_about_build(&self, ink: &Ink) -> Option<Div> {
+    pub(super) fn render_about_build(&self, ink: RowInk) -> Option<Div> {
         (env!("HERDR_BUILD_WORKTREE") == "1").then(|| {
             let pr = env!("HERDR_BUILD_PR");
             div()
@@ -144,7 +185,7 @@ impl SpaceportWindow {
                 .flex_col()
                 .items_start()
                 .w_full()
-                .child(row("about-branch", rgb(ink.credits)).child(label_text(&fl!(
+                .child(row("about-branch", rgb(ink.muted)).child(label_text(&fl!(
                     "about-branch",
                     branch = env!("HERDR_BUILD_BRANCH")
                 ))))
@@ -159,7 +200,7 @@ impl SpaceportWindow {
     }
 
     /// The two upstream teams' own addresses.
-    fn render_about_sites(&self, text: f32) -> Div {
+    pub(super) fn render_about_sites(&self, text: f32) -> Div {
         div()
             .flex()
             .flex_col()
@@ -187,8 +228,8 @@ impl SpaceportWindow {
     }
 
     /// The fine print: this fork's copyright, and the work it stands on.
-    fn render_about_fine_print(&self, text: f32, ink: &Ink) -> Div {
-        let muted = rgb(ink.credits);
+    pub(super) fn render_about_fine_print(&self, text: f32, ink: RowInk) -> Div {
+        let muted = rgb(ink.muted);
         div()
             .debug_selector(|| "about-copyright".into())
             .flex()
@@ -226,10 +267,10 @@ impl SpaceportWindow {
     /// The greetz row an NFO file signs off with: the tools this one stands
     /// on, and the catch-all every release file closes on. The three names are
     /// placeables, so the words between them are the translator's.
-    fn render_about_greets(&self, text: f32, ink: &Ink) -> Div {
+    pub(super) fn render_about_greets(&self, text: f32, ink: RowInk) -> Div {
         div()
             .pt(px(text * 0.4))
-            .child(row("about-greets", rgb(ink.credits)).child(label_text(&fl!(
+            .child(row("about-greets", rgb(ink.muted)).child(label_text(&fl!(
                 "about-greets",
                 gpui = GPUI_NAME,
                 rust = RUST_NAME,
@@ -238,7 +279,7 @@ impl SpaceportWindow {
     }
 
     /// OK, framed as a release file's own sign-off.
-    fn render_about_close(&self, text: f32, cx: &mut Context<Self>) -> Stateful<Div> {
+    pub(super) fn render_about_close(&self, text: f32, cx: &mut Context<Self>) -> Stateful<Div> {
         let theme = &self.theme;
         div()
             .id("about-close")
