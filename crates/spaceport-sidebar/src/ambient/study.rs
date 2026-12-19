@@ -118,6 +118,13 @@ pub fn scene(ambient: Ambient) -> Option<Scene> {
         Ambient::Bridge => Scene::Study(Study::Exo(13)),
         Ambient::Knot => Scene::Study(Study::Exo(14)),
         Ambient::Cleavage => Scene::Study(Study::Exo(15)),
+        Ambient::Branchia => Scene::Study(Study::DutyCycle(0)),
+        Ambient::Detent => Scene::Study(Study::DutyCycle(1)),
+        Ambient::Caduceus => Scene::Study(Study::DutyCycle(2)),
+        Ambient::Sounding => Scene::Study(Study::DutyCycle(4)),
+        Ambient::Selvage => Scene::Study(Study::DutyCycle(7)),
+        Ambient::Umbra => Scene::Study(Study::DutyCycle(8)),
+        Ambient::Assay => Scene::Study(Study::DutyCycle(9)),
     })
 }
 
