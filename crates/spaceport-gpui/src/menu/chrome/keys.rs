@@ -164,6 +164,11 @@ impl SpaceportWindow {
             // Printable input and IME commands must reach the native text handler.
             return;
         }
+        // The About box owns its own keys: Tab walks its stops, Enter takes one,
+        // F expands the stage and Escape unwinds the page before it closes.
+        if self.about_key(event, window, cx) {
+            return;
+        }
         cx.stop_propagation();
         window.prevent_default();
         match event.keystroke.key.as_str() {
@@ -257,6 +262,9 @@ impl SpaceportWindow {
             "enter" if self.menu.page == Some(Page::VersionMismatch) => {
                 self.act_on_version_mismatch(window, cx);
             }
+            // The 1.0 route's About page spends its own Enter on whichever stop
+            // it holds. This arm is the legacy overlay's: it draws none of those
+            // stops, so Enter closes the box in one step, as it always did.
             "enter" if self.menu.page == Some(Page::About) => {
                 self.dismiss_menu(window, cx);
             }

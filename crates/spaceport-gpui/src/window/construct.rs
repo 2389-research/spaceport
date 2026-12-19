@@ -98,7 +98,7 @@ impl SpaceportWindow {
             _terminal_focus: effects.terminal_focus,
             _window_closed: effects.window_closed,
             _worktree_notes: effects.worktree_notes,
-            about_demo: crate::about::Demo::Starfield,
+            about: Default::default(),
             active: window.is_window_active(),
             activity: Default::default(),
             agent_section_folds: [sidebar::AgentSection::Quiet].into(),
@@ -185,6 +185,8 @@ impl SpaceportWindow {
             pending_resize: None,
             pending_toast: None,
             port_forwards: Default::default(),
+            #[cfg(test)]
+            preference_overrides: None,
             prefix_armed: false,
             presentation: Default::default(),
             pressed_terminal_link: None,

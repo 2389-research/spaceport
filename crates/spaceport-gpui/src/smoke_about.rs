@@ -36,10 +36,7 @@ pub(super) async fn verify(handle: WindowHandle<SpaceportWindow>, cx: &mut Async
                 let view = root
                     .downcast::<SpaceportWindow>()
                     .map_err(|_| anyhow!("unexpected root"))?;
-                cx.default_global::<PaintedProbes>().0.clear();
-                window.draw(cx).clear(cx);
-                cx.default_global::<PaintedProbes>().check()?;
-                for label in [
+                let labels = [
                     fl!(
                         "about-publisher",
                         name = crate::constants::WINDOW_TITLE,
@@ -58,7 +55,51 @@ pub(super) async fn verify(handle: WindowHandle<SpaceportWindow>, cx: &mut Async
                         author = AUTHOR
                     ),
                     fl!("about-notices", url = NOTICE),
-                ] {
+                ];
+                // The reading area scrolls once the document is longer than its
+                // box, which the reference width is not and a narrow one is.
+                // Bring each row into view the way a reader would, in the order
+                // the document says them, and read what that frame painted: a
+                // reworded or genuinely clipped row still fails here, while a
+                // row that is merely below the fold no longer does.
+                let mut image = None;
+                for label in labels {
+                    let mut attempts = 0;
+                    loop {
+                        cx.default_global::<PaintedProbes>().0.clear();
+                        window.draw(cx).clear(cx);
+                        cx.default_global::<PaintedProbes>().check()?;
+                        let below = cx
+                            .global::<PaintedProbes>()
+                            .0
+                            .get(&label)
+                            .map(|probe| {
+                                if probe.bounds.top() < probe.mask.top()
+                                    || probe.bounds.bottom() > probe.mask.bottom()
+                                {
+                                    Some(
+                                        f32::from(probe.bounds.bottom() - probe.mask.bottom()) + 6.,
+                                    )
+                                } else {
+                                    None
+                                }
+                            })
+                            // A row the frame did not paint is below the fold:
+                            // move a page and look again.
+                            .unwrap_or(Some(f32::from(window.viewport_size().height) * 0.5));
+                        let Some(step) = below else { break };
+                        attempts += 1;
+                        if attempts > 8 {
+                            bail!("native About text never came into view: {label}");
+                        }
+                        view.update(cx, |view, cx| {
+                            let scroll = &view.about.reading;
+                            let offset = scroll.offset();
+                            // Scrolling down takes the offset negative.
+                            scroll.set_offset(point(offset.x, offset.y - px(step)));
+                            cx.notify();
+                        });
+                    }
                     let probe = cx
                         .global::<PaintedProbes>()
                         .0
@@ -77,11 +118,11 @@ pub(super) async fn verify(handle: WindowHandle<SpaceportWindow>, cx: &mut Async
                     {
                         bail!("native About text clipped or changed: {label} {probe:?}");
                     }
+                    image = capture
+                        .as_ref()
+                        .map(|_| window.render_to_image())
+                        .transpose()?;
                 }
-                let image = capture
-                    .as_ref()
-                    .map(|_| window.render_to_image())
-                    .transpose()?;
                 let before = view.read(cx).input_probe;
                 window.dispatch_keystroke(spaceport_keymap::parse_keystroke("escape")?, cx);
                 let state = view.read(cx);

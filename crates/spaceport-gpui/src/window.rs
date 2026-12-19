@@ -125,9 +125,11 @@ pub(crate) struct SpaceportWindow {
     pub(crate) _window_closed: Subscription,
     /// Another window may edit a note this one shows.
     pub(crate) _worktree_notes: Subscription,
-    /// The demo the About box is showing. Picked when the box opens, so a
-    /// redraw never changes the scene under the reader.
-    pub(crate) about_demo: crate::about::Demo,
+    /// The About box's own state while it is open: the route it draws, the still
+    /// it shows and what the reader has done to it. Replaced by every open, so a
+    /// redraw never changes the scene under the reader and nothing survives the
+    /// close.
+    pub(crate) about: crate::about::AboutSession,
     pub(crate) active: bool,
     /// The activity bar's panel and filter.
     pub(crate) activity: sidebar::Activity,
@@ -286,6 +288,10 @@ pub(crate) struct SpaceportWindow {
     pub(crate) pending_toast: Option<u64>,
     /// Remote ports forwarded to this machine; they end with the window.
     pub(crate) port_forwards: crate::port_forward::PortForwards,
+    /// The overrides file a preference save writes and reloads, when a test
+    /// owns one in place of the file this process resolves.
+    #[cfg(test)]
+    pub(crate) preference_overrides: Option<std::path::PathBuf>,
     /// Comment, merge, and review reads for the focused branch's open PR.
     /// The daemon's prefix was typed, so the next keystroke completes a chord.
     pub(crate) prefix_armed: bool,

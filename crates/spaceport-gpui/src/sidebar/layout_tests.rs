@@ -640,7 +640,7 @@ pub(crate) fn fixture_window(
         _terminal_focus: terminal_focus,
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         _rex_surface: SpaceportWindow::release_rex_surface(cx),
-        about_demo: crate::about::Demo::Starfield,
+        about: Default::default(),
         chrome_region: None,
         chats: Default::default(),
         sound: Default::default(),
@@ -697,6 +697,7 @@ pub(crate) fn fixture_window(
         network_quality_seen: 0,
         devices_overview: Default::default(),
         port_forwards: Default::default(),
+        preference_overrides: None,
         listening_ports: Default::default(),
         tunnels: Default::default(),
         sidebar_visible: true,

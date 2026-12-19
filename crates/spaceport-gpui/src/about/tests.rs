@@ -1,23 +1,44 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
+use crate::about::session::Route;
 use core::prelude::v1::test;
-use gpui::VisualTestContext;
+use gpui::{VisualTestContext, px, size};
 
 mod attribution;
+mod bidi;
+mod copy;
+mod document;
 mod en_xa;
 mod ink;
+mod links;
 mod palette;
 mod scene;
 mod selection;
+mod session;
+mod transport;
 mod wordmark;
 
-/// Opens the box with `demo` pinned: [`SpaceportWindow::open_about`] picks one
-/// at random, and a test reads one arrangement.
+/// Opens the box on the legacy route with `demo` pinned: the legacy fixtures
+/// read the animated overlay the box has drawn for years, which the ordinary
+/// route no longer draws. The overlay's own demo is a launch's pick, and a test
+/// reads one arrangement.
 fn open_about_with(view: &Entity<SpaceportWindow>, demo: Demo, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.open_about(window, cx);
-            view.about_demo = demo;
+            view.about.demo = demo;
+            view.about.route = Route::Legacy;
+        })
+    });
+}
+
+/// Opens the box on the ordinary 1.0 route, with no demo pinned: what someone
+/// who opens Help → About sees.
+fn open_document(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_about(window, cx);
+            view.about.route = Route::Document;
         })
     });
 }
@@ -26,6 +47,27 @@ fn open_about_with(view: &Entity<SpaceportWindow>, demo: Demo, cx: &mut VisualTe
 fn text_size(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> f32 {
     view.read_with(cx, |view, _| view.config.ui.size)
 }
+
+/// Every row the document says, in the order the box says them: the reading
+/// area's rows and the OK that closes them. Declared once, so the suites that
+/// hold the box still read one list rather than two copies of it.
+const ROWS: [&str; 15] = [
+    "about-name",
+    "about-version",
+    "about-publisher",
+    "about-repository",
+    "about-summary",
+    "about-upstream-credits",
+    "about-unaffiliated",
+    "about-website",
+    "about-upstream-repository",
+    "about-modifications",
+    "about-original-copyright",
+    "about-license",
+    "about-notices",
+    "about-greets",
+    "about-close",
+];
 
 /// The height the wordmark's rows stack to at a window text size of `text`:
 /// its cell size, a whole number of pixels, times the rows

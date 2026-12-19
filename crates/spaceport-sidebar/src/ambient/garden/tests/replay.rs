@@ -7,6 +7,15 @@
 //! pointer rests, and from nothing before it. So a script of those inputs plays
 //! to the same frames every time, and a run that draws anything else than the
 //! last did is a digest that moved rather than a story about how it looks.
+//!
+//! The digest is read three ways: twice in one process, once in a process of its
+//! own, and once against the number this target replays to ([`PINNED`]). The
+//! fresh process is this test binary run again under [`CHILD`], which is the
+//! only way a test sees that the run does not depend on anything the first
+//! process happened to hold. The number is pinned for one target at a time
+//! because the loop's sines and cosines run through the platform's own libm,
+//! whose last bits differ between machines: the fresh-process test prints the
+//! digest on a target with no pin, and that line is the number to record there.
 
 use super::*;
 use core::prelude::v1::test;
@@ -289,10 +298,8 @@ fn replay(script: &Script) -> Digest {
 /// pointer the script feeds it, so the second run draws exactly the frames of
 /// the first.
 ///
-/// Both runs' numbers are printed, so the same test run in a fresh process is
-/// compared with them. The digest is compared run to run rather than pinned
-/// here: the loop's sines come from the platform's own libm, whose last bits
-/// differ between machines, and a pinned number would fail on the others.
+/// Both runs' numbers are printed, and [`the_scripted_run_replays_in_a_fresh_process`]
+/// compares them with a process of its own and with [`PINNED`].
 #[test]
 fn the_scripted_ticks_replay_to_one_digest() {
     let script = script();
@@ -312,8 +319,8 @@ fn the_scripted_ticks_replay_to_one_digest() {
 }
 
 /// The digest is the frames': the same script with the pointer coming onto one
-/// more creature folds to another number, so the comparison above fails when a
-/// tick draws anything else.
+/// more creature folds to another number, so the comparison above and the pin
+/// the fresh-process test holds fail when a tick draws anything else.
 #[test]
 fn another_input_draws_another_digest() {
     let quiet = replay(&script());
@@ -342,4 +349,108 @@ fn another_status_draws_another_digest() {
         replay(&quieter).value(),
         "the digest did not see a creature's status change"
     );
+}
+
+/// The variable the fresh-process check sets on the process it spawns: a run of
+/// the same test binary that prints the digest it replays and stops there,
+/// rather than spawning a process of its own.
+const CHILD: &str = "SPACEPORT_GARDEN_REPLAY_DIGEST";
+
+/// The digest this target replays [`script`] to, where it has been taken: the
+/// loop's sines and cosines come from the platform's own libm, whose last bits
+/// differ between machines, so each target keeps its own number rather than
+/// being held to another's. A target without one prints the digest the
+/// fresh-process test replays, and that line is the number to record here.
+///
+/// Taken on macOS arm64, over the script's 300 ticks at the ambient rate.
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+const PINNED: Option<u64> = Some(0xa41d_d0eb_762c_711e);
+
+/// No pin on this target yet: the fresh-process test prints the digest it
+/// replays, and that number is this target's pin.
+#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
+const PINNED: Option<u64> = None;
+
+/// The name of the fresh-process check, as it is written in the list below.
+const FRESH_PROCESS_CHECK: &str = "the_scripted_run_replays_in_a_fresh_process";
+
+/// How the test harness lists the fresh-process check: a unit test is named by
+/// its module inside the crate, which is [`module_path!`] without the crate's
+/// own name in front.
+fn listed_as() -> String {
+    let module = module_path!();
+    let inside = module.split_once("::").map_or(module, |(_, inside)| inside);
+    format!("{inside}::{FRESH_PROCESS_CHECK}")
+}
+
+/// The digest a process printed, or `None` when it printed none.
+fn digest_printed_in(printed: &str) -> Option<u64> {
+    printed
+        .lines()
+        .find_map(|line| line.split_once("FRESH digest="))
+        .and_then(|(_, hex)| u64::from_str_radix(hex.trim(), 16).ok())
+}
+
+/// The script replays to one digest in a process of its own: this test binary
+/// is run again under [`CHILD`], it prints the digest of the same script, and
+/// the two are compared. A run whose frames came from anything the first
+/// process happened to hold — an allocator's addresses, a cached frame, a clock
+/// — draws a number here that the other process did not.
+///
+/// The fresh process's digest is also the number [`PINNED`] holds, on a target
+/// that has one: that comparison is what a redrawn shape moves, where the
+/// process-to-process one only says two processes agreed.
+#[test]
+fn the_scripted_run_replays_in_a_fresh_process() {
+    let here = replay(&script());
+    // The process this test spawns is this test with the variable set: it
+    // reports the run it made and spawns nothing of its own.
+    if std::env::var_os(CHILD).is_some() {
+        eprintln!("FRESH digest={:016x}", here.value());
+        return;
+    }
+    let binary = std::env::current_exe().expect("the test binary's own path");
+    let spawned = spaceport_client::new_command(binary)
+        .args(["--exact", &listed_as(), "--nocapture"])
+        .env(CHILD, "1")
+        .output()
+        .expect("a fresh test process");
+    let printed = format!(
+        "{}{}",
+        String::from_utf8_lossy(&spawned.stdout),
+        String::from_utf8_lossy(&spawned.stderr)
+    );
+    assert!(
+        spawned.status.success(),
+        "the fresh process failed:\n{printed}"
+    );
+    let fresh = digest_printed_in(&printed)
+        .unwrap_or_else(|| panic!("the fresh process printed no digest:\n{printed}"));
+    eprintln!(
+        "REPLAY fresh={fresh:016x} here={:016x} pinned={}",
+        here.value(),
+        PINNED.map_or_else(
+            || "none on this target".to_string(),
+            |pin| format!("{pin:016x}")
+        ),
+    );
+    assert_eq!(
+        fresh,
+        here.value(),
+        "a fresh process drew another run of the same script:\n{printed}"
+    );
+    match PINNED {
+        Some(pinned) => assert_eq!(
+            here.value(),
+            pinned,
+            "the scripted run draws another digest: if the shapes moved on purpose, \
+             take the target's pin from `REPLAY fresh=` above"
+        ),
+        // A target with no pin yet still runs the software and prints its
+        // number; taking it is the reader's job, and the line says which.
+        None => eprintln!(
+            "REPLAY no pin on this target: `FRESH digest={:016x}` above is the number to record",
+            fresh
+        ),
+    }
 }

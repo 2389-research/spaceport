@@ -138,10 +138,40 @@ fn under_setup(pending: &Arc<()>, deadline: Instant) -> (Guard, [UnixStream; 2])
     (guard, [first, second])
 }
 
+/// Waits for a cancelled channel's peer to close. The watchdog's kill
+/// delivers SIGCHLD to the process while this read is blocked, so a plain
+/// read can come back Interrupted: that is a signal, not a failed closure.
+fn expect_eof(stream: &mut impl Read) {
+    let mut byte = [0; 1];
+    loop {
+        match stream.read(&mut byte) {
+            Ok(0) => return,
+            Ok(n) => panic!("cancelled channel wrote {n} byte(s) instead of closing"),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => panic!("cancelled channel did not close: {error}"),
+        }
+    }
+}
+
 fn expect_closed(mut streams: [UnixStream; 2]) {
     for stream in &mut streams {
-        assert_eq!(stream.read(&mut [0; 1]).unwrap(), 0);
+        expect_eof(stream);
     }
+}
+
+#[test]
+fn a_cancelled_channel_reads_through_an_interrupted_read() {
+    struct Signals(std::collections::VecDeque<io::Result<usize>>);
+    impl Read for Signals {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            self.0.pop_front().unwrap_or(Ok(0))
+        }
+    }
+    let mut stream = Signals(std::collections::VecDeque::from([
+        Err(io::Error::from(io::ErrorKind::Interrupted)),
+        Err(io::Error::from(io::ErrorKind::Interrupted)),
+    ]));
+    expect_eof(&mut stream);
 }
 
 #[test]

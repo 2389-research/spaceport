@@ -189,7 +189,7 @@ impl SpaceportWindow {
         } else if page == Page::ConfirmClose {
             panel = panel.child(self.render_close_confirmation(cx));
         } else if page == Page::About {
-            panel = panel.child(self.render_about(cx));
+            panel = panel.child(self.render_about(layer.viewport, cx));
         } else if page == Page::AgentSkill {
             panel = panel.child(self.render_agent_skill_offer(cx));
         } else if page == Page::VersionMismatch {
