@@ -60,7 +60,7 @@ pub(crate) fn code(hash: u32, length: usize) -> String {
         .collect()
 }
 
-/// One window's suffixes: the code each owner holds while its label needs one.
+/// One window's suffixes: the code each owner holds while it stays in the entries.
 #[derive(Debug, Default)]
 pub(crate) struct Suffixes {
     /// The code each owner holds, by owner.
