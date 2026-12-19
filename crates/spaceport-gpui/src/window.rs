@@ -528,9 +528,12 @@ impl SpaceportWindow {
     fn poll_on_frame(this: WeakEntity<Self>, window: &mut Window) {
         window.on_next_frame(move |window, cx| {
             let alive = this.update(cx, |view, cx| {
+                // The About box's stage asks for a picture of its own; what is
+                // under it keeps every tick it had.
                 if view.menu.page == Some(menu::Page::About) {
                     view.advance_about(window, cx);
-                } else if view
+                }
+                if view
                     .endpoints
                     .iter()
                     .any(|endpoint| endpoint.connection.has_update())
