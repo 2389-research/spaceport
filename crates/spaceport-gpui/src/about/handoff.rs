@@ -3,10 +3,10 @@
 //! to the box the reader is looking at, painted from one texture, and retired
 //! back into the window's atlas.
 //!
-//! Nothing here draws a scene. A frame is the ground a session's palette
-//! resolves and the chrome every Vector scene wears ([`draw`]), which is what
-//! slices 3–7 replace with a scene's own picture; this module owns the life
-//! around it, so a scene becomes a picture swap and nothing else.
+//! Nothing here draws a scene. A frame is a scene's own pass over the ground its
+//! palette resolves, and the chrome every Vector scene wears, drawn by [`draw`]
+//! one renderer id at a time; this module owns the life around it, so a scene
+//! becomes a picture swap and nothing else.
 //!
 //! # The pieces
 //!
@@ -41,7 +41,7 @@ mod draw;
 mod tests;
 
 use super::AboutSession;
-use super::render::{Rgba, Surface};
+use super::render::{Rgba, Surface, mask};
 use super::session::{Palette, Scene, Style};
 use gpui::{prelude::*, *};
 use image::RgbaImage;
@@ -183,17 +183,23 @@ impl Frame {
 }
 
 /// What a job draws into and gives back with its frame: the raster its
-/// treatment draws at, kept between frames so the next one paints over it
-/// instead of allocating it again.
+/// treatment draws at and the Pixel plate's mask, kept between frames so the
+/// next one paints over the first and stamps the second instead of building
+/// either again.
 #[derive(Default)]
 struct Scratch {
+    /// The plate wordmark's mask, measured once for the artwork it is drawn
+    /// from: 25,200 samples of it, which a frame reuses rather than rebuilds.
+    plate: Option<mask::Cache>,
     raster: Option<Surface>,
 }
 
 impl Scratch {
-    /// The raster `style` draws into, cleared to `ground`. A treatment switch
-    /// replaces it rather than copying between the two treatments' sizes.
-    fn raster(&mut self, style: Style, ground: Rgba) -> &mut Surface {
+    /// The raster `style` draws into, cleared to `ground`, and the plate mask
+    /// kept beside it. A treatment switch replaces the raster rather than
+    /// copying between the two treatments' sizes; the mask is measured once for
+    /// the artwork, whatever the treatment.
+    fn paint(&mut self, style: Style, ground: Rgba) -> (&mut Surface, &mut mask::Cache) {
         let (width, height) = draw::raster(style);
         if self
             .raster
@@ -206,7 +212,10 @@ impl Scratch {
             .raster
             .get_or_insert_with(|| Surface::filled(width, height, ground));
         surface.clear(ground);
-        surface
+        let plate = self
+            .plate
+            .get_or_insert_with(|| mask::Cache::new(&mask::ARTWORK));
+        (surface, plate)
     }
 }
 
