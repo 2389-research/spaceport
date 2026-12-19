@@ -7,7 +7,9 @@
 //! seconds, the panel's size, the runs its rows occupy and the fleet, and the
 //! same arguments always give the same frame.
 
-use super::{alien, beacon, draw::Frame, exo, fleet::Fleet, garden};
+use super::{
+    alien, beacon, draw::Frame, duty_cycle, exo, far_reach, fleet::Fleet, garden, night_shift,
+};
 use spaceport_settings::Ambient;
 
 /// The control the app draws every study at: the handoff's neutral setting, so
@@ -15,17 +17,30 @@ use spaceport_settings::Ambient;
 /// gesture that only the review app offers.
 const CONTROL: f32 = 0.5;
 
-/// A study in one of the two families the handoff ported, indexed in its
+/// A study in one of the families the handoffs ported, indexed in its
 /// family's own order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Study {
     /// The alien ten: Phase Lock, Xenotype, Fold Engine, Rosetta, Intercept,
     /// Flux Stack, Sideband, Hypercage, Mind Map and Strata.
     Alien(usize),
+    /// The Duty Cycle's ten: Branchia, Detent, Caduceus, Dunnage, Sounding,
+    /// Muster, Brood, Selvage, Umbra and Assay. Seven are ported; the three the
+    /// Night Shift supersedes have no figure here.
+    DutyCycle(usize),
     /// The Exo Array's sixteen: Wayfinder, Vigil, Occultation, Parallax,
     /// Facsimile, Splice, Colony, Peristalsis, Switchyard, Lexicon, Cymatics,
     /// Vector Hive, Shipwright, Flux Bridge, Knot Lab and Cleavage.
     Exo(usize),
+    /// The Far Reach's twenty: the five Habitats studies first — Pelagia,
+    /// Tempest, Snowpack, Roost and Fenlight — then the Workshop, Commons and
+    /// Exterior ones as their slices land. Unlike the other two families, every
+    /// one of them is drawn from the fleet's census.
+    FarReach(usize),
+    /// The Night Shift's ten: Rainfall, Nightline, Shoal, Dunnage, Landfall,
+    /// Muster, Brood, Dispatch, Orchard and Galley. Each draws the fleet rather
+    /// than an instrument of its own.
+    NightShift(usize),
 }
 
 /// What one ambient style draws: a study the handoff ported, the blocked
@@ -34,7 +49,7 @@ pub enum Study {
 /// the handoff drew, so they read the fleet where a study takes its index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scene {
-    /// One of the two ported families.
+    /// One of the ported study families.
     Study(Study),
     /// One lamp in the gap, lit only while an agent is blocked.
     Beacon,
@@ -44,10 +59,18 @@ pub enum Scene {
 
 impl Scene {
     /// Whether the scene draws from the fleet at all: the two scenes that are
-    /// the fleet's own state. A study's figure is the loop's, so a window
-    /// drawing one reads no snapshot for it.
+    /// the fleet's own state, and the Far Reach's and Night Shift's studies,
+    /// whose figures are drawn from the census. An Alien, Exo or Duty Cycle
+    /// study's figure is the loop's, so a window drawing one reads no snapshot
+    /// for it.
     pub fn reads_fleet(self) -> bool {
-        matches!(self, Self::Beacon | Self::Garden)
+        matches!(
+            self,
+            Self::Beacon
+                | Self::Garden
+                | Self::Study(Study::FarReach(_))
+                | Self::Study(Study::NightShift(_))
+        )
     }
 
     /// Whether the scene paints anything at all for `fleet`: a ported study
@@ -95,6 +118,13 @@ pub fn scene(ambient: Ambient) -> Option<Scene> {
         Ambient::Bridge => Scene::Study(Study::Exo(13)),
         Ambient::Knot => Scene::Study(Study::Exo(14)),
         Ambient::Cleavage => Scene::Study(Study::Exo(15)),
+        Ambient::Branchia => Scene::Study(Study::DutyCycle(0)),
+        Ambient::Detent => Scene::Study(Study::DutyCycle(1)),
+        Ambient::Caduceus => Scene::Study(Study::DutyCycle(2)),
+        Ambient::Sounding => Scene::Study(Study::DutyCycle(4)),
+        Ambient::Selvage => Scene::Study(Study::DutyCycle(7)),
+        Ambient::Umbra => Scene::Study(Study::DutyCycle(8)),
+        Ambient::Assay => Scene::Study(Study::DutyCycle(9)),
     })
 }
 
@@ -103,9 +133,10 @@ pub fn scene(ambient: Ambient) -> Option<Scene> {
 /// `fleet` the daemon reported.
 ///
 /// The fleet reaches the beacon, which draws its one mark from the count of
-/// blocked agents, and the garden, which draws a creature for each agent; a
-/// ported study is drawn from the loop and the control, and the fleet's state is
-/// not part of its figure.
+/// blocked agents, and the garden, which draws a creature for each agent, and
+/// the Far Reach's and Night Shift's studies, which draw their figures from the
+/// census. An Alien, Exo or Duty Cycle study's figure is the loop's and the
+/// control's alone.
 pub fn frame(
     scene: Scene,
     width: f32,
@@ -153,9 +184,18 @@ pub fn frame_retaining_in(
         Scene::Study(Study::Alien(i)) => alien::frame_retaining_in(
             i, width, height, seconds, bands, CONTROL, false, retained, lane,
         ),
+        Scene::Study(Study::DutyCycle(i)) => duty_cycle::frame_retaining_in(
+            i, width, height, seconds, bands, CONTROL, false, retained, lane,
+        ),
         Scene::Study(Study::Exo(i)) => exo::frame_retaining_in(
             i, width, height, seconds, bands, CONTROL, false, retained, lane,
         ),
+        Scene::Study(Study::FarReach(i)) => {
+            far_reach::frame_retaining_in(i, width, height, seconds, bands, fleet, retained, lane)
+        }
+        Scene::Study(Study::NightShift(i)) => {
+            night_shift::frame_retaining_in(i, width, height, seconds, bands, fleet, retained, lane)
+        }
         Scene::Beacon => beacon::frame_retaining_in(
             width,
             height,
@@ -165,7 +205,16 @@ pub fn frame_retaining_in(
             retained,
             lane,
         ),
-        Scene::Garden => garden::frame_in(fleet, width, height, seconds, bands, retained, lane),
+        Scene::Garden => garden::frame_in(
+            fleet,
+            width,
+            height,
+            seconds,
+            bands,
+            garden::Input::default(),
+            retained,
+            lane,
+        ),
     }
 }
 

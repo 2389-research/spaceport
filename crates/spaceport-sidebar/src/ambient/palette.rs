@@ -366,11 +366,432 @@ const EXO: [Palette; 16] = [
     },
 ];
 
+/// The Far Reach's twenty palettes, in the family's own order — Pelagia,
+/// Tempest, Snowpack, Roost, Fenlight, Hotwork, Brocade, Grist, Rinse,
+/// Resonance, Carillon, Stacks, Bunting, Stillwater, Concourse, Regatta,
+/// Buoyancy, Seine, Auger and Pennon.
+const FAR_REACH: [Palette; 20] = [
+    Palette {
+        dark: Pair {
+            primary: 0xa6bfff,
+            muted: 0x84ffde,
+        },
+        light: Pair {
+            primary: 0x283364,
+            muted: 0x004535,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffb780,
+            muted: 0xa2ecff,
+        },
+        light: Pair {
+            primary: 0x642713,
+            muted: 0x003e54,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x93e3ff,
+            muted: 0xffcf95,
+        },
+        light: Pair {
+            primary: 0x004160,
+            muted: 0x643000,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffcb83,
+            muted: 0xd2acff,
+        },
+        light: Pair {
+            primary: 0x5e3000,
+            muted: 0x512470,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xb9ff88,
+            muted: 0xfff099,
+        },
+        light: Pair {
+            primary: 0x294500,
+            muted: 0x543a00,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffab78,
+            muted: 0x91ebff,
+        },
+        light: Pair {
+            primary: 0x672700,
+            muted: 0x003a55,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffabbf,
+            muted: 0x8cffee,
+        },
+        light: Pair {
+            primary: 0x751a35,
+            muted: 0x00443c,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffdf8f,
+            muted: 0xa3c6ff,
+        },
+        light: Pair {
+            primary: 0x5e3100,
+            muted: 0x233670,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x8ffbec,
+            muted: 0xffb0d1,
+        },
+        light: Pair {
+            primary: 0x00443e,
+            muted: 0x701935,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xe4a7ff,
+            muted: 0x8bfbff,
+        },
+        light: Pair {
+            primary: 0x552169,
+            muted: 0x00414c,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffda8a,
+            muted: 0x9bf5ff,
+        },
+        light: Pair {
+            primary: 0x603100,
+            muted: 0x003c4b,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xa7ceff,
+            muted: 0xffb38a,
+        },
+        light: Pair {
+            primary: 0x233b67,
+            muted: 0x652900,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xff99bc,
+            muted: 0xffe990,
+        },
+        light: Pair {
+            primary: 0x701238,
+            muted: 0x583900,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x84ffdf,
+            muted: 0xffab94,
+        },
+        light: Pair {
+            primary: 0x004537,
+            muted: 0x712319,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xc4bdff,
+            muted: 0xffd08a,
+        },
+        light: Pair {
+            primary: 0x42296b,
+            muted: 0x633100,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x97dcff,
+            muted: 0xffc592,
+        },
+        light: Pair {
+            primary: 0x004063,
+            muted: 0x652a00,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffae97,
+            muted: 0xabdeff,
+        },
+        light: Pair {
+            primary: 0x6e2317,
+            muted: 0x173b5a,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x86f8ff,
+            muted: 0xf6bbff,
+        },
+        light: Pair {
+            primary: 0x004050,
+            muted: 0x622063,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffcc7c,
+            muted: 0x95e6ff,
+        },
+        light: Pair {
+            primary: 0x603100,
+            muted: 0x003d53,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffaabd,
+            muted: 0xa2ffec,
+        },
+        light: Pair {
+            primary: 0x701639,
+            muted: 0x004435,
+        },
+    },
+];
+
+/// The ten Night Shift studies' palettes, in the family's own order: Rainfall,
+/// Nightline, Shoal, Dunnage, Landfall, Muster, Brood, Dispatch, Orchard and
+/// Galley.
+const NIGHT_SHIFT: [Palette; 10] = [
+    Palette {
+        dark: Pair {
+            primary: 0x9bccff,
+            muted: 0xffd682,
+        },
+        light: Pair {
+            primary: 0x00366a,
+            muted: 0x5b3200,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffbe86,
+            muted: 0x93f3ff,
+        },
+        light: Pair {
+            primary: 0x612507,
+            muted: 0x003f4c,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x7ef5e0,
+            muted: 0xffa0cf,
+        },
+        light: Pair {
+            primary: 0x004535,
+            muted: 0x722041,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x97ccff,
+            muted: 0xffbb7b,
+        },
+        light: Pair {
+            primary: 0x003d73,
+            muted: 0x602905,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x88e1fc,
+            muted: 0xffee9c,
+        },
+        light: Pair {
+            primary: 0x003967,
+            muted: 0x593100,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffe785,
+            muted: 0xa6beff,
+        },
+        light: Pair {
+            primary: 0x553500,
+            muted: 0x223976,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffadcc,
+            muted: 0xbfff77,
+        },
+        light: Pair {
+            primary: 0x721943,
+            muted: 0x304305,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffe0a0,
+            muted: 0xffa39d,
+        },
+        light: Pair {
+            primary: 0x5a3400,
+            muted: 0x732325,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xb6fa92,
+            muted: 0xffa8c2,
+        },
+        light: Pair {
+            primary: 0x174813,
+            muted: 0x6b1734,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffd389,
+            muted: 0x84f4da,
+        },
+        light: Pair {
+            primary: 0x613100,
+            muted: 0x00443c,
+        },
+    },
+];
+
+/// The Duty Cycle's ten, in the handoff's own order — Branchia, Detent, Caduceus,
+/// Dunnage, Sounding, Muster, Brood, Selvage, Umbra, Assay.
+const DUTY_CYCLE: [Palette; 10] = [
+    Palette {
+        dark: Pair {
+            primary: 0x78ffdd,
+            muted: 0xffa2ab,
+        },
+        light: Pair {
+            primary: 0x00433e,
+            muted: 0x761736,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffc66b,
+            muted: 0x85f3ff,
+        },
+        light: Pair {
+            primary: 0x602900,
+            muted: 0x004358,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xe2afff,
+            muted: 0x85f9ed,
+        },
+        light: Pair {
+            primary: 0x541972,
+            muted: 0x00433a,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x97ccff,
+            muted: 0xffbb7b,
+        },
+        light: Pair {
+            primary: 0x003d73,
+            muted: 0x602905,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xa4ff96,
+            muted: 0x8bbfff,
+        },
+        light: Pair {
+            primary: 0x154411,
+            muted: 0x213575,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffe785,
+            muted: 0xa6beff,
+        },
+        light: Pair {
+            primary: 0x553500,
+            muted: 0x223976,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffadcc,
+            muted: 0xbfff77,
+        },
+        light: Pair {
+            primary: 0x721943,
+            muted: 0x304305,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0x84ddff,
+            muted: 0xffad70,
+        },
+        light: Pair {
+            primary: 0x004364,
+            muted: 0x6a2d0b,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xffac83,
+            muted: 0xfff29a,
+        },
+        light: Pair {
+            primary: 0x73280c,
+            muted: 0x523900,
+        },
+    },
+    Palette {
+        dark: Pair {
+            primary: 0xc6b0ff,
+            muted: 0x79faff,
+        },
+        light: Pair {
+            primary: 0x491372,
+            muted: 0x004354,
+        },
+    },
+];
+
 /// The colours the handoff authored for `study`.
 pub fn of(study: Study) -> Palette {
     match study {
         Study::Alien(index) => ALIEN[index],
+        Study::DutyCycle(index) => DUTY_CYCLE[index],
         Study::Exo(index) => EXO[index],
+        Study::FarReach(index) => FAR_REACH[index],
+        Study::NightShift(index) => NIGHT_SHIFT[index],
     }
 }
 

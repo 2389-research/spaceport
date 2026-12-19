@@ -3,10 +3,11 @@
 //! the columns the grid draws, a tile picks the style it names, and a click
 //! outside the panel or on its close button dismisses it.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
+use super::grid::grid_width;
 use super::*;
 use crate::look::{BASE_UI_SIZE, SettingsLook};
 use core::prelude::v1::test;
-use spaceport_settings::{AmbientColours, Theme};
+use spaceport_settings::{AmbientColours, AmbientOrnaments, Theme};
 use std::{cell::RefCell, rc::Rc};
 
 /// Every report the picker made, in the order its controls made them.
@@ -34,6 +35,7 @@ impl Render for Harness {
         let values = Values {
             current: self.current,
             colours: AmbientColours::default(),
+            ornaments: AmbientOrnaments::default(),
             items: &self.items,
             query: &self.query,
             selected: self.selected,
@@ -208,7 +210,15 @@ fn the_gallery_lists_every_style_under_its_group() {
             _ => None,
         })
         .collect();
-    assert_eq!(headings, Section::ALL.to_vec());
+    // A group whose styles have not landed yet lists no heading, because the
+    // gallery skips a group with no tile in it: the Night Shift's group is
+    // listed by the picker slice that gives it styles to draw.
+    let with_styles: Vec<Section> = Section::ALL
+        .iter()
+        .copied()
+        .filter(|group| Ambient::ALL.iter().any(|style| section(*style) == *group))
+        .collect();
+    assert_eq!(headings, with_styles);
     let captions: Vec<Family> = listed
         .iter()
         .filter_map(|item| match item {
@@ -239,12 +249,25 @@ fn every_style_has_one_group_and_only_the_exo_array_has_families() {
     assert_eq!(section(Ambient::Cleavage), Section::Exo);
     assert_eq!(family(Ambient::Beacon), None);
     assert_eq!(family(Ambient::Lock), None);
-    for listed in Section::ALL {
+    // Every group holds the styles whose scene names it. The Night Shift's own
+    // styles land with the picker slice that draws them, so its group holds none
+    // yet and borrows none from another: a style's group comes from the scene it
+    // draws and never from its neighbours in [`Ambient::ALL`].
+    for listed in Section::ALL
+        .iter()
+        .copied()
+        .filter(|group| *group != Section::NightShift)
+    {
         assert!(
-            Ambient::ALL.iter().any(|style| section(*style) == *listed),
+            Ambient::ALL.iter().any(|style| section(*style) == listed),
             "{listed:?} lists no style"
         );
     }
+    assert!(
+        !Ambient::ALL
+            .iter()
+            .any(|style| section(*style) == Section::NightShift)
+    );
     for style in Ambient::ALL {
         let group = section(*style);
         assert!(Section::ALL.contains(&group), "{style:?}");
@@ -260,6 +283,100 @@ fn every_style_has_one_group_and_only_the_exo_array_has_families() {
             );
         }
     }
+}
+
+/// The Duty Cycle is one group holding its seven studies, listed after the Exo
+/// Array's sixteen and before nothing else, in the handoff's own order.
+#[test]
+fn the_duty_cycle_section_lists_its_seven_studies_last() {
+    let listed = items("");
+    let heading = listed
+        .iter()
+        .position(|item| matches!(item, Item::Heading(Section::DutyCycle)))
+        .expect("the Duty Cycle is a heading");
+    assert_eq!(section(Ambient::Branchia), Section::DutyCycle);
+    assert_eq!(section(Ambient::Assay), Section::DutyCycle);
+    let tiles: Vec<Ambient> = listed[heading + 1..]
+        .iter()
+        .filter_map(|item| match item {
+            Item::Tile(style) => Some(*style),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        tiles,
+        vec![
+            Ambient::Branchia,
+            Ambient::Detent,
+            Ambient::Caduceus,
+            Ambient::Sounding,
+            Ambient::Selvage,
+            Ambient::Umbra,
+            Ambient::Assay,
+        ],
+        "the handoff's picker order"
+    );
+    let names: Vec<String> = tiles
+        .iter()
+        .map(|style| message(style.message(), &[]))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "Branchia", "Detent", "Caduceus", "Sounding", "Selvage", "Umbra", "Assay"
+        ],
+        "the handoff's own names"
+    );
+    // The group is the last one the gallery lists: its heading and its seven
+    // tiles are the whole tail of the list, and the Exo Array's heading comes
+    // before it.
+    assert_eq!(heading, listed.len() - tiles.len() - 1);
+    assert!(
+        listed[..heading]
+            .iter()
+            .any(|item| matches!(item, Item::Heading(Section::Exo)))
+    );
+}
+
+/// The gallery draws the Duty Cycle's seven tiles, each with the study's own
+/// preview in its 2:1 box, and a click on one picks the style it names.
+#[gpui::test]
+fn the_duty_cycle_tiles_draw_their_own_previews(cx: &mut TestAppContext) {
+    let (reports, cx) = harness(cx, items("duty cycle"), "duty cycle", 0);
+    for style in [
+        Ambient::Branchia,
+        Ambient::Detent,
+        Ambient::Caduceus,
+        Ambient::Sounding,
+        Ambient::Selvage,
+        Ambient::Umbra,
+        Ambient::Assay,
+    ] {
+        assert!(
+            cx.debug_bounds(selector(format_args!(
+                "settings-ambient-tile-{}",
+                style.as_str()
+            )))
+            .is_some(),
+            "{style:?} is a tile"
+        );
+        let thumb = cx
+            .debug_bounds(selector(format_args!(
+                "settings-ambient-tile-{}-thumb",
+                style.as_str()
+            )))
+            .unwrap_or_else(|| panic!("{style:?} has no preview"));
+        assert!(
+            (thumb.size.height * 2. - thumb.size.width).abs() <= px(1.),
+            "{style:?} draws its preview off a 2:1 box: {thumb:?}"
+        );
+    }
+    click(cx, "settings-ambient-tile-umbra");
+    assert!(
+        matches!(reported(&reports), Some(Report::Pick(Ambient::Umbra))),
+        "{:?}",
+        reports.borrow()
+    );
 }
 
 /// A query keeps the styles it names, or whose group or family it names, and
@@ -295,6 +412,19 @@ fn a_query_keeps_only_what_matches() {
         listed("fleet"),
         vec![Ambient::Beacon, Ambient::Garden],
         "the fleet's two scenes answer to its name"
+    );
+    assert_eq!(
+        listed("duty cycle"),
+        vec![
+            Ambient::Branchia,
+            Ambient::Detent,
+            Ambient::Caduceus,
+            Ambient::Sounding,
+            Ambient::Selvage,
+            Ambient::Umbra,
+            Ambient::Assay,
+        ],
+        "the Duty Cycle's seven answer to its name"
     );
     assert_eq!(listed("phase lock"), vec![Ambient::Lock]);
     assert_eq!(listed("strata"), vec![Ambient::Strata]);
@@ -507,14 +637,15 @@ fn the_grid_draws_the_columns_the_keys_step(cx: &mut TestAppContext) {
     );
 }
 
-/// The line above the gallery counts what the query left of the twenty-seven
-/// there are, or names the twenty-seven while it is empty.
+/// The line above the gallery counts what the query left of the thirty-six
+/// there are, or names the thirty-six while it is empty.
 #[test]
 fn the_count_names_what_the_query_left() {
     let counted_for = |query: &str| {
         counted(&Values {
             current: Ambient::Off,
             colours: AmbientColours::default(),
+            ornaments: AmbientOrnaments::default(),
             items: &items(query),
             query,
             selected: 0,
@@ -541,6 +672,7 @@ fn the_count_names_what_the_query_left() {
         no_match(&Values {
             current: Ambient::Off,
             colours: AmbientColours::default(),
+            ornaments: AmbientOrnaments::default(),
             items: &items("hlarg"),
             query: "hlarg",
             selected: 0,

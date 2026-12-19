@@ -2,7 +2,7 @@ use super::*;
 use crate::ambient::Creature;
 use crate::ambient::{
     FLOOR, MAX_ALPHA,
-    draw::{Draw, Ink},
+    draw::{Draw, Ink, Part},
 };
 use core::prelude::v1::test;
 use spaceport_client::protocol::AgentStatus;
@@ -63,6 +63,21 @@ fn exo() -> [Ambient; 16] {
     ]
 }
 
+/// The Duty Cycle's seven decorative studies, in the handoff's order, beside the
+/// styles that select them. Its three watch-count instruments are the Night
+/// Shift's, so the indices here skip the slots they keep.
+fn duty_cycle() -> [(Ambient, usize); 7] {
+    [
+        (Ambient::Branchia, 0),
+        (Ambient::Detent, 1),
+        (Ambient::Caduceus, 2),
+        (Ambient::Sounding, 4),
+        (Ambient::Selvage, 7),
+        (Ambient::Umbra, 8),
+        (Ambient::Assay, 9),
+    ]
+}
+
 /// Every style that draws a study, with the scene it selects.
 fn studies() -> impl Iterator<Item = (Ambient, Scene)> {
     alien()
@@ -74,6 +89,11 @@ fn studies() -> impl Iterator<Item = (Ambient, Scene)> {
                 .into_iter()
                 .enumerate()
                 .map(|(i, style)| (style, Scene::Study(Study::Exo(i)))),
+        )
+        .chain(
+            duty_cycle()
+                .into_iter()
+                .map(|(style, i)| (style, Scene::Study(Study::DutyCycle(i)))),
         )
 }
 
@@ -100,7 +120,36 @@ fn every_style_selects_its_study_in_the_handoffs_order() {
     assert_eq!(scene(Ambient::Strata), Some(Scene::Study(Study::Alien(9))));
     assert_eq!(scene(Ambient::Wayfinder), Some(Scene::Study(Study::Exo(0))));
     assert_eq!(scene(Ambient::Cleavage), Some(Scene::Study(Study::Exo(15))));
+    assert_eq!(
+        scene(Ambient::Branchia),
+        Some(Scene::Study(Study::DutyCycle(0)))
+    );
+    assert_eq!(
+        scene(Ambient::Assay),
+        Some(Scene::Study(Study::DutyCycle(9)))
+    );
     assert_eq!(scene(Ambient::Beacon), Some(Scene::Beacon));
+}
+
+/// A Duty Cycle study is decorative: its figure is the loop's, so the fleet
+/// changes nothing it draws and the layer reads no snapshot to show one.
+#[test]
+fn a_duty_cycle_study_draws_the_same_frame_whatever_the_fleet() {
+    let clear = Fleet::default();
+    let busy = fleet_of(&[
+        AgentStatus::Blocked,
+        AgentStatus::Working,
+        AgentStatus::Idle,
+    ]);
+    for (style, index) in duty_cycle() {
+        let shown = Scene::Study(Study::DutyCycle(index));
+        assert!(!shown.reads_fleet(), "{style:?}");
+        assert_eq!(
+            frame(shown, 232., 640., 3., &OCCUPIED, &clear).draws,
+            frame(shown, 232., 640., 3., &OCCUPIED, &busy).draws,
+            "{style:?} drew a fleet"
+        );
+    }
 }
 
 /// Only the beacon needs an agent blocked before it paints: with a clear fleet
@@ -131,6 +180,7 @@ fn every_study_lays_its_floor_first_and_never_moves_it() {
         h: 640.,
         ink: Ink::Primary,
         alpha: FLOOR,
+        part: Part::Floor,
     };
     for (_, shown) in studies() {
         for step in 0..12 {

@@ -1,11 +1,11 @@
 //! The ambient scene's picker: the row's control, and the gallery it opens.
 //!
-//! Twenty-eight styles are more than a four-way strip can hold, and a bare name
+//! Thirty-six styles are more than a four-way strip can hold, and a bare name
 //! does not explain them, so the row keeps a control showing the scene in force
 //! and the choice moves into a searchable gallery. The gallery lists every style
 //! as a tile under the groups they come in: Off alone, the beacon under Fleet,
 //! the ten Alien Instruments and the sixteen Exo Array studies in their four
-//! families.
+//! families, and the Duty Cycle's seven.
 //!
 //! Every thumbnail is the style's own first frame, painted by
 //![`spaceport_sidebar::ambient::preview`] in the inks the config asks for: the
@@ -30,17 +30,28 @@
 //! technology hears the cursor move. [`Picker::key`] is handed the gallery's
 //! keys and nothing else.
 
+use self::family::EXO_FAMILY;
+pub use self::family::Family;
 use crate::look::SettingsLook;
 use crate::ui;
 use gpui::{prelude::*, *};
 use spaceport_i18n::{fl, message};
-use spaceport_settings::{Ambient, AmbientColours, corners};
+use spaceport_settings::{Ambient, AmbientColours, AmbientOrnaments, corners};
 use spaceport_sidebar::ambient::{
     self as scene, Ink,
     study::{Scene, Study},
 };
+
+pub use self::section::{Section, section};
 use spaceport_widgets::{direction::Logical, focus};
 use std::rc::Rc;
+
+mod family;
+mod grid;
+mod section;
+
+pub use self::grid::{columns, tile_width};
+use self::grid::{columns_in, tile_in};
 
 /// The selector the row's control keeps, which the app's native checks click.
 const CONTROL: &str = "sidebar-ambient-control";
@@ -70,9 +81,6 @@ const TILE_CORNER: f32 = 7.;
 /// How far clear of a preview the ring the scene in force carries is drawn, and
 /// how wide the ring is.
 const RING_OFFSET: f32 = 1.;
-/// How many Exo Array studies a family holds: the sixteen the Exo Array lists
-/// are grouped four at a time.
-const EXO_FAMILY: usize = 4;
 /// The width of the popover the main window opens the gallery in, its own
 /// panel's box: narrower than the Settings page, so the grid wraps at three
 /// tiles a row.
@@ -99,65 +107,13 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     "settings-ambient-picker-search",
     "settings-ambient-picker-title",
     "settings-ambient-section-alien",
+    "settings-ambient-section-duty-cycle",
     "settings-ambient-section-exo",
+    "settings-ambient-section-far-reach",
     "settings-ambient-section-fleet",
+    "settings-ambient-section-night-shift",
     "settings-ambient-section-off",
 ];
-
-/// A group of [`Ambient::ALL`]: Off alone, the fleet the beacon belongs to, the
-/// ten Alien Instruments studies, or the sixteen Exo Array ones.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Section {
-    Alien,
-    Exo,
-    Fleet,
-    Off,
-}
-
-impl Section {
-    /// Every group, in the order the gallery lists them.
-    pub const ALL: &[Self] = &[Self::Off, Self::Fleet, Self::Alien, Self::Exo];
-
-    /// The message naming the group.
-    const fn message(self) -> &'static str {
-        match self {
-            Self::Alien => "settings-ambient-section-alien",
-            Self::Fleet => "settings-ambient-section-fleet",
-            Self::Exo => "settings-ambient-section-exo",
-            Self::Off => "settings-ambient-section-off",
-        }
-    }
-}
-
-/// One of the Exo Array's four families, which its sixteen studies are listed
-/// under, four at a time.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Family {
-    Engineering,
-    Optics,
-    Signals,
-    Xenobiology,
-}
-
-impl Family {
-    /// Every family, in the order the Exo Array lists them.
-    pub const ALL: &[Self] = &[
-        Self::Optics,
-        Self::Xenobiology,
-        Self::Signals,
-        Self::Engineering,
-    ];
-
-    /// The message naming the family.
-    const fn message(self) -> &'static str {
-        match self {
-            Self::Engineering => "settings-ambient-family-engineering",
-            Self::Optics => "settings-ambient-family-optics",
-            Self::Signals => "settings-ambient-family-signals",
-            Self::Xenobiology => "settings-ambient-family-xenobiology",
-        }
-    }
-}
 
 /// One thing the gallery draws, in the order it draws it: a group's heading, a
 /// family's caption, or a style's tile. A style's place among the tiles is what
@@ -195,19 +151,6 @@ pub enum Intent {
 
 /// What a control reports, as the controls share it.
 type OnReport = dyn Fn(Report, &mut Window, &mut App);
-
-/// The group `ambient` is listed under, which is the scene it draws rather
-/// than a count of its neighbours in [`Ambient::ALL`]: a style added to the
-/// list gets the group its own family names, never the group of whatever it is
-/// listed next to.
-pub fn section(ambient: Ambient) -> Section {
-    match scene::study::scene(ambient) {
-        None => Section::Off,
-        Some(Scene::Beacon | Scene::Garden) => Section::Fleet,
-        Some(Scene::Study(Study::Alien(_))) => Section::Alien,
-        Some(Scene::Study(Study::Exo(_))) => Section::Exo,
-    }
-}
 
 /// The Exo Array family `ambient` belongs to, or none for a style that is not
 /// one of its sixteen: the studies are grouped four at a time, in their own
@@ -284,45 +227,6 @@ fn tiled(items: &[Item], index: usize) -> Option<Ambient> {
 /// `index` moved `steps` on among `count` tiles, wrapping at either end.
 fn stepped(index: usize, steps: isize, count: usize) -> usize {
     (index as isize + steps).rem_euclid(count as isize) as usize
-}
-
-/// How many tiles a grid `grid` pixels wide lays on one row: the count the
-/// arrow keys step a row at a time, which is the wrap the grid draws, since
-/// every tile is at least [`TILE`] wide with a [`GAP`] between two.
-fn columns_in(grid: f32) -> usize {
-    if !(grid.is_finite() && grid > 0.) {
-        return 1;
-    }
-    (((grid + GAP) / (TILE + GAP)).floor() as usize).max(1)
-}
-
-/// The width one tile takes in a grid `grid` pixels wide: the columns it fits
-/// share the grid between them, so a row fills the panel the way the mockup's
-/// `minmax(104px, 1fr)` tracks do, and no tile is drawn narrower than [`TILE`].
-fn tile_in(grid: f32) -> f32 {
-    let columns = columns_in(grid) as f32;
-    let grid = grid.max(TILE);
-    ((grid - GAP * (columns - 1.)) / columns).max(TILE)
-}
-
-/// How many tiles a Settings window `width` pixels wide lays on one row: the
-/// count the arrow keys step a row at a time, which is the wrap the grid draws,
-/// since every tile is at least [`TILE`] wide with a [`GAP`] between two.
-pub fn columns(width: f32) -> usize {
-    columns_in(grid_width(width))
-}
-
-/// The width one tile takes in a Settings window `width` pixels wide.
-pub fn tile_width(width: f32) -> f32 {
-    tile_in(grid_width(width))
-}
-
-/// The width the gallery's grid has in a Settings window `width` pixels wide:
-/// the nav, the panel's insets, border and padding, and the grid's own padding
-/// taken off. The columns and the tile width both come from it, so the row the
-/// grid draws is the row the keys step.
-fn grid_width(width: f32) -> f32 {
-    width - NAV - INSET * 2. - BORDER * 2. - PADDING * 2. - GRID_PAD * 2.
 }
 
 /// The open picker: what the query left, the tile the keys are on and the
@@ -474,6 +378,8 @@ pub struct Values<'a> {
     pub current: Ambient,
     /// Whose colours every thumbnail is painted in.
     pub colours: AmbientColours,
+    /// What every thumbnail draws around its figure, as the config asks.
+    pub ornaments: AmbientOrnaments,
     /// What the gallery lists, in the order it draws it.
     pub items: &'a [Item],
     /// The query the window's field holds, which the count and the no-match
@@ -520,6 +426,7 @@ pub fn control(
     look: SettingsLook<'_>,
     current: Ambient,
     colours: AmbientColours,
+    ornaments: AmbientOrnaments,
     enabled: bool,
     open: bool,
     on_open: impl Fn(&mut Window, &mut App) + 'static,
@@ -551,10 +458,17 @@ pub fn control(
                 .on_click(move |_, window, cx| on_open(window, cx))
         })
         .child(
-            preview_thumb(current, look, colours, CONTROL_THUMB.into(), None)
-                .w(px(THUMB_WIDTH))
-                .h(px(THUMB_HEIGHT))
-                .flex_none(),
+            preview_thumb(
+                current,
+                look,
+                colours,
+                ornaments,
+                CONTROL_THUMB.into(),
+                None,
+            )
+            .w(px(THUMB_WIDTH))
+            .h(px(THUMB_HEIGHT))
+            .flex_none(),
         )
         .child(div().flex_1().min_w_0().truncate().child(name))
         .child(
@@ -590,6 +504,7 @@ fn preview_thumb(
     ambient: Ambient,
     look: SettingsLook<'_>,
     colours: AmbientColours,
+    ornaments: AmbientOrnaments,
     selector: SharedString,
     ring: Option<u32>,
 ) -> Div {
@@ -606,7 +521,9 @@ fn preview_thumb(
                 .child(
                     canvas(
                         |_, _, _| (),
-                        move |bounds, _, window, _| scene::preview(ambient, &ink, bounds, window),
+                        move |bounds, _, window, _| {
+                            scene::preview(ambient, ornaments, &ink, bounds, window)
+                        },
                     )
                     .size_full(),
                 )
@@ -935,6 +852,7 @@ fn tile(
                 style,
                 look,
                 values.colours,
+                values.ornaments,
                 format!("settings-ambient-tile-{spelling}-thumb").into(),
                 current.then(|| look.primary()),
             )

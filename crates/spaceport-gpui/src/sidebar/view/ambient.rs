@@ -13,7 +13,8 @@
 //! panel's light rather than as a picture on nothing. It makes no accessibility
 //! node, and the one style it takes the pointer with — the fleet garden — is
 //! handed a playfield of its own and the fleet the window's hosts report, so a
-//! hover draws this view again and a click opens the row a creature stands for.
+//! hover draws this view again, a click opens the row a creature stands for, and
+//! a click in the gap nudges the creature under it or ripples where it landed.
 
 use crate::window::SpaceportWindow;
 use gpui::{
@@ -25,9 +26,10 @@ use spaceport_sidebar::ambient;
 pub(crate) struct AmbientView {
     window: WeakEntity<SpaceportWindow>,
     /// What the fleet garden keeps between frames: the pointer, its press and
-    /// the creatures the last frame drew. Built the first time a style that
-    /// takes the pointer draws, and dropped when this view draws again under a
-    /// style that does not, so only the garden holds any of it.
+    /// release edges, the click it is settling and the creatures the last frame
+    /// drew. Built the first time a style that takes the pointer draws, and
+    /// dropped when this view draws again under a style that does not, so only
+    /// the garden holds any of it.
     playfield: Option<ambient::garden::Playfield>,
     /// The fleet the last frame drew from, so a fleet the window's hosts report
     /// differently knows whether the scene has anything new to show.
@@ -70,6 +72,32 @@ impl AmbientView {
             .as_ref()
             .map(|playfield| playfield.noted().to_vec())
             .unwrap_or_default()
+    }
+
+    /// The click the garden's playfield is still settling, for a test that
+    /// clicks it: the creature it nudged or the place it rippled.
+    #[cfg(test)]
+    pub(crate) fn garden_touch(&self) -> Option<ambient::garden::Touch> {
+        self.playfield
+            .as_ref()
+            .and_then(ambient::garden::Playfield::touch)
+    }
+
+    /// Where the playfield's press landed, in panel pixels, for a test that
+    /// drives the pointer onto the garden and onto a row beside it.
+    #[cfg(test)]
+    pub(crate) fn garden_press(&self) -> Option<(f32, f32)> {
+        self.playfield
+            .as_ref()
+            .and_then(ambient::garden::Playfield::pressed_at)
+    }
+
+    /// Where the playfield's last release landed, in panel pixels.
+    #[cfg(test)]
+    pub(crate) fn garden_release(&self) -> Option<(f32, f32)> {
+        self.playfield
+            .as_ref()
+            .and_then(ambient::garden::Playfield::released_at)
     }
 
     /// The playfield the garden takes the pointer with, made once and shared
@@ -149,6 +177,7 @@ impl Render for AmbientView {
                     .bg(view.fill().panel(theme.sidebar_background()))
                     .children(ambient::layer(
                         view.config.sidebar_style.ambient,
+                        view.config.sidebar_style.ambient_ornaments,
                         view.ambient_ink(),
                         fleet,
                         &view.ambient_occupancy,

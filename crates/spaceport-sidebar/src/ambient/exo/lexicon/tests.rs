@@ -4,7 +4,7 @@
 
 use super::super::frame;
 use super::*;
-use crate::ambient::draw::{Draw, Frame};
+use crate::ambient::draw::{Draw, Frame, Part};
 use crate::ambient::{FLOOR, LOOP, MAX_ALPHA};
 
 /// The study's index in the review app's order.
@@ -47,6 +47,7 @@ fn floor(w: f32, h: f32) -> Draw {
         h,
         ink: Ink::Primary,
         alpha: FLOOR,
+        part: Part::Floor,
     }
 }
 

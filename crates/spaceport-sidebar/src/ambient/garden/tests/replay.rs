@@ -122,6 +122,7 @@ impl Digest {
                     h,
                     ink,
                     alpha,
+                    ..
                 } => {
                     self.number(0);
                     for value in [*x, *y, *w, *h, *alpha] {
@@ -134,6 +135,7 @@ impl Digest {
                     width,
                     ink,
                     alpha,
+                    ..
                 } => {
                     self.number(1);
                     for (x, y) in points {
@@ -264,7 +266,18 @@ fn replay(script: &Script) -> Digest {
                 Input::Onto(pane) => pointer = place_of(&glyphs, pane),
             }
         }
-        let garden = played(&fleet, W, H, tick as f32 * TICK, BANDS, pointer, None);
+        let garden = played(
+            &fleet,
+            W,
+            H,
+            tick as f32 * TICK,
+            BANDS,
+            crate::ambient::garden::Input {
+                at: pointer,
+                touch: None,
+            },
+            None,
+        );
         digest.fold(&garden);
         glyphs = garden.glyphs;
     }

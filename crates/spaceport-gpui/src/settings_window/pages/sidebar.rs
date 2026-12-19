@@ -75,6 +75,7 @@ impl SettingsWindow {
             agents_placement: page.config.agents_placement,
             ambient: page.config.sidebar_style.ambient,
             ambient_colours: page.config.sidebar_style.ambient_colours,
+            ambient_ornaments: page.config.sidebar_style.ambient_ornaments,
             ambient_open: self.controls.ambient.is_open(),
             device_footer: page.config.sidebar_style.device_footer,
             hosts: &hosts,
@@ -124,6 +125,9 @@ impl SettingsWindow {
             Report::ActivityBar(on) => self.commit_style(cx, |style| style.activity_bar = on),
             Report::AmbientColours(colours) => {
                 self.commit_style(cx, |style| style.ambient_colours = colours)
+            }
+            Report::AmbientOrnaments(ornaments) => {
+                self.commit_style(cx, |style| style.ambient_ornaments = ornaments)
             }
             Report::AmbientOpen => self.open_ambient_picker(window, cx),
             Report::DeviceFooter(footer) => {

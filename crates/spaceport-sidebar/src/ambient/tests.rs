@@ -1,7 +1,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
 use core::prelude::v1::test;
-use spaceport_settings::{Ambient, AmbientColours, Theme};
+use spaceport_settings::{Ambient, AmbientColours, AmbientOrnaments, Theme};
+
+mod ornaments;
 
 const INK: Ink = Ink {
     star: 0x827e91,
@@ -24,11 +26,42 @@ fn the_scene_reads_its_time_from_the_animation() {
 fn off_builds_no_layer_and_a_study_builds_one() {
     let measured = Occupancy::new();
     let fleet = Fleet::default();
-    assert!(layer(Ambient::Off, INK, fleet.clone(), &measured, None).is_none());
-    assert!(layer(Ambient::Lock, INK, fleet.clone(), &measured, None).is_some());
-    assert!(layer(Ambient::Strata, INK, fleet.clone(), &measured, None).is_some());
-    assert!(layer(Ambient::Beacon, INK, fleet.clone(), &measured, None).is_some());
-    assert!(layer(Ambient::Garden, INK, fleet, &measured, None).is_some());
+    let ornaments = AmbientOrnaments::default();
+    assert!(layer(Ambient::Off, ornaments, INK, fleet.clone(), &measured, None).is_none());
+    assert!(
+        layer(
+            Ambient::Lock,
+            ornaments,
+            INK,
+            fleet.clone(),
+            &measured,
+            None
+        )
+        .is_some()
+    );
+    assert!(
+        layer(
+            Ambient::Strata,
+            ornaments,
+            INK,
+            fleet.clone(),
+            &measured,
+            None
+        )
+        .is_some()
+    );
+    assert!(
+        layer(
+            Ambient::Beacon,
+            ornaments,
+            INK,
+            fleet.clone(),
+            &measured,
+            None
+        )
+        .is_some()
+    );
+    assert!(layer(Ambient::Garden, ornaments, INK, fleet, &measured, None).is_some());
 }
 
 /// A light theme, made of the handoff's own light tokens on a theme that needs
@@ -117,12 +150,13 @@ fn every_study_has_a_preview_of_its_own_first_frame() {
     for &style in Ambient::ALL {
         let Some(scene) = study::scene(style) else {
             assert!(
-                preview_frame(style).is_none(),
+                preview_frame(style, AmbientOrnaments::All).is_none(),
                 "{style:?} has no scene frame"
             );
             continue;
         };
-        let frame = preview_frame(style).unwrap_or_else(|| panic!("{style:?} has no preview"));
+        let frame = preview_frame(style, AmbientOrnaments::All)
+            .unwrap_or_else(|| panic!("{style:?} has no preview"));
         assert_eq!(
             frame.draws,
             study::frame(
@@ -159,7 +193,7 @@ fn the_preview_box_is_two_to_one() {
 /// window draws a thumbnail for every style on each of its redraws.
 #[test]
 fn a_preview_is_composed_once() {
-    let first = preview_frame(Ambient::Strata).expect("a study");
-    let second = preview_frame(Ambient::Strata).expect("a study");
+    let first = preview_frame(Ambient::Strata, AmbientOrnaments::All).expect("a study");
+    let second = preview_frame(Ambient::Strata, AmbientOrnaments::All).expect("a study");
     assert!(Rc::ptr_eq(&first, &second), "the frame was composed again");
 }

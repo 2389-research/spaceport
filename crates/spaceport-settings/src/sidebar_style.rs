@@ -1,7 +1,8 @@
 //! The `[sidebar]` table beyond its font: spacing that overrides the layout
 //! preset, a colour per host, how a selection marks its host's group, when
-//! the device footer is drawn, the ambient scene behind the rows, whose change
-//! counts a row shows, and whether the activity bar leads it.
+//! the device footer is drawn, the ambient scene behind the rows, what it
+//! draws around its figure, whose change counts a row shows, and whether the
+//! activity bar leads it.
 
 use super::Error;
 use super::fonts::FontSettings;
@@ -99,8 +100,9 @@ impl DeviceFooter {
 /// panel rather than only the rows. Off unless asked for, so the sidebar paints
 /// exactly as it did without it. Off comes first, then the two scenes that read
 /// the fleet rather than an instrument the handoff drew — the blocked beacon and
-/// the fleet garden; the ten alien instruments and the sixteen Exo Array studies
-/// follow them in the handoff's order.
+/// the fleet garden; the ten alien instruments, the sixteen Exo Array studies
+/// and the Duty Cycle's seven decorative studies follow them in the handoff's
+/// order.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Ambient {
@@ -196,12 +198,33 @@ pub enum Ambient {
     /// A faceted mineral turns inside a scanning frame, and a narrow band of
     /// light marks the section plane where it crosses the surface.
     Cleavage,
+    /// A gill graft opens rib by rib, each one a little later than its
+    /// neighbour, and two return vessels fill with the lag between the banks.
+    Branchia,
+    /// Three shoes follow an iris seal as it opens, and the short bright arcs
+    /// mark the travel left in each bearing.
+    Detent,
+    /// A collar travels along a twisted specimen and widens as the warming
+    /// front passes, the extra combs showing where the culture has separated.
+    Caduceus,
+    /// A stylus rides a pressure wave across a bed of silt, and the lateral
+    /// traces record the two banks it passes between.
+    Sounding,
+    /// A tension pulse travels between two opposed combs, the brightest
+    /// filament following the carriage.
+    Selvage,
+    /// An occulting plate rocks across a lamp, and petals of scattered light
+    /// reveal the unclean edge of the shade.
+    Umbra,
+    /// A thin sheet of light crosses a tilted lattice, and each facet sends a
+    /// sample to the receiving comb.
+    Assay,
 }
 
 impl Ambient {
     /// Every style, in the handoff's display order: off, the fleet's two
-    /// scenes, then the ten Alien Instruments studies and the sixteen Exo
-    /// Array studies.
+    /// scenes, then the ten Alien Instruments studies, the sixteen Exo Array
+    /// studies and the seven Duty Cycle ones.
     pub const ALL: &[Self] = &[
         Self::Off,
         Self::Beacon,
@@ -232,6 +255,13 @@ impl Ambient {
         Self::Bridge,
         Self::Knot,
         Self::Cleavage,
+        Self::Branchia,
+        Self::Detent,
+        Self::Caduceus,
+        Self::Sounding,
+        Self::Selvage,
+        Self::Umbra,
+        Self::Assay,
     ];
 
     /// The style after this one in [`Self::ALL`], wrapping from the last back
@@ -276,6 +306,13 @@ impl Ambient {
             Self::Bridge => "settings-sidebar-ambient-bridge",
             Self::Knot => "settings-sidebar-ambient-knot",
             Self::Cleavage => "settings-sidebar-ambient-cleavage",
+            Self::Branchia => "settings-sidebar-ambient-branchia",
+            Self::Detent => "settings-sidebar-ambient-detent",
+            Self::Caduceus => "settings-sidebar-ambient-caduceus",
+            Self::Sounding => "settings-sidebar-ambient-sounding",
+            Self::Selvage => "settings-sidebar-ambient-selvage",
+            Self::Umbra => "settings-sidebar-ambient-umbra",
+            Self::Assay => "settings-sidebar-ambient-assay",
         }
     }
 
@@ -311,6 +348,13 @@ impl Ambient {
             Self::Bridge => "bridge",
             Self::Knot => "knot",
             Self::Cleavage => "cleavage",
+            Self::Branchia => "branchia",
+            Self::Detent => "detent",
+            Self::Caduceus => "caduceus",
+            Self::Sounding => "sounding",
+            Self::Selvage => "selvage",
+            Self::Umbra => "umbra",
+            Self::Assay => "assay",
         }
     }
 }
@@ -341,6 +385,32 @@ impl AmbientColours {
     }
 }
 
+/// What an ambient scene draws around its figure: every part the handoff's
+/// instrument adds — the cues down the panel's edges, the backlight and the
+/// readouts that fill the room the figure does not use — or the floor and the
+/// figure alone. A scene keeps its own figure either way; the key drops the
+/// furniture drawn about it.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AmbientOrnaments {
+    /// The figure and every ornamental about it, which is what a config that
+    /// never names this key draws.
+    #[default]
+    All,
+    /// The floor and the figure alone.
+    None,
+}
+
+impl AmbientOrnaments {
+    /// The config spelling, which deserializing reads back.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::All => "all",
+            Self::None => "none",
+        }
+    }
+}
+
 /// Sidebar styling the config file adds to a layout preset.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SidebarStyle {
@@ -352,6 +422,9 @@ pub struct SidebarStyle {
     pub ambient: Ambient,
     /// `ambient_colours`: whose colours the ambient scene draws in.
     pub ambient_colours: AmbientColours,
+    /// `ambient_ornaments`: whether the ambient scene draws the ornamentals
+    /// its instrument adds around the figure.
+    pub ambient_ornaments: AmbientOrnaments,
     pub device_footer: DeviceFooter,
     /// A colour per host, keyed by the host's display name, as `0xRRGGBB`.
     pub hosts: BTreeMap<String, u32>,
@@ -365,6 +438,7 @@ impl Default for SidebarStyle {
             activity_bar: true,
             ambient: Ambient::default(),
             ambient_colours: AmbientColours::default(),
+            ambient_ornaments: AmbientOrnaments::default(),
             device_footer: DeviceFooter::default(),
             hosts: BTreeMap::new(),
             overrides: SidebarOverrides::default(),
@@ -399,6 +473,7 @@ pub struct SidebarSettings {
     pub(super) device_footer: DeviceFooter,
     pub(super) ambient: Ambient,
     pub(super) ambient_colours: AmbientColours,
+    pub(super) ambient_ornaments: AmbientOrnaments,
     pub(super) hosts: BTreeMap<String, String>,
     pub(super) activity_bar: Option<bool>,
 }
@@ -423,6 +498,7 @@ impl SidebarSettings {
             activity_bar: self.activity_bar.unwrap_or(true),
             ambient: self.ambient,
             ambient_colours: self.ambient_colours,
+            ambient_ornaments: self.ambient_ornaments,
             device_footer: self.device_footer,
             hosts,
             overrides: self.overrides,
@@ -461,6 +537,7 @@ impl<'de> Deserialize<'de> for SidebarSettings {
                         "device_footer" => settings.device_footer = map.next_value()?,
                         "ambient" => settings.ambient = map.next_value()?,
                         "ambient_colours" => settings.ambient_colours = map.next_value()?,
+                        "ambient_ornaments" => settings.ambient_ornaments = map.next_value()?,
                         "activity_bar" => settings.activity_bar = Some(map.next_value()?),
                         "hosts" => settings.hosts = map.next_value()?,
                         _ => {

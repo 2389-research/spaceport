@@ -105,3 +105,55 @@ fn config_set_saves_the_sidebar_ambient_style() {
     );
     assert_eq!(std::fs::read_to_string(&local).unwrap(), text);
 }
+
+/// The ambient scene's ornamentals are the `sidebar.ambient_ornaments` key, read
+/// from the files and saved by the command line: `get` reports the spelling in
+/// force — `all` when neither file names the key — `none` is written, and a
+/// spelling the loader does not know is refused with the file left as it was.
+#[test]
+fn config_set_saves_the_sidebar_ambient_ornaments() {
+    let state = tempfile::Builder::new()
+        .prefix("spcli-ornaments")
+        .tempdir()
+        .unwrap();
+    std::fs::create_dir(state.path().join("home")).unwrap();
+    let local = state.path().join("config/spaceport/config.local.toml");
+
+    // Neither file names the key, so the spelling in force is the default.
+    let unset = isolated(
+        &["config", "get", "sidebar.ambient_ornaments", "--json"],
+        state.path(),
+    );
+    assert_eq!(unset.status.code(), Some(0), "{unset:?}");
+    let json: serde_json::Value = serde_json::from_slice(&unset.stdout).unwrap();
+    assert_eq!(json["value"], "all", "{json}");
+    assert_eq!(json["source"], "default", "{json}");
+
+    let saved = isolated(
+        &["config", "set", "sidebar.ambient_ornaments", "none"],
+        state.path(),
+    );
+    assert_eq!(saved.status.code(), Some(0), "{saved:?}");
+    let text = std::fs::read_to_string(&local).unwrap();
+    assert!(text.contains("ambient_ornaments = \"none\""), "{text}");
+
+    let read = isolated(
+        &["config", "get", "sidebar.ambient_ornaments"],
+        state.path(),
+    );
+    assert_eq!(read.status.code(), Some(0), "{read:?}");
+    assert_eq!(String::from_utf8(read.stdout).unwrap().trim(), "\"none\"");
+
+    // A spelling Spaceport would not load is refused and the file left as it
+    // was.
+    let refused = isolated(
+        &["config", "set", "sidebar.ambient_ornaments", "sparkle"],
+        state.path(),
+    );
+    assert_ne!(refused.status.code(), Some(0), "{refused:?}");
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("sidebar.ambient_ornaments"),
+        "{refused:?}"
+    );
+    assert_eq!(std::fs::read_to_string(&local).unwrap(), text);
+}

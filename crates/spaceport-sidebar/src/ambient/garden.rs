@@ -22,14 +22,16 @@
 //! which is the gap the frame is cut to: a [`Playfield`] remembers where the
 //! pointer was and what the last frame drew, so the creature under it is
 //! highlighted and a click on it names the agent whose row a click there
-//! selects. A click is a press and a release on the same creature, so a drag
-//! that began somewhere else in the gap is nobody's. The layer declares no
-//! hitbox and stops no event, so the rows win every hit outside the gap exactly
-//! as they do with the style off.
+//! selects. A click is a press and a release in the same place, so a drag that
+//! began somewhere else in the gap is nobody's — and a click that stayed put is
+//! the garden's own as well: the frame after it nudges the creature it landed
+//! on, or ripples where it landed clear of every creature, and the frames after
+//! that settle it. The layer declares no hitbox and stops no event, so the rows
+//! win every hit outside the gap exactly as they do with the style off.
 
 use super::{
     Frame,
-    draw::{self, Clip, Draw, Ink},
+    draw::{self, Clip, Draw, Ink, Part},
     fleet::{Creature, Fleet},
     stage::{self, Stage, TAU},
 };
@@ -76,6 +78,16 @@ const SCURRY: f32 = 2.;
 /// How far a blocked creature's paw reaches above its body.
 const PAW: f32 = 4.6;
 
+/// How long a click takes to settle, in the loop's seconds: the frames after it
+/// draw the nudge or the ripple at a share of its strength, and none of it is
+/// drawn past this.
+const SETTLE: f32 = 1.;
+
+/// The radius the ring a click leaves in empty gap widens to before it has
+/// settled, in panel pixels: wider than a creature's own reach, so a ripple is
+/// not mistaken for one.
+const RIPPLE: f32 = 11.;
+
 /// The radius of a blocked creature's ring, and of the ring a hovered creature
 /// carries.
 const RING: f32 = 7.;
@@ -100,6 +112,56 @@ const SPIN: u64 = 3;
 pub struct Garden {
     pub frame: Frame,
     pub glyphs: Rc<[Glyph]>,
+}
+
+/// What a frame draws from about the pointer: where it is over the playfield,
+/// in panel pixels, and the click the playfield is still settling. It is the
+/// whole of what the garden reads about the pointer, so the same input at the
+/// same second always draws the same frame.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Input {
+    /// Where the pointer is over the playfield, in panel pixels, or `None`
+    /// while it is anywhere else.
+    pub at: Option<(f32, f32)>,
+    /// The click the playfield is settling, or `None` while nothing is.
+    pub touch: Option<Touch>,
+}
+
+/// What a click in the gap left the garden: the creature it nudged or the place
+/// it rippled, and the loop's second it landed at. The frame after the click
+/// draws it, and it settles within [`SETTLE`] seconds of the loop, so nothing of
+/// it survives past then and a later click replaces the one before it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Touch {
+    /// A click on a creature: it hops off its spot and comes back down.
+    Nudge {
+        /// The pane of the creature the click landed on.
+        pane: SharedString,
+        /// The loop's second the click landed at.
+        since: f32,
+    },
+    /// A click clear of every creature: a ring widens where it landed and fades
+    /// as it widens.
+    Ripple {
+        /// Where the click landed, in panel pixels.
+        place: (f32, f32),
+        /// The loop's second the click landed at.
+        since: f32,
+    },
+}
+
+impl Touch {
+    /// How much of the click is left at `seconds` of the loop: 1 at the instant
+    /// it landed, and 0 once it has settled and for every frame past it. The age
+    /// is read through the loop, so a click that landed just before the wrap is
+    /// still young on the frames just after it.
+    pub fn left(&self, seconds: f32) -> f32 {
+        let since = match self {
+            Touch::Nudge { since, .. } | Touch::Ripple { since, .. } => *since,
+        };
+        let age = (seconds - since).rem_euclid(crate::ambient::LOOP);
+        (1. - age / SETTLE).clamp(0., 1.)
+    }
 }
 
 /// One creature of a frame: the agent it stands for and where it lives.
@@ -147,7 +209,7 @@ pub fn draws(style: spaceport_settings::Ambient) -> bool {
 
 /// The frame the garden makes in a `w` by `h` panel, `seconds` into the loop,
 /// for the sidebar's occupied `bands`, the `fleet` the daemon reported and the
-/// `pointer` over its playfield, in panel pixels.
+/// `input` the playfield reports about the pointer.
 ///
 /// A panel with no area keeps nothing but its stage, and a panel with no room
 /// for a figure, or a fleet with no agents, keeps the floor alone and no
@@ -159,10 +221,10 @@ pub fn played(
     h: f32,
     seconds: f32,
     bands: &[(f32, f32)],
-    pointer: Option<(f32, f32)>,
+    input: Input,
     retained: Option<(f32, f32)>,
 ) -> Garden {
-    played_in(fleet, w, h, seconds, bands, pointer, retained, None)
+    played_in(fleet, w, h, seconds, bands, input, retained, None)
 }
 
 /// [`played`] in the fixed `lane` gap a locked ambient lane gives, in panel
@@ -178,7 +240,7 @@ pub fn played_in(
     h: f32,
     seconds: f32,
     bands: &[(f32, f32)],
-    pointer: Option<(f32, f32)>,
+    input: Input,
     retained: Option<(f32, f32)>,
     lane: Option<(f32, f32)>,
 ) -> Garden {
@@ -202,6 +264,7 @@ pub fn played_in(
         h,
         ink: Ink::Primary,
         alpha: crate::ambient::FLOOR,
+        part: Part::Floor,
     });
     if fleet.agents().is_empty() {
         // A garden with no creature in it is not a garden to animate: nothing
@@ -229,18 +292,30 @@ pub fn played_in(
         })
         .collect();
     // The creature under the pointer, if one is.
-    let hovered = pointer.and_then(|point| nearest(&glyphs, point));
+    let hovered = input.at.and_then(|point| nearest(&glyphs, point));
+    // The click the frame is still settling and how much of it is left: one that
+    // has settled draws the garden as it stands.
+    let settling = input
+        .touch
+        .as_ref()
+        .map(|touch| (touch, touch.left(seconds)))
+        .filter(|(_, left)| *left > 0.);
     let t = stage::phase(seconds);
     for (index, (creature, place)) in cast.iter().enumerate() {
         pose(
             &stage,
-            *place,
+            nudged(*place, settling, &creature.pane),
             creature,
             hash_of(&creature.pane, SPIN),
             t,
             hovered == Some(index),
             &mut frame.draws,
         );
+    }
+    // A click clear of every creature draws after them all, so its ring reads
+    // over the garden rather than under it.
+    if let Some((Touch::Ripple { place, .. }, left)) = settling {
+        ripple(&stage, clip, *place, left, &mut frame.draws);
     }
     Garden { frame, glyphs }
 }
@@ -255,21 +330,35 @@ pub fn frame(
     bands: &[(f32, f32)],
     retained: Option<(f32, f32)>,
 ) -> Frame {
-    frame_in(fleet, w, h, seconds, bands, retained, None)
+    frame_in(
+        fleet,
+        w,
+        h,
+        seconds,
+        bands,
+        Input::default(),
+        retained,
+        None,
+    )
 }
 
 /// [`frame`] in the fixed `lane` gap a locked ambient lane gives, in panel
 /// pixels from the panel's top edge.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "2026-12-18: the frame's six inputs; the retained gap and the locked lane are the seventh and eighth"
+)]
 pub fn frame_in(
     fleet: &Fleet,
     w: f32,
     h: f32,
     seconds: f32,
     bands: &[(f32, f32)],
+    input: Input,
     retained: Option<(f32, f32)>,
     lane: Option<(f32, f32)>,
 ) -> Frame {
-    played_in(fleet, w, h, seconds, bands, None, retained, lane).frame
+    played_in(fleet, w, h, seconds, bands, input, retained, lane).frame
 }
 
 /// The fleet a thumbnail is drawn from: the settings window shows what a style
@@ -377,6 +466,39 @@ fn at_cell(clip: Clip, cell: usize, across: usize) -> (f32, f32) {
         clip.x + EDGE + (column as f32 + 0.5) * PITCH,
         clip.y + EDGE + (row as f32 + 0.5) * PITCH,
     )
+}
+
+/// The ring a click leaves where it landed clear of every creature: it widens
+/// as the click settles and fades out with it, drawn no further than the gap
+/// around the place it landed.
+fn ripple(stage: &Stage, clip: Clip, place: (f32, f32), left: f32, out: &mut Vec<Draw>) {
+    let room = (place.0 - clip.x)
+        .min(clip.x + clip.w - place.0)
+        .min(place.1 - clip.y)
+        .min(clip.y + clip.h - place.1)
+        .max(0.);
+    // It starts as wide as a creature's reach and widens as it settles.
+    let radius = HIT + (RIPPLE - HIT) * (1. - left);
+    ring(
+        place,
+        radius.min(room),
+        shade(stage, 0.45 * left),
+        Ink::Primary,
+        out,
+    );
+}
+
+/// The spot a creature is drawn on: its own, stepped up off it by a click that
+/// nudged it and back down as the click settles. The step is no wider than the
+/// slack a cell leaves a body, so a nudged creature never touches a neighbour
+/// even in a gap with no spare room.
+fn nudged(place: (f32, f32), settling: Option<(&Touch, f32)>, pane: &SharedString) -> (f32, f32) {
+    match settling {
+        Some((Touch::Nudge { pane: nudged, .. }, left)) if nudged == pane => {
+            (place.0, place.1 - SCURRY * left)
+        }
+        _ => place,
+    }
 }
 
 /// One creature at `place`, drawn for the state it carries: a working one
@@ -509,6 +631,7 @@ fn quad(at: (f32, f32), side: f32, alpha: f32, ink: Ink, out: &mut Vec<Draw>) {
         h: side,
         ink,
         alpha,
+        part: Part::Figure,
     });
 }
 
@@ -522,6 +645,7 @@ fn stroke(points: &[(f32, f32)], width: f32, alpha: f32, ink: Ink, out: &mut Vec
         width,
         ink,
         alpha,
+        part: Part::Figure,
     });
 }
 
@@ -535,6 +659,7 @@ fn ring(at: (f32, f32), radius: f32, alpha: f32, ink: Ink, out: &mut Vec<Draw>) 
         width: 0.,
         ink,
         alpha,
+        part: Part::Figure,
     });
 }
 
