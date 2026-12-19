@@ -1,16 +1,17 @@
-//! Chit's frames against the handoff's own: the dump adapter `core.js`'s
-//! `compare.cjs` reads, the peaks its `counts.json` records for Chit, and the
-//! resize contract its `palette.json` names — length buys more twists and a longer
-//! paper trail, and width opens the strip and spreads its punch columns.
+//! Chit's frames against the handoff's own: the peaks its `counts.json` records
+//! for Chit, and the resize contract its `palette.json` names — length buys more
+//! twists and a longer paper trail, and width opens the strip and spreads its
+//! punch columns.
 //!
-//! The adapter is ignored because it reads a fixture and writes a file it does not
-//! own. What Chit promises by itself — the counts, the twist count along the stock
-//! and the two square punches a blocked chit gains — is the tests beside it.
+//! The dump `core.js`'s `compare.cjs` reads is the family's one, in
+//! `ambient::tests::parity`. What Chit promises by itself — the counts, the twist
+//! count along the stock and the two square punches a blocked chit gains — is the
+//! tests beside it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::super::frame;
-use super::super::tests::support::{counted, dump, peaks_reach, peaks_within, unit};
+use super::super::tests::support::{HANDOFF_COUNTS, counted, peaks_reach, peaks_within, unit};
 use super::super::tests::{shift, uniform};
 use super::*;
 use crate::ambient::census;
@@ -24,7 +25,7 @@ const CHIT: usize = 5;
 /// Chit's row of the handoff's `counts.json`: the most commands it draws, the
 /// quads, paths, strokes and fills among them, the points those paths are built
 /// from, and the longest path — the pack's own longest, the strip's trailing edge.
-const HANDOFF: [usize; 7] = [1096, 165, 1091, 572, 519, 6567, 309];
+const HANDOFF: [usize; 7] = HANDOFF_COUNTS[CHIT];
 
 /// Every peak the handoff counts for Chit, against the handoff's own row and then
 /// against the family's draw ceiling.
@@ -89,16 +90,6 @@ fn ornaments_off_keeps_the_floor_and_the_figure() {
     let mut kept = drawn.clone();
     kept.retain_parts(AmbientOrnaments::None);
     assert_eq!(kept, drawn);
-}
-
-/// The dump adapter for the handoff's comparator: `SPACEPORT_NEARFIELD_CHIT_CASES`
-/// names Chit's own fixture of one JSON input per frame, and
-/// `SPACEPORT_NEARFIELD_CHIT_DUMP` the file each input's ordered draws are written
-/// to, for `compare.cjs` to hold against `core.js` frame by frame.
-#[test]
-#[ignore = "reads the handoff's fixture and writes a dump it does not own"]
-fn the_chit_frames_export_for_the_handoffs_comparator() {
-    dump(CHIT, "CHIT");
 }
 
 /// The points every path of `drawn` is built from.
