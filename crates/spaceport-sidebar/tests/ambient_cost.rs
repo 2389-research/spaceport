@@ -387,10 +387,9 @@ fn what_each_new_study_costs_against_the_handoffs_budget() {
     );
 }
 
-/// The Nearfield's studies, which no style selects yet: the family lands one
-/// study at a time, and the rows belong beside the styles' own because they are
-/// the first of a family whose cost gate is still open. A slot the family has
-/// not filled yet draws the floor alone and has no row.
+/// The Nearfield's studies, listed in the family's own order: the rows belong
+/// beside the styles' own because the family's cost gate is still open. A slot
+/// the family has not filled yet draws the floor alone and has no row.
 ///
 /// #1321's safe default is to hold each study to the 0.75 ms average across the
 /// existing studies at 232 x 780, and to start the cached-geometry pass on the
