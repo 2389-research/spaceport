@@ -311,6 +311,33 @@ pub(in crate::about) fn flare(
     diamond(surface, centre, 0.53 * reach, colour, 0.87);
 }
 
+/// The ellipse `width` and `height` out about (`x`, `y`), turned by `angle` and
+/// drawn as 140 segments: field.c's `ellipse`, the ring a coupler or a ping is.
+pub(in crate::about) fn ellipse(
+    surface: &mut Surface,
+    centre: Pos,
+    width: f32,
+    height: f32,
+    angle: f32,
+    colour: Rgba,
+    alpha: f32,
+) {
+    let (cos, sin) = (phase::cs(angle), phase::sn(angle));
+    let mut last = centre;
+    for step in 0..=140 {
+        let u = width * phase::cs(step as f32 * math::TAU / 140.);
+        let v = height * phase::sn(step as f32 * math::TAU / 140.);
+        let point = Pos {
+            x: centre.x + cos * u - sin * v,
+            y: centre.y + sin * u + cos * v,
+        };
+        if step > 0 {
+            seg(surface, last, point, colour, alpha);
+        }
+        last = point;
+    }
+}
+
 /// The scene's dust, field.c's `specks`: `count` specks drifting left across a
 /// fixed spread at `rate` units a second, every nineteenth of them a cross in
 /// the third ink and the rest a dot in the primary one, each breathing on the

@@ -15,6 +15,7 @@ mod inks;
 mod mask;
 mod outer;
 mod packet;
+mod relay;
 mod score;
 mod spans;
 mod surface;

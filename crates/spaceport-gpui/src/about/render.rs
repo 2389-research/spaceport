@@ -41,6 +41,7 @@ pub(in crate::about) mod packet;
 pub(in crate::about) mod palette;
 mod phase;
 pub(in crate::about) mod pixel;
+pub(in crate::about) mod relay;
 pub(in crate::about) mod score;
 mod ticker;
 pub(in crate::about) mod vector;

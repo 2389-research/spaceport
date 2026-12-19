@@ -9,7 +9,8 @@
 //!
 //! The kit's sprites are stamped a pixel at a time: [`glint`] is one of them, a
 //! plus of mixed light laid over whatever is already drawn, and [`stars`] is a
-//! field of them. [`terrain`] is the value noise a Pixel landscape reads.
+//! field of them. [`sky`] and [`terrain`] are the two grounds the Pixel scenes
+//! share: a row-by-row ramp and the value noise a marching landscape reads.
 
 use super::{Rgba, Surface, blend, math, phase};
 
@@ -106,6 +107,21 @@ pub(in crate::about) fn glint(surface: &mut Surface, x: i32, y: i32, radius: i32
         let lit = blend(colour, [0xff, 0xff, 0xff, 0xff], reach);
         dot(surface, x + arm, y, lit);
         dot(surface, x, y + arm, lit);
+    }
+}
+
+/// disk.c's `sky`: `top` at the first row fading to `bottom` `height` rows down,
+/// the whole surface painted a row at a time.
+pub(in crate::about) fn sky(surface: &mut Surface, top: Rgba, bottom: Rgba, height: f32) {
+    for row in 0..HEIGHT as i32 {
+        rect(
+            surface,
+            0,
+            row,
+            WIDTH as i32,
+            1,
+            blend(top, bottom, row as f32 / height),
+        );
     }
 }
 
