@@ -23,6 +23,13 @@ mod effects;
 mod keys;
 mod mark;
 mod nfo;
+// The foundation lands before any scene reads it: every item in it is for the
+// scenes of slice 2b on, so nothing here is used yet.
+#[allow(
+    dead_code,
+    reason = "2026-12-19: the render foundation lands once, for the scenes that draw on it from slice 2b on"
+)]
+mod render;
 mod scene;
 mod session;
 mod stage;

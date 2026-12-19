@@ -1,0 +1,202 @@
+//! The Vector raster: field.c's lines, boxes, dots and arcs, drawn on the
+//! 1600 × 900 surface at 800 × 450 logical units.
+//!
+//! One logical unit spans two samples, so a coordinate becomes a sample centre
+//! by `2x − 0.5` before anything is rasterised. A line is turned onto its
+//! longer axis, its endpoints are sorted, and each sample it crosses splits its
+//! coverage between the two neighbours either side of it. The weight is scaled
+//! by `1.36 + 0.41 slope²` so a line stays as bright at any angle, and the two
+//! endpoint samples are attenuated so a join does not show a bright seam.
+//!
+//! Every coordinate is clipped while it is still signed, before a surface index
+//! is formed, and every destination write is a blend, so what a later draw puts
+//! down covers what an earlier one did.
+
+use super::{Rgba, Surface, math, phase};
+
+/// The surface's width in samples.
+pub(in crate::about) const WIDTH: usize = 1600;
+/// The surface's height in samples.
+pub(in crate::about) const HEIGHT: usize = 900;
+
+/// A point in the Vector raster's logical space: 800 × 450 units, one unit two
+/// samples.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::about) struct Pos {
+    pub x: f32,
+    pub y: f32,
+}
+
+/// The point `radius` from (`x`, `y`) at angle `a`.
+pub(in crate::about) fn polar(x: f32, y: f32, radius: f32, a: f32) -> Pos {
+    Pos {
+        x: x + radius * phase::cs(a),
+        y: y + radius * phase::sn(a),
+    }
+}
+
+/// `colour` laid over the sample at `x`, `y` at `alpha`: nothing is indexed
+/// until the point is known to be on the surface.
+pub(in crate::about) fn px(surface: &mut Surface, x: i32, y: i32, colour: Rgba, alpha: f32) {
+    surface.blend_at(x, y, colour, alpha);
+}
+
+/// A box `width` by `height` units from (`x`, `y`), filled at `alpha`. field.c's
+/// `box`.
+pub(in crate::about) fn rect(
+    surface: &mut Surface,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    colour: Rgba,
+    alpha: f32,
+) {
+    let top = (y * 2. + 0.5) as i32;
+    let left = (x * 2. + 0.5) as i32;
+    let bottom = ((y + height) * 2. + 0.5) as i32;
+    let right = ((x + width) * 2. + 0.5) as i32;
+    let surface_width = surface.width() as i32;
+    let surface_height = surface.height() as i32;
+    let top = top.max(0);
+    let left = left.max(0);
+    let bottom = bottom.min(surface_height);
+    let right = right.min(surface_width);
+    for row in top..bottom {
+        for column in left..right {
+            px(surface, column, row, colour, alpha);
+        }
+    }
+}
+
+/// A line from (`x`, `y`) to (`end_x`, `end_y`) with subpixel coverage on its
+/// minor axis. field.c's `ln`.
+pub(in crate::about) fn ln(
+    surface: &mut Surface,
+    x: f32,
+    y: f32,
+    end_x: f32,
+    end_y: f32,
+    colour: Rgba,
+    alpha: f32,
+) {
+    let steep = (end_y - y).abs() > (end_x - x).abs();
+    let (mut along_x, mut across_y, mut along_end, mut across_end) = if steep {
+        (y, x, end_y, end_x)
+    } else {
+        (x, y, end_x, end_y)
+    };
+    if along_end < along_x {
+        core::mem::swap(&mut along_x, &mut along_end);
+        core::mem::swap(&mut across_y, &mut across_end);
+    }
+    let along_x = along_x * 2. - 0.5;
+    let across_y = across_y * 2. - 0.5;
+    let along_end = along_end * 2. - 0.5;
+    let across_end = across_end * 2. - 0.5;
+    let slope = (across_end - across_y) / (along_end - along_x + 0.000_01);
+    let low = (along_x + 0.5).floor() as i32;
+    let high = (along_end + 0.5).floor() as i32;
+    let alpha = alpha * (1.36 + 0.41 * slope * slope);
+    // The samples the surface holds along the line's longer axis. `low` and
+    // `high` stay the endpoints the weights attenuate against, so clipping the
+    // walk cannot change a weight.
+    let along_surface = if steep {
+        surface.height()
+    } else {
+        surface.width()
+    } as i32;
+    for at in low.max(0)..=high.min(along_surface - 1) {
+        let across = across_y + (at as f32 - along_x) * slope;
+        let first = if at == low {
+            along_x + 0.5 - low as f32
+        } else {
+            0.
+        };
+        let last = if at == high {
+            high as f32 + 0.5 - along_end
+        } else {
+            0.
+        };
+        let weight = alpha * (1. - first - last);
+        let row = across.floor() as i32;
+        let between = across - row as f32;
+        if steep {
+            px(surface, row, at, colour, weight * (1. - between));
+            px(surface, row.saturating_add(1), at, colour, weight * between);
+        } else {
+            px(surface, at, row, colour, weight * (1. - between));
+            px(surface, at, row.saturating_add(1), colour, weight * between);
+        }
+    }
+}
+
+/// The line between two points.
+pub(in crate::about) fn seg(surface: &mut Surface, from: Pos, to: Pos, colour: Rgba, alpha: f32) {
+    ln(surface, from.x, from.y, to.x, to.y, colour, alpha);
+}
+
+/// A disc of `radius` units at (`x`, `y`), covered from its middle out and
+/// antialiased at the rim.
+pub(in crate::about) fn dot(
+    surface: &mut Surface,
+    x: f32,
+    y: f32,
+    radius: f32,
+    colour: Rgba,
+    alpha: f32,
+) {
+    let x = x * 2. - 0.5;
+    let y = y * 2. - 0.5;
+    let radius = radius * 2.;
+    let surface_width = surface.width() as i32;
+    let surface_height = surface.height() as i32;
+    let first_row = ((y - radius - 1.) as i32).max(0);
+    let last_row = ((y + radius + 1.).floor() as i32).min(surface_height - 1);
+    let first_column = ((x - radius - 1.) as i32).max(0);
+    let last_column = ((x + radius + 1.).floor() as i32).min(surface_width - 1);
+    for row in first_row..=last_row {
+        for column in first_column..=last_column {
+            let dx = x - column as f32;
+            let dy = y - row as f32;
+            let cover = radius + 0.5 - (dx * dx + dy * dy).sqrt();
+            px(surface, column, row, colour, alpha * math::clamp(cover));
+        }
+    }
+}
+
+/// An arc of `radius` units around (`centre`), from angle `from` through `span`
+/// radians, drawn as short segments.
+pub(in crate::about) fn arc(
+    surface: &mut Surface,
+    centre: Pos,
+    radius: f32,
+    from: f32,
+    span: f32,
+    colour: Rgba,
+    alpha: f32,
+) {
+    let steps = (5. + span.abs() * radius.sqrt() * 1.28) as i32;
+    let mut start = polar(centre.x, centre.y, radius, from);
+    for step in 1..=steps {
+        let end = polar(
+            centre.x,
+            centre.y,
+            radius,
+            from + span * step as f32 / steps as f32,
+        );
+        seg(surface, start, end, colour, alpha);
+        start = end;
+    }
+}
+
+/// The whole circle of `radius` units around `centre`.
+pub(in crate::about) fn ring(
+    surface: &mut Surface,
+    centre: Pos,
+    radius: f32,
+    colour: Rgba,
+    alpha: f32,
+) {
+    arc(surface, centre, radius, 0., math::TAU, colour, alpha);
+}
