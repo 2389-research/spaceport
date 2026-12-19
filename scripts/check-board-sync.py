@@ -41,6 +41,8 @@ CARD_PREFIX = "g"
 # The envelope keys a board record never carries: a GET response piped back
 # into a PUT wraps a record in them (scripts/board-guard.py).
 ENVELOPE = {"commit_revision", "revision", "value"}
+# How long the live reads may take before the gate gives up.
+TIMEOUT_SECONDS = 30
 # A new card starts unclaimed, in the backlog, at the board's default priority.
 NEW_CARD_PRIORITY = 2
 # The board's own `created_by` for a card made by this check.
@@ -86,12 +88,17 @@ def read_issues(path: str | None) -> list[dict]:
         result = subprocess.run(
             ["gh", "issue", "list", "-R", REPO, "--state", "all", "--limit", "5000",
              "--json", "number,title,state"],
-            capture_output=True, text=True, check=True,
+            capture_output=True, text=True, check=True, timeout=TIMEOUT_SECONDS,
         )
         data = json.loads(result.stdout)
     if not isinstance(data, list):
         raise ValueError("the issue list is not a JSON array")
-    return [issue for issue in data if isinstance(issue, dict) and "number" in issue and "state" in issue]
+    issues: list[dict] = []
+    for issue in data:
+        if not isinstance(issue, dict) or not isinstance(issue.get("number"), int) or issue.get("state") not in ("OPEN", "CLOSED"):
+            raise ValueError(f"the issue list holds a record without an integer number and an OPEN or CLOSED state: {issue!r}")
+        issues.append(issue)
+    return issues
 
 
 def read_tasks(path: str | None) -> dict[str, dict]:
@@ -104,7 +111,7 @@ def read_tasks(path: str | None) -> dict[str, dict]:
         if not host:
             raise ValueError("$ARTIFACT_HOST_URL is not set")
         url = f"{host}/api/v1/artifacts/{SLUG}/data/tasks"
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"accept": "application/json"}), timeout=30) as answer:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"accept": "application/json"}), timeout=TIMEOUT_SECONDS) as answer:
             data = json.load(answer)
     items = data.get("items") if isinstance(data, dict) else None
     if not isinstance(items, list):
@@ -157,19 +164,24 @@ def new_cards(issues: list[dict], numbers: list[int]) -> dict[str, dict]:
     return records
 
 
-def create(records: dict[str, dict]) -> None:
-    """Puts each bare record on the board as its own card."""
+def create(records: dict[str, dict]) -> list[str]:
+    """Puts each bare record on the board as its own card, and names the keys it made."""
     host = os.environ.get("ARTIFACT_HOST_URL", "").rstrip("/")
     if not host:
         raise ValueError("$ARTIFACT_HOST_URL is not set")
+    made: list[str] = []
     for key, record in records.items():
+        if ENVELOPE & set(record):
+            raise ValueError(f"a board record never carries an envelope: {key}")
         url = f"{host}/api/v1/artifacts/{SLUG}/data/tasks/{key}"
         request = urllib.request.Request(
             url, data=json.dumps(record).encode(), method="PUT",
             headers={"content-type": "application/json"},
         )
-        with urllib.request.urlopen(request, timeout=30) as answer:
+        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as answer:
             answer.read()
+        made.append(key)
+    return made
 
 
 def main(argv: list[str]) -> int:
@@ -190,8 +202,12 @@ def main(argv: list[str]) -> int:
         print(line)
     if args.create and finding.uncarded:
         records = new_cards(issues, finding.uncarded)
-        create(records)
-        print(f"created {len(records)} card(s) in backlog: {', '.join(sorted(records))}")
+        try:
+            made = create(records)
+        except (OSError, ValueError, urllib.error.URLError) as error:
+            print(f"check-board-sync: stopped while creating cards: {error}", file=sys.stderr)
+            return 2
+        print(f"created {len(made)} card(s) in backlog: {', '.join(sorted(made))}")
     return 1 if finding.failures() else 0
 
 

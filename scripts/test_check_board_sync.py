@@ -112,6 +112,53 @@ class CheckBoardSyncTests(unittest.TestCase):
             board.write_text(json.dumps({"items": [{"key": "g1", "value": {"status": "ready"}}]}), encoding="utf-8")
             self.assertEqual(sync.main(["--issues", str(issues), "--board", str(board)]), 1)
 
+    def test_create_puts_bare_records_to_the_board(self) -> None:
+        posted: list[dict] = []
+
+        class Answer:
+            def read(self) -> bytes:
+                return b"{}"
+
+            def __enter__(self) -> "Answer":
+                return self
+
+            def __exit__(self, *_exc: object) -> bool:
+                return False
+
+        def fake_urlopen(request: object, timeout: int = 0) -> Answer:
+            posted.append({"url": request.full_url, "method": request.get_method(),
+                           "body": json.loads(request.data), "timeout": timeout})
+            return Answer()
+
+        records = sync.new_cards([issue(5, title="a title")], [5])
+        previous = sync.urllib.request.urlopen
+        previous_host = sync.os.environ.get("ARTIFACT_HOST_URL")
+        sync.urllib.request.urlopen = fake_urlopen
+        sync.os.environ["ARTIFACT_HOST_URL"] = "https://host.example"
+        try:
+            made = sync.create(records)
+        finally:
+            sync.urllib.request.urlopen = previous
+            if previous_host is None:
+                sync.os.environ.pop("ARTIFACT_HOST_URL", None)
+            else:
+                sync.os.environ["ARTIFACT_HOST_URL"] = previous_host
+
+        self.assertEqual(made, ["g5"])
+        self.assertEqual(len(posted), 1)
+        self.assertEqual(posted[0]["method"], "PUT")
+        self.assertEqual(posted[0]["url"], f"https://host.example/api/v1/artifacts/{sync.SLUG}/data/tasks/g5")
+        self.assertEqual(sync.ENVELOPE & set(posted[0]["body"]), set())
+        self.assertEqual(posted[0]["body"]["status"], "backlog")
+
+    def test_main_exits_two_on_a_malformed_issue_record(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            issues = Path(folder) / "issues.json"
+            board = Path(folder) / "tasks.json"
+            issues.write_text(json.dumps([{"number": "abc", "state": "OPEN"}]), encoding="utf-8")
+            board.write_text(json.dumps({"items": []}), encoding="utf-8")
+            self.assertEqual(sync.main(["--issues", str(issues), "--board", str(board)]), 2)
+
     def test_main_exits_two_on_an_unreadable_board(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             issues = Path(folder) / "issues.json"
