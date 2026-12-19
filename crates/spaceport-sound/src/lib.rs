@@ -1,5 +1,6 @@
 //! Local TUI sound settings, the endpoint-scoped semantic notification policy,
-//! and the worker that plays what it asks for.
+//! the worker that plays what it asks for, and the About box's tracker score,
+//! which [`tracker::decode`] turns into a stereo loop offline.
 //!
 //! Policy and playback adapted from Herdr; see SOUND-NOTICE.md.
 // Tests start real processes; production code builds them with `new_command`.
@@ -13,6 +14,7 @@ mod policy;
 mod service;
 #[cfg(test)]
 mod tests;
+pub mod tracker;
 
 pub use error::{Error, Result};
 pub use playback::{MAX_VOLUME, muted};
