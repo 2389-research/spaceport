@@ -7,18 +7,8 @@
 //! fits the panel without scrolling.
 
 use super::document::Room;
+use super::layout::VIEWPORTS;
 use super::*;
-
-/// The window sizes the layout is read at: the PRD's compact pair, its phone,
-/// the reference's own box, a middling desktop window and a large one.
-const SIZES: [(f32, f32); 6] = [
-    (320., 580.),
-    (360., 600.),
-    (375., 800.),
-    (505., 627.),
-    (800., 600.),
-    (1024., 768.),
-];
 
 /// The bounds of `selector` on the frame just drawn.
 fn bounds(cx: &mut VisualTestContext, selector: &'static str) -> Bounds<Pixels> {
@@ -72,7 +62,7 @@ fn the_document_lays_the_stage_above_the_reading_area(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_stage_keeps_its_aspect_at_every_size(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
-    for (width, height) in SIZES {
+    for (width, height) in VIEWPORTS {
         draw_at(&view, cx, width, height);
         let stage = bounds(cx, "about-stage");
         let frame = bounds(cx, "about-frame");
@@ -97,7 +87,7 @@ fn the_stage_keeps_its_aspect_at_every_size(cx: &mut TestAppContext) {
 #[gpui::test]
 fn nothing_reaches_the_reading_area(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
-    for (width, height) in SIZES {
+    for (width, height) in VIEWPORTS {
         draw_at(&view, cx, width, height);
         view.update(cx, |view, cx| {
             view.about.toggle_options();

@@ -184,6 +184,10 @@ impl SpaceportWindow {
     /// A box whose music stopped by itself says so here, in the line the greeting
     /// would have taken: one line either way, so no row of the document moves and
     /// nothing waits to be dismissed.
+    ///
+    /// The greeting is the classic route's marquee message, said once and still:
+    /// its own selector is what the review reads it by, beside the marquee band
+    /// the overlay rides.
     pub(super) fn render_about_footer(&self, text: f32, cx: &mut Context<Self>) -> Div {
         let muted = rgb(RowInk::on_surface(&self.theme).muted);
         let said = match self.about.stopped {
@@ -208,11 +212,15 @@ impl SpaceportWindow {
             .text_color(muted)
             .child(
                 div()
+                    .debug_selector(|| "about-greeting".into())
                     .flex_1()
-                    .when(self.about.stopped.is_some(), |word| {
-                        word.debug_selector(|| "about-music-stopped".into())
-                    })
-                    .child(label_text(&said)),
+                    .child(
+                        div()
+                            .when(self.about.stopped.is_some(), |word| {
+                                word.debug_selector(|| "about-music-stopped".into())
+                            })
+                            .child(label_text(&said)),
+                    ),
             )
             .child(div().flex_none().child(self.render_about_close(text, cx)))
     }
