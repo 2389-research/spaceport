@@ -211,7 +211,8 @@ fn the_night_shift_section_lists_its_ten_studies() {
 }
 
 /// The gallery draws the Night Shift's ten tiles, each with the study's own
-/// preview in its 2:1 box, and a click on one picks the style it names.
+/// preview in the composed panel's tall box, and a click on one picks the style
+/// it names.
 #[gpui::test]
 fn the_night_shift_tiles_draw_their_own_previews(cx: &mut TestAppContext) {
     let (reports, cx) = harness(cx, items("night shift"), "night shift", 0);
@@ -241,21 +242,19 @@ fn the_night_shift_tiles_draw_their_own_previews(cx: &mut TestAppContext) {
                 style.as_str()
             )))
             .unwrap_or_else(|| panic!("{style:?} has no preview"));
-        assert!(
-            (thumb.size.height * 2. - thumb.size.width).abs() <= px(1.),
-            "{style:?} draws its preview off a 2:1 box: {thumb:?}"
-        );
+        assert_preview_aspect(&thumb, style);
     }
-    click(cx, "settings-ambient-tile-orchard");
+    click(cx, "settings-ambient-tile-rainfall");
     assert!(
-        matches!(reported(&reports), Some(Report::Pick(Ambient::Orchard))),
+        matches!(reported(&reports), Some(Report::Pick(Ambient::Rainfall))),
         "{:?}",
         reports.borrow()
     );
 }
 
 /// The gallery draws the Duty Cycle's seven tiles, each with the study's own
-/// preview in its 2:1 box, and a click on one picks the style it names.
+/// preview in the composed panel's tall box, and a click on one picks the style
+/// it names.
 #[gpui::test]
 fn the_duty_cycle_tiles_draw_their_own_previews(cx: &mut TestAppContext) {
     let (reports, cx) = harness(cx, items("duty cycle"), "duty cycle", 0);
@@ -282,14 +281,11 @@ fn the_duty_cycle_tiles_draw_their_own_previews(cx: &mut TestAppContext) {
                 style.as_str()
             )))
             .unwrap_or_else(|| panic!("{style:?} has no preview"));
-        assert!(
-            (thumb.size.height * 2. - thumb.size.width).abs() <= px(1.),
-            "{style:?} draws its preview off a 2:1 box: {thumb:?}"
-        );
+        assert_preview_aspect(&thumb, style);
     }
-    click(cx, "settings-ambient-tile-umbra");
+    click(cx, "settings-ambient-tile-branchia");
     assert!(
-        matches!(reported(&reports), Some(Report::Pick(Ambient::Umbra))),
+        matches!(reported(&reports), Some(Report::Pick(Ambient::Branchia))),
         "{:?}",
         reports.borrow()
     );

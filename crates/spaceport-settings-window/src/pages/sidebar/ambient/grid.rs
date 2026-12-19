@@ -15,8 +15,8 @@ pub(super) fn columns_in(grid: f32) -> usize {
 }
 
 /// The width one tile takes in a grid `grid` pixels wide: the columns it fits
-/// share the grid between them, so a row fills the panel the way the mockup's
-/// `minmax(104px, 1fr)` tracks do, and no tile is drawn narrower than [`TILE`].
+/// share the grid between them, so a row fills the panel the way a `minmax()`
+/// track does, and no tile is drawn narrower than [`TILE`].
 pub(super) fn tile_in(grid: f32) -> f32 {
     let columns = columns_in(grid) as f32;
     let grid = grid.max(TILE);

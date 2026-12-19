@@ -57,9 +57,10 @@ use self::grid::{columns_in, tile_in};
 /// The selector the row's control keeps, which the app's native checks click.
 const CONTROL: &str = "sidebar-ambient-control";
 /// How wide the box the row's control draws the scene in force in is, and how
-/// tall: the mockup's 2:1 thumbnail.
-const THUMB_WIDTH: f32 = 56.;
-const THUMB_HEIGHT: f32 = 28.;
+/// tall: the composed preview's own portrait proportions, so the study is the
+/// one behind the rows scaled down rather than stretched across a 2:1 box.
+const THUMB_WIDTH: f32 = 28.;
+const THUMB_HEIGHT: f32 = THUMB_WIDTH / scene::PREVIEW_ASPECT;
 /// The glyph on the disc that marks the scene in force, as the mockup draws it:
 /// dark in either theme, whatever colour the disc takes.
 const CHECK_INK: u32 = 0x0d1a12;
@@ -74,8 +75,10 @@ const GRID_PAD: f32 = 2.;
 const BORDER: f32 = 1.;
 /// The narrowest a tile is drawn, and the gap the grid leaves between two: a
 /// row shares its width between the tiles it holds, as the mockup's
-/// `minmax(104px, 1fr)` tracks do.
-const TILE: f32 = 104.;
+/// `minmax()` tracks do. Wide enough that the Settings page lays four a row on
+/// its 960-pixel window and the popover two, so a gallery opened up shows each
+/// study at a size to choose by.
+const TILE: f32 = 148.;
 const GAP: f32 = 8.;
 /// The corner a tile and the lift it draws under a pointer are rounded by.
 const TILE_CORNER: f32 = 7.;
@@ -83,7 +86,7 @@ const TILE_CORNER: f32 = 7.;
 /// how wide the ring is.
 const RING_OFFSET: f32 = 1.;
 /// The width of the popover the main window opens the gallery in, its own
-/// panel's box: narrower than the Settings page, so the grid wraps at three
+/// panel's box: narrower than the Settings page, so the grid wraps at two
 /// tiles a row.
 pub const POPOVER_WIDTH: f32 = 420.;
 /// The shortest and the tallest the popover's gallery is drawn: it takes what
@@ -859,7 +862,7 @@ fn tile(
                 current.then(|| look.primary()),
             )
             .w_full()
-            .aspect_ratio(2.)
+            .aspect_ratio(scene::PREVIEW_ASPECT)
             .opacity(0.88)
             .group_hover(group.clone(), |thumb| thumb.opacity(1.)),
         )

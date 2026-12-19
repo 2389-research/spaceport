@@ -46,7 +46,7 @@ pub const WIDE_RATIO: f32 = 1.52;
 /// The width the studies are composed at, in logical pixels: [`Stage::scale_x`]
 /// is the panel's width against it, so a study fills a wider panel across, and
 /// [`Stage::scale_y`] is that same scale capped by the room.
-const BASE_WIDTH: f32 = 232.;
+pub const BASE_WIDTH: f32 = 232.;
 
 /// The smallest scale a stage is drawn at, so a flat gap still yields finite
 /// local units.

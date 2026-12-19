@@ -1,6 +1,6 @@
 //! The Far Reach's group in the gallery: the twenty styles listed in the
 //! handoff's own order under their own heading, the names they are listed
-//! under, a preview in each tile's 2:1 box, and a click that picks one.
+//! under, a preview in each tile's tall panel, and a click that picks one.
 
 use super::*;
 
@@ -100,7 +100,8 @@ fn the_far_reach_section_lists_its_twenty_studies() {
 }
 
 /// The gallery draws the Far Reach's twenty tiles, each with the study's own
-/// preview in its 2:1 box, and a click on one picks the style it names.
+/// preview in the composed panel's tall box, and a click on one picks the style
+/// it names.
 #[gpui::test]
 fn the_far_reach_tiles_draw_their_own_previews(cx: &mut TestAppContext) {
     let (reports, cx) = harness(cx, items("far reach"), "far reach", 0);
@@ -140,10 +141,7 @@ fn the_far_reach_tiles_draw_their_own_previews(cx: &mut TestAppContext) {
                 style.as_str()
             )))
             .unwrap_or_else(|| panic!("{style:?} has no preview"));
-        assert!(
-            (thumb.size.height * 2. - thumb.size.width).abs() <= px(1.),
-            "{style:?} draws its preview off a 2:1 box: {thumb:?}"
-        );
+        assert_preview_aspect(&thumb, style);
     }
     click(cx, "settings-ambient-tile-pelagia");
     assert!(
