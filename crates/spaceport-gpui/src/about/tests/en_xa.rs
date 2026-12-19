@@ -1,6 +1,7 @@
 //! The `en-XA` leak test for the About box: everything but names, the
 //! version, and the license draws a message.
 use super::*;
+use crate::about::transport;
 use crate::i18n::leak_tests::{assert_translated, draw, under_en_xa};
 
 #[test]
@@ -24,14 +25,19 @@ fn the_about_box_draws_only_messages() {
                 .any(|line| line.contains("Herdr") && line.contains("Sheprd")),
             "About must credit both upstream teams"
         );
-        let names = [
+        // The scene titles are demo data, like a track listing, and the count
+        // is two digits of it.
+        let mut names: Vec<String> = [
             crate::constants::WINDOW_TITLE,
             AUTHOR,
             LICENSE,
             COPYRIGHT_YEAR,
             env!("HERDR_BUILD_BRANCH"),
         ]
-        .map(str::to_owned);
+        .map(str::to_owned)
+        .to_vec();
+        names.extend(transport::SCENES.map(str::to_owned));
+        names.push(transport::count(0));
         assert_translated("About", &lines, &names);
     });
 }

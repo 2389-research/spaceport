@@ -4,11 +4,13 @@ use core::prelude::v1::test;
 use gpui::VisualTestContext;
 
 mod attribution;
+mod case;
 mod en_xa;
 mod ink;
 mod palette;
 mod scene;
 mod selection;
+mod transport;
 mod wordmark;
 
 /// Opens the box with `demo` pinned: [`SpaceportWindow::open_about`] picks one
@@ -88,8 +90,11 @@ fn about_leads_the_application_menu() {
 #[gpui::test]
 fn about_box_shows_build_identity_and_opens_links(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    // The Demo Disk's case stands above the credits: a window tall enough for
+    // both keeps every row on screen, where the credits used to have the page
+    // to themselves.
     for width in [800., 360.] {
-        cx.simulate_resize(size(px(width), px(600.)));
+        cx.simulate_resize(size(px(width), px(1400.)));
         open_about_with(&view, Demo::Starfield, cx);
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let text = text_size(&view, cx);
@@ -120,7 +125,7 @@ fn about_box_shows_build_identity_and_opens_links(cx: &mut TestAppContext) {
         assert!(copyright.bottom() <= greets.top());
         assert!(greets.bottom() <= close.top());
         assert!(about.right() <= px(width));
-        assert!(about.bottom() <= px(600.), "{width}: {about:?}");
+        assert!(about.bottom() <= px(1400.), "{width}: {about:?}");
         assert_eq!(
             cx.debug_bounds("about-build").is_some(),
             env!("HERDR_BUILD_WORKTREE") == "1"

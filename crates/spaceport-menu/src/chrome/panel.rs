@@ -16,7 +16,7 @@ use spaceport_widgets::direction::{self, Logical};
 pub fn panel<K>(hosts: &Hosts<'_, K>, page: Page, layer: &Layer) -> Stateful<Div> {
     let panel = panel_anchored(hosts, page, layer);
     let panel = panel_sized(hosts, page, layer, panel);
-    panel_surface(hosts, layer, panel)
+    panel_surface(hosts, page, layer, panel)
 }
 
 /// Where the panel hangs and how much room it may take: a popover beside what
@@ -175,7 +175,12 @@ fn panel_sized<K>(
                 panel
                     .when(!lists, |panel| panel.overflow_y_scroll())
                     .when(lists, |panel| panel.overflow_hidden())
-                    .when(!matches!(page, Page::Dialog(_)), |panel| panel.p(px(6.)))
+                    // The About box's Demo Disk case is its own plate, drawn
+                    // edge to edge inside the panel: no inset, so its 6 px
+                    // margin is the one the design asks for.
+                    .when(!matches!(page, Page::Dialog(_) | Page::About), |panel| {
+                        panel.p(px(6.))
+                    })
             },
         )
         .when(
@@ -215,21 +220,34 @@ fn panel_sized<K>(
             |panel| panel.flex().flex_col().overflow_hidden().shadow_lg(),
         )
         .when(page == Page::About, |panel| {
-            // The About box is a release file: its longest row (the notices
-            // address) must fit on one line, so the cap is the row's width
-            // and not the popover's usual 340 px.
-            panel.w((layer.viewport.width - px(24.)).max(px(0.)).min(px(480.)))
+            // The About box is the Demo Disk's case, and the app's own formula
+            // sizes its plate: the panel is the plate's box, so the two are
+            // one width and the case's own margin is the first inset inside.
+            let room = (layer.viewport.width - px(24.)).max(px(0.));
+            panel.w(hosts.about.unwrap_or_else(|| room.min(px(480.))))
         })
 }
 
 /// The panel's own surface, over whatever it holds.
-fn panel_surface<K>(hosts: &Hosts<'_, K>, layer: &Layer, panel: Stateful<Div>) -> Stateful<Div> {
+fn panel_surface<K>(
+    hosts: &Hosts<'_, K>,
+    page: Page,
+    layer: &Layer,
+    panel: Stateful<Div>,
+) -> Stateful<Div> {
     let theme = hosts.theme;
     let text = &hosts.text;
+    // The About box paints its own square case, bevel and shadow, so the
+    // panel around it carries neither corners nor a border.
     let panel = panel
-        .rounded(px(corners::PANEL))
-        .border_1()
-        .border_color(rgb(theme.active))
+        .rounded(px(if page == Page::About {
+            0.
+        } else {
+            corners::PANEL
+        }))
+        .when(page != Page::About, |panel| {
+            panel.border_1().border_color(rgb(theme.active))
+        })
         .bg(rgb(theme.surface))
         .text_color(rgb(theme.foreground));
     super::text_font(panel, text)

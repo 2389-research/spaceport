@@ -48,6 +48,7 @@ impl SpaceportWindow {
         let hosts = vec![cx.entity_id(), sidebar_view.entity_id()];
         let mark_layer = cx.new(|cx| crate::mark_layer::MarkLayer::new(window, hosts, cx));
         let effects = Self::window_effects(window, cx, &focus);
+        let about_controls = crate::about::Controls::new(cx);
         let launched = Launched::of(launch);
         // Effects run here in a fixed order, so the fields below can stay sorted.
         let configured_terminal_size = startup.config.terminal.size;
@@ -98,6 +99,7 @@ impl SpaceportWindow {
             _terminal_focus: effects.terminal_focus,
             _window_closed: effects.window_closed,
             _worktree_notes: effects.worktree_notes,
+            about_controls,
             about_demo: crate::about::Demo::Starfield,
             active: window.is_window_active(),
             activity: Default::default(),

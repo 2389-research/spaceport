@@ -125,6 +125,9 @@ pub(crate) struct SpaceportWindow {
     pub(crate) _window_closed: Subscription,
     /// Another window may edit a note this one shows.
     pub(crate) _worktree_notes: Subscription,
+    /// The Demo Disk's transport state and its controls' focus handles: the
+    /// scene the picker names, the eye's band, and pause's latch.
+    pub(crate) about_controls: crate::about::Controls,
     /// The demo the About box is showing. Picked when the box opens, so a
     /// redraw never changes the scene under the reader.
     pub(crate) about_demo: crate::about::Demo,

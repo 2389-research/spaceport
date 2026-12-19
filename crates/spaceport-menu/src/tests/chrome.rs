@@ -41,6 +41,7 @@ impl Fixture {
         session_modal: bool,
     ) -> Hosts<'_, ()> {
         Hosts {
+            about: (page == Page::About).then(|| px(976.)),
             add_device: matches!(page, Page::AddDevice | Page::AddWsl),
             anchor: point(px(300.), px(600.)),
             appear: &self.appear,

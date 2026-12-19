@@ -64,6 +64,10 @@ pub struct Metrics {
 
 /// What one window offers the popup chrome for a single call.
 pub struct Hosts<'a, K> {
+    /// The width the About box's Demo Disk case takes, for that page alone:
+    /// its formula is the app's, and the panel is sized to it so the plate
+    /// fills the panel edge to edge.
+    pub about: Option<Pixels>,
     /// Whether the page is one source of the Add Device dialog.
     pub add_device: bool,
     /// Where the popup's anchor sits, in window coordinates.

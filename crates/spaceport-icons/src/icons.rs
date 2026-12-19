@@ -256,6 +256,15 @@ macro_rules! embedded_icons {
 // on different lines.
 embedded_icons! {
     // keep-sorted start
+    "about-disk-caret.svg",
+    "about-disk-close.svg",
+    "about-disk-eye-slash.svg",
+    "about-disk-eye.svg",
+    "about-disk-next.svg",
+    "about-disk-pause.svg",
+    "about-disk-play.svg",
+    "about-disk-previous.svg",
+    "about-disk-title.svg",
     "app-icon-astro-cat.png",
     "app-icon-default.png",
     "app-icon-green-alien.png",

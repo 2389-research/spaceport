@@ -166,6 +166,14 @@ impl SpaceportWindow {
         }
         cx.stop_propagation();
         window.prevent_default();
+        // The Demo Disk's transport takes its own keys against the still:
+        // the arrows step the scene, `1`–`9` and `0` jump, and `H` hides the
+        // scroller band. Everything else falls through to the page's own:
+        // Escape and Enter close the box.
+        if self.menu.page == Some(Page::About) && self.about_key(event, window) {
+            cx.notify();
+            return;
+        }
         match event.keystroke.key.as_str() {
             "escape" => self.dismiss_menu(window, cx),
             // Destructive Core document consent requires a fresh press.

@@ -31,3 +31,15 @@ about-ok = [ OK ]
 # on, then the catch-all every one of them closes on. The three names stay
 # verbatim, and a language keeps its own way of listing them.
 about-greets = greetz....: { $gpui }, { $rust }, { $alacritty }, and all the rest.
+# The Demo Disk's transport, under the screen: each icon-only button is named
+# for a screen reader, and the picker for what it holds.
+about-previous-scene = Previous scene
+about-next-scene = Next scene
+about-pause = Pause
+about-play = Play
+# The eye: it presses in while the scroller band is hidden.
+about-clean-background = Clean background
+# What the screen shows, for a screen reader: the picture is decoration, and
+# the credits below it carry every fact.
+about-stage = Animated demoscene background
+about-close = Close

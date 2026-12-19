@@ -640,6 +640,7 @@ pub(crate) fn fixture_window(
         _terminal_focus: terminal_focus,
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         _rex_surface: SpaceportWindow::release_rex_surface(cx),
+        about_controls: crate::about::Controls::new(cx),
         about_demo: crate::about::Demo::Starfield,
         chrome_region: None,
         chats: Default::default(),

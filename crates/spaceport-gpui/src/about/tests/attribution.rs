@@ -19,12 +19,14 @@ fn spaceport_is_the_primary_repository() {
 #[gpui::test]
 fn ownership_rows_and_project_links_fit_the_about_box(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    // The Demo Disk's case stands above the credits, so the window has to be
+    // tall enough to hold both for every row to be on screen at once.
     for width in [800., 360.] {
         cx.update(|window, cx| view.update(cx, |view, cx| view.open_about(window, cx)));
-        cx.simulate_resize(size(px(width), px(600.)));
+        cx.simulate_resize(size(px(width), px(1400.)));
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let about = cx.debug_bounds("about").unwrap();
-        assert!(about.bottom() <= px(600.), "{width}: {about:?}");
+        assert!(about.bottom() <= px(1400.), "{width}: {about:?}");
         for selector in [
             "about-publisher",
             "about-modifications",

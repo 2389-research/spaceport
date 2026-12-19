@@ -100,6 +100,7 @@ impl SpaceportWindow {
         let now = crate::motion::now();
         let viewport = window.viewport_size();
         Hosts {
+            about: (page == Page::About).then(|| crate::about::case_width(viewport)),
             add_device: rail::Source::of(page).is_some(),
             anchor: self.menu.anchor,
             appear: &self.menu.appear.state,
@@ -189,7 +190,7 @@ impl SpaceportWindow {
         } else if page == Page::ConfirmClose {
             panel = panel.child(self.render_close_confirmation(cx));
         } else if page == Page::About {
-            panel = panel.child(self.render_about(cx));
+            panel = panel.child(self.render_about(layer.viewport, cx));
         } else if page == Page::AgentSkill {
             panel = panel.child(self.render_agent_skill_offer(cx));
         } else if page == Page::VersionMismatch {
