@@ -127,6 +127,16 @@ pub fn scene(ambient: Ambient) -> Option<Scene> {
         Ambient::Selvage => Scene::Study(Study::DutyCycle(7)),
         Ambient::Umbra => Scene::Study(Study::DutyCycle(8)),
         Ambient::Assay => Scene::Study(Study::DutyCycle(9)),
+        Ambient::Rainfall => Scene::Study(Study::NightShift(0)),
+        Ambient::Nightline => Scene::Study(Study::NightShift(1)),
+        Ambient::Shoal => Scene::Study(Study::NightShift(2)),
+        Ambient::Dunnage => Scene::Study(Study::NightShift(3)),
+        Ambient::Landfall => Scene::Study(Study::NightShift(4)),
+        Ambient::Muster => Scene::Study(Study::NightShift(5)),
+        Ambient::Brood => Scene::Study(Study::NightShift(6)),
+        Ambient::Dispatch => Scene::Study(Study::NightShift(7)),
+        Ambient::Orchard => Scene::Study(Study::NightShift(8)),
+        Ambient::Galley => Scene::Study(Study::NightShift(9)),
     })
 }
 

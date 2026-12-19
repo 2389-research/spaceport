@@ -1,11 +1,11 @@
 //! The ambient scene's picker: the row's control, and the gallery it opens.
 //!
-//! Thirty-six styles are more than a four-way strip can hold, and a bare name
+//! Forty-six styles are more than a four-way strip can hold, and a bare name
 //! does not explain them, so the row keeps a control showing the scene in force
 //! and the choice moves into a searchable gallery. The gallery lists every style
 //! as a tile under the groups they come in: Off alone, the beacon under Fleet,
 //! the ten Alien Instruments and the sixteen Exo Array studies in their four
-//! families, and the Duty Cycle's seven.
+//! families, the Duty Cycle's seven and the Night Shift's ten.
 //!
 //! Every thumbnail is the style's own first frame, painted by
 //![`spaceport_sidebar::ambient::preview`] in the inks the config asks for: the

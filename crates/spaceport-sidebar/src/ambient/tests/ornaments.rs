@@ -135,11 +135,23 @@ fn a_preview_draws_the_parts_the_config_asks_for() {
         let Some(Scene::Study(_)) = study::scene(style) else {
             continue;
         };
-        assert!(
-            all.draws
-                .iter()
-                .any(|draw| Part::ORNAMENTALS.contains(&draw.part())),
-            "{style:?} drew no ornamental to begin with"
-        );
+        // Shoal names no ornament group of its own, so the setting leaves its
+        // frame exactly as the study drew it; every other study's preview keeps
+        // an ornamental the bare setting drops.
+        if all
+            .draws
+            .iter()
+            .any(|draw| Part::ORNAMENTALS.contains(&draw.part()))
+        {
+            assert!(
+                none.draws.len() < all.draws.len(),
+                "{style:?} dropped no ornamental"
+            );
+        } else {
+            assert_eq!(
+                all.draws, none.draws,
+                "{style:?} changed with no ornamental"
+            );
+        }
     }
 }

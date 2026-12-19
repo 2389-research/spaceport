@@ -2,18 +2,19 @@
 
 The sidebar can paint an optional scene behind its rows: an instrument turning
 in an empty room, an invented specimen under a scan plane, or a small garden
-living in the space under the rows. The scenes are decoration, with two
-exceptions that read the fleet: the beacon, which lights when any agent is
-blocked, and the garden, which lives a creature for every agent. Both read the
+living in the space under the rows. The scenes are decoration, with a few
+that read the fleet: the beacon, which lights when any agent is blocked, the
+garden, which lives a creature for every agent, and the Night Shift's ten
+studies, whose figures are drawn from the fleet's census. Each reads the
 daemon's snapshot — a status and the row it stands for, never a name — so a
 supervisor can see from across the room what the house is doing. Nothing in the
 layer reads a workspace name, a device, a measurement or terminal content.
 
 Product requirements for the ambient work — the three new handoff families, the gap rule, the locked ambient lane and the ornaments preference — are in [`docs/spaceport/notes/ambient-effects-prd.md`](spaceport/notes/ambient-effects-prd.md).
 
-It is off unless asked for. Thirty-six styles are the `Ambient` enum in
+It is off unless asked for. Forty-six styles are the `Ambient` enum in
 `crates/spaceport-settings/src/sidebar_style.rs`, listed by `Ambient::ALL` in
-the same file: off, the fleet's two scenes, then the handoffs' thirty-three
+the same file: off, the fleet's two scenes, then the handoffs' forty-three
 studies in order.
 
 ```text
@@ -30,6 +31,7 @@ crates/spaceport-sidebar/src/ambient/palette.rs  the two hues each study was dra
 crates/spaceport-sidebar/src/ambient/alien/      the ten Alien Instruments studies
 crates/spaceport-sidebar/src/ambient/exo/        the sixteen Exo Array studies
 crates/spaceport-sidebar/src/ambient/duty_cycle/ the seven Duty Cycle studies
+crates/spaceport-sidebar/src/ambient/night_shift/ the ten Night Shift studies
 crates/spaceport-sidebar/src/ambient/draw.rs     the ordered draws a study makes
 crates/spaceport-gpui/src/sidebar/view/ambient.rs  the view that paints the scene behind the rows
 crates/spaceport-gpui/src/sidebar/render/frame.rs  the sidebar frame; opens the occupancy measurement
@@ -60,11 +62,11 @@ it was laid out at, and the layer draws against what the frame before
 reported. A pinned host, a search field in place of a heading and a footer
 that appears move the gap without changing any row count.
 
-## The 36 styles
+## The 46 styles
 
-Off, the fleet's two scenes, then the thirty-three studies the handoffs
-ported. The spelling is what the config file takes, and the groups are the
-five the picker groups them by.
+Off, the fleet's two scenes, then the forty-three studies the handoffs ported.
+The spelling is what the config file takes, and the groups are the six the
+picker groups them by.
 
 ### Off
 
@@ -193,6 +195,32 @@ handoff measured them at and the three slots stay empty.
 | Umbra | `umbra` | An occulting plate rocks across a lamp, and petals of scattered light reveal the unclean edge of the shade. |
 | Assay | `assay` | A thin sheet of light crosses a tilted lattice, and each facet sends a sample to the receiving comb. |
 
+### Night Shift
+
+Ten fleet studies of a world working through its night, from the Night Shift
+handoff. Every one draws its figure from the fleet's census rather than from
+the loop alone: a mark stands for each agent the daemon reports, in the ink
+that agent's own row draws its dot in, and the study's structure comes up as
+the fleet takes up work, so a fleet with no agent in it draws the floor alone.
+The family supersedes the Duty Cycle's three watch-count instruments, which
+keep their config spellings: `dunnage`, `muster` and `brood` name the Night
+Shift's studies here, and the Duty Cycle's own three slots stay empty. The
+picker draws each of them against the same small synthetic fleet the garden
+poses, because a still of an empty fleet would be the floor alone.
+
+| Style | Config spelling | What it draws |
+| --- | --- | --- |
+| Rainfall | `rainfall` | Five residential towers over a distant skyline, one lit apartment for every agent the fleet lists, and a rain that falls harder as the fleet takes up work. |
+| Nightline | `nightline` | A cable shuttle crossing a ring ferry's shaft, one lit window for every passenger the fleet lists, the brake lamps and the barrier down whenever anyone is blocked. |
+| Shoal | `shoal` | A school of glass rays in a dark water column, one ray for every agent the fleet lists, each banking on two articulated fins. |
+| Dunnage | `dunnage` | A folding barge's manifest split across an articulated rack, one crate for every agent the fleet lists, with a crane travelling to the next bay. |
+| Landfall | `landfall` | A watch tower on a headland sweeps its beam across an anchorage, one tender for every agent the fleet lists. |
+| Muster | `muster` | A relay carrier seen from above, its forks read clockwise from the crown, with one berth for every agent the fleet lists. |
+| Brood | `brood` | A hive ferry's incubation trays, each occupied cup counting one agent the fleet lists, with the clutch drawn in that agent's own state. |
+| Dispatch | `dispatch` | A continuous fanfold of pressure-printed receipts, one embossed mark for every assignment the fleet lists, the printhead running further down the paper as the load rises. |
+| Orchard | `orchard` | A trellised fruit tree carries one graft for every agent the fleet lists, its crown and taproot sharing one stem. |
+| Galley | `galley` | A line of stockpots on a foundry tender's range, one dumpling in the broth for every agent the fleet lists, the vats heating as they work. |
+
 ## Scene colours: the theme's, or the study's own
 
 Each scene is drawn in two inks. Which two is the `[sidebar] ambient_colours`
@@ -203,7 +231,7 @@ under Ambient in Settings → Sidebar.
   primary accent for the figure and its muted colour for the marks that frame
   it. Every scene shares that one pair, so the layer reads as the panel's own
   light.
-- **`own`** gives each of the thirty-three studies the two hues the handoff
+- **`own`** gives each of the forty-three studies the two hues the handoff
   authored for it. The handoff picked four values per study — a dark panel's
   and a light panel's variant of each of its two inks — and they are ported
   unchanged in `crates/spaceport-sidebar/src/ambient/palette.rs`. A study is a
@@ -221,7 +249,7 @@ against such a panel — the WCAG minimum for meaningful graphics — is lifted 
 OKLCH lightness, keeping its hue and moving only as far as it must to reach
 3:1 (`contrast::ink`; the standard setting's 3:1, whatever the contrast setting
 asks of the chrome's own marks). A panel the handoff drew on, and every bundled
-theme's, is left exactly as authored, so all 132 values the handoff wrote are
+theme's, is left exactly as authored, so all 172 values the handoffs wrote are
 drawn as written on every bundled theme; a panel a side's ink falls short on
 takes the rescue, whichever side it is nearer.
 
@@ -240,9 +268,9 @@ the handoff wrote it.
 ## How to pick one
 
 **Settings → Sidebar → Ambient.** The row shows the style in force; clicking
-it opens a searchable gallery over all thirty-six styles, grouped Off, Fleet,
-Alien Instruments, Exo Array (with the four Exo families) and Duty Cycle, the
-style in force checked; typing filters by name, section or family, the arrow keys step
+it opens a searchable gallery over all forty-six styles, grouped Off, Fleet,
+Alien Instruments, Exo Array (with the four Exo families), Duty Cycle and Night
+Shift, the style in force checked; typing filters by name, section or family, the arrow keys step
 the tiles, Enter picks and Escape closes
 (`crates/spaceport-settings-window/src/pages/sidebar/ambient.rs`). Every
 thumbnail is painted in the inks in force, so the gallery shows the colours a
@@ -318,9 +346,10 @@ so a test can pin the shapes rather than the pixels.
 - One loop is 12 s (`LOOP`, `crates/spaceport-sidebar/src/ambient.rs:37`), and
   every time term in a scene is a whole number of turns in it, so the loop
   repeats without a seam.
-- The garden's frame takes one input more than a study's: the fleet, and the
-  pointer over the playfield, both passed in by the layer. It reads no clock
-  either, so two frames of one fleet at one instant are the same frame.
+- The garden's frame takes the fleet and the pointer over the playfield, both
+  passed in by the layer; it is the only scene that takes the pointer. A Night
+  Shift study takes the fleet too, and never the pointer. Neither reads a
+  clock, so two frames of one fleet at one instant are the same frame.
 - A frame's phase is the loop's seconds rounded to a step of 1e-8 s and wrapped
   in the loop's 1.2e9 steps (`crates/spaceport-sidebar/src/ambient/stage.rs`),
   so the same instant always gives the same geometry, however the clock reached
@@ -374,9 +403,10 @@ so a test can pin the shapes rather than the pixels.
 
 ## Sources, mockups and tests
 
-The scenes are ports of three handoff packages, **Alien Instruments** (ten
-studies), **Exo Array** (sixteen, in four groups) and **Duty Cycle** (ten, of
-which seven are decorative studies and three are the Night Shift's). Each package ships a
+The scenes are ports of four handoff packages, **Alien Instruments** (ten
+studies), **Exo Array** (sixteen, in four groups), **Duty Cycle** (ten, of
+which seven are decorative studies and three are the Night Shift's) and
+**Night Shift** (ten fleet studies). Each package ships a
 README with the port rules, `counts.json` with the peak quads, paths and path
 vertices per study, `check.cjs` regenerating the numeric fixtures, and packs
 of briefs, videos and reduced-motion stills. Its swatches and DOM rows are
@@ -387,6 +417,8 @@ Mockups:
 - [Alien Instruments](https://artifacts.folk-fujita.ts.net/p/spaceport-alien-instruments/)
 - [Exo Array](https://artifacts.folk-fujita.ts.net/p/spaceport-exo-array/)
 - [Duty Cycle](https://artifacts.folk-fujita.ts.net/p/spaceport-duty-cycle/)
+- [Night Shift](https://artifacts.folk-fujita.ts.net/p/spaceport-night-shift/)
+- [Night Shift contract](https://artifacts.folk-fujita.ts.net/p/spaceport-night-shift-contract/)
 - [The ambient picker](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-picker/)
 - [The fleet garden](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-fleet-garden/)
 
@@ -400,7 +432,7 @@ What the checks cover:
   It also pins the ported colours: every study's four values against the
   handoff's own table, the side the panel's light picks, that every style
   draws the theme's inks under the default setting, and that the rescue moves
-  an authored ink only on a panel far from both reference sides — all 132
+  an authored ink only on a panel far from both reference sides — all 172
   values stay as written on every bundled theme, a mid-grey panel lifts the
   inks that fall short of 3:1 there while keeping their hue, and a panel on
   either reference side is untouched
@@ -418,7 +450,7 @@ What the checks cover:
   frame tells the four states apart with a finished creature below a dozing one,
   no creature is drawn over a row, and the pointer marks only the creature it is
   on.
-- `cargo test -p spaceport-settings --lib` parses all thirty-six spellings,
+- `cargo test -p spaceport-settings --lib` parses all forty-six spellings,
   checks the default is `off`, and refuses malformed values; it does the same
   for `ambient_colours`'s and `ambient_ornaments`'s two spellings each, and
   checks a draft that changes only one of those keys writes only that key.
