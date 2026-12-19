@@ -38,6 +38,7 @@ fn every_own_variant_has_a_message() {
         },
         Error::ConnectionBusy,
         Error::ConnectionNotReady,
+        Error::Identity(crate::identity::error::Error::Taken { slot: 192 }),
         Error::ImageAnimationResize,
         Error::ImageDecode(image()),
         Error::ImageDecodeLimit,
