@@ -3,6 +3,7 @@ use crate::ambient::Creature;
 use crate::ambient::{
     FLOOR, MAX_ALPHA,
     draw::{Draw, Ink, Part},
+    stage::Gap,
 };
 use core::prelude::v1::test;
 use spaceport_client::protocol::AgentStatus;
@@ -321,7 +322,10 @@ fn a_study_keeps_the_gap_it_drew_in_only_while_it_is_still_in_contention() {
             3.,
             &[(0., 380.), (580., 640.)],
             &Fleet::default(),
-            Some((392., 572.)),
+            Gap {
+                retained: Some((392., 572.)),
+                ..Gap::default()
+            },
         );
         assert_eq!(
             (held.stage.top, held.stage.bottom),
@@ -337,7 +341,10 @@ fn a_study_keeps_the_gap_it_drew_in_only_while_it_is_still_in_contention() {
             3.,
             &[(0., 200.)],
             &Fleet::default(),
-            Some((472., 640.)),
+            Gap {
+                retained: Some((472., 640.)),
+                ..Gap::default()
+            },
         );
         assert_eq!(
             (freed.stage.top, freed.stage.bottom),
@@ -352,7 +359,10 @@ fn a_study_keeps_the_gap_it_drew_in_only_while_it_is_still_in_contention() {
             3.,
             &[(0., 500.)],
             &Fleet::default(),
-            Some((472., 640.)),
+            Gap {
+                retained: Some((472., 640.)),
+                ..Gap::default()
+            },
         );
         assert_eq!(
             (reached.stage.top, reached.stage.bottom),

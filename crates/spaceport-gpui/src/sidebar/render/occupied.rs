@@ -5,7 +5,9 @@
 //! out. A part reports itself through [`occupied`], which draws it unchanged
 //! and remembers the bounds GPUI gave it: a wrapper div would report its own
 //! children and could move what it wrapped, and the parts here include an
-//! absolutely placed row and a resize grip.
+//! absolutely placed row and a resize grip. The lane an owner locked reports
+//! through the same element, as the run the figure takes whole rather than as a
+//! band the rows paint over.
 
 use gpui::{
     AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
@@ -19,16 +21,31 @@ impl SpaceportWindow {
     /// `element`, laid out exactly as it would be alone, reported to this
     /// window's ambient layer as a run of the panel the sidebar fills.
     pub(super) fn occupied(&self, element: impl IntoElement) -> Measured {
-        occupied(element, &self.ambient_occupancy)
+        measured(element, &self.ambient_occupancy, Run::Band)
+    }
+
+    /// `element`, laid out exactly as it would be alone, reported to this
+    /// window's ambient layer as the lane a locked ambient height is drawn in.
+    pub(super) fn lane(&self, element: impl IntoElement) -> Measured {
+        measured(element, &self.ambient_occupancy, Run::Lane)
     }
 }
 
+/// What a measured part reports itself as: a band the rows paint over, or the
+/// lane a locked ambient height is drawn in.
+#[derive(Clone, Copy)]
+enum Run {
+    Band,
+    Lane,
+}
+
 /// `element`, laid out exactly as it would be alone, reported to `occupancy` as
-/// a run of the panel its rows fill.
-fn occupied(element: impl IntoElement, occupancy: &Occupancy) -> Measured {
+/// a `run` of the panel.
+fn measured(element: impl IntoElement, occupancy: &Occupancy, run: Run) -> Measured {
     Measured {
         inner: element.into_any_element(),
         occupancy: occupancy.clone(),
+        run,
     }
 }
 
@@ -36,6 +53,7 @@ fn occupied(element: impl IntoElement, occupancy: &Occupancy) -> Measured {
 pub(super) struct Measured {
     inner: AnyElement,
     occupancy: Occupancy,
+    run: Run,
 }
 
 impl Element for Measured {
@@ -70,7 +88,10 @@ impl Element for Measured {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        self.occupancy.see(bounds);
+        match self.run {
+            Run::Band => self.occupancy.see(bounds),
+            Run::Lane => self.occupancy.see_lane(bounds),
+        }
         self.inner.prepaint(window, cx);
     }
 

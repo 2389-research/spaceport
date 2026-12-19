@@ -9,6 +9,7 @@
 
 use super::{
     alien, beacon, draw::Frame, duty_cycle, exo, far_reach, fleet::Fleet, garden, night_shift,
+    stage,
 };
 use spaceport_settings::Ambient;
 
@@ -146,12 +147,20 @@ pub fn frame(
     bands: &[(f32, f32)],
     fleet: &Fleet,
 ) -> Frame {
-    frame_retaining(scene, width, height, seconds, bands, fleet, None)
+    frame_retaining(
+        scene,
+        width,
+        height,
+        seconds,
+        bands,
+        fleet,
+        stage::Gap::default(),
+    )
 }
 
-/// The same frame, keeping `retained` — the gap the ambient layer last drew a
-/// figure in, in panel pixels — while it is still in contention with the
-/// roomiest run the rows leave.
+/// The same frame in `gap`: the lane an owner locked at the panel's foot, or the
+/// gap the ambient layer last drew a figure in — in panel pixels — while it is
+/// still in contention with the roomiest run the rows leave.
 pub fn frame_retaining(
     scene: Scene,
     width: f32,
@@ -159,28 +168,28 @@ pub fn frame_retaining(
     seconds: f32,
     bands: &[(f32, f32)],
     fleet: &Fleet,
-    retained: Option<(f32, f32)>,
+    gap: stage::Gap,
 ) -> Frame {
     match scene {
         Scene::Study(Study::Alien(i)) => {
-            alien::frame_retaining(i, width, height, seconds, bands, CONTROL, false, retained)
+            alien::frame_retaining(i, width, height, seconds, bands, CONTROL, false, gap)
         }
         Scene::Study(Study::DutyCycle(i)) => {
-            duty_cycle::frame_retaining(i, width, height, seconds, bands, CONTROL, false, retained)
+            duty_cycle::frame_retaining(i, width, height, seconds, bands, CONTROL, false, gap)
         }
         Scene::Study(Study::Exo(i)) => {
-            exo::frame_retaining(i, width, height, seconds, bands, CONTROL, false, retained)
+            exo::frame_retaining(i, width, height, seconds, bands, CONTROL, false, gap)
         }
         Scene::Study(Study::FarReach(i)) => {
-            far_reach::frame_retaining(i, width, height, seconds, bands, fleet, retained)
+            far_reach::frame_retaining(i, width, height, seconds, bands, fleet, gap)
         }
         Scene::Study(Study::NightShift(i)) => {
-            night_shift::frame_retaining(i, width, height, seconds, bands, fleet, retained)
+            night_shift::frame_retaining(i, width, height, seconds, bands, fleet, gap)
         }
         Scene::Beacon => {
-            beacon::frame_retaining(width, height, seconds, bands, fleet.blocked(), retained)
+            beacon::frame_retaining(width, height, seconds, bands, fleet.blocked(), gap)
         }
-        Scene::Garden => garden::frame(fleet, width, height, seconds, bands, retained),
+        Scene::Garden => garden::frame(fleet, width, height, seconds, bands, gap),
     }
 }
 

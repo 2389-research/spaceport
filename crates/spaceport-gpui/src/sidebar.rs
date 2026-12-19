@@ -42,7 +42,9 @@ pub(crate) use {
     activity::{Activity, ActivityPanel},
     agents::sections::Section as AgentSection,
     agents::{Indicators, agent_name, pane_name, state_label, status_indicator, status_text},
-    metrics::{HOST_ARROW_WIDTH, STATUS_WIDTH},
+    metrics::{
+        AMBIENT_LANE_MAX, AMBIENT_LANE_MIN, AMBIENT_LANE_SECTIONS, HOST_ARROW_WIDTH, STATUS_WIDTH,
+    },
     paint::label_text,
     rail::SidebarMode,
     render::NestedReveal,
@@ -67,8 +69,18 @@ use workspaces::visible_workspace_entries;
 
 pub(crate) const DEVICE_FOOTER_HEIGHT: f32 = 40.;
 
+/// How much a key press moves the ambient lane's upper edge, and how much a
+/// page key moves it.
+pub(crate) const AMBIENT_LANE_STEP: f32 = 8.;
+pub(crate) const AMBIENT_LANE_PAGE: f32 = 48.;
+
 #[derive(Clone, Copy)]
 pub(crate) enum SidebarDrag {
-    Width { start: f32, width: f32 },
+    Width {
+        start: f32,
+        width: f32,
+    },
     Split,
+    /// The ambient lane's upper edge, dragged to lock the scene's height.
+    Lane,
 }

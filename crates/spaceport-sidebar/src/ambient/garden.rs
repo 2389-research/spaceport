@@ -222,9 +222,9 @@ pub fn played(
     seconds: f32,
     bands: &[(f32, f32)],
     input: Input,
-    retained: Option<(f32, f32)>,
+    gap: stage::Gap,
 ) -> Garden {
-    let stage = stage::stage_span_retaining(SPAN, w, h, bands, false, retained);
+    let stage = stage::stage_span_retaining(SPAN, w, h, bands, false, gap);
     let mut frame = Frame {
         stage,
         draws: Vec::new(),
@@ -308,9 +308,9 @@ pub fn frame(
     h: f32,
     seconds: f32,
     bands: &[(f32, f32)],
-    retained: Option<(f32, f32)>,
+    gap: stage::Gap,
 ) -> Frame {
-    played(fleet, w, h, seconds, bands, Input::default(), retained).frame
+    played(fleet, w, h, seconds, bands, Input::default(), gap).frame
 }
 
 /// The fleet a thumbnail is drawn from: the settings window shows what a style

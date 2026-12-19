@@ -13,7 +13,7 @@ use gpui::{
 };
 use spaceport_client::protocol::{AgentStatus, ClientShellSnapshot};
 use spaceport_settings::Ambient;
-use spaceport_sidebar::ambient::garden;
+use spaceport_sidebar::ambient::{garden, stage};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -345,7 +345,7 @@ fn two_snapshots_differing_only_in_their_words_draw_one_frame(cx: &mut TestAppCo
             occupied.height,
             3.,
             &occupied.bands,
-            None
+            stage::Gap::default()
         ),
         garden::frame(
             &fleet,
@@ -353,7 +353,7 @@ fn two_snapshots_differing_only_in_their_words_draw_one_frame(cx: &mut TestAppCo
             occupied.height,
             3.,
             &occupied.bands,
-            None
+            stage::Gap::default()
         ),
         "the garden drew the words"
     );

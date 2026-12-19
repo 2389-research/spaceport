@@ -4,8 +4,8 @@
 //! their headings, the two lists, the footer, and the edges dragged to resize.
 
 use super::super::{
-    DEVICE_FOOTER_HEIGHT, SidebarDrag, agents_sort, label_text, line_height, resolve, search,
-    sidebar_width,
+    AMBIENT_LANE_MAX, AMBIENT_LANE_MIN, AMBIENT_LANE_SECTIONS, DEVICE_FOOTER_HEIGHT, SidebarDrag,
+    agents_sort, label_text, line_height, resolve, search, sidebar_width,
 };
 use super::header::header;
 use super::measure::SidebarMeasure;
@@ -253,6 +253,29 @@ impl SpaceportWindow {
                             }),
                     )
             })
+            // The ambient lane sits at the panel's foot, under the agents
+            // section and over the device footer: the height it is locked at is
+            // the scene's own, and the grip on its upper edge sets it. A locked
+            // grip takes a row of the panel and is reported as one, so a study
+            // keeps clear of it; a dynamic one only floats over the foot, so
+            // the rows and the gap a scene takes are exactly as they are with
+            // no lane at all.
+            .when(m.agents_panel && self.ambient_layer_shown(), |sidebar| {
+                let grip =
+                    self.sidebar_ambient_lane_edge(theme, m.lane, footer_height(self, m.rex), cx);
+                let grip: AnyElement = match m.lane {
+                    Some(_) => self.occupied(grip).into_any_element(),
+                    None => grip.into_any_element(),
+                };
+                sidebar.child(grip).children(m.lane.map(|lane| {
+                    self.lane(
+                        div()
+                            .debug_selector(|| "sidebar-ambient-lane".into())
+                            .flex_shrink_1()
+                            .h(px(lane)),
+                    )
+                }))
+            })
             .when(!m.rex, |sidebar| {
                 if self.device_footer_shown() {
                     sidebar.child(self.occupied(self.render_device_footer(cx)))
@@ -306,12 +329,28 @@ impl SpaceportWindow {
                                                     f32::from(window.viewport_size().width),
                                                 ));
                                             }
+                                            SidebarDrag::Lane => {
+                                                // The lane runs from the grip's
+                                                // lower edge down to the footer,
+                                                // held to what the panel leaves
+                                                // the sections above it.
+                                                let foot = (f32::from(bounds.size.height)
+                                                    - footer_height(this, rex))
+                                                .max(0.);
+                                                let edge =
+                                                    f32::from(event.position.y - bounds.origin.y)
+                                                        + 3.;
+                                                this.sidebar_ambient_lane =
+                                                    Some((foot - edge).clamp(
+                                                        AMBIENT_LANE_MIN,
+                                                        (foot - AMBIENT_LANE_SECTIONS).clamp(
+                                                            AMBIENT_LANE_MIN,
+                                                            AMBIENT_LANE_MAX,
+                                                        ),
+                                                    ));
+                                            }
                                             SidebarDrag::Split => {
-                                                let footer = if !rex && this.device_footer_shown() {
-                                                    DEVICE_FOOTER_HEIGHT
-                                                } else {
-                                                    0.
-                                                };
+                                                let footer = footer_height(this, rex);
                                                 let height =
                                                     (f32::from(bounds.size.height) - 6. - footer)
                                                         .max(1.);
@@ -353,5 +392,14 @@ impl SpaceportWindow {
                 .absolute()
                 .size_full(),
             )
+    }
+}
+
+/// The panel's foot below the sections: the device footer's height where the
+/// window draws one, and nothing where it does not.
+fn footer_height(view: &SpaceportWindow, rex: bool) -> f32 {
+    match !rex && view.device_footer_shown() {
+        true => DEVICE_FOOTER_HEIGHT,
+        false => 0.,
     }
 }

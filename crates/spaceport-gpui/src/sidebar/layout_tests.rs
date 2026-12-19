@@ -31,6 +31,8 @@ mod agent_sections;
 #[cfg(test)]
 mod agents_header;
 #[cfg(test)]
+mod ambient_lane;
+#[cfg(test)]
 mod compact_agent_names;
 #[cfg(test)]
 mod compact_status;
@@ -788,6 +790,9 @@ pub(crate) fn fixture_window(
         tab_drag: None,
         sidebar_split: None,
         sidebar_split_modified: false,
+        sidebar_ambient_lane: None,
+        sidebar_ambient_lane_modified: false,
+        sidebar_lane_focus: cx.focus_handle(),
         sidebar_preferences: None,
         sidebar_modified: false,
         agent_section_folds: [super::AgentSection::Quiet].into(),

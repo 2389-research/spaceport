@@ -1,6 +1,7 @@
 use crate::{
     SpaceportWindow,
     config::{Config, ThemeName},
+    sidebar::{AMBIENT_LANE_MAX, AMBIENT_LANE_MIN},
 };
 use chrono::{DateTime, Utc};
 use gpui::*;
@@ -108,6 +109,9 @@ pub struct Chrome {
     pub activity_last_opened: HashMap<crate::sidebar::ActivityPanel, DateTime<Utc>>,
     pub sidebar_width: Option<f32>,
     pub sidebar_split: Option<f32>,
+    /// The height a locked ambient lane is drawn at, in pixels; `None` is the
+    /// dynamic lane, which takes the roomiest run the rows leave.
+    pub sidebar_ambient_lane: Option<f32>,
     /// The sort the user picked with the panel toggle, like upstream's
     /// `agent_panel_sort` preference. `None` follows the daemon's config.
     pub agent_sort: Option<AgentSort>,
@@ -274,6 +278,13 @@ fn read_chrome(path: &Path) -> crate::Result<Chrome> {
         .and_then(serde_json::Value::as_f64)
         .map(|split| split as f32)
         .filter(|split| split.is_finite() && (0.1..=0.9).contains(split));
+    // A lane this build cannot draw falls back to the dynamic one, like a
+    // width it cannot use.
+    let sidebar_ambient_lane = object
+        .get("sidebar_ambient_lane")
+        .and_then(serde_json::Value::as_f64)
+        .map(|lane| lane as f32)
+        .filter(|lane| lane.is_finite() && (AMBIENT_LANE_MIN..=AMBIENT_LANE_MAX).contains(lane));
     Ok(Chrome {
         activity_panel: object
             .get("activity_panel")
@@ -282,6 +293,7 @@ fn read_chrome(path: &Path) -> crate::Result<Chrome> {
         activity_last_opened: last_opened(object.get("activity_last_opened_at")),
         sidebar_width,
         sidebar_split,
+        sidebar_ambient_lane,
         agent_sort,
         device_order: string_list(object.get("device_order")),
         collapsed_repos: string_list(object.get("collapsed_repos")),
@@ -362,6 +374,9 @@ impl Serialize for Chrome {
             "sidebar_width_px": width,
             "sidebar_split": self.sidebar_split.filter(|split| {
                 split.is_finite() && (0.1..=0.9).contains(split)
+            }),
+            "sidebar_ambient_lane": self.sidebar_ambient_lane.filter(|lane| {
+                lane.is_finite() && (AMBIENT_LANE_MIN..=AMBIENT_LANE_MAX).contains(lane)
             }),
             "agent_sort_manual": self.agent_sort.map(|sort| sort.to_string()),
             "device_order": self.device_order,

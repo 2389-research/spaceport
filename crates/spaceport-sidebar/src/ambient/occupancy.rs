@@ -33,13 +33,17 @@ pub struct Panel {
     pub height: f32,
 }
 
-/// A panel's size and the runs of it the sidebar's parts occupy, in pixels from
-/// the panel's top edge, sorted and merged.
+/// A panel's size, the runs of it the sidebar's parts occupy and the lane an
+/// owner locked at its foot, in pixels from the panel's top edge, the runs
+/// sorted and merged.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Occupied {
     pub width: f32,
     pub height: f32,
     pub bands: Vec<(f32, f32)>,
+    /// The lane the sidebar laid out for a locked ambient height, as its top and
+    /// bottom: the space a study draws in instead of a run between the bands.
+    pub lane: Option<(f32, f32)>,
 }
 
 /// The sidebar's measurement, shared between the frame that lays it out and the
@@ -52,6 +56,11 @@ pub struct Occupancy {
     laying_out: Rc<RefCell<Vec<(f32, f32)>>>,
     /// The runs the frame before reported, waiting for the ambient layer.
     laid_out: Rc<RefCell<Vec<(f32, f32)>>>,
+    /// The lane this frame laid out for a locked ambient height, in window
+    /// pixels.
+    lane_laying_out: Rc<Cell<Option<(f32, f32)>>>,
+    /// The lane the frame before laid out, waiting for the ambient layer.
+    lane_laid_out: Rc<Cell<Option<(f32, f32)>>>,
     /// The gap the ambient layer last drew a study in, in panel pixels, kept
     /// while it is still in contention with the roomiest run the rows leave.
     retained: Rc<Cell<Option<(f32, f32)>>>,
@@ -67,6 +76,7 @@ impl Occupancy {
     pub fn begin(&self) {
         let mut laying_out = self.laying_out.borrow_mut();
         *self.laid_out.borrow_mut() = core::mem::take(&mut *laying_out);
+        self.lane_laid_out.set(self.lane_laying_out.take());
     }
 
     /// Reports the panel the ambient layer paints into, in window pixels.
@@ -92,6 +102,13 @@ impl Occupancy {
                 .iter()
                 .map(|bounds| (f32::from(bounds.top()), f32::from(bounds.bottom()))),
         );
+    }
+
+    /// Reports `bounds` as the lane a locked ambient height is drawn in: the
+    /// free space a study takes whole, rather than a run between the bands.
+    pub fn see_lane(&self, bounds: Bounds<Pixels>) {
+        self.lane_laying_out
+            .set(Some((f32::from(bounds.top()), f32::from(bounds.bottom()))));
     }
 
     /// Reports each of `bounds` as occupied, cut to `within`, the part of the
@@ -122,6 +139,12 @@ impl Occupancy {
             width: panel.width,
             height: panel.height,
             bands: merge(&runs, panel.height),
+            lane: self.lane_laid_out.get().map(|(top, bottom)| {
+                (
+                    (top - panel.y).max(0.),
+                    (bottom - panel.y).min(panel.height),
+                )
+            }),
         })
     }
 

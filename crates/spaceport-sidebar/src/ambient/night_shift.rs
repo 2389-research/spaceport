@@ -90,15 +90,15 @@ const CONTROL: f32 = 0.5;
 /// Nothing here reads the clock: the caller passes the loop's seconds, and the
 /// same arguments always give the same frame.
 pub fn frame(i: usize, w: f32, h: f32, seconds: f32, bands: &[(f32, f32)], fleet: &Fleet) -> Frame {
-    frame_retaining(i, w, h, seconds, bands, fleet, None)
+    frame_retaining(i, w, h, seconds, bands, fleet, stage::Gap::default())
 }
 
-/// The same frame, keeping `retained` — the gap the ambient layer last drew a
-/// figure in, in panel pixels — while it is still in contention with the
-/// roomiest run the rows leave.
+/// The same frame in `gap`: the lane an owner locked at the panel's foot, or the
+/// gap the ambient layer last drew a figure in — in panel pixels — while it is
+/// still in contention with the roomiest run the rows leave.
 #[allow(
     clippy::too_many_arguments,
-    reason = "2026-12-18: the frame's six inputs are the handoff's contract; the retained gap is the seventh"
+    reason = "2026-12-18: the frame's six inputs are the handoff's contract; the gap it draws in is the seventh"
 )]
 pub(super) fn frame_retaining(
     i: usize,
@@ -107,7 +107,7 @@ pub(super) fn frame_retaining(
     seconds: f32,
     bands: &[(f32, f32)],
     fleet: &Fleet,
-    retained: Option<(f32, f32)>,
+    gap: stage::Gap,
 ) -> Frame {
     // An index past the table is not a study: it lays out at the first one's
     // span rather than panicking on a caller's arithmetic.
@@ -117,7 +117,7 @@ pub(super) fn frame_retaining(
         h,
         bands,
         false,
-        retained,
+        gap,
     );
     let mut draws = Vec::new();
     if w <= 0. || h <= 0. {

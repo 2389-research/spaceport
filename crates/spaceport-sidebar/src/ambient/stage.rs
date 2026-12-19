@@ -1,6 +1,6 @@
-//! The stage a study draws on: the gap the sidebar's occupied bands leave it,
-//! how large the study is drawn there, and the loop arithmetic the studies
-//! share.
+//! The stage a study draws on: the gap the sidebar's occupied bands leave it —
+//! or the lane an owner locked at the panel's foot — how large the study is
+//! drawn there, and the loop arithmetic the studies share.
 //!
 //! A stage is a pure function of the panel's size and the bands in it, so a
 //! test can pin the geometry rather than the pixels, and the app can derive the
@@ -70,6 +70,21 @@ const PHASE_STEPS: f64 = crate::ambient::LOOP as f64 * PHASE_TICKS;
 /// A full turn in radians: `core.js`'s `T`. Every angle in a study is a share
 /// of it, so the loop closes without a seam.
 pub const TAU: f32 = std::f32::consts::TAU;
+
+/// What the panel's own bands do not say about the gap a stage draws in: the
+/// gap the ambient layer drew a figure in on the frame before, and the lane the
+/// owner locked at the panel's foot.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Gap {
+    /// The gap the layer last drew a figure in, in panel pixels: kept while it
+    /// is still in contention with the roomiest run the rows leave.
+    pub retained: Option<(f32, f32)>,
+    /// The lane the owner locked at the panel's foot, as its top and bottom in
+    /// panel pixels: the figure takes the lane's own rect whatever the rows
+    /// leave, so its room holds still while the sections scroll. `None` is the
+    /// dynamic rule for the roomiest run.
+    pub lane: Option<(f32, f32)>,
+}
 
 /// How a scene is laid out in the gap the sidebar leaves it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,17 +158,18 @@ pub struct Stage {
 /// clear of them and clipped to the panel, and a near tie goes to the later
 /// run.
 pub fn stage(i: usize, w: f32, h: f32, bands: &[(f32, f32)], off: bool) -> Stage {
-    stage_retaining(i, w, h, bands, off, None)
+    stage_retaining(i, w, h, bands, off, Gap::default())
 }
 
-/// The gap the sidebar's `bands` leave for study `i`, keeping `retained` — the
-/// gap the ambient layer last drew a figure in, in panel pixels — while it is
-/// still in contention with the panel's own: the rows leave it clear, it could
-/// hold a figure at all, and the roomiest run the rows leave is no more than
-/// [`TIE`] taller. A split drag that lands between two runs of nearly the same
-/// room therefore leaves the figure where it is, and rows that shrink and free
-/// a clearly taller run hand the figure that one instead of leaving it small in
-/// the gap it once had.
+/// The gap the sidebar's `bands` leave for study `i`, keeping `gap.retained` —
+/// the gap the ambient layer last drew a figure in, in panel pixels — while it
+/// is still in contention with the panel's own: the rows leave it clear, it
+/// could hold a figure at all, and the roomiest run the rows leave is no more
+/// than [`TIE`] taller. A split drag that lands between two runs of nearly the
+/// same room therefore leaves the figure where it is, and rows that shrink and
+/// free a clearly taller run hand the figure that one instead of leaving it
+/// small in the gap it once had. A `gap.lane` the owner locked is taken instead
+/// of any run, so the figure holds the lane's room while the rows change.
 ///
 /// A retained gap that stops being in contention is dropped at once, and the
 /// roomiest run drawn the same frame: crossfading the figure out of the old gap
@@ -165,7 +181,7 @@ pub(super) fn stage_retaining(
     h: f32,
     bands: &[(f32, f32)],
     off: bool,
-    retained: Option<(f32, f32)>,
+    gap: Gap,
 ) -> Stage {
     // An index past the table is not a study: it lays out at the first one's
     // span rather than panicking on a caller's arithmetic.
@@ -175,7 +191,7 @@ pub(super) fn stage_retaining(
         h,
         bands,
         off,
-        retained,
+        gap,
     )
 }
 
@@ -184,17 +200,18 @@ pub(super) fn stage_retaining(
 /// the Exo Array's sixteen instruments lay out exactly as the alien ten do.
 /// The span comes from the caller's own family's table.
 ///
-/// `bands`, `off` and `retained` mean what they do for [`stage_retaining()`]:
-/// the roomiest run wins unless the retained one is still within [`TIE`] of it.
+/// `bands`, `off` and `gap` mean what they do for [`stage_retaining()`]: the
+/// roomiest run wins unless the retained one is still within [`TIE`] of it, and
+/// a locked lane is taken instead of either.
 pub(super) fn stage_span_retaining(
     span: f32,
     w: f32,
     h: f32,
     bands: &[(f32, f32)],
     off: bool,
-    retained: Option<(f32, f32)>,
+    gap: Gap,
 ) -> Stage {
-    let (top, bottom) = chosen_gap(bands, h, retained);
+    let (top, bottom) = chosen_gap(bands, h, gap);
     let room = bottom - top;
     let strength = ramp(QUIET_ROOM, FULL_ROOM, room);
     let kind = if off {
@@ -233,15 +250,15 @@ pub(super) fn stage_span_retaining(
 /// the gap its own glow spans — rather than over the 56 to 169 pixels a study
 /// fades across.
 ///
-/// `bands`, `off` and `retained` mean what they do for [`stage_retaining()`].
+/// `bands`, `off` and `gap` mean what they do for [`stage_retaining()`].
 pub(super) fn stage_beacon_retaining(
     w: f32,
     h: f32,
     bands: &[(f32, f32)],
     off: bool,
-    retained: Option<(f32, f32)>,
+    gap: Gap,
 ) -> Stage {
-    let (top, bottom) = chosen_gap(bands, h, retained);
+    let (top, bottom) = chosen_gap(bands, h, gap);
     let room = bottom - top;
     let lit = !off && room > BEACON_QUIET_ROOM;
     Stage {
@@ -265,16 +282,20 @@ pub(super) fn stage_beacon_retaining(
     }
 }
 
-/// The gap a stage lays its figure in: the roomiest run `bands` leave in a `h`
-/// tall panel, or the `retained` one while it is still in contention with it.
+/// The gap a stage lays its figure in: the lane the owner locked, or else the
+/// roomiest run `bands` leave in a `h` tall panel with `gap.retained` kept while
+/// it is still in contention with it.
 ///
 /// The roomiest run is taken whether or not one is retained: a retained gap that
 /// is still clear can still be far shorter than a run the rows freed after it
 /// was chosen, and holding it then pins the figure to a gap the panel no longer
 /// measures.
-fn chosen_gap(bands: &[(f32, f32)], h: f32, retained: Option<(f32, f32)>) -> (f32, f32) {
-    let best = gap(bands, h);
-    match retained {
+fn chosen_gap(bands: &[(f32, f32)], h: f32, gap: Gap) -> (f32, f32) {
+    if let Some(lane) = gap.lane {
+        return lane;
+    }
+    let best = roomiest(bands, h);
+    match gap.retained {
         Some((top, bottom))
             if keeps_figure(top, bottom, bands, h) && bottom - top + TIE >= best.1 - best.0 =>
         {
@@ -287,7 +308,7 @@ fn chosen_gap(bands: &[(f32, f32)], h: f32, retained: Option<(f32, f32)>) -> (f3
 /// The largest run `bands` leave in a `h` tall panel, each side held
 /// [`PROTECT`] pixels clear of them and clipped to the panel, with a near tie
 /// going to the later run.
-fn gap(bands: &[(f32, f32)], h: f32) -> (f32, f32) {
+fn roomiest(bands: &[(f32, f32)], h: f32) -> (f32, f32) {
     let (mut top, mut bottom) = (0., 0.);
     let mut last = 0.;
     for (lo, hi) in bands.iter().copied().chain([(h, h)]) {

@@ -232,12 +232,9 @@ pub fn layer(
                 // The canvas outlives this tick, so it takes its own handle on
                 // the measurement.
                 let measured = watched.clone();
-                // The gap the last frame drew in is offered again only while
-                // the rows still clear it: a row that moved into it would be
-                // drawn over otherwise.
-                let retained = seen
+                let gap = seen
                     .as_ref()
-                    .and_then(|seen| watched.retained_gap(&seen.bands));
+                    .map_or_default(|seen| stage_gap(&watched, seen));
                 let paints = scene.paints(&fleet);
                 // The pointer's place and the click the frame is settling.
                 let input = playfield.as_ref().map_or_default(Playfield::input);
@@ -250,7 +247,7 @@ pub fn layer(
                             seconds,
                             &seen.bands,
                             input,
-                            retained,
+                            gap,
                         );
                         if let Some(playfield) = &playfield {
                             playfield.drew(garden.glyphs.clone(), seconds);
@@ -264,7 +261,7 @@ pub fn layer(
                         seconds,
                         &seen.bands,
                         &fleet,
-                        retained,
+                        gap,
                     ),
                 });
                 // Drop the parts the config leaves out before the frame is cut.
@@ -291,7 +288,11 @@ pub fn layer(
                     .when_some(
                         drawn.filter(|frame| frame.draws.len() > 1),
                         |layer, frame| {
-                            watched.retain_gap((frame.stage.top, frame.stage.bottom));
+                            // A locked lane is not the dynamic rule's gap, so
+                            // it leaves none to keep for the frame after it.
+                            if gap.lane.is_none() {
+                                watched.retain_gap((frame.stage.top, frame.stage.bottom));
+                            }
                             let clip = frame.clip();
                             layer.child(
                                 div()
@@ -328,6 +329,18 @@ pub fn layer(
                     )
             }),
     )
+}
+
+/// The gap a stage takes on a panel `seen` measured: the gap the layer drew a
+/// figure in on the frame before, offered again only while the rows still clear
+/// it, since a row that moved into it would be drawn over otherwise, and the
+/// lane an owner locked at the panel's foot, which is taken whatever the rows
+/// leave.
+fn stage_gap(occupancy: &Occupancy, seen: &occupancy::Occupied) -> stage::Gap {
+    stage::Gap {
+        retained: occupancy.retained_gap(&seen.bands),
+        lane: seen.lane,
+    }
 }
 
 /// Paints `ambient` as a thumbnail in `bounds`: the panel's fill and the

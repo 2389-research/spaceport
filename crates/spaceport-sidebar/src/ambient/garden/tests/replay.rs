@@ -276,7 +276,7 @@ fn replay(script: &Script) -> Digest {
                 at: pointer,
                 touch: None,
             },
-            None,
+            Gap::default(),
         );
         digest.fold(&garden);
         glyphs = garden.glyphs;

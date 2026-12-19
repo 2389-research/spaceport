@@ -65,15 +65,15 @@ pub fn frame(
     control: f32,
     off: bool,
 ) -> Frame {
-    frame_retaining(i, w, h, seconds, bands, control, off, None)
+    frame_retaining(i, w, h, seconds, bands, control, off, stage::Gap::default())
 }
 
-/// The same frame, keeping `retained` — the gap the ambient layer last drew a
-/// figure in, in panel pixels — while it is still in contention with the
-/// roomiest run the rows leave.
+/// The same frame in `gap`: the lane an owner locked at the panel's foot, or the
+/// gap the ambient layer last drew a figure in — in panel pixels — while it is
+/// still in contention with the roomiest run the rows leave.
 #[allow(
     clippy::too_many_arguments,
-    reason = "2026-12-17: the frame's seven inputs are the handoff's contract; the retained gap is the eighth"
+    reason = "2026-12-17: the frame's seven inputs are the handoff's contract; the gap it draws in is the eighth"
 )]
 pub(super) fn frame_retaining(
     i: usize,
@@ -83,9 +83,9 @@ pub(super) fn frame_retaining(
     bands: &[(f32, f32)],
     control: f32,
     off: bool,
-    retained: Option<(f32, f32)>,
+    gap: stage::Gap,
 ) -> Frame {
-    let stage = stage::stage_retaining(i, w, h, bands, off, retained);
+    let stage = stage::stage_retaining(i, w, h, bands, off, gap);
     let mut draws = Vec::new();
     if off || w <= 0. || h <= 0. {
         return Frame { stage, draws };

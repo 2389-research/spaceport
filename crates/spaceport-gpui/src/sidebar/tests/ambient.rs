@@ -253,8 +253,12 @@ fn the_scene_lies_beside_the_activity_bar_right_to_left(cx: &mut TestAppContext)
     assert_eq!(scene.size.height, sidebar.size.height);
 }
 
+/// A scene draws no accessibility nodes of its own. The one node a style adds
+/// is the grip that sets the lane's height: it is the sidebar's control rather
+/// than part of the layer, and a reader hears the height it stands at.
 #[gpui::test]
 fn the_ambient_scene_adds_no_accessibility_nodes(cx: &mut TestAppContext) {
+    let lane = crate::i18n::fl!("sidebar-ambient-lane-label").to_string();
     let mut off = None;
     for style in Ambient::ALL.iter().copied() {
         let (_, cx) = window_with(style, cx);
@@ -264,11 +268,18 @@ fn the_ambient_scene_adds_no_accessibility_nodes(cx: &mut TestAppContext) {
             .update(|window, _| window.debug_a11y_tree_json())
             .unwrap_or_else(|| panic!("accessibility was not activated"));
         let tree: serde_json::Value = serde_json::from_str(&tree).unwrap();
-        let nodes = tree["nodes"].as_object().expect("nodes").len();
+        let nodes = tree["nodes"].as_object().expect("nodes");
+        let grips = nodes
+            .values()
+            .filter(|node| node["aria"]["label"] == lane.as_str())
+            .count();
+        let drawn = nodes.len() - grips;
         if style == Ambient::Off {
-            off = Some(nodes);
+            assert_eq!(grips, 0, "a style with no scene has no lane grip");
+            off = Some(drawn);
         } else {
-            assert_eq!(Some(nodes), off, "{style:?} added accessibility nodes");
+            assert_eq!(grips, 1, "{style:?} draws one lane grip");
+            assert_eq!(Some(drawn), off, "{style:?} added accessibility nodes");
         }
     }
 }

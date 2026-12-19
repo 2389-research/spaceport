@@ -26,6 +26,15 @@ pub const HOST_ARROW_WIDTH: f32 = 12.;
 pub const HOST_GAP: f32 = 6.;
 pub const ICON_RESERVE: f32 = 18.;
 
+/// The least a locked ambient lane is drawn at, in pixels: the room a study
+/// goes quiet under, so a shorter lane would show nothing but its floor.
+pub const AMBIENT_LANE_MIN: f32 = crate::ambient::stage::QUIET_ROOM;
+/// The most a locked ambient lane is drawn at: the review mocks' own cap.
+pub const AMBIENT_LANE_MAX: f32 = 400.;
+/// What a panel keeps above a locked ambient lane for the two sections'
+/// headings: the panel never gives the lane the whole height it has.
+pub const AMBIENT_LANE_SECTIONS: f32 = 56.;
+
 /// What a row's label has left to fill. Only a layout test reads it here; the
 /// app gates its own re-export to the builds that measure with it, which is
 /// why this crate carries no build-time gate of its own.

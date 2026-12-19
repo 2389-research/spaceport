@@ -22,7 +22,7 @@ use spaceport_client::protocol::AgentStatus;
 use spaceport_motion::AMBIENT_MAX_FPS;
 use spaceport_settings::Ambient;
 use spaceport_sidebar::ambient::{
-    Creature, Fleet, LOOP, Occupancy, draw::Draw, garden, outline, study,
+    Creature, Fleet, LOOP, Occupancy, draw::Draw, garden, outline, stage::Gap, study,
 };
 use std::{
     hint::black_box,
@@ -311,7 +311,7 @@ fn what_a_tick_of_each_cartridge_costs() {
                     at: Some(at),
                     touch: None,
                 },
-                None,
+                Gap::default(),
             );
             elapsed += started.elapsed().as_secs_f64() * 1000.;
             let played = black_box(&played);

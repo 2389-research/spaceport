@@ -154,3 +154,39 @@ fn a_row_scrolled_past_its_lists_edge_is_not_occupied() {
         Some(vec![(80., 100.)])
     );
 }
+
+#[test]
+fn a_lane_is_read_as_its_own_rect_and_never_as_a_band() {
+    let occupancy = Occupancy::new();
+    occupancy.begin();
+    occupancy.see_panel(panel());
+    occupancy.see_all(&[run(0., 200.), run(600., 40.)]);
+    occupancy.see_lane(run(440., 160.));
+    occupancy.begin();
+    let occupied = occupancy.occupied().expect("the panel was reported");
+    // The band above the lane and the footer below it, with the lane's own run
+    // left free for the figure.
+    assert_eq!(occupied.bands, vec![(0., 200.), (600., 640.)]);
+    assert_eq!(occupied.lane, Some((440., 600.)));
+}
+
+#[test]
+fn a_lane_the_frame_after_lays_out_no_longer_reports_one() {
+    // The owner double-clicked the grip back to dynamic: the lane is reported
+    // for one frame and then not at all, so the dynamic rule takes over.
+    let occupancy = Occupancy::new();
+    occupancy.begin();
+    occupancy.see_panel(panel());
+    occupancy.see_lane(run(440., 160.));
+    occupancy.begin();
+    assert_eq!(
+        occupancy.occupied().expect("the panel was reported").lane,
+        Some((440., 600.))
+    );
+    occupancy.see_panel(panel());
+    occupancy.begin();
+    assert_eq!(
+        occupancy.occupied().expect("the panel was reported").lane,
+        None
+    );
+}

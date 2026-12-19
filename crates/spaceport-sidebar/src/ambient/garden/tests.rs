@@ -1,5 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
+use crate::ambient::stage::Gap;
 use core::prelude::v1::test;
 
 mod replay;
@@ -38,7 +39,7 @@ fn one(status: AgentStatus) -> Fleet {
 
 /// The garden one fleet makes at the loop's start, in the pinned panel.
 fn drawn(fleet: &Fleet) -> Frame {
-    frame(fleet, W, H, 0., BANDS, None)
+    frame(fleet, W, H, 0., BANDS, Gap::default())
 }
 
 /// Equal inputs make equal frames: the same fleet at the same instant is one
@@ -54,14 +55,14 @@ fn the_same_fleet_at_the_same_second_is_the_same_frame() {
     ]);
     for step in [0., 1.5, 7.25] {
         assert_eq!(
-            frame(&fleet, W, H, step, BANDS, None),
-            frame(&fleet, W, H, step, BANDS, None),
+            frame(&fleet, W, H, step, BANDS, Gap::default()),
+            frame(&fleet, W, H, step, BANDS, Gap::default()),
             "at {step} seconds"
         );
     }
     assert_ne!(
-        frame(&fleet, W, H, 0., BANDS, None),
-        frame(&fleet, W, H, 3., BANDS, None),
+        frame(&fleet, W, H, 0., BANDS, Gap::default()),
+        frame(&fleet, W, H, 3., BANDS, Gap::default()),
         "the loop moves the garden"
     );
 }
@@ -98,7 +99,7 @@ fn an_agent_keeps_its_place_while_others_come_and_go() {
         0.,
         BANDS,
         Input::default(),
-        None,
+        Gap::default(),
     );
     let company = played(
         &fleet_of(&[
@@ -111,7 +112,7 @@ fn an_agent_keeps_its_place_while_others_come_and_go() {
         0.,
         BANDS,
         Input::default(),
-        None,
+        Gap::default(),
     );
     assert_eq!(alone.glyphs[0], company.glyphs[0], "the agent moved");
 }
@@ -129,7 +130,7 @@ fn a_creature_lives_where_its_pane_places_it() {
         0.,
         BANDS,
         Input::default(),
-        None,
+        Gap::default(),
     );
     let clip = drawn.frame.clip();
     assert_eq!((clip.y, clip.h), (312., 328.), "the gap the rows leave");
@@ -151,7 +152,15 @@ fn a_creature_lives_where_its_pane_places_it() {
             AgentStatus::Idle,
             AgentStatus::Blocked,
         ]);
-        let drawn = played(&fleet, W, H, step as f32, BANDS, Input::default(), None);
+        let drawn = played(
+            &fleet,
+            W,
+            H,
+            step as f32,
+            BANDS,
+            Input::default(),
+            Gap::default(),
+        );
         for glyph in drawn.glyphs.iter() {
             assert!(
                 glyph.at.0 >= clip.x + EDGE - 6. && glyph.at.0 <= clip.x + clip.w - EDGE + 6.,
@@ -173,12 +182,20 @@ fn a_creature_lives_where_its_pane_places_it() {
 fn one_creature_for_each_agent() {
     for count in 1..=8 {
         let fleet = fleet_of(&[AgentStatus::Working; 8][..count]);
-        let drawn = played(&fleet, W, H, 0., BANDS, Input::default(), None);
+        let drawn = played(&fleet, W, H, 0., BANDS, Input::default(), Gap::default());
         assert_eq!(drawn.glyphs.len(), count, "{count} agents");
         // The floor, and something for every creature.
         assert!(drawn.frame.draws.len() > count, "{count} agents");
     }
-    let empty = played(&Fleet::default(), W, H, 0., BANDS, Input::default(), None);
+    let empty = played(
+        &Fleet::default(),
+        W,
+        H,
+        0.,
+        BANDS,
+        Input::default(),
+        Gap::default(),
+    );
     assert_eq!(
         empty.frame.draws.len(),
         1,
@@ -201,7 +218,7 @@ fn no_two_creatures_share_a_cell() {
     for agents in [8, MAX_CREATURES, 40] {
         let fleet = fleet_of(&[AgentStatus::Working; 40][..agents]);
         for (w, h, bands) in [(W, H, BANDS), (232., 640., CROWDED)] {
-            let drawn = played(&fleet, w, h, 0., bands, Input::default(), None);
+            let drawn = played(&fleet, w, h, 0., bands, Input::default(), Gap::default());
             assert!(!drawn.glyphs.is_empty(), "{agents} agents in {w}x{h}");
             for (index, left) in drawn.glyphs.iter().enumerate() {
                 for right in drawn.glyphs.iter().skip(index + 1) {
@@ -226,7 +243,7 @@ fn no_two_creatures_share_a_cell() {
 fn no_two_bodies_overlap_at_any_instant() {
     let fleet = fleet_of(&[AgentStatus::Working; MAX_CREATURES]);
     for step in 0..12 {
-        let drawn = frame(&fleet, W, H, step as f32, BANDS, None);
+        let drawn = frame(&fleet, W, H, step as f32, BANDS, Gap::default());
         // The bodies are the quads a whole body wide: a dust mote is not one.
         let bodies: Vec<(f32, f32)> = drawn
             .draws
@@ -263,7 +280,7 @@ fn a_fleet_past_the_cap_shows_every_host() {
             })
             .collect(),
     );
-    let drawn = played(&fleet, W, H, 0., BANDS, Input::default(), None);
+    let drawn = played(&fleet, W, H, 0., BANDS, Input::default(), Gap::default());
     assert_eq!(drawn.glyphs.len(), MAX_CREATURES);
     let showing = |endpoint: &str| {
         drawn
@@ -284,7 +301,15 @@ fn a_fleet_past_the_cap_shows_every_host() {
 #[test]
 fn a_gap_with_few_cells_shows_only_what_it_has_room_for() {
     let fleet = fleet_of(&[AgentStatus::Idle; 40]);
-    let drawn = played(&fleet, 60., 200., 0., &[(0., 60.)], Input::default(), None);
+    let drawn = played(
+        &fleet,
+        60.,
+        200.,
+        0.,
+        &[(0., 60.)],
+        Input::default(),
+        Gap::default(),
+    );
     assert!(
         !drawn.glyphs.is_empty() && drawn.glyphs.len() < MAX_CREATURES,
         "{} creatures",
@@ -298,14 +323,14 @@ fn a_gap_with_few_cells_shows_only_what_it_has_room_for() {
 #[test]
 fn a_fleet_past_the_cap_stays_inside_the_ceilings() {
     let fleet = fleet_of(&[AgentStatus::Working; 40]);
-    let narrow = played(&fleet, W, H, 0., BANDS, Input::default(), None);
+    let narrow = played(&fleet, W, H, 0., BANDS, Input::default(), Gap::default());
     assert_eq!(narrow.glyphs.len(), MAX_CREATURES);
     assert!(
         narrow.frame.draws.len() < NARROW_CEILING,
         "{} draws in a narrow panel",
         narrow.frame.draws.len()
     );
-    let wide = played(&fleet, 420., H, 0., BANDS, Input::default(), None);
+    let wide = played(&fleet, 420., H, 0., BANDS, Input::default(), Gap::default());
     assert!(
         wide.frame.draws.len() < WIDE_CEILING,
         "{} draws in a wide panel",
@@ -327,8 +352,8 @@ fn the_loop_closes_without_a_seam() {
         AgentStatus::Done,
     ]);
     assert_eq!(
-        frame(&fleet, W, H, 0., BANDS, None),
-        frame(&fleet, W, H, crate::ambient::LOOP, BANDS, None),
+        frame(&fleet, W, H, 0., BANDS, Gap::default()),
+        frame(&fleet, W, H, crate::ambient::LOOP, BANDS, Gap::default()),
         "the loop repeats"
     );
     let alphas = |drawn: &Frame| -> Vec<f32> {
@@ -347,9 +372,9 @@ fn the_loop_closes_without_a_seam() {
         H,
         crate::ambient::LOOP - 0.001,
         BANDS,
-        None,
+        Gap::default(),
     ));
-    let after = alphas(&frame(&fleet, W, H, 0.001, BANDS, None));
+    let after = alphas(&frame(&fleet, W, H, 0.001, BANDS, Gap::default()));
     assert_eq!(before.len(), after.len(), "the cast changed at the wrap");
     for (index, (left, right)) in before.iter().zip(after.iter()).enumerate() {
         assert!(
@@ -423,7 +448,7 @@ fn no_creature_is_drawn_over_a_row() {
         AgentStatus::Unknown,
     ]);
     for step in 0..12 {
-        let drawn = frame(&fleet, W, H, step as f32, BANDS, None);
+        let drawn = frame(&fleet, W, H, step as f32, BANDS, Gap::default());
         let clip = drawn.clip();
         for draw in drawn.draws.iter().skip(1) {
             let (left, right, top, bottom) = match draw {
@@ -454,10 +479,10 @@ fn no_creature_is_drawn_over_a_row() {
 #[test]
 fn a_panel_with_no_room_keeps_only_the_floor() {
     let fleet = one(AgentStatus::Working);
-    let crowded = frame(&fleet, W, H, 0., &[(0., H)], None);
+    let crowded = frame(&fleet, W, H, 0., &[(0., H)], Gap::default());
     assert_eq!(crowded.draws.len(), 1);
     assert!(!crowded.stage.animate);
-    let nothing = played(&fleet, 0., H, 0., BANDS, Input::default(), None);
+    let nothing = played(&fleet, 0., H, 0., BANDS, Input::default(), Gap::default());
     assert!(nothing.frame.draws.is_empty(), "a panel with no area");
     assert!(nothing.glyphs.is_empty());
 }
@@ -468,7 +493,7 @@ fn a_panel_with_no_room_keeps_only_the_floor() {
 #[test]
 fn the_pointer_marks_only_the_creature_it_is_on() {
     let fleet = one(AgentStatus::Idle);
-    let rest = played(&fleet, W, H, 0., BANDS, Input::default(), None);
+    let rest = played(&fleet, W, H, 0., BANDS, Input::default(), Gap::default());
     let spot = rest.glyphs[0].at;
     let on = played(
         &fleet,
@@ -480,7 +505,7 @@ fn the_pointer_marks_only_the_creature_it_is_on() {
             at: Some(spot),
             touch: None,
         },
-        None,
+        Gap::default(),
     );
     assert_ne!(
         on.frame.draws, rest.frame.draws,
@@ -502,7 +527,7 @@ fn the_pointer_marks_only_the_creature_it_is_on() {
                 at: Some(beside),
                 touch: None
             },
-            None
+            Gap::default()
         )
         .frame
         .draws,
@@ -522,7 +547,7 @@ fn a_creature_holds_the_pointer_within_its_reach() {
         0.,
         BANDS,
         Input::default(),
-        None,
+        Gap::default(),
     );
     let glyph = rest.glyphs[0].clone();
     assert!(glyph.holds(glyph.at), "a creature holds its own spot");
@@ -559,7 +584,7 @@ fn the_preview_cast_shows_every_state() {
         crate::ambient::PREVIEW_HEIGHT,
         0.,
         &[],
-        None,
+        Gap::default(),
     );
     assert_eq!(
         still.stage.strength, 1.,
@@ -625,8 +650,16 @@ fn ring_reach(frame: &Frame, place: (f32, f32)) -> f32 {
 #[test]
 fn a_click_on_a_creature_nudges_it_and_settles() {
     let fleet = fleet_of(&[AgentStatus::Idle, AgentStatus::Idle]);
-    let rest = played(&fleet, W, H, 0., BANDS, Input::default(), None);
-    let nudged = played(&fleet, W, H, 0., BANDS, clicked(nudge("p0")), None);
+    let rest = played(&fleet, W, H, 0., BANDS, Input::default(), Gap::default());
+    let nudged = played(
+        &fleet,
+        W,
+        H,
+        0.,
+        BANDS,
+        clicked(nudge("p0")),
+        Gap::default(),
+    );
     assert_eq!(
         nudged.glyphs, rest.glyphs,
         "the click moved a creature from its place"
@@ -643,24 +676,56 @@ fn a_click_on_a_creature_nudges_it_and_settles() {
         before[0].1 - after[0].1
     );
     // Half of its second in, half of the step is given back.
-    let half = played(&fleet, W, H, SETTLE / 2., BANDS, clicked(nudge("p0")), None);
+    let half = played(
+        &fleet,
+        W,
+        H,
+        SETTLE / 2.,
+        BANDS,
+        clicked(nudge("p0")),
+        Gap::default(),
+    );
     assert!(
         (bodies(&half.frame)[0].1 - (before[0].1 - SCURRY / 2.)).abs() < 0.001,
         "the nudge did not come down as it settled"
     );
     assert_eq!(
-        played(&fleet, W, H, SETTLE, BANDS, clicked(nudge("p0")), None)
-            .frame
-            .draws,
-        played(&fleet, W, H, SETTLE, BANDS, Input::default(), None)
-            .frame
-            .draws,
+        played(
+            &fleet,
+            W,
+            H,
+            SETTLE,
+            BANDS,
+            clicked(nudge("p0")),
+            Gap::default()
+        )
+        .frame
+        .draws,
+        played(
+            &fleet,
+            W,
+            H,
+            SETTLE,
+            BANDS,
+            Input::default(),
+            Gap::default()
+        )
+        .frame
+        .draws,
         "the nudge outlived its second"
     );
     assert_eq!(
-        played(&fleet, W, H, 0., BANDS, clicked(nudge("gone")), None)
-            .frame
-            .draws,
+        played(
+            &fleet,
+            W,
+            H,
+            0.,
+            BANDS,
+            clicked(nudge("gone")),
+            Gap::default()
+        )
+        .frame
+        .draws,
         rest.frame.draws,
         "a click nudged a creature that is not in the fleet"
     );
@@ -672,9 +737,17 @@ fn a_click_on_a_creature_nudges_it_and_settles() {
 #[test]
 fn a_click_clear_of_every_creature_leaves_a_ripple_that_settles() {
     let fleet = one(AgentStatus::Idle);
-    let rest = played(&fleet, W, H, 0., BANDS, Input::default(), None);
+    let rest = played(&fleet, W, H, 0., BANDS, Input::default(), Gap::default());
     let place = (rest.glyphs[0].at.0, rest.glyphs[0].at.1 + HIT * 3.);
-    let early = played(&fleet, W, H, 0., BANDS, clicked(ripple(place)), None);
+    let early = played(
+        &fleet,
+        W,
+        H,
+        0.,
+        BANDS,
+        clicked(ripple(place)),
+        Gap::default(),
+    );
     let later = played(
         &fleet,
         W,
@@ -682,7 +755,7 @@ fn a_click_clear_of_every_creature_leaves_a_ripple_that_settles() {
         SETTLE / 2.,
         BANDS,
         clicked(ripple(place)),
-        None,
+        Gap::default(),
     );
     assert_eq!(early.glyphs, rest.glyphs, "the ripple moved a creature");
     assert_ne!(
@@ -694,12 +767,28 @@ fn a_click_clear_of_every_creature_leaves_a_ripple_that_settles() {
         "the ripple did not widen as it settled"
     );
     assert_eq!(
-        played(&fleet, W, H, SETTLE, BANDS, clicked(ripple(place)), None)
-            .frame
-            .draws,
-        played(&fleet, W, H, SETTLE, BANDS, Input::default(), None)
-            .frame
-            .draws,
+        played(
+            &fleet,
+            W,
+            H,
+            SETTLE,
+            BANDS,
+            clicked(ripple(place)),
+            Gap::default()
+        )
+        .frame
+        .draws,
+        played(
+            &fleet,
+            W,
+            H,
+            SETTLE,
+            BANDS,
+            Input::default(),
+            Gap::default()
+        )
+        .frame
+        .draws,
         "the ripple outlived its second"
     );
 }
@@ -709,10 +798,18 @@ fn a_click_clear_of_every_creature_leaves_a_ripple_that_settles() {
 #[test]
 fn a_ripple_keeps_inside_the_gap_it_landed_in() {
     let fleet = one(AgentStatus::Idle);
-    let rest = played(&fleet, W, H, 0., BANDS, Input::default(), None);
+    let rest = played(&fleet, W, H, 0., BANDS, Input::default(), Gap::default());
     let clip = rest.frame.clip();
     let place = (clip.x + 2., clip.y + 2.);
-    let drawn = played(&fleet, W, H, 0., BANDS, clicked(ripple(place)), None);
+    let drawn = played(
+        &fleet,
+        W,
+        H,
+        0.,
+        BANDS,
+        clicked(ripple(place)),
+        Gap::default(),
+    );
     let (left, right, top, bottom) = match drawn.frame.draws.last() {
         Some(Draw::Path { points, .. }) => points.iter().fold(
             (f32::MAX, f32::MIN, f32::MAX, f32::MIN),
@@ -738,13 +835,29 @@ fn a_ripple_keeps_inside_the_gap_it_landed_in() {
 #[test]
 fn the_same_click_at_the_same_second_is_the_same_frame() {
     let fleet = one(AgentStatus::Working);
-    let rest = played(&fleet, W, H, 0., BANDS, Input::default(), None);
+    let rest = played(&fleet, W, H, 0., BANDS, Input::default(), Gap::default());
     let spot = rest.glyphs[0].at;
     for touch in [nudge("p0"), ripple((spot.0, spot.1 + HIT * 3.))] {
         for step in [0., 0.25, 0.75, SETTLE] {
             assert_eq!(
-                played(&fleet, W, H, step, BANDS, clicked(touch.clone()), None),
-                played(&fleet, W, H, step, BANDS, clicked(touch.clone()), None),
+                played(
+                    &fleet,
+                    W,
+                    H,
+                    step,
+                    BANDS,
+                    clicked(touch.clone()),
+                    Gap::default()
+                ),
+                played(
+                    &fleet,
+                    W,
+                    H,
+                    step,
+                    BANDS,
+                    clicked(touch.clone()),
+                    Gap::default()
+                ),
                 "{touch:?} at {step} seconds"
             );
         }
@@ -784,7 +897,7 @@ fn a_click_nudges_the_creature_under_it_and_ripples_clear_of_them() {
         0.,
         BANDS,
         Input::default(),
-        None,
+        Gap::default(),
     );
     let spot = drawn.glyphs[0].at;
     assert_eq!(playfield::touch_of(&drawn.glyphs, spot, 0.), nudge("p0"));
@@ -816,7 +929,7 @@ fn a_nudged_creature_never_touches_a_neighbour() {
                 step as f32 * SETTLE / 8.,
                 BANDS,
                 clicked(nudge(pane)),
-                None,
+                Gap::default(),
             );
             let drawn = bodies(&drawn.frame);
             assert_eq!(drawn.len(), MAX_CREATURES, "{pane} at step {step}");

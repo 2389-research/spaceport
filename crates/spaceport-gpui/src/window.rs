@@ -315,10 +315,18 @@ pub(crate) struct SpaceportWindow {
     pub(crate) sessions_anchor: std::rc::Rc<std::cell::Cell<Point<Pixels>>>,
     pub(crate) settings: crate::settings_panel::SettingsPanel,
     pub(super) shift_taps: double_shift::ShiftTaps,
+    /// The height the ambient lane is locked at, in pixels, or `None` for the
+    /// dynamic lane the stage takes the roomiest run of.
+    pub(crate) sidebar_ambient_lane: Option<f32>,
+    /// Whether the lane was dragged before stored chrome arrived, which then
+    /// yields to it as the split does.
+    pub(crate) sidebar_ambient_lane_modified: bool,
     pub(crate) sidebar_drag: Option<sidebar::SidebarDrag>,
     /// Whether the last spaces list render was folded to its headers for a
     /// lifted device, whose geometry the next frame must not pin from.
     pub(crate) sidebar_folded: std::cell::Cell<bool>,
+    /// Keys the ambient lane's grip while it holds the keyboard.
+    pub(crate) sidebar_lane_focus: FocusHandle,
     pub(crate) sidebar_modified: bool,
     pub(crate) sidebar_nested_reveal: sidebar::NestedReveal,
     /// A spaces row revealed last frame, which the next render moves out from
@@ -532,6 +540,9 @@ impl SpaceportWindow {
         }
         if !self.sidebar_split_modified {
             self.sidebar_split = chrome.sidebar_split;
+        }
+        if !self.sidebar_ambient_lane_modified {
+            self.sidebar_ambient_lane = chrome.sidebar_ambient_lane;
         }
         // A device dragged before the stored order loaded keeps its place.
         if self.device_order.is_empty() {

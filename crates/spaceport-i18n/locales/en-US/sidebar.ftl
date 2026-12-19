@@ -56,6 +56,9 @@ sidebar-label = Sidebar
 sidebar-workspaces-label = Workspaces
 sidebar-devices-label = Devices
 sidebar-agents-label = Agents
+# A screen reader's name for the grip that sets the ambient scene's height at
+# the sidebar's foot, which announces the height it stands at.
+sidebar-ambient-lane-label = Ambient lane height
 # Shown in place of the agents list when it is empty.
 sidebar-no-agents = no agents
 sidebar-no-matching-agents = no matching agents

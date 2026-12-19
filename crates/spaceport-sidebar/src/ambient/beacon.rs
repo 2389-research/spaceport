@@ -60,23 +60,23 @@ const BREATHS: f32 = 3.;
 /// no room for the mark draws nothing either, so a blocked fleet never tints a
 /// panel it cannot light.
 pub fn frame(w: f32, h: f32, seconds: f32, bands: &[(f32, f32)], blocked: u32) -> Frame {
-    frame_retaining(w, h, seconds, bands, blocked, None)
+    frame_retaining(w, h, seconds, bands, blocked, stage::Gap::default())
 }
 
-/// The same frame, keeping `retained` — the gap the ambient layer last drew a
-/// figure in, in panel pixels — while it is still in contention with the
-/// roomiest run the rows leave.
+/// The same frame in `gap`: the lane an owner locked at the panel's foot, or the
+/// gap the ambient layer last drew a figure in — in panel pixels — while it is
+/// still in contention with the roomiest run the rows leave.
 pub fn frame_retaining(
     w: f32,
     h: f32,
     seconds: f32,
     bands: &[(f32, f32)],
     blocked: u32,
-    retained: Option<(f32, f32)>,
+    gap: stage::Gap,
 ) -> Frame {
     // Nothing blocked is the off layer's own stage, so a frame from a clear
     // fleet reports the style as drawing nothing rather than as a quiet gap.
-    let stage = stage::stage_beacon_retaining(w, h, bands, blocked == 0, retained);
+    let stage = stage::stage_beacon_retaining(w, h, bands, blocked == 0, gap);
     let mut draws = Vec::new();
     if blocked == 0 || !stage.animate || w <= 0. || h <= 0. {
         return Frame { stage, draws };

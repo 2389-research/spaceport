@@ -8,7 +8,7 @@ use gpui::{prelude::*, *};
 use std::time::Instant;
 
 use super::super::{
-    DevicePlan, HOST_ARROW_WIDTH,
+    AMBIENT_LANE_MAX, AMBIENT_LANE_MIN, DevicePlan, HOST_ARROW_WIDTH,
     cell::{RowLayout, layout_for},
     layout::{self, SidebarLook},
     scaled, sidebar_width, sticky,
@@ -22,6 +22,9 @@ pub(super) struct SidebarMeasure<'a> {
     pub(super) width: f32,
     /// The spaces section's share of the panel's height.
     pub(super) split: f32,
+    /// The height the ambient lane is locked at, in pixels, while the scene it
+    /// is the height of draws behind the sections; `None` for the dynamic lane.
+    pub(super) lane: Option<f32>,
     /// The metrics rows are drawn with, stepped in under a tag's heading.
     pub(super) look: SidebarLook,
     /// The look headings keep, without the step-in rows take under one.
@@ -72,6 +75,13 @@ impl SpaceportWindow {
     ) -> SidebarMeasure<'_> {
         let width = sidebar_width(self.sidebar_width, f32::from(window.viewport_size().width));
         let split = self.sidebar_split.unwrap_or(0.5).clamp(0.1, 0.9);
+        // The lane is the ambient area's height, so it exists only where a
+        // scene draws: with the style off the sections share the whole panel,
+        // and the height the owner locked waits for the scene's return.
+        let lane = self
+            .sidebar_ambient_lane
+            .filter(|_| self.ambient_layer_shown())
+            .map(|lane| lane.clamp(AMBIENT_LANE_MIN, AMBIENT_LANE_MAX));
         let heading_look = layout::for_config(&self.config, self.fill().mark());
         let font = &self.config.sidebar;
         let theme = &self.theme;
@@ -135,6 +145,7 @@ impl SpaceportWindow {
         SidebarMeasure {
             width,
             split,
+            lane,
             look,
             heading_look,
             content_x: heading_look.content_x(),

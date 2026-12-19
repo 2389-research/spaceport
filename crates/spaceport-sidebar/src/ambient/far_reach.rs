@@ -91,12 +91,12 @@ const CONTROL: f32 = 0.5;
 /// same arguments always give the same frame, which is what lets the handoff's
 /// own frames be compared against these.
 pub fn frame(i: usize, w: f32, h: f32, seconds: f32, bands: &[(f32, f32)], fleet: &Fleet) -> Frame {
-    frame_retaining(i, w, h, seconds, bands, fleet, None)
+    frame_retaining(i, w, h, seconds, bands, fleet, stage::Gap::default())
 }
 
-/// The same frame, keeping `retained` — the gap the ambient layer last drew a
-/// figure in, in panel pixels — while it is still in contention with the roomiest
-/// run the rows leave.
+/// The same frame in `gap`: the lane an owner locked at the panel's foot, or the
+/// gap the ambient layer last drew a figure in — in panel pixels — while it is
+/// still in contention with the roomiest run the rows leave.
 ///
 /// Off never reaches a study: [`super::study::scene`] answers [`None`] for it, so
 /// the stage is asked for the animating one and a gap with no room for a figure
@@ -108,7 +108,7 @@ pub(super) fn frame_retaining(
     seconds: f32,
     bands: &[(f32, f32)],
     fleet: &Fleet,
-    retained: Option<(f32, f32)>,
+    gap: stage::Gap,
 ) -> Frame {
     // An index past the table is not a study: it lays out at the first one's span
     // rather than panicking on a caller's arithmetic.
@@ -118,7 +118,7 @@ pub(super) fn frame_retaining(
         h,
         bands,
         false,
-        retained,
+        gap,
     );
     let mut draws = Vec::new();
     if w <= 0. || h <= 0. {

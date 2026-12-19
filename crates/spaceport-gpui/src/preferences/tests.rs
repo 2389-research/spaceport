@@ -63,6 +63,7 @@ fn roundtrip_and_reset_drain_after_drop() {
             activity_last_opened: Default::default(),
             sidebar_width: Some(width as f32),
             sidebar_split: Some(0.4),
+            sidebar_ambient_lane: None,
             agent_sort: Some(AgentSort::Priority),
             device_order: Vec::new(),
             collapsed_repos: Vec::new(),
@@ -80,6 +81,7 @@ fn roundtrip_and_reset_drain_after_drop() {
             activity_last_opened: Default::default(),
             sidebar_width: Some(100.0),
             sidebar_split: Some(0.4),
+            sidebar_ambient_lane: None,
             agent_sort: Some(AgentSort::Priority),
             device_order: Vec::new(),
             collapsed_repos: Vec::new(),
@@ -104,6 +106,7 @@ fn only_a_toggled_sort_is_stored_and_older_files_migrate() {
         activity_last_opened: Default::default(),
         sidebar_width: Some(240.0),
         sidebar_split: None,
+        sidebar_ambient_lane: None,
         agent_sort,
         device_order: Vec::new(),
         collapsed_repos: Vec::new(),
@@ -188,6 +191,7 @@ fn malformed_files_fall_back_to_default() {
                     activity_last_opened: Default::default(),
                     sidebar_width: Some(width),
                     sidebar_split: None,
+                    sidebar_ambient_lane: None,
                     agent_sort: None,
                     device_order: Vec::new(),
                     collapsed_repos: Vec::new(),
@@ -201,6 +205,7 @@ fn malformed_files_fall_back_to_default() {
         activity_last_opened: Default::default(),
         sidebar_width: Some(237.5),
         sidebar_split: None,
+        sidebar_ambient_lane: None,
         agent_sort: None,
         device_order: Vec::new(),
         collapsed_repos: Vec::new(),
@@ -219,6 +224,7 @@ fn invalid_sidebar_splits_preserve_other_preferences() {
         activity_last_opened: Default::default(),
         sidebar_width: Some(240.0),
         sidebar_split: None,
+        sidebar_ambient_lane: None,
         agent_sort: Some(AgentSort::Priority),
         device_order: Vec::new(),
         collapsed_repos: Vec::new(),
@@ -247,6 +253,7 @@ fn invalid_sidebar_splits_preserve_other_preferences() {
             &path,
             Chrome {
                 sidebar_split: Some(split),
+                sidebar_ambient_lane: None,
                 ..expected.clone()
             },
         )
@@ -265,6 +272,7 @@ fn sidebar_split_roundtrips_including_boundaries_and_reset() {
             activity_last_opened: Default::default(),
             sidebar_width: Some(240.0),
             sidebar_split,
+            sidebar_ambient_lane: None,
             agent_sort: Some(AgentSort::Priority),
             device_order: Vec::new(),
             collapsed_repos: Vec::new(),
@@ -295,6 +303,7 @@ fn endpoint_paths_use_stable_fnv1a() {
 
 mod activity_last_opened;
 mod activity_panel;
+mod ambient_lane;
 mod device_order;
 mod sidebar_width;
 mod worktree_folds;
