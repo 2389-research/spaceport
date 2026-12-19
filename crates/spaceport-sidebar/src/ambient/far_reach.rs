@@ -30,6 +30,9 @@ use super::{
 
 mod bench;
 mod brocade;
+mod bunting;
+mod carillon;
+mod concourse;
 mod fenlight;
 mod grist;
 mod hotwork;
@@ -38,6 +41,8 @@ mod resonance;
 mod rinse;
 mod roost;
 mod snowpack;
+mod stacks;
+mod stillwater;
 mod tempest;
 
 /// The height each study is composed for, in local pixels, in the handoff's
@@ -53,30 +58,30 @@ const SPANS: [f32; 20] = [
 /// One study: the frame it draws in and the fleet's bench it draws on.
 type Study = fn(&mut G, bench::Bench);
 
-/// The study at each index, in the handoff's order. The five Habitats studies
-/// and the five Workshop ones are ported; an index that is [`None`] yet draws
-/// the floor alone, and the slices that follow fill it.
+/// The study at each index, in the handoff's order. The five Habitats, Workshop
+/// and Commons studies are ported; an index that is [`None`] yet draws the floor
+/// alone, and the slices that follow fill it.
 const STUDIES: [Option<Study>; 20] = [
-    Some(pelagia::plot),   // Pelagia
-    Some(tempest::plot),   // Tempest
-    Some(snowpack::plot),  // Snowpack
-    Some(roost::plot),     // Roost
-    Some(fenlight::plot),  // Fenlight
-    Some(hotwork::plot),   // Hotwork
-    Some(brocade::plot),   // Brocade
-    Some(grist::plot),     // Grist
-    Some(rinse::plot),     // Rinse
-    Some(resonance::plot), // Resonance
-    None,                  // Carillon
-    None,                  // Stacks
-    None,                  // Bunting
-    None,                  // Stillwater
-    None,                  // Concourse
-    None,                  // Regatta
-    None,                  // Buoyancy
-    None,                  // Seine
-    None,                  // Auger
-    None,                  // Pennon
+    Some(pelagia::plot),    // Pelagia
+    Some(tempest::plot),    // Tempest
+    Some(snowpack::plot),   // Snowpack
+    Some(roost::plot),      // Roost
+    Some(fenlight::plot),   // Fenlight
+    Some(hotwork::plot),    // Hotwork
+    Some(brocade::plot),    // Brocade
+    Some(grist::plot),      // Grist
+    Some(rinse::plot),      // Rinse
+    Some(resonance::plot),  // Resonance
+    Some(carillon::plot),   // Carillon
+    Some(stacks::plot),     // Stacks
+    Some(bunting::plot),    // Bunting
+    Some(stillwater::plot), // Stillwater
+    Some(concourse::plot),  // Concourse
+    None,                   // Regatta
+    None,                   // Buoyancy
+    None,                   // Seine
+    None,                   // Auger
+    None,                   // Pennon
 ];
 
 /// The control every Far Reach study is drawn at: the handoff's own studies read
