@@ -21,18 +21,17 @@ use gpui::{prelude::*, *};
 
 // PRD #1318 §5's ten scenes, in the order the disk plays them: demo content
 // and a track listing, so the titles stay as the reference names them.
-// i18n: data
 pub(in crate::about) const SCENES: [&str; 10] = [
-    "Last Exit",
-    "Chrome Relay",
-    "Bad Sector",
-    "Sea of RAM",
-    "Burn Rate",
-    "Liquid Signal",
-    "Sprite Rider",
-    "Deep Packet",
-    "Bounce Test",
-    "Outer Track",
+    "Last Exit",     // i18n: data
+    "Chrome Relay",  // i18n: data
+    "Bad Sector",    // i18n: data
+    "Sea of RAM",    // i18n: data
+    "Burn Rate",     // i18n: data
+    "Liquid Signal", // i18n: data
+    "Sprite Rider",  // i18n: data
+    "Deep Packet",   // i18n: data
+    "Bounce Test",   // i18n: data
+    "Outer Track",   // i18n: data
 ];
 
 /// What the transport names: the scene the picker and its count call out,

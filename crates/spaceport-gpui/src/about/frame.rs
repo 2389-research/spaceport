@@ -66,17 +66,12 @@ pub(in crate::about) const WELL: u32 = 0x16132d;
 pub(in crate::about) const BUTTON_LIGHT: u32 = 0xf4f2ff;
 /// The pressed bevel's shade edge, on the top and left.
 pub(in crate::about) const BUTTON_SHADE: u32 = 0x64617b;
-/// The plate's own shade, bottom and right.
-pub(in crate::about) const DIALOG_SHADE: u32 = 0x54536d;
-/// The one exterior shadow the design allows.
-const CAST: u32 = 0x020008bc;
 /// The picker caret, `#dbd1ff`.
 pub(in crate::about) const CARET: u32 = 0xdbd1ff;
-/// The title bar's gradient, ends: `#342176 → #55319c → #292063`.
-pub(in crate::about) const TITLE_END: u32 = 0x292063;
-pub(in crate::about) const TITLE_START: u32 = 0x342176;
-/// The picker well under the pointer: `#32245f`.
-pub(in crate::about) const WELL_HOVER: u32 = 0x32245f;
+/// The one exterior shadow the design allows.
+const CAST: u32 = 0x020008bc;
+/// The plate's own shade, bottom and right.
+pub(in crate::about) const DIALOG_SHADE: u32 = 0x54536d;
 /// The wells' own shade edges: the picker's `#605d77`, the screen's
 /// `#535267 #edecff #edecff #535267`.
 pub(in crate::about) const PICKER_SHADE: u32 = 0x605d77;
@@ -86,9 +81,14 @@ pub(in crate::about) const SCREEN_LIGHT: u32 = 0xedecff;
 /// The scroller band: its rules `#714296` over `#0a0619`.
 pub(in crate::about) const STRIP_GROUND: u32 = 0x0a0619;
 pub(in crate::about) const STRIP_RULE: u32 = 0x714296;
+/// The title bar's gradient, ends: `#342176 → #55319c → #292063`.
+pub(in crate::about) const TITLE_END: u32 = 0x292063;
+pub(in crate::about) const TITLE_START: u32 = 0x342176;
 /// The title bar's vent strip: `#9484d0` on `#392378`.
 pub(in crate::about) const VENT_GROUND: u32 = 0x392378;
 pub(in crate::about) const VENT_LINE: u32 = 0x9484d0;
+/// The picker well under the pointer: `#32245f`.
+pub(in crate::about) const WELL_HOVER: u32 = 0x32245f;
 // keep-sorted end
 
 /// A surface's bevel: the colour the light lands on, the one it leaves in
