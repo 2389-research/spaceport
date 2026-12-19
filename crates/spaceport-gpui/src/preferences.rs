@@ -116,10 +116,15 @@ pub use spaceport_settings::AgentSort;
 /// files this process resolves now hold, or, when a test owns the overrides
 /// file, what that file holds.
 fn reload_config(overrides: Option<&Path>) -> crate::Result<Config> {
-    Ok(match overrides {
-        Some(path) => Config::parse_under_defaults(&fs::read_to_string(path)?)?,
-        None => Config::load()?,
-    })
+    // `parse_under_defaults` is the settings crate's test-support surface, so
+    // only a test build reads the file overrides hold; every other build loads
+    // the files this process resolves.
+    #[cfg(test)]
+    if let Some(path) = overrides {
+        return Ok(Config::parse_under_defaults(&fs::read_to_string(path)?)?);
+    }
+    let _ = overrides;
+    Ok(Config::load()?)
 }
 
 /// The window chrome this endpoint remembers between runs.
