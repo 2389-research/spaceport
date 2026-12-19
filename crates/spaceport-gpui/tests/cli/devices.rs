@@ -226,3 +226,30 @@ fn show_reports_a_connect_the_person_still_has_to_confirm() {
     ));
     assert_eq!(device["unconfirmed"], false, "{device}");
 }
+
+/// The command line is the other way to reach the combination the launch must
+/// never see: a record whose address moved and whose automatic connection was
+/// turned back on. The answer belongs to the person, so the switch waits for
+/// it, on the record it moved and no other.
+#[test]
+fn a_moved_device_cannot_be_switched_on_from_the_command_line() {
+    let state = root("spcli-devices-confirm-automatic");
+    let hosts = moved_and_plain(state.path());
+    let before = std::fs::read_to_string(&hosts).unwrap();
+    let refused = isolated(&["rex", "devices", "automatic", "Lab", "on"], state.path());
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    assert!(
+        String::from_utf8_lossy(&refused.stderr)
+            .contains("next Connect has to be confirmed in the app"),
+        "{refused:?}"
+    );
+    assert_eq!(std::fs::read_to_string(&hosts).unwrap(), before);
+
+    let plain = isolated(&["rex", "devices", "automatic", "Box", "on"], state.path());
+    assert_eq!(plain.status.code(), Some(0), "{plain:?}");
+    assert!(
+        std::fs::read_to_string(&hosts)
+            .unwrap()
+            .contains(r#""automatic":true"#)
+    );
+}

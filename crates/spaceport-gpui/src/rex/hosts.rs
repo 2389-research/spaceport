@@ -41,6 +41,10 @@ pub enum Error {
     Probe(#[from] spaceport_rex_client::Error),
     #[error("Could not read or save Rex devices")]
     State(#[from] spaceport_state_file::Error),
+    #[error(
+        "That device's next Connect has to be confirmed in the app before it connects by itself"
+    )]
+    Unconfirmed,
     #[error("Rex needs a private Spaceport state file")]
     UnsafePath,
 }
@@ -375,7 +379,17 @@ impl Mutation {
                 }
                 hosts[index] = renamed;
             }
-            Self::SetAutomatic { on, .. } => hosts[index].automatic = on,
+            Self::SetAutomatic { on, .. } => {
+                // The move turned the automatic connection off because the new
+                // address is a decision the person has not made yet. Turning it
+                // back on before they answer would let the next launch be the
+                // thing that acts on the move, which is what the pending record
+                // exists to prevent. Turning it off is always allowed.
+                if on && hosts[index].unconfirmed {
+                    return Err(Error::Unconfirmed);
+                }
+                hosts[index].automatic = on;
+            }
         }
         Ok(())
     }

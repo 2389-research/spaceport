@@ -70,6 +70,10 @@ add-device-rex-address-checking = Verifying…
 # $device is the saved name and $target the address it answers at now.
 add-device-rex-confirm-title = Confirm connection
 add-device-rex-confirm-note = Connect { $device } at { $target }? This device's address moved, so Spaceport turned its automatic connection off. Nothing is dialled until you answer, and this answer is kept for the next Connect.
+# Refusing to switch a device back on before the Connect the move left is
+# answered. The move turned it off; turning it on again would let the next
+# launch be the thing that acts on the move.
+add-device-rex-confirm-automatic = Answer this device's next Connect first: its address moved, so Spaceport asks before it connects by itself.
 add-device-rex-auto-badge = Automatic
 # A switch: whether Spaceport opens this device by itself instead of only when
 # asked. The launch's own connect reads it; the choice is saved per device here.

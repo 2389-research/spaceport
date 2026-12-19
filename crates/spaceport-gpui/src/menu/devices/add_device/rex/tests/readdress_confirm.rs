@@ -35,12 +35,9 @@ fn pending(target: &str, label: &str) -> Host {
     host
 }
 
-/// A window on the Devices picker holding `hosts`. `windows` above one adds
-/// fixture windows beside it, which is how a test about words keeps the
-/// transport out: the connect path refuses a second window before it dials.
+/// A window on the Devices picker holding `hosts`.
 fn picker(
     hosts: Vec<Host>,
-    windows: usize,
     cx: &mut TestAppContext,
 ) -> (Entity<SpaceportWindow>, &mut VisualTestContext) {
     cx.update(|cx| {
@@ -52,9 +49,6 @@ fn picker(
             cx.global_mut::<Devices>().remember(host);
         }
     });
-    let _extra: Vec<_> = (1..windows)
-        .map(|_| cx.add_window(fixture_window))
-        .collect();
     let (view, cx) = cx.add_window_view(fixture_window);
     cx.simulate_resize(size(px(900.), px(760.)));
     view.update_in(cx, |view, window, cx| {
@@ -84,7 +78,7 @@ fn connect(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
 
 #[gpui::test]
 fn a_moved_address_asks_before_its_first_connect(cx: &mut TestAppContext) {
-    let (view, cx) = picker(vec![pending("bench", "Lab")], 1, cx);
+    let (view, cx) = picker(vec![pending("bench", "Lab")], cx);
     connect(&view, cx);
     view.read_with(cx, |view, cx| {
         let Some(manage) = view.menu.rex_device.as_ref() else {
@@ -112,7 +106,7 @@ fn a_moved_address_asks_before_its_first_connect(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_cancel_dials_nothing_and_leaves_the_question_for_next_time(cx: &mut TestAppContext) {
-    let (view, cx) = picker(vec![pending("bench", "Lab")], 1, cx);
+    let (view, cx) = picker(vec![pending("bench", "Lab")], cx);
     connect(&view, cx);
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
@@ -129,7 +123,7 @@ fn a_cancel_dials_nothing_and_leaves_the_question_for_next_time(cx: &mut TestApp
 
 #[gpui::test]
 fn answering_the_question_saves_it_and_starts_the_connect(cx: &mut TestAppContext) {
-    let (view, cx) = picker(vec![pending("bench", "Lab")], 1, cx);
+    let (view, cx) = picker(vec![pending("bench", "Lab")], cx);
     connect(&view, cx);
     // The catalog's answer to the confirmation, as the write returns it.
     let answered = cx.update(|_, cx| {
@@ -153,23 +147,44 @@ fn answering_the_question_saves_it_and_starts_the_connect(cx: &mut TestAppContex
 
 #[gpui::test]
 fn a_confirmed_record_asks_nothing_on_its_next_connect(cx: &mut TestAppContext) {
-    let (view, cx) = picker(vec![confirmed("bench", "Lab")], 2, cx);
+    let (view, cx) = picker(vec![confirmed("bench", "Lab")], cx);
     view.update_in(cx, |view, window, cx| {
         view.rex_device_action("bench", Action::Connect, window, cx);
         assert!(view.menu.rex_device.is_none(), "a confirmed record asked");
-        // It reached the connect path, which refused the second window: the
-        // question is the record's, not every Connect's.
-        assert_eq!(
-            cx.global::<Devices>().error,
-            Some(fl!("add-device-rex-window"))
-        );
+        // The connect path ran all the way to the request it starts, so the
+        // question was skipped rather than the connect refused: a gate that
+        // asked on every saved record would fail right here.
+        assert!(cx.global::<Devices>().pending.is_some());
+        assert!(cx.global::<Devices>().error.is_none());
+    });
+}
+
+#[gpui::test]
+fn a_cancel_while_the_answer_is_written_dials_nothing(cx: &mut TestAppContext) {
+    let (view, cx) = picker(vec![pending("bench", "Lab")], cx);
+    connect(&view, cx);
+    // The person answered and then cancelled before the catalog answered:
+    // the panel is gone, so the answer that lands is saved without a Connect
+    // nobody is waiting for.
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    let answered = cx.update(|_, cx| {
+        let mut hosts = cx.global::<Devices>().hosts.clone();
+        hosts[0].unconfirmed = false;
+        hosts
+    });
+    view.update_in(cx, |view, window, cx| {
+        view.rex_device_written("bench", Change::Confirm, Ok(answered), window, cx);
+        assert!(view.menu.rex_device.is_none());
+        assert!(!cx.global::<Devices>().hosts[0].unconfirmed);
         assert!(cx.global::<Devices>().pending.is_none());
+        assert!(cx.global::<Devices>().error.is_none());
     });
 }
 
 #[gpui::test]
 fn a_pane_reconnect_asks_the_same_question(cx: &mut TestAppContext) {
-    let (view, cx) = picker(vec![pending("bench", "Lab")], 1, cx);
+    let (view, cx) = picker(vec![pending("bench", "Lab")], cx);
     // The connection a Reconnect is offered for: the device lost, not
     // disconnected, so the pane still holds its stale roster.
     cx.update(|_, cx| {

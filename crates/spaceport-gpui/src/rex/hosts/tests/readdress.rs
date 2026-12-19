@@ -334,3 +334,80 @@ fn a_readdressed_record_reads_back_as_pending() -> anyhow::Result<()> {
     assert!(!record.automatic);
     Ok(())
 }
+
+/// The launch opens only the devices that are turned on, so a record the move
+/// turned off stays off until the person answers the Connect it left: turning
+/// it back on first would make the next launch the thing that acts on the move.
+/// Turning it off is nothing to refuse, and an answered record is an ordinary
+/// device again.
+#[test]
+fn a_pending_record_cannot_be_turned_back_on() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    save_in(dir, &host("lab", "Lab"))?;
+    save_in(dir, &host("office", "Office"))?;
+    update_in(
+        dir,
+        Mutation::SetAutomatic {
+            on: true,
+            target: "lab".into(),
+        },
+    )?;
+    update_in(
+        dir,
+        Mutation::Readdress {
+            addressed: addressed("bench"),
+            target: "lab".into(),
+        },
+    )?;
+    let before = fs::read(dir.join(FILE))?;
+    assert!(matches!(
+        update_in(
+            dir,
+            Mutation::SetAutomatic {
+                on: true,
+                target: "bench".into(),
+            }
+        ),
+        Err(Error::Unconfirmed)
+    ));
+    assert_eq!(fs::read(dir.join(FILE))?, before);
+    let record = &load_from(dir)?[0];
+    assert!(!record.automatic);
+    assert!(record.unconfirmed);
+    // Another device's switch still takes its answer, and off is never
+    // refused: only turning a pending record on is.
+    assert!(
+        update_in(
+            dir,
+            Mutation::SetAutomatic {
+                on: true,
+                target: "office".into(),
+            }
+        )?[1]
+            .automatic
+    );
+    update_in(
+        dir,
+        Mutation::SetAutomatic {
+            on: false,
+            target: "bench".into(),
+        },
+    )?;
+    update_in(
+        dir,
+        Mutation::ConfirmConnect {
+            target: "bench".into(),
+        },
+    )?;
+    let answered = update_in(
+        dir,
+        Mutation::SetAutomatic {
+            on: true,
+            target: "bench".into(),
+        },
+    )?;
+    assert!(answered[0].automatic);
+    assert!(!answered[0].unconfirmed);
+    Ok(())
+}

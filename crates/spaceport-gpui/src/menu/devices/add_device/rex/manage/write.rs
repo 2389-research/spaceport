@@ -15,6 +15,7 @@ fn save_failure(error: &hosts::Error) -> String {
     match error {
         hosts::Error::Conflict => fl!("add-device-rex-label-taken"),
         hosts::Error::Missing => fl!("add-device-rex-missing"),
+        hosts::Error::Unconfirmed => fl!("add-device-rex-confirm-automatic"),
         _ => fl!("add-device-rex-store"),
     }
 }
@@ -360,16 +361,23 @@ impl SpaceportWindow {
                 if matches!(change, Change::Readdress { .. }) {
                     self.disconnect_rex(target, cx);
                 }
-                if change == Change::Confirm {
-                    // The question is answered, so the panel that asked it
-                    // closes and the Connect the person pressed goes ahead
-                    // against the record the catalog now holds.
+                // The question is answered while the panel that asked it is
+                // still up, so that panel closes and the Connect the person
+                // pressed goes ahead against the record the catalog now holds.
+                // A panel that closed meanwhile — a Cancel while this write
+                // ran — dials nothing: the answer is saved, and the next
+                // Connect is an ordinary one.
+                let asking =
+                    self.menu.rex_device.as_ref().is_some_and(|manage| {
+                        manage.target == target && manage.step == Step::Confirm
+                    });
+                if change == Change::Confirm && asking {
                     self.menu.rex_device = None;
                     window.focus(&self.menu.focus, cx);
-                    let confirmed = cx.try_global::<Devices>().and_then(|devices| {
+                    let record = cx.try_global::<Devices>().and_then(|devices| {
                         devices.hosts.iter().find(|host| host.target == at).cloned()
                     });
-                    if let Some(host) = confirmed {
+                    if let Some(host) = record {
                         self.join_rex(
                             host.target.clone(),
                             host.label.clone(),
