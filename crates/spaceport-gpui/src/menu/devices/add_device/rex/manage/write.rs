@@ -137,14 +137,27 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) {
         let (checking, typed) = (target.clone(), address.clone());
-        let job = cx.background_spawn(async move {
-            let addressed = hosts::readdress(&checking, &typed)?;
-            hosts::update(Mutation::Readdress {
-                addressed,
-                target: checking,
-            })
+        let write = cx.global_mut::<Devices>().begin_catalog_write();
+        let job = cx.update_global::<Devices, _>(|devices, cx| {
+            devices.start_catalog_job(
+                async move {
+                    let addressed = hosts::readdress(&checking, &typed)?;
+                    hosts::update(Mutation::Readdress {
+                        addressed,
+                        target: checking,
+                    })
+                },
+                cx,
+            )
         });
-        self.await_rex_device_write(target, Change::Readdress { address }, job, window, cx);
+        self.await_rex_device_write(
+            target,
+            Change::Readdress { address },
+            write,
+            job,
+            window,
+            cx,
+        );
     }
 
     pub(super) fn forget_rex_device(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -220,17 +233,22 @@ impl SpaceportWindow {
             Mutation::Forget { .. } => Change::Forget,
             _ => Change::Edit,
         };
-        let job = cx.background_spawn(async move { hosts::update(mutation) });
-        self.await_rex_device_write(target, change, job, window, cx);
+        let write = cx.global_mut::<Devices>().begin_catalog_write();
+        let job = cx.update_global::<Devices, _>(|devices, cx| {
+            devices.start_catalog_job(async move { hosts::update(mutation) }, cx)
+        });
+        self.await_rex_device_write(target, change, write, job, window, cx);
     }
 
     /// Holds the panel while `job` runs and hands its answer to the panel that
     /// asked, so one change is written at a time and no key reaches a device the
-    /// catalog is already rewriting.
+    /// catalog is already rewriting. `write` is the job's number, which tells a
+    /// late answer from the newest one.
     fn await_rex_device_write(
         &mut self,
         target: String,
         change: Change,
+        write: u64,
         job: Task<Result<Vec<Host>, hosts::Error>>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -243,7 +261,7 @@ impl SpaceportWindow {
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
             let _ = this.update_in(cx, |this, window, cx| {
-                this.rex_device_written(&target, change, result, window, cx)
+                this.rex_device_written(&target, change, write, result, window, cx)
             });
         })
         .detach();
@@ -258,10 +276,19 @@ impl SpaceportWindow {
         &mut self,
         target: &str,
         change: Change,
+        write: u64,
         result: Result<Vec<Host>, hosts::Error>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Only the newest catalog write has anything to say. One that resumes
+        // after a later write is already superseded on disk, and the panel
+        // waits for the write still running rather than putting back a list
+        // the newest one replaced or showing a refusal already answered.
+        if !cx.global_mut::<Devices>().catalog_answer_is_newest(write) {
+            cx.notify();
+            return;
+        }
         let open = self
             .menu
             .rex_device
@@ -361,19 +388,22 @@ impl SpaceportWindow {
                 if matches!(change, Change::Readdress { .. }) {
                     self.disconnect_rex(target, cx);
                 }
-                // The question is answered while the panel that asked it is
-                // still up, so that panel closes and the Connect the person
-                // pressed goes ahead against the record the catalog now holds.
-                // A panel that closed meanwhile — a Cancel while this write
-                // ran — dials nothing: the answer is saved, and the next
-                // Connect is an ordinary one.
-                let asking =
-                    self.menu.rex_device.as_ref().is_some_and(|manage| {
-                        manage.target == target && manage.step == Step::Confirm
-                    });
-                if change == Change::Confirm && asking {
-                    self.menu.rex_device = None;
-                    window.focus(&self.menu.focus, cx);
+                if change == Change::Confirm {
+                    // The question is answered, and the answer is committed: the
+                    // Connect the person pressed goes ahead against the record
+                    // the catalog now holds. A write owns the panel while it
+                    // runs, so the question cannot be dismissed half-answered;
+                    // one something else dismissed still lands on the answer the
+                    // person has already given.
+                    let asking = self
+                        .menu
+                        .rex_device
+                        .as_ref()
+                        .is_some_and(|manage| manage.target == target);
+                    if asking {
+                        self.menu.rex_device = None;
+                        window.focus(&self.menu.focus, cx);
+                    }
                     let record = cx.try_global::<Devices>().and_then(|devices| {
                         devices.hosts.iter().find(|host| host.target == at).cloned()
                     });

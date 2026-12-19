@@ -1,6 +1,7 @@
 // ABOUTME: The saved Rex device panel: its name, address, automatic connection, order and removal.
 // ABOUTME: Refuse a change here first, then show the catalog the background write answered with.
 use super::{Devices, device_lines};
+use crate::menu::Page;
 use crate::rex::hosts::Host;
 use crate::search_input::SearchInput;
 use crate::{SpaceportWindow, i18n::fl};
@@ -35,6 +36,10 @@ pub(in crate::menu) struct Manage {
     /// server before anything is written, so it never lands in a record first.
     pub(super) address: Entity<SearchInput>,
     pub(super) step: Step,
+    /// Whether the picker was opened only to ask this panel's question, which
+    /// is how a Connect from a pane's own Reconnect arrives. Closing the panel
+    /// then gives the keyboard back to the pane rather than to the picker.
+    pub(super) return_to_pane: bool,
     /// A catalog write this panel began, still running. The panel takes no
     /// keys until it answers, so one change is written at a time.
     pub(super) writing: bool,
@@ -129,6 +134,7 @@ impl SpaceportWindow {
             input,
             address,
             step: Step::Manage,
+            return_to_pane: false,
             writing: false,
             error: None,
         });
@@ -136,22 +142,49 @@ impl SpaceportWindow {
     }
 
     /// Opens the panel on the question a readdress left, for the Connect that
-    /// reached it. Nothing is dialled until the question is answered.
+    /// reached it. Nothing is dialled until the question is answered. A Connect
+    /// from a pane's own Reconnect has no picker behind it, and the panel is
+    /// drawn, and given the keys, only on the Devices page, so the question
+    /// opens that page first; a Connect from the picker itself finds it open.
     pub(in crate::menu) fn ask_rex_connect(
         &mut self,
         target: &str,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.open_rex_device(target, window, cx);
-        if self.menu.rex_device.is_some() {
-            self.set_rex_step(Step::Confirm, window, cx);
+        let from_a_pane = self.menu.page != Some(Page::Devices);
+        if from_a_pane {
+            if !self.open_menu(window, cx) {
+                return;
+            }
+            self.menu.page = Some(Page::Devices);
+            self.menu.anchor = self.sessions_anchor.get();
         }
+        self.open_rex_device(target, window, cx);
+        if self.menu.rex_device.is_none() {
+            return;
+        }
+        if let Some(manage) = self.menu.rex_device.as_mut() {
+            manage.return_to_pane = from_a_pane;
+        }
+        self.set_rex_step(Step::Confirm, window, cx);
     }
 
+    /// Closes the panel. A question the app opened the picker for gives the
+    /// keyboard back to the pane the Connect started in; a panel opened from
+    /// the picker returns to the picker.
     fn close_rex_device(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let return_to_pane = self
+            .menu
+            .rex_device
+            .as_ref()
+            .is_some_and(|manage| manage.return_to_pane);
         self.menu.rex_device = None;
-        window.focus(&self.menu.focus, cx);
+        if return_to_pane {
+            self.dismiss_menu(window, cx);
+        } else {
+            window.focus(&self.menu.focus, cx);
+        }
         cx.notify();
     }
 
@@ -195,7 +228,10 @@ impl SpaceportWindow {
             ("enter", Step::Manage) => self.rename_rex_device(window, cx),
             ("enter", Step::Address) => self.check_rex_address(window, cx),
             ("enter", Step::Forget) => self.forget_rex_device(window, cx),
-            ("enter", Step::Confirm) => self.confirm_rex_connect(window, cx),
+            // A held Enter is the key that opened the question still
+            // repeating: an answer to a trust decision takes a fresh press.
+            ("enter", Step::Confirm) if !event.is_held => self.confirm_rex_connect(window, cx),
+            ("enter", Step::Confirm) => {}
             ("escape", Step::Confirm) => self.close_rex_device(window, cx),
             ("escape", Step::Address | Step::Forget) => self.set_rex_step(Step::Manage, window, cx),
             ("escape", Step::Manage) => self.close_rex_device(window, cx),
@@ -346,25 +382,29 @@ impl SpaceportWindow {
             .justify_end()
             .gap(px(8.))
             .child(
+                // A write that is running owns the panel, as it does the keys:
+                // leaving mid-write would leave the answer half-given.
                 panel_button(
                     theme,
                     ("rex-device-cancel", "rex-device-cancel"),
                     cancel,
-                    true,
+                    !manage.writing,
                 )
-                .on_click(cx.listener(|this, _, window, cx| {
-                    // Escape's own step: a question goes back to the device,
-                    // and the device goes back to the picker. The confirmation
-                    // a Connect raised answers no question by closing, so it
-                    // leaves for the picker and dials nothing.
-                    let step = this.menu.rex_device.as_ref().map(|manage| manage.step);
-                    match step {
-                        Some(Step::Manage | Step::Confirm) | None => {
-                            this.close_rex_device(window, cx)
+                .when(!manage.writing, |button| {
+                    button.on_click(cx.listener(|this, _, window, cx| {
+                        // Escape's own step: a question goes back to the device,
+                        // and the device goes back to the picker. The
+                        // confirmation a Connect raised answers no question by
+                        // closing, so it leaves and dials nothing.
+                        let step = this.menu.rex_device.as_ref().map(|manage| manage.step);
+                        match step {
+                            Some(Step::Manage | Step::Confirm) | None => {
+                                this.close_rex_device(window, cx)
+                            }
+                            Some(_) => this.set_rex_step(Step::Manage, window, cx),
                         }
-                        Some(_) => this.set_rex_step(Step::Manage, window, cx),
-                    }
-                })),
+                    }))
+                }),
             )
             .child(
                 panel_button(

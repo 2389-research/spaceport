@@ -229,3 +229,46 @@ fn managing_a_connected_device_leaves_it_connected(cx: &mut TestAppContext) {
         assert!(Monitor::find(Some("lab"), cx).is_some());
     });
 }
+
+/// Two catalog writes for one device can answer out of order. The window keeps
+/// the list the newest one wrote, so a late answer never puts back a name, an
+/// address or a pending question the newer write already replaced.
+#[gpui::test]
+fn a_late_answer_from_an_older_write_keeps_the_newest_list(cx: &mut TestAppContext) {
+    let (view, cx) = picker(&[("lab", "Lab"), ("office", "Office")], cx);
+    let (older, newer) = cx.update(|_, cx| {
+        let devices = cx.global_mut::<Devices>();
+        (devices.begin_catalog_write(), devices.begin_catalog_write())
+    });
+    let saved = cx.read(|cx| cx.global::<Devices>().hosts.clone());
+    // The newer write answers first, with the device forgotten.
+    let newest = vec![saved[0].clone()];
+    view.update_in(cx, |view, window, cx| {
+        view.rex_device_written(
+            "office",
+            super::super::manage::Change::Forget,
+            newer,
+            Ok(newest.clone()),
+            window,
+            cx,
+        );
+        assert_eq!(cx.global::<Devices>().hosts.len(), 1);
+    });
+    // The older write resumes last, still naming the device it forgot.
+    view.update_in(cx, |view, window, cx| {
+        view.rex_device_written(
+            "office",
+            super::super::manage::Change::Forget,
+            older,
+            Ok(saved.clone()),
+            window,
+            cx,
+        );
+        assert_eq!(
+            cx.global::<Devices>().hosts.len(),
+            1,
+            "a late answer from an older write replaced the newest list"
+        );
+        assert!(cx.global::<Devices>().hosts[0].target == "lab");
+    });
+}

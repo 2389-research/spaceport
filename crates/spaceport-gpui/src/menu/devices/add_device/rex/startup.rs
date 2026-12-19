@@ -79,6 +79,15 @@ impl SpaceportWindow {
             else {
                 continue;
             };
+            // A record the catalog changed after the queue was filled is not
+            // something a launch opens: a readdress turned its automatic
+            // connection off and left a question only the person can answer,
+            // and a device they switched off is not opted in either. Skipping
+            // it is not a refusal, so it does not keep its place and hold the
+            // devices behind it.
+            if host.unconfirmed || !host.automatic {
+                continue;
+            }
             let address = host.target.clone();
             let label = host.label.clone();
             if !self.join_rex(address, label, Some(host), Keys::Startup, window, cx) {

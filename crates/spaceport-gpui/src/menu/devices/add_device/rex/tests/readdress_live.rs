@@ -101,11 +101,13 @@ fn a_readdress_of_a_connected_device_ends_that_connection(cx: &mut TestAppContex
     manage_panel(&view, cx);
     view.update_in(cx, |view, window, cx| {
         let saved = saved_after_readdress("lab", "bench", cx);
+        let write = cx.global_mut::<Devices>().begin_catalog_write();
         view.rex_device_written(
             "lab",
             Change::Readdress {
                 address: "bench".into(),
             },
+            write,
             Ok(saved),
             window,
             cx,
@@ -148,11 +150,13 @@ fn a_readdress_of_a_background_device_ends_it_too(cx: &mut TestAppContext) {
     });
     view.update_in(cx, |view, window, cx| {
         let saved = saved_after_readdress("office", "bench", cx);
+        let write = cx.global_mut::<Devices>().begin_catalog_write();
         view.rex_device_written(
             "office",
             Change::Readdress {
                 address: "bench".into(),
             },
+            write,
             Ok(saved),
             window,
             cx,
@@ -190,7 +194,8 @@ fn a_rename_of_a_connected_device_keeps_its_connection(cx: &mut TestAppContext) 
                 renamed
             })
             .collect::<Vec<_>>();
-        view.rex_device_written("lab", Change::Edit, Ok(saved), window, cx);
+        let write = cx.global_mut::<Devices>().begin_catalog_write();
+        view.rex_device_written("lab", Change::Edit, write, Ok(saved), window, cx);
     });
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
@@ -231,11 +236,13 @@ fn a_readdress_moves_the_devices_saved_pane_to_the_new_address(cx: &mut TestAppC
     manage_panel(&view, cx);
     view.update_in(cx, |view, window, cx| {
         let saved_list = saved_after_readdress("lab", "bench", cx);
+        let write = cx.global_mut::<Devices>().begin_catalog_write();
         view.rex_device_written(
             "lab",
             Change::Readdress {
                 address: "bench".into(),
             },
+            write,
             Ok(saved_list),
             window,
             cx,
@@ -273,11 +280,13 @@ fn a_readdress_of_an_unconnected_device_leaves_nothing_to_end(cx: &mut TestAppCo
     });
     view.update_in(cx, |view, window, cx| {
         let saved = saved_after_readdress("lab", "bench", cx);
+        let write = cx.global_mut::<Devices>().begin_catalog_write();
         view.rex_device_written(
             "lab",
             Change::Readdress {
                 address: "bench".into(),
             },
+            write,
             Ok(saved),
             window,
             cx,
@@ -301,11 +310,13 @@ fn a_readdress_whose_panel_closed_leaves_the_catalog_moved(cx: &mut TestAppConte
         // but the write's answer and the connection's end still land.
         view.menu.rex_device = None;
         let saved = saved_after_readdress("lab", "bench", cx);
+        let write = cx.global_mut::<Devices>().begin_catalog_write();
         view.rex_device_written(
             "lab",
             Change::Readdress {
                 address: "bench".into(),
             },
+            write,
             Ok(saved),
             window,
             cx,
@@ -326,11 +337,13 @@ fn a_refused_readdress_leaves_the_live_connection_alone(cx: &mut TestAppContext)
     let (view, cx) = picker(&[("lab", "Lab")], cx);
     manage_panel(&view, cx);
     view.update_in(cx, |view, window, cx| {
+        let write = cx.global_mut::<Devices>().begin_catalog_write();
         view.rex_device_written(
             "lab",
             Change::Readdress {
                 address: "bench".into(),
             },
+            write,
             Err(hosts::Error::Identity),
             window,
             cx,

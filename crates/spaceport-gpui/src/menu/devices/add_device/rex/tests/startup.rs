@@ -219,3 +219,46 @@ fn a_device_that_fails_to_open_at_launch_is_named_in_a_notice(cx: &mut TestAppCo
         });
     });
 }
+
+/// A record the catalog changed after the queue was filled — a readdress while
+/// the launch waited, or a device the person switched off — is skipped rather
+/// than refused, so it does not keep its place and hold the devices behind it.
+/// A refusal that is only about this moment keeps its place, which
+/// `a_launch_waits_for_a_request_already_in_flight` pins.
+#[gpui::test]
+fn a_launch_moves_on_past_a_record_it_may_no_longer_open(cx: &mut TestAppContext) {
+    let mut devices = Devices::with_hosts(vec![
+        host("lab", true),
+        host("studio", true),
+        host("office", true),
+    ]);
+    devices.queue_startup();
+    // Between the queue and the launch: lab was readdressed and studio was
+    // turned off, and the queue still names both of them.
+    devices.hosts[0].unconfirmed = true;
+    devices.hosts[0].automatic = false;
+    devices.hosts[1].automatic = false;
+    let queued: Vec<&str> = devices.startup.iter().map(String::as_str).collect();
+    assert_eq!(queued, ["lab", "studio", "office"]);
+    cx.update(|cx| {
+        crate::bind_keys(cx);
+        crate::rex_feature::install(true, cx);
+        cx.set_global(devices);
+    });
+    let (view, cx) = cx.add_window_view(fixture_window);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local;
+            assert!(view.open_next_rex(window, cx));
+            // lab and studio left the queue without opening: no question was
+            // raised for the readdressed record, and office is the device whose
+            // connect the launch began.
+            assert!(cx.global::<Devices>().startup.is_empty());
+            assert!(cx.global::<Devices>().pending.is_some());
+            assert!(view.menu.rex_device.is_none());
+            assert!(cx.global::<Devices>().error.is_none());
+            // The record itself is untouched: skipping it is not answering it.
+            assert!(cx.global::<Devices>().hosts[0].unconfirmed);
+        });
+    });
+}
