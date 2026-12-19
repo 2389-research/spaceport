@@ -555,8 +555,10 @@ impl SpaceportWindow {
     /// One display frame while the About box is open: the seconds the window has
     /// run go to the box's clocks, which are the box's to keep, and the stage
     /// asks for the picture at this instant. A box whose reader paused the
-    /// motion with the sound off keeps its clocks still, so it asks for nothing
-    /// and redraws nothing, and no frame is drawn while the box is hidden.
+    /// motion with the sound off keeps its clocks still and asks for nothing
+    /// while the look stands; a palette, a style, a ground, the lettering or a
+    /// chosen scene still asks, because the picture is no longer the one on the
+    /// stage. No frame is drawn while the box is hidden.
     fn advance_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.about.route != crate::about::Route::Document {
             return;
@@ -571,11 +573,16 @@ impl SpaceportWindow {
         }
         self.about_since = Some(now);
         let open = self.about.token();
-        if !self.about.tick(open, seconds) {
-            return;
-        }
+        let moved = self.about.tick(open, seconds);
         let stage = self.about_stage_box(window.viewport_size());
         let elapsed = self.about.scene_time.seconds();
+        let session = &self.about;
+        let stale = self
+            .about_frame
+            .update(cx, |frame, _| frame.stale(session, elapsed, stage, window));
+        if !moved && !stale {
+            return;
+        }
         let session = &self.about;
         self.about_frame.update(cx, |frame, cx| {
             frame.request(session, elapsed, stage, window, cx)

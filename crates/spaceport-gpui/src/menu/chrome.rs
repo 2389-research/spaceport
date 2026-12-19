@@ -25,6 +25,11 @@ impl SpaceportWindow {
         // A gallery left open by an earlier page gives back the style it
         // previewed, as closing it would.
         self.cancel_ambient_preview(cx);
+        // A page that was About gives its picture and its job back, as
+        // dismissing it does: another page is opened without one.
+        if self.menu.page == Some(Page::About) {
+            self.close_about_frame(window, cx);
+        }
         self.menu.reset();
         self.apply_shared_theme(cx);
         self.menu.endpoint_target = (

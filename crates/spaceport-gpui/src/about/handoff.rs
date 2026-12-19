@@ -413,6 +413,15 @@ impl Handoff {
             || self.waiting == Some(*input)
     }
 
+    /// Whether `input` at `destination` is a look or a box this handoff has not
+    /// been asked for: the stage's look or its size moved since the last
+    /// request. A paused box asks nothing of its clocks, so this is what tells
+    /// the window that a palette, a style, a ground, the lettering or a chosen
+    /// scene still wants a picture.
+    fn stale(&self, input: &FrameInput, destination: Destination) -> bool {
+        self.look != Some(input.look()) || self.destination != Some(destination)
+    }
+
     /// Takes the presented picture off the stage, keeping its texture for the
     /// window to drop at the next paint.
     fn retire(&mut self) {
@@ -455,6 +464,22 @@ impl FrameView {
         {
             self.start(input, destination, cx);
         }
+    }
+
+    /// Whether the box's look or the stage's size has moved since the last
+    /// request, so a box whose motion is paused still asks for its new picture.
+    pub(crate) fn stale(
+        &self,
+        session: &AboutSession,
+        elapsed: f64,
+        stage: Size<Pixels>,
+        window: &Window,
+    ) -> bool {
+        let Some(destination) = Destination::of(stage, window.scale_factor()) else {
+            return false;
+        };
+        self.handoff
+            .stale(&FrameInput::of(session, elapsed), destination)
     }
 
     /// Ends the handoff of a box that is closing.

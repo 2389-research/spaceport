@@ -9,8 +9,9 @@
 //! every key to the page first, and a key the page does not spend falls through
 //! to the chrome, which closes the box as it always has. Nothing here reaches
 //! another page, another window or a pane. A key held with a platform modifier —
-//! Command, Control, Alt — is never spent here, so the system's own shortcuts
-//! keep working while the box is open.
+//! Command, Control, Alt — is never spent here: the box's own state does not
+//! move on it. What the overlay does with a key no page spends is the overlay's
+//! own business and this page leaves it as it was.
 //!
 //! Only the 1.0 route's stops exist to walk. The legacy overlay has none of them
 //! on screen, so it keeps the chrome's own keys — Enter and Escape close the box

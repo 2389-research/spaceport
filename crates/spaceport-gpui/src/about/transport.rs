@@ -35,6 +35,9 @@ const SHELL: f32 = 14.;
 /// The gap the row leaves between two controls, and between the row's edge and
 /// its first, in multiples of the type's size.
 const GAP_SHARE: f32 = 0.4;
+/// The gap the picker keeps between its name and the caret beside it, in pixels:
+/// the row's budget subtracts it as the shell does.
+const PICKER_GAP: f32 = 4.;
 
 /// How much of the picker's name the row has room to draw. What the control
 /// announces is always the whole of it, so a shortened row still says which
@@ -122,7 +125,9 @@ pub(super) fn words(width: f32, text: f32, session: &AboutSession) -> Words {
     // name it draws.
     let beside = (Control::ALL.len() - 1) as f32 * (GLYPH_SHARE * text + SHELL)
         + (Control::ALL.len() - 1) as f32 * GAP_SHARE * text;
-    let own = GLYPH_SHARE * text + SHELL;
+    // The picker's own shell holds its glyph beside the name at a 4 px gap: a
+    // label that only just fits the box would wrap the row.
+    let own = GLYPH_SHARE * text + SHELL + PICKER_GAP;
     let room = width - 2. * GAP_SHARE * text - beside - own;
     let fits = |label: &str| drawn_len(label) as f32 * ADVANCE * text <= room;
     if fits(&session.scene_label()) {
@@ -182,7 +187,7 @@ impl SpaceportWindow {
             .flex()
             .flex_row()
             .items_center()
-            .gap(px(4.))
+            .gap(px(PICKER_GAP))
             .child(div().flex_none().child(words.label(&self.about)))
             .child(control.glyph(&self.about));
         self.transport_focus(shell, control, cx)

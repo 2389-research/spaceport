@@ -415,8 +415,8 @@ fn the_boxes_own_keys_drive_the_picture(cx: &mut TestAppContext) {
     assert_eq!(view.read_with(cx, |view, _| view.about.scene), opened);
 }
 
-/// A key held with a platform modifier is not the box's: the system's own
-/// shortcuts keep working while About is open.
+/// A key held with a platform modifier is not the box's: the box's own state
+/// does not move on it.
 #[gpui::test]
 fn a_system_shortcut_is_never_swallowed(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);

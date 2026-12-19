@@ -185,16 +185,18 @@ fn a_light_preview_draws_the_artwork_on_a_light_panel(cx: &mut TestAppContext) {
 /// Every treatment the transport offers is its own picture: the twenty scenes and
 /// styles in three palettes, on both panels and with the lettering on and off are
 /// each a different look, so no combination is served the picture of another.
+/// One open is used throughout, so the session token cannot be what tells the
+/// handoff that two looks differ.
 #[gpui::test]
 fn every_treatment_is_its_own_picture() {
     let mut handoff = Handoff::default();
+    let mut session = opened();
     let mut drawn = 0;
     for scene in Scene::ALL {
         for style in Style::ALL {
             for palette in Palette::ALL {
                 for panel in Ground::ALL {
                     for lettering in [true, false] {
-                        let mut session = opened();
                         session.scene = scene;
                         session.style = style;
                         session.palette = palette;
@@ -221,4 +223,68 @@ fn every_treatment_is_its_own_picture() {
         }
     }
     assert_eq!(drawn, Scene::ALL.len() * 2 * 3 * 2 * 2);
+}
+
+/// A palette, a raster or the lettering is a different picture at the same
+/// instant: each reaches the stage through the handoff, not only as a look that
+/// compares unequal, and none of them costs a phase.
+#[gpui::test]
+fn a_palette_a_raster_or_the_lettering_redraws_the_stage(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let mut session = opened();
+    ask(&view, &session, 1.25, cx);
+    cx.run_until_parked();
+    paint(cx);
+    let full = shown_picture(&view, cx);
+
+    session.show_palette(Palette::Mono);
+    ask(&view, &session, 1.25, cx);
+    cx.run_until_parked();
+    paint(cx);
+    let mono = shown_picture(&view, cx);
+    assert_ne!(mono, full, "the Mono palette drew the Full color picture");
+
+    session.draw_as(Style::Pixel);
+    ask(&view, &session, 1.25, cx);
+    cx.run_until_parked();
+    paint(cx);
+    let pixel = shown_picture(&view, cx);
+    assert_ne!(pixel, mono, "the Pixel raster drew the Vector picture");
+
+    session.toggle_lettering();
+    ask(&view, &session, 1.25, cx);
+    cx.run_until_parked();
+    paint(cx);
+    let bare = shown_picture(&view, cx);
+    assert_ne!(
+        bare, pixel,
+        "hiding the lettering drew the lettered picture"
+    );
+    view.read_with(cx, |view, _| {
+        let shown = view.handoff.shown.as_ref().expect("the bare frame");
+        assert_eq!(shown.input.elapsed, 1.25, "a change cost a phase");
+    });
+}
+
+/// The window asks for a picture when a clock moved; a paused box whose motion
+/// is off therefore has its look answer for itself, so a palette, a raster, the
+/// lettering, the panel or a chosen scene still reaches the stage.
+#[gpui::test]
+fn a_look_change_is_stale_even_though_the_clock_is_still(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let mut session = opened();
+    ask(&view, &session, 0., cx);
+    cx.run_until_parked();
+    let stale = |session: &AboutSession, cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            view.read_with(cx, |view, _| view.stale(session, 0., stage(), window))
+        })
+    };
+    assert!(!stale(&session, cx), "an unchanged look asked again");
+    session.show_palette(Palette::Mono);
+    assert!(stale(&session, cx), "a palette change did not ask");
+    session.draw_as(Style::Pixel);
+    assert!(stale(&session, cx), "a raster change did not ask");
+    session.select(Scene::BounceTest);
+    assert!(stale(&session, cx), "a chosen scene did not ask");
 }

@@ -79,6 +79,28 @@ fn every_row_announces_its_scene_and_the_one_in_use_is_selected(cx: &mut TestApp
         tree.contains(&crate::about::picker::label(selected)),
         "the row on the stage is not announced"
     );
+    // And the row in use is the one the tree marks selected: the announcement
+    // names every row, the marking says which of them the stage draws.
+    let parsed: serde_json::Value = serde_json::from_str(&tree).expect("the tree is JSON");
+    let nodes = parsed["nodes"].as_object().expect("the tree has nodes");
+    let marked: Vec<&serde_json::Value> = nodes
+        .values()
+        .filter(|node| {
+            node["aria"]["role"] == "ListBoxOption"
+                && node["aria"]["selected"].as_bool() == Some(true)
+        })
+        .collect();
+    assert_eq!(
+        marked.len(),
+        1,
+        "the tree marks {} rows selected",
+        marked.len()
+    );
+    assert_eq!(
+        marked[0]["aria"]["label"].as_str(),
+        Some(crate::about::picker::label(selected).as_str()),
+        "the selected row is not the scene on the stage"
+    );
 }
 
 /// A press on a row swaps the picture and closes the menu: the row is a choice,
@@ -90,8 +112,13 @@ fn a_row_swaps_the_picture_and_closes_the_menu(cx: &mut TestAppContext) {
     let before = on_stage(&view, cx);
     open_menu(cx);
     // The box opens on whichever scene this launch drew, so the row pressed is
-    // the one a step on from it — the press has to move the picture.
-    let chosen = before.step(true);
+    // the first one that is not it: the top row is always on screen, and the
+    // press has to move the picture.
+    let chosen = Scene::ALL
+        .iter()
+        .copied()
+        .find(|scene| *scene != before)
+        .expect("ten scenes, one of them not on the stage");
     assert_ne!(chosen, before, "the fixture must move the picture");
     let row = bounds(cx, row_selector(chosen));
     cx.simulate_click(row.center(), Modifiers::default());
