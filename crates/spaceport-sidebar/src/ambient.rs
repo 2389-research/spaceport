@@ -63,20 +63,21 @@ pub const MAX_ALPHA: f32 = 0.6;
 /// shapes over it are what the eye finds.
 pub const FLOOR: f32 = 0.05;
 
-/// The height a preview is composed at, in pixels: [`stage::FULL_ROOM`], the
-/// shortest panel a study draws its figure in at full strength. A thumbnail is
-/// drawn as small as 56 × 28, and a study fades a panel that short to its floor
-/// alone, so a preview is composed this tall and scaled into the box it is
-/// drawn in rather than composed at the box's own size.
-pub(crate) const PREVIEW_HEIGHT: f32 = stage::FULL_ROOM;
+/// The height a preview is composed at, in pixels: taller than the tallest span
+/// any family composes a study for, so the stage scales a study's figure the
+/// same down the preview as across it — `scale_y == scale_x`, the panel at
+/// full room — rather than squashing it into a shorter box.
+pub(crate) const PREVIEW_HEIGHT: f32 = 320.;
 
-/// The width a preview is composed at: twice its height, the 2:1 box every
-/// thumbnail is drawn in and the handoff's own stills are, so scaling a frame
-/// into one of them distorts nothing. The stage stretches the composed figure
-/// across this width as it does in any panel wider than the composed
-/// `BASE_WIDTH`, so a thumbnail shows the wide look rather than a narrow figure
-/// in a wide box.
-pub(crate) const PREVIEW_WIDTH: f32 = PREVIEW_HEIGHT * 2.;
+/// The width a preview is composed at: the sidebar's own composed width,
+/// [`stage::BASE_WIDTH`], so a thumbnail shows the figure the rows get rather
+/// than that figure stretched across a wider panel.
+pub(crate) const PREVIEW_WIDTH: f32 = stage::BASE_WIDTH;
+
+/// The proportions a preview is composed at — a tall panel, `232 × 320` — which
+/// a thumbnail's box keeps: a frame painted into a box of this ratio is neither
+/// stretched nor cut, so a study reads in a gallery as it does in the sidebar.
+pub const PREVIEW_ASPECT: f32 = PREVIEW_WIDTH / PREVIEW_HEIGHT;
 
 /// The narrowest a preview's stroke is drawn, in pixels: a shape scaled down to
 /// a thumbnail keeps its lines rather than thinning them away.
@@ -343,15 +344,15 @@ pub fn layer(
 /// show what a scene looks like before it is chosen. Off draws the panel's
 /// fill alone.
 ///
-/// `bounds` is the 2:1 box a thumbnail is drawn in, which is what a study's
-/// frame is composed at in miniature: it is laid out at [`PREVIEW_WIDTH`] by
-/// [`PREVIEW_HEIGHT`] and scaled to `bounds`' width, because a study fades a
-/// panel as short as a thumbnail to its floor alone. A box off that ratio is
-/// drawn at its width and its edges are cut, so a caller that sizes one from a
-/// layout keeps the 2:1 it was drawn for. `ornaments` is what the config asks
-/// the scene to draw about its figure, so a thumbnail shows what picking the
-/// style would put behind the rows. Nothing here reads the clock, so a
-/// thumbnail is the still of the scene it names.
+/// `bounds` is the box a thumbnail is drawn in, which keeps [`PREVIEW_ASPECT`]:
+/// the study's frame is composed at [`PREVIEW_WIDTH`] by [`PREVIEW_HEIGHT`] and
+/// scaled to `bounds`' width, so a box of those proportions shows the figure
+/// the sidebar draws, unsquashed. A box off that ratio is drawn at its width and
+/// its edges are cut, so a caller that sizes one from a layout keeps the
+/// preview's own aspect. `ornaments` is what the config asks the scene to draw
+/// about its figure, so a thumbnail shows what picking the style would put
+/// behind the rows. Nothing here reads the clock, so a thumbnail is the still of
+/// the scene it names.
 pub fn preview(
     ambient: Ambient,
     ornaments: AmbientOrnaments,

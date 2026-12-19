@@ -94,17 +94,20 @@ fn in_view(cx: &mut VisualTestContext, tile: &'static str) -> bool {
     tile.top() >= gallery.top() && tile.bottom() <= gallery.bottom() + px(1.)
 }
 
-/// The row's control draws the scene in force at 56 × 28 beside its name, every
-/// tile draws its own preview above the name it is picked by, and the scene in
-/// force carries the check.
+/// The row's control draws the scene in force in the composed panel's own
+/// portrait proportions beside its name, every tile draws its own preview above
+/// the name it is picked by, and the scene in force carries the check.
 #[gpui::test]
 fn the_control_and_every_tile_show_their_scene(cx: &mut TestAppContext) {
     let (_view, cx, _config) = sidebar(cx);
     let thumb = cx
         .debug_bounds("sidebar-ambient-thumb")
         .unwrap_or_else(|| panic!("the row draws the scene in force"));
-    assert_eq!(thumb.size.width, px(56.));
-    assert_eq!(thumb.size.height, px(28.));
+    let aspect = f32::from(thumb.size.width) / f32::from(thumb.size.height);
+    assert!(
+        (aspect - spaceport_sidebar::ambient::PREVIEW_ASPECT).abs() < 0.01,
+        "the row's thumbnail is the sidebar panel's tall figure: {thumb:?}"
+    );
     let control = cx.debug_bounds("sidebar-ambient-control").unwrap();
     assert!(
         thumb.left() >= control.left() && thumb.right() < control.right(),
@@ -117,9 +120,10 @@ fn the_control_and_every_tile_show_their_scene(cx: &mut TestAppContext) {
                 format!("settings-ambient-tile-{}-thumb", style.as_str()).into_boxed_str(),
             ))
             .unwrap_or_else(|| panic!("{style:?} draws no preview"));
+        let aspect = f32::from(thumb.size.width) / f32::from(thumb.size.height);
         assert!(
-            (thumb.size.height * 2. - thumb.size.width).abs() <= px(1.),
-            "{style:?} draws its preview off a 2:1 box: {thumb:?}"
+            (aspect - spaceport_sidebar::ambient::PREVIEW_ASPECT).abs() < 0.01,
+            "{style:?} draws its preview off the sidebar panel's aspect: {thumb:?}"
         );
     }
     // The window opens on Off, so Off's tile is the one carrying the check.
@@ -301,9 +305,9 @@ fn a_client_decorated_window_draws_the_rows_its_keys_step(cx: &mut TestAppContex
         "the page is the viewport less the band and border it draws"
     );
     let columns = ambient::columns(page);
-    assert_eq!(columns, 6, "the page still holds six tiles");
-    // The ten Alien Instruments are a group of their own: one full row, then
-    // the rest.
+    assert_eq!(columns, 4, "the page holds four larger tiles");
+    // The ten Alien Instruments are a group of their own: four a row, then
+    // four again and the rest.
     let alien: Vec<Ambient> = Ambient::ALL
         .iter()
         .copied()

@@ -1,6 +1,6 @@
 //! The Nearfield's group in the gallery: the ten styles listed in the handoff's
 //! own order under their own heading, the names they are listed under, a preview
-//! in each tile's 2:1 box, and a click that picks one.
+//! in each tile's tall panel box, and a click that picks one.
 
 use super::*;
 
@@ -87,7 +87,8 @@ fn the_nearfield_section_lists_its_ten_studies_last() {
 }
 
 /// The gallery draws the Nearfield's ten tiles, each with the study's own
-/// preview in its 2:1 box, and a click on one picks the style it names.
+/// preview in the composed panel's tall box, and a click on one picks the style
+/// it names.
 #[gpui::test]
 fn the_nearfield_tiles_draw_their_own_previews(cx: &mut TestAppContext) {
     let (reports, cx) = harness(cx, items("nearfield"), "nearfield", 0);
@@ -106,14 +107,11 @@ fn the_nearfield_tiles_draw_their_own_previews(cx: &mut TestAppContext) {
                 style.as_str()
             )))
             .unwrap_or_else(|| panic!("{style:?} has no preview"));
-        assert!(
-            (thumb.size.height * 2. - thumb.size.width).abs() <= px(1.),
-            "{style:?} draws its preview off a 2:1 box: {thumb:?}"
-        );
+        assert_preview_aspect(&thumb, style);
     }
-    click(cx, "settings-ambient-tile-chit");
+    click(cx, "settings-ambient-tile-keel");
     assert!(
-        matches!(reported(&reports), Some(Report::Pick(Ambient::Chit))),
+        matches!(reported(&reports), Some(Report::Pick(Ambient::Keel))),
         "{:?}",
         reports.borrow()
     );

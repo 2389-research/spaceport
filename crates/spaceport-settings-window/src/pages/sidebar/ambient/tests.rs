@@ -180,6 +180,16 @@ fn placed(ambient: Ambient) -> usize {
         .unwrap_or_else(|| panic!("{ambient:?} is a tile"))
 }
 
+/// Asserts `thumb` is drawn in the composed panel's own proportions: a study's
+/// preview is the figure the sidebar draws scaled down, never a 2:1 stretch.
+fn assert_preview_aspect(thumb: &Bounds<Pixels>, style: impl std::fmt::Debug) {
+    let aspect = f32::from(thumb.size.width) / f32::from(thumb.size.height);
+    assert!(
+        (aspect - scene::PREVIEW_ASPECT).abs() <= 0.01,
+        "{style:?} draws its preview off the sidebar panel's aspect: {thumb:?}"
+    );
+}
+
 /// The last report, taken off the list.
 fn reported(reports: &Reports) -> Option<Report> {
     // The last report that is not a preview, and the reports before it let go:
@@ -275,6 +285,7 @@ fn a_query_keeps_only_what_matches() {
 /// either end of the query's list.
 #[test]
 fn the_keys_step_and_wrap_by_the_columns() {
+    let columns = columns(960.);
     let mut picker = Picker::new(Ambient::Off);
     let count = Ambient::ALL.len();
     assert_eq!(
@@ -282,17 +293,17 @@ fn the_keys_step_and_wrap_by_the_columns() {
         0,
         "the picker opens on the style in force"
     );
-    assert_eq!(picker.key(&key("down"), 6), Some(Intent::Step));
-    assert_eq!(picker.selected(), 6);
-    assert_eq!(picker.key(&key("up"), 6), Some(Intent::Step));
+    assert_eq!(picker.key(&key("down"), columns), Some(Intent::Step));
+    assert_eq!(picker.selected(), columns);
+    assert_eq!(picker.key(&key("up"), columns), Some(Intent::Step));
     assert_eq!(picker.selected(), 0, "the first row wraps to the last");
-    assert_eq!(picker.key(&key("end"), 6), Some(Intent::Step));
+    assert_eq!(picker.key(&key("end"), columns), Some(Intent::Step));
     assert_eq!(picker.selected(), count - 1);
-    assert_eq!(picker.key(&key("right"), 6), Some(Intent::Step));
+    assert_eq!(picker.key(&key("right"), columns), Some(Intent::Step));
     assert_eq!(picker.selected(), 0, "the last tile wraps to the first");
-    assert_eq!(picker.key(&key("left"), 6), Some(Intent::Step));
+    assert_eq!(picker.key(&key("left"), columns), Some(Intent::Step));
     assert_eq!(picker.selected(), count - 1);
-    assert_eq!(picker.key(&key("home"), 6), Some(Intent::Step));
+    assert_eq!(picker.key(&key("home"), columns), Some(Intent::Step));
     assert_eq!(picker.selected(), 0);
     // More columns than tiles still steps one wrapped row at a time.
     picker.query("optics");
@@ -367,14 +378,11 @@ fn a_query_that_leaves_nothing_still_closes() {
 }
 
 /// A window lays as many tiles on a row as its width allows, and a window too
-/// narrow for one still lays one.
+/// narrow for one still lays one: the 960-pixel page holds four of the larger
+/// tiles, which is the row the arrow keys step.
 #[test]
 fn the_columns_are_the_tiles_a_window_fits() {
-    assert_eq!(columns(960.), 6);
-    assert_eq!(
-        columns(704. + NAV + INSET * 2. + BORDER * 2. + PADDING * 2. + GRID_PAD * 2.),
-        6
-    );
+    assert_eq!(columns(960.), 4);
     // Four tiles and the gaps between them are the least a grid holds four in.
     assert_eq!(
         columns(
@@ -382,13 +390,20 @@ fn the_columns_are_the_tiles_a_window_fits() {
         ),
         4
     );
+    // A grid one tile short of four draws three.
+    assert_eq!(
+        columns(
+            TILE * 3. + GAP * 2. + NAV + INSET * 2. + BORDER * 2. + PADDING * 2. + GRID_PAD * 2.
+        ),
+        3
+    );
     assert_eq!(columns(0.), 1);
     assert_eq!(columns(f32::NAN), 1);
 }
 
-/// The columns share the grid between them, so six tiles at the window's own
-/// size are the mockup's 110 pixels each, and no window draws one narrower than
-/// the least a tile takes.
+/// The columns share the grid between them, so four tiles at the window's own
+/// size are 168.5 pixels each — visibly larger than the six the gallery drew
+/// before — and no window draws one narrower than the least a tile takes.
 #[test]
 fn the_tiles_share_the_grid_the_columns_draw() {
     for width in [960., 1200., 700., 640., 0.] {
@@ -407,8 +422,8 @@ fn the_tiles_share_the_grid_the_columns_draw() {
         );
     }
     assert!(
-        (tile_width(960.) - 110.).abs() < 0.5,
-        "six tiles at the window's own size are the mockup's 110"
+        (tile_width(960.) - 168.5).abs() < 0.5,
+        "four tiles at the window's own size share its grid"
     );
     assert_eq!(tile_width(f32::NAN), TILE);
 }
@@ -424,7 +439,7 @@ fn the_grid_draws_the_columns_the_keys_step(cx: &mut TestAppContext) {
         .collect();
     let (_, cx) = harness(cx, listed, "", 0);
     let columns = columns(960.);
-    assert_eq!(columns, 6);
+    assert_eq!(columns, 4);
     let tops: Vec<Pixels> = Ambient::ALL
         .iter()
         .take(columns)
@@ -449,7 +464,7 @@ fn the_grid_draws_the_columns_the_keys_step(cx: &mut TestAppContext) {
         .unwrap_or_else(|| panic!("the tile past the first row is drawn"));
     assert!(next.top() > tops[0], "the next tile starts a row");
     // The gallery the query leaves alone draws the same line inside a group:
-    // the ten Alien Instruments are six tiles and then four.
+    // the ten Alien Instruments are four tiles a row, four again and two.
     let (_, cx) = harness(cx, items("alien"), "alien", 0);
     let alien: Vec<Ambient> = Ambient::ALL
         .iter()
@@ -468,7 +483,11 @@ fn the_grid_draws_the_columns_the_keys_step(cx: &mut TestAppContext) {
         })
         .collect();
     let breaks = rows.windows(2).filter(|pair| pair[0] != pair[1]).count();
-    assert_eq!(breaks, 1, "one line breaks the ten: {rows:?}");
+    assert_eq!(
+        breaks,
+        alien.len().div_ceil(columns) - 1,
+        "one line per group of {columns}: {rows:?}"
+    );
     assert_eq!(
         rows.iter().filter(|top| **top == rows[0]).count(),
         columns,
@@ -547,14 +566,11 @@ fn a_tile_picks_the_style_it_names(cx: &mut TestAppContext) {
                 style.as_str()
             )))
             .unwrap_or_else(|| panic!("{style:?} has no preview"));
-        assert!(
-            (thumb.size.height * 2. - thumb.size.width).abs() <= px(1.),
-            "{style:?} draws its preview off a 2:1 box: {thumb:?}"
-        );
+        assert_preview_aspect(&thumb, style);
     }
-    click(cx, "settings-ambient-tile-lock");
+    click(cx, "settings-ambient-tile-off");
     assert!(
-        matches!(reported(&reports), Some(Report::Pick(Ambient::Lock))),
+        matches!(reported(&reports), Some(Report::Pick(Ambient::Off))),
         "{:?}",
         reports.borrow()
     );
@@ -617,7 +633,7 @@ fn an_empty_query_says_so_and_the_panel_closes(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_popover_draws_the_gallery_at_its_own_width(cx: &mut TestAppContext) {
     let columns = popover_columns(POPOVER_WIDTH);
-    assert_eq!(columns, 3, "the popover wraps at three tiles a row");
+    assert_eq!(columns, 2, "the popover wraps at two larger tiles a row");
     let (reports, cx) = popover_harness(cx);
     let panel = cx
         .debug_bounds("sidebar-ambient-popover")

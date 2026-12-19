@@ -201,12 +201,27 @@ fn every_study_has_a_preview_of_its_own_first_frame() {
     }
 }
 
-/// The preview box is 2:1, like the boxes every thumbnail is drawn in, so
-/// scaling a frame into one of them distorts nothing.
+/// The preview box is the sidebar panel's own proportions — the stage's
+/// composed width, and taller than every study's span — so a study's preview
+/// scales the same across as down and a thumbnail is the figure the rows get
+/// rather than a 2:1 one stretched sideways.
 #[test]
-fn the_preview_box_is_two_to_one() {
-    assert_eq!(PREVIEW_WIDTH, PREVIEW_HEIGHT * 2.);
-    assert_eq!(PREVIEW_HEIGHT, stage::FULL_ROOM);
+fn the_preview_box_is_the_sidebar_panel_s_proportions() {
+    const {
+        assert!(PREVIEW_HEIGHT >= stage::FULL_ROOM, "a study's full room");
+        assert!(PREVIEW_WIDTH < PREVIEW_HEIGHT, "a tall panel");
+    }
+    assert_eq!(PREVIEW_WIDTH, stage::BASE_WIDTH);
+    assert_eq!(PREVIEW_ASPECT, PREVIEW_WIDTH / PREVIEW_HEIGHT);
+    for &style in Ambient::ALL {
+        let Some(frame) = preview_frame(style, AmbientOrnaments::All) else {
+            continue;
+        };
+        assert_eq!(
+            frame.stage.scale_x, frame.stage.scale_y,
+            "{style:?} composes at one scale both ways"
+        );
+    }
 }
 
 /// A style's frame is composed once and shared from then on: the settings
