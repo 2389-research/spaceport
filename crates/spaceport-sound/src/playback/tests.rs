@@ -1,6 +1,19 @@
 use super::*;
 use std::cell::Cell;
 
+/// Either switch silences every sound the process makes, the About box's music
+/// included, and only a process with neither plays one.
+#[test]
+fn either_switch_silences_the_process() {
+    assert!(silenced(true, false), "HERDR_DISABLE_SOUND played a sound");
+    assert!(silenced(false, true), "a test run played a sound");
+    assert!(silenced(true, true));
+    assert!(!silenced(false, false));
+    // The About box's music rests on the same answer, and a test build is never
+    // a reader's app: it plays nothing itself.
+    assert!(crate::music::silent());
+}
+
 #[test]
 fn embedded_and_custom_mp3_decode_without_a_device() {
     for sound in [Sound::Done, Sound::Request] {

@@ -18,6 +18,9 @@ impl Localize for Error {
             ),
             Self::FileSize => fl!("error-sound-file-size"),
             Self::Io(error) => error.to_string(),
+            // The About box's own stream: a device it could not open is the
+            // box's message to draw, and the box words it itself.
+            Self::Music(error) => error.to_string(),
             Self::Path { path, source } => fl!(
                 "error-path",
                 path = path.display().to_string(),

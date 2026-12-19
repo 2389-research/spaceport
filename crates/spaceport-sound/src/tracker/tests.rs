@@ -16,50 +16,9 @@ mod reference;
 mod reject;
 mod spec;
 
-/// The ten modules the box ships, under the kit's own file names.
-fn bundled() -> [(&'static str, &'static [u8]); 10] {
-    [
-        (
-            "01.mod",
-            include_bytes!("../../../../assets/about/music/01.mod"),
-        ),
-        (
-            "02.mod",
-            include_bytes!("../../../../assets/about/music/02.mod"),
-        ),
-        (
-            "03.mod",
-            include_bytes!("../../../../assets/about/music/03.mod"),
-        ),
-        (
-            "04.mod",
-            include_bytes!("../../../../assets/about/music/04.mod"),
-        ),
-        (
-            "05.mod",
-            include_bytes!("../../../../assets/about/music/05.mod"),
-        ),
-        (
-            "06.mod",
-            include_bytes!("../../../../assets/about/music/06.mod"),
-        ),
-        (
-            "07.mod",
-            include_bytes!("../../../../assets/about/music/07.mod"),
-        ),
-        (
-            "08.mod",
-            include_bytes!("../../../../assets/about/music/08.mod"),
-        ),
-        (
-            "09.mod",
-            include_bytes!("../../../../assets/about/music/09.mod"),
-        ),
-        (
-            "10.mod",
-            include_bytes!("../../../../assets/about/music/10.mod"),
-        ),
-    ]
+/// The ten modules the box ships, which the crate's fixtures list once.
+pub(crate) fn bundled() -> [(&'static str, &'static [u8]); 10] {
+    crate::tests::bundled()
 }
 
 /// The title a module writes in its first twenty bytes, which is the name the
