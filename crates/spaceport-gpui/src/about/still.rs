@@ -12,6 +12,14 @@
 //!
 //! The still is a build-time asset, not a render: slice 2 chooses how the box
 //! draws a moving scene, and nothing here touches that.
+//!
+//! **A gap slice 2 inherits.** GPUI 0.3.0 samples images linearly and offers
+//! no nearest-neighbour filter, so the design's `image-rendering: pixelated`
+//! (shell.html) is not honored yet and the 2×2 edges soften at draw time.
+//! What this slice pins instead: the source's exact geometry (480 × 270), the
+//! 2×2 scale at the cap, the aspect, and `ObjectFit::Contain` clipping rather
+//! than stretching. If slice 2's moving scene needs hard pixel edges, it needs
+//! a nearest-neighbour sampling path first.
 
 use gpui::{Image, ImageFormat, ImageSource};
 use std::{sync::Arc, sync::LazyLock};

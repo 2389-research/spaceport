@@ -40,6 +40,25 @@ fn the_case_measures_what_the_design_pins() {
     assert_eq!((Case::FOCUS, Case::FOCUS_OFFSET), (2., 1.));
     assert_eq!(Case::ICON, 20.);
 
+    // The default state's own numbers, which the responsive arms fall away
+    // from: the footer's 7px 3px 2px inset, its 10 px group gap, a button's
+    // 0 10 and 42 px least width, and the picker's 0 12 and 12 px gap.
+    assert_eq!(
+        (cap.footer_inset(), cap.footer_gap()),
+        (3., 10.),
+        "the footer's default inset and gap"
+    );
+    assert_eq!(
+        (cap.button_padding(), cap.button_width()),
+        (10., 42.),
+        "a transport button's default padding and least width"
+    );
+    assert_eq!(
+        (cap.picker_padding(), cap.picker_gap()),
+        (12., 12.),
+        "the picker's default padding and gap"
+    );
+
     // The stage is the plate less the margin and the well's border, 16:9.
     let stage = cap.stage();
     assert_eq!(
