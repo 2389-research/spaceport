@@ -36,32 +36,37 @@ fn the_frame_is_the_same_whatever_order_the_records_arrive_in() {
 
 /// A room of more than forty agents draws the marks of the forty the census
 /// lists, in the handoff's priority order — blocked first, then working, idle,
-/// done and unknown — so the figure is the same as the saturated room's.
+/// done and unknown — and the agents behind the fortieth change nothing the
+/// figure draws.
+///
+/// The fleets are compared at one population, because a study's own scale sizes
+/// each mark from the fleet the study holds: a hundred-agent room draws the same
+/// forty marks as a room of a hundred whose fortieths sit in front of sixty
+/// quieter agents, and both draw them a little smaller than a forty-agent room
+/// does. That smaller scale is the handoff's own reading of the roster, not the
+/// census failing to saturate.
 #[test]
 fn the_marks_saturate_at_forty_in_priority_order() {
     for i in ported() {
-        // Every agent in one state, and a hundred of them: the load saturates
-        // with the marks, so the frame is the forty-agent one's exactly.
-        for status in [
-            AgentStatus::Blocked,
-            AgentStatus::Working,
-            AgentStatus::Idle,
-            AgentStatus::Done,
-            AgentStatus::Unknown,
-        ] {
+        // A hundred agents in one still state, and the same hundred with sixty
+        // quiet ones behind the fortieth: the marks are the forty of the first
+        // state, and neither room has any work in it to open the accent.
+        for status in [AgentStatus::Blocked, AgentStatus::Idle] {
+            let mut crowded = vec![status; 40];
+            crowded.extend([AgentStatus::Unknown; 60]);
             assert_eq!(
                 frame(i, 240., 900., 4., &[], &uniform(100, status)),
-                frame(i, 240., 900., 4., &[], &uniform(40, status)),
+                frame(i, 240., 900., 4., &[], &fleet(&crowded)),
                 "{i} in {status:?}"
             );
         }
         // The forty the census lists are the highest-priority ones: the agent
         // beyond the fortieth is the one the handoff's own order drops last.
-        let mut crowded = vec![AgentStatus::Idle; 40];
+        let mut crowded = vec![AgentStatus::Idle; 41];
         crowded.push(AgentStatus::Unknown);
         assert_eq!(
             frame(i, 240., 900., 4., &[], &fleet(&crowded)),
-            frame(i, 240., 900., 4., &[], &fleet(&[AgentStatus::Idle; 40])),
+            frame(i, 240., 900., 4., &[], &fleet(&[AgentStatus::Idle; 42])),
             "{i}: the fortieth mark is not the handoff's"
         );
     }

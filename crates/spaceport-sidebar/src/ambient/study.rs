@@ -47,8 +47,8 @@ pub enum Study {
     /// The Nearfield's ten: Keel, Sounder, Cantor, Flashover, Transfer, Chit,
     /// Pinion, Caldera, Cascade and Ward. Each is a machine aboard a ship that
     /// works the fleet's census into its own figure, so they read the fleet as
-    /// the Night Shift's do. Ward is ported; the nine beside it have no figure
-    /// here yet.
+    /// the Night Shift's do. The family lands a study at a time, so a slot with
+    /// no figure yet draws the floor alone.
     Nearfield(usize),
 }
 

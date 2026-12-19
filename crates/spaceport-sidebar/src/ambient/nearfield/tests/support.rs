@@ -6,6 +6,10 @@
 //! The doubles the helpers measure in are the handoff's, so a value here is the
 //! handoff's to a rounding error; the reveal's own second is read from the loop's
 //! `f32` phase, which is why it is held to a hundredth of a thousandth.
+//!
+//! The family's golden-parity dump lives here too: one adapter the studies from
+//! slice 3 on share, because the handoff's own comparator decides whether a frame
+//! matches `core.js` and never a translation of the port's arithmetic.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -377,5 +381,182 @@ fn name(status: AgentStatus) -> &'static str {
         AgentStatus::Idle => "idle",
         AgentStatus::Done => "done",
         AgentStatus::Unknown => "unknown",
+    }
+}
+
+/// The three studies that divide the visible census between neighbouring
+/// modules — Sounder, Cantor and Transfer — hand every counted agent to exactly
+/// one module: `core.js`'s `partition()`, which gives slot `j` to module `j` mod
+/// `count`. The slices are disjoint, they cover the census once over, and their
+/// total never passes the forty marks a census lists: a blank bay is physical
+/// capacity the machinery is drawn with, never an agent standing in it.
+#[test]
+fn the_module_studies_divide_the_census_between_them() {
+    // The three pitches the studies open their modules at, in the handoff's order:
+    // Sounder's sweeps, Cantor's emitters and Transfer's reservoirs.
+    for (pitch, study) in [(212., "Sounder"), (217., "Cantor"), (223., "Transfer")] {
+        for (agents, half) in [(13, (100., 140.)), (40, (350., 140.)), (41, (350., 400.))] {
+            let counted = census::census(&shift(agents));
+            let bench = Bench::new(&counted, unit(), half, 1.);
+            let laid = bays(bench, pitch, 8);
+            let marks = counted.slots().len();
+            let mut total = 0;
+            let mut stood = vec![0; marks];
+            for bay in &laid {
+                assert_eq!(
+                    bay.c.len(),
+                    marks.saturating_sub(bay.i).div_ceil(laid.len()),
+                    "{study}: bay {} of {} holds the wrong number of marks",
+                    bay.i,
+                    laid.len()
+                );
+                for j in 0..bay.c.len() {
+                    let slot = bay.i + j * laid.len();
+                    assert_eq!(
+                        bay.c.get(j),
+                        counted.slots()[slot],
+                        "{study}: bay {} mark {j}",
+                        bay.i
+                    );
+                    stood[slot] += 1;
+                }
+                total += bay.c.len();
+            }
+            assert_eq!(
+                total,
+                marks,
+                "{study}: {total} marks over {} bays",
+                laid.len()
+            );
+            assert!(total <= 40, "{study} drew {total} marks");
+            assert!(
+                stood.iter().all(|&times| times == 1),
+                "{study}: a mark stood in two modules"
+            );
+        }
+    }
+}
+
+/// The ink one draw asks for.
+pub(in crate::ambient::nearfield) fn ink(draw: &Draw) -> Ink {
+    match draw {
+        Draw::Quad { ink, .. } | Draw::Path { ink, .. } => *ink,
+    }
+}
+
+/// The family's dump adapter for the handoff's own comparator: study `index`'s
+/// frames for every input `cases` lists, written to `dump` as the NDJSON
+/// `compare.cjs` reads — the fixture's input echoed unchanged beside the ordered
+/// draws the port makes for it.
+///
+/// Ward's adapter, written into the study that landed first, is this body; the
+/// studies from slice 3 on name their own fixture and dump on the environment and
+/// share it here. The input is echoed as the fixture carries it because the
+/// comparator looks a frame up by its own key and never reads the port's
+/// arithmetic, and because a Rust port need not reproduce JavaScript's decimal
+/// formatting.
+pub(in crate::ambient::nearfield) fn dump(
+    index: usize,
+    cases: &std::path::Path,
+    dump: &std::path::Path,
+) {
+    let cases = std::fs::read_to_string(cases).unwrap();
+    let fixtures: serde_json::Value = serde_json::from_str(&cases).unwrap();
+    let mut written = String::new();
+    for fixture in fixtures.as_array().unwrap() {
+        let input = &fixture["input"];
+        let w = input["w"].as_f64().unwrap() as f32;
+        let h = input["h"].as_f64().unwrap() as f32;
+        let seconds = input["seconds"].as_f64().unwrap() as f32;
+        let bands = input["bands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|band| {
+                let band = band.as_array().unwrap();
+                (
+                    band[0].as_f64().unwrap() as f32,
+                    band[1].as_f64().unwrap() as f32,
+                )
+            })
+            .collect::<Vec<_>>();
+        let statuses = input["fleet"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|agent| status(agent["status"].as_str().unwrap()))
+            .collect::<Vec<_>>();
+        let drawn = frame(index, w, h, seconds, &bands, &fleet(&statuses));
+        written.push_str(
+            &serde_json::json!({
+                "input": input,
+                "draws": drawn.draws.iter().map(exported).collect::<Vec<_>>(),
+            })
+            .to_string(),
+        );
+        written.push('\n');
+    }
+    std::fs::write(dump, written).unwrap();
+}
+
+/// One draw as the handoff's comparator reads it: the primitive, its ink, its
+/// opacity and its own geometry, in the order the study drew it.
+fn exported(draw: &Draw) -> serde_json::Value {
+    match draw {
+        Draw::Quad {
+            x,
+            y,
+            w,
+            h,
+            ink,
+            alpha,
+            ..
+        } => serde_json::json!({
+            "type": "quad", "x": x, "y": y, "w": w, "h": h,
+            "alpha": alpha, "ink": ink_name(*ink),
+        }),
+        Draw::Path {
+            points,
+            width,
+            ink,
+            alpha,
+            ..
+        } => serde_json::json!({
+            "type": "path", "points": points, "width": width,
+            "alpha": alpha, "ink": ink_name(*ink),
+        }),
+    }
+}
+
+/// The name `core.js` draws an ink under: the two structural inks are `Primary`
+/// and `Muted`, and a status mark carries the daemon's own name for the state its
+/// row draws the ink in.
+fn ink_name(ink: Ink) -> &'static str {
+    match ink {
+        Ink::Primary => "Primary",
+        Ink::Muted => "Muted",
+        other => name(status_of(other)),
+    }
+}
+
+/// The status an ink is the row's own colour for.
+fn status_of(ink: Ink) -> AgentStatus {
+    match ink {
+        Ink::Blocked => AgentStatus::Blocked,
+        Ink::Working => AgentStatus::Working,
+        Ink::Idle => AgentStatus::Idle,
+        Ink::Done => AgentStatus::Done,
+        _ => AgentStatus::Unknown,
+    }
+}
+
+/// The status a fixture's own name for a state stands for.
+fn status(named: &str) -> AgentStatus {
+    match named {
+        "blocked" => AgentStatus::Blocked,
+        "working" => AgentStatus::Working,
+        "idle" => AgentStatus::Idle,
+        "done" => AgentStatus::Done,
+        _ => AgentStatus::Unknown,
     }
 }

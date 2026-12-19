@@ -509,4 +509,4 @@ fn a_tiny_panel_or_gap_draws_without_panicking() {
 }
 
 mod census;
-mod support;
+pub(super) mod support;

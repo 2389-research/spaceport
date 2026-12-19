@@ -44,6 +44,15 @@ pub(super) const SIGN: [f64; 2] = [-1., 1.];
 /// default, which every ring and rim in the handoff is cut into.
 const ARC_STEPS: usize = 36;
 
+/// The steps the halo round a lamp is cut into: `core.js`'s own fourteen, small
+/// enough that the nested fills read as a glow rather than a ring.
+const LIGHT_STEPS: usize = 14;
+
+/// The smallest stud a lamp carries, in the gap's own units: the handoff's own
+/// floor, which its inset frames do not scale, so a lamp in a bay keeps a stud
+/// the panel can see.
+const LAMP_FLOOR: f64 = 1.4;
+
 /// The share of its slow harmonic a sway keeps at no load: the census's own,
 /// read in the doubles a study's geometry is measured in.
 const SWAY: f64 = 0.22;
@@ -220,6 +229,12 @@ impl<'a> Slice<'a> {
     /// The `j`th mark of the share.
     pub(super) fn get(self, j: usize) -> AgentStatus {
         self.slots[self.at + j * self.stride]
+    }
+
+    /// How many of the share's agents stand in `status`: `core.js`'s `c.n`
+    /// read on a partition, which a module sizes its own machinery from.
+    pub(super) fn count(self, status: AgentStatus) -> usize {
+        (0..self.len()).filter(|&j| self.get(j) == status).count()
     }
 }
 
@@ -400,6 +415,20 @@ impl Arc {
         }
     }
 
+    /// The arc of `span` radians from `start`, with its sine term scaled by
+    /// `aspect`: the sector a fan is cut on, and how a ring is drawn in
+    /// perspective.
+    pub(super) fn sweep(at: (f64, f64), r: f64, start: f64, span: f64, aspect: f64) -> Self {
+        Self {
+            at,
+            r,
+            start,
+            span,
+            aspect,
+            steps: ARC_STEPS,
+        }
+    }
+
     /// The same arc cut into `steps` segments: a small turned ring is cut coarser
     /// than a bow, and the handoff says which.
     pub(super) fn steps(self, steps: usize) -> Self {
@@ -443,6 +472,50 @@ pub(super) fn plate(
         path(g, bench, &edge, 0.55, width + 1.23, Ink::Primary);
     }
     path(g, bench, &edge, b, width, ink);
+}
+
+/// A lamp `r` across at `at`: four nested fills of falling opacity and a bright
+/// stud, so it reads as a glow rather than a disc. `core.js`'s `light()`.
+pub(super) fn light(g: &mut G, bench: Bench, at: (f64, f64), r: f64, a: f64, ink: Ink) {
+    for (spread, share) in [(2., 0.045), (1., 0.1), (0.52, 0.21), (0.24, 0.49)] {
+        fill(
+            g,
+            bench,
+            &arc_points(at, r * spread, 0., TURN, 1., LIGHT_STEPS),
+            a * share,
+            ink,
+        );
+    }
+    // The handoff's inset scales a lamp's radius before the floor applies, so a
+    // bay's stud is the gap's own floor rather than the bay's share of it.
+    let stud = (LAMP_FLOOR / bench.scale).max(r * 0.25);
+    dot(g, bench, at, stud, a, ink);
+}
+
+/// A glint at `at`: a lamp, then a star of four long tapered rays. The rays are
+/// sampled at the eight points a turn divides into, so the shape closes on
+/// itself without a blend mode. `core.js`'s `glint()`.
+pub(super) fn glint(g: &mut G, bench: Bench, at: (f64, f64), r: f64, e: f64, ink: Ink) {
+    if e < 0.005 {
+        return;
+    }
+    light(g, bench, at, r * 0.62, 0.6 * e, ink);
+    let star = sample(8, |t, i| {
+        let ray = if i % 2 == 0 { r } else { 0.145 * r };
+        let angle = t * TURN;
+        (at.0 + ray * angle.cos(), at.1 + ray * angle.sin() * 0.76)
+    });
+    fill(g, bench, &star, 0.22 * e, ink);
+    path(g, bench, &star, 0.59 * e, 1.72, ink);
+}
+
+/// The stroke `p` drawn three times over — a wide faint halo, a narrow middle
+/// and the bright line itself — so a single chord reads as a beam. `core.js`'s
+/// `ray()`.
+pub(super) fn ray(g: &mut G, bench: Bench, p: &[(f64, f64)], a: f64, width: f64, ink: Ink) {
+    path(g, bench, p, a * 0.09, width * 8., ink);
+    path(g, bench, p, a * 0.23, width * 3., ink);
+    path(g, bench, p, a, width, ink);
 }
 
 /// A stud `r` across at `at`: a small turned ring and the bolt in its middle,
