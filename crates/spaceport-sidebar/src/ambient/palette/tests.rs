@@ -759,3 +759,86 @@ fn the_themes_take_the_side_their_panel_was_drawn_for() {
         }
     );
 }
+
+/// The Nearfield's ten have their own table, in the handoff's order, and Ward's
+/// row is the pair it authored: a dark `fc8fae` over `c4edff`, and a light
+/// `692233` over `003a52`.
+#[test]
+fn the_nearfield_table_holds_the_handoffs_own_colours() {
+    let ward = of(Study::Nearfield(9));
+    assert_eq!(
+        ward,
+        Palette {
+            dark: Pair {
+                primary: 0xfc8fae,
+                muted: 0xc4edff,
+            },
+            light: Pair {
+                primary: 0x692233,
+                muted: 0x003a52,
+            },
+        }
+    );
+    // The ten are listed once each, and no other family's study takes a Nearfield
+    // row: the table is indexed by the handoff's own order.
+    let nearfield: Vec<Study> = (0..NEARFIELD.len()).map(Study::Nearfield).collect();
+    assert_eq!(nearfield.len(), 10);
+    for (index, study) in nearfield.iter().enumerate() {
+        assert_eq!(of(*study), NEARFIELD[index], "{study:?}");
+    }
+}
+
+/// Ward's two inks clear 3:1 on the panels the handoff drew them for, read the way
+/// its own `check.cjs` reads them: the ink composited at six tenths over a panel
+/// washed a twentieth of the way toward it. Ward's own numbers are 3.503 on the
+/// dark side and 3.265 on the light one.
+#[test]
+fn ward_s_primary_clears_three_to_one_on_both_panels() {
+    let ward = Palette {
+        dark: Pair {
+            primary: 0xfc8fae,
+            muted: 0xc4edff,
+        },
+        light: Pair {
+            primary: 0x692233,
+            muted: 0x003a52,
+        },
+    };
+    for (panel, primary, want) in [
+        (DARK_PANEL, ward.dark.primary, 3.503),
+        (LIGHT_PANEL, ward.light.primary, 3.265),
+    ] {
+        let found = composited_ratio(primary, panel);
+        assert!(
+            (found - want).abs() < 0.001,
+            "{found} on {panel:#08x} against the handoff's {want}"
+        );
+        assert!(found >= RESCUE, "{found} is under the 3:1 floor");
+    }
+}
+
+/// The ratio `check.cjs` measures: the panel, then the panel washed a twentieth of
+/// the way toward `ink`, against that wash composited six tenths of the way toward
+/// it. Every shape a study draws sits over the floor, which is that wash, and the
+/// handoff measures both sides with the 0.05 flare term on its luminance sum.
+fn composited_ratio(ink: u32, panel: u32) -> f32 {
+    let rgb = |color: u32| [16, 8, 0].map(|shift| ((color >> shift) & 0xff) as f32 / 255.);
+    let mix = |a: [f32; 3], b: [f32; 3], share: f32| {
+        [0, 1, 2].map(|i| a[i] * (1. - share) + b[i] * share)
+    };
+    let luminance = |rgb: [f32; 3]| {
+        let weight = [0.2126, 0.7152, 0.0722];
+        let linear = |channel: f32| {
+            if channel <= 0.04045 {
+                channel / 12.92
+            } else {
+                ((channel + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.05 + (0..3).map(|i| weight[i] * linear(rgb[i])).sum::<f32>()
+    };
+    let wash = mix(rgb(panel), rgb(ink), 0.05);
+    let drawn = mix(wash, rgb(ink), 0.6);
+    let ratio = luminance(wash) / luminance(drawn);
+    ratio.max(1. / ratio)
+}

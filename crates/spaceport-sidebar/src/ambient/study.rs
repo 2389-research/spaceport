@@ -8,7 +8,8 @@
 //! same arguments always give the same frame.
 
 use super::{
-    alien, beacon, draw::Frame, duty_cycle, exo, far_reach, fleet::Fleet, garden, night_shift,
+    alien, beacon, draw::Frame, duty_cycle, exo, far_reach, fleet::Fleet, garden, nearfield,
+    night_shift,
 };
 use spaceport_settings::Ambient;
 
@@ -43,6 +44,12 @@ pub enum Study {
     /// Muster, Brood, Dispatch, Orchard and Galley. Each draws the fleet rather
     /// than an instrument of its own.
     NightShift(usize),
+    /// The Nearfield's ten: Keel, Sounder, Cantor, Flashover, Transfer, Chit,
+    /// Pinion, Caldera, Cascade and Ward. Each is a machine aboard a ship that
+    /// works the fleet's census into its own figure, so they read the fleet as
+    /// the Night Shift's do. Ward is ported; the nine beside it have no figure
+    /// here yet.
+    Nearfield(usize),
 }
 
 /// What one ambient style draws: a study the handoff ported, the blocked
@@ -61,10 +68,10 @@ pub enum Scene {
 
 impl Scene {
     /// Whether the scene draws from the fleet at all: the two scenes that are
-    /// the fleet's own state, and the Far Reach's and Night Shift's studies,
-    /// whose figures are drawn from the census. An Alien, Exo or Duty Cycle
-    /// study's figure is the loop's, so a window drawing one reads no snapshot
-    /// for it.
+    /// the fleet's own state, and the Far Reach's, Night Shift's and Nearfield's
+    /// studies, whose figures are drawn from the census. An Alien, Exo or Duty
+    /// Cycle study's figure is the loop's, so a window drawing one reads no
+    /// snapshot for it.
     pub fn reads_fleet(self) -> bool {
         matches!(
             self,
@@ -72,6 +79,7 @@ impl Scene {
                 | Self::Garden
                 | Self::Study(Study::FarReach(_))
                 | Self::Study(Study::NightShift(_))
+                | Self::Study(Study::Nearfield(_))
         )
     }
 
@@ -166,9 +174,9 @@ pub fn scene(ambient: Ambient) -> Option<Scene> {
 ///
 /// The fleet reaches the beacon, which draws its one mark from the count of
 /// blocked agents, and the garden, which draws a creature for each agent, and
-/// the Far Reach's and Night Shift's studies, which draw their figures from the
-/// census. An Alien, Exo or Duty Cycle study's figure is the loop's and the
-/// control's alone.
+/// the Far Reach's, Night Shift's and Nearfield's studies, which draw their
+/// figures from the census. An Alien, Exo or Duty Cycle study's figure is the
+/// loop's and the control's alone.
 pub fn frame(
     scene: Scene,
     width: f32,
@@ -227,6 +235,9 @@ pub fn frame_retaining_in(
         }
         Scene::Study(Study::NightShift(i)) => {
             night_shift::frame_retaining_in(i, width, height, seconds, bands, fleet, retained, lane)
+        }
+        Scene::Study(Study::Nearfield(i)) => {
+            nearfield::frame_retaining_in(i, width, height, seconds, bands, fleet, retained, lane)
         }
         Scene::Beacon => beacon::frame_retaining_in(
             width,
