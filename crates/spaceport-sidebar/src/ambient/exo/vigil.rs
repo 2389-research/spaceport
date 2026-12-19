@@ -6,7 +6,7 @@
 //! with it. The striations either side are the field the eye is sampling.
 
 use super::super::{
-    draw::{G, Ink, Sweep, polar},
+    draw::{G, Ink, Part, Sweep, polar},
     stage::{TAU, hash, sample},
 };
 use core::f32::consts::PI;
@@ -61,12 +61,14 @@ fn field(g: &mut G, q: f32) {
             g.path(&strand, a, width, Ink::Primary);
         }
         g.line((-87., 96. * s), (87., 96. * s), 0.24, 0.88, Ink::Primary);
-        for j in -TEETH..=TEETH {
-            let major = j % 5 == 0;
-            let c = if major { Ink::Muted } else { Ink::Primary };
-            let tall = if major { 8. } else { 4. };
-            g.rect((j as f32 * 5., 96. * s - 2.), (1., tall), 0.4, c);
-        }
+        g.part(Part::Plate, |g| {
+            for j in -TEETH..=TEETH {
+                let major = j % 5 == 0;
+                let c = if major { Ink::Muted } else { Ink::Primary };
+                let tall = if major { 8. } else { 4. };
+                g.rect((j as f32 * 5., 96. * s - 2.), (1., tall), 0.4, c);
+            }
+        });
     }
 }
 
@@ -108,20 +110,22 @@ fn rings(g: &mut G, iris: Iris) {
 /// the lamp that reads the rim, and the cross the measurement is taken from.
 fn calipers(g: &mut G, iris: Iris) {
     let (x, y) = (iris.x, iris.y);
-    for s in [-1., 1.] {
-        let k = x + iris.pupil * s;
-        let bracket = [
-            (k, y - 7.),
-            (k, y + 7.),
-            (k + s * 45., y + 7.),
-            (k + s * 54., y - 2.),
-            (s * 95., y - 2.),
-        ];
-        g.path(&bracket, 0.51, 0.93, Ink::Muted);
-        g.light((k, y + 6.), 6., 0.58, Ink::Muted);
-    }
-    g.line((x - 4., y), (x + 4., y), 0.49, 0.86, Ink::Primary);
-    g.line((x, y - 4.), (x, y + 4.), 0.49, 0.86, Ink::Primary);
+    g.part(Part::Hud, |g| {
+        for s in [-1., 1.] {
+            let k = x + iris.pupil * s;
+            let bracket = [
+                (k, y - 7.),
+                (k, y + 7.),
+                (k + s * 45., y + 7.),
+                (k + s * 54., y - 2.),
+                (s * 95., y - 2.),
+            ];
+            g.path(&bracket, 0.51, 0.93, Ink::Muted);
+            g.light((k, y + 6.), 6., 0.58, Ink::Muted);
+        }
+        g.line((x - 4., y), (x + 4., y), 0.49, 0.86, Ink::Primary);
+        g.line((x, y - 4.), (x, y + 4.), 0.49, 0.86, Ink::Primary);
+    });
 }
 
 /// The five petals that turn round the pupil, one for each fifth of a turn, and

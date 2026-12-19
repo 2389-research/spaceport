@@ -5,7 +5,7 @@
 //! the same displaced surface, so the well's depth moves all of them together.
 
 use super::super::{
-    draw::{G, Ink, Sweep},
+    draw::{G, Ink, Part, Sweep},
     stage::{TAU, sample},
 };
 
@@ -22,7 +22,7 @@ const FALL: usize = 22;
 
 pub(super) fn plot(g: &mut G) {
     let (q, m) = (g.q, g.m);
-    decks(g);
+    g.part(Part::Plate, decks);
     mesh(g, q, m);
     isoclines(g, q, m);
     probe(g, q, m);
@@ -112,9 +112,11 @@ fn probe(g: &mut G, q: f32, m: f32) {
         Ink::Primary,
     );
     g.light((x, y), 6., 0.55, Ink::Primary);
-    for s in [-1f32, 1.] {
-        g.cross((89. * s, 96.), 4., 0.52, Ink::Primary);
-    }
+    g.part(Part::Hud, |g| {
+        for s in [-1f32, 1.] {
+            g.cross((89. * s, 96.), 4., 0.52, Ink::Primary);
+        }
+    });
 }
 
 /// A point of the survey grid, `a` across it and `b` along it, on the surface

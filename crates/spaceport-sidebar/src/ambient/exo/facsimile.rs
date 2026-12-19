@@ -8,7 +8,7 @@
 //! another angle. Nothing here reads the clock; the turn is the phase alone.
 
 use super::super::{
-    draw::{G, Ink, Sweep},
+    draw::{G, Ink, Part, Sweep},
     stage::{TAU, pulse, sample},
 };
 use core::f32::consts::PI;
@@ -154,12 +154,16 @@ fn eyelids(g: &mut G, yaw: f32) {
 /// down each side and the lamps that ride the beam.
 fn scanner(g: &mut G, scan: f32) {
     g.ray(&[(-88., scan), (88., scan)], 0.48, 1., Ink::Muted);
-    g.corners((0., 0.), (181., 265.), 13., 0.55, Ink::Primary);
+    g.part(Part::Plate, |g| {
+        g.corners((0., 0.), (181., 265.), 13., 0.55, Ink::Primary);
+    });
     for side in [-1., 1.] {
         let x = 89. * side;
-        for i in 0..PINS {
-            g.dot((x, i as f32 * PIN_STEP - 102.), 1.5, 0.39, Ink::Primary);
-        }
+        g.part(Part::Hud, |g| {
+            for i in 0..PINS {
+                g.dot((x, i as f32 * PIN_STEP - 102.), 1.5, 0.39, Ink::Primary);
+            }
+        });
         g.light((x, scan), 6., 0.55, Ink::Muted);
     }
 }

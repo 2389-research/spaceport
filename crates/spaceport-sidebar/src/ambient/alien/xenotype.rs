@@ -6,7 +6,7 @@
 //! on the surface it is cutting.
 
 use super::super::{
-    draw::{G, Ink, Sweep},
+    draw::{G, Ink, Part, Sweep},
     stage::{TAU, pulse, sample},
 };
 use core::f32::consts::PI;
@@ -34,7 +34,7 @@ pub(super) fn plot(g: &mut G) {
     // The scan plane's height through the specimen, and the spread of a wing.
     let scan = 106. * (q + 0.34).sin();
     let spread = 0.89 + 0.12 * m;
-    rules(g);
+    g.part(Part::Plate, rules);
     membranes(g, q, spread, scan);
     rings(g, scan);
     scan_plane(g, scan);
@@ -158,17 +158,23 @@ fn scan_plane(g: &mut G, scan: f32) {
     for side in [-1f32, 1.] {
         g.light((87. * side, scan), 7., 0.58, Ink::Muted);
         g.light((7. * side, -37.), 5., 0.55, Ink::Muted);
-        g.corners((67. * side, 110.), (30., 28.), 5., 0.45, Ink::Primary);
-        g.rune(
-            (67. * side, 110.),
-            8.,
-            side as i32 + 4,
-            0.55,
-            Ink::Primary,
-            0.,
-        );
+        g.part(Part::Plate, |g| {
+            g.corners((67. * side, 110.), (30., 28.), 5., 0.45, Ink::Primary);
+        });
+        g.part(Part::Hud, |g| {
+            g.rune(
+                (67. * side, 110.),
+                8.,
+                side as i32 + 4,
+                0.55,
+                Ink::Primary,
+                0.,
+            );
+        });
     }
-    g.corners((0., 0.), (186., 262.), 12., 0.45, Ink::Primary);
+    g.part(Part::Plate, |g| {
+        g.corners((0., 0.), (186., 262.), 12., 0.45, Ink::Primary);
+    });
 }
 
 /// A point on membrane `pair` (`0` the long outer one, `1` the short inner one)

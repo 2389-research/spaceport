@@ -6,7 +6,7 @@
 //! together.
 
 use super::super::{
-    draw::{G, Ink, Sweep},
+    draw::{G, Ink, Part, Sweep},
     stage::{TAU, pulse, ramp, sample},
 };
 
@@ -28,7 +28,9 @@ pub(super) fn plot(g: &mut G) {
     carriers(g, q, m);
     spectrum(g, q, m);
     plots(g, q, m);
-    g.corners((0., -4.), (193., 124.), 8., 0.47, Ink::Primary);
+    g.part(Part::Plate, |g| {
+        g.corners((0., -4.), (193., 124.), 8., 0.47, Ink::Primary);
+    });
 }
 
 /// The beat of the two carriers at `x` along the panel, `lag` after the first

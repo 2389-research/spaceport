@@ -7,7 +7,7 @@
 //! does, which keeps the circuit the same circuit at any setting.
 
 use super::super::{
-    draw::{G, Ink},
+    draw::{G, Ink, Part},
     stage::{TAU, hash, sample},
 };
 use core::f32::consts::PI;
@@ -34,7 +34,9 @@ pub(super) fn plot(g: &mut G) {
         strands(g, side, g.q);
     }
     spine(g, g.q);
-    g.corners((0., 0.), (184., 266.), 12., 0.41, Ink::Primary);
+    g.part(Part::Plate, |g| {
+        g.corners((0., 0.), (184., 266.), 12., 0.41, Ink::Primary);
+    });
 }
 
 /// One lobe's fan: the side it grows out to and the impulse every fork in it

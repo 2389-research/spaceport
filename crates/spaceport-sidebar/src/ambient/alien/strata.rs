@@ -4,7 +4,7 @@
 //! The towers and the trace sample one height field, so the control raises the
 //! gain of both together and the trace never reads as a signal of its own.
 
-use super::super::draw::{G, Ink};
+use super::super::draw::{G, Ink, Part};
 use super::super::stage::{hash, pulse};
 
 /// The lattice the city stands on: rows across the field and columns along it.
@@ -18,7 +18,9 @@ pub(super) fn plot(g: &mut G) {
     let scan = 7. * (q + 0.2).sin();
     city(g, q, m, scan);
     section(g, q, m, scan);
-    g.corners((0., -7.), (192., 191.), 11., 0.43, Ink::Primary);
+    g.part(Part::Plate, |g| {
+        g.corners((0., -7.), (192., 191.), 11., 0.43, Ink::Primary);
+    });
 }
 
 /// The city: a column at each lattice point, the front row lit and carrying the
