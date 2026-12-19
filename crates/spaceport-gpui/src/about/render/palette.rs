@@ -204,7 +204,7 @@ fn luma(colour: Rgba) -> f32 {
 /// A packed `0xRRGGBB` colour as a surface holds it. The C swaps the channels
 /// of this word because its framebuffer is read as little-endian bytes; naming
 /// them is the same colour without the swap.
-fn rgb(packed: u32) -> Rgba {
+pub(in crate::about) const fn rgb(packed: u32) -> Rgba {
     [
         ((packed >> 16) & 0xff) as u8,
         ((packed >> 8) & 0xff) as u8,

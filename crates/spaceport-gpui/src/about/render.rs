@@ -1,7 +1,7 @@
 //! The drawing the About stage is made of, ported from the Dev Kit's two C
-//! renderers: the deterministic maths, both phase tables, the two rasters and
-//! the palettes, so every later scene reads one of these instead of
-//! re-deriving it.
+//! renderers: the deterministic maths, both phase tables, the two rasters, the
+//! palettes, and the lettering, score and frame every scene shares — so a scene
+//! reads one of these instead of re-deriving it.
 //!
 //! Vector is the kit's float raster — 800 × 450 logical units, one unit two
 //! samples, on a 1600 × 900 surface — and Pixel is its integer raster at
@@ -28,10 +28,15 @@
 //! Nothing here reads a clock, names a GPUI type or draws a scene. The caller
 //! owns the instant, the surface and the draw order.
 
+mod edges;
+mod glyphs;
+mod mask;
 mod math;
 mod palette;
 mod phase;
 mod pixel;
+mod score;
+mod ticker;
 mod vector;
 
 /// One pixel of a surface, in the order the stage is uploaded in: red, green,
