@@ -7,6 +7,8 @@ use super::*;
 use crate::ambient::draw::Part;
 use crate::ambient::{FLOOR, LOOP};
 
+mod ornaments;
+
 /// The seven studies this family ports, by the handoff's own index. Dunnage,
 /// Muster and Brood are the three the Night Shift supersedes.
 const PORTED: [usize; 7] = [0, 1, 2, 4, 7, 8, 9];
