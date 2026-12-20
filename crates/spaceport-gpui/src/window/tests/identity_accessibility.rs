@@ -180,9 +180,10 @@ fn the_badge_is_one_native_button_with_expanded_state_and_action_label(cx: &mut 
     let painted: Vec<_> = nodes(&tree)
         .into_iter()
         .filter(|node| {
+            // Windows reports the location with backslashes.
             node["source_location"]
                 .as_str()
-                .is_some_and(|source| source.contains("identity/paint.rs"))
+                .is_some_and(|source| source.replace('\\', "/").contains("identity/paint.rs"))
         })
         .collect();
     assert_eq!(
