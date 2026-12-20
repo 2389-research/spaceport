@@ -155,7 +155,7 @@ impl Devices {
                 Ok(())
             })??;
         }
-        until(handle, cx, |cx| Monitor::present(cx))
+        until(handle, cx, Monitor::present)
             .await
             .context("device connection")?;
         if let Ok(second) = std::env::var("SPACEPORT_REX_TEST_HOST_TWO") {
