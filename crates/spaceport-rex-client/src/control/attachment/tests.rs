@@ -6,6 +6,7 @@ use spaceport_backend::Terminal as _;
 use tungstenite::protocol::Role;
 
 mod boundaries;
+mod input;
 mod ownership;
 mod refusal;
 mod shared;

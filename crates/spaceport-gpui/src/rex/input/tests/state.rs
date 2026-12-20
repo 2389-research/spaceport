@@ -1,6 +1,54 @@
 // ABOUTME: Report a Rex pane as taking keys only while they reach its shell.
 // ABOUTME: Keep the last screen when a stream's program ended, and drop a stream that failed.
 use super::*;
+use spaceport_backend::{FrameData, SurfaceUpdate};
+
+fn frame() -> FrameData {
+    FrameData {
+        cells: Vec::new(),
+        width: 80,
+        height: 24,
+        cursor: None,
+        hyperlinks: Vec::new(),
+        graphics: Vec::new(),
+    }
+}
+
+fn reborn_sample() -> crate::rex::Observation {
+    let mut sample = crate::rex::tests::spaces::workspace_sample();
+    for pane in &mut sample.spaces[0].tabs[1].panes {
+        pane.supported = true;
+    }
+    sample
+}
+
+fn active_for(
+    host: &SpaceportWindow,
+    key: &Key,
+    window: &str,
+    cx: &mut Context<SpaceportWindow>,
+) -> (Active, Entity<CoreTerminalView>, Arc<worker::Mailbox>) {
+    let link = worker::Link::for_test();
+    let mailbox = link.mailbox.clone();
+    let Ok(id) = TerminalId::new(key.1.as_ref()) else {
+        panic!("invalid terminal ID");
+    };
+    let view = terminal_view(host, id, link, cx);
+    (
+        Active {
+            #[cfg(all(target_os = "macos", feature = "integration-test"))]
+            socket: Arc::default(),
+            key: key.clone(),
+            window: window.into(),
+            mailbox: mailbox.clone(),
+            view: view.clone(),
+            ended: false,
+            _pending: Arc::new(()),
+        },
+        view,
+        mailbox,
+    )
+}
 
 #[::std::prelude::v1::test]
 fn a_pane_takes_keys_only_after_its_stream_paints() {
@@ -156,6 +204,92 @@ fn a_stream_that_stopped_without_ending_hands_the_pane_back(cx: &mut gpui::TestA
             serde_json::json!(Health::Error)
         );
         assert_eq!(report["selected"]["read_only"], serde_json::json!(true));
+        host
+    });
+}
+
+#[gpui::test]
+fn interactive_read_only_reconnecting_and_stale_labels_cover_a_recovery_cycle(
+    cx: &mut gpui::TestAppContext,
+) {
+    cx.add_window_view(|window, cx| {
+        let host = crate::sidebar::layout_tests::fixture_window(window, cx);
+        let picked: Key = ("s".into(), "b".into());
+        let mut monitor = Monitor {
+            device: Some("lab".into()),
+            ..Monitor::default()
+        };
+        assert_eq!(monitor.status(), fl!("sidebar-rex-connecting"));
+        monitor
+            .session
+            .hold_pin(crate::rex::tests::spaces::workspace_pin());
+        monitor.publish(reborn_sample());
+        assert_eq!(monitor.status(), fl!("sidebar-rex-live"));
+        assert!(monitor.select(&picked, host.window_id));
+        let (active, view, mailbox) = active_for(&host, &picked, "w1", cx);
+        monitor.activate(active);
+        assert_eq!(
+            monitor.input_status(cx),
+            Some(fl!("sidebar-rex-input-start"))
+        );
+        mailbox.publish_for_test(SurfaceUpdate::Frame(frame()));
+        view.update(cx, |view, cx| {
+            view.poll(cx);
+        });
+        assert_eq!(
+            monitor.input_status(cx),
+            Some(fl!("sidebar-rex-input-live"))
+        );
+        let mut report = serde_json::json!({"selected": {}});
+        monitor.input.describe(&mut report, cx);
+        assert_eq!(report["selected"]["state"], serde_json::json!(Health::Live));
+        assert_eq!(report["selected"]["read_only"], serde_json::json!(false));
+        // A clean read loss leaves the pane read only while it waits to reconnect.
+        mailbox.expired_read_for_test();
+        assert_eq!(
+            monitor.input_status(cx),
+            Some(fl!("sidebar-rex-input-failed"))
+        );
+        let mut report = serde_json::json!({"selected": {}});
+        monitor.input.describe(&mut report, cx);
+        assert_eq!(
+            report["selected"]["state"],
+            serde_json::json!(Health::Connecting)
+        );
+        assert_eq!(report["selected"]["read_only"], serde_json::json!(true));
+        // The device's connection loss is stale, and the pane says read only.
+        monitor.fail(spaceport_control_protocol::protocol::rex::Failure::Unreachable);
+        assert_eq!(monitor.status(), fl!("sidebar-rex-stale"));
+        assert_eq!(monitor.stale_device(), Some("lab"));
+        assert_eq!(
+            monitor.pane_status(cx),
+            format!(
+                "{} · {}",
+                fl!("sidebar-rex-title"),
+                fl!("sidebar-rex-stale")
+            )
+        );
+        assert_eq!(monitor.input_status(cx), None);
+        // A new verified roster restores the live status; its attachment is
+        // reconnecting until the first frame paints.
+        monitor.publish(reborn_sample());
+        assert_eq!(monitor.status(), fl!("sidebar-rex-live"));
+        assert!(monitor.select(&picked, host.window_id));
+        let (active, view, mailbox) = active_for(&host, &picked, "w1", cx);
+        monitor.activate(active);
+        assert_eq!(
+            monitor.input_status(cx),
+            Some(fl!("sidebar-rex-input-start"))
+        );
+        mailbox.publish_for_test(SurfaceUpdate::Frame(frame()));
+        view.update(cx, |view, cx| {
+            view.poll(cx);
+        });
+        assert_eq!(
+            monitor.input_status(cx),
+            Some(fl!("sidebar-rex-input-live"))
+        );
+        assert!(monitor.can_resume_input(cx));
         host
     });
 }

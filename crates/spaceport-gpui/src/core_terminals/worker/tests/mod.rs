@@ -26,6 +26,81 @@ fn text(value: &str) -> Command {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
+fn an_output_flood_keeps_one_screen_and_one_bounded_image() {
+    use spaceport_backend::{FrameData, SurfaceUpdate};
+    let mailbox = Mailbox::default();
+    let frame = FrameData {
+        cells: Vec::new(),
+        width: 2,
+        height: 1,
+        cursor: None,
+        hyperlinks: Vec::new(),
+        graphics: Vec::new(),
+    };
+    // An image with no grid to place it on is dropped.
+    mailbox.update(|screen| {
+        screen.apply(SurfaceUpdate::Graphics {
+            width: 1,
+            height: 1,
+            rgba: vec![0; 4],
+        })
+    });
+    assert!(mailbox.take().and_then(|screen| screen.graphics).is_none());
+    mailbox.update(|screen| screen.apply(SurfaceUpdate::Frame(frame.clone())));
+    mailbox.update(|screen| {
+        screen.apply(SurfaceUpdate::Graphics {
+            width: 1,
+            height: 1,
+            rgba: vec![1, 2, 3, 255],
+        })
+    });
+    let image = mailbox
+        .take()
+        .and_then(|screen| screen.graphics.as_ref().map(|image| image.dimensions()));
+    assert_eq!(image, Some((1, 1)));
+    // A flood of updates replaces the one pending screen instead of queueing them.
+    for n in 0..1_000u32 {
+        mailbox.update(|screen| screen.apply(SurfaceUpdate::Title(format!("flood-{n}"))));
+    }
+    let flooded = mailbox.take();
+    assert_eq!(
+        flooded.as_ref().and_then(|screen| screen.title.as_deref()),
+        Some("flood-999")
+    );
+    assert!(
+        mailbox.take().is_none(),
+        "a flood left more than one screen"
+    );
+    // One screen keeps at most one image, and an image over its 32 MiB cap is dropped.
+    mailbox.update(|screen| screen.apply(SurfaceUpdate::Frame(frame)));
+    let oversized = 4096 * 2049 * 4;
+    mailbox.update(|screen| {
+        screen.apply(SurfaceUpdate::Graphics {
+            width: 4096,
+            height: 2049,
+            rgba: vec![0; oversized],
+        })
+    });
+    let screen = mailbox.take();
+    assert!(screen.as_ref().is_some_and(|screen| screen.frame.is_some()));
+    assert!(screen.and_then(|screen| screen.graphics).is_none());
+}
+
+#[test]
+fn a_key_flood_stops_at_the_queue_bound_and_keeps_order() {
+    let (link, queue) = Link::test_queue(4);
+    for value in ["a", "b", "c", "d"] {
+        assert!(link.send(text(value)));
+    }
+    assert!(!link.send(text("over")), "a full queue accepted a command");
+    for value in ["a", "b", "c", "d"] {
+        assert_eq!(queue.try_recv(), Ok(text(value)));
+    }
+    assert!(queue.try_recv().is_err());
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
 fn rex_hover_flood_leaves_room_for_clicks_and_tracks_only_unsent_writes() {
     use spaceport_backend::{ClientMouseButton, ClientMouseKind as Kind, ClientMousePosition};
     let (link, queue) = Link::queue(5, Writes::GroupText);
