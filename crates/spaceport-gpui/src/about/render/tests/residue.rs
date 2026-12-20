@@ -47,10 +47,12 @@ fn geometry() -> Vec<Sample> {
 
 /// The receivers these frames are drawn on: every scene the model answers with
 /// residue for the batch a committed switch carried, asked of the model itself
-/// rather than listed again here — but Outer Track, which draws its marks with the
-/// half of its ring plane the globe then paints over, and whose Pixel plate is
-/// stamped ahead of its residue. That order is that pair's own and is held by
-/// `render/tests/outer.rs`; the checks below are the receivers' that lay their marks
+/// rather than listed again here — but Outer Track, whose order is that pair's own:
+/// the half of its ring plane the globe erases is drawn before the globe (held by
+/// `render/tests/outer.rs::the_globe_erases_the_residue_behind_it_and_keeps_the_residue_in_front`),
+/// and its Pixel plate is stamped ahead of its residue — a fact of the drawing that
+/// no mark of the residue can exercise, because the residue lands on the ring plane
+/// above the plate's rows. The checks below are the receivers' that lay their marks
 /// over the geometry they land on.
 fn receivers() -> Vec<Scene> {
     let mut model = Model::new(Mode::Generative(Seed::fixed(SEED)), false);
