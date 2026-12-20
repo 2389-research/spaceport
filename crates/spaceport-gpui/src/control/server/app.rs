@@ -460,7 +460,7 @@ pub(super) fn refused(name: &str, refusal: Refusal) -> Response {
         Refusal::RexWorkspace(error) => {
             format!(
                 "{name} not sent: {}",
-                crate::i18n::Localize::localize(&error)
+                crate::i18n::errors::rex_workspace::message(&error)
             )
         }
     };

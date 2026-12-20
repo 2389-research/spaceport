@@ -1,5 +1,8 @@
-//! Why New Workspace did not ask Rex for a workspace.
+// ABOUTME: Say why New Workspace did not ask Rex for a workspace.
+// ABOUTME: Keep a busy pool, a request already out and an unverified device apart.
 
+/// Why New Workspace did not ask Rex for a workspace.
+///
 /// The checks that run before Rex is asked, one variant per state that
 /// refuses the request. A refusal leaves Rex and the device untouched, so
 /// there is nothing to undo and no receipt to follow.

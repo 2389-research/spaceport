@@ -31,7 +31,7 @@ mod rex_attention;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod rex_preset;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-mod rex_workspace;
+pub(crate) mod rex_workspace;
 mod root;
 #[cfg(test)]
 pub(crate) mod tests;

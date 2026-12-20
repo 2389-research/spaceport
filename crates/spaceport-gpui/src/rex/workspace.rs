@@ -4,25 +4,19 @@ use super::{Health, Key, Monitor};
 use crate::{SpaceportWindow, i18n::fl, menu::devices::RexDevices, window::Flash};
 use gpui::{AppContext, Context, FocusHandle, Window};
 use spaceport_control_protocol::protocol::rex::Receipt as Record;
-use spaceport_rex_client::control::{self, Pin};
-use std::{
-    sync::{Arc, Weak},
-    time::Duration,
-};
+use spaceport_rex_runtime::operation::{self, Intent, Ledger, Receipt, Ticket};
+use std::{sync::Arc, time::Duration};
 
-mod error;
-pub(crate) use error::Error;
-mod mutation;
-use mutation::{Intent, Settled};
-mod receipt;
+pub(crate) use spaceport_rex_runtime::operation::Error;
 
 #[cfg(test)]
 mod tests;
 
+/// One request this window has out for a workspace: the runtime's ticket and
+/// where the selection and the keyboard sat when the user asked.
 struct Request {
-    intent: Intent,
     origin: Origin,
-    ticket: Weak<()>,
+    ticket: Ticket,
 }
 
 /// Where the selection and the keyboard sat when New Workspace was asked for.
@@ -33,45 +27,23 @@ struct Origin {
     focus: Option<FocusHandle>,
 }
 
-/// What became of a creation this window asked for. Refusing to ask at all is
-/// [`Error`], and these are what follows: a request that never left, a request
-/// Rex answered and refused, one whose answer was lost and could not be settled
-/// from Rex's own list, and one where a workspace appeared that the list cannot
-/// prove is this request's. Only a reply that names the workspace is a
-/// creation, and a reservation is held through all of them, so nothing is
-/// asked twice while any of this is open. Every one of them is kept as a
-/// receipt, which is what the control socket reports.
-enum Receipt {
-    /// The request never left this window, so nothing was created and asking
-    /// again is safe.
-    Undispatched,
-    /// Rex answered and refused it.
-    Rejected,
-    /// Rex may have created it. The reply was lost and one roster read could
-    /// not settle it, so the user reviews the list before asking again.
-    NeedsReview,
-    /// One workspace the fleet did not hold appeared, and nothing proves it is
-    /// this request's. The user opens that workspace before asking again.
-    Unconfirmed(Arc<str>),
-}
-
 impl Monitor {
+    /// This device's operation ledger: the request it is waiting on and the
+    /// receipt it last reported.
+    pub(crate) fn operation(&self) -> &Ledger {
+        self.session.operation()
+    }
+
     /// The receipt the control socket reports: the request still out, else the
     /// last one that answered, else that this run asked for nothing. Only a
     /// confirmation or one named workspace carries an ID, so a reader never
     /// takes an older answer for a creation.
     pub(crate) fn workspace_receipt(&self) -> Record {
-        if self.pending_workspace.is_some() {
-            return receipt::in_flight();
-        }
-        self.receipt.clone().unwrap_or_else(receipt::none)
+        self.operation().report()
     }
 
     fn reserve_workspace(&mut self, focus: Option<FocusHandle>) -> Option<Request> {
-        if !self.visible()
-            || self.session.health() != Health::Live
-            || self.pending_workspace.is_some()
-        {
+        if !self.visible() || self.session.health() != Health::Live {
             return None;
         }
         let pin = self.session.identity()?;
@@ -88,16 +60,14 @@ impl Monitor {
                 .iter()
                 .map(|space| space.id.clone()),
         );
+        // The one pending operation this device may hold, and the ticket the
+        // runtime releases when the request settles or its epoch ends.
+        let ticket = self.session.begin(intent)?;
         let origin = Origin {
             selected: self.selected.clone(),
             focus,
         };
-        let ticket = Arc::downgrade(self.pending_workspace.insert(Arc::new(())));
-        Some(Request {
-            intent,
-            origin,
-            ticket,
-        })
+        Some(Request { origin, ticket })
     }
 }
 
@@ -117,72 +87,6 @@ impl Origin {
     }
 }
 
-impl Request {
-    /// Ask Rex exactly once. A reply names what it created or refuses the
-    /// request; a reply lost after the request left is read back instead.
-    fn create(&self) -> Result<Key, Receipt> {
-        // Leave the connection under its setup deadline, and give its streams
-        // back before any read that follows: dropping the selection cancels them.
-        let created = {
-            let connection = spaceport_rex_client::device::connect_pending(
-                &self.intent.target,
-                self.ticket.clone(),
-            )
-            .map_err(|_| Receipt::Undispatched)?;
-            if Pin::decode(&connection.pin).map_err(|_| Receipt::Undispatched)? != *self.intent.pin
-            {
-                return Err(Receipt::Undispatched);
-            }
-            control::create_session(connection.observer, &connection.pin, None, || {
-                self.ticket.strong_count() == 0
-            })
-        };
-        match created {
-            Ok(created) => Ok((created.session_id.into(), created.block_id.into())),
-            Err(spaceport_rex_client::Error::Control(
-                control::Error::Denied | control::Error::Refused(_) | control::Error::Moving,
-            )) => Err(Receipt::Rejected),
-            Err(spaceport_rex_client::Error::Control(control::Error::CreationUnknown(_))) => {
-                self.reconcile()
-            }
-            Err(_) => Err(Receipt::Undispatched),
-        }
-    }
-
-    /// Read the same verified device once more, on a fresh connection, because
-    /// the reply to a request that may have run never arrived. The read is
-    /// Rex's own roster, so a workspace it confirms is the one it made.
-    fn reconcile(&self) -> Result<Key, Receipt> {
-        let connection =
-            spaceport_rex_client::device::connect_pending(&self.intent.target, self.ticket.clone())
-                .map_err(|_| Receipt::NeedsReview)?;
-        if Pin::decode(&connection.pin).map_err(|_| Receipt::NeedsReview)? != *self.intent.pin {
-            return Err(Receipt::NeedsReview);
-        }
-        let spaceport_rex_client::device::Connection {
-            guard,
-            observer,
-            pin,
-            screens,
-        } = connection;
-        let mut settled = Settled::Unsettled;
-        let read = control::observe(observer, &pin, |observed| {
-            let control::Observed::Settled(roster) = observed else {
-                return Ok(true);
-            };
-            settled = self.intent.settle(roster);
-            // One complete roster is all a reconcile asks for.
-            Ok(false)
-        });
-        drop((guard, screens));
-        match (read, settled) {
-            (Ok(()), Settled::Created(key)) => Ok(key),
-            (Ok(()), Settled::Unconfirmed(session)) => Err(Receipt::Unconfirmed(session)),
-            _ => Err(Receipt::NeedsReview),
-        }
-    }
-}
-
 impl SpaceportWindow {
     /// Asks Rex for a workspace, and says why when it does not even ask. A
     /// dispatched request is not a created workspace: Rex's own list confirms
@@ -194,20 +98,19 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> Result<(), Error> {
         let focus = window.focused(cx);
-        if Monitor::current_mut(cx).pending_workspace.is_some() {
+        if Monitor::current_mut(cx).operation().ticket().is_some() {
             // The request that is out keeps the receipt: this refusal replaces
             // nothing it will not settle itself.
             self.show_flash(Flash::hint(fl!("sidebar-rex-workspace-pending")), cx);
             return Err(Error::Pending);
         }
         let Some(request) = Monitor::current_mut(cx).reserve_workspace(focus) else {
-            Monitor::current_mut(cx).receipt = Some(receipt::refused(Error::Unverified));
+            Monitor::current_mut(cx).session.refuse(Error::Unverified);
             self.show_flash(Flash::warning(fl!("sidebar-rex-workspace-reconnect")), cx);
             return Err(Error::Unverified);
         };
         let Some(finished) = cx.global_mut::<RexDevices>().track_input() else {
-            Monitor::current_mut(cx).pending_workspace = None;
-            Monitor::current_mut(cx).receipt = Some(receipt::refused(Error::Busy));
+            Monitor::current_mut(cx).session.refuse(Error::Busy);
             self.show_flash(Flash::warning(fl!("sidebar-rex-workspace-busy")), cx);
             return Err(Error::Busy);
         };
@@ -215,7 +118,7 @@ impl SpaceportWindow {
         let origin = request.origin.clone();
         let job = cx.background_spawn(async move {
             let _finished = finished;
-            request.create()
+            operation::create(request.ticket.intent(), &request.ticket.reservation())
         });
         let timer = cx.background_executor().clone();
         cx.spawn_in(window, async move |this, cx| {
@@ -237,7 +140,7 @@ impl SpaceportWindow {
 
     fn finish_rex_workspace(
         &mut self,
-        ticket: &Weak<()>,
+        ticket: &Ticket,
         origin: &Origin,
         result: &Result<Key, Receipt>,
         expired: bool,
@@ -249,21 +152,16 @@ impl SpaceportWindow {
         let Some(monitor) = Monitor::try_current(cx) else {
             return true;
         };
-        // Only the current request's answer is this request's: an older reply
-        // changes nothing, including what the record says.
-        if !monitor
-            .pending_workspace
-            .as_ref()
-            .is_some_and(|token| Weak::ptr_eq(ticket, &Arc::downgrade(token)))
-        {
-            return true;
-        }
         let live = monitor.session.health() == Health::Live;
         // Whatever this window does next, the answer is a fact now, so it is
-        // recorded before any path below releases the reservation.
-        Monitor::current_mut(cx).receipt = Some(receipt::of(result));
+        // recorded before any path below releases the reservation. Only the
+        // current request's answer is this request's: an answer for an older
+        // or cancelled request changes nothing, including what the record says.
+        if !Monitor::current_mut(cx).session.settle(ticket, result) {
+            return true;
+        }
         if !self.rex_visible(cx) || !live || self.menu.page.is_some() {
-            Monitor::current_mut(cx).pending_workspace = None;
+            Monitor::current_mut(cx).session.release();
             return true;
         }
         if let Ok(key) = result {
@@ -271,7 +169,7 @@ impl SpaceportWindow {
             // the request was in flight. The new workspace stays in the list for
             // the user to open, and nothing here tries to win the focus back.
             if !kept {
-                Monitor::current_mut(cx).pending_workspace = None;
+                Monitor::current_mut(cx).session.release();
                 return true;
             }
             let ready = Monitor::try_current(cx).is_some_and(|monitor| {
@@ -288,7 +186,7 @@ impl SpaceportWindow {
                 return false;
             }
         }
-        Monitor::current_mut(cx).pending_workspace = None;
+        Monitor::current_mut(cx).session.release();
         let message = match result {
             Ok(_) => fl!("sidebar-rex-workspace-missing"),
             Err(Receipt::Undispatched) => fl!("sidebar-rex-workspace-reconnect"),

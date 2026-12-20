@@ -114,13 +114,22 @@ fn changing_devices_parks_the_original_stream_and_revokes_workspace_creation(
             ended: false,
             _pending: Arc::new(()),
         });
-        let ticket = Arc::downgrade(lab.pending_workspace.insert(Arc::new(())));
+        let Some(ticket) = lab
+            .session
+            .begin(spaceport_rex_runtime::operation::Intent::record(
+                "lab".into(),
+                crate::rex::tests::spaces::workspace_pin(),
+                std::iter::empty(),
+            ))
+        else {
+            panic!("a live device holds one request")
+        };
         assert!(host.select_rex_device_pane(Some("office"), &key, window, cx));
         let office = Monitor::current(cx);
         assert_eq!(office.device.as_deref(), Some("office"));
         assert!(office.input_view().is_none());
         assert!(office.parked.is_empty());
-        assert!(ticket.upgrade().is_none());
+        assert!(ticket.cancelled());
         let Some(lab) = Monitor::find(Some("lab"), cx) else {
             panic!("original device disconnected")
         };

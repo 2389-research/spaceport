@@ -1,5 +1,5 @@
 [package]
-description            = "A Rex device below GPUI: its connection record, generation, the bounded handoff a roster arrives on, and the curve a lost device is retried on"
+description            = "A Rex device below GPUI: its connection record, generation, operation ledger, the bounded handoff a roster arrives on, and the curve a lost device is retried on"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-rex-runtime"
@@ -17,6 +17,9 @@ spaceport-control-protocol.workspace = true
 # How far apart devices take the same repeating schedule, so peers that lost
 # one network do not retry together.
 spaceport-endpoint.workspace = true
+# The roster and verified pin an operation records, and settles a lost reply
+# against.
+spaceport-rex-client.workspace = true
 thiserror.workspace          = true
 
 [dev-dependencies]
@@ -29,7 +32,8 @@ serde_json.workspace = true
 integration-test = []
 
 # The stream guard, verified pin and terminal attachment a live connection
-# holds. All are macOS and Linux only in the client, so the dependencies are
+# holds, and the one creation command an operation sends, are all macOS and
+# Linux only in the client, so the dependencies are
 # declared the same way.
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
 spaceport-backend.workspace = true
