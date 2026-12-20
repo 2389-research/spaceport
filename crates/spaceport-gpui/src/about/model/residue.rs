@@ -15,6 +15,7 @@
 //! song restarted or not.
 
 use super::Sample;
+use crate::about::catalog::Scene;
 
 /// The most points one batch carries.
 pub(in crate::about) const POINTS: usize = 64;
@@ -40,6 +41,8 @@ const BAYER: [u8; 16] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 pub(crate) struct Batch {
     /// The visible second the switch happened at: the age is measured from it.
     born: f64,
+    /// The scene the points were taken from: the one that left the stage.
+    from: Scene,
     /// The points, in the order the scene presented them.
     points: Vec<Sample>,
 }
@@ -48,6 +51,12 @@ impl Batch {
     /// How old the batch is at `visual` visible seconds.
     pub(crate) fn age(&self, visual: f64) -> f64 {
         visual - self.born
+    }
+
+    /// The scene the points were taken from, which the receiving drawing needs:
+    /// it maps a batch by what drew it, not by what it looks like.
+    pub(crate) fn from(&self) -> Scene {
+        self.from
     }
 
     /// The points it carries, evenly spaced through the source and in its own
@@ -80,11 +89,11 @@ pub(in crate::about) fn dithered(peak: f32, x: i32, y: i32) -> bool {
 pub(in crate::about) struct Batches(Vec<Batch>);
 
 impl Batches {
-    /// Takes the batch `visual` seconds in from `presented`: up to [`POINTS`] of
-    /// its points, evenly spaced through it and kept in the order the scene
-    /// presented them. The oldest batch makes room, so an open never carries
-    /// more than [`BATCHES`].
-    pub(in crate::about) fn take(&mut self, presented: &[Sample], visual: f64) {
+    /// Takes the batch `visual` seconds in from `presented`, which `from` drew:
+    /// up to [`POINTS`] of its points, evenly spaced through it and kept in the
+    /// order the scene presented them. The oldest batch makes room, so an open
+    /// never carries more than [`BATCHES`].
+    pub(in crate::about) fn take(&mut self, presented: &[Sample], visual: f64, from: Scene) {
         let count = presented.len().min(POINTS);
         if count == 0 {
             return;
@@ -96,6 +105,7 @@ impl Batches {
             0,
             Batch {
                 born: visual,
+                from,
                 points,
             },
         );

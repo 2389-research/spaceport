@@ -29,7 +29,7 @@ pub use error::Error;
 mod receipt;
 
 /// One workspace and its one terminal, as Rex names them.
-pub type Key = (Arc<str>, Arc<str>);
+pub use crate::terminal::SessionKey as Key;
 
 /// What one New Workspace asks of Rex, recorded before the request leaves: one
 /// workspace holding one default shell. Creation is the only request this

@@ -277,6 +277,27 @@ fn an_ability_without_a_refusal_carries_no_reason() {
 }
 
 #[test]
+fn an_ability_tolerates_a_field_from_another_build() {
+    // An action and its refusal name the same thing across builds; a field a
+    // newer app adds beside them does not stop an older reader.
+    let parsed: Ability = serde_json::from_str(
+        r#"{"action":"resize","refusal":"no_attachment","future":{"tag":"x"}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        parsed,
+        Ability {
+            action: Action::Resize,
+            refusal: Some(Refusal::NoAttachment),
+        }
+    );
+    assert_eq!(
+        serde_json::to_string(&parsed).unwrap(),
+        r#"{"action":"resize","refusal":"no_attachment"}"#
+    );
+}
+
+#[test]
 fn a_receipt_request_names_nothing_and_every_outcome_has_its_own_word() {
     assert_eq!(
         serde_json::to_string(&Request::Rex(call(RexOp::Receipt {}))).unwrap(),

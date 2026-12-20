@@ -52,9 +52,14 @@ const ARRIVAL: f32 = 0.8;
 /// into the drawing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Orbit {
+    /// The angle round its ring it has reached at this age, in radians.
+    pub(crate) angle: f32,
     /// The ring band it orbits in, after the rows the plane leaves out fold into
     /// their neighbours.
     pub(crate) band: i32,
+    /// The radius of its ring, which is also the plane's own radius before the
+    /// incline turns it: what the occlusion test and the orbital tangent read.
+    pub(crate) major: f32,
     /// Where it is at this age, in Vector's logical units.
     pub(crate) position: Pos,
     /// Where its orbit is, in Vector's logical units.
@@ -84,9 +89,11 @@ pub(in crate::about) fn orbit(at: Point, channel: u8, age: f64) -> Orbit {
         x: vector::UNITS_WIDTH * at.x,
         y: vector::UNITS_HEIGHT * at.y,
     };
-    let mix = ease(age as f32 / ARRIVAL);
+    let mix = progress(age);
     Orbit {
+        angle,
         band,
+        major,
         position: Pos {
             x: math::lerp(saved.x, target.x, mix),
             y: math::lerp(saved.y, target.y, mix),
@@ -95,9 +102,10 @@ pub(in crate::about) fn orbit(at: Point, channel: u8, age: f64) -> Orbit {
     }
 }
 
-/// The share of the way a point has travelled, eased: `u²(3 − 2u)` with `u` held
-/// to 0..1, so it leaves where it was saved and arrives on its orbit at rest.
-fn ease(u: f32) -> f32 {
-    let u = math::clamp(u);
+/// The share of the way a point has travelled `age` visible seconds in, eased:
+/// `u²(3 − 2u)` at `u = age / [`ARRIVAL`]` held to 0..1, so it leaves where it was
+/// saved and arrives on its orbit at rest.
+pub(in crate::about) fn progress(age: f64) -> f32 {
+    let u = math::clamp(age as f32 / ARRIVAL);
     u * u * (3. - 2. * u)
 }

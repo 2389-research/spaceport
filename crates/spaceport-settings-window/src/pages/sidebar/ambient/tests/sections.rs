@@ -50,9 +50,11 @@ fn every_style_has_one_group_and_only_the_exo_array_has_families() {
     assert_eq!(section(Ambient::Off), Section::Off);
     assert_eq!(section(Ambient::Beacon), Section::Fleet);
     assert_eq!(section(Ambient::Garden), Section::Fleet);
+    assert_eq!(section(Ambient::Weather), Section::Fleet);
     assert_eq!(section(Ambient::Lock), Section::Alien);
     assert_eq!(section(Ambient::Cleavage), Section::Exo);
     assert_eq!(family(Ambient::Beacon), None);
+    assert_eq!(family(Ambient::Weather), None);
     assert_eq!(family(Ambient::Lock), None);
     // Every group holds the styles whose scene names it: a style's group comes
     // from the scene it draws and never from its neighbours in [`Ambient::ALL`].
@@ -77,6 +79,31 @@ fn every_style_has_one_group_and_only_the_exo_array_has_families() {
             );
         }
     }
+}
+
+/// The Fleet group holds the scenes that read the fleet's own state rather than
+/// a handoff instrument — the beacon, the garden and the fleet weather — in
+/// display order, under the one Fleet heading.
+#[test]
+fn the_fleet_section_lists_its_three_scenes() {
+    let listed = items("");
+    let heading = listed
+        .iter()
+        .position(|item| matches!(item, Item::Heading(Section::Fleet)))
+        .expect("the Fleet is a heading");
+    let tiles: Vec<Ambient> = listed[heading + 1..]
+        .iter()
+        .take_while(|item| !matches!(item, Item::Heading(_)))
+        .filter_map(|item| match item {
+            Item::Tile(style) => Some(*style),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        tiles,
+        vec![Ambient::Beacon, Ambient::Garden, Ambient::Weather],
+        "the fleet's three scenes, in display order"
+    );
 }
 
 /// The Duty Cycle is one group holding its seven studies, listed after the Exo

@@ -1,14 +1,15 @@
 //! Which drawing a sidebar ambient style asks for, and the frame a scene makes
 //! there: one of the studies the handoff ported, the blocked beacon, which reads
-//! the fleet's blocked count, or the fleet garden, which draws a creature for
-//! every agent. All three are laid out in the space the rows leave.
+//! the fleet's blocked count, the fleet garden, which draws a creature for
+//! every agent, or the fleet weather, which lays one node per counted agent on
+//! a fixed lattice. All four are laid out in the space the rows leave.
 //!
 //! Nothing here reads the clock or the window: the caller passes the loop's
 //! seconds, the panel's size, the runs its rows occupy and the fleet, and the
 //! same arguments always give the same frame.
 
 use super::{
-    alien, beacon, draw::Frame, duty_cycle, exo, far_reach, fleet::Fleet, garden, nearfield,
+    alien, beacon, draw::Frame, duty_cycle, exo, far_reach, fleet, fleet::Fleet, garden, nearfield,
     night_shift,
 };
 use spaceport_settings::Ambient;
@@ -52,9 +53,10 @@ pub enum Study {
 }
 
 /// What one ambient style draws: a study the handoff ported, the blocked
-/// beacon, or the fleet garden. The last two are the scenes that are not
-/// studies: their figures are the fleet's own state rather than an instrument
-/// the handoff drew, so they read the fleet where a study takes its index.
+/// beacon, the fleet garden, or the fleet weather. The last three are the
+/// scenes that are not studies: their figures are the fleet's own state rather
+/// than an instrument the handoff drew, so they read the fleet where a study
+/// takes its index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scene {
     /// One of the ported study families.
@@ -63,10 +65,13 @@ pub enum Scene {
     Beacon,
     /// One creature for each agent, living in the gap and taking the pointer.
     Garden,
+    /// One node for each counted agent on a fixed lattice in the gap: working
+    /// ones stream, blocked ones pulse, idle ones drift and done ones fade.
+    Weather,
 }
 
 impl Scene {
-    /// Whether the scene draws from the fleet at all: the two scenes that are
+    /// Whether the scene draws from the fleet at all: the three scenes that are
     /// the fleet's own state, and the Far Reach's, Night Shift's and Nearfield's
     /// studies, whose figures are drawn from the census. An Alien, Exo or Duty
     /// Cycle study's figure is the loop's, so a window drawing one reads no
@@ -76,6 +81,7 @@ impl Scene {
             self,
             Self::Beacon
                 | Self::Garden
+                | Self::Weather
                 | Self::Study(Study::FarReach(_))
                 | Self::Study(Study::NightShift(_))
                 | Self::Study(Study::Nearfield(_))
@@ -83,13 +89,13 @@ impl Scene {
     }
 
     /// Whether the scene paints anything at all for `fleet`: a ported study
-    /// always does, the garden whenever it has a creature or its floor to wash
-    /// the panel with, and the beacon only while an agent is blocked.
+    /// always does, the garden and the weather whenever they have their floor
+    /// to wash the panel with, and the beacon only while an agent is blocked.
     /// [`crate::ambient::draws`] answers the other question — whether a style
     /// asks for a layer in the first place.
     pub fn paints(self, fleet: &Fleet) -> bool {
         match self {
-            Self::Study(_) | Self::Garden => true,
+            Self::Study(_) | Self::Garden | Self::Weather => true,
             Self::Beacon => fleet.blocked() > 0,
         }
     }
@@ -101,6 +107,7 @@ pub fn scene(ambient: Ambient) -> Option<Scene> {
         Ambient::Off => return None,
         Ambient::Beacon => Scene::Beacon,
         Ambient::Garden => Scene::Garden,
+        Ambient::Weather => Scene::Weather,
         Ambient::Lock => Scene::Study(Study::Alien(0)),
         Ambient::Xenotype => Scene::Study(Study::Alien(1)),
         Ambient::Fold => Scene::Study(Study::Alien(2)),
@@ -182,10 +189,11 @@ pub fn scene(ambient: Ambient) -> Option<Scene> {
 /// `fleet` the daemon reported.
 ///
 /// The fleet reaches the beacon, which draws its one mark from the count of
-/// blocked agents, and the garden, which draws a creature for each agent, and
-/// the Far Reach's, Night Shift's and Nearfield's studies, which draw their
-/// figures from the census. An Alien, Exo or Duty Cycle study's figure is the
-/// loop's and the control's alone.
+/// blocked agents, the garden, which draws a creature for each agent, the
+/// weather, which draws a node for each counted agent, and the Far Reach's,
+/// Night Shift's and Nearfield's studies, which draw their figures from the
+/// census. An Alien, Exo or Duty Cycle study's figure is the loop's and the
+/// control's alone.
 pub fn frame(
     scene: Scene,
     width: f32,
@@ -264,6 +272,15 @@ pub fn frame_retaining_in(
             seconds,
             bands,
             garden::Input::default(),
+            retained,
+            lane,
+        ),
+        Scene::Weather => fleet::frame_retaining_in(
+            width,
+            height,
+            seconds,
+            bands,
+            fleet.counts(),
             retained,
             lane,
         ),

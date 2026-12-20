@@ -29,9 +29,10 @@
 use super::error::Error;
 use super::{Destination, Frame, FrameInput, Painted, Scratch};
 use crate::about::catalog::Scene;
+use crate::about::model::Signal;
 use crate::about::render::{
-    Rgba, Surface, bounce, burn, edges, exit, liquid, mask, outer, packet, palette::Ink, pixel,
-    relay, score, sea, sector, sprite, vector,
+    Rgba, Surface, bounce, burn, edges, exit, liquid, outer, packet, palette::Ink, pixel, relay,
+    score, sea, sector, sprite, vector,
 };
 use crate::about::session::{Ground, Palette, Style, TINT};
 use image::RgbaImage;
@@ -97,26 +98,36 @@ pub(super) fn frame_on(
         Style::Vector => Filter::Filtered,
         Style::Pixel => Filter::Nearest,
     };
+    let mut painted = scratch.paint(inks.ground, raster);
     let picture = {
-        let Painted {
-            nebula,
-            plate,
-            surface,
-        } = scratch.paint(inks.ground, raster);
         // A scene's own drawing, then the frame every Vector scene wears over
         // it: its edge scales and the score strips at the scene's beat. The
         // strips need the compiled score, which a build without it simply
         // leaves out rather than the whole frame.
         match input.style {
             Style::Vector => {
-                vector_pass(surface, renderer, t, input.lettering, &inks);
+                vector_pass(
+                    painted.surface,
+                    renderer,
+                    t,
+                    input.lettering,
+                    &inks,
+                    &input.signal,
+                );
                 if let Ok(pitch) = score::pitch() {
-                    edges::edges(surface, renderer, score::beat(t, bpm), &inks, pitch);
+                    edges::edges(painted.surface, renderer, score::beat(t, bpm), &inks, pitch);
                 }
             }
-            Style::Pixel => pixel_pass(surface, renderer, t, input.lettering, &inks, plate, nebula),
+            Style::Pixel => pixel_pass(
+                &mut painted,
+                renderer,
+                t,
+                input.lettering,
+                &inks,
+                &input.signal,
+            ),
         }
-        resample(surface, destination, filter)?
+        resample(painted.surface, destination, filter)?
     };
     Ok((
         Frame {
@@ -156,7 +167,14 @@ fn kit(scene: Scene) -> (usize, f32) {
 /// A scene's own Vector pass, by the renderer id its family sits at: every id of
 /// `field.c`'s `switch` has one, and the catalog is what makes them all
 /// reachable.
-fn vector_pass(surface: &mut Surface, renderer: usize, t: f32, lettering: bool, inks: &Ink) {
+fn vector_pass(
+    surface: &mut Surface,
+    renderer: usize,
+    t: f32,
+    lettering: bool,
+    inks: &Ink,
+    signal: &Signal,
+) {
     match renderer {
         exit::RENDERER => exit::draw_vector(surface, inks, t, lettering),
         relay::RENDERER => relay::draw_vector(surface, inks, t, lettering),
@@ -166,8 +184,8 @@ fn vector_pass(surface: &mut Surface, renderer: usize, t: f32, lettering: bool, 
         liquid::RENDERER => liquid::draw_vector(surface, inks, t, lettering),
         sprite::RENDERER => sprite::draw_vector(surface, inks, t, lettering),
         bounce::RENDERER => bounce::draw_vector(surface, inks, t, lettering),
-        outer::RENDERER => outer::draw_vector(surface, inks, t, lettering),
-        packet::RENDERER => packet::draw_vector(surface, inks, t, lettering),
+        outer::RENDERER => outer::draw_vector(surface, inks, t, lettering, &signal.receipts),
+        packet::RENDERER => packet::draw_vector(surface, inks, t, lettering, signal),
         _ => {}
     }
 }
@@ -175,14 +193,18 @@ fn vector_pass(surface: &mut Surface, renderer: usize, t: f32, lettering: bool, 
 /// A scene's own Pixel pass, by the same id. Pixel's chrome is its plate
 /// wordmark, which is set at a column and in a hue its own scene chooses.
 fn pixel_pass(
-    surface: &mut Surface,
+    painted: &mut Painted<'_>,
     renderer: usize,
     t: f32,
     lettering: bool,
     inks: &Ink,
-    plate: &mut mask::Cache,
-    nebula: &mut Option<outer::Nebula>,
+    signal: &Signal,
 ) {
+    let Painted {
+        nebula,
+        plate,
+        surface,
+    } = painted;
     match renderer {
         exit::RENDERER => exit::draw_pixel(surface, inks, t, lettering, plate),
         relay::RENDERER => relay::draw_pixel(surface, inks, t, lettering, plate),
@@ -199,6 +221,7 @@ fn pixel_pass(
             lettering,
             plate,
             nebula.get_or_insert_with(outer::Nebula::new),
+            &signal.receipts,
         ),
         packet::RENDERER => packet::draw_pixel(surface, inks, t, lettering, plate),
         _ => {}

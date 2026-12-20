@@ -38,7 +38,8 @@ impl SpaceportWindow {
     /// What a scene may read is what the rows already show: the daemon's state
     /// for the agent and the row it stands for. No name, title, workspace label
     /// or terminal text is copied into it, so no scene can draw anything the
-    /// rows do not.
+    /// rows do not. The fleet weather reads this same fleet counted by state
+    /// (`Fleet::counts`), so its nodes answer to the snapshot the rows do.
     pub(crate) fn ambient_fleet(&self) -> ambient::Fleet {
         ambient::Fleet::new(
             self.hosts()

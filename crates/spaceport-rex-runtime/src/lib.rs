@@ -24,6 +24,7 @@ pub mod recovery;
 pub mod registry;
 pub mod session;
 pub mod subscription;
+pub mod terminal;
 // keep-sorted end
 
 pub use error::{Error, Result};

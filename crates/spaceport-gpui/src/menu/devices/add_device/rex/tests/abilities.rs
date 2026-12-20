@@ -72,3 +72,67 @@ fn a_device_with_a_standing_roster_lists_what_it_offers_now(cx: &mut TestAppCont
     assert!(cx.debug_bounds("rex-abilities-refused-0").is_some());
     assert!(cx.debug_bounds("rex-abilities-refused-1").is_some());
 }
+
+#[gpui::test]
+fn the_device_list_reports_each_saved_devices_abilities_and_refusal(cx: &mut TestAppContext) {
+    let mut monitor = Monitor::alongside_herdr();
+    monitor.publish(crate::rex::tests::sample());
+    monitor.device = Some("lab".into());
+    save_device(cx, Some(monitor));
+    cx.update(|cx| {
+        let Some(report) = crate::rex::report(cx) else {
+            panic!("no Rex report")
+        };
+        let Some(abilities) = report["devices"][0]["abilities"].as_array() else {
+            panic!("a device lists no abilities: {report}")
+        };
+        let entry = |action: &str| {
+            abilities
+                .iter()
+                .find(|ability| ability["action"] == action)
+                .cloned()
+        };
+        // A verified roster carries observation and creation and never typing.
+        assert_eq!(
+            entry("observe"),
+            Some(serde_json::json!({"action": "observe"}))
+        );
+        assert_eq!(
+            entry("input"),
+            Some(serde_json::json!({"action": "input", "refusal": "no_attachment"}))
+        );
+        assert_eq!(
+            entry("screens"),
+            Some(serde_json::json!({"action": "screens", "refusal": "no_sample"}))
+        );
+        assert_eq!(
+            entry("create"),
+            Some(serde_json::json!({"action": "create"}))
+        );
+        assert_eq!(
+            abilities.len(),
+            6,
+            "every action is listed once: {abilities:?}"
+        );
+    });
+}
+
+#[gpui::test]
+fn a_saved_device_never_opened_reports_every_action_refused(cx: &mut TestAppContext) {
+    save_device(cx, None);
+    cx.update(|cx| {
+        let Some(report) = crate::rex::report(cx) else {
+            panic!("no Rex report")
+        };
+        let Some(abilities) = report["devices"][0]["abilities"].as_array() else {
+            panic!("a device lists no abilities: {report}")
+        };
+        assert!(!abilities.is_empty(), "{report}");
+        for ability in abilities {
+            assert_eq!(
+                ability["refusal"], "no_roster",
+                "a device this run never opened names no session: {ability}"
+            );
+        }
+    });
+}

@@ -1,5 +1,5 @@
 // ABOUTME: Draws one prepared detail and reads what a person and a listener get.
-// ABOUTME: Pins the facts, every gap, no history, a stale link and an untouched mark.
+// ABOUTME: Pins the facts, every gap, no history, long names, a stale link and an untouched mark.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use super::*;
@@ -335,4 +335,132 @@ fn drawing_a_detail_marks_nothing_reviewed(cx: &mut TestAppContext) {
     );
     assert!(after.catchup().unknown().is_empty());
     assert!(!after.catchup().is_quiet());
+}
+
+#[gpui::test]
+fn a_long_right_to_left_name_is_announced_whole_in_a_narrow_detail_with_no_history(
+    cx: &mut TestAppContext,
+) {
+    // No history was observed into these records, so the detail states a gap
+    // beside a name wider than its heading.
+    let records = Records::default();
+    let roster = published(
+        &local(),
+        &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Idle, 3)]),
+    );
+    let detail = prepared(&records, &roster, "w1:p1");
+    let (_view, cx) = cx.add_window_view(|_, _| harness(detail, Link::Current, LONG_RTL_NAME));
+    cx.simulate_resize(size(px(800.), px(320.)));
+    cx.simulate_accessibility_activation();
+    draw(cx);
+    draw(cx);
+    let wide = cx
+        .debug_bounds("briefing-detail-heading")
+        .unwrap_or_else(|| panic!("the heading is drawn"));
+
+    // The window narrows to 220 px: the heading keeps its one-line height and
+    // fits the window, so a long name is cut inside the heading rather than
+    // wrapped or pushing it wider.
+    cx.simulate_resize(size(px(220.), px(320.)));
+    draw(cx);
+    draw(cx);
+    let heading = cx
+        .debug_bounds("briefing-detail-heading")
+        .unwrap_or_else(|| panic!("the heading is drawn at a narrow width"));
+    assert!(
+        heading.size.width <= px(220.) + px(1.),
+        "a long name widens the detail heading: {heading:?}"
+    );
+    assert_eq!(
+        heading.size.height, wide.size.height,
+        "the right-to-left name wraps the heading instead of being cut on one line"
+    );
+
+    let tree = drawn_tree(cx);
+    let group = named(
+        &tree,
+        &fl!(
+            "briefing-detail-label",
+            name = LONG_RTL_NAME,
+            status = fl!("briefing-attention-idle")
+        ),
+    );
+    assert_eq!(group["aria"]["role"], "Group");
+    named(&tree, &fl!("briefing-detail-no-record"));
+    assert!(
+        cx.debug_bounds("briefing-detail-no-record").is_some(),
+        "a gap is stated rather than hidden"
+    );
+    assert!(
+        cx.debug_bounds("briefing-detail-quiet").is_none(),
+        "an empty record is not a quiet interval"
+    );
+    for node in nodes(&tree) {
+        let Some(label) = node["aria"]["label"].as_str() else {
+            continue;
+        };
+        for key in ["w1:p1", "boot-v1"] {
+            assert!(!label.contains(key), "{label} reads out {key}");
+        }
+    }
+}
+
+#[gpui::test]
+fn a_retained_detail_of_a_long_name_keeps_its_facts_inside_a_narrow_window(
+    cx: &mut TestAppContext,
+) {
+    let target = local();
+    let mut records = Records::default();
+    let roster = keep(
+        &mut records,
+        &target,
+        &listing("boot-v1", 7, &[("w1:p1", AgentStatus::Blocked, 11)]),
+    );
+    let detail = prepared(&records, &roster, "w1:p1");
+    let (_view, cx) = cx.add_window_view(|_, _| harness(detail, Link::Retained, LONG_RTL_NAME));
+    cx.simulate_resize(size(px(220.), px(320.)));
+    cx.simulate_accessibility_activation();
+    draw(cx);
+    draw(cx);
+
+    let heading = cx
+        .debug_bounds("briefing-detail-heading")
+        .unwrap_or_else(|| panic!("the heading is drawn"));
+    assert!(
+        heading.size.width <= px(220.) + px(1.),
+        "a retained long-name heading is wider than the window: {heading:?}"
+    );
+    let tree = drawn_tree(cx);
+    let group = named(
+        &tree,
+        &fl!(
+            "briefing-detail-label",
+            name = LONG_RTL_NAME,
+            status = fl!("briefing-attention-waiting")
+        ),
+    );
+    assert_eq!(group["aria"]["role"], "Group");
+    named(&tree, &fl!("briefing-retained"));
+    assert!(
+        cx.debug_bounds("briefing-detail-retained").is_some(),
+        "a stale detail says its facts are the last report"
+    );
+    // The one fact the daemon reported is still drawn beside the retained
+    // state, in the row's own words and age.
+    named(
+        &tree,
+        &fl!(
+            "briefing-detail-change",
+            status = fl!("sidebar-status-blocked"),
+            reported = fl!("briefing-row-age", age = ago::text(120))
+        ),
+    );
+    for node in nodes(&tree) {
+        let Some(label) = node["aria"]["label"].as_str() else {
+            continue;
+        };
+        for key in ["w1:p1", "boot-v1"] {
+            assert!(!label.contains(key), "{label} reads out {key}");
+        }
+    }
 }

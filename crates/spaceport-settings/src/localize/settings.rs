@@ -79,6 +79,8 @@ impl Localize for Error {
             ),
             Self::PreferencesNotObject => fl!("error-config-preferences-not-object"),
             Self::RelativeConfigRoot => fl!("error-relative-config-root"),
+            // A data key and what it may hold, as the loader's own words are.
+            Self::SessionIdentity(error) => error.to_string(),
             Self::SshHosts(error) => error.localize(),
             Self::ThemeLine { line, key, source } => fl!(
                 "error-config-theme-line",

@@ -1,8 +1,12 @@
 //! Every variant of this crate's failures words itself for a window.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use crate::{BackdropProblem, Error, ThemeParseError, ssh_hosts, tab_layout};
-use spaceport_i18n::{Locale, Localize, assertions::assert_localized, set_locale};
+use crate::{BackdropProblem, Error, ThemeParseError, session_identity, ssh_hosts, tab_layout};
+use spaceport_i18n::{
+    Locale, Localize,
+    assertions::{assert_localized, assert_verbatim},
+    set_locale,
+};
 use std::path::PathBuf;
 
 fn parse_int() -> std::num::ParseIntError {
@@ -83,6 +87,23 @@ fn a_message_names_the_settings_file_it_speaks_of() {
         assert!(shown.contains(file), "{shown}");
         assert!(!shown.contains("config-gpui"), "{shown}");
     }
+}
+
+/// A `[session_identity]` message names a key and what it may hold, as the
+/// loader's own words do, so it stays as written in every language.
+#[test]
+fn every_session_identity_value_keeps_its_key_verbatim() {
+    assert_verbatim(
+        &[
+            session_identity::Error::ColorMode("\"duotone\"".into()),
+            session_identity::Error::Enabled("\"yes\"".into()),
+            session_identity::Error::Motion("\"animate\"".into()),
+            session_identity::Error::StartingSize("\"folded\"".into()),
+            session_identity::Error::Tint("\"teal\"".into()),
+            session_identity::Error::Treatment("90".into()),
+        ]
+        .map(Error::SessionIdentity),
+    );
 }
 
 #[test]

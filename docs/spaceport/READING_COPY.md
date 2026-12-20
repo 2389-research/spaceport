@@ -1540,6 +1540,7 @@ version or method set is `incompatible_api` for that device alone.
 | Roster decode and layout projection | `spaceport-rex-client::control` | `lib.rs` (`Roster::decode`), `control/projection.rs` | publish a mixed or partial read |
 | Terminal decode | `spaceport-rex-client::surface` | `surface/`, behind the `terminal` feature | answer a terminal query on an observing stream |
 | Connection record | the runtime: `session::Session`, one per device, held by `registry::Registry<V: HasSession>` | `crates/spaceport-rex-runtime/src/session.rs`, `registry.rs`; the window's `rex::Monitor` is its view | depend on GPUI, hold a window or spawn a task |
+| Terminal attachment | the runtime: `terminal::Attachment`, one per requested pane, reached through `spaceport-backend::Backend` | `crates/spaceport-rex-runtime/src/terminal.rs`; the window's `rex::input::Device` is its `Backend` | open a stream under a generation the device has left, or hold a window |
 | Executor that waits a backoff and opens the device again | `rex/recovery.rs` today, the runtime's after #1047 | `crates/spaceport-gpui/src/rex/recovery.rs` | decide the curve itself: it reads the schedule the connection record holds |
 | Fleet budgets | `spaceport-rex-runtime::budget` | `crates/spaceport-rex-runtime/src/budget.rs`; `crates/spaceport-gpui/src/rex/budget.rs` re-exports | hold a connection record, or render anything |
 | Session and agent state | the runtime projects it; `rex/spaces.rs`, `rex/fleet.rs` and `rex/attention.rs` shape it for the window | `crates/spaceport-rex-client/src/control/projection.rs` | infer state from screen text |
@@ -1560,6 +1561,7 @@ what lets `spaceport rex` answer without starting a window.
 | Run-local device number | `d1`, `d2`, … (`protocol::rex::Device::id`) | the running app, for one report | one `spaceport rex doctor` answer | any routing or lookup |
 | Verified pin | `control::Pin`: account, api revision, endpoint, host, instance, principal, server version | the device's last verification | one connection, checked again on every attempt | proving a key reached a shell |
 | Connection generation | `epoch::Epoch { device, generation }`, minted only by `subscription::open` from a process-global monotonic counter, so a generation is never reused for an address within one run | `session::Session` | one verified connection | anything the server saw |
+| Terminal attachment | `Attachment` = `(Epoch, Key, window)`: the generation its pane was requested under, the session and block it opens, the window that block must still sit in | `terminal::Attachment` | one requested attachment, until its worker stops or the device releases it | opening a stream after the device has left that generation |
 | Session, block | `Session::session_id`, `Block::block_id`, `Key = (Arc<str>, Arc<str>)` | the server | until Rex removes it | identifying a pane without its device |
 | View revision | `Session::revision` | the server | one session view | standing in for the connection sequence |
 | Observation time | `Observation::observed_at`, unix seconds | the runtime | one published roster | proving liveness |
@@ -1577,6 +1579,10 @@ Rules that follow from the table:
    pending request ends that connection with `control::Error::Correlation` instead of applying.
 4. Nothing routes by display label, PID, title or arrival time. `Key` is unique within one device
    only, so a key is always handed over with the device that owns it.
+5. No input write carries a generation of its own: a write goes to the live stream the attachment's
+   guard owns, and a late input result cannot act. A terminal stream opens only under the
+   generation its attachment was requested with, so a stale request never has a stream to write
+   to.
 
 ## 4. Capabilities and refusals
 
@@ -1652,6 +1658,10 @@ the device releases it, so nothing is asked twice while the answer is followed t
 | Parked streams | 4 together, 2 per device | `spaceport-rex-runtime::budget` | attachments kept for the next tab |
 | Input workers | `INPUT_WORKERS` = `PARKED_STREAMS` + 2, so 6 | `spaceport-rex-runtime::budget` | concurrent attachments, including the ones still detaching |
 | Recovery records | `MAX_RECOVERY` 8 per device | `protocol/rex.rs` | one doctor answer |
+
+The terminal worker thread and its `Mailbox` stay in `spaceport-gpui`'s `core_terminals` over the
+`spaceport-backend` seam; the runtime's `terminal::Attachment` owns who may open the stream, not
+the thread that drains it.
 
 Cancellation rules:
 
@@ -1808,12 +1818,17 @@ Left open, with its owner:
   `create`/`reconcile` and the per-device `Ledger` (the one pending `Ticket` and the last
   reported `Record`) held by `session::Session`. `rex/workspace.rs` keeps the reservation and the
   window's presentation, and `Monitor::workspace_receipt()` delegates to the ledger's `report()`.
-  What stays in GPUI for now: the executor that waits a backoff and opens the device again
-  (`rex/recovery.rs`), which is
+  Terminal attachments moved to `spaceport-rex-runtime::terminal` in slice 3b of #1046:
+  `Attachment` owns who may open a terminal stream and under which generation, and GPUI's
+  `rex::input::Device` is a thin `spaceport-backend::Backend` over it holding the
+  `Arc<Attachment>` and a `Session` snapshot of the generation the request was made under. The
+  worker thread cannot read `rex::Monitor` (a GPUI global needs the UI thread), so GPUI's live
+  invalidation stays the cancel ticket and the mailbox stop; the runtime's stale-generation
+  refusal is the contract for a caller that holds the session. What stays in GPUI for now: the
+  terminal worker thread and `Mailbox` (`core_terminals/`), and the executor that waits a backoff
+  and opens the device again (`rex/recovery.rs`), which is
   [#1047](https://github.com/2389-research/spaceport/issues/1047)'s. Remaining #1046 slices:
-  terminal workers and their generation together with the attachment (3b,
-  [#1474](https://github.com/2389-research/spaceport/issues/1474)) and the CLI read path
-  (slice 4).
+  the CLI read path (slice 4).
 - Mobile consumption of the runtime is #552's, under its own build, trust and release rules; the
   shared types here are the ones it may use.
 - Direct Tailscale HTTPS has no recorded live qualification yet (#1068), and no live mixed-version

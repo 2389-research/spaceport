@@ -48,6 +48,11 @@ fn reconnected(cx: &mut App) {
     };
     let mut monitor = Monitor::default();
     monitor.device = Some("-fixture".into());
+    // A live device holds the generation its connection was opened on.
+    let (epoch, _publish, _feed) = spaceport_rex_runtime::subscription::open::<(), ()>(
+        spaceport_rex_runtime::device::DeviceKey::new("-fixture"),
+    );
+    monitor.session.connect(epoch);
     monitor.accept_input(pin);
     let Ok(observation) = crate::rex::Observation::prepare(&roster) else {
         panic!("fixture observation")

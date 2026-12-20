@@ -98,12 +98,12 @@ impl DeviceFooter {
 
 /// The ambient animation drawn behind the sidebar's rows, filling the whole
 /// panel rather than only the rows. Off unless asked for, so the sidebar paints
-/// exactly as it did without it. Off comes first, then the two scenes that read
-/// the fleet rather than an instrument the handoff drew — the blocked beacon and
-/// the fleet garden; the ten alien instruments, the sixteen Exo Array studies,
-/// the Duty Cycle's seven decorative studies, the Far Reach's twenty fleet
-/// scenes, the Night Shift's ten fleet scenes and the Nearfield's ten machines
-/// follow them in the handoff's order.
+/// exactly as it did without it. Off comes first, then the three scenes that
+/// read the fleet rather than an instrument the handoff drew — the blocked
+/// beacon, the fleet garden and the fleet weather; the ten alien instruments,
+/// the sixteen Exo Array studies, the Duty Cycle's seven decorative studies, the
+/// Far Reach's twenty fleet scenes, the Night Shift's ten fleet scenes and the
+/// Nearfield's ten machines follow them in the handoff's order.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Ambient {
@@ -120,6 +120,13 @@ pub enum Ambient {
     /// hovering one highlights it and clicking one opens its row — and nothing
     /// else of an agent reaches the scene: no name, no title, no terminal text.
     Garden,
+    /// A node for each counted agent on a fixed lattice in the gap the rows
+    /// leave: working ones stream, blocked ones pulse a ring, idle ones drift,
+    /// done ones fade, and a state the daemon has not named rests still. The
+    /// frame reads the fleet as counts by state, so no name, title or terminal
+    /// text reaches it and a fleet past the lattice folds its extra agents into
+    /// the light of the slots their state holds.
+    Weather,
     /// Three segmented rotors hunt for the same bearing, and when they align
     /// an iris closes around the central seal.
     Lock,
@@ -368,7 +375,7 @@ pub enum Ambient {
 }
 
 impl Ambient {
-    /// Every style, in the handoff's display order: off, the fleet's two
+    /// Every style, in the handoff's display order: off, the fleet's three
     /// scenes, then the ten Alien Instruments studies, the sixteen Exo Array
     /// studies, the seven Duty Cycle ones, the twenty Far Reach ones, the Night
     /// Shift's ten and the Nearfield's ten.
@@ -376,6 +383,7 @@ impl Ambient {
         Self::Off,
         Self::Beacon,
         Self::Garden,
+        Self::Weather,
         Self::Lock,
         Self::Xenotype,
         Self::Fold,
@@ -467,6 +475,7 @@ impl Ambient {
             Self::Off => "settings-sidebar-ambient-off",
             Self::Beacon => "settings-sidebar-ambient-beacon",
             Self::Garden => "settings-sidebar-ambient-garden",
+            Self::Weather => "settings-sidebar-ambient-weather",
             Self::Lock => "settings-sidebar-ambient-lock",
             Self::Xenotype => "settings-sidebar-ambient-xenotype",
             Self::Fold => "settings-sidebar-ambient-fold",
@@ -549,6 +558,7 @@ impl Ambient {
             Self::Off => "off",
             Self::Beacon => "beacon",
             Self::Garden => "garden",
+            Self::Weather => "weather",
             Self::Lock => "lock",
             Self::Xenotype => "xenotype",
             Self::Fold => "fold",

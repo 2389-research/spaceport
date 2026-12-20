@@ -415,7 +415,10 @@ impl Devices {
                 let sessions = monitor
                     .and_then(|m| m.observation.as_ref())
                     .map(|o| o.spaces.len());
-                json!({"label":host.label,"target":host.target,"state":state,"sessions":sessions})
+                // What a person can ask this device now, read from the same
+                // proof the doctor and the panel use, so none of them disagree.
+                let abilities = crate::rex::doctor::abilities_of(monitor, cx);
+                json!({"label":host.label,"target":host.target,"state":state,"sessions":sessions,"abilities":abilities})
             })
             .collect();
         report

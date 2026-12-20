@@ -62,7 +62,18 @@ fn off_builds_no_layer_and_a_study_builds_one() {
         )
         .is_some()
     );
-    assert!(layer(Ambient::Garden, ornaments, INK, fleet, &measured, None).is_some());
+    assert!(
+        layer(
+            Ambient::Garden,
+            ornaments,
+            INK,
+            fleet.clone(),
+            &measured,
+            None
+        )
+        .is_some()
+    );
+    assert!(layer(Ambient::Weather, ornaments, INK, fleet, &measured, None).is_some());
 }
 
 /// A light theme, made of the handoff's own light tokens on a theme that needs
@@ -149,11 +160,17 @@ fn ward_draws_its_own_colours_or_the_themes() {
 
 /// The styles with no study keep the theme's inks when the study's own colours
 /// are on: the beacon's red is the fleet's own state rather than an instrument
-/// the handoff drew, and off draws no scene at all.
+/// the handoff drew, the weather's nodes are the fleet's own states too, and
+/// off draws no scene at all.
 #[test]
 fn the_styles_without_a_study_keep_the_theme_s_inks() {
     let theme = Theme::default();
-    for style in [Ambient::Off, Ambient::Beacon, Ambient::Garden] {
+    for style in [
+        Ambient::Off,
+        Ambient::Beacon,
+        Ambient::Garden,
+        Ambient::Weather,
+    ] {
         assert_eq!(
             Ink::for_scene(&theme, study::scene(style), AmbientColours::Own),
             Ink::of(&theme),

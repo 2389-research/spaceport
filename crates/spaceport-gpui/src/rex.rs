@@ -6,7 +6,6 @@ use serde_json::{Value, json};
 use spaceport_control_protocol::protocol::rex::RecoveryOutcome;
 use spaceport_control_protocol::protocol::rex::{Failure, MAX_RECOVERY, Recovery};
 use spaceport_rex_client::State;
-pub(crate) use spaceport_rex_runtime::operation::Key;
 pub(crate) use spaceport_rex_runtime::session::Health;
 use spaceport_rex_runtime::{
     device::DeviceKey, recovery::Disposition, registry::HasSession, session::Session,
@@ -152,6 +151,9 @@ pub(crate) struct RosterFacts {
     pub(crate) sessions: usize,
 }
 
+/// One pane's place on one device, as the runtime names it: the session and
+/// block the server gave it, unique within that device only.
+pub(crate) type Key = spaceport_rex_runtime::terminal::SessionKey;
 pub(crate) struct Row {
     pub(crate) agent: Option<String>,
     pub(crate) detached: bool,

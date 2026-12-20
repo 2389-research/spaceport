@@ -23,20 +23,23 @@ pub(in crate::about) const BUNDLES: u8 = 4;
 
 /// The stretch of a bundle's route a branch may leave from: the late fibres,
 /// past the nameplate's plug and short of the shutter.
-const ROOTS: (f32, f32) = (0.60, 0.78);
+pub(in crate::about) const LATE: (f32, f32) = (0.60, 0.78);
 
 /// The most angular levels one branch opens — the PRD's "one or two angular
-/// levels" — and the number of short segments one level is drawn with. The
-/// segment count is provisional: the PRD caps a plan at [`MOST`] and fixes the
-/// root interval and the level count, but does not fix how many short segments
-/// a level is drawn with, so #1410 (the transition, which draws them) may retune
-/// it.
+/// levels" — and the number of short segments one level is drawn with. The PRD
+/// fixes the root interval, the level count and the [`MOST`] cap but not the
+/// segments a level is drawn with, so the drawing divides a level into
+/// [`SEGMENTS`] short ones, small enough that eight branches stay a variation of
+/// the fibres rather than a second drawing over them.
 const LEVELS: u8 = 2;
 pub(in crate::about) const SEGMENTS: usize = 6;
 
 /// The most short segments the branches of one plan may add up to: the kit's cap
 /// on a variation that must not bury the drawing it varies.
 pub(in crate::about) const MOST: usize = 2048;
+
+/// The most branches one plan grows: every bundle, one or two each.
+pub(in crate::about) const ROOTS: usize = BUNDLES as usize * 2;
 
 /// One branch a seed grows off a bundle.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -51,24 +54,69 @@ pub(crate) struct Branch {
 }
 
 impl Branch {
+    /// The slot a plan leaves empty: a bundle it never leaves and no levels.
+    const NONE: Self = Self {
+        channel: 0,
+        levels: 0,
+        root: 0.,
+    };
+
     /// The short segments the branch adds to the drawing.
     pub(crate) fn segments(&self) -> usize {
         SEGMENTS * usize::from(self.levels)
     }
 }
 
+/// The branches one scene key grows, in a stable order and bounded at [`ROOTS`]
+/// so a frame carries them into the renderer without an allocation — and so a
+/// plan is one value a frame can be compared on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::about) struct Plan {
+    branches: [Branch; ROOTS],
+    len: usize,
+}
+
+impl Default for Plan {
+    fn default() -> Self {
+        Self {
+            branches: [Branch::NONE; ROOTS],
+            len: 0,
+        }
+    }
+}
+
+impl Plan {
+    /// The branches, in the order the plan grew them.
+    pub(in crate::about) fn iter(&self) -> impl Iterator<Item = &Branch> {
+        self.branches[..self.len].iter()
+    }
+
+    /// Whether the key grew nothing at all.
+    pub(in crate::about) fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// The short segments the plan adds to the drawing.
+    pub(in crate::about) fn segments(&self) -> usize {
+        self.iter().map(Branch::segments).sum()
+    }
+
+    /// Adds `branch` while the plan has room for it.
+    fn push(&mut self, branch: Branch) {
+        if self.len < ROOTS {
+            self.branches[self.len] = branch;
+            self.len += 1;
+        }
+    }
+}
+
 /// The branches `key` grows, bundle by bundle and root by root: every bundle
 /// grows one or two off the late fibres, each opening one or two angular levels,
-/// and the plan stops short of [`MOST`] segments.
-///
-/// Provisional in one respect, flagged for #1410: the PRD fixes the root
-/// interval ([`ROOTS`]), "one or two angular levels" ([`LEVELS`]) and the
-/// [`MOST`] cap, and says incoming residual points anchor branch roots — it
-/// does not fix how many roots a bundle grows, so "one or two" here is this
-/// model's reading until #1410 anchors them on the residue. A plan is pure in
-/// the key, so it cannot express that anchoring today.
-pub(in crate::about) fn plan(key: u32) -> Vec<Branch> {
-    let mut branches: Vec<Branch> = Vec::new();
+/// and the plan stops short of [`MOST`] segments. A plan is pure in the key, so
+/// the same key grows the same branches on every frame and on every launch that
+/// pinned the same seed.
+pub(in crate::about) fn plan(key: u32) -> Plan {
+    let mut plan = Plan::default();
     let mut choice = 0;
     let mut segments = 0;
     for channel in 0..BUNDLES {
@@ -77,16 +125,16 @@ pub(in crate::about) fn plan(key: u32) -> Vec<Branch> {
             let branch = Branch {
                 channel,
                 levels: 1 + pick(key, &mut choice, u32::from(LEVELS)) as u8,
-                root: ROOTS.0 + (ROOTS.1 - ROOTS.0) * roll(key, &mut choice),
+                root: LATE.0 + (LATE.1 - LATE.0) * roll(key, &mut choice),
             };
             if segments + branch.segments() > MOST {
-                return branches;
+                return plan;
             }
             segments += branch.segments();
-            branches.push(branch);
+            plan.push(branch);
         }
     }
-    branches
+    plan
 }
 
 /// The share the next decision behind `key` gives, and the count it leaves for

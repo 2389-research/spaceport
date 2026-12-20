@@ -1,7 +1,8 @@
 //! An optional ambient scene behind the sidebar: one of the studies ported from
-//! the handoff's instrument packages, or the blocked beacon that reads the
-//! fleet, filling the whole panel, including the empty space under the rows, so
-//! the sidebar reads as a lit room rather than as a list on a page.
+//! the handoff's instrument packages, or one of the fleet's own scenes — the
+//! blocked beacon, the fleet garden and the fleet weather — filling the whole
+//! panel, including the empty space under the rows, so the sidebar reads as a
+//! lit room rather than as a list on a page.
 //!
 //! A study is a pure function of the panel's size and the loop's time, so a
 //! frame depends on nothing before it and a test can pin the shapes rather than
@@ -36,7 +37,7 @@ mod readouts;
 pub mod stage;
 pub mod study;
 
-pub use fleet::{Creature, Fleet};
+pub use fleet::{Creature, Fleet, FleetCounts};
 pub use occupancy::Occupancy;
 pub use stage::gap as roomiest_gap;
 
@@ -102,9 +103,9 @@ thread_local! {
 /// The two inks a scene draws in, shown faintly — the muted one for a study's
 /// secondary ink, the primary for its primary one — and the status inks the rows
 /// draw their own marks in, which the fleet's scenes read: the blocked beacon's
-/// one mark, and the fleet garden's creatures. [`of`] takes the inks from the
-/// theme; [`for_scene`] gives a study the colours the handoff authored for it
-/// when the config asks for them.
+/// one mark, the fleet garden's creatures and the fleet weather's nodes.
+/// [`of`] takes the inks from the theme; [`for_scene`] gives a study the
+/// colours the handoff authored for it when the config asks for them.
 ///
 /// [`of`]: Ink::of
 /// [`for_scene`]: Ink::for_scene
@@ -149,10 +150,10 @@ impl Ink {
     /// both of the handoff's own to leave it short of 3:1.
     ///
     /// The status inks are the theme's either way, and a scene with no study —
-    /// [`Scene::Beacon`], [`Scene::Garden`], and the floor a style with no scene
-    /// draws — keeps the theme's pair: the fleet's states mean what the rows'
-    /// own dots mean, and there is no authored colour for them to wear
-    /// instead.
+    /// [`Scene::Beacon`], [`Scene::Garden`], [`Scene::Weather`] and the floor a
+    /// style with no scene draws — keeps the theme's pair: the fleet's states
+    /// mean what the rows' own dots mean, and there is no authored colour for
+    /// them to wear instead.
     pub fn for_scene(theme: &Theme, scene: Option<Scene>, colours: AmbientColours) -> Self {
         let inks = Self::of(theme);
         match (scene, colours) {
@@ -379,10 +380,13 @@ pub fn preview(
 /// a style whose figure is the fleet's needs a fleet to show what it looks like
 /// at all. The beacon lights its one mark for [`PREVIEW_BLOCKED`] blocked
 /// agents, the garden poses the small mixed cast of [`garden::preview_fleet`],
-/// and a ported study reads none of it.
+/// the weather draws that same cast's counts as nodes, and a ported study reads
+/// none of it.
 pub(crate) fn preview_fleet(scene: Scene) -> Fleet {
     match scene {
-        Scene::Garden => garden::preview_fleet(),
+        // The weather reads the same mixed cast's counts, so its tile draws all
+        // four of its inks rather than the floor alone.
+        Scene::Garden | Scene::Weather => garden::preview_fleet(),
         Scene::Beacon => Fleet::new(
             (0..PREVIEW_BLOCKED)
                 .map(|index| Creature {

@@ -2,6 +2,7 @@
 // ABOUTME: Keep passive exports available to siblings and after a stream stops.
 use super::*;
 use crate::rex::tests::surface;
+mod generation;
 mod held;
 mod parking;
 mod refresh;

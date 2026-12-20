@@ -21,7 +21,7 @@ fn styled() -> impl Iterator<Item = Ambient> {
 }
 
 /// The frame `style` makes in a `w` by `h` panel, with nothing of the panel
-/// occupied and a cast for the two scenes that read the fleet.
+/// occupied and a cast for the three scenes that read the fleet.
 fn drawn(style: Ambient, w: f32, h: f32) -> Frame {
     let scene = study::scene(style).expect("a style that draws a scene");
     study::frame(scene, w, h, 0., &[], &preview_fleet(scene))

@@ -107,7 +107,7 @@ fn the_scene_fills_the_panel_only_when_a_style_is_on(cx: &mut TestAppContext) {
 fn a_scene_frame_repaints_the_scene_and_not_the_sidebar_rows(cx: &mut TestAppContext) {
     for reduced in [false, true] {
         cx.update(|cx| cx.set_reduce_motion(reduced));
-        for style in [Ambient::Off, Ambient::Lock] {
+        for style in [Ambient::Off, Ambient::Lock, Ambient::Weather] {
             let (panel, cx) = window_and_panel(style, cx);
             cx.update(|window, cx| full_draw(window, cx).clear(cx));
             let (rows, scene) = counts(&panel, cx);

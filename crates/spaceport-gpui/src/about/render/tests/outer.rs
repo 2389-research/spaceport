@@ -3,6 +3,7 @@
 //! §03's Check as named tests.
 
 use super::*;
+use crate::about::model::Receipts;
 use crate::about::render::glyphs;
 use crate::about::render::mask::{self, ARTWORK, Cache};
 use crate::about::render::outer::{self, Nebula};
@@ -25,7 +26,7 @@ fn inks(mode: Palette, pixel: bool) -> Ink {
 fn vector(t: f32, lettering: bool) -> Surface {
     let inks = inks(Palette::FullColor, false);
     let mut surface = Surface::filled(vector::WIDTH, vector::HEIGHT, inks.ground);
-    outer::draw_vector(&mut surface, &inks, t, lettering);
+    outer::draw_vector(&mut surface, &inks, t, lettering, &Receipts::default());
     surface
 }
 
@@ -34,7 +35,15 @@ fn pixel(t: f32) -> Surface {
     let inks = inks(Palette::FullColor, true);
     let mut surface = Surface::filled(pixel::WIDTH, pixel::HEIGHT, inks.ground);
     let mut plate = Cache::new(&ARTWORK);
-    outer::draw_pixel(&mut surface, &inks, t, true, &mut plate, &Nebula::new());
+    outer::draw_pixel(
+        &mut surface,
+        &inks,
+        t,
+        true,
+        &mut plate,
+        &Nebula::new(),
+        &Receipts::default(),
+    );
     surface
 }
 
@@ -373,7 +382,7 @@ fn the_name_follows_the_rings() {
 fn a_colourless_still_reads_as_a_ringed_planet() {
     let inks = inks(Palette::Mono, false);
     let mut surface = Surface::filled(vector::WIDTH, vector::HEIGHT, inks.ground);
-    outer::draw_vector(&mut surface, &inks, 2., true);
+    outer::draw_vector(&mut surface, &inks, 2., true, &Receipts::default());
     let ground = inks.ground;
     assert_ne!(ground, inks.front);
     // The globe's outline is inked at most of eight points around it.
