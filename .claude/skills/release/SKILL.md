@@ -13,16 +13,20 @@ packages, Android APK and iOS TestFlight sections before a release.
 | --- | --- | --- |
 | `macos-preview.yml` ("macOS signed preview", D61, D64, D65) | push of a `v*` tag, or `workflow_dispatch` on `main` | Signs and notarizes a macOS arm64 preview, publishes the tag's GitHub prerelease with the DMG and `SHA256SUMS`, then publishes the signed Sparkle feed to the fixed `macos-preview-feed` release |
 | `linux-preview.yml` ("Linux packages preview", D77) | push of a `v*` tag, `workflow_dispatch` on `main`, or a pull request touching packaging paths | Builds and qualifies x86_64 and aarch64 `.tar.gz`, `.deb`, `.rpm` and Arch `pkg.tar.zst` packages, and adds them and `SHA256SUMS` to the same prerelease; refuses a version already reserved by a Linux-packages run |
-| `ios-testflight.yml` ("iOS TestFlight") | `workflow_run` on a completed successful push run of `macOS signed preview`; also `workflow_dispatch` on `main` | Signs the mobile app, uploads it to TestFlight, and attaches the `.ipa`, its checksum and upload receipt to the tag's release |
+| `ios-testflight.yml` ("iOS TestFlight") | `workflow_run` on a completed successful push run of `macOS signed preview`; also `workflow_dispatch` on `main` (inputs `version` and optional `tag`) | Signs the mobile app and uploads it to TestFlight; on a tag run, attaches the `.ipa`, its checksum and upload receipt to the tag's release |
 | `android-release.yml` ("Android release APK") | `workflow_run` on a completed successful push run of `macOS signed preview` | Builds a signed APK when the Android sources changed since the last APK release, uploads the Play bundle to the internal track, and attaches the APK to the tag's release |
 
 The `workflow_run` jobs check the repository, push event and success
 conclusion, and run with ref `main` rather than the tag; the `ios-testflight`,
 `android-release` and `play-internal` environments must allow `main`. Manual
-runs on `main` (`workflow_dispatch` with an exact commit SHA and version)
-upload workflow artifacts and publish nothing. A pull request runs only the
-Linux `package-check` job, which reserves and publishes nothing. Do not invent
-a route or input the workflows do not implement.
+runs on `main` of the macOS and Linux workflows (`workflow_dispatch` with an
+exact commit SHA and version) upload workflow artifacts and publish nothing.
+The iOS manual `workflow_dispatch` on `main` is not a dry run: it takes
+`version` and an optional `tag`, and the sign job uploads the build to
+TestFlight even without a tag; with a tag it also attaches the `.ipa`,
+checksum and receipt to that release. Android has no manual dispatch. A pull
+request runs only the Linux `package-check` job, which reserves and publishes
+nothing. Do not invent a route or input the workflows do not implement.
 
 The inherited upstream production route is gone: `just release`,
 `just release-beta`, `just release-promote`, the upstream release and
