@@ -73,7 +73,7 @@ impl Settled {
     /// What the roster read answers for the request: a confirmed creation, one
     /// workspace named for review, or an unknown outcome that needs a person
     /// to look before Rex is asked again.
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
     fn answer(self) -> Result<Key, Receipt> {
         match self {
             Self::Created(key) => Ok(key),
