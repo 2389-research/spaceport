@@ -48,9 +48,11 @@ fn a_seed_grows_the_same_branches_every_time() {
     }
 }
 
-/// Every bundle is grown on: the plan spreads over all four rather than leaving
-/// one bare, which is what keeps the side branches a variation of the picture
-/// rather than a replacement for part of it.
+/// The plan spreads over all four bundles rather than leaving one bare, which
+/// keeps the side branches a variation of the picture rather than a replacement
+/// for part of it. This pins the provisional plan (see `branch::plan`), not a
+/// PRD rule: #1410 anchors roots on the incoming residue and may change how many
+/// roots a bundle grows.
 #[test]
 fn every_bundle_grows_a_branch() {
     for seed in 0..16u32 {

@@ -25,8 +25,12 @@ pub(in crate::about) const BUNDLES: u8 = 4;
 /// past the nameplate's plug and short of the shutter.
 const ROOTS: (f32, f32) = (0.60, 0.78);
 
-/// The most angular levels one branch opens, and the number of short segments
-/// one level is drawn with.
+/// The most angular levels one branch opens — the PRD's "one or two angular
+/// levels" — and the number of short segments one level is drawn with. The
+/// segment count is provisional: the PRD caps a plan at [`MOST`] and fixes the
+/// root interval and the level count, but does not fix how many short segments
+/// a level is drawn with, so #1410 (the transition, which draws them) may retune
+/// it.
 const LEVELS: u8 = 2;
 pub(in crate::about) const SEGMENTS: usize = 6;
 
@@ -56,6 +60,13 @@ impl Branch {
 /// The branches `key` grows, bundle by bundle and root by root: every bundle
 /// grows one or two off the late fibres, each opening one or two angular levels,
 /// and the plan stops short of [`MOST`] segments.
+///
+/// Provisional in one respect, flagged for #1410: the PRD fixes the root
+/// interval ([`ROOTS`]), "one or two angular levels" ([`LEVELS`]) and the
+/// [`MOST`] cap, and says incoming residual points anchor branch roots — it
+/// does not fix how many roots a bundle grows, so "one or two" here is this
+/// model's reading until #1410 anchors them on the residue. A plan is pure in
+/// the key, so it cannot express that anchoring today.
 pub(in crate::about) fn plan(key: u32) -> Vec<Branch> {
     let mut branches: Vec<Branch> = Vec::new();
     let mut choice = 0;
