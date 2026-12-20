@@ -138,6 +138,7 @@ integration-test = [
   "spaceport-live/test-support",
   "rex-terminal-preview",
   "spaceport-settings-window/integration-test",
+  "spaceport-rex-runtime/integration-test",
 ]
 
 [target.'cfg(unix)'.dependencies]
