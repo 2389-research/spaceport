@@ -470,10 +470,12 @@ impl ChatPane {
     /// not touched here: a settled answer clears none, least of all one a
     /// request that reused its id is being written into, and an answer that may
     /// have run is never taken as a refusal.
-    pub(crate) fn settle_concluded(&mut self) {
+    pub(crate) fn settle_concluded(&mut self) -> bool {
         let concluded = self.session.take_concluded();
+        let changed = !concluded.is_empty();
         let rest = self.receipts.apply(&mut self.answers, concluded);
         self.outbox.apply(rest);
+        changed
     }
 
     /// Applies what the link read, returning whether anything shown changed.
@@ -534,7 +536,7 @@ impl ChatPane {
         }
         // What the program answered settles with the owner that made it: the
         // payload's record, or the answer a chat handed over.
-        self.settle_concluded();
+        changed |= self.settle_concluded();
         if live {
             self.failures = 0;
         }

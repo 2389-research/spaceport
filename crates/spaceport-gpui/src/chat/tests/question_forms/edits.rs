@@ -9,6 +9,7 @@
 
 use super::*;
 use crate::chat::question_form::{Card, Edits, Forms};
+use crate::i18n::fl;
 use spaceport_settings::{Config, Theme};
 
 /// The revision the form's first draft would hand a review of it, panicking
@@ -198,10 +199,10 @@ fn a_reworded_request_replaces_the_draft_and_its_count(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
-fn a_spent_count_names_no_revision_and_the_form_still_answers(cx: &mut TestAppContext) {
+fn a_spent_count_names_no_revision_and_the_form_does_not_send(cx: &mut TestAppContext) {
     let (view, _peer, cx) = open(cx, ConnectTarget::Local);
     let program = Program::new();
-    let mut stream = attach_with(&view, &program, asking(vec![two_fields()]), cx);
+    let _stream = attach_with(&view, &program, asking(vec![two_fields()]), cx);
     view.update(cx, |view, _| {
         let card = view
             .chats
@@ -220,18 +221,32 @@ fn a_spent_count_names_no_revision_and_the_form_still_answers(cx: &mut TestAppCo
     click("chat-question-option-0-0-1", cx);
     assert_eq!(revision(&view, cx), None, "a spent count stays spent");
 
-    // Only the review is spent: the form a person is filling in still sends
-    // the answer they ticked.
+    // A spent count names no reviewed revision, so the form records no review
+    // and sends nothing; the draft stays with the person.
     click("chat-question-submit-0", cx);
+    assert!(
+        cx.debug_bounds("chat-review-0-submit").is_none(),
+        "a spent draft records no review"
+    );
     assert_eq!(
-        answered(&mut stream, "answer").1,
-        Answer::Submit {
-            answers: vec![FieldAnswer {
-                field: "checks".into(),
-                value: QuestionValue::Choices {
-                    ids: vec!["lint".into(), "test".into()],
-                },
-            }],
-        }
+        view.read_with(cx, |view, _| view
+            .chats
+            .pane("w1:p1")
+            .and_then(|pane| pane.error.clone())),
+        Some(fl!("chat-question-review-unavailable"))
+    );
+    assert!(
+        view.read_with(cx, |view, _| view
+            .chats
+            .pane("w1:p1")
+            .is_some_and(|pane| pane.answers.answering(QuestionId(1)).is_none())),
+        "nothing is in flight"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view
+            .chats
+            .pane("w1:p1")
+            .is_some_and(|pane| !pane.questions.card(0).is_some_and(Card::sending))),
+        "nothing waits for an acknowledgement"
     );
 }

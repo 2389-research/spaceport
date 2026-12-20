@@ -39,13 +39,11 @@
 //! names no request, command or session: the person reads the outcome of the
 //! answer they confirmed, not an identifier they cannot act on.
 //!
-//! # Not yet drawn
+//! # Drawn beside the question form
 //!
-//! #755's reviewed stage
-//! ([`Stage`](super::super::super::question_form::stage::Stage)) hands an answer
-//! over and keeps its receipt, and no surface drives that stage yet: the form in
-//! [`questions`](super::questions) still sends `Command::AnswerQuestion` itself.
-//! Until that slice lands this component's own tests are its only caller.
+//! [`questions`](super::questions) draws this result beside the draft it
+//! belongs to, from the [`Receipts`] the window keeps after the reviewed stage
+//! hands an answer over.
 
 use super::super::Hues;
 use crate::chat::question_form::Card;
@@ -63,11 +61,6 @@ impl SpaceportWindow {
     /// edited past its review, replaced under the same id or asked in another
     /// epoch draws nothing rather than another draft's ending. `index` names
     /// the card the result stands under, so two cards keep two results.
-    // #755's reviewed stage is what keeps a receipt.
-    #[allow(
-        dead_code,
-        reason = "2026-12-16: #755's reviewed stage keeps the receipts; until it lands this component's own tests are its only caller"
-    )]
     pub(in crate::chat) fn render_chat_delivery(
         &self,
         receipts: &Receipts,

@@ -214,7 +214,7 @@ chat-question-cancel = Cancel
 # The connection is down: the draft is kept, but nothing can be sent.
 chat-question-offline = Not connected. Your answer is kept and can be sent once the chat reconnects.
 # $kind is the kind of field this window cannot show, as the agent named it.
-chat-question-unsupported = This question asks for { $kind }, which this window cannot show. Decline it, or answer it in the agent's terminal.
+chat-question-unsupported = This question asks for { $kind }, which this window cannot show. Answer it in the agent's terminal.
 # $max is the most choices the field takes.
 chat-question-limit = Choose at most { $max }
 # $field is the field's own label, as the agent wrote it.
@@ -265,6 +265,12 @@ chat-question-review-empty = No answer
 chat-question-review-no-fields = This answer carries no fields.
 # Returns to the draft, keeping the reviewed answer unsent.
 chat-question-review-back = Back to edit
+# A review activation while one is already held.
+chat-question-review-already = This answer is already being checked.
+# Confirming when the form holds no review to hand over.
+chat-question-review-nothing = There is no reviewed answer to send.
+# The chat's session identity could not be read for this answer.
+chat-question-review-unavailable = This answer cannot be reviewed from this connection. Your draft is kept.
 
 # Pages and pictures in a message.
 chat-page-open-in-browser = Open in browser

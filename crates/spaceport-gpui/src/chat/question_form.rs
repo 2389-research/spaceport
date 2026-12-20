@@ -45,8 +45,49 @@ use spaceport_textfield::{
 };
 use std::{cell::Cell, rc::Rc};
 
+use self::handoff::Live;
+use self::receipts::Receipts;
+use self::reviewed::{Authority, count_edit};
+pub(crate) use self::reviewed::{Edits, Review};
+use self::stage::Stage;
+use super::identity::{Host, Incarnation, Provider, Session as ProviderSession};
 use crate::i18n::fl;
 use crate::notifications::safe_text;
+use spaceport_backend::TerminalId;
+use spaceport_chat_core::briefing_delivery::Answers;
+use spaceport_chat_core::briefing_request::BriefingRequest;
+use spaceport_chat_core::session::Session as ChatSession;
+use spaceport_chat_protocol::ClientMessage;
+use spaceport_client::session_key::ConnectionGeneration;
+
+/// The stage one desktop draft stands in, between the form a person edits and
+/// the one write its reviewed answer reaches.
+pub(crate) type DraftStage = Stage<Host, TerminalId, String, Incarnation>;
+
+/// The chat's session facts one desktop review or handoff reads in the moment,
+/// from the window's own sources: the counted connection generation, the stable
+/// key of host, place and provider conversation, the provider session and
+/// stream epoch, the process or program holding it, and the request the
+/// transcript still waits on.
+pub(crate) struct Reading {
+    pub(crate) generation: ConnectionGeneration,
+    pub(crate) incarnation: Incarnation,
+    pub(crate) key: ProviderSession,
+    pub(crate) provider: Provider,
+    pub(crate) request: BriefingRequest,
+}
+
+impl Reading {
+    /// The session facts a review freezes, as the core holds them.
+    pub(crate) fn authority(self) -> Authority<Host, TerminalId, String, Incarnation> {
+        Authority {
+            generation: self.generation,
+            key: self.key,
+            provider: self.provider,
+            request: self.request,
+        }
+    }
+}
 
 /// One field's typed answer: a single-line input or an editor.
 pub(crate) enum TextControl {
@@ -176,80 +217,6 @@ impl FieldDraft {
     }
 }
 
-/// One draft's count of the edits it accepted, which a review of it records so
-/// that the write after the review carries what the person read.
-///
-/// The count is typed rather than a bare number because its last value is not a
-/// revision any later edit could change: an edit accepted past it leaves
-/// [`Spent`](Self::Spent), which names no revision at all, so a review taken
-/// before that edit cannot be mistaken for a draft a person is still editing.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Edits {
-    /// The draft accepted this many edits.
-    Counted(u64),
-    /// The count ran out, so no review can name this draft.
-    Spent,
-}
-
-impl Edits {
-    /// The revision a review of the draft records, or `None` when the count
-    /// ran out and the draft cannot be reviewed.
-    fn revision(self) -> Option<u64> {
-        match self {
-            Self::Counted(count) => Some(count),
-            Self::Spent => None,
-        }
-    }
-
-    /// This count with one more edit accepted. A spent count stays spent, so a
-    /// later edit never hands back a revision a review has already named.
-    fn edited(self) -> Self {
-        match self {
-            Self::Counted(count) => count.checked_add(1).map_or(Self::Spent, Self::Counted),
-            Self::Spent => Self::Spent,
-        }
-    }
-}
-
-/// Counts one edit the draft `edits` belongs to accepted.
-fn count_edit(edits: &Cell<Edits>) {
-    edits.set(edits.get().edited());
-}
-
-/// A local record of the draft at review time. Only [`Card::review`] creates it.
-#[allow(
-    dead_code,
-    reason = "2026-12-16: the write that checks a review is #755's next slice"
-)]
-#[derive(Clone, Debug)]
-pub(crate) struct Review {
-    /// Each card owns a distinct edit counter. Keeping the allocation alive
-    /// prevents a later card from reusing its address.
-    card: Rc<Cell<Edits>>,
-    /// The conversation epoch that draft appeared in, which is always known: a
-    /// draft in an unknown epoch issues no review.
-    epoch: uuid::Uuid,
-    /// The request whole, so a replacement asked under the same id is another
-    /// review.
-    question: Question,
-    /// The count of edits the draft had accepted when it was read.
-    revision: u64,
-}
-
-impl Review {
-    /// Whether this review still names `card`: the draft that issued it, still
-    /// in its known epoch, asking the same request whole, at the same count of
-    /// edits. A draft edited and put back, replaced by a reworded request, or
-    /// started again under the same id answers `false`, even when its words and
-    /// its count are the ones the review recorded.
-    pub(crate) fn names(&self, card: &Card) -> bool {
-        Rc::ptr_eq(&card.edits, &self.card)
-            && card.question == self.question
-            && card.epoch == Some(self.epoch)
-            && card.edit_revision() == Some(self.revision)
-    }
-}
-
 /// Where the keyboard sits in one question's form.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum Control {
@@ -354,6 +321,9 @@ pub(crate) struct Card {
     question: Question,
     /// Submitted, waiting for the program to acknowledge it.
     sending: bool,
+    /// The stage this draft stands in: editing, or the one reviewed answer it
+    /// may still write.
+    stage: DraftStage,
 }
 
 impl Card {
@@ -373,6 +343,7 @@ impl Card {
             focus: cx.focus_handle(),
             question: question.clone(),
             sending: false,
+            stage: DraftStage::editing(),
         }
     }
 
@@ -394,6 +365,106 @@ impl Card {
     /// one of its controls reaches the chat's key handlers.
     pub(crate) fn focus(&self) -> &FocusHandle {
         &self.focus
+    }
+
+    /// The stage this draft stands in, holding the reviewed answer while one
+    /// waits for its confirmation.
+    pub(crate) fn stage(&self) -> &DraftStage {
+        &self.stage
+    }
+
+    /// Records `action` on `card` as the review this draft holds, from the
+    /// session facts `authority` read in the same moment.
+    pub(crate) fn review_action(
+        &mut self,
+        action: Outcome,
+        authority: Authority<Host, TerminalId, String, Incarnation>,
+        cx: &App,
+    ) -> Result<(), stage::Refusal> {
+        let mut stage = std::mem::take(&mut self.stage);
+        let outcome = stage.review(self, action, authority, cx);
+        self.stage = stage;
+        outcome
+    }
+
+    /// Lets the held review go when it no longer names this draft or its
+    /// request's deadline has passed.
+    pub(crate) fn invalidate_review(&mut self, now_ms: u64) -> bool {
+        let mut stage = std::mem::take(&mut self.stage);
+        let ended = stage.invalidate(self, now_ms);
+        self.stage = stage;
+        ended
+    }
+
+    /// Returns to editing the draft, letting go of its held review.
+    pub(crate) fn edit_review(&mut self) -> bool {
+        self.stage.edit()
+    }
+
+    /// Hands the held review to `session` as `reading` reads the moment, and
+    /// writes down the command that carries it in `receipts`. A confirmation
+    /// ends the held review whether the handoff is accepted or refused.
+    pub(crate) fn confirm_review(
+        &mut self,
+        answers: &mut Answers,
+        session: &mut ChatSession,
+        receipts: &mut Receipts,
+        reading: Reading,
+        now_ms: u64,
+        cx: &App,
+    ) -> Result<ClientMessage, stage::Refusal> {
+        let mut stage = std::mem::take(&mut self.stage);
+        let outcome =
+            self.handoff_review(&mut stage, answers, session, receipts, reading, now_ms, cx);
+        let _ = stage.edit();
+        self.stage = stage;
+        if outcome.is_ok() {
+            self.mark_sending();
+        }
+        outcome
+    }
+
+    /// The held review cleared against this draft and the live reading in it.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "2026-12-16: one handoff needs the draft, the session reading, and the window's own records"
+    )]
+    fn handoff_review(
+        &self,
+        stage: &mut DraftStage,
+        answers: &mut Answers,
+        session: &mut ChatSession,
+        receipts: &mut Receipts,
+        reading: Reading,
+        now_ms: u64,
+        cx: &App,
+    ) -> Result<ClientMessage, stage::Refusal> {
+        let Some(reviewed) = stage.held() else {
+            return Err(stage::Refusal::Nothing);
+        };
+        // The draft in hand must be the one the person reviewed before its answer
+        // is read again: an edited draft, even one now invalid, is stale and not
+        // a form the person should be told to correct.
+        if !reviewed.names(self) {
+            return Err(stage::Refusal::Review(reviewed::Refusal::Stale));
+        }
+        let action = reviewed.action();
+        let payload = self
+            .answer(action, cx)
+            .map_err(|error| stage::Refusal::Review(reviewed::Refusal::Answer(error)))?;
+        let Some(edit_revision) = self.edit_revision() else {
+            return Err(stage::Refusal::Review(reviewed::Refusal::Unreviewed));
+        };
+        let live = Live {
+            action,
+            edit_revision,
+            generation: reading.generation,
+            incarnation: reading.incarnation,
+            key: reading.key,
+            payload: &payload,
+            request: Some(reading.request),
+        };
+        stage.handoff(answers, session, self, live, now_ms, receipts)
     }
 
     /// The control holding the keyboard, even when a text input took it
@@ -707,13 +778,9 @@ impl Card {
     }
 
     /// The whole answer this draft would send: submitted, declined, or
-    /// cancelled. A submit is checked against the shared model first.
+    /// cancelled. A submit is checked against the shared model first, and a
+    /// question holding a field this window cannot show refuses every action.
     pub(crate) fn answer(&self, outcome: Outcome, cx: &App) -> Result<Answer, CardError> {
-        match outcome {
-            Outcome::Decline => return Ok(Answer::Decline),
-            Outcome::Cancel => return Ok(Answer::Cancel),
-            Outcome::Submit => {}
-        }
         if self.unsupported() {
             return Err(CardError::Invalid(AnswerError::Unsupported {
                 field: self
@@ -722,6 +789,11 @@ impl Card {
                     .map(|field| field.id.clone())
                     .unwrap_or_default(),
             }));
+        }
+        match outcome {
+            Outcome::Decline => return Ok(Answer::Decline),
+            Outcome::Cancel => return Ok(Answer::Cancel),
+            Outcome::Submit => {}
         }
         let answers = self.field_answers(cx)?;
         let answer = Answer::Submit { answers };
@@ -841,7 +913,7 @@ impl Forms {
     pub(crate) fn stop_sending(&mut self) -> bool {
         self.cards.iter_mut().fold(false, |changed, card| {
             let was = card.sending;
-            card.sending = false;
+            card.stop_sending();
             changed || was
         })
     }
@@ -887,37 +959,29 @@ impl Forms {
         self.cards = kept;
         changed
     }
+
+    /// Lets every held review whose draft or deadline ended go, and answers
+    /// whether any was released.
+    pub(crate) fn invalidate_reviews(&mut self, now_ms: u64) -> bool {
+        let mut changed = false;
+        for card in &mut self.cards {
+            changed |= card.invalidate_review(now_ms);
+        }
+        changed
+    }
 }
 
-// #755's handoff hands a reviewed answer to the chat session. Until the
-// window's write calls it, only this module's own tests do. Dated 2026-12-16.
-#[allow(
-    dead_code,
-    reason = "2026-12-16: the window's write is #755's next slice"
-)]
+// Hands a reviewed answer to the chat session once the window's own write
+// asks for it.
 pub(super) mod handoff;
 
-// #755's write is the first caller of a reviewed answer. Until it lands only
-// this module's own tests record one. Dated 2026-12-16.
-#[allow(
-    dead_code,
-    reason = "2026-12-16: the write that carries a reviewed answer is #755's next slice"
-)]
+// Holds the one answer a person reviewed, cleared once by the window's write.
 pub(super) mod reviewed;
 
-// The pane routes conclusions here. Only tests record and read receipts
-// until the reviewed send and its result view are connected.
-#[allow(
-    dead_code,
-    reason = "2026-12-16: the reviewed send and result view (#755) will record and read receipts"
-)]
+// The pane routes conclusions here and the result view reads them beside the
+// draft they were reviewed from.
 pub(super) mod receipts;
 
-// #755's form stands in this stage between the draft it edits and the one write
-// its answer reaches. Until the reviewed send is drawn, only this module's own
-// tests hold one. Dated 2026-12-16.
-#[allow(
-    dead_code,
-    reason = "2026-12-16: the reviewed send (#755) will hold one stage per draft"
-)]
+// The form stands in this stage between the draft it edits and the one write
+// its answer reaches.
 pub(super) mod stage;

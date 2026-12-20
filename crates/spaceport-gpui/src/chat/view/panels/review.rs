@@ -49,11 +49,12 @@
 //! the id the answer carries, because naming it as anything else would be
 //! inventing the words the person confirmed.
 //!
-//! # Not yet drawn
+//! # Drawn by the question form
 //!
-//! No surface drives a [`Stage`] yet: the form in
-//! [`questions`](super::questions) still sends `Command::AnswerQuestion` itself,
-//! so this panel's own tests are its only caller.
+//! [`questions`](super::questions) draws this panel while the draft's [`Stage`]
+//! holds a review, so what a person confirms is the answer they read here.
+//! [`Stage::handoff`] is the one path an answer reaches a session, and it is
+//! the caller's to take, not this panel's.
 
 use super::super::Hues;
 use crate::chat::question_form::Outcome;
