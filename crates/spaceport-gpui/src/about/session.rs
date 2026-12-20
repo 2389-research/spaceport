@@ -829,6 +829,11 @@ impl AboutSession {
     /// twenty packets, which is the source of the one worked transition — so every
     /// other scene presents nothing and a switch leaves no residue behind it.
     pub(crate) fn present(&mut self) {
+        // Baseline mode asks nothing of the geometry, so a box without B1
+        // builds no tip list on any tick.
+        if !self.model.generative() {
+            return;
+        }
         let tips = match self.scene {
             Scene::DeepPacket => super::render::packet::tips(self.scene_time.seconds() as f32),
             _ => Vec::new(),

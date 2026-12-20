@@ -87,6 +87,12 @@ const HEADS: u32 = 9_000;
 /// normalized route length a second.
 const PULSE_SPEED: f32 = 1.;
 
+/// Where a route starts and how far it spans in logical units, the same 45 and
+/// 475 [`trace`] draws it across: the pointer's place on the art has to be read
+/// in these before it can be a place on the route.
+const ROUTE_START: f32 = 45.;
+const ROUTE_SPAN: f32 = 475.;
+
 /// The most a disturbance moves a sample of the drawing, in logical units.
 pub(in crate::about) const PULSE_REACH: f32 = 7.;
 
@@ -154,7 +160,7 @@ pub(in crate::about) fn trace(f: f32, channel: usize, off: f32, t: f32) -> Pos {
         arch * math::clamp((f - 0.38) * 3.)
     };
     Pos {
-        x: 45. + 475. * f,
+        x: ROUTE_START + ROUTE_SPAN * f,
         y: math::lerp(entry, attach, eased)
             + side * arch
             + off * (0.76 + 0.40 * phase::cs(7. * f + channel as f32 + 0.35 * t))
@@ -482,6 +488,13 @@ pub(in crate::about) fn head(
     )
 }
 
+/// Where the pointer sat on the route, as the route's own fraction `f`: its
+/// normalised x over the 800-unit art lies on the route's span, so the
+/// disturbance starts under the pointer rather than at the art's left edge.
+fn route_fraction(at: Point) -> f32 {
+    ((at.x * vector::UNITS_WIDTH - ROUTE_START) / ROUTE_SPAN).clamp(0., 1.)
+}
+
 /// The offset the pointer's impulses put on the sample `f` of a route `visual`
 /// visible seconds in: a decaying sine envelope around each disturbance's front,
 /// no wider than [`PULSE_SWEEP`] either side of it and never further than
@@ -493,7 +506,7 @@ pub(in crate::about) fn head(
 pub(in crate::about) fn displaced(f: f32, pulses: &Pulses, visual: f64) -> f32 {
     let mut offset = 0.;
     for impulse in pulses.iter() {
-        let front = impulse.at.x + PULSE_SPEED * (visual - impulse.born) as f32;
+        let front = route_fraction(impulse.at) + PULSE_SPEED * (visual - impulse.born) as f32;
         let away = f - front;
         if away.abs() >= PULSE_SWEEP {
             continue;
@@ -516,7 +529,8 @@ pub(in crate::about) fn displaced(f: f32, pulses: &Pulses, visual: f64) -> f32 {
 pub(in crate::about) fn arrival(pulses: &Pulses, visual: f64) -> Option<(usize, f32)> {
     let mut open: Option<(usize, f32)> = None;
     for impulse in pulses.iter() {
-        let arrived = impulse.at.x + PULSE_SPEED * (visual - impulse.born) as f32 - 1.;
+        let arrived =
+            route_fraction(impulse.at) + PULSE_SPEED * (visual - impulse.born) as f32 - 1.;
         if !(0. ..OPENING).contains(&arrived) {
             continue;
         }

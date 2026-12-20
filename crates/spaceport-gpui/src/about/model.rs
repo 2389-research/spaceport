@@ -274,7 +274,7 @@ impl Model {
 
     /// Whether this open runs the model at all. The baseline answers every call
     /// below with nothing and runs no clock.
-    fn generative(&self) -> bool {
+    pub(crate) fn generative(&self) -> bool {
         matches!(self.mode, Mode::Generative(_))
     }
 

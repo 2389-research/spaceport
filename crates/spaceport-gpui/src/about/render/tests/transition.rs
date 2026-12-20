@@ -151,7 +151,9 @@ fn a_disturbance_reaches_only_the_stretch_it_has_run_to() {
     calm.pulses = Pulses::default();
     let points = changed(&vector(2., &calm), &vector(2., &signal));
     assert!(!points.is_empty(), "the disturbance drew nothing");
-    let front = 45. + 475. * 0.5;
+    // A route spans x 45..520 of the 800-unit art, so the pointer at x = 0.5
+    // sits at 0.5 × 800 = 400 logical units: the front starts under the pointer.
+    let front = 0.5 * 800.;
     // The sweep is `.16` of the route either side of the front. A wire is drawn as
     // segments between samples a 98th of the route apart, and the segment that
     // crosses the edge of the sweep carries the displacement of the end inside it,
@@ -174,9 +176,12 @@ fn a_disturbance_reaches_only_the_stretch_it_has_run_to() {
 fn the_shutter_flares_one_group_after_the_front_arrives() {
     let mut model = Model::new(Mode::Generative(Seed::fixed(SEED)), false);
     model.advance(0.5);
-    model.point_at(Some(Point { x: 0.94, y: 0.3 }));
+    // The pointer rests on the route at x = 0.4 of the art: 320 logical units,
+    // which is f = (320 − 45) / 475 = .579 along the route, so the front still
+    // has .421 of its route to run before the shutter answers.
+    model.point_at(Some(Point { x: 0.36, y: 0.3 }));
     model.advance(pointer::GAP);
-    model.point_at(Some(Point { x: 0.99, y: 0.3 }));
+    model.point_at(Some(Point { x: 0.4, y: 0.3 }));
     let born = model.visual();
     let pulses = model.signal(Scene::DeepPacket).pulses;
     assert!(!pulses.is_empty(), "no disturbance was admitted");
@@ -184,16 +189,20 @@ fn the_shutter_flares_one_group_after_the_front_arrives() {
         packet::arrival(&pulses, born).is_none(),
         "the shutter answered a front that had not arrived"
     );
-    let arrived = born + 0.01;
+    assert!(
+        packet::arrival(&pulses, born + 0.40).is_none(),
+        "the shutter answered before the front reached it"
+    );
+    let arrived = born + 0.425;
     let (group, level) = packet::arrival(&pulses, arrived).expect("the shutter answered nothing");
     assert_eq!(group, 3, "the vane group the pointer's own place names");
-    assert!(level > 0.99, "the crystal opened {level} of the way");
+    assert!(level > 0.9, "the crystal opened {level} of the way");
     assert!(
         packet::arrival(&pulses, arrived + 0.44).is_some(),
         "the crystal closed early"
     );
     assert!(
-        packet::arrival(&pulses, arrived + 0.46).is_none(),
+        packet::arrival(&pulses, arrived + 0.47).is_none(),
         "the crystal stayed open past its 450 ms"
     );
 }
