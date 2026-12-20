@@ -1,6 +1,6 @@
 //! The ambient scene's picker: the row's control, and the gallery it opens.
 //!
-//! Seventy-six styles are more than a four-way strip can hold, and a bare name
+//! Seventy-seven styles are more than a four-way strip can hold, and a bare name
 //! does not explain them, so the row keeps a control showing the scene in force
 //! and the choice moves into a searchable gallery. The gallery lists every style
 //! as a tile under the groups they come in: Off alone, the beacon under Fleet,

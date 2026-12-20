@@ -205,6 +205,7 @@ fn every_style_selects_its_study_in_the_handoffs_order() {
         Some(Scene::Study(Study::FarReach(19)))
     );
     assert_eq!(scene(Ambient::Beacon), Some(Scene::Beacon));
+    assert_eq!(scene(Ambient::Weather), Some(Scene::Weather));
 }
 
 /// Every Far Reach style selects the study its index names, and every one of
@@ -309,8 +310,8 @@ fn a_night_shift_study_draws_the_floor_until_the_fleet_has_an_agent() {
 
 /// Only the beacon needs an agent blocked before it paints: with a clear fleet
 /// it is the empty panel an off layer leaves, from the first frame on. The
-/// garden paints for any fleet, because its floor is its own and it is the
-/// scene that is on whether or not anything lives in it.
+/// garden and the weather paint for any fleet, because their floor is their own
+/// and they are the scenes that are on whether or not anything lives in them.
 #[test]
 fn only_the_beacon_needs_an_agent_blocked_to_paint() {
     let clear = Fleet::default();
@@ -318,6 +319,7 @@ fn only_the_beacon_needs_an_agent_blocked_to_paint() {
     assert!(!Scene::Beacon.paints(&clear));
     assert!(Scene::Beacon.paints(&blocked));
     assert!(Scene::Garden.paints(&clear), "a garden with no agents");
+    assert!(Scene::Weather.paints(&clear), "a weather with no agents");
     for (_, shown) in studies() {
         assert!(shown.paints(&clear), "{shown:?}");
     }

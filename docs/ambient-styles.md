@@ -4,8 +4,9 @@ The sidebar can paint an optional scene behind its rows: an instrument turning
 in an empty room, an invented specimen under a scan plane, or a small garden
 living in the space under the rows. The scenes are decoration, with a few
 that read the fleet: the beacon, which lights when any agent is blocked, the
-garden, which lives a creature for every agent, and the Night Shift's ten and
-the Nearfield's ten studies, whose figures are drawn from the fleet's census.
+garden, which lives a creature for every agent, the weather, which lays one node
+per counted agent on a fixed lattice, and the Night Shift's ten and the Nearfield's
+ten studies, whose figures are drawn from the fleet's census.
 Each reads the daemon's snapshot — a status and the row it stands for, never a
 name — so a supervisor can see from across the room what the house is doing.
 Nothing in the layer reads a workspace name, a device, a measurement or terminal
@@ -13,17 +14,17 @@ content.
 
 Product requirements for the ambient work — the three new handoff families, the gap rule, the locked ambient lane and the ornaments preference — are in [`docs/spaceport/notes/ambient-effects-prd.md`](spaceport/notes/ambient-effects-prd.md).
 
-It is off unless asked for. Seventy-six styles are the `Ambient` enum in
+It is off unless asked for. Seventy-seven styles are the `Ambient` enum in
 `crates/spaceport-settings/src/sidebar_style.rs`, listed by `Ambient::ALL` in
-the same file: off, the fleet's two scenes, then the handoffs' seventy-three
+the same file: off, the fleet's three scenes, then the handoffs' seventy-three
 studies in order.
 
 ```text
 crates/spaceport-settings/src/sidebar_style.rs   the enum, its spellings and its messages
 crates/spaceport-sidebar/src/ambient.rs          the layer: loop, inks, floor, the painter
-crates/spaceport-sidebar/src/ambient/study.rs    which scene a style asks for: a study, the beacon or the garden
+crates/spaceport-sidebar/src/ambient/study.rs    which scene a style asks for: a study, the beacon, the garden or the weather
 crates/spaceport-sidebar/src/ambient/beacon.rs   the beacon: one lamp, lit only while an agent is blocked
-crates/spaceport-sidebar/src/ambient/fleet.rs    what a scene may read about the fleet
+crates/spaceport-sidebar/src/ambient/fleet.rs    what a scene may read about the fleet; the fleet weather's lattice and frame
 crates/spaceport-sidebar/src/ambient/garden.rs   the garden: one creature for each agent
 crates/spaceport-sidebar/src/ambient/garden/    the playfield the garden takes the pointer with
 crates/spaceport-sidebar/src/ambient/stage.rs    the gap a study is laid out in; the loop arithmetic
@@ -65,9 +66,9 @@ it was laid out at, and the layer draws against what the frame before
 reported. A pinned host, a search field in place of a heading and a footer
 that appears move the gap without changing any row count.
 
-## The 76 styles
+## The 77 styles
 
-Off, the fleet's two scenes, then the seventy-three studies the handoffs ported.
+Off, the fleet's three scenes, then the seventy-three studies the handoffs ported.
 The spelling is what the config file takes, and the groups are the eight the
 picker groups them by.
 
@@ -80,15 +81,18 @@ picker groups them by.
 ### Fleet
 
 Scenes that read the fleet's own state rather than the handoff's instruments.
-The beacon answers one question — is anything blocked — and the garden is the
-fleet as a place: one creature per agent, in the status its row announces.
+The beacon answers one question — is anything blocked — the garden is the fleet
+as a place: one creature per agent, in the status its row announces — and the
+weather is the fleet as a field: one node per counted agent on a fixed lattice,
+in the ink its row's dot is drawn in.
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
 | Beacon | `beacon` | One small lamp in the gap, breathing in the blocked status ink while any agent is blocked, and nothing at all while none is. |
 | Garden | `garden` | One creature for each agent: working ones scurry and kick up dust, idle ones doze under a drifting z, blocked ones raise a paw under a ring that swells, and done ones fade. Hovering a creature rings it; clicking one opens its row. |
+| Fleet Weather | `weather` | One node for each counted agent on a fixed six-by-four lattice in the gap: working ones stream, blocked ones pulse a ring, idle ones drift and done ones fade. A fleet past the lattice folds its extra agents into the light of the slots their state holds. |
 
-The fleet both scenes read comes from `SpaceportWindow::ambient_fleet`
+The fleet these scenes read comes from `SpaceportWindow::ambient_fleet`
 (`crates/spaceport-gpui/src/sidebar/order.rs`): each connected host's agents,
 one host after another, each in its daemon's own order, with the status the
 rows paint their dots from and the row a click opens. It is the fleet's and not
@@ -138,6 +142,30 @@ the hover ring is the only thing that says a creature can be clicked, and it is
 drawn at two fifths of the layer's ceiling. Nothing is sent to a session, no
 block is cleared, and no key reaches the garden: the terminal keeps the
 keyboard.
+
+The weather is the fleet counted rather than listed: the scene's input is
+`FleetCounts` — `working`, `blocked`, `idle`, `done` and the state the daemon has
+not named — built by the scene's caller from the same fleet reading the beacon
+and the garden take (`crates/spaceport-sidebar/src/ambient/fleet.rs`), so the
+frame reads counts and never an agent. It lays a fixed lattice of six columns by
+four rows — 24 slots — across the gap and fills it in the census's own priority
+order: blocked agents first, so a blocked agent always has a slot however large
+the fleet is, then working, idle, done and the unnamed state. Slots fill by a
+stride of seven through the twenty-four, coprime with the count, so a part-full
+fleet opens across every row rather than stacking at the top of the gap. Each
+node is drawn in the status ink its row's dot is drawn in: a working node
+streams a faint plume and two rising motes, a blocked node holds still under a
+ring that beats twice a loop, an idle node drifts a two-pixel circle once a loop,
+a done node fades through the loop and rests dimmer than a dozing node at every
+instant, and an agent whose state the daemon has not named rests still. A fleet
+past the lattice fills every slot and folds the agents left out into the light
+of the slots their state holds, so the draw count is the lattice's own — at most
+a node's handful of shapes per slot — whatever the size of the house. Empty
+slots draw nothing, and a fleet with no agent in it draws the floor alone. Every
+shape is the figure: the weather has no ornamentals for `ambient_ornaments` to
+drop. The reviewed mockup, its shipped addendum and the state strip are at
+[spaceport-ambient-fleet-weather](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-fleet-weather/)
+(card #1246).
 
 ### Alien Instruments
 
@@ -343,9 +371,9 @@ drawn as written on every bundled theme; a panel a side's ink falls short on
 takes the rescue, whichever side it is nearer.
 
 The styles with no study keep the theme's inks whichever way the setting is
-set: `off` draws nothing at all, and the beacon and the garden keep the status
-inks the rows draw an agent's dot in, because their figures are the fleet's
-state rather than an instrument the handoff drew.
+set: `off` draws nothing at all, and the beacon, the garden and the weather keep
+the status inks the rows draw an agent's dot in, because their figures are the
+fleet's state rather than an instrument the handoff drew.
 
 Every ink is composited at the same 0.6 alpha ceiling either way, so the rows
 over the scene keep the contrast they had. Measured across the bundled themes,
@@ -421,7 +449,7 @@ Night Shift pages.
 ## How to pick one
 
 **Settings → Sidebar → Ambient.** The row shows the style in force; clicking
-it opens a searchable gallery over all seventy-six styles, grouped Off, Fleet,
+it opens a searchable gallery over all seventy-seven styles, grouped Off, Fleet,
 Alien Instruments, Exo Array (with the four Exo families), Duty Cycle, Far
 Reach, Night Shift and Nearfield, the style in force checked; typing filters by
 name, section or family, the arrow keys step the tiles, Enter picks and Escape
@@ -502,9 +530,10 @@ so a test can pin the shapes rather than the pixels.
   every time term in a scene is a whole number of turns in it, so the loop
   repeats without a seam.
 - The garden's frame takes the fleet and the pointer over the playfield, both
-  passed in by the layer; it is the only scene that takes the pointer. A Night
-  Shift study takes the fleet too, and never the pointer. Neither reads a
-  clock, so two frames of one fleet at one instant are the same frame.
+  passed in by the layer; it is the only scene that takes the pointer. The
+  weather takes the fleet as `FleetCounts`, one count per state. A Night Shift
+  study takes the fleet too, and never the pointer. None reads a clock, so two
+  frames of one fleet at one instant are the same frame.
 - A frame's phase is the loop's seconds rounded to a step of 1e-8 s and wrapped
   in the loop's 1.2e9 steps (`crates/spaceport-sidebar/src/ambient/stage.rs`),
   so the same instant always gives the same geometry, however the clock reached
@@ -554,7 +583,9 @@ so a test can pin the shapes rather than the pixels.
   (mean 0.75 ms over the studies it walked at 232x780; Mind Map 1.87 ms, Cymatics
   1.50 ms). The harness walks every style, so the garden's row is measured and
   not estimated: twelve creatures cost 38 draws and 0.007 ms a frame, and a
-  pointer over one adds one ring.
+  pointer over one adds one ring. The fleet weather's row is measured the same
+  way: the harness's mixed twelve agents cost 30 draws and 0.018 ms a frame at
+  232x780, and an empty house draws its floor alone.
 
 ## Sources, mockups and tests
 
@@ -580,6 +611,7 @@ Mockups:
 - [Night Shift contract](https://artifacts.folk-fujita.ts.net/p/spaceport-night-shift-contract/)
 - [The ambient picker](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-picker/)
 - [The fleet garden](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-fleet-garden/)
+- [The fleet weather](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-fleet-weather/) (the reviewed #1235 design, with the shipped #1246 addendum above it)
 - [The ornaments review](https://artifacts.folk-fujita.ts.net/p/spaceport-fleet-effects/)
 
 What the checks cover:
@@ -609,6 +641,17 @@ What the checks cover:
   clear fleet draws the frame an off layer makes, any blocked agent lights one
   bounded mark, the frame a reduced-motion hold keeps is the full mark, and the
   count only asks whether anything is blocked.
+- `cargo test -p spaceport-sidebar --lib ambient::fleet` pins the fleet reading
+  and the fleet weather: the counts read the states and nothing else, the same
+  arguments give the same frame and the twelve-second loop closes, the floor is
+  first, nothing after it is drawn outside the gap or above the ambient ceiling,
+  the weather draws only the floor and the figure, an empty fleet or a quiet
+  panel keeps the floor alone, every state lays its nodes in its own ink and
+  keeps its shape through the loop with a finished node dimmer than a dozing
+  one, the lattice caps its nodes at 24 with blocked first and folds the rest
+  into light, a part-full fleet spreads over every row, and every frame stays
+  under the review app's draw ceiling across phases, occupancies and fleets
+  from empty to sixty-four agents.
 - `cargo test -p spaceport-sidebar --lib ambient::garden` pins the garden: the
   same fleet at the same instant is the same frame, a fleet that changed draws
   another, an agent keeps its place while others come and go, a creature lives
@@ -618,7 +661,7 @@ What the checks cover:
   frame tells the four states apart with a finished creature below a dozing one,
   no creature is drawn over a row, and the pointer marks only the creature it is
   on.
-- `cargo test -p spaceport-settings --lib` parses all seventy-six spellings,
+- `cargo test -p spaceport-settings --lib` parses all seventy-seven spellings,
   checks the default is `off`, and refuses malformed values; it does the same
   for `ambient_colours`'s and `ambient_ornaments`'s two spellings each, and
   checks a draft that changes only one of those keys writes only that key.
@@ -731,6 +774,21 @@ ten spend more than its 0.2 ms geometry target, and its slowest study is Keel �
 last line names the slowest study of the port's own walk, so the two can be read
 together.
 
+The fleet weather's own rows come from `what_a_frame_of_the_fleet_weather_costs`,
+one row per fleet the lattice was capped for at 232 x 780, with the draws one
+frame made beside the time:
+
+```sh
+cargo test --release --locked -p spaceport-sidebar --test ambient_cost \
+  what_a_frame_of_the_fleet_weather_costs -- --ignored --nocapture
+```
+
+On the machine that landed it the empty house drew its floor alone (1 draw,
+0.0001 ms), one agent of every state 10 draws at 0.0004 ms, the harness's mixed
+twelve 30 draws at 0.0008 ms, a full twenty-four-slot lattice 63 draws at
+0.0011 ms and a sixty-four-agent fleet 93 draws at 0.0013 ms — a small fraction
+of the 2 ms budget and far under the 3,000-draw ceiling.
+
 ## Current caveats
 
 - The gap comes from the frame before, so a resize shows one frame at the old
@@ -742,4 +800,6 @@ together.
   Stroking paths costs far more than the geometry (fills are much cheaper).
 - Native light and dark captures are still to be taken, along with native text
   contrast, focus behavior, screen-reader output and hit testing. The handoff's
-  browser run only proves the web study.
+  browser run only proves the web study. The fleet weather (#1246) landed
+  without native before/after captures: the build machine has no GUI session,
+  so its evidence is the published mockup and the Rust frame tests.
