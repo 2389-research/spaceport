@@ -36,6 +36,7 @@ use persistence::SizeIo;
 use persistence::{Kind, Lifecycle, Loaded, SaveCompletion};
 use sidebar::SidebarIntent;
 use source::SourceWindow;
+use spaceport_settings::{SessionIdentity, SessionIdentityDraft};
 mod themes;
 mod ui;
 #[cfg(all(feature = "integration-test", target_os = "macos"))]
@@ -279,6 +280,12 @@ struct SettingsWindow {
     theme_intent: Option<themes::ThemeIntent>,
     layout_intent: Option<crate::config::LayoutMode>,
     sidebar_intent: Option<SidebarIntent>,
+    /// The Session identity page's values: a preview draws them, and only a
+    /// confirm writes them.
+    session_identity: SessionIdentityDraft,
+    /// The values a Session identity write asked for, kept while one is
+    /// refused so the page can offer a retry.
+    session_identity_asked: Option<SessionIdentity>,
     #[cfg(test)]
     layout_io: Option<layouts::LayoutIo>,
     remote_history: remote_history::RemoteHistory,
@@ -330,6 +337,7 @@ impl SettingsWindow {
                 this.set_search_query(&query, cx);
             },
         );
+        let session_identity = SessionIdentityDraft::of(source_window.config.session_identity);
         Self {
             caption: Default::default(),
             loaded_config: source_window.config.clone(),
@@ -377,6 +385,8 @@ impl SettingsWindow {
             theme_intent: None,
             layout_intent: None,
             sidebar_intent: None,
+            session_identity,
+            session_identity_asked: None,
             #[cfg(test)]
             layout_io: None,
             remote_history: Default::default(),

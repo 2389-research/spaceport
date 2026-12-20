@@ -333,6 +333,13 @@ impl SettingsWindow {
                     self.config.layout.mode = mode;
                 }
                 self.rebase_sidebar_draft();
+                // A load replaces the Session identity draft's values, unless a
+                // preview or a refused write is still on screen: those wait for
+                // the person's answer, and the write's own reload follows them.
+                if !self.session_identity.previewing() && self.session_identity_asked.is_none() {
+                    self.session_identity =
+                        spaceport_settings::SessionIdentityDraft::of(self.config.session_identity);
+                }
                 self.theme = loaded.theme;
                 if let Some((name, theme)) = live {
                     self.config.theme = name;

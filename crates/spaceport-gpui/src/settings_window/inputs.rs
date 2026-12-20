@@ -9,6 +9,7 @@ use gpui::{prelude::*, *};
 pub(in crate::settings_window) use spaceport_settings::fields::{DropdownField, NumberField};
 pub(in crate::settings_window) use spaceport_settings_window::inputs::NumberPreview;
 use spaceport_settings_window::inputs::{self, Choice, picked};
+use spaceport_settings_window::pages::session_identity::Report;
 
 /// The number field being typed into: the field, its text and whether what it
 /// holds does not parse, with the blur that commits it.
@@ -263,6 +264,20 @@ impl SettingsWindow {
             // Escape ends a theme card's preview while the pointer rests on it.
             if key == "escape" && self.theme_hovered() {
                 self.hover_theme(None, cx);
+                handled = true;
+            }
+            // Enter keeps the values the Session identity page is previewing,
+            // and Escape restores the file's: neither writes before Enter.
+            if !handled
+                && self.section == super::section::Section::SessionIdentity
+                && self.session_identity.previewing()
+            {
+                if key == "enter" {
+                    self.answer_session_identity(Report::Confirm, cx);
+                } else {
+                    self.session_identity.revert();
+                    cx.notify();
+                }
                 handled = true;
             }
             if handled {
