@@ -182,7 +182,7 @@ fn vector_pass(
         sea::RENDERER => sea::draw_vector(surface, inks, t, lettering, &signal.receipts),
         burn::RENDERER => burn::draw_vector(surface, inks, t, lettering),
         liquid::RENDERER => liquid::draw_vector(surface, inks, t, lettering, &signal.receipts),
-        sprite::RENDERER => sprite::draw_vector(surface, inks, t, lettering),
+        sprite::RENDERER => sprite::draw_vector(surface, inks, t, lettering, &signal.receipts),
         bounce::RENDERER => bounce::draw_vector(surface, inks, t, lettering),
         outer::RENDERER => outer::draw_vector(surface, inks, t, lettering, &signal.receipts),
         packet::RENDERER => packet::draw_vector(surface, inks, t, lettering, signal),
@@ -216,7 +216,9 @@ fn pixel_pass(
         liquid::RENDERER => {
             liquid::draw_pixel(surface, inks, t, lettering, plate, &signal.receipts)
         }
-        sprite::RENDERER => sprite::draw_pixel(surface, inks, t, lettering, plate),
+        sprite::RENDERER => {
+            sprite::draw_pixel(surface, inks, t, lettering, plate, &signal.receipts)
+        }
         bounce::RENDERER => bounce::draw_pixel(surface, inks, t, lettering, plate),
         outer::RENDERER => outer::draw_pixel(
             surface,

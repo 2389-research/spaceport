@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::about::model::{Mode, Model, Point, Sample, Seed, residue};
-use crate::about::render::{liquid, outer, relay, sea};
+use crate::about::render::{liquid, outer, relay, sea, sprite};
 
 /// The seed the kit's goldens pin.
 const SEED: u32 = 0x2389;
@@ -145,7 +145,17 @@ fn inside(scene: Scene, at: render::vector::Pos) {
                 at.y
             );
         }
-        Scene::BounceTest | Scene::BurnRate | Scene::DeepPacket | Scene::SpriteRider => {
+        Scene::SpriteRider => {
+            // Distant traffic flies in the sky above the skyline: inside the stage,
+            // and no lower than the highest roof the far row can stand at.
+            assert!(
+                (0. ..800.).contains(&at.x) && (24. ..=sprite::SKY_FLOOR).contains(&at.y),
+                "{scene:?} put a mark at ({}, {}) below the sky",
+                at.x,
+                at.y
+            );
+        }
+        Scene::BounceTest | Scene::BurnRate | Scene::DeepPacket => {
             unreachable!("{scene:?} draws no residue, so no test asks where one stands")
         }
     }

@@ -9,7 +9,7 @@ use crate::about::model::{Mode, Model, Point, Receipts, Sample, Seed};
 use crate::about::render::glyphs::{self, Lettering};
 use crate::about::render::mask::{ARTWORK, Cache};
 use crate::about::render::palette::Ink;
-use crate::about::render::{exit, liquid, relay, sea, sector};
+use crate::about::render::{exit, liquid, relay, sea, sector, sprite};
 use crate::about::session::Palette;
 
 /// The reader's tint, which a Full color scene resolves without reading it.
@@ -103,6 +103,7 @@ fn vector(scene: Scene, lettering: bool, receipts: &Receipts) -> Surface {
         Scene::LastExit => exit::draw_vector(&mut surface, &inks, T, lettering, receipts),
         Scene::BadSector => sector::draw_vector(&mut surface, &inks, T, lettering, receipts),
         Scene::SeaOfRam => sea::draw_vector(&mut surface, &inks, T, lettering, receipts),
+        Scene::SpriteRider => sprite::draw_vector(&mut surface, &inks, T, lettering, receipts),
         _ => {}
     }
     surface
@@ -129,6 +130,9 @@ fn pixel(scene: Scene, lettering: bool, receipts: &Receipts) -> Surface {
             sector::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts)
         }
         Scene::SeaOfRam => sea::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts),
+        Scene::SpriteRider => {
+            sprite::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts)
+        }
         _ => {}
     }
     surface
@@ -174,6 +178,15 @@ fn name(scene: Scene) -> Option<Lettering> {
         Scene::LastExit => Some(exit::NAME),
         Scene::BadSector => Some(sector::NAME),
         Scene::SeaOfRam => Some(sea::NAME),
+        // Sprite Rider sets its name at the courier's own height, which is the
+        // ship's height at this instant.
+        Scene::SpriteRider => Some(Lettering {
+            origin: vector::Pos {
+                x: sprite::NAME.origin.x,
+                y: sprite::ship(T).y,
+            },
+            ..sprite::NAME
+        }),
         _ => None,
     }
 }

@@ -17,6 +17,7 @@ mod receipt;
 mod reflector;
 mod residue;
 mod ribbon;
+mod sky;
 mod stake;
 mod strand;
 

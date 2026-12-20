@@ -26,7 +26,8 @@
 use super::glyphs::{self, Lettering};
 use super::palette::{Ink, rgb};
 use super::vector::Pos;
-use super::{Rgba, Surface, blend, mask, math, phase, pixel, score, vector};
+use super::{Rgba, Surface, blend, mask, math, phase, pixel, residue, score, vector};
+use crate::about::model::Receipts;
 use std::sync::OnceLock;
 
 /// The renderer id the kit draws Sprite Rider at: `field.c`'s `case 6`, which is
@@ -42,7 +43,7 @@ pub(in crate::about) const BPM: f32 = 162.;
 const LAYERS: usize = 3;
 const WIDTH_BASE: f32 = 17.;
 const WIDTH_STEP: f32 = 13.;
-const SPEED_BASE: f32 = 6.;
+pub(in crate::about) const SPEED_BASE: f32 = 6.;
 const SPEED_STEP: f32 = 13.;
 
 /// Where a row's first column starts, how far above its own base the tallest of
@@ -58,6 +59,15 @@ const GROUND: f32 = 395.;
 /// has wrapped.
 pub(in crate::about) const COLUMNS: core::ops::Range<i32> = -1..47;
 /// The id each row offsets its world columns by, so no two rows share a scatter.
+/// The pace the far row of the skyline scrolls at, in units a second: the pace
+/// distant air traffic drifts across the sky at.
+pub(in crate::about) const DRIFT: f32 = SPEED_BASE;
+
+/// The lowest height distant traffic flies at: the highest roof the far row of
+/// the skyline can stand at ([`ROOF_BASE`] less its own [`SCATTER`]), so a mark
+/// in the sky never lands on a building.
+pub(in crate::about) const SKY_FLOOR: f32 = ROOF_BASE - SCATTER;
+
 const LAYER_ID: i32 = 355;
 /// The first row of windows under a roof, the first column in from a building's
 /// edge, the step both walks take, and the row the last window stops above.
@@ -186,6 +196,9 @@ const FLIGHT_DRIFT: f32 = 23.;
 const STRIPS: usize = 22;
 const STRIP_INK: [Rgba; 2] = [rgb(0xfe397d), rgb(0xffab8c)];
 const NOSE_GLINT: Rgba = rgb(0x6ddfff);
+/// The ink the Pixel plate's distant traffic is drawn in before the palette
+/// recolours it: the lane lights' own amber.
+const TRAFFIC: Rgba = rgb(0xffefa9);
 
 /// The 15 rows of the kit's sprite, exactly as disk.c carries them: one digit a
 /// cell, the index of the ink the cell is drawn in, and a space for a cell left
@@ -429,10 +442,21 @@ fn decode(row: &str) -> Vec<Run> {
     runs
 }
 
-/// The Vector treatment at `t`, drawn in `inks`.
-pub(in crate::about) fn draw_vector(surface: &mut Surface, inks: &Ink, t: f32, lettering: bool) {
+/// The Vector treatment at `t`, drawn in `inks`, with whatever residue a committed
+/// switch carried into the scene (`receipts`).
+pub(in crate::about) fn draw_vector(
+    surface: &mut Surface,
+    inks: &Ink,
+    t: f32,
+    lettering: bool,
+    receipts: &Receipts,
+) {
     let kick = score::kick(score::beat(t, BPM));
     vector::specks(surface, SPECKS, SPECK_RATE, inks, t);
+    // The traffic flies in the sky the specks sit in, so it is laid down with them
+    // and under the skyline: the buildings, the courier and the name are the
+    // scene's foreground and stay over it.
+    residue::points(surface, receipts.iter(), inks.hot, inks.primary);
     for layer in 0..LAYERS {
         skyline(surface, inks, layer, t);
     }
@@ -697,12 +721,16 @@ pub(in crate::about) fn draw_pixel(
     t: f32,
     lettering: bool,
     plate: &mut mask::Cache,
+    receipts: &Receipts,
 ) {
     let pulse = score::kick(score::beat(t, BPM));
     dusk(surface);
     pixel::stars(surface, STARS, STAR_HEIGHT, STAR_SPEED, STAR_INK, t);
     moon(surface);
     clouds(surface, t);
+    // The traffic crosses the same dusk band as the clouds, so the marks go down
+    // with them, over the finished sky and under the walls and the plate wordmark.
+    residue::cells(surface, receipts, TRAFFIC);
     for layer in 0..WALLS {
         walls(surface, layer, t);
     }
