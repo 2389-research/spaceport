@@ -24,7 +24,8 @@
 use super::glyphs::{self, Lettering};
 use super::palette::{Ink, rgb};
 use super::vector::Pos;
-use super::{Rgba, Surface, blend, mask, math, phase, pixel, score, vector};
+use super::{Rgba, Surface, blend, mask, math, phase, pixel, residue, score, vector};
+use crate::about::model::Receipts;
 
 /// The renderer id the kit draws Chrome Relay at: `field.c`'s `case 1`, which is
 /// also the family its inks come from, its row in the score's tables, and the
@@ -117,6 +118,10 @@ const METAL: [Rgba; 8] = [
     rgb(0x9852ff),
     rgb(0xaafcfe),
 ];
+
+/// The ink the Pixel plate's residue is drawn in before the palette recolours the
+/// picture: the scene's own pink lifted pale, which is what a drawn cell reads as.
+const DITHERED: Rgba = rgb(0xfee2ef);
 
 /// A point of the knot before it is turned: the three-dimensional figure the
 /// kit's two rotations are applied to.
@@ -256,10 +261,23 @@ impl Pass {
         }
     }
 
+    /// The angle the pass reaches round the face at parameter zero: the `v` its
+    /// own equation carries, which is what B1's residue reads to find the
+    /// parameter that comes round to a saved point.
+    pub(in crate::about) fn phase(&self) -> f32 {
+        self.v
+    }
+
     /// The point `sample` of the way round this pass. The terms are added in
     /// the kit's own order so the f32 rounding is the same either way.
     pub(in crate::about) fn point(&self, sample: usize) -> Pos {
-        let u = math::TAU * sample as f32 / SAMPLES as f32;
+        self.at(math::TAU * sample as f32 / SAMPLES as f32)
+    }
+
+    /// The point `u` radians round this pass: what a sample of the trefoil and a
+    /// point of residue riding the strand both read, so neither is a second curve
+    /// beside it.
+    pub(in crate::about) fn at(&self, u: f32) -> Pos {
         let radius = 99.
             + 24. * phase::cs(3. * u + self.v)
             + 14. * phase::sn((3. * u - self.twist) + self.sway);
@@ -315,8 +333,15 @@ pub(in crate::about) fn coupler(index: usize, t: f32) -> (Pos, f32) {
     )
 }
 
-/// The Vector treatment at `t`, drawn in `inks`.
-pub(in crate::about) fn draw_vector(surface: &mut Surface, inks: &Ink, t: f32, lettering: bool) {
+/// The Vector treatment at `t`, drawn in `inks`, with whatever residue a committed
+/// switch carried onto the trefoil's strands.
+pub(in crate::about) fn draw_vector(
+    surface: &mut Surface,
+    inks: &Ink,
+    t: f32,
+    lettering: bool,
+    receipts: &Receipts,
+) {
     let beat = score::beat(t, BPM);
     vector::ring(surface, CENTRE, FACE, inks.primary, 0.29);
     vector::dial(surface, CENTRE, DIAL, 0., math::TAU, TICKS, inks.primary);
@@ -345,6 +370,10 @@ pub(in crate::about) fn draw_vector(surface: &mut Surface, inks: &Ink, t: f32, l
         }
     }
     trefoil(surface, inks, t);
+    // The residue rides the strands it quantized to, so it is laid down with them:
+    // the threads, the beat diamonds and the couplers are the scene's foreground
+    // and stay over it, and the name is the last thing drawn.
+    residue::points(surface, receipts.iter(), inks.hot, inks.primary);
     threads(surface, inks, t);
     for diamond in 0..DIAMONDS {
         vector::diamond(
@@ -375,14 +404,15 @@ pub(in crate::about) fn draw_vector(surface: &mut Surface, inks: &Ink, t: f32, l
 }
 
 /// The Pixel treatment at `t`: the sky, its stars, the bands, the glints and the
-/// knot stamped far to near — then the plate wordmark and the palette's recolour
-/// of the finished picture.
+/// knot stamped far to near, the residue the switch carried — then the plate
+/// wordmark and the palette's recolour of the finished picture.
 pub(in crate::about) fn draw_pixel(
     surface: &mut Surface,
     inks: &Ink,
     t: f32,
     lettering: bool,
     plate: &mut mask::Cache,
+    receipts: &Receipts,
 ) {
     pixel::sky(surface, SKY[0], SKY[1], pixel::HEIGHT as f32);
     pixel::stars(
@@ -429,6 +459,9 @@ pub(in crate::about) fn draw_pixel(
     for bead in beads(t, pulse) {
         pixel::stamp(surface, bead.centre, bead.radius, bead.rot, &METAL);
     }
+    // The strands the residue quantized to are the trefoil the beads stamp, so the
+    // marks are laid down with it — over the beads and under the plate wordmark.
+    residue::cells(surface, receipts, DITHERED);
     if lettering {
         mask::draw(surface, plate, &mask::ARTWORK, RENDERER, t);
     }

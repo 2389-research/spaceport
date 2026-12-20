@@ -131,7 +131,7 @@ fn play(seed: u32) -> Playback {
         placements.push(
             session
                 .model
-                .receipts(Scene::OuterTrack)
+                .receipts(Scene::OuterTrack, session.scene_time.seconds() as f32)
                 .iter()
                 .map(|receipt| (receipt.at.x, receipt.at.y, receipt.opacity))
                 .collect(),
@@ -244,7 +244,7 @@ fn rapid_switching_takes_no_batch_and_resets_no_age() {
     assert_eq!(batch, 1, "the committed switch took {batch} batches");
     let born = session
         .model
-        .receipts(Scene::OuterTrack)
+        .receipts(Scene::OuterTrack, session.scene_time.seconds() as f32)
         .iter()
         .next()
         .copied();
@@ -264,7 +264,7 @@ fn rapid_switching_takes_no_batch_and_resets_no_age() {
     assert!(session.select(Scene::OuterTrack));
     let again = session
         .model
-        .receipts(Scene::OuterTrack)
+        .receipts(Scene::OuterTrack, session.scene_time.seconds() as f32)
         .iter()
         .next()
         .copied();
@@ -294,7 +294,7 @@ fn pause_freezes_the_transition() {
     session.toggle_motion();
     let held: Vec<_> = session
         .model
-        .receipts(Scene::OuterTrack)
+        .receipts(Scene::OuterTrack, session.scene_time.seconds() as f32)
         .iter()
         .map(|receipt| receipt.at)
         .collect();
@@ -307,7 +307,7 @@ fn pause_freezes_the_transition() {
     }
     let still: Vec<_> = session
         .model
-        .receipts(Scene::OuterTrack)
+        .receipts(Scene::OuterTrack, session.scene_time.seconds() as f32)
         .iter()
         .map(|receipt| receipt.at)
         .collect();

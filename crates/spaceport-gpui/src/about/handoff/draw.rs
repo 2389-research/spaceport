@@ -177,11 +177,11 @@ fn vector_pass(
 ) {
     match renderer {
         exit::RENDERER => exit::draw_vector(surface, inks, t, lettering),
-        relay::RENDERER => relay::draw_vector(surface, inks, t, lettering),
+        relay::RENDERER => relay::draw_vector(surface, inks, t, lettering, &signal.receipts),
         sector::RENDERER => sector::draw_vector(surface, inks, t, lettering),
         sea::RENDERER => sea::draw_vector(surface, inks, t, lettering),
         burn::RENDERER => burn::draw_vector(surface, inks, t, lettering),
-        liquid::RENDERER => liquid::draw_vector(surface, inks, t, lettering),
+        liquid::RENDERER => liquid::draw_vector(surface, inks, t, lettering, &signal.receipts),
         sprite::RENDERER => sprite::draw_vector(surface, inks, t, lettering),
         bounce::RENDERER => bounce::draw_vector(surface, inks, t, lettering),
         outer::RENDERER => outer::draw_vector(surface, inks, t, lettering, &signal.receipts),
@@ -207,11 +207,13 @@ fn pixel_pass(
     } = painted;
     match renderer {
         exit::RENDERER => exit::draw_pixel(surface, inks, t, lettering, plate),
-        relay::RENDERER => relay::draw_pixel(surface, inks, t, lettering, plate),
+        relay::RENDERER => relay::draw_pixel(surface, inks, t, lettering, plate, &signal.receipts),
         sector::RENDERER => sector::draw_pixel(surface, inks, t, lettering, plate),
         sea::RENDERER => sea::draw_pixel(surface, inks, t, lettering, plate),
         burn::RENDERER => burn::draw_pixel(surface, inks, t, lettering, plate),
-        liquid::RENDERER => liquid::draw_pixel(surface, inks, t, lettering, plate),
+        liquid::RENDERER => {
+            liquid::draw_pixel(surface, inks, t, lettering, plate, &signal.receipts)
+        }
         sprite::RENDERER => sprite::draw_pixel(surface, inks, t, lettering, plate),
         bounce::RENDERER => bounce::draw_pixel(surface, inks, t, lettering, plate),
         outer::RENDERER => outer::draw_pixel(

@@ -24,7 +24,8 @@
 use super::glyphs::{self, Lettering};
 use super::palette::{Ink, rgb};
 use super::vector::Pos;
-use super::{Rgba, Surface, blend, mask, math, phase, pixel, vector};
+use super::{Rgba, Surface, blend, mask, math, phase, pixel, residue, vector};
+use crate::about::model::Receipts;
 use std::sync::OnceLock;
 
 /// The renderer id the kit draws Liquid Signal at: `field.c`'s `case 5`, which is
@@ -114,6 +115,10 @@ const BUBBLES: u32 = 64;
 const BUBBLE: Rgba = rgb(0x1a6972);
 const BUBBLE_LIT: Rgba = rgb(0x90ffe9);
 const BUBBLE_STEPS: usize = 10;
+
+/// The ink the Pixel plate's residue is drawn in before the palette recolours the
+/// picture: the scene's own teal lifted pale, which is what a drawn cell reads as.
+const DITHERED: Rgba = rgb(0xd7fff4);
 
 /// The three bands folded about the middle, and the six stops they are ramped
 /// through.
@@ -288,6 +293,14 @@ pub(in crate::about) fn knot(sign: Sign, index: usize, t: f32) -> Pos {
     middle.at_param(u, t)
 }
 
+/// The filament a sign's knots ride, which §03's extension also maps incoming
+/// marks to: the middle filament, the one between the ribbon's two boundaries.
+/// B1's residue reads its place through the same evaluator, so a mark is a point
+/// of the ribbon and not a second curve beside it.
+pub(in crate::about) fn centre(sign: Sign) -> Strand {
+    strand(sign, MIDDLE)
+}
+
 /// The sample the `index`th strand's marker rides at `t`, or `None` for the
 /// eleven strands between two accents. The marker's clock runs at 34 samples a
 /// second, each accent starts 12 further along than the one before it, and the
@@ -310,9 +323,19 @@ pub(in crate::about) fn filament(sign: Sign, f: f32, inks: &Ink) -> Rgba {
     }
 }
 
-/// The Vector treatment at `t`, drawn in `inks`.
-pub(in crate::about) fn draw_vector(surface: &mut Surface, inks: &Ink, t: f32, lettering: bool) {
+/// The Vector treatment at `t`, drawn in `inks`, with whatever residue a committed
+/// switch carried onto the middle filaments.
+pub(in crate::about) fn draw_vector(
+    surface: &mut Surface,
+    inks: &Ink,
+    t: f32,
+    lettering: bool,
+    receipts: &Receipts,
+) {
     strands(surface, inks, t);
+    // The residue rides the filaments it quantized to, so it is laid down with the
+    // ribbons: the ticks, the travelling knots and the name all stay over it.
+    residue::points(surface, receipts.iter(), inks.primary, inks.hot);
     ticks(surface, inks, t);
     knots(surface, inks, t);
     glyphs::draw(
@@ -425,14 +448,15 @@ fn knots(surface: &mut Surface, inks: &Ink, t: f32) {
 }
 
 /// The Pixel treatment at `t`: the sky, its bubbles and stars, the three bands
-/// with a sphere stamp between them — then the plate wordmark and the palette's
-/// recolour of the finished picture.
+/// with a sphere stamp between them, the residue the switch carried — then the
+/// plate wordmark and the palette's recolour of the finished picture.
 pub(in crate::about) fn draw_pixel(
     surface: &mut Surface,
     inks: &Ink,
     t: f32,
     lettering: bool,
     plate: &mut mask::Cache,
+    receipts: &Receipts,
 ) {
     pixel::sky(surface, SKY[0], SKY[1], pixel::HEIGHT as f32);
     bubble_outlines(surface, t);
@@ -465,6 +489,9 @@ pub(in crate::about) fn draw_pixel(
             );
         }
     }
+    // The bands are what a mark rides in Pixel, so the residue is laid down with
+    // them and under the plate wordmark.
+    residue::cells(surface, receipts, DITHERED);
     if lettering {
         mask::draw(surface, plate, &mask::ARTWORK, RENDERER, t);
     }

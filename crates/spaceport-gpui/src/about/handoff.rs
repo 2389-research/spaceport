@@ -147,7 +147,10 @@ impl FrameInput {
             palette: look.palette,
             scene: look.scene,
             session: look.session,
-            signal: session.model.signal(session.scene),
+            // The scene's own seconds are what the receiving geometry that turns
+            // with its scene is placed at; the clock is kept in full precision and
+            // narrowed here, once, as the drawing narrows it again.
+            signal: session.model.signal(session.scene, elapsed as f32),
             style: look.style,
         }
     }

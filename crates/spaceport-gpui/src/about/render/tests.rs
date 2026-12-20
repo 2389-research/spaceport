@@ -22,6 +22,7 @@ mod outer;
 mod packet;
 mod reduced;
 mod relay;
+mod residue;
 mod score;
 mod sea;
 mod sector;

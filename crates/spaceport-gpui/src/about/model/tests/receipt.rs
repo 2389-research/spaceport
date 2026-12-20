@@ -1,6 +1,7 @@
-//! The one worked transition on the model's own output: which pairs draw, in what
-//! order the points arrive, how bright each batch is drawn, and the tangent that
-//! turns from the wire a point was saved from onto the ring it now orbits.
+//! The worked transition and the two rails that followed, on the model's own
+//! output: which receivers draw, in what order the points arrive, how bright each
+//! batch is drawn, and the tangent that turns from the wire a point was saved from
+//! onto the geometry it now rides.
 
 use super::*;
 use crate::about::Scene;
@@ -37,24 +38,27 @@ fn committed(geometry: &[Sample]) -> Model {
     model
 }
 
-/// Only the worked pair draws: Deep Packet's tips land on Outer Track's rings, and
-/// no other switch carries anything into a drawing at all — the other eight
-/// receivers are the change that extends this one.
+/// Only the scenes with a receiving paragraph draw. Outer Track draws Deep
+/// Packet's tips and no other scene's, the two rails draw a batch whatever drew
+/// it, and the six scenes left carry nothing into a drawing at all — each is the
+/// change that extends this one.
 #[test]
-fn only_the_worked_pair_draws() {
+fn only_the_scenes_with_a_paragraph_draw() {
     let geometry = anchors();
     let model = committed(&geometry);
     assert_eq!(
-        model.receipts(Scene::OuterTrack).iter().count(),
+        model.receipts(Scene::OuterTrack, 0.).iter().count(),
         geometry.len()
     );
     for scene in Scene::ALL {
-        if scene == Scene::OuterTrack {
-            continue;
-        }
-        assert!(
-            model.receipts(scene).is_empty(),
-            "{scene:?} drew residue it has no paragraph for"
+        let draws = matches!(
+            scene,
+            Scene::OuterTrack | Scene::ChromeRelay | Scene::LiquidSignal
+        );
+        assert_eq!(
+            model.receipts(scene, 0.).is_empty(),
+            !draws,
+            "{scene:?} drew the residue it is mapped for"
         );
     }
     for scene in Scene::ALL {
@@ -62,11 +66,20 @@ fn only_the_worked_pair_draws() {
         other.advance(0.5);
         other.present(&geometry);
         other.leave(scene);
+        let worked = scene == Scene::DeepPacket;
         assert_eq!(
-            other.receipts(Scene::OuterTrack).is_empty(),
-            scene != Scene::DeepPacket,
+            other.receipts(Scene::OuterTrack, 0.).is_empty(),
+            !worked,
             "{scene:?} carried residue into Outer Track"
         );
+        // The rails name incoming marks, not one source's: every scene's batch
+        // lands on them.
+        for rail in [Scene::ChromeRelay, Scene::LiquidSignal] {
+            assert!(
+                !other.receipts(rail, 0.).is_empty(),
+                "{scene:?} carried nothing into {rail:?}"
+            );
+        }
     }
 }
 
@@ -76,7 +89,11 @@ fn only_the_worked_pair_draws() {
 fn the_points_arrive_in_their_batches_own_order() {
     let geometry = anchors();
     let model = committed(&geometry);
-    let receipts: Vec<_> = model.receipts(Scene::OuterTrack).iter().copied().collect();
+    let receipts: Vec<_> = model
+        .receipts(Scene::OuterTrack, 0.)
+        .iter()
+        .copied()
+        .collect();
     assert_eq!(receipts.len(), geometry.len());
     for (saved, receipt) in geometry.iter().zip(&receipts) {
         let landed = orbit::orbit(saved.point, saved.channel, 0.);
@@ -112,7 +129,7 @@ fn the_tangent_turns_onto_the_ring_the_short_way() {
     model.leave(Scene::DeepPacket);
     let at = |model: &Model| {
         model
-            .receipts(Scene::OuterTrack)
+            .receipts(Scene::OuterTrack, 0.)
             .iter()
             .next()
             .copied()
@@ -172,7 +189,7 @@ fn a_frame_draws_every_point_of_every_batch() {
         model.present(&(0..200).map(point_at).collect::<Vec<_>>());
         model.leave(scene);
     }
-    let drawn = model.receipts(Scene::OuterTrack).iter().count();
+    let drawn = model.receipts(Scene::OuterTrack, 0.).iter().count();
     assert_eq!(drawn, receipt::MOST);
     assert_eq!(receipt::MOST, residue::POINTS * residue::BATCHES);
 }
@@ -182,5 +199,5 @@ fn a_frame_draws_every_point_of_every_batch() {
 #[test]
 fn the_baseline_draws_no_residue() {
     let model = Model::new(Mode::Baseline, false);
-    assert!(model.receipts(Scene::OuterTrack).is_empty());
+    assert!(model.receipts(Scene::OuterTrack, 0.).is_empty());
 }

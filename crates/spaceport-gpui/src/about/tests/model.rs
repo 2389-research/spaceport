@@ -281,7 +281,12 @@ fn a_resize_rerolls_nothing(cx: &mut TestAppContext) {
         cx.update(|window, cx| window.draw(cx).clear(cx));
         drawn.push(view.read_with(cx, |view, _| {
             let model = &view.about.model;
-            let placed: Vec<_> = model.receipts(view.about.scene).iter().copied().collect();
+            let clock = view.about.scene_time.seconds() as f32;
+            let placed: Vec<_> = model
+                .receipts(view.about.scene, clock)
+                .iter()
+                .copied()
+                .collect();
             (model.mode(), model.branches(view.about.scene), placed)
         }));
     }

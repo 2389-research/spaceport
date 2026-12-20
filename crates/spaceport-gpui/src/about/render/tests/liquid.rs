@@ -4,6 +4,7 @@
 //! frames, and §03's two Checks as named tests.
 
 use super::*;
+use crate::about::model::Receipts;
 use crate::about::render::glyphs;
 use crate::about::render::liquid::{self, Sign, Strand};
 use crate::about::render::mask::{ARTWORK, Cache};
@@ -37,7 +38,7 @@ fn inks(mode: Palette, pixel: bool) -> Ink {
 fn vector(t: f32, lettering: bool) -> Surface {
     let inks = inks(Palette::FullColor, false);
     let mut surface = Surface::filled(vector::WIDTH, vector::HEIGHT, inks.ground);
-    liquid::draw_vector(&mut surface, &inks, t, lettering);
+    liquid::draw_vector(&mut surface, &inks, t, lettering, &Receipts::default());
     surface
 }
 
@@ -46,7 +47,14 @@ fn pixel(t: f32) -> Surface {
     let inks = inks(Palette::FullColor, true);
     let mut surface = Surface::filled(pixel::WIDTH, pixel::HEIGHT, inks.ground);
     let mut plate = Cache::new(&ARTWORK);
-    liquid::draw_pixel(&mut surface, &inks, t, true, &mut plate);
+    liquid::draw_pixel(
+        &mut surface,
+        &inks,
+        t,
+        true,
+        &mut plate,
+        &Receipts::default(),
+    );
     surface
 }
 

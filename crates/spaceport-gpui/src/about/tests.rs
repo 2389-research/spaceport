@@ -22,6 +22,7 @@ mod options;
 mod palette;
 mod pick;
 mod picker;
+mod receivers;
 mod replay;
 mod scene;
 mod selection;

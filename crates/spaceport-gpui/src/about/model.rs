@@ -48,14 +48,17 @@
 //!
 //! The goldens the kit ships — `spec/geometry.json` and `tests/geometry.py` —
 //! pin the key vectors ([`Seed::key`]), the ring-gap remapping, the fade
-//! weights and the interpolation of the one receiving geometry B1 has
-//! ([`orbit`]), in [`tests`].
+//! weights and the interpolation of the first receiving geometry B1 has
+//! ([`orbit`]), in [`tests`]. The two rails that followed are held to their own
+//! scenes' evaluators in the same suite.
 
 pub(in crate::about) mod branch;
 pub(in crate::about) mod orbit;
 pub(in crate::about) mod pointer;
 mod receipt;
 pub(in crate::about) mod residue;
+pub(in crate::about) mod ribbon;
+pub(in crate::about) mod strand;
 
 #[cfg(test)]
 mod tests;
@@ -65,6 +68,7 @@ pub(in crate::about) use branch::Branch;
 pub(in crate::about) use branch::Plan;
 pub(in crate::about) use pointer::Impulse;
 pub(in crate::about) use pointer::Pulses;
+pub(in crate::about) use receipt::Receipt;
 pub(in crate::about) use receipt::Receipts;
 pub(crate) use residue::Batch;
 
@@ -383,11 +387,13 @@ impl Model {
 
     /// The variation the scene on the stage draws this frame: its branches, the
     /// pointer's impulses and the residue it carries, all set for the renderer.
-    pub(in crate::about) fn signal(&self, scene: Scene) -> Signal {
+    /// `clock` is the scene's own seconds, which the receiving geometry that turns
+    /// with its scene reads.
+    pub(in crate::about) fn signal(&self, scene: Scene, clock: f32) -> Signal {
         Signal {
             branches: self.branches(scene),
             pulses: self.pulses(),
-            receipts: self.receipts(scene),
+            receipts: self.receipts(scene, clock),
             visual: self.visual,
         }
     }
@@ -400,9 +406,9 @@ impl Model {
 
     /// The residue `scene` draws this frame, placed on its own geometry: what a
     /// committed switch carried out of another scene, in the receiving scene's
-    /// own terms. Empty unless `scene` is the receiver of the one worked
-    /// transition and the batch came from the scene that draws its source.
-    pub(in crate::about) fn receipts(&self, scene: Scene) -> Receipts {
+    /// own terms, `clock` being that scene's own seconds. Empty unless `scene`
+    /// draws the batch's source.
+    pub(in crate::about) fn receipts(&self, scene: Scene, clock: f32) -> Receipts {
         let mut receipts = Receipts::default();
         if !self.generative() {
             return receipts;
@@ -413,9 +419,7 @@ impl Model {
             }
             let age = batch.age(self.visual);
             let opacity = residue::fade(rank, age);
-            for placed in receipt::placed(batch, age, opacity) {
-                receipts.push(placed);
-            }
+            receipt::place(scene, batch, age, opacity, clock, &mut receipts);
         }
         receipts
     }
