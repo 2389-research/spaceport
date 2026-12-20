@@ -25,6 +25,9 @@ pub(super) struct SourceIdentity {
     pub(super) commit: Commit,
     /// The pane's usable bounds in logical pixels.
     pub(super) usable: Rect,
+    /// The rectangles other surfaces hold in the corner, as the window's own
+    /// fit subtracts them.
+    pub(super) obstacles: Vec<Rect>,
 }
 
 /// One connected endpoint, as the pages that list hosts show it.
@@ -97,12 +100,15 @@ impl SourceWindow {
 
     /// The facts that follow `window` while Settings is open. The appearance
     /// above stays as it was when Settings opened; these are what it shows now.
-    pub(super) fn follow(&mut self, window: &SpaceportWindow) {
+    /// `identity` reads the focused pane's identity for the Session identity
+    /// preview; the other pages pass false, so their source updates do not
+    /// clone the identity maps or shape labels.
+    pub(super) fn follow(&mut self, window: &SpaceportWindow, identity: bool) {
         self.target = window.legacy_new_window_target();
         self.integrations_busy = window.integrations.busy;
         self.theme_page_open = theme_page_open(window);
         self.hosts = hosts(window);
-        self.identity = source_identity(window);
+        self.identity = identity.then(|| source_identity(window)).flatten();
     }
 
     /// The window has closed. Nothing is listed as connected any more, and the
@@ -118,8 +124,12 @@ impl SourceWindow {
 /// The focused pane's identity for Settings' live preview, read without
 /// allocating in the window's map or writing anything.
 fn source_identity(window: &SpaceportWindow) -> Option<SourceIdentity> {
-    let (commit, usable) = window.identity_preview()?;
-    Some(SourceIdentity { commit, usable })
+    let (commit, usable, obstacles) = window.identity_preview()?;
+    Some(SourceIdentity {
+        commit,
+        usable,
+        obstacles,
+    })
 }
 
 fn theme_page_open(window: &SpaceportWindow) -> bool {

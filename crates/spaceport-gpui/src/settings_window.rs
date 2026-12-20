@@ -442,7 +442,8 @@ impl SettingsWindow {
     }
 
     fn source_changed(&mut self, source: Entity<SpaceportWindow>, cx: &mut Context<Self>) {
-        self.source_window.follow(source.read(cx));
+        let identity = self.section == Section::SessionIdentity;
+        self.source_window.follow(source.read(cx), identity);
         if self.section == Section::Integrations {
             cx.notify();
         }
@@ -468,7 +469,8 @@ impl SettingsWindow {
         self._source = Some(cx.observe(&owner, Self::source_changed));
         self._source_released = Some(cx.observe_release(&owner, Self::source_released));
         self.source = source;
-        self.source_window.follow(owner.read(cx));
+        let identity = self.section == Section::SessionIdentity;
+        self.source_window.follow(owner.read(cx), identity);
         if self.section == Section::Integrations {
             owner.update(cx, |source, cx| source.load_integrations(cx));
         }
@@ -706,6 +708,11 @@ impl SettingsWindow {
             let _ = self
                 .source
                 .update(cx, |source, cx| source.load_integrations(cx));
+        }
+        if section == Section::SessionIdentity
+            && let Some(source) = self.source.upgrade()
+        {
+            self.source_window.follow(source.read(cx), true);
         }
         if matches!(section, Section::General | Section::Tabs) {
             self.sync_remote_history(false, cx);

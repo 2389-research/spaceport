@@ -23,6 +23,7 @@ const DRAFT_SIDEBAR: &str = "settings-draft-sidebar";
 const LOADING: &str = "settings-loading";
 const SAVED: &str = "settings-saved";
 const UNSAVED: &str = "settings-unsaved";
+const UNSAVED_IDENTITY: &str = "settings-unsaved-identity";
 const SAVE_NOW: &str = "settings-save-now";
 const RELOAD: &str = "settings-reload";
 
@@ -40,6 +41,7 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     SECTIONS,
     SECTIONS_LABEL,
     UNSAVED,
+    UNSAVED_IDENTITY,
 ];
 
 /// Which of the window's drafts are waiting to be written.
@@ -97,6 +99,9 @@ pub fn status_text(status: &Status<'_>) -> String {
     let pending = pending(status.drafts);
     match pending.is_empty() {
         true => message(SAVED, &[]),
+        false if status.drafts.session_identity => {
+            message(UNSAVED_IDENTITY, &[("drafts", FluentValue::from(pending))])
+        }
         false => message(UNSAVED, &[("drafts", FluentValue::from(pending))]),
     }
 }

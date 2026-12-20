@@ -555,20 +555,27 @@ impl SettingsWindow {
         );
     }
 
-    /// A landed Session identity write shows in the reload: the asked values
-    /// are the file's own now, so the page stops offering its retry and draws
-    /// what was saved. A refused write keeps them for the page's retry, and a
-    /// reload that failed keeps them too. Called before the loaded state is
-    /// applied, whose theme drive flushes any waiting draft.
-    fn settle_session_identity(&mut self, saved: bool, loaded: &crate::Result<Loaded>) {
+    /// A landed Session identity write stops its retry and draws what the file
+    /// holds now, whichever writer put it there: another writer may have
+    /// changed the file between this write and the reload, and the write was
+    /// still not refused. A refused write keeps the asked values for the
+    /// page's retry, and a reload that failed keeps them too. Called before the
+    /// loaded state is applied, whose theme drive flushes any waiting draft.
+    fn settle_session_identity(
+        &mut self,
+        identity_save: bool,
+        saved: bool,
+        loaded: &crate::Result<Loaded>,
+    ) {
         let Ok(loaded) = loaded else {
             return;
         };
-        let reloaded = loaded.config.session_identity;
-        if saved && self.session_identity_asked == Some(reloaded) {
-            self.session_identity_asked = None;
-            self.session_identity = spaceport_settings::SessionIdentityDraft::of(reloaded);
+        if !identity_save || !saved {
+            return;
         }
+        self.session_identity_asked = None;
+        self.session_identity =
+            spaceport_settings::SessionIdentityDraft::of(loaded.config.session_identity);
     }
 
     fn resume_pending(&mut self, cx: &mut Context<Self>) {
@@ -638,6 +645,7 @@ impl SettingsWindow {
                     this.layout_intent = None;
                     super::drafts::drafts_mut(cx).clear_layout();
                 }
+                this.settle_session_identity(matches!(kind, Kind::SessionIdentity), saved.is_ok(), &loaded);
                 let sidebar_save = match kind { Kind::Sidebar(intent) => Some(intent), _ => None };
                 let sidebar_saved = this.finish_sidebar_save(sidebar_save, saved.is_ok(), cx);
                 this.finish_chat_env_save(saved.is_ok(), cx);
@@ -645,7 +653,6 @@ impl SettingsWindow {
                 let earlier_error = this.error.take();
                 if let Some(write) = shared_write { this.persistence.advance_shared(write); }
                 this.resume_pending(cx);
-                this.settle_session_identity(saved.is_ok(), &loaded);
                 this.apply_loaded(loaded, cx);
                 this.error = earlier_error.or(this.error.take());
                 if sidebar_saved {

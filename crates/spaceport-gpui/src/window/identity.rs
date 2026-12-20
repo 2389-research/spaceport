@@ -357,7 +357,7 @@ impl SpaceportWindow {
     /// allocates nothing here, binds no owner and writes no preference; `None`
     /// where no presented surface has a focused pane hosting an agent, or the
     /// endpoint is not this window's to name.
-    pub(crate) fn identity_preview(&self) -> Option<(Commit, Rect)> {
+    pub(crate) fn identity_preview(&self) -> Option<(Commit, Rect, Vec<Rect>)> {
         let surface = self.live.surface.as_deref()?;
         let pane = self.identity_pane(surface)?;
         let (owner, entries) = self.identity_owner(&pane.pane_id)?;
@@ -366,6 +366,10 @@ impl SpaceportWindow {
         let commit = commit_from(owner, entries, &mut suffixes, &mut allocator)?;
         let metrics = self.metrics();
         let inner = pane.inner_rect;
+        // The same corner and obstacles the window's own fit subtracts, so the
+        // preview folds or hides where the pane's badge would.
+        let corner = self.corner(Some(surface));
+        let obstacles = self.identity_obstacles(surface, pane, corner, metrics);
         Some((
             commit,
             Rect::new(
@@ -374,13 +378,14 @@ impl SpaceportWindow {
                 f32::from(inner.width) * metrics.width,
                 f32::from(inner.height) * metrics.height,
             ),
+            obstacles,
         ))
     }
 
     #[cfg(test)]
     /// The owners this window's identity map holds and how many suffixes it
     /// holds, so a test can prove a Settings preview allocates none.
-    pub(crate) fn identity_held(&self) -> (usize, usize) {
+    pub(crate) fn identity_slots_held(&self) -> (usize, usize) {
         (
             self.identity.allocator.save().len(),
             self.identity.suffixes.count(),

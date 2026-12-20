@@ -28,6 +28,11 @@ fn the_session_identity_draft_is_named_in_the_footer() {
     };
     assert_eq!(
         status_text(&status),
-        spaceport_i18n::fl!("settings-unsaved", drafts = "session identity")
+        spaceport_i18n::fl!("settings-unsaved-identity", drafts = "session identity")
+    );
+    assert_eq!(
+        spaceport_i18n::takes(UNSAVED_IDENTITY),
+        Some(&["drafts"][..]),
+        "the footer fills the waiting drafts into {UNSAVED_IDENTITY}"
     );
 }

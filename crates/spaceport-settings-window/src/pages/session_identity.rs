@@ -400,12 +400,14 @@ fn tint_row(
     on_report: &Rc<OnReport>,
 ) -> impl IntoElement {
     let tint = identity.tint;
-    // The Custom option stands for the colour the file holds, not the fixed
-    // default, so previewing Theme accent and picking Custom gives the stored
-    // colour back instead of replacing it.
-    let custom = match committed.tint {
-        Tint::Custom(color) => color,
-        Tint::Theme => CUSTOM_TINT,
+    // While a custom tint is shown the Custom option carries that colour, so
+    // the segment stays highlighted after a typed value differs from the
+    // stored one; when Theme is shown it stands for the colour the file holds
+    // (not the fixed default), so previewing Theme accent and picking Custom
+    // gives the stored colour back instead of replacing it.
+    let custom = match (tint, committed.tint) {
+        (Tint::Custom(color), _) | (Tint::Theme, Tint::Custom(color)) => color,
+        (Tint::Theme, Tint::Theme) => CUSTOM_TINT,
     };
     let options = [
         (Tint::Theme, message(TINT_THEME, &[])),

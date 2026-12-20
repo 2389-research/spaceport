@@ -32,6 +32,7 @@ pub enum Kind {
     // keep-sorted start
     Layout(LayoutMode),
     Ordinary,
+    SessionIdentity,
     Sidebar(SidebarIntent),
     Theme(u64),
     // keep-sorted end

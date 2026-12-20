@@ -197,7 +197,7 @@ fn a_focused_pane_paints_the_preview_at_both_sizes(cx: &mut TestAppContext) {
             "previewing does not turn the feature on"
         );
         assert_eq!(
-            source.identity_held(),
+            source.identity_slots_held(),
             (0, 0),
             "previewing allocates nothing in the source window"
         );
@@ -387,6 +387,44 @@ fn retry_resubmits_the_refused_values(cx: &mut TestAppContext) {
     });
 }
 
+/// A write that lands and then reloads another writer's values is still a
+/// landed write: no retry is offered, and the page draws what the file holds.
+#[gpui::test]
+fn a_landed_write_draws_the_reloaded_file_when_another_writer_changed_it(cx: &mut TestAppContext) {
+    let theirs = SessionIdentity {
+        motion: Motion::Still,
+        ..SessionIdentity::default()
+    };
+    let io = SessionIdentityIo {
+        write: Arc::new(|_, _| Ok(())),
+        load: Arc::new(move || {
+            let mut loaded = fixture();
+            loaded.config.session_identity = theirs;
+            Ok(loaded)
+        }),
+    };
+    let (view, cx) = settings(cx, io);
+    report(
+        &view,
+        cx,
+        Report::Preview(SessionIdentityChange::StartingSize(StartingSize::Tab)),
+    );
+    report(&view, cx, Report::Confirm);
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.session_identity_asked.is_none(),
+            "a landed write offers no retry"
+        );
+        assert_eq!(
+            view.session_identity.shown(),
+            theirs,
+            "the page draws the file the reload read"
+        );
+        assert!(!view.session_identity_pending());
+    });
+}
+
 /// The footer's Save now confirms a waiting Session identity draft through the
 /// same write path.
 #[gpui::test]
@@ -425,7 +463,7 @@ fn the_footer_names_the_session_identity_draft(cx: &mut TestAppContext) {
     view.read_with(cx, |view, _| {
         assert_eq!(
             view.footer_text(),
-            "Unsaved: \u{2068}session identity\u{2069} \u{2014} saved when this window closes"
+            "Unsaved: \u{2068}session identity\u{2069} \u{2014} Save now keeps them; closing keeps theme, layout and sidebar, not session identity"
         );
     });
 }

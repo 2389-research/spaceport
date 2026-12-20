@@ -11,6 +11,7 @@ use crate::identity::{
 };
 use crate::search_input::SearchInput;
 use crate::settings_window::inputs::TintEdit;
+use crate::settings_window::persistence::Kind;
 use crate::settings_window::ui::parse_hex_input;
 use crate::window::identity::shaped;
 use gpui::{prelude::*, *};
@@ -34,7 +35,7 @@ impl SettingsWindow {
             let advance = |text: &str, at: f32| shaped(window, &self.config.terminal, text, at);
             let inputs = Inputs {
                 advance: &advance,
-                obstacles: &[],
+                obstacles: &source.obstacles,
                 rtl: crate::direction::is_rtl(),
                 start: Density::Expanded,
                 text_size: self.config.ui.size,
@@ -45,6 +46,10 @@ impl SettingsWindow {
             // promises both sizes were drawn over the pane.
             let expanded = measure::fit(&source.commit, &inputs, Density::Expanded)?;
             let tab = measure::fit(&source.commit, &inputs, Density::Tab)?;
+            // The ink is the Settings window's own look — its theme and font
+            // configuration, as the page around it — while the colour mode and
+            // tint come from the draft: the preview shows what saving these
+            // values would paint in this window's face.
             let ink = Ink {
                 color_mode: identity.color_mode,
                 mono: &self.config.terminal,
@@ -200,22 +205,27 @@ impl SettingsWindow {
         wanted: SessionIdentity,
         cx: &mut Context<Self>,
     ) {
+        // A save already running would take the queue and return silently; a
+        // closing window has stopped taking writes.
+        if self.busy() || self.persistence.closing() {
+            return;
+        }
         let committed = self.session_identity.committed();
         #[cfg(test)]
         if let Some(io) = self.session_identity_io.as_ref() {
             let write = io.write.clone();
             let load = io.load.clone();
-            self.save_with_completion(
-                move || write(committed, wanted),
+            self.save_kind_with_snapshot(
+                move || write(committed, wanted).map(|()| None),
                 move || load(),
                 false,
-                |_| {},
+                Kind::SessionIdentity,
                 cx,
             );
             return;
         }
         let load = self.loader(cx);
-        self.save_with_completion(
+        self.save_kind_with_snapshot(
             move || {
                 // The values live in the local overrides file: prepare_files
                 // takes the config lock and answers that path, as every
@@ -223,11 +233,13 @@ impl SettingsWindow {
                 let path = spaceport_settings::Config::path().map_err(crate::Error::from)?;
                 let (_lock, local) =
                     spaceport_settings::Config::prepare_files(&path).map_err(crate::Error::from)?;
-                save(&local, &committed, &wanted).map_err(crate::Error::from)
+                save(&local, &committed, &wanted)
+                    .map(|()| None)
+                    .map_err(crate::Error::from)
             },
             load,
             false,
-            |_| {},
+            Kind::SessionIdentity,
             cx,
         );
     }
