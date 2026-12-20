@@ -138,8 +138,11 @@ fn qa20_every_treatment_assigns_twenty_distinct_forms() {
     let right_slot = window
         .accept_with_hash(&right, shared)
         .expect("the probe visits every slot");
+    // The probe separates them on the contract the allocator keeps: one slot
+    // and one sign each. Past twenty held dyes the dye guard is off, so the dye
+    // is not a separation the allocator owes two twins.
     assert_ne!(left_slot.slot, right_slot.slot);
-    assert_ne!(left_slot.dye, right_slot.dye);
+    assert_ne!(left_slot.sign, right_slot.sign);
 }
 
 /// QA-20's continuity row: save, reverse the list, restore, reconnect, rename,

@@ -131,8 +131,10 @@ fn switch_to(
 }
 
 /// T02: split one host and tab, give both panes identical names and reorder
-/// them. Distinct codes survive reordering, resizing, filtering and folding,
-/// and each code stays on the pane whose key earned it.
+/// them. Distinct codes survive reordering, resizing and filtering, and each
+/// code stays on the pane whose key earned it. Folding is a view change ID-02
+/// cannot see — a folded group is still a reachable pane — and its drawn tab
+/// stays with the manual capture of the native acceptance matrix.
 #[test]
 fn t02_identical_names_keep_their_own_codes_through_every_layout_change() {
     let mut window = Harness::new();
@@ -151,7 +153,8 @@ fn t02_identical_names_keep_their_own_codes_through_every_layout_change() {
         .expect("an alike label takes a code");
     assert_ne!(left_code, right_code);
     for code in [&left_code, &right_code] {
-        assert_eq!(code.chars().count(), collision::SHORTEST);
+        // Two characters is the floor; a shared prefix would extend it.
+        assert!(code.chars().count() >= collision::SHORTEST, "{code:?}");
     }
 
     // Reordering the splits leaves the codes with the panes that earned them.
@@ -178,12 +181,14 @@ fn t02_identical_names_keep_their_own_codes_through_every_layout_change() {
     assert!(elided.ends_with(spaceport_truncate::ELLIPSIS), "{elided:?}");
     assert_eq!(part(&narrow, Role::Code), Some(left_code.as_str()));
 
-    // Filtering the list to one pane draws one plate, and folding the other
-    // into a group draws its tab: the window still compares every reachable
-    // pane, so the drawn code is the one the pane held and the hidden pane
-    // keeps its own.
-    assert_eq!(codes(&mut window, &[left, right]), resolved);
+    // Filtering the list to one pane still draws that pane's own code: the
+    // window keeps comparing every reachable pane, so the hidden pane holds its
+    // code and the drawn one does not move. Resolving the whole set again hands
+    // back the same two codes.
+    let filtered = codes(&mut window, &[left]);
+    assert_eq!(filtered[&left_owner], Some(left_code.clone()));
     assert_eq!(part(&narrow, Role::Code), Some(left_code.as_str()));
+    assert_eq!(codes(&mut window, &[left, right]), resolved);
 
     // A pane that leaves the reachable set takes nothing off the survivor: the
     // code stays until the pane that earned it is gone.
@@ -254,6 +259,11 @@ fn t03_a_delayed_destination_never_reaches_the_corner() {
         "A's lookups are older"
     );
     assert!(!issued_c.is_discarded(&window.current()));
+    // The generation itself moved: C's request is the one the window holds and
+    // both earlier ones answer generations it has retired.
+    assert_eq!(window.current().generation, issued_c.generation);
+    assert_ne!(issued_a.generation, window.current().generation);
+    assert_ne!(issued_b.generation, window.current().generation);
 
     // C's own identity is the one the window holds, and C's frame proves it:
     // the corner commits C whole, and B's label is on neither A nor C.
