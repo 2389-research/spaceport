@@ -195,6 +195,14 @@ catalog! {
     CONFIG_LOCAL = entry(Section::Configuration, "config-local", "settings-config-local", "settings-config-local-description");
     CONFIG_SHARED = entry(Section::Configuration, "config-shared", "settings-config-shared", "settings-config-shared-description");
     CONFIG_RELOAD = entry(Section::Configuration, "config-reload", "settings-config-reload", "settings-config-reload-description");
+    // The one place the feature can be turned on, last in the section list and
+    // last here, so nothing else offers it first.
+    IDENTITY_ENABLED = entry(Section::SessionIdentity, "identity-enabled", "settings-session-identity-enabled", "settings-session-identity-enabled-description");
+    IDENTITY_TREATMENT = entry(Section::SessionIdentity, "identity-treatment", "settings-session-identity-treatment", "settings-session-identity-treatment-description");
+    IDENTITY_STARTING_SIZE = entry(Section::SessionIdentity, "identity-starting-size", "settings-session-identity-starting-size", "settings-session-identity-starting-size-description");
+    IDENTITY_COLOR = entry(Section::SessionIdentity, "identity-color", "settings-session-identity-color", "settings-session-identity-color-description");
+    IDENTITY_TINT = entry(Section::SessionIdentity, "identity-tint", "settings-session-identity-tint", "settings-session-identity-tint-description");
+    IDENTITY_MOTION = entry(Section::SessionIdentity, "identity-motion", "settings-session-identity-motion", "settings-session-identity-motion-description");
 }
 
 /// Indices into [`CATALOG`] of the entries whose title, description or page

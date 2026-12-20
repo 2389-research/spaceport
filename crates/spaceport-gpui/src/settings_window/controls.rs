@@ -289,6 +289,7 @@ impl SettingsWindow {
             Section::Tabs => self.render_tabs(&page, cx),
             Section::Notifications => self.render_notifications(&page, cx),
             Section::Configuration => self.render_configuration(&page, cx),
+            Section::SessionIdentity => self.render_session_identity(&page, cx),
             Section::Theme | Section::Integrations => div(),
         };
         div().flex().flex_col().min_w_0().child(content)

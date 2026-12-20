@@ -86,6 +86,7 @@ fn every_catalog_id_is_unique_and_belongs_to_its_page() {
             Section::StatusBar => "status-",
             Section::Integrations => "integrations-",
             Section::Configuration => "config-",
+            Section::SessionIdentity => "identity-",
         };
         assert!(entry.id.starts_with(prefix), "{}", entry.id);
     }

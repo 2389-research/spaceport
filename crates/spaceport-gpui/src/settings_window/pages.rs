@@ -6,6 +6,7 @@ mod general;
 mod indicators;
 mod language;
 mod notifications;
+mod session_identity;
 mod sidebar;
 mod status_bar;
 mod tabs;

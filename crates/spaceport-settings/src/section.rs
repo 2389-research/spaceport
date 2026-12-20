@@ -18,6 +18,7 @@ pub enum Section {
     Notifications,
     Integrations,
     Configuration,
+    SessionIdentity,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +70,7 @@ impl Section {
         Self::Indicators,
         Self::Fonts,
         Self::StatusBar,
+        Self::SessionIdentity,
         Self::Tabs,
         Self::Notifications,
         Self::Integrations,
@@ -88,6 +90,7 @@ impl Section {
             Self::Notifications => "settings-section-notifications",
             Self::Integrations => "settings-section-integrations",
             Self::Configuration => "settings-section-configuration",
+            Self::SessionIdentity => "settings-section-session-identity",
         }
     }
 
@@ -101,6 +104,7 @@ impl Section {
             Self::StatusBar => "settings-lead-status-bar",
             Self::Integrations => "settings-lead-integrations",
             Self::Configuration => "settings-lead-configuration",
+            Self::SessionIdentity => "settings-lead-session-identity",
             Self::General | Self::Tabs | Self::Notifications => return None,
         })
     }
@@ -110,9 +114,12 @@ impl Section {
     pub const fn group(self) -> Option<Group> {
         match self {
             Self::General => None,
-            Self::Theme | Self::Sidebar | Self::Indicators | Self::Fonts | Self::StatusBar => {
-                Some(Group::Appearance)
-            }
+            Self::Theme
+            | Self::Sidebar
+            | Self::Indicators
+            | Self::Fonts
+            | Self::StatusBar
+            | Self::SessionIdentity => Some(Group::Appearance),
             Self::Tabs | Self::Notifications => Some(Group::Behaviour),
             Self::Integrations => Some(Group::Connect),
             Self::Configuration => Some(Group::Advanced),
@@ -131,6 +138,7 @@ impl Section {
             Self::Notifications => "icons/bell.svg",
             Self::Integrations => "icons/agent-generic.svg",
             Self::Configuration => "icons/file.svg",
+            Self::SessionIdentity => "icons/user.svg",
         }
     }
 
