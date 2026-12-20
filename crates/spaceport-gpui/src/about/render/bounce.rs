@@ -31,7 +31,8 @@ use super::glyphs::{self, Lettering};
 use super::outer::project_globe;
 use super::palette::{Ink, rgb};
 use super::vector::Pos;
-use super::{Rgba, Surface, mask, math, phase, pixel, vector};
+use super::{Rgba, Surface, mask, math, phase, pixel, residue, vector};
+use crate::about::model::Receipts;
 
 /// The renderer id the kit draws Bounce Test at: `field.c`'s `case 8`, which is
 /// also the family its inks come from, its row in the score's tables, and the
@@ -69,14 +70,14 @@ const SWAY_RATE: f32 = 0.59;
 
 /// The floor: 17 rows spaced by the square of their index, and 33 rays fanning
 /// out from the row the balls land on.
-const FLOOR_ROWS: usize = 17;
+pub(in crate::about) const FLOOR_ROWS: usize = 17;
 const FLOOR_CURVE: f32 = 81.;
 const FLOOR_SPAN: f32 = 256.;
 const FLOOR_LEFT: f32 = 36.;
 const FLOOR_RIGHT: f32 = 764.;
-const RAYS: i32 = 16;
-const RAY_TOP: f32 = 311.;
-const RAY_FOOT: f32 = 393.;
+pub(in crate::about) const RAYS: i32 = 16;
+pub(in crate::about) const RAY_TOP: f32 = 311.;
+pub(in crate::about) const RAY_FOOT: f32 = 393.;
 const RAY_NEAR: f32 = 11.;
 const RAY_FAR: f32 = 23.;
 
@@ -94,6 +95,18 @@ const RING_GROWTH: f32 = 2.18;
 const RING_WIDE: f32 = 23.;
 const RING_GROWTH_WIDE: f32 = 75.;
 const RING_TALL: f32 = 3.;
+/// The floor echo a residue mark draws: a ripple on the floor plane, its own small
+/// ellipse — never the size of a ball's impact ring — that widens from
+/// [`ECHO_WIDE`] by [`ECHO_GROWTH`] at [`ECHO_RATE`] turns a second, and fades as
+/// it widens. Its widest is 6 units, inside a residue mark's own reach.
+const ECHO_WIDE: f32 = 2.6;
+const ECHO_GROWTH: f32 = 3.4;
+const ECHO_TALL: f32 = 0.9;
+const ECHO_GROWTH_TALL: f32 = 1.1;
+const ECHO_RATE: f32 = 1.1;
+/// The ink the Pixel floor's echoes are drawn in before the palette recolours them.
+const ECHO_INK: Rgba = rgb(0xffdc96);
+
 const RING_GROWTH_TALL: f32 = 13.;
 
 /// The nine arcs behind each ball, the step back each one was drawn at, and the
@@ -251,9 +264,19 @@ pub(in crate::about) fn grid(centre: Pos, radius: f32, longitude: f32, latitude:
     project_globe(centre, radius, longitude, latitude, LEAN)
 }
 
-/// The Vector treatment at `t`, drawn in `inks`.
-pub(in crate::about) fn draw_vector(surface: &mut Surface, inks: &Ink, t: f32, lettering: bool) {
+/// The Vector treatment at `t`, drawn in `inks`, with whatever residue a committed
+/// switch carried into the scene (`receipts`).
+pub(in crate::about) fn draw_vector(
+    surface: &mut Surface,
+    inks: &Ink,
+    t: f32,
+    lettering: bool,
+    receipts: &Receipts,
+) {
     floor(surface, inks);
+    // The echoes land on the floor the rows and rays have just laid down, and the
+    // balls, their shadows and the name are drawn after them.
+    echoes(surface, inks, receipts, t);
     for index in 0..BALLS {
         flight(surface, inks, index, t);
     }
@@ -268,10 +291,24 @@ pub(in crate::about) fn draw_vector(surface: &mut Surface, inks: &Ink, t: f32, l
     );
 }
 
+/// The height the floor's `row`th line runs at: the 17 rows of the floor, from the
+/// far one at [`RAY_TOP`] to the near one just above the ground.
+pub(in crate::about) fn floor_row(row: usize) -> f32 {
+    RAY_TOP + FLOOR_CURVE * (row * row) as f32 / FLOOR_SPAN
+}
+
+/// Where the floor's `ray`th line stands at height `down`: the 33 rays fan from
+/// `400 ± RAY_NEAR · ray` at [`RAY_TOP`] to `400 ± RAY_FAR · ray` at [`RAY_FOOT`],
+/// and this is that fan read at any height between them.
+pub(in crate::about) fn ray_x(ray: i32, down: f32) -> f32 {
+    let along = (down - RAY_TOP) / (RAY_FOOT - RAY_TOP);
+    400. + ray as f32 * (RAY_NEAR + (RAY_FAR - RAY_NEAR) * along)
+}
+
 /// The 17 rows and 33 rays of the floor.
 fn floor(surface: &mut Surface, inks: &Ink) {
     for row in 0..FLOOR_ROWS {
-        let down = RAY_TOP + FLOOR_CURVE * (row * row) as f32 / FLOOR_SPAN;
+        let down = floor_row(row);
         vector::ln(
             surface,
             FLOOR_LEFT,
@@ -285,12 +322,31 @@ fn floor(surface: &mut Surface, inks: &Ink) {
     for ray in -RAYS..=RAYS {
         vector::ln(
             surface,
-            400. + ray as f32 * RAY_NEAR,
+            ray_x(ray, RAY_TOP),
             RAY_TOP,
-            400. + ray as f32 * RAY_FAR,
+            ray_x(ray, RAY_FOOT),
             RAY_FOOT,
             inks.primary,
             0.37,
+        );
+    }
+}
+
+/// The floor echoes a committed switch into the scene draws: a ripple on the floor
+/// plane at each mark's crossing, widening as it goes and fading as it widens. The
+/// floor's own rows and rays are drawn first, so the echoes lie over them; the
+/// balls, their shadows and the name are drawn after and stay over the echoes.
+fn echoes(surface: &mut Surface, inks: &Ink, receipts: &Receipts, t: f32) {
+    let grown = math::phase(t * ECHO_RATE);
+    for receipt in receipts.iter() {
+        vector::ellipse(
+            surface,
+            receipt.at,
+            ECHO_WIDE + ECHO_GROWTH * grown,
+            ECHO_TALL + ECHO_GROWTH_TALL * grown,
+            0.,
+            inks.hot,
+            receipt.opacity * (1. - grown),
         );
     }
 }
@@ -500,10 +556,14 @@ pub(in crate::about) fn draw_pixel(
     t: f32,
     lettering: bool,
     plate: &mut mask::Cache,
+    receipts: &Receipts,
 ) {
     pixel::sky(surface, SKY[0], SKY[1], pixel::HEIGHT as f32);
     wall(surface);
     chequer(surface);
+    // The echoes land on the floor the chequer has just painted: over it and under
+    // the balls, their shadows and the plate wordmark.
+    residue::cells(surface, receipts, ECHO_INK);
     for index in 0..BALLS {
         flight_pixel(surface, index, t);
     }

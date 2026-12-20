@@ -9,7 +9,7 @@ use crate::about::model::{Mode, Model, Point, Receipts, Sample, Seed};
 use crate::about::render::glyphs::{self, Lettering};
 use crate::about::render::mask::{ARTWORK, Cache};
 use crate::about::render::palette::Ink;
-use crate::about::render::{exit, liquid, relay, sea, sector, sprite};
+use crate::about::render::{bounce, exit, liquid, relay, sea, sector, sprite};
 use crate::about::session::Palette;
 
 /// The reader's tint, which a Full color scene resolves without reading it.
@@ -104,6 +104,7 @@ fn vector(scene: Scene, lettering: bool, receipts: &Receipts) -> Surface {
         Scene::BadSector => sector::draw_vector(&mut surface, &inks, T, lettering, receipts),
         Scene::SeaOfRam => sea::draw_vector(&mut surface, &inks, T, lettering, receipts),
         Scene::SpriteRider => sprite::draw_vector(&mut surface, &inks, T, lettering, receipts),
+        Scene::BounceTest => bounce::draw_vector(&mut surface, &inks, T, lettering, receipts),
         _ => {}
     }
     surface
@@ -132,6 +133,9 @@ fn pixel(scene: Scene, lettering: bool, receipts: &Receipts) -> Surface {
         Scene::SeaOfRam => sea::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts),
         Scene::SpriteRider => {
             sprite::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts)
+        }
+        Scene::BounceTest => {
+            bounce::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts)
         }
         _ => {}
     }
@@ -187,6 +191,7 @@ fn name(scene: Scene) -> Option<Lettering> {
             },
             ..sprite::NAME
         }),
+        Scene::BounceTest => Some(bounce::NAME),
         _ => None,
     }
 }

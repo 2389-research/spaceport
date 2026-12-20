@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::about::model::{Mode, Model, Point, Sample, Seed, residue};
-use crate::about::render::{liquid, outer, relay, sea, sprite};
+use crate::about::render::{bounce, liquid, outer, relay, sea, sprite};
 
 /// The seed the kit's goldens pin.
 const SEED: u32 = 0x2389;
@@ -155,7 +155,22 @@ fn inside(scene: Scene, at: render::vector::Pos) {
                 at.y
             );
         }
-        Scene::BounceTest | Scene::BurnRate | Scene::DeepPacket => {
+        Scene::BounceTest => {
+            // An echo lands on a crossing of the floor's own rows and rays: between
+            // the far row and the near one, and inside the fan of 33 rays there.
+            let (left, right) = (
+                bounce::ray_x(-bounce::RAYS, at.y),
+                bounce::ray_x(bounce::RAYS, at.y),
+            );
+            assert!(
+                (bounce::RAY_TOP..=bounce::RAY_FOOT).contains(&at.y)
+                    && (left..=right).contains(&at.x),
+                "{scene:?} put a mark at ({}, {}) off the floor",
+                at.x,
+                at.y
+            );
+        }
+        Scene::BurnRate | Scene::DeepPacket => {
             unreachable!("{scene:?} draws no residue, so no test asks where one stands")
         }
     }

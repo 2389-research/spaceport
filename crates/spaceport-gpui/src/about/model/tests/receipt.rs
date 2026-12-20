@@ -60,6 +60,7 @@ fn only_the_scenes_with_a_paragraph_draw() {
                 | Scene::BadSector
                 | Scene::SeaOfRam
                 | Scene::SpriteRider
+                | Scene::BounceTest
         );
         assert_eq!(
             model.receipts(scene, 0.).is_empty(),
@@ -87,6 +88,7 @@ fn only_the_scenes_with_a_paragraph_draw() {
             Scene::BadSector,
             Scene::SeaOfRam,
             Scene::SpriteRider,
+            Scene::BounceTest,
         ] {
             assert!(
                 !other.receipts(receiver, 0.).is_empty(),

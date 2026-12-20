@@ -51,11 +51,12 @@
 //! weights and the interpolation of the first receiving geometry B1 has
 //! ([`orbit`]), in [`tests`]. Each receiving geometry that followed — the two
 //! rails, Last Exit's reflectors, Bad Sector's check banks, Sea of RAM's survey
-//! stakes and Sprite Rider's distant air traffic — is held to its own scene's
-//! evaluator in the same suite.
+//! stakes, Sprite Rider's distant air traffic and Bounce Test's floor echoes — is
+//! held to its own scene's evaluator in the same suite.
 
 pub(in crate::about) mod branch;
 pub(in crate::about) mod check;
+pub(in crate::about) mod echo;
 pub(in crate::about) mod orbit;
 pub(in crate::about) mod pointer;
 mod receipt;
