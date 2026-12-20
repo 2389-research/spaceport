@@ -11,10 +11,7 @@ Checked on `main` at `4bec82d86`, 2026-12-19.
 
 ## The text today
 
-SP-003 — Runtime ownership stands in two places, word for word:
-
-- [`READING_COPY.md:146`](../READING_COPY.md) — heading at 146, the paragraph at **148**.
-- [`SPEC.md:19`](../SPEC.md) — heading at 19, the paragraph at **21**.
+SP-003 — Runtime ownership stands word for word in [`SPEC.md:19`](../SPEC.md) — heading at 19, the paragraph at **21**. (The generated reading copy `READING_COPY.md`, which repeated it at 146 and 148, is no longer tracked.)
 
 > The selected runtime owns terminal processes and execution lifecycle. Core owns
 > machine connections for Core routes; existing Herdr 1 connection infrastructure may
@@ -59,7 +56,7 @@ A plainer "Spaceport may schedule agents and coordinate teams" would contradict 
 service", [`plan/decisions.json:391`](../plan/decisions.json)) the moment a
 coordinator reached a remote machine, and SP-005 (Spaceport neither bundles,
 downloads, installs nor upgrades either runtime —
-[`READING_COPY.md`](../READING_COPY.md) SP-005) the moment it started one. Making the
+[`SPEC.md`](../SPEC.md) SP-005) the moment it started one. Making the
 permission *ask the runtime* is the only wording that leaves both decisions standing.
 
 ## Ownership: daemon or app (owner question 2)
@@ -107,8 +104,7 @@ paragraph, and it is the owner's call, not this draft's.
 
 ## Where the amendment would be applied, when the owner says yes
 
-1. `docs/spaceport/READING_COPY.md` — SP-003, the paragraph at line 148.
-2. `docs/spaceport/SPEC.md` — SP-003, the paragraph at line 21.
+1. `docs/spaceport/SPEC.md` — SP-003, the paragraph at line 21.
 3. `docs/spaceport/plan/decisions.json` — a new D-number recording the shape, the
    ownership and the depth; add its id to SP-003's bracketed list, and regenerate the
    ledger view that `check-spec` derives from the JSON (edit the JSON, not the view).

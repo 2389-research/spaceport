@@ -32,3 +32,6 @@ mise.local.toml
 .wrangler/
 __pycache__/
 .kata.local.toml
+
+# Generated on demand by `python tools/spec.py render`, never tracked.
+docs/spaceport/READING_COPY.md

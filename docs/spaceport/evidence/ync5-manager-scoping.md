@@ -44,7 +44,7 @@ which agent is busy, waits for one to finish, and starts the next.
 - **What it needs:** an **SP-003 amendment**. SP-003 says Spaceport "may display
   state and invoke supported operations, **not** schedule agents, coordinate teams,
   migrate execution, configure providers or infer runtime state from screen text"
-  ([`READING_COPY.md:146`](../READING_COPY.md), and the contract copy
+  ([`SPEC.md:19`](../SPEC.md), and the contract copy
   [`docs/01-herdr-contract.md:5`](../docs/01-herdr-contract.md) implementing SP-003–SP-010).
   A coordinator contradicts the sentence by name, so it cannot ship under the
   contract as written.
@@ -54,7 +54,7 @@ which agent is busy, waits for one to finish, and starts the next.
   need to reach remote runtimes over that same decision's no-new-transport rule;
   a **daemon-owned** one puts scheduling inside a runtime Spaceport must not
   configure or extend (SP-003, and the SP-005 rule that neither runtime is bundled,
-  installed or upgraded by Spaceport — [`READING_COPY.md`](../READING_COPY.md) SP-005).
+  installed or upgraded by Spaceport — [`SPEC.md`](../SPEC.md) SP-005).
   This is the question the amendment has to answer, not merely the scheduler's name.
 - **The gap it leaves open:** **G-CHAT** — Core-only native chat, especially remote
   ([`plan/gaps.json:5`](../plan/gaps.json)): no supported authenticated duplex route
@@ -91,7 +91,7 @@ Claude Code) — and points it at other agents. No scheduler, no amendment.
 
 | What | Where | Checked |
 | --- | --- | --- |
-| SP-003, runtime ownership | `docs/spaceport/READING_COPY.md:146` | the sentence quoted above is at this line |
+| SP-003, runtime ownership | `docs/spaceport/SPEC.md:19` | the sentence quoted above is at this line |
 | Contract copy of SP-003–SP-010 | `docs/spaceport/docs/01-herdr-contract.md:5` | line names the implemented range |
 | The single-writer chat seam | `crates/spaceport-chat-core/src/session.rs:1–18` (module docs), `Refusal` at :78–89 | one command stream per conversation; pending delivery is replayed only as `Replay` says, so a confirmed answer never runs twice |
 | Delivery refusals | `session.rs:82` `DeliveryUnconfirmed`, `:84` `Remote`, `:88` `SessionChanged` | variant names and messages as quoted |

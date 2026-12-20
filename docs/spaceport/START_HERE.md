@@ -12,7 +12,7 @@ This package is a specification plus working **specification-navigation/validati
 2. Install the specification-tool dependency as described in [tools/README.md](tools/README.md). Run `python tools/spec.py check`, `python tools/spec.py ready`, then `python tools/spec.py context T00`.
 3. Follow [the delivery plan](docs/04-delivery-plan.md). Complete the source/capability baseline before bulk deletion.
 
-[BOOTSTRAP_PROMPT.md](BOOTSTRAP_PROMPT.md) is the prompt to give the implementing agent. `READING_COPY.md` is a generated combined reading copy, not another source of truth.
+[BOOTSTRAP_PROMPT.md](BOOTSTRAP_PROMPT.md) is the prompt to give the implementing agent. The combined reading copy is generated on demand by `python tools/spec.py render` into `READING_COPY.md`; it is not tracked and not another source of truth.
 
 ## The whole system in one paragraph
 
