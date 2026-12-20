@@ -80,11 +80,17 @@ fn a_mark_quantizes_to_the_nearest_strand() {
             let near = apart(here, landed);
             for other in 0..relay::STRANDS {
                 let pass = relay::Pass::new(other, clock);
-                let candidate = pass.at((direction - pass.phase()) * 0.5);
-                assert!(
-                    apart(here, candidate) >= near - 1e-2,
-                    "strand {other} comes nearer than the one the mark picked"
-                );
+                // A pass comes round to the point's direction twice: at `u` and
+                // at `u + π` (2(u + π) + v ≡ 2u + v). Both are candidates; the
+                // nearer branch of every strand must be no nearer than the one
+                // the mark picked.
+                let base = (direction - pass.phase()) * 0.5;
+                for candidate in [pass.at(base), pass.at(base + std::f32::consts::PI)] {
+                    assert!(
+                        apart(here, candidate) >= near - 1e-2,
+                        "strand {other} comes nearer than the one the mark picked"
+                    );
+                }
             }
         }
     }
@@ -114,6 +120,26 @@ fn a_mark_rides_the_strand_as_the_trefoil_turns() {
             "the mark stood still as the trefoil turned"
         );
         last = ride.target;
+    }
+}
+
+/// The strand is picked at the second the batch was born — a selection resets
+/// both clocks — and no later clock re-picks it: when the receiving scene's clock
+/// jumps (the song's playhead after a loop, a seek, a pause) the mark keeps its
+/// strand and only turns with it.
+#[test]
+fn a_jumped_clock_keeps_the_mark_on_the_strand_it_picked_at_the_commit() {
+    let saved = anchors()[3];
+    let mut model = committed(saved);
+    model.advance(1.);
+    let (index, u) = strand::nearest(saved.point, 0.);
+    for clock in [0.01, 1., 25.] {
+        let receipt = received(&model, clock);
+        assert_eq!(
+            receipt.at,
+            relay::Pass::new(index, clock).at(u),
+            "clock {clock} re-picked the strand instead of turning the one picked"
+        );
     }
 }
 

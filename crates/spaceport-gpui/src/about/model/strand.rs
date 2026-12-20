@@ -25,11 +25,16 @@ pub(super) fn nearest(at: Point, born: f32) -> (usize, f32) {
     for index in 0..relay::STRANDS {
         let pass = relay::Pass::new(index, born);
         // A pass reaches `2u + v` round the face at parameter `u`, so the
-        // direction the point sits in names that parameter for this pass.
-        let u = (direction - pass.phase()) * 0.5;
-        let apart = distance(saved, pass.at(u));
-        if apart < best.0 {
-            best = (apart, index, u);
+        // direction the point sits in names that parameter for this pass — and
+        // `u + π` names the same direction too, because `2(u + π) + v` is
+        // `2u + v` a full turn on. Both branches are candidates; the nearer one
+        // is where the mark quantizes.
+        let base = (direction - pass.phase()) * 0.5;
+        for u in [base, base + std::f32::consts::PI] {
+            let apart = distance(saved, pass.at(u));
+            if apart < best.0 {
+                best = (apart, index, u);
+            }
         }
     }
     (best.1, best.2)

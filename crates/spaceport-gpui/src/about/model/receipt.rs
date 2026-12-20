@@ -170,9 +170,11 @@ pub(super) fn place(
         }
         Scene::ChromeRelay | Scene::LiquidSignal => {
             // The strand a point quantizes to is picked at the second the batch
-            // was born: the scene's own clock, which restarts at the switch, less
-            // the batch's age.
-            let born = (f64::from(clock) - age).max(0.) as f32;
+            // was born. A selection resets both clocks, so the receiving scene's
+            // clock is zero at the commit; the clock handed in now can have
+            // wrapped (the song's playhead) or jumped (a seek, a pause), and it
+            // turns the mark on the strand it picked rather than picking again.
+            let born = 0.;
             for point in batch.points() {
                 let ride = if into == Scene::ChromeRelay {
                     strand::ride(point.point, born, clock)
