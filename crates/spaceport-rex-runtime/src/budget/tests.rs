@@ -1,13 +1,7 @@
 // ABOUTME: Check which device gives up a parked stream.
 // ABOUTME: Keep the pool's room, its rotation and the foreground device's reservation.
-#![allow(
-    clippy::unwrap_used,
-    reason = "2026-12-18: fixture counts and assertions must fail on an unexpected answer"
-)]
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::*;
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn the_largest_holder_gives_up_a_stream_first() {
     // One device parked three tabs while its peers parked one each.
@@ -15,7 +9,6 @@ fn the_largest_holder_gives_up_a_stream_first() {
     assert_eq!(evict(&[2, 1], None), Some(0));
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn the_device_the_user_opens_is_charged_only_when_it_holds_the_pool_alone() {
     // A key in device 0 asks for a stream: its quiet peer gives one up instead.
@@ -24,7 +17,6 @@ fn the_device_the_user_opens_is_charged_only_when_it_holds_the_pool_alone() {
     assert_eq!(evict(&[3, 0], Some(0)), Some(0));
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn equal_holders_take_turns_as_their_counts_change() {
     // The last of equal holders is charged, which leaves the peer the larger
@@ -33,7 +25,6 @@ fn equal_holders_take_turns_as_their_counts_change() {
     assert_eq!(evict(&[2, 1], None), Some(0));
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn a_pool_with_nothing_parked_charges_nobody() {
     assert_eq!(evict(&[], None), None);
@@ -41,7 +32,6 @@ fn a_pool_with_nothing_parked_charges_nobody() {
     assert_eq!(evict(&[0], Some(0)), None);
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn a_third_device_still_finds_room_in_the_pool() {
     // The pool is charged per device as well as together, so two devices at
@@ -55,7 +45,6 @@ fn a_third_device_still_finds_room_in_the_pool() {
     assert_eq!(evict(&full, Some(2)), Some(1));
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn the_pool_keeps_four_recent_streams_across_devices() {
     // The Rex contract keeps up to four recent streams while a device remains
