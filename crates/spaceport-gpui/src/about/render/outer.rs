@@ -15,8 +15,8 @@
 //! shares, and [`ring_point`] the ellipse of the rings, flattened by
 //! [`FLATTEN`] and turned by [`incline`]: the same .97/.24 turn the lettering
 //! wears, which is why the name lies on the rings' plane. [`tracked_node`]
-//! answers where the eight nodes are, so #1410 reads the projection instead of
-//! recomputing it.
+//! answers where the eight nodes are and where a residue point's orbit has put it,
+//! so the transition reads the scene's own projection instead of recomputing it.
 //!
 //! Two deliberate habits of the C are kept, because they change the picture:
 //!
@@ -40,6 +40,8 @@ use super::glyphs::{self, Lettering};
 use super::palette::{Ink, rgb};
 use super::vector::Pos;
 use super::{Rgba, Surface, blend, mask, math, phase, pixel, score, vector};
+use crate::about::model::Receipts;
+use crate::about::model::residue;
 
 /// The renderer id the kit draws Outer Track at: `field.c`'s `case 9`, which is
 /// also the family its inks come from, its row in the score's tables, and the
@@ -195,17 +197,27 @@ pub(in crate::about) fn project_globe(
     }
 }
 
-/// The Vector treatment at `t`, drawn in `inks`.
-pub(in crate::about) fn draw_vector(surface: &mut Surface, inks: &Ink, t: f32, lettering: bool) {
+/// The Vector treatment at `t`, drawn in `inks`, with whatever residue a committed
+/// switch carried into the scene (`receipts`).
+pub(in crate::about) fn draw_vector(
+    surface: &mut Surface,
+    inks: &Ink,
+    t: f32,
+    lettering: bool,
+    receipts: &Receipts,
+) {
     vector::specks(surface, SPECKS, SPECK_RATE, inks, t);
     moons(surface, inks, t);
     // The half painted first ends up behind the globe: the disc is erased out
-    // of it, and the second half is painted over the disc afterwards.
+    // of it, and the second half is painted over the disc afterwards. The residue
+    // is split the same way, by the globe's own occlusion test, so a point behind
+    // the globe is drawn with the rings behind it.
     for side in 0..2 {
         if side == 1 {
             globe(surface, inks, t);
         }
         rings(surface, inks, side);
+        residue_points(surface, inks, receipts, side == 0);
     }
     for index in 0..TRACKED {
         if let Some(node) = tracked_node(index, t) {
@@ -233,6 +245,7 @@ pub(in crate::about) fn draw_pixel(
     lettering: bool,
     plate: &mut mask::Cache,
     nebula: &Nebula,
+    receipts: &Receipts,
 ) {
     surface.pixels_mut().copy_from_slice(nebula.pixels());
     pixel::stars(
@@ -256,6 +269,9 @@ pub(in crate::about) fn draw_pixel(
     if lettering {
         mask::draw(surface, plate, &mask::ARTWORK, RENDERER, t);
     }
+    // Residue goes down before the recolour, so it is drawn in the scene's own ink
+    // and takes the palette with the rest of the picture.
+    pixel_residue(surface, receipts);
     for drawn in surface.pixels_mut() {
         *drawn = inks.recolour(*drawn);
     }
@@ -342,6 +358,62 @@ fn rings(surface: &mut Surface, inks: &Ink, side: usize) {
         }
     }
 }
+
+/// How long a residue point's stroke is, in logical units, and how big its dot is:
+/// enough to say which way the geometry it came from ran, and never enough to read
+/// as one of the scene's own nodes.
+const STROKE: f32 = 4.5;
+const DOT: f32 = 1.35;
+
+/// The residue on the half of the ring plane `behind` names: where each point's
+/// orbit has put it, at the share of its peak its batch is drawn at, with a short
+/// stroke along the tangent it carries.
+///
+/// The two halves are the globe's, not the ring plane's: a point the disc hides is
+/// drawn before the globe and erased by it, and the rest over it — the same order
+/// the rings are painted in, so residue sits in the picture rather than on top of
+/// it.
+fn residue_points(surface: &mut Surface, inks: &Ink, receipts: &Receipts, behind: bool) {
+    for receipt in receipts.iter().filter(|receipt| receipt.behind == behind) {
+        vector::dot(
+            surface,
+            receipt.at.x,
+            receipt.at.y,
+            DOT,
+            inks.front,
+            receipt.opacity,
+        );
+        vector::seg(
+            surface,
+            receipt.at,
+            Pos {
+                x: receipt.at.x + STROKE * phase::cs(receipt.tangent),
+                y: receipt.at.y + STROKE * phase::sn(receipt.tangent),
+            },
+            inks.hot,
+            receipt.opacity * 0.7,
+        );
+    }
+}
+
+/// The same residue on the Pixel plate: each point where its orbit has put it, at
+/// the nearest cell of the plate's own raster, with the ordered dither that holds
+/// the batch to its Vector opacity on average rather than at every cell.
+fn pixel_residue(surface: &mut Surface, receipts: &Receipts) {
+    let across = pixel::WIDTH as f32 / vector::UNITS_WIDTH;
+    let down = pixel::HEIGHT as f32 / vector::UNITS_HEIGHT;
+    for receipt in receipts.iter() {
+        let x = (receipt.at.x * across) as i32;
+        let y = (receipt.at.y * down) as i32;
+        if residue::dithered(receipt.opacity, x, y) {
+            pixel::dot(surface, x, y, DITHERED);
+        }
+    }
+}
+
+/// The ink the Pixel plate's residue is drawn in before the palette recolours the
+/// picture: the plate's brightest stop, which is what a drawn dot reads as.
+const DITHERED: Rgba = rgb(0xfec3ff);
 
 /// The two moons: their arc, their phase-shaded discs, the ticks beside them and
 /// the combs that report the note density of the module's next rows.

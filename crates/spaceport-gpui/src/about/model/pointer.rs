@@ -44,6 +44,42 @@ impl Impulse {
     pub(crate) fn age(&self, visual: f64) -> f64 {
         visual - self.born
     }
+
+    /// The slot a frame's list leaves empty: an impulse at the art's own top
+    /// left, born at the open's first second, behind the count that bounds it.
+    const NONE: Self = Self {
+        at: Point { x: 0., y: 0. },
+        born: 0.,
+    };
+}
+
+/// The impulses one frame draws, oldest first and bounded at [`MOST`], so a
+/// frame carries the pointer's response into the renderer without an allocation.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::about) struct Pulses {
+    impulses: [Impulse; MOST],
+    len: usize,
+}
+
+impl Default for Pulses {
+    fn default() -> Self {
+        Self {
+            impulses: [Impulse::NONE; MOST],
+            len: 0,
+        }
+    }
+}
+
+impl Pulses {
+    /// The impulses, oldest first.
+    pub(in crate::about) fn iter(&self) -> impl Iterator<Item = &Impulse> {
+        self.impulses[..self.len].iter()
+    }
+
+    /// Whether the pointer has left nothing in flight.
+    pub(in crate::about) fn is_empty(&self) -> bool {
+        self.len == 0
+    }
 }
 
 /// The impulses the pointer has left on the art, oldest first, and the point the
@@ -61,6 +97,14 @@ impl Field {
     /// The live impulses, oldest first.
     pub(in crate::about) fn impulses(&self) -> &[Impulse] {
         &self.impulses
+    }
+
+    /// The same, as the bounded list one frame carries into the renderer.
+    pub(in crate::about) fn pulses(&self) -> Pulses {
+        let len = self.impulses.len().min(MOST);
+        let mut impulses = [Impulse::NONE; MOST];
+        impulses[..len].copy_from_slice(&self.impulses[..len]);
+        Pulses { impulses, len }
     }
 
     /// One presented frame with the pointer `at` a point of the art, or over

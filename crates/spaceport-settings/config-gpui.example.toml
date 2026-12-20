@@ -590,3 +590,30 @@ size = 12
 # topbar = true
 # The daemon's configured sidebar rows, and the workspace status they roll up.
 # inline = true
+
+# A session's identity badge: whether a pane draws one, which treatment it
+# shows, and the size, colour and motion it uses. Off for every install,
+# existing and fresh; Settings > Appearance > Session identity is the only
+# place to turn it on, and nothing else in the app reads this table. Each key
+# is read on its own, so a value this build cannot read falls back to the
+# default below while the rest of the table still applies. Loading never
+# rewrites this file, so a value a newer build wrote stays as it is.
+# [session_identity]
+# Whether a pane draws the badge: off until a person turns it on.
+# enabled = false
+# The treatment's stable ID, 1 to 75; 1 is Callsign. Anything else shows
+# Callsign.
+# treatment = 1
+# How large a window first draws the badge: "expanded", the full badge at
+# whatever size fits the pane, or "tab", the folded one.
+# starting_size = "expanded"
+# How the treatment is coloured: "full", its own dye; "monochrome", neutral
+# values only; or "tinted", one hue mapped from black through its middle value
+# to white.
+# color_mode = "full"
+# Where a tinted treatment's hue comes from: "theme" for the theme's accent, or
+# a #rgb or #rrggbb colour. Anything else keeps the theme's accent.
+# tint = "theme"
+# Whether the badge animates: "system" follows the system's reduced-motion
+# preference, "still" always draws still.
+# motion = "system"

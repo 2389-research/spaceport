@@ -112,6 +112,10 @@ fn a_reduced_motion_open_carries_nothing_and_asks_for_no_frame() {
         "a reduced open asked for a frame"
     );
     assert!(!session.asks_for_picture(false, false));
+    assert!(
+        session.music_off,
+        "a reduced open started a song nothing consented to"
+    );
 }
 
 /// A paused session admits no impulse, however fast the pointer travels, and the
@@ -217,15 +221,59 @@ fn a_song_under_a_still_runs_no_visible_time() {
     assert_eq!(session.module_time.seconds(), 43.);
 }
 
+/// A pointer crossing the art is what B1's model answers: the window places it
+/// through the box the stage painted into, and two moves far enough apart leave a
+/// disturbance — while the same moves with a surface open over the art do not.
+#[gpui::test]
+fn the_pointer_over_the_stage_disturbs_the_art(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    open_the_box(&view, cx);
+    view.update(cx, |view, _| {
+        pose(&mut view.about);
+        view.about.scene = Scene::DeepPacket;
+    });
+    let art = view
+        .read_with(cx, |view, cx| view.about_frame.read(cx).art_bounds())
+        .expect("the stage painted a picture");
+    let across = art.size.width * 0.25;
+    let left = art.origin + point(across, art.size.height * 0.5);
+    let right = art.origin + point(across * 2., art.size.height * 0.5);
+    // A surface over the art takes the pointer first: the options swallow it.
+    view.update(cx, |view, _| view.about.options = true);
+    for at in [left, right] {
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        display_frame(&view, cx);
+        assert!(
+            view.read_with(cx, |view, _| view.about.model.impulses().is_empty()),
+            "a pointer over an open surface disturbed the art"
+        );
+    }
+    view.update(cx, |view, _| view.about.options = false);
+    for at in [left, right] {
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        display_frame(&view, cx);
+    }
+    assert_eq!(
+        view.read_with(cx, |view, _| view.about.model.impulses().len()),
+        1,
+        "a pointer crossing the art left no disturbance"
+    );
+}
+
 /// A resize redraws the stage in a new box and rerolls nothing: the scene's key,
 /// and the branches it grows, are the same at every viewport the box draws in.
 #[gpui::test]
 fn a_resize_rerolls_nothing(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
     open_document(&view, cx);
+    let token = view.read_with(cx, |view, _| view.about.token());
     view.update(cx, |view, _| {
         pose(&mut view.about);
         view.about.scene = Scene::DeepPacket;
+        // A committed switch, so residue is in flight while the box is resized.
+        let _ = view.about.tick(token, 0.5, None, false);
+        view.about.model.present(&geometry());
+        view.about.select(Scene::OuterTrack);
     });
     let mut drawn = Vec::new();
     for (width, height) in [(320., 580.), (505., 627.), (1024., 768.), (1728., 1117.)] {
@@ -233,7 +281,8 @@ fn a_resize_rerolls_nothing(cx: &mut TestAppContext) {
         cx.update(|window, cx| window.draw(cx).clear(cx));
         drawn.push(view.read_with(cx, |view, _| {
             let model = &view.about.model;
-            (model.mode(), model.branches(view.about.scene))
+            let placed: Vec<_> = model.receipts(view.about.scene).iter().copied().collect();
+            (model.mode(), model.branches(view.about.scene), placed)
         }));
     }
     for at in 1..drawn.len() {

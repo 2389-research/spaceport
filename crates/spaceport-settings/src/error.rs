@@ -96,6 +96,9 @@ pub enum Error {
     PreferencesNotObject,
     #[error("XDG_CONFIG_HOME must be an absolute path")]
     RelativeConfigRoot,
+    /// A `[session_identity]` value this build cannot read.
+    #[error("{0}")]
+    SessionIdentity(#[from] crate::session_identity::Error),
     /// A `[ssh]` table this build cannot use.
     #[error("{0}")]
     SshHosts(#[from] crate::ssh_hosts::Error),

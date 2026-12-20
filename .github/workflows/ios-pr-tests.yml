@@ -63,6 +63,7 @@ jobs:
             -scheme SpaceportMobile -configuration Debug -destination "id=$udid" \
             'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DEBUG SPACEPORT_ALERT_FIXTURE' \
             -only-testing:SpaceportMobileTests/AgentStatusFreshnessTests \
+            -only-testing:SpaceportMobileTests/AgentStatusPresentationTests \
             -only-testing:SpaceportMobileTests/BriefingDetailViewTests \
             -only-testing:SpaceportMobileTests/BriefingEntryTests \
             -only-testing:SpaceportMobileTests/BriefingRosterRowsTests \
