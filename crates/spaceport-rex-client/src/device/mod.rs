@@ -4,7 +4,7 @@ use crate::{Error, Result, control::Control, local, ssh};
 #[cfg(test)]
 use std::time::Duration;
 use std::{path::Path, sync::Weak, time::Instant};
-#[cfg(feature = "terminal")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod attach;
 mod channel;
 mod opening;
@@ -126,7 +126,7 @@ pub fn connect_pending(address: &str, pending: Weak<()>) -> Result<Connection> {
 
 /// Restore passive exports only on the observer's exact endpoint and instance.
 /// Keep the guard until the replacement sampler stops.
-#[cfg(feature = "terminal")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn reopen_screens(
     address: &str,
     expected: &crate::control::Pin,

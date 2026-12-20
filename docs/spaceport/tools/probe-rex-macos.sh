@@ -338,11 +338,11 @@ SCRIPT
   fi
   (
     cd "$repo"
-    SPACEPORT_REX_FIXTURE="$root" cargo test --locked -p spaceport-rex-client --features terminal --lib \
+    SPACEPORT_REX_FIXTURE="$root" cargo test --locked -p spaceport-rex-client --lib \
       control::screens::tests::live::passive_export -- --ignored --exact
-    SPACEPORT_REX_FIXTURE="$root" cargo test --locked -p spaceport-rex-client --features terminal --lib \
+    SPACEPORT_REX_FIXTURE="$root" cargo test --locked -p spaceport-rex-client --lib \
       control::attachment::tests::shared::detaching_revokes_the_write_action -- --ignored --exact
-    SPACEPORT_REX_FIXTURE="$root" cargo test --locked -p spaceport-rex-client --features terminal --lib \
+    SPACEPORT_REX_FIXTURE="$root" cargo test --locked -p spaceport-rex-client --lib \
       control::tests::terminal::snapshot_then_output -- --ignored --exact
   )
   read_roster | jq -e '.sessions[0].member_count==0 and .sessions[0].blocks[0].attention=="working"'
@@ -353,7 +353,7 @@ SCRIPT
   probe whoami --json >identity.json
   (
     cd "$repo"
-    SPACEPORT_REX_FIXTURE="$root" cargo test --locked -p spaceport-rex-client --features terminal --lib \
+    SPACEPORT_REX_FIXTURE="$root" cargo test --locked -p spaceport-rex-client --lib \
       control::tests::session::creates_only_the_requested_shells -- --ignored --exact
     SPACEPORT_REX_FIXTURE="$root" cargo test --locked -p spaceport-rex-client --lib \
       local::tests::live_local_dialer_accepts_two_channels -- --ignored --exact

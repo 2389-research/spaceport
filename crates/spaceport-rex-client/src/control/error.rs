@@ -8,7 +8,7 @@ pub enum Error {
     Cancelled,
     #[error("Rex control response did not match the pending request")]
     Correlation,
-    #[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[error("Rex session creation was not confirmed")]
     CreationUnknown(#[source] Box<crate::Error>),
     #[error("Rex refused access")]

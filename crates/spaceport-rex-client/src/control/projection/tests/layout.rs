@@ -99,7 +99,7 @@ fn malformed_or_ambiguous_splits_never_reassign_a_pane() -> Result<()> {
     Ok(())
 }
 
-#[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn a_screen_belongs_to_one_terminal_at_one_revision() -> Result<()> {
     let mut input = view();

@@ -31,7 +31,7 @@ pub enum Error {
     Status,
     #[error("Rex observation stream failed")]
     Stream(#[from] std::io::Error),
-    #[cfg(feature = "terminal")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[error(transparent)]
     Surface(#[from] crate::surface::Error),
     #[error("Rex observation exceeds the frame limit")]

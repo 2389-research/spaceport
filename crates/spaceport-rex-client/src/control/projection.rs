@@ -352,7 +352,7 @@ impl<S: Read + Write> Control<S> {
         })
     }
 
-    #[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(super) fn verify_target(&mut self, session: &str, block: &str) -> Result<Session> {
         // The caller subscribes before reading the view. Never broaden the subscription here.
         let view = self.session(session.to_owned(), &mut Scan::default())?;
@@ -444,7 +444,7 @@ impl<S: Read + Write> Control<S> {
     }
 }
 
-#[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(super) fn check_screen(reply: &Reply, session: &str, block: &str, revision: u64) -> Result<()> {
     let view: View = reply.decode()?;
     if view.session_id != session {

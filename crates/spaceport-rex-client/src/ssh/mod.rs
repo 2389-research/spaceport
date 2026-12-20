@@ -264,7 +264,7 @@ fn read_pin(stream: &mut UnixStream, deadline: Instant) -> Result<(Vec<u8>, Pin)
 }
 
 /// Reopen one passive stream without replacing the healthy observer.
-#[cfg(feature = "terminal")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) fn screen(
     target: &str,
     expected: &Pin,

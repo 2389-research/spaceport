@@ -70,21 +70,21 @@ impl Channel {
             Self::Tls(s) => s.sock.try_clone().map(Stop::Tcp),
         }
     }
-    #[cfg(feature = "terminal")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn set_nonblocking(&self, value: bool) -> io::Result<()> {
         match self {
             Self::Unix(s) => s.set_nonblocking(value),
             Self::Tls(s) => s.sock.set_nonblocking(value),
         }
     }
-    #[cfg(feature = "terminal")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn set_read_timeout(&self, value: Option<Duration>) -> io::Result<()> {
         match self {
             Self::Unix(s) => s.set_read_timeout(value),
             Self::Tls(s) => s.sock.set_read_timeout(value),
         }
     }
-    #[cfg(feature = "terminal")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn set_write_timeout(&self, value: Option<Duration>) -> io::Result<()> {
         match self {
             Self::Unix(s) => s.set_write_timeout(value),

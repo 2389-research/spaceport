@@ -37,4 +37,4 @@ integration-test = []
 # declared the same way.
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
 spaceport-backend.workspace = true
-spaceport-rex-client = { features = ["terminal"], workspace = true }
+spaceport-rex-client.workspace = true

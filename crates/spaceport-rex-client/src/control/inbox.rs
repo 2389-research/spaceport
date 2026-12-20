@@ -37,11 +37,7 @@ const RETAINED_BYTES: usize = MAX_ROSTER_BYTES;
 
 /// The bound a connection refused at, reported as a stalled stream. A UI shows
 /// this instead of presenting the cells it still holds as live.
-#[cfg(all(
-    test,
-    any(target_os = "macos", target_os = "linux"),
-    feature = "terminal"
-))]
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Overload {
     /// Event bodies still retained when the next one was refused.
@@ -57,11 +53,7 @@ pub(crate) struct Inbox {
     events: Vec<(u64, Box<RawValue>)>,
     pub(super) last: u64,
     pub(super) pending: bool,
-    #[cfg(all(
-        test,
-        any(target_os = "macos", target_os = "linux"),
-        feature = "terminal"
-    ))]
+    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
     refused: Option<Overload>,
     watermark: u64,
 }
@@ -118,11 +110,7 @@ impl Inbox {
                     || self.discarded == Some(CROSSING)
                     || self.bytes + bytes > RETAINED_BYTES
                 {
-                    #[cfg(all(
-                        test,
-                        any(target_os = "macos", target_os = "linux"),
-                        feature = "terminal"
-                    ))]
+                    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
                     {
                         self.refused = Some(Overload {
                             retained: self.events.len(),
@@ -273,12 +261,8 @@ impl Inbox {
 }
 
 // The retained depth and the refusal record are only read by the flood topic,
-// which needs the terminal attachment compiled in.
-#[cfg(all(
-    test,
-    any(target_os = "macos", target_os = "linux"),
-    feature = "terminal"
-))]
+// which runs only on macOS and Linux.
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
 impl Inbox {
     /// How many event bodies this connection still holds.
     pub(crate) fn depth(&self) -> usize {
