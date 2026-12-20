@@ -3425,9 +3425,7 @@ will do: it is read when Settings opens and each time it comes to the front. A c
 cannot turn it on and says so. Task Manager's **Startup apps** and **Settings >
 Apps > Startup** can switch the entry off without removing it (a mark under
 `Explorer\StartupApproved\Run`). The app never overrides that: the row then
-says where to turn it back on. The installer's uninstaller removes both values;
-an `install.ps1` copy has no uninstaller, so turn the setting off before
-deleting its folder.
+says where to turn it back on. The installer's uninstaller removes both values.
 
 On macOS the same row registers the app's own login item through
 `SMAppService.mainAppService` (`src/launch_at_login/macos.rs`), and the system

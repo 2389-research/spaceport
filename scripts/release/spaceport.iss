@@ -108,8 +108,7 @@ Source: "{#SourceDir}\{#Launcher}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\sheprd-acp.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
-; Uninstall removes only directories Setup created. Over an install.ps1 copy
-; these already existed, and would otherwise be left behind empty.
+; Uninstall removes only directories Setup created.
 [UninstallDelete]
 Type: dirifempty; Name: "{app}\licenses"
 Type: dirifempty; Name: "{app}"
