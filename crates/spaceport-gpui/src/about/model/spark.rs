@@ -7,7 +7,9 @@
 //! the band, and its saved height over the rows the sparks climb — so the whole art
 //! maps onto the spark field and no two anchors collapse onto one place. The
 //! direction it carries is the spark's own stroke, two units right and five up
-//! ([`burn::spark_light`]).
+//! ([`burn::spark_light`]) — though the drawing of a residue spark is that same
+//! fixed stroke and does not turn with it, so the direction is the model's to carry
+//! and is not read back by the scene.
 //!
 //! The band stands still as the scene runs — the sparks of the scene climb on their
 //! own turns of the clock, the band they climb through does not — so an anchor stays
@@ -21,13 +23,15 @@ use crate::about::render::vector::Pos;
 
 /// Where a mark's spark launches from: its saved place read onto the band the
 /// scene's sparks launch inside and the rows they climb between — the whole art
-/// across the band's width, the whole art down the climb's own height.
+/// across the band's width, the whole art down the climb's own height, the art's
+/// own top at the band's top. It is a read onto the band, not a projection, and it
+/// does not turn the art over.
 pub(super) fn origin(at: Point) -> Pos {
     let across = at.x.clamp(0., 1.);
     let down = at.y.clamp(0., 1.);
     Pos {
         x: burn::SPARK_LEFT + across * burn::SPARK_SPAN,
-        y: burn::SPARK_ORIGIN - down * burn::SPARK_CLIMB,
+        y: burn::SPARK_ORIGIN - burn::SPARK_CLIMB + down * burn::SPARK_CLIMB,
     }
 }
 

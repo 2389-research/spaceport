@@ -465,30 +465,62 @@ fn the_echoes_land_on_the_floor_the_scene_drew() {
     assert!(cells > 0, "the Pixel scene drew no echo at all");
 }
 
-/// The balls fly over the echoes: a frame with the marks and the balls' own discs
-/// erased is the erasure applied after the echoes, so a ball never shows a mark
-/// through it.
+/// The balls fly over the echoes: a ball whose disc stands over a mark hides it, so
+/// a frame drawn with the marks is, inside that disc, the frame drawn without them.
 #[test]
 fn the_balls_stay_over_the_echoes() {
-    let t = 1.2;
-    let receipts = echoes(t);
-    let marked = vector_with(t, true, &receipts);
-    let calm = vector(t, true);
-    // A sample inside a ball's disc is the ball's own colour on both frames: the
-    // echo never shows through the ball.
-    for index in 0..bounce::BALLS {
-        let centre = bounce::ball(index, t);
-        let radius = bounce::radius(index);
-        let (x, y) = (centre.x, centre.y);
-        if (y - radius).max(0.) > bounce::RAY_TOP || centre.y + radius < bounce::RAY_TOP {
-            continue;
+    // Find an instant where a ball's disc covers a mark outright: a mark at least
+    // four units inside the ball it lands under.
+    let mut found = None;
+    for step in 0..120 {
+        let t = step as f32 * 0.05;
+        for index in 0..bounce::BALLS {
+            let centre = bounce::ball(index, t);
+            let radius = bounce::radius(index);
+            for receipt in echoes(t).iter() {
+                if (receipt.at.x - centre.x).hypot(receipt.at.y - centre.y) + 4. <= radius {
+                    found = Some((t, receipt.at, centre, radius));
+                    break;
+                }
+            }
+            if found.is_some() {
+                break;
+            }
         }
-        let sample = (y * vector::HEIGHT as f32 / vector::UNITS_HEIGHT) as usize * vector::WIDTH
-            + (x * vector::WIDTH as f32 / vector::UNITS_WIDTH) as usize;
-        assert_eq!(
-            calm.pixels()[sample],
-            marked.pixels()[sample],
-            "a ball at ({x}, {y}) shows an echo through it"
-        );
+        if found.is_some() {
+            break;
+        }
     }
+    let (t, at, centre, radius) = found.expect("no ball stood over a mark within six seconds");
+
+    let calm = vector(t, true);
+    let marked = vector_with(t, true, &echoes(t));
+    let mut checked = 0;
+    for row in 0..vector::HEIGHT {
+        for column in 0..vector::WIDTH {
+            let (x, y) = (
+                column as f32 * vector::UNITS_WIDTH / vector::WIDTH as f32,
+                row as f32 * vector::UNITS_HEIGHT / vector::HEIGHT as f32,
+            );
+            if (x - centre.x).hypot(y - centre.y) > radius - 2. {
+                continue;
+            }
+            checked += 1;
+            assert_eq!(
+                calm.pixels()[row * vector::WIDTH + column],
+                marked.pixels()[row * vector::WIDTH + column],
+                "the ball at ({}, {}) shows the echo at ({}, {}) through it",
+                centre.x,
+                centre.y,
+                at.x,
+                at.y
+            );
+        }
+    }
+    assert!(
+        checked > 0,
+        "no sample was read inside the ball at ({}, {})",
+        centre.x,
+        centre.y
+    );
 }

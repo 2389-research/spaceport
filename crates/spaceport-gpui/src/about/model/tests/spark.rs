@@ -53,18 +53,18 @@ fn an_anchor_is_drawn_onto_the_band_the_scene_burns_in() {
         origin,
         Pos {
             x: burn::SPARK_LEFT,
-            y: burn::SPARK_ORIGIN
+            y: burn::SPARK_ORIGIN - burn::SPARK_CLIMB,
         },
-        "the art's left foot is not the band's left foot"
+        "the art's own top left is not the band's own top left"
     );
     let origin = spark::origin(Point { x: 1., y: 1. });
     assert_eq!(
         origin,
         Pos {
             x: burn::SPARK_LEFT + burn::SPARK_SPAN,
-            y: burn::SPARK_ORIGIN - burn::SPARK_CLIMB,
+            y: burn::SPARK_ORIGIN,
         },
-        "the art's right head is not the band's right head"
+        "the art's own foot is not the band's own foot"
     );
     for saved in anchors() {
         let landed = spark::ride(saved.point, 0., 0.).target;

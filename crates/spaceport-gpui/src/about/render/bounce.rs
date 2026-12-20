@@ -561,8 +561,10 @@ pub(in crate::about) fn draw_pixel(
     pixel::sky(surface, SKY[0], SKY[1], pixel::HEIGHT as f32);
     wall(surface);
     chequer(surface);
-    // The echoes land on the floor the chequer has just painted: over it and under
-    // the balls, their shadows and the plate wordmark.
+    // The echoes are drawn after the chequer, over whatever it and the wall painted,
+    // and before the balls, their shadows and the plate wordmark. Their rows are the
+    // Vector floor's own: the highest of them land on the wall above the horizon,
+    // which the Pixel floor starts under.
     residue::cells(surface, receipts, ECHO_INK);
     for index in 0..BALLS {
         flight_pixel(surface, index, t);

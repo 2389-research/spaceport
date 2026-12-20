@@ -58,7 +58,6 @@ const GROUND: f32 = 395.;
 /// left edge has scrolled off the frame is skipped, and the leading column's id
 /// has wrapped.
 pub(in crate::about) const COLUMNS: core::ops::Range<i32> = -1..47;
-/// The id each row offsets its world columns by, so no two rows share a scatter.
 /// The pace the far row of the skyline scrolls at, in units a second: the pace
 /// distant air traffic drifts across the sky at.
 pub(in crate::about) const DRIFT: f32 = SPEED_BASE;
@@ -68,6 +67,7 @@ pub(in crate::about) const DRIFT: f32 = SPEED_BASE;
 /// in the sky never lands on a building.
 pub(in crate::about) const SKY_FLOOR: f32 = ROOF_BASE - SCATTER;
 
+/// The id each row offsets its world columns by, so no two rows share a scatter.
 const LAYER_ID: i32 = 355;
 /// The first row of windows under a roof, the first column in from a building's
 /// edge, the step both walks take, and the row the last window stops above.

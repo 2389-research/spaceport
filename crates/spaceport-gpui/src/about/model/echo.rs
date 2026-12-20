@@ -5,8 +5,10 @@
 //! [`bounce::ray_x`], the scene's own evaluators), so a saved point quantizes to
 //! the crossing nearest it: the row its own height is nearest, and on that row the
 //! ray its own column is nearest. The mark echoes at that crossing, on the floor
-//! plane, and the direction it carries is the ray's own — read off the same fan
-//! either side of the crossing rather than off a second expression of it.
+//! plane, and the direction it carries is the ray's own — read off the fan's own
+//! two ends ([`bounce::ray_x`]) rather than off a second expression of it. The
+//! echo's drawing is a ripple at the crossing and does not turn with that
+//! direction; the tangent is the model's to carry, as it is on every receiver.
 //!
 //! The floor stands still as the scene runs — its rows and rays are fixed, only
 //! the balls move over them — so a mark placed on a crossing stays there for the

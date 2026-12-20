@@ -444,9 +444,11 @@ fn pixel_with(t: f32, lettering: bool, receipts: &Receipts) -> Surface {
     surface
 }
 
-/// The distant traffic is drawn in the sky and nowhere else: every sample the
+/// The distant traffic is drawn in the sky band and nowhere else: every sample the
 /// residue changes is at or above the skyline's own floor, so no mark lands on a
-/// building, the courier or the floor, and the name is drawn over it.
+/// building or the floor. The courier and the name are kept over the marks by the
+/// drawing order, which `render/tests/residue.rs::the_name_is_drawn_over_the_marks`
+/// and the skyline's own `both_treatments_draw_the_scene` frame hold.
 #[test]
 fn the_traffic_flies_only_in_the_sky_above_the_skyline() {
     let t = 1.2;

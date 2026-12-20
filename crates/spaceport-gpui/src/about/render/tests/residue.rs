@@ -70,7 +70,9 @@ fn receivers() -> Vec<Scene> {
 /// Whether the scene's Pixel treatment draws a foreground shape after its residue,
 /// so a mark that shape covers is not seen: Burn Rate's three solids stand over the
 /// furnace and the sparks. Those scenes are held to `spent ⊆ dithered` and to marks
-/// actually drawn; the scene's own tests hold the cover itself.
+/// actually drawn. That the solids do cover a mark is not pinned by a check of its
+/// own — it is the call order in `burn::draw_pixel` — so a check here would not fail
+/// if the two calls were swapped.
 fn shades_marks(scene: Scene) -> bool {
     matches!(scene, Scene::BurnRate)
 }

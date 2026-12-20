@@ -3,8 +3,8 @@
 //! leaves behind, and the model's bounds and negatives as a reader meets them.
 
 use super::*;
-use crate::about::model::{Mode, Model, Point, Sample, Seed, residue};
-use crate::about::render::{bounce, burn, liquid, outer, relay, sea, sprite};
+use crate::about::model::{Mode, Model, Point, Sample, Seed, residue, sky};
+use crate::about::render::{bounce, burn, liquid, outer, relay, sea, sprite, vector};
 
 /// The seed the kit's goldens pin.
 const SEED: u32 = 0x2389;
@@ -70,7 +70,7 @@ fn commit(session: &mut AboutSession, into: Scene) {
 }
 
 /// Every receipt's place, in the units its receiver draws in.
-fn places(session: &AboutSession, scene: Scene) -> Vec<render::vector::Pos> {
+fn places(session: &AboutSession, scene: Scene) -> Vec<vector::Pos> {
     let clock = session.scene_time.seconds() as f32;
     session
         .model
@@ -82,7 +82,7 @@ fn places(session: &AboutSession, scene: Scene) -> Vec<render::vector::Pos> {
 
 /// Where the receiving scene's own construction carries a mark, as the bounds its
 /// drawing is measured by.
-fn inside(scene: Scene, at: render::vector::Pos) {
+fn inside(scene: Scene, at: vector::Pos) {
     match scene {
         Scene::OuterTrack => {
             // The rings stand 181 to 295 units out from the globe's middle and the
@@ -149,7 +149,8 @@ fn inside(scene: Scene, at: render::vector::Pos) {
             // Distant traffic flies in the sky above the skyline: inside the stage,
             // and no lower than the highest roof the far row can stand at.
             assert!(
-                (0. ..800.).contains(&at.x) && (24. ..=sprite::SKY_FLOOR).contains(&at.y),
+                (0. ..vector::UNITS_WIDTH).contains(&at.x)
+                    && (sky::SKY_TOP..=sprite::SKY_FLOOR).contains(&at.y),
                 "{scene:?} put a mark at ({}, {}) below the sky",
                 at.x,
                 at.y

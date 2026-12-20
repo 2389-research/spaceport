@@ -20,7 +20,7 @@ use crate::about::render::{math, sprite, vector};
 
 /// The highest a mark may fly, in Vector's logical units: a clear band above the
 /// name the scene slants across the sky and over the courier's own sway.
-pub(super) const SKY_TOP: f32 = 24.;
+pub(crate) const SKY_TOP: f32 = 24.;
 
 /// Which way distant traffic flies: a half turn, the way the far row of the
 /// skyline scrolls.
