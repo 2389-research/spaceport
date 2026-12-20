@@ -121,7 +121,12 @@ fn the_expanded_plate_never_exceeds_its_height_or_area_ceilings() {
             placement.rect.width() * placement.rect.height() <= usable.area() * 0.12,
             "{width} × {height} takes more than 12% of the usable area"
         );
-        let wanted = if width * height >= 220_740. {
+        // The expanded plate fits when it is inside both ceilings; the oracle
+        // is that rule, not a magic area.
+        let expanded = Density::Expanded.metrics();
+        let wanted = if height * 0.4 >= expanded.height
+            && width * height * 0.12 >= expanded.width * expanded.height
+        {
             Density::Expanded
         } else {
             Density::Tab
@@ -148,6 +153,26 @@ fn the_chrome_other_surfaces_hold_is_taken_off_the_room_first() {
     assert_eq!(placed.rect.top, 34.);
 }
 
+/// A control standing inside the room, away from both edges of the anchor,
+/// still takes its ground: the plate is never painted over it.
+#[test]
+fn an_occluding_control_inside_the_room_is_taken_off() {
+    let identity = prepared();
+    let usable = Rect::new(0., 0., 800., 600.);
+    let control = Rect::new(600., 20., 100., 60.);
+    let placed = place(&identity, &busy(usable, Density::Expanded, &[control])).unwrap();
+    let plate = placed.rect;
+    let clear = plate.right <= control.left
+        || control.right <= plate.left
+        || plate.bottom <= control.top
+        || control.bottom <= plate.top;
+    assert!(
+        clear,
+        "{plate:?} is painted over the control at {control:?}"
+    );
+    assert_eq!(plate.right, 788., "the anchor stays at the upper right");
+}
+
 #[test]
 fn a_zero_sized_occluded_or_parked_pane_is_placed_nowhere() {
     let identity = prepared();
@@ -172,6 +197,21 @@ fn a_zero_sized_occluded_or_parked_pane_is_placed_nowhere() {
             None
         );
     }
+    // A negative or unmeasurable room is no room.
+    for size in [
+        Rect::new(0., 0., -10., 600.),
+        Rect::new(0., 0., 800., -10.),
+        Rect::new(0., 0., f32::NAN, 600.),
+        Rect::new(0., 0., 800., f32::NAN),
+    ] {
+        for start in [Density::Expanded, Density::Tab] {
+            assert_eq!(
+                place(&identity, &room(size, start)),
+                None,
+                "{size:?} {start:?}"
+            );
+        }
+    }
     // A parked group and an unsupported view arrive as ID-03's Absent, which
     // paints nothing, so the window has no room to measure at all.
     let claim = state::claim(&parked());
@@ -187,12 +227,24 @@ fn a_long_title_is_elided_by_measurement_and_keeps_its_digits() {
     let usable = Rect::new(0., 0., 800., 600.);
     for start in [Density::Expanded, Density::Tab] {
         let placement = place(&identity, &room(usable, start)).unwrap();
-        if let Some(project) = &placement.display.project {
+        if start == Density::Expanded {
+            let project = placement
+                .display
+                .project
+                .as_deref()
+                .expect("the expanded plate carries the project line");
             assert!(
                 project.ends_with(spaceport_truncate::ELLIPSIS),
                 "{project:?}"
             );
             assert!(whole_graphemes(project, &title), "{project:?}");
+            let metrics = start.metrics();
+            let column =
+                placement.rect.width() - 2. * metrics.inset - metrics.mark - metrics.mark_gap;
+            assert!(
+                advance(project, TEXT_SIZE) <= column,
+                "{project:?} does not fit its {column} px column"
+            );
         }
         let digits = placement
             .display

@@ -185,8 +185,14 @@ fn clear(rect: Rect, obstacles: &[Rect]) -> Rect {
 }
 
 /// `rect` with one `obstacle` taken off: lifted below it, narrowed left of it,
-/// or — when it crosses both edges — whichever of the two leaves the larger
-/// room.
+/// or — when it crosses both edges, or neither (a control standing inside the
+/// room, away from the anchor) — whichever of the two leaves the larger room.
+///
+/// Both answers end the overlap: the lifted rect starts at the obstacle's lower
+/// edge and the narrowed one ends at its left edge. An obstacle across the top
+/// edge lifts the anchor even when it stands at the far side, because the
+/// plate's width is not known until it has been measured; that can cost a
+/// placement, and never paints over a surface that holds the corner.
 fn give(rect: Rect, obstacle: &Rect) -> Rect {
     let below = Rect {
         top: rect.top.max(obstacle.bottom),
@@ -199,9 +205,8 @@ fn give(rect: Rect, obstacle: &Rect) -> Rect {
     match (crosses_top(&rect, obstacle), crosses_right(&rect, obstacle)) {
         (true, false) => below,
         (false, true) => beside,
-        (true, true) if below.area() >= beside.area() => below,
-        (true, true) => beside,
-        (false, false) => rect,
+        _ if below.area() >= beside.area() => below,
+        _ => beside,
     }
 }
 
