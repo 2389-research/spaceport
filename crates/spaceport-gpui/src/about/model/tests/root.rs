@@ -97,11 +97,6 @@ fn a_mark_keeps_its_root_as_the_routes_move() {
     let saved = anchors()[2];
     let picked = root::near(saved.point, 0.);
     for clock in [0.01, 1., 25.] {
-        assert_eq!(
-            root::near(saved.point, 0.),
-            picked,
-            "clock {clock} re-picked the root"
-        );
         let ride = root::ride(saved.point, 0., clock);
         let there = packet::trace(picked.1, picked.0, 0., clock);
         assert_eq!(
@@ -155,5 +150,44 @@ fn a_mark_eases_from_where_it_was_saved_onto_its_root() {
     assert!(
         receipt::shortest(arrived.tangent - landed.tangent).abs() < 0.05,
         "the tangent never reached the wire's own direction"
+    );
+}
+
+/// The routes ripple with the clock, so the nearest sample a mark would pick at the
+/// clock now is not always the one it picked at the commit: a mark is held to the
+/// sample it picked at the commit and read there, not re-picked as the routes move.
+#[test]
+fn a_mark_holds_the_root_it_picked_at_the_commit_when_the_clock_would_pick_another() {
+    let mut witness = None;
+    'search: for across in 0..48 {
+        for down in 0..24 {
+            let at = Point {
+                x: 0.04 + 0.02 * across as f32,
+                y: 0.2 + 0.025 * down as f32,
+            };
+            let born = root::near(at, 0.);
+            for clock in [1., 3., 7., 13., 25.] {
+                if root::near(at, clock) != born {
+                    witness = Some((at, clock, born));
+                    break 'search;
+                }
+            }
+        }
+    }
+    let (at, clock, born) = witness.expect("the routes never moved a pick in the whole grid");
+    let other = root::near(at, clock);
+    let held = packet::trace(born.1, born.0, 0., clock);
+    let missed = packet::trace(other.1, other.0, 0., clock);
+    assert!(
+        (missed.x - held.x).hypot(missed.y - held.y) > 1e-3,
+        "the clock's own pick stands where the commit's pick does"
+    );
+    assert_eq!(
+        root::ride(at, 0., clock).target,
+        Pos {
+            x: held.x,
+            y: held.y
+        },
+        "the mark was re-picked at the clock instead of held to the one it picked"
     );
 }

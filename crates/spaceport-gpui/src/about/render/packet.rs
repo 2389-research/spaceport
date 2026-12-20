@@ -303,8 +303,10 @@ pub(in crate::about) fn draw_vector(
     send(surface, inks, t, &signal.pulses, visual);
     branches(surface, inks, t, &signal.branches);
     // The roots residue anchors stand on the late fibres the branches leave, so
-    // they go down with the branches: the plug, the shutter, the twisted vanes and
-    // the name are the scene's foreground and stay over them.
+    // they go down with the branches, ahead of the plug, the shutter, the twisted
+    // vanes and the name. None of that foreground reaches the late fibres — the
+    // plug's box ends at its right edge, the twist stays further right again, and
+    // the name is kept inside the plug — so the order is the branches' own.
     residue::points(surface, signal.receipts.iter(), inks.hot, inks.primary);
     if lettering {
         plug(surface, inks);

@@ -31,6 +31,10 @@ const STEP: f32 = 0.02;
 
 /// The late-fibre sample nearest `at`, picked at the batch's birth: the bundle and
 /// the route parameter of the closest sample of the four late stretches.
+///
+/// The march runs per mark per frame, four bundles by forty-nine samples; it is a
+/// pure function of the saved point and the birth, so it could be hoisted into the
+/// batch if the cost ever shows.
 pub(super) fn near(at: Point, born: f32) -> (usize, f32) {
     let there = saved(at);
     let (first, last) = branch::LATE;

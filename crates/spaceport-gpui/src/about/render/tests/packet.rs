@@ -464,8 +464,10 @@ fn pixel_with(t: f32, lettering: bool, receipts: &Receipts) -> Surface {
 }
 
 /// The branch roots stand on the late fibres and nowhere else: every sample the
-/// marks change lies clear of the plug and the shutter's opening, which cover what
-/// they paint over.
+/// marks change lies clear of the plug's box and the shutter's opening — the gap
+/// the branches of the scene reach into too. No foreground shape of the scene
+/// reaches those fibres, so the order the marks are drawn in is the call order in
+/// `packet::draw_vector` and no check here would fail if the calls were swapped.
 #[test]
 fn the_roots_stand_on_the_late_fibres_clear_of_the_plug_and_shutter() {
     let t = 1.2;
