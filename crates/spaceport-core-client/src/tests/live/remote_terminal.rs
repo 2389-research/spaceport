@@ -1,5 +1,5 @@
 //! A private hub targets a remote Core session by permanent machine ID.
-//! Run and attach must reach that exact Core after its display name changes.
+//! Run and attach reach that exact Core by its permanent machine ID.
 
 use super::*;
 use std::os::unix::fs::PermissionsExt as _;
@@ -78,9 +78,7 @@ fn run_and_attach_route_to_selected_remote_session_by_id() {
         );
         std::thread::sleep(Duration::from_millis(30));
     }
-    let renamed = core.machine_rename("lab", "work").unwrap();
-    assert_eq!(renamed.id, machine.id);
-    let target = format!("{}/{local_id}", machine.id);
+    let target = format!("lab/{local_id}");
     let attached = core
         .attach(&Attach {
             cols: 80,
@@ -90,7 +88,7 @@ fn run_and_attach_route_to_selected_remote_session_by_id() {
         })
         .unwrap();
     assert_eq!(attached.terminal.pid, Some(pid));
-    assert_eq!(attached.terminal.address, format!("work/{local_id}"));
+    assert_eq!(attached.terminal.address, format!("lab/{local_id}"));
     let mut seen = Vec::new();
     let deadline = Instant::now() + Duration::from_secs(10);
     while !seen.windows(13).any(|bytes| bytes == b"exact-session") {

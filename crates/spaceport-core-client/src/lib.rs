@@ -23,7 +23,7 @@ mod tests;
 mod test_executable;
 
 pub use backend::{CoreBackend, CoreBatch, CoreChanges, CoreTerminal, DocumentInvalidation};
-pub use connection::{Core, MAX_PUT_BYTES};
+pub use connection::Core;
 pub use endpoint::Endpoint;
 pub use error::{Error, RefusalHint, Result, Violation};
 pub use method::Method;
