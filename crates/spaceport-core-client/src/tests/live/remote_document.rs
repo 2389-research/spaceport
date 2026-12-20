@@ -150,7 +150,7 @@ fn remote_document_reloads_by_core_id_after_hub_and_machine_reconnect() {
     loop {
         let batch = changes.next_batch(Duration::from_millis(100)).unwrap();
         if batch.documents.iter().any(|notice| {
-            notice.machine.as_deref() == Some("work")
+            notice.machine.as_deref() == Some("lab")
                 && notice.name == "spaceport"
                 && notice.version == 3
         }) {
@@ -158,7 +158,7 @@ fn remote_document_reloads_by_core_id_after_hub_and_machine_reconnect() {
         }
         assert!(
             Instant::now() < deadline,
-            "renamed machine document notice did not arrive"
+            "machine document notice did not arrive"
         );
     }
     let current = backend

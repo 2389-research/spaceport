@@ -1,4 +1,4 @@
-//! Private Core processes exercise machine and terminal file routes.
+//! Private Core processes exercise the machine and remote terminal routes.
 //! A test-only pipe command carries bytes without real SSH or user state.
 use super::*;
 use crate::{CoreBackend, event::Notice, wire::Run};

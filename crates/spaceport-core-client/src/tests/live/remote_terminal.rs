@@ -1,5 +1,5 @@
 //! A private hub targets a remote Core session by permanent machine ID.
-//! Run and attach must reach that exact Core after its display name changes.
+//! Run and attach reach that exact Core by its permanent machine ID.
 
 use super::*;
 use std::os::unix::fs::PermissionsExt as _;
