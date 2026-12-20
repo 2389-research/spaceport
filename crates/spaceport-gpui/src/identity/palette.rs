@@ -26,7 +26,8 @@
 //! mode, the tint and the accent `Tint::Theme` means, and gets sRGB colours
 //! back.
 
-use spaceport_settings::{ColorMode, Tint};
+use spaceport_settings::contrast::{Contrast, ink_on_chrome, ratio};
+use spaceport_settings::{ColorMode, Theme, Tint};
 
 /// The 20 session dyes in sRGB, at the index `R` (PRD §15 VS-04). The order is
 /// `R`: not sorted, and never.
@@ -152,6 +153,107 @@ impl Wash {
             stock: derive(self.stock),
         }
     }
+}
+
+/// The contrast AX-02 asks of the badge's text over its plate.
+pub(crate) const TEXT_CONTRAST: f32 = 4.5;
+
+/// The contrast AX-02 asks of the badge's essential graphics, edge and focus
+/// indicator over the surface they stand on.
+pub(crate) const GRAPHIC_CONTRAST: f32 = 3.;
+
+/// What one badge finally paints with: Callsign's material adjusted until it
+/// reads on its own plate (AX-02). The backing moves first, toward the field's
+/// own extreme, and only an ink the backing cannot satisfy moves after it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Reading {
+    /// The mark's outline, drawn only on a pale field and never in high contrast.
+    pub(crate) contour: u32,
+    /// The plate's edge.
+    pub(crate) edge: u32,
+    /// The plate's fill: opaque, never a frosted backing.
+    pub(crate) ground: u32,
+    /// The session's dye on the mark and the silhouette.
+    pub(crate) mark: u32,
+    /// The opaque stock inside the mark box.
+    pub(crate) stock: u32,
+    /// The text the project line and the prominent parts take.
+    pub(crate) text: u32,
+    /// The quieter text the host and code take, still at [`TEXT_CONTRAST`].
+    pub(crate) muted: u32,
+    /// Whether high contrast drops low-value decoration, keeping the silhouette.
+    pub(crate) plain: bool,
+}
+
+impl Reading {
+    /// `wash`'s material, or the theme's own plate where the workspace has no
+    /// accepted slot, with the contrast floors AX-02 states applied over the
+    /// colour the badge actually composites onto.
+    pub(crate) fn of(wash: Option<Wash>, field: Field, theme: &Theme) -> Self {
+        let extreme = match field {
+            Field::Pale => WHITE,
+            Field::Deep => BLACK,
+        };
+        let (mut contour, mut edge, mut ground, mut mark, mut stock) = match wash {
+            Some(wash) => (wash.contour, wash.edge, wash.ground, wash.mark, wash.stock),
+            None => (
+                theme.active,
+                theme.active,
+                theme.surface,
+                theme.active,
+                theme.active,
+            ),
+        };
+        let text_pole = match field {
+            Field::Pale => BLACK,
+            Field::Deep => WHITE,
+        };
+        for _ in 0..2 {
+            ground = nudge(text_pole, ground, extreme, TEXT_CONTRAST);
+            ground = nudge(mark, ground, extreme, GRAPHIC_CONTRAST);
+            stock = nudge(mark, stock, extreme, GRAPHIC_CONTRAST);
+            let adjusted = ink_on_chrome(mark, [ground, stock, ground], GRAPHIC_CONTRAST);
+            if adjusted == mark {
+                break;
+            }
+            mark = adjusted;
+        }
+        // The edge is the boundary between the plate and the surface the
+        // badge floats over, so it answers 3:1 on both sides.
+        edge = ink_on_chrome(edge, [ground, theme.background, ground], GRAPHIC_CONTRAST);
+        contour = ink_on_chrome(contour, [stock; 3], GRAPHIC_CONTRAST);
+        Self {
+            contour,
+            edge,
+            ground,
+            mark,
+            muted: ink_on_chrome(theme.muted, [ground; 3], TEXT_CONTRAST),
+            plain: theme.contrast == Contrast::High,
+            stock,
+            text: ink_on_chrome(theme.foreground, [ground; 3], TEXT_CONTRAST),
+        }
+    }
+}
+
+/// `ink` over `backing`, moving `backing` toward `extreme` only as far as
+/// `target` needs (AX-02: adjust the backing before the ink).
+fn nudge(ink: u32, backing: u32, extreme: u32, target: f32) -> u32 {
+    if ratio(ink, backing) >= target {
+        return backing;
+    }
+    if ratio(ink, extreme) < target {
+        return extreme;
+    }
+    let (mut low, mut high) = (0_f32, 1_f32);
+    for _ in 0..12 {
+        let middle = (low + high) / 2.;
+        if ratio(ink, blend(backing, extreme, middle)) >= target {
+            high = middle;
+        } else {
+            low = middle;
+        }
+    }
+    blend(backing, extreme, high)
 }
 
 /// `base` mixed `share` of the way to `over`, sRGB channels independently and

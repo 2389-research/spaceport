@@ -32,11 +32,15 @@ use gpui::{prelude::*, *};
 use spaceport_client::protocol::{
     ClientShellSnapshot, PaneSurfaceFrame, PaneSurfacePane, SurfaceRect,
 };
-use spaceport_settings::{FontConfig, StartingSize};
+use spaceport_settings::{FontConfig, Motion, StartingSize};
 
 mod actions;
+mod elision;
 mod interaction;
+#[cfg(test)]
+mod tests;
 mod tooltip;
+mod wording;
 
 use super::SpaceportWindow;
 use super::find::BAR_WIDTH;
@@ -74,6 +78,8 @@ const FIND_BAR_CHROME: f32 = 22.;
 pub(crate) struct Identity {
     /// The accepted slots of the panes this window lists.
     allocator: Allocator,
+    /// Whether the last drawn claim allowed the art to animate (ID-05, AX-02).
+    animates: bool,
     /// The owner the corner last committed its mark to, which a held corner
     /// shows in place of a destination it no longer has.
     bound: Option<Owner>,
@@ -107,6 +113,7 @@ impl Default for Identity {
     fn default() -> Self {
         Self {
             allocator: Allocator::new(),
+            animates: false,
             bound: None,
             control: gesture::Control::default(),
             current: None,
@@ -129,19 +136,28 @@ impl SpaceportWindow {
         &mut self,
         surface: Option<&PaneSurfaceFrame>,
         window: &Window,
+        cx: &mut Context<Self>,
     ) -> Option<Div> {
         self.identity.current = None;
-        let drawn = self.draw_identity(surface, window);
+        let drawn = self.draw_identity(surface, window, cx);
         self.identity.shown = drawn.as_ref().map(|(placement, _)| placement.clone());
         drawn.map(|(_, badge)| badge)
     }
 
+    /// Whether the badge is drawn on this frame, so its region is part of the
+    /// chrome the keyboard cycles (AX-01).
+    pub(super) fn identity_shown(&self) -> bool {
+        self.identity.shown.is_some()
+    }
+
     /// Everything the badge is this frame: the plate the corner decided on, and
     /// the overlay holding it and the one tooltip.
+    #[allow(clippy::too_many_lines, reason = "2026-12-19 baseline: 92 lines")]
     fn draw_identity(
         &mut self,
         surface: Option<&PaneSurfaceFrame>,
         window: &Window,
+        cx: &mut Context<Self>,
     ) -> Option<(Placement, Div)> {
         // Off is the shipped state, and it short-circuits before anything is
         // measured, as the model's own claim does (PRD PF-01).
@@ -156,18 +172,31 @@ impl SpaceportWindow {
         let corner = self.corner(Some(surface));
         // No destination holds the corner now: the gestures that belonged to
         // the one that left stand down, while the explicit fold stays (ID-04).
-        let Some(commit) = self.prepare_identity(pane) else {
+        let Some(mut commit) = self.prepare_identity(pane) else {
             self.identity.control.stand_down();
             return None;
         };
-        let claim = self.identity_claim(surface, pane, &commit, corner);
+        let reduced_motion = self.identity_reduce_motion(cx);
+        let claim = self.identity_claim(surface, pane, &commit, corner, reduced_motion);
         // Only a bound owner has a committed identity to draw; ID-03's other
         // shown values are words the app localizes.
         let Shown::Committed(_) = claim.shown else {
+            self.identity.animates = false;
             self.identity.control.stand_down();
             return None;
         };
-        let decision = self.fit_identity(surface, pane, &commit, corner, window);
+        self.identity.animates = claim.animates;
+        let mut decision =
+            self.fit_identity(surface, pane, &commit, corner, window, reduced_motion);
+        // AX-02: recheck ID-02's collisions on what elision left visible, and
+        // refit with a stable code when two palates would read alike.
+        if let Some(placed) = decision.placement.clone()
+            && let Some((next, next_placement)) =
+                self.identity_recheck_elision(surface, pane, &commit, &placed, corner, window)
+        {
+            commit = next;
+            decision.placement = Some(next_placement);
+        }
         // Another destination took the corner: Peek, a press in hand and the
         // tooltip belong to the one that left (ID-04).
         if self.identity.bound.as_ref() != Some(&commit.owner) {
@@ -208,7 +237,25 @@ impl SpaceportWindow {
             theme: &self.theme,
             tint: self.config.session_identity.tint,
         };
-        let badge = paint::badge(&placement, &ink);
+        let status = wording::focused_status(self);
+        let label = wording::accessible_name(&placement, status.as_deref());
+        let expanded = placement.display.density == Density::Expanded;
+        let ring = paint::focus_ring(&self.theme, paint::reading(&placement, &ink).ground);
+        let toggle = cx.listener(|this: &mut SpaceportWindow, event: &ClickEvent, _, cx| {
+            // The pointer's press and release are the window's own gesture
+            // (identity_mouse_up); the control's click is the keyboard's
+            // Enter or Space (AX-01).
+            if matches!(event, ClickEvent::Keyboard(_)) {
+                this.toggle_identity_size(cx);
+            }
+        });
+        let badge = paint::badge(&placement, &ink)
+            .role(Role::Button)
+            .aria_label(label)
+            .aria_expanded(expanded)
+            .on_click(toggle);
+        let badge =
+            self.chrome_stop_ring(crate::window::chrome_focus::Region::Identity, badge, ring);
         let tooltip = self.identity_tooltip(&placement, self.identity.now);
         Some((
             placement,
@@ -219,6 +266,12 @@ impl SpaceportWindow {
                 .child(badge)
                 .children(tooltip),
         ))
+    }
+
+    /// Whether the last claim allowed the art to animate (AX-02).
+    #[cfg(test)]
+    pub(crate) fn identity_animates(&self) -> bool {
+        self.identity.animates
     }
 
     /// The rung the badge's fold asks the ladder for: this window's own state,
@@ -436,6 +489,7 @@ impl SpaceportWindow {
         pane: &PaneSurfacePane,
         commit: &'a Commit,
         corner: Corner,
+        reduce_motion: bool,
     ) -> Claim<'a> {
         let boot_id = self
             .live
@@ -468,12 +522,19 @@ impl SpaceportWindow {
                 boot_id: surface.boot_id.as_str(),
                 owner: &commit.owner,
             }),
+            reduce_motion,
             requested: Some(&commit.owner),
             // A frame the window has not presented yet is still on its way, so
             // nothing is unresolved until the picture on screen is the current
             // one.
             settled: !self.presentation.stale(),
         })
+    }
+
+    /// Whether motion is reduced for the badge: the OS setting or explicit
+    /// Still, whichever is stricter (AX-02).
+    fn identity_reduce_motion(&self, cx: &Context<Self>) -> bool {
+        self.config.session_identity.motion == Motion::Still || cx.reduce_motion()
     }
 
     /// Whether the selected endpoint's own connection is down, which the
@@ -492,11 +553,17 @@ impl SpaceportWindow {
         commit: &Commit,
         corner: Corner,
         window: &Window,
+        reduce_motion: bool,
     ) -> fit::Decision {
         let metrics = self.metrics();
         let inner = pane.inner_rect;
         let obstacles = self.identity_obstacles(surface, pane, corner, metrics);
         let run = |text: &str, at: f32| shaped(window, &self.config.terminal, text, at);
+        // AX-02: reduced motion swaps immediately, with no restore window to
+        // observe and no frames to request while it waits.
+        if reduce_motion {
+            self.identity.fit.snap();
+        }
         self.identity.fit.observe(
             commit,
             &fit::Inputs {

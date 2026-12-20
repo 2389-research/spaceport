@@ -78,7 +78,12 @@ const TEXT_SIZE: f32 = 12.;
 /// Seven logical pixels a character: the injected advance both sizes measure
 /// with, so a measured width here is a count of the characters that survived.
 fn advance(text: &str, _size: f32) -> f32 {
-    text.chars().count() as f32 * 7.
+    // Bidi isolates carry no width in the model, so the fake advance ignores
+    // the pair the painter wraps around a host or ordinal.
+    text.chars()
+        .filter(|c| !matches!(c, '\u{2068}' | '\u{2069}'))
+        .count() as f32
+        * 7.
 }
 
 /// One eligible pane the synthetic window lists: the record its own backend
@@ -148,6 +153,8 @@ pub(super) struct Harness {
     pub(super) corner: Corner,
     /// Whether the identity switch is on.
     pub(super) enabled: bool,
+    /// Whether motion is reduced (AX-02).
+    pub(super) reduce_motion: bool,
     /// Whether a projection has settled since the request.
     pub(super) settled: bool,
     /// Whether the picture on screen is a lost connection's.
@@ -193,6 +200,7 @@ impl Harness {
             frame: None,
             panes: Vec::new(),
             prepared: None,
+            reduce_motion: false,
             requested: None,
             requests: Requests::new(),
             settled: false,
@@ -383,6 +391,7 @@ impl Harness {
             enabled: self.enabled,
             prepared: self.prepared.as_ref(),
             proof,
+            reduce_motion: self.reduce_motion,
             requested: self.requested.as_ref(),
             settled: self.settled,
         })
@@ -501,11 +510,18 @@ fn core_terminal(address: &str, title: Option<&str>) -> Terminal {
 /// host word is the alias of the endpoint it reached, and its badge takes a
 /// suffix because no sidebar tab numbers a Core terminal (ID-01's Tab row).
 fn core_label(terminal: &Terminal, alias: &str, short: Option<&str>) -> Label {
+    // The same bounded safe line the Herdr 1 Source applies, so the Core
+    // template a later slice copies never shapes raw title bytes.
     let named = terminal
         .title
         .as_deref()
         .or(terminal.name.as_deref())
-        .map(str::trim)
+        .map(|name| {
+            spaceport_client::text::safe_text(name, spaceport_sidebar::agents::PANE_CAPTION_LIMIT)
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
         .filter(|name| !name.is_empty());
     let (headline, unnamed) = match named {
         Some(name) => (name.to_owned(), false),

@@ -36,7 +36,7 @@ pub(crate) const SHORTEST: usize = 2;
 
 /// The longest code: seven characters carry 35 bits, so every bit of a 32-bit
 /// digest is written before a code stops extending.
-const LONGEST: usize = 7;
+pub(crate) const LONGEST: usize = 7;
 
 /// The lowercase letters a reserved local code is written with. No derived
 /// code can be read as one, because every character of a derived code is an
@@ -80,6 +80,17 @@ impl Suffixes {
     /// A window that has allocated no suffix yet.
     pub(crate) fn new() -> Self {
         Self::default()
+    }
+
+    /// The code `owner` holds, while its pane stays in the entries.
+    pub(crate) fn held(&self, owner: &Owner) -> Option<&str> {
+        self.held.get(owner).map(String::as_str)
+    }
+
+    /// Holds `code` for `owner` so a later resolve keeps it, as when an
+    /// elision recheck has to tell two visible labels apart (AX-02).
+    pub(crate) fn hold(&mut self, owner: Owner, code: String) {
+        self.held.insert(owner, code);
     }
 
     /// The code for every entry, in the order the entries are given, and

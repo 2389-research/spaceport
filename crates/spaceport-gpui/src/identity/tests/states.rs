@@ -61,6 +61,7 @@ fn signals<'a>(requested: Option<&'a Owner>, proof: Option<FrameProof<'a>>) -> S
         proof,
         requested,
         settled: false,
+        reduce_motion: false,
     }
 }
 

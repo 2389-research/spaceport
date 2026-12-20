@@ -20,13 +20,17 @@
 //! no dye: the plate falls back to the theme's own surface and edge, which is
 //! the art H-06 keeps for it.
 
-use gpui::{AnyElement, Bounds, Div, FontWeight, Pixels, canvas, div, prelude::*, px, rgb};
-use spaceport_settings::{ColorMode, FontConfig, Tint};
+use gpui::{
+    AnyElement, Bounds, BoxShadow, Div, FontWeight, Pixels, Stateful, canvas, div, point,
+    prelude::*, px, rgb,
+};
+use spaceport_settings::contrast::ink as contrast_ink;
+use spaceport_settings::{ColorMode, FontConfig, Theme, Tint};
 use spaceport_widgets::fonts::StyledFont;
 
 use super::display::{Density, Role};
 use super::measure::{Placement, Rect};
-use super::palette::{Field, Wash};
+use super::palette::{Field, GRAPHIC_CONTRAST, Reading, Wash};
 use super::sign;
 
 /// The width of the contour VS-05 puts on a pale field's mark, in logical
@@ -48,31 +52,33 @@ pub(crate) struct Ink<'a> {
     pub(crate) text_size: f32,
     /// The theme the text takes its colours from, and the accent a theme tint
     /// means.
-    pub(crate) theme: &'a crate::config::Theme,
+    pub(crate) theme: &'a Theme,
     /// Where a tinted treatment's hue comes from.
     pub(crate) tint: Tint,
 }
 
-/// The badge, drawn inside the rectangle the measure step returned.
-pub(crate) fn badge(placement: &Placement, ink: &Ink<'_>) -> AnyElement {
+/// The badge, drawn inside the rectangle the measure step returned. It is the
+/// one stateful control AX-01 exposes to the accessibility tree; the window
+/// gives it its action and its place in the chrome's keyboard stops.
+pub(crate) fn badge(placement: &Placement, ink: &Ink<'_>) -> Stateful<Div> {
     let display = &placement.display;
     let metrics = display.density.metrics();
     let rect = placement.rect;
-    let wash = wash(placement, ink);
-    let ground = wash.map_or(ink.theme.surface, |wash| wash.ground);
-    let edge = wash.map_or(ink.theme.active, |wash| wash.edge);
-    let mark = mark(placement, wash, ink);
+    let reading = reading(placement, ink);
+    let ground = reading.ground;
+    let edge = reading.edge;
+    let mark = mark(placement, reading, ink);
     let line = div().flex().items_center().gap(px(metrics.gap)).children(
         display
             .line
             .iter()
-            .map(|part| part_of(part.role, &part.text, ink)),
+            .map(|part| part_of(part.role, &part.shaped(), reading, ink)),
     );
     let column = match &display.project {
         Some(project) => div()
             .flex()
             .flex_col()
-            .child(project_line(project, ink))
+            .child(project_line(project, reading, ink))
             .child(line),
         None => div().flex().child(line),
     };
@@ -99,7 +105,13 @@ pub(crate) fn badge(placement: &Placement, ink: &Ink<'_>) -> AnyElement {
         .bg(rgb(ground))
         .px(px(metrics.inset))
         .child(contents)
-        .into_any_element()
+}
+
+/// The final colours the badge paints with for `placement`, after AX-02's
+/// backing-first contrast adjustment.
+pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
+    let field = Field::of(crate::caption::dark(ink.theme));
+    Reading::of(wash(placement, ink), field, ink.theme)
 }
 
 /// The session's material for the accepted slot, or `None` when the workspace
@@ -121,10 +133,10 @@ fn wash(placement: &Placement, ink: &Ink<'_>) -> Option<Wash> {
 /// the app's small corner radius rather than a pill, because the box clips the
 /// sign: a rounder corner would cut the artwork's own corners, and every sign
 /// keeps its ink clear of them.
-fn mark(placement: &Placement, wash: Option<Wash>, ink: &Ink<'_>) -> Div {
+fn mark(placement: &Placement, reading: Reading, ink: &Ink<'_>) -> Div {
     let metrics = placement.display.density.metrics();
     let mask = placement.mask;
-    let stock = wash.map_or(ink.theme.active, |wash| wash.stock);
+    let stock = reading.stock;
     let box_ = div()
         .debug_selector(|| "identity-mark".into())
         .flex_none()
@@ -133,20 +145,16 @@ fn mark(placement: &Placement, wash: Option<Wash>, ink: &Ink<'_>) -> Div {
         .rounded(px(crate::config::corners::SMALL))
         .overflow_hidden()
         .bg(rgb(stock));
-    let Some((sign, wash)) = placement
-        .display
-        .commit
-        .slot
-        .map(|slot| slot.sign)
-        .zip(wash)
-    else {
+    let Some(sign) = placement.display.commit.slot.map(|slot| slot.sign) else {
         return box_;
     };
     // VS-05's dark outlines belong to pale fields, so only a pale field's
-    // expanded mark draws one; the folded tab keeps §26's bare silhouette.
-    let outlined =
-        placement.display.density == Density::Expanded && !crate::caption::dark(ink.theme);
-    let (contour, fill) = (wash.contour, wash.mark);
+    // expanded mark draws one; the folded tab keeps §26's bare silhouette, and
+    // AX-02's high contrast drops the low-value contour while keeping the sign.
+    let outlined = placement.display.density == Density::Expanded
+        && !crate::caption::dark(ink.theme)
+        && !reading.plain;
+    let (contour, fill) = (reading.contour, reading.mark);
     box_.child(
         div()
             .debug_selector(|| "identity-sign".into())
@@ -185,11 +193,12 @@ pub(super) fn mask_at(bounds: Bounds<Pixels>, mask: Rect) -> Rect {
 }
 
 /// One part of the display list, in the face its fact is drawn in: the host and
-/// the code quieter than the ordinal and the initials.
-fn part_of(role: Role, content: &str, ink: &Ink<'_>) -> AnyElement {
+/// the code quieter than the ordinal and the initials, both at AX-02's text
+/// contrast over the plate they sit on.
+fn part_of(role: Role, content: &str, reading: Reading, ink: &Ink<'_>) -> AnyElement {
     let colour = match role {
-        Role::Code | Role::Host => ink.theme.muted,
-        Role::Initials | Role::Ordinal => ink.theme.foreground,
+        Role::Code | Role::Host => reading.muted,
+        Role::Initials | Role::Ordinal => reading.text,
     };
     div()
         .debug_selector(move || selector(role).into())
@@ -204,17 +213,43 @@ fn part_of(role: Role, content: &str, ink: &Ink<'_>) -> AnyElement {
 
 /// The project line the expanded plate draws above its host, semibold in the
 /// face the project is configured in (PRD §26).
-fn project_line(project: &str, ink: &Ink<'_>) -> AnyElement {
+fn project_line(project: &str, reading: Reading, ink: &Ink<'_>) -> AnyElement {
     div()
         .debug_selector(|| "identity-project".into())
         .flex_none()
         .text_size(px(ink.text_size))
         .text_font(ink.project)
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(ink.theme.foreground))
+        .text_color(rgb(reading.text))
         .whitespace_nowrap()
         .child(crate::sidebar::label_text(project))
         .into_any_element()
+}
+
+/// The focus outline AX-01 asks for: two bands painted *outside* the plate and
+/// every custom mask, both at [`GRAPHIC_CONTRAST`] over the plate's ground and
+/// the theme's own background, so the keyboard's place never hides in a fill.
+pub(crate) fn focus_ring(theme: &Theme, ground: u32) -> Vec<BoxShadow> {
+    let accent = contrast_ink(
+        theme.primary(),
+        &[ground, theme.background],
+        GRAPHIC_CONTRAST,
+    );
+    let edge = contrast_ink(
+        theme.text_on(accent),
+        &[accent, ground, theme.background],
+        GRAPHIC_CONTRAST,
+    );
+    [(edge, 4.), (accent, 2.)]
+        .into_iter()
+        .map(|(color, width)| BoxShadow {
+            color: rgb(color).into(),
+            offset: point(px(0.), px(0.)),
+            blur_radius: px(0.),
+            spread_radius: px(width),
+            inset: false,
+        })
+        .collect()
 }
 
 /// The debug selector one part of a display list is read back by.

@@ -120,6 +120,13 @@ pub(crate) struct Fit {
 }
 
 impl Fit {
+    /// Clears the restore wait so the next observation takes what fits at
+    /// once: AX-02's reduced motion swaps immediately, with no waiting frames.
+    pub(crate) fn snap(&mut self) {
+        self.rung = None;
+        self.since = None;
+    }
+
     /// What the corner draws for `commit` in the room `inputs` describes.
     ///
     /// A surface that holds the corner leaves one rung, at the same anchor;

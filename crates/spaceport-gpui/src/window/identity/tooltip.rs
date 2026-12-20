@@ -20,7 +20,7 @@ use gpui::{prelude::*, *};
 use std::time::Instant;
 
 use super::SpaceportWindow;
-use crate::i18n::fl;
+use super::wording;
 use crate::identity::measure::Placement;
 
 /// How far the tooltip stands off the plate it speaks about.
@@ -43,7 +43,8 @@ impl SpaceportWindow {
         if !self.identity.control.tip(now) {
             return None;
         }
-        let lines = self.identity_tooltip_lines(placement);
+        let status = wording::focused_status(self);
+        let lines = wording::tooltip_lines(placement, status.as_deref());
         let plate = placement.rect;
         let size = self.bounds.size;
         let window_width = f32::from(size.width);
@@ -91,42 +92,5 @@ impl SpaceportWindow {
                         .child(crate::sidebar::label_text(&line))
                 })),
         )
-    }
-
-    /// What the box says, in order: the label, the host, the tab, the code, the
-    /// agent's status and the action a click takes. A part the identity does not
-    /// have — a label with no tab, a label that needed no code — is left out
-    /// rather than invented.
-    fn identity_tooltip_lines(&self, placement: &Placement) -> Vec<String> {
-        let commit = &placement.display.commit;
-        let mut lines = vec![commit.label.headline.clone()];
-        lines.push(fl!(
-            "identity-tooltip-host",
-            host = commit.label.host.as_str()
-        ));
-        if let Some(tab) = commit.label.tab {
-            lines.push(fl!("identity-tooltip-tab", tab = tab));
-        }
-        if let Some(code) = &commit.suffix {
-            lines.push(fl!("identity-tooltip-code", code = code.as_str()));
-        }
-        if let Some(status) = self.identity_status() {
-            lines.push(fl!("identity-tooltip-status", status = status));
-        }
-        lines.push(fl!("identity-tooltip-action"));
-        lines
-    }
-
-    /// The focused pane's agent's status word, as the sidebar words it: the
-    /// daemon's own bound label where it names one, the app's word otherwise.
-    fn identity_status(&self) -> Option<String> {
-        let snapshot = self.live.snapshot.as_ref()?;
-        let focused = snapshot.focused_pane_id.as_deref()?;
-        let agent = snapshot
-            .agents
-            .iter()
-            .find(|agent| agent.pane_id == focused)?;
-        let fallback = crate::sidebar::status_text(agent.agent_status);
-        Some(crate::sidebar::state_label(agent, &fallback).into_owned())
     }
 }

@@ -14,7 +14,12 @@ const TEXT_SIZE: f32 = 12.;
 /// Seven logical pixels a character: every measured width here is a count of
 /// the characters that survived, and two text runs so wide they must be cut.
 fn advance(text: &str, _size: f32) -> f32 {
-    text.chars().count() as f32 * 7.
+    // Bidi isolates carry no width in the model, so the fake advance ignores
+    // the pair the painter wraps around a host or ordinal.
+    text.chars()
+        .filter(|c| !matches!(c, '\u{2068}' | '\u{2069}'))
+        .count() as f32
+        * 7.
 }
 
 /// The room other surfaces leave for a `usable`-sized pane, `start`ing at one
@@ -43,19 +48,24 @@ fn busy(usable: Rect, start: Density, obstacles: &[Rect]) -> Inputs<'_> {
 }
 
 /// Whether `shown` is `source` cut between grapheme clusters, with the app's
-/// ellipsis on it when anything was dropped: the property no elision may break.
+/// ellipsis in the middle when anything was dropped: the property no elision
+/// may break, and both surviving ends are whole clusters of the source.
 fn whole_graphemes(shown: &str, source: &str) -> bool {
-    let kept = shown
-        .strip_suffix(spaceport_truncate::ELLIPSIS)
-        .unwrap_or(shown);
-    if !source.starts_with(kept) {
+    let Some((head, tail)) = shown.split_once(spaceport_truncate::ELLIPSIS) else {
+        return shown == source;
+    };
+    if !source.starts_with(head) || !source.ends_with(tail) {
         return false;
     }
-    kept.is_empty()
-        || kept.len() == source.len()
-        || source
-            .grapheme_indices(true)
-            .any(|(start, _)| start == kept.len())
+    let tail_start = source.len() - tail.len();
+    let head_end = head.len();
+    if head_end > tail_start {
+        return false;
+    }
+    let boundary = |at: usize| {
+        at == 0 || at == source.len() || source.grapheme_indices(true).any(|(start, _)| start == at)
+    };
+    boundary(head_end) && boundary(tail_start)
 }
 
 /// The measured width of one line of `placement`, the way the measure step
@@ -234,7 +244,7 @@ fn a_long_title_is_elided_by_measurement_and_keeps_its_digits() {
                 .as_deref()
                 .expect("the expanded plate carries the project line");
             assert!(
-                project.ends_with(spaceport_truncate::ELLIPSIS),
+                project.contains(spaceport_truncate::ELLIPSIS),
                 "{project:?}"
             );
             assert!(whole_graphemes(project, &title), "{project:?}");
@@ -268,7 +278,7 @@ fn a_cjk_and_a_combining_title_are_cut_between_graphemes() {
         let placement = place(&identity, &room(usable, Density::Expanded)).unwrap();
         let project = placement.display.project.as_deref().unwrap();
         assert!(
-            project.ends_with(spaceport_truncate::ELLIPSIS),
+            project.contains(spaceport_truncate::ELLIPSIS),
             "{project:?}"
         );
         assert!(whole_graphemes(project, &title), "{project:?}");
@@ -324,7 +334,7 @@ fn the_tab_tightens_the_initials_then_the_host_and_never_the_code() {
         .iter()
         .find(|part| part.role == Role::Host)
         .unwrap();
-    assert!(folded.text.ends_with(spaceport_truncate::ELLIPSIS));
+    assert!(folded.text.contains(spaceport_truncate::ELLIPSIS));
     assert!(whole_graphemes(&folded.text, host));
     let code = placement
         .display
@@ -425,5 +435,6 @@ fn parked() -> Signals<'static> {
         proof: None,
         requested: None,
         settled: true,
+        reduce_motion: false,
     }
 }

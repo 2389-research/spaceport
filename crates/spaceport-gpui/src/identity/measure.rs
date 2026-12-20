@@ -127,6 +127,18 @@ pub(crate) struct Placement {
     pub(crate) rect: Rect,
 }
 
+/// The text a reader sees from `placement` after elision, normalized the way
+/// ID-02 compares labels: the project line above the parts and the visible
+/// words joined, whitespace collapsed and lowercased.
+pub(crate) fn visible_text(placement: &Placement) -> String {
+    let mut parts: Vec<&str> = Vec::new();
+    if let Some(project) = &placement.display.project {
+        parts.push(project.as_str());
+    }
+    parts.extend(placement.display.line.iter().map(|part| part.text.as_str()));
+    super::label::normalize(&parts.join(" "))
+}
+
 /// Where `commit` is drawn in the room `inputs` describes, at the size it
 /// starts from and folded to the tab when that size does not fit; `None` where
 /// nothing may be drawn at all.
@@ -257,7 +269,10 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// The expanded plate at the anchor: 283 × 78 with the project line elided to
 /// the column its 49 px mark leaves (PRD §26, LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
-    let metrics = Density::Expanded.metrics();
+    let mut metrics = Density::Expanded.metrics();
+    metrics.height = metrics
+        .height
+        .max(body_height(inputs.text_size) * 2. + 2. * metrics.inset + metrics.gap);
     if metrics.width > free.width() || metrics.height > free.height() {
         return None;
     }
@@ -288,7 +303,10 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
 /// and tightened toward 112, with the silhouette in front of the initials (PRD
 /// §26, LY-01).
 fn tab(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
-    let metrics = Density::Tab.metrics();
+    let mut metrics = Density::Tab.metrics();
+    metrics.height = metrics
+        .height
+        .max(body_height(inputs.text_size) + 2. * metrics.inset);
     let widest = free.width().min(metrics.widest);
     if widest < metrics.narrowest || free.height() < metrics.height {
         return None;
@@ -310,6 +328,13 @@ fn tab(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option
         metrics,
         Rect::new(free.right - width, free.top, width, metrics.height),
     ))
+}
+
+/// The line height the app's body text takes at `text_size`: 20/14 of the
+/// interface size, as [`spaceport_settings::FontConfig::line_height`] states.
+/// AX-02 remeasures at 200% text scale, and a plate never clips its text.
+fn body_height(text_size: f32) -> f32 {
+    text_size * 20. / 14.
 }
 
 /// Whether a `width`-wide plate of `metrics` is inside LY-01's ceilings: 40% of
@@ -339,7 +364,7 @@ fn placed(display: Display, metrics: Metrics, rect: Rect) -> Placement {
 fn line_width(line: &[Part], metrics: Metrics, inputs: &Inputs<'_>) -> f32 {
     let text: f32 = line
         .iter()
-        .map(|part| (inputs.advance)(&part.text, inputs.text_size))
+        .map(|part| (inputs.advance)(&part.shaped(), inputs.text_size))
         .sum();
     text + metrics.gap * line.len().saturating_sub(1) as f32
 }
@@ -353,7 +378,7 @@ fn line_width_without(line: &[Part], index: usize, metrics: Metrics, inputs: &In
             continue;
         }
         kept += 1;
-        text += (inputs.advance)(&part.text, inputs.text_size);
+        text += (inputs.advance)(&part.shaped(), inputs.text_size);
     }
     text + metrics.gap * kept.saturating_sub(1) as f32
 }
@@ -372,7 +397,10 @@ fn fit_line(line: &mut Vec<Part>, room: f32, metrics: Metrics, inputs: &Inputs<'
     let Some(index) = line.iter().position(|part| part.role == Role::Host) else {
         return false;
     };
-    let budget = room - line_width_without(line, index, metrics, inputs) - metrics.gap;
+    let budget = room
+        - line_width_without(line, index, metrics, inputs)
+        - metrics.gap
+        - isolation_overhead(Role::Host, inputs);
     let host = elide(&line[index].text, budget, inputs);
     if host.is_empty() {
         line.remove(index);
@@ -382,11 +410,21 @@ fn fit_line(line: &mut Vec<Part>, room: f32, metrics: Metrics, inputs: &Inputs<'
     line_width(line, metrics, inputs) <= room
 }
 
+/// What isolating a part adds to its shaped width, measured with the same
+/// advance the line uses, so an isolate the font draws with width is budgeted.
+fn isolation_overhead(role: Role, inputs: &Inputs<'_>) -> f32 {
+    let sample = Part {
+        role,
+        text: "a".to_owned(),
+    };
+    (inputs.advance)(&sample.shaped(), inputs.text_size) - (inputs.advance)("a", inputs.text_size)
+}
+
 /// `text` cut to fit `room`, between grapheme clusters and marked with an
-/// ellipsis when anything was dropped. The cut point is measured — the longest
-/// prefix that fits with its ellipsis — and
-/// [`spaceport_truncate::cut`] does the cutting, so neither a glyph width nor a
-/// character count is assumed.
+/// ellipsis in the middle when anything was dropped (AX-02: "trim the middle
+/// with distinct ends"). The cut point is measured — the longest prefix and
+/// suffix that fit with their ellipsis — and the ends are whole grapheme
+/// clusters, so neither a glyph width nor a character count is assumed.
 fn elide(text: &str, room: f32, inputs: &Inputs<'_>) -> String {
     if room <= 0. || text.is_empty() {
         return String::new();
@@ -394,23 +432,44 @@ fn elide(text: &str, room: f32, inputs: &Inputs<'_>) -> String {
     if (inputs.advance)(text, inputs.text_size) <= room {
         return text.to_owned();
     }
-    let dot = (inputs.advance)(&ELLIPSIS.to_string(), inputs.text_size);
-    let (mut low, mut high) = (0, text.graphemes(true).count() - 1);
+    let clusters: Vec<&str> = text.graphemes(true).collect();
+    if clusters.len() <= 1 {
+        return String::new();
+    }
+    let assembled = |kept: usize| -> String {
+        let head = kept.div_ceil(2);
+        let tail = kept - head;
+        let prefix: String = clusters[..head].concat();
+        let suffix: String = clusters[clusters.len() - tail..].concat();
+        let prefix = prefix.trim_end();
+        if prefix.is_empty() {
+            return String::new();
+        }
+        if suffix.is_empty() {
+            format!("{prefix}{ELLIPSIS}")
+        } else {
+            format!("{prefix}{ELLIPSIS}{suffix}")
+        }
+    };
+    if assembled(2).is_empty() {
+        return String::new();
+    }
+    let (mut low, mut high) = (0, clusters.len() - 1);
     while low < high {
         let middle = low + (high - low).div_ceil(2);
-        let prefix = spaceport_truncate::cut(text, middle).unwrap_or(text);
-        if (inputs.advance)(prefix, inputs.text_size) + dot <= room {
+        let candidate = assembled(middle);
+        if (inputs.advance)(&candidate, inputs.text_size) <= room {
             low = middle;
         } else {
             high = middle - 1;
         }
     }
-    let kept = spaceport_truncate::cut(text, low).unwrap_or_default();
-    let kept = kept.trim_end();
-    if kept.is_empty() {
-        // Not one grapheme fits with the ellipsis: nothing readable is left, so
-        // the part is dropped rather than drawn as a lone ellipsis.
+    if low == 0 {
         return String::new();
     }
-    format!("{kept}{ELLIPSIS}")
+    let kept = assembled(low);
+    if kept.trim_matches(ELLIPSIS).is_empty() {
+        return String::new();
+    }
+    kept
 }
