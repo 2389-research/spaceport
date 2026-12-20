@@ -22,6 +22,7 @@
 
 use super::catalog::Scene;
 use super::demos::Demo;
+use super::model::{Mode, Model};
 use crate::i18n::fl;
 use gpui::ScrollHandle;
 use spaceport_sound::MAX_VOLUME;
@@ -429,6 +430,11 @@ pub(crate) struct AboutSession {
     /// the music does, whatever the drawing is doing, and a song that is playing
     /// is where it points.
     pub(crate) module_time: Clock,
+    /// B1's generative model: the seed this open drew, the impulses the pointer
+    /// left on the art and the residue a switch carried, or the baseline, which
+    /// holds none of them. Nothing draws it yet — the transition is #1410 — but
+    /// the box's clocks and selections are what age it.
+    pub(crate) model: Model,
     /// Whether the Music control reads off: the box opened silent, or the reader
     /// turned the sound off, or it stopped by itself.
     pub(crate) music_off: bool,
@@ -486,6 +492,7 @@ impl Default for AboutSession {
             hidden: false,
             lettering: true,
             module_time: Clock::default(),
+            model: Model::default(),
             music_off: true,
             open: 0,
             options: false,
@@ -519,6 +526,7 @@ impl AboutSession {
         Self {
             demo,
             focused,
+            model: Model::new(Mode::Baseline, reduced_motion),
             open: OPENS.fetch_add(1, Ordering::Relaxed) + 1,
             reduced: reduced_motion,
             route: if classic {
@@ -718,6 +726,15 @@ impl AboutSession {
         if open != self.open || self.hidden {
             return false;
         }
+        // B1's model keeps its own clock — the visible seconds this open has run
+        // — because what it ages is the picture's, whatever the scene's clock
+        // and the song's playhead do. A still runs none of it and drops the
+        // pointer's response, so nothing answers a paused or reduced box.
+        if self.still() {
+            self.model.hold();
+        } else {
+            self.model.advance(seconds);
+        }
         if let Some(heard) = heard {
             self.module_time.set(heard);
             if self.still() {
@@ -762,6 +779,17 @@ impl AboutSession {
         !self.still() || !self.music_off
     }
 
+    /// The host's own reduced motion, read every frame: a box that opens under
+    /// it opens on a composed still, and one whose reader turns it on mid-play
+    /// drops what B1's model was carrying. Enabling it clears the history, so the
+    /// still it leaves shows no trace of what moved.
+    pub(crate) fn reduce_motion(&mut self, reduced: bool) {
+        if reduced && !self.reduced {
+            self.model.clear();
+        }
+        self.reduced = reduced;
+    }
+
     /// Whether the box holds a still: the reader paused the motion, or the host
     /// asks for reduced motion. The music is not part of it — a score may play
     /// under a still picture — and neither is the window being hidden, which
@@ -784,11 +812,16 @@ impl AboutSession {
     /// Selects `scene`. A new picture starts both clocks from zero; selecting
     /// the scene already on the stage is a no-op, so pressing its own number
     /// never restarts it. Pause, treatment, palette and lettering are the
-    /// reader's and survive either way. Answers whether the picture changed.
+    /// reader's and survive either way, and so is the age of any residue a
+    /// previous switch carried: a quick switch takes no batch and resets no
+    /// age. Answers whether the picture changed.
     pub(crate) fn select(&mut self, scene: Scene) -> bool {
         if scene == self.scene {
             return false;
         }
+        // The scene leaving the stage is what B1's model counts a visit on, and
+        // from what its last frame presented a committed switch takes residue.
+        self.model.leave(self.scene);
         self.scene = scene;
         self.scene_time.restart();
         self.module_time.restart();

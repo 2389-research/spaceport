@@ -503,19 +503,19 @@ fn reduced_motion_freezes_mid_playback_and_resumes_from_the_frame_it_held() {
     assert!(ran(&mut session, 2.));
     assert_eq!(session.scene_time.seconds(), 2.);
     // The host turns it on: the clock holds where the reader was looking.
-    session.reduced = true;
+    session.reduce_motion(true);
     assert!(!ran(&mut session, 3.), "the still ran its clock");
     assert_eq!(session.scene_time.seconds(), 2.);
     // And off again: one frame's worth from the held frame, not the three
     // seconds the still took.
-    session.reduced = false;
+    session.reduce_motion(false);
     assert!(ran(&mut session, 0.5));
     assert_eq!(session.scene_time.seconds(), 2.5);
     // A reader's pause under the still survives it: the drawing stays where they
     // left it once the host stops asking.
-    session.reduced = true;
+    session.reduce_motion(true);
     session.toggle_motion();
-    session.reduced = false;
+    session.reduce_motion(false);
     assert!(
         !ran(&mut session, 1.),
         "a pause lifted with the host's still"
@@ -533,7 +533,7 @@ fn a_stop_under_a_reduced_still_keeps_the_frame_it_held() {
     let token = session.token();
     assert!(session.tick(token, 2., Some(40.), false));
     assert_eq!(session.scene_time.seconds(), 40.);
-    session.reduced = true;
+    session.reduce_motion(true);
     // The sound stops by itself while the host asks for a still.
     session.music_stopped(crate::about::session::Stopped::Device, Some(41.5));
     assert_eq!(
@@ -567,7 +567,7 @@ fn a_still_asks_for_a_picture_only_when_its_look_or_box_moves() {
         "a pause kept an old look"
     );
 
-    session.reduced = true;
+    session.reduce_motion(true);
     assert!(!session.asks_for_picture(true, false));
     assert!(session.asks_for_picture(false, true));
 }

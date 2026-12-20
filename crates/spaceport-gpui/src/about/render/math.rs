@@ -1,6 +1,8 @@
 //! The arithmetic both renderers share: the phase the kit wraps with, the
 //! integer hash it draws its fixed scatter from, and the two constants its
-//! files spell a full turn in.
+//! files spell a full turn in. B1's model reads the same hash — a seed's scene
+//! key is the integer stage a scene's own scatter is drawn from — and the same
+//! wrap, interpolation and full turn for the residue it places.
 //!
 //! Every value here is a pure function of its argument, so a frame is the same
 //! on every launch and a test can pin an exact result.

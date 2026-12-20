@@ -38,7 +38,7 @@ pub(in crate::about) mod exit;
 mod glyphs;
 pub(in crate::about) mod liquid;
 pub(in crate::about) mod mask;
-mod math;
+pub(in crate::about) mod math;
 pub(in crate::about) mod outer;
 pub(in crate::about) mod packet;
 pub(in crate::about) mod palette;

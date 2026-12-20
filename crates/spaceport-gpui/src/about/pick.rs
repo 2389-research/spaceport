@@ -114,7 +114,9 @@ fn asked(pin: &OsStr) -> Option<&str> {
 
 /// A number that differs between processes: `RandomState` is seeded from the
 /// process's own randomness, and hashing a constant still mixes that seed in.
-fn entropy() -> u64 {
+/// It is the box's one source of entropy, which a scene, a demo and B1's seed
+/// are each drawn from once an open.
+pub(super) fn entropy() -> u64 {
     let mut hasher = RandomState::new().build_hasher();
     hasher.write_u8(0);
     hasher.finish()

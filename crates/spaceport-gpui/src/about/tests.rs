@@ -15,6 +15,7 @@ mod fallback;
 mod ink;
 mod layout;
 mod links;
+mod model;
 mod music;
 mod options;
 mod palette;
