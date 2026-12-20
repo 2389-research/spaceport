@@ -63,6 +63,7 @@ mod repository_icons;
 mod rex_opt_in;
 mod save_queue;
 mod session_identity;
+mod session_identity_draft;
 mod settings_catalog;
 mod settings_drafts;
 mod settings_sections;
