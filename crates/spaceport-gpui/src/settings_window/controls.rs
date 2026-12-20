@@ -235,6 +235,11 @@ impl SettingsWindow {
                 input.set_appearance(self.config.terminal.clone(), self.theme.clone(), cx);
             });
         }
+        if let Some(edit) = &self.tint_edit {
+            edit.input.update(cx, |input, cx| {
+                input.set_appearance(self.config.terminal.clone(), self.theme.clone(), cx);
+            });
+        }
     }
 
     fn flush_control_sizes(&mut self, cx: &mut Context<Self>) {
@@ -278,7 +283,7 @@ impl SettingsWindow {
         cfg!(unix) && self.shared.is_some() && self.error.is_none()
     }
 
-    pub(super) fn render_controls(&self, _window: &mut Window, cx: &mut Context<Self>) -> Div {
+    pub(super) fn render_controls(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let page = PageState::of(self, cx);
         let content = match self.section {
             Section::Fonts => self.render_fonts(&page, cx),
@@ -289,7 +294,7 @@ impl SettingsWindow {
             Section::Tabs => self.render_tabs(&page, cx),
             Section::Notifications => self.render_notifications(&page, cx),
             Section::Configuration => self.render_configuration(&page, cx),
-            Section::SessionIdentity => self.render_session_identity(&page, cx),
+            Section::SessionIdentity => self.render_session_identity(window, &page, cx),
             Section::Theme | Section::Integrations => div(),
         };
         div().flex().flex_col().min_w_0().child(content)

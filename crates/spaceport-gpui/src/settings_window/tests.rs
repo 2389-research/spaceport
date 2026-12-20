@@ -35,6 +35,7 @@ mod rtl;
 mod save_intents;
 mod save_now;
 mod search;
+mod session_identity;
 #[cfg(unix)]
 mod shared_save_queue;
 mod sidebar_drafts;

@@ -31,9 +31,9 @@ use section::Section;
 mod sidebar;
 mod source;
 use page_state::PageState;
-#[cfg(test)]
-use persistence::SizeIo;
 use persistence::{Kind, Lifecycle, Loaded, SaveCompletion};
+#[cfg(test)]
+use persistence::{SessionIdentityIo, SizeIo};
 use sidebar::SidebarIntent;
 use source::SourceWindow;
 use spaceport_settings::{SessionIdentity, SessionIdentityDraft};
@@ -94,6 +94,7 @@ pub(crate) fn commit_edits_before_quit(cx: &mut App) {
         view.hover_theme(None, cx);
         view.finish_number_edit(true, cx);
         view.finish_hex_edit(true, cx);
+        view.finish_tint_edit(true, cx);
         view.dropdown = None;
     });
     if committed.is_err() {
@@ -243,6 +244,8 @@ struct SettingsWindow {
     number_preview: Option<inputs::NumberPreview>,
     /// The host colour being typed as hex, if any.
     hex_edit: Option<sidebar::HexEdit>,
+    /// The session identity's custom tint being typed as hex, if any.
+    tint_edit: Option<inputs::TintEdit>,
     #[cfg(any(windows, target_os = "macos"))]
     launch_at_login: launch_at_login::LaunchAtLogin,
     error: Option<String>,
@@ -286,6 +289,8 @@ struct SettingsWindow {
     /// The values a Session identity write asked for, kept while one is
     /// refused so the page can offer a retry.
     session_identity_asked: Option<SessionIdentity>,
+    #[cfg(test)]
+    session_identity_io: Option<SessionIdentityIo>,
     #[cfg(test)]
     layout_io: Option<layouts::LayoutIo>,
     remote_history: remote_history::RemoteHistory,
@@ -358,6 +363,7 @@ impl SettingsWindow {
             number_edit: None,
             number_preview: None,
             hex_edit: None,
+            tint_edit: None,
             #[cfg(any(windows, target_os = "macos"))]
             launch_at_login: Default::default(),
             error: appearance.error,
@@ -387,6 +393,8 @@ impl SettingsWindow {
             sidebar_intent: None,
             session_identity,
             session_identity_asked: None,
+            #[cfg(test)]
+            session_identity_io: None,
             #[cfg(test)]
             layout_io: None,
             remote_history: Default::default(),
@@ -540,12 +548,19 @@ impl SettingsWindow {
         self.persistence.busy()
     }
 
+    /// Whether a Session identity draft or a refused write still waits to be
+    /// written: what the footer names and its Save now submits.
+    pub(super) fn session_identity_pending(&self) -> bool {
+        self.session_identity.previewing() || self.session_identity_asked.is_some()
+    }
+
     pub(super) fn theme_dirty(&self) -> bool {
         self.theme_intent.is_some()
     }
 
     /// Starts the writes the footer's "Save now" stands for; completions chain
-    /// theme, then layout, then sidebar, through `finish_flush`.
+    /// theme, then layout, then sidebar, then Session identity, through
+    /// `finish_flush`.
     fn save_pending_drafts(&mut self, cx: &mut Context<Self>) {
         if self.busy() {
             return;
@@ -568,6 +583,13 @@ impl SettingsWindow {
             self.save_layout_draft(cx);
         } else if self.sidebar_dirty() {
             self.save_sidebar_draft(cx);
+        } else if self.session_identity.previewing() && !self.persistence.closing() {
+            self.confirm_session_identity(cx);
+        } else if let Some(wanted) = self
+            .session_identity_asked
+            .filter(|_| !self.persistence.closing())
+        {
+            self.write_session_identity(wanted, cx);
         } else {
             self.persistence.stop_flush();
             self.status = None;
@@ -588,6 +610,9 @@ impl SettingsWindow {
         }
         if !self.finish_hex_edit(true, cx) {
             self.finish_hex_edit(false, cx);
+        }
+        if !self.finish_tint_edit(true, cx) {
+            self.finish_tint_edit(false, cx);
         }
         self.dropdown = None;
         if !self.theme_dirty()
@@ -661,6 +686,9 @@ impl SettingsWindow {
         }
         if !self.finish_hex_edit(true, cx) {
             self.finish_hex_edit(false, cx);
+        }
+        if !self.finish_tint_edit(true, cx) {
+            self.finish_tint_edit(false, cx);
         }
         self.dropdown = None;
         self.dismiss_control_font_picker(window, cx);

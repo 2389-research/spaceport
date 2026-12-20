@@ -1,7 +1,8 @@
 // ABOUTME: Implements Settings inputs interactions.
 // ABOUTME: Connects native controls to Settings state and persistence.
 //! Transient input state the pages share: the open dropdown, the number field
-//! being typed into, and the root key routing for both.
+//! being typed into, the custom tint's hex field, and the root key routing for
+//! them.
 // i18n: migrated
 use super::{SettingsWindow, ui};
 use crate::{config::preferences::Preference, search_input::SearchInput};
@@ -15,6 +16,13 @@ use spaceport_settings_window::pages::session_identity::Report;
 /// holds does not parse, with the blur that commits it.
 pub(in crate::settings_window) struct NumberEdit {
     pub field: NumberField,
+    pub input: Entity<SearchInput>,
+    pub invalid: bool,
+    pub _blur: Subscription,
+}
+
+/// The custom tint colour being typed as hex, with the blur that commits it.
+pub(in crate::settings_window) struct TintEdit {
     pub input: Entity<SearchInput>,
     pub invalid: bool,
     pub _blur: Subscription,
@@ -248,6 +256,17 @@ impl SettingsWindow {
             .number_edit
             .as_ref()
             .is_some_and(|edit| edit.input.read(cx).focus.is_focused(window));
+        if !number_focused && let Some(edit) = &self.tint_edit {
+            cx.stop_propagation();
+            if edit.input.read(cx).is_composing() {
+                return;
+            }
+            window.prevent_default();
+            if self.finish_tint_edit(key == "enter", cx) {
+                window.focus(&self.focus, cx);
+            }
+            return;
+        }
         if !number_focused && let Some(edit) = &self.hex_edit {
             cx.stop_propagation();
             if edit.input.read(cx).is_composing() {
@@ -273,7 +292,7 @@ impl SettingsWindow {
                 && self.session_identity.previewing()
             {
                 if key == "enter" {
-                    self.answer_session_identity(Report::Confirm, cx);
+                    self.answer_session_identity(Report::Confirm, window, cx);
                 } else {
                     self.session_identity.revert();
                     cx.notify();

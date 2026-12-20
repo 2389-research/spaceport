@@ -14,8 +14,18 @@
 
 use crate::SpaceportWindow;
 use crate::config::{Config, Theme};
+use crate::identity::{measure::Rect, state::Commit};
 use spaceport_client::ConnectTarget;
 use spaceport_keymap::Keymap;
+
+/// The focused pane's identity and the room it leaves, read for the Session
+/// identity page's live preview.
+pub(super) struct SourceIdentity {
+    /// The label, host, tab, code and art the focused pane would draw.
+    pub(super) commit: Commit,
+    /// The pane's usable bounds in logical pixels.
+    pub(super) usable: Rect,
+}
 
 /// One connected endpoint, as the pages that list hosts show it.
 pub(super) struct SourceHost {
@@ -48,6 +58,9 @@ pub(super) struct SourceWindow {
     pub(super) theme_page_open: bool,
     /// The endpoints it is connected to, in window order.
     pub(super) hosts: Vec<SourceHost>,
+    /// The focused pane's identity and room for the Session identity page's
+    /// live preview, or none when no focused pane can hold a badge.
+    pub(super) identity: Option<SourceIdentity>,
 }
 
 impl SourceWindow {
@@ -62,6 +75,7 @@ impl SourceWindow {
             integrations_busy: window.integrations.busy,
             theme_page_open: theme_page_open(window),
             hosts: hosts(window),
+            identity: source_identity(window),
         }
     }
 
@@ -77,6 +91,7 @@ impl SourceWindow {
             integrations_busy: false,
             theme_page_open: false,
             hosts: Vec::new(),
+            identity: None,
         }
     }
 
@@ -87,6 +102,7 @@ impl SourceWindow {
         self.integrations_busy = window.integrations.busy;
         self.theme_page_open = theme_page_open(window);
         self.hosts = hosts(window);
+        self.identity = source_identity(window);
     }
 
     /// The window has closed. Nothing is listed as connected any more, and the
@@ -95,7 +111,15 @@ impl SourceWindow {
         self.integrations_busy = false;
         self.theme_page_open = false;
         self.hosts.clear();
+        self.identity = None;
     }
+}
+
+/// The focused pane's identity for Settings' live preview, read without
+/// allocating in the window's map or writing anything.
+fn source_identity(window: &SpaceportWindow) -> Option<SourceIdentity> {
+    let (commit, usable) = window.identity_preview()?;
+    Some(SourceIdentity { commit, usable })
 }
 
 fn theme_page_open(window: &SpaceportWindow) -> bool {

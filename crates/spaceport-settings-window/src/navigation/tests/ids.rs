@@ -14,3 +14,20 @@ fn every_id_the_list_and_footer_names_is_a_message() {
         "the footer fills the waiting drafts into {UNSAVED}"
     );
 }
+
+#[test]
+fn the_session_identity_draft_is_named_in_the_footer() {
+    let status = Status {
+        drafts: Drafts {
+            session_identity: true,
+            ..Default::default()
+        },
+        error: None,
+        loading: false,
+        message: None,
+    };
+    assert_eq!(
+        status_text(&status),
+        spaceport_i18n::fl!("settings-unsaved", drafts = "session identity")
+    );
+}

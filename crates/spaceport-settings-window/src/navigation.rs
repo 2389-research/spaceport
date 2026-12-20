@@ -18,6 +18,7 @@ pub(crate) const SECTIONS_LABEL: &str = "settings-sections-label";
 pub(crate) const SECTIONS: &str = "settings-sections";
 const DRAFT_THEME: &str = "settings-draft-theme";
 const DRAFT_LAYOUT: &str = "settings-draft-layout";
+const DRAFT_SESSION_IDENTITY: &str = "settings-draft-session-identity";
 const DRAFT_SIDEBAR: &str = "settings-draft-sidebar";
 const LOADING: &str = "settings-loading";
 const SAVED: &str = "settings-saved";
@@ -29,6 +30,7 @@ const RELOAD: &str = "settings-reload";
 #[cfg(test)]
 pub(crate) const MESSAGE_IDS: &[&str] = &[
     DRAFT_LAYOUT,
+    DRAFT_SESSION_IDENTITY,
     DRAFT_SIDEBAR,
     DRAFT_THEME,
     LOADING,
@@ -44,6 +46,7 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Drafts {
     pub layout: bool,
+    pub session_identity: bool,
     pub sidebar: bool,
     pub theme: bool,
 }
@@ -55,6 +58,7 @@ impl Drafts {
             (self.theme, DRAFT_THEME),
             (self.layout, DRAFT_LAYOUT),
             (self.sidebar, DRAFT_SIDEBAR),
+            (self.session_identity, DRAFT_SESSION_IDENTITY),
         ]
         .into_iter()
         .filter_map(|(dirty, id)| dirty.then_some(id))

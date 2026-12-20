@@ -18,6 +18,7 @@ settings-unsaved = Unsaved: { $drafts } — saved when this window closes
 settings-draft-theme = theme
 settings-draft-layout = layout
 settings-draft-sidebar = sidebar
+settings-draft-session-identity = session identity
 settings-save-now = Save now
 settings-reload = Reload
 settings-error-system-appearance = Apply system appearance: { $error }

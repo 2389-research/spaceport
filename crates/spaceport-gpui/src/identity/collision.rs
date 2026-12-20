@@ -61,10 +61,19 @@ pub(crate) fn code(hash: u32, length: usize) -> String {
 }
 
 /// One window's suffixes: the code each owner holds while it stays in the entries.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Suffixes {
     /// The code each owner holds, by owner.
     held: BTreeMap<Owner, String>,
+}
+
+#[cfg(test)]
+impl Suffixes {
+    /// How many owners hold a suffix, so a test can prove a preview allocates
+    /// none of its window's.
+    pub(crate) fn count(&self) -> usize {
+        self.held.len()
+    }
 }
 
 impl Suffixes {

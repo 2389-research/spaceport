@@ -1,0 +1,440 @@
+// ABOUTME: Exercises the Session identity page's live preview, tint hex entry and write path.
+// ABOUTME: Drives confirm, refusal and retry through the window's writer seam.
+//! Session identity in the Settings window: the focused pane's badge painted at
+//! both sizes from the draft values without touching the source window, a typed
+//! custom tint that previews without writing, and the confirm/retry write path
+//! reloading the file's values.
+use super::*;
+use gpui::WindowHandle;
+use spaceport_client::protocol::{
+    ClientShellSnapshot, FrameData, PaneSurfaceFrame, PaneSurfacePane, SurfaceRect,
+};
+use spaceport_settings::session_identity_draft::SessionIdentityChange;
+use spaceport_settings::{Motion, SessionIdentity, StartingSize, Tint};
+use spaceport_settings_window::pages::session_identity::Report;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// The store the Session identity page writes through in a test, with a switch
+/// that refuses the next write.
+struct Store {
+    disk: Arc<Mutex<SessionIdentity>>,
+    fail: Arc<AtomicBool>,
+    writes: Arc<Mutex<Vec<(SessionIdentity, SessionIdentity)>>>,
+}
+
+impl Store {
+    fn new() -> Self {
+        Self {
+            disk: Arc::new(Mutex::new(SessionIdentity::default())),
+            fail: Arc::new(AtomicBool::new(false)),
+            writes: Arc::new(Mutex::new(Vec::new())),
+        }
+    }
+
+    fn io(&self) -> SessionIdentityIo {
+        let disk = self.disk.clone();
+        let fail = self.fail.clone();
+        let writes = self.writes.clone();
+        let stored = self.disk.clone();
+        SessionIdentityIo {
+            write: Arc::new(move |committed, wanted| {
+                writes.lock().unwrap().push((committed, wanted));
+                if fail.load(Ordering::SeqCst) {
+                    return Err(crate::Error::MissingHome);
+                }
+                *disk.lock().unwrap() = wanted;
+                Ok(())
+            }),
+            load: Arc::new(move || {
+                let mut loaded = fixture();
+                loaded.config.session_identity = *stored.lock().unwrap();
+                Ok(loaded)
+            }),
+        }
+    }
+}
+
+/// A Settings window over the plain fixture source, with its writer seam set.
+fn settings(
+    cx: &mut TestAppContext,
+    io: SessionIdentityIo,
+) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
+    settings_over(cx, io, None)
+}
+
+/// A Settings window over a source window `focused` prepares, on the Session
+/// identity page.
+fn settings_over(
+    cx: &mut TestAppContext,
+    io: SessionIdentityIo,
+    source: Option<WindowHandle<SpaceportWindow>>,
+) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
+    let source =
+        source.unwrap_or_else(|| cx.add_window(crate::sidebar::layout_tests::fixture_window));
+    let weak = cx.update(|cx| source.update(cx, |_, _, cx| cx.weak_entity()).unwrap());
+    cx.add_window_view(move |window, cx| {
+        let mut view = SettingsWindow::new(weak, cx);
+        view.session_identity_io = Some(io);
+        view.section = Section::SessionIdentity;
+        window.focus(&view.focus, cx);
+        view
+    })
+}
+
+fn draw(cx: &mut VisualTestContext) {
+    cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
+}
+
+/// Hands one of the page's reports to the window, as its controls do.
+fn report(view: &Entity<SettingsWindow>, cx: &mut VisualTestContext, report: Report) {
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.answer_session_identity(report, window, cx)
+        })
+    });
+}
+
+/// A source window with one focused agent pane and its presented frame.
+fn source_with_focused_pane(cx: &mut TestAppContext) -> WindowHandle<SpaceportWindow> {
+    cx.add_window(|window, cx| {
+        let mut view = crate::sidebar::layout_tests::fixture_window(window, cx);
+        let mut shown = crate::sidebar::layout_tests::snapshot(1);
+        shown.focused_workspace_id = Some("w0".into());
+        shown.focused_tab_id = Some("t0".into());
+        shown.focused_pane_id = Some("p0".into());
+        view.live.snapshot = Some(Arc::new(shown.clone()));
+        view.live.surface = Some(Arc::new(surface(&shown, 100, 30)));
+        view
+    })
+}
+
+/// The frame the focused pane fills, 100 × 30 cells.
+fn surface(snapshot: &ClientShellSnapshot, cols: u16, rows: u16) -> PaneSurfaceFrame {
+    let rect = SurfaceRect {
+        x: 0,
+        y: 0,
+        width: cols,
+        height: rows,
+    };
+    PaneSurfaceFrame {
+        boot_id: snapshot.boot_id.clone(),
+        projection_revision: snapshot.revision,
+        surface_revision: 1,
+        frame: FrameData {
+            width: cols,
+            height: rows,
+            cells: Vec::new(),
+            cursor: None,
+            hyperlinks: Vec::new(),
+            graphics: Vec::new(),
+        },
+        panes: vec![PaneSurfacePane {
+            pane_id: "p0".into(),
+            content_revision: 1,
+            rect,
+            inner_rect: rect,
+            scrollbar_rect: None,
+            scroll: None,
+            focused: true,
+            mouse_reporting: false,
+            sgr_pixel_mouse: false,
+            alternate_screen_active: false,
+            pixel_width: 0,
+            pixel_height: 0,
+        }],
+        splits: Vec::new(),
+        popup: None,
+        graphics: Default::default(),
+    }
+}
+
+/// A focused pane paints the live badge at both sizes, and the draft values
+/// repaint it without enabling the feature, allocating in the source window or
+/// writing anything.
+#[gpui::test]
+fn a_focused_pane_paints_the_preview_at_both_sizes(cx: &mut TestAppContext) {
+    let store = Store::new();
+    let source = source_with_focused_pane(cx);
+    let weak = cx_update_weak(cx, &source);
+    let io = store.io();
+    let (view, cx) = cx.add_window_view(move |window, cx| {
+        let mut view = SettingsWindow::new(weak, cx);
+        view.session_identity_io = Some(io);
+        view.section = Section::SessionIdentity;
+        window.focus(&view.focus, cx);
+        view
+    });
+    cx.simulate_resize(size(px(960.), px(1400.)));
+    draw(cx);
+    let expanded = cx
+        .debug_bounds("identity-preview-expanded")
+        .unwrap_or_else(|| panic!("the expanded badge is painted"));
+    assert_eq!(expanded.size.width, px(283.));
+    assert_eq!(expanded.size.height, px(78.));
+    let tab = cx
+        .debug_bounds("identity-preview-tab")
+        .unwrap_or_else(|| panic!("the folded tab is painted"));
+    assert_eq!(tab.size.height, px(32.));
+    assert!(
+        cx.debug_bounds("identity-mark").is_some(),
+        "the painter drew the mark"
+    );
+    assert!(
+        cx.debug_bounds("identity-preview-sample").is_none(),
+        "a painted preview needs no sample"
+    );
+
+    report(
+        &view,
+        cx,
+        Report::Preview(SessionIdentityChange::Tint(Tint::Custom(0x00_8353))),
+    );
+    draw(cx);
+    assert!(cx.debug_bounds("identity-preview-expanded").is_some());
+    let _ = source.read_with(cx, |source, _| {
+        assert!(
+            !source.config.session_identity.enabled,
+            "previewing does not turn the feature on"
+        );
+        assert_eq!(
+            source.identity_held(),
+            (0, 0),
+            "previewing allocates nothing in the source window"
+        );
+    });
+    assert!(
+        store.writes.lock().unwrap().is_empty(),
+        "nothing was written"
+    );
+    assert!(view.read_with(cx, |view, _| view.session_identity.previewing()));
+    assert!(view.read_with(cx, |view, _| view.session_identity_asked.is_none()));
+}
+
+/// With no focused pane that can hold a badge the page keeps its samples.
+#[gpui::test]
+fn no_focused_pane_keeps_the_labelled_sample(cx: &mut TestAppContext) {
+    let store = Store::new();
+    let (_view, cx) = settings(cx, store.io());
+    cx.simulate_resize(size(px(960.), px(1400.)));
+    draw(cx);
+    assert!(cx.debug_bounds("identity-preview-sample").is_some());
+    assert!(cx.debug_bounds("identity-preview-expanded").is_none());
+}
+
+/// A valid typed tint previews the draft and writes nothing; text that is not
+/// a colour keeps the draft and the marked field, and Escape drops it.
+#[gpui::test]
+fn the_tint_hex_field_previews_without_writing(cx: &mut TestAppContext) {
+    let store = Store::new();
+    let (view, cx) = settings(cx, store.io());
+    cx.simulate_resize(size(px(960.), px(1400.)));
+    report(
+        &view,
+        cx,
+        Report::Preview(SessionIdentityChange::Tint(Tint::Custom(0x45_44EE))),
+    );
+    cx.update(|window, cx| view.update(cx, |view, cx| view.begin_tint_edit(window, cx)));
+    let input = view.read_with(cx, |view, _| view.tint_edit.as_ref().unwrap().input.clone());
+    assert_eq!(
+        cx.update(|_, cx| input.read(cx).text().to_owned()),
+        "4544ee"
+    );
+    cx.update(|_, cx| input.update(cx, |input, cx| input.set_text_selected("#00FF00", cx)));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.tint_edit.is_none());
+        assert_eq!(view.session_identity.shown().tint, Tint::Custom(0x00_FF00));
+    });
+    assert!(
+        store.writes.lock().unwrap().is_empty(),
+        "a preview writes nothing"
+    );
+
+    cx.update(|window, cx| view.update(cx, |view, cx| view.begin_tint_edit(window, cx)));
+    let input = view.read_with(cx, |view, _| view.tint_edit.as_ref().unwrap().input.clone());
+    cx.update(|_, cx| input.update(cx, |input, cx| input.set_text_selected("nope", cx)));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.tint_edit.as_ref().unwrap().invalid,
+            "the field is marked"
+        );
+        assert_eq!(
+            view.session_identity.shown().tint,
+            Tint::Custom(0x00_FF00),
+            "an invalid value leaves the draft alone"
+        );
+    });
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |view, _| view.tint_edit.is_none()));
+    assert!(store.writes.lock().unwrap().is_empty());
+}
+
+/// Confirm writes the changed values once and the reload adopts them.
+#[gpui::test]
+fn confirm_writes_and_reloads_the_session_identity_draft(cx: &mut TestAppContext) {
+    let store = Store::new();
+    let (view, cx) = settings(cx, store.io());
+    report(
+        &view,
+        cx,
+        Report::Preview(SessionIdentityChange::StartingSize(StartingSize::Tab)),
+    );
+    report(
+        &view,
+        cx,
+        Report::Preview(SessionIdentityChange::Motion(Motion::Still)),
+    );
+    let wanted = view.read_with(cx, |view, _| view.session_identity.shown());
+    assert_eq!(
+        wanted,
+        SessionIdentity {
+            motion: Motion::Still,
+            starting_size: StartingSize::Tab,
+            ..SessionIdentity::default()
+        }
+    );
+    assert!(
+        store.writes.lock().unwrap().is_empty(),
+        "a preview writes nothing"
+    );
+    report(&view, cx, Report::Confirm);
+    cx.run_until_parked();
+    assert_eq!(
+        store.writes.lock().unwrap().as_slice(),
+        &[(SessionIdentity::default(), wanted)]
+    );
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.config.session_identity, wanted);
+        assert_eq!(view.session_identity.committed(), wanted);
+        assert_eq!(view.session_identity.shown(), wanted);
+        assert!(!view.session_identity.previewing());
+        assert!(view.session_identity_asked.is_none());
+        assert!(!view.session_identity_pending());
+    });
+}
+
+/// A refused write shows the file's values again, keeps the asked values and
+/// offers the retry.
+#[gpui::test]
+fn a_refused_write_keeps_the_asked_values_and_offers_retry(cx: &mut TestAppContext) {
+    let store = Store::new();
+    store.fail.store(true, Ordering::SeqCst);
+    let (view, cx) = settings(cx, store.io());
+    cx.simulate_resize(size(px(960.), px(1400.)));
+    report(
+        &view,
+        cx,
+        Report::Preview(SessionIdentityChange::Tint(Tint::Custom(0x00_8353))),
+    );
+    let wanted = view.read_with(cx, |view, _| view.session_identity.shown());
+    report(&view, cx, Report::Confirm);
+    cx.run_until_parked();
+    assert_eq!(
+        store.writes.lock().unwrap().as_slice(),
+        &[(SessionIdentity::default(), wanted)]
+    );
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.session_identity.shown(),
+            SessionIdentity::default(),
+            "the file's values are back"
+        );
+        assert_eq!(
+            view.session_identity_asked,
+            Some(wanted),
+            "the asked values wait for the retry"
+        );
+        assert!(view.session_identity_pending());
+    });
+    draw(cx);
+    assert!(cx.debug_bounds("identity-retry").is_some());
+    assert!(cx.debug_bounds("identity-confirm").is_none());
+}
+
+/// Retry asks for the refused values again and lands them.
+#[gpui::test]
+fn retry_resubmits_the_refused_values(cx: &mut TestAppContext) {
+    let store = Store::new();
+    store.fail.store(true, Ordering::SeqCst);
+    let (view, cx) = settings(cx, store.io());
+    report(
+        &view,
+        cx,
+        Report::Preview(SessionIdentityChange::Tint(Tint::Custom(0x00_8353))),
+    );
+    let wanted = view.read_with(cx, |view, _| view.session_identity.shown());
+    report(&view, cx, Report::Confirm);
+    cx.run_until_parked();
+    store.fail.store(false, Ordering::SeqCst);
+    report(&view, cx, Report::Retry);
+    cx.run_until_parked();
+    assert_eq!(
+        store.writes.lock().unwrap().as_slice(),
+        &[
+            (SessionIdentity::default(), wanted),
+            (SessionIdentity::default(), wanted)
+        ]
+    );
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.config.session_identity, wanted);
+        assert_eq!(view.session_identity.shown(), wanted);
+        assert!(view.session_identity_asked.is_none());
+        assert!(!view.session_identity_pending());
+    });
+}
+
+/// The footer's Save now confirms a waiting Session identity draft through the
+/// same write path.
+#[gpui::test]
+fn save_now_confirms_a_waiting_session_identity_draft(cx: &mut TestAppContext) {
+    let store = Store::new();
+    let (view, cx) = settings(cx, store.io());
+    report(
+        &view,
+        cx,
+        Report::Preview(SessionIdentityChange::StartingSize(StartingSize::Tab)),
+    );
+    let wanted = view.read_with(cx, |view, _| view.session_identity.shown());
+    view.update(cx, |view, cx| view.save_pending_drafts(cx));
+    cx.run_until_parked();
+    assert_eq!(
+        store.writes.lock().unwrap().as_slice(),
+        &[(SessionIdentity::default(), wanted)]
+    );
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.config.session_identity, wanted);
+        assert_eq!(view.session_identity.shown(), wanted);
+        assert!(!view.session_identity_pending());
+    });
+}
+
+/// The footer names the session identity draft while it waits to be written.
+#[gpui::test]
+fn the_footer_names_the_session_identity_draft(cx: &mut TestAppContext) {
+    let store = Store::new();
+    let (view, cx) = settings(cx, store.io());
+    report(
+        &view,
+        cx,
+        Report::Preview(SessionIdentityChange::Show(true)),
+    );
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.footer_text(),
+            "Unsaved: \u{2068}session identity\u{2069} \u{2014} saved when this window closes"
+        );
+    });
+}
+
+/// The source window's `WeakEntity`, for a fixture closure that runs after the
+/// test's source window is created.
+fn cx_update_weak(
+    cx: &mut TestAppContext,
+    source: &WindowHandle<SpaceportWindow>,
+) -> WeakEntity<SpaceportWindow> {
+    cx.update(|cx| source.update(cx, |_, _, cx| cx.weak_entity()).unwrap())
+}

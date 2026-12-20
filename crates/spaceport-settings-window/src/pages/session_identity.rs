@@ -15,7 +15,7 @@
 //! badge over a pane: `preview` is called with the values in force and answers
 //! with the two sizes, or with nothing when no pane can hold one — then the
 //! page draws a labelled sample instead, so the controls still show their
-//! effect. Until a window paints them, the samples are what this page shows.
+//! effect.
 
 use crate::look::SettingsLook;
 use crate::ui;
@@ -42,6 +42,7 @@ const COLOR_MONOCHROME: &str = "settings-session-identity-color-monochrome";
 const COLOR_TINTED: &str = "settings-session-identity-color-tinted";
 const TINT_THEME: &str = "settings-session-identity-tint-theme";
 const TINT_CUSTOM: &str = "settings-session-identity-tint-custom";
+const TINT_HEX: &str = "settings-session-identity-tint-hex";
 const MOTION_SYSTEM: &str = "settings-session-identity-motion-system";
 const MOTION_STILL: &str = "settings-session-identity-motion-still";
 const TREATMENT_PREVIOUS: &str = "settings-session-identity-treatment-previous";
@@ -69,6 +70,7 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     SIZE_EXPANDED,
     SIZE_TAB,
     TINT_CUSTOM,
+    TINT_HEX,
     TINT_THEME,
     TREATMENT_NEXT,
     TREATMENT_PREVIOUS,
@@ -91,6 +93,8 @@ pub enum Report {
     Confirm,
     /// The refused write's own values, asked for again.
     Retry,
+    /// The custom tint's hex text was clicked: the window opens its field.
+    TypeTint,
 }
 
 /// The values one render draws.
@@ -114,11 +118,13 @@ type OnReport = dyn Fn(Report, &mut Window, &mut App);
 
 /// The Session identity page: what the feature is, the preview, then the six
 /// controls. `preview` paints the two sizes, or answers none and the page draws
-/// its own labelled samples.
+/// its own labelled samples; `hex_input` is the window's field for a custom
+/// tint's hex the person is typing.
 pub fn session_identity(
     look: SettingsLook<'_>,
     values: Values,
     preview: impl Fn(&SessionIdentity) -> Option<Preview>,
+    hex_input: impl Fn() -> Option<(AnyElement, bool)>,
     on_report: impl Fn(Report, &mut Window, &mut App) + 'static,
 ) -> Div {
     let on_report: Rc<OnReport> = Rc::new(on_report);
@@ -154,7 +160,13 @@ pub fn session_identity(
             SessionIdentityChange::ColorMode,
             &on_report,
         ))
-        .child(tint_row(look, &identity, &values.committed, &on_report))
+        .child(tint_row(
+            look,
+            &identity,
+            &values.committed,
+            &hex_input,
+            &on_report,
+        ))
         .child(choice_row(
             look,
             &catalog::IDENTITY_MOTION,
@@ -213,13 +225,7 @@ fn labelled(look: SettingsLook<'_>, badge: AnyElement, name: String) -> Div {
         .flex_col()
         .items_center()
         .gap(px(6.))
-        .child(
-            div()
-                .h(px(SAMPLE_EXPANDED.1))
-                .flex()
-                .items_center()
-                .child(badge),
-        )
+        .child(badge)
         .child(
             div()
                 .text_size(look.text(10.))
@@ -385,11 +391,12 @@ fn choice_row<T: Copy + PartialEq + 'static>(
 }
 
 /// Tint source: the theme's accent, or a colour of the person's own, which
-/// this page shows and a later slice lets them pick.
+/// this page shows and lets them type as sRGB hex.
 fn tint_row(
     look: SettingsLook<'_>,
     identity: &SessionIdentity,
     committed: &SessionIdentity,
+    hex_input: &dyn Fn() -> Option<(AnyElement, bool)>,
     on_report: &Rc<OnReport>,
 ) -> impl IntoElement {
     let tint = identity.tint;
@@ -423,22 +430,54 @@ fn tint_row(
         ));
     match tint {
         Tint::Theme => row,
-        // The colour itself, as a swatch and the hex the file stores.
-        Tint::Custom(color) => row
-            .control(
+        // The colour itself, as a swatch and the hex the file stores, which a
+        // click opens the window's field to type.
+        Tint::Custom(color) => {
+            let edit = on_report.clone();
+            let typed = hex_input();
+            let hex = match typed {
+                // A typed colour that does not parse keeps the field,
+                // outlined.
+                Some((input, invalid)) => div()
+                    .debug_selector(|| "identity-tint-hex".into())
+                    .w(px(72.))
+                    .flex_none()
+                    .text_size(look.text(11.))
+                    .text_color(rgb(look.subtext()))
+                    .rounded(px(corners::SMALL))
+                    .border_1()
+                    .border_color(rgb(if invalid {
+                        look.ink(0xd45b5b)
+                    } else {
+                        look.active
+                    }))
+                    .child(input)
+                    .into_any_element(),
+                None => div()
+                    .id("identity-tint-hex-text")
+                    .debug_selector(|| "identity-tint-hex".into())
+                    .w(px(72.))
+                    .flex_none()
+                    .text_size(look.text(11.))
+                    .text_color(rgb(look.subtext()))
+                    .role(Role::Button)
+                    .aria_label(message(TINT_HEX, &[]))
+                    .cursor_pointer()
+                    .on_click(move |_, window, cx| {
+                        edit(Report::TypeTint, window, cx);
+                    })
+                    .child(format!("#{color:06x}"))
+                    .into_any_element(),
+            };
+            row.control(
                 div()
                     .debug_selector(|| "identity-tint-swatch".into())
                     .size(px(16.))
                     .rounded(px(corners::SMALL))
                     .bg(rgb(color)),
             )
-            .control(
-                div()
-                    .debug_selector(|| "identity-tint-hex".into())
-                    .text_size(look.text(11.))
-                    .text_color(rgb(look.subtext()))
-                    .child(format!("#{color:06x}")),
-            ),
+            .control(hex)
+        }
     }
 }
 

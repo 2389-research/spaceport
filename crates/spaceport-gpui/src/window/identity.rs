@@ -194,7 +194,21 @@ impl SpaceportWindow {
     /// accepts. `None` where the pane hosts no agent, or where the endpoint is
     /// not this window's to name.
     fn prepare_identity(&mut self, pane: &PaneSurfacePane) -> Option<Commit> {
-        let snapshot = self.live.snapshot.clone()?;
+        let (owner, entries) = self.identity_owner(&pane.pane_id)?;
+        commit_from(
+            owner,
+            entries,
+            &mut self.identity.suffixes,
+            &mut self.identity.allocator,
+        )
+    }
+
+    /// The owner the focused pane's agent record names and every label this
+    /// window lists on its host, before any suffix or slot is allocated.
+    /// `None` where the pane hosts no agent, or where the endpoint is not this
+    /// window's to name.
+    fn identity_owner(&self, pane_id: &str) -> Option<(Owner, Vec<(Owner, Label)>)> {
+        let snapshot = self.live.snapshot.as_ref()?;
         let endpoint = self.endpoints.get(self.selected_endpoint)?;
         let endpoint_id = endpoint.id.as_str();
         let host = label::Host {
@@ -208,19 +222,46 @@ impl SpaceportWindow {
         let focused = snapshot
             .agents
             .iter()
-            .find(|agent| agent.pane_id == pane.pane_id)?;
+            .find(|agent| agent.pane_id == pane_id)?;
         let owner = owner::herdr1(endpoint_id, focused).owner().clone();
-        let mut entries = self.labelled(&snapshot, host);
-        let index = entries.iter().position(|(each, _)| each == &owner)?;
-        let suffix = self.identity.suffixes.resolve(&entries).swap_remove(index);
-        let label = entries.swap_remove(index).1;
-        let slot = self.identity.allocator.allocate(&owner);
-        Some(Commit {
-            label,
-            owner,
-            slot,
-            suffix,
-        })
+        let entries = self.labelled(snapshot, host);
+        Some((owner, entries))
+    }
+
+    /// The focused pane's identity as the corner would prepare it, and the
+    /// room its pane leaves: what Settings' live preview needs. It allocates
+    /// into copies of this window's suffix and slot maps, so previewing
+    /// allocates nothing here, binds no owner and writes no preference; `None`
+    /// where no presented surface has a focused pane hosting an agent, or the
+    /// endpoint is not this window's to name.
+    pub(crate) fn identity_preview(&self) -> Option<(Commit, Rect)> {
+        let surface = self.live.surface.as_deref()?;
+        let pane = self.identity_pane(surface)?;
+        let (owner, entries) = self.identity_owner(&pane.pane_id)?;
+        let mut suffixes = self.identity.suffixes.clone();
+        let mut allocator = self.identity.allocator.clone();
+        let commit = commit_from(owner, entries, &mut suffixes, &mut allocator)?;
+        let metrics = self.metrics();
+        let inner = pane.inner_rect;
+        Some((
+            commit,
+            Rect::new(
+                f32::from(inner.x) * metrics.width,
+                f32::from(inner.y) * metrics.height,
+                f32::from(inner.width) * metrics.width,
+                f32::from(inner.height) * metrics.height,
+            ),
+        ))
+    }
+
+    #[cfg(test)]
+    /// The owners this window's identity map holds and how many suffixes it
+    /// holds, so a test can prove a Settings preview allocates none.
+    pub(crate) fn identity_held(&self) -> (usize, usize) {
+        (
+            self.identity.allocator.save().len(),
+            self.identity.suffixes.count(),
+        )
     }
 
     /// Every agent the window lists on `host`, with the label ID-01 reads it, so
@@ -448,6 +489,27 @@ impl SpaceportWindow {
     }
 }
 
+/// The commit for `owner` from the labels the window already read, allocating
+/// its suffix and slot in `suffixes` and `allocator`; `None` where the owner is
+/// not among the entries.
+fn commit_from(
+    owner: Owner,
+    mut entries: Vec<(Owner, Label)>,
+    suffixes: &mut Suffixes,
+    allocator: &mut Allocator,
+) -> Option<Commit> {
+    let index = entries.iter().position(|(each, _)| each == &owner)?;
+    let suffix = suffixes.resolve(&entries).swap_remove(index);
+    let label = entries.swap_remove(index).1;
+    let slot = allocator.allocate(&owner);
+    Some(Commit {
+        label,
+        owner,
+        slot,
+        suffix,
+    })
+}
+
 /// The box the badge could occupy in `pane` at its largest rung, insets
 /// included: what LY-03 and LY-01 subtract a surface from only when the corner
 /// would draw over it.
@@ -519,7 +581,7 @@ fn rung_selector(density: Density) -> &'static str {
 /// The width `text` takes as the window shapes it in `face` at `at`, which is
 /// what LY-01 measures with: the face is the one the painter draws every part of
 /// the list in, so the measure step and the painter read the same metrics.
-fn shaped(window: &Window, face: &FontConfig, text: &str, at: f32) -> f32 {
+pub(crate) fn shaped(window: &Window, face: &FontConfig, text: &str, at: f32) -> f32 {
     let font = spaceport_widgets::fonts::font_for(face);
     window
         .text_system()
