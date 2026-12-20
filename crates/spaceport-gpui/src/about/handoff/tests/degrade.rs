@@ -140,113 +140,7 @@ fn a_compact_stage_keeps_the_drawing_its_chrome_and_its_identity() {
     let reduced_raster = (vector::REDUCED_WIDTH, vector::REDUCED_HEIGHT);
     let mut identities = Vec::new();
     for scene in Scene::ALL {
-        let mut session = opened();
-        session.scene = scene;
-        let full_frame = frame_on(&session, 1.25, destination, (vector::WIDTH, vector::HEIGHT));
-        let reduced_frame = frame_on(&session, 1.25, destination, reduced_raster);
-        assert_eq!(
-            draw::raster(Style::Vector, destination),
-            reduced_raster,
-            "{scene:?}: the compact box did not pick the reduced raster"
-        );
-        assert_eq!(
-            reduced_frame.as_raw(),
-            frame(&session, 1.25, destination).as_raw()
-        );
-        let ground = ground(scene);
-        let mut error = 0u64;
-        let mut full_ink = 0usize;
-        let mut reduced_ink = 0usize;
-        for (full_texel, reduced_texel) in full_frame
-            .as_raw()
-            .chunks(4)
-            .zip(reduced_frame.as_raw().chunks(4))
-        {
-            for channel in 0..3 {
-                error += u64::from(u8::abs_diff(full_texel[channel], reduced_texel[channel]));
-            }
-            full_ink += usize::from(inked(full_texel, ground));
-            reduced_ink += usize::from(inked(reduced_texel, ground));
-        }
-        let texels = (destination.width * destination.height) as u64;
-        let mean = error as f64 / (texels * 3) as f64;
-        let ratio = reduced_ink as f64 / full_ink.max(1) as f64;
-        // Measured across the ten scenes at this box: a mean of 2.6 to 9.3
-        // levels a channel, and ink coverage of 0.98 to 1.15 of the full
-        // drawing's. The bound leaves room for a scene's own sampling while a
-        // disconnected or missing drawing fails it by far more.
-        assert!(
-            mean <= 12.,
-            "{scene:?}: the reduced drawing is {mean:.2}/255 away from the full one"
-        );
-        assert!(
-            (0.5..=2.0).contains(&ratio),
-            "{scene:?}: the reduced drawing covers {ratio:.2} of the full drawing's ink"
-        );
-
-        // The chrome's outline is drawn on both: the edge scales' marks along
-        // the left and right edges, at logical x 20 and 780, leave ink.
-        let scale_columns = [
-            destination.width / 40,
-            destination.width - 1 - destination.width / 40,
-        ];
-        for column in scale_columns {
-            let marks = (0..destination.height)
-                .filter(|row| {
-                    let at = (*row * destination.width + column) as usize * 4;
-                    inked(&reduced_frame.as_raw()[at..at + 4], ground)
-                })
-                .count();
-            assert!(
-                marks > 4,
-                "{scene:?}: the edge scale drew {marks} samples on column {column}"
-            );
-        }
-
-        // The score strips sit in the band the drawing keeps for them and keep
-        // their beat: the band carries ink, and a step in the beat moves it.
-        let band_top =
-            (score::BAND_TOP * destination.height as f32 / vector::UNITS_HEIGHT) as usize;
-        let band_bottom =
-            (score::BAND_BOTTOM * destination.height as f32 / vector::UNITS_HEIGHT) as usize;
-        let band_ink = |picture: &RgbaImage| {
-            let mut count = 0usize;
-            for row in band_top..band_bottom.min(destination.height as usize) {
-                for column in 0..destination.width as usize {
-                    let at = (row * destination.width as usize + column) * 4;
-                    count += usize::from(inked(&picture.as_raw()[at..at + 4], ground));
-                }
-            }
-            count
-        };
-        let strip = band_ink(&reduced_frame);
-        assert!(
-            strip > 20,
-            "{scene:?}: the score strips drew {strip} samples"
-        );
-        let later = frame_on(&session, 1.35, destination, reduced_raster);
-        assert_ne!(
-            band_ink(&later),
-            strip,
-            "{scene:?}: the score strips did not move with the beat"
-        );
-
-        // The lettering is identity, not detail: the reduced drawing with
-        // lettering on differs from the same drawing with it hidden.
-        let mut bare = session.clone();
-        bare.lettering = false;
-        let without = frame_on(&bare, 1.25, destination, reduced_raster);
-        let changed = reduced_frame
-            .as_raw()
-            .chunks(4)
-            .zip(without.as_raw().chunks(4))
-            .filter(|(on, off)| on != off)
-            .count();
-        assert!(
-            changed > 20,
-            "{scene:?}: hiding the lettering changed {changed} texels"
-        );
-        identities.push(digest(reduced_frame.as_raw()));
+        identities.push(compact_against_full(scene, destination, reduced_raster));
     }
     let distinct: std::collections::BTreeSet<u64> = identities.iter().copied().collect();
     assert_eq!(
@@ -254,6 +148,113 @@ fn a_compact_stage_keeps_the_drawing_its_chrome_and_its_identity() {
         Scene::ALL.len(),
         "two scenes drew the same reduced picture"
     );
+}
+
+/// One scene's compact drawing held against its full drawing, answering the
+/// reduced picture's digest: sampling error, ink coverage, the edge scales, the
+/// score strips and their beat, and the lettering.
+fn compact_against_full(
+    scene: Scene,
+    destination: Destination,
+    reduced_raster: (usize, usize),
+) -> u64 {
+    let mut session = opened();
+    session.scene = scene;
+    let full_frame = frame_on(&session, 1.25, destination, (vector::WIDTH, vector::HEIGHT));
+    let reduced_frame = frame_on(&session, 1.25, destination, reduced_raster);
+    assert_eq!(
+        draw::raster(Style::Vector, destination),
+        reduced_raster,
+        "{scene:?}: the compact box did not pick the reduced raster"
+    );
+    assert_eq!(
+        reduced_frame.as_raw(),
+        frame(&session, 1.25, destination).as_raw()
+    );
+    let ground = ground(scene);
+    let mut error = 0u64;
+    let mut full_ink = 0usize;
+    let mut reduced_ink = 0usize;
+    for (full_texel, reduced_texel) in full_frame
+        .as_raw()
+        .chunks(4)
+        .zip(reduced_frame.as_raw().chunks(4))
+    {
+        for channel in 0..3 {
+            error += u64::from(u8::abs_diff(full_texel[channel], reduced_texel[channel]));
+        }
+        full_ink += usize::from(inked(full_texel, ground));
+        reduced_ink += usize::from(inked(reduced_texel, ground));
+    }
+    let texels = (destination.width * destination.height) as u64;
+    let mean = error as f64 / (texels * 3) as f64;
+    let ratio = reduced_ink as f64 / full_ink.max(1) as f64;
+    // Measured across the ten scenes at this box: a mean of 2.6 to 9.3 levels a
+    // channel, and ink coverage of 0.98 to 1.15 of the full drawing's. The
+    // bound leaves room for a scene's own sampling while a disconnected or
+    // missing drawing fails it by far more.
+    assert!(
+        mean <= 12.,
+        "{scene:?}: the reduced drawing is {mean:.2}/255 away from the full one"
+    );
+    assert!(
+        (0.5..=2.0).contains(&ratio),
+        "{scene:?}: the reduced drawing covers {ratio:.2} of the full drawing's ink"
+    );
+    let scale_columns = [
+        destination.width / 40,
+        destination.width - 1 - destination.width / 40,
+    ];
+    for column in scale_columns {
+        let marks = (0..destination.height)
+            .filter(|row| {
+                let at = (*row * destination.width + column) as usize * 4;
+                inked(&reduced_frame.as_raw()[at..at + 4], ground)
+            })
+            .count();
+        assert!(
+            marks > 4,
+            "{scene:?}: the edge scale drew {marks} samples on column {column}"
+        );
+    }
+    let band_top = (score::BAND_TOP * destination.height as f32 / vector::UNITS_HEIGHT) as usize;
+    let band_bottom =
+        (score::BAND_BOTTOM * destination.height as f32 / vector::UNITS_HEIGHT) as usize;
+    let band_ink = |picture: &RgbaImage| {
+        let mut count = 0usize;
+        for row in band_top..band_bottom.min(destination.height as usize) {
+            for column in 0..destination.width as usize {
+                let at = (row * destination.width as usize + column) * 4;
+                count += usize::from(inked(&picture.as_raw()[at..at + 4], ground));
+            }
+        }
+        count
+    };
+    let strip = band_ink(&reduced_frame);
+    assert!(
+        strip > 20,
+        "{scene:?}: the score strips drew {strip} samples"
+    );
+    let later = frame_on(&session, 1.35, destination, reduced_raster);
+    assert_ne!(
+        band_ink(&later),
+        strip,
+        "{scene:?}: the score strips did not move with the beat"
+    );
+    let mut bare = session.clone();
+    bare.lettering = false;
+    let without = frame_on(&bare, 1.25, destination, reduced_raster);
+    let changed = reduced_frame
+        .as_raw()
+        .chunks(4)
+        .zip(without.as_raw().chunks(4))
+        .filter(|(on, off)| on != off)
+        .count();
+    assert!(
+        changed > 20,
+        "{scene:?}: hiding the lettering changed {changed} texels"
+    );
+    digest(reduced_frame.as_raw())
 }
 
 /// The compact rule follows the device box the stage is given: every viewport
