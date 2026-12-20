@@ -365,6 +365,50 @@ fn a_resize_while_the_badge_is_pressed_cancels_its_click(cx: &mut TestAppContext
 }
 
 #[gpui::test]
+fn escape_closes_find_before_it_dismisses_a_due_tooltip(cx: &mut TestAppContext) {
+    let (view, cx) = window(true, 100, 30, cx);
+    let at = plate(cx);
+    cx.simulate_mouse_move(at, None::<MouseButton>, Modifiers::default());
+    advance(&view, DWELL, cx);
+    assert!(cx.debug_bounds("identity-tooltip").is_some());
+    // The find bar opens over the corner: the tooltip is not the top surface.
+    run(&view, Command::Find, cx);
+    assert!(view.read_with(cx, |view, _| view.find.is_some()));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(
+        view.read_with(cx, |view, _| view.find.is_none()),
+        "the badge's Escape ate the find bar's dismissal"
+    );
+    // With the corner free again, Escape dismisses the tooltip it was due.
+    draw(cx);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    draw(cx);
+    assert!(cx.debug_bounds("identity-tooltip").is_none());
+}
+
+#[gpui::test]
+fn the_tooltip_stays_inside_a_narrow_cells_box(cx: &mut TestAppContext) {
+    let (view, cx) = window(true, 30, 8, cx);
+    // A terminal cells box narrower than the tooltip's preferred width: the box
+    // shrinks to fit instead of spilling past its right edge.
+    cx.simulate_resize(size(px(420.), px(360.)));
+    draw(cx);
+    let at = plate(cx);
+    cx.simulate_mouse_move(at, None::<MouseButton>, Modifiers::default());
+    advance(&view, DWELL, cx);
+    let tip = cx
+        .debug_bounds("identity-tooltip")
+        .expect("the one tooltip is drawn after its dwell");
+    let bounds = view.read_with(cx, |view, _| view.bounds);
+    assert!(
+        tip.left() >= bounds.origin.x && tip.right() <= bounds.origin.x + bounds.size.width,
+        "the tooltip left its cells box: tip {tip:?}, cells {bounds:?}"
+    );
+}
+
+#[gpui::test]
 fn a_selection_drag_through_the_badge_hides_it_and_a_press_under_it_peeks_first(
     cx: &mut TestAppContext,
 ) {

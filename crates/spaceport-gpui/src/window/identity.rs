@@ -80,6 +80,10 @@ pub(crate) struct Identity {
     /// What a reader does to the badge: the click that folds it, Peek, Hide, the
     /// timed reveal, the tooltip's dwell and the fold IN-02 keeps (B4).
     control: gesture::Control,
+    /// The plate the corner's ladder decided this frame, drawn or covered: what
+    /// a release in hand is measured against, so a resize or a change of
+    /// destination while the press is down cancels its click (PRD §06).
+    current: Option<Placement>,
     /// The rung the ladder drew last frame, which a fold is asked for from.
     drawn: Option<Density>,
     /// Whether the window owes the reader IN-02's sentence about a pane too
@@ -90,10 +94,6 @@ pub(crate) struct Identity {
     /// The motion clock this frame reads, set once a frame so that a reveal, the
     /// tooltip's dwell and the badge itself agree on one instant.
     now: std::time::Instant,
-    /// The plate the corner's ladder decided this frame, drawn or covered: what
-    /// a release in hand is measured against, so a resize or a change of
-    /// destination while the press is down cancels its click (PRD §06).
-    current: Option<Placement>,
     /// The plate the last frame drew, when it drew one: what the pointer presses
     /// and the tooltip describes.
     shown: Option<Placement>,
@@ -109,11 +109,11 @@ impl Default for Identity {
             allocator: Allocator::new(),
             bound: None,
             control: gesture::Control::default(),
+            current: None,
             drawn: None,
             explain: false,
             fit: Fit::default(),
             now: crate::motion::now(),
-            current: None,
             shown: None,
             suffixes: Suffixes::new(),
         }

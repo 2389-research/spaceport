@@ -7,9 +7,10 @@
 //! the agent's own status word and what a click does. Nothing here expands the
 //! badge, and nothing is said beside it: the plate's own parts stay as measured.
 //!
-//! Every fact comes from the [`Commit`] the frame drew, so the tooltip cannot
-//! name a destination the badge is not showing, and every word is either the
-//! window's localized one or the daemon's bounded status label. The box stands
+//! Every fact comes from the [`Commit`] the frame drew and the snapshot that
+//! frame read, so the tooltip cannot name a destination the badge is not
+//! showing, and every word is either the window's localized one or the daemon's
+//! bounded status label. The box stands
 //! below the plate while the cells leave room for it and above it otherwise,
 //! keeps inside them either way, and is the pointer's only: the window's own
 //! [`SpaceportWindow::identity_clock`] ends the dwell, and Escape dismisses it
@@ -45,10 +46,16 @@ impl SpaceportWindow {
         let lines = self.identity_tooltip_lines(placement);
         let plate = placement.rect;
         let size = self.bounds.size;
+        let window_width = f32::from(size.width);
         let height = f32::from(size.height);
         // A plate at the physical upper right aligns the box's right edge with
-        // its own, and the box keeps inside the cells it hangs over.
-        let left = (plate.right - WIDTH).max(GAP);
+        // its own, and the box keeps inside the cells it hangs over: on a cells
+        // box narrower than the box it shrinks to fit rather than spilling past
+        // the right edge.
+        let box_width = WIDTH.min((window_width - 2. * GAP).max(0.));
+        let left = (plate.right - box_width)
+            .min((window_width - box_width - GAP).max(GAP))
+            .max(GAP);
         let below = plate.bottom + GAP;
         let rows = lines.len() as f32 * (self.config.ui.size + LINE) + 2. * PADDING;
         let fits_below = below + rows <= height - GAP;
@@ -64,7 +71,7 @@ impl SpaceportWindow {
                         box_.bottom(px(height - plate.top + GAP))
                     }
                 })
-                .w(px(WIDTH))
+                .w(px(box_width))
                 .p(px(PADDING))
                 .flex()
                 .flex_col()

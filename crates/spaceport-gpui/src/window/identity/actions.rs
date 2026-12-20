@@ -27,6 +27,7 @@ use std::time::Instant;
 use super::SpaceportWindow;
 use crate::controls::Command;
 use crate::i18n::fl;
+use crate::identity::state::Corner;
 
 impl SpaceportWindow {
     /// The clock the badge's gestures run on: a reveal that has run out comes
@@ -140,15 +141,21 @@ impl SpaceportWindow {
     }
 
     /// The one key the badge answers itself: Escape dismisses its tooltip
-    /// before the pane reads it. Every other key, IME composition and paste are
-    /// the pane's and pass straight through.
+    /// before the pane reads it, while the corner is the badge's own. A menu,
+    /// find bar, popup or recovery UI holding the corner keeps that Escape for
+    /// itself, so opening Find over a due tooltip takes one Escape to close, not
+    /// two. Every other key, IME composition and paste are the pane's and pass
+    /// straight through.
     pub(crate) fn identity_key_down(
         &mut self,
         event: &KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if event.keystroke.key != "escape" || !self.identity.control.tip(self.identity.now) {
+        if event.keystroke.key != "escape"
+            || !self.identity.control.tip(self.identity.now)
+            || self.corner(self.live.surface.as_deref()) != Corner::Free
+        {
             return;
         }
         self.identity.control.dismiss_tip();
