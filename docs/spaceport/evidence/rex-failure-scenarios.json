@@ -112,6 +112,42 @@
       "expect": "Creation reports an unknown outcome when its receipt is lost, rather than refusing or repeating it."
     },
     {
+      "id": "creation-cancelled-before-send",
+      "rx": ["RX12"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::mutation::a_cancelled_create_writes_no_session_request -- --exact",
+      "proofs": ["control::tests::mutation::a_cancelled_create_writes_no_session_request"],
+      "expect": "A creation cancelled before its write sends no session.create, so nothing can be duplicated."
+    },
+    {
+      "id": "creation-refused",
+      "rx": ["RX12"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::mutation::a_refused_create_names_the_refusal_and_stops -- --exact",
+      "proofs": ["control::tests::mutation::a_refused_create_names_the_refusal_and_stops"],
+      "expect": "A refusal is the server's answer, sent once, and is never retried."
+    },
+    {
+      "id": "creation-truncated-reply",
+      "rx": ["RX12"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::mutation::a_truncated_create_reply_is_an_unknown_outcome -- --exact",
+      "proofs": ["control::tests::mutation::a_truncated_create_reply_is_an_unknown_outcome"],
+      "expect": "A creation reply cut short is an unknown outcome, not a refusal or a success, with one create sent."
+    },
+    {
+      "id": "creation-sent-once-across-reconcile",
+      "rx": ["RX12", "RX19"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::mutation::a_lost_reply_and_its_reconcile_write_at_most_one_create -- --exact",
+      "proofs": ["control::tests::mutation::a_lost_reply_and_its_reconcile_write_at_most_one_create"],
+      "expect": "A lost creation reply plus the roster read that reconciles it put at most one session.create on the wire."
+    },
+    {
       "id": "data-cut-before-input",
       "rx": ["RX16"],
       "channel": "data",

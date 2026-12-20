@@ -1,7 +1,7 @@
 # Rex failure harness — #1053
 
 **Every failure and load scenario #1053 names is listed once, with one command
-to run it. Twenty-one of them are deterministic and run offline in this crate; the
+to run it. Twenty-five of them are deterministic and run offline in this crate; the
 other nine need a live fixture server, a native window or a physical event, and
 are `not_run` below with the reason and the command that would run them.**
 The deterministic run itself starts no Rex server, socket, tunnel or window, and
@@ -76,6 +76,19 @@ with no transport at all.
 - `creation-receipt-lost` · RX12 · RX19 · control — creation reports an unknown
   outcome when its receipt is lost, rather than refusing or repeating it.
   `cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::session::creation_distinguishes_refusal_and_lost_receipt -- --exact`
+- `creation-cancelled-before-send` · RX12 · control — a creation cancelled
+  before its write sends no `session.create`.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::mutation::a_cancelled_create_writes_no_session_request -- --exact`
+- `creation-refused` · RX12 · control — a refusal is the server's answer, sent
+  once, and never retried.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::mutation::a_refused_create_names_the_refusal_and_stops -- --exact`
+- `creation-truncated-reply` · RX12 · control — a creation reply cut short is an
+  unknown outcome with one create sent.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::mutation::a_truncated_create_reply_is_an_unknown_outcome -- --exact`
+- `creation-sent-once-across-reconcile` · RX12 · RX19 · control — a lost
+  creation reply plus the roster read that reconciles it put at most one
+  `session.create` on the wire.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::mutation::a_lost_reply_and_its_reconcile_write_at_most_one_create -- --exact`
 - `data-cut-before-input` · RX16 · data — a lost data channel stops input before
   any control write leaves the client.
   `cargo test --locked -p spaceport-rex-client --all-features --lib control::attachment::tests::data_loss_before_an_input_prevents_any_control_write -- --exact`
