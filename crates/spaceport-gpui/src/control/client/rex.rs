@@ -71,7 +71,7 @@ pub(super) mod watch {
 use super::{Context, Output, exit, unexpected};
 use crate::control::protocol::rex::Receipt as Record;
 use crate::control::protocol::rex::{
-    DoctorReport, Failure, Outcome, ProbeResult, RecoveryOutcome, Verdict,
+    Ability, DoctorReport, Failure, Outcome, ProbeResult, RecoveryOutcome, Verdict,
 };
 use crate::control::protocol::{Request, Response, RexOp};
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
@@ -85,6 +85,10 @@ use std::fmt::Write as _;
 
 #[derive(Deserialize)]
 struct Device {
+    /// What this device offers now, and the proof each refused action lacks.
+    /// Absent when the app answers an older shape, which leaves the line as it was.
+    #[serde(default)]
+    abilities: Vec<Ability>,
     sessions: Option<usize>,
     state: String,
     target: String,
@@ -479,6 +483,23 @@ pub(super) fn output(json: Value) -> crate::Result<Output> {
         if let Some(count) = device.sessions {
             let noun = if count == 1 { "session" } else { "sessions" };
             let _ = write!(text, "  {count} {noun}");
+        }
+        if !device.abilities.is_empty() {
+            let mut can = Vec::new();
+            let mut refused = Vec::new();
+            for ability in &device.abilities {
+                let action = action_of(ability.action);
+                match ability.refusal {
+                    Some(refusal) => refused.push(format!("{action}: {}", refusal_of(refusal))),
+                    None => can.push(action),
+                }
+            }
+            if !can.is_empty() {
+                let _ = write!(text, "\n  can  {}", can.join(" "));
+            }
+            if !refused.is_empty() {
+                let _ = write!(text, "\n  refused  {}", refused.join("  "));
+            }
         }
     }
     Ok(Output {
