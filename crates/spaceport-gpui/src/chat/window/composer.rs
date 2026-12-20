@@ -55,7 +55,7 @@ impl SpaceportWindow {
 
     /// Keeps every chat's composer styled, holding the words a previous launch
     /// saved, and keyboard-ready, says whether anything shown changed.
-    pub(super) fn sync_chat_composers(&mut self, cx: &mut Context<Self>) -> bool {
+    pub(super) fn sync_chat_composers(&mut self, cx: &mut Context<Self>, now_ms: u64) -> bool {
         let mut changed = false;
         let font = self.chat_font();
         let theme = self.theme.clone();
@@ -143,6 +143,7 @@ impl SpaceportWindow {
             } = pane;
             let epoch = session.since().map(|cursor| cursor.epoch);
             changed |= questions.sync(&session.transcript().questions, epoch, &font, &theme, cx);
+            changed |= questions.invalidate_reviews(now_ms);
         }
         changed
     }

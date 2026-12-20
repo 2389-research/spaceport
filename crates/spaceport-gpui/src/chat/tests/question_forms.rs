@@ -16,7 +16,7 @@ use gpui::{Entity, EntityInputHandler as _, Modifiers, TestAppContext, VisualTes
 use spaceport_chat_core::status::Primary;
 use spaceport_chat_protocol::{
     Answer, Change, Command, FieldAnswer, Question, QuestionField, QuestionId, QuestionKind,
-    QuestionOption, QuestionValue,
+    QuestionOption, QuestionValue, SessionInfo,
 };
 use spaceport_client::ConnectTarget;
 
@@ -25,6 +25,7 @@ mod edits;
 mod handoff;
 mod receipts;
 mod review_render;
+mod review_send;
 mod reviewed;
 mod reviews;
 mod stage;
@@ -122,6 +123,11 @@ fn editor_question() -> Question {
 fn asking(questions: Vec<Question>) -> ServerMessage {
     let mut transcript = Transcript::new("Claude");
     transcript.entries = vec![agent(1, "Ready.")];
+    transcript.session = Some(SessionInfo {
+        cwd: None,
+        id: "c0ffee".into(),
+        title: None,
+    });
     transcript.status = Status::Working;
     transcript.questions = questions;
     ServerMessage::Snapshot {
@@ -156,6 +162,12 @@ fn click(selector: &'static str, cx: &mut VisualTestContext) {
     cx.simulate_click(bounds.center(), Modifiers::default());
 }
 
+/// Confirms the review of the fixture's one question, as its confirm control
+/// does.
+fn confirm(cx: &mut VisualTestContext) {
+    click("chat-review-confirm-0", cx);
+}
+
 fn sent(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> bool {
     view.read_with(cx, |view, _| {
         view.chats
@@ -176,6 +188,7 @@ fn a_two_field_answer_matches_the_shared_model(cx: &mut TestAppContext) {
     click("chat-question-input-0-1", cx);
     cx.simulate_input("Run both.");
     click("chat-question-submit-0", cx);
+    confirm(cx);
 
     let (question, answer) = answered(&mut stream, "answer");
     assert_eq!(question, QuestionId(1));
@@ -242,6 +255,7 @@ fn decline_and_cancel_are_separate_outcomes(cx: &mut TestAppContext) {
     let mut stream = attach_with(&view, &program, asking(vec![two_fields()]), cx);
 
     click("chat-question-decline-0", cx);
+    confirm(cx);
     assert_eq!(answered(&mut stream, "decline").1, Answer::Decline);
 
     // A fresh request with the same shape carries the other outcome.
@@ -271,6 +285,7 @@ fn decline_and_cancel_are_separate_outcomes(cx: &mut TestAppContext) {
         applied && cx.debug_bounds("chat-question-cancel-0").is_some()
     });
     click("chat-question-cancel-0", cx);
+    confirm(cx);
     assert_eq!(answered(&mut stream, "cancel").1, Answer::Cancel);
 }
 
@@ -471,6 +486,7 @@ fn a_select_changes_with_the_arrows(cx: &mut TestAppContext) {
         Some(1)
     );
     click("chat-question-submit-0", cx);
+    confirm(cx);
     assert_eq!(
         answered(&mut stream, "answer").1,
         Answer::Submit {
@@ -488,13 +504,32 @@ fn a_select_changes_with_the_arrows(cx: &mut TestAppContext) {
 fn an_unsupported_field_refuses_the_question_whole(cx: &mut TestAppContext) {
     let (view, _peer, cx) = open(cx, ConnectTarget::Local);
     let program = Program::new();
-    let mut stream = attach_with(&view, &program, asking(vec![unsupported()]), cx);
+    let _stream = attach_with(&view, &program, asking(vec![unsupported()]), cx);
 
     assert!(cx.debug_bounds("chat-question-unsupported-0").is_some());
+    // Every action is disabled, because the delivery refuses any answer to a
+    // question holding a field this window cannot show. The draft stays.
     click("chat-question-submit-0", cx);
-    assert!(!sent(&view, cx), "no partial answer is sent");
     click("chat-question-decline-0", cx);
-    assert_eq!(answered(&mut stream, "decline").1, Answer::Decline);
+    click("chat-question-cancel-0", cx);
+    assert!(
+        cx.debug_bounds("chat-review-0-submit").is_none()
+            && cx.debug_bounds("chat-review-0-decline").is_none()
+            && cx.debug_bounds("chat-review-0-cancel").is_none(),
+        "no answer of any kind enters review"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view
+            .chats
+            .pane("w1:p1")
+            .is_some_and(|pane| pane.answers.answering(QuestionId(1)).is_none()
+                && pane.questions.card(0).is_some_and(|card| !card.sending()))),
+        "no answer is handed over or sent"
+    );
+    assert!(
+        cx.debug_bounds("chat-question-0").is_some(),
+        "the form stays editable"
+    );
 }
 
 #[gpui::test]
@@ -606,6 +641,7 @@ fn a_disconnect_unwedges_a_submitted_form(cx: &mut TestAppContext) {
 
     click("chat-question-option-0-0-0", cx);
     click("chat-question-submit-0", cx);
+    confirm(cx);
     let mut stream = stream;
     let _ = answered(&mut stream, "answer");
     assert!(sent(&view, cx), "the answer waits for the program");
@@ -633,6 +669,7 @@ fn a_disconnect_unwedges_a_submitted_form(cx: &mut TestAppContext) {
         })
     });
     click("chat-question-submit-0", cx);
+    confirm(cx);
     assert_eq!(
         answered(&mut stream, "answer").1,
         Answer::Submit {

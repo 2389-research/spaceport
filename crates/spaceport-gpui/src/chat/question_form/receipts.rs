@@ -73,7 +73,9 @@ struct Sent {
 /// reviewed from.
 #[derive(Debug)]
 pub(crate) struct Receipt {
-    /// The command the session correlated the answer with.
+    /// The command the session correlated the answer with, read by tests that
+    /// prove which command an outcome belongs to.
+    #[cfg(test)]
     command: CommandId,
     /// What the session concluded of that command.
     delivery: Delivery,
@@ -83,6 +85,7 @@ pub(crate) struct Receipt {
 
 impl Receipt {
     /// The command that carried the answer.
+    #[cfg(test)]
     pub(crate) fn command(&self) -> CommandId {
         self.command
     }
@@ -108,6 +111,7 @@ impl Receipt {
     /// run each keep the draft, because each leaves the person something to
     /// review again, and a newer draft asked under the same id was never the
     /// one answered.
+    #[cfg(test)]
     pub(crate) fn clears(&self, card: &Card) -> bool {
         self.delivery == Delivery::Accepted && self.names(card)
     }
@@ -177,6 +181,7 @@ impl Receipts {
                 self.settled.pop_front();
             }
             self.settled.push_back(Receipt {
+                #[cfg(test)]
                 command,
                 delivery,
                 review: sent.review,

@@ -1,5 +1,7 @@
 //! A pending structured question as a native form: one control per field,
-//! its reason when an answer is refused, and Submit, Decline and Cancel.
+//! its reason when an answer is refused, and Submit, Decline and Cancel. The
+//! action enters the review panel, confirms once through the reviewed stage,
+//! and draws what became of the answer beside the draft.
 //! A draft is the chat's, keyed by the request it answers; the shared controls
 //! only draw it.
 
@@ -36,14 +38,38 @@ impl SpaceportWindow {
             ),
         };
         let can_answer = chat.attached();
-        chat.questions
-            .cards()
-            .iter()
-            .enumerate()
-            .map(|(index, card)| {
-                self.render_question_card(chat, index, card, &target, can_answer, &hues, cx)
-            })
-            .collect()
+        let pane_id = chat.target.pane_id.clone();
+        let mut rendered = Vec::with_capacity(chat.questions.cards().len());
+        for (index, card) in chat.questions.cards().iter().enumerate() {
+            if card.stage().held().is_some() {
+                let confirm_pane = pane_id.clone();
+                let confirm = cx.listener(move |this: &mut Self, _: &ClickEvent, window, cx| {
+                    cx.stop_propagation();
+                    this.confirm_question(&confirm_pane, index, window, cx);
+                });
+                let back_pane = pane_id.clone();
+                let back = cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
+                    cx.stop_propagation();
+                    this.edit_question(&back_pane, index, cx);
+                });
+                if let Some(review) = self.render_chat_review(card.stage(), index, confirm, back) {
+                    rendered.push(review);
+                }
+                continue;
+            }
+            let form = self.render_question_card(chat, index, card, &target, can_answer, &hues, cx);
+            let delivery = self.render_chat_delivery(&chat.receipts, card, index);
+            rendered.push(match delivery {
+                Some(delivery) => div()
+                    .flex()
+                    .flex_col()
+                    .child(form)
+                    .child(delivery)
+                    .into_any_element(),
+                None => form,
+            });
+        }
+        rendered
     }
 
     #[allow(
@@ -154,8 +180,8 @@ impl SpaceportWindow {
             .into_any_element()
     }
 
-    /// The three actions, disabled while the request is disconnected or a
-    /// submission waits for its outcome.
+    /// The three actions, disabled while the request is disconnected, a
+    /// submission waits for its outcome, or the question cannot be shown.
     fn render_question_actions(
         &self,
         pane_id: &str,
@@ -164,19 +190,13 @@ impl SpaceportWindow {
         can_answer: bool,
         cx: &mut Context<Self>,
     ) -> Div {
-        let idle = !card.sending() && can_answer;
+        let idle = !card.sending() && can_answer && !card.unsupported();
         div()
             .flex()
             .flex_wrap()
             .gap(px(6.))
             .when(!idle, |row| row.opacity(0.6))
-            .child(self.question_button(
-                pane_id,
-                index,
-                Outcome::Submit,
-                idle && !card.unsupported(),
-                cx,
-            ))
+            .child(self.question_button(pane_id, index, Outcome::Submit, idle, cx))
             .child(self.question_button(pane_id, index, Outcome::Decline, idle, cx))
             .child(self.question_button(pane_id, index, Outcome::Cancel, idle, cx))
     }

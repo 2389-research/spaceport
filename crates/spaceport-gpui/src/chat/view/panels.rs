@@ -4,13 +4,6 @@
 
 mod delivery;
 mod questions;
-
-// #755's reviewed send is the review panel's first caller: until it lands only
-// the panel's own tests draw one. Dated 2026-12-16.
-#[allow(
-    dead_code,
-    reason = "2026-12-16: the reviewed send (#755) is the review panel's first caller"
-)]
 mod review;
 
 use super::{super::chats::ChatPane, Hues};

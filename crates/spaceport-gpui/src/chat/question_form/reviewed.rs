@@ -53,8 +53,10 @@
 //! and the shared model checks them. Decline and Cancel carry nothing of the
 //! draft, so a person may take either on a form whose required field they never
 //! filled in: [`Card::answer`] refuses a Submit for that field and takes these
-//! two whole, and so does [`Reviewed::record`]. All three are recorded, because
-//! all three are written to the one draft the person was reading.
+//! two whole, and so does [`Reviewed::record`]. A question holding a field this
+//! window cannot show refuses every action, as the core delivery refuses it.
+//! All three allowed actions are recorded, because all three are written to the
+//! one draft the person was reading.
 //!
 //! Later is none of them. Leaving the form open writes nothing, records nothing
 //! and spends no review, and the draft stays exactly as the person left it, so
@@ -91,7 +93,7 @@
 //! binds the answer to the one draft in this window that produced it, and to the
 //! one session the person reviewed it in.
 
-use super::{Card, CardError, Outcome, Review};
+use super::{Card, CardError, Outcome};
 use gpui::App;
 use spaceport_chat_core::{
     briefing_confirmation::Confirmation, briefing_delivery::ProviderIdentity,
@@ -99,6 +101,77 @@ use spaceport_chat_core::{
 };
 use spaceport_chat_protocol::{Answer, Question};
 use spaceport_client::session_key::{ConnectionGeneration, SessionKey};
+use std::{cell::Cell, rc::Rc};
+
+/// One draft's count of the edits it accepted, which a review of it records so
+/// that the write after the review carries what the person read.
+///
+/// The count is typed rather than a bare number because its last value is not a
+/// revision any later edit could change: an edit accepted past it leaves
+/// [`Spent`](Self::Spent), which names no revision at all, so a review taken
+/// before that edit cannot be mistaken for a draft a person is still editing.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Edits {
+    /// The draft accepted this many edits.
+    Counted(u64),
+    /// The count ran out, so no review can name this draft.
+    Spent,
+}
+
+impl Edits {
+    /// The revision a review of the draft records, or `None` when the count
+    /// ran out and the draft cannot be reviewed.
+    pub(crate) fn revision(self) -> Option<u64> {
+        match self {
+            Self::Counted(count) => Some(count),
+            Self::Spent => None,
+        }
+    }
+
+    /// This count with one more edit accepted. A spent count stays spent, so a
+    /// later edit never hands back a revision a review has already named.
+    fn edited(self) -> Self {
+        match self {
+            Self::Counted(count) => count.checked_add(1).map_or(Self::Spent, Self::Counted),
+            Self::Spent => Self::Spent,
+        }
+    }
+}
+
+/// Counts one edit the draft `edits` belongs to accepted.
+pub(crate) fn count_edit(edits: &Cell<Edits>) {
+    edits.set(edits.get().edited());
+}
+
+/// A local record of the draft at review time. Only [`Card::review`] creates it.
+#[derive(Clone, Debug)]
+pub(crate) struct Review {
+    /// Each card owns a distinct edit counter. Keeping the allocation alive
+    /// prevents a later card from reusing its address.
+    pub(super) card: Rc<Cell<Edits>>,
+    /// The conversation epoch that draft appeared in, which is always known: a
+    /// draft in an unknown epoch issues no review.
+    pub(super) epoch: uuid::Uuid,
+    /// The request whole, so a replacement asked under the same id is another
+    /// review.
+    pub(super) question: Question,
+    /// The count of edits the draft had accepted when it was read.
+    pub(super) revision: u64,
+}
+
+impl Review {
+    /// Whether this review still names `card`: the draft that issued it, still
+    /// in its known epoch, asking the same request whole, at the same count of
+    /// edits. A draft edited and put back, replaced by a reworded request, or
+    /// started again under the same id answers `false`, even when its words and
+    /// its count are the ones the review recorded.
+    pub(crate) fn names(&self, card: &Card) -> bool {
+        Rc::ptr_eq(&card.edits, &self.card)
+            && card.question == self.question
+            && card.epoch == Some(self.epoch)
+            && card.edit_revision() == Some(self.revision)
+    }
+}
 
 /// A review as the core holds it: the action and answer the person took, with
 /// the session facts they took it in, frozen when they reviewed.

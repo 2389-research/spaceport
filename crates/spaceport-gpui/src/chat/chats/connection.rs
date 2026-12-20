@@ -90,7 +90,7 @@ impl ChatPane {
 
     /// Queue success only transfers ownership to the writer. Its receipt
     /// distinguishes an unsent command from an uncertain delivery.
-    pub(super) fn dispatch(&mut self) {
+    pub(crate) fn dispatch(&mut self) {
         let Phase::Linked(link) = &self.phase else {
             return;
         };

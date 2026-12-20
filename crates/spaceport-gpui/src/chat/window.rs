@@ -178,7 +178,7 @@ impl SpaceportWindow {
         self.prepare_chat_visuals(window, cx);
         let now_ms = super::now_ms();
         changed |= self.restore_chat_drafts(cx, now_ms);
-        changed |= self.sync_chat_composers(cx);
+        changed |= self.sync_chat_composers(cx, now_ms);
         self.save_chat_drafts_at(cx, now_ms);
         // A running turn's timer moves once a second.
         let second = now_ms / 1000;
