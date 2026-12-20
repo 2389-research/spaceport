@@ -48,6 +48,12 @@ pub(crate) struct FindBar {
 }
 
 impl FindBar {
+    /// Plants an error label of the test's choosing on the bar's search.
+    #[cfg(test)]
+    pub(crate) fn set_error_for_test(&mut self, error: String) {
+        self.search.set_error_for_test(error);
+    }
+
     /// The cells the shown answer's current match covers in `pane`, the hit
     /// LY-03 reserves. Empty when the answer has no current match, is for
     /// another query, or is for another pane.
@@ -409,6 +415,11 @@ impl SpaceportWindow {
             .search
             .error()
             .map_or_else(|| bar.search.label(), str::to_owned);
+        let count_colour = if bar.search.error().is_some() {
+            theme.ink(theme.palette[1])
+        } else {
+            theme.muted
+        };
         let button = |id: &'static str, icon: &'static str, step: Option<Step>| {
             div()
                 .id(id)
@@ -474,18 +485,7 @@ impl SpaceportWindow {
                         .on_key_down(cx.listener(Self::find_key_down))
                         .on_scroll(|_, _, cx| cx.stop_propagation())
                         .child(div().flex_1().min_w_0().child(bar.input.clone()))
-                        .child(
-                            div()
-                                .debug_selector(|| "find-count".into())
-                                .flex_none()
-                                .px(px(4.))
-                                .text_color(rgb(if bar.search.error().is_some() {
-                                    theme.ink(theme.palette[1])
-                                } else {
-                                    theme.muted
-                                }))
-                                .child(label),
-                        )
+                        .child(count_label(label, count_colour))
                         .child(button(
                             "find-older",
                             "icons/chevron-up.svg",
@@ -500,6 +500,19 @@ impl SpaceportWindow {
                 ),
         )
     }
+}
+
+/// The bar's match count or error text. It yields the plate's slack so the
+/// bar paints inside the plate the identity reserves as its obstacle.
+fn count_label(label: String, colour: u32) -> Div {
+    div()
+        .debug_selector(|| "find-count".into())
+        .flex_shrink(1.)
+        .min_w_0()
+        .truncate()
+        .px(px(4.))
+        .text_color(rgb(colour))
+        .child(label)
 }
 
 fn pane_of<'a>(surface: &'a PaneSurfaceFrame, pane_id: &str) -> Option<&'a PaneSurfacePane> {

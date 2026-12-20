@@ -230,6 +230,32 @@ fn the_find_corner_reserves_the_bar_it_draws(cx: &mut TestAppContext) {
     }
 }
 
+/// The find bar's controls stay inside the plate the identity reserves as its
+/// obstacle as long as a badge can be placed: the count elides and the fixed
+/// controls fit in the narrowest badge-bearing pane.
+#[gpui::test]
+fn a_narrow_find_bar_paints_inside_the_reserved_plate(cx: &mut TestAppContext) {
+    let (view, cx) = window(15, 8, cx);
+    open_find(&view, cx);
+    view.update(cx, |view, _| {
+        view.find
+            .as_mut()
+            .expect("the find bar is open")
+            .set_error_for_test(
+                "Scroll not sent: the daemon refused a very long error message".into(),
+            );
+    });
+    draw(cx);
+    let bar = cx.debug_bounds("find-bar").expect("the find bar draws");
+    for id in ["find-count", "find-older", "find-newer", "find-close"] {
+        let bounds = cx.debug_bounds(id).unwrap_or_else(|| panic!("{id} draws"));
+        assert!(
+            bounds.left() >= bar.left() - px(0.5) && bounds.right() <= bar.right() + px(0.5),
+            "{id} paints outside the reserved bar {bar:?}: {bounds:?}"
+        );
+    }
+}
+
 /// The badge clears the find bar it yields to: no plate pixel hides behind the
 /// bar's real height.
 #[gpui::test]
