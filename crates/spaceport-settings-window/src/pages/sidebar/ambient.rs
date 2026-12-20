@@ -3,8 +3,8 @@
 //! Seventy-seven styles are more than a four-way strip can hold, and a bare name
 //! does not explain them, so the row keeps a control showing the scene in force
 //! and the choice moves into a searchable gallery. The gallery lists every style
-//! as a tile under the groups they come in: Off alone, the beacon under Fleet,
-//! the ten Alien Instruments and the sixteen Exo Array studies in their four
+//! as a tile under the groups they come in: Off alone, the beacon, the garden and the
+//! fleet weather under Fleet, the ten Alien Instruments and the sixteen Exo Array studies in their four
 //! families, the Duty Cycle's seven, the Far Reach's twenty, the Night Shift's
 //! ten and the Nearfield's ten.
 //!
