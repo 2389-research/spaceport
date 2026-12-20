@@ -5,6 +5,7 @@ mod callsign;
 mod collisions;
 mod colours;
 mod displays;
+mod fit;
 mod fixtures;
 mod harness;
 mod hashing;

@@ -1,0 +1,216 @@
+// ABOUTME: Pins the identity's wiring in a window: where the badge mounts, Zen, an inactive window.
+// ABOUTME: A GPUI test: the ladder itself and its restore clock are pinned in identity/tests/fit.rs.
+
+#![allow(clippy::expect_used, clippy::unwrap_used)]
+
+use super::*;
+use crate::controls::Command;
+use crate::sidebar::layout_tests::{fixture_window, full_draw, snapshot};
+use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
+use spaceport_client::protocol::{
+    ClientShellSnapshot, FrameData, PaneSurfaceFrame, PaneSurfacePane, SurfaceRect,
+};
+
+/// A window whose identity is switched on, drawing one agent pane that fills a
+/// `cols` × `rows` frame.
+fn window(
+    cols: u16,
+    rows: u16,
+    cx: &mut TestAppContext,
+) -> (Entity<SpaceportWindow>, &mut VisualTestContext) {
+    let (view, cx) = cx.add_window_view(move |window, cx| {
+        let mut view = fixture_window(window, cx);
+        let mut shown = snapshot(1);
+        shown.focused_workspace_id = Some("w0".into());
+        shown.focused_tab_id = Some("t0".into());
+        shown.focused_pane_id = Some("p0".into());
+        view.live.snapshot = Some(Arc::new(shown.clone()));
+        view.live.surface = Some(Arc::new(surface(&shown, cols, rows)));
+        view.config.session_identity.enabled = true;
+        view.active = true;
+        view
+    });
+    cx.simulate_resize(size(px(1_200.), px(720.)));
+    draw(cx);
+    (view, cx)
+}
+
+/// The frame one focused Herdr 1 agent pane fills.
+fn surface(snapshot: &ClientShellSnapshot, cols: u16, rows: u16) -> PaneSurfaceFrame {
+    let rect = SurfaceRect {
+        x: 0,
+        y: 0,
+        width: cols,
+        height: rows,
+    };
+    PaneSurfaceFrame {
+        boot_id: snapshot.boot_id.clone(),
+        projection_revision: snapshot.revision,
+        surface_revision: 1,
+        frame: FrameData {
+            width: cols,
+            height: rows,
+            cells: Vec::new(),
+            cursor: None,
+            hyperlinks: Vec::new(),
+            graphics: Vec::new(),
+        },
+        panes: vec![PaneSurfacePane {
+            pane_id: "p0".into(),
+            content_revision: 1,
+            rect,
+            inner_rect: rect,
+            scrollbar_rect: None,
+            scroll: None,
+            focused: true,
+            mouse_reporting: false,
+            sgr_pixel_mouse: false,
+            alternate_screen_active: false,
+            pixel_width: 0,
+            pixel_height: 0,
+        }],
+        splits: Vec::new(),
+        popup: None,
+        graphics: Default::default(),
+    }
+}
+
+fn draw(cx: &mut VisualTestContext) {
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+}
+
+/// Runs one command and draws what it changed.
+fn run(view: &Entity<SpaceportWindow>, command: Command, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| view.update(cx, |view, cx| view.command(command, window, cx)));
+    draw(cx);
+}
+
+/// Replaces the frame the window shows, as a resize of the daemon's grid does.
+fn reframe(view: &Entity<SpaceportWindow>, cols: u16, rows: u16, cx: &mut VisualTestContext) {
+    view.update(cx, |view, _| {
+        let shown = view.live.snapshot.clone().expect("a snapshot");
+        view.live.surface = Some(Arc::new(surface(&shown, cols, rows)));
+    });
+    draw(cx);
+}
+
+/// The size of the window's cells box, as the canvas under it reports it.
+fn cells(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> gpui::Bounds<gpui::Pixels> {
+    view.read_with(cx, |view, _| view.bounds)
+}
+
+#[gpui::test]
+fn the_badge_hangs_at_the_focused_panes_corner(cx: &mut TestAppContext) {
+    let (view, cx) = window(100, 30, cx);
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the badge is drawn over the focused pane");
+    assert!(
+        cx.debug_bounds("identity-full").is_some(),
+        "a pane with this much room draws the expanded plate"
+    );
+    // The plate stands 12 px in from the pane's physical upper right, which is
+    // the anchor LY-01 states, inside the cells box the window laid out.
+    let corner = cells(&view, cx);
+    let cell_width = view.read_with(cx, |view, _| view.cell_width);
+    let pane_right = corner.origin.x + px(100. * cell_width);
+    let expanded = crate::identity::display::Density::Expanded.metrics();
+    assert_eq!(plate.right(), pane_right - px(12.));
+    assert_eq!(plate.top(), corner.origin.y + px(12.));
+    assert_eq!(plate.size.width, px(expanded.width));
+    assert_eq!(plate.size.height, px(expanded.height));
+    // The sign is drawn in its own mark box, wherever the badge hangs: a path
+    // is painted in window coordinates (identity/tests/painting.rs pins the
+    // arithmetic).
+    let mark = cx.debug_bounds("identity-mark").expect("the mark");
+    let sign = cx.debug_bounds("identity-sign").expect("the sign");
+    assert_eq!(sign, mark);
+    assert!(mark.left() >= plate.left() && mark.right() <= plate.right());
+}
+
+#[gpui::test]
+fn a_narrow_pane_folds_to_the_tab_and_keeps_it(cx: &mut TestAppContext) {
+    let (view, cx) = window(100, 30, cx);
+    assert!(cx.debug_bounds("identity-full").is_some());
+    // A pane that no longer holds the plate takes the tab at once, and the tab
+    // is measured rather than assumed.
+    reframe(&view, 30, 8, cx);
+    let tab = cx
+        .debug_bounds("identity-tab")
+        .expect("the folded tab is drawn");
+    assert!(cx.debug_bounds("identity-full").is_none());
+    assert_eq!(tab.size.height, px(32.));
+    assert!(tab.size.width >= px(112.) && tab.size.width <= px(240.));
+    // With room again the corner waits out LY-02's restore window: this frame
+    // is still the tab, and the corner asks for the frame that ends the wait.
+    reframe(&view, 100, 30, cx);
+    assert!(cx.debug_bounds("identity-tab").is_some());
+    let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+    assert!(asked > 0, "a pending restore asks for a frame");
+}
+
+#[gpui::test]
+fn zen_hides_the_badge_without_changing_what_was_asked_for(cx: &mut TestAppContext) {
+    let (view, cx) = window(100, 30, cx);
+    let before = view.read_with(cx, |view, _| view.config.session_identity);
+    assert!(cx.debug_bounds("identity-badge").is_some());
+    // Zen takes the window's chrome, and the badge with it, without rewriting
+    // the size or the preference that chose it.
+    run(&view, Command::ToggleZenMode, cx);
+    assert!(
+        cx.debug_bounds("identity-badge").is_none(),
+        "Zen hides the overlay"
+    );
+    assert_eq!(
+        view.read_with(cx, |view, _| view.config.session_identity),
+        before
+    );
+    run(&view, Command::ToggleZenMode, cx);
+    assert!(
+        cx.debug_bounds("identity-full").is_some(),
+        "leaving Zen draws the size that fits again"
+    );
+}
+
+#[gpui::test]
+fn an_inactive_window_keeps_its_badge_static(cx: &mut TestAppContext) {
+    let (view, cx) = window(100, 30, cx);
+    reframe(&view, 30, 8, cx);
+    assert!(cx.debug_bounds("identity-tab").is_some());
+    // The reader is looking at another window: the corner keeps the tab it has,
+    // and asks for no frame of its own to restore the plate.
+    view.update(cx, |view, _| view.active = false);
+    reframe(&view, 100, 30, cx);
+    assert!(
+        cx.debug_bounds("identity-tab").is_some(),
+        "an inactive window keeps a static badge"
+    );
+    let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+    assert_eq!(asked, 0, "an inactive window schedules no frames");
+}
+
+#[gpui::test]
+fn a_resize_storm_writes_no_preference(cx: &mut TestAppContext) {
+    spaceport_client::isolate_config_home_for_tests();
+    let dir = tempfile::tempdir().expect("a scratch directory");
+    let path = dir.path().join("config.local.toml");
+    let (view, cx) = window(100, 30, cx);
+    view.update(cx, |view, _| view.preference_overrides = Some(path.clone()));
+    let before = view.read_with(cx, |view, _| view.config.session_identity);
+    for (cols, rows) in [(30, 8), (100, 30), (12, 4), (100, 30), (30, 8)] {
+        reframe(&view, cols, rows, cx);
+    }
+    assert!(
+        cx.debug_bounds("identity-badge").is_some(),
+        "the storm ends with the overlay drawn"
+    );
+    assert_eq!(
+        view.read_with(cx, |view, _| view.config.session_identity),
+        before,
+        "no rung change rewrites the preference it was read from"
+    );
+    assert!(
+        !path.exists(),
+        "a fold, a restore and a resize dispatch no save"
+    );
+}

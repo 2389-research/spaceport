@@ -803,6 +803,7 @@ pub(crate) fn fixture_window(
         ambient_occupancy: spaceport_sidebar::ambient::Occupancy::new(),
         ambient_lane_focus: cx.focus_handle(),
         ambient_view,
+        identity: Default::default(),
         #[cfg(feature = "integration-test")]
         input_probe: crate::smoke::InputProbe::default(),
         sidebar_scroll: Default::default(),

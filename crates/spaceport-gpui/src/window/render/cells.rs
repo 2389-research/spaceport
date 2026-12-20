@@ -24,6 +24,7 @@ impl SpaceportWindow {
         let chats = std::mem::take(&mut paint.chats);
         let copy_badge = paint.copy_badge.take();
         let find_bar = paint.find_bar.take();
+        let identity = paint.identity.take();
         let regions = std::mem::take(&mut paint.regions);
         let canvas = self.terminal_canvas(paint, window, cx);
         div()
@@ -33,6 +34,9 @@ impl SpaceportWindow {
             .children(regions)
             .child(canvas)
             .children(chats)
+            // The session identity sits over the cells and under everything
+            // LY-03 reserves, which is what its own fit yields around.
+            .when_some(identity, |terminal, badge| terminal.child(badge))
             .children(self.render_reconnecting(cx))
             .when_some(find_bar, |terminal, bar| terminal.child(bar))
             .when_some(copy_badge, |terminal, badge| terminal.child(badge))

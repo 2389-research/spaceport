@@ -22,11 +22,12 @@
 //! and a list that cannot fit in the narrowest plate all give no placement,
 //! which is how the corner stays `Absent`.
 //!
-//! Two things are later slices'. The four-rung ladder that chooses among the
-//! candidates and the restore hysteresis are B3 (#1375), so this step reads the
-//! preference's own starting size and folds it to the tab when the expanded
-//! plate is over a limit. The mark's material is B2 (#1374), so what comes back
-//! is the box the art is clipped to, not the art.
+//! [`place`] is one request at one size: it takes the preference's starting size
+//! and folds it to the tab when the expanded plate is over a limit. The ladder
+//! that chooses between the rungs, the restore hysteresis and LY-03's yield are
+//! [`fit`](super::fit)'s, which asks [`fit`] for one rung at a time and reads
+//! [`room`] for the spare width LY-02 restores on. What comes back is the box
+//! the art is clipped to, not the art: the mark's material is B2 (#1374).
 
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -34,7 +35,7 @@ use super::display::{Density, Display, Metrics, Part, Role};
 use super::state::Commit;
 
 /// The inset from the usable area's top and right edges (PRD LY-01).
-const INSET: f32 = 12.;
+pub(crate) const INSET: f32 = 12.;
 
 /// The inset on an area narrower than [`NARROW`].
 const TIGHT_INSET: f32 = 8.;
@@ -126,23 +127,41 @@ pub(crate) struct Placement {
     pub(crate) rect: Rect,
 }
 
-/// Where `commit` is drawn in the room `inputs` describes, or `None` where
+/// Where `commit` is drawn in the room `inputs` describes, at the size it
+/// starts from and folded to the tab when that size does not fit; `None` where
 /// nothing may be drawn at all.
 pub(crate) fn place(commit: &Commit, inputs: &Inputs<'_>) -> Option<Placement> {
+    if inputs.start == Density::Expanded
+        && let Some(placement) = fit(commit, inputs, Density::Expanded)
+    {
+        return Some(placement);
+    }
+    fit(commit, inputs, Density::Tab)
+}
+
+/// `commit` at exactly `density`, or `None` when that rung does not fit the room
+/// `inputs` describes: the ladder in [`fit`](super::fit) asks for one rung at a
+/// time. `inputs.start` is not read, because the caller states the rung.
+pub(crate) fn fit(commit: &Commit, inputs: &Inputs<'_>, density: Density) -> Option<Placement> {
     let usable = inputs.usable;
     if usable.width() <= 0. || usable.height() <= 0. {
         return None;
     }
-    let free = clear(anchor(usable), inputs.obstacles);
+    let free = room(usable, inputs.obstacles);
     if free.width() <= 0. || free.height() <= 0. {
         return None;
     }
-    if inputs.start == Density::Expanded
-        && let Some(placement) = expanded(commit, inputs, free, usable)
-    {
-        return Some(placement);
+    match density {
+        Density::Expanded => expanded(commit, inputs, free, usable),
+        Density::Tab => tab(commit, inputs, free, usable),
     }
-    tab(commit, inputs, free, usable)
+}
+
+/// The room a pane leaves the corner: its usable area less the inset LY-01
+/// states for its width, and less the ground other surfaces hold. This is what
+/// LY-02 measures a rung's spare width against.
+pub(crate) fn room(usable: Rect, obstacles: &[Rect]) -> Rect {
+    clear(anchor(usable), obstacles)
 }
 
 /// The room at the usable area's physical upper right, less the inset LY-01
