@@ -13,7 +13,7 @@
 //!
 //! A queued roster is the runtime's: one slot per device, bounded by
 //! `MAX_ROSTER_BYTES` where the observer publishes it and coalesced by
-//! `spaceport_rex_runtime::session`. One stream's command queue and emulator
+//! `spaceport_rex_runtime::subscription` and counted by `spaceport_rex_runtime::session`. One stream's command queue and emulator
 //! history are `core_terminals`' and `spaceport-rex-client`'s. This module owns
 //! only the pools several devices share, so no number here is declared twice.
 //!
