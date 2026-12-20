@@ -39,7 +39,7 @@ version or method set is `incompatible_api` for that device alone.
 | Terminal decode | `spaceport-rex-client::surface` | `surface/`, behind the `terminal` feature | answer a terminal query on an observing stream |
 | Connection record | the runtime: `session::Session`, one per device, held by `registry::Registry<V: HasSession>` | `crates/spaceport-rex-runtime/src/session.rs`, `registry.rs`; the window's `rex::Monitor` is its view | depend on GPUI, hold a window or spawn a task |
 | Executor that waits a backoff and opens the device again | `rex/recovery.rs` today, the runtime's after #1047 | `crates/spaceport-gpui/src/rex/recovery.rs` | decide the curve itself: it reads the schedule the connection record holds |
-| Fleet budgets | `rex/budget.rs` until slice 2 of #1046 | `crates/spaceport-gpui/src/rex/budget.rs` | hold a connection record, or render anything |
+| Fleet budgets | `spaceport-rex-runtime::budget` | `crates/spaceport-rex-runtime/src/budget.rs`; `crates/spaceport-gpui/src/rex/budget.rs` re-exports | hold a connection record, or render anything |
 | Session and agent state | the runtime projects it; `rex/spaces.rs`, `rex/fleet.rs` and `rex/attention.rs` shape it for the window | `crates/spaceport-rex-client/src/control/projection.rs` | infer state from screen text |
 | Operation tracking | runtime receipts | `control/session.rs`, `crates/spaceport-gpui/src/rex/workspace/mutation.rs` | repeat a write whose outcome is unknown |
 | Rendering and input translation | `spaceport-gpui` | `rex/input.rs`, `rex/panes.rs`, `core_terminals/`, `spaceport-terminal` | send input without a verified destination |
@@ -140,8 +140,8 @@ operation record survives one.
 | Terminal snapshot | 4 MiB records, 32 MiB pixels | `surface/snapshot.rs` | one first paint or resume |
 | Watch history | 4096 session IDs, 1 MiB of ID bytes | `spaceport-rex-client` | hidden sessions kept for a return |
 | Queued rosters | 1 per device (newest replaces) | `spaceport-rex-runtime::subscription` | a flood's cost to the window |
-| Parked streams | 4 together, 2 per device | `rex/budget.rs` | attachments kept for the next tab |
-| Input workers | `INPUT_WORKERS` = `PARKED_STREAMS` + 2, so 6 | `rex/budget.rs` | concurrent attachments, including the ones still detaching |
+| Parked streams | 4 together, 2 per device | `spaceport-rex-runtime::budget` | attachments kept for the next tab |
+| Input workers | `INPUT_WORKERS` = `PARKED_STREAMS` + 2, so 6 | `spaceport-rex-runtime::budget` | concurrent attachments, including the ones still detaching |
 | Recovery records | `MAX_RECOVERY` 8 per device | `protocol/rex.rs` | one doctor answer |
 
 Cancellation rules:
@@ -292,10 +292,12 @@ Left open, with its owner:
   never reused for an address within one run; GPUI never mints one, and every event carries it.
 - Each device's connection record is the runtime's `session::Session`, and one window's fleet is
   `registry::Registry<V: HasSession>`; `rex::Monitor` stays the window's view of one record,
-  gains a `session`, and the registry is installed as the GPUI global. What stays in GPUI for
-  now: the executor that waits a backoff and opens the device again (`rex/recovery.rs`), which
-  is [#1047](https://github.com/2389-research/spaceport/issues/1047)'s, and the fleet stream
-  pools (`rex/budget.rs`), which are slice 2 of #1046.
+  gains a `session`, and the registry is installed as the GPUI global. The fleet stream pools
+  moved to `spaceport-rex-runtime::budget` in slice 2 of #1046; `rex/budget.rs` re-exports them.
+  What stays in GPUI for now: the executor that waits a backoff and opens the device again
+  (`rex/recovery.rs`), which is
+  [#1047](https://github.com/2389-research/spaceport/issues/1047)'s. Remaining #1046 slices:
+  terminal workers and operations (slice 3) and the CLI read path (slice 4).
 - Mobile consumption of the runtime is #552's, under its own build, trust and release rules; the
   shared types here are the ones it may use.
 - Direct Tailscale HTTPS has no recorded live qualification yet (#1068), and no live mixed-version
