@@ -106,6 +106,11 @@ fn ax02_contrast_holds_in_both_themes_at_mono_and_tinted_extremes() {
                             contrast(reading.edge, reading.ground)
                         );
                         assert!(
+                            contrast(reading.edge, theme.background) >= 3.,
+                            "{label}: edge against the surface behind the plate is {:.2}:1",
+                            contrast(reading.edge, theme.background)
+                        );
+                        assert!(
                             contrast(reading.contour, reading.stock) >= 3.,
                             "{label}: contour against stock is {:.2}:1",
                             contrast(reading.contour, reading.stock)
@@ -394,33 +399,44 @@ fn t11_malformed_metadata_is_bounded_safe_and_never_stale() {
         local: "Local",
         unknown_host: "Unknown host",
     };
-    let host = Host {
-        alias: Some("ssh://user:secret@tinyboi.example/sock"),
-        endpoint_id: LOCAL,
-        local: false,
-        machine: None,
-    };
-    let label = Source {
-        agent: &agent,
-        host,
-        short: None,
-        snapshot: &listing,
-        words,
+    let mut first = None;
+    for alias in [
+        "ssh://user:secret@tinyboi.example/sock",
+        "clint@tinyboi",
+        "tinyboi:2022",
+        "100.64.0.1",
+        "[::1]:22",
+    ] {
+        let host = Host {
+            alias: Some(alias),
+            endpoint_id: LOCAL,
+            local: false,
+            machine: None,
+        };
+        let label = Source {
+            agent: &agent,
+            host,
+            short: None,
+            snapshot: &listing,
+            words,
+        }
+        .label();
+        assert!(label.headline.chars().count() <= spaceport_sidebar::agents::PANE_CAPTION_LIMIT);
+        assert!(
+            !label
+                .headline
+                .chars()
+                .any(spaceport_client::text::unsafe_char)
+        );
+        assert!(
+            label.host.starts_with("Unknown host "),
+            "{alias:?} reads like a raw endpoint and never reaches a label: {:?}",
+            label.host
+        );
+        assert!(!label.host.contains("secret"));
+        first.get_or_insert_with(|| label.clone());
     }
-    .label();
-    assert!(label.headline.chars().count() <= spaceport_sidebar::agents::PANE_CAPTION_LIMIT);
-    assert!(
-        !label
-            .headline
-            .chars()
-            .any(spaceport_client::text::unsafe_char)
-    );
-    assert!(
-        label.host.starts_with("Unknown host "),
-        "a raw endpoint URI never reaches a label: {:?}",
-        label.host
-    );
-    assert!(!label.host.contains("secret"));
+    let label = first.expect("at least one alias was tested");
 
     // Replacing the metadata gives a new bounded label: nothing stale stays.
     let safe_host = Host {

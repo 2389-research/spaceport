@@ -95,6 +95,15 @@ fn malformed_fields_stay_bounded_safe_and_out_of_the_tooltip_lines() {
         .find(|line| line.starts_with("Status "))
         .expect("the status line");
     assert!(plain(status_line).chars().count() <= "Status ".len() + 80 + 2);
+    // A host alias at its longest bound still leaves every tooltip line
+    // within the caption bound once the "Host " word is prefixed.
+    let mut long_host = placement("agent-tubes", Density::Tab);
+    long_host.display.commit.label.host = format!("host\u{202e}{}", "h".repeat(300));
+    let long_lines = wording::tooltip_lines(&long_host, Some(&status));
+    assert!(
+        long_lines.iter().all(|line| line.chars().count() <= 160),
+        "a long host overflowed a tooltip line: {long_lines:?}"
+    );
 }
 
 #[test]

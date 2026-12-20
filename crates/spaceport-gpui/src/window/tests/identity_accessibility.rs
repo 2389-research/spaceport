@@ -27,7 +27,6 @@ fn window(
     let (view, cx) = cx.add_window_view(move |window, cx| {
         let mut view = fixture_window(window, cx);
         let mut shown = snapshot(1);
-        shown.focused_workspace_id = Some("t0".into());
         shown.focused_workspace_id = Some("w0".into());
         shown.focused_tab_id = Some("t0".into());
         shown.focused_pane_id = Some("p0".into());

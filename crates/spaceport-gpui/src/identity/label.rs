@@ -250,11 +250,38 @@ pub(crate) fn compact(name: &str, alias: Option<&str>) -> String {
 fn readable_alias(text: &str) -> Option<String> {
     let text = safe_line(text)?;
     let folded = text.to_lowercase();
-    let address = folded.contains("://")
+    (!reads_like_address(&folded)).then_some(text)
+}
+
+/// Whether `folded` reads like a raw endpoint address, login or credential
+/// rather than a human-readable host alias: a URI scheme, an `ssh` prefix or
+/// command, any `user@host` login, a `host:port` pair, or an IPv4/IPv6
+/// literal.
+fn reads_like_address(folded: &str) -> bool {
+    if folded.contains("://")
         || folded.starts_with("ssh ")
         || folded.starts_with("ssh:")
-        || (folded.contains('@') && folded.contains(':'));
-    (!address).then_some(text)
+        || folded.contains('@')
+    {
+        return true;
+    }
+    if let Some((host, port)) = folded.split_once(':') {
+        let bracketed = host.starts_with('[') && host.ends_with(']');
+        let raw_v6 = host.contains(':') || folded.matches(':').count() > 1;
+        if raw_v6 || bracketed {
+            return true;
+        }
+        if !port.is_empty() && port.chars().all(|c| c.is_ascii_digit()) {
+            return true;
+        }
+    }
+    let octets: Vec<&str> = folded.split('.').collect();
+    octets.len() == 4
+        && octets.iter().all(|octet| {
+            !octet.is_empty()
+                && octet.chars().all(|c| c.is_ascii_digit())
+                && octet.parse::<u16>().is_ok_and(|value| value <= 255)
+        })
 }
 
 /// `text` as the label shows it: one line of safe text, its whitespace

@@ -218,7 +218,9 @@ impl Reading {
             }
             mark = adjusted;
         }
-        edge = ink_on_chrome(edge, [ground; 3], GRAPHIC_CONTRAST);
+        // The edge is the boundary between the plate and the surface the
+        // badge floats over, so it answers 3:1 on both sides.
+        edge = ink_on_chrome(edge, [ground, theme.background, ground], GRAPHIC_CONTRAST);
         contour = ink_on_chrome(contour, [stock; 3], GRAPHIC_CONTRAST);
         Self {
             contour,

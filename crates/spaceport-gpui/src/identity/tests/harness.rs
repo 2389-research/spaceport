@@ -510,11 +510,18 @@ fn core_terminal(address: &str, title: Option<&str>) -> Terminal {
 /// host word is the alias of the endpoint it reached, and its badge takes a
 /// suffix because no sidebar tab numbers a Core terminal (ID-01's Tab row).
 fn core_label(terminal: &Terminal, alias: &str, short: Option<&str>) -> Label {
+    // The same bounded safe line the Herdr 1 Source applies, so the Core
+    // template a later slice copies never shapes raw title bytes.
     let named = terminal
         .title
         .as_deref()
         .or(terminal.name.as_deref())
-        .map(str::trim)
+        .map(|name| {
+            spaceport_client::text::safe_text(name, spaceport_sidebar::agents::PANE_CAPTION_LIMIT)
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
         .filter(|name| !name.is_empty());
     let (headline, unnamed) = match named {
         Some(name) => (name.to_owned(), false),

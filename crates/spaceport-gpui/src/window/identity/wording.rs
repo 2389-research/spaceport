@@ -22,6 +22,11 @@ use spaceport_sidebar::agents::PANE_CAPTION_LIMIT;
 /// The bound on a status word, matching Herdr's own state-label cap.
 const STATUS_LIMIT: usize = 80;
 
+/// The bound on a host word: the caption cap less the `Host ` word and the
+/// bidi isolate pair the tooltip line adds around it, so the finished line
+/// stays within the same caption bound.
+const HOST_LIMIT: usize = PANE_CAPTION_LIMIT - 8;
+
 /// The bound on a pane code: seven base-32 characters carry every bit of a
 /// digest, so nothing longer can be one.
 const CODE_LIMIT: usize = 8;
@@ -46,7 +51,7 @@ impl Facts {
         let commit = &placement.display.commit;
         Self {
             code: commit.suffix.as_deref().map(bound_code),
-            host: bound(&commit.label.host, PANE_CAPTION_LIMIT),
+            host: bound(&commit.label.host, HOST_LIMIT),
             name: bound(&commit.label.headline, PANE_CAPTION_LIMIT),
             status: status.map(|word| bound(word, STATUS_LIMIT)),
             tab: commit.label.tab,
