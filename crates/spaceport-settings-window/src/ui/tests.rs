@@ -7,7 +7,7 @@ use std::{cell::Cell, rc::Rc};
 
 struct Harness {
     picked: Rc<Cell<Option<u8>>>,
-    element_picked: Rc<Cell<Option<u8>>>,
+    pick_count: Rc<Cell<u8>>,
     off_picked: Rc<Cell<Option<u8>>>,
     checked: bool,
 }
@@ -17,7 +17,7 @@ impl Render for Harness {
         let theme = Theme::default();
         let look = SettingsLook::new(&theme, BASE_UI_SIZE);
         let picked = self.picked.clone();
-        let element_picked = self.element_picked.clone();
+        let pick_count = self.pick_count.clone();
         let off_picked = self.off_picked.clone();
         div()
             .size_full()
@@ -40,7 +40,10 @@ impl Render for Harness {
                 &[(1u8, "One"), (2u8, "Two"), (3u8, "Three")],
                 Some(2),
                 true,
-                move |value, _, _| picked.set(Some(value)),
+                move |value, _, _| {
+                    picked.set(Some(value));
+                    pick_count.set(pick_count.get() + 1);
+                },
             ))
             .child(segmented(
                 look,
@@ -50,30 +53,18 @@ impl Render for Harness {
                 false,
                 move |value, _, _| off_picked.set(Some(value)),
             ))
-            .child(segmented_elements(
-                look,
-                "seg-el",
-                vec![
-                    (1u8, div().child("A").into_any_element()),
-                    (2u8, div().child("B").into_any_element()),
-                ],
-                Some(1),
-                true,
-                |_| true,
-                move |value, _, _| element_picked.set(Some(value)),
-            ))
     }
 }
 
 #[gpui::test]
 fn rows_render_their_parts_and_segments_report_picks(cx: &mut TestAppContext) {
     let picked = Rc::new(Cell::new(None));
-    let element_picked = Rc::new(Cell::new(None));
+    let pick_count = Rc::new(Cell::new(0));
     let off_picked = Rc::new(Cell::new(None));
     let (_, cx) = cx.add_window_view(|_, _| Harness {
         off_picked: off_picked.clone(),
         picked: picked.clone(),
-        element_picked: element_picked.clone(),
+        pick_count: pick_count.clone(),
         checked: true,
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -99,17 +90,61 @@ fn rows_render_their_parts_and_segments_report_picks(cx: &mut TestAppContext) {
     cx.simulate_click(selected, Default::default());
     let off = cx.debug_bounds("seg-off-1").unwrap().center();
     cx.simulate_click(off, Default::default());
+    let off_unchosen = cx.debug_bounds("seg-off-0").unwrap().center();
+    cx.simulate_click(off_unchosen, Default::default());
     cx.run_until_parked();
     assert_eq!(picked.get(), None);
+    assert_eq!(pick_count.get(), 0);
     assert_eq!(off_picked.get(), None);
     let third = cx.debug_bounds("seg-2").unwrap().center();
     cx.simulate_click(third, Default::default());
     cx.run_until_parked();
     assert_eq!(picked.get(), Some(3));
-    let second = cx.debug_bounds("seg-el-1").unwrap().center();
-    cx.simulate_click(second, Default::default());
-    cx.run_until_parked();
-    assert_eq!(element_picked.get(), Some(2));
+    assert_eq!(pick_count.get(), 1);
+}
+
+/// A selected value the strip does not draw leaves every option unmarked and
+/// still clickable.
+#[gpui::test]
+fn an_out_of_range_selection_marks_nothing_and_keeps_options_clickable(cx: &mut TestAppContext) {
+    struct OutOfRange(Rc<Cell<Option<u8>>>);
+
+    impl Render for OutOfRange {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let theme = Theme::default();
+            let look = SettingsLook::new(&theme, BASE_UI_SIZE);
+            let picked = self.0.clone();
+            div().size_full().child(segmented(
+                look,
+                "seg-out",
+                &[(1u8, "Red"), (2u8, "Blue")],
+                Some(9),
+                true,
+                move |value, _, _| picked.set(Some(value)),
+            ))
+        }
+    }
+
+    let picked = Rc::new(Cell::new(None));
+    let (_, cx) = cx.add_window_view(|_, _| OutOfRange(picked.clone()));
+    cx.simulate_accessibility_activation();
+    cx.update(|window, cx| {
+        window.refresh();
+        window.draw(cx).clear(cx);
+    });
+    let tree = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .unwrap_or_else(|| panic!("accessibility was not activated"));
+    assert!(
+        !tree.contains("\"toggled\": \"True\""),
+        "no option is marked chosen: {tree}"
+    );
+    for (selector, value) in [("seg-out-0", 1u8), ("seg-out-1", 2u8)] {
+        let center = cx.debug_bounds(selector).unwrap().center();
+        cx.simulate_click(center, Default::default());
+        cx.run_until_parked();
+        assert_eq!(picked.get(), Some(value));
+    }
 }
 
 /// A tag is drawn from the crate's word for the app that holds the setting.

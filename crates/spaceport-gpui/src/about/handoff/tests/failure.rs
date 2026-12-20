@@ -45,39 +45,3 @@ fn a_panicking_draw_is_a_failure() {
         Err(Error::Picture)
     ));
 }
-
-/// `request` answers whether the stage now shows something else: the first
-/// frame's ground and a new look are changes the window must paint, while a
-/// tick that keeps the look is not.
-#[gpui::test]
-fn request_answers_whether_the_stage_changed(cx: &mut TestAppContext) {
-    let (view, cx) = cx.add_window_view(|_, _| FrameView::new());
-    cx.update(|window, _| window.set_scale_factor(1.));
-    let mut session = opened();
-    let changed = cx.update(|window, cx| {
-        view.update(cx, |view, cx| {
-            view.request(&session, 0., stage(), window, cx)
-        })
-    });
-    assert!(changed, "the first frame's ground is a change on the stage");
-    cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    let changed = cx.update(|window, cx| {
-        view.update(cx, |view, cx| {
-            view.request(&session, 0.5, stage(), window, cx)
-        })
-    });
-    assert!(
-        !changed,
-        "a tick that keeps the look asked the window to paint"
-    );
-    cx.run_until_parked();
-    cx.update(|window, cx| window.draw(cx).clear(cx));
-    session.style = Style::Pixel;
-    let changed = cx.update(|window, cx| {
-        view.update(cx, |view, cx| {
-            view.request(&session, 1., stage(), window, cx)
-        })
-    });
-    assert!(changed, "a new look's ground did not ask for a paint");
-}

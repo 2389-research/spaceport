@@ -35,6 +35,23 @@ pub(crate) fn detail_seed(scope: &str, id: &str, treatment: u8) -> u32 {
     hash(scope, id, u32::from(treatment))
 }
 
+/// The compact JSON array of `fields`, as `JSON.stringify` writes it: no
+/// spaces, the same string escaping, and every non-ASCII scalar kept whole. A
+/// production adapter writes its scope this way, so the runtime, the endpoint
+/// and the workspace cannot run into one another (PRD H-01).
+pub(crate) fn json_array(fields: &[&str]) -> String {
+    let mut array = String::new();
+    array.push('[');
+    for (index, field) in fields.iter().enumerate() {
+        if index > 0 {
+            array.push(',');
+        }
+        write_json_string(&mut array, field);
+    }
+    array.push(']');
+    array
+}
+
 /// The bytes the hash consumes: `["sp-id-v1",scope,id,salt]` as
 /// `JSON.stringify` writes it, in UTF-8 with no BOM and no trailing newline.
 pub(crate) fn tuple_bytes(scope: &str, id: &str, salt: u32) -> Vec<u8> {

@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
@@ -119,12 +120,27 @@ def read_tasks(path: str | None) -> dict[str, dict]:
     return {item["key"]: item.get("value", {}) for item in items if isinstance(item, dict) and "key" in item}
 
 
+def card_for(number: int, tasks: dict[str, dict]) -> dict | None:
+    """The card that carries `number`: the `g<number>` key, or a card whose body
+    links the issue. Older rows (jst1, q9dd, zfkr) predate the key convention and
+    still hold their issue; matching them stops a sync from carding them twice."""
+    card = tasks.get(f"{CARD_PREFIX}{number}")
+    if card is not None:
+        return card
+    link = re.compile(rf"{re.escape(f'https://github.com/{REPO}/issues/{number}')}(?!\d)")
+    for value in tasks.values():
+        body = value.get("body") if isinstance(value, dict) else None
+        if isinstance(body, str) and link.search(body):
+            return value
+    return None
+
+
 def drift(issues: list[dict], tasks: dict[str, dict]) -> Finding:
     """The three drifts between the issue list and the board's tasks."""
     finding = Finding()
     for issue in sorted(issues, key=lambda issue: issue["number"]):
         number = issue["number"]
-        card = tasks.get(f"{CARD_PREFIX}{number}")
+        card = card_for(number, tasks)
         if card is None:
             if issue["state"] == "OPEN":
                 finding.uncarded.append(number)

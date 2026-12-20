@@ -9,7 +9,7 @@ use crate::about::session::{AboutSession, Control, Copy, Field, Route};
 
 /// The session one ordinary open starts with.
 fn open() -> AboutSession {
-    AboutSession::open(false, Demo::Starfield, Field::Ok)
+    AboutSession::open(false, Demo::Starfield, Field::Ok, false)
 }
 
 /// Two opens of the box never share a token, even on the same scene: late work
@@ -197,7 +197,7 @@ fn the_picker_names_the_scene() {
 #[test]
 fn the_development_switch_picks_the_legacy_route() {
     assert_eq!(
-        AboutSession::open(true, Demo::Plasma, Field::Ok).route,
+        AboutSession::open(true, Demo::Plasma, Field::Ok, false).route,
         Route::Legacy
     );
     assert_eq!(open().route, Route::Document);
@@ -206,7 +206,7 @@ fn the_development_switch_picks_the_legacy_route() {
 /// The clocks, run forward by a frame of the box's own tick.
 fn ran(session: &mut AboutSession, seconds: f64) -> bool {
     let token = session.token();
-    session.tick(token, seconds, None, false, false)
+    session.tick(token, seconds, None, false)
 }
 
 /// A selection is a new picture: both clocks start from zero. Selecting the
@@ -381,14 +381,14 @@ fn a_song_is_the_clock_and_a_pause_holds_the_picture() {
     assert!(!session.music_off);
     let token = session.token();
     // The device has presented 40.25 seconds of a score that loops every 33.1.
-    assert!(session.tick(token, 0.5, Some(40.25), false, false));
+    assert!(session.tick(token, 0.5, Some(40.25), false));
     assert_eq!(session.scene_time.seconds(), 40.25);
     assert_eq!(session.module_time.seconds(), 40.25);
 
     // A pause holds every pixel while the song plays on.
     session.toggle_motion();
     assert!(
-        session.tick(token, 0.5, Some(41.), false, false),
+        session.tick(token, 0.5, Some(41.), false),
         "the song stopped"
     );
     assert_eq!(session.scene_time.seconds(), 40.25, "a pause moved");
@@ -396,13 +396,13 @@ fn a_song_is_the_clock_and_a_pause_holds_the_picture() {
 
     // Resuming plays against the audio position, not the frozen frame.
     session.toggle_motion();
-    assert!(session.tick(token, 0.5, Some(41.5), false, false));
+    assert!(session.tick(token, 0.5, Some(41.5), false));
     assert_eq!(session.scene_time.seconds(), 41.5);
 
     // Music off rebases the visual clock at the phase it is showing, and the box
     // counts its own frames from there.
     session.stop_music(Some(41.5));
-    assert!(session.tick(token, 1., None, false, false));
+    assert!(session.tick(token, 1., None, false));
     assert_eq!(session.scene_time.seconds(), 42.5);
 }
 
@@ -428,14 +428,14 @@ fn slow_motion_scales_the_picture_and_not_the_song() {
     let mut session = open();
     session.start_music();
     let token = session.token();
-    assert!(session.tick(token, 0.5, Some(40.25), true, false));
+    assert!(session.tick(token, 0.5, Some(40.25), true));
     assert_eq!(session.module_time.seconds(), 40.25, "the song slowed down");
     assert_eq!(
         session.scene_time.seconds(),
         0.5,
         "the picture followed the song instead of the scaled clock"
     );
-    assert!(session.tick(token, 0.25, Some(40.5), true, false));
+    assert!(session.tick(token, 0.25, Some(40.5), true));
     assert_eq!(session.scene_time.seconds(), 0.75);
     assert_eq!(session.module_time.seconds(), 40.5);
 }
@@ -461,4 +461,113 @@ fn a_fault_after_the_music_was_turned_off_is_no_notice() {
         playing.stopped,
         Some(crate::about::session::Stopped::Device)
     );
+}
+
+/// The host's reduced motion is the box's still: a box opened under it starts on
+/// a composed still — the scene clock at zero and nothing to draw again — while
+/// the score stays the reader's to ask for, and its playhead is not the picture's.
+#[test]
+fn reduced_motion_opens_on_a_composed_still_and_leaves_the_song_alone() {
+    let mut still = AboutSession::open(false, Demo::Starfield, Field::Ok, true);
+    assert!(
+        still.still(),
+        "a box opened under reduced motion is a still"
+    );
+    assert!(
+        !still.paused,
+        "the host's reduced motion is not the reader's pause"
+    );
+    // Silently, nothing runs at all: the picture is the frame it opened on.
+    assert!(!ran(&mut still, 1.), "a still ran its scene clock");
+    assert_eq!(still.scene_time.seconds(), 0.);
+    assert!(!still.asks_for_picture(false, false));
+    // The score may still play under a still picture, and it keeps its own
+    // place while the frame holds.
+    still.music_off = false;
+    assert!(ran(&mut still, 1.), "the song stopped under a still");
+    assert_eq!(still.scene_time.seconds(), 0., "a still moved the picture");
+    assert_eq!(still.module_time.seconds(), 1.);
+    assert!(
+        !still.asks_for_picture(true, false),
+        "a still painted again for its song"
+    );
+}
+
+/// Reduced motion turned on during playback freezes where the picture is, and
+/// turned off again it resumes from that frame rather than jumping to where the
+/// clock would have been: one path in, one path out, and the reader's own pause
+/// still holds through either.
+#[test]
+fn reduced_motion_freezes_mid_playback_and_resumes_from_the_frame_it_held() {
+    let mut session = open();
+    assert!(ran(&mut session, 2.));
+    assert_eq!(session.scene_time.seconds(), 2.);
+    // The host turns it on: the clock holds where the reader was looking.
+    session.reduced = true;
+    assert!(!ran(&mut session, 3.), "the still ran its clock");
+    assert_eq!(session.scene_time.seconds(), 2.);
+    // And off again: one frame's worth from the held frame, not the three
+    // seconds the still took.
+    session.reduced = false;
+    assert!(ran(&mut session, 0.5));
+    assert_eq!(session.scene_time.seconds(), 2.5);
+    // A reader's pause under the still survives it: the drawing stays where they
+    // left it once the host stops asking.
+    session.reduced = true;
+    session.toggle_motion();
+    session.reduced = false;
+    assert!(
+        !ran(&mut session, 1.),
+        "a pause lifted with the host's still"
+    );
+    assert_eq!(session.scene_time.seconds(), 2.5);
+}
+
+/// A song that stops by itself under a reduced still does not jump the picture
+/// to the playhead: the still holds the frame the reader was looking at, as the
+/// reader's own pause already did.
+#[test]
+fn a_stop_under_a_reduced_still_keeps_the_frame_it_held() {
+    let mut session = open();
+    session.start_music();
+    let token = session.token();
+    assert!(session.tick(token, 2., Some(40.), false));
+    assert_eq!(session.scene_time.seconds(), 40.);
+    session.reduced = true;
+    // The sound stops by itself while the host asks for a still.
+    session.music_stopped(crate::about::session::Stopped::Device, Some(41.5));
+    assert_eq!(
+        session.scene_time.seconds(),
+        40.,
+        "a stop under a still jumped the picture to the playhead"
+    );
+}
+
+/// The stage asks for a picture when its look or its box moved, and otherwise
+/// only when the scene clock ran: a still — the reader's pause, or the host's
+/// reduced motion — never asks for one because a song is playing beside it.
+#[test]
+fn a_still_asks_for_a_picture_only_when_its_look_or_box_moves() {
+    let mut session = open();
+    assert!(session.asks_for_picture(true, false), "a running scene");
+    assert!(session.asks_for_picture(false, true), "a moved look");
+    assert!(session.asks_for_picture(true, true));
+    assert!(
+        !session.asks_for_picture(false, false),
+        "a still drew again"
+    );
+
+    session.toggle_motion();
+    assert!(
+        !session.asks_for_picture(true, false),
+        "a pause painted for its song"
+    );
+    assert!(
+        session.asks_for_picture(false, true),
+        "a pause kept an old look"
+    );
+
+    session.reduced = true;
+    assert!(!session.asks_for_picture(true, false));
+    assert!(session.asks_for_picture(false, true));
 }

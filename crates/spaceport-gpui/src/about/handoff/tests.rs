@@ -20,7 +20,7 @@ mod view;
 
 /// A box someone has opened: the session every request below is built for.
 fn opened() -> AboutSession {
-    AboutSession::open(false, Demo::Starfield, Field::Ok)
+    AboutSession::open(false, Demo::Starfield, Field::Ok, false)
 }
 
 /// The stage's box: 400 × 225 logical pixels, which is what it draws at 1×.

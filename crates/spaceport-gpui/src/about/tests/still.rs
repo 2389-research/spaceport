@@ -110,43 +110,6 @@ fn a_paused_box_with_its_song_playing_paints_nothing(cx: &mut TestAppContext) {
     assert_eq!(showing(&view, cx).map(|shown| shown.2), Some(held));
 }
 
-/// Under reduced motion the song the reader asked for still plays, and the
-/// picture stays on the still it opened with: the image is frozen, the sound is
-/// left at the reader's chosen state, and nothing repaints for the song.
-#[gpui::test]
-fn reduced_motion_leaves_the_readers_song_playing(cx: &mut TestAppContext) {
-    cx.update(|cx| cx.set_reduce_motion(true));
-    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
-    open_the_box(&view, cx);
-    playing(&view, cx);
-    display_frame(&view, cx);
-    settle(cx);
-    assert_eq!(showing(&view, cx).map(|shown| shown.2), Some(0.));
-    // The song presents a second: it plays on its own clock while the picture
-    // holds the still it opened with, and no frame is asked for.
-    view.update(cx, |view, _| {
-        view.about_music
-            .present(spaceport_sound::tracker::RATE as u64)
-    });
-    let frames = watch(&view, cx);
-    display_frame(&view, cx);
-    cx.run_until_parked();
-    assert_eq!(
-        frames.get(),
-        0,
-        "a reduced-motion song repainted the picture"
-    );
-    view.read_with(cx, |view, _| {
-        assert!(view.about_music.heard().is_some(), "the song stopped");
-        assert_eq!(
-            view.about.scene_time.seconds(),
-            0.,
-            "the song moved the still"
-        );
-    });
-    assert_eq!(showing(&view, cx).map(|shown| shown.2), Some(0.));
-}
-
 /// The display loop the app runs requests the stage's first picture: the first
 /// frame after an open starts the box's interval, and the next frame a whole
 /// interval later asks for and draws first art. Without that the window's

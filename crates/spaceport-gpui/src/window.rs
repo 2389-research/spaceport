@@ -561,16 +561,12 @@ impl SpaceportWindow {
     /// One display frame while the About box is open: the seconds the window has
     /// run go to the box's clocks, which are the box's to keep, and the stage
     /// asks for the picture at this instant. A box whose reader paused the
-    /// motion with the sound off — or whose host asks for reduced motion — keeps
-    /// its picture still and asks for nothing while the look stands; a palette, a
-    /// style, a ground, the lettering or a chosen scene still asks, because the
-    /// picture is no longer the one on the stage. No frame is drawn while the box
-    /// is hidden.
-    ///
-    /// The window only paints when the stage itself changed — a new look's
-    /// ground stands until its first frame arrives — because the picture that
-    /// lands notifies on its own. A paused box with its song playing therefore
-    /// runs the song's clock and still paints nothing.
+    /// motion with the sound off keeps its clocks still and asks for nothing
+    /// while the look stands; a paused box with a song playing, or a box under
+    /// the host's reduced motion, is a still, and a still asks for a picture
+    /// only when the look or the box moved
+    /// ([`crate::about::AboutSession::asks_for_picture`]).
+    /// No frame is drawn while the box is hidden.
     ///
     /// A stage whose frame failed falls back to the plain document: the credits
     /// alone, with the box's own keys and reading position kept, and no further
@@ -585,6 +581,10 @@ impl SpaceportWindow {
         if self.about.route != crate::about::Route::Document {
             return;
         }
+        // The host's own setting, read every frame: a box that opens under it
+        // opens on a composed still, and one whose reader turns it on mid-play
+        // freezes where it is without a second path to keep.
+        self.about.reduced = cx.reduce_motion();
         // No more than the scene's own rate: the clock is handed whole frames,
         // so a display that runs faster than the drawing composes nothing. The
         // first frame of an open — or of a box coming back — only starts the
@@ -609,7 +609,6 @@ impl SpaceportWindow {
             seconds,
             self.about_music.heard(),
             crate::motion::is_slow(),
-            cx.reduce_motion(),
         );
         let stage = self.about_stage_box(window.viewport_size());
         let elapsed = self.about.scene_time.seconds();
@@ -617,16 +616,14 @@ impl SpaceportWindow {
         let stale = self
             .about_frame
             .update(cx, |frame, _| frame.stale(session, elapsed, stage, window));
-        if !moved && !stale {
+        if !self.about.asks_for_picture(moved, stale) {
             return;
         }
         let session = &self.about;
-        let repaint = self.about_frame.update(cx, |frame, cx| {
+        self.about_frame.update(cx, |frame, cx| {
             frame.request(session, elapsed, stage, window, cx)
         });
-        if repaint {
-            cx.notify();
-        }
+        cx.notify();
     }
 
     /// Shows the credits alone after the stage could not draw a picture. The

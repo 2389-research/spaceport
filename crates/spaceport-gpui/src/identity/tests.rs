@@ -1,9 +1,14 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
 
+mod collisions;
 mod fixtures;
 mod hashing;
+mod labels;
+mod owners;
+mod requests;
 mod slots;
+mod states;
 mod treatments;
 
 /// The assignment the PRD's §12 table states for row `index` of the golden

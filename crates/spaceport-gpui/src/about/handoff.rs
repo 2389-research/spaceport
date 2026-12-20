@@ -513,11 +513,6 @@ impl FrameView {
     /// Asks for the frame `session` wants at `elapsed` in the box the stage has.
     /// One job at a time; the newest request waits behind it, and a zero-sized
     /// stage asks for nothing.
-    ///
-    /// Answers whether the stage now shows something else than it did: a new
-    /// look's ground stands until its first frame arrives, and the window must
-    /// paint it. A tick that keeps the look, and a size that only reshapes the
-    /// frame, change nothing on the stage until the picture lands.
     pub(crate) fn request(
         &mut self,
         session: &AboutSession,
@@ -525,18 +520,16 @@ impl FrameView {
         stage: Size<Pixels>,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> bool {
+    ) {
         let Some(destination) = Destination::of(stage, window.scale_factor()) else {
-            return false;
+            return;
         };
-        let before = self.handoff.look;
         if let Some(input) = self
             .handoff
             .want(FrameInput::of(session, elapsed), destination)
         {
             self.start(input, destination, cx);
         }
-        self.handoff.look != before
     }
 
     /// Whether a frame failed to draw: the box falls back to the plain document

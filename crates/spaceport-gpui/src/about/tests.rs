@@ -7,11 +7,13 @@ use gpui::{VisualTestContext, px, size};
 mod attribution;
 mod bidi;
 mod catalog;
+mod classic;
 mod copy;
 mod document;
 mod en_xa;
 mod fallback;
 mod ink;
+mod layout;
 mod links;
 mod music;
 mod options;
@@ -80,7 +82,7 @@ fn frame(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext, seconds: f6
         view.follow_about_music(cx);
         let open = view.about.token();
         view.about
-            .tick(open, seconds, view.about_music.heard(), false, false);
+            .tick(open, seconds, view.about_music.heard(), false);
     });
 }
 
