@@ -25,14 +25,16 @@
 //! hosts no agent has no identity, because ID-01 reads the records the sidebar
 //! paints and only agents carry them; a herdr-core group draws no badge yet,
 //! since its panes come from Core's own document rather than this frame's
-//! panes; and the window's slots are never retired, which the session store
-//! (A5, #1372) owns.
+//! panes; and the window's allocator is its own for now, so two windows listing
+//! one workspace can give an owner different slots and dyes, and its slots are
+//! never retired: the session store (A5, #1372) owns one shared allocator and
+//! retirement.
 
 use gpui::{prelude::*, *};
 use spaceport_client::protocol::{
     ClientShellSnapshot, PaneSurfaceFrame, PaneSurfacePane, SurfaceRect,
 };
-use spaceport_settings::{FontConfig, Motion, StartingSize};
+use spaceport_settings::{Motion, StartingSize};
 
 mod actions;
 mod elision;
@@ -43,12 +45,12 @@ mod tooltip;
 mod wording;
 
 use super::SpaceportWindow;
-use super::find::BAR_WIDTH;
+use super::find::{BAR_BUTTON, BAR_INSET, BAR_PADDING, BAR_WIDTH};
 use crate::i18n::fl;
 use crate::identity::{
     allocator::{Allocator, Owner},
     collision::Suffixes,
-    display::Density,
+    display::{Density, Role},
     fit::{self, Fit},
     gesture,
     label::{self, Label, Source, Words},
@@ -65,9 +67,13 @@ use crate::terminal_painter::Highlight;
 const CARD_WIDTH: f32 = 420.;
 const CARD_INSET: f32 = 16.;
 
-/// The find bar's own padding, its border and the 6 px it stands off the pane's
-/// edge, above and below its one line of text.
-const FIND_BAR_CHROME: f32 = 22.;
+/// The find bar's own padding and border, and inside it the framed search
+/// field's: 4 px and 1 px at each level around one line of interface text
+/// (`window/find.rs`).
+const FIND_BAR_CHROME: f32 = 20.;
+
+/// The find bar's one-pixel border on each side (`window/find.rs`).
+const FIND_BAR_BORDER: f32 = 1.;
 
 /// What this window holds of the identity layer: the slots and suffixes it
 /// accepted, the owner the corner last committed, the fold it draws and the
@@ -250,7 +256,7 @@ impl SpaceportWindow {
             }
         });
         let badge = paint::badge(&placement, &ink)
-            .role(Role::Button)
+            .role(gpui::Role::Button)
             .aria_label(label)
             .aria_expanded(expanded)
             .on_click(toggle);
@@ -330,7 +336,8 @@ impl SpaceportWindow {
     /// Which surface holds the corner now (LY-03). The recovery UI outranks the
     /// rest because it stands over the whole terminal; a popup covers every pane
     /// under it; the find controls lie over the hit they name; and a composition
-    /// holds the cells under the caret.
+    /// holds the cells under the caret. The find bar only holds the corner it
+    /// actually covers: one over another pane leaves the focused corner free.
     pub(crate) fn corner(&self, surface: Option<&PaneSurfaceFrame>) -> Corner {
         if self.reconnecting() {
             return Corner::Reconnect;
@@ -338,8 +345,18 @@ impl SpaceportWindow {
         if self.menu.page.is_some() || surface.is_some_and(|surface| surface.popup.is_some()) {
             return Corner::Popup;
         }
-        if self.find.is_some() {
-            return Corner::Find;
+        let metrics = self.metrics();
+        if let (Some(surface), Some(pane)) = (
+            surface,
+            surface.and_then(|surface| self.identity_pane(surface)),
+        ) {
+            let band = corner_band(pane.inner_rect, metrics);
+            if self
+                .find_bar_box(surface, metrics)
+                .is_some_and(|bar| overlaps(band, bar))
+            {
+                return Corner::Find;
+            }
         }
         if !self.marked.is_empty() {
             return Corner::Composition;
@@ -420,9 +437,13 @@ impl SpaceportWindow {
         let metrics = self.metrics();
         let inner = pane.inner_rect;
         // The same corner and obstacles the window's own fit subtracts, so the
-        // preview folds or hides where the pane's badge would.
+        // preview folds or hides where the pane's badge would. Settings has no
+        // window text system to shape the composition with, so it measures the
+        // cells the grid gives each grapheme.
         let corner = self.corner(Some(surface));
-        let obstacles = self.identity_obstacles(surface, pane, corner, metrics);
+        let composition =
+            |text: &str| unicode_width::UnicodeWidthStr::width(text) as f32 * metrics.width;
+        let obstacles = self.identity_obstacles(surface, pane, corner, metrics, &composition);
         Some((
             commit,
             Rect::new(
@@ -433,6 +454,30 @@ impl SpaceportWindow {
             ),
             obstacles,
         ))
+    }
+
+    #[cfg(test)]
+    /// The width the window's text system shapes the marked composition at,
+    /// so a test compares the obstacle against the painter's own shaping.
+    pub(crate) fn identity_composition_width_for_test(&self, window: &Window) -> f32 {
+        composition_width(window, &self.config, &self.marked)
+    }
+
+    #[cfg(test)]
+    /// The obstacles the window's own fit subtracts this frame, shaped with
+    /// `window`'s text system, so a test can pin the boxes the corner yields
+    /// to without painting a badge.
+    pub(crate) fn identity_obstacles_for_test(&self, window: &Window) -> Vec<Rect> {
+        let Some(surface) = self.live.surface.as_deref() else {
+            return Vec::new();
+        };
+        let Some(pane) = self.identity_pane(surface) else {
+            return Vec::new();
+        };
+        let metrics = self.metrics();
+        let corner = self.corner(Some(surface));
+        let composition = |text: &str| composition_width(window, &self.config, text);
+        self.identity_obstacles(surface, pane, corner, metrics, &composition)
     }
 
     #[cfg(test)]
@@ -557,8 +602,9 @@ impl SpaceportWindow {
     ) -> fit::Decision {
         let metrics = self.metrics();
         let inner = pane.inner_rect;
-        let obstacles = self.identity_obstacles(surface, pane, corner, metrics);
-        let run = |text: &str, at: f32| shaped(window, &self.config.terminal, text, at);
+        let composition = |text: &str| composition_width(window, &self.config, text);
+        let obstacles = self.identity_obstacles(surface, pane, corner, metrics, &composition);
+        let run = |role: Role, text: &str, at: f32| shaped(window, &self.config, role, text, at);
         // AX-02: reduced motion swaps immediately, with no restore window to
         // observe and no frames to request while it waits.
         if reduce_motion {
@@ -599,8 +645,9 @@ impl SpaceportWindow {
         pane: &PaneSurfacePane,
         corner: Corner,
         metrics: CellMetrics,
+        composition: &dyn Fn(&str) -> f32,
     ) -> Vec<Rect> {
-        let mut obstacles = self.reserved(surface, pane, corner, metrics);
+        let mut obstacles = self.reserved(surface, pane, corner, metrics, composition);
         // Only what the corner's own box meets is subtracted: a caret at the far
         // end of the pane, a divider between two other panes and a control in
         // the opposite corner do not move the badge, and LY-03's "same anchor"
@@ -618,6 +665,7 @@ impl SpaceportWindow {
         pane: &PaneSurfacePane,
         corner: Corner,
         metrics: CellMetrics,
+        composition: &dyn Fn(&str) -> f32,
     ) -> Vec<Rect> {
         let mut obstacles = Vec::new();
         if let Some(bar) = pane.scrollbar_rect {
@@ -628,18 +676,32 @@ impl SpaceportWindow {
         }
         // The caret, and the composition under it, are reserved in every corner
         // (LY-03); both come from the live surface, as the painter reads them.
-        let caret = crate::terminal::input_cursor_bounds(
-            self.live.surface.as_deref(),
-            point(px(0.), px(0.)),
-            metrics,
-        );
+        let live = self.live.surface.as_deref();
+        let caret = crate::terminal::input_cursor_bounds(live, point(px(0.), px(0.)), metrics);
         obstacles.push(box_of(caret));
-        if !self.marked.is_empty() {
-            let cells = self.marked.chars().count().max(1) as f32;
+        if self.menu.page.is_none() && !self.marked.is_empty() {
+            let width = composition(&self.marked);
+            // The painter clamps the composition against the cells box it lays
+            // out, which is the last one measured until this frame's layout
+            // lands; before a box exists, the frame's own cells are the grid.
+            let size = if self.bounds.size.width > px(0.) && self.bounds.size.height > px(0.) {
+                self.bounds.size
+            } else {
+                live.map_or_else(
+                    || metrics.extent(0, 0),
+                    |live| metrics.extent(live.frame.width, live.frame.height),
+                )
+            };
+            let grid = Bounds::new(point(px(0.), px(0.)), size);
+            let origin = crate::terminal_painter::composition_origin(
+                caret.origin + point(px(0.), self.ime_shift()),
+                px(width),
+                crate::terminal::input_area(live, grid, metrics),
+            );
             obstacles.push(Rect::new(
-                f32::from(caret.origin.x),
-                f32::from(caret.origin.y),
-                cells * metrics.width,
+                f32::from(origin.x),
+                f32::from(origin.y),
+                width,
                 metrics.height,
             ));
         }
@@ -657,7 +719,7 @@ impl SpaceportWindow {
                     ));
                 }
             }
-            Corner::Find => obstacles.push(self.find_bar_box(pane, metrics)),
+            Corner::Find => obstacles.extend(self.find_bar_box(surface, metrics)),
             Corner::SearchHit => {
                 if let Some(bar) = &self.find {
                     obstacles.extend(
@@ -672,16 +734,29 @@ impl SpaceportWindow {
         obstacles
     }
 
-    /// The box the find bar holds at the top right of `pane`: its plate's width
-    /// and one line of interface text in its padding.
-    fn find_bar_box(&self, pane: &PaneSurfacePane, metrics: CellMetrics) -> Rect {
-        let inner = pane.inner_rect;
-        Rect::new(
-            f32::from(inner.x.saturating_add(inner.width)) * metrics.width - BAR_WIDTH,
-            f32::from(inner.y) * metrics.height,
-            BAR_WIDTH,
-            self.config.ui.size + FIND_BAR_CHROME,
-        )
+    /// The box the find bar draws over its searched pane: the plate at the
+    /// pane's upper right, `BAR_INSET` in from its edges, `BAR_WIDTH` wide or as
+    /// narrow as the pane lets it flex, and one line of interface text inside
+    /// its padding and border (`window/find.rs`). The plate clips its children
+    /// and the count elides, so this box is the whole painted extent.
+    fn find_bar_box(&self, surface: &PaneSurfaceFrame, metrics: CellMetrics) -> Option<Rect> {
+        let bar = self.find.as_ref()?;
+        let pane = surface
+            .panes
+            .iter()
+            .find(|pane| pane.pane_id == bar.pane_id())?;
+        let width =
+            (f32::from(pane.rect.width) * metrics.width - 2. * BAR_INSET).clamp(0., BAR_WIDTH);
+        let height = (self.config.ui.line_height() + FIND_BAR_CHROME)
+            .max(BAR_BUTTON + 2. * BAR_PADDING + 2. * FIND_BAR_BORDER);
+        Some(Rect::new(
+            f32::from(pane.rect.x.saturating_add(pane.rect.width)) * metrics.width
+                - BAR_INSET
+                - width,
+            f32::from(pane.rect.y) * metrics.height + BAR_INSET,
+            width,
+            height,
+        ))
     }
 }
 
@@ -774,13 +849,24 @@ fn rung_selector(density: Density) -> &'static str {
     }
 }
 
-/// The width `text` takes as the window shapes it in `face` at `at`, which is
-/// what LY-01 measures with: the face is the one the painter draws every part of
-/// the list in, so the measure step and the painter read the same metrics.
-pub(crate) fn shaped(window: &Window, face: &FontConfig, text: &str, at: f32) -> f32 {
-    let font = spaceport_widgets::fonts::font_for(face);
-    window
-        .text_system()
+/// The font each identity role is drawn in: the project line semibold in the
+/// project face, and every part of the list in the terminal face (paint.rs).
+pub(super) fn role_font(role: Role, config: &crate::config::Config) -> Font {
+    match role {
+        Role::Project => {
+            let mut font = crate::config::font_for(&config.sidebar);
+            font.weight = FontWeight::SEMIBOLD;
+            font
+        }
+        Role::Code | Role::Host | Role::Initials | Role::Ordinal => {
+            crate::config::font_for(&config.terminal)
+        }
+    }
+}
+
+/// The width `text` takes when `text_system` shapes it in `font` at `at`.
+fn shaped_width(text_system: &WindowTextSystem, font: Font, text: &str, at: f32) -> f32 {
+    text_system
         .shape_line(
             SharedString::from(text.to_owned()),
             px(at),
@@ -796,4 +882,28 @@ pub(crate) fn shaped(window: &Window, face: &FontConfig, text: &str, at: f32) ->
         )
         .width
         .as_f32()
+}
+
+/// The width `text` takes as the window shapes it for `role` at `at`, which is
+/// what LY-01 measures with: the face is the one the painter draws that role in,
+/// so the measure step and the painter read the same metrics.
+pub(crate) fn shaped(
+    window: &Window,
+    config: &crate::config::Config,
+    role: Role,
+    text: &str,
+    at: f32,
+) -> f32 {
+    shaped_width(window.text_system(), role_font(role, config), text, at)
+}
+
+/// The width `text` takes as `paint_composition` shapes it: one raw run in the
+/// terminal face at the terminal's size.
+fn composition_width(window: &Window, config: &crate::config::Config, text: &str) -> f32 {
+    shaped_width(
+        window.text_system(),
+        crate::config::font_for(&config.terminal),
+        text,
+        config.terminal.size,
+    )
 }

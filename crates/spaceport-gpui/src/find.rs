@@ -287,6 +287,13 @@ impl Search {
         reveal
     }
 
+    /// Plants an error label of the test's choosing, so a narrow layout can
+    /// be exercised without a daemon refusing a search.
+    #[cfg(test)]
+    pub(crate) fn set_error_for_test(&mut self, error: String) {
+        self.error = Some(error);
+    }
+
     /// The search waiting for its answer, if any.
     pub(crate) fn in_flight(&self) -> Option<&str> {
         self.in_flight.as_ref().map(|sent| sent.request.as_str())

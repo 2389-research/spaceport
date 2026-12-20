@@ -39,7 +39,8 @@ impl SpaceportWindow {
         }
         let metrics = self.metrics();
         let inner = pane.inner_rect;
-        let obstacles = self.identity_obstacles(surface, pane, corner, metrics);
+        let composition = |text: &str| super::composition_width(window, &self.config, text);
+        let obstacles = self.identity_obstacles(surface, pane, corner, metrics, &composition);
         let usable = Rect::new(
             f32::from(inner.x) * metrics.width,
             f32::from(inner.y) * metrics.height,
@@ -140,7 +141,8 @@ impl SpaceportWindow {
         rtl: bool,
         window: &Window,
     ) -> Option<Placement> {
-        let advance = |text: &str, at: f32| super::shaped(window, &self.config.terminal, text, at);
+        let advance =
+            |role: Role, text: &str, at: f32| super::shaped(window, &self.config, role, text, at);
         measure::fit(
             commit,
             &Inputs {

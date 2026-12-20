@@ -42,7 +42,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::display::Density;
+use super::display::{Density, Role};
 use super::measure::{self, Inputs as Room, Placement, Rect};
 use super::state::{Commit, Corner};
 
@@ -61,8 +61,9 @@ pub(crate) struct Inputs<'a> {
     /// Whether the window is the one the reader is looking at. An inactive
     /// window keeps a static badge and restores nothing.
     pub(crate) active: bool,
-    /// The advance of a run of text at a size, as [`measure::Inputs`] takes it.
-    pub(crate) advance: &'a dyn Fn(&str, f32) -> f32,
+    /// The advance of a run of text at a size in its role's face, as
+    /// [`measure::Inputs`] takes it.
+    pub(crate) advance: &'a dyn Fn(Role, &str, f32) -> f32,
     /// Which surface holds the corner now (LY-03).
     pub(crate) corner: Corner,
     /// A manual fold for this window only: the largest rung it may draw. `None`

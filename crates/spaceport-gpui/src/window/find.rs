@@ -26,9 +26,16 @@ use spaceport_client::{
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-/// The width the bar's plate is laid out at. The session identity's corner
-/// yields around it at the same anchor (LY-03).
+/// The width the bar's plate is laid out at, before it flex-shrinks to its
+/// pane. The session identity's corner yields around it at the same anchor
+/// (LY-03).
 pub(super) const BAR_WIDTH: f32 = 320.;
+/// The inset the bar's container stands off its pane's top and right edges.
+pub(super) const BAR_INSET: f32 = 6.;
+/// The padding between the bar's plate and the field and buttons it holds.
+pub(super) const BAR_PADDING: f32 = 4.;
+/// The size of each button at the bar's end.
+pub(super) const BAR_BUTTON: f32 = 22.;
 
 pub(crate) struct FindBar {
     input: Entity<SearchInput>,
@@ -41,6 +48,12 @@ pub(crate) struct FindBar {
 }
 
 impl FindBar {
+    /// Plants an error label of the test's choosing on the bar's search.
+    #[cfg(test)]
+    pub(crate) fn set_error_for_test(&mut self, error: String) {
+        self.search.set_error_for_test(error);
+    }
+
     /// The cells the shown answer's current match covers in `pane`, the hit
     /// LY-03 reserves. Empty when the answer has no current match, is for
     /// another query, or is for another pane.
@@ -50,6 +63,12 @@ impl FindBar {
             .into_iter()
             .filter(|cell| cell.tint == crate::terminal_painter::Tint::CurrentMatch)
             .collect()
+    }
+
+    /// The pane this bar searches, so the identity's corner yields only where
+    /// the bar it draws covers it (LY-03).
+    pub(super) fn pane_id(&self) -> &str {
+        self.search.pane_id()
     }
 }
 
@@ -396,12 +415,17 @@ impl SpaceportWindow {
             .search
             .error()
             .map_or_else(|| bar.search.label(), str::to_owned);
+        let count_colour = if bar.search.error().is_some() {
+            theme.ink(theme.palette[1])
+        } else {
+            theme.muted
+        };
         let button = |id: &'static str, icon: &'static str, step: Option<Step>| {
             div()
                 .id(id)
                 .debug_selector(move || id.into())
                 .flex_none()
-                .size(px(22.))
+                .size(px(BAR_BUTTON))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -438,7 +462,7 @@ impl SpaceportWindow {
                 .w(px(f32::from(pane.rect.width) * self.cell_width))
                 .flex()
                 .justify_end()
-                .p(px(6.))
+                .p(px(BAR_INSET))
                 .child(
                     div()
                         .id("find-bar")
@@ -450,29 +474,19 @@ impl SpaceportWindow {
                         .flex()
                         .items_center()
                         .gap(px(4.))
-                        .p(px(4.))
+                        .p(px(BAR_PADDING))
                         .rounded(px(crate::config::corners::CONTROL))
                         .border_1()
                         .border_color(rgb(theme.active))
                         .bg(rgb(theme.surface))
                         .text_color(rgb(theme.foreground))
                         .text_size(px(self.config.ui.size))
+                        .overflow_hidden()
                         .shadow_md()
                         .on_key_down(cx.listener(Self::find_key_down))
                         .on_scroll(|_, _, cx| cx.stop_propagation())
                         .child(div().flex_1().min_w_0().child(bar.input.clone()))
-                        .child(
-                            div()
-                                .debug_selector(|| "find-count".into())
-                                .flex_none()
-                                .px(px(4.))
-                                .text_color(rgb(if bar.search.error().is_some() {
-                                    theme.ink(theme.palette[1])
-                                } else {
-                                    theme.muted
-                                }))
-                                .child(label),
-                        )
+                        .child(count_label(label, count_colour))
                         .child(button(
                             "find-older",
                             "icons/chevron-up.svg",
@@ -487,6 +501,19 @@ impl SpaceportWindow {
                 ),
         )
     }
+}
+
+/// The bar's match count or error text. It yields the plate's slack so the
+/// bar paints inside the plate the identity reserves as its obstacle.
+fn count_label(label: String, colour: u32) -> Div {
+    div()
+        .debug_selector(|| "find-count".into())
+        .flex_shrink(1.)
+        .min_w_0()
+        .truncate()
+        .px(px(4.))
+        .text_color(rgb(colour))
+        .child(label)
 }
 
 fn pane_of<'a>(surface: &'a PaneSurfaceFrame, pane_id: &str) -> Option<&'a PaneSurfacePane> {

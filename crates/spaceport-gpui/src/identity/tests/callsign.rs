@@ -2,7 +2,7 @@
 // ABOUTME: Headless: the placements are the measure step's, so the pins need no window.
 use super::*;
 
-use display::Density;
+use display::{Density, Role};
 use fixtures::{FIRST, commit};
 use measure::{Inputs, Rect, place};
 use palette::{DYES, Field, Wash};
@@ -122,7 +122,7 @@ fn the_twenty_fixtures_paint_twenty_distinct_signs() {
 
 /// The placement one identity gets at one density, in a pane with room.
 fn placed(identity: &state::Commit, density: Density) -> measure::Placement {
-    let advance = |text: &str, at: f32| text.chars().count() as f32 * at * 0.6;
+    let advance = |_role: Role, text: &str, at: f32| text.chars().count() as f32 * at * 0.6;
     place(
         identity,
         &Inputs {

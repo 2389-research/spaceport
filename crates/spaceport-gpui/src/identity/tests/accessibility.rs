@@ -21,7 +21,7 @@ const TEXT_SIZE: f32 = 12.;
 
 /// Seven logical pixels a grapheme cluster, ignoring bidi isolates, which carry
 /// no width in the model's advance.
-fn advance(text: &str, _size: f32) -> f32 {
+fn advance(_role: Role, text: &str, _size: f32) -> f32 {
     text.chars()
         .filter(|c| !matches!(c, '\u{2068}' | '\u{2069}'))
         .count() as f32

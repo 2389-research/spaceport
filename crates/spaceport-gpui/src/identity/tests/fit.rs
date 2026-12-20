@@ -2,7 +2,7 @@
 // ABOUTME: Every clock here is a synthetic Instant: nothing waits on the wall clock.
 use super::*;
 
-use display::Density;
+use display::{Density, Role};
 use fixtures::{FIRST, commit};
 // The module under test shares this file's name, so the path names the crate's.
 use crate::identity::fit::{Decision, Fit, Inputs, RESTORE, SPARE};
@@ -34,7 +34,7 @@ const NARROW: Rect = Rect {
 };
 
 /// Seven logical pixels a character, as the other measure tests count it.
-fn advance(text: &str, _size: f32) -> f32 {
+fn advance(_role: Role, text: &str, _size: f32) -> f32 {
     text.chars().count() as f32 * 7.
 }
 

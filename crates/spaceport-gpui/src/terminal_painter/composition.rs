@@ -7,7 +7,7 @@ use gpui::{Bounds, ContentMask, Font, Pixels, Point, Window, fill, point, px, rg
 /// Where an IME composition sits: at the input cursor, shifted left only as
 /// far as it takes to end inside the grid. Text wider than the grid loses its
 /// start rather than its end, where the IME is editing.
-pub(super) fn composition_origin(
+pub(crate) fn composition_origin(
     cursor: Point<Pixels>,
     width: Pixels,
     grid: Bounds<Pixels>,

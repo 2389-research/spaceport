@@ -198,13 +198,16 @@ pub(super) fn mask_at(bounds: Bounds<Pixels>, mask: Rect) -> Rect {
 fn part_of(role: Role, content: &str, reading: Reading, ink: &Ink<'_>) -> AnyElement {
     let colour = match role {
         Role::Code | Role::Host => reading.muted,
-        Role::Initials | Role::Ordinal => reading.text,
+        Role::Initials | Role::Ordinal | Role::Project => reading.text,
     };
     div()
         .debug_selector(move || selector(role).into())
         .flex_none()
         .text_size(px(ink.text_size))
         .text_font(ink.mono)
+        // `text_font` sets family and fallbacks only; the configured weight is
+        // what LY-01 measured this role at.
+        .font_weight(crate::config::font_for(ink.mono).weight)
         .text_color(rgb(colour))
         .whitespace_nowrap()
         .child(crate::sidebar::label_text(content))
@@ -259,5 +262,6 @@ fn selector(role: Role) -> &'static str {
         Role::Host => "identity-host",
         Role::Initials => "identity-initials",
         Role::Ordinal => "identity-ordinal",
+        Role::Project => "identity-project",
     }
 }

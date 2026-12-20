@@ -5,7 +5,7 @@
 // i18n: migrated
 use super::{PageState, SettingsWindow};
 use crate::identity::{
-    display::Density,
+    display::{Density, Role},
     measure::{self, Inputs, Placement},
     paint::{self, Ink},
 };
@@ -32,7 +32,8 @@ impl SettingsWindow {
         // and the look this window draws with.
         let preview = |identity: &SessionIdentity| -> Option<Preview> {
             let source = self.source_window.identity.as_ref()?;
-            let advance = |text: &str, at: f32| shaped(window, &self.config.terminal, text, at);
+            let advance =
+                |role: Role, text: &str, at: f32| shaped(window, &self.config, role, text, at);
             let inputs = Inputs {
                 advance: &advance,
                 obstacles: &source.obstacles,
