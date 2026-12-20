@@ -1,5 +1,5 @@
 // ABOUTME: Dispatches window commands and isolates focus changes from stale terminal input.
-// ABOUTME: Enforces the running app's Core opt-in before Core-only commands reach panes.
+// ABOUTME: Enforces the running app's Core gate before Core-only commands reach panes.
 //! Command dispatch and focus changes. A focus change is fenced behind an
 //! ordered surface barrier so input cannot reach the previous pane while the
 //! navigation and its projection are still in flight.

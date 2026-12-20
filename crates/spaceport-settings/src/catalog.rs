@@ -37,7 +37,7 @@ pub enum Availability {
     Always,
     /// Only while the ACP chats feature is on.
     AcpChats,
-    /// Only when the running app opted into Herdr Core at startup.
+    /// Only when the running app session has Herdr Core enabled.
     Core,
     /// Only while the drafted theme follows the system as a light/dark pair.
     FollowingSystemTheme,

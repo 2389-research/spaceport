@@ -1,5 +1,5 @@
 // ABOUTME: Renders prepared Core machine and remote grouping facts in the device picker.
-// ABOUTME: Keeps Core-specific catalog controls hidden until the app has opted in.
+// ABOUTME: Keeps Core-specific catalog controls hidden while the app session has Core disabled.
 //! Core-owned machine facts in the existing device picker.
 //! Rows are read only while the legacy device actions await migration.
 

@@ -1,4 +1,4 @@
-// ABOUTME: Freezes the Core opt-in for one app session across all windows.
+// ABOUTME: Freezes whether Core is enabled for one app session across all windows.
 // ABOUTME: Keeps saved preference edits pending until the next application launch.
 use gpui::{App, Global};
 

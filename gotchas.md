@@ -42,7 +42,7 @@ dropped, and no date was changed.
 - **REFERENCES**:
   [upstream backport evidence](docs/spaceport/evidence/upstream-correctness-backports.md)
 
-## 2026-11-13 — Core is opt-in and restart-only (D69)
+## 2026-11-13 — Core is on by default and restart-only (D79)
 
 - **RULE**: Read `core_feature::enabled` or the window Hub's frozen bit for
   runtime availability, preserve hidden Core tabs in Store, and make
@@ -50,9 +50,12 @@ dropped, and no date was changed.
 - **SYMPTOM**: The saved `Config::herdr_core_enabled` may describe the next
   launch, and hiding one of tab labels, IDs or `browser_tab_entries` does not
   hide the rendered controls.
-- **CAUSE**: D69 makes Core opt-in restart-only, and tab labels, IDs and
-  `browser_tab_entries` have separate producers.
-- **REFERENCES**: `docs/spaceport/notes/core-opt-in.md`
+- **CAUSE**: D79 flipped D69's default so Core is on unless the saved
+  `herdr_core_enabled = false` turns it off; either change still takes effect
+  only after a restart, and tab labels, IDs and `browser_tab_entries` have
+  separate producers.
+- **REFERENCES**: `docs/spaceport/notes/core-opt-in.md`,
+  `docs/spaceport/docs/DECISIONS.md` (D69, D79)
 
 ## 2026-11-12 — `dispatch_action` defers, so one update is not enough
 
