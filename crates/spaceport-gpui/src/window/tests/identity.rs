@@ -147,8 +147,13 @@ fn a_narrow_pane_folds_to_the_tab_and_keeps_it(cx: &mut TestAppContext) {
     // A pane that no longer holds the plate takes the tab at once, and the tab
     // is measured rather than assumed.
     reframe(&view, 30, 8, cx);
+    // The rung wrapper spans the cells box; the plate it holds is the tab.
+    assert!(
+        cx.debug_bounds("identity-tab").is_some(),
+        "the folded tab is drawn"
+    );
     let tab = cx
-        .debug_bounds("identity-tab")
+        .debug_bounds("identity-badge")
         .expect("the folded tab is drawn");
     assert!(cx.debug_bounds("identity-full").is_none());
     assert_eq!(tab.size.height, px(32.));
@@ -197,8 +202,14 @@ fn an_inactive_window_keeps_its_badge_static(cx: &mut TestAppContext) {
         cx.debug_bounds("identity-tab").is_some(),
         "an inactive window keeps a static badge"
     );
-    let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
-    assert_eq!(asked, 0, "an inactive window schedules no frames");
+    // Let the motion clock run well past LY-02's restore window: an inactive
+    // window never restores, so the tab is what stays on screen.
+    crate::sidebar::layout_tests::run_frames(cx, 12, std::time::Duration::from_millis(16));
+    assert!(cx.debug_bounds("identity-tab").is_some());
+    assert!(
+        cx.debug_bounds("identity-full").is_none(),
+        "an inactive window never restores the plate"
+    );
 }
 
 #[gpui::test]
