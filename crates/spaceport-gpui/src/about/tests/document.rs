@@ -6,8 +6,9 @@
 //! size, and at the reference's 505 × 627 the whole standard English release
 //! fits the panel without scrolling.
 
-use super::document::{Room, reading_size};
+use super::document::Room;
 use super::*;
+use crate::about::document::reading_size;
 
 /// The window sizes the layout is read at: the PRD's compact pair, its phone,
 /// the reference's own box, a middling desktop window and a large one.
