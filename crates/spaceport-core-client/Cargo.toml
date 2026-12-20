@@ -15,7 +15,6 @@ workspace = true
 adapter-live-test = []
 
 [dependencies]
-base64.workspace          = true
 crossbeam-channel.workspace = true
 spaceport-backend.workspace  = true
 spaceport-client.workspace   = true

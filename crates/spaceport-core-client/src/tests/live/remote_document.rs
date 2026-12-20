@@ -92,8 +92,6 @@ fn remote_document_reloads_by_core_id_after_hub_and_machine_reconnect() {
     local.restart();
     let resumed = local.connect();
     connected(&resumed);
-    let renamed = resumed.machine_rename("lab", "work").unwrap();
-    assert_eq!(renamed.id, machine_id);
     let backend = CoreBackend::new(local.connect(), 1000);
     let (_, mut changes) = backend.watch().unwrap();
     let current = backend

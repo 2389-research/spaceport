@@ -65,8 +65,6 @@ pub enum Error {
     Frame(#[from] frame::Error),
     #[error("herdr-core sent an invalid {0} answer")]
     Invalid(Method, #[source] serde_json::Error),
-    #[error("terminal attachment name must be a basename of at most 255 bytes")]
-    InvalidPutName,
     #[error("herdr-core I/O failed")]
     Io(#[from] io::Error),
     #[error("invalid herdr-core message")]
@@ -77,8 +75,6 @@ pub enum Error {
     NoHome,
     #[error("herdr-core broke the protocol: {0}")]
     Protocol(#[from] Violation),
-    #[error("{size}-byte terminal attachment is over the {limit}-byte limit")]
-    PutTooLarge { size: usize, limit: usize },
     /// `kind` and `message` are Core's words; `hint` is explicit UI guidance.
     #[error("herdr-core refused {method}: {message}")]
     Refused {
