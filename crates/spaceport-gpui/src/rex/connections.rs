@@ -106,6 +106,7 @@ impl Monitor {
         Self::forget(None, cx);
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     /// Ends this run's devices when the last window closes or the app quits:
     /// every device a window opened, and the placeholder that held a surface
     /// for one, leave the fleet. A preview surface that never named a device
