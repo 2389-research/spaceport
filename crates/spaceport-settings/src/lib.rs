@@ -53,6 +53,7 @@ pub mod preferences;
 mod quiet_after;
 pub mod save_queue;
 pub mod section;
+pub mod session_identity;
 pub mod sidebar;
 pub mod sidebar_draft;
 pub mod sidebar_style;
@@ -101,6 +102,7 @@ pub use option_as_alt::{OptionAsAlt, OptionKeys};
 pub use padding::{Axis, MAX_PADDING, Padding, Side, Sides};
 pub use preferences::Preference;
 pub use quiet_after::QuietAfter;
+pub use session_identity::{ColorMode, Motion, SessionIdentity, StartingSize, Tint, Treatment};
 pub use sidebar::{
     AgentLayout, AgentToken, Rows, SidebarLayout, SpaceLayout, SpaceToken, TokenStyle,
 };
