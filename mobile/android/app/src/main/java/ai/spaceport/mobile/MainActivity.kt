@@ -297,7 +297,10 @@ class MainActivity : ComponentActivity(), Pages {
                 c.phase == ConnectionPhase.Failed
         )
             c.connect(host)
-        else if (c.phase == ConnectionPhase.Parked) c.resume()
+        else if (c.phase == ConnectionPhase.Parked) {
+            c.foreground(true)
+            c.resume()
+        }
         render()
     }
 

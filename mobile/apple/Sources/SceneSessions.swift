@@ -41,11 +41,13 @@ final class SceneSessions: ObservableObject {
         }
     }
 
-    private typealias PathSignature = (status: NWPath.Status, types: Set<NWInterface.InterfaceType>)
+    /// What the scene remembers of the network path it is on: the status and the
+    /// interfaces (by index, so a move between two Wi-Fi networks is a change too).
+    typealias PathSignature = (status: NWPath.Status, indexes: Set<Int>)
 
     init() {
         paths.pathUpdateHandler = { [weak self] path in
-            let seen: PathSignature = (path.status, Set(path.availableInterfaces.map(\.type)))
+            let seen: PathSignature = (path.status, Set(path.availableInterfaces.map(\.index)))
             Task { @MainActor in self?.pathChanged(to: seen) }
         }
         paths.start(queue: .main)
@@ -332,12 +334,20 @@ final class SceneSessions: ObservableObject {
         }
     }
 
-    /// A network path the scene was not on before: every retained connection
-    /// hears it, and the first report only records where the scene started.
+    /// Whether a path report is a change the scene should tell its links about: the
+    /// first report only records where the scene started, and a repeat of the path it
+    /// already knew is not a change.
+    nonisolated static func pathIsNew(was: PathSignature?, now: PathSignature) -> Bool {
+        guard let was else { return false }
+        return was != now
+    }
+
+    /// A network path the scene was not on before: every retained connection hears
+    /// it, and the first report only records where the scene started.
     private func pathChanged(to seen: PathSignature) {
         let was = path
         path = seen
-        guard let was, was != seen else { return }
+        guard Self.pathIsNew(was: was, now: seen) else { return }
         for connection in recent { connection.linkPathChanged() }
     }
 
