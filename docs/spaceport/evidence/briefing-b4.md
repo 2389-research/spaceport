@@ -25,7 +25,7 @@ renders at two widths, not screenshots from two devices; the GPUI frames are
 real windows with different synthetic data, not a matched timing trial; and it
 lists running the same long names, offline state and empty history in each
 client, including mobile, as still to verify. This work does not redo the
-comparison. It closes the desktop long-name gap in it.
+comparison. It closes the desktop long-name gap in it with deterministic component tests; no native long-name frame was captured.
 
 Related merged work already on `origin/main`: PR #942 (desktop roster), PR #947
 (SwiftUI duplicate and offline roster renders), PR #950 (Android same-named row
