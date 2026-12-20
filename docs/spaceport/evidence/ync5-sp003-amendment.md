@@ -105,7 +105,7 @@ paragraph, and it is the owner's call, not this draft's.
 ## Where the amendment would be applied, when the owner says yes
 
 1. `docs/spaceport/SPEC.md` — SP-003, the paragraph at line 21.
-3. `docs/spaceport/plan/decisions.json` — a new D-number recording the shape, the
+2. `docs/spaceport/plan/decisions.json` — a new D-number recording the shape, the
    ownership and the depth; add its id to SP-003's bracketed list, and regenerate the
    ledger view that `check-spec` derives from the JSON (edit the JSON, not the view).
 4. `just check-spec` — the package validator, which also checks every local link.

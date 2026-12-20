@@ -91,7 +91,7 @@ Claude Code) — and points it at other agents. No scheduler, no amendment.
 
 | What | Where | Checked |
 | --- | --- | --- |
-| SP-003, runtime ownership | `docs/spaceport/SPEC.md:19` | the sentence quoted above is at this line |
+| SP-003, runtime ownership | `docs/spaceport/SPEC.md:21` | the sentence quoted above is at this line |
 | Contract copy of SP-003–SP-010 | `docs/spaceport/docs/01-herdr-contract.md:5` | line names the implemented range |
 | The single-writer chat seam | `crates/spaceport-chat-core/src/session.rs:1–18` (module docs), `Refusal` at :78–89 | one command stream per conversation; pending delivery is replayed only as `Replay` says, so a confirmed answer never runs twice |
 | Delivery refusals | `session.rs:82` `DeliveryUnconfirmed`, `:84` `Remote`, `:88` `SessionChanged` | variant names and messages as quoted |
