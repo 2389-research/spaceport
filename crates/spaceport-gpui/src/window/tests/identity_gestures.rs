@@ -10,8 +10,8 @@ use crate::identity::gesture::{DWELL, REVEAL};
 use crate::sidebar::layout_tests::{fixture_window, full_draw, snapshot};
 use crate::window::MockPeer;
 use gpui::{
-    Entity, KeyUpEvent, Keystroke, Modifiers, MouseButton, PlatformInput, TestAppContext,
-    VisualTestContext, point, px, size,
+    Entity, KeyUpEvent, Modifiers, MouseButton, PlatformInput, TestAppContext, VisualTestContext,
+    point, px, size,
 };
 use spaceport_client::protocol::{
     ClientMessage, ClientPaneInputEvent, ClientShellSnapshot, FrameData, PaneSurfaceFrame,
@@ -119,13 +119,14 @@ fn click_badge(cx: &mut VisualTestContext) {
 
 /// Peek ends where a held key ends: on the release the window sees.
 fn release_key(cx: &mut VisualTestContext) {
+    release(cx, "x");
+}
+
+/// Releases `chord`, as the platform sends a key up.
+fn release(cx: &mut VisualTestContext, chord: &str) {
+    let keystroke = spaceport_keymap::parse_keystroke(chord).expect("a keystroke");
     cx.update(|window, cx| {
-        let _ = window.dispatch_event(
-            PlatformInput::KeyUp(KeyUpEvent {
-                keystroke: Keystroke::parse("x").expect("a keystroke"),
-            }),
-            cx,
-        );
+        let _ = window.dispatch_event(PlatformInput::KeyUp(KeyUpEvent { keystroke }), cx);
     });
     draw(cx);
 }
@@ -206,6 +207,38 @@ fn peek_takes_the_badges_pixels_and_hit_testing_until_the_key_comes_up(cx: &mut 
         cx.debug_bounds("identity-full").is_some(),
         "the release brings the plate back"
     );
+}
+
+#[gpui::test]
+fn a_bound_peek_hold_ends_only_on_its_own_keys_release(cx: &mut TestAppContext) {
+    let (view, cx) = window(true, 100, 30, cx);
+    cx.update(|_, cx| {
+        cx.bind_keys([gpui::KeyBinding::new(
+            "ctrl-alt-p",
+            crate::RunCommand {
+                command: Command::PeekSessionIdentity,
+            },
+            None,
+        )]);
+    });
+    cx.simulate_keystrokes("ctrl-alt-p");
+    draw(cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_peeking()),
+        "the bound chord did not hold Peek"
+    );
+    assert!(cx.debug_bounds("identity-badge").is_none());
+    // Another key's release leaves the hold standing.
+    release_key(cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_peeking()),
+        "an unrelated key-up ended the hold"
+    );
+    assert!(cx.debug_bounds("identity-badge").is_none());
+    // The chord's own key ending ends it.
+    release(cx, "ctrl-alt-p");
+    assert!(!view.read_with(cx, |view, _| view.identity_peeking()));
+    assert!(cx.debug_bounds("identity-full").is_some());
 }
 
 #[gpui::test]

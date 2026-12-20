@@ -21,7 +21,7 @@
 //! on the plate for its dwell. [`SpaceportWindow::identity_clock`] takes that
 //! instant once a frame, so a test hands over a later one instead of waiting.
 
-use gpui::{Context, KeyDownEvent, KeyUpEvent, Window};
+use gpui::{Context, KeyDownEvent, KeyUpEvent, Subscription, Window};
 use std::time::Instant;
 
 use super::SpaceportWindow;
@@ -105,6 +105,30 @@ impl SpaceportWindow {
         }
     }
 
+    /// Records the key whose bound chord ran Peek, so the hold ends on that
+    /// key's release and not on the next key the reader lets go of. The
+    /// observer is app-wide; it answers only for this window and only for a
+    /// resolved `PeekSessionIdentity` action, which has already started the
+    /// hold by the time it is told.
+    pub(crate) fn observe_identity_keys(window: &Window, cx: &mut Context<Self>) -> Subscription {
+        let own = window.window_handle().window_id();
+        cx.observe_keystrokes(move |this, event, window, _| {
+            if window.window_handle().window_id() != own {
+                return;
+            }
+            let Some(run) = event
+                .action
+                .as_ref()
+                .and_then(|action| action.as_any().downcast_ref::<crate::RunCommand>())
+            else {
+                return;
+            };
+            if run.command == Command::PeekSessionIdentity {
+                this.identity_hold_key(event.keystroke.key.clone());
+            }
+        })
+    }
+
     /// The one key the badge answers itself: Escape dismisses its tooltip
     /// before the pane reads it. Every other key, IME composition and paste are
     /// the pane's and pass straight through.
@@ -114,18 +138,6 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // A bound Peek chord owns the release that ends its hold: the action
-        // ran on this key, so remember which key it was and let that key's
-        // release end the hold, not an unrelated key-up.
-        if self
-            .keymap()
-            .triggers(Command::PeekSessionIdentity, &event.keystroke, false)
-            && self.identity.control.peeking()
-        {
-            self.identity
-                .control
-                .set_hold_key(event.keystroke.key.clone());
-        }
         if event.keystroke.key != "escape" || !self.identity.control.tip(self.identity.now) {
             return;
         }

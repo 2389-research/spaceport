@@ -262,6 +262,7 @@ impl Control {
     }
 
     /// Whether Peek is holding the badge off the screen.
+    #[cfg(test)]
     pub(crate) fn peeking(&self) -> bool {
         self.peek
     }

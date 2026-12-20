@@ -839,6 +839,7 @@ pub(crate) fn fixture_window(
         server_keys: None,
         shift_taps: Default::default(),
         _prefix_interceptor: SpaceportWindow::intercept_prefix(window, cx),
+        _identity_keys: SpaceportWindow::observe_identity_keys(window, cx),
     }
 }
 

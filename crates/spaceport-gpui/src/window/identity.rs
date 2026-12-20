@@ -238,6 +238,12 @@ impl SpaceportWindow {
         self.identity.now
     }
 
+    /// Records `key` as the key holding Peek, when a hold is on: only that
+    /// key's release ends it. A hold the palette began has no key of its own.
+    pub(crate) fn identity_hold_key(&mut self, key: String) {
+        self.identity.control.set_hold_key(key);
+    }
+
     /// Moves this window's motion clock to `at`, as a later frame reads it:
     /// the next draw's clock step ticks the gestures at that instant and
     /// keeps its frames requested inside paint.

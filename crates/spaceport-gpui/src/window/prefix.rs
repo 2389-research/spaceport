@@ -110,7 +110,13 @@ impl SpaceportWindow {
             self.dismiss_menu(window, cx);
         }
         match bound {
-            Bound::Chord(command) => self.command(command, window, cx),
+            Bound::Chord(command) => {
+                self.command(command, window, cx);
+                // A chord that holds Peek ends on the chord's own key release.
+                if command == Command::PeekSessionIdentity {
+                    self.identity_hold_key(typed.keystroke().key.clone());
+                }
+            }
             Bound::Custom(id, action) => self.invoke_custom_command(&id, action, cx),
             Bound::Prefix => {}
         }
