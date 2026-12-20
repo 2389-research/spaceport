@@ -432,8 +432,9 @@ pub(crate) struct AboutSession {
     pub(crate) module_time: Clock,
     /// B1's generative model: the seed this open drew, the impulses the pointer
     /// left on the art and the residue a switch carried, or the baseline, which
-    /// holds none of them. Nothing draws it yet — the transition is #1410 — but
-    /// the box's clocks and selections are what age it.
+    /// holds none of them. The box's clocks, selections and pointer are what feed
+    /// and age it, and the stage draws what [`Self::present`] and [`Self::point_at`]
+    /// hand it.
     pub(crate) model: Model,
     /// Whether the Music control reads off: the box opened silent, or the reader
     /// turned the sound off, or it stopped by itself.
@@ -807,6 +808,32 @@ impl AboutSession {
     /// once a second with the score.
     pub(crate) fn asks_for_picture(&self, clocked: bool, stale: bool) -> bool {
         stale || (clocked && !self.still())
+    }
+
+    /// One presented frame with the pointer over the art at `at`, or over nothing
+    /// when it is outside the stage or over a surface the page opened: the window
+    /// normalizes the pointer through the box the stage painted the art in. A call
+    /// is one frame, so the response is sampled once a frame whatever the events
+    /// that frame carried.
+    pub(crate) fn point_at(&mut self, at: Option<super::model::Point>) {
+        self.model.point_at(at);
+    }
+
+    /// The geometry the scene on the stage has drawn this frame, in the scene's
+    /// own stable order, handed to B1's model so a committed switch can carry it
+    /// into the next drawing. The window calls this once a presented frame, after
+    /// the clock has moved and before the frame is asked for, so the tips a switch
+    /// takes are the ones the reader is looking at.
+    ///
+    /// Deep Packet is the one scene presenting geometry so far — the tips of its
+    /// twenty packets, which is the source of the one worked transition — so every
+    /// other scene presents nothing and a switch leaves no residue behind it.
+    pub(crate) fn present(&mut self) {
+        let tips = match self.scene {
+            Scene::DeepPacket => super::render::packet::tips(self.scene_time.seconds() as f32),
+            _ => Vec::new(),
+        };
+        self.model.present(&tips);
     }
 
     /// Selects `scene`. A new picture starts both clocks from zero; selecting

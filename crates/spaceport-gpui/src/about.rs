@@ -25,8 +25,8 @@
 //! B1's variation lives in [`model`]: one seed an open, the impulses a pointer
 //! leaves on the art and the residue a committed switch carries into the next
 //! drawing, all of it behind a baseline mode that takes no seed at all — so a
-//! build with B1 off draws exactly what it drew before, and the transition that
-//! draws the variation is #1410.
+//! build with B1 off draws exactly what it drew before. One transition draws it:
+//! Deep Packet's tips, carried onto Outer Track's rings.
 //!
 //! Everything the box says is an embedded constant: no daemon, no network, no
 //! file at run time.
@@ -43,13 +43,12 @@ mod keys;
 mod mark;
 #[cfg(feature = "integration-test")]
 pub(crate) mod measure;
-// B1's model is deliberately not part of the drawing yet: the transition that
-// draws it is #1410, and the model is held to the kit's goldens by its own
-// tests until then. Baseline mode is the default, so nothing below is reached
-// by a release build.
+// What the model's own goldens and the pinned replay read of it — its mode, its
+// own second, the batches still fading — is read by no frame: the stage draws the
+// signal the session gathers instead.
 #[allow(
     dead_code,
-    reason = "2026-12-21: the B1 model's consumers are its goldens and #1410"
+    reason = "2026-12-22: what the model's goldens and the replay read of it"
 )]
 mod model;
 mod music;

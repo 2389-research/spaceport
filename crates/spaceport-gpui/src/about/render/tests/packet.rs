@@ -3,6 +3,7 @@
 //! cylinder coordinates.
 
 use super::*;
+use crate::about::model::Signal;
 use crate::about::render::glyphs;
 use crate::about::render::mask::{ARTWORK, Cache};
 use crate::about::render::packet;
@@ -26,7 +27,7 @@ fn inks() -> Ink {
 fn vector(t: f32, lettering: bool) -> Surface {
     let inks = inks();
     let mut surface = Surface::filled(vector::WIDTH, vector::HEIGHT, inks.ground);
-    packet::draw_vector(&mut surface, &inks, t, lettering);
+    packet::draw_vector(&mut surface, &inks, t, lettering, &Signal::default());
     surface
 }
 

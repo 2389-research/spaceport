@@ -53,11 +53,14 @@ use super::AboutSession;
 use super::catalog::Scene;
 #[cfg(feature = "integration-test")]
 use super::measure;
+use super::model::Signal;
 use super::render::{Rgba, Surface, mask, outer};
 use super::session::{Ground, Palette, Style};
 use error::Error;
 use gpui::{prelude::*, *};
 use image::RgbaImage;
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 /// The longest side a GPU atlas takes, and the bytes one visible session may
@@ -124,6 +127,10 @@ struct FrameInput {
     scene: Scene,
     /// The open that asked, so a frame never lands in another box.
     session: u64,
+    /// B1's variation at this instant — the seed's branches, the pointer's
+    /// impulses and the residue a switch carried — which the renderer is told
+    /// rather than reaching back into the model for.
+    signal: Signal,
     style: Style,
 }
 
@@ -140,6 +147,7 @@ impl FrameInput {
             palette: look.palette,
             scene: look.scene,
             session: look.session,
+            signal: session.model.signal(session.scene),
             style: look.style,
         }
     }
@@ -472,6 +480,9 @@ pub(crate) enum Injected {
 /// The About stage's frame as a view: the seam the 1.0 document embeds, and the
 /// only code that touches the executor, the window and the atlas.
 pub(crate) struct FrameView {
+    /// The box the stage's picture was last painted in, in window pixels: the box
+    /// a pointer is placed on the art through.
+    art: Rc<Cell<Option<Bounds<Pixels>>>>,
     handoff: Handoff,
     #[cfg(test)]
     injected: Option<Injected>,
@@ -480,10 +491,33 @@ pub(crate) struct FrameView {
 impl FrameView {
     pub(crate) fn new() -> Self {
         Self {
+            art: Rc::new(Cell::new(None)),
             handoff: Handoff::default(),
             #[cfg(test)]
             injected: None,
         }
+    }
+
+    /// Where the pointer `at` is over the art, normalized to it — (0, 0) the
+    /// picture's top left and (1, 1) its bottom right — or `None` when it is off
+    /// the stage or over a surface the page opened over it (`covered`). Only a
+    /// pointer on the unobstructed art is a disturbance.
+    pub(crate) fn art_at(&self, at: Point<Pixels>, covered: bool) -> Option<super::model::Point> {
+        let bounds = self.art.get()?;
+        if covered || !bounds.contains(&at) {
+            return None;
+        }
+        Some(super::model::Point {
+            x: f32::from(at.x - bounds.origin.x) / f32::from(bounds.size.width),
+            y: f32::from(at.y - bounds.origin.y) / f32::from(bounds.size.height),
+        })
+    }
+
+    /// The box the picture was last painted in, which is the box [`Self::art_at`]
+    /// reads: a test places a pointer through the same box the stage paints into.
+    #[cfg(test)]
+    pub(crate) fn art_bounds(&self) -> Option<Bounds<Pixels>> {
+        self.art.get()
     }
 
     /// Asks the next draw to answer with `injected` rather than drawing, for
@@ -627,6 +661,7 @@ impl Render for FrameView {
             .shown
             .as_ref()
             .map(|shown| shown.texture.clone());
+        let art = self.art.clone();
         // Until the session's first frame the stage is the ground the new look
         // resolves, never the picture it replaced.
         let ground = self.handoff.ground().map_or(transparent_black(), colour);
@@ -638,7 +673,7 @@ impl Render for FrameView {
             .bg(ground)
             .child(
                 canvas(
-                    |_, _, _| (),
+                    move |bounds, _, _| art.set(Some(bounds)),
                     move |bounds, _, window, _| {
                         let Some(texture) = &texture else {
                             return;

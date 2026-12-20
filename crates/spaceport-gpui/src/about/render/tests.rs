@@ -4,6 +4,8 @@
 //! lettering, score, frame and ticker every scene shares, and the eight scenes
 //! ported on top of them.
 
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
 use super::*;
 
 mod arithmetic;
@@ -28,3 +30,4 @@ mod sprite;
 mod surface;
 mod tables;
 mod ticker;
+mod transition;

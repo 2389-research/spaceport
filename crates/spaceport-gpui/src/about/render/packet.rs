@@ -29,6 +29,8 @@ use super::glyphs::{self, Lettering};
 use super::palette::{Ink, rgb};
 use super::vector::Pos;
 use super::{Rgba, Surface, blend, mask, math, phase, pixel, score, vector};
+use crate::about::model::branch;
+use crate::about::model::{Plan, Point, Pulses, Sample, Signal};
 
 /// The renderer id the kit draws Deep Packet at: `field.c`'s `case 7`, which is
 /// also the family its inks come from and the row its Pixel plate is set at.
@@ -71,6 +73,40 @@ pub(in crate::about) const NAME: Lettering = Lettering {
 /// drawn with.
 const LANES: i32 = 6;
 const SEGMENTS: i32 = 98;
+
+/// The bundles leaving the nameplate and the packets each of them is sending:
+/// the twenty heads a committed switch carries.
+const BUNDLES: usize = 4;
+const PACKETS: usize = 5;
+
+/// The hash every head's stable id is spaced from, so the five packets of a
+/// bundle are five features rather than one.
+const HEADS: u32 = 9_000;
+
+/// How far along its route a disturbance has run `age` visible seconds in: one
+/// normalized route length a second.
+const PULSE_SPEED: f32 = 1.;
+
+/// The most a disturbance moves a sample of the drawing, in logical units.
+pub(in crate::about) const PULSE_REACH: f32 = 7.;
+
+/// The stretch of route either side of a disturbance's front it reaches, and the
+/// half turns of sine it holds across that stretch: the front pushes one way and
+/// the wire behind it answers the other, so the wire bends rather than shifts.
+const PULSE_SWEEP: f32 = 0.16;
+const PULSE_WAVES: f32 = 1.5;
+
+/// How long the shutter holds open once a disturbance has reached it, and how far
+/// the crystal opens: the six-sided crystal the finish pass draws, which retracts
+/// again within the [`OPENING`].
+const OPENING: f32 = 0.45;
+const OPENING_REACH: f32 = 7.;
+
+/// How long a short segment of a branch is, in logical units, and how much one
+/// level turns off the wire as it goes: enough to read as a branch off the fibre
+/// and never as a second bundle.
+const BRANCH_LENGTH: f32 = 3.2;
+const BRANCH_TURN: f32 = 0.22;
 
 /// The tunnel's five-stop ramp: the dark ground of a cell through violet to the
 /// lit end.
@@ -239,17 +275,28 @@ fn colour(u: f32, v: f32, t: f32) -> Rgba {
     )
 }
 
-/// The Vector treatment at `t`, drawn in `inks`.
-pub(in crate::about) fn draw_vector(surface: &mut Surface, inks: &Ink, t: f32, lettering: bool) {
+/// The Vector treatment at `t`, drawn in `inks`, with the variation `signal`
+/// carries: the branches a seed grew off the late fibres, the pointer's disturbance
+/// on the wires and heads it has reached, and the shutter's flare once one arrives.
+pub(in crate::about) fn draw_vector(
+    surface: &mut Surface,
+    inks: &Ink,
+    t: f32,
+    lettering: bool,
+    signal: &Signal,
+) {
+    let visual = signal.visual;
     vector::specks(surface, SPECKS, SPECK_RATE, inks, t);
-    route(surface, inks, t);
-    send(surface, inks, t);
+    route(surface, inks, t, &signal.pulses, visual);
+    send(surface, inks, t, &signal.pulses, visual);
+    branches(surface, inks, t, &signal.branches);
     if lettering {
         plug(surface, inks);
     }
     shutter(surface, inks, t);
-    twist(surface, inks, t);
-    finish(surface, inks, t, lettering);
+    let arrival = arrival(&signal.pulses, visual);
+    twist(surface, inks, t, arrival);
+    finish(surface, inks, t, lettering, arrival);
 }
 
 /// The Pixel treatment at `t`: the whole surface inverse-mapped to the tunnel,
@@ -293,7 +340,7 @@ fn fibre(channel: usize, inks: &Ink) -> Rgba {
 
 /// Route: thirteen lanes either side of each bundle's centre line, each sampled
 /// once and drawn as 98 segments whose ends fade.
-fn route(surface: &mut Surface, inks: &Ink, t: f32) {
+fn route(surface: &mut Surface, inks: &Ink, t: f32, pulses: &Pulses, visual: f64) {
     // One lane's samples, reused lane after lane: the kit evaluates the curve
     // again for every segment it draws.
     let mut path = [Pos { x: 0., y: 0. }; SEGMENTS as usize + 1];
@@ -301,8 +348,9 @@ fn route(surface: &mut Surface, inks: &Ink, t: f32) {
         let colour = fibre(channel, inks);
         for lane in -LANES..=LANES {
             let off = lane as f32 * 2.6;
-            for (step, point) in path.iter_mut().enumerate() {
-                *point = trace(step as f32 / SEGMENTS as f32, channel, off, t);
+            for (step, sample) in path.iter_mut().enumerate() {
+                let f = step as f32 / SEGMENTS as f32;
+                *sample = wire(f, channel, off, t, pulses, visual);
             }
             for pair in path.windows(2) {
                 let alpha = if lane == 0 {
@@ -320,20 +368,23 @@ fn route(surface: &mut Surface, inks: &Ink, t: f32) {
 
 /// Send: five packets per bundle along its own curve, each with a bright head
 /// and a tapering train of nine bytes behind it.
-fn send(surface: &mut Surface, inks: &Ink, t: f32) {
+///
+/// A disturbance bends the wire and the train with it: each byte reads the offset
+/// its own point of the route is given, and the head reads the same offset as the
+/// wire under it, so a disturbance never parts the two.
+fn send(surface: &mut Surface, inks: &Ink, t: f32, pulses: &Pulses, visual: f64) {
     for channel in 0..4 {
         let colour = fibre(channel, inks);
         for packet in 0..5 {
-            let f = math::phase(0.169 * t + 0.2 * packet as f32 + channel as f32 * 0.083);
+            let f = front_of(channel, packet, t);
             let fade = math::clamp(f * 21.) * math::clamp((1. - f) * 12.);
-            let lane = ((packet * 3 + channel) % 9) as i32 - 4;
-            let off = lane as f32 * 2.6;
+            let off = lane_of(channel, packet);
             for sample in 0..9 {
                 let u = f - 0.006 * sample as f32;
                 if u < 0. {
                     continue;
                 }
-                let point = trace(u, channel, off, t);
+                let point = wire(u, channel, off, t, pulses, visual);
                 vector::rect(
                     surface,
                     point.x - 1.,
@@ -344,7 +395,7 @@ fn send(surface: &mut Surface, inks: &Ink, t: f32) {
                     (1. - sample as f32 * 0.1) * fade,
                 );
             }
-            let head = trace(f, channel, off, t);
+            let head = head(channel, packet, t, pulses, visual);
             if packet % 2 == 0 {
                 vector::node(surface, head, 3., colour, fade);
             } else {
@@ -352,6 +403,180 @@ fn send(surface: &mut Surface, inks: &Ink, t: f32) {
             }
         }
     }
+}
+
+/// The route fraction the `packet`th head of `channel` has reached at `t`: the
+/// point of its bundle's route the head sits on and the wire it rides is at.
+fn front_of(channel: usize, packet: usize, t: f32) -> f32 {
+    math::phase(0.169 * t + 0.2 * packet as f32 + channel as f32 * 0.083)
+}
+
+/// How far off its bundle's centre line, in logical units, the `packet`th head of
+/// `channel` rides: the lane of the thirteen its route is sampled on.
+fn lane_of(channel: usize, packet: usize) -> f32 {
+    (((packet * 3 + channel) % 9) as i32 - 4) as f32 * 2.6
+}
+
+/// The heads Deep Packet has on the art at `t`: the five packets each of its four
+/// bundles is sending, at the point [`send`] draws each of them, normalized to the
+/// art and carrying the direction the wire runs there.
+///
+/// This is the geometry a committed switch carries into the next drawing, and the
+/// heads the pointer's pass disturbs. A head under the plug or inside the shutter
+/// is in the list all the same: the drawing masks it, and a mask is not a fact
+/// about where the scene's geometry is.
+pub(in crate::about) fn tips(t: f32) -> Vec<Sample> {
+    let mut tips = Vec::with_capacity(BUNDLES * PACKETS);
+    for channel in 0..BUNDLES {
+        for packet in 0..PACKETS {
+            let f = front_of(channel, packet, t);
+            let off = lane_of(channel, packet);
+            let head = trace(f, channel, off, t);
+            let ahead = trace(f + 0.004, channel, off, t);
+            tips.push(Sample {
+                channel: channel as u8,
+                feature: math::hash(HEADS + (channel * PACKETS + packet) as u32),
+                point: Point {
+                    x: head.x / vector::UNITS_WIDTH,
+                    y: head.y / vector::UNITS_HEIGHT,
+                },
+                tangent: (ahead.y - head.y).atan2(ahead.x - head.x),
+            });
+        }
+    }
+    tips
+}
+
+/// Where the wire of `channel` is drawn at `f`, `off` units off its centre line,
+/// at `t`, with the pointer's disturbances on it.
+pub(in crate::about) fn wire(
+    f: f32,
+    channel: usize,
+    off: f32,
+    t: f32,
+    pulses: &Pulses,
+    visual: f64,
+) -> Pos {
+    let mut point = trace(f, channel, off, t);
+    point.y += displaced(f, pulses, visual);
+    point
+}
+
+/// Where the `packet`th head of `channel` is drawn at `t` with the pointer's
+/// disturbances on it: the wire's own point, at the head's fraction and lane, so a
+/// disturbance never parts a head from the wire it rides.
+pub(in crate::about) fn head(
+    channel: usize,
+    packet: usize,
+    t: f32,
+    pulses: &Pulses,
+    visual: f64,
+) -> Pos {
+    wire(
+        front_of(channel, packet, t),
+        channel,
+        lane_of(channel, packet),
+        t,
+        pulses,
+        visual,
+    )
+}
+
+/// The offset the pointer's impulses put on the sample `f` of a route `visual`
+/// visible seconds in: a decaying sine envelope around each disturbance's front,
+/// no wider than [`PULSE_SWEEP`] either side of it and never further than
+/// [`PULSE_REACH`] from where the sample would have been.
+///
+/// The head of a packet and the wire it rides read this at the same `f`, so the
+/// two move together, as the PRD asks. Two disturbances that overlap are one
+/// offset, held to the same bound.
+pub(in crate::about) fn displaced(f: f32, pulses: &Pulses, visual: f64) -> f32 {
+    let mut offset = 0.;
+    for impulse in pulses.iter() {
+        let front = impulse.at.x + PULSE_SPEED * (visual - impulse.born) as f32;
+        let away = f - front;
+        if away.abs() >= PULSE_SWEEP {
+            continue;
+        }
+        let decay = 1. - away.abs() / PULSE_SWEEP;
+        offset +=
+            PULSE_REACH * decay * decay * phase::sn(away / PULSE_SWEEP * math::TAU * PULSE_WAVES);
+    }
+    offset.clamp(-PULSE_REACH, PULSE_REACH)
+}
+
+/// The vane group the shutter flares, and how far its crystal is open, once a
+/// disturbance has reached it: the newest one whose front has run the whole of its
+/// route, for the share of the [`OPENING`] it still has to run before the vanes
+/// close again. `None` while no disturbance has arrived.
+///
+/// The group is the one the pointer was nearest when the disturbance was admitted,
+/// so only one of the twelve vanes answers it, and the rest of the shutter — the
+/// rims, the dial, the core — is untouched.
+pub(in crate::about) fn arrival(pulses: &Pulses, visual: f64) -> Option<(usize, f32)> {
+    let mut open: Option<(usize, f32)> = None;
+    for impulse in pulses.iter() {
+        let arrived = impulse.at.x + PULSE_SPEED * (visual - impulse.born) as f32 - 1.;
+        if !(0. ..OPENING).contains(&arrived) {
+            continue;
+        }
+        let level = 1. - arrived / OPENING;
+        let group = (math::clamp(impulse.at.y) * 12.) as usize % 12;
+        if open.is_none_or(|(_, held)| level > held) {
+            open = Some((group, level));
+        }
+    }
+    open
+}
+
+/// The branches a seed grows: short segments off the late fibres of every bundle,
+/// one or two angular levels each, turning away from the wire as they go.
+///
+/// A branch is drawn in its bundle's own ink and never crosses the nameplate's
+/// plug or the shutter's opening, so the picture a reader identifies the scene by —
+/// the four bundles, the plug, the shutter and the name — is exactly what it was,
+/// and what the seed added sits in the gap between them.
+pub(in crate::about) fn branches(surface: &mut Surface, inks: &Ink, t: f32, plan: &Plan) {
+    for branch in plan.iter() {
+        let channel = usize::from(branch.channel).min(BUNDLES - 1);
+        let colour = fibre(channel, inks);
+        let side = if (branch.channel + branch.levels) % 2 == 0 {
+            1.
+        } else {
+            -1.
+        };
+        for level in 0..branch.levels {
+            let root = branch.root + 0.014 * f32::from(level);
+            let from = trace(root, channel, 0., t);
+            let ahead = trace(root + 0.02, channel, 0., t);
+            let mut heading = (ahead.y - from.y).atan2(ahead.x - from.x);
+            let mut last = from;
+            for _ in 0..branch::SEGMENTS {
+                heading += side * BRANCH_TURN;
+                let next = Pos {
+                    x: last.x + BRANCH_LENGTH * phase::cs(heading),
+                    y: last.y + BRANCH_LENGTH * phase::sn(heading),
+                };
+                if clear(&last, &next) {
+                    vector::seg(surface, last, next, colour, 0.31 + 0.11 * f32::from(level));
+                }
+                last = next;
+            }
+        }
+    }
+}
+
+/// Whether a short segment lies in the art a branch may reach: both ends outside
+/// the nameplate's plug and clear of the shutter's opening.
+fn clear(from: &Pos, to: &Pos) -> bool {
+    outside(from) && outside(to)
+}
+
+/// Whether `point` is outside the plug's box and the shutter's opening.
+fn outside(point: &Pos) -> bool {
+    let (left, top, right, bottom) = PLUG;
+    let in_plug = point.x > left && point.x < right && point.y > top && point.y < bottom;
+    !in_plug && (point.x - SHUTTER.x).hypot(point.y - SHUTTER.y) > KNOCKOUT
 }
 
 /// Mask: the opaque octagonal plug over the fibres where they meet the
@@ -464,7 +689,11 @@ fn shutter(surface: &mut Surface, inks: &Ink, t: f32) {
 /// Twist: seventeen depth rings turning at their own rate, then twelve vanes of
 /// thirteen strands each, each strand followed up to the aperture by a train of
 /// eighteen samples.
-fn twist(surface: &mut Surface, inks: &Ink, t: f32) {
+///
+/// A disturbance that has reached the shutter flares the one vane group it arrived
+/// at: those thirteen strands and their trains are drawn brighter for the
+/// [`OPENING`], and the other eleven groups are left exactly as they were.
+fn twist(surface: &mut Surface, inks: &Ink, t: f32, arrival: Option<(usize, f32)>) {
     for layer in 0..17 {
         let q = math::phase((layer as f32 + 0.62 * t) / 17.);
         let depth = q * q;
@@ -508,6 +737,10 @@ fn twist(surface: &mut Surface, inks: &Ink, t: f32) {
         } else {
             inks.primary
         };
+        let flared = match arrival {
+            Some((group, level)) if group == strand => 1. + 1.4 * level,
+            _ => 1.,
+        };
         for along in 0..=12 {
             let mut last = vane_point(0., strand, along, t);
             for step in 1..=56 {
@@ -517,7 +750,7 @@ fn twist(surface: &mut Surface, inks: &Ink, t: f32) {
                     last,
                     point,
                     colour,
-                    if along % 6 == 0 { 0.88 } else { 0.23 },
+                    (if along % 6 == 0 { 0.88 } else { 0.23 }) * flared.min(1.),
                 );
                 last = point;
             }
@@ -533,11 +766,16 @@ fn twist(surface: &mut Surface, inks: &Ink, t: f32) {
                 surface,
                 point.x,
                 point.y,
-                if sample == 0 { 2.45 } else { 0.98 },
+                if sample == 0 {
+                    2.45 * flared
+                } else {
+                    0.98 * flared
+                },
                 if sample == 0 { inks.front } else { inks.hot },
-                (1. - sample as f32 * 0.05)
+                ((1. - sample as f32 * 0.05)
                     * math::clamp(lead * 8.)
-                    * math::clamp((1. - lead) * 6.),
+                    * math::clamp((1. - lead) * 6.))
+                .min(1.),
             );
         }
     }
@@ -545,23 +783,33 @@ fn twist(surface: &mut Surface, inks: &Ink, t: f32) {
 
 /// Finish: the core knocked out, its inner ring, the 24-tick dial, the
 /// counter-rotating hexagon, the beat dot, and the stacked name over the plug.
-fn finish(surface: &mut Surface, inks: &Ink, t: f32, lettering: bool) {
+///
+/// A disturbance that has reached the shutter opens the hexagon for the
+/// [`OPENING`] and it retracts again inside it.
+fn finish(
+    surface: &mut Surface,
+    inks: &Ink,
+    t: f32,
+    lettering: bool,
+    arrival: Option<(usize, f32)>,
+) {
     vector::dot(surface, SHUTTER.x, SHUTTER.y, KNOCKOUT, inks.ground, 1.);
     vector::ring(surface, SHUTTER, APERTURE, inks.hot, 0.9);
     vector::dial(surface, SHUTTER, 18., t * 0.53, math::TAU, 24, inks.third);
+    let crystal = 12. + OPENING_REACH * arrival.map_or(0., |(_, level)| level);
     for side in 0..6 {
         vector::seg(
             surface,
             vector::polar(
                 SHUTTER.x,
                 SHUTTER.y,
-                12.,
+                crystal,
                 side as f32 * math::TAU / 6. - t * 0.3,
             ),
             vector::polar(
                 SHUTTER.x,
                 SHUTTER.y,
-                12.,
+                crystal,
                 (side + 1) as f32 * math::TAU / 6. - t * 0.3,
             ),
             inks.hot,
