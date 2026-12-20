@@ -80,8 +80,18 @@ impl SpaceportWindow {
     /// Reveal Covered Text: the badge leaves the pane's corner for five seconds,
     /// so a reader can read what it covers without changing anything.
     pub(crate) fn reveal_covered_text(&mut self, cx: &mut Context<Self>) {
-        self.identity.control.reveal(self.identity.now);
+        let now = self.identity_start();
+        self.identity.control.reveal(now);
         cx.notify();
+    }
+
+    /// The motion clock a gesture starts on: the frame's instant or the
+    /// clock's, whichever is later. An idle window that drew no frame starts
+    /// nothing in the past, and the window's own clock only moves forward.
+    pub(super) fn identity_start(&mut self) -> Instant {
+        let now = crate::motion::now();
+        self.identity.now = self.identity.now.max(now);
+        self.identity.now
     }
 
     /// Peek Session Identity's key-down, or the palette row that stands in for

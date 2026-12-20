@@ -90,6 +90,10 @@ pub(crate) struct Identity {
     /// The motion clock this frame reads, set once a frame so that a reveal, the
     /// tooltip's dwell and the badge itself agree on one instant.
     now: std::time::Instant,
+    /// The plate the corner's ladder decided this frame, drawn or covered: what
+    /// a release in hand is measured against, so a resize or a change of
+    /// destination while the press is down cancels its click (PRD §06).
+    current: Option<Placement>,
     /// The plate the last frame drew, when it drew one: what the pointer presses
     /// and the tooltip describes.
     shown: Option<Placement>,
@@ -109,6 +113,7 @@ impl Default for Identity {
             explain: false,
             fit: Fit::default(),
             now: crate::motion::now(),
+            current: None,
             shown: None,
             suffixes: Suffixes::new(),
         }
@@ -125,6 +130,7 @@ impl SpaceportWindow {
         surface: Option<&PaneSurfaceFrame>,
         window: &Window,
     ) -> Option<Div> {
+        self.identity.current = None;
         let drawn = self.draw_identity(surface, window);
         self.identity.shown = drawn.as_ref().map(|(placement, _)| placement.clone());
         drawn.map(|(_, badge)| badge)
@@ -143,13 +149,22 @@ impl SpaceportWindow {
             return None;
         }
         let surface = surface?;
-        let pane = self.identity_pane(surface)?;
+        let Some(pane) = self.identity_pane(surface) else {
+            self.identity.control.stand_down();
+            return None;
+        };
         let corner = self.corner(Some(surface));
-        let commit = self.prepare_identity(pane)?;
+        // No destination holds the corner now: the gestures that belonged to
+        // the one that left stand down, while the explicit fold stays (ID-04).
+        let Some(commit) = self.prepare_identity(pane) else {
+            self.identity.control.stand_down();
+            return None;
+        };
         let claim = self.identity_claim(surface, pane, &commit, corner);
         // Only a bound owner has a committed identity to draw; ID-03's other
         // shown values are words the app localizes.
         let Shown::Committed(_) = claim.shown else {
+            self.identity.control.stand_down();
             return None;
         };
         let decision = self.fit_identity(surface, pane, &commit, corner, window);
@@ -178,6 +193,7 @@ impl SpaceportWindow {
             window.request_animation_frame();
         }
         let placement = decision.placement?;
+        self.identity.current = Some(placement.clone());
         // Hide, Peek, the timed reveal, a press in hand and a selection drag
         // through the corner all take the badge's pixels and hit testing off
         // the frame without changing what the ladder decided (PRD §06).
@@ -442,6 +458,7 @@ impl SpaceportWindow {
                 advance: &run,
                 corner,
                 manual: self.identity.control.size(),
+                requested: self.identity.control.requesting(),
                 now: crate::motion::now(),
                 obstacles: &obstacles,
                 rtl: crate::direction::is_rtl(),

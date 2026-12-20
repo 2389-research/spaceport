@@ -46,6 +46,7 @@ fn frame<'a>(usable: Rect, now: Instant, start: Density) -> Inputs<'a> {
         advance: &advance,
         corner: Corner::Free,
         manual: None,
+        requested: false,
         now,
         obstacles: &[],
         rtl: false,
@@ -269,11 +270,35 @@ fn a_manual_expansion_is_honored_the_frame_it_fits() {
         &identity,
         &Inputs {
             manual: Some(Density::Expanded),
+            requested: true,
             ..frame(WIDE, start, Density::Expanded)
         },
     );
     assert_eq!(rung(&asked), Some(Density::Expanded));
     assert!(!asked.restoring);
+    // The request is drawn and becomes the window's size choice: a fold the
+    // ladder makes later waits out LY-02's restore window like any other.
+    let folded = fit.observe(
+        &identity,
+        &Inputs {
+            manual: Some(Density::Expanded),
+            ..frame(NARROW, start, Density::Expanded)
+        },
+    );
+    assert_eq!(rung(&folded), Some(Density::Tab));
+    let watched = fit.observe(
+        &identity,
+        &Inputs {
+            manual: Some(Density::Expanded),
+            ..frame(WIDE, start + Duration::from_millis(100), Density::Expanded)
+        },
+    );
+    assert_eq!(
+        rung(&watched),
+        Some(Density::Tab),
+        "a fit-driven fold still waits out the restore window"
+    );
+    assert!(watched.restoring);
 }
 
 #[test]

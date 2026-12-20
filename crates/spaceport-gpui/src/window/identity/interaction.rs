@@ -38,12 +38,15 @@ impl SpaceportWindow {
         gesture::covers(shown.rect, at).then(|| (shown.rect, shown.display.commit.owner.clone()))
     }
 
-    /// The plate the press in hand landed on, under the owner it named: the
-    /// shape and owner its release has to land in.
+    /// The plate the corner holds now, under the owner it names now: the
+    /// shape and owner a release in hand has to match. A pane resize or a
+    /// change of destination while the button is down moved or replaced the
+    /// plate, so the release asks for nothing (PRD §06).
     fn identity_held(&self, position: Point<Pixels>) -> Option<(Rect, Owner)> {
-        let (plate, owner) = self.identity.control.held()?;
+        let current = self.identity.current.as_ref()?;
         let at = self.identity_point(position);
-        gesture::covers(plate, at).then(|| (plate, owner.clone()))
+        gesture::covers(current.rect, at)
+            .then(|| (current.rect, current.display.commit.owner.clone()))
     }
 
     /// `position` in the cells box's own coordinates, which the measure step's
@@ -85,7 +88,11 @@ impl SpaceportWindow {
                 .moved(self.identity_point(event.position));
         }
         let over = event.pressed_button.is_none() && self.identity_hit(event.position).is_some();
-        if self.identity.control.hover(over, self.identity.now) {
+        // The dwell starts from the clock now, not the last frame's: an idle
+        // window that drew no frame for a while must not show the tooltip on
+        // the first frame after the pointer enters.
+        let now = self.identity_start();
+        if self.identity.control.hover(over, now) {
             cx.notify();
         }
     }

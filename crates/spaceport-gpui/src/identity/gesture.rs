@@ -110,6 +110,11 @@ impl Fold {
         self.size
     }
 
+    /// Whether an expansion the reader asked for has not been drawn yet.
+    pub(crate) fn requested(&self) -> bool {
+        self.pending.is_some()
+    }
+
     /// A press on the badge, or Toggle Session Identity Size, from the rung the
     /// corner draws now. Answers the rung the reader asked for.
     pub(crate) fn toggle(&mut self, drawn: Option<Density>) -> Option<Density> {
@@ -222,12 +227,6 @@ impl Control {
         }
     }
 
-    /// The plate the press in hand landed on, under the owner it named: the
-    /// same visible shape and owner its release has to land in.
-    pub(crate) fn held(&self) -> Option<(Rect, &Owner)> {
-        self.press.as_ref().map(|press| (press.plate, &press.owner))
-    }
-
     /// The pointer over the plate or away from it, as one mouse move says.
     /// Answers whether the tooltip's dwell started or ended, which is what
     /// changes on screen.
@@ -337,6 +336,11 @@ impl Control {
     /// The rung the fold asks the ladder for.
     pub(crate) fn size(&self) -> Option<Density> {
         self.fold.size()
+    }
+
+    /// Whether the reader's expansion request is still waiting to be drawn.
+    pub(crate) fn requesting(&self) -> bool {
+        self.fold.requested()
     }
 
     /// Every gesture that belongs to the reader's attention ends: blur, a

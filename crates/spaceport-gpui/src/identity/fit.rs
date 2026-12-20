@@ -68,6 +68,10 @@ pub(crate) struct Inputs<'a> {
     /// A manual fold for this window only: the largest rung it may draw. `None`
     /// follows the preference's starting size.
     pub(crate) manual: Option<Density>,
+    /// The reader asked for an expansion the ladder has not drawn yet (IN-02):
+    /// it is honored on the frame it fits, while a fold the ladder makes later
+    /// still waits out LY-02's restore window.
+    pub(crate) requested: bool,
     /// The clock the restore window is measured on.
     pub(crate) now: Instant,
     /// The rectangles the corner's other surfaces hold inside the pane.
@@ -169,11 +173,12 @@ impl Fit {
             self.since = None;
             return Some(placement);
         }
-        // A plate the reader asked for is not the ladder restoring one: in the
-        // window the reader is looking at it is honored on the frame it fits,
-        // while LY-02's restore window stays for a fit-driven fold (IN-02, and
-        // a manual tab still wins).
-        if inputs.manual == Some(Density::Expanded) && inputs.active {
+        // A plate the reader asked for and the ladder has not drawn yet is not
+        // the ladder restoring one: in the window the reader is looking at it
+        // is honored on the frame it fits, while LY-02's restore window stays
+        // for a fit-driven fold afterwards (IN-02, and a manual tab still
+        // wins).
+        if inputs.requested && inputs.manual == Some(Density::Expanded) && inputs.active {
             self.since = None;
             return Some(placement);
         }

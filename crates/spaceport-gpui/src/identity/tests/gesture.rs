@@ -128,18 +128,20 @@ fn hide_stays_until_show_and_the_timed_reveal_ends_on_the_clock() {
     let mut control = control();
     control.hide();
     assert!(control.hidden() && control.covered(false));
-    // Hide outlives every other gesture: only Show brings the badge back.
-    control.reveal(at(Duration::ZERO));
+    // Hide outlives every other gesture: only Show brings the badge back. One
+    // baseline keeps the reveal's start and both boundaries on one clock.
+    let start = Instant::now();
+    control.reveal(start);
     assert!(control.covered(false));
     control.show();
     assert!(!control.hidden());
     // The reveal covers the pane's text for five seconds and comes back on its
     // own, without anything else happening.
     assert!(control.revealing());
-    assert!(!control.tick(at(REVEAL - Duration::from_millis(1))));
+    assert!(!control.tick(start + REVEAL - Duration::from_millis(1)));
     assert!(control.revealing(), "still covering the text");
     assert!(control.covered(false));
-    assert!(control.tick(at(REVEAL)));
+    assert!(control.tick(start + REVEAL));
     assert!(!control.revealing() && !control.covered(false));
 }
 

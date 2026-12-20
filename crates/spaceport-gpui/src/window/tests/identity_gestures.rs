@@ -242,6 +242,32 @@ fn a_bound_peek_hold_ends_only_on_its_own_keys_release(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
+fn a_peek_ends_when_the_corner_loses_its_destination(cx: &mut TestAppContext) {
+    let (view, cx) = window(true, 100, 30, cx);
+    run(&view, Command::PeekSessionIdentity, cx);
+    assert!(view.read_with(cx, |view, _| view.identity_peeking()));
+    // The focused pane goes away (no agent holds the corner): the hold stands
+    // down instead of surviving the trip and resuming when the pane returns.
+    view.update(cx, |view, _| {
+        let snapshot = Arc::make_mut(view.live.snapshot.as_mut().unwrap());
+        snapshot.focused_pane_id = None;
+    });
+    draw(cx);
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_peeking()),
+        "peek outlived its destination"
+    );
+    // Returning to the agent's pane does not bring the old hold back.
+    view.update(cx, |view, _| {
+        let snapshot = Arc::make_mut(view.live.snapshot.as_mut().unwrap());
+        snapshot.focused_pane_id = Some("p0".into());
+    });
+    draw(cx);
+    assert!(!view.read_with(cx, |view, _| view.identity_peeking()));
+    assert!(cx.debug_bounds("identity-full").is_some());
+}
+
+#[gpui::test]
 fn hide_show_and_the_timed_reveal_cover_and_uncover_this_window(cx: &mut TestAppContext) {
     let (view, cx) = window(true, 100, 30, cx);
     assert!(cx.debug_bounds("identity-badge").is_some());
@@ -251,8 +277,10 @@ fn hide_show_and_the_timed_reveal_cover_and_uncover_this_window(cx: &mut TestApp
     run(&view, Command::ShowSessionIdentity, cx);
     assert!(cx.debug_bounds("identity-badge").is_some());
     // Reveal Covered Text takes it away for five seconds and puts it back on
-    // the motion clock, with no click and no key.
-    let started = view.read_with(cx, |view, _| view.identity_now());
+    // the motion clock, with no click and no key. The clock is pinned ahead of
+    // the real one so only injected time measures the boundary.
+    let started = view.read_with(cx, |view, _| view.identity_now()) + Duration::from_secs(60);
+    advance_to(&view, started, cx);
     run(&view, Command::RevealCoveredText, cx);
     assert!(
         cx.debug_bounds("identity-badge").is_none(),
@@ -298,6 +326,41 @@ fn the_tooltip_names_the_identity_after_its_dwell_and_escape_dismisses_it(cx: &m
     assert!(
         cx.debug_bounds("identity-tooltip").is_none(),
         "a dismissed tooltip waits for the pointer to leave and return"
+    );
+}
+
+#[gpui::test]
+fn a_resize_while_the_badge_is_pressed_cancels_its_click(cx: &mut TestAppContext) {
+    let (view, cx) = window(true, 100, 30, cx);
+    let at = plate(cx);
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    // The pane shrinks under the press: the plate folds to the tab and the
+    // shape the press was made on is gone.
+    view.update(cx, |view, _| {
+        let surface = Arc::make_mut(view.live.surface.as_mut().unwrap());
+        surface.frame.width = 30;
+        surface.frame.height = 8;
+        let rect = SurfaceRect {
+            x: 0,
+            y: 0,
+            width: 30,
+            height: 8,
+        };
+        surface.panes[0].rect = rect;
+        surface.panes[0].inner_rect = rect;
+    });
+    draw(cx);
+    // The release lands where the plate was, not on the shape that replaced it.
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    draw(cx);
+    assert_eq!(
+        view.read_with(cx, |view, _| view.identity_size()),
+        None,
+        "a release on a shape that replaced the press asks for nothing"
+    );
+    assert!(
+        cx.debug_bounds("identity-tab").is_some(),
+        "the shrink folded the badge to the tab"
     );
 }
 
