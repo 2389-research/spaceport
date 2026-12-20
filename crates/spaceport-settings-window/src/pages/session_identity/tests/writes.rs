@@ -85,6 +85,8 @@ impl Window {
                     self.land(path, wanted);
                 }
             }
+            // Typing a tint is the window's field, not the draft's own change.
+            Report::TypeTint => {}
         }
     }
 

@@ -27,7 +27,7 @@ pub(crate) use commands::run_window_command;
 pub(crate) use flash::Flash;
 pub(crate) use zen::slide_start;
 mod function_keys;
-mod identity;
+pub(crate) mod identity;
 pub(crate) mod image_source;
 mod images;
 mod input;

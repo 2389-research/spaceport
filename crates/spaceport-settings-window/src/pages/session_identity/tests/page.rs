@@ -18,6 +18,8 @@ struct Harness {
     identity: SessionIdentity,
     /// Whether the window has a pane to paint the preview over.
     pane: bool,
+    /// Whether the window is typing a custom tint hex.
+    typing: bool,
 }
 
 impl Render for Harness {
@@ -26,6 +28,7 @@ impl Render for Harness {
         let look = SettingsLook::new(&theme, BASE_UI_SIZE);
         let reports = self.reports.clone();
         let pane = self.pane;
+        let typing = self.typing;
         div().size_full().child(session_identity(
             look,
             Values {
@@ -39,6 +42,7 @@ impl Render for Harness {
                     tab: marked("preview-tab"),
                 })
             },
+            move || typing.then(|| (marked("tint-field"), false)),
             move |report, _, _| reports.borrow_mut().push(report),
         ))
     }
@@ -68,6 +72,7 @@ fn harness(
         failed,
         identity,
         pane,
+        typing: false,
     });
     cx.simulate_resize(size(px(960.), px(900.)));
     cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -228,6 +233,40 @@ fn a_custom_tint_shows_its_colour(cx: &mut TestAppContext) {
 
     let (_, cx) = harness(cx, SessionIdentity::default(), false, true);
     assert!(cx.debug_bounds("identity-tint-swatch").is_none());
+}
+
+/// Clicking the hex text asks the window to open its field for a custom tint.
+#[gpui::test]
+fn clicking_the_custom_tint_hex_asks_to_type_it(cx: &mut TestAppContext) {
+    let identity = SessionIdentity {
+        tint: Tint::Custom(0x00_8353),
+        ..SessionIdentity::default()
+    };
+    let (reports, cx) = harness(cx, identity, false, true);
+    click(cx, "identity-tint-hex");
+    assert_eq!(reported(&reports), Some(Report::TypeTint));
+}
+
+/// A tint being typed into draws the window's own field in place of the hex
+/// text it holds.
+#[gpui::test]
+fn a_tint_being_typed_into_shows_the_windows_field(cx: &mut TestAppContext) {
+    let identity = SessionIdentity {
+        tint: Tint::Custom(0x00_8353),
+        ..SessionIdentity::default()
+    };
+    let (_, cx) = cx.add_window_view(move |_, _| Harness {
+        reports: Rc::new(RefCell::new(Vec::new())),
+        committed: identity,
+        failed: false,
+        identity,
+        pane: true,
+        typing: true,
+    });
+    cx.simulate_resize(size(px(960.), px(900.)));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(cx.debug_bounds("identity-tint-hex").is_some());
+    assert!(cx.debug_bounds("tint-field").is_some());
 }
 
 /// Stepping wraps at both ends of the 1–75 range, so an arrow never leaves the

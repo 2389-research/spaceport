@@ -62,6 +62,7 @@ impl SettingsWindow {
         nav::Status {
             drafts: nav::Drafts {
                 layout: self.layout_intent.is_some(),
+                session_identity: self.session_identity_pending(),
                 sidebar: self.sidebar_dirty(),
                 theme: self.theme_dirty(),
             },

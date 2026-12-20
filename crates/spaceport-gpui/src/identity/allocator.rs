@@ -118,7 +118,7 @@ pub(crate) struct SavedRecord {
 }
 
 /// One owner's accepted slot and how many views hold it.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Entry {
     /// Mirror views of the terminal plus the owner itself.
     references: u32,
@@ -127,7 +127,7 @@ struct Entry {
 }
 
 /// The slots one workspace's live owners hold.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Allocator {
     owners: BTreeMap<Owner, Entry>,
 }

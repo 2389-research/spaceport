@@ -18,10 +18,12 @@ pub(crate) const SECTIONS_LABEL: &str = "settings-sections-label";
 pub(crate) const SECTIONS: &str = "settings-sections";
 const DRAFT_THEME: &str = "settings-draft-theme";
 const DRAFT_LAYOUT: &str = "settings-draft-layout";
+const DRAFT_SESSION_IDENTITY: &str = "settings-draft-session-identity";
 const DRAFT_SIDEBAR: &str = "settings-draft-sidebar";
 const LOADING: &str = "settings-loading";
 const SAVED: &str = "settings-saved";
 const UNSAVED: &str = "settings-unsaved";
+const UNSAVED_IDENTITY: &str = "settings-unsaved-identity";
 const SAVE_NOW: &str = "settings-save-now";
 const RELOAD: &str = "settings-reload";
 
@@ -29,6 +31,7 @@ const RELOAD: &str = "settings-reload";
 #[cfg(test)]
 pub(crate) const MESSAGE_IDS: &[&str] = &[
     DRAFT_LAYOUT,
+    DRAFT_SESSION_IDENTITY,
     DRAFT_SIDEBAR,
     DRAFT_THEME,
     LOADING,
@@ -38,12 +41,14 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     SECTIONS,
     SECTIONS_LABEL,
     UNSAVED,
+    UNSAVED_IDENTITY,
 ];
 
 /// Which of the window's drafts are waiting to be written.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Drafts {
     pub layout: bool,
+    pub session_identity: bool,
     pub sidebar: bool,
     pub theme: bool,
 }
@@ -55,6 +60,7 @@ impl Drafts {
             (self.theme, DRAFT_THEME),
             (self.layout, DRAFT_LAYOUT),
             (self.sidebar, DRAFT_SIDEBAR),
+            (self.session_identity, DRAFT_SESSION_IDENTITY),
         ]
         .into_iter()
         .filter_map(|(dirty, id)| dirty.then_some(id))
@@ -93,6 +99,9 @@ pub fn status_text(status: &Status<'_>) -> String {
     let pending = pending(status.drafts);
     match pending.is_empty() {
         true => message(SAVED, &[]),
+        false if status.drafts.session_identity => {
+            message(UNSAVED_IDENTITY, &[("drafts", FluentValue::from(pending))])
+        }
         false => message(UNSAVED, &[("drafts", FluentValue::from(pending))]),
     }
 }

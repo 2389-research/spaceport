@@ -15,9 +15,14 @@ settings-finishing = Finishing preferences before closing…
 settings-saved = All changes saved.
 # $drafts lists the unsaved parts, each one of the settings-draft- messages.
 settings-unsaved = Unsaved: { $drafts } — saved when this window closes
+# The same footer line while a session identity preview is among the drafts:
+# closing the window discards that preview (PF-02), so the line cannot promise
+# the close saves it; Save now or the page's Keep changes does.
+settings-unsaved-identity = Unsaved: { $drafts } — Save now keeps them; closing keeps theme, layout and sidebar, not session identity
 settings-draft-theme = theme
 settings-draft-layout = layout
 settings-draft-sidebar = sidebar
+settings-draft-session-identity = session identity
 settings-save-now = Save now
 settings-reload = Reload
 settings-error-system-appearance = Apply system appearance: { $error }

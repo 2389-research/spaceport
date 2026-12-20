@@ -32,6 +32,7 @@ settings-session-identity-color-monochrome = Monochrome
 settings-session-identity-color-tinted = Tinted
 settings-session-identity-tint-theme = Theme accent
 settings-session-identity-tint-custom = Custom color
+settings-session-identity-tint-hex = Custom tint color
 settings-session-identity-motion-system = Follow system
 settings-session-identity-motion-still = Still
 

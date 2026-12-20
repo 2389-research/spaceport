@@ -10,6 +10,8 @@ use crate::{
     i18n::{Localize, fl},
 };
 use gpui::*;
+#[cfg(test)]
+use spaceport_settings::SessionIdentity;
 pub(super) use spaceport_settings::save_queue::{
     Kind, Operation, Reconciled, SharedWrite, reconcile,
 };
@@ -93,6 +95,19 @@ type SizeWriter = dyn Fn(Vec<(FontFace, f32)>) -> crate::Result<()> + Send + Syn
 pub(super) struct SizeIo {
     pub(super) write: std::sync::Arc<SizeWriter>,
     pub(super) load: fn() -> crate::Result<Loaded>,
+}
+
+#[cfg(test)]
+type SessionIdentityWriter =
+    dyn Fn(SessionIdentity, SessionIdentity) -> crate::Result<()> + Send + Sync;
+
+/// The Session identity page's write through a test's own store instead of the
+/// local overrides file: the committed and asked values in, a reload out.
+#[cfg(test)]
+#[derive(Clone)]
+pub(super) struct SessionIdentityIo {
+    pub(super) write: std::sync::Arc<SessionIdentityWriter>,
+    pub(super) load: std::sync::Arc<dyn Fn() -> crate::Result<Loaded> + Send + Sync>,
 }
 
 impl SettingsWindow {
@@ -540,14 +555,25 @@ impl SettingsWindow {
         );
     }
 
-    /// A landed Session identity write shows in the reload: the asked values
-    /// are the file's own now, so the page stops offering its retry and draws
-    /// what was saved. A refused write keeps them for the page's retry.
-    fn settle_session_identity(&mut self, saved: bool) {
-        if saved && self.session_identity_asked == Some(self.config.session_identity) {
-            self.session_identity_asked = None;
+    /// A landed Session identity write stops its retry for good, whatever the
+    /// reload read back: a reload that failed already says the saved state is
+    /// not shown, and a file another writer changed in between is the file
+    /// now. A refused write keeps the asked values for the page's retry.
+    /// Called before the loaded state is applied, whose theme drive flushes any
+    /// waiting draft.
+    fn settle_session_identity(
+        &mut self,
+        identity_save: bool,
+        saved: bool,
+        loaded: &crate::Result<Loaded>,
+    ) {
+        if !identity_save || !saved {
+            return;
+        }
+        self.session_identity_asked = None;
+        if let Ok(loaded) = loaded {
             self.session_identity =
-                spaceport_settings::SessionIdentityDraft::of(self.config.session_identity);
+                spaceport_settings::SessionIdentityDraft::of(loaded.config.session_identity);
         }
     }
 
@@ -618,6 +644,7 @@ impl SettingsWindow {
                     this.layout_intent = None;
                     super::drafts::drafts_mut(cx).clear_layout();
                 }
+                this.settle_session_identity(matches!(kind, Kind::SessionIdentity), saved.is_ok(), &loaded);
                 let sidebar_save = match kind { Kind::Sidebar(intent) => Some(intent), _ => None };
                 let sidebar_saved = this.finish_sidebar_save(sidebar_save, saved.is_ok(), cx);
                 this.finish_chat_env_save(saved.is_ok(), cx);
@@ -626,7 +653,6 @@ impl SettingsWindow {
                 if let Some(write) = shared_write { this.persistence.advance_shared(write); }
                 this.resume_pending(cx);
                 this.apply_loaded(loaded, cx);
-                this.settle_session_identity(saved.is_ok());
                 this.error = earlier_error.or(this.error.take());
                 if sidebar_saved {
                     this.broadcast_sidebar(cx);
