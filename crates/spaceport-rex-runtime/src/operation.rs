@@ -312,7 +312,9 @@ impl Session {
     }
 
     /// Record that this device refused to ask Rex for a workspace: any pending
-    /// request is released, and the report says why nothing was sent.
+    /// request is released, and the report says why nothing was sent. Only for
+    /// a request that never left: never `Error::Pending` while one is out —
+    /// that would release a genuinely out request and overwrite its report.
     pub fn refuse(&mut self, error: Error) {
         self.ledger.release();
         self.ledger.last = Some(receipt::refused(error));

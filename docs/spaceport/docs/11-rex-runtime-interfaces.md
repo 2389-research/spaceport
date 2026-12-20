@@ -115,7 +115,8 @@ one thing that stands: it reports what a person read, and the CLI quotes it (`sp
 receipt`), so a lost device or a replaced epoch does not erase it — wiping it would make the CLI
 claim nothing happened after a drop. One pending operation per
 device: a second request is refused while one is pending, and a settle from a replaced generation
-or a released ticket writes nothing.
+or a released ticket writes nothing. A settle records the receipt but holds the reservation until
+the device releases it, so nothing is asked twice while the answer is followed to its terminal.
 
 ## 6. Subscriptions, snapshot boundary and ordering
 
