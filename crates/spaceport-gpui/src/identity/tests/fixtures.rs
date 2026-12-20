@@ -169,6 +169,31 @@ pub(super) fn owner(index: usize) -> allocator::Owner {
     allocator::Owner::new(SCOPE, FIXTURES[index].id)
 }
 
+/// The identity A3 prepared for row `index`: a label reading `headline` on
+/// `host` in tab `tab` — `None` when the sidebar shows no number, which takes a
+/// suffix instead — the accepted slot the row states, and the `code` ID-02
+/// allocated it.
+pub(super) fn commit(
+    index: usize,
+    headline: &str,
+    host: &str,
+    tab: Option<usize>,
+    code: Option<&str>,
+) -> state::Commit {
+    state::Commit {
+        label: label::Label {
+            compact: label::compact(headline, None),
+            headline: headline.to_owned(),
+            host: host.to_owned(),
+            tab,
+            unnamed: false,
+        },
+        owner: owner(index),
+        slot: allocator::Assignment::of(FIXTURES[index].slot),
+        suffix: code.map(str::to_owned),
+    }
+}
+
 /// Row 01: the fixture the sheets print their worked examples for.
 pub(super) const FIRST: usize = 0;
 

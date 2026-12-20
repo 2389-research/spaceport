@@ -1,0 +1,397 @@
+// ABOUTME: EN-01's measure step: the plate, the mark's box and the list fitted inside them.
+// ABOUTME: Subtracts the anchor insets and other surfaces first, applies the ceilings, measures text.
+
+//! Where one identity may stand, and what it may say there (PRD LY-01, VS-02).
+//!
+//! The corner is anchored at the usable area's physical upper right — in every
+//! locale — 12 px in from the top and the right, or 8 px when the usable width
+//! is under 406. The chrome, the scrollbar, the resize handles and any occluding
+//! control come off that room first: a plate lying across the anchor lifts the
+//! badge below it and a strip standing at its right edge pulls it left, so
+//! nothing is painted over a surface that holds the corner. Then the plate's own
+//! limits: 40% of the pane's height and 12% of its usable area, which the
+//! expanded size is held to, and the tab's 148 × 32, grown to 240 and tightened
+//! to 112.
+//!
+//! Everything is logical pixels at the current display and text scale, and the
+//! text is fitted by measuring it, never by assuming a glyph width. The tab's
+//! initials go first, then its host is elided between grapheme clusters, then it
+//! goes entirely; the ordinal the sidebar shows and the code ID-02 allocated are
+//! measured whole and never cut, so the digits that identify the pane survive
+//! every elision. A zero-sized pane, one whose room other surfaces have taken,
+//! and a list that cannot fit in the narrowest plate all give no placement,
+//! which is how the corner stays `Absent`.
+//!
+//! Two things are later slices'. The four-rung ladder that chooses among the
+//! candidates and the restore hysteresis are B3 (#1375), so this step reads the
+//! preference's own starting size and folds it to the tab when the expanded
+//! plate is over a limit. The mark's material is B2 (#1374), so what comes back
+//! is the box the art is clipped to, not the art.
+
+use unicode_segmentation::UnicodeSegmentation;
+
+use super::display::{Density, Display, Metrics, Part, Role};
+use super::state::Commit;
+
+/// The inset from the usable area's top and right edges (PRD LY-01).
+const INSET: f32 = 12.;
+
+/// The inset on an area narrower than [`NARROW`].
+const TIGHT_INSET: f32 = 8.;
+
+/// The usable width below which the insets tighten: 406 px keeps 12 px and
+/// 405 px takes 8 px (PRD LY-01).
+const NARROW: f32 = 406.;
+
+/// The share of the pane's height a badge may take at most (PRD LY-01).
+const HEIGHT_SHARE: f32 = 0.4;
+
+/// The share of the pane's usable area a badge may take at most (PRD LY-01).
+const AREA_SHARE: f32 = 0.12;
+
+/// The mark of a cut, as the app cuts every shown title.
+const ELLIPSIS: char = spaceport_truncate::ELLIPSIS;
+
+/// A rectangle in logical pixels, held as its four edges so that clearance is
+/// an edge that moves and never a width that has to be reconciled.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Rect {
+    /// The lower edge.
+    pub(crate) bottom: f32,
+    /// The left edge.
+    pub(crate) left: f32,
+    /// The right edge.
+    pub(crate) right: f32,
+    /// The upper edge.
+    pub(crate) top: f32,
+}
+
+impl Rect {
+    /// The rectangle at `left` and `top` that is `width` by `height`.
+    pub(crate) fn new(left: f32, top: f32, width: f32, height: f32) -> Self {
+        Self {
+            bottom: top + height,
+            left,
+            right: left + width,
+            top,
+        }
+    }
+
+    /// The area the rectangle covers.
+    pub(crate) fn area(&self) -> f32 {
+        self.width() * self.height()
+    }
+
+    /// The height between the upper and lower edges.
+    pub(crate) fn height(&self) -> f32 {
+        self.bottom - self.top
+    }
+
+    /// The width between the left and right edges.
+    pub(crate) fn width(&self) -> f32 {
+        self.right - self.left
+    }
+}
+
+/// Everything the measure step reads: the room there is, the text it measures
+/// with and the size the reader asked for.
+pub(crate) struct Inputs<'a> {
+    /// The advance of a run of text at a size, in logical pixels: the window's
+    /// shaped width in production, a test's own count in a model test.
+    pub(crate) advance: &'a dyn Fn(&str, f32) -> f32,
+    /// The rectangles other surfaces hold inside the same area: chrome, the
+    /// scrollbar, the resize handles and any occluding control.
+    pub(crate) obstacles: &'a [Rect],
+    /// Whether the interface reads right to left.
+    pub(crate) rtl: bool,
+    /// The preference's starting size (PRD PF-01), subject to fit.
+    pub(crate) start: Density,
+    /// The size every part of the list is shaped at.
+    pub(crate) text_size: f32,
+    /// The pane's usable content bounds: what the window's chrome leaves.
+    pub(crate) usable: Rect,
+}
+
+/// Where one identity is drawn: the plate, the box the mark is clipped to and
+/// the list fitted inside them.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Placement {
+    /// The display list, already fitted to the plate.
+    pub(crate) display: Display,
+    /// The mark's box inside the plate, which the art is clipped to.
+    pub(crate) mask: Rect,
+    /// The plate: what the painter fills, what a pointer hits, and nothing
+    /// else. The hit geometry is the plate itself, so no pointer reaches past
+    /// what is drawn.
+    pub(crate) rect: Rect,
+}
+
+/// Where `commit` is drawn in the room `inputs` describes, or `None` where
+/// nothing may be drawn at all.
+pub(crate) fn place(commit: &Commit, inputs: &Inputs<'_>) -> Option<Placement> {
+    let usable = inputs.usable;
+    if usable.width() <= 0. || usable.height() <= 0. {
+        return None;
+    }
+    let free = clear(anchor(usable), inputs.obstacles);
+    if free.width() <= 0. || free.height() <= 0. {
+        return None;
+    }
+    if inputs.start == Density::Expanded
+        && let Some(placement) = expanded(commit, inputs, free, usable)
+    {
+        return Some(placement);
+    }
+    tab(commit, inputs, free, usable)
+}
+
+/// The room at the usable area's physical upper right, less the inset LY-01
+/// states for its width.
+fn anchor(usable: Rect) -> Rect {
+    let inset = if usable.width() < NARROW {
+        TIGHT_INSET
+    } else {
+        INSET
+    };
+    Rect {
+        bottom: usable.bottom,
+        left: usable.left,
+        right: usable.right - inset,
+        top: usable.top + inset,
+    }
+}
+
+/// `rect` with the ground other surfaces hold taken off: a plate lying across
+/// its top edge lifts it below, and a strip standing at its right edge narrows
+/// it. An obstacle that reaches both edges leaves the larger of the two rooms:
+/// a strip across the whole height narrows and a band across the whole width
+/// lifts, because the other choice would leave nothing. Every move only shrinks
+/// the rect, so the pass settles.
+fn clear(rect: Rect, obstacles: &[Rect]) -> Rect {
+    let mut free = rect;
+    for _ in 0..=obstacles.len() {
+        let before = free;
+        for obstacle in obstacles {
+            if !overlaps(&free, obstacle) {
+                continue;
+            }
+            free = give(free, obstacle);
+        }
+        if free == before {
+            break;
+        }
+    }
+    free
+}
+
+/// `rect` with one `obstacle` taken off: lifted below it, narrowed left of it,
+/// or — when it crosses both edges, or neither (a control standing inside the
+/// room, away from the anchor) — whichever of the two leaves the larger room.
+///
+/// Both answers end the overlap: the lifted rect starts at the obstacle's lower
+/// edge and the narrowed one ends at its left edge. An obstacle across the top
+/// edge lifts the anchor even when it stands at the far side, because the
+/// plate's width is not known until it has been measured; that can cost a
+/// placement, and never paints over a surface that holds the corner.
+fn give(rect: Rect, obstacle: &Rect) -> Rect {
+    let below = Rect {
+        top: rect.top.max(obstacle.bottom),
+        ..rect
+    };
+    let beside = Rect {
+        right: rect.right.min(obstacle.left),
+        ..rect
+    };
+    match (crosses_top(&rect, obstacle), crosses_right(&rect, obstacle)) {
+        (true, false) => below,
+        (false, true) => beside,
+        _ if below.area() >= beside.area() => below,
+        _ => beside,
+    }
+}
+
+/// Whether the two rectangles share any area at all.
+fn overlaps(left: &Rect, right: &Rect) -> bool {
+    left.left < right.right
+        && right.left < left.right
+        && left.top < right.bottom
+        && right.top < left.bottom
+}
+
+/// Whether `obstacle` lies across `rect`'s top edge: it starts at or above the
+/// edge, reaches into the rect and overlaps it from the side.
+fn crosses_top(rect: &Rect, obstacle: &Rect) -> bool {
+    obstacle.top <= rect.top
+        && rect.top < obstacle.bottom
+        && obstacle.left < rect.right
+        && rect.left < obstacle.right
+}
+
+/// Whether `obstacle` stands across `rect`'s right edge.
+fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
+    obstacle.left <= rect.right
+        && rect.right < obstacle.right
+        && obstacle.top < rect.bottom
+        && rect.top < obstacle.bottom
+}
+
+/// The expanded plate at the anchor: 283 × 78 with the project line elided to
+/// the column its 49 px mark leaves (PRD §26, LY-01).
+fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
+    let metrics = Density::Expanded.metrics();
+    if metrics.width > free.width() || metrics.height > free.height() {
+        return None;
+    }
+    if !within_ceilings(metrics, metrics.width, usable) {
+        return None;
+    }
+    let room = metrics.width - 2. * metrics.inset - metrics.mark - metrics.mark_gap;
+    let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
+    if let Some(project) = &display.project {
+        display.project = Some(elide(project, room, inputs)).filter(|line| !line.is_empty());
+    }
+    if !fit_line(&mut display.line, room, metrics, inputs) {
+        return None;
+    }
+    Some(placed(
+        display,
+        metrics,
+        Rect::new(
+            free.right - metrics.width,
+            free.top,
+            metrics.width,
+            metrics.height,
+        ),
+    ))
+}
+
+/// The folded tab at the anchor: 148 × 32, grown to its measured text up to 240
+/// and tightened toward 112, with the silhouette in front of the initials (PRD
+/// §26, LY-01).
+fn tab(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
+    let metrics = Density::Tab.metrics();
+    let widest = free.width().min(metrics.widest);
+    if widest < metrics.narrowest || free.height() < metrics.height {
+        return None;
+    }
+    let room = widest - 2. * metrics.inset - metrics.mark - metrics.mark_gap;
+    let mut display = Display::of(commit, Density::Tab, inputs.rtl);
+    if !fit_line(&mut display.line, room, metrics, inputs) {
+        return None;
+    }
+    let text = line_width(&display.line, metrics, inputs);
+    let width = (2. * metrics.inset + metrics.mark + metrics.mark_gap + text)
+        .max(metrics.width)
+        .min(widest);
+    if width < metrics.narrowest || !within_ceilings(metrics, width, usable) {
+        return None;
+    }
+    Some(placed(
+        display,
+        metrics,
+        Rect::new(free.right - width, free.top, width, metrics.height),
+    ))
+}
+
+/// Whether a `width`-wide plate of `metrics` is inside LY-01's ceilings: 40% of
+/// the pane's height and 12% of its usable area.
+fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
+    metrics.height <= usable.height() * HEIGHT_SHARE
+        && width * metrics.height <= usable.area() * AREA_SHARE
+}
+
+/// The placement of `display` on `rect`, with the mark's box centered in it on
+/// the side the interface reads from.
+fn placed(display: Display, metrics: Metrics, rect: Rect) -> Placement {
+    let lead = if display.rtl {
+        rect.right - metrics.inset - metrics.mark
+    } else {
+        rect.left + metrics.inset
+    };
+    let top = rect.top + (metrics.height - metrics.mark) / 2.;
+    Placement {
+        display,
+        mask: Rect::new(lead, top, metrics.mark, metrics.mark),
+        rect,
+    }
+}
+
+/// The measured width of one line of parts, gaps included.
+fn line_width(line: &[Part], metrics: Metrics, inputs: &Inputs<'_>) -> f32 {
+    let text: f32 = line
+        .iter()
+        .map(|part| (inputs.advance)(&part.text, inputs.text_size))
+        .sum();
+    text + metrics.gap * line.len().saturating_sub(1) as f32
+}
+
+/// The measured width of `line` without the part at `index`, gaps included.
+fn line_width_without(line: &[Part], index: usize, metrics: Metrics, inputs: &Inputs<'_>) -> f32 {
+    let mut kept = 0_usize;
+    let mut text = 0.;
+    for (other, part) in line.iter().enumerate() {
+        if other == index {
+            continue;
+        }
+        kept += 1;
+        text += (inputs.advance)(&part.text, inputs.text_size);
+    }
+    text + metrics.gap * kept.saturating_sub(1) as f32
+}
+
+/// The line fitted to `room` by measuring it: the initials go first, then the
+/// host is elided, then the host goes entirely. The ordinal and the code are
+/// never touched. Answers whether what is left fits.
+fn fit_line(line: &mut Vec<Part>, room: f32, metrics: Metrics, inputs: &Inputs<'_>) -> bool {
+    if line_width(line, metrics, inputs) <= room {
+        return true;
+    }
+    line.retain(|part| part.role != Role::Initials);
+    if line_width(line, metrics, inputs) <= room {
+        return true;
+    }
+    let Some(index) = line.iter().position(|part| part.role == Role::Host) else {
+        return false;
+    };
+    let budget = room - line_width_without(line, index, metrics, inputs) - metrics.gap;
+    let host = elide(&line[index].text, budget, inputs);
+    if host.is_empty() {
+        line.remove(index);
+    } else {
+        line[index].text = host;
+    }
+    line_width(line, metrics, inputs) <= room
+}
+
+/// `text` cut to fit `room`, between grapheme clusters and marked with an
+/// ellipsis when anything was dropped. The cut point is measured — the longest
+/// prefix that fits with its ellipsis — and
+/// [`spaceport_truncate::cut`] does the cutting, so neither a glyph width nor a
+/// character count is assumed.
+fn elide(text: &str, room: f32, inputs: &Inputs<'_>) -> String {
+    if room <= 0. || text.is_empty() {
+        return String::new();
+    }
+    if (inputs.advance)(text, inputs.text_size) <= room {
+        return text.to_owned();
+    }
+    let dot = (inputs.advance)(&ELLIPSIS.to_string(), inputs.text_size);
+    let (mut low, mut high) = (0, text.graphemes(true).count() - 1);
+    while low < high {
+        let middle = low + (high - low).div_ceil(2);
+        let prefix = spaceport_truncate::cut(text, middle).unwrap_or(text);
+        if (inputs.advance)(prefix, inputs.text_size) + dot <= room {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    let kept = spaceport_truncate::cut(text, low).unwrap_or_default();
+    let kept = kept.trim_end();
+    if kept.is_empty() {
+        // Not one grapheme fits with the ellipsis: nothing readable is left, so
+        // the part is dropped rather than drawn as a lone ellipsis.
+        return String::new();
+    }
+    format!("{kept}{ELLIPSIS}")
+}
