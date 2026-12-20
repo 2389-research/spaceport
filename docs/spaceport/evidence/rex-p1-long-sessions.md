@@ -34,7 +34,7 @@ Part of [#1037](https://github.com/2389-research/spaceport/issues/1037) stream C
 | `crates/spaceport-rex-client/src/control/attachment/tests/input.rs` | Pi Backspace, wide/combining/zero-width text, bracketed-paste boundaries and shared-byte writes |
 | `crates/spaceport-rex-client/src/control/attachment/tests/ownership.rs` | exclusive owner refusal at resize and shared-host refusal that keeps the pane typing |
 
-Diff: 8 files, 642 insertions, 0 deletions.
+Code diff: 8 files, 642 insertions, 0 deletions; including this note, 9 files, 768 insertions.
 
 ## Bounds and image memory
 
