@@ -66,6 +66,7 @@ jobs:
             -only-testing:SpaceportMobileTests/AgentStatusPresentationTests \
             -only-testing:SpaceportMobileTests/BriefingDetailViewTests \
             -only-testing:SpaceportMobileTests/BriefingEntryTests \
+            -only-testing:SpaceportMobileTests/BriefingModelGateTests \
             -only-testing:SpaceportMobileTests/BriefingRosterRowsTests \
             -only-testing:SpaceportMobileTests/BriefingRosterSelectionTests \
             -only-testing:SpaceportMobileTests/BriefingRosterViewTests \
