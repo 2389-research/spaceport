@@ -74,6 +74,14 @@ add-device-rex-confirm-note = Connect { $device } at { $target }? This device's 
 # answered. The move turned it off; turning it on again would let the next
 # launch be the thing that acts on the move.
 add-device-rex-confirm-automatic = Answer this device's next Connect first: its address moved, so Spaceport asks before it connects by itself.
+# The answer named a move the device has since made again: the ask is redrawn
+# on the record as the catalog holds it now, and the person answers the move
+# they can see (#1469).
+add-device-rex-confirm-stale = The device moved again while the question was open. Check its address and answer again.
+# The renewed ask matches more than one saved record by its verified identity:
+# which record the question was about cannot be told, so the ask says so
+# instead of picking one (#1469).
+add-device-rex-confirm-ambiguous = More than one saved device now matches this device's identity. Close this panel and connect the right one from Devices.
 add-device-rex-auto-badge = Automatic
 # A switch: whether Spaceport opens this device by itself instead of only when
 # asked. The launch's own connect reads it; the choice is saved per device here.

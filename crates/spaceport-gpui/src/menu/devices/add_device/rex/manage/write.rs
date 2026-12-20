@@ -14,6 +14,7 @@ use gpui::{prelude::*, *};
 fn save_failure(error: &hosts::Error) -> String {
     match error {
         hosts::Error::Conflict => fl!("add-device-rex-label-taken"),
+        hosts::Error::Decision => fl!("add-device-rex-confirm-stale"),
         hosts::Error::Missing => fl!("add-device-rex-missing"),
         hosts::Error::Unconfirmed => fl!("add-device-rex-confirm-automatic"),
         _ => fl!("add-device-rex-store"),
@@ -179,7 +180,10 @@ impl SpaceportWindow {
             return;
         }
         let target = manage.target.clone();
-        self.write_rex_device(Mutation::ConfirmConnect { target }, window, cx);
+        // The answer names the move the question showed, so the catalog can
+        // refuse one that has since been replaced (#1469).
+        let decision = manage.decision.clone();
+        self.write_rex_device(Mutation::ConfirmConnect { decision, target }, window, cx);
     }
 
     pub(super) fn toggle_rex_automatic(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -389,37 +393,17 @@ impl SpaceportWindow {
                     self.disconnect_rex(target, cx);
                 }
                 if change == Change::Confirm {
-                    // The question is answered, and the answer is committed: the
-                    // Connect the person pressed goes ahead against the record
-                    // the catalog now holds. A write owns the panel while it
-                    // runs, so the question cannot be dismissed half-answered;
-                    // one something else dismissed still lands on the answer the
-                    // person has already given.
-                    let asking = self
-                        .menu
-                        .rex_device
-                        .as_ref()
-                        .is_some_and(|manage| manage.target == target);
-                    if asking {
-                        self.menu.rex_device = None;
-                        window.focus(&self.menu.focus, cx);
-                    }
-                    let record = cx.try_global::<Devices>().and_then(|devices| {
-                        devices.hosts.iter().find(|host| host.target == at).cloned()
-                    });
-                    if let Some(host) = record {
-                        self.join_rex(
-                            host.target.clone(),
-                            host.label.clone(),
-                            Some(host),
-                            super::super::Keys::Person,
-                            window,
-                            cx,
-                        );
-                    }
+                    self.rex_confirm_join(target, at, window, cx);
                 }
             }
             Err(error) => {
+                // A confirm is refused as `Decision` when the record moved
+                // again and carries a newer question, or as `Missing` when its
+                // address is gone because the device moved away (or was
+                // removed). Either way the catalog is read again so the ask
+                // can follow the device by the identity it captured (#1469).
+                let reread = change == Change::Confirm
+                    && matches!(&error, hosts::Error::Decision | hosts::Error::Missing);
                 if open && let Some(manage) = self.menu.rex_device.as_mut() {
                     manage.writing = false;
                     manage.error = Some(match change {
@@ -427,8 +411,144 @@ impl SpaceportWindow {
                         Change::Edit | Change::Forget | Change::Confirm => save_failure(&error),
                     });
                 }
+                if open && reread {
+                    self.refresh_rex_confirm(target.to_owned(), window, cx);
+                }
             }
         }
         cx.notify();
+    }
+
+    /// Reads the catalog again for a question whose answer was refused, and
+    /// redraws the ask on the record as the catalog holds it now. The ask stays
+    /// open; nothing is dialled and nothing is answered.
+    fn refresh_rex_confirm(&mut self, target: String, window: &mut Window, cx: &mut Context<Self>) {
+        // A write started after this read would answer with a newer catalog;
+        // the read then has nothing to redraw.
+        let asked = cx.global::<Devices>().catalog_writes;
+        let job = cx.update_global::<Devices, _>(|devices, cx| {
+            devices.start_catalog_job(async { hosts::load() }, cx)
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let loaded = job.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.rex_confirm_refreshed(&target, asked, loaded, window, cx)
+            });
+        })
+        .detach();
+    }
+
+    /// Applies the refreshed catalog to a question that is still open on the
+    /// device it was drawn for: the ask now names the record's current address
+    /// and carries its current decision, so the next answer names the move the
+    /// person is looking at. A moved device is found by the identity the ask
+    /// captured; one removed from the catalog says so, and two saved records
+    /// that both carry it are refused rather than guessed between. A read that
+    /// failed leaves the ask as it was; the next answer is refused again and
+    /// reads once more.
+    fn rex_confirm_refreshed(
+        &mut self,
+        target: &str,
+        asked: u64,
+        loaded: Result<Vec<Host>, hosts::Error>,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Ok(saved) = loaded else {
+            return;
+        };
+        {
+            let devices = cx.global_mut::<Devices>();
+            if devices.catalog_writes != asked {
+                // A write started after the read: its own answer governs the
+                // panel and the list.
+                cx.notify();
+                return;
+            }
+            devices.hosts = saved;
+            devices.error = None;
+        }
+        // The question follows the device, and the device keeps its verified
+        // identity through a move and a rename: the address it was asked at
+        // may now name nothing or another device, and the name may have
+        // changed, so the refreshed record is found by the identity captured
+        // when the ask opened (#1469).
+        let Some((account, device_id)) = self
+            .menu
+            .rex_device
+            .as_ref()
+            .map(|manage| (manage.account.clone(), manage.device_id.clone()))
+        else {
+            cx.notify();
+            return;
+        };
+        let matched: Vec<Host> = cx.try_global::<Devices>().map_or_else(Vec::new, |devices| {
+            devices
+                .hosts
+                .iter()
+                .filter(|host| host.account() == account && host.host_id() == device_id)
+                .cloned()
+                .collect()
+        });
+        let Some(manage) = self.menu.rex_device.as_mut().filter(|manage| {
+            manage.step == Step::Confirm && manage.target == target && !manage.writing
+        }) else {
+            cx.notify();
+            return;
+        };
+        match matched.as_slice() {
+            [host] => {
+                manage.target = host.target.clone();
+                manage.label = host.label.clone();
+                manage.decision = host.decision.clone();
+                // The refusal described the answer the catalog refused; the
+                // ask now names the move the person is looking at, so its
+                // words go.
+                manage.error = None;
+            }
+            // The device is gone from the catalog: the ask says so.
+            [] => manage.error = Some(save_failure(&hosts::Error::Missing)),
+            // Two saved records can carry the same verified identity, and the
+            // catalog cannot say which one the question was about: refuse the
+            // match rather than redirect the ask to the first of them.
+            _ => manage.error = Some(fl!("add-device-rex-confirm-ambiguous")),
+        }
+        cx.notify();
+    }
+
+    /// The question is answered, and the answer is committed: the Connect the
+    /// person pressed goes ahead against the record the catalog now holds. A
+    /// write owns the panel while it runs, so the question cannot be dismissed
+    /// half-answered; one something else dismissed still lands on the answer
+    /// the person has already given.
+    fn rex_confirm_join(
+        &mut self,
+        target: &str,
+        at: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let asking = self
+            .menu
+            .rex_device
+            .as_ref()
+            .is_some_and(|manage| manage.target == target);
+        if asking {
+            self.menu.rex_device = None;
+            window.focus(&self.menu.focus, cx);
+        }
+        let record = cx
+            .try_global::<Devices>()
+            .and_then(|devices| devices.hosts.iter().find(|host| host.target == at).cloned());
+        if let Some(host) = record {
+            self.join_rex(
+                host.target.clone(),
+                host.label.clone(),
+                Some(host),
+                super::super::Keys::Person,
+                window,
+                cx,
+            );
+        }
     }
 }

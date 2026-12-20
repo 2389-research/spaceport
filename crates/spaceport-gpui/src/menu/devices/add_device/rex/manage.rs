@@ -31,6 +31,16 @@ pub(in crate::menu) enum Step {
 pub(in crate::menu) struct Manage {
     pub(super) target: String,
     pub(super) label: String,
+    /// The verified identity the question is about, captured when the ask
+    /// opened. A move or a rename changes the address and the name but not
+    /// this, so a refused ask's reread finds the same device wherever it
+    /// stands now (#1469).
+    pub(super) account: String,
+    pub(super) device_id: String,
+    /// The move this panel's question is about, captured from the record when
+    /// the ask opened. The answer sends it, so a move that lands after the ask
+    /// was drawn cannot be answered by it (#1469).
+    pub(super) decision: Option<String>,
     pub(super) input: Entity<SearchInput>,
     /// The address typed in the panel's own step. It is checked against its
     /// server before anything is written, so it never lands in a record first.
@@ -129,8 +139,11 @@ impl SpaceportWindow {
         });
         window.focus(&input.read(cx).focus.clone(), cx);
         self.menu.rex_device = Some(Manage {
-            target: host.target,
-            label: host.label,
+            target: host.target.clone(),
+            label: host.label.clone(),
+            account: host.account().to_owned(),
+            device_id: host.host_id().to_owned(),
+            decision: None,
             input,
             address,
             step: Step::Manage,
@@ -166,6 +179,12 @@ impl SpaceportWindow {
         }
         if let Some(manage) = self.menu.rex_device.as_mut() {
             manage.return_to_pane = from_a_pane;
+            // The answer carries the move the question was drawn from, so a
+            // newer move cannot be answered by an older question (#1469).
+            manage.decision = cx
+                .try_global::<Devices>()
+                .and_then(|devices| devices.hosts.iter().find(|host| host.target == target))
+                .and_then(|host| host.decision.clone());
         }
         self.set_rex_step(Step::Confirm, window, cx);
     }

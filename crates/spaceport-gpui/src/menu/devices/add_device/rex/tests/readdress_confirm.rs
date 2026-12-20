@@ -359,3 +359,365 @@ fn a_pane_reconnect_shows_the_question_outside_the_picker(cx: &mut TestAppContex
         assert!(cx.global::<Devices>().pending.is_some());
     });
 }
+
+/// A move that lands while the question stands makes its answer stale: the
+/// catalog refuses it, the record keeps its question, and the ask renews on
+/// the record as the catalog holds it now — the person answers the move they
+/// can see, at the address it names now (#1469).
+#[gpui::test]
+fn an_answer_to_a_replaced_move_is_refused_and_the_ask_renews(cx: &mut TestAppContext) {
+    let mut moved = pending("bench", "Lab");
+    moved.decision = Some("first".into());
+    let (view, cx) = picker(vec![moved], cx);
+    connect(&view, cx);
+    // The person answers what they were shown.
+    cx.simulate_keystrokes("enter");
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.menu
+                .rex_device
+                .as_ref()
+                .is_some_and(|manage| manage.writing),
+            "the answer was not being written"
+        );
+    });
+    // A supported CLI readdress needs no app: the record on disk holds a
+    // newer move at another address. The catalog refuses the older answer.
+    assert!(
+        cx.update(|_, cx| cx
+            .global_mut::<Devices>()
+            .answer_catalog_write(Err(hosts::Error::Decision))),
+        "the panel asked for no answer to refuse"
+    );
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        let Some(manage) = view.menu.rex_device.as_ref() else {
+            panic!("the refusal closed the ask")
+        };
+        assert_eq!(manage.step, Step::Confirm);
+        assert!(!manage.writing);
+        assert_eq!(
+            manage.error.as_deref(),
+            Some(fl!("add-device-rex-confirm-stale").as_str())
+        );
+        // Nothing was cleared and nothing was dialled: the record the window
+        // still holds keeps its question.
+        assert!(cx.global::<Devices>().hosts[0].unconfirmed);
+        assert!(cx.global::<Devices>().pending.is_none());
+        assert!(Monitor::find(Some("bench"), cx).is_none());
+    });
+    // The ask reads the catalog again: the window learns the newest move, and
+    // the question is redrawn on the record as it stands now.
+    let mut renewed = pending("attic", "Lab");
+    renewed.decision = Some("second".into());
+    assert!(
+        cx.update(|_, cx| cx
+            .global_mut::<Devices>()
+            .answer_catalog_write(Ok(vec![renewed]))),
+        "the refused answer started no reread"
+    );
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        let Some(manage) = view.menu.rex_device.as_ref() else {
+            panic!("the renewed ask closed the panel")
+        };
+        // The ask now names the record as the catalog holds it, and carries
+        // the newest move's decision, so the next answer names the move the
+        // person is looking at.
+        assert_eq!(manage.target, "attic");
+        assert_eq!(manage.label, "Lab");
+        assert_eq!(manage.decision.as_deref(), Some("second"));
+        assert!(cx.global::<Devices>().hosts[0].unconfirmed);
+    });
+    // Answering the renewed ask saves it and starts the Connect.
+    cx.simulate_keystrokes("enter");
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.menu
+                .rex_device
+                .as_ref()
+                .is_some_and(|manage| manage.writing),
+            "the renewed answer was not being written"
+        );
+    });
+    let saved = cx.update(|_, cx| {
+        let mut hosts = cx.global::<Devices>().hosts.clone();
+        hosts[0].unconfirmed = false;
+        hosts
+    });
+    answer_write(&view, cx, saved);
+    view.read_with(cx, |view, cx| {
+        assert!(
+            view.menu.rex_device.is_none(),
+            "the ask outlived its answer"
+        );
+        assert!(!cx.global::<Devices>().hosts[0].unconfirmed);
+        assert!(cx.global::<Devices>().pending.is_some());
+    });
+}
+
+/// A write that starts while the reread runs makes the reread stale: its own
+/// answer governs the panel and the list, and the read that lands later has
+/// nothing to redraw (#1469).
+#[gpui::test]
+fn a_write_started_during_the_reread_answers_instead_of_it(cx: &mut TestAppContext) {
+    let mut moved = pending("bench", "Lab");
+    moved.decision = Some("first".into());
+    let (view, cx) = picker(vec![moved], cx);
+    connect(&view, cx);
+    cx.simulate_keystrokes("enter");
+    // The refusal starts the reread.
+    assert!(
+        cx.update(|_, cx| cx
+            .global_mut::<Devices>()
+            .answer_catalog_write(Err(hosts::Error::Decision))),
+        "the panel asked for no answer to refuse"
+    );
+    cx.run_until_parked();
+    // The person answers again while the reread is still out: the second
+    // write is the newest ask the catalog has.
+    cx.simulate_keystrokes("enter");
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.menu
+                .rex_device
+                .as_ref()
+                .is_some_and(|manage| manage.writing),
+            "the second answer was not being written"
+        );
+    });
+    // The catalog accepts the second write: the record it answers with is
+    // confirmed, the panel closes, and the Connect the person pressed runs.
+    let mut saved = cx.update(|_, cx| {
+        let mut hosts = cx.global::<Devices>().hosts.clone();
+        hosts[0].unconfirmed = false;
+        hosts
+    });
+    saved[0].decision = Some("second".into());
+    assert!(cx.update(|_, cx| cx.global_mut::<Devices>().answer_catalog_write(Ok(saved))));
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        assert!(
+            view.menu.rex_device.is_none(),
+            "the ask outlived its answer"
+        );
+        assert!(!cx.global::<Devices>().hosts[0].unconfirmed);
+        assert!(cx.global::<Devices>().pending.is_some());
+    });
+    // The reread the refusal started lands last and finds a write newer than
+    // itself: it has nothing to say, so the answer the write gave stands.
+    let mut disk = cx.update(|_, cx| cx.global::<Devices>().hosts.clone());
+    disk[0].target = "attic".into();
+    disk[0].unconfirmed = true;
+    assert!(cx.update(|_, cx| cx.global_mut::<Devices>().answer_catalog_write(Ok(disk))));
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        assert!(view.menu.rex_device.is_none());
+        assert!(!cx.global::<Devices>().hosts[0].unconfirmed);
+        assert_eq!(cx.global::<Devices>().hosts[0].target, "bench");
+        assert!(cx.global::<Devices>().pending.is_some());
+    });
+}
+
+/// A reread that fails leaves the ask exactly as it was: the refusal that
+/// started it is still on the panel, the record keeps its question, and the
+/// next answer reads once more (#1469).
+#[gpui::test]
+fn a_failed_reread_leaves_the_ask_as_it_was(cx: &mut TestAppContext) {
+    let mut moved = pending("bench", "Lab");
+    moved.decision = Some("first".into());
+    let (view, cx) = picker(vec![moved], cx);
+    connect(&view, cx);
+    cx.simulate_keystrokes("enter");
+    assert!(cx.update(|_, cx| {
+        cx.global_mut::<Devices>()
+            .answer_catalog_write(Err(hosts::Error::Decision))
+    }));
+    cx.run_until_parked();
+    // The reread cannot read the catalog: the ask keeps the identity it was
+    // drawn with and the refusal's words stay on it.
+    assert!(
+        cx.update(|_, cx| cx.global_mut::<Devices>().answer_catalog_write(Err(
+            hosts::Error::State(spaceport_state_file::Error::Io(std::io::Error::other(
+                "catalog unreadable"
+            )))
+        ))),
+        "the refusal started no reread"
+    );
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        let Some(manage) = view.menu.rex_device.as_ref() else {
+            panic!("a failed reread closed the ask")
+        };
+        assert_eq!(manage.step, Step::Confirm);
+        assert_eq!(manage.target, "bench");
+        assert_eq!(manage.decision.as_deref(), Some("first"));
+        assert_eq!(
+            manage.error.as_deref(),
+            Some(fl!("add-device-rex-confirm-stale").as_str())
+        );
+        assert!(cx.global::<Devices>().hosts[0].unconfirmed);
+    });
+    // The person answers the newest move after a reread that read it: the ask
+    // renews, and the answer it then carries saves and connects.
+    cx.simulate_keystrokes("enter");
+    assert!(cx.update(|_, cx| {
+        cx.global_mut::<Devices>()
+            .answer_catalog_write(Err(hosts::Error::Decision))
+    }));
+    cx.run_until_parked();
+    let mut renewed = pending("attic", "Lab");
+    renewed.decision = Some("second".into());
+    assert!(cx.update(|_, cx| {
+        cx.global_mut::<Devices>()
+            .answer_catalog_write(Ok(vec![renewed]))
+    }));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _cx| {
+        let Some(manage) = view.menu.rex_device.as_ref() else {
+            panic!("the renewed ask closed the panel")
+        };
+        assert_eq!(manage.target, "attic");
+        assert_eq!(manage.decision.as_deref(), Some("second"));
+        assert!(manage.error.is_none(), "the renewed ask kept the refusal");
+    });
+    cx.simulate_keystrokes("enter");
+    let saved = cx.update(|_, cx| {
+        let mut hosts = cx.global::<Devices>().hosts.clone();
+        hosts[0].unconfirmed = false;
+        hosts
+    });
+    answer_write(&view, cx, saved);
+    view.read_with(cx, |view, cx| {
+        assert!(view.menu.rex_device.is_none());
+        assert!(!cx.global::<Devices>().hosts[0].unconfirmed);
+        assert!(cx.global::<Devices>().pending.is_some());
+    });
+}
+
+/// The device moved to another address while the question stood, so the
+/// catalog refuses the answer as missing its target: the reread finds the
+/// device at its new address by the identity the ask captured, and the ask
+/// follows it there (#1469).
+#[gpui::test]
+fn a_missing_confirmation_target_renews_at_the_moved_address(cx: &mut TestAppContext) {
+    let mut moved = pending("bench", "Lab");
+    moved.decision = Some("first".into());
+    let (view, cx) = picker(vec![moved], cx);
+    connect(&view, cx);
+    cx.simulate_keystrokes("enter");
+    assert!(
+        cx.update(|_, cx| cx
+            .global_mut::<Devices>()
+            .answer_catalog_write(Err(hosts::Error::Missing))),
+        "the panel asked for no answer to refuse"
+    );
+    cx.run_until_parked();
+    let mut renewed = pending("attic", "Lab Annex");
+    renewed.decision = Some("second".into());
+    assert!(
+        cx.update(|_, cx| cx
+            .global_mut::<Devices>()
+            .answer_catalog_write(Ok(vec![renewed]))),
+        "the refused answer started no reread"
+    );
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        let Some(manage) = view.menu.rex_device.as_ref() else {
+            panic!("the moved device closed the ask")
+        };
+        assert_eq!(manage.step, Step::Confirm);
+        assert_eq!(manage.target, "attic");
+        assert_eq!(manage.label, "Lab Annex");
+        assert_eq!(manage.decision.as_deref(), Some("second"));
+        assert!(manage.error.is_none(), "the renewed ask kept the refusal");
+        assert!(cx.global::<Devices>().hosts[0].unconfirmed);
+        assert!(cx.global::<Devices>().pending.is_none());
+    });
+}
+
+/// The catalog no longer holds the device at all: the ask stays where it was
+/// and says the device is gone rather than redrawing it nowhere (#1469).
+#[gpui::test]
+fn a_removed_confirmation_target_says_the_device_is_gone(cx: &mut TestAppContext) {
+    let mut moved = pending("bench", "Lab");
+    moved.decision = Some("first".into());
+    let (view, cx) = picker(vec![moved], cx);
+    connect(&view, cx);
+    cx.simulate_keystrokes("enter");
+    assert!(cx.update(|_, cx| {
+        cx.global_mut::<Devices>()
+            .answer_catalog_write(Err(hosts::Error::Missing))
+    }));
+    cx.run_until_parked();
+    assert!(
+        cx.update(|_, cx| cx.global_mut::<Devices>().answer_catalog_write(Ok(vec![]))),
+        "the refused answer started no reread"
+    );
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        let Some(manage) = view.menu.rex_device.as_ref() else {
+            panic!("a removed device closed the ask")
+        };
+        assert_eq!(manage.step, Step::Confirm);
+        assert_eq!(manage.target, "bench");
+        assert_eq!(manage.decision.as_deref(), Some("first"));
+        assert_eq!(
+            manage.error.as_deref(),
+            Some(fl!("add-device-rex-missing").as_str())
+        );
+        assert!(
+            cx.global::<Devices>().hosts.is_empty(),
+            "the list did not follow the catalog"
+        );
+        assert!(cx.global::<Devices>().pending.is_none());
+    });
+}
+
+/// Two saved records can reach the same server and account: the catalog
+/// cannot say which one the question meant, so the ask refuses to pick the
+/// first of them and says so instead (#1469).
+#[gpui::test]
+fn two_saved_records_with_one_identity_do_not_redirect_the_ask(cx: &mut TestAppContext) {
+    let mut moved = pending("bench", "Lab");
+    moved.decision = Some("first".into());
+    let (view, cx) = picker(vec![moved], cx);
+    connect(&view, cx);
+    cx.simulate_keystrokes("enter");
+    assert!(cx.update(|_, cx| {
+        cx.global_mut::<Devices>()
+            .answer_catalog_write(Err(hosts::Error::Decision))
+    }));
+    cx.run_until_parked();
+    let mut one = pending("attic", "Lab");
+    one.decision = Some("second".into());
+    let mut two = pending("garage", "Lab Annex");
+    two.decision = Some("second".into());
+    assert!(
+        cx.update(|_, cx| cx
+            .global_mut::<Devices>()
+            .answer_catalog_write(Ok(vec![one, two]))),
+        "the refused answer started no reread"
+    );
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        let Some(manage) = view.menu.rex_device.as_ref() else {
+            panic!("the ambiguous reread closed the ask")
+        };
+        assert_eq!(manage.step, Step::Confirm);
+        assert_eq!(manage.target, "bench");
+        assert_eq!(manage.decision.as_deref(), Some("first"));
+        assert_eq!(
+            manage.error.as_deref(),
+            Some(fl!("add-device-rex-confirm-ambiguous").as_str())
+        );
+        let targets: Vec<_> = cx
+            .global::<Devices>()
+            .hosts
+            .iter()
+            .map(|host| host.target.as_str())
+            .collect();
+        assert_eq!(targets, ["attic", "garage"]);
+        assert!(cx.global::<Devices>().pending.is_none());
+    });
+}
