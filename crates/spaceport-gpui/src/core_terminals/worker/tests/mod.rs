@@ -216,3 +216,37 @@ fn a_replacement_can_retry_a_failed_dial_but_not_a_closed_shell() {
     mailbox.record_setup_failure(&Error::Stream(std::io::ErrorKind::ConnectionReset.into()));
     assert!(mailbox.read_loss().is_some());
 }
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn a_rex_attachment_error_keeps_its_client_failure() {
+    use spaceport_rex_client::Error;
+    use spaceport_rex_runtime::{device::DeviceKey, subscription::open, terminal};
+    let (epoch, _publish, _feed) = open::<(), ()>(DeviceKey::new("local://"));
+    let stale = terminal::Error::Stale {
+        expected: epoch,
+        current: None,
+    };
+    let mailbox = Mailbox::default();
+    mailbox.record_setup_failure(&stale);
+    assert!(
+        mailbox.read_loss().is_none(),
+        "a stale generation is not a lost read"
+    );
+    mailbox.record_setup_failure(&terminal::Error::Client(Error::Disconnected));
+    assert!(mailbox.read_loss().is_none());
+    let mailbox = Mailbox::default();
+    mailbox.record_setup_failure(&terminal::Error::Client(Error::Stream(
+        std::io::ErrorKind::ConnectionReset.into(),
+    )));
+    assert!(
+        mailbox.read_loss().is_some(),
+        "a wrapped transport failure is still a lost read"
+    );
+    let mailbox = Mailbox::default();
+    mailbox.record_read_failure(&terminal::Error::Client(Error::Disconnected));
+    assert!(
+        mailbox.read_loss().is_some(),
+        "a wrapped read loss keeps its client source"
+    );
+}

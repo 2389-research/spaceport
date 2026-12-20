@@ -161,7 +161,9 @@ pub(crate) struct RosterFacts {
     pub(crate) sessions: usize,
 }
 
-pub(crate) type Key = (Arc<str>, Arc<str>);
+/// One pane's place on one device, as the runtime names it: the session and
+/// block the server gave it, unique within that device only.
+pub(crate) type Key = spaceport_rex_runtime::terminal::SessionKey;
 pub(crate) struct Row {
     pub(crate) agent: Option<String>,
     pub(crate) detached: bool,

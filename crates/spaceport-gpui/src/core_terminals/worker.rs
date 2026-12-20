@@ -59,12 +59,28 @@ pub(crate) struct Mailbox {
     stop: AtomicBool,
 }
 
+/// The Rex client failure behind a terminal error, whichever layer raised it:
+/// an attachment refuses as the runtime's `terminal::Error`, and a read fails
+/// with the client's own refusal.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn client_error<'a>(
+    error: &'a (dyn std::error::Error + 'static),
+) -> Option<&'a spaceport_rex_client::Error> {
+    if let Some(error) = error.downcast_ref() {
+        return Some(error);
+    }
+    match error.downcast_ref::<spaceport_rex_runtime::terminal::Error>()? {
+        spaceport_rex_runtime::terminal::Error::Client(error) => Some(error),
+        spaceport_rex_runtime::terminal::Error::Stale { .. } => None,
+    }
+}
+
 impl Mailbox {
     // A disconnect during attach can mean that the program already exited.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     fn record_setup_failure(&self, error: &(dyn std::error::Error + 'static)) {
         use spaceport_rex_client::Error;
-        if !matches!(error.downcast_ref::<Error>(), Some(Error::Disconnected)) {
+        if !matches!(client_error(error), Some(Error::Disconnected)) {
             self.record_read_failure(error);
         }
     }
@@ -73,9 +89,7 @@ impl Mailbox {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     fn record_read_failure(&self, error: &(dyn std::error::Error + 'static)) {
         if !self.writes_pending()
-            && error
-                .downcast_ref::<spaceport_rex_client::Error>()
-                .is_some_and(spaceport_rex_client::Error::retryable_transport)
+            && client_error(error).is_some_and(spaceport_rex_client::Error::retryable_transport)
         {
             use std::hash::{BuildHasher, RandomState};
             let now = std::time::Instant::now();

@@ -7,24 +7,32 @@ use crate::{
     i18n::fl,
 };
 use gpui::{App, Context, Entity, Window, prelude::*};
-use spaceport_backend::{Backend, Role, Size, TerminalId};
-use spaceport_rex_client::{
-    Error,
-    control::{Pin, Terminal},
-    ssh,
+use spaceport_backend::{
+    Backend, ClientPaneInputEvent, PaneSurfaceScrollMetrics, Refusal, Role, Size, SurfaceUpdate,
+    Terminal as BackendTerminal, TerminalId,
 };
-use std::sync::{Arc, OnceLock, Weak};
+use spaceport_rex_client::control::Terminal;
+use spaceport_rex_runtime::{
+    session::Session,
+    terminal::{Attachment, Error},
+};
+use std::sync::Arc;
+#[cfg(all(target_os = "macos", feature = "integration-test"))]
+use std::sync::OnceLock;
+use std::time::Duration;
 
 #[cfg(test)]
 mod tests;
 
 struct Device {
-    key: Key,
-    target: String,
-    window: Arc<str>,
-    pin: Arc<Pin>,
-    pending: Weak<()>,
-    guard: OnceLock<ssh::Guard>,
+    attachment: Arc<Attachment>,
+    /// The generation this request saw, as the connection record the runtime
+    /// checks before it dials. The worker thread cannot read `Monitor` (a GPUI
+    /// global needs the UI thread), so GPUI's live invalidation stays the
+    /// cancel ticket and the mailbox stop: a device that ends its connection
+    /// releases its input attachment, which kills the ticket before this
+    /// attachment can dial.
+    session: Session,
     #[cfg(all(target_os = "macos", feature = "integration-test"))]
     socket: Arc<OnceLock<std::os::unix::net::UnixStream>>,
     _finished: futures_channel::oneshot::Sender<()>,
@@ -32,24 +40,52 @@ struct Device {
 
 impl Backend for Device {
     type Error = Error;
-    type Terminal = Terminal;
-    fn attach(&self, id: &TerminalId, _size: Size, role: Role) -> Result<Terminal, Error> {
-        if role != Role::Active || id.as_str() != self.key.1.as_ref() {
-            return Err(Error::Identity);
+    type Terminal = Attached;
+    fn attach(&self, id: &TerminalId, _size: Size, role: Role) -> Result<Attached, Error> {
+        self.attachment.open(&self.session, id, role).map(Attached)
+    }
+}
+
+/// The opened terminal over the worker seam: the attachment's refusal is the
+/// one error type the worker sees, and every client failure keeps its source.
+struct Attached(Terminal);
+
+impl BackendTerminal for Attached {
+    type Error = Error;
+
+    fn input(&mut self, input: &ClientPaneInputEvent) -> Result<(), Error> {
+        self.0.input(input).map_err(Error::from)
+    }
+
+    fn try_input(&mut self, input: &ClientPaneInputEvent) -> Result<bool, Error> {
+        self.0.try_input(input).map_err(Error::from)
+    }
+
+    fn resize(&mut self, size: Size) -> Result<(), Error> {
+        self.0.resize(size).map_err(Error::from)
+    }
+
+    fn resize_refused(&self, error: &Error) -> Option<Refusal> {
+        match error {
+            Error::Client(error) => self.0.resize_refused(error),
+            Error::Stale { .. } => None,
         }
-        let pair =
-            spaceport_rex_client::device::connect_pending(&self.target, self.pending.clone())?;
-        #[cfg(all(target_os = "macos", feature = "integration-test"))]
-        if let spaceport_rex_client::device::Channel::Unix(stream) = &pair.screens {
-            let _ = self.socket.set(stream.try_clone()?);
-        }
-        let (terminal, guard) =
-            pair.attach(&self.pin, &self.key.0, id.as_str(), self.pending.clone())?;
-        // The block can move after the last roster tick. Verify its current placement.
-        terminal.check_window(&self.window)?;
-        // The worker keeps both channels alive through session.detach.
-        self.guard.set(guard).map_err(|_| Error::Disconnected)?;
-        Ok(terminal)
+    }
+
+    fn focus(&mut self, focused: bool) -> Result<(), Error> {
+        self.0.focus(focused).map_err(Error::from)
+    }
+
+    fn scroll_metrics(&mut self) -> Option<PaneSurfaceScrollMetrics> {
+        self.0.scroll_metrics()
+    }
+
+    fn scroll_to(&mut self, offset: u64) {
+        self.0.scroll_to(offset);
+    }
+
+    fn next(&mut self, timeout: Duration) -> Result<Vec<SurfaceUpdate>, Error> {
+        self.0.next(timeout).map_err(Error::from)
     }
 }
 
@@ -355,6 +391,28 @@ fn input_message(held: bool, live: bool) -> String {
     }
 }
 
+/// Frees a parked stream for the pane about to open when the shared pool is
+/// full, sparing this device's own parked streams.
+fn evict_for(target: &spaceport_rex_runtime::device::DeviceKey, cx: &mut Context<SpaceportWindow>) {
+    let held = Monitor::all(cx)
+        .iter()
+        .map(|monitor| (monitor.device.clone(), monitor.parked.len()))
+        .collect::<Vec<_>>();
+    let parked = held.iter().map(|(_, parked)| *parked).collect::<Vec<_>>();
+    if parked.iter().sum::<usize>() < budget::PARKED_STREAMS {
+        return;
+    }
+    let sparing = held
+        .iter()
+        .position(|(device, _)| device.as_deref() == Some(target.as_str()));
+    let victim = budget::evict(&parked, sparing)
+        .and_then(|index| held.get(index))
+        .and_then(|(device, _)| Monitor::find_mut(device.as_deref(), cx));
+    if let Some(victim) = victim {
+        victim.parked.pop_front();
+    }
+}
+
 impl SpaceportWindow {
     pub(crate) fn rex_can_focus(&self, window: &Window, cx: &App) -> bool {
         self.menu.page.is_none() && window.focused(cx).is_none_or(|owner| owner == self.focus)
@@ -374,6 +432,11 @@ impl SpaceportWindow {
         {
             return;
         }
+        // A terminal opens only under the generation the device holds now, so a
+        // session that holds none gives an attachment none.
+        let Some(epoch) = monitor.session.epoch().cloned() else {
+            return;
+        };
         let monitor = Monitor::current_mut(cx);
         if let Some(active) = monitor.take_parked(key, &window_id) {
             active.view.update(cx, |view, cx| view.resume_shared(cx));
@@ -384,22 +447,7 @@ impl SpaceportWindow {
         }
         // The pool is shared by every device (`budget`). The selected pane is
         // already parked, so this counts its stream too.
-        let held = Monitor::all(cx)
-            .iter()
-            .map(|monitor| (monitor.device.clone(), monitor.parked.len()))
-            .collect::<Vec<_>>();
-        let parked = held.iter().map(|(_, parked)| *parked).collect::<Vec<_>>();
-        if parked.iter().sum::<usize>() >= budget::PARKED_STREAMS {
-            let sparing = held
-                .iter()
-                .position(|(device, _)| device.as_deref() == Some(target.as_str()));
-            let victim = budget::evict(&parked, sparing)
-                .and_then(|index| held.get(index))
-                .and_then(|(device, _)| Monitor::find_mut(device.as_deref(), cx));
-            if let Some(victim) = victim {
-                victim.parked.pop_front();
-            }
-        }
+        evict_for(&target, cx);
         // Start with the server grid. Only the visible text pane requests a fit.
         let (Ok(id), Ok(size)) = (TerminalId::new(key.1.as_ref()), Size::new(80, 24)) else {
             return;
@@ -421,17 +469,30 @@ impl SpaceportWindow {
         };
         #[cfg(all(target_os = "macos", feature = "integration-test"))]
         let socket = Arc::new(OnceLock::new());
-        let backend = Device {
-            #[cfg(all(target_os = "macos", feature = "integration-test"))]
-            socket: socket.clone(),
-            key: key.clone(),
-            target: target.to_string(),
-            window: window_id.clone(),
+        let attachment = Attachment::new(
+            target.to_string(),
             pin,
-            pending: Arc::downgrade(&pending),
-            guard: OnceLock::new(),
+            key.clone(),
+            window_id.clone(),
+            epoch.clone(),
+            Arc::downgrade(&pending),
+        );
+        #[cfg(all(target_os = "macos", feature = "integration-test"))]
+        let attachment = attachment.with_socket(socket.clone());
+        // The worker carries the generation this request was made under: the
+        // thread it runs on cannot read `Monitor`'s live session record.
+        let mut session = Session::new(target);
+        session.connect(epoch);
+        let backend = Device {
+            attachment: Arc::new(attachment),
+            session,
+            #[cfg(all(target_os = "macos", feature = "integration-test"))]
+            socket,
             _finished: finished,
         };
+        // The window keeps the handle on the channel the native fixture cuts.
+        #[cfg(all(target_os = "macos", feature = "integration-test"))]
+        let socket = backend.socket.clone();
         let Ok(link) = worker::spawn_with(
             backend,
             id.clone(),
