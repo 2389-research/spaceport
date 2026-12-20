@@ -263,7 +263,19 @@ impl<S: Read + Write> Control<S> {
             if deadline.is_some_and(|end| Instant::now() >= end) {
                 return Err(crate::Error::Disconnected);
             }
-            match self.socket.read().map_err(Error::from)? {
+            let message = match self.socket.read() {
+                Ok(message) => message,
+                // A signal that reaches this thread interrupts the socket read
+                // without ending the stream: read again instead of calling the
+                // connection lost. The deadline above still bounds the wait.
+                Err(tungstenite::Error::Io(error))
+                    if error.kind() == std::io::ErrorKind::Interrupted =>
+                {
+                    continue;
+                }
+                Err(error) => return Err(Error::from(error).into()),
+            };
+            match message {
                 Message::Text(t) => return Ok(t),
                 Message::Ping(_) => self.socket.flush().map_err(Error::from)?,
                 Message::Pong(_) => {}
