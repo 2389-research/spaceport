@@ -540,6 +540,17 @@ impl SettingsWindow {
         );
     }
 
+    /// A landed Session identity write shows in the reload: the asked values
+    /// are the file's own now, so the page stops offering its retry and draws
+    /// what was saved. A refused write keeps them for the page's retry.
+    fn settle_session_identity(&mut self, saved: bool) {
+        if saved && self.session_identity_asked == Some(self.config.session_identity) {
+            self.session_identity_asked = None;
+            self.session_identity =
+                spaceport_settings::SessionIdentityDraft::of(self.config.session_identity);
+        }
+    }
+
     fn resume_pending(&mut self, cx: &mut Context<Self>) {
         if let Some(request) = self.persistence.take_next() {
             self.start_save(request, Kind::Ordinary, |_| {}, cx);
@@ -615,15 +626,7 @@ impl SettingsWindow {
                 if let Some(write) = shared_write { this.persistence.advance_shared(write); }
                 this.resume_pending(cx);
                 this.apply_loaded(loaded, cx);
-                // A landed Session identity write shows in the reload: the
-                // asked values are the file's own now, so the page stops
-                // offering its retry and draws what was saved.
-                if saved.is_ok() && this.session_identity_asked == Some(this.config.session_identity) {
-                    this.session_identity_asked = None;
-                    this.session_identity = spaceport_settings::SessionIdentityDraft::of(
-                        this.config.session_identity,
-                    );
-                }
+                this.settle_session_identity(saved.is_ok());
                 this.error = earlier_error.or(this.error.take());
                 if sidebar_saved {
                     this.broadcast_sidebar(cx);
