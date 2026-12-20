@@ -206,3 +206,21 @@ fn mono_draws_the_same_mark_box_and_sign(cx: &mut TestAppContext) {
         assert_eq!(mono_sign, full_sign, "{density:?}");
     }
 }
+
+/// The sign is fitted to the box the canvas covers, not to the pane's corner of
+/// the frame: a GPUI path is painted in window coordinates, so a badge mounted
+/// at the focused pane's corner would otherwise draw its mark at the window's
+/// own upper left, on top of the first pane's cells (LY-01).
+#[::std::prelude::v1::test]
+fn the_sign_is_fitted_to_the_box_the_canvas_covers() {
+    use gpui::{Bounds, point, size};
+    let mask = Rect::new(519., 26.5, 49., 49.);
+    // The mark box as the badge mounts it in a pane whose cells start 40 px in
+    // and 8 px down.
+    let bounds = Bounds::new(point(px(40.), px(8.)), size(px(49.), px(49.)));
+    assert_eq!(paint::mask_at(bounds, mask), Rect::new(40., 8., 49., 49.));
+    // The canvas's own size is the mask's, so nothing is stretched.
+    let placed = paint::mask_at(bounds, mask);
+    assert_eq!(placed.width(), mask.width());
+    assert_eq!(placed.height(), mask.height());
+}

@@ -20,12 +20,12 @@
 //! no dye: the plate falls back to the theme's own surface and edge, which is
 //! the art H-06 keeps for it.
 
-use gpui::{AnyElement, Div, FontWeight, canvas, div, prelude::*, px, rgb};
+use gpui::{AnyElement, Bounds, Div, FontWeight, Pixels, canvas, div, prelude::*, px, rgb};
 use spaceport_settings::{ColorMode, FontConfig, Tint};
 use spaceport_widgets::fonts::StyledFont;
 
 use super::display::{Density, Role};
-use super::measure::Placement;
+use super::measure::{Placement, Rect};
 use super::palette::{Field, Wash};
 use super::sign;
 
@@ -155,7 +155,8 @@ fn mark(placement: &Placement, wash: Option<Wash>, ink: &Ink<'_>) -> Div {
             .child(
                 canvas(
                     |_, _, _| (),
-                    move |_, _, window, _| {
+                    move |bounds, _, window, _| {
+                        let mask = mask_at(bounds, mask);
                         if let Some(path) = sign::filled(sign, mask) {
                             window.paint_path(path, rgb(fill));
                         }
@@ -167,6 +168,19 @@ fn mark(placement: &Placement, wash: Option<Wash>, ink: &Ink<'_>) -> Div {
                 .absolute()
                 .size_full(),
             ),
+    )
+}
+
+/// The mark's box as the canvas at `bounds` draws it. A GPUI path is painted in
+/// the window's own coordinates, and the badge hangs at the focused pane's
+/// corner rather than at the window's, so the sign is fitted to the box the
+/// canvas actually covers instead of to the pane's corner of the frame (LY-01).
+pub(super) fn mask_at(bounds: Bounds<Pixels>, mask: Rect) -> Rect {
+    Rect::new(
+        f32::from(bounds.origin.x),
+        f32::from(bounds.origin.y),
+        mask.width(),
+        mask.height(),
     )
 }
 

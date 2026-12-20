@@ -34,6 +34,10 @@
 //!   so a density change repaints the same resolved facts, and [`measure`] fits
 //!   a list to the room a pane leaves by measuring its text, giving back the
 //!   plate, the box the mark is clipped to and the hit geometry in one result.
+//! - [`fit`] is LY-01's ladder over the rungs [`measure`] can place, LY-02's
+//!   restore window and LY-03's yield to whatever surface holds the corner: a
+//!   value over the room, the corner and the clock that answers which rung the
+//!   window draws.
 //! - [`signs`] is §26's table of the 24 published sign paths, indexed directly by
 //!   `sign`, and [`outline`] reads one into contours and fits its 32-unit view
 //!   box into the mark's box without stretching. Data and plain geometry: no
@@ -59,88 +63,62 @@
 
 // The identity layer lands before a window holds it: each piece says which
 // slice reads it, so an allowance outlives only the wait it was written for.
-// A4's display and measure and B2's painter are the first readers of several,
-// and nothing outside this module calls the painter yet: the fit ladder (#1375)
-// is what places the badge in a window, so an entry here keeps its allowance
-// until that call lands.
+// The fit ladder (#1375) reads slots, labels, suffixes, states and the painter
+// from the window now, so the modules that are wholly read here have no
+// allowance; the ones that keep one name the item a later slice still owns.
 #[allow(
     dead_code,
-    reason = "2026-12-20: B2 draws the accepted slot's art; the window draws it (#1375)"
+    reason = "2026-12-21: B3 allocates the focused pane's slot; saving, restoring and retiring the map is the session store's (#1372)"
 )]
 pub(crate) mod allocator;
-#[allow(
-    dead_code,
-    reason = "2026-12-19: A5 allocates the window's suffixes (#1372)"
-)]
 pub(crate) mod collision;
-#[allow(
-    dead_code,
-    reason = "2026-12-19: A4 composes one identity at each of the two sizes (#1371)"
-)]
 pub(crate) mod display;
-#[allow(
-    dead_code,
-    reason = "2026-12-19: A5 restores the window's saved identity map (#1372)"
-)]
 pub mod error;
+/// LY-01's ladder, LY-02's restore window and LY-03's yield, read by the window
+/// that draws the corner (#1375).
+pub(crate) mod fit;
 #[allow(
     dead_code,
-    reason = "2026-12-19: A5 hashes the owners whose slots and suffixes it allocates (#1372)"
+    reason = "2026-12-21: B3 hashes the owners it allocates; the detail seed is read by the treatment permutation (#1374)"
 )]
 pub(crate) mod hash;
-#[allow(
-    dead_code,
-    reason = "2026-12-19: A4 composes the headline, host, tab and compact name (#1371)"
-)]
 pub(crate) mod label;
 #[allow(
     dead_code,
-    reason = "2026-12-19: A4 and B2 fit the corner's list, plate and mask to a pane (#1371)"
+    reason = "2026-12-21: B3 asks for one rung at a time; `place` is the one-step answer the measure proofs drive"
 )]
 pub(crate) mod measure;
 #[allow(
     dead_code,
-    reason = "2026-12-20: B2 reads a sign's path data into the contours it fits (#1374)"
+    reason = "2026-12-21: B2 fits a sign's contours to the mark's box; the segment accessor is read by the mark proofs"
 )]
 pub(crate) mod outline;
 #[allow(
     dead_code,
-    reason = "2026-12-19: A5 binds a resolved owner to a presented pane (#1372)"
+    reason = "2026-12-21: B3 keys a Herdr 1 pane; the Core key waits for the Core group to mount a badge"
 )]
 pub(crate) mod owner;
-#[allow(
-    dead_code,
-    reason = "2026-12-20: B2 draws Callsign's plate, sign and list; the window draws it (#1375)"
-)]
 pub(crate) mod paint;
-#[allow(
-    dead_code,
-    reason = "2026-12-20: B2 derives the session's dye, ground and tinted stops (#1374)"
-)]
 pub(crate) mod palette;
 #[allow(
     dead_code,
-    reason = "2026-12-20: a treatment that reads F, C and E draws them; Callsign indexes the sign (#1374)"
+    reason = "2026-12-21: no window reads a treatment's permutation yet; the 75 sheets are proofed by the treatment tests (#1374)"
 )]
 pub(crate) mod permutation;
 #[allow(
     dead_code,
-    reason = "2026-12-19: A5 advances the window's request generation (#1372)"
+    reason = "2026-12-21: no window fences a late identity answer yet; the request generation lands with the lookup it fences (#1372)"
 )]
 pub(crate) mod request;
-#[allow(
-    dead_code,
-    reason = "2026-12-20: B2 builds the sign's path for the box it is drawn in (#1374)"
-)]
 pub(crate) mod sign;
 #[allow(
     dead_code,
-    reason = "2026-12-20: B2 indexes the 24 signs by the sign a slot assigns (#1374)"
+    reason = "2026-12-21: B2 indexes the 24 signs a slot assigns; the atlas names are read by the QA-20 artwork proofs"
 )]
 pub(crate) mod signs;
 #[allow(
     dead_code,
-    reason = "2026-12-19: A5 asks the corner what it may claim, and paints that (#1372)"
+    reason = "2026-12-21: B3 draws a bound identity; ID-03's neutral, disconnected and unknown tabs need words the app has not added yet"
 )]
 pub(crate) mod state;
 #[cfg(test)]

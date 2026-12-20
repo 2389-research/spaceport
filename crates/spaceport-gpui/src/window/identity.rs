@@ -1,0 +1,541 @@
+// ABOUTME: The window's side of the identity: the commit it prepares, the claim, the fit and the badge.
+// ABOUTME: Reads config.session_identity and the presented frame; writes no preference and no pane.
+//!
+//! What the windows layer adds to the identity model: the owner the focused
+//! pane names, the label ID-01 reads for every agent the window lists, the
+//! suffix ID-02 allocates, the slot the accepted art comes from, and the claim
+//! ID-03 takes — all from state the window already holds. Then LY-01's ladder,
+//! LY-02's restore window and LY-03's yield place the badge, and the painter
+//! draws it inside the focused pane's cells.
+//!
+//! Three rules this file keeps:
+//!
+//! - It reads `config.session_identity` and never writes it. No rung, fold,
+//!   resize, Zen and no second window reaches a preference or the save queue:
+//!   the manual fold is [`Identity::size`], a field of this window.
+//! - It draws nothing over a surface LY-03 reserves: the corner yields to a tab
+//!   at the same anchor through the box that surface holds, and hides where even
+//!   that does not fit.
+//! - It draws no words of its own. Only a bound owner's committed identity is
+//!   painted; ID-03's neutral `Switching…`, `Disconnected` and "Session unknown"
+//!   tabs are the app's words to localize, and the Settings slice that adds
+//!   session identity's own wording owns them.
+//!
+//! What it leaves to later slices, recorded rather than guessed at: a pane that
+//! hosts no agent has no identity, because ID-01 reads the records the sidebar
+//! paints and only agents carry them; a herdr-core group draws no badge yet,
+//! since its panes come from Core's own document rather than this frame's
+//! panes; and the window's slots are never retired, which the session store
+//! (A5, #1372) owns.
+
+use gpui::{prelude::*, *};
+use spaceport_client::protocol::{
+    ClientShellSnapshot, PaneSurfaceFrame, PaneSurfacePane, SurfaceRect,
+};
+use spaceport_settings::{FontConfig, StartingSize};
+
+use super::SpaceportWindow;
+use super::find::BAR_WIDTH;
+use crate::i18n::fl;
+use crate::identity::{
+    allocator::{Allocator, Owner},
+    collision::Suffixes,
+    display::Density,
+    fit::{self, Fit},
+    label::{self, Label, Source, Words},
+    measure::{self, Rect},
+    owner,
+    paint::{self, Ink},
+    state::{self, Claim, Commit, Connection, Corner, FrameProof, Shown, Signals},
+};
+use crate::terminal::CellMetrics;
+use crate::terminal_painter::Highlight;
+
+/// The widest the recovery card is laid out, and how far it stands off the
+/// frame's edges (`window/reconnecting.rs`'s own `MAX_WIDTH`).
+const CARD_WIDTH: f32 = 420.;
+const CARD_INSET: f32 = 16.;
+
+/// The find bar's own padding, its border and the 6 px it stands off the pane's
+/// edge, above and below its one line of text.
+const FIND_BAR_CHROME: f32 = 22.;
+
+/// What this window holds of the identity layer: the slots and suffixes it
+/// accepted, the owner the corner last committed, and the fold it draws.
+///
+/// It is this window's alone: one window's fold is not another's, and none of it
+/// is a preference (PRD PF-02, LY-02).
+pub(crate) struct Identity {
+    /// The accepted slots of the panes this window lists.
+    allocator: Allocator,
+    /// The owner the corner last committed its mark to, which a held corner
+    /// shows in place of a destination it no longer has.
+    bound: Option<Owner>,
+    /// The rung drawn last frame and how long a larger one has fitted (LY-02).
+    fit: Fit,
+    /// A manual fold: the largest rung this window may draw. The gesture that
+    /// sets it is B4's (#1376), and nothing here ever writes it anywhere.
+    pub(crate) size: Option<Density>,
+    /// The suffixes this window allocated its labels (ID-02).
+    suffixes: Suffixes,
+}
+
+impl Default for Identity {
+    /// A window that has allocated nothing, committed nothing and folded
+    /// nothing: the first frame takes the starting size where it fits.
+    fn default() -> Self {
+        Self {
+            allocator: Allocator::new(),
+            bound: None,
+            fit: Fit::default(),
+            size: None,
+            suffixes: Suffixes::new(),
+        }
+    }
+}
+
+impl SpaceportWindow {
+    /// The badge over the focused pane's cells, or `None` where the corner
+    /// claims nothing: the switch is off, no pane is eligible, the corner's fit
+    /// hides it, or Zen mode has taken the window's chrome.
+    pub(super) fn render_identity(
+        &mut self,
+        surface: Option<&PaneSurfaceFrame>,
+        window: &Window,
+    ) -> Option<Div> {
+        // Off is the shipped state, and it short-circuits before anything is
+        // measured, as the model's own claim does (PRD PF-01).
+        if !self.config.session_identity.enabled || self.zen_layout() {
+            return None;
+        }
+        let surface = surface?;
+        let pane = self.identity_pane(surface)?;
+        let corner = self.corner(Some(surface));
+        let commit = self.prepare_identity(pane)?;
+        let claim = self.identity_claim(surface, pane, &commit, corner);
+        // Only a bound owner has a committed identity to draw; ID-03's other
+        // shown values are words the app localizes.
+        let Shown::Committed(_) = claim.shown else {
+            return None;
+        };
+        let decision = self.fit_identity(surface, pane, &commit, corner, window);
+        self.identity.bound = Some(commit.owner.clone());
+        let selector = rung_selector(decision.density()?);
+        // A restore is the one thing the corner still waits for, and asking for
+        // the next frame is how its window ends. An inactive window never starts
+        // one, so it schedules no frames of its own.
+        if decision.restoring {
+            window.request_animation_frame();
+        }
+        let placement = decision.placement?;
+        let ink = Ink {
+            color_mode: self.config.session_identity.color_mode,
+            mono: &self.config.terminal,
+            project: &self.config.sidebar,
+            text_size: self.config.ui.size,
+            theme: &self.theme,
+            tint: self.config.session_identity.tint,
+        };
+        Some(
+            div()
+                .debug_selector(move || selector.into())
+                .absolute()
+                .inset_0()
+                .child(paint::badge(&placement, &ink)),
+        )
+    }
+
+    /// The pane the corner anchors in: the focused pane of the frame on screen.
+    fn identity_pane<'a>(&self, surface: &'a PaneSurfaceFrame) -> Option<&'a PaneSurfacePane> {
+        let focused = self.live.snapshot.as_ref()?.focused_pane_id.clone()?;
+        surface.panes.iter().find(|pane| pane.pane_id == focused)
+    }
+
+    /// Which surface holds the corner now (LY-03). The recovery UI outranks the
+    /// rest because it stands over the whole terminal; a popup covers every pane
+    /// under it; the find controls lie over the hit they name; and a composition
+    /// holds the cells under the caret.
+    pub(crate) fn corner(&self, surface: Option<&PaneSurfaceFrame>) -> Corner {
+        if self.reconnecting() {
+            return Corner::Reconnect;
+        }
+        if self.menu.page.is_some() || surface.is_some_and(|surface| surface.popup.is_some()) {
+            return Corner::Popup;
+        }
+        if self.find.is_some() {
+            return Corner::Find;
+        }
+        if !self.marked.is_empty() {
+            return Corner::Composition;
+        }
+        match surface {
+            Some(surface) if self.search_hit(surface) => Corner::SearchHit,
+            _ => Corner::Free,
+        }
+    }
+
+    /// Whether the find bar's answer has a current hit where the corner would
+    /// draw: LY-03 reserves the selected hit, and the corner only yields to one
+    /// it would cover.
+    fn search_hit(&self, surface: &PaneSurfaceFrame) -> bool {
+        let (Some(pane), Some(bar)) = (self.identity_pane(surface), self.find.as_ref()) else {
+            return false;
+        };
+        let metrics = self.metrics();
+        let band = corner_band(pane.inner_rect, metrics);
+        bar.current_hit(pane)
+            .iter()
+            .any(|hit| overlaps(band, hit_box(hit, metrics)))
+    }
+
+    /// This window's identity for the focused pane, from the frame it shows: the
+    /// owner the pane's agent record names, the label ID-01 reads, the suffix
+    /// ID-02 allocated among every agent this window lists, and the slot its key
+    /// accepts. `None` where the pane hosts no agent, or where the endpoint is
+    /// not this window's to name.
+    fn prepare_identity(&mut self, pane: &PaneSurfacePane) -> Option<Commit> {
+        let snapshot = self.live.snapshot.clone()?;
+        let endpoint = self.endpoints.get(self.selected_endpoint)?;
+        let endpoint_id = endpoint.id.as_str();
+        let host = label::Host {
+            alias: Some(endpoint.label.as_str()),
+            endpoint_id,
+            local: endpoint.id == crate::endpoint::LOCAL,
+            // A device's own display alias is the host word its rows show, so
+            // the machine label below it is only for a device nothing named.
+            machine: None,
+        };
+        let focused = snapshot
+            .agents
+            .iter()
+            .find(|agent| agent.pane_id == pane.pane_id)?;
+        let owner = owner::herdr1(endpoint_id, focused).owner().clone();
+        let mut entries = self.labelled(&snapshot, host);
+        let index = entries.iter().position(|(each, _)| each == &owner)?;
+        let suffix = self.identity.suffixes.resolve(&entries).swap_remove(index);
+        let label = entries.swap_remove(index).1;
+        let slot = self.identity.allocator.allocate(&owner);
+        Some(Commit {
+            label,
+            owner,
+            slot,
+            suffix,
+        })
+    }
+
+    /// Every agent the window lists on `host`, with the label ID-01 reads it, so
+    /// ID-02 compares one window's whole set rather than the corner's alone.
+    fn labelled(
+        &self,
+        snapshot: &ClientShellSnapshot,
+        host: label::Host<'_>,
+    ) -> Vec<(Owner, Label)> {
+        let agent_word = fl!("briefing-row-unnamed");
+        let local_word = fl!("devices-local-default");
+        let unknown_host = fl!("sidebar-rex-unknown");
+        let words = Words {
+            agent: &agent_word,
+            local: &local_word,
+            unknown_host: &unknown_host,
+        };
+        snapshot
+            .agents
+            .iter()
+            .map(|agent| {
+                let label = Source {
+                    agent,
+                    host,
+                    // No explicit short alias reaches this window yet, so the
+                    // compact name derives its initials (ID-01).
+                    short: None,
+                    snapshot,
+                    words,
+                }
+                .label();
+                (
+                    owner::herdr1(host.endpoint_id, agent).owner().clone(),
+                    label,
+                )
+            })
+            .collect()
+    }
+
+    /// ID-03's one decision, from the state this window holds.
+    fn identity_claim<'a>(
+        &'a self,
+        surface: &'a PaneSurfaceFrame,
+        pane: &PaneSurfacePane,
+        commit: &'a Commit,
+        corner: Corner,
+    ) -> Claim<'a> {
+        let boot_id = self
+            .live
+            .snapshot
+            .as_ref()
+            .map(|snapshot| snapshot.boot_id.as_str());
+        state::claim(&Signals {
+            active: self.active,
+            agent: self
+                .live
+                .snapshot
+                .as_ref()
+                .and_then(|snapshot| {
+                    snapshot
+                        .agents
+                        .iter()
+                        .find(|agent| agent.pane_id == pane.pane_id)
+                })
+                .map(|agent| agent.agent_status),
+            bound: self.identity.bound.as_ref(),
+            connection: Connection {
+                boot_id,
+                connected: !self.selected_outage(),
+                stale: self.presentation.stale(),
+            },
+            corner,
+            enabled: self.config.session_identity.enabled,
+            prepared: Some(commit),
+            proof: Some(FrameProof {
+                boot_id: surface.boot_id.as_str(),
+                owner: &commit.owner,
+            }),
+            requested: Some(&commit.owner),
+            // A frame the window has not presented yet is still on its way, so
+            // nothing is unresolved until the picture on screen is the current
+            // one.
+            settled: !self.presentation.stale(),
+        })
+    }
+
+    /// Whether the selected endpoint's own connection is down, which the
+    /// identity reads as a held corner.
+    fn selected_outage(&self) -> bool {
+        self.endpoints
+            .get(self.selected_endpoint)
+            .is_some_and(|endpoint| endpoint.outage().is_some())
+    }
+
+    /// Where the corner draws the identity this frame (LY-01, LY-02, LY-03).
+    fn fit_identity(
+        &mut self,
+        surface: &PaneSurfaceFrame,
+        pane: &PaneSurfacePane,
+        commit: &Commit,
+        corner: Corner,
+        window: &Window,
+    ) -> fit::Decision {
+        let metrics = self.metrics();
+        let inner = pane.inner_rect;
+        let obstacles = self.identity_obstacles(surface, pane, corner, metrics);
+        let run = |text: &str, at: f32| shaped(window, &self.config.terminal, text, at);
+        self.identity.fit.observe(
+            commit,
+            &fit::Inputs {
+                active: self.active,
+                advance: &run,
+                corner,
+                manual: self.identity.size,
+                now: crate::motion::now(),
+                obstacles: &obstacles,
+                rtl: crate::direction::is_rtl(),
+                start: match self.config.session_identity.starting_size {
+                    StartingSize::Expanded => Density::Expanded,
+                    StartingSize::Tab => Density::Tab,
+                },
+                text_size: self.config.ui.size,
+                usable: Rect::new(
+                    f32::from(inner.x) * metrics.width,
+                    f32::from(inner.y) * metrics.height,
+                    f32::from(inner.width) * metrics.width,
+                    f32::from(inner.height) * metrics.height,
+                ),
+            },
+        )
+    }
+
+    /// The ground other surfaces hold inside the frame, in its own coordinates:
+    /// LY-01's scrollbar and resize handles, and LY-03's caret, composition area
+    /// and whichever surface holds the corner.
+    fn identity_obstacles(
+        &self,
+        surface: &PaneSurfaceFrame,
+        pane: &PaneSurfacePane,
+        corner: Corner,
+        metrics: CellMetrics,
+    ) -> Vec<Rect> {
+        let mut obstacles = self.reserved(surface, pane, corner, metrics);
+        // Only what the corner's own box meets is subtracted: a caret at the far
+        // end of the pane, a divider between two other panes and a control in
+        // the opposite corner do not move the badge, and LY-03's "same anchor"
+        // stays one anchor (LY-01).
+        let band = corner_band(pane.inner_rect, metrics);
+        obstacles.retain(|obstacle| overlaps(band, *obstacle));
+        obstacles
+    }
+
+    /// Every surface that could hold ground under `pane`'s corner, before the
+    /// corner's own box decides which of them it meets.
+    fn reserved(
+        &self,
+        surface: &PaneSurfaceFrame,
+        pane: &PaneSurfacePane,
+        corner: Corner,
+        metrics: CellMetrics,
+    ) -> Vec<Rect> {
+        let mut obstacles = Vec::new();
+        if let Some(bar) = pane.scrollbar_rect {
+            obstacles.push(box_of(metrics.bounds(bar)));
+        }
+        for split in &surface.splits {
+            obstacles.push(box_of(metrics.bounds(split.hit_rect)));
+        }
+        // The caret, and the composition under it, are reserved in every corner
+        // (LY-03); both come from the live surface, as the painter reads them.
+        let caret = crate::terminal::input_cursor_bounds(
+            self.live.surface.as_deref(),
+            point(px(0.), px(0.)),
+            metrics,
+        );
+        obstacles.push(box_of(caret));
+        if !self.marked.is_empty() {
+            let cells = self.marked.chars().count().max(1) as f32;
+            obstacles.push(Rect::new(
+                f32::from(caret.origin.x),
+                f32::from(caret.origin.y),
+                cells * metrics.width,
+                metrics.height,
+            ));
+        }
+        match corner {
+            Corner::Reconnect => obstacles.push(card_column(surface, metrics)),
+            Corner::Popup => {
+                if let Some(popup) = &surface.popup {
+                    let origin =
+                        crate::terminal::popup_origin(&surface.frame, &popup.frame, metrics);
+                    obstacles.push(Rect::new(
+                        f32::from(origin.x),
+                        f32::from(origin.y),
+                        f32::from(popup.frame.width) * metrics.width,
+                        f32::from(popup.frame.height) * metrics.height,
+                    ));
+                }
+            }
+            Corner::Find => obstacles.push(self.find_bar_box(pane, metrics)),
+            Corner::SearchHit => {
+                if let Some(bar) = &self.find {
+                    obstacles.extend(
+                        bar.current_hit(pane)
+                            .iter()
+                            .map(|hit| hit_box(hit, metrics)),
+                    );
+                }
+            }
+            Corner::Composition | Corner::Free => {}
+        }
+        obstacles
+    }
+
+    /// The box the find bar holds at the top right of `pane`: its plate's width
+    /// and one line of interface text in its padding.
+    fn find_bar_box(&self, pane: &PaneSurfacePane, metrics: CellMetrics) -> Rect {
+        let inner = pane.inner_rect;
+        Rect::new(
+            f32::from(inner.x.saturating_add(inner.width)) * metrics.width - BAR_WIDTH,
+            f32::from(inner.y) * metrics.height,
+            BAR_WIDTH,
+            self.config.ui.size + FIND_BAR_CHROME,
+        )
+    }
+}
+
+/// The box the badge could occupy in `pane` at its largest rung, insets
+/// included: what LY-03 and LY-01 subtract a surface from only when the corner
+/// would draw over it.
+fn corner_band(inner: SurfaceRect, metrics: CellMetrics) -> Rect {
+    let plate = Density::Expanded.metrics();
+    Rect::new(
+        f32::from(inner.x.saturating_add(inner.width)) * metrics.width
+            - plate.width
+            - measure::INSET,
+        f32::from(inner.y) * metrics.height,
+        plate.width + measure::INSET,
+        plate.height + measure::INSET,
+    )
+}
+
+/// The column the recovery card stands in. It is centred in the frame and its
+/// height depends on words this window cannot measure before the card lays out,
+/// so the corner treats the whole column as taken.
+fn card_column(surface: &PaneSurfaceFrame, metrics: CellMetrics) -> Rect {
+    let width = f32::from(surface.frame.width) * metrics.width;
+    let column = CARD_WIDTH + 2. * CARD_INSET;
+    Rect::new(
+        (width - column) / 2.,
+        0.,
+        column,
+        f32::from(surface.frame.height) * metrics.height,
+    )
+}
+
+/// `bounds` as the corner's own rectangle.
+fn box_of(bounds: Bounds<Pixels>) -> Rect {
+    Rect::new(
+        f32::from(bounds.origin.x),
+        f32::from(bounds.origin.y),
+        f32::from(bounds.size.width),
+        f32::from(bounds.size.height),
+    )
+}
+
+/// The pixels one tinted cell of the frame covers, as the corner's rectangle:
+/// columns run across in cell widths, then the row down in cell heights.
+pub(super) fn hit_box(hit: &Highlight, metrics: CellMetrics) -> Rect {
+    let columns = hit.columns.end.saturating_sub(hit.columns.start);
+    Rect::new(
+        f32::from(hit.columns.start) * metrics.width,
+        f32::from(hit.row) * metrics.height,
+        f32::from(columns) * metrics.width,
+        metrics.height,
+    )
+}
+
+/// Whether the two rectangles share any area at all.
+fn overlaps(left: Rect, right: Rect) -> bool {
+    left.left < right.right
+        && right.left < left.right
+        && left.top < right.bottom
+        && right.top < left.bottom
+}
+
+/// The debug selector the rung drawn is read back by: a test asks which rung the
+/// corner chose, never what it looks like.
+fn rung_selector(density: Density) -> &'static str {
+    match density {
+        Density::Expanded => "identity-full",
+        Density::Tab => "identity-tab",
+    }
+}
+
+/// The width `text` takes as the window shapes it in `face` at `at`, which is
+/// what LY-01 measures with: the face is the one the painter draws every part of
+/// the list in, so the measure step and the painter read the same metrics.
+fn shaped(window: &Window, face: &FontConfig, text: &str, at: f32) -> f32 {
+    let font = spaceport_widgets::fonts::font_for(face);
+    window
+        .text_system()
+        .shape_line(
+            SharedString::from(text.to_owned()),
+            px(at),
+            &[TextRun {
+                len: text.len(),
+                font,
+                color: rgb(0xffffff).into(),
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            }],
+            None,
+        )
+        .width
+        .as_f32()
+}

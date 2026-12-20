@@ -26,6 +26,10 @@ use spaceport_client::{
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+/// The width the bar's plate is laid out at. The session identity's corner
+/// yields around it at the same anchor (LY-03).
+pub(super) const BAR_WIDTH: f32 = 320.;
+
 pub(crate) struct FindBar {
     input: Entity<SearchInput>,
     search: Search,
@@ -34,6 +38,19 @@ pub(crate) struct FindBar {
     /// replaces it, which retires the bar with the connection.
     inbox: Arc<Mutex<Inbox>>,
     _changed: Subscription,
+}
+
+impl FindBar {
+    /// The cells the shown answer's current match covers in `pane`, the hit
+    /// LY-03 reserves. Empty when the answer has no current match, is for
+    /// another query, or is for another pane.
+    pub(super) fn current_hit(&self, pane: &PaneSurfacePane) -> Vec<Highlight> {
+        self.search
+            .highlights(pane)
+            .into_iter()
+            .filter(|cell| cell.tint == crate::terminal_painter::Tint::CurrentMatch)
+            .collect()
+    }
 }
 
 impl SpaceportWindow {
@@ -428,7 +445,7 @@ impl SpaceportWindow {
                         .debug_selector(|| "find-bar".into())
                         .occlude()
                         .min_w_0()
-                        .w(px(320.))
+                        .w(px(BAR_WIDTH))
                         .flex_shrink(1.)
                         .flex()
                         .items_center()

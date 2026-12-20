@@ -27,6 +27,7 @@ pub(crate) use commands::run_window_command;
 pub(crate) use flash::Flash;
 pub(crate) use zen::slide_start;
 mod function_keys;
+mod identity;
 pub(crate) mod image_source;
 mod images;
 mod input;
@@ -253,6 +254,10 @@ pub(crate) struct SpaceportWindow {
     pub(crate) hovered_terminal_link: bool,
     /// Names the missing icon font once a pane draws an icon it lacks.
     pub(crate) icon_font_notice: crate::icon_font_notice::IconFontNotice,
+    /// This window's session identities: the slots and suffixes it accepted,
+    /// its own fold, and the badge over the focused pane's corner (LY-01–LY-03).
+    /// Nothing here is a preference; see `window::identity`.
+    pub(crate) identity: identity::Identity,
     #[cfg(feature = "integration-test")]
     pub(crate) input_probe: smoke::InputProbe,
     pub(crate) integrations: crate::integrations::Integrations,

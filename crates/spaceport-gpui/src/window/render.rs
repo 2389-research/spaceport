@@ -132,6 +132,8 @@ impl SpaceportWindow {
     /// belong to. Nothing here asks the daemon or the disk.
     fn prepare_frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (Paint, Areas) {
         let (mut paint, mut areas) = self.prepare_paint(window, cx);
+        let identity = self.render_identity(paint.surface.as_deref(), window);
+        paint.identity = identity;
         paint.find_bar = self.render_find_bar(paint.surface.as_deref(), cx);
         paint.copy_badge = self.render_copy_mode_badge(paint.surface.as_deref(), cx);
         paint.chats = self.render_chats(paint.surface.as_deref(), cx);
@@ -265,6 +267,7 @@ impl SpaceportWindow {
             font,
             ground,
             highlights,
+            identity: None,
             images,
             link_rows,
             link_shift,
@@ -879,6 +882,7 @@ struct Paint {
     font: Font,
     ground: Ground,
     highlights: Vec<terminal_painter::Highlight>,
+    identity: Option<Div>,
     images: Option<Arc<spaceport_client::SurfaceImages>>,
     link_rows: Vec<(u16, std::ops::Range<u16>)>,
     link_shift: Option<(Bounds<Pixels>, Pixels)>,

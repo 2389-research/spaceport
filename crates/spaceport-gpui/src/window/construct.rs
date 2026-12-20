@@ -156,6 +156,7 @@ impl SpaceportWindow {
             hover_scrolled: None,
             hovered_terminal_link: false,
             icon_font_notice: Default::default(),
+            identity: Default::default(),
             #[cfg(feature = "integration-test")]
             input_probe: smoke::InputProbe::default(),
             integrations: Default::default(),
