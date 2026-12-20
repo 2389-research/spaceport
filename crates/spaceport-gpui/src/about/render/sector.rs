@@ -5,7 +5,8 @@
 //! Vector is field.c's `badsector` and its `traces`, drawn in the kit's order: a
 //! side's 27 check columns, then the face, then the 25 fragments it lets drift
 //! into the margin, all three for the left before the same three for the right;
-//! then the scan line, the two trace banks and the dot-plot name. Each side
+//! then whatever residue a committed switch landed on the two banks, the scan line,
+//! the two trace banks and the dot-plot name. Each side
 //! mirrors the kit's 29 × 16 half-stencil about x = 400, a cell every 9.2 units
 //! painted as an 8-unit block.
 //!
@@ -29,7 +30,8 @@
 use super::glyphs::{self, Lettering};
 use super::palette::{Ink, rgb};
 use super::vector::Pos;
-use super::{Rgba, Surface, blend, mask, math, phase, pixel, score, vector};
+use super::{Rgba, Surface, blend, mask, math, phase, pixel, residue, score, vector};
+use crate::about::model::Receipts;
 use std::sync::OnceLock;
 
 /// The renderer id the kit draws Bad Sector at: `field.c`'s `case 2`, which is
@@ -99,8 +101,8 @@ const SCAN_REACH: f32 = 14.;
 
 /// The check banks: 27 sparse columns a side, their blocks' own reach and the
 /// diamond on every sixth one.
-const BANKS: usize = 27;
-const BANK_BLOCKS: core::ops::RangeInclusive<i32> = -16..=16;
+pub(in crate::about) const BANKS: usize = 27;
+pub(in crate::about) const BANK_BLOCKS: core::ops::RangeInclusive<i32> = -16..=16;
 /// The fragments each side lets drift into the margin.
 const FRAGMENTS: usize = 25;
 /// The stepped traces of a side, and the loose columns drawn past them.
@@ -142,6 +144,10 @@ const METERS: usize = 36;
 const METER_X: [i32; 2] = [11, 458];
 const METER: Rgba = rgb(0x55c466);
 const METER_HOT: Rgba = rgb(0xe3ff77);
+/// The ink the Pixel check banks' residue is drawn in before the palette
+/// recolours the picture: the skull's own lit mint, which is what a drawn cell
+/// reads as among the falling glyphs.
+const DITHERED: Rgba = rgb(0xd8ffd9);
 
 /// One of the three impressions of the stencil: where its middle is, how big its
 /// cells are, and whether it is one of the two echoes laid in the shade.
@@ -242,8 +248,56 @@ pub(in crate::about) fn displacement(row: i32, sweep: f32) -> f32 {
     math::clamp(1. - (row as f32 - sweep).abs() * SCAN_FALL)
 }
 
-/// The Vector treatment at `t`, drawn in `inks`.
-pub(in crate::about) fn draw_vector(surface: &mut Surface, inks: &Ink, t: f32, lettering: bool) {
+/// A block of a check bank is this wide and this tall, in scene units, and its
+/// blocks step this far down the column.
+const BLOCK: (f32, f32) = (3., 2.6);
+pub(in crate::about) const BLOCK_STEP: f32 = 6.;
+
+/// The column the `index`th column of `side`'s check bank stands at.
+pub(in crate::about) fn column_x(side: f32, index: usize) -> f32 {
+    400. + side * (160. + index as f32 * 7.8)
+}
+
+/// The row the top of the `column`th check column sways to at `t`.
+fn column_top(column: usize, t: f32) -> f32 {
+    160. + 23. * phase::sn(column as f32 * 0.32 + t * 0.65)
+}
+
+/// Where the `column`th block of `side`'s check bank stands, `step` blocks out
+/// from the column's top, at `t`: the top of the column sways on the scene's own
+/// clock and the blocks step down it [`BLOCK_STEP`] at a time, so a column is a
+/// vertical run of blocks that shifts as a whole.
+pub(in crate::about) fn bank(side: f32, column: usize, step: i32, t: f32) -> Pos {
+    Pos {
+        x: column_x(side, column),
+        y: column_top(column, t) + BLOCK_STEP * step as f32,
+    }
+}
+
+/// Whether the `column`th column of a check bank draws its `step`th block: the
+/// kit's own scatter leaves about a third of them out, at every instant.
+pub(in crate::about) fn banked(column: usize, step: i32) -> bool {
+    math::sample((column as i32 * 31 + step + 91) as u32) >= 0.32
+}
+
+/// Where the middle of the block [`bank`] places stands: the point a residue mark
+/// takes as the block it lands on.
+pub(in crate::about) fn block_centre(at: Pos) -> Pos {
+    Pos {
+        x: at.x + BLOCK.0 / 2.,
+        y: at.y + BLOCK.1 / 2.,
+    }
+}
+
+/// The Vector treatment at `t`, drawn in `inks`, with whatever residue a committed
+/// switch carried onto the two check banks.
+pub(in crate::about) fn draw_vector(
+    surface: &mut Surface,
+    inks: &Ink,
+    t: f32,
+    lettering: bool,
+    receipts: &Receipts,
+) {
     let sweep = scan(t);
     let kick = score::kick(score::beat(t, BPM));
     for side in [-1., 1.] {
@@ -251,6 +305,10 @@ pub(in crate::about) fn draw_vector(surface: &mut Surface, inks: &Ink, t: f32, l
         face(surface, inks, side, sweep, kick);
         fragments(surface, inks, side, t);
     }
+    // The check banks the residue lands on are drawn first, so the marks go over
+    // them here — ahead of the scan line, the traces and the name, which are the
+    // scene's foreground.
+    residue::points(surface, receipts.iter(), inks.hot, inks.third);
     let row = CROWN + CELL * sweep;
     vector::ln(surface, 44., row, 756., row, inks.hot, 0.62);
     traces(surface, inks, t);
@@ -274,11 +332,15 @@ pub(in crate::about) fn draw_pixel(
     t: f32,
     lettering: bool,
     plate: &mut mask::Cache,
+    receipts: &Receipts,
 ) {
     pixel::sky(surface, SKY[0], SKY[1], pixel::HEIGHT as f32);
     rain(surface, t);
     meters(surface, t);
     impressions(surface, t);
+    // The falling glyphs the marks stand among are the scene's own field, so the
+    // residue is laid down over it and under the plate wordmark.
+    residue::cells(surface, receipts, DITHERED);
     if lettering {
         mask::draw(surface, plate, &mask::ARTWORK, RENDERER, t);
     }
@@ -292,24 +354,19 @@ pub(in crate::about) fn draw_pixel(
 fn banks(surface: &mut Surface, inks: &Ink, side: f32, t: f32) {
     for index in 0..BANKS {
         let column = index as f32;
-        let x = 400. + side * (160. + column * 7.8);
-        let top = 160. + 23. * phase::sn(column * 0.32 + t * 0.65);
         let sway = phase::sn(t * 0.58 + column * 0.1);
         let reach = (1. - column / 27.) * (42. + 64. * sway * sway);
         for step in BANK_BLOCKS {
-            let y = top + 6. * step as f32;
-            if y < 41. {
-                continue;
-            }
-            if math::sample((index as i32 * 31 + step + 91) as u32) < 0.32 {
+            let at = bank(side, index, step, t);
+            if at.y < 41. || !banked(index, step) {
                 continue;
             }
             vector::rect(
                 surface,
-                x,
-                y,
-                3.,
-                2.6,
+                at.x,
+                at.y,
+                BLOCK.0,
+                BLOCK.1,
                 inks.primary,
                 if ((step * 6).abs() as f32) < reach {
                     0.55
@@ -319,7 +376,17 @@ fn banks(surface: &mut Surface, inks: &Ink, side: f32, t: f32) {
             );
         }
         if index % 6 == 0 {
-            vector::diamond(surface, Pos { x, y: top - reach }, 3., inks.hot, 0.94);
+            let top = bank(side, index, 0, t);
+            vector::diamond(
+                surface,
+                Pos {
+                    x: top.x,
+                    y: top.y - reach,
+                },
+                3.,
+                inks.hot,
+                0.94,
+            );
         }
     }
 }

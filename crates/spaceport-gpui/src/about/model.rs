@@ -49,15 +49,19 @@
 //! The goldens the kit ships — `spec/geometry.json` and `tests/geometry.py` —
 //! pin the key vectors ([`Seed::key`]), the ring-gap remapping, the fade
 //! weights and the interpolation of the first receiving geometry B1 has
-//! ([`orbit`]), in [`tests`]. The two rails that followed are held to their own
-//! scenes' evaluators in the same suite.
+//! ([`orbit`]), in [`tests`]. Each receiving geometry that followed — the two
+//! rails, Last Exit's reflectors, Bad Sector's check banks and Sea of RAM's survey
+//! stakes — is held to its own scene's evaluator in the same suite.
 
 pub(in crate::about) mod branch;
+pub(in crate::about) mod check;
 pub(in crate::about) mod orbit;
 pub(in crate::about) mod pointer;
 mod receipt;
+pub(in crate::about) mod reflector;
 pub(in crate::about) mod residue;
 pub(in crate::about) mod ribbon;
+pub(in crate::about) mod stake;
 pub(in crate::about) mod strand;
 
 #[cfg(test)]

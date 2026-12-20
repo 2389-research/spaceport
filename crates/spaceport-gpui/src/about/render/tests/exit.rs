@@ -3,6 +3,7 @@
 //! named tests.
 
 use super::*;
+use crate::about::model::Receipts;
 use crate::about::render::exit::{self, Marker, Tower};
 use crate::about::render::glyphs::{self, Lattice};
 use crate::about::render::mask::{ARTWORK, Cache};
@@ -25,7 +26,7 @@ fn inks(mode: Palette, pixel: bool) -> Ink {
 fn vector(t: f32, lettering: bool) -> Surface {
     let inks = inks(Palette::FullColor, false);
     let mut surface = Surface::filled(vector::WIDTH, vector::HEIGHT, inks.ground);
-    exit::draw_vector(&mut surface, &inks, t, lettering);
+    exit::draw_vector(&mut surface, &inks, t, lettering, &Receipts::default());
     surface
 }
 
@@ -34,7 +35,14 @@ fn pixel(t: f32) -> Surface {
     let inks = inks(Palette::FullColor, true);
     let mut surface = Surface::filled(pixel::WIDTH, pixel::HEIGHT, inks.ground);
     let mut plate = Cache::new(&ARTWORK);
-    exit::draw_pixel(&mut surface, &inks, t, true, &mut plate);
+    exit::draw_pixel(
+        &mut surface,
+        &inks,
+        t,
+        true,
+        &mut plate,
+        &Receipts::default(),
+    );
     surface
 }
 
@@ -232,7 +240,7 @@ fn the_vanishing_point_does_not_flash() {
     for tick in 0..24 {
         let t = tick as f32 / 0.75 / 24.;
         let mut surface = Surface::filled(vector::WIDTH, vector::HEIGHT, inks.ground);
-        exit::draw_vector(&mut surface, &inks, t, false);
+        exit::draw_vector(&mut surface, &inks, t, false, &Receipts::default());
         let mut brightest: f32 = 0.;
         for down in -6..=6 {
             for across in -6..=6 {

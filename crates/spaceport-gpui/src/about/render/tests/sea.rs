@@ -3,6 +3,7 @@
 //! Checks as named tests.
 
 use super::*;
+use crate::about::model::Receipts;
 use crate::about::render::glyphs;
 use crate::about::render::mask::{ARTWORK, Cache};
 use crate::about::render::palette::Ink;
@@ -29,7 +30,7 @@ fn inks(mode: Palette, pixel: bool) -> Ink {
 fn vector(t: f32, lettering: bool) -> Surface {
     let inks = inks(Palette::FullColor, false);
     let mut surface = Surface::filled(vector::WIDTH, vector::HEIGHT, inks.ground);
-    sea::draw_vector(&mut surface, &inks, t, lettering);
+    sea::draw_vector(&mut surface, &inks, t, lettering, &Receipts::default());
     surface
 }
 
@@ -38,7 +39,14 @@ fn pixel(t: f32) -> Surface {
     let inks = inks(Palette::FullColor, true);
     let mut surface = Surface::filled(pixel::WIDTH, pixel::HEIGHT, inks.ground);
     let mut plate = Cache::new(&ARTWORK);
-    sea::draw_pixel(&mut surface, &inks, t, true, &mut plate);
+    sea::draw_pixel(
+        &mut surface,
+        &inks,
+        t,
+        true,
+        &mut plate,
+        &Receipts::default(),
+    );
     surface
 }
 

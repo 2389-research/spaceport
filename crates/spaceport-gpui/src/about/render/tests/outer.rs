@@ -47,6 +47,69 @@ fn pixel(t: f32) -> Surface {
     surface
 }
 
+/// A Vector frame of the scene at `t` carrying `receipts`: the same frame [`vector`]
+/// draws, with B1's residue on its ring plane.
+fn vector_with(t: f32, lettering: bool, receipts: &Receipts) -> Surface {
+    let inks = inks(Palette::FullColor, false);
+    let mut surface = Surface::filled(vector::WIDTH, vector::HEIGHT, inks.ground);
+    outer::draw_vector(&mut surface, &inks, t, lettering, receipts);
+    surface
+}
+
+/// The residue a committed switch out of Deep Packet leaves on Outer Track, as the
+/// model places it — so each point's `behind` flag is the globe's own occlusion
+/// test, not one a test wrote down.
+fn residue() -> Receipts {
+    let tips: Vec<crate::about::model::Sample> = (0..12)
+        .map(|index| crate::about::model::Sample {
+            channel: index as u8 % 4,
+            feature: index as u32,
+            point: crate::about::model::Point {
+                x: 0.12 + 0.06 * index as f32,
+                y: 0.28 + 0.05 * index as f32,
+            },
+            tangent: 0.3 * index as f32,
+        })
+        .collect();
+    let mut model = crate::about::model::Model::new(
+        crate::about::model::Mode::Generative(crate::about::model::Seed::fixed(0x2389)),
+        false,
+    );
+    model.advance(0.5);
+    model.present(&tips);
+    model.leave(crate::about::Scene::DeepPacket);
+    model.advance(1.);
+    model.receipts(crate::about::Scene::OuterTrack, 1.)
+}
+
+/// The pair's own order: the half of the residue behind the globe is drawn before
+/// the globe and erased by its disc, and the half in front of it lands over it. A
+/// mark the model put behind the globe leaves the frame exactly as it was; one in
+/// front changes it.
+#[test]
+fn the_globe_erases_the_residue_behind_it_and_keeps_the_residue_in_front() {
+    let receipts = residue();
+    let calm = vector(1., true);
+    let marked = vector_with(1., true, &receipts);
+    let (mut behind, mut front) = (0, 0);
+    for receipt in receipts.iter() {
+        let x = receipt.at.x.clamp(0., 799.);
+        let y = receipt.at.y.clamp(0., 449.);
+        if receipt.behind {
+            behind += 1;
+            assert_eq!(
+                sample_at(&calm, x, y),
+                sample_at(&marked, x, y),
+                "a mark behind the globe showed through it at ({x}, {y})"
+            );
+        } else if sample_at(&calm, x, y) != sample_at(&marked, x, y) {
+            front += 1;
+        }
+    }
+    assert!(behind > 0, "the fixture put no mark behind the globe");
+    assert!(front > 0, "no mark in front of the globe was drawn");
+}
+
 /// The colour the sample nearest the logical point `x`, `y` holds.
 fn sample_at(surface: &Surface, x: f32, y: f32) -> Rgba {
     surface.pixels()[(y * 2.) as usize * surface.width() + (x * 2.) as usize]

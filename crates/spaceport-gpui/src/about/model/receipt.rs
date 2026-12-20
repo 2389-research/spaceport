@@ -2,22 +2,24 @@
 //! residue drawn on the receiving drawing's own geometry.
 //!
 //! A batch is a square of points of the *last frame's* geometry, and a receiving
-//! scene places them by its own §03 paragraph. Three have one so far: Deep
-//! Packet's tips become Outer Track's orbits, which is the pair §05 of the PRD
-//! works through first and `spec/geometry.json` pins; any batch quantizes to
-//! Chrome Relay's nearest strand; and any batch rides Liquid Signal's nearest
-//! middle filament. The six receivers left have no mapping yet, so a switch onto
-//! one of them carries nothing into the drawing and the box shows exactly the
-//! picture it showed before B1 existed.
+//! scene places them by its own §03 paragraph. Deep Packet's tips become Outer
+//! Track's orbits, which is the pair §05 of the PRD works through first and
+//! `spec/geometry.json` pins. The other receivers each name what an incoming mark
+//! becomes: a strand of Chrome Relay's trefoil, a middle filament of Liquid
+//! Signal, a roadside reflector on Last Exit, a block of Bad Sector's check banks,
+//! and a survey stake on Sea of RAM's banks. The five scenes left have no mapping
+//! yet, so a switch onto one of them carries nothing into the drawing and the box
+//! shows exactly the picture it showed before B1 existed.
 //!
 //! # What a receipt is
 //!
 //! One point of residue, at the instant the frame is drawn: where on the receiving
-//! geometry it has got to ([`orbit::orbit`], [`strand::ride`], [`ribbon::ride`]),
-//! how bright its batch is drawn (`residue::fade`), which way the geometry runs
-//! there, and whether the scene draws it under a shape of its own. All of them are
-//! worked out before the frame is drawn, so the drawing pass only picks the points
-//! up and lays them down.
+//! geometry it has got to ([`orbit::orbit`], [`strand::ride`], [`ribbon::ride`],
+//! [`reflector::ride`], [`check::ride`], [`stake::ride`]), how bright its batch is
+//! drawn (`residue::fade`), which way the geometry runs there, and whether the
+//! scene draws it under a shape of its own. All of them are worked out before the
+//! frame is drawn, so the drawing pass only picks the points up and lays them
+//! down.
 //!
 //! The tangent starts where the point was saved — the direction the source's
 //! geometry ran — and turns onto the receiving geometry's own tangent by the
@@ -29,16 +31,17 @@
 //! # The receiving clock
 //!
 //! Outer Track's rings stand still, so its placement reads only the age of the
-//! batch. Chrome Relay's trefoil and Liquid Signal's ribbons turn with their own
-//! scene, so those two are told the receiving scene's seconds: the strand or
-//! filament a point quantizes to is picked at the clock the batch was born at —
-//! the scene's clock now, less the batch's age — so a mark keeps one strand for
-//! the whole of the batch's life instead of hopping between them as the picture
-//! turns, and the place it rides to is read at the scene's clock now, so it
-//! travels with that strand.
+//! batch. Every other receiver turns with its own scene — Chrome Relay's trefoil,
+//! Liquid Signal's ribbons, Last Exit's receding lane, Bad Sector's swaying banks
+//! and Sea of RAM's marching profiles — so those are told the receiving scene's
+//! seconds: the strand, filament, reflector, block or profile a point quantizes to
+//! is picked at the clock the batch was born at — the scene's clock now, less the
+//! batch's age — so a mark keeps one of them for the whole of the batch's life
+//! instead of hopping to another as the picture moves, and the place it rides to is
+//! read at the scene's clock now, so it travels with the one it picked.
 
 use super::orbit::{self, Orbit};
-use super::{Batch, Point, Sample, residue, ribbon, strand};
+use super::{Batch, Point, Sample, check, reflector, residue, ribbon, stake, strand};
 use crate::about::catalog::Scene;
 use crate::about::render::vector::{self, Pos};
 use crate::about::render::{math, outer};
@@ -132,15 +135,20 @@ pub(super) struct Ride {
 
 /// Whether the receiving scene `into` draws the batch `from` a scene saved.
 ///
-/// Outer Track draws Deep Packet's tips and no other scene's: that is the pair
-/// §05 works through, and the coordinates `spec/geometry.json` pins. The two rails
-/// name incoming marks and not one source's, so they draw a batch whatever drew
-/// it. The six receivers left have no mapping, and Deep Packet draws no residue at
-/// all: both draw nothing.
+/// Outer Track draws Deep Packet's tips and no other scene's: that is the pair §05
+/// works through, and the coordinates `spec/geometry.json` pins. The receivers that
+/// name incoming marks — the two rails, Last Exit's reflectors, Bad Sector's check
+/// banks and Sea of RAM's survey stakes — draw a batch whatever drew it. The five
+/// scenes left have no mapping, and Deep Packet draws no residue at all: both draw
+/// nothing.
 pub(super) fn draws(into: Scene, from: Scene) -> bool {
     match into {
         Scene::OuterTrack => from == Scene::DeepPacket,
-        Scene::ChromeRelay | Scene::LiquidSignal => true,
+        Scene::ChromeRelay
+        | Scene::LiquidSignal
+        | Scene::LastExit
+        | Scene::BadSector
+        | Scene::SeaOfRam => true,
         _ => false,
     }
 }
@@ -168,30 +176,42 @@ pub(super) fn place(
                 });
             }
         }
-        Scene::ChromeRelay | Scene::LiquidSignal => {
-            // The strand a point quantizes to is picked at the second the batch
-            // was born. A selection resets both clocks, so the receiving scene's
-            // clock is zero at the commit; the clock handed in now can have
-            // wrapped (the song's playhead) or jumped (a seek, a pause), and it
-            // turns the mark on the strand it picked rather than picking again.
-            let born = 0.;
-            for point in batch.points() {
-                let ride = if into == Scene::ChromeRelay {
-                    strand::ride(point.point, born, clock)
-                } else {
-                    ribbon::ride(point.point, born, clock)
-                };
-                receipts.push(on_rail(point, &ride, age, opacity));
-            }
-        }
+        Scene::ChromeRelay => riding(batch, age, opacity, clock, receipts, strand::ride),
+        Scene::LiquidSignal => riding(batch, age, opacity, clock, receipts, ribbon::ride),
+        Scene::LastExit => riding(batch, age, opacity, clock, receipts, reflector::ride),
+        Scene::BadSector => riding(batch, age, opacity, clock, receipts, check::ride),
+        Scene::SeaOfRam => riding(batch, age, opacity, clock, receipts, stake::ride),
         _ => {}
     }
 }
 
-/// The receipt one point of residue leaves on the rail it rides: where the arrival
-/// has got it, at its batch's opacity, with the tangent it was saved with turned
-/// onto the rail's own.
-fn on_rail(point: &Sample, ride: &Ride, age: f64, opacity: f32) -> Receipt {
+/// Lays every point of `batch` on the geometry `ride` answers for it: the one
+/// place a receiver with a quantised mapping needs, so each of them is a matter of
+/// what its own drawing carries and never of how a mark arrives there.
+fn riding(
+    batch: &Batch,
+    age: f64,
+    opacity: f32,
+    clock: f32,
+    receipts: &mut Receipts,
+    ride: fn(Point, f32, f32) -> Ride,
+) {
+    // The geometry a point quantizes to is picked at the second the batch was
+    // born. A selection resets both clocks, so the receiving scene's clock is zero
+    // at the commit; the clock handed in now can have wrapped (the song's
+    // playhead) or jumped (a seek, a pause), and it turns the mark on what it
+    // picked rather than picking again.
+    let born = 0.;
+    for point in batch.points() {
+        let landed = ride(point.point, born, clock);
+        receipts.push(on_geometry(point, &landed, age, opacity));
+    }
+}
+
+/// The receipt one point of residue leaves on the geometry it rides: where the
+/// arrival has got it, at its batch's opacity, with the tangent it was saved with
+/// turned onto the geometry's own.
+fn on_geometry(point: &Sample, ride: &Ride, age: f64, opacity: f32) -> Receipt {
     let from = saved(point.point);
     let mix = arrive(age);
     Receipt {

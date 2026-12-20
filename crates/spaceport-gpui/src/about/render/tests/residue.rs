@@ -1,14 +1,15 @@
-//! The residue the two rails that have a paragraph draw: the marks appear only
+//! The residue every receiver that has a paragraph draws: the marks appear only
 //! where the model put them, on both of a receiver's treatments, and the name and
 //! the plate are drawn over them.
 
 use super::*;
 use crate::about::Scene;
+use crate::about::model::residue as marks;
 use crate::about::model::{Mode, Model, Point, Receipts, Sample, Seed};
 use crate::about::render::glyphs::{self, Lettering};
 use crate::about::render::mask::{ARTWORK, Cache};
 use crate::about::render::palette::Ink;
-use crate::about::render::{liquid, relay};
+use crate::about::render::{exit, liquid, relay, sea, sector};
 use crate::about::session::Palette;
 
 /// The reader's tint, which a Full color scene resolves without reading it.
@@ -16,9 +17,6 @@ const TINT: u32 = 0x95_d9_cd;
 
 /// The seed the kit's goldens pin.
 const SEED: u32 = 0x2389;
-
-/// The two receivers B1 maps so far.
-const RECEIVERS: [Scene; 2] = [Scene::ChromeRelay, Scene::LiquidSignal];
 
 /// The instant these frames are drawn at: past the arrival, so every mark has
 /// settled on the geometry it quantized to, and at the receiving scene's own clock,
@@ -29,25 +27,44 @@ const T: f32 = 1.2;
 /// stroke's length and the antialiasing at both ends.
 const REACH: f32 = 8.;
 
-/// The points a committed switch out of Deep Packet carries, spread over the art.
+/// The points a committed switch out of Deep Packet carries: a full batch of
+/// sixty-four, on a lattice spread over the art, so every receiver takes marks
+/// across the whole of its own construction and Pixel's ordered dither has enough
+/// of them to fill the cells its mean opacity reaches.
 fn geometry() -> Vec<Sample> {
-    [
-        (0.1, 0.2, 0),
-        (0.3, 0.4, 1),
-        (0.35, 0.55, 2),
-        (0.5, 0.5, 3),
-        (0.72, 0.62, 1),
-        (0.9, 0.8, 0),
-    ]
-    .into_iter()
-    .enumerate()
-    .map(|(index, (x, y, channel))| Sample {
-        channel,
-        feature: index as u32,
-        point: Point { x, y },
-        tangent: 0.35 * index as f32,
-    })
-    .collect()
+    (0..64)
+        .map(|index| Sample {
+            channel: (index % 4) as u8,
+            feature: index as u32,
+            point: Point {
+                x: 0.06 + 0.06 * (index % 8) as f32,
+                y: 0.06 + 0.06 * (index / 8) as f32,
+            },
+            tangent: 0.35 * index as f32,
+        })
+        .collect()
+}
+
+/// The receivers these frames are drawn on: every scene the model answers with
+/// residue for the batch a committed switch carried, asked of the model itself
+/// rather than listed again here — but Outer Track, whose order is that pair's own:
+/// the half of its ring plane the globe erases is drawn before the globe (held by
+/// `render/tests/outer.rs::the_globe_erases_the_residue_behind_it_and_keeps_the_residue_in_front`),
+/// and its Pixel plate is stamped ahead of its residue — a fact of the drawing that
+/// no mark of the residue can exercise, because the residue lands on the ring plane
+/// above the plate's rows. The checks below are the receivers' that lay their marks
+/// over the geometry they land on.
+fn receivers() -> Vec<Scene> {
+    let mut model = Model::new(Mode::Generative(Seed::fixed(SEED)), false);
+    model.advance(0.5);
+    model.present(&geometry());
+    model.leave(Scene::DeepPacket);
+    Scene::ALL
+        .iter()
+        .copied()
+        .filter(|scene| *scene != Scene::OuterTrack)
+        .filter(|scene| !model.receipts(*scene, T).is_empty())
+        .collect()
 }
 
 /// The residue `scene` draws after a switch that carried `geometry` into it.
@@ -78,9 +95,15 @@ fn inks(scene: Scene, pixel: bool) -> Ink {
 fn vector(scene: Scene, lettering: bool, receipts: &Receipts) -> Surface {
     let inks = inks(scene, false);
     let mut surface = Surface::filled(vector::WIDTH, vector::HEIGHT, inks.ground);
+    // A scene the model maps no residue onto draws nothing here, which every test
+    // below catches: the marked frame would be the bare one.
     match scene {
         Scene::ChromeRelay => relay::draw_vector(&mut surface, &inks, T, lettering, receipts),
-        _ => liquid::draw_vector(&mut surface, &inks, T, lettering, receipts),
+        Scene::LiquidSignal => liquid::draw_vector(&mut surface, &inks, T, lettering, receipts),
+        Scene::LastExit => exit::draw_vector(&mut surface, &inks, T, lettering, receipts),
+        Scene::BadSector => sector::draw_vector(&mut surface, &inks, T, lettering, receipts),
+        Scene::SeaOfRam => sea::draw_vector(&mut surface, &inks, T, lettering, receipts),
+        _ => {}
     }
     surface
 }
@@ -96,7 +119,17 @@ fn pixel(scene: Scene, lettering: bool, receipts: &Receipts) -> Surface {
         Scene::ChromeRelay => {
             relay::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts)
         }
-        _ => liquid::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts),
+        Scene::LiquidSignal => {
+            liquid::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts)
+        }
+        Scene::LastExit => {
+            exit::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts)
+        }
+        Scene::BadSector => {
+            sector::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts)
+        }
+        Scene::SeaOfRam => sea::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts),
+        _ => {}
     }
     surface
 }
@@ -113,11 +146,35 @@ fn changed(one: &Surface, other: &Surface) -> Vec<(usize, usize)> {
         .collect()
 }
 
+/// The cells the shared marks lay residue in on Pixel's raster: each point at the
+/// cell it scans to, kept where the ordered dither draws the batch's opacity there.
+/// Read off [`marks::dithered`], the rule the marks themselves are placed by.
+fn dithered(receipts: &Receipts) -> Vec<(usize, usize)> {
+    let across = pixel::WIDTH as f32 / vector::UNITS_WIDTH;
+    let down = pixel::HEIGHT as f32 / vector::UNITS_HEIGHT;
+    let mut cells: Vec<(usize, usize)> = receipts
+        .iter()
+        .map(|receipt| {
+            let cell = ((receipt.at.x * across) as i32, (receipt.at.y * down) as i32);
+            (receipt, cell)
+        })
+        .filter(|(receipt, (x, y))| marks::dithered(receipt.opacity, *x, *y))
+        .map(|(_, (x, y))| (x as usize, y as usize))
+        .collect();
+    cells.sort_unstable();
+    cells.dedup();
+    cells
+}
+
 /// The name the scene sets, as `glyphs` is asked to draw it.
-fn name(scene: Scene) -> Lettering {
+fn name(scene: Scene) -> Option<Lettering> {
     match scene {
-        Scene::ChromeRelay => relay::NAME,
-        _ => liquid::NAME,
+        Scene::ChromeRelay => Some(relay::NAME),
+        Scene::LiquidSignal => Some(liquid::NAME),
+        Scene::LastExit => Some(exit::NAME),
+        Scene::BadSector => Some(sector::NAME),
+        Scene::SeaOfRam => Some(sea::NAME),
+        _ => None,
     }
 }
 
@@ -125,7 +182,7 @@ fn name(scene: Scene) -> Lettering {
 /// it does carry is the frame drawn with no residue at all, on both treatments.
 #[test]
 fn a_run_without_a_switch_draws_no_marks() {
-    for scene in RECEIVERS {
+    for scene in receivers() {
         let none = unswitched(scene);
         assert!(
             none.is_empty() && none == Receipts::default(),
@@ -151,11 +208,13 @@ fn a_run_without_a_switch_draws_no_marks() {
 
 /// Every mark is drawn where the model put it, and nothing else moves: on Vector
 /// every sample the residue changed lies within a mark's own reach of the point the
-/// model placed, and on Pixel every changed cell is the one that point scans to.
+/// model placed, and on Pixel the cells the ordered dither fills are the cells the
+/// residue changed, and no others.
 #[test]
 fn the_marks_are_drawn_where_the_model_put_them() {
-    for scene in RECEIVERS {
-        let placed: Vec<_> = receipts(scene).iter().map(|receipt| receipt.at).collect();
+    for scene in receivers() {
+        let receipts = receipts(scene);
+        let placed: Vec<_> = receipts.iter().map(|receipt| receipt.at).collect();
         assert_eq!(
             placed.len(),
             geometry().len(),
@@ -163,7 +222,7 @@ fn the_marks_are_drawn_where_the_model_put_them() {
         );
 
         let bare = vector(scene, true, &Receipts::default());
-        let marked = vector(scene, true, &receipts(scene));
+        let marked = vector(scene, true, &receipts);
         let spent = changed(&bare, &marked);
         assert!(!spent.is_empty(), "{scene:?} drew no residue at all");
         for (column, row) in spent {
@@ -178,16 +237,25 @@ fn the_marks_are_drawn_where_the_model_put_them() {
             );
         }
 
-        let bare = pixel(scene, true, &Receipts::default());
-        let marked = pixel(scene, true, &receipts(scene));
-        let spent = changed(&bare, &marked);
-        assert!(!spent.is_empty(), "{scene:?} drew no residue in Pixel");
+        // The plate is left out of both frames, so what is compared is the residue
+        // and nothing the wordmark answered.
+        let bare = pixel(scene, false, &Receipts::default());
+        let marked = pixel(scene, false, &receipts);
+        let mut spent = changed(&bare, &marked);
+        spent.sort_unstable();
+        let cells = dithered(&receipts);
+        assert!(!cells.is_empty(), "{scene:?} dithers no mark in at all");
+        assert_eq!(
+            spent, cells,
+            "{scene:?} drew residue in cells the dither does not fill"
+        );
         for (column, row) in spent {
             let near = placed
                 .iter()
                 .map(|at| {
-                    let x = at.x * pixel::WIDTH as f32 / vector::UNITS_WIDTH;
-                    let y = at.y * pixel::HEIGHT as f32 / vector::UNITS_HEIGHT;
+                    // The cell the point scans to, which is the one the marks fill.
+                    let x = (at.x * pixel::WIDTH as f32 / vector::UNITS_WIDTH).floor();
+                    let y = (at.y * pixel::HEIGHT as f32 / vector::UNITS_HEIGHT).floor();
                     (x - column as f32).hypot(y - row as f32)
                 })
                 .fold(f32::INFINITY, f32::min);
@@ -204,15 +272,16 @@ fn the_marks_are_drawn_where_the_model_put_them() {
 /// own lettering.
 #[test]
 fn the_name_is_drawn_over_the_marks() {
-    for scene in RECEIVERS {
+    for scene in receivers() {
         let receipts = receipts(scene);
         let inks = inks(scene, false);
+        let stamp = name(scene).expect("a receiver sets a name of its own");
         let mut ordered = vector(scene, false, &receipts);
         glyphs::draw(
             &mut ordered,
             Lettering {
                 hidden: false,
-                ..name(scene)
+                ..stamp
             },
             &inks,
             T,
@@ -224,26 +293,36 @@ fn the_name_is_drawn_over_the_marks() {
     }
 }
 
-/// The plate is stamped over the marked picture: no residue shows through the
-/// Pixel wordmark, because the cells it changed are not the plate's own.
+/// The plate is stamped over the marked picture: no residue shows through the Pixel
+/// wordmark — a cell the plate paints is never a cell the residue changed — and
+/// every mark the plate does not cover is drawn.
 #[test]
 fn the_plate_is_drawn_over_the_marks() {
-    for scene in RECEIVERS {
-        let spent = changed(
+    for scene in receivers() {
+        let receipts = receipts(scene);
+        let mut spent = changed(
             &pixel(scene, true, &Receipts::default()),
-            &pixel(scene, true, &receipts(scene)),
+            &pixel(scene, true, &receipts),
         );
+        spent.sort_unstable();
         let plate = changed(
             &pixel(scene, true, &Receipts::default()),
             &pixel(scene, false, &Receipts::default()),
         );
-        assert!(!spent.is_empty(), "{scene:?} drew no residue in Pixel");
         assert!(!plate.is_empty(), "{scene:?} stamped no plate");
-        for cell in spent {
+        for cell in &spent {
             assert!(
-                !plate.contains(&cell),
+                !plate.contains(cell),
                 "{scene:?} lets a mark through the plate at {cell:?}"
             );
+        }
+        for cell in dithered(&receipts) {
+            if !plate.contains(&cell) {
+                assert!(
+                    spent.contains(&cell),
+                    "{scene:?} left a mark the plate does not cover out of the picture"
+                );
+            }
         }
     }
 }

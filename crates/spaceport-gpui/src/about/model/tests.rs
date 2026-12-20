@@ -9,12 +9,15 @@
 use super::*;
 
 mod branches;
+mod check;
 mod key;
 mod orbit;
 mod pointer;
 mod receipt;
+mod reflector;
 mod residue;
 mod ribbon;
+mod stake;
 mod strand;
 
 /// The seed `spec/geometry.json` pins, which every golden here is measured
