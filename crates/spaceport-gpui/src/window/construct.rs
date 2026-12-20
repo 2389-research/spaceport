@@ -247,7 +247,6 @@ impl SpaceportWindow {
             title: WINDOW_TITLE.to_owned(),
             toast_motion: Default::default(),
             toasts_hidden: false,
-            tunnels: Default::default(),
             version_notice_shown: false,
             viewport_width: 0.,
             wake: endpoint::WakeClock::now(),
@@ -269,7 +268,6 @@ impl SpaceportWindow {
                 this.rex_terminal = None;
             }
             this.port_forwards.stop_all();
-            this.tunnels.close_all();
             async {}
         })
         .detach();

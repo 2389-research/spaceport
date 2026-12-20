@@ -72,8 +72,8 @@ fn an_open_tunnel_closes_from_its_menu_row(cx: &mut TestAppContext) {
         .unwrap();
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.tunnels
-                .insert(key.clone(), Tunnel::around(child, 41010));
+            view.port_forwards
+                .insert_listed(key.clone(), Tunnel::around(child, 41010));
             cx.notify();
         })
     });
@@ -87,7 +87,7 @@ fn an_open_tunnel_closes_from_its_menu_row(cx: &mut TestAppContext) {
     cx.simulate_click(close.center(), Modifiers::none());
     draw(cx);
     view.read_with(cx, |view, _| {
-        assert!(!view.tunnels.is_open(&key));
+        assert!(!view.port_forwards.is_open_listed(&key));
         // Closing the tunnel neither opens the port nor leaves the menu.
         assert_eq!(view.menu.page, Some(Page::Group));
     });

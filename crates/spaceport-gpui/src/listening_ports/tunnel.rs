@@ -3,11 +3,10 @@
 //! SSH tunnels that make a remote server reachable from a browser tab here
 //! at `127.0.0.1`. One `ssh -N -L` child per remote port, started when its
 //! port is clicked and kept while the port is still listed, so reopening the
-//! page reuses it.
+//! page reuses it. [`crate::port_forward::PortForwards`] owns the table.
 
 use crate::Result;
 use std::{
-    collections::HashMap,
     io::{BufRead, BufReader, Read},
     net::{IpAddr, Ipv4Addr, TcpListener},
     num::NonZeroU16,
@@ -36,8 +35,6 @@ const POLL_INTERVAL: Duration = Duration::from_millis(100);
 /// Under `-N`, SSH's stdout carries only the readiness line, perhaps after
 /// whatever the user's shell prints when it runs `LocalCommand`.
 const READY_OUTPUT: u64 = 64 * 1024;
-/// Tunnels are opened by hand, one click each; this only bounds a runaway.
-const TUNNEL_LIMIT: usize = 32;
 
 /// A remote port, by the SSH target its host is dialled with.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -47,6 +44,17 @@ pub(crate) struct Key {
     /// every address or on loopback, which the remote's `localhost` reaches.
     pub address: Option<IpAddr>,
     pub port: u16,
+}
+
+impl Key {
+    /// The key of a hand-started forward, which dials the target's localhost.
+    pub(crate) fn manual(target: &str, port: NonZeroU16) -> Self {
+        Self {
+            target: target.to_owned(),
+            address: None,
+            port: port.get(),
+        }
+    }
 }
 
 /// The SSH child of a tunnel, shared so quitting or closing the port can kill
@@ -93,6 +101,11 @@ impl Attempt {
         slot.cancelled = true;
         kill(&mut slot);
     }
+
+    /// Whether `other` is this same attempt, not a replacement's.
+    pub(crate) fn same(&self, other: &Attempt) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 fn kill(slot: &mut Slot) {
@@ -110,15 +123,20 @@ pub(crate) struct Tunnel {
 }
 
 impl Tunnel {
-    pub(super) fn new(attempt: &Attempt, local: u16) -> Self {
+    pub(crate) fn new(attempt: &Attempt, local: u16) -> Self {
         Self {
             attempt: attempt.clone(),
             local,
         }
     }
 
+    /// The local port this tunnel forwards.
+    pub(crate) fn local(&self) -> u16 {
+        self.local
+    }
+
     /// Whether the child is still forwarding. Never blocks.
-    fn alive(&self) -> bool {
+    pub(crate) fn alive(&self) -> bool {
         self.attempt
             .slot()
             .child
@@ -148,9 +166,9 @@ impl Drop for Tunnel {
 
 /// Starts a tunnel to `key` and waits until SSH says its forward is bound,
 /// which blocks for up to [`OPEN_TIMEOUT`]: call it off the UI thread.
-/// `preferred` is the local port [`Tunnels::begin`] chose, kept when it is
-/// still free, so the server keeps its own number or a page reopened after
-/// a dropped connection keeps its address.
+/// `preferred` is the local port [`crate::port_forward::PortForwards::start`]
+/// chose, kept when it is still free, so the server keeps its own number or a
+/// page reopened after a dropped connection keeps its address.
 /// `attempt` lets the caller kill the SSH child while this still waits.
 pub(crate) fn open(key: &Key, preferred: Option<u16>, attempt: &Attempt) -> Result<Tunnel> {
     match start(key, preferred, attempt) {
@@ -247,267 +265,6 @@ pub(super) fn pick(
     match preferred.map(&mut bind) {
         Some(Ok(port)) => Ok(port),
         _ => bind(0),
-    }
-}
-
-/// One port's lifecycle. A retry keeps the existing tunnel until it succeeds.
-#[derive(Default)]
-enum State {
-    // keep-sorted start
-    #[default]
-    Idle,
-    Open(Tunnel),
-    Opening(Attempt),
-    Reopening {
-        attempt: Attempt,
-        tunnel: Tunnel,
-    },
-    // keep-sorted end
-}
-
-impl State {
-    fn tunnel(&self) -> Option<&Tunnel> {
-        match self {
-            Self::Open(tunnel) | Self::Reopening { tunnel, .. } => Some(tunnel),
-            Self::Idle | Self::Opening(_) => None,
-        }
-    }
-
-    fn attempt(&self) -> Option<&Attempt> {
-        match self {
-            Self::Opening(attempt) | Self::Reopening { attempt, .. } => Some(attempt),
-            Self::Idle | Self::Open(_) => None,
-        }
-    }
-
-    fn count(&self) -> usize {
-        usize::from(self.tunnel().is_some()) + usize::from(self.attempt().is_some())
-    }
-}
-
-#[derive(Default)]
-struct Entry {
-    state: State,
-    /// Port history survives closing, but is not an active tunnel.
-    used: Option<u16>,
-}
-
-enum Event<'a> {
-    // keep-sorted start
-    Begin,
-    Close,
-    Fail(&'a Attempt),
-    Finish(&'a Attempt, Tunnel),
-    Forget,
-    #[cfg(all(test, unix))]
-    Insert(Tunnel),
-    Prune,
-    // keep-sorted end
-}
-
-#[derive(Default)]
-struct Outcome {
-    accepted: bool,
-    local: Option<u16>,
-}
-
-/// This window's tunnel lifecycles and remembered local ports.
-#[derive(Default)]
-pub(crate) struct Tunnels {
-    entries: HashMap<Key, Entry>,
-}
-
-impl Tunnels {
-    /// The sole owner of lifecycle and port-history writes.
-    fn transition(&mut self, key: &Key, event: Event<'_>) -> Outcome {
-        if matches!(event, Event::Begin)
-            && (self
-                .entries
-                .values()
-                .map(|entry| entry.state.count())
-                .sum::<usize>()
-                >= TUNNEL_LIMIT
-                || self.attempt(key).is_some())
-        {
-            return Outcome::default();
-        }
-        let mut entry = self.entries.remove(key).unwrap_or_default();
-        let mut outcome = Outcome::default();
-        match event {
-            Event::Begin => {
-                outcome.accepted = true;
-                outcome.local = entry.used.or_else(|| {
-                    NonZeroU16::new(key.port)
-                        .map(spaceport_client::preferred_local_port)
-                        .filter(|port| {
-                            !self.entries.values().any(|entry| entry.used == Some(*port))
-                        })
-                });
-                let attempt = Attempt::default();
-                entry.state = match entry.state {
-                    State::Open(tunnel) => State::Reopening { tunnel, attempt },
-                    _ => State::Opening(attempt),
-                };
-            }
-            Event::Finish(attempt, tunnel) => {
-                if entry
-                    .state
-                    .attempt()
-                    .is_some_and(|current| Arc::ptr_eq(&current.0, &attempt.0))
-                {
-                    let local = tunnel.local;
-                    // A page left on an old address must not acquire another server.
-                    self.entries.retain(|_, other| {
-                        if other.used == Some(local) {
-                            other.used = None;
-                        }
-                        other.state.count() != 0 || other.used.is_some()
-                    });
-                    entry.used = Some(local);
-                    entry.state = State::Open(tunnel);
-                    outcome = Outcome {
-                        accepted: true,
-                        local: Some(local),
-                    };
-                }
-            }
-            Event::Fail(attempt) => {
-                if entry
-                    .state
-                    .attempt()
-                    .is_some_and(|current| Arc::ptr_eq(&current.0, &attempt.0))
-                {
-                    outcome.accepted = true;
-                    entry.state = match entry.state {
-                        State::Reopening { tunnel, .. } => State::Open(tunnel),
-                        _ => State::Idle,
-                    };
-                }
-            }
-            Event::Close | Event::Forget => {
-                outcome.accepted = entry.state.count() != 0;
-                if let Some(attempt) = entry.state.attempt() {
-                    attempt.cancel();
-                }
-                entry.state = State::Idle;
-                if matches!(event, Event::Forget) {
-                    entry.used = None;
-                }
-            }
-            Event::Prune => {
-                entry.state = match entry.state {
-                    State::Open(tunnel) if !tunnel.alive() => State::Idle,
-                    State::Reopening { tunnel, attempt } if !tunnel.alive() => {
-                        State::Opening(attempt)
-                    }
-                    state => state,
-                };
-                outcome.local = entry.state.tunnel().map(|tunnel| tunnel.local);
-            }
-            #[cfg(all(test, unix))]
-            Event::Insert(tunnel) => entry.state = State::Open(tunnel),
-        }
-        if entry.state.count() != 0 || entry.used.is_some() {
-            self.entries.insert(key.clone(), entry);
-        }
-        outcome
-    }
-
-    /// The local port of a live tunnel to `key`; a dead one is dropped.
-    pub(crate) fn local(&mut self, key: &Key) -> Option<u16> {
-        self.transition(key, Event::Prune).local
-    }
-
-    /// The local port of a live tunnel, without changing its lifecycle.
-    pub(crate) fn live(&self, key: &Key) -> Option<u16> {
-        self.entries
-            .get(key)?
-            .state
-            .tunnel()
-            .filter(|tunnel| tunnel.alive())
-            .map(|tunnel| tunnel.local)
-    }
-
-    /// Starts an attempt and returns its preferred local port. A retry may
-    /// keep an existing open tunnel. Active tunnels and attempts share a bound.
-    pub(crate) fn begin(&mut self, key: &Key) -> Option<Option<u16>> {
-        let outcome = self.transition(key, Event::Begin);
-        outcome.accepted.then_some(outcome.local)
-    }
-
-    /// The handle on the attempt [`Tunnels::begin`] started for `key`.
-    pub(crate) fn attempt(&self, key: &Key) -> Option<Attempt> {
-        self.entries.get(key)?.state.attempt().cloned()
-    }
-
-    /// Accepts only the current attempt's result. Stale tunnels are dropped.
-    pub(crate) fn finish(&mut self, key: Key, attempt: &Attempt, tunnel: Tunnel) -> Option<u16> {
-        self.transition(&key, Event::Finish(attempt, tunnel)).local
-    }
-
-    /// Whether a tunnel is open. Dead children are pruned on the next scan.
-    pub(crate) fn is_open(&self, key: &Key) -> bool {
-        self.entries
-            .get(key)
-            .is_some_and(|entry| entry.state.tunnel().is_some())
-    }
-
-    /// Cancels a port's activity while keeping its remembered local port.
-    pub(crate) fn close(&mut self, key: &Key) -> bool {
-        self.transition(key, Event::Close).accepted
-    }
-
-    /// Reports a failure only while that exact attempt is still wanted.
-    pub(crate) fn fail(&mut self, key: &Key, attempt: &Attempt) -> bool {
-        self.transition(key, Event::Fail(attempt)).accepted
-    }
-
-    /// Drops unlisted ports and dead tunnels. Returns whether an open tunnel
-    /// went away, so callers redraw the close button only when needed.
-    pub(crate) fn retain(&mut self, mut listening: impl FnMut(&Key) -> bool) -> bool {
-        let before = self.open_count();
-        let keys: Vec<_> = self.entries.keys().cloned().collect();
-        for key in keys {
-            let event = if listening(&key) {
-                Event::Prune
-            } else {
-                Event::Forget
-            };
-            self.transition(&key, event);
-        }
-        self.open_count() != before
-    }
-
-    /// Cancels every attempt and drops tunnels without waiting for children.
-    pub(crate) fn close_all(&mut self) {
-        let keys: Vec<_> = self.entries.keys().cloned().collect();
-        for key in keys {
-            self.transition(&key, Event::Forget);
-        }
-    }
-
-    fn open_count(&self) -> usize {
-        self.entries
-            .values()
-            .filter(|entry| entry.state.tunnel().is_some())
-            .count()
-    }
-
-    #[cfg(all(test, unix))]
-    pub(crate) fn insert(&mut self, key: Key, tunnel: Tunnel) {
-        self.transition(&key, Event::Insert(tunnel));
-    }
-
-    #[cfg(all(test, unix))]
-    pub(crate) fn len(&self) -> usize {
-        self.open_count()
-    }
-}
-
-impl Drop for Tunnels {
-    /// A window that goes away takes its connecting tunnels with it.
-    fn drop(&mut self) {
-        self.close_all();
     }
 }
 

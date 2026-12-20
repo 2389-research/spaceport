@@ -2,7 +2,7 @@ use super::super::ports::{forward_info, list, port_info, unforward};
 use super::*;
 use crate::{
     control::protocol::hosts::Ports,
-    listening_ports::{Bind, Origin, Owner, Port, Scan, Tunnels},
+    listening_ports::{Bind, Origin, Owner, Port, Scan},
     port_forward::{PortForwards, State},
 };
 use std::net::{IpAddr, Ipv4Addr};
@@ -23,8 +23,8 @@ fn remote() -> Origin {
 
 #[test]
 fn a_port_says_where_this_machine_reaches_it() {
-    let tunnels = Tunnels::default();
-    let local = port_info(&port(3000, Bind::Any), &Origin::Local, &tunnels, &[]);
+    let running = PortForwards::default();
+    let local = port_info(&port(3000, Bind::Any), &Origin::Local, &running, &[]);
     assert_eq!(local.port, 3000);
     assert_eq!(local.bind, "*:3000");
     assert_eq!(local.process.as_deref(), Some("node"));
@@ -34,16 +34,16 @@ fn a_port_says_where_this_machine_reaches_it() {
     let lan = port_info(
         &port(8080, Bind::Address(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2)))),
         &remote(),
-        &tunnels,
+        &running,
         &[],
     );
     assert_eq!(lan.local_url, None);
-    let hidden = port_info(&port(5173, Bind::Loopback), &remote(), &tunnels, &[]);
+    let hidden = port_info(&port(5173, Bind::Loopback), &remote(), &running, &[]);
     assert_eq!(hidden.local_url, None);
     let mut forwards = PortForwards::default();
     forwards.fixture("me@devbox", 5173, State::Listening { local_port: 40_001 });
     let listed: Vec<_> = forwards.for_host("me@devbox").collect();
-    let forwarded = port_info(&port(5173, Bind::Loopback), &remote(), &tunnels, &listed);
+    let forwarded = port_info(&port(5173, Bind::Loopback), &remote(), &forwards, &listed);
     assert_eq!(
         forwarded.local_url.as_deref(),
         Some("http://127.0.0.1:40001/")
@@ -53,7 +53,7 @@ fn a_port_says_where_this_machine_reaches_it() {
     let bound = port_info(
         &port(5173, Bind::Address(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 2)))),
         &remote(),
-        &tunnels,
+        &forwards,
         &listed,
     );
     assert_eq!(bound.local_url, None);
@@ -63,7 +63,7 @@ fn a_port_says_where_this_machine_reaches_it() {
 #[test]
 fn a_tunnelled_port_reports_its_local_address() {
     use crate::listening_ports::{Key, Tunnel};
-    let mut tunnels = Tunnels::default();
+    let mut forwards = PortForwards::default();
     let child = std::process::Command::new("/bin/sh")
         .args(["-c", "sleep 30"])
         .spawn()
@@ -73,10 +73,10 @@ fn a_tunnelled_port_reports_its_local_address() {
         address: None,
         port: 5173,
     };
-    tunnels.insert(key, Tunnel::around(child, 5173));
-    let listed = port_info(&port(5173, Bind::Any), &remote(), &tunnels, &[]);
+    forwards.insert_listed(key, Tunnel::around(child, 5173));
+    let listed = port_info(&port(5173, Bind::Any), &remote(), &forwards, &[]);
     assert_eq!(listed.local_url.as_deref(), Some("http://127.0.0.1:5173/"));
-    // Dropping the tunnels kills and reaps the child.
+    // Dropping the forwards kills and reaps the child.
 }
 
 #[test]

@@ -191,7 +191,11 @@ fn a_watch_does_not_report_another_endpoints_page(cx: &mut TestAppContext) {
 fn a_cancelled_attempt_does_not_consume_its_replacements_page(cx: &mut TestAppContext) {
     let (view, cx) = ssh_window(cx);
     let (place, old) = waiting(&view, cx, 5173);
-    cx.update(|_, cx| view.update(cx, |view, _| assert!(view.tunnels.close(&key(5173)))));
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            assert!(view.port_forwards.close_listed(&key(5173)))
+        })
+    });
     let (_, current) = waiting(&view, cx, 5173);
     assert_eq!(
         error_code(&wait(&view, cx, &place, &old).unwrap()),

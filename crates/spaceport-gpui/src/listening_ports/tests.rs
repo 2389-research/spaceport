@@ -7,7 +7,10 @@ use super::{
     scan::{Bind, COMMAND, Link, MAX_ARGS, MAX_PORTS, Origin, Port, Scan, parse},
     tunnel::{self, Key},
 };
-use crate::Error;
+use crate::{
+    Error,
+    port_forward::{self, Origin as ForwardOrigin, PortForwards},
+};
 use spaceport_client::ConnectTarget;
 use spaceport_remote::Host;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -419,30 +422,45 @@ fn tunnels_close_with_their_port_and_never_open_twice() {
         address: None,
         port: 5173,
     };
-    let mut tunnels = tunnel::Tunnels::default();
+    let mut forwards = PortForwards::default();
     assert_eq!(
-        tunnels.begin(&key),
-        Some(Some(5173)),
+        forwards
+            .start(&key, ForwardOrigin::Listed)
+            .unwrap()
+            .preferred(),
+        Some(5173),
         "the server's own number first"
     );
-    assert_eq!(tunnels.begin(&key), None, "one attempt at a time");
+    assert!(
+        matches!(
+            forwards.start(&key, ForwardOrigin::Listed),
+            Err(Error::PortForward(port_forward::Error::Duplicate(_)))
+        ),
+        "one attempt at a time"
+    );
     let child = idle_child();
     let pid = child.id();
     assert_eq!(
-        tunnels.finish(
-            key.clone(),
-            &tunnels.attempt(&key).unwrap(),
+        forwards.finish_listed(
+            &key,
+            &forwards.attempt_listed(&key).unwrap(),
             tunnel::Tunnel::around(child, 41000)
         ),
         Some(41000)
     );
-    assert_eq!(tunnels.local(&key), Some(41000));
+    assert_eq!(forwards.local_listed(&key), Some(41000));
     // Reopening after a close prefers the same local port.
-    assert_eq!(tunnels.begin(&key), Some(Some(41000)));
-    tunnels.fail(&key, &tunnels.attempt(&key).unwrap());
+    assert_eq!(
+        forwards
+            .start(&key, ForwardOrigin::Listed)
+            .unwrap()
+            .preferred(),
+        Some(41000)
+    );
+    forwards.fail_listed(&key, &forwards.attempt_listed(&key).unwrap());
     // The port stops listening: its tunnel's child is killed and reaped.
-    tunnels.retain(|_| false);
-    assert_eq!(tunnels.len(), 0);
+    forwards.retain_listed(|_| false);
+    assert_eq!(forwards.listed_len(), 0);
     assert!(gone(pid), "the tunnel's child outlived it");
 }
 
@@ -461,31 +479,37 @@ fn a_tunnel_can_be_closed_by_hand_and_reopens_on_its_old_port() {
             port: 5174,
         },
     );
-    let mut tunnels = tunnel::Tunnels::default();
+    let mut forwards = PortForwards::default();
     let (child, kept) = (idle_child(), idle_child());
     let (pid, kept_pid) = (child.id(), kept.id());
-    assert!(tunnels.begin(&mine).is_some());
-    tunnels.finish(
-        mine.clone(),
-        &tunnels.attempt(&mine).unwrap(),
+    assert!(forwards.start(&mine, ForwardOrigin::Listed).is_ok());
+    forwards.finish_listed(
+        &mine,
+        &forwards.attempt_listed(&mine).unwrap(),
         tunnel::Tunnel::around(child, 41005),
     );
-    assert!(tunnels.begin(&other).is_some());
-    tunnels.finish(
-        other.clone(),
-        &tunnels.attempt(&other).unwrap(),
+    assert!(forwards.start(&other, ForwardOrigin::Listed).is_ok());
+    forwards.finish_listed(
+        &other,
+        &forwards.attempt_listed(&other).unwrap(),
         tunnel::Tunnel::around(kept, 41006),
     );
-    assert!(tunnels.is_open(&mine));
+    assert!(forwards.is_open_listed(&mine));
 
-    assert!(tunnels.close(&mine));
+    assert!(forwards.close_listed(&mine));
 
-    assert!(!tunnels.is_open(&mine));
+    assert!(!forwards.is_open_listed(&mine));
     assert!(gone(pid), "the closed tunnel's child outlived it");
-    assert!(tunnels.is_open(&other), "other tunnels stay open");
+    assert!(forwards.is_open_listed(&other), "other tunnels stay open");
     assert!(!gone(kept_pid));
-    assert!(!tunnels.close(&mine), "nothing left to close");
-    assert_eq!(tunnels.begin(&mine), Some(Some(41005)));
+    assert!(!forwards.close_listed(&mine), "nothing left to close");
+    assert_eq!(
+        forwards
+            .start(&mine, ForwardOrigin::Listed)
+            .unwrap()
+            .preferred(),
+        Some(41005)
+    );
 }
 
 #[cfg(unix)]
@@ -496,17 +520,17 @@ fn closing_a_tunnel_still_opening_drops_its_result() {
         address: None,
         port: 8081,
     };
-    let mut tunnels = tunnel::Tunnels::default();
-    assert!(tunnels.begin(&key).is_some());
-    let attempt = tunnels.attempt(&key).unwrap();
-    assert!(tunnels.close(&key));
+    let mut forwards = PortForwards::default();
+    assert!(forwards.start(&key, ForwardOrigin::Listed).is_ok());
+    let attempt = forwards.attempt_listed(&key).unwrap();
+    assert!(forwards.close_listed(&key));
     let child = idle_child();
     let pid = child.id();
     assert_eq!(
-        tunnels.finish(key.clone(), &attempt, tunnel::Tunnel::around(child, 41007)),
+        forwards.finish_listed(&key, &attempt, tunnel::Tunnel::around(child, 41007)),
         None
     );
-    assert!(!tunnels.is_open(&key));
+    assert!(!forwards.is_open_listed(&key));
     assert!(gone(pid));
 }
 
@@ -518,17 +542,17 @@ fn closing_all_kills_a_tunnel_that_is_still_connecting() {
         address: None,
         port: 3002,
     };
-    let mut tunnels = tunnel::Tunnels::default();
-    assert!(tunnels.begin(&key).is_some());
+    let mut forwards = PortForwards::default();
+    assert!(forwards.start(&key, ForwardOrigin::Listed).is_ok());
     // The background task's child, owned by the attempt while connecting.
-    let attempt = tunnels.attempt(&key).unwrap();
+    let attempt = forwards.attempt_listed(&key).unwrap();
     attempt.adopt(idle_child());
 
-    tunnels.close_all();
+    forwards.close_all_listed();
 
     assert!(killed(&attempt), "the connecting child outlived close_all");
     assert!(
-        !tunnels.fail(&key, &attempt),
+        !forwards.fail_listed(&key, &attempt),
         "nobody waits for the cancelled attempt"
     );
 }
@@ -542,15 +566,18 @@ fn closing_a_connecting_port_by_hand_or_when_it_unlists_kills_its_child() {
             address: None,
             port: 3003,
         };
-        let mut tunnels = tunnel::Tunnels::default();
-        assert!(tunnels.begin(&key).is_some());
-        let attempt = tunnels.attempt(&key).unwrap();
+        let mut forwards = PortForwards::default();
+        assert!(forwards.start(&key, ForwardOrigin::Listed).is_ok());
+        let attempt = forwards.attempt_listed(&key).unwrap();
         attempt.adopt(idle_child());
 
         if by_hand {
-            assert!(tunnels.close(&key));
+            assert!(forwards.close_listed(&key));
         } else {
-            assert!(!tunnels.retain(|_| false), "no open tunnel went away");
+            assert!(
+                !forwards.retain_listed(|_| false),
+                "no open tunnel went away"
+            );
         }
 
         assert!(killed(&attempt), "by_hand={by_hand}");
@@ -574,20 +601,20 @@ fn quitting_kills_a_finished_tunnel_still_on_its_way_to_the_window() {
         address: None,
         port: 3004,
     };
-    let mut tunnels = tunnel::Tunnels::default();
-    assert!(tunnels.begin(&key).is_some());
-    let attempt = tunnels.attempt(&key).unwrap();
+    let mut forwards = PortForwards::default();
+    assert!(forwards.start(&key, ForwardOrigin::Listed).is_ok());
+    let attempt = forwards.attempt_listed(&key).unwrap();
     attempt.adopt(idle_child());
     // SSH reported ready; the result has not reached `finish` yet.
     let in_flight = tunnel::Tunnel::new(&attempt, 41011);
 
-    tunnels.close_all();
+    forwards.close_all_listed();
 
     assert!(
         killed(&attempt),
         "the finished tunnel's child outlived quit"
     );
-    assert_eq!(tunnels.finish(key, &attempt, in_flight), None);
+    assert_eq!(forwards.finish_listed(&key, &attempt, in_flight), None);
 }
 
 #[cfg(unix)]
@@ -598,14 +625,17 @@ fn retain_reports_when_a_dead_tunnel_is_pruned() {
         address: None,
         port: 9001,
     };
-    let mut tunnels = tunnel::Tunnels::default();
+    let mut forwards = PortForwards::default();
     let mut child = idle_child();
     child.kill().unwrap();
     child.wait().unwrap();
-    tunnels.insert(key.clone(), tunnel::Tunnel::around(child, 41008));
-    assert!(tunnels.retain(|_| true), "the redraw must be requested");
-    assert!(!tunnels.is_open(&key));
-    assert!(!tunnels.retain(|_| true), "nothing more changed");
+    forwards.insert_listed(key.clone(), tunnel::Tunnel::around(child, 41008));
+    assert!(
+        forwards.retain_listed(|_| true),
+        "the redraw must be requested"
+    );
+    assert!(!forwards.is_open_listed(&key));
+    assert!(!forwards.retain_listed(|_| true), "nothing more changed");
 }
 
 /// Whether the child `attempt` holds was killed, waiting a bounded while.
@@ -640,28 +670,31 @@ fn closing_all_tunnels_kills_every_child_and_drops_late_results() {
             port: 3001,
         },
     );
-    let mut tunnels = tunnel::Tunnels::default();
+    let mut forwards = PortForwards::default();
     let child = idle_child();
     let pid = child.id();
-    tunnels.insert(open.clone(), tunnel::Tunnel::around(child, 41003));
-    assert!(tunnels.begin(&opening).is_some());
-    let attempt = tunnels.attempt(&opening).unwrap();
+    forwards.insert_listed(open.clone(), tunnel::Tunnel::around(child, 41003));
+    assert!(forwards.start(&opening, ForwardOrigin::Listed).is_ok());
+    let attempt = forwards.attempt_listed(&opening).unwrap();
 
-    tunnels.close_all();
+    forwards.close_all_listed();
 
-    assert_eq!(tunnels.len(), 0);
+    assert_eq!(forwards.listed_len(), 0);
     assert!(gone(pid), "the tunnel's child outlived close_all");
     // The attempt still in flight finds nobody waiting for it.
     let late = idle_child();
     let late_pid = late.id();
     assert_eq!(
-        tunnels.finish(opening, &attempt, tunnel::Tunnel::around(late, 41004)),
+        forwards.finish_listed(&opening, &attempt, tunnel::Tunnel::around(late, 41004)),
         None
     );
     assert!(gone(late_pid));
     assert_eq!(
-        tunnels.begin(&open),
-        Some(Some(3000)),
+        forwards
+            .start(&open, ForwardOrigin::Listed)
+            .unwrap()
+            .preferred(),
+        Some(3000),
         "no stale local port kept"
     );
 }
@@ -674,17 +707,17 @@ fn a_tunnel_finished_after_its_port_closed_is_dropped() {
         address: None,
         port: 8080,
     };
-    let mut tunnels = tunnel::Tunnels::default();
-    assert!(tunnels.begin(&key).is_some());
-    let attempt = tunnels.attempt(&key).unwrap();
-    tunnels.retain(|_| false);
+    let mut forwards = PortForwards::default();
+    assert!(forwards.start(&key, ForwardOrigin::Listed).is_ok());
+    let attempt = forwards.attempt_listed(&key).unwrap();
+    forwards.retain_listed(|_| false);
     let child = idle_child();
     let pid = child.id();
     assert_eq!(
-        tunnels.finish(key.clone(), &attempt, tunnel::Tunnel::around(child, 41001)),
+        forwards.finish_listed(&key, &attempt, tunnel::Tunnel::around(child, 41001)),
         None
     );
-    assert_eq!(tunnels.local(&key), None);
+    assert_eq!(forwards.local_listed(&key), None);
     assert!(gone(pid));
 }
 
@@ -696,13 +729,13 @@ fn a_dead_tunnel_is_forgotten() {
         address: None,
         port: 9000,
     };
-    let mut tunnels = tunnel::Tunnels::default();
+    let mut forwards = PortForwards::default();
     let mut child = idle_child();
     child.kill().unwrap();
     child.wait().unwrap();
-    tunnels.insert(key.clone(), tunnel::Tunnel::around(child, 41002));
-    assert_eq!(tunnels.local(&key), None);
-    assert_eq!(tunnels.len(), 0);
+    forwards.insert_listed(key.clone(), tunnel::Tunnel::around(child, 41002));
+    assert_eq!(forwards.local_listed(&key), None);
+    assert_eq!(forwards.listed_len(), 0);
 }
 
 /// A child printing `script`'s output on a pipe, standing in for `ssh -N`.
@@ -775,36 +808,42 @@ fn a_local_port_is_never_handed_back_to_a_previous_remote_port() {
         address: None,
         port: 4000,
     };
-    let mut tunnels = tunnel::Tunnels::default();
-    assert!(tunnels.begin(&first).is_some());
+    let mut forwards = PortForwards::default();
+    assert!(forwards.start(&first, ForwardOrigin::Listed).is_ok());
     let (exiting, _) = scripted("exit 0");
     assert_eq!(
-        tunnels.finish(
-            first.clone(),
-            &tunnels.attempt(&first).unwrap(),
+        forwards.finish_listed(
+            &first,
+            &forwards.attempt_listed(&first).unwrap(),
             tunnel::Tunnel::around(exiting, 41000)
         ),
         Some(41000)
     );
     // The first tunnel dies; its local port is reused by the second.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while tunnels.local(&first).is_some() {
+    while forwards.local_listed(&first).is_some() {
         assert!(
             std::time::Instant::now() < deadline,
             "the child never exited"
         );
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    assert!(tunnels.begin(&second).is_some());
+    assert!(forwards.start(&second, ForwardOrigin::Listed).is_ok());
     assert_eq!(
-        tunnels.finish(
-            second.clone(),
-            &tunnels.attempt(&second).unwrap(),
+        forwards.finish_listed(
+            &second,
+            &forwards.attempt_listed(&second).unwrap(),
             tunnel::Tunnel::around(idle_child(), 41000)
         ),
         Some(41000)
     );
     // Reopening the first must not prefer the port now showing the second.
-    assert_eq!(tunnels.begin(&first), Some(Some(3000)));
-    tunnels.retain(|_| false);
+    assert_eq!(
+        forwards
+            .start(&first, ForwardOrigin::Listed)
+            .unwrap()
+            .preferred(),
+        Some(3000)
+    );
+    forwards.retain_listed(|_| false);
 }

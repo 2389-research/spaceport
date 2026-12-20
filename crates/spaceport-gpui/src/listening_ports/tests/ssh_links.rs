@@ -4,6 +4,7 @@
 //! on its own number when that is free.
 
 use super::*;
+use crate::port_forward::{Origin as ForwardOrigin, PortForwards};
 
 fn key(port: u16, address: Option<IpAddr>) -> Key {
     Key {
@@ -38,35 +39,60 @@ fn every_remote_port_opens_through_a_tunnel() {
 
 #[test]
 fn a_first_tunnel_prefers_the_servers_own_port() {
-    let mut tunnels = tunnel::Tunnels::default();
-    assert_eq!(tunnels.begin(&key(5173, None)), Some(Some(5173)));
+    let mut forwards = PortForwards::default();
+    assert_eq!(
+        forwards
+            .start(&key(5173, None), ForwardOrigin::Listed)
+            .unwrap()
+            .preferred(),
+        Some(5173)
+    );
     // A privileged port moves up as the host menu's Forward port moves it.
-    assert_eq!(tunnels.begin(&key(80, None)), Some(Some(10080)));
+    assert_eq!(
+        forwards
+            .start(&key(80, None), ForwardOrigin::Listed)
+            .unwrap()
+            .preferred(),
+        Some(10080)
+    );
+    forwards.close_all_listed();
 }
 
 #[cfg(unix)]
 #[test]
 fn a_port_another_remote_port_last_used_is_not_preferred() {
-    let mut tunnels = tunnel::Tunnels::default();
+    let mut forwards = PortForwards::default();
     let first = key(3000, None);
     let second = key(41000, None);
-    assert!(tunnels.begin(&first).is_some());
+    assert!(forwards.start(&first, ForwardOrigin::Listed).is_ok());
     // 3000 was taken here, so the first remote port got 41000.
     assert_eq!(
-        tunnels.finish(
-            first.clone(),
-            &tunnels.attempt(&first).unwrap(),
+        forwards.finish_listed(
+            &first,
+            &forwards.attempt_listed(&first).unwrap(),
             tunnel::Tunnel::around(idle_child(), 41000)
         ),
         Some(41000)
     );
-    assert!(tunnels.close(&first));
+    assert!(forwards.close_listed(&first));
     // A page may still show the first server at 41000.
-    assert_eq!(tunnels.begin(&second), Some(None));
-    assert!(tunnels.fail(&second, &tunnels.attempt(&second).unwrap()));
+    assert_eq!(
+        forwards
+            .start(&second, ForwardOrigin::Listed)
+            .unwrap()
+            .preferred(),
+        None
+    );
+    assert!(forwards.fail_listed(&second, &forwards.attempt_listed(&second).unwrap()));
     // The first keeps its remembered port.
-    assert_eq!(tunnels.begin(&first), Some(Some(41000)));
-    tunnels.close_all();
+    assert_eq!(
+        forwards
+            .start(&first, ForwardOrigin::Listed)
+            .unwrap()
+            .preferred(),
+        Some(41000)
+    );
+    forwards.close_all_listed();
 }
 
 #[test]

@@ -415,8 +415,6 @@ pub(crate) struct SpaceportWindow {
     /// Toasts sliding in and out of their corners.
     pub(crate) toast_motion: toasts::motion::ToastMotion,
     pub(crate) toasts_hidden: bool,
-    /// SSH tunnels to remote ports that listen on their host's loopback only.
-    pub(crate) tunnels: crate::listening_ports::Tunnels,
     /// Whether the selected endpoint's refused handshake was announced. Reset
     /// once it has none, so a later refusal is announced again.
     pub(crate) version_notice_shown: bool,

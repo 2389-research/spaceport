@@ -8,8 +8,8 @@ use crate::{
         Caller, ErrorCode, Response,
         hosts::{FORWARD_WAIT_SECONDS, ForwardInfo, PortInfo, Ports, Reply},
     },
-    listening_ports::{Daemon, Link, Origin, PendingPage, Port, PortOpen, Tunnels},
-    port_forward::{Forward, State},
+    listening_ports::{Daemon, Key, Link, Origin, PendingPage, Port, PortOpen},
+    port_forward::{Forward, PortForwards, State},
 };
 use gpui::{App, Context, Window};
 use spaceport_remote::Host;
@@ -21,23 +21,23 @@ use std::{num::NonZeroU16, rc::Rc, time::Duration};
 pub(super) fn port_info(
     port: &Port,
     origin: &Origin,
-    tunnels: &Tunnels,
-    forwards: &[&Forward],
+    forwards: &PortForwards,
+    manual: &[&Forward],
 ) -> PortInfo {
     let local_url = match port.link(origin) {
         Some(Link::Page(url)) => Some(url.as_str().to_owned()),
-        Some(Link::Tunnel(key)) => tunnels
-            .live(&key)
+        Some(Link::Tunnel(key)) => forwards
+            .live_listed(&key)
             .map(|local| format!("http://127.0.0.1:{local}/"))
             // A manual forward dials the remote's localhost, which a server
             // bound to one other address never answers on.
             .or_else(|| {
                 key.address
                     .is_none()
-                    .then(|| forwarded(port, forwards))
+                    .then(|| forwarded(port, manual))
                     .flatten()
             }),
-        None => forwarded(port, forwards),
+        None => forwarded(port, manual),
     };
     PortInfo {
         port: port.number,
@@ -110,7 +110,7 @@ pub(super) fn list(view: &SpaceportWindow, caller: &Caller) -> Response {
             listed
                 .ports
                 .iter()
-                .map(|port| port_info(port, listed.origin, &view.tunnels, &forwards))
+                .map(|port| port_info(port, listed.origin, &view.port_forwards, &forwards))
                 .collect()
         })
         .unwrap_or_default();
@@ -186,7 +186,10 @@ pub(super) fn forward(
         let number = port_number(port)?;
         let target = forwarding_target(view, &place)?.to_owned();
         view.port_forwards
-            .start(&target, number)
+            .start(
+                &Key::manual(&target, number),
+                crate::port_forward::Origin::Manual,
+            )
             .map_err(|error| Response::error(ErrorCode::Failed, error.to_string()))?;
         Ok(format!(
             "Forwarding port {port} of {}; `spaceport ports` shows its local address",
@@ -328,7 +331,10 @@ pub(super) fn start_open(
         .is_some_and(|forward| !matches!(forward.state(), State::Ended(_)));
     if !running {
         view.port_forwards
-            .start(&target, number)
+            .start(
+                &Key::manual(&target, number),
+                crate::port_forward::Origin::Manual,
+            )
             .map_err(|error| Response::error(ErrorCode::Failed, error.to_string()))?;
         cx.notify();
     }

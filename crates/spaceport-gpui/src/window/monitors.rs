@@ -10,16 +10,18 @@ impl SpaceportWindow {
     /// Listening ports are scanned on the connected hosts.
     pub(super) fn update_listening_ports(&mut self) -> bool {
         if !self.config.show_listening_ports {
-            self.tunnels.close_all();
+            self.port_forwards.close_all_listed();
             return self.listening_ports.poll(Vec::new());
         }
         let hosts = self.watched_hosts();
         let changed = self.listening_ports.poll(hosts);
-        // A tunnel lives as long as its remote port is listed at the address
-        // it dials and its SSH child runs; either ending removes its close
-        // button.
+        // A listed tunnel lives as long as its remote port is listed at the
+        // address it dials and its SSH child runs; either ending removes its
+        // close button.
         let ports = &self.listening_ports;
-        let closed = self.tunnels.retain(|key| ports.tunnels_to(key));
+        let closed = self
+            .port_forwards
+            .retain_listed(|key| ports.tunnels_to(key));
         changed || closed
     }
 

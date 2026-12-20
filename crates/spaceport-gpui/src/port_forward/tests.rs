@@ -7,10 +7,13 @@ fn port(port: u16) -> NonZeroU16 {
 #[test]
 fn reports_move_a_forward_to_listening_then_ended_and_say_so() {
     let mut forward = Forward {
-        target: "box".into(),
-        remote_port: port(80),
+        key: Key::manual("box", port(80)),
+        origin: Origin::Manual,
         state: State::Starting,
+        remembered: None,
         handle: None,
+        tunnel: None,
+        attempt: None,
     };
     assert_eq!(forward.url(), None);
     let notice = forward.apply(ForwardEvent::Listening { local_port: 10080 });
@@ -36,20 +39,23 @@ fn a_running_port_is_not_forwarded_twice_but_an_ended_one_restarts() {
     forwards.fixture("box", 4000, State::Ended("gone".into()));
     let never = || -> Result<PortForward> { unreachable!("must not start") };
     assert!(matches!(
-        forwards.insert("box", port(3000), never),
+        forwards.insert(&Key::manual("box", port(3000)), never),
         Err(crate::Error::PortForward(Error::Duplicate(3000)))
     ));
     // The ended entry is replaced by whatever the restart produced: here,
     // a failure to start, which leaves no entry behind.
     assert!(matches!(
-        forwards.insert("box", port(4000), || Err(Error::Port.into())),
+        forwards.insert(&Key::manual("box", port(4000)), || Err(Error::Port.into())),
         Err(crate::Error::PortForward(Error::Port))
     ));
     assert_eq!(forwards.for_host("box").count(), 1);
     // The same port on another host is another forward.
     assert!(
         forwards
-            .insert("other", port(3000), || Err(Error::Port.into()))
+            .insert(
+                &Key::manual("other", port(3000)),
+                || Err(Error::Port.into())
+            )
             .is_err()
     );
 }
@@ -61,7 +67,7 @@ fn the_number_of_forwards_is_bounded() {
         forwards.fixture("box", remote, State::Starting);
     }
     assert!(matches!(
-        forwards.insert("box", port(9999), || unreachable!()),
+        forwards.insert(&Key::manual("box", port(9999)), || unreachable!()),
         Err(crate::Error::PortForward(Error::Limit(LIMIT)))
     ));
 }
@@ -105,6 +111,105 @@ fn only_a_running_forward_of_that_host_and_port_can_be_reused() {
     assert_eq!(forwards.reuse("box", 14_000), None);
     assert_eq!(forwards.reuse("other", 4000), None);
     assert_eq!(forwards.reuse("box", 0), None);
+}
+
+#[test]
+fn a_listed_tunnel_is_not_listed_as_a_hand_started_forward() {
+    let mut forwards = PortForwards::default();
+    let key = Key {
+        target: "box".into(),
+        address: None,
+        port: 3000,
+    };
+    assert!(forwards.start(&key, Origin::Listed).is_ok());
+    assert!(forwards.for_host("box").next().is_none());
+    let attempt = forwards.attempt_listed(&key).unwrap();
+    assert_eq!(
+        forwards.finish_listed(&key, &attempt, Tunnel::new(&attempt, 41_000)),
+        Some(41_000)
+    );
+    // A clicked tunnel stays out of the host menu's hand-started list.
+    assert!(forwards.for_host("box").next().is_none());
+}
+
+#[test]
+fn a_listed_tunnel_ends_when_unlisted_while_a_hand_started_one_stays_ended() {
+    let mut forwards = PortForwards::default();
+    forwards.fixture("box", 8080, State::Ended("ssh exited".into()));
+    let key = Key {
+        target: "box".into(),
+        address: None,
+        port: 3000,
+    };
+    assert!(forwards.start(&key, Origin::Listed).is_ok());
+    let attempt = forwards.attempt_listed(&key).unwrap();
+    assert_eq!(
+        forwards.finish_listed(&key, &attempt, Tunnel::new(&attempt, 41_000)),
+        Some(41_000)
+    );
+    assert!(forwards.is_open_listed(&key));
+    assert!(
+        forwards.retain_listed(|_| false),
+        "the open listed tunnel went away"
+    );
+    assert!(!forwards.is_open_listed(&key));
+    assert!(forwards.attempt_listed(&key).is_none());
+    let manual: Vec<_> = forwards
+        .for_host("box")
+        .map(|forward| (forward.remote_port().get(), forward.state().clone()))
+        .collect();
+    assert_eq!(manual, [(8080, State::Ended("ssh exited".into()))]);
+}
+
+#[test]
+fn a_live_listed_tunnel_refuses_a_second_hand_started_forward() {
+    let mut forwards = PortForwards::default();
+    let key = Key {
+        target: "box".into(),
+        address: None,
+        port: 3000,
+    };
+    assert!(forwards.start(&key, Origin::Listed).is_ok());
+    assert!(matches!(
+        forwards.insert(&Key::manual("box", port(3000)), || unreachable!()),
+        Err(crate::Error::PortForward(Error::Duplicate(3000)))
+    ));
+    forwards.close_all_listed();
+    // Once the listed attempt is gone, the hand-started forward starts.
+    assert!(matches!(
+        forwards.insert(&Key::manual("box", port(3000)), || Err(Error::Port.into())),
+        Err(crate::Error::PortForward(Error::Port))
+    ));
+}
+
+#[test]
+fn hand_started_and_listed_forwards_share_one_bound() {
+    let mut forwards = PortForwards::default();
+    for remote in 1..=LIMIT as u16 {
+        forwards.fixture("box", remote, State::Starting);
+    }
+    let key = Key {
+        target: "box".into(),
+        address: None,
+        port: 9999,
+    };
+    assert!(matches!(
+        forwards.start(&key, Origin::Listed),
+        Err(crate::Error::PortForward(Error::Limit(LIMIT)))
+    ));
+}
+
+#[test]
+fn a_listed_start_replaces_an_ended_hand_started_forward_of_the_same_key() {
+    let mut forwards = PortForwards::default();
+    forwards.fixture("box", 3000, State::Ended("ssh exited".into()));
+    let key = Key {
+        target: "box".into(),
+        address: None,
+        port: 3000,
+    };
+    assert!(forwards.start(&key, Origin::Listed).is_ok());
+    assert!(forwards.for_host("box").next().is_none());
 }
 
 mod reuse;

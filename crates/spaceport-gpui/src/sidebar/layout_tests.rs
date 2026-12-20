@@ -700,7 +700,6 @@ pub(crate) fn fixture_window(
         port_forwards: Default::default(),
         preference_overrides: None,
         listening_ports: Default::default(),
-        tunnels: Default::default(),
         sidebar_visible: true,
         sidebar_start_pending: true,
         status_bar_visible: true,
