@@ -12,7 +12,7 @@
 //! This is the only module under `identity/` that holds a GPUI type, and it
 //! holds no decision: everything it draws was decided before it was called.
 
-use gpui::{AnyElement, FontWeight, IntoElement, ParentElement, Rgba, Styled, div, px, rgb};
+use gpui::{AnyElement, FontWeight, Rgba, div, prelude::*, px, rgb};
 use spaceport_settings::FontConfig;
 use spaceport_widgets::fonts::StyledFont;
 

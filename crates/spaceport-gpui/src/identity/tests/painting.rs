@@ -5,7 +5,7 @@ use super::*;
 
 use display::Density;
 use fixtures::{FIRST, commit};
-use gpui::{SharedString, TestAppContext, div, prelude::*, px, size};
+use gpui::{SharedString, TestAppContext, Window, div, prelude::*, px, size};
 use measure::{Inputs, Rect, place};
 use paint::Ink;
 
