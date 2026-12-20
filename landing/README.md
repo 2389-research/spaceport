@@ -1,8 +1,7 @@
 # Spaceport landing page
 
 The public page for Spaceport, at <https://spaceport.wtf/>.
-It is plain HTML, CSS and JavaScript with no build step. `site/` and
-`website/` hold the inherited Sheprd sites and are not published from here.
+It is plain HTML, CSS and JavaScript with no build step.
 
 | Path | Purpose |
 | --- | --- |

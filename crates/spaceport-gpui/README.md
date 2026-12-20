@@ -3475,7 +3475,7 @@ dependency with the no-op in `crates/embed-resource`.
 
 Each release also has a per-user Inno Setup installer,
 `Herdr-VERSION-TARGET-setup.exe` (`scripts/release/herdr-gpui.iss`), which
-installs the zip's files where `site/install.ps1` does, adds the directory to
+installs the zip's files, adds the directory to
 the user `PATH`, points the Start menu shortcut at the launcher with the app's
 AppUserModelID, and adds an uninstaller under **Settings > Apps**. See
 [`scripts/release/README.md`](../../scripts/release/README.md) for building,

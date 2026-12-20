@@ -7,9 +7,7 @@
 ; Closing applications before replacing files also ends running chats, whose
 ; agents' sessions can be resumed. It never installs, starts, or stops the Herdr daemon, and uninstalling
 ; keeps settings and Herdr sessions.
-; The directory and shortcut are Spaceport's own. site/install.ps1 is still the
-; inherited Sheprd installer for a different product, so the two no longer
-; replace each other.
+; The directory and shortcut are Spaceport's own.
 
 #ifndef Version
   #error Pass /DVersion=YYYYMMDD.COUNTER

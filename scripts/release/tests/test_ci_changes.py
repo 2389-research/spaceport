@@ -54,8 +54,7 @@ class CiChanges(GitFixture):
         for path in ("setup.sh", "README.md", "crates/spaceport-gpui/README.md",
                      "scripts/release/README.md", "assets/social-preview-dark.png",
                      "assets/social-preview-light.svg", "assets/icons/spaceport-icon-badge.png",
-                     "assets/icons/spaceport-icon-badge.svg", "site/index.html",
-                     "site/assets/site.js",
+                     "assets/icons/spaceport-icon-badge.svg",
                      "landing/public/index.html", ".github/workflows/pages.yml"):
             self.commit_path(path)
             self.assertEqual(self.detect(), "code=false", path)
@@ -110,7 +109,6 @@ class WindowsPackageChanges(GitFixture):
     def test_windows_packaging_inputs_run_the_installer_check(self):
         for path in ("scripts/release/package-windows.py", "scripts/release/windows-installer.py",
                      "scripts/release/spaceport.iss", "scripts/release/installer/en-US.isl",
-                     "site/install.ps1",
                      "crates/spaceport-launcher/src/main.rs", "crates/spaceport-gpui/windows_resource.rs",
                      "assets/icons/Spaceport.ico", "assets/icons/windows/wizard-128.png",
                      ".github/workflows/ci.yml"):

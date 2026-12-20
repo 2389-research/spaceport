@@ -703,9 +703,6 @@ restoring signing needs a signing job, not a code change here.
   the same in both. The chat helper remains `sheprd-acp`. The packages' name is
   `spaceport`; they install `/usr/bin/spaceport` and `/usr/bin/sheprd-acp` and
   ship no legacy aliases.
-- `site/install.ps1` is still the inherited Sheprd installer, for a different
-  product than these packages, so the two no longer share a directory, a
-  shortcut or an AppUserModelID.
 - Runtime service/state identities and the upstream `herdr-core` / `hc` and
   `herdr` command remain compatible. Preview signing uses the explicit environment
   interface above; no local `.envrc` or signing hook is sourced.
