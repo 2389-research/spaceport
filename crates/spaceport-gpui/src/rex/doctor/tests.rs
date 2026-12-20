@@ -519,3 +519,69 @@ fn a_lost_channel_under_a_standing_roster_is_a_stale_roster() {
     assert!(unopened.session.health() == Health::Error);
     assert_eq!(unopened.session.failure(), Some(Failure::Unreachable));
 }
+
+#[gpui::test]
+fn a_build_mismatch_names_itself_and_withdraws_what_it_never_proved(cx: &mut gpui::TestAppContext) {
+    let fresh = "unix:///run/user/501/fresh.sock";
+    let standing = "unix:///run/user/501/standing.sock";
+    let mut fresh_monitor = Monitor {
+        device: Some(fresh.into()),
+        ..Monitor::default()
+    };
+    // A revision or method mismatch verifies no roster, so every action says
+    // which proof it lacks rather than reading anything from the other build.
+    fresh_monitor.fail(Failure::IncompatibleApi);
+    let mut standing_monitor = Monitor {
+        device: Some(standing.into()),
+        ..Monitor::default()
+    };
+    standing_monitor.publish(sample());
+    // The earlier verified roster stands while the reconnect refused the
+    // revision: reading it stays offered and asking Rex for more does not.
+    standing_monitor.fail(Failure::IncompatibleApi);
+    let doctor = doctor_at(
+        cx,
+        vec![saved(fresh, "Fresh"), saved(standing, "Standing")],
+        vec![fresh_monitor, standing_monitor],
+        100,
+    );
+    let device = |label: &str| {
+        doctor
+            .report
+            .devices
+            .iter()
+            .find(|device| device.label.as_deref() == Some(label))
+            .unwrap()
+    };
+    let refusal = |device: &Device, action: Action| {
+        device
+            .abilities
+            .iter()
+            .find(|ability| ability.action == action)
+            .and_then(|ability| ability.refusal)
+    };
+    let fresh = device("Fresh");
+    assert_eq!(fresh.failure, Some(Failure::IncompatibleApi));
+    assert_eq!(fresh.api_revision, None);
+    assert_eq!(fresh.state, State::Error);
+    assert!(
+        fresh
+            .abilities
+            .iter()
+            .all(|ability| ability.refusal.is_some()),
+        "{fresh:?}"
+    );
+    let standing = device("Standing");
+    assert_eq!(standing.failure, Some(Failure::IncompatibleApi));
+    assert_eq!(standing.api_revision, Some(31));
+    assert_eq!(standing.state, State::Stale);
+    assert_eq!(refusal(standing, Action::Observe), None);
+    assert_eq!(
+        refusal(standing, Action::Create),
+        Some(Refusal::StaleRoster)
+    );
+    assert_eq!(
+        refusal(standing, Action::Input),
+        Some(Refusal::NoAttachment)
+    );
+}

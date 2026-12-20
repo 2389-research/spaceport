@@ -244,3 +244,92 @@ fn rex_doctor_text_keeps_server_text_out_of_a_terminal() {
     assert!(!output.text.contains('\u{1b}'), "{:?}", output.text);
     assert!(!output.text.contains("1.0.1\n"), "{:?}", output.text);
 }
+
+#[test]
+fn rex_device_list_shows_each_devices_abilities_and_refusals() {
+    let report = json!({
+        "state": "live", "observed_at": 42, "roster": null,
+        "devices": [{
+            "label": "Lab", "target": "lab", "state": "live", "sessions": 1,
+            "abilities": [
+                {"action": "observe"},
+                {"action": "screens", "refusal": "no_sample"},
+                {"action": "input", "refusal": "no_attachment"},
+                {"action": "resize", "refusal": "no_attachment"},
+                {"action": "history", "refusal": "no_attachment"},
+                {"action": "create"}
+            ]
+        }]
+    });
+    let output = rex::output(report.clone()).unwrap();
+    assert_eq!(
+        output.text,
+        "Rex live  observed 42\nlab  live  1 session\n  \
+         can  observe create\n  \
+         refused  screens: no_sample  input: no_attachment  resize: no_attachment  \
+         history: no_attachment"
+    );
+    assert_eq!(output.json, report);
+}
+
+#[test]
+fn rex_device_list_uses_the_wire_name_for_every_action_and_refusal() {
+    use wire::{Action, Refusal};
+    let pairs = [
+        (Action::Observe, Some(Refusal::NoRoster)),
+        (Action::Screens, Some(Refusal::NoSample)),
+        (Action::Input, Some(Refusal::NoAttachment)),
+        (Action::Resize, Some(Refusal::StaleRoster)),
+        (Action::History, None),
+        (Action::Create, None),
+    ];
+    let name = |value: Value| value.as_str().unwrap_or_default().to_owned();
+    let abilities: Vec<Value> = pairs
+        .iter()
+        .map(|(action, refusal)| match refusal {
+            Some(refusal) => json!({"action": action, "refusal": refusal}),
+            None => json!({"action": action}),
+        })
+        .collect();
+    let report = json!({
+        "state": "live", "observed_at": 1, "roster": null,
+        "devices": [{"target": "lab", "state": "live", "sessions": 1, "abilities": abilities}]
+    });
+    let output = rex::output(report).unwrap();
+    let lines: Vec<&str> = output.text.lines().collect();
+    assert_eq!(
+        lines[2],
+        format!(
+            "  can  {} {}",
+            name(json!(Action::History)),
+            name(json!(Action::Create))
+        )
+    );
+    assert!(lines[3].starts_with("  refused  "), "{lines:?}");
+    for (action, refusal) in pairs {
+        if let Some(refusal) = refusal {
+            let pair = format!("{}: {}", name(json!(action)), name(json!(refusal)));
+            assert!(lines[3].contains(&pair), "{pair} missing from {}", lines[3]);
+        }
+    }
+}
+
+#[test]
+fn a_device_entry_tolerates_fields_from_another_app_build() {
+    // An app of another version sends a field this reader does not know: the
+    // entry still shows its abilities and refusal rather than dropping it.
+    let report = json!({
+        "state": "live", "observed_at": 1, "roster": null, "future": "x",
+        "devices": [{
+            "target": "lab", "state": "disconnected", "sessions": null,
+            "future": {"label": "x"},
+            "abilities": [{"action": "input", "refusal": "no_roster", "future": true}]
+        }]
+    });
+    let output = rex::output(report.clone()).unwrap();
+    assert_eq!(
+        output.text,
+        "Rex live  observed 1\nlab  disconnected\n  refused  input: no_roster"
+    );
+    assert_eq!(output.json, report);
+}

@@ -1,7 +1,7 @@
 # Rex failure harness — #1053
 
 **Every failure and load scenario #1053 names is listed once, with one command
-to run it. Twenty of them are deterministic and run offline in this crate; the
+to run it. Twenty-one of them are deterministic and run offline in this crate; the
 other nine need a live fixture server, a native window or a physical event, and
 are `not_run` below with the reason and the command that would run them.**
 The deterministic run itself starts no Rex server, socket, tunnel or window, and
@@ -102,6 +102,10 @@ with no transport at all.
 - `decoder-load-budgets` · RX20 · in-process — five decode paths print p50 and
   p95 and fail only against a budget that names microseconds.
   `cargo test --locked --release -p spaceport-rex-client --all-features --lib performance -- --nocapture --test-threads=1`
+- `compat-mixed-versions` · RX26 · in-process — unknown fields are tolerated, a
+  missing method or unsupported revision is refused by its own name, and two
+  builds side by side each decode on their own.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib tests::compat::`
 
 `data-flood-bound` runs its whole topic because both cases are the same claim
 from two directions: a batch that keeps arriving, and a click queued behind it.

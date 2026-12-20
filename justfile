@@ -129,7 +129,7 @@ test-perf-rex:
 
 # The #1053 Rex failure scenarios that need no server: control, data, watch and replay faults.
 test-rex-failures:
-    cargo test --locked -p spaceport-rex-client --all-features --lib -- control::tests:: control::attachment::tests:: control::projection::tests:: replay::tests:: tests::watch:: tests::control:: tests::scenarios:: performance
+    cargo test --locked -p spaceport-rex-client --all-features --lib -- control::tests:: control::attachment::tests:: control::projection::tests:: replay::tests:: tests::watch:: tests::control:: tests::compat:: tests::scenarios:: performance
 
 # Golden parity for the Duty Cycle, Far Reach, Night Shift and Nearfield against
 # the handoffs' own compare.cjs; needs a handoff root and Node, else skips.
