@@ -1,4 +1,4 @@
-// ABOUTME: Check a Rex input request opens only under the generation the device holds.
+// ABOUTME: Check a Rex input request is gated on the generation the device holds.
 // ABOUTME: Spawn no worker for a session that holds no generation.
 use super::*;
 use crate::rex::tests::surface;
@@ -63,15 +63,22 @@ fn a_session_without_a_generation_spawns_no_worker(cx: &mut gpui::TestAppContext
     });
 }
 
+/// What this proves is the request-time gate and the pane it attaches: a live
+/// device with a generation reaches the attach request. Where the worker goes
+/// past that is `terminal::Attachment::open`'s generation refusal, which the
+/// runtime's `terminal::tests` prove: the worker runs on its own thread with
+/// no completion signal reachable from here, and both a stale refusal and this
+/// fixture's parse refusal record no read loss, so its outcome is not
+/// observable synchronously.
 #[gpui::test]
-fn a_request_opens_under_the_generation_the_device_holds(cx: &mut gpui::TestAppContext) {
+fn a_request_with_a_live_generation_attaches_the_selected_pane(cx: &mut gpui::TestAppContext) {
     cx.add_window_view(|window, cx| {
         let (host, key) = ready(window, cx, Some(generation()));
         host.request_rex_input(&key, window, cx);
-        assert!(
-            matches!(Monitor::current(cx).input, Input::Attached(_)),
-            "a live generation opened no attachment"
-        );
+        let Input::Attached(active) = &Monitor::current(cx).input else {
+            panic!("a live generation requested no attachment")
+        };
+        assert_eq!(active.key, key, "the attachment is for another pane");
         host
     });
 }

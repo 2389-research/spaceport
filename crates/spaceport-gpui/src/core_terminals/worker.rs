@@ -60,8 +60,9 @@ pub(crate) struct Mailbox {
 }
 
 /// The Rex client failure behind a terminal error, whichever layer raised it:
-/// an attachment refuses as the runtime's `terminal::Error`, and a read fails
-/// with the client's own refusal.
+/// a Rex attachment and its terminal refuse as the runtime's `terminal::Error`,
+/// while a backend outside that wrapper, such as the desktop fixture, still
+/// raises the client's own error.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn client_error<'a>(
     error: &'a (dyn std::error::Error + 'static),
