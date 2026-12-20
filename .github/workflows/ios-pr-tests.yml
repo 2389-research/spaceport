@@ -80,6 +80,7 @@ jobs:
             -only-testing:SpaceportMobileTests/HostRemovalQuestionTests \
             -only-testing:SpaceportMobileTests/RemovalQuestionTests \
             -only-testing:SpaceportMobileTests/SavedSessionEditQuestionTests \
+            -only-testing:SpaceportMobileTests/ScenePathChangeTests \
             -only-testing:SpaceportMobileTests/SessionLayoutTests \
             -only-testing:SpaceportMobileTests/SyntheticBriefingRosterFixtureTests \
             -only-testing:SpaceportMobileTests/SyntheticDraftFixtureTests \

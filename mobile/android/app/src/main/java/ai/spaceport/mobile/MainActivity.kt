@@ -4,6 +4,8 @@ package ai.spaceport.mobile
 
 import android.app.AlertDialog
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.os.Build
@@ -46,6 +48,7 @@ class MainActivity : ComponentActivity(), Pages {
     private val refresh = Runnable { if (page == "home" && !isFinishing) showHome() }
     private val active
         get() = phone.sessions[phone.selected]
+    private var pathCallback: ConnectivityManager.NetworkCallback? = null
 
     private val filePicker = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         val owner = phone.pickingFileFor
@@ -78,6 +81,7 @@ class MainActivity : ComponentActivity(), Pages {
         rosterRefresh = HomeRosterRefresh(phone.hosts, phone.catalog, phone.sessions, phone.work) {
             if (foreground && page == "home" && phone.selected == null) updateHomeRefresh?.invoke()
         }
+        watchNetwork()
         ui = PhoneUi(this)
         root =
             ui.column().apply {
@@ -167,6 +171,7 @@ class MainActivity : ComponentActivity(), Pages {
     override fun onStart() {
         super.onStart()
         foreground = true
+        active?.foreground(true)
         active?.let { if (it.phase == ConnectionPhase.Parked) it.resume() }
         // Pages keep their own state across a trip to the background; only Home refreshes.
         if (phone.selected == null && page == "home" && hostEditor == null) rosterRefresh.start()
@@ -182,6 +187,7 @@ class MainActivity : ComponentActivity(), Pages {
             phone.sessions.forEach { (host, c) ->
                 observe(host, c)
                 phone.previews[host]?.clear()
+                c.foreground(false)
                 c.park()
             }
             password?.text?.clear()
@@ -199,8 +205,25 @@ class MainActivity : ComponentActivity(), Pages {
         picker?.dismiss()
         install?.dispose()
         terminal?.dispose()
+        pathCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
+        pathCallback = null
         phone.sessions.values.forEach { it.changed = null }
         super.onDestroy()
+    }
+
+    /**
+     * A new network path makes every retained link suspect, so each controller proves the
+     * path it has now instead of waiting out the old one's keepalive.
+     */
+    private fun watchNetwork() {
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(path: Network) = phone.sessions.values.forEach { it.linkPathChanged() }
+            override fun onLost(path: Network) = phone.sessions.values.forEach { it.linkPathChanged() }
+        }
+        runCatching {
+            getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(callback)
+            pathCallback = callback
+        }
     }
 
     private fun listen(host: HostProfile, c: SessionController) {
@@ -274,7 +297,10 @@ class MainActivity : ComponentActivity(), Pages {
                 c.phase == ConnectionPhase.Failed
         )
             c.connect(host)
-        else if (c.phase == ConnectionPhase.Parked) c.resume()
+        else if (c.phase == ConnectionPhase.Parked) {
+            c.foreground(true)
+            c.resume()
+        }
         render()
     }
 

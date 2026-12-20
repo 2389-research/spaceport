@@ -660,11 +660,21 @@ final class MobileConnection: ObservableObject {
         } catch { message = error.localizedDescription }
     }
 
+    /// A new network path makes the retained link suspect: the controller proves
+    /// the path it has now rather than waiting out the old one's keepalive.
+    func linkPathChanged() {
+        session?.linkPathChanged()
+    }
+
     func sceneInactive() {
         recovery.sceneInactive(established: phase == .ready || phase == .locatingAgent || hasParkedSession)
     }
 
+    /// Tells the controller the app can no longer show this screen: the link
+    /// then keeps the quiet pace and reads both clocks, so a phone sleep is named
+    /// on the way back instead of surfacing as a failed resume.
     func background() {
+        session?.setForeground(foreground: false)
         AgentLiveActivity.shared.pause(presentationID)
         endDirectPane()
         sceneInactive()
@@ -745,7 +755,12 @@ final class MobileConnection: ObservableObject {
         }
     }
 
+    /// Tells the controller the app can show this screen again: a return names the
+    /// sleep it lived through if the clocks saw one, or else marks the link
+    /// suspect so the resume probe gets the short deadline and one fresh
+    /// connection follows a dead link.
     func foreground() {
+        session?.setForeground(foreground: true)
         if let presentationID {
             AgentLiveActivity.shared.select(presentationID, view: view, observedAt: view?.rosterObservationDate)
         }

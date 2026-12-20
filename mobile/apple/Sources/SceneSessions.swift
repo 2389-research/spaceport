@@ -1,6 +1,7 @@
 // ABOUTME: Retains the two most recently opened SSH sessions for one window scene.
 // ABOUTME: Separates presentation lifetime from transport lifetime and revokes obsolete targets.
 import Combine
+import Network
 import SwiftUI
 
 struct SessionPresentation: Identifiable, Hashable {
@@ -25,6 +26,10 @@ final class SceneSessions: ObservableObject {
     @Published private var disconnected: Set<UUID> = []
     @Published private var forgottenPins: Set<String> = []
     private var recent: [MobileConnection] = []
+    /// The network path this scene is on: a change of it marks every retained link
+    /// suspect, so the controller proves the path it has now.
+    private let paths = NWPathMonitor()
+    private var path: PathSignature?
     @Published private(set) var current: SessionPresentation? {
         didSet {
             readiness = nil
@@ -36,7 +41,16 @@ final class SceneSessions: ObservableObject {
         }
     }
 
+    /// What the scene remembers of the network path it is on: the status and the
+    /// interfaces (by index, so a move between two Wi-Fi networks is a change too).
+    typealias PathSignature = (status: NWPath.Status, indexes: Set<Int>)
+
     init() {
+        paths.pathUpdateHandler = { [weak self] path in
+            let seen: PathSignature = (path.status, Set(path.availableInterfaces.map(\.index)))
+            Task { @MainActor in self?.pathChanged(to: seen) }
+        }
+        paths.start(queue: .main)
         enrollment = ProfileStore.verifiedPhoneKeyProfiles.sink { [weak self] previous in
             guard let self else { return }
             for connection in recent where previous.contains(connection.profile) {
@@ -46,6 +60,7 @@ final class SceneSessions: ObservableObject {
     }
 
     deinit {
+        paths.cancel()
         let owned = recent
         let sceneID = sceneID
         Task { @MainActor in
@@ -317,6 +332,23 @@ final class SceneSessions: ObservableObject {
             current?.connection.foreground()
             updateObservers()
         }
+    }
+
+    /// Whether a path report is a change the scene should tell its links about: the
+    /// first report only records where the scene started, and a repeat of the path it
+    /// already knew is not a change.
+    nonisolated static func pathIsNew(was: PathSignature?, now: PathSignature) -> Bool {
+        guard let was else { return false }
+        return was != now
+    }
+
+    /// A network path the scene was not on before: every retained connection hears
+    /// it, and the first report only records where the scene started.
+    private func pathChanged(to seen: PathSignature) {
+        let was = path
+        path = seen
+        guard Self.pathIsNew(was: was, now: seen) else { return }
+        for connection in recent { connection.linkPathChanged() }
     }
 
     private func updateObservers() {
