@@ -3,6 +3,7 @@
 //! cylinder coordinates.
 
 use super::*;
+use crate::about::model::Receipts;
 use crate::about::model::Signal;
 use crate::about::render::glyphs;
 use crate::about::render::mask::{ARTWORK, Cache};
@@ -348,7 +349,14 @@ fn the_tunnel_samples_the_centre_and_four_axes_without_a_seam() {
         let (centre_x, centre_y) = (packet::CENTRE.0 + drift_x, packet::CENTRE.1 + drift_y);
 
         let mut surface = Surface::filled(pixel::WIDTH, pixel::HEIGHT, inks.ground);
-        packet::draw_pixel(&mut surface, &inks, t, true, &mut plate);
+        packet::draw_pixel(
+            &mut surface,
+            &inks,
+            t,
+            true,
+            &mut plate,
+            &Receipts::default(),
+        );
         // The core is the darkest thing the tunnel draws, and the sixteen
         // pixels around the centre are all of it: the radius's own +0.01 is
         // what keeps the depth finite there.
@@ -388,11 +396,112 @@ fn the_tunnel_samples_the_centre_and_four_axes_without_a_seam() {
     let mono = Ink::resolve(packet::RENDERER, Palette::Mono, false, true, TINT);
     let mut one = Surface::filled(pixel::WIDTH, pixel::HEIGHT, inks.ground);
     let mut other = Surface::filled(pixel::WIDTH, pixel::HEIGHT, mono.ground);
-    packet::draw_pixel(&mut one, &inks, 2., true, &mut plate);
-    packet::draw_pixel(&mut other, &mono, 2., true, &mut plate);
+    packet::draw_pixel(&mut one, &inks, 2., true, &mut plate, &Receipts::default());
+    packet::draw_pixel(
+        &mut other,
+        &mono,
+        2.,
+        true,
+        &mut plate,
+        &Receipts::default(),
+    );
     assert_ne!(one.pixels(), other.pixels());
     assert_eq!(
         other.pixels()[190 * pixel::WIDTH + 100],
         mono.recolour(one.pixels()[190 * pixel::WIDTH + 100])
+    );
+}
+
+/// The residue a committed switch into Deep Packet leaves: branch roots on the late
+/// fibres, read through the model at `t`.
+fn roots(t: f32) -> Receipts {
+    let tips: Vec<crate::about::model::Sample> = (0..64)
+        .map(|index| crate::about::model::Sample {
+            channel: index as u8 % 4,
+            feature: index as u32,
+            point: crate::about::model::Point {
+                x: 0.06 + 0.06 * (index % 8) as f32,
+                y: 0.06 + 0.06 * (index / 8) as f32,
+            },
+            tangent: 0.35 * index as f32,
+        })
+        .collect();
+    let mut model = crate::about::model::Model::new(
+        crate::about::model::Mode::Generative(crate::about::model::Seed::fixed(0x2389)),
+        false,
+    );
+    model.advance(0.5);
+    model.present(&tips);
+    model.leave(crate::about::Scene::OuterTrack);
+    model.advance(f64::from(t));
+    model.receipts(crate::about::Scene::DeepPacket, t)
+}
+
+/// A Vector frame at `t` carrying `receipts`.
+fn vector_with(t: f32, lettering: bool, receipts: &Receipts) -> Surface {
+    let inks = inks();
+    let mut surface = Surface::filled(vector::WIDTH, vector::HEIGHT, inks.ground);
+    packet::draw_vector(
+        &mut surface,
+        &inks,
+        t,
+        lettering,
+        &Signal {
+            receipts: *receipts,
+            ..Signal::default()
+        },
+    );
+    surface
+}
+
+/// A Pixel frame at `t` carrying `receipts`, the plate stamped or left out.
+fn pixel_with(t: f32, lettering: bool, receipts: &Receipts) -> Surface {
+    let inks = Ink::resolve(packet::RENDERER, Palette::FullColor, false, true, TINT);
+    let mut surface = Surface::filled(pixel::WIDTH, pixel::HEIGHT, inks.ground);
+    let mut plate = Cache::new(&ARTWORK);
+    packet::draw_pixel(&mut surface, &inks, t, lettering, &mut plate, receipts);
+    surface
+}
+
+/// The branch roots stand on the late fibres and nowhere else: every sample the
+/// marks change lies clear of the plug's box and the shutter's opening — the gap
+/// the branches of the scene reach into too. No foreground shape of the scene
+/// reaches those fibres, so the order the marks are drawn in is the call order in
+/// `packet::draw_vector` and no check here would fail if the calls were swapped.
+#[test]
+fn the_roots_stand_on_the_late_fibres_clear_of_the_plug_and_shutter() {
+    let t = 1.2;
+    let receipts = roots(t);
+    let bare = vector(t, true);
+    let marked = vector_with(t, true, &receipts);
+    let (left, top, right, bottom) = packet::PLUG;
+    let mut changed = 0;
+    for row in 0..vector::HEIGHT {
+        for column in 0..vector::WIDTH {
+            let index = row * vector::WIDTH + column;
+            if bare.pixels()[index] == marked.pixels()[index] {
+                continue;
+            }
+            changed += 1;
+            let (x, y) = (
+                column as f32 * vector::UNITS_WIDTH / vector::WIDTH as f32,
+                row as f32 * vector::UNITS_HEIGHT / vector::HEIGHT as f32,
+            );
+            let in_plug = x > left && x < right && y > top && y < bottom;
+            let in_shutter =
+                (x - packet::SHUTTER.x).hypot(y - packet::SHUTTER.y) < packet::KNOCKOUT;
+            assert!(
+                !in_plug && !in_shutter,
+                "a root changed ({x}, {y}) inside the plug or the shutter's opening"
+            );
+        }
+    }
+    assert!(changed > 0, "the scene drew no branch root at all");
+
+    let bare = pixel_with(t, true, &Receipts::default());
+    let marked = pixel_with(t, true, &receipts);
+    assert!(
+        bare.pixels() != marked.pixels(),
+        "the Pixel tunnel drew no branch root at all"
     );
 }

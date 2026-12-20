@@ -62,6 +62,7 @@ fn only_the_scenes_with_a_paragraph_draw() {
                 | Scene::SpriteRider
                 | Scene::BounceTest
                 | Scene::BurnRate
+                | Scene::DeepPacket
         );
         assert_eq!(
             model.receipts(scene, 0.).is_empty(),
@@ -91,6 +92,7 @@ fn only_the_scenes_with_a_paragraph_draw() {
             Scene::SpriteRider,
             Scene::BounceTest,
             Scene::BurnRate,
+            Scene::DeepPacket,
         ] {
             assert!(
                 !other.receipts(receiver, 0.).is_empty(),

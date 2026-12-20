@@ -3,8 +3,8 @@
 //! leaves behind, and the model's bounds and negatives as a reader meets them.
 
 use super::*;
-use crate::about::model::{Mode, Model, Point, Sample, Seed, residue, sky};
-use crate::about::render::{bounce, burn, liquid, outer, relay, sea, sprite, vector};
+use crate::about::model::{Mode, Model, Point, Sample, Seed, branch, residue, sky};
+use crate::about::render::{bounce, burn, liquid, outer, packet, relay, sea, sprite, vector};
 
 /// The seed the kit's goldens pin.
 const SEED: u32 = 0x2389;
@@ -38,7 +38,8 @@ fn geometry() -> Vec<Sample> {
 
 /// The receivers B1 maps: every scene the model answers with residue for the batch
 /// a committed switch carried, asked of the model itself rather than listed again
-/// here.
+/// here — but Deep Packet, which is where an open starts: a switch onto it comes
+/// from the scene beside it ([`deep_packet_takes_a_batch_from_the_scene_beside_it`]).
 fn receivers() -> Vec<Scene> {
     let mut model = Model::new(Mode::Generative(Seed::fixed(SEED)), false);
     model.advance(0.5);
@@ -47,6 +48,7 @@ fn receivers() -> Vec<Scene> {
     Scene::ALL
         .iter()
         .copied()
+        .filter(|scene| *scene != Scene::DeepPacket)
         .filter(|scene| !model.receipts(*scene, 0.).is_empty())
         .collect()
 }
@@ -82,7 +84,7 @@ fn places(session: &AboutSession, scene: Scene) -> Vec<vector::Pos> {
 
 /// Where the receiving scene's own construction carries a mark, as the bounds its
 /// drawing is measured by.
-fn inside(scene: Scene, at: vector::Pos) {
+fn inside(scene: Scene, at: vector::Pos, clock: f32) {
     match scene {
         Scene::OuterTrack => {
             // The rings stand 181 to 295 units out from the globe's middle and the
@@ -184,7 +186,20 @@ fn inside(scene: Scene, at: vector::Pos) {
             );
         }
         Scene::DeepPacket => {
-            unreachable!("{scene:?} draws no residue, so no test asks where one stands")
+            // A root stands on a late fibre of one of the four bundles: within a
+            // mark's own dot of a sample of the route the scene draws there.
+            let on_wire = (0..usize::from(branch::BUNDLES)).any(|channel| {
+                (0..=96).any(|step| {
+                    let f = branch::LATE.0 + (branch::LATE.1 - branch::LATE.0) * step as f32 / 96.;
+                    let there = packet::trace(f, channel, 0., clock);
+                    (there.x - at.x).hypot(there.y - at.y) < 2.
+                })
+            });
+            assert!(
+                on_wire,
+                "{scene:?} put a root at ({}, {}) off the late fibres",
+                at.x, at.y
+            );
         }
     }
 }
@@ -211,9 +226,33 @@ fn a_committed_switch_draws_on_the_receivers_own_geometry() {
             geometry().len(),
             "{receiver:?} drew another count"
         );
+        let clock = session.scene_time.seconds() as f32;
         for at in &placed {
-            inside(receiver, *at);
+            inside(receiver, *at, clock);
         }
+    }
+}
+
+/// Deep Packet takes a batch from the scene beside it like any other receiver: the
+/// reader leaves it for Outer Track, and comes back.
+#[test]
+fn deep_packet_takes_a_batch_from_the_scene_beside_it() {
+    let mut session = generating();
+    let token = session.token();
+    run(&mut session, token, 0.5);
+    assert!(session.select(Scene::OuterTrack), "the leave was refused");
+    run(&mut session, token, 0.5);
+    commit(&mut session, Scene::DeepPacket);
+    run(&mut session, token, 0.9);
+    let placed = places(&session, Scene::DeepPacket);
+    assert_eq!(
+        placed.len(),
+        geometry().len(),
+        "Deep Packet drew another count"
+    );
+    let clock = session.scene_time.seconds() as f32;
+    for at in &placed {
+        inside(Scene::DeepPacket, *at, clock);
     }
 }
 

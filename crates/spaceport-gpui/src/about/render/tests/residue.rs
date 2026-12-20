@@ -5,11 +5,11 @@
 use super::*;
 use crate::about::Scene;
 use crate::about::model::residue as marks;
-use crate::about::model::{Mode, Model, Point, Receipts, Sample, Seed};
+use crate::about::model::{Mode, Model, Point, Receipts, Sample, Seed, Signal};
 use crate::about::render::glyphs::{self, Lettering};
 use crate::about::render::mask::{ARTWORK, Cache};
 use crate::about::render::palette::Ink;
-use crate::about::render::{bounce, burn, exit, liquid, relay, sea, sector, sprite};
+use crate::about::render::{bounce, burn, exit, liquid, packet, relay, sea, sector, sprite};
 use crate::about::session::Palette;
 
 /// The reader's tint, which a Full color scene resolves without reading it.
@@ -116,6 +116,18 @@ fn vector(scene: Scene, lettering: bool, receipts: &Receipts) -> Surface {
         Scene::SpriteRider => sprite::draw_vector(&mut surface, &inks, T, lettering, receipts),
         Scene::BounceTest => bounce::draw_vector(&mut surface, &inks, T, lettering, receipts),
         Scene::BurnRate => burn::draw_vector(&mut surface, &inks, T, lettering, receipts),
+        // Deep Packet's scene signal is the only place its residue is handed to it,
+        // and its lettering flag hides the plug with the name.
+        Scene::DeepPacket => packet::draw_vector(
+            &mut surface,
+            &inks,
+            T,
+            lettering,
+            &Signal {
+                receipts: *receipts,
+                ..Signal::default()
+            },
+        ),
         _ => {}
     }
     surface
@@ -150,6 +162,9 @@ fn pixel(scene: Scene, lettering: bool, receipts: &Receipts) -> Surface {
         }
         Scene::BurnRate => {
             burn::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts)
+        }
+        Scene::DeepPacket => {
+            packet::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts)
         }
         _ => {}
     }
@@ -207,6 +222,7 @@ fn name(scene: Scene) -> Option<Lettering> {
         }),
         Scene::BounceTest => Some(bounce::NAME),
         Scene::BurnRate => Some(burn::NAME),
+        Scene::DeepPacket => Some(packet::NAME),
         _ => None,
     }
 }
@@ -310,12 +326,24 @@ fn the_marks_are_drawn_where_the_model_put_them() {
     }
 }
 
+/// Whether the receiver's Vector treatment hides a shape of its own with the
+/// lettering flag, so the shared name check cannot stamp the name back: Deep
+/// Packet's plug goes with its lettering. Its name is set over that plug, which the
+/// late fibres — the only rows a mark stands on — never reach, so the name is never
+/// over a mark there.
+fn lettering_hides_a_shape(scene: Scene) -> bool {
+    matches!(scene, Scene::DeepPacket)
+}
+
 /// The name is the last thing the receiver draws: stamping it over a frame the
 /// switch already marked gives that same frame, so a mark is never over the scene's
 /// own lettering.
 #[test]
 fn the_name_is_drawn_over_the_marks() {
     for scene in receivers() {
+        if lettering_hides_a_shape(scene) {
+            continue;
+        }
         let receipts = receipts(scene);
         let inks = inks(scene, false);
         let stamp = name(scene).expect("a receiver sets a name of its own");
