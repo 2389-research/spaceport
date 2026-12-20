@@ -137,10 +137,10 @@ pub(crate) fn place(commit: &Commit, inputs: &Inputs<'_>) -> Option<Placement> {
     if free.width() <= 0. || free.height() <= 0. {
         return None;
     }
-    if inputs.start == Density::Expanded {
-        if let Some(placement) = expanded(commit, inputs, free, usable) {
-            return Some(placement);
-        }
+    if inputs.start == Density::Expanded
+        && let Some(placement) = expanded(commit, inputs, free, usable)
+    {
+        return Some(placement);
     }
     tab(commit, inputs, free, usable)
 }

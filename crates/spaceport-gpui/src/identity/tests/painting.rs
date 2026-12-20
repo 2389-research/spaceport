@@ -43,7 +43,7 @@ fn shaped(window: &Window, text: &str, at: f32) -> f32 {
             None,
         )
         .width
-        .0
+        .as_f32()
 }
 
 #[gpui::test]
