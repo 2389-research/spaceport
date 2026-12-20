@@ -294,6 +294,7 @@ fn a_record_saved_before_the_question_reads_as_confirmed() -> anyhow::Result<()>
     let answered = update_in(
         dir,
         Mutation::ConfirmConnect {
+            decision: None,
             target: "lab".into(),
         },
     )?;
@@ -360,6 +361,7 @@ fn a_pending_record_cannot_be_turned_back_on() -> anyhow::Result<()> {
             target: "lab".into(),
         },
     )?;
+    let moved = load_from(dir)?;
     let before = fs::read(dir.join(FILE))?;
     assert!(matches!(
         update_in(
@@ -397,6 +399,7 @@ fn a_pending_record_cannot_be_turned_back_on() -> anyhow::Result<()> {
     update_in(
         dir,
         Mutation::ConfirmConnect {
+            decision: moved[0].decision.clone(),
             target: "bench".into(),
         },
     )?;
@@ -409,5 +412,154 @@ fn a_pending_record_cannot_be_turned_back_on() -> anyhow::Result<()> {
     )?;
     assert!(answered[0].automatic);
     assert!(!answered[0].unconfirmed);
+    Ok(())
+}
+
+/// The answer confirms the move it was shown: the decision a readdress wrote
+/// is the one the panel sends, and the record it clears is that move's (#1469).
+#[test]
+fn the_answer_confirms_the_move_it_was_shown() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    save_in(dir, &host("lab", "Lab"))?;
+    let moved = update_in(
+        dir,
+        Mutation::Readdress {
+            addressed: addressed("bench"),
+            target: "lab".into(),
+        },
+    )?;
+    let shown = moved[0].decision.clone();
+    assert!(shown.is_some(), "a move left no decision to answer");
+    let answered = update_in(
+        dir,
+        Mutation::ConfirmConnect {
+            decision: shown,
+            target: "bench".into(),
+        },
+    )?;
+    assert!(!answered[0].unconfirmed);
+    assert_eq!(load_from(dir)?, answered);
+    Ok(())
+}
+
+/// A move that lands while a question is open makes it stale: the older
+/// answer refuses, leaves the newest question standing, and the person
+/// answers the move the record holds now. The issue's own shape: the device
+/// moves away and back while the question stands, and the record ends at the
+/// address the question names, under a newer decision (#1469).
+#[test]
+fn an_answer_to_an_older_move_is_refused_and_the_newest_stays_pending() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    save_in(dir, &host("lab", "Lab"))?;
+    let first = update_in(
+        dir,
+        Mutation::Readdress {
+            addressed: addressed("bench"),
+            target: "lab".into(),
+        },
+    )?;
+    let shown = first[0].decision.clone();
+    // Away, then back: the record ends at the address the question names,
+    // carrying the newest move's decision rather than the shown one.
+    let second = update_in(
+        dir,
+        Mutation::Readdress {
+            addressed: host("attic", "Lab"),
+            target: "bench".into(),
+        },
+    )?;
+    assert_ne!(second[0].decision, shown, "two moves wrote one decision");
+    let third = update_in(
+        dir,
+        Mutation::Readdress {
+            addressed: addressed("bench"),
+            target: "attic".into(),
+        },
+    )?;
+    assert_ne!(third[0].decision, shown, "two moves wrote one decision");
+    assert!(
+        matches!(
+            update_in(
+                dir,
+                Mutation::ConfirmConnect {
+                    decision: shown,
+                    target: "bench".into(),
+                },
+            ),
+            Err(Error::Decision)
+        ),
+        "an older move's answer was taken"
+    );
+    // The refusal left the newest question exactly as the last move wrote
+    // it: still pending, still carrying its own decision.
+    let standing = load_from(dir)?;
+    assert_eq!(standing, third);
+    assert!(standing[0].unconfirmed);
+    assert_eq!(standing[0].target, "bench");
+    let answered = update_in(
+        dir,
+        Mutation::ConfirmConnect {
+            decision: third[0].decision.clone(),
+            target: "bench".into(),
+        },
+    )?;
+    assert!(!answered[0].unconfirmed);
+    Ok(())
+}
+
+/// A device that moved into the address the question names is not the device
+/// the answer was about: the decision check refuses it the same way, because
+/// the newer move wrote its own decision (#1469).
+#[test]
+fn an_answer_is_not_taken_by_the_device_that_moved_into_the_address() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let dir = temp.path();
+    save_in(dir, &host("lab", "Lab"))?;
+    save_in(dir, &host("office", "Office"))?;
+    let moved = update_in(
+        dir,
+        Mutation::Readdress {
+            addressed: addressed("bench"),
+            target: "lab".into(),
+        },
+    )?;
+    let shown = moved[0].decision.clone();
+    // The question's address is vacated first (the device moves away), and a
+    // different saved device then moves into it — exactly the shape the
+    // review found: without the decision, the newcomer would receive the
+    // approval meant for the device that left.
+    update_in(
+        dir,
+        Mutation::Readdress {
+            addressed: host("attic", "Lab"),
+            target: "bench".into(),
+        },
+    )?;
+    update_in(
+        dir,
+        Mutation::Readdress {
+            addressed: host("bench", "Office"),
+            target: "office".into(),
+        },
+    )?;
+    assert!(
+        matches!(
+            update_in(
+                dir,
+                Mutation::ConfirmConnect {
+                    decision: shown,
+                    target: "bench".into(),
+                },
+            ),
+            Err(Error::Decision)
+        ),
+        "the device that moved in received the approval"
+    );
+    // The newcomer keeps its own question, and the moved device keeps the
+    // one its move wrote.
+    let standing = load_from(dir)?;
+    assert!(standing.iter().all(|record| record.unconfirmed));
     Ok(())
 }

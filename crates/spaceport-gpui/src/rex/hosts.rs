@@ -23,6 +23,10 @@ pub enum Error {
     Ambiguous,
     #[error("This Rex target or label already belongs to another saved device")]
     Conflict,
+    #[error(
+        "The device moved again since the question was asked; answer it at its current address"
+    )]
+    Decision,
     #[error("The Rex host or account changed")]
     Identity,
     #[error("Invalid Rex device details")]
@@ -60,6 +64,14 @@ pub(crate) struct Host {
     /// starts connecting because of an upgrade.
     #[serde(default, skip_serializing_if = "is_false")]
     pub(crate) automatic: bool,
+    /// Which readdress this record's question is about: every move writes a
+    /// fresh id, and the answer the panel sends has to name the one it was
+    /// shown. A newer move makes the shown one stale, so an older answer
+    /// refuses instead of clearing the question the record holds now (#1469).
+    /// A record saved before this existed has none, and an answer without one
+    /// confirms it, as it always did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) decision: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     gid: Option<u32>,
     host_id: String,
@@ -94,6 +106,7 @@ impl Host {
         let host = Self {
             account: pin.account,
             automatic: false,
+            decision: None,
             gid: pin.principal.gid,
             host_id: pin.host_id,
             label: device_label(label, target)?,
@@ -137,11 +150,12 @@ impl Host {
         Ok(())
     }
 
-    /// The label, launch setting and pending confirmation belong to the
-    /// client. All other fields bind the server.
+    /// The label, launch setting, pending confirmation and the move it is
+    /// about belong to the client. All other fields bind the server.
     pub(crate) fn same_device(&self, other: &Self) -> bool {
         let mut observed = other.clone();
         observed.automatic = self.automatic;
+        observed.decision.clone_from(&self.decision);
         observed.label.clone_from(&self.label);
         observed.unconfirmed = self.unconfirmed;
         self == &observed
@@ -166,6 +180,7 @@ impl Host {
         }
         let readdressed = Self {
             automatic: false,
+            decision: Some(uuid::Uuid::new_v4().to_string()),
             label: self.label.clone(),
             unconfirmed: true,
             ..addressed
@@ -307,24 +322,42 @@ fn resolve_in(hosts: &[Host], device: &str) -> Result<Host, Error> {
 /// One change to a saved device, applied under the catalog's lock so it reads
 /// what is on disk now rather than what the window last saw. `Readdress`
 /// replaces the record at its `target` with the `addressed` record a checked
-/// address answered with, which `readdress` built. `ConfirmConnect` records the
-/// person's answer to the question a readdress left: the next Connect dials
-/// without asking again.
+/// address answered with, which `readdress` built. `ConfirmConnect` records
+/// the person's answer to the question a readdress left: the next Connect
+/// dials without asking again. The answer names the `decision` it was shown,
+/// so a move that lands after the question was drawn is never answered by it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Mutation {
-    ConfirmConnect { target: String },
-    Forget { target: String },
-    Move { target: String, up: bool },
-    Readdress { addressed: Host, target: String },
-    Rename { label: String, target: String },
-    SetAutomatic { on: bool, target: String },
+    ConfirmConnect {
+        decision: Option<String>,
+        target: String,
+    },
+    Forget {
+        target: String,
+    },
+    Move {
+        target: String,
+        up: bool,
+    },
+    Readdress {
+        addressed: Host,
+        target: String,
+    },
+    Rename {
+        label: String,
+        target: String,
+    },
+    SetAutomatic {
+        on: bool,
+        target: String,
+    },
 }
 
 impl Mutation {
     /// The saved device this change is about.
     pub(crate) fn target(&self) -> &str {
         match self {
-            Self::ConfirmConnect { target }
+            Self::ConfirmConnect { target, .. }
             | Self::Forget { target }
             | Self::Move { target, .. }
             | Self::Readdress { target, .. }
@@ -341,7 +374,16 @@ impl Mutation {
             .position(|saved| saved.target == self.target())
             .ok_or(Error::Missing)?;
         match self {
-            Self::ConfirmConnect { .. } => hosts[index].unconfirmed = false,
+            Self::ConfirmConnect { decision, .. } => {
+                // The answer is the one the question asked for, or it is an
+                // answer to a move that has since been replaced: the record
+                // keeps its question and the person answers the newest one
+                // at the address it names now (#1469).
+                if hosts[index].decision != decision {
+                    return Err(Error::Decision);
+                }
+                hosts[index].unconfirmed = false;
+            }
             Self::Forget { .. } => {
                 hosts.remove(index);
             }

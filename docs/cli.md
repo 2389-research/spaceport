@@ -404,7 +404,9 @@ decision. The move turns that connection off and leaves the record needing one
 answer, so the next Connect in the app asks before it dials and `show` reports
 it; no command answers that question, and while that answer is pending `automatic
 DEVICE on` is refused (exit 1), so the next launch is not the thing that acts on
-the move. The server's shells keep running, and a
+the move. A question names the move it was drawn from: readdressing the device
+again while one is open makes the open one stale, and the app asks again about
+the newest move, at the address it names now. The server's shells keep running, and a
 running Spaceport applies the address when it next starts rather than changing
 a live connection now. A rename whose `NAME` is empty, too long or carries a
 control character is refused as bad arguments (exit 2) before any write, and a
