@@ -377,6 +377,20 @@ class SessionController(context: Context) {
         rereadView = true
     }
 
+    /**
+     * Tells the controller whether the app can show this screen: the link then keeps the
+     * quiet pace in the background and reads both clocks, so a phone sleep is named on the
+     * way back instead of surfacing as a failed resume.
+     */
+    fun foreground(isForeground: Boolean) {
+        native?.setForeground(isForeground)
+    }
+
+    /** A new network path makes the retained link suspect: the controller proves the path it has now. */
+    fun linkPathChanged() {
+        native?.linkPathChanged()
+    }
+
     fun park() {
         if (closed || phase == ConnectionPhase.Parked) return
         val session = native
