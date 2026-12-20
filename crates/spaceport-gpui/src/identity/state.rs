@@ -172,6 +172,9 @@ pub(crate) struct Signals<'a> {
     /// A projection has settled since the request, so no matching frame is
     /// still on its way.
     pub(crate) settled: bool,
+    /// Whether motion is reduced: the OS setting or the explicit Still mode,
+    /// whichever is stricter (AX-02). No state animates then.
+    pub(crate) reduce_motion: bool,
 }
 
 /// What the corner may claim now: ID-03's state, the one thing it paints, and
@@ -218,7 +221,9 @@ pub(crate) fn claim<'a>(signals: &Signals<'a>) -> Claim<'a> {
     }
     if let Some(commit) = committed(signals, requested) {
         return Claim {
-            animates: signals.active && signals.agent == Some(AgentStatus::Working),
+            animates: !signals.reduce_motion
+                && signals.active
+                && signals.agent == Some(AgentStatus::Working),
             shown: Shown::Committed(commit),
             state: State::Bound,
         };

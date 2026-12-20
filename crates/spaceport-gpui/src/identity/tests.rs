@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
 
+mod accessibility;
 mod callsign;
 mod collisions;
 mod colours;

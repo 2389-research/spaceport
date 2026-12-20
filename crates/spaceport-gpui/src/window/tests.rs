@@ -24,6 +24,7 @@ mod en_xa_notices;
 mod follow_focus;
 mod herdr_missing;
 mod identity;
+mod identity_accessibility;
 mod identity_gestures;
 mod layout_save_flash;
 mod legacy_terminal_fallback;

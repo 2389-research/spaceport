@@ -116,13 +116,13 @@ impl Host<'_> {
     /// is confirmed, the safe machine label, else the caller's word for an
     /// unknown host and the code that tells two nameless hosts apart.
     fn word(&self, words: &Words<'_>) -> String {
-        if let Some(alias) = self.alias.and_then(safe_line) {
+        if let Some(alias) = self.alias.and_then(readable_alias) {
             return alias;
         }
         if self.local {
             return words.local.to_owned();
         }
-        if let Some(machine) = self.machine.and_then(safe_line) {
+        if let Some(machine) = self.machine.and_then(readable_alias) {
             return machine;
         }
         format!("{} {}", words.unknown_host, self.code())
@@ -242,6 +242,19 @@ pub(crate) fn compact(name: &str, alias: Option<&str>) -> String {
             .collect(),
     };
     initials.to_uppercase()
+}
+
+/// A configured human-readable host alias (AX-03): safe, bounded text, and
+/// `None` when it reads like a raw endpoint address or carries credentials, in
+/// which case the host falls back to the safe machine label or unknown host.
+fn readable_alias(text: &str) -> Option<String> {
+    let text = safe_line(text)?;
+    let folded = text.to_lowercase();
+    let address = folded.contains("://")
+        || folded.starts_with("ssh ")
+        || folded.starts_with("ssh:")
+        || (folded.contains('@') && folded.contains(':'));
+    (!address).then_some(text)
 }
 
 /// `text` as the label shows it: one line of safe text, its whitespace

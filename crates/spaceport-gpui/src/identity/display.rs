@@ -116,6 +116,27 @@ pub(crate) struct Part {
     pub(crate) text: String,
 }
 
+impl Part {
+    /// The text as the painter shapes it (AX-02): external values keep their
+    /// own direction, so a host or ordinal never reorders the line it sits in.
+    pub(crate) fn shaped(&self) -> String {
+        match self.role {
+            Role::Host | Role::Ordinal => isolate(&self.text),
+            Role::Code | Role::Initials => self.text.clone(),
+        }
+    }
+}
+
+/// `text` wrapped in a first-strong isolate (AX-02), so a host or ordinal in a
+/// mixed or right-to-left line keeps its own direction. An empty value stays
+/// empty rather than becoming an invisible pair of controls.
+pub(crate) fn isolate(text: &str) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
+    format!("\u{2068}{text}\u{2069}")
+}
+
 /// One identity composed at one size: the facts it was composed from, and the
 /// words it paints, in painting order (PRD VS-02).
 #[derive(Clone, Debug, PartialEq, Eq)]

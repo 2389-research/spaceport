@@ -178,7 +178,11 @@ fn t02_identical_names_keep_their_own_codes_through_every_layout_change() {
         .placement(Density::Tab)
         .expect("a 130 px pane holds a tab");
     let elided = part(&narrow, Role::Host).expect("a fragment of the host still fits");
-    assert!(elided.ends_with(spaceport_truncate::ELLIPSIS), "{elided:?}");
+    assert!(elided.contains(spaceport_truncate::ELLIPSIS), "{elided:?}");
+    assert!(
+        elided.starts_with("tin") && elided.ends_with("oi"),
+        "both ends of the host survive: {elided:?}"
+    );
     assert_eq!(part(&narrow, Role::Code), Some(left_code.as_str()));
 
     // Filtering the list to one pane still draws that pane's own code: the

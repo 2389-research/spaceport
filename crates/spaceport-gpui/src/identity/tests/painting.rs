@@ -105,10 +105,16 @@ fn both_densities_draw_inside_the_plate_they_measured(cx: &mut TestAppContext) {
         let plate = cx
             .debug_bounds("identity-badge")
             .unwrap_or_else(|| panic!("{density:?}: no plate is drawn"));
-        assert_eq!(plate.left(), px(placed.rect.left), "{density:?}");
-        assert_eq!(plate.top(), px(placed.rect.top), "{density:?}");
-        assert_eq!(plate.size.width, px(placed.rect.width()), "{density:?}");
-        assert_eq!(plate.size.height, px(placed.rect.height()), "{density:?}");
+        // Shapes round to device pixels, so a plate placed from a shaped
+        // width can sit a fraction of a pixel off its measured edge.
+        let close = |left: Pixels, right: f32| (f32::from(left) - right).abs() <= 0.5;
+        assert!(close(plate.left(), placed.rect.left), "{density:?}");
+        assert!(close(plate.top(), placed.rect.top), "{density:?}");
+        assert!(close(plate.size.width, placed.rect.width()), "{density:?}");
+        assert!(
+            close(plate.size.height, placed.rect.height()),
+            "{density:?}"
+        );
         // The mark's box is the rectangle the sign is clipped to, and the sign's
         // own element lies inside it.
         let mark = cx

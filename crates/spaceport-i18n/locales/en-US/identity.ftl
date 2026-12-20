@@ -11,6 +11,16 @@ identity-tooltip-code = Code { $code }
 identity-tooltip-status = Status { $status }
 identity-tooltip-action = Click to fold or expand this session’s badge
 
+## AX-01: the one native button's accessible name. It says what activation does,
+## then the safe name, host, tab, pane code and status a screen reader reads.
+
+identity-accessible-minimize = Minimize session identity
+identity-accessible-expand = Expand session identity
+identity-accessible-host = host { $host }
+identity-accessible-tab = tab { $tab }
+identity-accessible-code = pane { $code }
+identity-accessible-sentence = { $parts }.
+
 ## IN-02: an expansion the pane is too small for keeps the compact tab and says
 ## why, and a second activation of the same control cancels the request.
 

@@ -1,8 +1,8 @@
 //! Keyboard focus in the window's chrome. Tab belongs to the terminal, so the
 //! chrome is reached a region at a time: Focus Next Region (F6) moves from the
-//! terminal to the title bar, the sidebar, the notice cards while any show,
-//! the status bar, and back. Inside a
-//! region Tab and Shift-Tab move between its controls, Enter or Space uses
+//! terminal to the title bar, the sidebar, the session identity badge while one
+//! is drawn, the notice cards while any show, the status bar, and back. Inside
+//! a region Tab and Shift-Tab move between its controls, Enter or Space uses
 //! one, and Escape returns to the terminal.
 //!
 //! Controls become tab stops only while their region holds the keyboard. A
@@ -17,6 +17,9 @@ use gpui::{prelude::*, *};
 pub(crate) enum Region {
     TitleBar,
     Sidebar,
+    /// The session identity badge over the focused pane's corner (AX-01): a
+    /// region of its own, reachable whether the sidebar is expanded or folded.
+    Identity,
     /// The config and announcement cards over the terminal's top right.
     Notices,
     StatusBar,
@@ -64,6 +67,7 @@ impl SpaceportWindow {
                     SidebarMode::Expanded | SidebarMode::Rail
                 ) && !zen,
             ),
+            (Region::Identity, self.identity_shown()),
             (Region::Notices, self.notices_shown()),
             (Region::StatusBar, self.status_bar_visible && !zen),
         ]
@@ -171,10 +175,20 @@ impl SpaceportWindow {
     /// Makes `control` a tab stop with a focus ring while `region` holds the
     /// keyboard; otherwise leaves it as it was.
     pub(crate) fn chrome_stop<E: InteractiveElement>(&self, region: Region, control: E) -> E {
+        self.chrome_stop_ring(region, control, spaceport_widgets::focus::ring(&self.theme))
+    }
+
+    /// The same tab stop with a ring the caller chose, such as the identity
+    /// badge's outline painted outside every custom mask (AX-01).
+    pub(crate) fn chrome_stop_ring<E: InteractiveElement>(
+        &self,
+        region: Region,
+        control: E,
+        ring: Vec<BoxShadow>,
+    ) -> E {
         if self.chrome_region != Some(region) {
             return control;
         }
-        let ring = spaceport_widgets::focus::ring(&self.theme);
         control
             .tab_index(0)
             .focus_visible(move |style| style.shadow(ring))
