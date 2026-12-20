@@ -72,6 +72,9 @@ impl<V: HasSession> Registry<V> {
     /// Adds `view` as the record for its device, replacing one that already
     /// stands for it in place. The first record a fleet holds is the one in
     /// front; a later device joins behind the one a window already shows.
+    ///
+    /// A view bound to no device is keyed as the `None` address, so a second
+    /// such view replaces the first and `find(None)` answers with it.
     pub fn insert(&mut self, view: V) {
         if let Some(index) = self.find_index(view.device().map(DeviceKey::as_str)) {
             self.entries[index] = view;

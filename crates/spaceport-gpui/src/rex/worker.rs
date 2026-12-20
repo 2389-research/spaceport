@@ -58,8 +58,10 @@ pub(crate) fn install(target: &spaceport_client::ConnectTarget, cx: &mut App) {
         Monitor::default()
     };
     monitor.register(cx);
-    // The preview surface is the one device this launch shows, whatever the
-    // catalog opened before it.
+    // The fleet may already hold devices the catalog opened, and registering a
+    // view no longer replaces the one in front as the window's global did, so
+    // bring the preview surface forward and let the registry park the previous
+    // view: the preview surface is the one device this launch shows.
     Monitor::foreground(None, cx);
     #[cfg(feature = "rex-terminal-preview")]
     if std::env::var_os("SPACEPORT_REX_SCREENS").is_some() {

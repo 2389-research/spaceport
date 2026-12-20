@@ -132,6 +132,26 @@ fn a_flood_of_rosters_marks_the_device_overloaded_without_a_window() {
     let mut session = Session::new(lab());
     let (epoch, publish, feed) = open::<u32, Diagnosis>(lab());
     session.connect(epoch);
+    // The first roster fills the one slot, and each roster after it replaces
+    // one the window has not taken: the budget itself is coalescing, not
+    // overload, so a whole budget of replacements still reads as coalescing.
+    for roster in 0..=(SUPERSEDED_ROSTERS as u32) {
+        publish.publish(Delivered::Roster(roster)).unwrap();
+    }
+    assert!(session.accept(&feed));
+    assert!(
+        !session.overloaded(),
+        "a budget of replaced rosters is coalescing, not overload"
+    );
+    assert!(
+        matches!(
+            feed.latest(),
+            Some(Delivered::Roster(roster)) if roster == SUPERSEDED_ROSTERS as u32
+        ),
+        "the newest complete roster stands"
+    );
+    // One replacement past the budget is an intake that is behind, while the
+    // newest complete roster still stands rather than a cell that is stale.
     for roster in 0..=(SUPERSEDED_ROSTERS as u32 + 1) {
         publish.publish(Delivered::Roster(roster)).unwrap();
     }

@@ -142,10 +142,13 @@ impl Session {
         &mut self.schedule
     }
 
-    /// Puts the health a view reports without a connection ending, for a
-    /// fixture that renders a state no network reaches. The app changes health
+    /// Puts the health a view reports without a connection ending.
+    ///
+    /// A fixture seam for cross-crate test setup that renders a state no
+    /// network reaches: nothing in the app calls it, and the app changes health
     /// through [`Session::connect`], [`Session::verified`] and
     /// [`Session::ended`] only.
+    #[doc(hidden)]
     pub fn set_health(&mut self, health: Health) {
         self.health = health;
     }
@@ -154,6 +157,10 @@ impl Session {
     /// minted, which the device names from here on. The record's device follows
     /// the connection's, so the curve scatters a retry by the address the
     /// attempt was opened on even when the window holds no target string.
+    ///
+    /// End the connection you still hold through [`Session::ended`] before
+    /// opening another: this replaces the epoch and nothing else, so a guard
+    /// still held is only swapped by `hold_guard` or dropped with the session.
     pub fn connect(&mut self, epoch: Epoch) {
         self.device = epoch.device().clone();
         self.epoch = Some(epoch);
@@ -185,6 +192,11 @@ impl Session {
     /// Returns the [`Disposition`] of the loss, which the view takes as its
     /// edge to release its own half: its tasks, its input attachment and its
     /// parked streams. A lost device never keeps a live attachment.
+    ///
+    /// The view must also drop its [`Feed`] and the publisher that filled it:
+    /// dropping the publisher is what makes [`Feed::closed`] true, and a worker
+    /// that finds the handoff closed synthesizes the end the connection never
+    /// reported.
     pub fn ended(&mut self, failure: Failure) -> Disposition {
         // The connection this device held is over: nothing stamped with its
         // generation may change state after this.
