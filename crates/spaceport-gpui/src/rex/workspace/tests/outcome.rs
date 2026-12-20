@@ -37,6 +37,10 @@ fn a_lost_reply_leaves_the_answer_the_window_showed(cx: &mut gpui::TestAppContex
             let Some(request) = Monitor::current_mut(cx).reserve_workspace(None) else {
                 panic!("no request")
             };
+            // The operation is recorded before dispatch and quoted while the
+            // request is out, then on the answer that settles it.
+            let operation = Monitor::current(cx).workspace_receipt().operation;
+            assert!(operation.is_some(), "no operation on the in-flight receipt");
             let lost: Result<Key, Receipt> = Err(Receipt::Unconfirmed("u".into()));
             assert!(view.finish_rex_workspace(
                 &request.ticket,
@@ -49,6 +53,7 @@ fn a_lost_reply_leaves_the_answer_the_window_showed(cx: &mut gpui::TestAppContex
             let record = Monitor::current(cx).workspace_receipt();
             assert_eq!(record.outcome, Outcome::Partial);
             assert_eq!(record.session_id.as_deref(), Some("u"));
+            assert_eq!(record.operation, operation);
         })
     });
 }

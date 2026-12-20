@@ -327,10 +327,11 @@ fn a_receipt_names_what_it_created_and_nothing_else_does() {
         session_id: Some("s1".into()),
         block_id: Some("b1".into()),
         next: "Open it from the list.".into(),
+        operation: None,
     };
     assert_eq!(
         serde_json::to_string(&created).unwrap(),
-        r#"{"schema":1,"outcome":"created","session_id":"s1","block_id":"b1","next":"Open it from the list."}"#
+        r#"{"schema":2,"outcome":"created","session_id":"s1","block_id":"b1","next":"Open it from the list."}"#
     );
     // An answer without a workspace carries no ID fields at all, so a reader
     // cannot mistake an older receipt for a creation.
@@ -340,13 +341,43 @@ fn a_receipt_names_what_it_created_and_nothing_else_does() {
         session_id: None,
         block_id: None,
         next: "Read `spaceport rex list` before asking again.".into(),
+        operation: None,
     };
     assert_eq!(
         serde_json::to_string(&unknown).unwrap(),
-        r#"{"schema":1,"outcome":"needs_review","next":"Read `spaceport rex list` before asking again."}"#
+        r#"{"schema":2,"outcome":"needs_review","next":"Read `spaceport rex list` before asking again."}"#
     );
     assert_eq!(
         serde_json::from_str::<Receipt>(&serde_json::to_string(&created).unwrap()).unwrap(),
         created
     );
+}
+
+#[test]
+fn a_receipt_carries_the_operation_it_answers_and_reads_an_older_record() {
+    let operation = Operation {
+        id: "op1".into(),
+        target: "0123456789abcdef".into(),
+        effect: Effect::CreateWorkspace,
+    };
+    let record = Receipt {
+        schema: RECEIPT_SCHEMA,
+        outcome: Outcome::InFlight,
+        session_id: None,
+        block_id: None,
+        next: "Wait for Rex to answer.".into(),
+        operation: Some(operation.clone()),
+    };
+    let text = serde_json::to_string(&record).unwrap();
+    assert_eq!(
+        text,
+        r#"{"schema":2,"outcome":"in_flight","next":"Wait for Rex to answer.","operation":{"id":"op1","target":"0123456789abcdef","effect":"create_workspace"}}"#
+    );
+    assert_eq!(serde_json::from_str::<Receipt>(&text).unwrap(), record);
+    // A record an older build wrote has no operation and still decodes.
+    let older =
+        r#"{"schema":1,"outcome":"created","session_id":"s1","block_id":"b1","next":"Open it."}"#;
+    let decoded: Receipt = serde_json::from_str(older).unwrap();
+    assert_eq!(decoded.operation, None);
+    assert_eq!(decoded.outcome, Outcome::Created);
 }

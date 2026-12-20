@@ -153,6 +153,21 @@ fn rex_receipt_answers_with_the_outcome_the_window_kept(cx: &mut gpui::TestAppCo
             assert_eq!(reply["outcome"], serde_json::json!(Outcome::Partial));
             assert_eq!(reply["session_id"], serde_json::json!("u"));
             assert!(reply.get("block_id").is_none(), "{reply}");
+            // The operation recorded before dispatch is quoted, with only an
+            // opaque fingerprint of the verified target.
+            assert_eq!(
+                reply["operation"]["effect"],
+                serde_json::json!("create_workspace")
+            );
+            assert!(reply["operation"]["id"].as_str().is_some_and(|id| {
+                id.strip_prefix("op").is_some_and(|digits| {
+                    !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+                })
+            }));
+            assert_eq!(
+                reply["operation"]["target"].as_str().map(str::len),
+                Some(16)
+            );
             assert!(reply["next"].as_str().is_some_and(|next| !next.is_empty()));
         }
         response => panic!("unexpected answer {response:?}"),

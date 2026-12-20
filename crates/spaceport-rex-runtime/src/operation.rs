@@ -17,11 +17,15 @@ use crate::{
     epoch::Epoch,
     session::{Health, Session},
 };
-use spaceport_control_protocol::protocol::rex::Receipt as Record;
+use spaceport_control_protocol::protocol::rex::{Effect, Operation, Receipt as Record};
 use spaceport_rex_client::{Roster, control::Pin};
 use std::{
     collections::BTreeSet,
-    sync::{Arc, Weak},
+    fmt,
+    sync::{
+        Arc, Weak,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 mod error;
@@ -38,20 +42,54 @@ pub use crate::terminal::SessionKey as Key;
 /// running work.
 ///
 /// It is also what a lost reply is settled against. The reservation the
-/// request runs under is the operation's identity and the only key the window
-/// has: Rex publishes no idempotency token, so no request is ever replayed
-/// under it. A reply that never arrived is read back from the fleet instead.
+/// request runs under is the only key the window has: Rex publishes no
+/// idempotency token, so no key is stored or reused and no request is ever
+/// replayed. A reply that never arrived is read back from the fleet instead.
+///
+/// The intent holds the exact verified target, the operation identity and the
+/// intended effect, recorded before dispatch. A receipt quotes the identity
+/// and effect, and the target only as an opaque fingerprint: the address,
+/// account and label never reach a receipt reader.
 #[derive(Clone)]
 pub struct Intent {
+    /// This run's own word for the request, minted when it is recorded.
+    id: OperationId,
     /// The device address the connection was verified against.
     target: String,
     /// The saved identity that connection was verified against, so a read
     /// after a lost reply proves the same server answered it.
     pin: Arc<Pin>,
+    /// What the request asked Rex to change.
+    effect: Effect,
     /// The sessions the fleet held before dispatch. A creation is only ever a
     /// session that is not in this set: a label, a count, or a plausible name
     /// proves nothing.
     baseline: BTreeSet<Arc<str>>,
+}
+
+/// The identity of one request this app run recorded, minted before the
+/// request is sent. Numbers are never reused while the run lasts, so a receipt
+/// names the one request it answers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct OperationId(u64);
+
+/// The next operation this process will mint. Relaxed ordering is enough: an
+/// identity is only compared with the one it was recorded on, never read as a
+/// clock.
+static NEXT_OPERATION: AtomicU64 = AtomicU64::new(1);
+
+impl OperationId {
+    fn next() -> Self {
+        Self(NEXT_OPERATION.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
+impl fmt::Display for OperationId {
+    /// The identity as a control-socket reader receives it: opaque and
+    /// run-local, never an address, a path or a label.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "op{}", self.0)
+    }
 }
 
 /// What one authoritative roster, read after a lost reply, says about the
@@ -88,10 +126,25 @@ impl Intent {
     /// the last verified observation before anything is sent.
     pub fn record(target: String, pin: Arc<Pin>, sessions: impl Iterator<Item = Arc<str>>) -> Self {
         Self {
+            id: OperationId::next(),
             target,
             pin,
+            // Creation is the only request this client makes, so it is the one
+            // effect an intent can record.
+            effect: Effect::CreateWorkspace,
             baseline: sessions.collect(),
         }
+    }
+
+    /// This run's identity for the request, so a receipt names the one
+    /// operation it answers.
+    pub fn operation_id(&self) -> OperationId {
+        self.id
+    }
+
+    /// What the request asked Rex to change.
+    pub fn effect(&self) -> Effect {
+        self.effect
     }
 
     /// The device address the request was recorded against.
@@ -103,6 +156,46 @@ impl Intent {
     /// request was recorded.
     pub fn pin(&self) -> &Arc<Pin> {
         &self.pin
+    }
+
+    /// The verified target this request was recorded against, as an opaque
+    /// fingerprint of the saved address and the identity that answered it.
+    /// Never the address, account, path or label itself.
+    pub fn target_fingerprint(&self) -> String {
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        let fields = [
+            self.target.as_str(),
+            self.pin.account.as_str(),
+            self.pin.host_id.as_str(),
+            self.pin.endpoint.as_str(),
+            self.pin.instance_id.as_str(),
+            self.pin.rex_version.as_str(),
+            self.pin.principal.kind.as_str(),
+            self.pin.principal.transport.as_str(),
+        ];
+        for field in fields {
+            feed(&mut hash, field.as_bytes());
+        }
+        for number in [self.pin.principal.uid, self.pin.principal.gid]
+            .into_iter()
+            .flatten()
+        {
+            feed(&mut hash, &number.to_le_bytes());
+        }
+        if let Some(user) = &self.pin.principal.user_id {
+            feed(&mut hash, user.as_bytes());
+        }
+        format!("{hash:016x}")
+    }
+
+    /// The operation a receipt carries: its identity, verified target and
+    /// intended effect, recorded before dispatch.
+    pub(super) fn operation(&self) -> Operation {
+        Operation {
+            id: self.id.to_string(),
+            target: self.target_fingerprint(),
+            effect: self.effect,
+        }
     }
 
     /// Settle a lost reply from one roster Rex's own catalog answered. Absence
@@ -132,6 +225,15 @@ impl Intent {
             return Settled::Unconfirmed(session_id);
         }
         Settled::Created((session_id, block.block_id.as_str().into()))
+    }
+}
+
+/// Mix one field of the verified target into the fingerprint, ending it with a
+/// zero byte so two neighbouring fields cannot spell the same bytes as one.
+fn feed(hash: &mut u64, field: &[u8]) {
+    for byte in field.iter().copied().chain(std::iter::once(0)) {
+        *hash ^= u64::from(byte);
+        *hash = hash.wrapping_mul(0x0100_0000_01b3);
     }
 }
 
@@ -232,8 +334,8 @@ impl Ledger {
     /// confirmation or one named workspace carries an ID, so a reader never
     /// takes an older answer for a creation.
     pub fn report(&self) -> Record {
-        if self.pending.is_some() {
-            return receipt::in_flight();
+        if let Some(pending) = &self.pending {
+            return receipt::in_flight(pending.ticket.intent());
         }
         self.last.clone().unwrap_or_else(receipt::none)
     }
@@ -301,7 +403,7 @@ impl Session {
         if ticket.epoch.as_ref() != self.epoch() || pending.ticket != *ticket {
             return false;
         }
-        self.ledger.last = Some(receipt::of(result));
+        self.ledger.last = Some(receipt::of(pending.ticket.intent(), result));
         true
     }
 

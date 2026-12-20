@@ -114,3 +114,36 @@ fn an_answer_that_is_not_a_receipt_is_refused() {
     assert!(rex::receipt_output(json!({"outcome": "created"})).is_err());
     assert!(rex::receipt_output(json!({"schema": 1, "outcome": "nope", "next": "x"})).is_err());
 }
+
+#[test]
+fn a_receipt_names_the_operation_it_answers_before_the_workspace() {
+    let mut reply = record(
+        Outcome::Created,
+        Some("s1"),
+        Some("b1"),
+        "Open it in the sidebar, or select it with `spaceport rex focus`.",
+    );
+    reply["operation"] = json!({
+        "id": "op7",
+        "target": "0123456789abcdef",
+        "effect": "create_workspace",
+    });
+    let output = rex::receipt_output(reply.clone()).unwrap();
+    assert_eq!(
+        output.text,
+        "Rex receipt  created\n  operation  op7  create_workspace  target 0123456789abcdef\n  workspace  s1\n  terminal  b1\n  next  Open it in the sidebar, or select it with `spaceport rex focus`."
+    );
+    assert_eq!(output.json, reply);
+    // The operation's own fields are kept safe for a terminal too.
+    reply["operation"]["target"] = json!("a\u{1b}[31mb\nc");
+    let output = rex::receipt_output(reply).unwrap();
+    assert!(!output.text.contains('\u{1b}'), "{:?}", output.text);
+    assert!(!output.text.contains("b\nc"), "{:?}", output.text);
+}
+
+#[test]
+fn an_unknown_effect_is_refused_as_another_app_version() {
+    let mut reply = record(Outcome::InFlight, None, None, "Wait for Rex to answer.");
+    reply["operation"] = json!({"id": "op1", "target": "00", "effect": "close_workspace"});
+    assert!(rex::receipt_output(reply).is_err());
+}

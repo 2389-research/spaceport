@@ -632,8 +632,13 @@ The metadata-only preview refuses focus. If the pane disconnects, choose another
 `spaceport rex receipt` reports what became of the last New Workspace this app
 asked a device for, and the step that follows it. The outcome is one of
 `created`, `partial`, `rejected`, `refused`, `undispatched`, `needs_review`,
-`in_flight` or `none`, and `--json` reports `{"schema": 1, "outcome": ...,
-"session_id": ..., "block_id": ..., "next": ...}`. Only a
+`in_flight` or `none`, and `--json` reports `{"schema": 2, "outcome": ...,
+"session_id": ..., "block_id": ..., "next": ..., "operation": {"id": ...,
+"target": ..., "effect": ...}}`. `operation` names the request the receipt
+answers, recorded before dispatch: a run-local ID, the effect it asked for
+(`create_workspace`) and an opaque fingerprint of the verified target, never
+the address, account or label. It is absent when this app run asked for
+nothing or refused before recording a request. Only a
 confirmed creation or a workspace that appeared without proof of the request
 carries `session_id`; only a creation carries `block_id`. `partial` names a
 workspace the app did not list before the request, which nothing proves came

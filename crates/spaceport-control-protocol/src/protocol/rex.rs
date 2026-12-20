@@ -30,7 +30,7 @@ pub const DOCTOR_PROBE_WAIT_SECONDS: u64 = 25;
 /// long-running window cannot grow its answer without bound.
 pub const MAX_RECOVERY: usize = 8;
 /// Bumped with [`Receipt`] when a reported outcome changes shape or meaning.
-pub const RECEIPT_SCHEMA: u32 = 1;
+pub const RECEIPT_SCHEMA: u32 = 2;
 
 /// Inspect the observation, supervise every connected device's agents, watch
 /// them change, focus an open pane, or explain a device.
@@ -407,9 +407,35 @@ pub enum Outcome {
     InFlight,
 }
 
-/// One mutation's receipt: what became of it, the workspace it names, and the
-/// step that follows. Nothing here carries a device address, a saved label or a
-/// terminal cell.
+/// What one recorded mutation asks Rex to change. Closed alternatives, so a
+/// reader matches the variant and never a message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Effect {
+    /// One workspace holding one default shell.
+    CreateWorkspace,
+}
+
+/// One mutation's operation, recorded before dispatch: the window's own word
+/// for the request, the verified target it was recorded against, and the
+/// effect it asked for. A receipt carries it so a reader knows which request
+/// an outcome answers. Nothing here carries a device address, a saved label or
+/// a terminal cell.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Operation {
+    /// This app run's own word for the request. Opaque and never reused while
+    /// the run lasts.
+    pub id: String,
+    /// The verified target the request was recorded against, as an opaque
+    /// fingerprint: never the address, account, path or label itself.
+    pub target: String,
+    /// The effect the request asked Rex for.
+    pub effect: Effect,
+}
+
+/// One mutation's receipt: what became of it, the operation it answers, the
+/// workspace it names, and the step that follows. Nothing here carries a
+/// device address, a saved label or a terminal cell.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Receipt {
     pub schema: u32,
@@ -424,6 +450,10 @@ pub struct Receipt {
     pub block_id: Option<String>,
     /// What to do next, in the app's own words.
     pub next: String,
+    /// The operation this receipt answers, recorded before dispatch. Absent
+    /// when this run asked for nothing or refused before recording one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation: Option<Operation>,
 }
 
 #[cfg(test)]

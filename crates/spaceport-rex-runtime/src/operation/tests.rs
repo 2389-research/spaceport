@@ -6,7 +6,7 @@
 )]
 use super::*;
 use crate::{device::DeviceKey, epoch::Epoch, subscription::open};
-use spaceport_control_protocol::protocol::rex::{Failure, Outcome, RECEIPT_SCHEMA};
+use spaceport_control_protocol::protocol::rex::{Effect, Failure, Outcome, RECEIPT_SCHEMA};
 
 /// A workspace and its one terminal, as a creation's receipt names them.
 fn created() -> Key {
@@ -15,7 +15,14 @@ fn created() -> Key {
 
 /// The identity the fixture device answers as.
 fn pin() -> Arc<Pin> {
-    let Ok(pin) = Pin::decode(fixture(&[]).to_string().as_bytes()) else {
+    pin_as("guest")
+}
+
+/// The identity another account answers as, for a target that differs.
+fn pin_as(account: &str) -> Arc<Pin> {
+    let mut value = fixture(&[]);
+    value["account"] = serde_json::json!(account);
+    let Ok(pin) = Pin::decode(value.to_string().as_bytes()) else {
         panic!("invalid fixture identity")
     };
     Arc::new(pin)
@@ -213,6 +220,10 @@ fn a_settle_from_a_replaced_generation_changes_nothing() {
     let current = begin(&mut session, &["s"]);
     assert!(!session.settle(&stale, &Ok(created())));
     assert!(session.operation().ticket() == Some(&current));
+    assert_eq!(
+        session.report().operation,
+        Some(current.intent().operation())
+    );
     session.release();
     assert_eq!(
         session.report().outcome,
@@ -295,7 +306,7 @@ fn wire(record: &Record) -> serde_json::Value {
 
 #[test]
 fn a_confirmed_creation_names_its_workspace_and_terminal() {
-    let record = receipt::of(&Ok(created()));
+    let record = receipt::of(&recorded(&["s"]), &Ok(created()));
     assert_eq!(record.schema, RECEIPT_SCHEMA);
     assert_eq!(record.outcome, Outcome::Created);
     assert_eq!(record.session_id.as_deref(), Some("s9"));
@@ -305,12 +316,13 @@ fn a_confirmed_creation_names_its_workspace_and_terminal() {
 
 #[test]
 fn an_answer_that_names_no_workspace_never_reads_as_a_creation() {
+    let intent = recorded(&["s"]);
     for result in [
         Err(Receipt::Undispatched),
         Err(Receipt::Rejected),
         Err(Receipt::NeedsReview),
     ] {
-        let record = receipt::of(&result);
+        let record = receipt::of(&intent, &result);
         assert_eq!(record.session_id, None, "{record:?}");
         assert_eq!(record.block_id, None, "{record:?}");
         assert_ne!(record.outcome, Outcome::Created, "{record:?}");
@@ -318,22 +330,22 @@ fn an_answer_that_names_no_workspace_never_reads_as_a_creation() {
         assert!(!record.next.is_empty(), "{record:?}");
     }
     assert_eq!(
-        receipt::of(&Err(Receipt::Undispatched)).outcome,
+        receipt::of(&intent, &Err(Receipt::Undispatched)).outcome,
         Outcome::Undispatched
     );
     assert_eq!(
-        receipt::of(&Err(Receipt::Rejected)).outcome,
+        receipt::of(&intent, &Err(Receipt::Rejected)).outcome,
         Outcome::Rejected
     );
     assert_eq!(
-        receipt::of(&Err(Receipt::NeedsReview)).outcome,
+        receipt::of(&intent, &Err(Receipt::NeedsReview)).outcome,
         Outcome::NeedsReview
     );
 }
 
 #[test]
 fn a_workspace_that_appeared_without_proof_is_named_for_review() {
-    let record = receipt::of(&Err(Receipt::Unconfirmed("u".into())));
+    let record = receipt::of(&recorded(&["s"]), &Err(Receipt::Unconfirmed("u".into())));
     assert_eq!(record.outcome, Outcome::Partial);
     assert_eq!(record.session_id.as_deref(), Some("u"));
     // Nothing in it proves it holds the terminal this request asked for.
@@ -358,9 +370,163 @@ fn every_local_refusal_says_what_to_do_instead() {
 
 #[test]
 fn a_receipt_carries_no_device_address_or_label() {
-    let record = receipt::of(&Ok(created()));
+    let record = receipt::of(&recorded(&["s"]), &Ok(created()));
     let text = wire(&record).to_string();
     for private in ["-fixture", "unix://", "/home/", "@"] {
         assert!(!text.contains(private), "{private} in {text}");
     }
+}
+
+#[test]
+fn the_operation_is_recorded_before_dispatch_and_reported_to_resolution() {
+    let (mut session, _first) = live();
+    let intent = recorded(&["s"]);
+    let id = intent.operation_id();
+    assert_eq!(intent.effect(), Effect::CreateWorkspace);
+    // The exact verified target sits in the intent; a receipt carries only an
+    // opaque fingerprint of it.
+    assert_eq!(intent.target(), "-fixture");
+    let fingerprint = intent.target_fingerprint();
+    assert_eq!(fingerprint.len(), 16, "{fingerprint}");
+    assert!(
+        fingerprint
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)),
+        "{fingerprint}"
+    );
+    let Some(ticket) = session.begin(intent.clone()) else {
+        panic!("a live device holds one request")
+    };
+    let record = session.report();
+    assert_eq!(record.outcome, Outcome::InFlight);
+    let Some(operation) = record.operation.clone() else {
+        panic!("an in-flight receipt names its operation")
+    };
+    assert_eq!(operation.id, id.to_string());
+    assert_eq!(operation.target, fingerprint);
+    assert_eq!(operation.effect, Effect::CreateWorkspace);
+    assert!(session.settle(&ticket, &Ok(created())));
+    session.release();
+    let settled = session.report();
+    assert_eq!(settled.outcome, Outcome::Created);
+    assert_eq!(settled.operation, Some(operation));
+    // A second request takes a new identity, never the one before it.
+    let _second = begin(&mut session, &["s"]);
+    let next = session.report();
+    assert!(
+        next.operation
+            .as_ref()
+            .is_some_and(|operation| operation.id != id.to_string()),
+        "{next:?}"
+    );
+    // A local refusal sends nothing and names no operation.
+    session.refuse(Error::Busy);
+    let refused = session.report();
+    assert_eq!(refused.outcome, Outcome::Refused);
+    assert_eq!(refused.operation, None);
+}
+
+#[test]
+fn a_target_fingerprint_names_the_verified_target_without_quoting_it() {
+    let first = recorded(&["s"]);
+    let other_target = Intent::record(
+        "unix:///home/someone/rex/server.sock".into(),
+        pin(),
+        std::iter::empty(),
+    );
+    assert_ne!(
+        first.target_fingerprint(),
+        other_target.target_fingerprint()
+    );
+    let other_account = Intent::record("-fixture".into(), pin_as("other"), std::iter::empty());
+    assert_ne!(
+        first.target_fingerprint(),
+        other_account.target_fingerprint()
+    );
+    // The same target and identity always fingerprint the same, whatever the
+    // fleet it was recorded against.
+    assert_eq!(
+        first.target_fingerprint(),
+        recorded(&["t"]).target_fingerprint()
+    );
+    let record = receipt::of(&first, &Ok(created()));
+    let text = wire(&record).to_string();
+    for private in ["-fixture", "unix://", "/home/", "someone", "guest"] {
+        assert!(!text.contains(private), "{private} in {text}");
+    }
+}
+
+#[test]
+fn every_lost_reply_outcome_keeps_the_same_operation_identity() {
+    let cases: [(&[(&str, usize)], Outcome); 3] = [
+        (&[("s", 1), ("t", 1), ("u", 1)], Outcome::Created),
+        (&[("s", 1), ("t", 1), ("u", 2)], Outcome::Partial),
+        (&[("s", 1), ("t", 1)], Outcome::NeedsReview),
+    ];
+    for (roster, expected) in cases {
+        let (mut session, _first) = live();
+        let ticket = begin(&mut session, &["s", "t"]);
+        let operation = session.report().operation;
+        assert!(operation.is_some());
+        let answer = ticket.intent().settle(&roster_with(roster)).answer();
+        assert!(session.settle(&ticket, &answer));
+        session.release();
+        let record = session.report();
+        assert_eq!(record.outcome, expected);
+        assert_eq!(record.operation, operation, "{expected:?}");
+    }
+}
+
+#[test]
+fn a_request_that_never_left_is_undispatched_and_keeps_its_operation() {
+    let (mut session, _first) = live();
+    let ticket = begin(&mut session, &["s"]);
+    let operation = session.report().operation;
+    assert!(session.settle(&ticket, &Err(Receipt::Undispatched)));
+    session.release();
+    let record = session.report();
+    assert_eq!(record.outcome, Outcome::Undispatched);
+    assert_eq!(record.operation, operation);
+}
+
+#[test]
+fn a_matching_label_is_not_proof_of_the_creation() {
+    let intent = recorded(&["s"]);
+    // A workspace the fleet already held is never this creation, however much
+    // its label looks like one Rex would give a new workspace.
+    let mut old = roster_with(&[("s", 1)]);
+    old.sessions[0].label = "New Workspace".into();
+    assert!(matches!(intent.settle(&old), Settled::Unsettled));
+    // A new workspace settles by the identity the fleet did not hold, not by
+    // its label: the same label confirms it, and another one changes nothing.
+    for label in ["New Workspace", "anything else"] {
+        let mut roster = roster_with(&[("s", 1), ("u", 1)]);
+        roster.sessions[0].label = "New Workspace".into();
+        roster.sessions[1].label = label.into();
+        assert!(matches!(
+            intent.settle(&roster),
+            Settled::Created(key) if key.0.as_ref() == "u"
+        ));
+    }
+}
+
+#[test]
+fn a_restart_holds_no_pending_operation_and_no_key_to_reuse() {
+    // A request is out when the client ends. Nothing about it is persisted, so
+    // the next run starts with no pending operation and no key: it must ask
+    // again rather than resend the write an earlier run left unknown.
+    let (mut session, _first) = live();
+    let ticket = begin(&mut session, &["s"]);
+    drop(session);
+    assert!(ticket.cancelled());
+    let device = DeviceKey::new("local://");
+    let (epoch, _publish, _feed) = open::<u32, &'static str>(device.clone());
+    let mut restarted = Session::new(device);
+    restarted.connect(epoch);
+    restarted.verified();
+    assert!(restarted.operation().ticket().is_none());
+    assert!(!restarted.settle(&ticket, &Ok(created())));
+    let record = restarted.report();
+    assert_eq!(record.outcome, Outcome::None);
+    assert_eq!(record.operation, None);
 }

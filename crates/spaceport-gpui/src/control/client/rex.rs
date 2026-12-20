@@ -71,7 +71,7 @@ pub(super) mod watch {
 use super::{Context, Output, exit, unexpected};
 use crate::control::protocol::rex::Receipt as Record;
 use crate::control::protocol::rex::{
-    Ability, DoctorReport, Failure, Outcome, ProbeResult, RecoveryOutcome, Verdict,
+    Ability, DoctorReport, Effect, Failure, Outcome, ProbeResult, RecoveryOutcome, Verdict,
 };
 use crate::control::protocol::{Request, Response, RexOp};
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
@@ -168,12 +168,22 @@ fn receipt(context: &Context) -> crate::Result<Output> {
     }
 }
 
-/// The receipt as a person reads it: the outcome, the workspace it names and
-/// the step that follows. Every outcome is a successful read, because the
-/// receipt is what this app recorded and not a verdict on the caller.
+/// The receipt as a person reads it: the outcome, the operation it answers,
+/// the workspace it names and the step that follows. Every outcome is a
+/// successful read, because the receipt is what this app recorded and not a
+/// verdict on the caller.
 pub(super) fn receipt_output(json: Value) -> crate::Result<Output> {
     let record = Record::deserialize(&json).map_err(crate::control::Error::Json)?;
     let mut text = format!("Rex receipt  {}", outcome(record.outcome));
+    if let Some(operation) = &record.operation {
+        let _ = write!(
+            text,
+            "\n  operation  {}  {}  target {}",
+            field(&operation.id),
+            effect(operation.effect),
+            field(&operation.target)
+        );
+    }
     if let Some(session) = &record.session_id {
         let _ = write!(text, "\n  workspace  {}", field(session));
     }
@@ -199,6 +209,13 @@ fn outcome(outcome: Outcome) -> &'static str {
         Outcome::Partial => "partial",
         Outcome::NeedsReview => "needs_review",
         Outcome::InFlight => "in_flight",
+    }
+}
+
+/// The effect a recorded operation asked Rex for, in the app's own words.
+fn effect(effect: Effect) -> &'static str {
+    match effect {
+        Effect::CreateWorkspace => "create_workspace",
     }
 }
 
