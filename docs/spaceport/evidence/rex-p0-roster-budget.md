@@ -70,8 +70,16 @@ per session (`session.view` twice, `session.list_clients`,
 | Quiet, shown: catalog passes in 120 s | 4 (108 calls) | 4 (408) | 4 (1,008) | 4 (2,008) |
 | Quiet, hidden: catalog passes in 120 s | 1 (27) | 1 (102) | 1 (252) | 1 (502) |
 | Busy, one view change per event | 5 calls + cadence pass | 5 + cadence | 5 + cadence | 5 + cadence |
-| Cadence pass reply bytes (one byte more than the first pass: the `@2` label) | 5,889 | 23,286 | 58,026 | 115,931 |
+| Cadence pass reply bytes (9/108/108/113 more than the first pass: echoed request ids gain digits plus the one-byte label) | 5,889 | 23,286 | 58,026 | 115,931 |
 | Cadence pass request bytes | 2,615 | 10,172 | 25,232 | 50,337 |
+
+Reply bytes in the cadence pass are 9/108/108/113 bytes above the first pass:
+the echoed request ids in the second pass are longer (size 20: replies echo ids
+103–204 instead of 1–102, +108 bytes) and the silent label gained one byte.
+Request bytes compare 2,615/10,172/25,232/50,337 with the first pass's
+2,631/10,089/25,149/50,249: the second pass opens with `session.list {}`
+instead of `session.attach_all {"event_scope":"all"}` while the request ids
+grow a digit, so the net is −16 bytes at size 5 and +83/+83/+88 at 20/50/100.
 
 Code-derived comparison for 100 sessions over 120 s (not measured on a live
 server): before, a full pass every settle window is 30 passes at the quiet read
@@ -81,8 +89,10 @@ named view change.
 
 Update path: one `session_view_changed` event selects one session re-read of
 five calls and publishes the new roster; a notice at or below the held session
-revision costs zero calls. A hidden device applies the same event with zero
-cadence delay (pinned in the fixture test).
+revision costs zero calls. A notice that arrives while a full pass is in flight,
+after its session was read and before the closing catalog reply, is re-read
+inside that same pass instead of waiting for the next cadence. A hidden device
+applies the same event with zero cadence delay (pinned in the fixture test).
 
 ## What the tests pin
 
@@ -100,6 +110,7 @@ cadence delay (pinned in the fixture test).
 | `control::tests::refresh::a_dropped_event_ends_the_epoch_and_a_new_connection_converges` | an `event_dropped` ends the epoch with `Sequence`, publishes no later frame, and a fresh connection converges on the full snapshot |
 | `control::tests::refresh::a_reconnect_reads_every_session_and_converges` | a reconnect over a changed roster reads every session and matches the independent snapshot |
 | `control::tests::refresh::a_restored_session_cannot_rewind_past_a_rescanned_revision` | a rescan's higher revision stays in the history, so a session restored under its old ID at a lower revision ends the epoch as `StaleView` |
+| `control::tests::refresh::a_view_change_racing_the_catalog_tail_lands_in_the_same_pass` | a view change queued after a session's read and before the closing catalog reply is re-read inside the same pass (12 calls total) and published at revision 2, not after the cadence |
 | `rex::worker::tests::a_device_no_window_shows_is_reported_hidden_to_its_observer` | the monitor's visibility reaches the publisher: Herdr/no surface is hidden, a claimed Rex surface is shown |
 | `subscription::tests::a_connection_starts_shown_and_the_window_tells_it_when_it_is_hidden` | the handoff flag starts foreground and the window's half sets it |
 
@@ -110,7 +121,7 @@ Existing differential, removal, ordering and status-replay tests in
 
 | Command | Result |
 | --- | --- |
-| `cargo test --locked -p spaceport-rex-client --all-features` | passed: 201 passed, 6 ignored (lib); 11 passed, 1 ignored (`rex_fixture`); 0 passed, 1 ignored (`ssh`); 0 doc-tests |
+| `cargo test --locked -p spaceport-rex-client --all-features` | passed: 202 passed, 6 ignored (lib); 11 passed, 1 ignored (`rex_fixture`); 0 passed, 1 ignored (`ssh`); 0 doc-tests |
 | `cargo test --locked -p spaceport-rex-runtime` | passed: 70 passed, 0 failed |
 | `cargo test --locked -p spaceport-gpui --bin spaceport -- rex::` | passed: 326 passed, 0 failed |
 | `just check-file-size && just check-conventions && just check-sorted && just format-check` | passed |

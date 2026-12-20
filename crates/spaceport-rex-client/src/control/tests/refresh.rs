@@ -292,6 +292,56 @@ fn serve(mut peer: Peer, mut server: Server) -> Result<Vec<Call>> {
     }
 }
 
+// A server whose view change arrives while the first pass's final catalog read
+// is in flight: the session read already returned revision 1, and the notice is
+// queued at the boundary of that catalog reply.
+fn serve_racing(mut peer: Peer) -> Result<Vec<Call>> {
+    let mut calls = Vec::new();
+    let mut catalogs = 0;
+    let mut events = 0;
+    let mut revision = 1;
+    loop {
+        let request: Value = match peer.read() {
+            Ok(packet) => serde_json::from_slice(&packet.into_data())?,
+            Err(_) => return Ok(calls),
+        };
+        let Some(id) = request["id"].as_str() else {
+            return Ok(calls);
+        };
+        let method = request["method"].as_str().unwrap_or_default();
+        let target = request["payload"]["session_id"].as_str();
+        calls.push((method.to_owned(), target.map(str::to_owned)));
+        if matches!(method, "session.attach_all" | "session.list") {
+            catalogs += 1;
+        }
+        // The session's read is done and only the catalog's closing read is
+        // unsettled: another client moves its view before that reply is sent.
+        if method == "session.list" && catalogs == 2 && events == 0 {
+            revision = 2;
+            events += 1;
+            let event = json!({"type":"event","seq":events,
+                "payload":{"type":"session_event","payload":{"session_id":"a",
+                    "event":{"type":"session_view_changed","payload":{"revision":revision}}}}});
+            peer.send(Message::text(event.to_string()))
+                .map_err(Error::from)?;
+        }
+        let seq = events;
+        let payload = match method {
+            "session.attach_all" | "session.list" => json!({"sessions":[{"session_id":"a"}]}),
+            "session.list_clients" => json!({"clients":[]}),
+            "session.list_blocks" => json!({"blocks":[{"block_id":block("a"),
+                "creator_name":crate::TERMINAL, "host_id":null, "label":"",
+                "placement":"placed", "window_id":"window"}]}),
+            "session.view" => view("a", revision, 1),
+            crate::api::STATUS => json!({"records":[]}),
+            _ => return Err(Error::Invalid.into()),
+        };
+        let reply = json!({"type":"response","id":id,"seq":seq,"payload":payload});
+        peer.send(Message::text(reply.to_string()))
+            .map_err(Error::from)?;
+    }
+}
+
 // Record every settled roster and stop after the declared count.
 fn follow(control: &mut Control<UnixStream>, settled: usize) -> Result<Vec<Value>> {
     let mut frames = Vec::new();
@@ -444,6 +494,33 @@ fn a_vanished_session_falls_back_to_the_catalog_pass() -> Result<()> {
     assert_eq!(tail[0], names("session.view", "a"));
     assert_eq!(tail[1].0, "session.list");
     assert_eq!(frames[1], full_snapshot(vec![("a", 2), ("b", 1)])?);
+    Ok(())
+}
+
+#[::std::prelude::v1::test]
+fn a_view_change_racing_the_catalog_tail_lands_in_the_same_pass() -> Result<()> {
+    let (mut control, peer) = paired()?;
+    let server = std::thread::spawn(move || serve_racing(peer));
+    let frames = follow(&mut control, 1)?;
+    drop(control);
+    let calls = served(server);
+    // The notice arrived after the session's read and before the closing catalog
+    // reply: the pass re-reads that session and publishes the new revision.
+    assert_eq!(labels(&frames[0]), [("a".to_owned(), "a@2".to_owned())]);
+    assert_eq!(frames[0], full_snapshot(vec![("a", 2)])?);
+    // One attach, the session read, the closing catalog read and one rescan.
+    assert_eq!(calls.len(), 1 + 5 + 1 + 5);
+    assert_eq!(calls[6].0, "session.list");
+    assert_eq!(
+        calls[7..].to_vec(),
+        [
+            names("session.view", "a"),
+            names("session.list_clients", "a"),
+            names("session.list_blocks", "a"),
+            names("session.view", "a"),
+            names(crate::api::STATUS, "a"),
+        ]
+    );
     Ok(())
 }
 
