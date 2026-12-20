@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::SpaceportWindow;
+use crate::menu::Page;
 use crate::sidebar::layout_tests::{fixture_window, full_draw, run_frames, snapshot};
 use crate::state::ConnectionStatus;
 use gpui::{
@@ -152,6 +153,10 @@ fn a_click_on_a_creature_opens_its_row(cx: &mut TestAppContext) {
             "the creature's row is the agent's own visit"
         );
         assert_eq!(panel.selected_endpoint, 0);
+        assert_eq!(
+            panel.menu.page, None,
+            "a click on a creature opened the gallery"
+        );
     });
 
     // The other creature is another agent's row.
@@ -194,10 +199,11 @@ fn a_click_lands_on_a_garden_that_is_not_drawing(cx: &mut TestAppContext) {
     });
 }
 
-/// A click in the playfield that holds no creature is nobody's: the garden
-/// takes what it paints and leaves the rest of the gap alone.
+/// A click in the playfield that holds no creature ripples where it landed and
+/// opens the ambient gallery: the row is untouched, and the click is both the
+/// garden's ripple and the gallery's opening.
 #[gpui::test]
-fn a_click_on_empty_playfield_opens_nothing(cx: &mut TestAppContext) {
+fn a_click_on_empty_playfield_ripples_and_opens_the_gallery(cx: &mut TestAppContext) {
     let (panel, cx) = drawn(&[AgentStatus::Idle, AgentStatus::Idle], cx);
     let layer = cx
         .debug_bounds("sidebar-ambient")
@@ -212,7 +218,16 @@ fn a_click_on_empty_playfield_opens_nothing(cx: &mut TestAppContext) {
     cx.simulate_click(corner, Modifiers::default());
     panel.read_with(cx, |panel, _| {
         assert_eq!(panel.pending_navigation, None, "the gap opened a row");
+        assert_eq!(
+            panel.menu.page,
+            Some(Page::AmbientStyle),
+            "the empty playfield opened no gallery"
+        );
     });
+    match touch(&panel, cx) {
+        Some(garden::Touch::Ripple { .. }) => {}
+        other => panic!("the click in the gap left no ripple: {other:?}"),
+    }
 }
 
 /// Rows win their own clicks with the garden on: a click on a workspace row
@@ -380,6 +395,10 @@ fn a_press_in_the_gap_and_a_release_on_a_creature_open_nothing(cx: &mut TestAppC
             panel.pending_navigation, None,
             "a drag from the gap opened a row"
         );
+        assert_eq!(
+            panel.menu.page, None,
+            "a drag from the gap opened the gallery"
+        );
     });
 }
 
@@ -396,13 +415,17 @@ fn a_press_and_a_release_on_one_creature_open_its_row(cx: &mut TestAppContext) {
             panel.pending_navigation,
             Some(crate::NavigationTarget::Pane("p1".into()))
         );
+        assert_eq!(
+            panel.menu.page, None,
+            "a click on a creature opened the gallery"
+        );
     });
 }
 
 /// A press inside the gap reaches the cartridge with its own place, and the
 /// release that ends it is the playfield's other edge: a press and a release
-/// there and back is a ripple where it landed, and the press is spent by the
-/// release that pairs with it.
+/// there and back is a ripple where it landed and opens the gallery, and the
+/// press is spent by the release that pairs with it.
 #[gpui::test]
 fn a_press_and_release_in_the_gap_reach_the_cartridge(cx: &mut TestAppContext) {
     let (panel, cx) = drawn(&[AgentStatus::Idle, AgentStatus::Idle], cx);
@@ -427,6 +450,11 @@ fn a_press_and_release_in_the_gap_reach_the_cartridge(cx: &mut TestAppContext) {
     assert_edge(release(&panel, cx), corner, cx);
     panel.read_with(cx, |panel, _| {
         assert_eq!(panel.pending_navigation, None, "the gap opened a row");
+        assert_eq!(
+            panel.menu.page,
+            Some(Page::AmbientStyle),
+            "the same click opened the gallery"
+        );
     });
     match touch(&panel, cx) {
         Some(garden::Touch::Ripple { place, .. }) => assert_edge(Some(place), corner, cx),
@@ -437,7 +465,8 @@ fn a_press_and_release_in_the_gap_reach_the_cartridge(cx: &mut TestAppContext) {
 /// A click under reduced motion leaves no touch: the held frame's clock stays
 /// at zero, so a nudge or a ripple stamped on it would never age and the held
 /// frame would show it forever. A click on an empty spot of the gap opens no
-/// row and settles nothing; a later redraw of the held frame keeps that true.
+/// row and settles nothing, and opens the gallery as any other click there
+/// does; a later redraw of the held frame keeps that true.
 #[gpui::test]
 fn a_click_in_the_held_garden_leaves_no_touch(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(true));
@@ -457,6 +486,11 @@ fn a_click_in_the_held_garden_leaves_no_touch(cx: &mut TestAppContext) {
     );
     panel.read_with(cx, |panel, _| {
         assert_eq!(panel.pending_navigation, None, "the gap opened a row");
+        assert_eq!(
+            panel.menu.page,
+            Some(Page::AmbientStyle),
+            "the held garden's gap click opened no gallery"
+        );
     });
     cx.update(|window, cx| full_draw(window, cx).clear(cx));
     assert_eq!(
@@ -479,6 +513,10 @@ fn a_click_on_a_creature_opens_its_row_and_nudges_it(cx: &mut TestAppContext) {
             panel.pending_navigation,
             Some(crate::NavigationTarget::Pane("p1".into())),
             "the creature's click stopped opening its row"
+        );
+        assert_eq!(
+            panel.menu.page, None,
+            "a click on a creature opened the gallery"
         );
     });
     match touch(&panel, cx) {
@@ -505,6 +543,7 @@ fn a_click_on_a_row_leaves_the_playfield_nothing(cx: &mut TestAppContext) {
             Some(crate::NavigationTarget::Workspace("w0".into())),
             "the row did not take its own click"
         );
+        assert_eq!(panel.menu.page, None, "a row's click opened the gallery");
     });
     assert_eq!(
         (press(&panel, cx), release(&panel, cx)),
@@ -539,6 +578,7 @@ fn a_drag_from_the_gap_leaves_no_click(cx: &mut TestAppContext) {
     assert_eq!(touch(&panel, cx), None, "a drag left a click in the gap");
     panel.read_with(cx, |panel, _| {
         assert_eq!(panel.pending_navigation, None, "a drag opened a row");
+        assert_eq!(panel.menu.page, None, "a drag opened the gallery");
     });
 }
 
@@ -594,6 +634,11 @@ fn a_held_garden_drops_a_creature_whose_row_went_away(cx: &mut TestAppContext) {
             panel.pending_navigation, None,
             "a click opened a pane that was gone"
         );
+        assert_eq!(
+            panel.menu.page,
+            Some(Page::AmbientStyle),
+            "the spot the creature left is empty gap, which opens the gallery"
+        );
     });
 }
 
@@ -616,6 +661,9 @@ fn leaving_the_garden_drops_its_playfield(cx: &mut TestAppContext) {
         point(layer.left() + px(2.), gap.top() + px(2.)),
         Modifiers::default(),
     );
+    // The gap click opens the gallery; dismiss it so the style change below is
+    // the only thing the frame answers to.
+    panel.update_in(cx, |panel, window, cx| panel.dismiss_menu(window, cx));
     assert!(
         touch(&panel, cx).is_some(),
         "the click never reached the garden"
@@ -648,6 +696,9 @@ fn a_click_is_spent_once_it_has_settled(cx: &mut TestAppContext) {
         point(layer.left() + px(2.), gap.top() + px(2.)),
         Modifiers::default(),
     );
+    // The gap click opens the gallery; dismiss it so the frames below draw the
+    // garden alone.
+    panel.update_in(cx, |panel, window, cx| panel.dismiss_menu(window, cx));
     assert!(
         touch(&panel, cx).is_some(),
         "the click never reached the garden"

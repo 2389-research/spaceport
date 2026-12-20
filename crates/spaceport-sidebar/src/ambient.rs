@@ -12,7 +12,12 @@
 //! contrast, and no accessibility node is made. The one style that takes the
 //! pointer is the fleet garden, and only over the gap: its creatures are
 //! highlighted under the pointer and a click on one opens the row the creature
-//! stands for, while everything outside the gap is the rows' own.
+//! stands for, while everything outside the gap is the rows' own. The gap box
+//! is also the ambient gallery's click target, whatever the style: a click
+//! there that lands on no creature opens the gallery, and the pointer shows it
+//! can. That watch is the window's own, in the capture phase, so it adds no
+//! hitbox and no accessibility node, and the garden's ripple still plays for
+//! the same click.
 //!
 //! The app drives the loop on the synced motion clock at [`AMBIENT_MAX_FPS`],
 //! so QA > Slow Animations slows it with every other motion and GPUI holds
@@ -28,6 +33,7 @@ pub mod duty_cycle;
 pub mod exo;
 pub mod far_reach;
 pub mod fleet;
+pub mod gap;
 pub mod garden;
 pub mod nearfield;
 pub mod night_shift;
@@ -38,6 +44,7 @@ pub mod stage;
 pub mod study;
 
 pub use fleet::{Creature, Fleet, FleetCounts};
+pub use gap::GapTarget;
 pub use occupancy::Occupancy;
 pub use stage::gap as roomiest_gap;
 
@@ -216,6 +223,14 @@ pub fn draws(ambient: Ambient) -> bool {
 /// [`AmbientOrnaments::None`] the frame's ornamental parts are dropped as it is
 /// made, before the painter lists or cuts it, so the scene draws its floor and
 /// its figure and nothing about them.
+///
+/// `gap` is the empty box as the ambient gallery's click target: it watches
+/// the same box the garden's playfield does, and offers the pointer over it,
+/// so a click on the gap opens the gallery while a row keeps its own click.
+#[allow(
+    clippy::too_many_lines,
+    reason = "2026-12-20: 109 lines; the gap target's pointer watch joined the\nlayer. Split the frame closure out before the next addition."
+)]
 pub fn layer(
     ambient: Ambient,
     ornaments: AmbientOrnaments,
@@ -223,6 +238,7 @@ pub fn layer(
     fleet: Fleet,
     occupancy: &Occupancy,
     playfield: Option<Playfield>,
+    gap: Option<GapTarget>,
 ) -> Option<impl IntoElement> {
     let scene = study::scene(ambient)?;
     let seen = occupancy.occupied();
@@ -315,12 +331,22 @@ pub fn layer(
                                     .child(
                                         canvas(|_, _, _| (), {
                                             let playfield = playfield.clone();
-                                            move |bounds, _, window, _| {
+                                            let gap = gap.clone();
+                                            move |bounds, _, window, cx| {
                                                 // The pointer is taken only
                                                 // over this box, which is the
                                                 // gap the rows left.
                                                 if let Some(playfield) = &playfield {
                                                     playfield.watch(bounds, clip, seconds, window);
+                                                }
+                                                if let Some(gap) = &gap {
+                                                    gap.watch(
+                                                        bounds,
+                                                        clip,
+                                                        playfield.as_ref(),
+                                                        window,
+                                                    );
+                                                    gap.offer(cx, window);
                                                 }
                                                 paint_frame(
                                                     &frame,

@@ -247,7 +247,8 @@ impl Playfield {
         let glyph = self.under(landed);
         // A click is a press and a release on the same creature: a release over
         // a row is the row's, one over another creature is not the press's to
-        // take, and one in empty gap opens nothing.
+        // take, and one in empty gap opens no row. The same empty-gap click is
+        // the ambient gallery's target too, which opens it beside the ripple.
         if let (Some(holding), Some(glyph)) = (holding, &glyph)
             && glyph.pane == holding
         {

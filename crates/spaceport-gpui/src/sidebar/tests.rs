@@ -32,6 +32,7 @@ mod agent_activity;
 mod agent_order;
 mod ambient;
 mod ambient_cycle;
+mod ambient_gap;
 mod ambient_garden;
 mod ambient_picker;
 mod hierarchy;
