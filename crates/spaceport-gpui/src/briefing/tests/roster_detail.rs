@@ -1,5 +1,5 @@
 // ABOUTME: Draws the combined roster and detail and applies the rows it hands back.
-// ABOUTME: Pins the exact row, its endpoint and attachment, refusals and no review.
+// ABOUTME: Pins the exact row, its endpoint and attachment, long names, refusals and no review.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use super::*;
@@ -11,6 +11,7 @@ use crate::{
     },
     config::{Config, Theme},
     endpoint::{Endpoint, visit_controller::VisitController},
+    i18n::fl,
 };
 use gpui::{
     Context, Entity, Render, TestAppContext, VisualTestContext, Window, div, prelude::*, px, size,
@@ -76,6 +77,7 @@ struct Harness {
     applied: Vec<Result<(), Refusal>>,
     controller: VisitController,
     endpoint: Endpoint,
+    names: fn(&Key) -> String,
     now_ms: u64,
     rows: Vec<RowAction>,
     surface: RosterDetail,
@@ -88,6 +90,7 @@ impl Harness {
             applied: Vec::new(),
             controller: VisitController::default(),
             endpoint,
+            names: name,
             now_ms: DRAWN_AT_MS,
             rows: Vec::new(),
             surface: RosterDetail::default(),
@@ -137,7 +140,7 @@ impl Render for Harness {
         div().size_full().child(self.surface.render(
             &frame,
             &look,
-            name,
+            self.names,
             |harness: &mut Harness, action, _: &mut Window, cx: &mut Context<Harness>| {
                 harness.rows.push(action);
                 cx.notify();
@@ -636,4 +639,122 @@ fn a_newer_reading_is_not_drawn_until_the_detail_is_prepared_again(cx: &mut Test
             "only the person's own display and review mark what the newer reading showed"
         );
     });
+}
+
+/// One long right-to-left name two sessions are both called.
+fn same_long_name(_: &Key) -> String {
+    LONG_RTL_NAME.to_owned()
+}
+
+/// What a row announces when the endpoint read its snapshot after this frame's
+/// clock, as `sync_live` reads the machine's own time: the row states no age
+/// rather than claiming one.
+fn spoken_unstated(name: &str, status: &str) -> String {
+    fl!(
+        "briefing-row-spoken",
+        name = name,
+        status = status,
+        age = fl!("briefing-row-age-unstated")
+    )
+}
+
+#[gpui::test]
+fn a_chosen_long_name_draws_its_own_detail_beside_a_same_named_row_at_a_narrow_width(
+    cx: &mut TestAppContext,
+) {
+    // Two sessions the caller names the same, and the person picks the second.
+    let (view, cx) = cx.add_window_view(|_, _| {
+        let mut harness = Harness::new(endpoint_of(two_agents()));
+        harness.names = same_long_name;
+        harness
+    });
+    cx.simulate_resize(size(px(260.), px(420.)));
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_accessibility_activation();
+    draw(cx);
+    draw(cx);
+    let second = cx
+        .debug_bounds("briefing-roster-row-1")
+        .unwrap_or_else(|| panic!("the second row is drawn"));
+    cx.simulate_click(second.center(), Default::default());
+    cx.run_until_parked();
+    let action = view.update(cx, |harness, _| harness.take_row());
+    view.update(cx, |harness, cx| {
+        harness.apply(action);
+        cx.notify();
+    });
+    draw(cx);
+    draw(cx);
+
+    assert!(
+        cx.debug_bounds("briefing-detail").is_some(),
+        "the chosen name's detail is drawn beside its row"
+    );
+    let tree = drawn_tree(cx);
+    // Both rows announce the same long name with their own status, and the
+    // detail names the session the person picked rather than its neighbour.
+    let working = named(
+        &tree,
+        &spoken_unstated(LONG_RTL_NAME, &fl!("briefing-attention-working")),
+    );
+    assert_eq!(working["aria"]["role"], "ListItem");
+    assert_ne!(
+        working["aria"]["selected"].as_bool(),
+        Some(true),
+        "the same-named neighbour is not the selected row"
+    );
+    let waiting = named(
+        &tree,
+        &spoken_unstated(LONG_RTL_NAME, &fl!("briefing-attention-waiting")),
+    );
+    assert_eq!(waiting["aria"]["role"], "ListItem");
+    assert_eq!(
+        waiting["aria"]["selected"].as_bool(),
+        Some(true),
+        "the chosen session's row is the selected one"
+    );
+    let group = named(
+        &tree,
+        &fl!(
+            "briefing-detail-label",
+            name = LONG_RTL_NAME,
+            status = fl!("briefing-attention-waiting")
+        ),
+    );
+    assert_eq!(group["aria"]["role"], "Group");
+
+    // The heading and both rows fit the narrow window the detail was drawn in.
+    let heading = cx
+        .debug_bounds("briefing-detail-heading")
+        .unwrap_or_else(|| panic!("the detail heading is drawn"));
+    assert!(
+        heading.size.width <= px(260.) + px(1.),
+        "a long name widens the detail heading: {heading:?}"
+    );
+    for selector in ["briefing-roster-row-0", "briefing-roster-row-1"] {
+        let row = cx
+            .debug_bounds(selector)
+            .unwrap_or_else(|| panic!("{selector} is drawn"));
+        assert!(
+            row.size.width <= px(260.) + px(1.),
+            "{selector} is wider than the window: {row:?}"
+        );
+    }
+
+    view.read_with(cx, |harness, _| {
+        assert_eq!(harness.applied.as_slice(), [Ok(())]);
+        assert_eq!(
+            harness.controller.selection().map(|row| row.key().clone()),
+            Some(pane_key("w1:p2")),
+            "the visit is bound to the second of two same-named sessions"
+        );
+    });
+    for node in nodes(&tree) {
+        let Some(label) = node["aria"]["label"].as_str() else {
+            continue;
+        };
+        for key in ["w1:p1", "w1:p2", "boot-v1"] {
+            assert!(!label.contains(key), "{label} reads out {key}");
+        }
+    }
 }
