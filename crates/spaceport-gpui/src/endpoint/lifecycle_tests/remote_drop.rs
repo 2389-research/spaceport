@@ -201,6 +201,9 @@ fn a_refusal_that_arrives_after_its_stop_still_waits_the_longest_delay() {
     let (mut endpoint, _server) = connected_endpoint("ssh:remote");
     endpoint.connection.handle.as_ref().unwrap().disconnect();
     let dropped = Instant::now();
+    // The stopped handle is read from the handle itself, not the inbox, so
+    // this poll retires it and records the outage even when a worker holds the
+    // lock the projection reads under `try_lock`.
     endpoint.poll(dropped);
     assert_eq!(endpoint.outage(), Some("connection lost"));
     assert_eq!(endpoint.retry_at(), dropped + endpoint.retry_delay());
@@ -217,8 +220,13 @@ fn a_refusal_that_arrives_after_its_stop_still_waits_the_longest_delay() {
         crate::state::localize,
     );
     let arrived = dropped + Duration::from_millis(16);
-    endpoint.poll(arrived);
-    assert_eq!(endpoint.outage(), Some(error.as_str()));
+    // The worker can hold the inbox while it ends; that poll projects nothing
+    // and the next delivers the refusal. Drive polls with the arrival instant
+    // fixed so the longest-delay deadline stays exact.
+    wait_until(|| {
+        endpoint.poll(arrived);
+        endpoint.outage() == Some(error.as_str())
+    });
     assert_eq!(endpoint.retry_at(), arrived + MAX_RETRY_DELAY);
 }
 
