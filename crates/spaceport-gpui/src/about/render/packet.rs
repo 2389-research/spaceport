@@ -28,7 +28,8 @@
 use super::glyphs::{self, Lettering};
 use super::palette::{Ink, rgb};
 use super::vector::Pos;
-use super::{Rgba, Surface, blend, mask, math, phase, pixel, score, vector};
+use super::{Rgba, Surface, blend, mask, math, phase, pixel, residue, score, vector};
+use crate::about::model::Receipts;
 use crate::about::model::branch;
 use crate::about::model::{Plan, Point, Pulses, Sample, Signal};
 
@@ -126,6 +127,11 @@ const TUNNEL: [Rgba; 5] = [
 
 /// The dark the tunnel's core is blended toward.
 const CORE: Rgba = rgb(0x09031c);
+
+/// The ink a residue root is drawn in on the Pixel plate, before the palette
+/// recolours it: the scene's own primary violet, which no cell of the tunnel is
+/// painted in, so a mark never paints the colour already laid down under it.
+const ROOT: Rgba = rgb(0xbf9cff);
 
 /// The cylinder's corner constants, as disk.c spells them: the diagonal's own
 /// angle, a quarter turn and a half turn, coarse enough that the kit's ratio
@@ -296,6 +302,10 @@ pub(in crate::about) fn draw_vector(
     route(surface, inks, t, &signal.pulses, visual);
     send(surface, inks, t, &signal.pulses, visual);
     branches(surface, inks, t, &signal.branches);
+    // The roots residue anchors stand on the late fibres the branches leave, so
+    // they go down with the branches: the plug, the shutter, the twisted vanes and
+    // the name are the scene's foreground and stay over them.
+    residue::points(surface, signal.receipts.iter(), inks.hot, inks.primary);
     if lettering {
         plug(surface, inks);
     }
@@ -314,6 +324,7 @@ pub(in crate::about) fn draw_pixel(
     t: f32,
     lettering: bool,
     plate: &mut mask::Cache,
+    receipts: &Receipts,
 ) {
     let (drift_x, drift_y) = drift(t);
     for row in 0..pixel::HEIGHT as i32 {
@@ -326,6 +337,9 @@ pub(in crate::about) fn draw_pixel(
             pixel::dot(surface, column, row, shade);
         }
     }
+    // The roots a mark anchored are drawn over the finished tunnel and under the
+    // plate wordmark.
+    residue::cells(surface, receipts, ROOT);
     if lettering {
         mask::draw(surface, plate, &mask::ARTWORK, RENDERER, t);
     }

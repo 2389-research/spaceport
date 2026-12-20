@@ -231,7 +231,9 @@ fn pixel_pass(
             nebula.get_or_insert_with(outer::Nebula::new),
             &signal.receipts,
         ),
-        packet::RENDERER => packet::draw_pixel(surface, inks, t, lettering, plate),
+        packet::RENDERER => {
+            packet::draw_pixel(surface, inks, t, lettering, plate, &signal.receipts)
+        }
         _ => {}
     }
 }
