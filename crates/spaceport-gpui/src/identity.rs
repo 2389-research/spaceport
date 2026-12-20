@@ -1,9 +1,9 @@
-// ABOUTME: The session identity's model: owner keys, labels, states, requests and the two display sizes.
-// ABOUTME: Holds no GPUI type but `paint`, which draws what the measured lists already decided.
+// ABOUTME: The session identity's model: owner keys, labels, states, requests, the two sizes and Callsign's art.
+// ABOUTME: Holds GPUI types only in `sign` and `paint`, which draw what the model already decided.
 //!
-//! The session identity of PRD Draft 2.0 (§04, §05, §09, §10–§12) as logic and
-//! one plain painter: no preference, no window, no material and no motion. Nine
-//! pieces do the work, and every later slice reads them instead of recomputing
+//! The session identity of PRD Draft 2.0 (§04, §05, §09, §10–§12, §15, §26) as
+//! logic and Callsign's painter: no preference, no window and no motion. Each
+//! module does one job, and every later slice reads them instead of recomputing
 //! them.
 //!
 //! - [`hash`] turns an owner's scope and opaque ID into the owner hash `H`,
@@ -34,10 +34,21 @@
 //!   so a density change repaints the same resolved facts, and [`measure`] fits
 //!   a list to the room a pane leaves by measuring its text, giving back the
 //!   plate, the box the mark is clipped to and the hit geometry in one result.
-//! - [`paint`] draws that plate, box and list plainly. It is the one module here
-//!   that holds a GPUI type, and it decides nothing: the shared text path, the
-//!   theme's plate colours and one filled mark slot, with no frosted material,
-//!   dye wash or motion — Callsign's own construction is B2 (#1374).
+//! - [`signs`] is §26's table of the 24 published sign paths, indexed directly by
+//!   `sign`, and [`outline`] reads one into contours and fits its 32-unit view
+//!   box into the mark's box without stretching. Data and plain geometry: no
+//!   file is read, because the painter runs on the UI thread.
+//! - [`sign`] builds the path those contours draw for GPUI, filled by the
+//!   even-odd rule that keeps a hole a hole, and caches it per sign and box.
+//! - [`palette`] is §15's colour: the 20 session dyes, Callsign's ground and its
+//!   two inks, and the colour modes that re-derive them from the design's own
+//!   tonal values, so a session never differs by hue alone.
+//! - [`paint`] draws that plate, box and list as Callsign builds it: the washed
+//!   plate, the sign in the dye on its opaque stock, the folded tab's bare
+//!   silhouette and the shared text path. It holds GPUI types with [`sign`] and
+//!   decides nothing — every colour, size and form was decided before it was
+//!   called — and it moves nothing: the reveal, the fold handoff and the working
+//!   bars are later slices'.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -48,13 +59,13 @@
 
 // The identity layer lands before a window holds it: each piece says which
 // slice reads it, so an allowance outlives only the wait it was written for.
-// A4's display, measure and painter are the first readers of several, and A5
-// (#1372) is the first caller of any of them: a module that only A4's own
-// modules read still waits for that call, so it keeps its allowance until the
-// window draws the corner.
+// A4's display and measure and B2's painter are the first readers of several,
+// and nothing outside this module calls the painter yet: the fit ladder (#1375)
+// is what places the badge in a window, so an entry here keeps its allowance
+// until that call lands.
 #[allow(
     dead_code,
-    reason = "2026-12-19: B2 draws the accepted slot's art (#1374)"
+    reason = "2026-12-20: B2 draws the accepted slot's art; the window draws it (#1375)"
 )]
 pub(crate) mod allocator;
 #[allow(
@@ -84,9 +95,14 @@ pub(crate) mod hash;
 pub(crate) mod label;
 #[allow(
     dead_code,
-    reason = "2026-12-19: A4 fits the corner's list to the room a pane leaves (#1371)"
+    reason = "2026-12-19: A4 and B2 fit the corner's list, plate and mask to a pane (#1371)"
 )]
 pub(crate) mod measure;
+#[allow(
+    dead_code,
+    reason = "2026-12-20: B2 reads a sign's path data into the contours it fits (#1374)"
+)]
+pub(crate) mod outline;
 #[allow(
     dead_code,
     reason = "2026-12-19: A5 binds a resolved owner to a presented pane (#1372)"
@@ -94,12 +110,17 @@ pub(crate) mod measure;
 pub(crate) mod owner;
 #[allow(
     dead_code,
-    reason = "2026-12-19: A4 draws the corner's plate, mark box and list (#1371)"
+    reason = "2026-12-20: B2 draws Callsign's plate, sign and list; the window draws it (#1375)"
 )]
 pub(crate) mod paint;
 #[allow(
     dead_code,
-    reason = "2026-12-19: B2 draws the treatment's form and cut (#1374)"
+    reason = "2026-12-20: B2 derives the session's dye, ground and tinted stops (#1374)"
+)]
+pub(crate) mod palette;
+#[allow(
+    dead_code,
+    reason = "2026-12-20: a treatment that reads F, C and E draws them; Callsign indexes the sign (#1374)"
 )]
 pub(crate) mod permutation;
 #[allow(
@@ -107,6 +128,16 @@ pub(crate) mod permutation;
     reason = "2026-12-19: A5 advances the window's request generation (#1372)"
 )]
 pub(crate) mod request;
+#[allow(
+    dead_code,
+    reason = "2026-12-20: B2 builds the sign's path for the box it is drawn in (#1374)"
+)]
+pub(crate) mod sign;
+#[allow(
+    dead_code,
+    reason = "2026-12-20: B2 indexes the 24 signs by the sign a slot assigns (#1374)"
+)]
+pub(crate) mod signs;
 #[allow(
     dead_code,
     reason = "2026-12-19: A5 asks the corner what it may claim, and paints that (#1372)"

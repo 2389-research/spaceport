@@ -1,12 +1,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
 
+mod callsign;
 mod collisions;
+mod colours;
 mod displays;
 mod fixtures;
 mod harness;
 mod hashing;
 mod labels;
+mod marks;
 mod matrix;
 mod measuring;
 mod owners;

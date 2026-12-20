@@ -1,39 +1,56 @@
-// ABOUTME: The plain badge painter: the measured plate, the mark's box and the display list, drawn in place.
-// ABOUTME: The one GPUI module under `identity/`, and it never washes, blurs, folds or animates.
+// ABOUTME: Callsign's painter: the washed plate, the shaped mark, the folded tab and the fitted list.
+// ABOUTME: Holds GPUI types and decides no colour, size, form or motion: its caller brings all four.
 
-//! A4's drawn-plainly rule (PRD VS-02, §26): the plate the measure step
-//! returned, the box it returned for the mark, and the parts of the list it
-//! fitted — through the app's own text path, in the theme's plate colours, with
-//! one accent-filled mark slot. No frosted material, no dye wash, no motion and
-//! no fold animation. Callsign's own construction is B2 (#1374), which paints
-//! inside exactly this rectangle, mask and hit geometry, so A5's native capture
-//! (#1372) is of real geometry rather than of a mock.
+//! B2's construction of Callsign (PRD §26, §15): the plate the measure step
+//! returned, filled with the session's own ground; the sign the accepted slot
+//! indexes, clipped to the box the measure step returned and filled with the
+//! session's dye; the mask's opaque stock standing in for the reference's 11 px
+//! desaturated blur; and the parts of the list it fitted, through the app's own
+//! text path.
 //!
-//! This is the only module under `identity/` that holds a GPUI type, and it
-//! holds no decision: everything it draws was decided before it was called.
+//! Every colour arrives from [`palette`](super::palette), every form from the
+//! sign table, and every size from [`measure`](super::measure): this module
+//! chooses none of them. It reads the colour mode, the tint and the theme's
+//! accent to ask for the material, draws it with opaque quads (gpui 0.3 has no
+//! backdrop blur, so VS-06's opaque substitute *is* Callsign's plate treatment)
+//! and moves nothing: the reveal, the fold handoff and the working bars are
+//! later slices', and the folded tab keeps its silhouette with no pulse.
+//!
+//! A workspace that holds every slot has no accepted slot, so it has no sign and
+//! no dye: the plate falls back to the theme's own surface and edge, which is
+//! the art H-06 keeps for it.
 
-use gpui::{AnyElement, FontWeight, Rgba, div, prelude::*, px, rgb};
-use spaceport_settings::FontConfig;
+use gpui::{AnyElement, Div, FontWeight, canvas, div, prelude::*, px, rgb};
+use spaceport_settings::{ColorMode, FontConfig, Tint};
 use spaceport_widgets::fonts::StyledFont;
 
-use super::display::Role;
+use super::display::{Density, Role};
 use super::measure::Placement;
+use super::palette::{Field, Wash};
+use super::sign;
 
-/// What the plain painter takes from the window: the two faces the display
-/// list's parts are drawn in, the theme its colours come from, and the size the
-/// measure step measured at.
+/// The width of the contour VS-05 puts on a pale field's mark, in logical
+/// pixels: one hairline, the same in every colour mode.
+const OUTLINE: f32 = 1.;
+
+/// What the painter takes from the window: how the session's material is
+/// coloured, the two faces the display list's parts are drawn in, the size every
+/// part is shaped at, and the theme its text is drawn from.
 pub(crate) struct Ink<'a> {
-    /// The accent the mark's box is filled with. A treatment's own colour is
-    /// B2's, so this is the caller's.
-    pub(crate) accent: Rgba,
+    /// Whether the treatment carries its own dye, neutral values or one hue
+    /// (PRD §15).
+    pub(crate) color_mode: ColorMode,
     /// The face the host, the ordinal, the code and the initials are drawn in.
     pub(crate) mono: &'a FontConfig,
     /// The face the project line is drawn in.
     pub(crate) project: &'a FontConfig,
     /// The size every part is shaped at, which the measure step measured at.
     pub(crate) text_size: f32,
-    /// The theme the plate, its edge and its text take their colours from.
+    /// The theme the text takes its colours from, and the accent a theme tint
+    /// means.
     pub(crate) theme: &'a crate::config::Theme,
+    /// Where a tinted treatment's hue comes from.
+    pub(crate) tint: Tint,
 }
 
 /// The badge, drawn inside the rectangle the measure step returned.
@@ -41,13 +58,10 @@ pub(crate) fn badge(placement: &Placement, ink: &Ink<'_>) -> AnyElement {
     let display = &placement.display;
     let metrics = display.density.metrics();
     let rect = placement.rect;
-    let mark = div()
-        .debug_selector(|| "identity-mark".into())
-        .flex_none()
-        .w(px(metrics.mark))
-        .h(px(metrics.mark))
-        .rounded(px(metrics.mark / 4.))
-        .bg(ink.accent);
+    let wash = wash(placement, ink);
+    let ground = wash.map_or(ink.theme.surface, |wash| wash.ground);
+    let edge = wash.map_or(ink.theme.active, |wash| wash.edge);
+    let mark = mark(placement, wash, ink);
     let line = div().flex().items_center().gap(px(metrics.gap)).children(
         display
             .line
@@ -81,11 +95,79 @@ pub(crate) fn badge(placement: &Placement, ink: &Ink<'_>) -> AnyElement {
         .overflow_hidden()
         .rounded(px(metrics.corners))
         .border_1()
-        .border_color(rgb(ink.theme.active))
-        .bg(rgb(ink.theme.surface))
+        .border_color(rgb(edge))
+        .bg(rgb(ground))
         .px(px(metrics.inset))
         .child(contents)
         .into_any_element()
+}
+
+/// The session's material for the accepted slot, or `None` when the workspace
+/// holds every slot and the badge keeps the theme's own plate.
+fn wash(placement: &Placement, ink: &Ink<'_>) -> Option<Wash> {
+    let slot = placement.display.commit.slot?;
+    let field = Field::of(crate::caption::dark(ink.theme));
+    Wash::of(
+        slot.dye,
+        ink.color_mode,
+        field,
+        ink.tint,
+        ink.theme.primary(),
+    )
+}
+
+/// The mark: the sign the accepted slot indexes, in the session's dye, on the
+/// opaque stock that stands in for the reference's frosted backing. The stock is
+/// the app's small corner radius rather than a pill, because the box clips the
+/// sign: a rounder corner would cut the artwork's own corners, and every sign
+/// keeps its ink clear of them.
+fn mark(placement: &Placement, wash: Option<Wash>, ink: &Ink<'_>) -> Div {
+    let metrics = placement.display.density.metrics();
+    let mask = placement.mask;
+    let stock = wash.map_or(ink.theme.active, |wash| wash.stock);
+    let box_ = div()
+        .debug_selector(|| "identity-mark".into())
+        .flex_none()
+        .w(px(metrics.mark))
+        .h(px(metrics.mark))
+        .rounded(px(crate::config::corners::SMALL))
+        .overflow_hidden()
+        .bg(rgb(stock));
+    let Some((sign, wash)) = placement
+        .display
+        .commit
+        .slot
+        .map(|slot| slot.sign)
+        .zip(wash)
+    else {
+        return box_;
+    };
+    // VS-05's dark outlines belong to pale fields, so only a pale field's
+    // expanded mark draws one; the folded tab keeps §26's bare silhouette.
+    let outlined =
+        placement.display.density == Density::Expanded && !crate::caption::dark(ink.theme);
+    let (contour, fill) = (wash.contour, wash.mark);
+    box_.child(
+        div()
+            .debug_selector(|| "identity-sign".into())
+            .absolute()
+            .size_full()
+            .child(
+                canvas(
+                    |_, _, _| (),
+                    move |_, _, window, _| {
+                        if let Some(path) = sign::filled(sign, mask) {
+                            window.paint_path(path, rgb(fill));
+                        }
+                        if outlined && let Some(path) = sign::outlined(sign, mask, OUTLINE) {
+                            window.paint_path(path, rgb(contour));
+                        }
+                    },
+                )
+                .absolute()
+                .size_full(),
+            ),
+    )
 }
 
 /// One part of the display list, in the face its fact is drawn in: the host and
