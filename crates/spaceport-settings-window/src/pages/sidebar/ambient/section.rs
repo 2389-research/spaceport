@@ -63,7 +63,7 @@ impl Section {
 pub fn section(ambient: Ambient) -> Section {
     match scene(ambient) {
         None => Section::Off,
-        Some(Scene::Beacon | Scene::Garden) => Section::Fleet,
+        Some(Scene::Beacon | Scene::Garden | Scene::Weather) => Section::Fleet,
         Some(Scene::Study(Study::Alien(_))) => Section::Alien,
         Some(Scene::Study(Study::Exo(_))) => Section::Exo,
         Some(Scene::Study(Study::DutyCycle(_))) => Section::DutyCycle,

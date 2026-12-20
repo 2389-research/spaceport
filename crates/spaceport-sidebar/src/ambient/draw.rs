@@ -35,12 +35,14 @@ pub enum Ink {
     /// The theme's muted colour: the marks that frame it.
     Muted,
     /// The status colour the theme draws a blocked agent in: the blocked
-    /// beacon's one mark, and a blocked creature of the fleet garden, so the
-    /// scene's red means what a blocked row's dot means.
+    /// beacon's one mark, a blocked creature of the fleet garden and a blocked
+    /// node of the fleet weather, so the scene's red means what a blocked row's
+    /// dot means.
     Blocked,
-    /// The status colours the fleet garden draws a creature in, from the same
-    /// source the rows draw their own marks from: a working agent's, an idle
-    /// one's, a finished one's, and one whose state the daemon has not named.
+    /// The status colours the fleet garden draws a creature in and the fleet
+    /// weather a node, from the same source the rows draw their own marks from:
+    /// a working agent's, an idle one's, a finished one's, and one whose state
+    /// the daemon has not named.
     Idle,
     Working,
     Done,
@@ -56,8 +58,9 @@ pub enum Ink {
 pub enum Part {
     /// The glow over the whole panel that every frame opens with.
     Floor,
-    /// The study's own figure, and the fleet's marks in the two fleet scenes:
-    /// what a frame is about, and what it keeps whatever the config says.
+    /// The study's own figure, and the fleet's marks in the fleet's three
+    /// scenes: what a frame is about, and what it keeps whatever the config
+    /// says.
     Figure,
     /// The scale of bars down both edges of the panel.
     EdgeCues,

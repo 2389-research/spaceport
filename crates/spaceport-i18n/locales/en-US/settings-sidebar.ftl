@@ -17,12 +17,14 @@ settings-sidebar-footer-auto = Auto
 settings-sidebar-footer-never = Never
 settings-sidebar-ambient-off = Off
 
-## Ambient fleet: the two scenes that read the agents rather than the handoff's
-## instruments. The beacon lights one lamp while any agent is blocked and shows
-## nothing while none is; the garden lives a creature for each agent.
+## Ambient fleet: the three scenes that read the agents rather than the
+## handoff's instruments. The beacon lights one lamp while any agent is blocked
+## and shows nothing while none is; the garden lives a creature for each agent;
+## the weather lays one node per counted agent on a fixed lattice.
 
 settings-sidebar-ambient-beacon = Beacon
 settings-sidebar-ambient-garden = Garden
+settings-sidebar-ambient-weather = Fleet Weather
 
 ## Ambient instrument studies: the ten invented displays.
 

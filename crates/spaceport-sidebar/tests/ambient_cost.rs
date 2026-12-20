@@ -22,7 +22,7 @@ use spaceport_client::protocol::AgentStatus;
 use spaceport_motion::AMBIENT_MAX_FPS;
 use spaceport_settings::Ambient;
 use spaceport_sidebar::ambient::{
-    Creature, Fleet, LOOP, Occupancy, draw::Draw, garden, outline, study,
+    self, Creature, Fleet, FleetCounts, LOOP, Occupancy, draw::Draw, garden, outline, study,
 };
 use std::{
     hint::black_box,
@@ -551,6 +551,82 @@ fn what_a_tick_of_each_cartridge_costs() {
 fn pointer_at(panel: &Panel, tick: usize) -> (f32, f32) {
     let across = (tick % CROSS) as f32 / CROSS as f32;
     (12. + across * (panel.width - 24.), panel.height / 2.)
+}
+
+/// The fleets the fleet weather is measured over: an empty house, one agent of
+/// every state, the harness's own mixed twelve, a full lattice of twenty-four
+/// and a sixty-four-agent fleet past the lattice's slots.
+fn weather_fleets() -> [(&'static str, FleetCounts); 5] {
+    [
+        ("empty", FleetCounts::default()),
+        (
+            "one-each",
+            FleetCounts {
+                blocked: 1,
+                done: 1,
+                idle: 1,
+                unknown: 1,
+                working: 1,
+            },
+        ),
+        ("mixed-12", fleet().counts()),
+        (
+            "full-24",
+            FleetCounts {
+                blocked: 2,
+                done: 4,
+                idle: 6,
+                unknown: 0,
+                working: 12,
+            },
+        ),
+        (
+            "fleet-64",
+            FleetCounts {
+                blocked: 2,
+                done: 8,
+                idle: 14,
+                unknown: 0,
+                working: 40,
+            },
+        ),
+    ]
+}
+
+/// What one frame of the fleet weather costs across the fleets its lattice was
+/// capped for: a row per fleet at the sidebar's own width, walking one loop of
+/// the animation through its own entry point, with the counts the caller builds
+/// from the fleet.
+///
+/// Each row reports the draws one frame made, so the lattice's own ceiling — a
+/// node's handful of shapes per slot, whatever the fleet's size — is read beside
+/// the time it cost.
+#[test]
+#[ignore = "a measurement, not a regression: run with --release --ignored --nocapture"]
+fn what_a_frame_of_the_fleet_weather_costs() {
+    let panel = &PANELS[0];
+    for (name, counts) in weather_fleets() {
+        let mut best = f64::MAX;
+        let mut draws = 0;
+        for _ in 0..SAMPLES {
+            let mut elapsed = 0.;
+            for phase in 0..PHASES {
+                let seconds = phase as f32 / 10.;
+                let started = Instant::now();
+                let frame =
+                    ambient::fleet::frame(panel.width, panel.height, seconds, panel.bands, counts);
+                elapsed += started.elapsed().as_secs_f64() * 1000.;
+                draws = black_box(&frame).draws.len();
+            }
+            best = best.min(elapsed / PHASES as f64);
+        }
+        eprintln!(
+            "COST weather={name} agents={} frame={best:.4}ms budget={TICK_BUDGET_MS:.3}ms \
+             core60={:.2}% draws={draws}",
+            counts.total(),
+            best * 60. / 10.,
+        );
+    }
 }
 
 /// The floor: a panel whose gap is too short for a figure, which keeps the

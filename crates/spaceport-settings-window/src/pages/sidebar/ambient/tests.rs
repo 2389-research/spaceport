@@ -243,8 +243,8 @@ fn a_query_keeps_only_what_matches() {
     );
     assert_eq!(
         listed("fleet"),
-        vec![Ambient::Beacon, Ambient::Garden],
-        "the fleet's two scenes answer to its name"
+        vec![Ambient::Beacon, Ambient::Garden, Ambient::Weather],
+        "the fleet's three scenes answer to its name"
     );
     assert_eq!(
         listed("duty cycle"),
@@ -495,8 +495,8 @@ fn the_grid_draws_the_columns_the_keys_step(cx: &mut TestAppContext) {
     );
 }
 
-/// The line above the gallery counts what the query left of the seventy-six
-/// there are, or names the seventy-six while it is empty.
+/// The line above the gallery counts what the query left of the seventy-seven
+/// there are, or names the seventy-seven while it is empty.
 #[test]
 fn the_count_names_what_the_query_left() {
     let counted_for = |query: &str| {
@@ -733,7 +733,7 @@ fn a_preview_takes_the_inks_the_setting_asks_for() {
             "the theme's inks are the default"
         );
         // A style with no study keeps the window's own inks either way.
-        for style in [Ambient::Off, Ambient::Beacon] {
+        for style in [Ambient::Off, Ambient::Beacon, Ambient::Weather] {
             assert_eq!(
                 preview_ink(look, style, AmbientColours::Own),
                 Ink::of(theme)
