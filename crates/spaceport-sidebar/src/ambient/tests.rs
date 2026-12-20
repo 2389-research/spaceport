@@ -28,7 +28,18 @@ fn off_builds_no_layer_and_a_study_builds_one() {
     let measured = Occupancy::new();
     let fleet = Fleet::default();
     let ornaments = AmbientOrnaments::default();
-    assert!(layer(Ambient::Off, ornaments, INK, fleet.clone(), &measured, None).is_none());
+    assert!(
+        layer(
+            Ambient::Off,
+            ornaments,
+            INK,
+            fleet.clone(),
+            &measured,
+            None,
+            None
+        )
+        .is_none()
+    );
     assert!(
         layer(
             Ambient::Lock,
@@ -36,6 +47,7 @@ fn off_builds_no_layer_and_a_study_builds_one() {
             INK,
             fleet.clone(),
             &measured,
+            None,
             None
         )
         .is_some()
@@ -47,6 +59,7 @@ fn off_builds_no_layer_and_a_study_builds_one() {
             INK,
             fleet.clone(),
             &measured,
+            None,
             None
         )
         .is_some()
@@ -58,6 +71,7 @@ fn off_builds_no_layer_and_a_study_builds_one() {
             INK,
             fleet.clone(),
             &measured,
+            None,
             None
         )
         .is_some()
@@ -69,11 +83,23 @@ fn off_builds_no_layer_and_a_study_builds_one() {
             INK,
             fleet.clone(),
             &measured,
+            None,
             None
         )
         .is_some()
     );
-    assert!(layer(Ambient::Weather, ornaments, INK, fleet, &measured, None).is_some());
+    assert!(
+        layer(
+            Ambient::Weather,
+            ornaments,
+            INK,
+            fleet,
+            &measured,
+            None,
+            None
+        )
+        .is_some()
+    );
 }
 
 /// A light theme, made of the handoff's own light tokens on a theme that needs

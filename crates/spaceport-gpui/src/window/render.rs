@@ -324,12 +324,20 @@ impl SpaceportWindow {
                 **shown == Shown::Terminal && primary.is_none_or(|group| group == slot.id)
             })
             .map(|(slot, _)| *slot);
+        // The ambient layer draws only while the sidebar's style is on and
+        // the rows panel shows: a column with no scene draws no gap box to see
+        // the pointer leave, so a hover the scene recorded before it went away
+        // is dropped.
+        let ambient = self
+            .ambient_layer_shown()
+            .then(|| self.ambient_view.clone());
+        if ambient.is_none() {
+            self.ambient_view.update(cx, |view, _| view.gap_idle());
+        }
         let sidebar = self
             .sidebar_column_width(f32::from(window.viewport_size().width))
             .map(|width| Sidebar {
-                ambient: self
-                    .ambient_layer_shown()
-                    .then(|| self.ambient_view.clone()),
+                ambient,
                 view: crate::sidebar::view_element(
                     &self.sidebar_view,
                     width,

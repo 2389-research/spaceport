@@ -15,6 +15,8 @@
 //! handed a playfield of its own and the fleet the window's hosts report, so a
 //! hover draws this view again, a click opens the row a creature stands for, and
 //! a click in the gap nudges the creature under it or ripples where it landed.
+//! Every style is also handed the gap as the ambient gallery's click target, so
+//! a click on the empty space opens the gallery beside the sidebar.
 
 use crate::window::SpaceportWindow;
 use gpui::{
@@ -31,6 +33,10 @@ pub(crate) struct AmbientView {
     /// dropped when this view draws again under a style that does not, so only
     /// the garden holds any of it.
     playfield: Option<ambient::garden::Playfield>,
+    /// The gap box as the ambient gallery's click target, made once and shared
+    /// into every frame's layer from then on. Every style draws it; a style
+    /// with no gap box registers no listener.
+    gap: Option<ambient::GapTarget>,
     /// The fleet the last frame drew from, so a fleet the window's hosts report
     /// differently knows whether the scene has anything new to show.
     drawn_fleet: Option<ambient::Fleet>,
@@ -45,6 +51,7 @@ impl AmbientView {
         Self {
             window,
             playfield: None,
+            gap: None,
             drawn_fleet: None,
             #[cfg(test)]
             renders: 0,
@@ -100,6 +107,58 @@ impl AmbientView {
             .and_then(ambient::garden::Playfield::released_at)
     }
 
+    /// The cursor the gap offered the window on the last painted frame, for a
+    /// test that drives the pointer onto the gap and onto a row beside it.
+    #[cfg(test)]
+    pub(crate) fn gap_cursor(&self) -> Option<gpui::CursorStyle> {
+        self.gap.as_ref().and_then(ambient::GapTarget::cursor)
+    }
+
+    /// Whether the gap target still records a pointer inside its box, for a
+    /// test that removes the box while the pointer rests on it.
+    #[cfg(test)]
+    pub(crate) fn gap_hovered(&self) -> bool {
+        self.gap.as_ref().is_some_and(ambient::GapTarget::hovered)
+    }
+
+    /// Clears the pointer the gap target last recorded, for a window whose
+    /// scene is not mounted this frame: no gap box is drawn to see the pointer
+    /// leave, so a hover from before must not linger.
+    pub(crate) fn gap_idle(&self) {
+        if let Some(gap) = &self.gap {
+            gap.idle();
+        }
+    }
+
+    /// The sidebar's free region as the ambient gallery's click target, made
+    /// once and shared into every frame's layer from then on. A hover draws
+    /// this view again so the pointer affordance follows the pointer, a click
+    /// opens the gallery beside the sidebar, and an open menu or gallery keeps
+    /// the press for itself.
+    fn gap_target(&mut self, cx: &mut Context<Self>) -> ambient::GapTarget {
+        if let Some(gap) = &self.gap {
+            return gap.clone();
+        }
+        let me = cx.entity().downgrade();
+        let opener = self.window.clone();
+        let cover = self.window.clone();
+        let gap = ambient::GapTarget::new(
+            move |cx: &mut App| {
+                let _ = me.update(cx, |_, cx| cx.notify());
+            },
+            move |window: &mut Window, cx: &mut App| {
+                let _ = opener.update(cx, |view, cx| view.open_ambient_picker(window, cx));
+            },
+            move |cx: &mut App| {
+                cover
+                    .read_with(cx, |view, _| view.menu.page.is_some())
+                    .unwrap_or(true)
+            },
+        );
+        self.gap = Some(gap.clone());
+        gap
+    }
+
     /// The playfield the garden takes the pointer with, made once and shared
     /// into every frame's animation from then on. It reports through this view,
     /// which draws again when the pointer comes to another creature or leaves
@@ -147,6 +206,7 @@ impl Render for AmbientView {
             self.playfield = None;
         }
         let playfield = pointer_style.then(|| self.playfield(cx));
+        let gap = self.gap_target(cx);
         // Only the scenes that draw from the fleet read a snapshot for it: a
         // study's figure is the loop's, and reads nothing of the house.
         let reads_fleet = self
@@ -182,6 +242,7 @@ impl Render for AmbientView {
                         fleet,
                         &view.ambient_occupancy,
                         playfield,
+                        Some(gap),
                     ))
                     .into_any_element()
             })

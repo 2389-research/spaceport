@@ -55,9 +55,11 @@ mounts it absolute over the panel, under the rows.
   study's shapes go into a second box as tall as the gap the rows leave, and
   that box clips them too.
 - It makes no accessibility nodes, and it takes no pointer events except over
-  the garden's own playfield: the box the frame is cut to is exactly the gap,
-  so everything the pointer does over a row is the row's, as it is with the
-  style off.
+  the gap box the frame is cut to: the garden's playfield reads the pointer
+  there, and where a frame draws a figure that box is also the ambient
+  gallery's click target, watched on the window in the capture phase with no
+  hitbox of its own. Everything the pointer does over a row is the row's, as
+  it is with the style off.
 - A style that draws nothing adds no element at all: `off` paints exactly what
   the sidebar painted before the layer existed.
 
@@ -65,6 +67,34 @@ The gap is measured, not inferred. Each part of the sidebar reports the bounds
 it was laid out at, and the layer draws against what the frame before
 reported. A pinned host, a search field in place of a heading and a footer
 that appears move the gap without changing any row count.
+
+## Opening the gallery from the gap
+
+A click on the empty gap opens the same ambient gallery the `ambient_style`
+command opens, beside the sidebar. The reviewed mockup is at
+[spaceport-ambient-gap-click](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-gap-click/)
+(card #1251).
+
+- The target is the `sidebar-ambient-gap` box the layer already boxes from the
+  measured occupancy, so it exists only while `ambient_layer_shown()` is true
+  and the frame draws a figure in a gap. With the scene off, a collapsed or
+  hidden column, the rail, or rows that fill the panel (no gap box, or nothing
+  above the floor), a click opens nothing and the pointer stays an arrow.
+- The listeners are the window's own, registered in the capture phase over
+  that box and never stopping an event, so the layer still claims no hitbox
+  and adds no accessibility node for any style. A row's click stays the row's.
+- A click is a press and a release within 6 pixels, both inside the gap, and
+  for the garden neither on a creature. A drag opens nothing. A press while a
+  menu or gallery is open belongs to its overlay, so clicking the gap while
+  the gallery is open dismisses it instead of reopening it.
+- The pointer affordance is the pointing hand, offered to the window cursor
+  during the gap's paint only while the pointer is inside the gap box and no
+  overlay owns the click. A hover the box recorded is cleared when the box
+  leaves or the scene unmounts, so a box that returns waits for a new move
+  before it offers the hand. Because it is not a hitbox or a role, the
+  accessibility tree is unchanged for every style.
+- With the garden on, an empty-gap click still ripples the garden and also
+  opens the gallery; a click on a creature opens only its row.
 
 ## The 77 styles
 
@@ -137,11 +167,12 @@ The one action is a click on a creature: it opens that agent's row, which is the
 visit the row's own click makes, so the garden is a pointer shortcut onto an
 action the list already has rather than a new surface. A click is a press and a
 release on the same creature, so a drag that began in the gap is nobody's. The
-gap has no hitbox of its own, so the pointer keeps its arrow over a creature:
-the hover ring is the only thing that says a creature can be clicked, and it is
-drawn at two fifths of the layer's ceiling. Nothing is sent to a session, no
-block is cleared, and no key reaches the garden: the terminal keeps the
-keyboard.
+gap has no hitbox of its own: the hover ring marks the creature under the
+pointer, drawn at two fifths of the layer's ceiling, and the pointing hand
+over the gap box is the ambient gallery's affordance (above). A click on empty
+gap ripples where it landed and opens the gallery too; a click on a creature
+opens only its row. Nothing is sent to a session, no block is cleared, and no
+key reaches the garden: the terminal keeps the keyboard.
 
 The weather is the fleet counted rather than listed: the scene's input is
 `FleetCounts` — `working`, `blocked`, `idle`, `done` and the state the daemon has
