@@ -15,9 +15,10 @@ use crate::notifications::{ClipboardToastSettings, NotificationSettings as Saved
 use crate::{
     Accent, AgentEntry, AgentSkillConfig, AgentsPlacement, AppIcon, Backdrop, BellConfig,
     ClipboardToast, Error, Features, FontConfig, FontSettings, Layout, NotificationConfig,
-    OptionAsAlt, Padding, Result, SidebarLayout, SidebarStyle, SoundConfig, SshConfig, StatusBar,
-    StatusIcons, TabLabels, TabLayoutMode, ThemeName, Weight, Worktrees, Zen, chat, daemon,
-    devices, font_weight, fonts, palette, sidebar_style, status_icons, worktrees, zen,
+    OptionAsAlt, Padding, Result, SessionIdentity, SidebarLayout, SidebarStyle, SoundConfig,
+    SshConfig, StatusBar, StatusIcons, TabLabels, TabLayoutMode, ThemeName, Weight, Worktrees, Zen,
+    chat, daemon, devices, font_weight, fonts, palette, session_identity, sidebar_style,
+    status_icons, worktrees, zen,
 };
 use daemon::{Daemon, daemon_settings};
 use devices::{DeviceSettings, MAX_DEVICES};
@@ -115,6 +116,10 @@ pub struct Config {
     pub quiet_after: crate::QuietAfter,
     /// Whether Spaceport connects to Rex on its next macOS launch.
     pub rex_enabled: bool,
+    /// `[session_identity]`: whether a pane draws a session's identity badge,
+    /// and how it draws it. Off for every install until a person turns it on
+    /// in Settings.
+    pub session_identity: SessionIdentity,
     /// Whether this instance publishes a presence record for peers, and reads
     /// the records they leave beside it. Off unless the file turns it on.
     pub share_enabled: bool,
@@ -240,6 +245,7 @@ impl Default for Config {
             pane_keys: PaneKeys::new(),
             quiet_after: crate::QuietAfter::default(),
             rex_enabled: false,
+            session_identity: SessionIdentity::default(),
             share_enabled: false,
             show_agent_idle_age: true,
             show_agents: true,
@@ -319,6 +325,7 @@ struct Settings {
     pane_keys: PaneKeys,
     quiet_after: crate::QuietAfter,
     rex_enabled: bool,
+    session_identity: session_identity::SessionIdentitySettings,
     share_enabled: bool,
     show_agent_idle_age: Option<bool>,
     show_agents: Option<bool>,
@@ -574,6 +581,7 @@ impl Config {
         config.layout = settings.layout;
         config.language = settings.language.unwrap_or_default();
         config.sidebar_style = settings.sidebar.style()?;
+        config.session_identity = settings.session_identity.resolve(mode)?;
         config.keybinding_overrides = settings.keybindings;
         config.pane_keys = settings.pane_keys;
         if settings.devices.len() > MAX_DEVICES {
