@@ -70,10 +70,11 @@ fn nothing_outside_the_draft_names_the_feature_s_keys() {
             })
         })
         .map(|path| {
+            // One spelling per source file on every platform.
             path.strip_prefix(crates)
                 .unwrap_or(path)
                 .to_string_lossy()
-                .into_owned()
+                .replace('\\', "/")
         })
         .collect::<Vec<_>>();
     assert_eq!(
