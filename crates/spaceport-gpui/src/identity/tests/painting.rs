@@ -2,7 +2,7 @@
 // ABOUTME: A GPUI test: the shaped width is the window's, so the model stays pinned headless.
 use super::*;
 
-use display::Density;
+use display::{Density, Role};
 use fixtures::{FIRST, commit};
 use gpui::{
     Bounds, Pixels, SharedString, TestAppContext, TextRun, Window, div, prelude::*, px, rgb, size,
