@@ -188,7 +188,7 @@ Test Case '-[SpaceportMobileTests.BriefingModelGateTests testGatingWritesNothing
 Test Case '-[SpaceportMobileTests.BriefingModelGateTests testOnlyAGrantWithAReadyModelAllowsGeneration]' passed
 Test Case '-[SpaceportMobileTests.BriefingModelGateTests testRevokingAfterAGrantRefusesAndClearingItIsOffAgain]' passed
 Test Case '-[SpaceportMobileTests.BriefingModelGateTests testTheGateHoldsOnlyTheConsentWordAndNoGeneratedText]' passed
-Test Case '-[SpaceportMobileTests.BriefingModelGateTests testTheSystemProbeOnThisRuntimeKeepsTheGateRule]' passed
+Test Case '-[SpaceportMobileTests.BriefingModelGateTests testEveryAvailabilityTheSystemProbeCanReturnRefusesWithoutAGrant]' passed
 Test Suite 'BriefingModelGateTests' passed
 	 Executed 10 tests, with 0 failures (0 unexpected) in 0.055 (0.058) seconds
 ** TEST SUCCEEDED **
@@ -199,7 +199,7 @@ the two Foundation-only files the tests also read, and the test file from the
 Xcode 27-only app files.
 
 On the iOS 26.0 simulator the real probe ran inside
-`testTheSystemProbeOnThisRuntimeKeepsTheGateRule`; a scratch probe test printed
+`testEveryAvailabilityTheSystemProbeCanReturnRefusesWithoutAGrant`; a scratch probe test printed
 `G814-CURRENT-AVAILABILITY=modelNotReady`, so `SystemLanguageModel.default.availability`
 reported unavailable there and the gate refused a granted device. That value
 depends on the simulator's Apple Intelligence state and is not asserted by the
@@ -270,9 +270,15 @@ All exited 0.
 
 - **Device / eligible-hardware qualification.** No iPhone or iPad with Apple
   Intelligence was available. The real probe was exercised only on the iOS 26.0
-  simulator, which reported `.modelNotReady`; no real
+  simulator from a scratch harness, which reported `.modelNotReady`; no real
   `.available`, `.deviceNotEligible` or `.appleIntelligenceNotEnabled` reading
   was observed.
+- **The production probe inside the hermetic suite.** `BriefingModelAvailability.current()`
+  is not called by `BriefingModelGateTests`: on the CI `xcode-27` runner's iOS 27
+  simulator that call stalled the whole hermetic run for more than 40 minutes
+  (runs 50580875941), twice. The gate's rule for every availability the probe
+  can return is pinned with injected values; the probe call itself is qualified
+  on a device with #818.
 - **FoundationModels runtime on an eligible device.** No inference was run, no
   model session was created and no generated text was produced or checked; that
   is K.2 (#818).

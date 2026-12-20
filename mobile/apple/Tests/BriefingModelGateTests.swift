@@ -203,16 +203,15 @@ final class BriefingModelGateTests: XCTestCase {
                                          TerminalPreferences.composeReturn, BriefingEntry.preference])
     }
 
-    func testTheSystemProbeOnThisRuntimeKeepsTheGateRule() {
-        // The production adapter runs on the simulator or device this suite is
-        // on: whatever the system reports, the same rule holds and no consent
-        // never allows generation.
-        let availability = BriefingModelAvailability.current()
-        for consent in Self.consents {
-            XCTAssertEqual(BriefingModelGate(consent: consent).decision(availability: availability),
-                           requiredDecision(consent, availability), "\(consent) on \(availability)")
+    /// The production adapter asks the OS on a real device; this hermetic
+    /// suite must not call it. On the iOS 27 simulator the call stalled the
+    /// whole hermetic run for over 40 minutes, so `BriefingModelAvailability.current()`
+    /// is qualified on eligible hardware (#818) and recorded `not_run` in the
+    /// evidence. Every availability it can return is pinned above.
+    func testEveryAvailabilityTheSystemProbeCanReturnRefusesWithoutAGrant() {
+        for availability in Self.availabilities {
+            XCTAssertEqual(BriefingModelGate(consent: .off).decision(availability: availability),
+                           .refused(.off), "\(availability)")
         }
-        XCTAssertEqual(BriefingModelGate(consent: .off).decision(availability: availability),
-                       .refused(.off), "\(availability)")
     }
 }
