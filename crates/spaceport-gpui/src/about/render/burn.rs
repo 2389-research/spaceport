@@ -27,7 +27,8 @@ use super::glyphs::{self, Lettering};
 use super::palette::{Ink, rgb};
 use super::relay::Point;
 use super::vector::Pos;
-use super::{Rgba, Surface, blend, mask, math, phase, pixel, relay, score, vector};
+use super::{Rgba, Surface, blend, mask, math, phase, pixel, relay, residue, score, vector};
+use crate::about::model::Receipts;
 
 /// The renderer id the kit draws Burn Rate at: `field.c`'s `case 4`, which is
 /// also the family its inks come from, its row in the score's tables, and the
@@ -212,8 +213,20 @@ const GAUGES: usize = 3;
 const GAUGE_ROW: f32 = 88.;
 const GAUGE_BARS: i32 = 11;
 
-/// The sparks that climb the lower right of the frame.
+/// The sparks that climb the lower right of the frame: 24 of them, launched from a
+/// band 267 units wide at row 282, each climbing 58 units over its own turn of the
+/// clock and swaying 5 units either way as it goes.
 const SPARKS: usize = 24;
+pub(in crate::about) const SPARK_LEFT: f32 = 447.;
+pub(in crate::about) const SPARK_SPAN: f32 = 267.;
+pub(in crate::about) const SPARK_ORIGIN: f32 = 282.;
+pub(in crate::about) const SPARK_CLIMB: f32 = 58.;
+const SPARK_RATE: f32 = 0.27;
+const SPARK_SWAY: f32 = 5.;
+
+/// The spark's own stroke, from where it burns: two units right and five up.
+pub(in crate::about) const SPARK_STROKE_X: f32 = 2.;
+pub(in crate::about) const SPARK_STROKE_Y: f32 = -5.;
 
 /// Where and how the scene sets its name: 1.39 units a step of the nine-line
 /// lattice, in the slanted style, stamped in the stencil face whose boxes skip
@@ -241,6 +254,11 @@ const FLAME: [Rgba; 7] = [
 /// The furnace's embers, its orbital glints and the two ends of the bright edge
 /// the solids are drawn in, with the dark one a row below.
 const SPARK: Rgba = rgb(0xffac46);
+
+/// The ink a residue spark is drawn in on the Pixel plate, before the palette
+/// recolours it: a pale ember of its own, so a mark never paints the colour the
+/// furnace has already laid down in the cell it lands in.
+const RESIDUE: Rgba = rgb(0xffd6a0);
 const GLINT_INK: Rgba = rgb(0xff762d);
 const SOLID: [Rgba; 2] = [rgb(0xf0412d), rgb(0xffffae)];
 const SOLID_DARK: Rgba = rgb(0x9d1c25);
@@ -381,7 +399,13 @@ pub(in crate::about) fn ember(column: usize, row: usize, t: f32, pulse: f32) -> 
 }
 
 /// The Vector treatment at `t`, drawn in `inks`.
-pub(in crate::about) fn draw_vector(surface: &mut Surface, inks: &Ink, t: f32, lettering: bool) {
+pub(in crate::about) fn draw_vector(
+    surface: &mut Surface,
+    inks: &Ink,
+    t: f32,
+    lettering: bool,
+    receipts: &Receipts,
+) {
     let beat = score::beat(t, BPM);
     let kick = score::kick(beat);
     encoder(surface, inks, t);
@@ -403,6 +427,7 @@ pub(in crate::about) fn draw_vector(surface: &mut Surface, inks: &Ink, t: f32, l
         );
     }
     burners(surface, inks, t, beat);
+    sparks(surface, inks, receipts);
     glyphs::draw(
         surface,
         Lettering {
@@ -596,16 +621,50 @@ fn burners(surface: &mut Surface, inks: &Ink, t: f32, beat: f32) {
         }
     }
     for spark in 0..SPARKS {
-        let f = math::phase(0.27 * t + math::sample(spark as u32));
-        let x = 447. + math::sample(spark as u32 + 25) * 267. + 5. * phase::sn(t + spark as f32);
-        vector::ln(
+        let f = math::phase(SPARK_RATE * t + math::sample(spark as u32));
+        let x = SPARK_LEFT + math::sample(spark as u32 + 25) * SPARK_SPAN + sway(t + spark as f32);
+        spark_light(
             surface,
             x,
-            282. - f * 58.,
-            x + 2.,
-            277. - f * 58.,
+            SPARK_ORIGIN - f * SPARK_CLIMB,
             inks.third,
             0.84 * (1. - f),
+        );
+    }
+}
+
+/// How far a spark stands from its origin `angle` radians into its sway: the
+/// scene's own [`SPARK_SWAY`], which a residue spark sways with too.
+fn sway(angle: f32) -> f32 {
+    SPARK_SWAY * phase::sn(angle)
+}
+
+/// One spark of the lower right: the scene's own stroke, two units right and five
+/// up from where it burns, at the share of the light the spark is drawn at.
+pub(in crate::about) fn spark_light(surface: &mut Surface, x: f32, y: f32, ink: Rgba, alpha: f32) {
+    vector::ln(
+        surface,
+        x,
+        y,
+        x + SPARK_STROKE_X,
+        y + SPARK_STROKE_Y,
+        ink,
+        alpha,
+    );
+}
+
+/// The sparks a committed switch into the scene draws: each residue mark burns as
+/// a spark of its own, launched from its own origin and climbing its own turn of
+/// the clock. The scene's own sparks and heaters are drawn first, so the marks lie
+/// over them, and the name is drawn after them.
+fn sparks(surface: &mut Surface, inks: &Ink, receipts: &Receipts) {
+    for receipt in receipts.iter() {
+        spark_light(
+            surface,
+            receipt.at.x,
+            receipt.at.y,
+            inks.third,
+            receipt.opacity,
         );
     }
 }
@@ -619,6 +678,7 @@ pub(in crate::about) fn draw_pixel(
     t: f32,
     lettering: bool,
     plate: &mut mask::Cache,
+    receipts: &Receipts,
 ) {
     let pulse = score::kick(score::beat(t, BPM));
     // The heated field is a row at a time: the noise is a function of the depth
@@ -656,6 +716,9 @@ pub(in crate::about) fn draw_pixel(
             GLINT_INK,
         );
     }
+    // The residue burns with the furnace's own sparks: over the sparks and the
+    // heated field, and under the solids and the plate wordmark.
+    residue::cells(surface, receipts, RESIDUE);
     for index in 0..CAGES {
         draw_solid(surface, solid(index, t, pulse));
     }

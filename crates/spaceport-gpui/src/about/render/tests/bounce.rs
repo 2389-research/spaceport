@@ -4,6 +4,7 @@
 //! scenes share, and both treatments' frames.
 
 use super::*;
+use crate::about::model::Receipts;
 use crate::about::render::bounce;
 use crate::about::render::glyphs;
 use crate::about::render::mask::{ARTWORK, Cache};
@@ -35,7 +36,7 @@ fn inks(mode: Palette, pixel: bool) -> Ink {
 fn vector(t: f32, lettering: bool) -> Surface {
     let inks = inks(Palette::FullColor, false);
     let mut surface = Surface::filled(vector::WIDTH, vector::HEIGHT, inks.ground);
-    bounce::draw_vector(&mut surface, &inks, t, lettering);
+    bounce::draw_vector(&mut surface, &inks, t, lettering, &Receipts::default());
     surface
 }
 
@@ -44,7 +45,14 @@ fn pixel(t: f32) -> Surface {
     let inks = inks(Palette::FullColor, true);
     let mut surface = Surface::filled(pixel::WIDTH, pixel::HEIGHT, inks.ground);
     let mut plate = Cache::new(&ARTWORK);
-    bounce::draw_pixel(&mut surface, &inks, t, true, &mut plate);
+    bounce::draw_pixel(
+        &mut surface,
+        &inks,
+        t,
+        true,
+        &mut plate,
+        &Receipts::default(),
+    );
     surface
 }
 
@@ -366,4 +374,153 @@ fn both_treatments_draw_the_scene() {
         assert!(row < 120., "the lettering reaches row {row}");
     }
     assert!(differing > 6_000, "the name draws {differing} samples");
+}
+
+/// The residue a committed switch out of Deep Packet leaves on Bounce Test, read
+/// through the model at `t`, and the floor echo each mark lands as.
+fn echoes(t: f32) -> Receipts {
+    let tips: Vec<crate::about::model::Sample> = (0..64)
+        .map(|index| crate::about::model::Sample {
+            channel: index as u8 % 4,
+            feature: index as u32,
+            point: crate::about::model::Point {
+                x: 0.06 + 0.06 * (index % 8) as f32,
+                y: 0.06 + 0.06 * (index / 8) as f32,
+            },
+            tangent: 0.35 * index as f32,
+        })
+        .collect();
+    let mut model = crate::about::model::Model::new(
+        crate::about::model::Mode::Generative(crate::about::model::Seed::fixed(0x2389)),
+        false,
+    );
+    model.advance(0.5);
+    model.present(&tips);
+    model.leave(crate::about::Scene::DeepPacket);
+    model.advance(f64::from(t));
+    model.receipts(crate::about::Scene::BounceTest, t)
+}
+
+/// A Vector frame at `t` carrying `receipts`.
+fn vector_with(t: f32, lettering: bool, receipts: &Receipts) -> Surface {
+    let inks = inks(Palette::FullColor, false);
+    let mut surface = Surface::filled(vector::WIDTH, vector::HEIGHT, inks.ground);
+    bounce::draw_vector(&mut surface, &inks, t, lettering, receipts);
+    surface
+}
+
+/// A Pixel frame at `t` carrying `receipts`.
+fn pixel_with(t: f32, lettering: bool, receipts: &Receipts) -> Surface {
+    let inks = inks(Palette::FullColor, true);
+    let mut surface = Surface::filled(pixel::WIDTH, pixel::HEIGHT, inks.ground);
+    let mut plate = Cache::new(&ARTWORK);
+    bounce::draw_pixel(&mut surface, &inks, t, lettering, &mut plate, receipts);
+    surface
+}
+
+/// Every echo lands on the floor the scene drew and nowhere else: the marks change
+/// no sample above the far row or below the near one, and they do change samples.
+#[test]
+fn the_echoes_land_on_the_floor_the_scene_drew() {
+    let t = 1.2;
+    let receipts = echoes(t);
+    let bare = vector(t, true);
+    let marked = vector_with(t, true, &receipts);
+    let reach = 6.;
+    let mut changed = 0;
+    for row in 0..vector::HEIGHT {
+        for column in 0..vector::WIDTH {
+            let index = row * vector::WIDTH + column;
+            if bare.pixels()[index] == marked.pixels()[index] {
+                continue;
+            }
+            changed += 1;
+            let y = row as f32 * vector::UNITS_HEIGHT / vector::HEIGHT as f32;
+            assert!(
+                (bounce::RAY_TOP - reach..=bounce::RAY_FOOT + reach).contains(&y),
+                "an echo changed ({}, {y}), off the floor",
+                column as f32 * vector::UNITS_WIDTH / vector::WIDTH as f32
+            );
+        }
+    }
+    assert!(changed > 0, "the scene drew no echo at all");
+
+    let bare = pixel_with(t, true, &Receipts::default());
+    let marked = pixel_with(t, true, &receipts);
+    let mut cells = 0;
+    for row in 0..pixel::HEIGHT {
+        for column in 0..pixel::WIDTH {
+            let index = row * pixel::WIDTH + column;
+            if bare.pixels()[index] == marked.pixels()[index] {
+                continue;
+            }
+            cells += 1;
+            let y = row as f32 * vector::UNITS_HEIGHT / pixel::HEIGHT as f32;
+            assert!(
+                (bounce::RAY_TOP - 3. ..=bounce::RAY_FOOT + 3.).contains(&y),
+                "an echo changed the cell ({column}, {row}), off the floor"
+            );
+        }
+    }
+    assert!(cells > 0, "the Pixel scene drew no echo at all");
+}
+
+/// The balls fly over the echoes: a ball whose disc stands over a mark hides it, so
+/// a frame drawn with the marks is, inside that disc, the frame drawn without them.
+#[test]
+fn the_balls_stay_over_the_echoes() {
+    // Find an instant where a ball's disc covers a mark outright: a mark at least
+    // four units inside the ball it lands under.
+    let mut found = None;
+    for step in 0..120 {
+        let t = step as f32 * 0.05;
+        for index in 0..bounce::BALLS {
+            let centre = bounce::ball(index, t);
+            let radius = bounce::radius(index);
+            for receipt in echoes(t).iter() {
+                if (receipt.at.x - centre.x).hypot(receipt.at.y - centre.y) + 4. <= radius {
+                    found = Some((t, receipt.at, centre, radius));
+                    break;
+                }
+            }
+            if found.is_some() {
+                break;
+            }
+        }
+        if found.is_some() {
+            break;
+        }
+    }
+    let (t, at, centre, radius) = found.expect("no ball stood over a mark within six seconds");
+
+    let calm = vector(t, true);
+    let marked = vector_with(t, true, &echoes(t));
+    let mut checked = 0;
+    for row in 0..vector::HEIGHT {
+        for column in 0..vector::WIDTH {
+            let (x, y) = (
+                column as f32 * vector::UNITS_WIDTH / vector::WIDTH as f32,
+                row as f32 * vector::UNITS_HEIGHT / vector::HEIGHT as f32,
+            );
+            if (x - centre.x).hypot(y - centre.y) > radius - 2. {
+                continue;
+            }
+            checked += 1;
+            assert_eq!(
+                calm.pixels()[row * vector::WIDTH + column],
+                marked.pixels()[row * vector::WIDTH + column],
+                "the ball at ({}, {}) shows the echo at ({}, {}) through it",
+                centre.x,
+                centre.y,
+                at.x,
+                at.y
+            );
+        }
+    }
+    assert!(
+        checked > 0,
+        "no sample was read inside the ball at ({}, {})",
+        centre.x,
+        centre.y
+    );
 }

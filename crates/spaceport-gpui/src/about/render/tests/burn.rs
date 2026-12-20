@@ -4,6 +4,7 @@
 //! §03's three Checks as named tests.
 
 use super::*;
+use crate::about::model::Receipts;
 use crate::about::render::burn;
 use crate::about::render::glyphs;
 use crate::about::render::mask::{ARTWORK, Cache};
@@ -43,7 +44,7 @@ fn inks(mode: Palette, pixel: bool) -> Ink {
 fn vector(t: f32, lettering: bool) -> Surface {
     let inks = inks(Palette::FullColor, false);
     let mut surface = Surface::filled(vector::WIDTH, vector::HEIGHT, inks.ground);
-    burn::draw_vector(&mut surface, &inks, t, lettering);
+    burn::draw_vector(&mut surface, &inks, t, lettering, &Receipts::default());
     surface
 }
 
@@ -52,7 +53,14 @@ fn pixel(t: f32) -> Surface {
     let inks = inks(Palette::FullColor, true);
     let mut surface = Surface::filled(pixel::WIDTH, pixel::HEIGHT, inks.ground);
     let mut plate = Cache::new(&ARTWORK);
-    burn::draw_pixel(&mut surface, &inks, t, true, &mut plate);
+    burn::draw_pixel(
+        &mut surface,
+        &inks,
+        t,
+        true,
+        &mut plate,
+        &Receipts::default(),
+    );
     surface
 }
 
@@ -411,4 +419,87 @@ fn the_furnace_scrolls_up_through_the_flame_ramp() {
     assert_ne!(burn::ember(240, 200, 0., 0.), burn::ember(241, 200, 0., 0.));
     // The beat warms it: the same ember is paler at the top of a bar.
     assert!(lum(burn::ember(240, 100, 0., 1.)) > lum(burn::ember(240, 100, 0., 0.)));
+}
+
+/// The residue a committed switch out of Deep Packet leaves on Burn Rate, read
+/// through the model at `t`, so the sparks are where the model put them.
+fn residue_sparks(t: f32) -> Receipts {
+    let tips: Vec<crate::about::model::Sample> = (0..24)
+        .map(|index| crate::about::model::Sample {
+            channel: index as u8 % 4,
+            feature: index as u32,
+            point: crate::about::model::Point {
+                x: index as f32 / 24.,
+                y: (index % 6) as f32 / 5.,
+            },
+            tangent: 0.3 * index as f32,
+        })
+        .collect();
+    let mut model = crate::about::model::Model::new(
+        crate::about::model::Mode::Generative(crate::about::model::Seed::fixed(0x2389)),
+        false,
+    );
+    model.advance(0.5);
+    model.present(&tips);
+    model.leave(crate::about::Scene::DeepPacket);
+    model.advance(f64::from(t));
+    model.receipts(crate::about::Scene::BurnRate, t)
+}
+
+/// A Vector frame at `t` carrying `receipts`.
+fn vector_with(t: f32, lettering: bool, receipts: &Receipts) -> Surface {
+    let inks = inks(Palette::FullColor, false);
+    let mut surface = Surface::filled(vector::WIDTH, vector::HEIGHT, inks.ground);
+    burn::draw_vector(&mut surface, &inks, t, lettering, receipts);
+    surface
+}
+
+/// A Pixel frame at `t` carrying `receipts`, the plate stamped or left out.
+fn pixel_with(t: f32, lettering: bool, receipts: &Receipts) -> Surface {
+    let inks = inks(Palette::FullColor, true);
+    let mut surface = Surface::filled(pixel::WIDTH, pixel::HEIGHT, inks.ground);
+    let mut plate = Cache::new(&ARTWORK);
+    burn::draw_pixel(&mut surface, &inks, t, lettering, &mut plate, receipts);
+    surface
+}
+
+/// A residue spark burns in the band the scene's own sparks climb, and nowhere
+/// else: every sample the marks change is inside that band.
+#[test]
+fn the_residue_sparks_burn_in_the_spark_band() {
+    let t = 1.2;
+    let receipts = residue_sparks(t);
+    let bare = vector(t, true);
+    let marked = vector_with(t, true, &receipts);
+    let reach = 8.;
+    let mut changed = 0;
+    for row in 0..vector::HEIGHT {
+        for column in 0..vector::WIDTH {
+            let index = row * vector::WIDTH + column;
+            if bare.pixels()[index] == marked.pixels()[index] {
+                continue;
+            }
+            changed += 1;
+            let (x, y) = (
+                column as f32 * vector::UNITS_WIDTH / vector::WIDTH as f32,
+                row as f32 * vector::UNITS_HEIGHT / vector::HEIGHT as f32,
+            );
+            assert!(
+                (burn::SPARK_LEFT - reach..=burn::SPARK_LEFT + burn::SPARK_SPAN + reach)
+                    .contains(&x)
+                    && (burn::SPARK_ORIGIN - burn::SPARK_CLIMB - reach
+                        ..=burn::SPARK_ORIGIN + reach)
+                        .contains(&y),
+                "a spark changed ({x}, {y}), off the band"
+            );
+        }
+    }
+    assert!(changed > 0, "the scene drew no residue spark at all");
+
+    let bare = pixel_with(t, true, &Receipts::default());
+    let marked = pixel_with(t, true, &receipts);
+    assert!(
+        bare.pixels() != marked.pixels(),
+        "the Pixel furnace drew no residue spark at all"
+    );
 }

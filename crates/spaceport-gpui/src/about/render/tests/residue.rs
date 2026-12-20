@@ -9,7 +9,7 @@ use crate::about::model::{Mode, Model, Point, Receipts, Sample, Seed};
 use crate::about::render::glyphs::{self, Lettering};
 use crate::about::render::mask::{ARTWORK, Cache};
 use crate::about::render::palette::Ink;
-use crate::about::render::{exit, liquid, relay, sea, sector};
+use crate::about::render::{bounce, burn, exit, liquid, relay, sea, sector, sprite};
 use crate::about::session::Palette;
 
 /// The reader's tint, which a Full color scene resolves without reading it.
@@ -67,6 +67,16 @@ fn receivers() -> Vec<Scene> {
         .collect()
 }
 
+/// Whether the scene's Pixel treatment draws a foreground shape after its residue,
+/// so a mark that shape covers is not seen: Burn Rate's three solids stand over the
+/// furnace and the sparks. Those scenes are held to `spent ⊆ dithered` and to marks
+/// actually drawn. That the solids do cover a mark is not pinned by a check of its
+/// own — it is the call order in `burn::draw_pixel` — so a check here would not fail
+/// if the two calls were swapped.
+fn shades_marks(scene: Scene) -> bool {
+    matches!(scene, Scene::BurnRate)
+}
+
 /// The residue `scene` draws after a switch that carried `geometry` into it.
 fn receipts(scene: Scene) -> Receipts {
     let mut model = Model::new(Mode::Generative(Seed::fixed(SEED)), false);
@@ -103,6 +113,9 @@ fn vector(scene: Scene, lettering: bool, receipts: &Receipts) -> Surface {
         Scene::LastExit => exit::draw_vector(&mut surface, &inks, T, lettering, receipts),
         Scene::BadSector => sector::draw_vector(&mut surface, &inks, T, lettering, receipts),
         Scene::SeaOfRam => sea::draw_vector(&mut surface, &inks, T, lettering, receipts),
+        Scene::SpriteRider => sprite::draw_vector(&mut surface, &inks, T, lettering, receipts),
+        Scene::BounceTest => bounce::draw_vector(&mut surface, &inks, T, lettering, receipts),
+        Scene::BurnRate => burn::draw_vector(&mut surface, &inks, T, lettering, receipts),
         _ => {}
     }
     surface
@@ -129,6 +142,15 @@ fn pixel(scene: Scene, lettering: bool, receipts: &Receipts) -> Surface {
             sector::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts)
         }
         Scene::SeaOfRam => sea::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts),
+        Scene::SpriteRider => {
+            sprite::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts)
+        }
+        Scene::BounceTest => {
+            bounce::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts)
+        }
+        Scene::BurnRate => {
+            burn::draw_pixel(&mut surface, &inks, T, lettering, &mut plate, receipts)
+        }
         _ => {}
     }
     surface
@@ -174,6 +196,17 @@ fn name(scene: Scene) -> Option<Lettering> {
         Scene::LastExit => Some(exit::NAME),
         Scene::BadSector => Some(sector::NAME),
         Scene::SeaOfRam => Some(sea::NAME),
+        // Sprite Rider sets its name at the courier's own height, which is the
+        // ship's height at this instant.
+        Scene::SpriteRider => Some(Lettering {
+            origin: vector::Pos {
+                x: sprite::NAME.origin.x,
+                y: sprite::ship(T).y,
+            },
+            ..sprite::NAME
+        }),
+        Scene::BounceTest => Some(bounce::NAME),
+        Scene::BurnRate => Some(burn::NAME),
         _ => None,
     }
 }
@@ -245,10 +278,20 @@ fn the_marks_are_drawn_where_the_model_put_them() {
         spent.sort_unstable();
         let cells = dithered(&receipts);
         assert!(!cells.is_empty(), "{scene:?} dithers no mark in at all");
-        assert_eq!(
-            spent, cells,
-            "{scene:?} drew residue in cells the dither does not fill"
-        );
+        if shades_marks(scene) {
+            assert!(!spent.is_empty(), "{scene:?} drew no residue at all");
+            for cell in &spent {
+                assert!(
+                    cells.contains(cell),
+                    "{scene:?} drew residue in the cell {cell:?} the dither does not fill"
+                );
+            }
+        } else {
+            assert_eq!(
+                spent, cells,
+                "{scene:?} drew residue in cells the dither does not fill"
+            );
+        }
         for (column, row) in spent {
             let near = placed
                 .iter()
@@ -315,6 +358,9 @@ fn the_plate_is_drawn_over_the_marks() {
                 !plate.contains(cell),
                 "{scene:?} lets a mark through the plate at {cell:?}"
             );
+        }
+        if shades_marks(scene) {
+            continue;
         }
         for cell in dithered(&receipts) {
             if !plate.contains(&cell) {

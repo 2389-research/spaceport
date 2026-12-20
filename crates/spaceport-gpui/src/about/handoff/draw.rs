@@ -180,10 +180,10 @@ fn vector_pass(
         relay::RENDERER => relay::draw_vector(surface, inks, t, lettering, &signal.receipts),
         sector::RENDERER => sector::draw_vector(surface, inks, t, lettering, &signal.receipts),
         sea::RENDERER => sea::draw_vector(surface, inks, t, lettering, &signal.receipts),
-        burn::RENDERER => burn::draw_vector(surface, inks, t, lettering),
+        burn::RENDERER => burn::draw_vector(surface, inks, t, lettering, &signal.receipts),
         liquid::RENDERER => liquid::draw_vector(surface, inks, t, lettering, &signal.receipts),
-        sprite::RENDERER => sprite::draw_vector(surface, inks, t, lettering),
-        bounce::RENDERER => bounce::draw_vector(surface, inks, t, lettering),
+        sprite::RENDERER => sprite::draw_vector(surface, inks, t, lettering, &signal.receipts),
+        bounce::RENDERER => bounce::draw_vector(surface, inks, t, lettering, &signal.receipts),
         outer::RENDERER => outer::draw_vector(surface, inks, t, lettering, &signal.receipts),
         packet::RENDERER => packet::draw_vector(surface, inks, t, lettering, signal),
         _ => {}
@@ -212,12 +212,16 @@ fn pixel_pass(
             sector::draw_pixel(surface, inks, t, lettering, plate, &signal.receipts)
         }
         sea::RENDERER => sea::draw_pixel(surface, inks, t, lettering, plate, &signal.receipts),
-        burn::RENDERER => burn::draw_pixel(surface, inks, t, lettering, plate),
+        burn::RENDERER => burn::draw_pixel(surface, inks, t, lettering, plate, &signal.receipts),
         liquid::RENDERER => {
             liquid::draw_pixel(surface, inks, t, lettering, plate, &signal.receipts)
         }
-        sprite::RENDERER => sprite::draw_pixel(surface, inks, t, lettering, plate),
-        bounce::RENDERER => bounce::draw_pixel(surface, inks, t, lettering, plate),
+        sprite::RENDERER => {
+            sprite::draw_pixel(surface, inks, t, lettering, plate, &signal.receipts)
+        }
+        bounce::RENDERER => {
+            bounce::draw_pixel(surface, inks, t, lettering, plate, &signal.receipts)
+        }
         outer::RENDERER => outer::draw_pixel(
             surface,
             inks,

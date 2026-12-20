@@ -7,15 +7,18 @@
 //! `spec/geometry.json` pins. The other receivers each name what an incoming mark
 //! becomes: a strand of Chrome Relay's trefoil, a middle filament of Liquid
 //! Signal, a roadside reflector on Last Exit, a block of Bad Sector's check banks,
-//! and a survey stake on Sea of RAM's banks. The five scenes left have no mapping
-//! yet, so a switch onto one of them carries nothing into the drawing and the box
-//! shows exactly the picture it showed before B1 existed.
+//! a survey stake on Sea of RAM's banks, distant air traffic on Sprite Rider, a
+//! floor echo on Bounce Test and a spark origin on Burn Rate. Deep Packet, the scene
+//! the worked pair leaves from, has no mapping yet, so a switch onto it carries
+//! nothing into the drawing and the box shows exactly the picture it showed before
+//! B1 existed.
 //!
 //! # What a receipt is
 //!
 //! One point of residue, at the instant the frame is drawn: where on the receiving
 //! geometry it has got to ([`orbit::orbit`], [`strand::ride`], [`ribbon::ride`],
-//! [`reflector::ride`], [`check::ride`], [`stake::ride`]), how bright its batch is
+//! [`reflector::ride`], [`check::ride`], [`stake::ride`], [`sky::ride`],
+//! [`echo::ride`], [`spark::ride`]), how bright its batch is
 //! drawn (`residue::fade`), which way the geometry runs there, and whether the
 //! scene draws it under a shape of its own. All of them are worked out before the
 //! frame is drawn, so the drawing pass only picks the points up and lays them
@@ -41,7 +44,9 @@
 //! read at the scene's clock now, so it travels with the one it picked.
 
 use super::orbit::{self, Orbit};
-use super::{Batch, Point, Sample, check, reflector, residue, ribbon, stake, strand};
+use super::{
+    Batch, Point, Sample, check, echo, reflector, residue, ribbon, sky, spark, stake, strand,
+};
 use crate::about::catalog::Scene;
 use crate::about::render::vector::{self, Pos};
 use crate::about::render::{math, outer};
@@ -138,9 +143,10 @@ pub(super) struct Ride {
 /// Outer Track draws Deep Packet's tips and no other scene's: that is the pair §05
 /// works through, and the coordinates `spec/geometry.json` pins. The receivers that
 /// name incoming marks — the two rails, Last Exit's reflectors, Bad Sector's check
-/// banks and Sea of RAM's survey stakes — draw a batch whatever drew it. The five
-/// scenes left have no mapping, and Deep Packet draws no residue at all: both draw
-/// nothing.
+/// banks, Sea of RAM's survey stakes, Sprite Rider's distant air traffic, Bounce
+/// Test's floor echoes and Burn Rate's spark origins — draw a batch whatever drew
+/// it. Deep Packet, the scene the worked pair leaves from, draws no residue at all:
+/// a switch onto it carries nothing.
 pub(super) fn draws(into: Scene, from: Scene) -> bool {
     match into {
         Scene::OuterTrack => from == Scene::DeepPacket,
@@ -148,7 +154,10 @@ pub(super) fn draws(into: Scene, from: Scene) -> bool {
         | Scene::LiquidSignal
         | Scene::LastExit
         | Scene::BadSector
-        | Scene::SeaOfRam => true,
+        | Scene::SeaOfRam
+        | Scene::SpriteRider
+        | Scene::BounceTest
+        | Scene::BurnRate => true,
         _ => false,
     }
 }
@@ -181,6 +190,9 @@ pub(super) fn place(
         Scene::LastExit => riding(batch, age, opacity, clock, receipts, reflector::ride),
         Scene::BadSector => riding(batch, age, opacity, clock, receipts, check::ride),
         Scene::SeaOfRam => riding(batch, age, opacity, clock, receipts, stake::ride),
+        Scene::SpriteRider => riding(batch, age, opacity, clock, receipts, sky::ride),
+        Scene::BounceTest => riding(batch, age, opacity, clock, receipts, echo::ride),
+        Scene::BurnRate => riding(batch, age, opacity, clock, receipts, spark::ride),
         _ => {}
     }
 }
