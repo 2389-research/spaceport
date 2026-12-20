@@ -21,7 +21,7 @@ pub(in crate::settings_window) struct PageState<'a> {
     /// The settings being edited: what the files hold, with this window's
     /// unsaved drafts over it.
     pub(in crate::settings_window) config: &'a Config,
-    /// Whether this build shows herdr-core features, which the Core opt-in
+    /// Whether this build shows herdr-core features, which the Core gate
     /// freezes for the whole app session.
     pub(in crate::settings_window) core_enabled: bool,
     /// The theme value the next choice builds on: an unsaved draft, else the

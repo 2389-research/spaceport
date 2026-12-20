@@ -1,5 +1,5 @@
 // ABOUTME: Owns Core terminal presentation and worker coordination.
-// ABOUTME: Refuses Core work when the application session has not opted in.
+// ABOUTME: Refuses Core work when the application session has Core disabled.
 //! Terminals that herdr-core (Herdr 2) runs, shown as tabs in the window's
 //! groups beside its Herdr tabs and pages. herdr-core streams raw output, so
 //! the app emulates each one and paints it with the same painter as a Herdr

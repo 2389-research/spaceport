@@ -127,8 +127,7 @@ pub struct Values<'a> {
     pub confirm_close_pane: bool,
     /// Whether closing a tab asks first.
     pub confirm_close_tab: bool,
-    /// Whether this build shows herdr-core features, so the Core opt-in row is
-    /// drawn.
+    /// Whether this build shows herdr-core features, so the Core row is drawn.
     pub core: bool,
     /// Whether the pointer picks the active pane within a split tab.
     pub focus_follows_mouse: bool,
@@ -193,7 +192,7 @@ impl<'a> Drawn<'a> {
         }
     }
 
-    /// How tab strips draw their tabs, and the Core opt-in where this build
+    /// How tab strips draw their tabs, and the Core gate where this build
     /// shows it.
     fn layout_section(&self) -> Div {
         let look = self.look;

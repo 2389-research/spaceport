@@ -44,7 +44,8 @@ capability.
 - macOS 14.2 or later on Apple silicon for the preview.
 - Herdr is installed separately. Spaceport does not bundle, install, update or
   migrate it.
-- Herdr Core support is experimental and off by default.
+- Herdr Core (Herdr 2) is on by default; **Settings → General → Use Herdr 2**
+  turns it off, effective after a restart.
 - Installed previews update through Sparkle's Check for Updates.
 - Agents in panes can drive the app with `spaceport COMMAND` (`docs/cli.md`).
 

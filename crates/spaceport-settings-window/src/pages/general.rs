@@ -115,7 +115,7 @@ pub struct Values<'a> {
     pub herdr_core_enabled: bool,
     /// The dropdown the window has open, if one is.
     pub open: Option<&'a Dropdown>,
-    /// Whether the Core opt-in this session froze differs from the saved one.
+    /// Whether the Core gate frozen for this session differs from the saved one.
     pub restart_required: bool,
     /// Whether the next app session uses Rex.
     pub rex_enabled: bool,
@@ -251,7 +251,7 @@ impl<'a> Drawn<'a> {
             Availability::Linux => cfg!(target_os = "linux"),
             Availability::LoginItem => cfg!(any(windows, target_os = "macos")),
             Availability::Rex => catalog::REX_SUPPORTED,
-            // No row the page draws asks about the running app's Core opt-in
+            // No row the page draws asks about the running app's Core gate
             // or the drafted theme: those rows are the window's own.
             Availability::Core | Availability::FollowingSystemTheme => false,
         }

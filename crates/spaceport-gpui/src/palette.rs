@@ -1,5 +1,5 @@
 // ABOUTME: Builds the searchable palette from available native and runtime actions.
-// ABOUTME: Offers Core commands only when the current app session opted in.
+// ABOUTME: Offers Core commands only when the current app session has Core enabled.
 // i18n: migrated
 use crate::{
     SpaceportWindow,

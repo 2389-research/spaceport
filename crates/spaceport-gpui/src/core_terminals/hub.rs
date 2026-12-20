@@ -1,4 +1,4 @@
-// ABOUTME: Owns one window's opt-in Core connection and exact runtime identity.
+// ABOUTME: Owns one window's Core connection and exact runtime identity.
 // ABOUTME: Joins or starts on a worker without stopping runtime-owned processes.
 //! The window's link to herdr-core: found running, or started from a separate
 //! installation when the window is allowed to, on a thread of its

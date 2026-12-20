@@ -1,5 +1,5 @@
 // ABOUTME: Starts Spaceport and opens windows for exact runtime targets.
-// ABOUTME: Freezes Core opt-in before installing shared app state.
+// ABOUTME: Freezes the Core gate before installing shared app state.
 //! Process bootstrap and window opening. CLI parsing and helper modes
 //! run before GPUI starts, so an invalid option or `--build-info` exits without
 //! ever creating a window.
