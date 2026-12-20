@@ -11,6 +11,7 @@ pub(crate) mod labels;
 mod mute;
 mod open_link;
 mod page;
+pub(crate) mod rename;
 mod sessions;
 mod settings;
 mod shortcut_editor;

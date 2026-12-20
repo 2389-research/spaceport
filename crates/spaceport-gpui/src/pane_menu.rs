@@ -1,12 +1,11 @@
 // i18n: migrated
 use crate::i18n::fl;
-use crate::menu::labels;
+use crate::menu::{labels, rename};
 use crate::{
     SpaceportWindow, close_modal::CloseConfirmation, menu::Page, pane_move::Destination,
     search_input::SearchInput,
 };
 use gpui::{prelude::*, *};
-use spaceport_client::Method;
 use spaceport_menu::form;
 use spaceport_menu::pane::{Action, Offers, Target, render};
 use spaceport_menu::rows::Row;
@@ -38,9 +37,9 @@ pub(super) struct PaneMenu {
     /// Existing tabs, and new tabs in other workspaces, the pane can move to.
     choices: Vec<crate::pane_move::Choice>,
     selected: Option<usize>,
-    input: Option<Entity<SearchInput>>,
-    pending: Option<String>,
-    error: Option<String>,
+    pub(super) input: Option<Entity<SearchInput>>,
+    pub(super) pending: Option<String>,
+    pub(super) error: Option<String>,
     /// The daemon to ask for the pane's processes, when they run here.
     daemon: Option<crate::processes::Daemon>,
     /// Whether this endpoint's host can run `herdr pane move`.
@@ -174,7 +173,7 @@ impl SpaceportWindow {
             .map(|menu| menu.target.pane.as_str())
     }
 
-    fn validate_pane_target(&self) -> crate::Result<&Target> {
+    pub(super) fn validate_pane_target(&self) -> crate::Result<&Target> {
         if !self.menu_target_current() {
             return Err(crate::Error::StaleConnection);
         }
@@ -191,18 +190,6 @@ impl SpaceportWindow {
                 .ok_or(crate::Error::NotConnected)?,
         )?;
         Ok(target)
-    }
-
-    /// Drops the pending rename and puts the caret back in its field, so a
-    /// refusal reads where the name was typed.
-    fn abandon_pane_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(pane) = &mut self.menu.pane {
-            pane.pending = None;
-            if let Some(input) = &pane.input {
-                window.focus(&input.read(cx).focus.clone(), cx);
-            }
-        }
-        cx.notify();
     }
 
     fn pane_error(&mut self, error: impl std::fmt::Display, cx: &mut Context<Self>) {
@@ -334,88 +321,11 @@ impl SpaceportWindow {
     }
 
     fn submit_pane_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(pane) = &self.menu.pane else { return };
-        let Some(input) = &pane.input else { return };
-        if pane.pending.is_some() || input.read(cx).is_composing() {
-            return;
-        }
-        let result = (|| {
-            let target = self.validate_pane_target()?;
-            if !self.input_ready()
-                || self
-                    .live
-                    .surface
-                    .as_ref()
-                    .is_some_and(|s| s.popup.is_some())
-            {
-                return Err(crate::Error::ConnectionNotReady);
-            }
-            let endpoint = &self.endpoints[self.selected_endpoint];
-            let handle = endpoint
-                .connection
-                .handle
-                .as_ref()
-                .ok_or(crate::Error::NotConnected)?;
-            let mut inbox = endpoint
-                .connection
-                .inbox
-                .try_lock()
-                .map_err(|_| crate::Error::ConnectionBusy)?;
-            // Register under the reducer's lock so even an immediate reply is retained.
-            let request = handle.request(
-                &target.boot,
-                Method::PaneRename,
-                target.rename_params(input.read(cx).text()),
-            )?;
-            inbox.pane_rename = Some(crate::state::RenameResult {
-                request: request.clone(),
-                result: None,
-            });
-            Ok::<_, crate::Error>(request)
-        })();
-        match result {
-            Ok(request) => {
-                if let Some(pane) = &mut self.menu.pane {
-                    pane.pending = Some(request);
-                    pane.error = None;
-                }
-                window.focus(&self.menu.focus, cx);
-                cx.notify();
-            }
-            Err(error) => self.pane_error(error, cx),
-        }
+        self.submit_rename(rename::Target::Pane, window, cx);
     }
 
     pub(super) fn poll_pane_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(request) = self
-            .menu
-            .pane
-            .as_ref()
-            .and_then(|pane| pane.pending.as_ref())
-        else {
-            return;
-        };
-        // A target this window refuses is not the daemon's answer: report it
-        // here, where the slot still holds no result.
-        if let Err(error) = self.validate_pane_target() {
-            self.abandon_pane_rename(window, cx);
-            self.pane_error(error, cx);
-            return;
-        }
-        let result = self
-            .live
-            .pane_rename
-            .as_ref()
-            .filter(|rename| &rename.request == request)
-            .and_then(|rename| rename.result.clone());
-        match result {
-            Some(Ok(())) => self.dismiss_menu(window, cx),
-            Some(Err(error)) => {
-                self.abandon_pane_rename(window, cx);
-                self.pane_error(error, cx);
-            }
-            None => {}
-        }
+        self.poll_rename(rename::Target::Pane, window, cx);
     }
 
     pub(super) fn pane_menu_key(
