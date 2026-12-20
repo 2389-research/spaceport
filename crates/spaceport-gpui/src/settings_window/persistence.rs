@@ -615,6 +615,15 @@ impl SettingsWindow {
                 if let Some(write) = shared_write { this.persistence.advance_shared(write); }
                 this.resume_pending(cx);
                 this.apply_loaded(loaded, cx);
+                // A landed Session identity write shows in the reload: the
+                // asked values are the file's own now, so the page stops
+                // offering its retry and draws what was saved.
+                if saved.is_ok() && this.session_identity_asked == Some(this.config.session_identity) {
+                    this.session_identity_asked = None;
+                    this.session_identity = spaceport_settings::SessionIdentityDraft::of(
+                        this.config.session_identity,
+                    );
+                }
                 this.error = earlier_error.or(this.error.take());
                 if sidebar_saved {
                     this.broadcast_sidebar(cx);

@@ -5,7 +5,7 @@
 use super::{PageState, SettingsWindow};
 use gpui::{Context, Div};
 use spaceport_settings::session_identity_draft::save;
-use spaceport_settings::{SessionIdentity, SessionIdentityDraft};
+use spaceport_settings::SessionIdentity;
 use spaceport_settings_window::pages::session_identity::{self, Preview, Report, Values};
 
 impl SettingsWindow {
@@ -31,7 +31,7 @@ impl SettingsWindow {
     }
 
     /// Answers what one of the page's controls reported.
-    pub(super) fn answer_session_identity(&mut self, report: Report, cx: &mut Context<Self>) {
+    pub(in crate::settings_window) fn answer_session_identity(&mut self, report: Report, cx: &mut Context<Self>) {
         match report {
             // An arrow, a hover or a control's own pick draws the values and
             // writes nothing.
@@ -68,10 +68,7 @@ impl SettingsWindow {
             },
             load,
             false,
-            move |this| {
-                // The reload reads the values back; nothing waits to be retried.
-                this.session_identity_asked = None;
-            },
+            |_| {},
             cx,
         );
     }
