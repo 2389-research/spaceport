@@ -22,7 +22,7 @@ impl Render for Badge {
         let config = crate::config::Config::default();
         let theme = crate::config::Theme::default();
         let ink = Ink {
-            accent: gpui::rgb(theme.active),
+            accent: rgb(theme.active),
             mono: &config.terminal,
             project: &config.sidebar,
             text_size: TEXT_SIZE,
