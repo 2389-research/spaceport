@@ -39,7 +39,7 @@ ledger. No row reads a clock, a personal daemon or a real server.
 
 | Fault | Fixture | What happens | Receipt / ledger answer | Proof |
 | --- | --- | --- | --- | --- |
-| Drop before send (cancelled after verification) | fake Rex on a paired stream | 0 `session.create` written | `Cancelled` → `Undispatched`; in-flight receipt names no operation once refused | `spaceport-rex-client` `control::tests::mutation::a_cancelled_create_writes_no_session_request` |
+| Drop before send (cancelled after verification) | fake Rex on a paired stream | 0 `session.create` written | `Cancelled` → `Undispatched`; a cancelled dispatch records no receipt (the slot was released before it settled), while a local validation refusal names no operation | `spaceport-rex-client` `control::tests::mutation::a_cancelled_create_writes_no_session_request` |
 | Drop before send (another identity) | fake Rex answers as another account | 0 `session.create` written | `Identity` → `Undispatched` | `control::tests::mutation::a_create_for_another_identity_writes_nothing` |
 | Duplicate after lost reply | fake Rex drops the reply, new connection reads one roster | 1 + 0 `session.create`, never a second | `CreationUnknown` → reconcile reads one roster → `Created` / `Partial` / `NeedsReview` | `control::tests::mutation::a_lost_reply_and_its_reconcile_write_at_most_one_create`; runtime `operation::tests::every_lost_reply_outcome_keeps_the_same_operation_identity` |
 | Drop after server execution, before receipt | fake Rex reads the create and closes | 1 `session.create` | `CreationUnknown`; same operation identity on the settled receipt | `control::tests::mutation::a_lost_create_reply_is_unknown_and_never_resent`; runtime `operation::tests::a_request_that_never_left_is_undispatched_and_keeps_its_operation` |
@@ -86,6 +86,13 @@ design to decide:
 
 Until that is approved, restart during uncertainty stays `not_run` for a live
 proof.
+
+**Residual risk (no idempotency token).** `Intent::record` takes the baseline
+from the monitor's last observed roster, so the baseline is only as fresh as
+that roster tick. A workspace another client creates between that tick and the
+write can be reconciled as this request's `Created`, naming the wrong workspace
+and suppressing the "may still be running" caution. With no idempotency key
+this window cannot be closed; it is one roster tick wide.
 
 ## What ran
 
