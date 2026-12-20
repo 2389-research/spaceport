@@ -129,6 +129,18 @@ fn the_badge_hangs_at_the_focused_panes_corner(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_switch_off_paints_nothing(cx: &mut TestAppContext) {
+    let (view, cx) = window(100, 30, cx);
+    assert!(cx.debug_bounds("identity-badge").is_some());
+    view.update(cx, |view, _| view.config.session_identity.enabled = false);
+    draw(cx);
+    assert!(
+        cx.debug_bounds("identity-badge").is_none(),
+        "off paints no badge, no hit region and no art"
+    );
+}
+
+#[gpui::test]
 fn a_narrow_pane_folds_to_the_tab_and_keeps_it(cx: &mut TestAppContext) {
     let (view, cx) = window(100, 30, cx);
     assert!(cx.debug_bounds("identity-full").is_some());
