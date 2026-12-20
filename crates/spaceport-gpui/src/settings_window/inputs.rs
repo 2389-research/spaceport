@@ -251,12 +251,20 @@ impl SettingsWindow {
             return;
         }
         // An invalid hex field stays open on blur, so both can be open: the
-        // focused one takes the key, the hex field when neither is focused.
+        // focused one takes the key, the hex field when neither is focused. A
+        // focused search box keeps Enter and Escape for its results.
         let number_focused = self
             .number_edit
             .as_ref()
             .is_some_and(|edit| edit.input.read(cx).focus.is_focused(window));
-        if !number_focused && let Some(edit) = &self.tint_edit {
+        let search_focused = self.nav_search.read(cx).focus.is_focused(window);
+        let tint_focused = self
+            .tint_edit
+            .as_ref()
+            .is_some_and(|edit| edit.input.read(cx).focus.is_focused(window));
+        if (tint_focused || (!number_focused && !search_focused))
+            && let Some(edit) = &self.tint_edit
+        {
             cx.stop_propagation();
             if edit.input.read(cx).is_composing() {
                 return;
@@ -267,7 +275,10 @@ impl SettingsWindow {
             }
             return;
         }
-        if !number_focused && let Some(edit) = &self.hex_edit {
+        if !number_focused
+            && !search_focused
+            && let Some(edit) = &self.hex_edit
+        {
             cx.stop_propagation();
             if edit.input.read(cx).is_composing() {
                 return;

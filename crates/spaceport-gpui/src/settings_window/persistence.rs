@@ -555,27 +555,26 @@ impl SettingsWindow {
         );
     }
 
-    /// A landed Session identity write stops its retry and draws what the file
-    /// holds now, whichever writer put it there: another writer may have
-    /// changed the file between this write and the reload, and the write was
-    /// still not refused. A refused write keeps the asked values for the
-    /// page's retry, and a reload that failed keeps them too. Called before the
-    /// loaded state is applied, whose theme drive flushes any waiting draft.
+    /// A landed Session identity write stops its retry for good, whatever the
+    /// reload read back: a reload that failed already says the saved state is
+    /// not shown, and a file another writer changed in between is the file
+    /// now. A refused write keeps the asked values for the page's retry.
+    /// Called before the loaded state is applied, whose theme drive flushes any
+    /// waiting draft.
     fn settle_session_identity(
         &mut self,
         identity_save: bool,
         saved: bool,
         loaded: &crate::Result<Loaded>,
     ) {
-        let Ok(loaded) = loaded else {
-            return;
-        };
         if !identity_save || !saved {
             return;
         }
         self.session_identity_asked = None;
-        self.session_identity =
-            spaceport_settings::SessionIdentityDraft::of(loaded.config.session_identity);
+        if let Ok(loaded) = loaded {
+            self.session_identity =
+                spaceport_settings::SessionIdentityDraft::of(loaded.config.session_identity);
+        }
     }
 
     fn resume_pending(&mut self, cx: &mut Context<Self>) {

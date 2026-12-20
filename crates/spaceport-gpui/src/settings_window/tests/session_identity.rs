@@ -94,6 +94,45 @@ fn report(view: &Entity<SettingsWindow>, cx: &mut VisualTestContext, report: Rep
     });
 }
 
+/// A source change while the Session identity page is open repaints the page:
+/// the focused pane going away turns the preview back into its samples.
+#[gpui::test]
+fn a_source_change_repaints_the_open_session_identity_page(cx: &mut TestAppContext) {
+    let store = Store::new();
+    let source = source_with_focused_pane(cx);
+    let weak = cx_update_weak(cx, &source);
+    let io = store.io();
+    let (_view, cx) = cx.add_window_view(move |window, cx| {
+        let mut view = SettingsWindow::new(weak, cx);
+        view.session_identity_io = Some(io);
+        view.section = Section::SessionIdentity;
+        window.focus(&view.focus, cx);
+        view
+    });
+    cx.simulate_resize(size(px(960.), px(1400.)));
+    draw(cx);
+    assert!(
+        cx.debug_bounds("identity-preview-expanded").is_some(),
+        "the focused pane painted the preview"
+    );
+    cx.update(|_, cx| {
+        source
+            .update(cx, |source, _, cx| {
+                let snapshot = Arc::make_mut(source.live.snapshot.as_mut().unwrap());
+                snapshot.focused_pane_id = None;
+                cx.notify();
+            })
+            .unwrap();
+    });
+    cx.run_until_parked();
+    draw(cx);
+    assert!(
+        cx.debug_bounds("identity-preview-sample").is_some(),
+        "the page kept a stale preview after the source changed"
+    );
+    assert!(cx.debug_bounds("identity-preview-expanded").is_none());
+}
+
 /// A source window with one focused agent pane and its presented frame.
 fn source_with_focused_pane(cx: &mut TestAppContext) -> WindowHandle<SpaceportWindow> {
     cx.add_window(|window, cx| {
@@ -422,6 +461,83 @@ fn a_landed_write_draws_the_reloaded_file_when_another_writer_changed_it(cx: &mu
             "the page draws the file the reload read"
         );
         assert!(!view.session_identity_pending());
+    });
+}
+
+/// A write that lands and then fails to reload does not flush itself again:
+/// the write is settled and the window says the reload failed instead.
+#[gpui::test]
+fn a_landed_write_with_a_failed_reload_does_not_resubmit(cx: &mut TestAppContext) {
+    let writes = Arc::new(Mutex::new(0usize));
+    let counted = writes.clone();
+    let io = SessionIdentityIo {
+        write: Arc::new(move |_, _| {
+            *counted.lock().unwrap() += 1;
+            Ok(())
+        }),
+        load: Arc::new(|| Err(crate::Error::MissingHome)),
+    };
+    let (view, cx) = settings(cx, io);
+    report(
+        &view,
+        cx,
+        Report::Preview(SessionIdentityChange::StartingSize(StartingSize::Tab)),
+    );
+    report(&view, cx, Report::Confirm);
+    cx.run_until_parked();
+    assert_eq!(
+        *writes.lock().unwrap(),
+        1,
+        "a failed reload resubmitted the landed write"
+    );
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.session_identity_asked.is_none(),
+            "a landed write offers no retry"
+        );
+        assert!(!view.session_identity_pending());
+    });
+}
+
+/// A focused search box keeps Enter and Escape for its results while a stale
+/// tint field waits open behind it.
+#[gpui::test]
+fn a_focused_search_box_keeps_enter_over_a_stale_tint_field(cx: &mut TestAppContext) {
+    let store = Store::new();
+    let (view, cx) = settings(cx, store.io());
+    cx.simulate_resize(size(px(960.), px(1400.)));
+    report(&view, cx, Report::TypeTint);
+    let tint = view.read_with(cx, |view, _| view.tint_edit.as_ref().unwrap().input.clone());
+    cx.update(|_, cx| tint.update(cx, |input, cx| input.set_text_selected("nope", cx)));
+    // Blurring the invalid field leaves it open; search takes the keyboard.
+    let search = view.read_with(cx, |view, _| view.nav_search.clone());
+    let focus = search.read_with(cx, |input, _| input.focus.clone());
+    cx.update(|window, cx| focus.focus(window, cx));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.tint_edit.is_some(), "the invalid field stayed open")
+    });
+    view.update(cx, |view, cx| view.set_search_query("tabs", cx));
+    draw(cx);
+    cx.simulate_keystrokes("escape");
+    view.read_with(cx, |view, _| {
+        assert!(view.search_results.is_none(), "escape cleared the search");
+        assert!(
+            view.tint_edit.is_some(),
+            "escape closed the unfocused field"
+        )
+    });
+    view.update(cx, |view, cx| view.set_search_query("tabs", cx));
+    let focus = search.read_with(cx, |input, _| input.focus.clone());
+    cx.update(|window, cx| focus.focus(window, cx));
+    cx.simulate_keystrokes("enter");
+    view.read_with(cx, |view, _| {
+        assert_ne!(
+            view.section,
+            Section::SessionIdentity,
+            "enter did not open the result"
+        );
+        assert!(view.search_results.is_none());
     });
 }
 

@@ -444,7 +444,7 @@ impl SettingsWindow {
     fn source_changed(&mut self, source: Entity<SpaceportWindow>, cx: &mut Context<Self>) {
         let identity = self.section == Section::SessionIdentity;
         self.source_window.follow(source.read(cx), identity);
-        if self.section == Section::Integrations {
+        if identity || self.section == Section::Integrations {
             cx.notify();
         }
         if matches!(self.section, Section::General | Section::Tabs) {
