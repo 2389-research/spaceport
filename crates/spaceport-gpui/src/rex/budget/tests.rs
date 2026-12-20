@@ -4,6 +4,7 @@
     clippy::unwrap_used,
     reason = "2026-12-18: fixture counts and assertions must fail on an unexpected answer"
 )]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::*;
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]

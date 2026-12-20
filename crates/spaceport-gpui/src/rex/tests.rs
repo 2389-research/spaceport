@@ -5,7 +5,6 @@
     reason = "2026-12-13: fixture setup and assertions must fail on unexpected errors"
 )]
 use super::*;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 use spaceport_rex_client::Error;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use spaceport_rex_runtime::{
