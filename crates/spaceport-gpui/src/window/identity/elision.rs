@@ -34,7 +34,7 @@ impl SpaceportWindow {
         corner: Corner,
         window: &Window,
     ) -> Option<(Commit, Placement)> {
-        if commit.suffix.is_some() || !elided(commit, placement) {
+        if !elided(commit, placement) {
             return None;
         }
         let metrics = self.metrics();
@@ -54,8 +54,28 @@ impl SpaceportWindow {
             return None;
         }
         let digest = hash::owner_hash(&commit.owner.scope, &commit.owner.id);
-        for length in collision::SHORTEST..=collision::LONGEST {
+        // An owner that already carries a derived code extends it from its own
+        // length: two alike-label groups can hold the same short code, and
+        // elision can then make the differently named panes read alike with
+        // it. A reserved local code is not derived, so the search starts over
+        // at the shortest derived code.
+        let from = match commit.suffix.as_deref() {
+            Some(held)
+                if held
+                    .chars()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()) =>
+            {
+                held.chars()
+                    .count()
+                    .clamp(collision::SHORTEST, collision::LONGEST)
+            }
+            _ => collision::SHORTEST,
+        };
+        for length in from..=collision::LONGEST {
             let code = collision::code(digest, length);
+            if commit.suffix.as_deref() == Some(code.as_str()) {
+                continue;
+            }
             let mut candidate = commit.clone();
             candidate.suffix = Some(code.clone());
             let Some(placed) =

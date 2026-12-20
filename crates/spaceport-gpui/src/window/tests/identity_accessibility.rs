@@ -534,3 +534,85 @@ fn ax02_elision_rechecks_collisions_and_adds_a_code(cx: &mut TestAppContext) {
     let again = plain(&label_of(&identity_button(&tree(cx))));
     assert_eq!(again, label);
 }
+
+/// AX-02: a pane that already carries a code is still rechecked after elision.
+/// Two alike-label groups can hold the same short code; when their long names
+/// elide alike, the focused pane's code extends instead of leaving two panes
+/// reading the same.
+#[gpui::test]
+fn ax02_elision_recheck_extends_an_existing_code_shared_across_groups(cx: &mut TestAppContext) {
+    let (_view, cx) = cx.add_window_view(|window, cx| {
+        let mut view = fixture_window(window, cx);
+        let endpoint = view.endpoints[0].id.clone();
+        let scope = crate::identity::hash::json_array(&["herdr1", &endpoint, "w0"]);
+        let code2 = |id: &str| {
+            crate::identity::collision::code(
+                crate::identity::hash::owner_hash(&scope, id),
+                crate::identity::collision::SHORTEST,
+            )
+        };
+        let first = "p0".to_owned();
+        let want = code2(&first);
+        let other = |prefix: &str, avoid: &str| {
+            (0..10_000u32)
+                .map(|n| format!("{prefix}{n}"))
+                .find(|id| code2(id) == avoid && id != &first)
+                .expect("a two-character code match")
+        };
+        let second = other("peer", &want);
+        let differs = |prefix: &str, avoid: &str| {
+            (0..10_000u32)
+                .map(|n| format!("{prefix}{n}"))
+                .find(|id| code2(id) != avoid && id != &first && id != &second)
+                .expect("a distinct two-character code")
+        };
+        let third = differs("third", &want);
+        let fourth = differs("fourth", &want);
+        let mut shown = snapshot(1);
+        shown.focused_workspace_id = Some("w0".into());
+        shown.focused_tab_id = Some("t0".into());
+        shown.focused_pane_id = Some(first.clone());
+        let outer = format!("{}-", "outer-".repeat(20));
+        let tail = format!("-{}", "tail".repeat(20));
+        let template = shown.agents[0].clone();
+        let agent = |pane: &str, title: String| {
+            let mut agent = template.clone();
+            agent.pane_id = pane.to_owned();
+            agent.workspace_id = "w0".into();
+            agent.tab_id = "t0".into();
+            agent.display_agent = None;
+            agent.name = None;
+            agent.agent = None;
+            agent.title = Some(title);
+            agent
+        };
+        shown.agents = vec![
+            agent(&first, format!("{outer}first{tail}")),
+            agent(&second, format!("{outer}third{tail}")),
+            agent(&third, format!("{outer}first{tail}")),
+            agent(&fourth, format!("{outer}third{tail}")),
+        ];
+        view.live.snapshot = Some(Arc::new(shown.clone()));
+        view.live.surface = Some(Arc::new(surface(
+            &shown,
+            &[&first, &second, &third, &fourth],
+            100,
+            30,
+        )));
+        view.config.session_identity.enabled = true;
+        view.active = true;
+        view
+    });
+    cx.simulate_resize(size(px(1_200.), px(720.)));
+    cx.simulate_accessibility_activation();
+    let label = plain(&label_of(&identity_button(&tree(cx))));
+    let code = label
+        .split("pane ")
+        .nth(1)
+        .and_then(|rest| rest.split(',').next())
+        .expect("the shared code was extended");
+    assert!(
+        code.chars().count() >= 3,
+        "two groups sharing a short code need an extended one after elision: {label:?}"
+    );
+}
