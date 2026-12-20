@@ -53,4 +53,4 @@ Like `check`, this is navigation and presence checking only: it repeats recorded
 
 The pinned requirement records the JSON Schema validator version used to check the package. It is not an application dependency. The standard-library tests include negative fixtures for cycles, duplicate IDs/keys, non-finite JSON, path escape, missing evidence, unresolved completion gates and unsafe outcome claims.
 
-Generated views are `docs/DECISIONS.md`, `docs/IMPLEMENTATION_TASKS.md` and `READING_COPY.md`. Edit their source documents/registries, not both representations. The combined reading copy is for human review; a coding agent should generally use the smaller task context.
+Generated views are `docs/DECISIONS.md` and `docs/IMPLEMENTATION_TASKS.md`; `spec.py render` also writes the combined reading copy `READING_COPY.md`, which is for human review, is not tracked, and should not be edited — a coding agent should generally use the smaller task context. Edit the source documents/registries, not any representation.

@@ -36,7 +36,7 @@ single-writer chat path Spaceport already owns. What it cannot do is wait: a dur
   It owns no state Spaceport does not already own, it writes through the one writer,
   and it reads through the read-only surface — so SP-003 as written ("Spaceport may
   display state and invoke supported operations, not schedule agents, coordinate
-  teams…", [`READING_COPY.md:148`](../READING_COPY.md)) stands unamended.
+  teams…", [`SPEC.md:21`](../SPEC.md)) stands unamended.
 
 ## The follow-on ticket, as it would be filed
 
