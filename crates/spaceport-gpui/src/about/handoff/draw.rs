@@ -4,12 +4,19 @@
 //! channel swap into the byte order GPUI uploads.
 //!
 //! A frame is drawn at its treatment's own size — Vector's 1600 × 900 samples,
-//! Pixel's 480 × 270 pixels — because that is what the two rasters are measured
-//! in, and then resampled to the stage: Pixel repeats the nearest sample, so its
-//! blocks stay blocks, and Vector averages the samples a texel covers. Doing it
-//! here rather than in the window is deliberate: the sampler GPUI asks the GPU
-//! for is GPUI's to change, and a Pixel treatment scaled by a filtered sampler
-//! is not the treatment the Dev Kit draws.
+//! or its 800 × 450 reduced raster on a compact stage, and Pixel's 480 × 270
+//! pixels — because that is what the two rasters are measured in, and then
+//! resampled to the stage: Pixel repeats the nearest sample, so its blocks stay
+//! blocks, and Vector averages the samples a texel covers. Doing it here rather
+//! than in the window is deliberate: the sampler GPUI asks the GPU for is GPUI's
+//! to change, and a Pixel treatment scaled by a filtered sampler is not the
+//! treatment the Dev Kit draws.
+//!
+//! The compact stage is the first step of the PRD's degradation order: a stage
+//! too small for 1600 × 900 to show through drops the Vector raster's
+//! supersampling before anything else is reduced. The outline, the identity,
+//! the chrome, the score strips and the content are the same drawing, drawn
+//! once per logical unit instead of twice.
 //!
 //! Every one of the ten scenes has a pass of its own here: Outer Track, whose
 //! globe projection Bounce Test shares; Deep Packet, whose five passes the rest
@@ -19,6 +26,7 @@
 //! journey to the window changes from one of them to the next; the typed catalog
 //! is what makes every one of them reachable.
 
+use super::error::Error;
 use super::{Destination, Frame, FrameInput, Painted, Scratch};
 use crate::about::catalog::Scene;
 use crate::about::render::{
@@ -28,11 +36,22 @@ use crate::about::render::{
 use crate::about::session::{Ground, Palette, Style, TINT};
 use image::RgbaImage;
 
+/// The device width of the stage below which the Vector raster drops its
+/// two-fold supersampling. A stage narrower than this is resampled from
+/// 1600 × 900 down to a few hundred texels, where the second sample per logical
+/// unit adds no detail the stage can show; a large Retina stage keeps the full
+/// supersampled raster.
+pub(super) const COMPACT_WIDTH: u32 = 800;
+
 /// The size each treatment's raster draws at before it is resampled: Vector's
-/// two samples a logical unit over 800 × 450, and Pixel's whole pixels over
+/// two samples a logical unit over 800 × 450 on a large stage and one sample a
+/// unit over the same drawing on a compact one, and Pixel's whole pixels over
 /// 480 × 270.
-pub(super) fn raster(style: Style) -> (usize, usize) {
+pub(super) fn raster(style: Style, destination: Destination) -> (usize, usize) {
     match style {
+        Style::Vector if destination.width < COMPACT_WIDTH => {
+            (vector::REDUCED_WIDTH, vector::REDUCED_HEIGHT)
+        }
         Style::Vector => (vector::WIDTH, vector::HEIGHT),
         Style::Pixel => (pixel::WIDTH, pixel::HEIGHT),
     }
@@ -44,11 +63,32 @@ pub(super) fn ground(scene: Scene, mode: Palette, style: Style, panel: Ground) -
 }
 
 /// Draws `input`'s frame at `destination` and gives the scratch back with it.
+/// The frame is drawn on the treatment's raster for this stage and resampled
+/// to the box; a picture that did not come back at the box is a failure the box
+/// falls back on rather than a stage that cannot draw.
 pub(super) fn frame(
     input: FrameInput,
     destination: Destination,
+    scratch: Scratch,
+) -> Result<(Frame, Scratch), Error> {
+    frame_on(
+        input,
+        destination,
+        raster(input.style, destination),
+        scratch,
+    )
+}
+
+/// Draws `input`'s frame on the raster `raster` names — its treatment's own
+/// sizes — at `destination`. The review tests draw one input on both of
+/// Vector's rasters at one box, so the compact degradation can be compared
+/// against the full drawing itself rather than against a second renderer.
+pub(super) fn frame_on(
+    input: FrameInput,
+    destination: Destination,
+    raster: (usize, usize),
     mut scratch: Scratch,
-) -> (Frame, Scratch) {
+) -> Result<(Frame, Scratch), Error> {
     let (renderer, bpm) = kit(input.scene);
     let inks = inks(renderer, input.palette, input.style, input.ground);
     // The clock is kept in full precision and narrowed here, once.
@@ -62,7 +102,7 @@ pub(super) fn frame(
             nebula,
             plate,
             surface,
-        } = scratch.paint(input.style, inks.ground);
+        } = scratch.paint(inks.ground, raster);
         // A scene's own drawing, then the frame every Vector scene wears over
         // it: its edge scales and the score strips at the scene's beat. The
         // strips need the compiled score, which a build without it simply
@@ -76,16 +116,35 @@ pub(super) fn frame(
             }
             Style::Pixel => pixel_pass(surface, renderer, t, input.lettering, &inks, plate, nebula),
         }
-        resample(surface, destination, filter)
+        resample(surface, destination, filter)?
     };
-    (
+    Ok((
         Frame {
             destination,
             input,
             picture,
         },
         scratch,
-    )
+    ))
+}
+
+/// Draws `input`'s frame, turning a panic in a scene into [`Error::Panicked`].
+/// The worker owns nothing of the window, so an unwind here has nothing to
+/// unwind into; catching it keeps one drawing's fault from taking the executor
+/// or the window down with it and gives the box its fallback instead.
+pub(super) fn rendered(
+    input: FrameInput,
+    destination: Destination,
+    scratch: Scratch,
+) -> Result<(Frame, Scratch), Error> {
+    guarded(|| frame(input, destination, scratch))
+}
+
+/// Runs `draw` with a panic turned into [`Error::Panicked`].
+pub(super) fn guarded(
+    draw: impl FnOnce() -> Result<(Frame, Scratch), Error>,
+) -> Result<(Frame, Scratch), Error> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(draw)).map_err(|_| Error::Panicked)?
 }
 
 /// The renderer id and tempo `scene` is drawn at, from the catalog: the family
@@ -172,9 +231,19 @@ pub(super) enum Filter {
 
 /// The raster as the window uploads it, one texel a pixel: BGRA, rows from the
 /// top left, alpha opaque. This is the one channel swap.
-pub(super) fn resample(surface: &Surface, destination: Destination, filter: Filter) -> RgbaImage {
+pub(super) fn resample(
+    surface: &Surface,
+    destination: Destination,
+    filter: Filter,
+) -> Result<RgbaImage, Error> {
     let (width, height) = (destination.width as usize, destination.height as usize);
-    let mut picture = RgbaImage::new(destination.width, destination.height);
+    let bytes = width
+        .checked_mul(height)
+        .and_then(|texels| texels.checked_mul(4))
+        .map(|len| vec![0u8; len])
+        .ok_or(Error::Picture)?;
+    let mut picture =
+        RgbaImage::from_raw(destination.width, destination.height, bytes).ok_or(Error::Picture)?;
     let columns = match filter {
         Filter::Nearest => None,
         Filter::Filtered => Some(taps(surface.width(), width)),
@@ -207,7 +276,7 @@ pub(super) fn resample(surface: &Surface, destination: Destination, filter: Filt
             texel.copy_from_slice(&[pixel[2], pixel[1], pixel[0], 0xff]);
         }
     }
-    picture
+    Ok(picture)
 }
 
 /// The source sample nearest the centre of texel `index`, when `destination`

@@ -690,6 +690,11 @@ impl AboutSession {
     /// the module clock while music would play; neither runs while the window is
     /// hidden or when the tick belongs to an open that has closed.
     ///
+    /// `still` holds the picture where it is for a reason outside the session —
+    /// the host asks for reduced motion — while the song the reader asked for
+    /// keeps its own clock: a reduced-motion box opens on a composed still and
+    /// stays on it, and the music plays at the reader's chosen state.
+    ///
     /// A song that is playing is the clock the picture follows: while the music
     /// runs the box reads the seconds the device has presented rather than its
     /// own frames, so the picture and the score are one phase and the animation
@@ -700,13 +705,21 @@ impl AboutSession {
     /// Answers whether either clock moved: with motion paused and music on only
     /// the module clock does, so the answer is a clock fact, not a promise that
     /// the picture changed.
-    pub(crate) fn tick(&mut self, open: u64, seconds: f64, heard: Option<f64>, slow: bool) -> bool {
+    pub(crate) fn tick(
+        &mut self,
+        open: u64,
+        seconds: f64,
+        heard: Option<f64>,
+        slow: bool,
+        still: bool,
+    ) -> bool {
         if open != self.open || self.hidden {
             return false;
         }
+        let held = self.paused || still;
         if let Some(heard) = heard {
             self.module_time.set(heard);
-            if self.paused {
+            if held {
                 return true;
             }
             // Under QA slow motion the picture runs on the scaled motion clock
@@ -720,7 +733,7 @@ impl AboutSession {
             return true;
         }
         let mut moved = false;
-        if !self.paused {
+        if !held {
             self.scene_time.advance(seconds);
             moved = true;
         }

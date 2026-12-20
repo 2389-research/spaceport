@@ -33,7 +33,7 @@ fn the_window_is_handed_bgra() {
     let surface = patches(&[RED, BLUE]);
     assert_eq!(surface.pixels()[0], RED, "the raster holds RGBA");
     for filter in [draw::Filter::Filtered, draw::Filter::Nearest] {
-        let picture = draw::resample(&surface, row(2), filter);
+        let picture = draw::resample(&surface, row(2), filter).expect("the picture holds its box");
         assert_eq!(
             &picture.as_raw()[0..4],
             &[0x00, 0x00, 0xff, 0xff],
@@ -52,7 +52,8 @@ fn pixel_is_pre_scaled_by_the_nearest_sample() {
     // Two pixels grown to four stay two blocks: a Pixel treatment is not
     // filtered into something it is not.
     let surface = patches(&[RED, BLUE]);
-    let picture = draw::resample(&surface, row(4), draw::Filter::Nearest);
+    let picture =
+        draw::resample(&surface, row(4), draw::Filter::Nearest).expect("the picture holds its box");
     assert_eq!(
         picture.as_raw(),
         &[
@@ -66,7 +67,8 @@ fn pixel_is_pre_scaled_by_the_nearest_sample() {
 fn vector_is_reduced_by_the_samples_a_texel_covers() {
     // Four pixels reduced to one: the two halves average.
     let surface = patches(&[RED, RED, BLUE, BLUE]);
-    let picture = draw::resample(&surface, row(1), draw::Filter::Filtered);
+    let picture = draw::resample(&surface, row(1), draw::Filter::Filtered)
+        .expect("the picture holds its box");
     assert_eq!(&picture.as_raw()[0..4], &[0x80, 0x00, 0x80, 0xff]);
 }
 
@@ -76,7 +78,8 @@ fn a_texel_keeps_the_picture_opaque_whatever_it_averaged() {
     *surface.pixel_mut(1, 1).expect("the centre is on it") = [0xe0, 0xd0, 0xc0, 0x00];
     for destination in [row(1), row(2), row(7)] {
         for filter in [draw::Filter::Filtered, draw::Filter::Nearest] {
-            let picture = draw::resample(&surface, destination, filter);
+            let picture =
+                draw::resample(&surface, destination, filter).expect("the picture holds its box");
             assert!(
                 picture.as_raw().chunks(4).all(|texel| texel[3] == 0xff),
                 "{filter:?} at {}: a frame is opaque",

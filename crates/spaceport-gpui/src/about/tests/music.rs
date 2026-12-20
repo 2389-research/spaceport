@@ -317,6 +317,69 @@ fn a_score_that_arrives_after_the_close_is_discarded(cx: &mut TestAppContext) {
     });
 }
 
+/// Hiding the window stops the song and keeps the reader's consent: nothing is
+/// asked for while the box is hidden, and the song comes back at the phase the
+/// frozen picture holds when the window returns.
+#[gpui::test]
+fn hiding_the_window_stops_the_song_and_showing_resumes_it(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    open_the_box(&view, cx);
+    playing(&view, cx);
+    let held = view.read_with(cx, |view, _| view.about.scene_time.seconds());
+    assert!(
+        view.read_with(cx, |view, _| view.about_music.heard().is_some()),
+        "the song never started"
+    );
+    let decoded = view.read_with(cx, |view, _| view.about_music.decoded());
+    // The window goes away: the box hides, the song stops, consent stays.
+    cx.deactivate_window();
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.about_visibility(window, cx));
+    });
+    view.read_with(cx, |view, _| {
+        assert!(view.about.hidden, "the box did not hide");
+        assert!(view.about_music.heard().is_none(), "a hidden box played on");
+        assert!(
+            !view.about.music_off,
+            "hiding withdrew the reader's consent"
+        );
+    });
+    for _ in 0..3 {
+        view.update(cx, |view, cx| view.follow_about_music(cx));
+    }
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.about_music.decoded(),
+            decoded,
+            "a hidden box asked for a score"
+        );
+        assert!(view.about_music.heard().is_none());
+    });
+    // The window comes back: the song is asked for again at the frozen phase.
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.about_visibility(window, cx));
+    });
+    view.update(cx, |view, cx| view.follow_about_music(cx));
+    let pending = view.update(cx, |view, _| {
+        view.about_music.pending().expect("no decode was asked")
+    });
+    view.update(cx, |view, cx| {
+        view.finish_about_song(pending, Ok(score()), cx)
+    });
+    view.read_with(cx, |view, _| {
+        assert!(!view.about.hidden);
+        let asked = view.about_music.asked();
+        assert_eq!(asked.len(), 2);
+        assert_eq!(
+            asked[1].start, held,
+            "the song did not resume at the frozen phase"
+        );
+        assert!(view.about_music.heard().is_some());
+    });
+}
+
 /// Closing the box stops the song and gives the sound back: the box's own route,
 /// the same one that retires the stage's picture, takes both.
 #[gpui::test]

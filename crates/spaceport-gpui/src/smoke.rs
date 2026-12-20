@@ -69,6 +69,7 @@ macro_rules! fixtures {
 
 fixtures! {
     // keep-sorted start
+    about_measure: "smoke_about_measure.rs", Some("HERDR_TEST_ABOUT_MEASURE");
     #[cfg(target_os = "macos")]
     hosts: "smoke_hosts.rs", Some("HERDR_TEST_SIDEBAR_ROUTING");
     #[cfg(target_os = "linux")]

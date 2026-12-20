@@ -206,7 +206,7 @@ fn the_development_switch_picks_the_legacy_route() {
 /// The clocks, run forward by a frame of the box's own tick.
 fn ran(session: &mut AboutSession, seconds: f64) -> bool {
     let token = session.token();
-    session.tick(token, seconds, None, false)
+    session.tick(token, seconds, None, false, false)
 }
 
 /// A selection is a new picture: both clocks start from zero. Selecting the
@@ -381,14 +381,14 @@ fn a_song_is_the_clock_and_a_pause_holds_the_picture() {
     assert!(!session.music_off);
     let token = session.token();
     // The device has presented 40.25 seconds of a score that loops every 33.1.
-    assert!(session.tick(token, 0.5, Some(40.25), false));
+    assert!(session.tick(token, 0.5, Some(40.25), false, false));
     assert_eq!(session.scene_time.seconds(), 40.25);
     assert_eq!(session.module_time.seconds(), 40.25);
 
     // A pause holds every pixel while the song plays on.
     session.toggle_motion();
     assert!(
-        session.tick(token, 0.5, Some(41.), false),
+        session.tick(token, 0.5, Some(41.), false, false),
         "the song stopped"
     );
     assert_eq!(session.scene_time.seconds(), 40.25, "a pause moved");
@@ -396,13 +396,13 @@ fn a_song_is_the_clock_and_a_pause_holds_the_picture() {
 
     // Resuming plays against the audio position, not the frozen frame.
     session.toggle_motion();
-    assert!(session.tick(token, 0.5, Some(41.5), false));
+    assert!(session.tick(token, 0.5, Some(41.5), false, false));
     assert_eq!(session.scene_time.seconds(), 41.5);
 
     // Music off rebases the visual clock at the phase it is showing, and the box
     // counts its own frames from there.
     session.stop_music(Some(41.5));
-    assert!(session.tick(token, 1., None, false));
+    assert!(session.tick(token, 1., None, false, false));
     assert_eq!(session.scene_time.seconds(), 42.5);
 }
 
@@ -428,14 +428,14 @@ fn slow_motion_scales_the_picture_and_not_the_song() {
     let mut session = open();
     session.start_music();
     let token = session.token();
-    assert!(session.tick(token, 0.5, Some(40.25), true));
+    assert!(session.tick(token, 0.5, Some(40.25), true, false));
     assert_eq!(session.module_time.seconds(), 40.25, "the song slowed down");
     assert_eq!(
         session.scene_time.seconds(),
         0.5,
         "the picture followed the song instead of the scaled clock"
     );
-    assert!(session.tick(token, 0.25, Some(40.5), true));
+    assert!(session.tick(token, 0.25, Some(40.5), true, false));
     assert_eq!(session.scene_time.seconds(), 0.75);
     assert_eq!(session.module_time.seconds(), 40.5);
 }

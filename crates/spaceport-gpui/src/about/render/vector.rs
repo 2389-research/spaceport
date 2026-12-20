@@ -1,8 +1,12 @@
-//! The Vector raster: field.c's lines, boxes, dots and arcs, drawn on the
-//! 1600 × 900 surface at 800 × 450 logical units.
+//! The Vector raster: field.c's lines, boxes, dots and arcs, drawn on an
+//! 800 × 450 logical drawing.
 //!
-//! One logical unit spans two samples, so a coordinate becomes a sample centre
-//! by `2x − 0.5` before anything is rasterised. A line is turned onto its
+//! The full surface is 1600 × 900, two samples a logical unit, and the reduced
+//! one is 800 × 450, one sample a unit: the coordinate in a call is in logical
+//! units and becomes a sample centre by `sx − 0.5`, where `s` is the samples a
+//! unit spans on the surface the call draws into ([`scale`]). The kit's full
+//! raster is the supersampled one; the reduced surface is the same drawing with
+//! its supersampling dropped on a compact stage. A line is turned onto its
 //! longer axis, its endpoints are sorted, and each sample it crosses splits its
 //! coverage between the two neighbours either side of it. The weight is scaled
 //! by `1.36 + 0.41 slope²` so a line stays as bright at any angle, and the two
@@ -15,13 +19,27 @@
 use super::palette::Ink;
 use super::{Rgba, Surface, math, phase};
 
-/// The surface's width in samples.
+/// The logical units a Vector drawing spans.
+pub(in crate::about) const UNITS_WIDTH: f32 = 800.;
+/// The logical height of a Vector drawing.
+pub(in crate::about) const UNITS_HEIGHT: f32 = 450.;
+/// The full surface's width in samples: two samples a logical unit.
 pub(in crate::about) const WIDTH: usize = 1600;
-/// The surface's height in samples.
+/// The full surface's height in samples.
 pub(in crate::about) const HEIGHT: usize = 900;
+/// The reduced surface's width in samples: one sample a logical unit.
+pub(in crate::about) const REDUCED_WIDTH: usize = 800;
+/// The reduced surface's height in samples.
+pub(in crate::about) const REDUCED_HEIGHT: usize = 450;
 
-/// A point in the Vector raster's logical space: 800 × 450 units, one unit two
-/// samples.
+/// The samples one logical unit spans on `surface`: two on the full
+/// supersampled raster and one on the reduced one. Every drawing below reads
+/// this rather than a constant, so the same scene draws on both surfaces.
+fn scale(surface: &Surface) -> f32 {
+    surface.width() as f32 / UNITS_WIDTH
+}
+
+/// A point in the Vector raster's logical space: 800 × 450 units.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::about) struct Pos {
     pub x: f32,
@@ -53,10 +71,11 @@ pub(in crate::about) fn rect(
     colour: Rgba,
     alpha: f32,
 ) {
-    let top = (y * 2. + 0.5) as i32;
-    let left = (x * 2. + 0.5) as i32;
-    let bottom = ((y + height) * 2. + 0.5) as i32;
-    let right = ((x + width) * 2. + 0.5) as i32;
+    let scale = scale(surface);
+    let top = (y * scale + 0.5) as i32;
+    let left = (x * scale + 0.5) as i32;
+    let bottom = ((y + height) * scale + 0.5) as i32;
+    let right = ((x + width) * scale + 0.5) as i32;
     let surface_width = surface.width() as i32;
     let surface_height = surface.height() as i32;
     let top = top.max(0);
@@ -91,10 +110,11 @@ pub(in crate::about) fn ln(
         core::mem::swap(&mut along_x, &mut along_end);
         core::mem::swap(&mut across_y, &mut across_end);
     }
-    let along_x = along_x * 2. - 0.5;
-    let across_y = across_y * 2. - 0.5;
-    let along_end = along_end * 2. - 0.5;
-    let across_end = across_end * 2. - 0.5;
+    let scale = scale(surface);
+    let along_x = along_x * scale - 0.5;
+    let across_y = across_y * scale - 0.5;
+    let along_end = along_end * scale - 0.5;
+    let across_end = across_end * scale - 0.5;
     let slope = (across_end - across_y) / (along_end - along_x + 0.000_01);
     let low = (along_x + 0.5).floor() as i32;
     let high = (along_end + 0.5).floor() as i32;
@@ -147,9 +167,10 @@ pub(in crate::about) fn dot(
     colour: Rgba,
     alpha: f32,
 ) {
-    let x = x * 2. - 0.5;
-    let y = y * 2. - 0.5;
-    let radius = radius * 2.;
+    let scale = scale(surface);
+    let x = x * scale - 0.5;
+    let y = y * scale - 0.5;
+    let radius = radius * scale;
     let surface_width = surface.width() as i32;
     let surface_height = surface.height() as i32;
     let first_row = ((y - radius - 1.) as i32).max(0);

@@ -6,7 +6,7 @@
 //! size, and at the reference's 505 × 627 the whole standard English release
 //! fits the panel without scrolling.
 
-use super::document::Room;
+use super::document::{Room, reading_size};
 use super::*;
 
 /// The window sizes the layout is read at: the PRD's compact pair, its phone,
@@ -253,5 +253,88 @@ fn the_document_asks_for_no_frame_of_its_own(cx: &mut TestAppContext) {
         0,
         "the document asked for {} frames of its own",
         frames.get()
+    );
+}
+
+/// The large Retina window the PRD names: 1600 × 1000 at 2× keeps the whole
+/// document on the panel, the stage at the panel's cap and every row in view.
+#[gpui::test]
+fn a_large_retina_window_shows_the_whole_document(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    cx.update(|window, _| window.set_scale_factor(2.));
+    draw_at(&view, cx, 1600., 1000.);
+    let stage = bounds(cx, "about-stage");
+    let frame = bounds(cx, "about-frame");
+    let about = bounds(cx, "about");
+    let room = room(1600., 1000.);
+    let text = reading_size(view.read_with(cx, |view, _| view.config.ui.size));
+    // The panel caps the stage at its own 466 units: 16:9 of that is 466 × 262,
+    // snapped to the device grid.
+    let asked = room.stage(false, text);
+    assert!(
+        (stage.size.width - asked.width).abs() <= px(1.)
+            && (stage.size.height - asked.height).abs() <= px(1.),
+        "the stage is {:?}, asked {asked:?}",
+        stage.size
+    );
+    assert_eq!(frame.size, stage.size);
+    assert!(
+        (f32::from(stage.size.width) - 466.).abs() <= 1.,
+        "the large window's stage is {} wide",
+        f32::from(stage.size.width)
+    );
+    assert!(
+        f32::from(about.size.height) <= room.height,
+        "the document is {} in {} of room",
+        f32::from(about.size.height),
+        room.height
+    );
+    assert!(about.bottom() <= px(1000.));
+    for row in ROWS {
+        let row = bounds(cx, row);
+        assert!(
+            row.top() >= px(0.) && row.bottom() <= px(1000.),
+            "{row:?} left the large window"
+        );
+    }
+}
+
+/// Enlarged type wraps the transport and grows the document rather than
+/// shrinking a word: every control stays inside the row and the panel, the
+/// reading area scrolls what it cannot show, and nothing is clipped across.
+#[gpui::test]
+fn enlarged_type_wraps_the_transport_and_scrolls_the_panel(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    view.update(cx, |view, _| view.config.ui.size = 24.);
+    draw_at(&view, cx, 320., 580.);
+    let transport = bounds(cx, "about-transport");
+    let reading = bounds(cx, "about-reading");
+    for control in Control::ALL {
+        let shell = bounds(cx, control.id());
+        assert!(
+            shell.left() >= transport.left() && shell.right() <= transport.right(),
+            "{control:?} left the transport row"
+        );
+        assert!(
+            shell.top() >= transport.top() && shell.bottom() <= transport.bottom(),
+            "{control:?} left the transport row"
+        );
+    }
+    for row in ROWS.into_iter().filter(|row| *row != "about-close") {
+        let row = bounds(cx, row);
+        assert!(row.size.height > px(0.), "{row} was clipped away");
+        assert!(
+            row.left() >= reading.left() && row.right() <= reading.right(),
+            "{row} is cut off across the reading area"
+        );
+    }
+    let greets = bounds(cx, "about-greets");
+    assert!(
+        greets.bottom() > reading.bottom(),
+        "the reading area fits at enlarged type, so nothing scrolls"
+    );
+    assert!(
+        bounds(cx, "about-close").size.height > px(0.),
+        "OK was clipped away"
     );
 }

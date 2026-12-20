@@ -561,18 +561,39 @@ impl SpaceportWindow {
     /// One display frame while the About box is open: the seconds the window has
     /// run go to the box's clocks, which are the box's to keep, and the stage
     /// asks for the picture at this instant. A box whose reader paused the
-    /// motion with the sound off keeps its clocks still and asks for nothing
-    /// while the look stands; a palette, a style, a ground, the lettering or a
-    /// chosen scene still asks, because the picture is no longer the one on the
-    /// stage. No frame is drawn while the box is hidden.
-    fn advance_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// motion with the sound off — or whose host asks for reduced motion — keeps
+    /// its picture still and asks for nothing while the look stands; a palette, a
+    /// style, a ground, the lettering or a chosen scene still asks, because the
+    /// picture is no longer the one on the stage. No frame is drawn while the box
+    /// is hidden.
+    ///
+    /// The window only paints when the stage itself changed — a new look's
+    /// ground stands until its first frame arrives — because the picture that
+    /// lands notifies on its own. A paused box with its song playing therefore
+    /// runs the song's clock and still paints nothing.
+    ///
+    /// A stage whose frame failed falls back to the plain document: the credits
+    /// alone, with the box's own keys and reading position kept, and no further
+    /// picture asked for until the box opens again.
+    pub(crate) fn advance_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(feature = "integration-test")]
+        let _measure = crate::about::measure::scope(crate::about::measure::Kind::Advance);
+        if self.about.route == crate::about::Route::Document && self.about_frame.read(cx).failed() {
+            self.fall_back_to_plain(window, cx);
+            return;
+        }
         if self.about.route != crate::about::Route::Document {
             return;
         }
         // No more than the scene's own rate: the clock is handed whole frames,
-        // so a display that runs faster than the drawing composes nothing.
+        // so a display that runs faster than the drawing composes nothing. The
+        // first frame of an open — or of a box coming back — only starts the
+        // interval, because there are no elapsed seconds to hand it yet.
         let now = crate::motion::now();
-        let since = self.about_since.unwrap_or(now);
+        let Some(since) = self.about_since else {
+            self.about_since = Some(now);
+            return;
+        };
         let seconds = now.saturating_duration_since(since).as_secs_f64();
         if seconds < 1. / f64::from(crate::about::FPS) {
             return;
@@ -588,6 +609,7 @@ impl SpaceportWindow {
             seconds,
             self.about_music.heard(),
             crate::motion::is_slow(),
+            cx.reduce_motion(),
         );
         let stage = self.about_stage_box(window.viewport_size());
         let elapsed = self.about.scene_time.seconds();
@@ -599,9 +621,21 @@ impl SpaceportWindow {
             return;
         }
         let session = &self.about;
-        self.about_frame.update(cx, |frame, cx| {
+        let repaint = self.about_frame.update(cx, |frame, cx| {
             frame.request(session, elapsed, stage, window, cx)
         });
+        if repaint {
+            cx.notify();
+        }
+    }
+
+    /// Shows the credits alone after the stage could not draw a picture. The
+    /// song goes with the stage, the handoff is shut, and the box keeps its
+    /// words, its keys and its reading position; nothing is asked of the
+    /// renderer again until the box opens anew.
+    fn fall_back_to_plain(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_about_frame(window, cx);
+        self.about.route = crate::about::Route::Plain;
         cx.notify();
     }
 
