@@ -108,6 +108,9 @@ jobs:
           python3 scripts/test_vibes_evidence.py
           python3 scripts/test_board_guard.py
           python3 scripts/test_rich_chat_native_input.py
+          python3 scripts/test_briefing_fixtures.py
+          python3 scripts/test_briefing_evaluation.py
+          python3 scripts/test_briefing_pair_baseline.py
       - name: Detect build and test inputs
         id: changes
         env:
