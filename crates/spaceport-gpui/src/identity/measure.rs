@@ -97,9 +97,10 @@ impl Rect {
 /// Everything the measure step reads: the room there is, the text it measures
 /// with and the size the reader asked for.
 pub(crate) struct Inputs<'a> {
-    /// The advance of a run of text at a size, in logical pixels: the window's
-    /// shaped width in production, a test's own count in a model test.
-    pub(crate) advance: &'a dyn Fn(&str, f32) -> f32,
+    /// The advance of a run of text at a size, in logical pixels, in the face
+    /// its role is drawn in: the window's shaped width in production, a test's
+    /// own count in a model test.
+    pub(crate) advance: &'a dyn Fn(Role, &str, f32) -> f32,
     /// The rectangles other surfaces hold inside the same area: chrome, the
     /// scrollbar, the resize handles and any occluding control.
     pub(crate) obstacles: &'a [Rect],
@@ -282,7 +283,8 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
     let room = metrics.width - 2. * metrics.inset - metrics.mark - metrics.mark_gap;
     let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
     if let Some(project) = &display.project {
-        display.project = Some(elide(project, room, inputs)).filter(|line| !line.is_empty());
+        display.project =
+            Some(elide(project, room, inputs, Role::Project)).filter(|line| !line.is_empty());
     }
     if !fit_line(&mut display.line, room, metrics, inputs) {
         return None;
@@ -364,7 +366,7 @@ fn placed(display: Display, metrics: Metrics, rect: Rect) -> Placement {
 fn line_width(line: &[Part], metrics: Metrics, inputs: &Inputs<'_>) -> f32 {
     let text: f32 = line
         .iter()
-        .map(|part| (inputs.advance)(&part.shaped(), inputs.text_size))
+        .map(|part| (inputs.advance)(part.role, &part.shaped(), inputs.text_size))
         .sum();
     text + metrics.gap * line.len().saturating_sub(1) as f32
 }
@@ -378,7 +380,7 @@ fn line_width_without(line: &[Part], index: usize, metrics: Metrics, inputs: &In
             continue;
         }
         kept += 1;
-        text += (inputs.advance)(&part.shaped(), inputs.text_size);
+        text += (inputs.advance)(part.role, &part.shaped(), inputs.text_size);
     }
     text + metrics.gap * kept.saturating_sub(1) as f32
 }
@@ -401,7 +403,7 @@ fn fit_line(line: &mut Vec<Part>, room: f32, metrics: Metrics, inputs: &Inputs<'
         - line_width_without(line, index, metrics, inputs)
         - metrics.gap
         - isolation_overhead(Role::Host, inputs);
-    let host = elide(&line[index].text, budget, inputs);
+    let host = elide(&line[index].text, budget, inputs, Role::Host);
     if host.is_empty() {
         line.remove(index);
     } else {
@@ -417,7 +419,8 @@ fn isolation_overhead(role: Role, inputs: &Inputs<'_>) -> f32 {
         role,
         text: "a".to_owned(),
     };
-    (inputs.advance)(&sample.shaped(), inputs.text_size) - (inputs.advance)("a", inputs.text_size)
+    (inputs.advance)(role, &sample.shaped(), inputs.text_size)
+        - (inputs.advance)(role, "a", inputs.text_size)
 }
 
 /// `text` cut to fit `room`, between grapheme clusters and marked with an
@@ -425,11 +428,11 @@ fn isolation_overhead(role: Role, inputs: &Inputs<'_>) -> f32 {
 /// with distinct ends"). The cut point is measured — the longest prefix and
 /// suffix that fit with their ellipsis — and the ends are whole grapheme
 /// clusters, so neither a glyph width nor a character count is assumed.
-fn elide(text: &str, room: f32, inputs: &Inputs<'_>) -> String {
+fn elide(text: &str, room: f32, inputs: &Inputs<'_>, role: Role) -> String {
     if room <= 0. || text.is_empty() {
         return String::new();
     }
-    if (inputs.advance)(text, inputs.text_size) <= room {
+    if (inputs.advance)(role, text, inputs.text_size) <= room {
         return text.to_owned();
     }
     let clusters: Vec<&str> = text.graphemes(true).collect();
@@ -458,7 +461,7 @@ fn elide(text: &str, room: f32, inputs: &Inputs<'_>) -> String {
     while low < high {
         let middle = low + (high - low).div_ceil(2);
         let candidate = assembled(middle);
-        if (inputs.advance)(&candidate, inputs.text_size) <= room {
+        if (inputs.advance)(role, &candidate, inputs.text_size) <= room {
             low = middle;
         } else {
             high = middle - 1;

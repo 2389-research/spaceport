@@ -23,6 +23,7 @@ mod text;
 pub(crate) use self::area::{Layer, Part, Span, cell_ranges, clip, covers};
 pub(crate) use self::blink::BlinkAsked;
 use self::blink::CursorBlink;
+pub(crate) use self::composition::composition_origin;
 pub(crate) use self::decorations::decoration_spans;
 use self::diagnostics::PaintDiagnostics;
 use self::glyphs::GlyphCache;

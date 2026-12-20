@@ -2,14 +2,13 @@
 // ABOUTME: A GPUI test: the shaped width is the window's, so the model stays pinned headless.
 use super::*;
 
+use crate::window::identity::shaped;
 use display::{Density, Role};
 use fixtures::{FIRST, commit};
-use gpui::{
-    Bounds, Pixels, SharedString, TestAppContext, TextRun, Window, div, prelude::*, px, rgb, size,
-};
+use gpui::{Bounds, Pixels, TestAppContext, Window, div, prelude::*, px, size};
 use measure::{Inputs, Rect, place};
 use paint::Ink;
-use spaceport_settings::{ColorMode, FontConfig, Tint};
+use spaceport_settings::{ColorMode, Tint};
 
 /// The size every part is measured and drawn at.
 const TEXT_SIZE: f32 = 12.;
@@ -40,30 +39,6 @@ impl Render for Badge {
     }
 }
 
-/// The width `text` takes as the window shapes it in `face` at `at`: the face
-/// the painter draws it in, so the measure step and the painter read the same
-/// metrics.
-fn shaped(window: &Window, face: &FontConfig, text: &str, at: f32) -> f32 {
-    let font = spaceport_widgets::fonts::font_for(face);
-    window
-        .text_system()
-        .shape_line(
-            SharedString::from(text.to_owned()),
-            px(at),
-            &[TextRun {
-                len: text.len(),
-                font,
-                color: rgb(0xffffff).into(),
-                background_color: None,
-                underline: None,
-                strikethrough: None,
-            }],
-            None,
-        )
-        .width
-        .as_f32()
-}
-
 /// The debug selector one part of a display list is read back by.
 fn selector(role: Role) -> &'static str {
     match role {
@@ -71,6 +46,7 @@ fn selector(role: Role) -> &'static str {
         Role::Host => "identity-host",
         Role::Initials => "identity-initials",
         Role::Ordinal => "identity-ordinal",
+        Role::Project => "identity-project",
     }
 }
 
@@ -80,8 +56,8 @@ fn both_densities_draw_inside_the_plate_they_measured(cx: &mut TestAppContext) {
     for density in [Density::Expanded, Density::Tab] {
         let identity = commit(FIRST, "Sidebar rewrite", "tinyboi", Some(3), Some("KJ"));
         let (view, cx) = cx.add_window_view(move |window, _| {
-            let face = crate::config::Config::default().terminal;
-            let run = |text: &str, at: f32| shaped(window, &face, text, at);
+            let config = crate::config::Config::default();
+            let run = |role: Role, text: &str, at: f32| shaped(window, &config, role, text, at);
             let placement = place(
                 &identity,
                 &Inputs {
@@ -168,8 +144,8 @@ fn mono_draws_the_same_mark_box_and_sign(cx: &mut TestAppContext) {
         for color_mode in [ColorMode::Full, ColorMode::Monochrome] {
             let identity = commit(FIRST, "Sidebar rewrite", "tinyboi", Some(3), Some("KJ"));
             let (_, cx) = cx.add_window_view(move |window, _| {
-                let face = crate::config::Config::default().terminal;
-                let run = |text: &str, at: f32| shaped(window, &face, text, at);
+                let config = crate::config::Config::default();
+                let run = |role: Role, text: &str, at: f32| shaped(window, &config, role, text, at);
                 let placement = place(
                     &identity,
                     &Inputs {

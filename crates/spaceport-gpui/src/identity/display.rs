@@ -93,7 +93,9 @@ impl Density {
 }
 
 /// Which fact a part of a display list states, so a painter draws the word the
-/// list meant rather than the word at a position (PRD VS-02).
+/// list meant rather than the word at a position (PRD VS-02). The project line
+/// above the parts carries its own role so the measure step reads it in the
+/// face the painter draws it in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Role {
     /// The unique pane code ID-02 allocated, which no elision drops.
@@ -105,6 +107,9 @@ pub(crate) enum Role {
     Initials,
     /// The number of the tab the sidebar shows, whose digits no elision clips.
     Ordinal,
+    /// The project line above the parts, drawn in its own face; the display
+    /// holds it whole in `Display::project` rather than as a [`Part`].
+    Project,
 }
 
 /// One part of a display list: one fact, and the text that states it.
@@ -122,7 +127,7 @@ impl Part {
     pub(crate) fn shaped(&self) -> String {
         match self.role {
             Role::Host | Role::Ordinal => isolate(&self.text),
-            Role::Code | Role::Initials => self.text.clone(),
+            Role::Code | Role::Initials | Role::Project => self.text.clone(),
         }
     }
 }

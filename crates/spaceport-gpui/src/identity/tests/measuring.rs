@@ -13,7 +13,7 @@ const TEXT_SIZE: f32 = 12.;
 
 /// Seven logical pixels a character: every measured width here is a count of
 /// the characters that survived, and two text runs so wide they must be cut.
-fn advance(text: &str, _size: f32) -> f32 {
+fn advance(_role: Role, text: &str, _size: f32) -> f32 {
     // Bidi isolates carry no width in the model, so the fake advance ignores
     // the pair the painter wraps around a host or ordinal.
     text.chars()
@@ -75,9 +75,19 @@ fn line_width(placement: &measure::Placement) -> f32 {
     let mut text = 0f32;
     for part in &placement.display.line {
         parts += 1;
-        text += advance(&part.text, TEXT_SIZE);
+        text += advance(part.role, &part.text, TEXT_SIZE);
     }
     text + placement.display.density.metrics().gap * parts.saturating_sub(1) as f32
+}
+
+/// Eleven logical pixels a project character and seven a terminal one: the two
+/// faces disagree, as they do when the sidebar names another face.
+fn mixed_advance(role: Role, text: &str, _size: f32) -> f32 {
+    let per = if role == Role::Project { 11. } else { 7. };
+    text.chars()
+        .filter(|c| !matches!(c, '\u{2068}' | '\u{2069}'))
+        .count() as f32
+        * per
 }
 
 /// The identity one owner shows: a project, a machine, the tab the sidebar
@@ -252,7 +262,7 @@ fn a_long_title_is_elided_by_measurement_and_keeps_its_digits() {
             let column =
                 placement.rect.width() - 2. * metrics.inset - metrics.mark - metrics.mark_gap;
             assert!(
-                advance(project, TEXT_SIZE) <= column,
+                advance(Role::Project, project, TEXT_SIZE) <= column,
                 "{project:?} does not fit its {column} px column"
             );
         }
@@ -265,6 +275,44 @@ fn a_long_title_is_elided_by_measurement_and_keeps_its_digits() {
         assert_eq!(digits.text, "#108");
         assert!(line_width(&placement) <= placement.rect.width() - 2. * start.metrics().inset);
     }
+}
+
+#[test]
+fn the_project_line_is_elided_in_its_own_face() {
+    let title = "abcdefghij".repeat(16);
+    let identity = commit(FIRST, &title, "tinyboi", Some(3), Some("KJ"));
+    let usable = Rect::new(0., 0., 800., 600.);
+    let placement = place(
+        &identity,
+        &Inputs {
+            advance: &mixed_advance,
+            obstacles: &[],
+            rtl: false,
+            start: Density::Expanded,
+            text_size: TEXT_SIZE,
+            usable,
+        },
+    )
+    .unwrap();
+    let project = placement
+        .display
+        .project
+        .as_deref()
+        .expect("the expanded plate carries the project line");
+    assert!(
+        project.contains(spaceport_truncate::ELLIPSIS),
+        "{project:?}"
+    );
+    assert!(whole_graphemes(project, &title), "{project:?}");
+    let metrics = Density::Expanded.metrics();
+    let column = metrics.width - 2. * metrics.inset - metrics.mark - metrics.mark_gap;
+    let drawn = mixed_advance(Role::Project, project, TEXT_SIZE);
+    let terminal = mixed_advance(Role::Host, project, TEXT_SIZE);
+    assert!(
+        drawn <= column,
+        "{project:?} is {drawn} px in its own face, past the {column} px column"
+    );
+    assert!(terminal < drawn, "{project:?}");
 }
 
 #[test]

@@ -77,7 +77,7 @@ const TEXT_SIZE: f32 = 12.;
 
 /// Seven logical pixels a character: the injected advance both sizes measure
 /// with, so a measured width here is a count of the characters that survived.
-fn advance(text: &str, _size: f32) -> f32 {
+fn advance(_role: Role, text: &str, _size: f32) -> f32 {
     // Bidi isolates carry no width in the model, so the fake advance ignores
     // the pair the painter wraps around a host or ordinal.
     text.chars()

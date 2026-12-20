@@ -26,9 +26,16 @@ use spaceport_client::{
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-/// The width the bar's plate is laid out at. The session identity's corner
-/// yields around it at the same anchor (LY-03).
+/// The width the bar's plate is laid out at, before it flex-shrinks to its
+/// pane. The session identity's corner yields around it at the same anchor
+/// (LY-03).
 pub(super) const BAR_WIDTH: f32 = 320.;
+/// The inset the bar's container stands off its pane's top and right edges.
+pub(super) const BAR_INSET: f32 = 6.;
+/// The padding between the bar's plate and the field and buttons it holds.
+pub(super) const BAR_PADDING: f32 = 4.;
+/// The size of each button at the bar's end.
+pub(super) const BAR_BUTTON: f32 = 22.;
 
 pub(crate) struct FindBar {
     input: Entity<SearchInput>,
@@ -50,6 +57,12 @@ impl FindBar {
             .into_iter()
             .filter(|cell| cell.tint == crate::terminal_painter::Tint::CurrentMatch)
             .collect()
+    }
+
+    /// The pane this bar searches, so the identity's corner yields only where
+    /// the bar it draws covers it (LY-03).
+    pub(super) fn pane_id(&self) -> &str {
+        self.search.pane_id()
     }
 }
 
@@ -401,7 +414,7 @@ impl SpaceportWindow {
                 .id(id)
                 .debug_selector(move || id.into())
                 .flex_none()
-                .size(px(22.))
+                .size(px(BAR_BUTTON))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -438,7 +451,7 @@ impl SpaceportWindow {
                 .w(px(f32::from(pane.rect.width) * self.cell_width))
                 .flex()
                 .justify_end()
-                .p(px(6.))
+                .p(px(BAR_INSET))
                 .child(
                     div()
                         .id("find-bar")
@@ -450,7 +463,7 @@ impl SpaceportWindow {
                         .flex()
                         .items_center()
                         .gap(px(4.))
-                        .p(px(4.))
+                        .p(px(BAR_PADDING))
                         .rounded(px(crate::config::corners::CONTROL))
                         .border_1()
                         .border_color(rgb(theme.active))

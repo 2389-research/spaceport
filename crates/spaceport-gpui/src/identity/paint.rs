@@ -198,7 +198,7 @@ pub(super) fn mask_at(bounds: Bounds<Pixels>, mask: Rect) -> Rect {
 fn part_of(role: Role, content: &str, reading: Reading, ink: &Ink<'_>) -> AnyElement {
     let colour = match role {
         Role::Code | Role::Host => reading.muted,
-        Role::Initials | Role::Ordinal => reading.text,
+        Role::Initials | Role::Ordinal | Role::Project => reading.text,
     };
     div()
         .debug_selector(move || selector(role).into())
@@ -259,5 +259,6 @@ fn selector(role: Role) -> &'static str {
         Role::Host => "identity-host",
         Role::Initials => "identity-initials",
         Role::Ordinal => "identity-ordinal",
+        Role::Project => "identity-project",
     }
 }
