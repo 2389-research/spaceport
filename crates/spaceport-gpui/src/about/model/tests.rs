@@ -12,6 +12,7 @@ mod branches;
 mod key;
 mod orbit;
 mod pointer;
+mod receipt;
 mod residue;
 
 /// The seed `spec/geometry.json` pins, which every golden here is measured

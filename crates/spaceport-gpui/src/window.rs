@@ -609,6 +609,17 @@ impl SpaceportWindow {
             self.about_music.heard(),
             crate::motion::is_slow(),
         );
+        // The pointer over the stage, and the geometry the frame the reader is
+        // looking at presented, both offered to B1's model before the next frame is
+        // asked for: a disturbance is admitted where the pointer is this frame, and
+        // a switch made on it carries the tips of the picture on the stage.
+        let covered = self.about.options || self.about.picker;
+        let art = self
+            .about_frame
+            .read(cx)
+            .art_at(window.mouse_position(), covered);
+        self.about.point_at(art);
+        self.about.present();
         let stage = self.about_stage_box(window.viewport_size());
         let elapsed = self.about.scene_time.seconds();
         let session = &self.about;

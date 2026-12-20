@@ -6,8 +6,9 @@
 //! clocks and told nothing it would have to ask a window for: the session hands
 //! it the seconds of visible motion, the pointer's place over the art and the
 //! geometry the scene on the stage presented, and it answers with the impulses
-//! still in flight and the batches still fading. Nothing here draws and nothing
-//! here remaps a scene — the Deep Packet → Outer Track transition is #1410 — so
+//! still in flight, the batches still fading and — through [`receipt`] — the
+//! points of the one worked transition placed on the receiving scene's own
+//! geometry (Deep Packet's tips onto Outer Track's rings). Nothing here draws, so
 //! the model is reviewable on its own, and a box that does not run it draws
 //! exactly what it drew before B1 existed.
 //!
@@ -50,16 +51,21 @@
 //! weights and the interpolation of the one receiving geometry B1 has
 //! ([`orbit`]), in [`tests`].
 
-mod branch;
+pub(in crate::about) mod branch;
 pub(in crate::about) mod orbit;
-mod pointer;
-mod residue;
+pub(in crate::about) mod pointer;
+mod receipt;
+pub(in crate::about) mod residue;
 
 #[cfg(test)]
 mod tests;
 
-pub(crate) use branch::Branch;
-pub(crate) use pointer::Impulse;
+#[cfg(test)]
+pub(in crate::about) use branch::Branch;
+pub(in crate::about) use branch::Plan;
+pub(in crate::about) use pointer::Impulse;
+pub(in crate::about) use pointer::Pulses;
+pub(in crate::about) use receipt::Receipts;
 pub(crate) use residue::Batch;
 
 use super::catalog::Scene;
@@ -76,8 +82,8 @@ const GOLDEN: u32 = 0x9e37_79b9;
 /// geometry into the next drawing: a quick switch leaves nothing behind.
 const COMMIT: f64 = 0.4;
 
-/// The variable that asks for B1's generative model, for review while the
-/// transition that draws it lands (#1410). Development builds only: a release
+/// The variable that asks for B1's generative model, for review while the one
+/// worked transition is the only one drawn. Development builds only: a release
 /// build always runs the baseline, which holds no seed at all.
 pub(crate) const GENERATIVE: &str = "SPACEPORT_ABOUT_B1";
 
@@ -175,6 +181,26 @@ pub(crate) struct Sample {
     pub(crate) tangent: f32,
 }
 
+/// The variation one frame draws, gathered from the model at the instant the frame
+/// is asked for: the branches the seed grew on the scene, the pointer's impulses,
+/// the residue a switch carried, and the visible second they are aged at.
+///
+/// This is the one value a session hands the renderer, so the worker that draws a
+/// frame is told everything it draws and never reaches back into the model — which
+/// lives on the window's thread.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(in crate::about) struct Signal {
+    /// The branches the seed grows on the scene on the stage.
+    pub(crate) branches: Plan,
+    /// The pointer's impulses, oldest first.
+    pub(crate) pulses: Pulses,
+    /// The residue a switch carried into the scene on the stage, placed on its own
+    /// geometry.
+    pub(crate) receipts: Receipts,
+    /// The visible second the two are aged at, which is the picture's own clock.
+    pub(crate) visual: f64,
+}
+
 /// Everything one open of the box knows about its own variation, and the
 /// visible seconds that age it.
 ///
@@ -248,7 +274,7 @@ impl Model {
 
     /// Whether this open runs the model at all. The baseline answers every call
     /// below with nothing and runs no clock.
-    fn generative(&self) -> bool {
+    pub(crate) fn generative(&self) -> bool {
         matches!(self.mode, Mode::Generative(_))
     }
 
@@ -295,7 +321,7 @@ impl Model {
         if self.held {
             self.batches.clear();
         } else if self.visual - self.entered >= COMMIT {
-            self.batches.take(&self.presented, self.visual);
+            self.batches.take(&self.presented, self.visual, from);
         }
         self.entered = self.visual;
         self.presented.clear();
@@ -351,7 +377,46 @@ impl Model {
     /// order: what a reader can recognise from this drawing in the next one, and
     /// empty for a scene that grows none — and for a baseline open, which grows
     /// nothing at all.
-    pub(crate) fn branches(&self, scene: Scene) -> Vec<Branch> {
+    pub(in crate::about) fn branches(&self, scene: Scene) -> Plan {
         self.key(scene).map(branch::plan).unwrap_or_default()
+    }
+
+    /// The variation the scene on the stage draws this frame: its branches, the
+    /// pointer's impulses and the residue it carries, all set for the renderer.
+    pub(in crate::about) fn signal(&self, scene: Scene) -> Signal {
+        Signal {
+            branches: self.branches(scene),
+            pulses: self.pulses(),
+            receipts: self.receipts(scene),
+            visual: self.visual,
+        }
+    }
+
+    /// The pointer's impulses, oldest first: what a frame displaces Deep Packet's
+    /// heads and wires by, and flares the shutter with.
+    fn pulses(&self) -> Pulses {
+        self.pointer.pulses()
+    }
+
+    /// The residue `scene` draws this frame, placed on its own geometry: what a
+    /// committed switch carried out of another scene, in the receiving scene's
+    /// own terms. Empty unless `scene` is the receiver of the one worked
+    /// transition and the batch came from the scene that draws its source.
+    pub(in crate::about) fn receipts(&self, scene: Scene) -> Receipts {
+        let mut receipts = Receipts::default();
+        if !self.generative() {
+            return receipts;
+        }
+        for (rank, batch) in self.batches.iter().enumerate() {
+            if !receipt::draws(scene, batch.from()) {
+                continue;
+            }
+            let age = batch.age(self.visual);
+            let opacity = residue::fade(rank, age);
+            for placed in receipt::placed(batch, age, opacity) {
+                receipts.push(placed);
+            }
+        }
+        receipts
     }
 }
