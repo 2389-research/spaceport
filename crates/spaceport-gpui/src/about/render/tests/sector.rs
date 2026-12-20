@@ -3,6 +3,7 @@
 //! tests.
 
 use super::*;
+use crate::about::model::Receipts;
 use crate::about::render::mask::{ARTWORK, Cache};
 use crate::about::render::palette::{Ink, rgb};
 use crate::about::render::score;
@@ -25,7 +26,7 @@ fn inks(mode: Palette, pixel: bool) -> Ink {
 fn vector(t: f32, mode: Palette, lettering: bool) -> Surface {
     let inks = inks(mode, false);
     let mut surface = Surface::filled(vector::WIDTH, vector::HEIGHT, inks.ground);
-    sector::draw_vector(&mut surface, &inks, t, lettering);
+    sector::draw_vector(&mut surface, &inks, t, lettering, &Receipts::default());
     surface
 }
 
@@ -34,7 +35,14 @@ fn pixel(t: f32) -> Surface {
     let inks = inks(Palette::FullColor, true);
     let mut surface = Surface::filled(pixel::WIDTH, pixel::HEIGHT, inks.ground);
     let mut plate = Cache::new(&ARTWORK);
-    sector::draw_pixel(&mut surface, &inks, t, true, &mut plate);
+    sector::draw_pixel(
+        &mut surface,
+        &inks,
+        t,
+        true,
+        &mut plate,
+        &Receipts::default(),
+    );
     surface
 }
 
@@ -362,7 +370,14 @@ fn the_pixel_picture_is_the_palettes_to_recolour() {
     let mono = inks(Palette::Mono, true);
     let mut other = Surface::filled(pixel::WIDTH, pixel::HEIGHT, mono.ground);
     let mut plate = Cache::new(&ARTWORK);
-    sector::draw_pixel(&mut other, &mono, 2., true, &mut plate);
+    sector::draw_pixel(
+        &mut other,
+        &mono,
+        2.,
+        true,
+        &mut plate,
+        &Receipts::default(),
+    );
     assert_ne!(full.pixels(), other.pixels());
     for pixel_at in [0, 1000, 192 * pixel::WIDTH + 200] {
         assert_eq!(

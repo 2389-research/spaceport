@@ -1,17 +1,13 @@
-//! B1's residue reaching the two rails: what a committed switch into Chrome Relay
-//! or Liquid Signal draws through the box's own session, what a quick or a paused
-//! switch leaves behind, and the model's bounds and negatives as a reader meets
-//! them.
+//! B1's residue reaching the receivers that map it: what a committed switch into
+//! one of them draws through the box's own session, what a quick or a paused switch
+//! leaves behind, and the model's bounds and negatives as a reader meets them.
 
 use super::*;
 use crate::about::model::{Mode, Model, Point, Sample, Seed, residue};
-use crate::about::render::{liquid, relay};
+use crate::about::render::{liquid, outer, relay, sea};
 
 /// The seed the kit's goldens pin.
 const SEED: u32 = 0x2389;
-
-/// The two receivers B1 maps so far.
-const RECEIVERS: [Scene; 2] = [Scene::ChromeRelay, Scene::LiquidSignal];
 
 /// One frame of the box's thirty a second, which is what a switch is measured in.
 const STEP: f64 = 1. / 30.;
@@ -37,6 +33,21 @@ fn geometry() -> Vec<Sample> {
             },
             tangent: 0.3 * index as f32,
         })
+        .collect()
+}
+
+/// The receivers B1 maps: every scene the model answers with residue for the batch
+/// a committed switch carried, asked of the model itself rather than listed again
+/// here.
+fn receivers() -> Vec<Scene> {
+    let mut model = Model::new(Mode::Generative(Seed::fixed(SEED)), false);
+    model.advance(0.5);
+    model.present(&geometry());
+    model.leave(Scene::DeepPacket);
+    Scene::ALL
+        .iter()
+        .copied()
+        .filter(|scene| !model.receipts(*scene, 0.).is_empty())
         .collect()
 }
 
@@ -69,66 +80,119 @@ fn places(session: &AboutSession, scene: Scene) -> Vec<render::vector::Pos> {
         .collect()
 }
 
-/// A committed switch draws the batch the source presented on each rail's own
-/// geometry: every point lands where that scene draws — on the trefoil for Chrome
-/// Relay, on the ribbon's own reach for Liquid Signal — and no further.
+/// Where the receiving scene's own construction carries a mark, as the bounds its
+/// drawing is measured by.
+fn inside(scene: Scene, at: render::vector::Pos) {
+    match scene {
+        Scene::OuterTrack => {
+            // The rings stand 181 to 295 units out from the globe's middle and the
+            // plane flattens an orbit by its own .288, which is every place an orbit
+            // puts a mark.
+            let from = (at.x - outer::CENTRE.x).hypot(at.y - outer::CENTRE.y);
+            assert!(
+                (180. * outer::FLATTEN - 1. ..=296.).contains(&from),
+                "{scene:?} put a mark {from} units from its globe"
+            );
+        }
+        Scene::ChromeRelay => {
+            // The trefoil's strands run 30 to 168 units from the face: 99 ± 24 ± 14
+            // for the curve, and the 31-unit vector running off each sample of it.
+            let from = (at.x - relay::CENTRE.x).hypot(at.y - relay::CENTRE.y);
+            assert!(
+                (25. ..=175.).contains(&from),
+                "{scene:?} put a mark {from} units from its face"
+            );
+        }
+        Scene::LiquidSignal => {
+            // The middle filament reaches 301.5 units across the figure and 180 down
+            // it, which is every place a mark can ride to.
+            let across = (at.x - liquid::CENTRE.x).abs();
+            let down = (at.y - liquid::CENTRE.y).abs();
+            assert!(
+                across <= 303. && down <= 182.,
+                "{scene:?} put a mark {across} by {down} units from its middle"
+            );
+        }
+        Scene::LastExit => {
+            // A reflector stands 13 to 132 units either side of the road's middle
+            // and 239 to 390 rows down, and a mark stands on the middle of one.
+            assert!(
+                (260. ..=540.).contains(&at.x) && (238. ..=392.).contains(&at.y),
+                "{scene:?} put a mark at ({}, {}) beside the road",
+                at.x,
+                at.y
+            );
+        }
+        Scene::BadSector => {
+            // A check bank's columns stand 160 to 203 units either side of the face
+            // and its blocks 41 to 279 rows down.
+            let across = (at.x - 400.).abs();
+            assert!(
+                (158. ..=365.).contains(&across) && (41. ..=280.).contains(&at.y),
+                "{scene:?} put a mark at ({}, {}) beside the banks",
+                at.x,
+                at.y
+            );
+        }
+        Scene::SeaOfRam => {
+            // A stake stands on the bank the valley draws: inside the frame, and
+            // between the highest the ground rises and the near row of the valley.
+            assert!(
+                (sea::PROFILE_LEFT..=sea::PROFILE_RIGHT).contains(&at.x)
+                    && (80. ..=392.).contains(&at.y),
+                "{scene:?} put a stake at ({}, {}) off the banks",
+                at.x,
+                at.y
+            );
+        }
+        Scene::BounceTest | Scene::BurnRate | Scene::DeepPacket | Scene::SpriteRider => {
+            unreachable!("{scene:?} draws no residue, so no test asks where one stands")
+        }
+    }
+}
+
+/// A committed switch draws the batch the source presented on each receiver's own
+/// geometry: every point lands where that scene's own construction carries it, and
+/// no further.
 #[test]
-fn a_committed_switch_draws_on_the_rails_own_geometry() {
-    for rail in RECEIVERS {
+fn a_committed_switch_draws_on_the_receivers_own_geometry() {
+    let receivers = receivers();
+    assert!(!receivers.is_empty(), "no scene draws residue at all");
+    for receiver in receivers {
         let mut session = generating();
         let token = session.token();
         run(&mut session, token, 0.5);
-        commit(&mut session, rail);
-        assert_eq!(session.scene, rail);
+        commit(&mut session, receiver);
+        assert_eq!(session.scene, receiver);
         // The arrival is eight tenths of a second, so the marks are read once they
         // have landed on the geometry each scene draws.
         run(&mut session, token, 0.9);
-        let placed = places(&session, rail);
+        let placed = places(&session, receiver);
         assert_eq!(
             placed.len(),
             geometry().len(),
-            "{rail:?} drew another count"
+            "{receiver:?} drew another count"
         );
         for at in &placed {
-            match rail {
-                Scene::ChromeRelay => {
-                    // The trefoil's strands run 30 to 168 units from the face: 99 ±
-                    // 24 ± 14 for the curve, and the 31-unit vector running off each
-                    // sample of it.
-                    let from = (at.x - relay::CENTRE.x).hypot(at.y - relay::CENTRE.y);
-                    assert!(
-                        (25. ..=175.).contains(&from),
-                        "{rail:?} put a mark {from} units from its face"
-                    );
-                }
-                _ => {
-                    // The middle filament reaches 301.5 units across the figure and
-                    // 180 down it, which is every place a mark can ride to.
-                    let across = (at.x - liquid::CENTRE.x).abs();
-                    let down = (at.y - liquid::CENTRE.y).abs();
-                    assert!(
-                        across <= 303. && down <= 182.,
-                        "{rail:?} put a mark {across} by {down} units from its middle"
-                    );
-                }
-            }
+            inside(receiver, *at);
         }
     }
 }
 
 /// A switch under four hundred milliseconds of motion, and a switch under a still,
-/// both leave the rail clean: the batch is only taken from a scene that has moved.
+/// both leave the receiver clean: the batch is only taken from a scene that has
+/// moved.
 #[test]
-fn a_quick_switch_and_a_paused_switch_leave_the_rail_clean() {
-    for rail in RECEIVERS {
+fn a_quick_switch_and_a_paused_switch_leave_the_receiver_clean() {
+    for receiver in receivers() {
         let mut session = generating();
         let token = session.token();
         // A tenth of a second is under the commit: the switch carries nothing.
         run(&mut session, token, 0.1);
-        commit(&mut session, rail);
+        commit(&mut session, receiver);
         assert!(
-            places(&session, rail).is_empty(),
-            "{rail:?} drew a batch from a quick switch"
+            places(&session, receiver).is_empty(),
+            "{receiver:?} drew a batch from a quick switch"
         );
 
         let mut session = generating();
@@ -139,60 +203,60 @@ fn a_quick_switch_and_a_paused_switch_leave_the_rail_clean() {
         // is that frame a switch under a still clears the traces of.
         session.tick(token, STEP, None, false);
         session.model.present(&geometry());
-        assert!(session.select(rail));
+        assert!(session.select(receiver));
         assert!(
-            places(&session, rail).is_empty(),
-            "{rail:?} drew a batch under a still"
+            places(&session, receiver).is_empty(),
+            "{receiver:?} drew a batch under a still"
         );
     }
 }
 
-/// The model's own bound reaches the rails: three committed batches of eight points
-/// are three batches, and a frame draws every point of every one of them without
-/// passing the bound of sixty-four points a batch and three batches an open.
+/// The model's own bound reaches the receivers: three committed batches of eight
+/// points are three batches, and a frame draws every point of every one of them
+/// without passing the bound of sixty-four points a batch and three batches an open.
 #[test]
-fn the_bound_reaches_the_rails() {
-    for rail in RECEIVERS {
+fn the_bound_reaches_the_receivers() {
+    for receiver in receivers() {
         let mut session = generating();
         let token = session.token();
         for _ in 0..3 {
             run(&mut session, token, 0.5);
-            commit(&mut session, rail);
+            commit(&mut session, receiver);
             run(&mut session, token, 0.1);
             assert!(session.select(Scene::DeepPacket), "the return was refused");
         }
-        assert!(session.select(rail));
-        let drawn = places(&session, rail).len();
+        assert!(session.select(receiver));
+        let drawn = places(&session, receiver).len();
         assert_eq!(
             drawn,
             3 * geometry().len(),
-            "{rail:?} drew {drawn} marks of three batches"
+            "{receiver:?} drew {drawn} marks of three batches"
         );
         assert!(drawn <= residue::POINTS * residue::BATCHES);
     }
 }
 
-/// The rails present no geometry of their own yet, so leaving one takes no batch:
-/// what a frame draws is never fed back as the next frame's geometry.
+/// The receivers present no geometry of their own yet, so leaving one takes no
+/// batch: what a frame draws is never fed back as the next frame's geometry.
 #[test]
-fn a_rail_takes_no_batch_of_the_residue_it_drew() {
+fn a_receiver_takes_no_batch_of_the_residue_it_drew() {
     let mut session = generating();
     let token = session.token();
     run(&mut session, token, 0.5);
     commit(&mut session, Scene::ChromeRelay);
     assert_eq!(session.model.residue().count(), 1, "the switch carried one");
-    // A switch out of a rail takes nothing: the rail presents no geometry of its
-    // own yet, so the residue it drew is never handed back as a fresh frame's.
+    // A switch out of a receiver takes nothing: it presents no geometry of its own
+    // yet, so the residue it drew is never handed back as a fresh frame's.
     run(&mut session, token, 0.5);
     assert!(session.select(Scene::LiquidSignal));
     assert_eq!(
         session.model.residue().count(),
         1,
-        "the rail took its own residue as fresh geometry"
+        "the receiver took its own residue as fresh geometry"
     );
     assert_eq!(
         places(&session, Scene::LiquidSignal).len(),
         geometry().len(),
-        "the batch the committed switch took is not the one the rail draws"
+        "the batch the committed switch took is not the one the receiver draws"
     );
 }

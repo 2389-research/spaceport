@@ -4,11 +4,12 @@
 //!
 //! Vector is field.c's `sea` and its `sounding`, drawn in the kit's order: the
 //! scene's dust, the sun's rows inside its ring, three arcs and a dial, 46
-//! profiles of 237 samples each, then the sounding path, its probes and the
-//! three detail banks. A profile's height field is multiplied by two ramps — one
-//! that opens away from the river, one that closes at the frame's own edges — so
-//! the centre channel keeps its quiet space, and a profile fades in at the far
-//! end of the march and out again at the near one.
+//! profiles of 237 samples each, whatever residue a committed switch staked on
+//! their banks, then the sounding path, its probes and the three detail banks. A
+//! profile's height field is multiplied by two ramps — one that opens away from the
+//! river, one that closes at the frame's own edges — so the centre channel keeps
+//! its quiet space, and a profile fades in at the far end of the march and out
+//! again at the near one.
 //!
 //! [`river_center`] is the one midline the drawing has: a profile's silhouette,
 //! the sounding path that traces it and the pings that ride it all read the same
@@ -25,7 +26,8 @@
 use super::glyphs::{self, Lettering};
 use super::palette::{Ink, rgb};
 use super::vector::Pos;
-use super::{Rgba, Surface, blend, mask, math, phase, pixel, vector};
+use super::{Rgba, Surface, blend, mask, math, phase, pixel, residue, vector};
+use crate::about::model::Receipts;
 
 /// The renderer id the kit draws Sea of RAM at: `field.c`'s `case 3`, which is
 /// also the family its inks come from and the row its Pixel plate is set at.
@@ -42,6 +44,10 @@ pub(in crate::about) const SUN_RADIUS: f32 = 55.;
 /// How many profiles the valley is drawn with, and how many samples each has.
 pub(in crate::about) const PROFILES: usize = 46;
 pub(in crate::about) const SAMPLES: usize = 236;
+
+/// Where the valley's profiles run from and to, across the frame.
+pub(in crate::about) const PROFILE_LEFT: f32 = 40.;
+pub(in crate::about) const PROFILE_RIGHT: f32 = 760.;
 
 /// How many soundings ride the river, and how many steps the tracing path takes.
 pub(in crate::about) const PINGS: usize = 5;
@@ -107,6 +113,30 @@ const LAND_HAZE: Rgba = rgb(0xffbba0);
 const RIVER_TOP: f32 = 192.;
 const RIVER_STEP: f32 = 200.;
 
+/// How far the valley's march has carried its profiles at `t`, in profile
+/// spacings: the drawing and every mark that stands on a profile read this one
+/// value.
+pub(in crate::about) fn walked(t: f32) -> f32 {
+    math::phase(t * 0.76)
+}
+
+/// How far down the valley the `index`th of the 46 profiles stands at `t`.
+pub(in crate::about) fn profile_of(index: usize, t: f32) -> f32 {
+    (index as f32 + walked(t)) / PROFILES as f32
+}
+
+/// The row the `f`th profile's own ground stands at, which its silhouette rises
+/// from.
+pub(in crate::about) fn ground(f: f32) -> f32 {
+    RIVER_TOP + RIVER_STEP * f
+}
+
+/// How far down the valley the row `y` stands — the `f` of a profile whose ground
+/// is that row, which is [`ground`] read the other way.
+pub(in crate::about) fn reach(y: f32) -> f32 {
+    (y - RIVER_TOP) / RIVER_STEP
+}
+
 /// The middle of the river at `f` of the way down the valley at `t`: the one line
 /// a profile's silhouette, the tracing path and the pings are all measured from.
 pub(in crate::about) fn river_center(f: f32, t: f32) -> f32 {
@@ -118,6 +148,58 @@ pub(in crate::about) fn sounding(f: f32, t: f32) -> Pos {
     Pos {
         x: river_center(f, t),
         y: RIVER_TOP + RIVER_STEP * f,
+    }
+}
+
+/// How far either side of the river's middle the open channel reaches at `f`: the
+/// bank's own ramp is nothing inside it, which is the quiet water the valley keeps,
+/// and where a survey stake is kept out.
+pub(in crate::about) fn channel(f: f32) -> f32 {
+    16. + f * 38.
+}
+
+/// How far out from the river's middle the valley is drawn before the frame's own
+/// edge takes it.
+pub(in crate::about) const SHOAL: f32 = 380.;
+
+/// One sample of the `f`th survey profile at screen `x`: where the bank stands at
+/// `t`, how far the ground has risen under it, and how far it is from the river.
+/// It is one point of the valley's own silhouette, and the point a residue mark
+/// takes as the bank its stake stands on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::about) struct Profile {
+    /// Where the bank is, in Vector's logical units.
+    pub at: Pos,
+    /// How far across the frame `x` is from the river's middle at this profile.
+    pub apart: f32,
+    /// How far the ground has risen above the profile's own row.
+    pub rise: f32,
+}
+
+/// The point of the `f`th survey profile at screen `x` at `t`: the four-frequency
+/// height field, multiplied by the ramp that opens away from the river and the one
+/// that closes at the frame's own edges.
+pub(in crate::about) fn profile(f: f32, x: f32, t: f32) -> Profile {
+    let middle = river_center(f, t);
+    let p = x * 0.018 + 3. * f + 0.35 * t;
+    let apart = (x - middle).abs();
+    // The kit takes the channel's two ends off one after the other rather than
+    // subtracting [`channel`], and the ramp is kept in that order so the drawing
+    // is still its own arithmetic.
+    let bank = math::clamp((apart - 16. - f * 38.) * 0.011) * math::clamp((SHOAL - apart) / 96.);
+    let rise = (60.
+        + 31. * phase::cs(p)
+        + 11. * phase::sn(2.56 * p + f * 6.)
+        + 7. * phase::sn(5.1 * p + f * 11.)
+        + 3. * phase::sn(8. * p + 0.23 * t))
+        * bank;
+    Profile {
+        at: Pos {
+            x,
+            y: ground(f) - rise,
+        },
+        apart,
+        rise,
     }
 }
 
@@ -145,11 +227,21 @@ pub(in crate::about) fn ping(index: usize, t: f32) -> Ping {
     }
 }
 
-/// The Vector treatment at `t`, drawn in `inks`.
-pub(in crate::about) fn draw_vector(surface: &mut Surface, inks: &Ink, t: f32, lettering: bool) {
+/// The Vector treatment at `t`, drawn in `inks`, with whatever residue a
+/// committed switch carried onto the valley's banks.
+pub(in crate::about) fn draw_vector(
+    surface: &mut Surface,
+    inks: &Ink,
+    t: f32,
+    lettering: bool,
+    receipts: &Receipts,
+) {
     vector::specks(surface, SPECKS, SPECK_RATE, inks, t);
     sun(surface, inks, t);
     valley(surface, inks, t);
+    // The stakes stand on the banks the valley draws, so the residue is laid down
+    // over the profiles and under the sounding path and the name.
+    residue::points(surface, receipts.iter(), inks.hot, inks.third);
     trace(surface, inks, t);
     glyphs::draw(
         surface,
@@ -171,6 +263,7 @@ pub(in crate::about) fn draw_pixel(
     t: f32,
     lettering: bool,
     plate: &mut mask::Cache,
+    receipts: &Receipts,
 ) {
     for row in 0..pixel::HEIGHT as i32 {
         pixel::rect(
@@ -187,6 +280,9 @@ pub(in crate::about) fn draw_pixel(
     reflection(surface, t);
     moon(surface);
     River::new().march(surface, t);
+    // The banks the stakes stand on are what the march has just painted, so the
+    // residue is laid down over the finished valley and under the plate wordmark.
+    residue::cells(surface, receipts, LAND_CREST);
     if lettering {
         mask::draw(surface, plate, &mask::ARTWORK, RENDERER, t);
     }
@@ -233,33 +329,22 @@ fn sun(surface: &mut Surface, inks: &Ink, t: f32) {
     reason = "2026-12-19: field.c's own half turn under the profiles' fade, kept verbatim"
 )]
 fn valley(surface: &mut Surface, inks: &Ink, t: f32) {
-    let march = math::phase(t * 0.76);
-    for profile in 0..PROFILES {
-        let f = (profile as f32 + march) / PROFILES as f32;
+    for index in 0..PROFILES {
+        let f = profile_of(index, t);
         let fade = phase::sn(3.14159 * f);
-        let middle = river_center(f, t);
-        let ground = RIVER_TOP + RIVER_STEP * f;
         let mut last = Pos { x: 0., y: 0. };
         for step in 0..=SAMPLES {
-            let x = 40. + (720 * step) as f32 / SAMPLES as f32;
-            let p = x * 0.018 + 3. * f + 0.35 * t;
-            let apart = (x - middle).abs();
-            let bank =
-                math::clamp((apart - 16. - f * 38.) * 0.011) * math::clamp((380. - apart) / 96.);
-            let rise = (60.
-                + 31. * phase::cs(p)
-                + 11. * phase::sn(2.56 * p + f * 6.)
-                + 7. * phase::sn(5.1 * p + f * 11.)
-                + 3. * phase::sn(8. * p + 0.23 * t))
-                * bank;
-            let point = Pos {
-                x,
-                y: ground - rise,
-            };
-            let colour = if apart < 26. + 52. * f {
+            let x = PROFILE_LEFT + ((PROFILE_RIGHT - PROFILE_LEFT) * step as f32) / SAMPLES as f32;
+            let sample = profile(f, x, t);
+            let point = sample.at;
+            let colour = if sample.apart < 26. + 52. * f {
                 inks.hot
             } else {
-                blend(inks.primary, inks.third, math::clamp((rise - 24.) * 0.017))
+                blend(
+                    inks.primary,
+                    inks.third,
+                    math::clamp((sample.rise - 24.) * 0.017),
+                )
             };
             if step > 0 {
                 vector::seg(
@@ -270,7 +355,7 @@ fn valley(surface: &mut Surface, inks: &Ink, t: f32) {
                     (0.49 + 0.45 * fade) * math::clamp(27. * f) * math::clamp((1. - f) * 27.),
                 );
             }
-            if (step == 47 || step == 190) && profile % 8 == 1 {
+            if (step == 47 || step == 190) && index % 8 == 1 {
                 vector::node(surface, point, 2.25, inks.hot, fade);
             }
             last = point;

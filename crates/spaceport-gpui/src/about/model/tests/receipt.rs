@@ -1,4 +1,4 @@
-//! The worked transition and the two rails that followed, on the model's own
+//! The worked transition and the receivers that followed it, on the model's own
 //! output: which receivers draw, in what order the points arrive, how bright each
 //! batch is drawn, and the tangent that turns from the wire a point was saved from
 //! onto the geometry it now rides.
@@ -39,9 +39,9 @@ fn committed(geometry: &[Sample]) -> Model {
 }
 
 /// Only the scenes with a receiving paragraph draw. Outer Track draws Deep
-/// Packet's tips and no other scene's, the two rails draw a batch whatever drew
-/// it, and the six scenes left carry nothing into a drawing at all — each is the
-/// change that extends this one.
+/// Packet's tips and no other scene's, the receivers that name incoming marks draw
+/// a batch whatever drew it, and the four scenes left carry nothing into a drawing
+/// at all — each is the change that extends this one.
 #[test]
 fn only_the_scenes_with_a_paragraph_draw() {
     let geometry = anchors();
@@ -53,7 +53,12 @@ fn only_the_scenes_with_a_paragraph_draw() {
     for scene in Scene::ALL {
         let draws = matches!(
             scene,
-            Scene::OuterTrack | Scene::ChromeRelay | Scene::LiquidSignal
+            Scene::OuterTrack
+                | Scene::ChromeRelay
+                | Scene::LiquidSignal
+                | Scene::LastExit
+                | Scene::BadSector
+                | Scene::SeaOfRam
         );
         assert_eq!(
             model.receipts(scene, 0.).is_empty(),
@@ -72,12 +77,18 @@ fn only_the_scenes_with_a_paragraph_draw() {
             !worked,
             "{scene:?} carried residue into Outer Track"
         );
-        // The rails name incoming marks, not one source's: every scene's batch
-        // lands on them.
-        for rail in [Scene::ChromeRelay, Scene::LiquidSignal] {
+        // The receivers that name incoming marks take no account of the source:
+        // every scene's batch lands on them.
+        for receiver in [
+            Scene::ChromeRelay,
+            Scene::LiquidSignal,
+            Scene::LastExit,
+            Scene::BadSector,
+            Scene::SeaOfRam,
+        ] {
             assert!(
-                !other.receipts(rail, 0.).is_empty(),
-                "{scene:?} carried nothing into {rail:?}"
+                !other.receipts(receiver, 0.).is_empty(),
+                "{scene:?} carried nothing into {receiver:?}"
             );
         }
     }

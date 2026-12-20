@@ -7,7 +7,8 @@
 //! dial and the third arc, fourteen coast profiles a side, the ground laid over
 //! their lower ends, 39 rays and 17 cross-lines off the vanishing point, the
 //! lane studs, and the road's own ten towers, fourteen markers and two small
-//! moons. The name is stamped last, slanted, in the kit's second style.
+//! moons — then whatever residue a committed switch stands on the reflectors. The
+//! name is stamped last, slanted, in the kit's second style.
 //!
 //! [`HORIZON`] is the one row the whole drawing is measured from: the coast
 //! profiles start there, the ground that covers their ends is laid from there,
@@ -19,7 +20,9 @@
 //! test can ask where a lamp is and how strongly it is drawn without drawing
 //! one: a tower's foot steps away from the horizon as the square of how far down
 //! the road it stands, its height with it, and its weight is nothing at both ends
-//! of that march — which is why nothing pops when the cycle wraps.
+//! of that march — which is why nothing pops when the cycle wraps. A marker's own
+//! `centre` is the point B1's residue stands a mark on, and its `size` is what the
+//! drawing paints the stud with, so the two cannot drift apart.
 //!
 //! Pixel is disk.c's `exitway`: a six-stop dusk, 210 stars, the banded sun, three
 //! crags scrolling at four, eight and twelve pixels a second, the road rows
@@ -30,7 +33,8 @@
 use super::glyphs::{self, Lettering};
 use super::palette::{Ink, rgb};
 use super::vector::Pos;
-use super::{Rgba, Surface, blend, mask, math, phase, pixel, vector};
+use super::{Rgba, Surface, blend, mask, math, phase, pixel, residue, vector};
+use crate::about::model::Receipts;
 
 /// The renderer id the kit draws Last Exit at: `field.c`'s `case 0`, which is
 /// also the family its inks come from and the row its Pixel plate is set at.
@@ -41,9 +45,13 @@ pub(in crate::about) const RENDERER: usize = 0;
 /// it, and the towers stand beside it.
 pub(in crate::about) const HORIZON: f32 = 237.;
 
+/// The column the road's vanishing point stands at: the rays fan out either side of
+/// it, the eclipse hangs over it, and the lane a reflector stands in runs out of it.
+pub(in crate::about) const MIDDLE: f32 = 400.;
+
 /// The eclipse: the sun's centre and its radius, and the radius of the disc that
 /// cuts into it.
-pub(in crate::about) const SUN: Pos = Pos { x: 400., y: 177. };
+pub(in crate::about) const SUN: Pos = Pos { x: MIDDLE, y: 177. };
 pub(in crate::about) const SUN_RADIUS: f32 = 112.;
 pub(in crate::about) const CUT_RADIUS: f32 = 95.;
 
@@ -111,6 +119,10 @@ const MARGIN: Rgba = rgb(0x871061);
 /// The runway's amber, and the flare of its nearer lights.
 const RUNWAY: Rgba = rgb(0xffdc70);
 const FLARE: Rgba = rgb(0xff7027);
+/// The ink the Pixel road's residue is drawn in before the palette recolours the
+/// picture: the runway's own amber lifted pale, which is what a reflector reads
+/// as where it is one cell across.
+const REFLECTOR: Rgba = rgb(0xfff2c4);
 /// The palms' own dark, and where their light falls off.
 const PALM: Rgba = rgb(0x090821);
 /// The Pixel starfield's ink, how many stars it holds and how fast they drift.
@@ -199,6 +211,24 @@ pub(in crate::about) struct Marker {
     pub foot: Pos,
 }
 
+impl Marker {
+    /// Where the middle of the stud stands: the point a residue mark takes as the
+    /// reflector it stands on.
+    pub(in crate::about) fn centre(&self) -> Pos {
+        let (across, down) = self.size();
+        Pos {
+            x: self.foot.x + across / 2.,
+            y: self.foot.y + down / 2.,
+        }
+    }
+
+    /// How wide and how tall the stud is: both grow with the square of how far
+    /// down the road it stands, so it reads as a lamp seen from further away.
+    pub(in crate::about) fn size(&self) -> (f32, f32) {
+        (2. + 6. * self.depth, 1.5 + 4. * self.depth)
+    }
+}
+
 /// The `index`th marker of a side at `t`: its own `.104` cycle, a step out of
 /// phase with the towers' so the two lanes never pulse together.
 pub(in crate::about) fn marker(side: f32, index: usize, t: f32) -> Marker {
@@ -213,14 +243,24 @@ pub(in crate::about) fn marker(side: f32, index: usize, t: f32) -> Marker {
     }
 }
 
-/// The Vector treatment at `t`, drawn in `inks`.
-pub(in crate::about) fn draw_vector(surface: &mut Surface, inks: &Ink, t: f32, lettering: bool) {
+/// The Vector treatment at `t`, drawn in `inks`, with whatever residue a
+/// committed switch carried onto the road's reflectors.
+pub(in crate::about) fn draw_vector(
+    surface: &mut Surface,
+    inks: &Ink,
+    t: f32,
+    lettering: bool,
+    receipts: &Receipts,
+) {
     vector::specks(surface, SPECKS, SPECK_RATE, inks, t);
     sun(surface, inks, t);
     for side in [-1., 1.] {
         coastline(surface, inks, side, t);
     }
     road(surface, inks, t);
+    // The reflectors the residue stands on are laid down with the road, so the
+    // marks are drawn over it and under the name, which is the last thing drawn.
+    residue::points(surface, receipts.iter(), inks.hot, inks.primary);
     glyphs::draw(
         surface,
         Lettering {
@@ -233,14 +273,16 @@ pub(in crate::about) fn draw_vector(surface: &mut Surface, inks: &Ink, t: f32, l
 }
 
 /// The Pixel treatment at `t`: the dusk, its stars, the banded sun, the crags,
-/// the road and the palms it passes — then the plate wordmark and the palette's
-/// recolour of the finished picture.
+/// the road and the palms it passes, the residue a committed switch carried onto
+/// the reflectors — then the plate wordmark and the palette's recolour of the
+/// finished picture.
 pub(in crate::about) fn draw_pixel(
     surface: &mut Surface,
     inks: &Ink,
     t: f32,
     lettering: bool,
     plate: &mut mask::Cache,
+    receipts: &Receipts,
 ) {
     for row in 0..SKY_ROWS {
         pixel::rect(surface, 0, row, pixel::WIDTH as i32, 1, dusk(row));
@@ -260,6 +302,9 @@ pub(in crate::about) fn draw_pixel(
     ] {
         palm(surface, x, y, scale, t);
     }
+    // The runway lights the marks stand beside are the road's own, so the marks
+    // are laid down over the finished road and under the plate wordmark.
+    residue::cells(surface, receipts, REFLECTOR);
     if lettering {
         mask::draw(surface, plate, &mask::ARTWORK, RENDERER, t);
     }
@@ -374,9 +419,9 @@ fn road(surface: &mut Surface, inks: &Ink, t: f32) {
         };
         vector::ln(
             surface,
-            400. + ray as f32 * 3.,
+            MIDDLE + ray as f32 * 3.,
             HORIZON,
-            400. + end * shorten,
+            MIDDLE + end * shorten,
             HORIZON + shorten * 160.,
             inks.primary,
             if ray % 4 == 0 { 0.82 } else { 0.43 },
@@ -414,12 +459,13 @@ fn road(surface: &mut Surface, inks: &Ink, t: f32) {
         }
         for index in 0..MARKERS {
             let marker = marker(side, index, t);
+            let (across, down) = marker.size();
             vector::rect(
                 surface,
                 marker.foot.x,
                 marker.foot.y,
-                2. + 6. * marker.depth,
-                1.5 + 4. * marker.depth,
+                across,
+                down,
                 inks.hot,
                 0.84,
             );
