@@ -1,10 +1,9 @@
 // ABOUTME: Draws the roster list and reads the rows GPUI builds for a person.
-// ABOUTME: Pins exact selections, stable rows, refused keys and each stated state.
+// ABOUTME: Pins exact selections, stable rows, refused keys, long names and each stated state.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use super::*;
 use crate::{
-    ago,
     briefing::{
         list::{Link, List},
         roster_list::{RosterList, RosterLook, hover_fill},
@@ -13,8 +12,8 @@ use crate::{
     i18n::fl,
 };
 use gpui::{
-    ClickEvent, Context, KeyDownEvent, Keystroke, Modifiers, PlatformInput, Render, TestAppContext,
-    VisualTestContext, Window, div, prelude::*, px, size,
+    Bounds, ClickEvent, Context, KeyDownEvent, Keystroke, Modifiers, Pixels, PlatformInput, Render,
+    TestAppContext, VisualTestContext, Window, div, prelude::*, px, size,
 };
 
 /// The time these tests ask their ages at: one and a half minutes after the
@@ -120,17 +119,6 @@ fn name(key: &Key) -> String {
 /// A caller with no name for any session, as a partial snapshot leaves it.
 fn no_name(_: &Key) -> String {
     String::new()
-}
-
-/// What a row announces for a screen reader: the caller's name, the status word
-/// and the age of the report, from the same messages the row draws with.
-fn spoken(name: &str, status: &str, age_ms: u64) -> String {
-    fl!(
-        "briefing-row-spoken",
-        name = name,
-        status = status,
-        age = fl!("briefing-row-age", age = ago::text(age_ms / 1_000))
-    )
 }
 
 /// The enter and space a row uses, and other presses and chords it refuses.
@@ -790,5 +778,215 @@ fn a_listing_the_reading_could_not_attribute_is_stated_not_drawn(cx: &mut TestAp
     assert!(
         cx.debug_bounds("briefing-roster-row-0").is_none(),
         "neither of the two readings is drawn"
+    );
+}
+
+/// The one drawn row a screen reader hears as `name` with `status` at this
+/// file's clock, checked to be a list row.
+fn listed_row<'a>(tree: &'a Value, name: &str, status: &str) -> &'a Value {
+    let node = named(tree, &spoken(name, status, 90_000));
+    assert_eq!(node["aria"]["role"], "ListItem");
+    node
+}
+
+/// The bounds of one drawn element, or a panic naming `what` the frame was
+/// expected to draw.
+fn drawn(cx: &mut VisualTestContext, selector: &'static str, what: &str) -> Bounds<Pixels> {
+    cx.debug_bounds(selector)
+        .unwrap_or_else(|| panic!("{what} is drawn"))
+}
+
+/// The long names these tests draw: the shared right-to-left name on `w1:p1`
+/// and a long Latin name on `w1:p2`.
+fn long_names(key: &Key) -> String {
+    let Some(Place::Herdr { pane, .. }) = key.location().place() else {
+        panic!("every row of these fixtures names a Herdr 1 pane");
+    };
+    match pane.as_str() {
+        "w1:p1" => LONG_RTL_NAME.to_owned(),
+        "w1:p2" => "x".repeat(120),
+        other => panic!("no name for {other}"),
+    }
+}
+
+/// One long right-to-left name two sessions are both called.
+fn same_long_name(_: &Key) -> String {
+    LONG_RTL_NAME.to_owned()
+}
+
+#[gpui::test]
+fn long_names_cut_inside_their_rows_and_announce_whole_at_a_narrow_width(cx: &mut TestAppContext) {
+    let roster = two_agents();
+    let first_key = key_of(&roster, "w1:p1");
+    let second_key = key_of(&roster, "w1:p2");
+    let (view, cx) = cx.add_window_view(|_, _| {
+        let mut harness = Harness::new(roster);
+        harness.names = long_names;
+        harness
+    });
+    cx.simulate_resize(size(px(800.), px(300.)));
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_accessibility_activation();
+    draw(cx);
+    draw(cx);
+    let wide_first = drawn(cx, "briefing-roster-row-0", "the first row");
+    let wide_second = drawn(cx, "briefing-roster-row-1", "the second row");
+
+    // The list narrows to 220 px: the two rows keep their one-line height and
+    // fit the window, so a long name is cut inside its row rather than wrapped
+    // or pushing the row wider.
+    cx.simulate_resize(size(px(220.), px(300.)));
+    draw(cx);
+    draw(cx);
+    let first = drawn(
+        cx,
+        "briefing-roster-row-0",
+        "the first row at a narrow width",
+    );
+    let second = drawn(
+        cx,
+        "briefing-roster-row-1",
+        "the second row at a narrow width",
+    );
+    assert!(
+        first.size.width <= px(220.) + px(1.) && second.size.width <= px(220.) + px(1.),
+        "a long name widens its row: {first:?} {second:?}"
+    );
+    assert_eq!(
+        first.size.height, wide_first.size.height,
+        "the right-to-left name wraps instead of being cut inside its row"
+    );
+    assert_eq!(
+        second.size.height, wide_second.size.height,
+        "the long Latin name wraps instead of being cut inside its row"
+    );
+    assert!(
+        second.top() >= first.bottom(),
+        "the rows do not overlap at a narrow width: {first:?} {second:?}"
+    );
+
+    // What a listener hears is the whole name, its status and its age, with no
+    // part of the key the row is addressed by.
+    let tree = drawn_tree(cx);
+    listed_row(&tree, LONG_RTL_NAME, &fl!("briefing-attention-working"));
+    let latin = "x".repeat(120);
+    listed_row(&tree, &latin, &fl!("briefing-attention-waiting"));
+    assert_eq!(
+        nodes(&tree)
+            .filter(|node| node["aria"]["role"] == "ListItem")
+            .count(),
+        2,
+        "two sessions are two rows"
+    );
+    for node in nodes(&tree) {
+        let Some(label) = node["aria"]["label"].as_str() else {
+            continue;
+        };
+        for key in ["w1:p1", "w1:p2", "boot-v1"] {
+            assert!(!label.contains(key), "{label} reads out {key}");
+        }
+    }
+
+    // The connection stops refreshing: the same rows are what the daemon last
+    // reported, stated beside them, and each still announces its whole name.
+    view.update(cx, |harness, cx| {
+        harness.link = Link::Retained;
+        cx.notify();
+    });
+    draw(cx);
+    draw(cx);
+    assert!(
+        cx.debug_bounds("briefing-roster-retained").is_some(),
+        "a stopped link is stated beside the rows it kept"
+    );
+    let stopped = drawn(cx, "briefing-roster-row-0", "the retained row");
+    assert!(
+        stopped.size.width <= px(220.) + px(1.),
+        "a retained long-name row is wider than the window: {stopped:?}"
+    );
+    let tree = drawn_tree(cx);
+    named(&tree, &fl!("briefing-retained"));
+    listed_row(&tree, LONG_RTL_NAME, &fl!("briefing-attention-working"));
+
+    // A row cut by the window still hands back the exact session it names. The
+    // stopped link's statement sits above the rows, so their bounds moved.
+    let first = drawn(
+        cx,
+        "briefing-roster-row-0",
+        "the first row below the statement",
+    );
+    let second = drawn(
+        cx,
+        "briefing-roster-row-1",
+        "the second row below the statement",
+    );
+    cx.simulate_click(second.center(), Default::default());
+    cx.run_until_parked();
+    cx.simulate_click(first.center(), Default::default());
+    cx.run_until_parked();
+    assert_eq!(
+        view.read_with(cx, |harness, _| harness.chosen.clone()),
+        [second_key, first_key],
+        "a truncated long name never moves a row's selection to its neighbour"
+    );
+}
+
+#[gpui::test]
+fn two_sessions_with_one_long_name_stay_two_rows_and_two_selections(cx: &mut TestAppContext) {
+    let roster = two_agents();
+    let first_key = key_of(&roster, "w1:p1");
+    let second_key = key_of(&roster, "w1:p2");
+    // The person picked the second of the two sessions sharing the name.
+    let selection = Selection::new(second_key.clone());
+    let (view, cx) = cx.add_window_view(move |_, _| {
+        let mut harness = Harness::new(roster);
+        harness.names = same_long_name;
+        harness.selection = Some(selection);
+        harness
+    });
+    cx.simulate_resize(size(px(240.), px(300.)));
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_accessibility_activation();
+    draw(cx);
+    draw(cx);
+
+    let tree = drawn_tree(cx);
+    // One name, two statuses: each row is announced with the whole name and its
+    // own status, and only the session the person chose is drawn selected.
+    let working = listed_row(&tree, LONG_RTL_NAME, &fl!("briefing-attention-working"));
+    assert_ne!(
+        working["aria"]["selected"].as_bool(),
+        Some(true),
+        "the neighbour sharing the name is not the selected row"
+    );
+    let waiting = listed_row(&tree, LONG_RTL_NAME, &fl!("briefing-attention-waiting"));
+    assert_eq!(
+        waiting["aria"]["selected"].as_bool(),
+        Some(true),
+        "the chosen session's row is the selected one"
+    );
+    assert_eq!(
+        nodes(&tree)
+            .filter(|node| node["aria"]["role"] == "ListItem")
+            .count(),
+        2,
+        "two sessions sharing one name are two rows"
+    );
+    let first = drawn(cx, "briefing-roster-row-0", "the first row");
+    let second = drawn(cx, "briefing-roster-row-1", "the second row");
+    assert!(
+        first.size.width <= px(240.) + px(1.) && second.size.width <= px(240.) + px(1.),
+        "two rows sharing one long name widen themselves: {first:?} {second:?}"
+    );
+
+    // Each row of the repeated name hands back its own session.
+    cx.simulate_click(first.center(), Default::default());
+    cx.run_until_parked();
+    cx.simulate_click(second.center(), Default::default());
+    cx.run_until_parked();
+    assert_eq!(
+        view.read_with(cx, |harness, _| harness.chosen.clone()),
+        [first_key, second_key],
+        "a repeated name never merges two rows' selections"
     );
 }

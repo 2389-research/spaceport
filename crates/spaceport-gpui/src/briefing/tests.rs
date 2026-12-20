@@ -2,9 +2,13 @@
 // ABOUTME: Keeps the clock injected, so every row names the time a test chose.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 use super::*;
-use crate::briefing::{
-    history::Records,
-    selection::{Key, Selection},
+use crate::{
+    ago,
+    briefing::{
+        history::Records,
+        selection::{Key, Selection},
+    },
+    i18n::fl,
 };
 use gpui::VisualTestContext;
 use serde_json::Value;
@@ -27,6 +31,21 @@ mod visit;
 
 /// The time every test reads at, so the clock in a row is the test's own.
 const OBSERVED_MS: u64 = 1_766_016_000_000;
+
+/// A synthetic long agent name written right to left, wider than the rows and
+/// headings these tests draw at a narrow width.
+pub(crate) const LONG_RTL_NAME: &str = "ليلى عبد الرحمن بنت محمد الهاشمي ليلى عبد الرحمن بنت محمد الهاشمي ليلى عبد الرحمن بنت محمد الهاشمي";
+
+/// What a row or a detail announces for a screen reader: the caller's name, the
+/// status word and the age of the report, from the same messages it draws with.
+pub(crate) fn spoken(name: &str, status: &str, age_ms: u64) -> String {
+    fl!(
+        "briefing-row-spoken",
+        name = name,
+        status = status,
+        age = fl!("briefing-row-age", age = ago::text(age_ms / 1_000))
+    )
+}
 
 /// The target these tests read unless a test is about the target itself.
 fn local() -> ConnectTarget {
