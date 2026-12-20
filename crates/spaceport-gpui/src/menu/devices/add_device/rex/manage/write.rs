@@ -397,7 +397,13 @@ impl SpaceportWindow {
                 }
             }
             Err(error) => {
-                let stale = matches!(error, hosts::Error::Decision);
+                // A confirm is refused as `Decision` when the record moved
+                // again and carries a newer question, or as `Missing` when its
+                // address is gone because the device moved away (or was
+                // removed). Either way the catalog is read again so the ask
+                // can follow the device by the identity it captured (#1469).
+                let reread = change == Change::Confirm
+                    && matches!(&error, hosts::Error::Decision | hosts::Error::Missing);
                 if open && let Some(manage) = self.menu.rex_device.as_mut() {
                     manage.writing = false;
                     manage.error = Some(match change {
@@ -405,28 +411,18 @@ impl SpaceportWindow {
                         Change::Edit | Change::Forget | Change::Confirm => save_failure(&error),
                     });
                 }
-                if open && stale {
-                    // The answer named a move that has since been replaced: the
-                    // record on disk holds a newer question. Read the catalog
-                    // and redraw the ask on the record as it stands now, so the
-                    // person answers the move they can see rather than the one
-                    // they were first shown (#1469).
-                    self.refresh_stale_rex_confirm(target.to_owned(), window, cx);
+                if open && reread {
+                    self.refresh_rex_confirm(target.to_owned(), window, cx);
                 }
             }
         }
         cx.notify();
     }
 
-    /// Reads the catalog again for a question an older move's answer was
-    /// refused for, and redraws the ask on the record as the catalog holds it
-    /// now. The ask stays open; nothing is dialled and nothing is answered.
-    fn refresh_stale_rex_confirm(
-        &mut self,
-        target: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    /// Reads the catalog again for a question whose answer was refused, and
+    /// redraws the ask on the record as the catalog holds it now. The ask stays
+    /// open; nothing is dialled and nothing is answered.
+    fn refresh_rex_confirm(&mut self, target: String, window: &mut Window, cx: &mut Context<Self>) {
         // A write started after this read would answer with a newer catalog;
         // the read then has nothing to redraw.
         let asked = cx.global::<Devices>().catalog_writes;
@@ -445,8 +441,11 @@ impl SpaceportWindow {
     /// Applies the refreshed catalog to a question that is still open on the
     /// device it was drawn for: the ask now names the record's current address
     /// and carries its current decision, so the next answer names the move the
-    /// person is looking at. A read that failed leaves the ask as it was; the
-    /// next answer is refused again and reads once more.
+    /// person is looking at. A moved device is found by the identity the ask
+    /// captured; one removed from the catalog says so, and two saved records
+    /// that both carry it are refused rather than guessed between. A read that
+    /// failed leaves the ask as it was; the next answer is refused again and
+    /// reads once more.
     fn rex_confirm_refreshed(
         &mut self,
         target: &str,
@@ -483,25 +482,36 @@ impl SpaceportWindow {
             cx.notify();
             return;
         };
-        let fresh = cx.try_global::<Devices>().and_then(|devices| {
+        let matched: Vec<Host> = cx.try_global::<Devices>().map_or_else(Vec::new, |devices| {
             devices
                 .hosts
                 .iter()
-                .find(|host| host.account() == account && host.host_id() == device_id)
+                .filter(|host| host.account() == account && host.host_id() == device_id)
                 .cloned()
+                .collect()
         });
-        if let Some(manage) = self.menu.rex_device.as_mut()
-            && manage.step == Step::Confirm
-            && manage.target == target
-            && !manage.writing
-            && let Some(host) = fresh
-        {
-            manage.target = host.target.clone();
-            manage.label = host.label.clone();
-            manage.decision = host.decision.clone();
-            // The refusal described the answer the catalog refused; the ask
-            // now names the move the person is looking at, so its words go.
-            manage.error = None;
+        let Some(manage) = self.menu.rex_device.as_mut().filter(|manage| {
+            manage.step == Step::Confirm && manage.target == target && !manage.writing
+        }) else {
+            cx.notify();
+            return;
+        };
+        match matched.as_slice() {
+            [host] => {
+                manage.target = host.target.clone();
+                manage.label = host.label.clone();
+                manage.decision = host.decision.clone();
+                // The refusal described the answer the catalog refused; the
+                // ask now names the move the person is looking at, so its
+                // words go.
+                manage.error = None;
+            }
+            // The device is gone from the catalog: the ask says so.
+            [] => manage.error = Some(save_failure(&hosts::Error::Missing)),
+            // Two saved records can carry the same verified identity, and the
+            // catalog cannot say which one the question was about: refuse the
+            // match rather than redirect the ask to the first of them.
+            _ => manage.error = Some(fl!("add-device-rex-confirm-ambiguous")),
         }
         cx.notify();
     }

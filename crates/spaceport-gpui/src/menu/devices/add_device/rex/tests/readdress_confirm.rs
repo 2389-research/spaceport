@@ -594,3 +594,130 @@ fn a_failed_reread_leaves_the_ask_as_it_was(cx: &mut TestAppContext) {
         assert!(cx.global::<Devices>().pending.is_some());
     });
 }
+
+/// The device moved to another address while the question stood, so the
+/// catalog refuses the answer as missing its target: the reread finds the
+/// device at its new address by the identity the ask captured, and the ask
+/// follows it there (#1469).
+#[gpui::test]
+fn a_missing_confirmation_target_renews_at_the_moved_address(cx: &mut TestAppContext) {
+    let mut moved = pending("bench", "Lab");
+    moved.decision = Some("first".into());
+    let (view, cx) = picker(vec![moved], cx);
+    connect(&view, cx);
+    cx.simulate_keystrokes("enter");
+    assert!(
+        cx.update(|_, cx| cx
+            .global_mut::<Devices>()
+            .answer_catalog_write(Err(hosts::Error::Missing))),
+        "the panel asked for no answer to refuse"
+    );
+    cx.run_until_parked();
+    let mut renewed = pending("attic", "Lab Annex");
+    renewed.decision = Some("second".into());
+    assert!(
+        cx.update(|_, cx| cx
+            .global_mut::<Devices>()
+            .answer_catalog_write(Ok(vec![renewed]))),
+        "the refused answer started no reread"
+    );
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        let Some(manage) = view.menu.rex_device.as_ref() else {
+            panic!("the moved device closed the ask")
+        };
+        assert_eq!(manage.step, Step::Confirm);
+        assert_eq!(manage.target, "attic");
+        assert_eq!(manage.label, "Lab Annex");
+        assert_eq!(manage.decision.as_deref(), Some("second"));
+        assert!(manage.error.is_none(), "the renewed ask kept the refusal");
+        assert!(cx.global::<Devices>().hosts[0].unconfirmed);
+        assert!(cx.global::<Devices>().pending.is_none());
+    });
+}
+
+/// The catalog no longer holds the device at all: the ask stays where it was
+/// and says the device is gone rather than redrawing it nowhere (#1469).
+#[gpui::test]
+fn a_removed_confirmation_target_says_the_device_is_gone(cx: &mut TestAppContext) {
+    let mut moved = pending("bench", "Lab");
+    moved.decision = Some("first".into());
+    let (view, cx) = picker(vec![moved], cx);
+    connect(&view, cx);
+    cx.simulate_keystrokes("enter");
+    assert!(cx.update(|_, cx| {
+        cx.global_mut::<Devices>()
+            .answer_catalog_write(Err(hosts::Error::Missing))
+    }));
+    cx.run_until_parked();
+    assert!(
+        cx.update(|_, cx| cx.global_mut::<Devices>().answer_catalog_write(Ok(vec![]))),
+        "the refused answer started no reread"
+    );
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        let Some(manage) = view.menu.rex_device.as_ref() else {
+            panic!("a removed device closed the ask")
+        };
+        assert_eq!(manage.step, Step::Confirm);
+        assert_eq!(manage.target, "bench");
+        assert_eq!(manage.decision.as_deref(), Some("first"));
+        assert_eq!(
+            manage.error.as_deref(),
+            Some(fl!("add-device-rex-missing").as_str())
+        );
+        assert!(
+            cx.global::<Devices>().hosts.is_empty(),
+            "the list did not follow the catalog"
+        );
+        assert!(cx.global::<Devices>().pending.is_none());
+    });
+}
+
+/// Two saved records can reach the same server and account: the catalog
+/// cannot say which one the question meant, so the ask refuses to pick the
+/// first of them and says so instead (#1469).
+#[gpui::test]
+fn two_saved_records_with_one_identity_do_not_redirect_the_ask(cx: &mut TestAppContext) {
+    let mut moved = pending("bench", "Lab");
+    moved.decision = Some("first".into());
+    let (view, cx) = picker(vec![moved], cx);
+    connect(&view, cx);
+    cx.simulate_keystrokes("enter");
+    assert!(cx.update(|_, cx| {
+        cx.global_mut::<Devices>()
+            .answer_catalog_write(Err(hosts::Error::Decision))
+    }));
+    cx.run_until_parked();
+    let mut one = pending("attic", "Lab");
+    one.decision = Some("second".into());
+    let mut two = pending("garage", "Lab Annex");
+    two.decision = Some("second".into());
+    assert!(
+        cx.update(|_, cx| cx
+            .global_mut::<Devices>()
+            .answer_catalog_write(Ok(vec![one, two]))),
+        "the refused answer started no reread"
+    );
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        let Some(manage) = view.menu.rex_device.as_ref() else {
+            panic!("the ambiguous reread closed the ask")
+        };
+        assert_eq!(manage.step, Step::Confirm);
+        assert_eq!(manage.target, "bench");
+        assert_eq!(manage.decision.as_deref(), Some("first"));
+        assert_eq!(
+            manage.error.as_deref(),
+            Some(fl!("add-device-rex-confirm-ambiguous").as_str())
+        );
+        let targets: Vec<_> = cx
+            .global::<Devices>()
+            .hosts
+            .iter()
+            .map(|host| host.target.as_str())
+            .collect();
+        assert_eq!(targets, ["attic", "garage"]);
+        assert!(cx.global::<Devices>().pending.is_none());
+    });
+}
