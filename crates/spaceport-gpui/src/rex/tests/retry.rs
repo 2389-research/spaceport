@@ -9,14 +9,14 @@ fn a_lost_roster_waits_on_the_curve_and_a_verified_one_clears_it() {
         ..Monitor::default()
     };
     monitor.publish(sample());
-    assert!(!monitor.retry.waiting());
+    assert!(!monitor.session.schedule().waiting());
     monitor.fail(Failure::Unreachable);
     // The earlier roster stands, so the loss is a stale roster and is retried.
-    assert_eq!(monitor.health, Health::Stale);
-    assert!(monitor.retry.waiting());
-    assert_eq!(monitor.retry.review(), None);
+    assert_eq!(monitor.session.health(), Health::Stale);
+    assert!(monitor.session.schedule().waiting());
+    assert_eq!(monitor.session.schedule().review(), None);
     monitor.publish(sample());
-    assert!(!monitor.retry.waiting());
+    assert!(!monitor.session.schedule().waiting());
 }
 
 #[test]
@@ -30,11 +30,11 @@ fn a_device_whose_trust_changed_is_left_for_a_person() {
         monitor.fail(failure);
         // The last verified roster stands, so its pane keeps showing it and the
         // connect it offers is the user's decision.
-        assert_eq!(monitor.health, Health::Stale);
+        assert_eq!(monitor.session.health(), Health::Stale);
         assert!(monitor.device.is_some());
-        assert_eq!(monitor.retry.review(), Some(failure));
+        assert_eq!(monitor.session.schedule().review(), Some(failure));
         assert!(
-            !monitor.retry.waiting(),
+            !monitor.session.schedule().waiting(),
             "{failure:?} must never be retried by the app"
         );
         // A device that never answered is denied with nothing standing.
@@ -43,9 +43,9 @@ fn a_device_whose_trust_changed_is_left_for_a_person() {
             ..Monitor::default()
         };
         unopened.fail(failure);
-        assert_eq!(unopened.health, Health::Denied);
-        assert!(!unopened.retry.waiting());
-        assert_eq!(unopened.retry.review(), None);
+        assert_eq!(unopened.session.health(), Health::Denied);
+        assert!(!unopened.session.schedule().waiting());
+        assert_eq!(unopened.session.schedule().review(), None);
     }
 }
 
@@ -56,7 +56,7 @@ fn a_device_that_never_answered_is_left_to_the_picker() {
         ..Monitor::default()
     };
     monitor.fail(Failure::Unreachable);
-    assert_eq!(monitor.health, Health::Error);
+    assert_eq!(monitor.session.health(), Health::Error);
     // Nothing stood, so there is no epoch for the app to recover by itself.
-    assert!(!monitor.retry.waiting());
+    assert!(!monitor.session.schedule().waiting());
 }

@@ -12,11 +12,10 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
     if std::env::var("SPACEPORT_REX_TEST_STEP")? == "add" {
         check_screen_recovery(handle, cx).await?;
     }
-    let initial = cx.update(|cx| cx.global::<Monitor>().input_view().map(Entity::entity_id));
+    let initial = cx.update(|cx| Monitor::current(cx).input_view().map(Entity::entity_id));
     let (target, point) = with_root(handle, cx, |_, window, cx| {
         draw(window, cx);
-        let tab = cx
-            .global::<Monitor>()
+        let tab = Monitor::current(cx)
             .space()
             .and_then(|s| s.tab())
             .context("missing tab")?;
@@ -31,7 +30,7 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
         ))
     })?;
     // A pending write or resize deliberately makes this stream ineligible for parking.
-    until(handle, cx, |cx| cx.global::<Monitor>().can_resume_input(cx)).await?;
+    until(handle, cx, |cx| Monitor::current(cx).can_resume_input(cx)).await?;
     target.click(point.x.to_f64(), point.y.to_f64())?;
     drop(target);
     type_and_verify(handle, cx, &right, operand + 100_000).await?;
@@ -39,8 +38,7 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
     let session = std::env::var("SPACEPORT_REX_TEST_SESSION")?;
     handle.update(cx, |view, window, cx| -> Result<()> {
         let key = (session.as_str().into(), left.as_str().into());
-        let prior = cx
-            .global::<Monitor>()
+        let prior = Monitor::current(cx)
             .sibling_view(&key)
             .and_then(|v| v.read(cx).live_frame())
             .context("missing live sibling frame")?;
@@ -53,12 +51,12 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
             "missing original pane"
         );
         ensure!(
-            cx.global::<Monitor>().input_view().map(Entity::entity_id) == initial,
+            Monitor::current(cx).input_view().map(Entity::entity_id) == initial,
             "split selection reconnected the terminal"
         );
         Monitor::show_herdr(cx);
         ensure!(
-            cx.global::<Monitor>().input_view().is_none(),
+            Monitor::current(cx).input_view().is_none(),
             "hidden Rex accepts input"
         );
         let started = Instant::now();
@@ -67,11 +65,11 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
             "missing workspace after Herdr"
         );
         ensure!(
-            cx.global::<Monitor>().input_view().map(Entity::entity_id) == initial,
+            Monitor::current(cx).input_view().map(Entity::entity_id) == initial,
             "workspace switch reconnected the terminal"
         );
         ensure!(
-            cx.global::<Monitor>()
+            Monitor::current(cx)
                 .input_view()
                 .and_then(|v| v.read(cx).live_frame())
                 .is_some(),
@@ -92,23 +90,23 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
 
 // Cut each connection independently. Both replacements must type without another click.
 async fn check_recovery(handle: Handle, cx: &mut AsyncApp, left: &str, operand: u64) -> Result<()> {
-    let initial = cx.update(|cx| cx.global::<Monitor>().input_view().map(Entity::entity_id));
-    until(handle, cx, |cx| cx.global::<Monitor>().can_resume_input(cx)).await?;
+    let initial = cx.update(|cx| Monitor::current(cx).input_view().map(Entity::entity_id));
+    until(handle, cx, |cx| Monitor::current(cx).can_resume_input(cx)).await?;
     let cut = Instant::now();
-    cx.update(|cx| cx.global_mut::<Monitor>().interrupt_device());
+    cx.update(|cx| Monitor::current_mut(cx).interrupt_device());
     until(handle, cx, |cx| {
-        cx.global::<Monitor>().stale_device().is_some()
+        Monitor::current(cx).stale_device().is_some()
     })
     .await?;
     ensure!(
-        cx.update(|cx| cx.global::<Monitor>().input_view().is_none()),
+        cx.update(|cx| Monitor::current(cx).input_view().is_none()),
         "stale pane accepts input"
     );
     until(handle, cx, |cx| {
-        cx.global::<Monitor>().stale_device().is_none()
+        Monitor::current(cx).stale_device().is_none()
     })
     .await?;
-    let recovered = cx.update(|cx| cx.global::<Monitor>().input_view().map(Entity::entity_id));
+    let recovered = cx.update(|cx| Monitor::current(cx).input_view().map(Entity::entity_id));
     ensure!(
         recovered.is_some() && recovered != initial,
         "missing replacement worker"
@@ -119,8 +117,8 @@ async fn check_recovery(handle: Handle, cx: &mut AsyncApp, left: &str, operand: 
         cut.elapsed().as_millis()
     );
     // Now cut only the data channel. The same roster must stay live.
-    until(handle, cx, |cx| cx.global::<Monitor>().can_resume_input(cx)).await?;
-    let socket = cx.update(|cx| cx.global::<Monitor>().terminal_socket());
+    until(handle, cx, |cx| Monitor::current(cx).can_resume_input(cx)).await?;
+    let socket = cx.update(|cx| Monitor::current(cx).terminal_socket());
     if let Some(socket) = socket {
         let cut = Instant::now();
         cx.background_spawn(async move {
@@ -134,7 +132,7 @@ async fn check_recovery(handle: Handle, cx: &mut AsyncApp, left: &str, operand: 
         })
         .await?;
         until(handle, cx, |cx| {
-            let monitor = cx.global::<Monitor>();
+            let monitor = Monitor::current(cx);
             monitor
                 .input_view()
                 .is_some_and(|v| Some(v.entity_id()) != recovered)
@@ -156,34 +154,34 @@ async fn check_recovery(handle: Handle, cx: &mut AsyncApp, left: &str, operand: 
 }
 
 async fn check_screen_recovery(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
-    let Some(socket) = cx.update(|cx| cx.global_mut::<Monitor>().screen_socket.take()) else {
+    let Some(socket) = cx.update(|cx| Monitor::current_mut(cx).screen_socket.take()) else {
         ensure!(
             std::env::var("SPACEPORT_REX_TEST_HOST")?.starts_with("https://"),
             "missing screen socket"
         );
         return Ok(());
     };
-    let initial = cx.update(|cx| cx.global::<Monitor>().input_view().map(Entity::entity_id));
+    let initial = cx.update(|cx| Monitor::current(cx).input_view().map(Entity::entity_id));
     until(handle, cx, |cx| {
-        cx.global::<Monitor>().screens_health() == Some(crate::rex::Health::Live)
+        Monitor::current(cx).screens_health() == Some(crate::rex::Health::Live)
     })
     .await?;
     let cut = Instant::now();
     cx.background_spawn(async move { socket.shutdown(std::net::Shutdown::Read) })
         .await?;
     until(handle, cx, |cx| {
-        let monitor = cx.global::<Monitor>();
+        let monitor = Monitor::current(cx);
         monitor.screens_health() != Some(crate::rex::Health::Live)
     })
     .await
     .context("screen loss went unnoticed")?;
     ensure!(
-        cx.update(|cx| cx.global::<Monitor>().screens_health())
+        cx.update(|cx| Monitor::current(cx).screens_health())
             == Some(crate::rex::Health::Connecting),
         "screen loss stopped recovery"
     );
     until(handle, cx, |cx| {
-        let monitor = cx.global::<Monitor>();
+        let monitor = Monitor::current(cx);
         monitor.screens_health() == Some(crate::rex::Health::Live)
             && monitor.space().is_some_and(|space| {
                 space.tab().is_some_and(|tab| {
@@ -198,7 +196,7 @@ async fn check_screen_recovery(handle: Handle, cx: &mut AsyncApp) -> Result<()> 
     .context("sibling screen did not recover")?;
     ensure!(
         cx.update(|cx| {
-            let monitor = cx.global::<Monitor>();
+            let monitor = Monitor::current(cx);
             monitor.stale_device().is_none()
                 && monitor.input_view().map(Entity::entity_id) == initial
         }),
@@ -212,7 +210,7 @@ async fn check_opening(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
     let start = Instant::now();
     capture_pane(handle, cx, "opening").await?;
     until(handle, cx, |cx| {
-        let monitor = cx.global::<Monitor>();
+        let monitor = Monitor::current(cx);
         monitor.space().is_some_and(|space| {
             space
                 .key()
@@ -226,7 +224,7 @@ async fn check_opening(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
     eprintln!("rex_first_screen_ms={}", start.elapsed().as_millis());
     capture_pane(handle, cx, "first").await?;
     until(handle, cx, |cx| {
-        cx.global::<Monitor>()
+        Monitor::current(cx)
             .input_view()
             .is_some_and(|v| v.read(cx).live_frame().is_some())
     })
@@ -302,8 +300,7 @@ pub(super) async fn capture_pane(handle: Handle, cx: &mut AsyncApp, state: &str)
 
 async fn drag_history(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
     let (target, top, bottom) = with_root(handle, cx, |_, window, cx| {
-        let bounds = cx
-            .global::<Monitor>()
+        let bounds = Monitor::current(cx)
             .input_view()
             .and_then(|v| v.read(cx).bounds())
             .context("missing history bounds")?;
@@ -317,7 +314,7 @@ async fn drag_history(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
     for (from, to, live) in [(bottom, top, false), (top, bottom, true)] {
         target.drag(from, to)?;
         until(handle, cx, |cx| {
-            cx.global::<Monitor>()
+            Monitor::current(cx)
                 .input_view()
                 .and_then(|v| v.read(cx).live_screen())
                 .and_then(|s| s.scroll)
@@ -333,7 +330,7 @@ async fn drag_history(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
 }
 
 fn split_fits(cx: &App) -> bool {
-    let monitor = cx.global::<Monitor>();
+    let monitor = Monitor::current(cx);
     let Some(tab) = monitor.space().and_then(|space| space.tab()) else {
         return false;
     };
@@ -370,7 +367,7 @@ async fn type_and_verify(
 
     with_root(handle, cx, |_, window, cx| {
         draw(window, cx);
-        let monitor = cx.global::<Monitor>();
+        let monitor = Monitor::current(cx);
         ensure!(
             monitor.input_view().is_some(),
             "opening workspace left the terminal in {}",
@@ -392,8 +389,7 @@ async fn type_and_verify(
     with_root(handle, cx, |host, window, cx| {
         draw(window, cx);
         let before = host.read(cx).input_probe;
-        let view = cx
-            .global::<Monitor>()
+        let view = Monitor::current(cx)
             .input_view()
             .context("no live input")?
             .read(cx);
@@ -436,7 +432,7 @@ async fn type_and_verify(
         Ok(())
     })?;
     until(handle, cx, |cx| {
-        cx.global::<Monitor>()
+        Monitor::current(cx)
             .input_view()
             .and_then(|v| v.read(cx).live_frame())
             .is_some_and(|frame| crate::smoke::has_output(frame, &expected))

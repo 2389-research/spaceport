@@ -40,7 +40,7 @@ impl Disposition {
 
 /// The one diagnosis that stops a device, matched on its variants rather than
 /// on any words about it.
-fn disposition(failure: Failure) -> Disposition {
+pub(crate) fn disposition(failure: Failure) -> Disposition {
     match failure {
         Failure::ChangedIdentity | Failure::AuthorizationDenied | Failure::IncompatibleApi => {
             Disposition::Review

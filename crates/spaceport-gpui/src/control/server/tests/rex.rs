@@ -136,7 +136,7 @@ fn rex_receipt_answers_with_the_outcome_the_window_kept(cx: &mut gpui::TestAppCo
             block_id: None,
             next: "Open that workspace in `spaceport rex list` before asking again.".into(),
         });
-        cx.set_global(monitor);
+        monitor.register(cx);
         serve(incoming, &mut State::default(), cx);
     });
     match caller.join().unwrap().unwrap() {

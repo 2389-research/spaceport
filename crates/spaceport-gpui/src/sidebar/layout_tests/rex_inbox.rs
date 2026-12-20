@@ -64,7 +64,7 @@ fn window(
     inbox: Inbox,
 ) -> impl FnOnce(&mut Window, &mut Context<SpaceportWindow>) -> SpaceportWindow {
     move |window, cx| {
-        cx.set_global(crate::rex::Monitor::default());
+        crate::rex::Monitor::default().register(cx);
         cx.set_global(Attention::seeded(inbox.items().to_vec()));
         fixture_window(window, cx)
     }

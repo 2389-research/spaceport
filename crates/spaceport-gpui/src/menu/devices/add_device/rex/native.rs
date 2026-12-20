@@ -12,7 +12,7 @@ type Handle = WindowHandle<SpaceportWindow>;
 
 async fn until(handle: Handle, cx: &mut AsyncApp, ready: impl Fn(&App) -> bool) -> Result<()> {
     until_checked(handle, cx, |cx| {
-        if let Some(monitor) = cx.try_global::<Monitor>()
+        if let Some(monitor) = Monitor::try_current(cx)
             && monitor.stale_device().is_none()
             && std::env::var_os("SPACEPORT_REX_TEST_SESSION").is_some()
         {
@@ -129,10 +129,7 @@ impl Devices {
                 view.rex_enabled,
                 view.core_enabled()
             );
-            ensure!(
-                !cx.has_global::<Monitor>(),
-                "unexpected implicit connection"
-            );
+            ensure!(!Monitor::present(cx), "unexpected implicit connection");
             view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local;
             Ok(())
         })??;
@@ -158,7 +155,7 @@ impl Devices {
                 Ok(())
             })??;
         }
-        until(handle, cx, |cx| cx.has_global::<Monitor>())
+        until(handle, cx, Monitor::present)
             .await
             .context("device connection")?;
         if let Ok(second) = std::env::var("SPACEPORT_REX_TEST_HOST_TWO") {
@@ -166,7 +163,7 @@ impl Devices {
         }
         capture_picker(handle, cx).await?;
         handle.update(cx, |view, window, cx| -> Result<()> {
-            let monitor = cx.global::<Monitor>();
+            let monitor = Monitor::current(cx);
             ensure!(
                 monitor.device.as_deref() == Some(target.as_str()),
                 "unexpected host"
@@ -225,18 +222,15 @@ impl Devices {
 
     fn check_saved(cx: &mut AsyncApp, target: &str) -> Result<()> {
         ensure!(
-            cx.update(
-                |cx| cx
-                    .try_global::<Monitor>()
-                    .is_some_and(|monitor| monitor.choosing_a_destination()
-                        && monitor.input_view().is_none())
-                    && Monitor::find(Some(target), cx).is_none()
-                    && cx
-                        .global::<Devices>()
-                        .hosts
-                        .iter()
-                        .any(|h| h.target == target)
-            ),
+            cx.update(|cx| Monitor::try_current(cx).is_some_and(|monitor| monitor
+                .choosing_a_destination()
+                && monitor.input_view().is_none())
+                && Monitor::find(Some(target), cx).is_none()
+                && cx
+                    .global::<Devices>()
+                    .hosts
+                    .iter()
+                    .any(|h| h.target == target)),
             "disconnect lost saved device"
         );
         let report = cx

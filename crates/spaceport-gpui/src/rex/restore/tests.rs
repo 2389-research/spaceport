@@ -99,7 +99,7 @@ fn live(target: &str, observation: Observation, pane: &str, cx: &mut App) {
     };
     monitor.publish(observation);
     assert!(monitor.select(&key(pane), surface()));
-    cx.set_global(monitor);
+    monitor.register(cx);
 }
 
 #[gpui::test]
@@ -116,7 +116,7 @@ async fn a_device_behind_the_one_on_screen_keeps_its_own_pane(cx: &mut gpui::Tes
         // what `Monitor::foreground` leaves when it swaps in the next device.
         monitor.view = crate::rex::View::Herdr;
         assert!(!monitor.visible());
-        cx.set_global(monitor);
+        monitor.register(cx);
         assert_eq!(capture(cx).devices, [saved("lab")]);
     });
 }
@@ -151,8 +151,7 @@ async fn a_device_with_automatic_off_or_a_lost_roster_is_not_recorded(
         assert!(capture(cx).devices.is_empty());
         // A device that stopped being live is not what the next launch opens.
         cx.set_global(RexDevices::with_hosts(vec![host("lab", true)]));
-        cx.global_mut::<Monitor>()
-            .fail(Failure::AuthorizationDenied);
+        Monitor::current_mut(cx).fail(Failure::AuthorizationDenied);
         assert!(capture(cx).devices.is_empty());
     });
 }

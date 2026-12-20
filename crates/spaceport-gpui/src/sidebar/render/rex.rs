@@ -181,7 +181,7 @@ impl SpaceportWindow {
         if !m.rex
             && !m.workspaces_collapsed
             && device.is_none()
-            && monitor.health != crate::rex::Health::Live
+            && monitor.session.health() != crate::rex::Health::Live
         {
             spaces.list = spaces.list.child(
                 div()

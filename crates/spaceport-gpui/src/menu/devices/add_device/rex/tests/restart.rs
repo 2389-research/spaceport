@@ -18,7 +18,7 @@ fn window(cx: &mut TestAppContext) -> (Entity<SpaceportWindow>, &mut VisualTestC
         let mut monitor = Monitor::default();
         monitor.device = Some("lab".into());
         monitor.publish(roster("studio", "docs"));
-        cx.set_global(monitor);
+        monitor.register(cx);
     });
     cx.add_window_view(fixture_window)
 }
@@ -52,7 +52,7 @@ fn the_saved_pane_returns_on_screen_without_an_input_stream(cx: &mut TestAppCont
             assert_eq!(view.rex_pane_key(cx), Some(key("b")));
             // Restoring a layout never opens a write-enabled stream.
             assert!(cx.global::<Devices>().input_workers.is_empty());
-            assert!(cx.global::<Monitor>().input_view().is_none());
+            assert!(Monitor::current(cx).input_view().is_none());
             assert!(view.flash.is_none());
         });
     });

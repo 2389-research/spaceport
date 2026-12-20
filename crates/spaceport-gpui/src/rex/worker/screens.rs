@@ -196,7 +196,7 @@ impl Channel {
                 let Some(monitor) = Monitor::find(device, cx) else {
                     return Ok(false);
                 };
-                if !matches!(monitor.health, Health::Connecting | Health::Live) {
+                if !matches!(monitor.session.health(), Health::Connecting | Health::Live) {
                     return Ok(false);
                 }
                 let target = monitor.preview_target(cx);
@@ -260,10 +260,10 @@ impl Channel {
 
 fn interrupted(device: Option<&str>, error: &Error, cx: &mut App) -> Option<Arc<control::Pin>> {
     let monitor = Monitor::find_mut(device, cx)?;
-    if monitor.health != Health::Live
+    if monitor.session.health() != Health::Live
         || device.is_none()
         || !error.retryable_transport()
-        || monitor.pin.is_none()
+        || monitor.session.pin().is_none()
     {
         failed(device, cx);
         return None;
@@ -272,7 +272,7 @@ fn interrupted(device: Option<&str>, error: &Error, cx: &mut App) -> Option<Arc<
         health: Some(Health::Connecting),
         ..Samples::default()
     };
-    monitor.pin.clone()
+    monitor.session.identity()
 }
 
 fn failed(device: Option<&str>, cx: &mut App) {

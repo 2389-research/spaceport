@@ -275,7 +275,7 @@ impl SpaceportWindow {
             agent_highlighted = agent_highlighted.map(|row| row + inbox_rows);
         }
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
-        if cx.has_global::<crate::rex::Monitor>() {
+        if crate::rex::Monitor::present(cx) {
             let (all_spaces, all_agents, count, selected) =
                 self.rex_rows(spaces, agents, m, indicators, cx);
             spaces = all_spaces;

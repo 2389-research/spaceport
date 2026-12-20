@@ -90,7 +90,7 @@ fn type_line(handle: Handle, cx: &mut AsyncApp, line: &str) -> Result<()> {
         ensure!(
             view.live_frame().is_some()
                 && view.focus_handle().is_focused(window)
-                && cx.global::<Monitor>().health == Health::Live,
+                && Monitor::current(cx).session.health() == Health::Live,
             "no live terminal focus"
         );
         for c in line.chars() {
@@ -131,8 +131,7 @@ fn click_other(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
             .context("missing shells")?;
         let other = panes.other.as_ref().context("missing second shell")?;
         ensure!(other.state(cx) == Health::Live, "second shell unavailable");
-        let observation = cx
-            .global::<Monitor>()
+        let observation = Monitor::current(cx)
             .observation
             .as_ref()
             .context("missing roster")?;

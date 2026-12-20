@@ -450,8 +450,7 @@ impl SpaceportWindow {
     /// its own panes and keys.
     pub(crate) fn rex_visible(&self, _cx: &App) -> bool {
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
-        return _cx
-            .try_global::<crate::rex::Monitor>()
+        return crate::rex::Monitor::try_current(_cx)
             .is_some_and(|monitor| monitor.shows(self.window_id));
         #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
         false
@@ -463,9 +462,8 @@ impl SpaceportWindow {
     #[cfg(any(target_os = "macos", target_os = "linux", test))]
     pub(crate) fn release_rex_surface(cx: &mut App) -> Subscription {
         cx.on_window_closed(|cx, closed| {
-            if cx.has_global::<crate::rex::Monitor>() {
-                cx.global_mut::<crate::rex::Monitor>()
-                    .release_window(closed);
+            if crate::rex::Monitor::present(cx) {
+                crate::rex::Monitor::current_mut(cx).release_window(closed);
             }
         })
     }
@@ -662,10 +660,7 @@ impl SpaceportWindow {
             return;
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
-        if cx
-            .try_global::<crate::rex::Monitor>()
-            .is_some_and(crate::rex::Monitor::standalone)
-        {
+        if crate::rex::Monitor::try_current(cx).is_some_and(crate::rex::Monitor::standalone) {
             return;
         }
         if let Some(chrome) = self.sidebar_preferences.as_mut().and_then(|p| p.loaded()) {

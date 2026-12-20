@@ -8,12 +8,12 @@ fn a_quick_failure_can_arm_the_next_attempt() {
     let mut monitor = Monitor::default();
     monitor.publish(crate::rex::tests::sample());
     monitor.fail(Failure::Unreachable);
-    assert!(monitor.retry.take_arm());
+    assert!(monitor.session.schedule_mut().take_arm());
     monitor.attempting();
     // The opening failed before the supervisor's next tick.
     monitor.fail(Failure::Unreachable);
-    assert!(monitor.retry.waiting());
-    assert!(monitor.retry.take_arm());
+    assert!(monitor.session.schedule().waiting());
+    assert!(monitor.session.schedule_mut().take_arm());
 }
 
 #[gpui::test]
@@ -30,11 +30,11 @@ fn a_second_window_defers_the_retry_instead_of_cancelling_it(cx: &mut gpui::Test
         };
         monitor.publish(crate::rex::tests::sample());
         monitor.fail(Failure::Unreachable);
-        monitor.retry.recheck(Instant::now());
-        cx.set_global(monitor);
+        monitor.session.schedule_mut().recheck(Instant::now());
+        monitor.register(cx);
         let mut clock = SleepClock::now();
         let mut network = spaceport_endpoint::network_changes();
         assert!(step(Some("lab"), &mut clock, &mut network, cx));
-        assert!(cx.global::<Monitor>().retry.waiting());
+        assert!(Monitor::current(cx).session.schedule().waiting());
     });
 }

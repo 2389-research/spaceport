@@ -228,7 +228,7 @@ impl SpaceportWindow {
             entries.insert(index, self.leaving_tab(slot, &leaving, measured.now));
         }
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
-        if let Some(monitor) = cx.try_global::<crate::rex::Monitor>()
+        if let Some(monitor) = crate::rex::Monitor::try_current(cx)
             && let Some(space) = monitor.space()
         {
             if let Some(index) = space
@@ -251,7 +251,7 @@ impl SpaceportWindow {
                 // The strip uses the pick only as a local reveal key. Never route it to Herdr.
                 let reveal = Pick::Herdr(format!(
                     "rex:{:?}:{:?}:{}",
-                    monitor.device,
+                    monitor.device.as_deref(),
                     selected.key(),
                     index
                 ));
@@ -263,7 +263,7 @@ impl SpaceportWindow {
             entries.extend(space.tabs.iter().enumerate().map(|(index, tab)| {
                 let key = tab.key().clone();
                 let selected = space.key() == Some(&key);
-                let target = monitor.device.clone();
+                let target = monitor.device.as_deref().map(str::to_owned);
                 let id = format!("rex-{target:?}-{}", tab.id.as_deref().unwrap_or(&key.1));
                 let label = if tab.id.is_none() {
                     format!("{} · {}", tab.label, fl!("sidebar-rex-detached"))

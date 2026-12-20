@@ -101,7 +101,7 @@ fn changing_devices_parks_the_original_stream_and_revokes_workspace_creation(
             panic!("invalid terminal ID")
         };
         let view = terminal_view(&host, id, link, cx);
-        let lab = cx.global_mut::<Monitor>();
+        let lab = Monitor::current_mut(cx);
         assert!(lab.select(&key, surface()));
         lab.activate(Active {
             #[cfg(all(target_os = "macos", feature = "integration-test"))]
@@ -115,7 +115,7 @@ fn changing_devices_parks_the_original_stream_and_revokes_workspace_creation(
         });
         let ticket = Arc::downgrade(lab.pending_workspace.insert(Arc::new(())));
         assert!(host.select_rex_device_pane(Some("office"), &key, window, cx));
-        let office = cx.global::<Monitor>();
+        let office = Monitor::current(cx);
         assert_eq!(office.device.as_deref(), Some("office"));
         assert!(office.input_view().is_none());
         assert!(office.parked.is_empty());

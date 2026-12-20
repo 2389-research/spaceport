@@ -82,7 +82,7 @@ fn resume(next: &str, wait_seconds: u64) -> RexOp {
 #[gpui::test]
 fn a_reader_with_no_cursor_is_told_every_row_at_once(cx: &mut gpui::TestAppContext) {
     let mut app = App::new();
-    cx.update(|cx| cx.set_global(device("working")));
+    cx.update(|cx| device("working").register(cx));
     let answer = document(app.wake(
         RexOp::Watch {
             after: None,
@@ -107,7 +107,7 @@ fn a_reader_with_no_cursor_is_told_every_row_at_once(cx: &mut gpui::TestAppConte
 #[gpui::test]
 fn a_parked_reader_is_answered_only_when_the_fleet_changes(cx: &mut gpui::TestAppContext) {
     let mut app = App::new();
-    cx.update(|cx| cx.set_global(device("working")));
+    cx.update(|cx| device("working").register(cx));
     let first = document(app.wake(
         RexOp::Watch {
             after: None,
@@ -129,7 +129,7 @@ fn a_parked_reader_is_answered_only_when_the_fleet_changes(cx: &mut gpui::TestAp
     assert_eq!(app.state.watches.0.len(), 1, "nothing changed yet");
 
     // What answers it is the fleet it watches changing.
-    cx.update(|cx| cx.set_global(device("blocked")));
+    cx.update(|cx| device("blocked").register(cx));
     cx.update(|cx| app.state.watches.serve(cx));
     assert!(app.state.watches.0.is_empty());
     let answer = document(caller.join().unwrap().unwrap());
@@ -141,7 +141,7 @@ fn a_parked_reader_is_answered_only_when_the_fleet_changes(cx: &mut gpui::TestAp
 #[gpui::test]
 fn a_cursor_from_another_run_is_told_so_rather_than_continued(cx: &mut gpui::TestAppContext) {
     let mut app = App::new();
-    cx.update(|cx| cx.set_global(device("working")));
+    cx.update(|cx| device("working").register(cx));
     let answer = document(app.wake(
         RexOp::Watch {
             after: Some(3),
@@ -159,7 +159,7 @@ fn a_cursor_from_another_run_is_told_so_rather_than_continued(cx: &mut gpui::Tes
 #[gpui::test]
 fn a_revision_this_run_never_handed_out_is_not_continued(cx: &mut gpui::TestAppContext) {
     let mut app = App::new();
-    cx.update(|cx| cx.set_global(device("working")));
+    cx.update(|cx| device("working").register(cx));
     let first = document(app.wake(
         RexOp::Watch {
             after: None,

@@ -9,7 +9,7 @@ fn rex_surface_leaves_no_herdr_terminal_under_the_pointer(cx: &mut gpui::TestApp
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut monitor = Monitor::default();
         monitor.publish(sample());
-        cx.set_global(monitor);
+        monitor.register(cx);
         fixture_window(window, cx)
     });
     cx.simulate_resize(gpui::size(gpui::px(1280.), gpui::px(780.)));
@@ -35,7 +35,7 @@ fn rex_surface_leaves_no_herdr_terminal_under_the_pointer(cx: &mut gpui::TestApp
     // Herdr is the window's surface again, and its terminal box is back with
     // the pointer work it carries.
     cx.update(|window, cx| {
-        cx.set_global(Monitor::alongside_herdr());
+        Monitor::alongside_herdr().register(cx);
         view.update(cx, |_, cx| cx.notify());
         full_draw(window, cx).clear(cx);
     });

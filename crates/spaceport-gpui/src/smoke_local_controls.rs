@@ -29,9 +29,9 @@ pub(super) async fn verify(handle: WindowHandle<SpaceportWindow>, cx: &mut Async
     if std::env::var_os("SPACEPORT_REX_PREVIEW").is_some() {
         let deadline = std::time::Instant::now() + Duration::from_secs(10);
         while !cx.update(|cx| {
-            cx.try_global::<crate::rex::Monitor>()
+            crate::rex::Monitor::try_current(cx)
                 .is_some_and(|monitor| {
-                    monitor.health == crate::rex::Health::Live
+                    monitor.session.health() == crate::rex::Health::Live
                         && monitor
                             .observation
                             .as_ref()

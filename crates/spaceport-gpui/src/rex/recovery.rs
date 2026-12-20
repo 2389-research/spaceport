@@ -36,7 +36,8 @@ pub(crate) fn arm(device: Option<String>, cx: &mut App) {
     let Some(monitor) = Monitor::find_mut(device.as_deref(), cx) else {
         return;
     };
-    if monitor.retry.review().is_some() || !monitor.retry.waiting() || !monitor.retry.take_arm() {
+    let schedule = monitor.session.schedule_mut();
+    if schedule.review().is_some() || !schedule.waiting() || !schedule.take_arm() {
         return;
     }
     let timer = cx.background_executor().clone();
@@ -52,7 +53,7 @@ pub(crate) fn arm(device: Option<String>, cx: &mut App) {
         }
         cx.update(|cx| {
             if let Some(monitor) = Monitor::find_mut(watched.as_deref(), cx) {
-                monitor.retry.disarm();
+                monitor.session.schedule_mut().disarm();
             }
         });
     });
@@ -86,13 +87,14 @@ fn step(
     // Nothing is waiting: the attempt this task was armed for began, or a
     // verified roster ended the epoch. A newer loss sets its own wait, which
     // this task goes on to keep rather than leaving the device untried.
-    if !monitor.retry.waiting() {
+    let schedule = monitor.session.schedule_mut();
+    if !schedule.waiting() {
         return false;
     }
     if slept || moved {
-        monitor.retry.recheck(now);
+        schedule.recheck(now);
     }
-    if !monitor.retry.due(now) {
+    if !schedule.due(now) {
         return true;
     }
     reconnect(device, cx)
@@ -131,7 +133,8 @@ impl Monitor {
     /// Keep the actual diagnosis, but require a person to retry it.
     pub(crate) fn require_review(&mut self) {
         self.resume_input = false;
-        self.retry.require_review(self.failure);
+        let failure = self.session.failure();
+        self.session.schedule_mut().require_review(failure);
     }
 
     /// Whether `fresh` still reports the instance, tab and pane this device
@@ -146,7 +149,7 @@ impl Monitor {
             return false;
         };
         let key = tab.key();
-        self.pin.as_deref() == Some(identity)
+        self.session.pin() == Some(identity)
             && tab.id.is_some()
             && fresh.spaces.iter().any(|space| {
                 space.id == key.0

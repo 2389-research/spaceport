@@ -279,8 +279,8 @@ impl Monitor {
     pub(crate) fn fleet_device(&self) -> Device {
         let observation = self.observation.as_ref();
         Device {
-            target: self.device.clone(),
-            state: self.health,
+            target: self.device.as_deref().map(str::to_owned),
+            state: self.session.health(),
             observed_at: observation.map(|observation| observation.observed_at),
             sessions: observation.map_or(0, |observation| observation.spaces.len()),
             agents: observation.map_or_else(Vec::new, |observation| {

@@ -28,7 +28,7 @@ fn sessions() -> crate::rex::Observation {
 fn mixed_window(window: &mut Window, cx: &mut Context<SpaceportWindow>) -> SpaceportWindow {
     let mut monitor = crate::rex::Monitor::alongside_herdr();
     monitor.publish(sessions());
-    cx.set_global(monitor);
+    monitor.register(cx);
     let mut view = fixture_window(window, cx);
     let mut local = snapshot(1);
     local.focused_workspace_id = Some("w0".into());
@@ -145,9 +145,9 @@ fn mixed_rex_keeps_remote_herdr_rows_even_when_rex_is_denied(cx: &mut gpui::Test
         assert!(cx.debug_bounds(selector).is_some(), "{selector}");
     }
     cx.update(|window, cx| {
-        let monitor = cx.global_mut::<crate::rex::Monitor>();
+        let monitor = crate::rex::Monitor::current_mut(cx);
         monitor.observation = None;
-        monitor.health = crate::rex::Health::Denied;
+        monitor.session.set_health(crate::rex::Health::Denied);
         view.update(cx, |_, cx| cx.notify());
         full_draw(window, cx).clear(cx);
     });
@@ -169,8 +169,8 @@ fn mixed_rex_steps_across_backends_and_keeps_stale_selection_safe(cx: &mut gpui:
             assert_eq!(view.rex_space_id(cx), None);
             view.command(Command::PreviousWorkspace, window, cx);
             assert_eq!(view.rex_space_id(cx), Some("r"));
-            let monitor = cx.global_mut::<crate::rex::Monitor>();
-            monitor.health = crate::rex::Health::Stale;
+            let monitor = crate::rex::Monitor::current_mut(cx);
+            monitor.session.set_health(crate::rex::Health::Stale);
             monitor.observation = None;
             assert!(view.step_tab(Command::NextTab, window, cx));
             assert!(view.pending_navigation.is_none());
@@ -188,7 +188,7 @@ fn rex_workspace_labels_fit_the_standard_row_at_narrow_widths(cx: &mut gpui::Tes
         let mut sample = sessions();
         sample.spaces[1].label = "long title ".repeat(20);
         monitor.publish(sample);
-        cx.set_global(monitor);
+        monitor.register(cx);
         let mut view = fixture_window(window, cx);
         view.sidebar_width = Some(232.);
         view
@@ -214,7 +214,7 @@ fn rex_sessions_use_one_workspace_each_and_reported_apps_use_agents(cx: &mut gpu
     cx.update(|window, cx| {
         let mut monitor = crate::rex::Monitor::default();
         monitor.publish(sessions());
-        cx.set_global(monitor);
+        monitor.register(cx);
         view.update(cx, |_, cx| cx.notify());
         window.refresh();
         full_draw(window, cx).clear(cx);
@@ -256,7 +256,7 @@ fn search_opens_rex_workspace_without_navigating_herdr(cx: &mut gpui::TestAppCon
         crate::bind_keys(cx);
         let mut monitor = crate::rex::Monitor::default();
         monitor.publish(sessions());
-        cx.set_global(monitor);
+        monitor.register(cx);
         fixture_window(window, cx)
     });
     cx.simulate_resize(size(px(800.), px(600.)));
@@ -292,7 +292,7 @@ fn saved_rex_host_groups_sessions_above_core_and_keeps_stale_rows_selectable(
         let mut monitor = crate::rex::Monitor::alongside_herdr();
         monitor.device = Some("fixture.example".into());
         monitor.publish(sessions());
-        cx.set_global(monitor);
+        monitor.register(cx);
         cx.set_global(crate::menu::devices::RexDevices::default());
         view
     });
@@ -321,7 +321,7 @@ fn saved_rex_host_groups_sessions_above_core_and_keeps_stale_rows_selectable(
     cx.update(|window, cx| full_draw(window, cx).clear(cx));
     cx.update(|_, cx| {
         assert!(
-            cx.global::<crate::rex::Monitor>().collapsed,
+            crate::rex::Monitor::current(cx).collapsed,
             "click missed {host:?} in {viewport:?}"
         )
     });
@@ -331,7 +331,9 @@ fn saved_rex_host_groups_sessions_above_core_and_keeps_stale_rows_selectable(
         .unwrap();
     cx.simulate_click(folded.center(), Modifiers::default());
     cx.update(|window, cx| {
-        cx.global_mut::<crate::rex::Monitor>().health = crate::rex::Health::Stale;
+        crate::rex::Monitor::current_mut(cx)
+            .session
+            .set_health(crate::rex::Health::Stale);
         view.update(cx, |_, cx| cx.notify());
         full_draw(window, cx).clear(cx);
     });
@@ -374,13 +376,13 @@ fn identical_rex_ids_follow_their_host_across_clicks_search_and_shortcuts(
     click(cx, "rex-tab-1");
     click(cx, "rex-agent-1");
     view.update_in(cx, |host, window, cx| {
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("b@lab"));
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("b@lab"));
         assert_eq!(host.rex_pane_key(cx).unwrap().1.as_ref(), "a");
         assert!(!host.select_rex_device_space(Some("missing"), "s", window, cx));
         assert!(!host.select_rex_device_space(Some("a@lab"), "missing", window, cx));
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("b@lab"));
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("b@lab"));
         host.command(crate::Command::PreviousWorkspace, window, cx);
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("a@lab"));
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("a@lab"));
         assert_eq!(host.rex_space_id(cx), Some("r"));
         host.command(crate::Command::WorkspaceNumber(1), window, cx);
         assert_eq!(host.rex_pane_key(cx).unwrap().1.as_ref(), "b");
@@ -391,14 +393,14 @@ fn identical_rex_ids_follow_their_host_across_clicks_search_and_shortcuts(
     cx.simulate_keystrokes("down enter");
     cx.run_until_parked();
     view.read_with(cx, |host, cx| {
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("b@lab"));
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("b@lab"));
         assert_eq!(host.rex_space_id(cx), Some("r"));
         assert!(host.pending_navigation.is_none());
     });
     click(cx, "rex-device-header-a@lab");
     cx.update(|_, cx| {
         assert!(Monitor::find(Some("a@lab"), cx).unwrap().collapsed);
-        assert!(!cx.global::<Monitor>().collapsed);
+        assert!(!Monitor::current(cx).collapsed);
     });
 }
 
@@ -428,7 +430,7 @@ fn empty_rex_host_can_own_new_workspace_without_an_open_terminal(cx: &mut gpui::
     let point = cx.debug_bounds("rex-empty").unwrap().center();
     cx.simulate_click(point, Modifiers::default());
     view.read_with(cx, |host, cx| {
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("office"));
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("office"));
         assert!(host.rex_visible(cx));
         assert!(host.rex_pane_key(cx).is_none());
     });
@@ -489,7 +491,7 @@ fn device_review_empty_rex_host_adds_a_keyboard_stop(cx: &mut gpui::TestAppConte
     });
     cx.simulate_event(gpui::KeyUpEvent { keystroke });
     view.read_with(cx, |host, cx| {
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("office"));
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("office"));
         assert!(host.rex_visible(cx));
         assert!(host.rex_pane_key(cx).is_none());
     });

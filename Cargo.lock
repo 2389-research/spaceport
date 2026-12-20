@@ -7309,8 +7309,11 @@ dependencies = [
 name = "spaceport-rex-runtime"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
  "spaceport-control-protocol",
  "spaceport-endpoint",
+ "spaceport-rex-client",
  "thiserror 2.0.21",
 ]
 

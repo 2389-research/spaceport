@@ -630,9 +630,8 @@ pub(crate) fn fixture_window(
     // A device no window draws is drawn by this one, as a window opening
     // claims it; see `SpaceportWindow::new`.
     #[cfg(any(target_os = "macos", target_os = "linux", test))]
-    if cx.has_global::<crate::rex::Monitor>() {
-        cx.global_mut::<crate::rex::Monitor>()
-            .claim_unheld(window_id);
+    if crate::rex::Monitor::present(cx) {
+        crate::rex::Monitor::current_mut(cx).claim_unheld(window_id);
     }
     let focus = cx.focus_handle();
     let terminal_focus = SpaceportWindow::leave_region_with_terminal(&focus, window, cx);

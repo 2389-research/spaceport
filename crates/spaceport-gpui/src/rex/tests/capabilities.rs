@@ -13,11 +13,11 @@ fn a_lost_epoch_revokes_its_request_and_the_reconnect_starts_clean() {
     // another epoch.
     assert!(ticket.upgrade().is_none());
     assert!(monitor.pending_workspace.is_none());
-    assert_eq!(monitor.health, Health::Stale);
+    assert_eq!(monitor.session.health(), Health::Stale);
     // A reconnect verifies its own state and starts with no pending request,
     // so no action is replayed into it.
     monitor.publish(sample());
-    assert_eq!(monitor.health, Health::Live);
+    assert_eq!(monitor.session.health(), Health::Live);
     assert!(monitor.pending_workspace.is_none());
     assert_eq!(
         monitor.recovery.back().map(|record| record.outcome),

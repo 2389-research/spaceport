@@ -42,7 +42,7 @@ fn a_stalled_screen_export_shows_stale_instead_of_its_last_frame(cx: &mut gpui::
         monitor.screens.health = Some(Health::Live);
         monitor.screens.revision = revision;
         monitor.screens.frames.insert(key, Arc::new(frame(4, 2)));
-        cx.set_global(monitor);
+        monitor.register(cx);
         fixture_window(window, cx)
     });
     cx.simulate_resize(size(px(1280.), px(780.)));
@@ -56,7 +56,7 @@ fn a_stalled_screen_export_shows_stale_instead_of_its_last_frame(cx: &mut gpui::
         "a live frame is drawn as cells, not as a reason"
     );
     cx.update(|_, cx| {
-        cx.global_mut::<Monitor>().screens.health = Some(Health::Stale);
+        Monitor::current_mut(cx).screens.health = Some(Health::Stale);
     });
     cx.update(|window, cx| full_draw(window, cx).clear(cx));
     assert!(

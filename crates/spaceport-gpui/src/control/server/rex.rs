@@ -148,7 +148,7 @@ fn snooze(_id: &str, _seconds: u64, _cx: &mut App) -> Response {
 /// still out is reported as out rather than as the outcome before it.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn receipt(cx: &mut App) -> Response {
-    let Some(monitor) = cx.try_global::<crate::rex::Monitor>() else {
+    let Some(monitor) = crate::rex::Monitor::try_current(cx) else {
         return Response::error(ErrorCode::Unsupported, "Rex observation is disabled");
     };
     replied(
@@ -195,7 +195,7 @@ fn focus(
     if _cx.has_global::<crate::rex::desktop::Fixture>() {
         // One device holds the preview's panes: a named one must be that device.
         let named_wrong = target.as_deref().is_some_and(|target| {
-            _cx.try_global::<crate::rex::Monitor>()
+            crate::rex::Monitor::try_current(_cx)
                 .is_none_or(|m| m.device.as_deref() != Some(target))
         });
         if named_wrong {
@@ -224,9 +224,7 @@ fn focus(
             Some(target) => {
                 crate::rex::Monitor::find(Some(target), _cx).is_some_and(|m| m.samples_screens())
             }
-            None => _cx
-                .try_global::<crate::rex::Monitor>()
-                .is_some_and(|m| m.samples_screens()),
+            None => crate::rex::Monitor::try_current(_cx).is_some_and(|m| m.samples_screens()),
         };
         if samples {
             return in_free_window(_caller, _cx, move |host, window, cx| {

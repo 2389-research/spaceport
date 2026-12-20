@@ -81,7 +81,10 @@ impl Drop for Session {
 }
 
 impl Guard {
-    pub(crate) fn own(
+    /// Own the streams one connection opened, so dropping the guard cancels
+    /// them: `sessions` is dropped off the dropping thread once the guard goes
+    /// or the setup deadline passes without [`Guard::activate`].
+    pub fn own(
         sessions: impl Send + 'static,
         pending: Weak<()>,
         deadline: Instant,

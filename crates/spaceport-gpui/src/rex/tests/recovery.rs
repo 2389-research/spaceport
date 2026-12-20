@@ -8,7 +8,7 @@ fn recovery_requires_the_same_instance_and_placement() {
     let sample = spaces::workspace_sample();
     let mut pin = Pin::decode(sample.roster.to_string().as_bytes()).unwrap();
     let mut monitor = Monitor::alongside_herdr();
-    monitor.pin = Some(
+    monitor.session.hold_pin(
         Pin::decode(sample.roster.to_string().as_bytes())
             .unwrap()
             .into(),
@@ -36,11 +36,11 @@ fn a_refused_reconnect_forgets_the_keyboard_and_retry_timer() {
     monitor.publish(spaces::workspace_sample());
     monitor.resume_input = true;
     monitor.fail(Failure::Unreachable);
-    assert!(monitor.retry.waiting());
+    assert!(monitor.session.schedule().waiting());
     assert!(monitor.resume_input);
     monitor.fail(Failure::AuthorizationDenied);
     assert!(!monitor.resume_input);
-    assert!(!monitor.retry.waiting());
+    assert!(!monitor.session.schedule().waiting());
 }
 
 #[test]
@@ -75,7 +75,7 @@ fn a_key_lost_in_the_gap_cannot_submit_a_partial_line(cx: &mut gpui::TestAppCont
         monitor.publish(spaces::workspace_sample());
         assert!(monitor.select(&("s".into(), "a".into()), view.window_id));
         monitor.fail(Failure::Unreachable);
-        cx.set_global(monitor);
+        monitor.register(cx);
         // The shell may already contain the beginning of a line. A lost suffix
         // must not let Return submit the prefix on the replacement connection.
         let event = gpui::KeyDownEvent {
@@ -83,12 +83,12 @@ fn a_key_lost_in_the_gap_cannot_submit_a_partial_line(cx: &mut gpui::TestAppCont
             is_held: false,
             prefer_character_input: false,
         };
-        cx.global_mut::<Monitor>().resume_input = true;
+        Monitor::current_mut(cx).resume_input = true;
         view.key_down(&event, window, cx);
-        assert!(!cx.global::<Monitor>().resume_input);
-        cx.global_mut::<Monitor>().resume_input = true;
+        assert!(!Monitor::current(cx).resume_input);
+        Monitor::current_mut(cx).resume_input = true;
         view.paste(cx);
-        assert!(!cx.global::<Monitor>().resume_input);
+        assert!(!Monitor::current(cx).resume_input);
         assert_eq!(view.pending_input.len(), 0);
     })
     .unwrap();

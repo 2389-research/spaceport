@@ -107,12 +107,11 @@ fn the_last_device_leaves_no_destination_for_the_keyboard(cx: &mut TestAppContex
     disconnect_from_the_picker(&view, "lab", cx);
     view.read_with(cx, |view, cx| {
         assert!(
-            cx.try_global::<Monitor>()
-                .is_some_and(Monitor::choosing_a_destination),
+            Monitor::try_current(cx).is_some_and(Monitor::choosing_a_destination),
             "the window fell back to the Herdr shell"
         );
         assert_eq!(
-            cx.try_global::<Monitor>().and_then(|m| m.device.clone()),
+            Monitor::try_current(cx).and_then(|m| m.device.clone()),
             None
         );
         assert_eq!(view.rex_space_id(cx), None);
@@ -139,8 +138,7 @@ fn a_remaining_device_waits_for_the_user_to_choose_it(cx: &mut TestAppContext) {
     disconnect_from_the_picker(&view, "lab", cx);
     view.read_with(cx, |view, cx| {
         assert!(
-            cx.try_global::<Monitor>()
-                .is_some_and(Monitor::choosing_a_destination),
+            Monitor::try_current(cx).is_some_and(Monitor::choosing_a_destination),
             "the window fell back to the Herdr shell"
         );
         assert_eq!(view.rex_space_id(cx), None);
@@ -150,7 +148,7 @@ fn a_remaining_device_waits_for_the_user_to_choose_it(cx: &mut TestAppContext) {
     view.update_in(cx, |view, window, cx| {
         // Choosing the other device is what gives it the keys.
         assert!(view.select_rex_device_space(Some("office"), "s", window, cx));
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("office"));
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("office"));
         assert!(
             Monitor::find(None, cx).is_none(),
             "a placeholder became a device"
@@ -171,7 +169,7 @@ fn herdr_in_another_window_leaves_the_disconnected_owner_alone(cx: &mut TestAppC
     });
     owner.read_with(second, |view, cx| {
         assert!(view.rex_visible(cx));
-        assert!(cx.global::<Monitor>().choosing_a_destination());
+        assert!(Monitor::current(cx).choosing_a_destination());
     });
 }
 
@@ -181,8 +179,7 @@ fn choosing_herdr_grants_the_shell_the_keys(cx: &mut TestAppContext) {
     disconnect_from_the_picker(&view, "lab", cx);
     cx.update(|_, cx| {
         assert!(
-            cx.try_global::<Monitor>()
-                .is_some_and(Monitor::choosing_a_destination),
+            Monitor::try_current(cx).is_some_and(Monitor::choosing_a_destination),
             "the window fell back to the Herdr shell"
         );
         view.update(cx, |view, cx| {
@@ -197,12 +194,9 @@ fn choosing_herdr_grants_the_shell_the_keys(cx: &mut TestAppContext) {
             Monitor::find(None, cx).is_none(),
             "the placeholder blocks Add Device"
         );
-        let monitor = cx.try_global::<Monitor>().and_then(|m| m.device.clone());
+        let monitor = Monitor::try_current(cx).and_then(|m| m.device.clone());
         assert_eq!(monitor, None);
-        assert!(
-            !cx.try_global::<Monitor>()
-                .is_some_and(Monitor::choosing_a_destination)
-        );
+        assert!(!Monitor::try_current(cx).is_some_and(Monitor::choosing_a_destination));
     });
 }
 
@@ -215,10 +209,7 @@ fn disconnecting_from_a_shown_herdr_shell_leaves_it_in_use(cx: &mut TestAppConte
     disconnect_from_the_picker(&view, "lab", cx);
     view.read_with(cx, |host, cx| {
         assert!(!host.rex_visible(cx));
-        assert!(
-            !cx.try_global::<Monitor>()
-                .is_some_and(Monitor::choosing_a_destination)
-        );
+        assert!(!Monitor::try_current(cx).is_some_and(Monitor::choosing_a_destination));
     });
 }
 
@@ -227,9 +218,9 @@ fn disconnecting_a_background_device_keeps_the_pane_working(cx: &mut TestAppCont
     let (view, cx) = shared_window(&["lab", "office"], "lab", cx);
     disconnect_from_the_picker(&view, "office", cx);
     view.read_with(cx, |view, cx| {
-        assert_eq!(cx.global::<Monitor>().device.as_deref(), Some("lab"));
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("lab"));
         assert_eq!(view.rex_space_id(cx), Some("s"));
         assert!(Monitor::find(Some("office"), cx).is_none());
-        assert!(!cx.global::<Monitor>().choosing_a_destination());
+        assert!(!Monitor::current(cx).choosing_a_destination());
     });
 }

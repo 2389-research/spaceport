@@ -22,7 +22,7 @@ fn an_unanswered_export_goes_stale_and_a_late_answer_is_live_again(cx: &mut gpui
         monitor.publish(crate::rex::tests::spaces::workspace_sample());
         monitor.screens.health = Some(Health::Live);
         monitor.take_surface(crate::rex::tests::surface());
-        cx.set_global(monitor);
+        monitor.register(cx);
     });
     let _task = cx.update(|cx| {
         cx.spawn(async move |cx| {
@@ -38,14 +38,14 @@ fn an_unanswered_export_goes_stale_and_a_late_answer_is_live_again(cx: &mut gpui
     for _ in 0..crate::rex::budget::SCREEN_STALL_TICKS {
         tick(cx);
         assert_eq!(
-            cx.update(|cx| cx.global::<Monitor>().screens.health),
+            cx.update(|cx| Monitor::current(cx).screens.health),
             Some(Health::Live),
             "the samples stopped being live before the budget ran out"
         );
     }
     tick(cx);
     assert_eq!(
-        cx.update(|cx| cx.global::<Monitor>().screens.health),
+        cx.update(|cx| Monitor::current(cx).screens.health),
         Some(Health::Stale),
         "an export that went unanswered past its budget is not live"
     );
@@ -54,7 +54,7 @@ fn an_unanswered_export_goes_stale_and_a_late_answer_is_live_again(cx: &mut gpui
         .try_recv()
         .unwrap_or_else(|_| panic!("the pump sent a request"));
     let revision = cx.update(|cx| {
-        cx.global::<Monitor>()
+        Monitor::current(cx)
             .space()
             .map_or_else(|| panic!("the fixture has a space"), |space| space.revision)
     });
@@ -70,7 +70,7 @@ fn an_unanswered_export_goes_stale_and_a_late_answer_is_live_again(cx: &mut gpui
         .unwrap_or_else(|_| panic!("the answer did not reach the pump"));
     tick(cx);
     assert_eq!(
-        cx.update(|cx| cx.global::<Monitor>().screens.health),
+        cx.update(|cx| Monitor::current(cx).screens.health),
         Some(Health::Live),
         "a late answer is live again"
     );
@@ -98,7 +98,7 @@ fn an_outstanding_export_counts_toward_the_budget_across_a_target_change(
         monitor.publish(crate::rex::tests::spaces::workspace_sample());
         monitor.screens.health = Some(Health::Live);
         monitor.take_surface(crate::rex::tests::surface());
-        cx.set_global(monitor);
+        monitor.register(cx);
     });
     let _task = cx.update(|cx| {
         cx.spawn(async move |cx| {
@@ -115,7 +115,7 @@ fn an_outstanding_export_counts_toward_the_budget_across_a_target_change(
     tick(cx);
     cx.update(|cx| {
         assert!(
-            cx.global_mut::<Monitor>()
+            Monitor::current_mut(cx)
                 .select(&("s".into(), "b".into()), crate::rex::tests::surface()),
             "the fixture has another tab to switch to"
         );
@@ -123,14 +123,14 @@ fn an_outstanding_export_counts_toward_the_budget_across_a_target_change(
     for _ in 1..crate::rex::budget::SCREEN_STALL_TICKS {
         tick(cx);
         assert_eq!(
-            cx.update(|cx| cx.global::<Monitor>().screens.health),
+            cx.update(|cx| Monitor::current(cx).screens.health),
             Some(Health::Live),
             "the samples stopped being live before the budget ran out"
         );
     }
     tick(cx);
     assert_eq!(
-        cx.update(|cx| cx.global::<Monitor>().screens.health),
+        cx.update(|cx| Monitor::current(cx).screens.health),
         Some(Health::Stale),
         "a target change must not stop the stall count while work is outstanding"
     );

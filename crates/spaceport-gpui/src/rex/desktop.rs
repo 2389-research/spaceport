@@ -157,7 +157,7 @@ impl Attachment {
 }
 
 fn allows(monitor: &Monitor, key: &Key) -> bool {
-    monitor.health == Health::Live
+    monitor.session.health() == Health::Live
         && monitor.observation.as_ref().is_some_and(|o| {
             o.rows
                 .iter()
@@ -209,7 +209,7 @@ impl Pane {
         cx: &mut Context<SpaceportWindow>,
     ) -> Result<Self> {
         let key = backend.key();
-        ensure!(allows(cx.global::<Monitor>(), &key), "Rex target changed");
+        ensure!(allows(Monitor::current(cx), &key), "Rex target changed");
         let id = backend.block.clone();
         let link = worker::spawn(backend, id.clone(), Size::new(80, 24)?, Role::Active)?;
         let mailbox = link.mailbox.clone();
@@ -218,7 +218,7 @@ impl Pane {
     }
 
     fn poll(&self, cx: &mut Context<SpaceportWindow>) {
-        if !allows(cx.global::<Monitor>(), &self.key) {
+        if !allows(Monitor::current(cx), &self.key) {
             self.mailbox.stop();
         }
         // The cursor blinks on its own clock, which an idle pane's daemon
@@ -231,7 +231,7 @@ impl Pane {
 
     pub(crate) fn state(&self, cx: &App) -> Health {
         let view = self.view.read(cx);
-        if !allows(cx.global::<Monitor>(), &self.key)
+        if !allows(Monitor::current(cx), &self.key)
             || self.mailbox.stopped()
             || view.failure().is_some()
             || view.ended()
@@ -286,7 +286,7 @@ impl Terminals {
             return false;
         }
         let surface = window.window_handle().window_id();
-        if !cx.global_mut::<Monitor>().select(key, surface) {
+        if !Monitor::current_mut(cx).select(key, surface) {
             return false;
         }
         if self.active.key != *key
@@ -317,8 +317,8 @@ async fn wait_for_target(
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         let ready = cx.update(|cx| {
-            let monitor = cx.global::<Monitor>();
-            match monitor.health {
+            let monitor = Monitor::current(cx);
+            match monitor.session.health() {
                 Health::Connecting => Ok(false),
                 Health::Live
                     if allows(monitor, &first)
@@ -401,7 +401,7 @@ async fn attach(
             .transpose()?;
         window.focus(&active.view.read(cx).focus_handle().clone(), cx);
         let surface = window.window_handle().window_id();
-        cx.global_mut::<Monitor>().select(&active.key, surface);
+        Monitor::current_mut(cx).select(&active.key, surface);
         host.rex_terminal = Some(Terminals { active, other });
         cx.notify();
         Ok(())

@@ -239,7 +239,7 @@ pub(crate) fn capture(cx: &App) -> Record {
 /// block has no window to return to, so it is not recorded.
 fn live(host: &Host, cx: &App) -> Option<Saved> {
     let monitor = Monitor::find(Some(&host.target), cx)?;
-    if monitor.health != Health::Live {
+    if monitor.session.health() != Health::Live {
         return None;
     }
     let observation = monitor.observation.as_ref()?;

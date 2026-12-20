@@ -90,13 +90,11 @@ impl SpaceportWindow {
         // narrows that tree in place, so the sidebar's search, whose results
         // replace the list, gives way to it; one setting hides either.
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
-        let rex = cx
-            .try_global::<crate::rex::Monitor>()
-            .is_some_and(crate::rex::Monitor::standalone);
+        let rex = crate::rex::Monitor::try_current(cx).is_some_and(crate::rex::Monitor::standalone);
         #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
         let rex = false;
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
-        let has_rex = cx.has_global::<crate::rex::Monitor>();
+        let has_rex = crate::rex::Monitor::present(cx);
         #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
         let has_rex = false;
         let devices = !has_rex && !self.config.layout.mode.lists_workspaces();

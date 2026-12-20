@@ -289,7 +289,7 @@ impl SpaceportWindow {
             .collect();
         let hits = search(query, &devices);
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
-        if let Some(monitor) = cx.try_global::<crate::rex::Monitor>() {
+        if let Some(monitor) = crate::rex::Monitor::try_current(cx) {
             let mut hits = if monitor.standalone() {
                 Vec::new()
             } else {

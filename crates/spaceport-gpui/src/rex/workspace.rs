@@ -68,11 +68,14 @@ impl Monitor {
     }
 
     fn reserve_workspace(&mut self, focus: Option<FocusHandle>) -> Option<Request> {
-        if !self.visible() || self.health != Health::Live || self.pending_workspace.is_some() {
+        if !self.visible()
+            || self.session.health() != Health::Live
+            || self.pending_workspace.is_some()
+        {
             return None;
         }
-        let pin = self.pin.clone()?;
-        let target = self.device.clone()?;
+        let pin = self.session.identity()?;
+        let target = self.device.as_deref()?.to_owned();
         // The fleet as it stands now is what a lost reply is settled against,
         // so a verified observation is recorded with the intent, before the
         // request can leave.
@@ -103,7 +106,7 @@ impl Origin {
     /// since the request. A vanished session keeps its id, so finding it in
     /// the roster is what proves the selection still means something.
     fn held(&self, window: &Window, cx: &gpui::App) -> bool {
-        let Some(monitor) = cx.try_global::<Monitor>() else {
+        let Some(monitor) = Monitor::try_current(cx) else {
             return false;
         };
         let selection = match &self.selected {
@@ -191,20 +194,20 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> Result<(), Error> {
         let focus = window.focused(cx);
-        if cx.global_mut::<Monitor>().pending_workspace.is_some() {
+        if Monitor::current_mut(cx).pending_workspace.is_some() {
             // The request that is out keeps the receipt: this refusal replaces
             // nothing it will not settle itself.
             self.show_flash(Flash::hint(fl!("sidebar-rex-workspace-pending")), cx);
             return Err(Error::Pending);
         }
-        let Some(request) = cx.global_mut::<Monitor>().reserve_workspace(focus) else {
-            cx.global_mut::<Monitor>().receipt = Some(receipt::refused(Error::Unverified));
+        let Some(request) = Monitor::current_mut(cx).reserve_workspace(focus) else {
+            Monitor::current_mut(cx).receipt = Some(receipt::refused(Error::Unverified));
             self.show_flash(Flash::warning(fl!("sidebar-rex-workspace-reconnect")), cx);
             return Err(Error::Unverified);
         };
         let Some(finished) = cx.global_mut::<RexDevices>().track_input() else {
-            cx.global_mut::<Monitor>().pending_workspace = None;
-            cx.global_mut::<Monitor>().receipt = Some(receipt::refused(Error::Busy));
+            Monitor::current_mut(cx).pending_workspace = None;
+            Monitor::current_mut(cx).receipt = Some(receipt::refused(Error::Busy));
             self.show_flash(Flash::warning(fl!("sidebar-rex-workspace-busy")), cx);
             return Err(Error::Busy);
         };
@@ -243,7 +246,7 @@ impl SpaceportWindow {
     ) -> bool {
         // Read first: the guard looks at the same monitor this function borrows.
         let kept = origin.held(window, cx);
-        let Some(monitor) = cx.try_global::<Monitor>() else {
+        let Some(monitor) = Monitor::try_current(cx) else {
             return true;
         };
         // Only the current request's answer is this request's: an older reply
@@ -255,12 +258,12 @@ impl SpaceportWindow {
         {
             return true;
         }
-        let live = monitor.health == Health::Live;
+        let live = monitor.session.health() == Health::Live;
         // Whatever this window does next, the answer is a fact now, so it is
         // recorded before any path below releases the reservation.
-        cx.global_mut::<Monitor>().receipt = Some(receipt::of(result));
+        Monitor::current_mut(cx).receipt = Some(receipt::of(result));
         if !self.rex_visible(cx) || !live || self.menu.page.is_some() {
-            cx.global_mut::<Monitor>().pending_workspace = None;
+            Monitor::current_mut(cx).pending_workspace = None;
             return true;
         }
         if let Ok(key) = result {
@@ -268,10 +271,10 @@ impl SpaceportWindow {
             // the request was in flight. The new workspace stays in the list for
             // the user to open, and nothing here tries to win the focus back.
             if !kept {
-                cx.global_mut::<Monitor>().pending_workspace = None;
+                Monitor::current_mut(cx).pending_workspace = None;
                 return true;
             }
-            let ready = cx.try_global::<Monitor>().is_some_and(|monitor| {
+            let ready = Monitor::try_current(cx).is_some_and(|monitor| {
                 monitor.observation.as_ref().is_some_and(|o| {
                     o.rows
                         .iter()
@@ -285,7 +288,7 @@ impl SpaceportWindow {
                 return false;
             }
         }
-        cx.global_mut::<Monitor>().pending_workspace = None;
+        Monitor::current_mut(cx).pending_workspace = None;
         let message = match result {
             Ok(_) => fl!("sidebar-rex-workspace-missing"),
             Err(Receipt::Undispatched) => fl!("sidebar-rex-workspace-reconnect"),

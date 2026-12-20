@@ -21,7 +21,7 @@ impl Monitor {
     pub(super) fn preview_target(&self, cx: &App) -> Option<(u64, Vec<Key>)> {
         // The control channel is already connected. Fetch the selected pane
         // first without waiting for every sibling or opening another SSH pair.
-        if self.health == Health::Live
+        if self.session.health() == Health::Live
             && let Some(view) = self.input_view()
             && view
                 .read(cx)
@@ -55,7 +55,7 @@ impl Monitor {
     #[cfg(any(target_os = "macos", target_os = "linux", test))]
     pub(super) fn screen_target(&self) -> Option<(u64, Vec<Key>)> {
         // No window draws this device, so no frame is worth exporting for it.
-        if self.health != Health::Live || self.surface.is_none() {
+        if self.session.health() != Health::Live || self.surface.is_none() {
             return None;
         }
         let space = self.space()?;
@@ -85,10 +85,10 @@ impl Monitor {
         if self.choosing_a_destination() {
             return fl!("sidebar-rex-choose");
         }
-        let state = if self.health == Health::Live {
-            self.screens.health.unwrap_or(self.health)
+        let state = if self.session.health() == Health::Live {
+            self.screens.health.unwrap_or(self.session.health())
         } else {
-            self.health
+            self.session.health()
         };
         match state {
             Health::Live => fl!("sidebar-rex-live"),
@@ -107,7 +107,7 @@ impl Monitor {
 
 impl SpaceportWindow {
     pub(crate) fn rex_body(&self, cx: &Context<Self>) -> AnyElement {
-        let monitor = cx.global::<Monitor>();
+        let monitor = Monitor::current(cx);
         let body = div()
             .id("rex-terminal")
             .track_focus(&self.focus)
@@ -122,7 +122,7 @@ impl SpaceportWindow {
             return body.child(self.rex_recovery(cx)).into_any_element();
         }
         let Some((space, tab)) = monitor.space().and_then(|s| Some((s, s.tab()?))) else {
-            let message = if monitor.health == Health::Live {
+            let message = if monitor.session.health() == Health::Live {
                 fl!("sidebar-rex-empty")
             } else {
                 monitor.status()
@@ -282,7 +282,7 @@ impl SpaceportWindow {
             fl!("sidebar-rex-limit")
         } else if !pane.supported {
             fl!("sidebar-rex-unsupported")
-        } else if monitor.health != Health::Live {
+        } else if monitor.session.health() != Health::Live {
             monitor.status()
         } else {
             match monitor.screens.health {
