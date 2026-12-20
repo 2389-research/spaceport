@@ -145,6 +145,11 @@ impl Mailbox {
         self.stop();
     }
 
+    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+    pub(crate) fn publish_for_test(&self, update: SurfaceUpdate) {
+        self.update(|screen| screen.apply(update));
+    }
+
     pub(crate) fn stop(&self) {
         self.stop.store(true, Ordering::Release);
     }
