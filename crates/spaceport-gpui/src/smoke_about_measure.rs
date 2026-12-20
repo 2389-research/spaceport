@@ -152,6 +152,32 @@ async fn resize(
     Ok(())
 }
 
+/// Makes the harness window the active one and waits until the platform says
+/// it is. The inactive states measure a window the platform can deactivate: if
+/// another window takes focus during the long run, the box is already hidden
+/// before its own hide and the state read is the wrong one.
+async fn activate(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<()> {
+    if handle.update(cx, |_, window, _| window.is_window_active())? {
+        return Ok(());
+    }
+    // The window alone cannot become key while the app is not frontmost.
+    cx.update(|cx| cx.activate(true));
+    handle.update(cx, |_, window, _| window.activate_window())?;
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        if handle.update(cx, |_, window, _| window.is_window_active())? {
+            // The activation handler notifies the window on its own turn: let
+            // that land before a quiet stretch starts counting.
+            wait(cx, Duration::from_millis(100)).await;
+            return Ok(());
+        }
+        if Instant::now() >= deadline {
+            bail!("the window never became active; the run needs an awake display");
+        }
+        wait(cx, Duration::from_millis(20)).await;
+    }
+}
+
 /// Opens the box on the ordinary route with `scene` and `style` posed, and
 /// waits until that look's picture is on the stage.
 async fn show_stage(
@@ -211,9 +237,13 @@ async fn close_box(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> 
 /// display-driven frames while About is open (`poll_on_frame` asks for one
 /// every display frame); `host_renders` counts those, and `requested`,
 /// `presented`, `worker` and `notifies` are what the About box itself did.
+/// `lost_activation` marks a stretch the window stopped being active in: the
+/// box correctly hides when that happens, so the stretch measured the desktop,
+/// not the box.
 #[derive(Debug, Default)]
 struct Quiet {
     host_renders: usize,
+    lost_activation: bool,
     notifies: u64,
     presented: u64,
     requested: u64,
@@ -230,22 +260,47 @@ impl Quiet {
 
 /// Watches `duration` of the running window with the counters cleared.
 async fn quiet_for(
+    handle: WindowHandle<SpaceportWindow>,
     cx: &mut AsyncApp,
     notifies: &Rc<Cell<u64>>,
     duration: Duration,
 ) -> Result<Quiet> {
+    let was_active = handle.update(cx, |_, window, _| window.is_window_active())?;
     crate::about::measure::begin();
     let before = notifies.get();
     wait(cx, duration).await;
     let snapshot = crate::about::measure::snapshot();
     crate::about::measure::end();
+    let lost_activation =
+        was_active && !handle.update(cx, |_, window, _| window.is_window_active())?;
     Ok(Quiet {
         host_renders: snapshot.render.len(),
+        lost_activation,
         notifies: notifies.get().saturating_sub(before),
         presented: snapshot.presented,
         requested: snapshot.requested,
         worker: snapshot.worker.len(),
     })
+}
+
+/// Measures one quiet stretch with the window held active, retrying a stretch
+/// another window took focus away in: the box hides itself when the window
+/// stops being active, so that stretch measured the desktop, not the box.
+async fn quiet_while_active(
+    handle: WindowHandle<SpaceportWindow>,
+    cx: &mut AsyncApp,
+    notifies: &Rc<Cell<u64>>,
+    duration: Duration,
+) -> Result<Quiet> {
+    let mut attempt = 0;
+    loop {
+        activate(handle, cx).await?;
+        let quiet = quiet_for(handle, cx, notifies, duration).await?;
+        attempt += 1;
+        if !quiet.lost_activation || attempt == 3 {
+            return Ok(quiet);
+        }
+    }
 }
 
 /// Installs the About display callback the window's own `poll_on_frame` runs:
@@ -278,7 +333,7 @@ fn install_display_loop(
 
 /// The measurements, start to finish.
 async fn verify(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<()> {
-    handle.update(cx, |_, window, _| window.activate_window())?;
+    activate(handle, cx).await?;
     wait(cx, Duration::from_millis(400)).await;
     let (scale, active, viewport) = handle.update(cx, |_, window, _| {
         (
@@ -585,6 +640,7 @@ async fn inactive(
     exceeded: &mut Vec<String>,
 ) -> Result<()> {
     resize(handle, cx, 505., 627.).await?;
+    activate(handle, cx).await?;
     show_stage(handle, cx, Scene::OuterTrack, Style::Vector).await?;
 
     // Paused: the picture holds and nothing of the box moves.
@@ -593,7 +649,7 @@ async fn inactive(
         cx.notify();
     })?;
     wait(cx, Duration::from_millis(200)).await;
-    let quiet = quiet_for(cx, notifies, Duration::from_secs(2)).await?;
+    let quiet = quiet_while_active(handle, cx, notifies, Duration::from_secs(2)).await?;
     eprintln!(
         "ABOUT MEASURE inactive state=paused requested={} presented={} worker={} notifies={} host_renders={}",
         quiet.requested, quiet.presented, quiet.worker, quiet.notifies, quiet.host_renders
@@ -632,7 +688,7 @@ async fn inactive(
         cx.notify();
     })?;
     wait(cx, Duration::from_millis(400)).await;
-    let quiet = quiet_for(cx, notifies, Duration::from_secs(2)).await?;
+    let quiet = quiet_while_active(handle, cx, notifies, Duration::from_secs(2)).await?;
     eprintln!(
         "ABOUT MEASURE inactive state=reduced requested={} presented={} worker={} notifies={} host_renders={}",
         quiet.requested, quiet.presented, quiet.worker, quiet.notifies, quiet.host_renders
@@ -658,7 +714,7 @@ async fn inactive(
     // Closed: nothing moves, and the box holds no song.
     close_box(handle, cx).await?;
     wait(cx, Duration::from_millis(200)).await;
-    let quiet = quiet_for(cx, notifies, Duration::from_millis(1500)).await?;
+    let quiet = quiet_while_active(handle, cx, notifies, Duration::from_millis(1500)).await?;
     let silent = handle.update(cx, |view, _, _| {
         view.about_music.heard().is_none() && view.about.music_off
     })?;
@@ -683,6 +739,7 @@ async fn hidden(
     notifies: &Rc<Cell<u64>>,
     exceeded: &mut Vec<String>,
 ) -> Result<()> {
+    activate(handle, cx).await?;
     show_stage(handle, cx, Scene::OuterTrack, Style::Vector).await?;
     // Ask for sound at zero volume, so the device opens and the song runs while
     // the machine stays quiet.
@@ -718,8 +775,20 @@ async fn hidden(
     // The window goes away: the app hides, the platform reports the window
     // inactive, and the box's own visibility handler runs. (Minimizing did not
     // change the window's active state on this locked session.)
+    activate(handle, cx).await?;
     cx.update(|cx| cx.hide());
-    wait(cx, Duration::from_millis(500)).await;
+    // The visibility handler runs on the platform's own notification, not the
+    // hide call: wait for the box to say it hid instead of a fixed pause.
+    let hide_deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        if handle.update(cx, |view, _, _| view.about.hidden)? {
+            break;
+        }
+        if Instant::now() >= hide_deadline {
+            break;
+        }
+        wait(cx, Duration::from_millis(20)).await;
+    }
     let hidden = handle.update(cx, |view, window, _| {
         (
             view.about.hidden,
@@ -728,7 +797,7 @@ async fn hidden(
             !view.about.music_off,
         )
     })?;
-    let quiet = quiet_for(cx, notifies, Duration::from_secs(2)).await?;
+    let quiet = quiet_for(handle, cx, notifies, Duration::from_secs(2)).await?;
     eprintln!(
         "ABOUT MEASURE inactive state=hidden hidden={} active={} song_stopped={} consent_kept={} requested={} presented={} worker={} notifies={} host_renders={}",
         hidden.0,
@@ -752,7 +821,7 @@ async fn hidden(
     }
     // The window comes back: the song is asked for again at the frozen phase.
     cx.update(|cx| cx.activate(true));
-    handle.update(cx, |_, window, _| window.activate_window())?;
+    activate(handle, cx).await?;
     wait(cx, Duration::from_millis(500)).await;
     let deadline = Instant::now() + Duration::from_secs(4);
     let resumed = loop {
