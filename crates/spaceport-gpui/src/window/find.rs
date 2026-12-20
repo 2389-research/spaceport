@@ -481,6 +481,7 @@ impl SpaceportWindow {
                         .bg(rgb(theme.surface))
                         .text_color(rgb(theme.foreground))
                         .text_size(px(self.config.ui.size))
+                        .overflow_hidden()
                         .shadow_md()
                         .on_key_down(cx.listener(Self::find_key_down))
                         .on_scroll(|_, _, cx| cx.stop_propagation())

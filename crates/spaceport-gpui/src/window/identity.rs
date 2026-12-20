@@ -737,7 +737,8 @@ impl SpaceportWindow {
     /// The box the find bar draws over its searched pane: the plate at the
     /// pane's upper right, `BAR_INSET` in from its edges, `BAR_WIDTH` wide or as
     /// narrow as the pane lets it flex, and one line of interface text inside
-    /// its padding and border (`window/find.rs`).
+    /// its padding and border (`window/find.rs`). The plate clips its children
+    /// and the count elides, so this box is the whole painted extent.
     fn find_bar_box(&self, surface: &PaneSurfaceFrame, metrics: CellMetrics) -> Option<Rect> {
         let bar = self.find.as_ref()?;
         let pane = surface
