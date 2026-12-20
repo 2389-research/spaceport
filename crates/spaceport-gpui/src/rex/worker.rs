@@ -120,33 +120,40 @@ pub(super) fn receive_observations(
         loop {
             timer.timer(Duration::from_millis(80)).await;
             let delivered = match receive.latest() {
-                Some(delivered) => delivered,
+                Some(delivered) => Some(delivered),
                 // The observer that filled this handoff is gone without saying
                 // why: this connection is over all the same. A contended slot
                 // and an empty one both read as `None`, so ask the slot once
                 // more before ending: a final complete roster the publisher
                 // filled after this take must be taken, not synthesized over.
-                None if receive.closed() => match receive.latest() {
+                None if receive.closed() => Some(match receive.latest() {
                     Some(delivered) => delivered,
                     None => Delivery::Ended(Error::Disconnected),
-                },
-                None => continue,
+                }),
+                None => None,
             };
-            let ended = matches!(delivered, Delivery::Ended(_));
+            let ended = matches!(delivered, Some(Delivery::Ended(_)));
             let mut ours = true;
-            cx.update(|cx| {
+            // A device no window shows keeps applying events at once; only its
+            // silent reconciliation waits longer, so the observer is told on
+            // this wake whether a window still shows the device's surface.
+            let shown = cx.update(|cx| {
                 let Some(monitor) = Monitor::find_mut(device.as_deref(), cx) else {
                     // A delivery for a device the fleet no longer holds is
                     // dropped, never put back as a record of its own.
                     ours = false;
-                    return;
+                    return false;
+                };
+                let shown = monitor.visible() && monitor.surface.is_some();
+                let Some(delivered) = delivered else {
+                    return shown;
                 };
                 // A delivery stamped with a generation this device has left is
                 // dropped before it reaches a cell, a selection or a receipt
                 // (RX04), and its connection's end is not this device's loss.
                 if !monitor.session.accept(&receive) {
                     ours = false;
-                    return;
+                    return shown;
                 }
                 match delivered {
                     Delivery::Roster(frame) => {
@@ -163,7 +170,9 @@ pub(super) fn receive_observations(
                         recovery::lost(device.as_deref(), error, cx);
                     }
                 }
+                shown
             });
+            receive.show(shown);
             if ended {
                 if ours {
                     // The epoch is over: nothing is replayed, and the next
@@ -208,7 +217,18 @@ fn watch(
     pin: &[u8],
     send: &Publisher<Observation, Error>,
 ) -> Result<()> {
-    control::observe(socket, pin, |observed| send_observed(observed, send))
+    control::observe_with(
+        socket,
+        pin,
+        || {
+            if send.shown() {
+                control::Visibility::Shown
+            } else {
+                control::Visibility::Hidden
+            }
+        },
+        |observed| send_observed(observed, send),
+    )
 }
 
 fn send_observed(

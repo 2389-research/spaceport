@@ -128,6 +128,7 @@ fn creation_distinguishes_refusal_and_lost_receipt() -> Result<()> {
             Ok(())
         });
         let mut client = Control {
+            idle: 0,
             inbox: Default::default(),
             limit: MAX_ROSTER_BYTES,
             request: 0,

@@ -5,6 +5,7 @@ mod attachment;
 mod deadline;
 mod flood;
 mod refresh;
+mod roster_budget;
 mod session;
 mod settle;
 mod support;
