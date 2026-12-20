@@ -55,7 +55,7 @@ fi
 
 windows_package=$(changed \
   scripts/release/package-windows.py scripts/release/windows-installer.py \
-  scripts/release/spaceport.iss scripts/release/installer site/install.ps1 \
+  scripts/release/spaceport.iss scripts/release/installer \
   crates/spaceport-launcher crates/spaceport-gpui/src/main.rs \
   crates/spaceport-gpui/build.rs crates/spaceport-gpui/windows_resource.rs \
   assets/icons/Spaceport.ico assets/icons/Spaceport-worktree.ico assets/icons/windows \

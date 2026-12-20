@@ -28,7 +28,7 @@ id_ed25519*
 # Machine-local mise overrides.
 mise.local.toml
 
-# Wrangler local state for the site Worker.
+# Wrangler local state.
 .wrangler/
 __pycache__/
 .kata.local.toml

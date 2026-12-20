@@ -3425,9 +3425,7 @@ will do: it is read when Settings opens and each time it comes to the front. A c
 cannot turn it on and says so. Task Manager's **Startup apps** and **Settings >
 Apps > Startup** can switch the entry off without removing it (a mark under
 `Explorer\StartupApproved\Run`). The app never overrides that: the row then
-says where to turn it back on. The installer's uninstaller removes both values;
-an `install.ps1` copy has no uninstaller, so turn the setting off before
-deleting its folder.
+says where to turn it back on. The installer's uninstaller removes both values.
 
 On macOS the same row registers the app's own login item through
 `SMAppService.mainAppService` (`src/launch_at_login/macos.rs`), and the system
@@ -3475,7 +3473,7 @@ dependency with the no-op in `crates/embed-resource`.
 
 Each release also has a per-user Inno Setup installer,
 `Herdr-VERSION-TARGET-setup.exe` (`scripts/release/herdr-gpui.iss`), which
-installs the zip's files where `site/install.ps1` does, adds the directory to
+installs the zip's files, adds the directory to
 the user `PATH`, points the Start menu shortcut at the launcher with the app's
 AppUserModelID, and adds an uninstaller under **Settings > Apps**. See
 [`scripts/release/README.md`](../../scripts/release/README.md) for building,

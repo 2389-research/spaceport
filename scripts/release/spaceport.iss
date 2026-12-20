@@ -7,9 +7,7 @@
 ; Closing applications before replacing files also ends running chats, whose
 ; agents' sessions can be resumed. It never installs, starts, or stops the Herdr daemon, and uninstalling
 ; keeps settings and Herdr sessions.
-; The directory and shortcut are Spaceport's own. site/install.ps1 is still the
-; inherited Sheprd installer for a different product, so the two no longer
-; replace each other.
+; The directory and shortcut are Spaceport's own.
 
 #ifndef Version
   #error Pass /DVersion=YYYYMMDD.COUNTER
@@ -110,8 +108,7 @@ Source: "{#SourceDir}\{#Launcher}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\sheprd-acp.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
-; Uninstall removes only directories Setup created. Over an install.ps1 copy
-; these already existed, and would otherwise be left behind empty.
+; Uninstall removes only directories Setup created.
 [UninstallDelete]
 Type: dirifempty; Name: "{app}\licenses"
 Type: dirifempty; Name: "{app}"
