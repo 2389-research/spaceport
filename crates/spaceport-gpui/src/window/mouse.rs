@@ -380,6 +380,11 @@ impl SpaceportWindow {
         if self.rex_visible(cx) {
             return;
         }
+        // The badge is not the pane: a pointer resting on it reports no motion
+        // to the program under the cells it covers (PRD §06).
+        if self.identity_over(event.position) {
+            return;
+        }
         if event.pressed_button.is_none()
             && !cx.has_active_drag()
             && !event.modifiers.shift

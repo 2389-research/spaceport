@@ -11,8 +11,8 @@
 //! Three rules this file keeps:
 //!
 //! - It reads `config.session_identity` and never writes it. No rung, fold,
-//!   resize, Zen and no second window reaches a preference or the save queue:
-//!   the manual fold is [`Identity::size`], a field of this window.
+//!   Peek, Hide, reveal, resize, Zen and no second window reaches a preference
+//!   or the save queue: the fold is [`gesture::Fold`], a field of this window.
 //! - It draws nothing over a surface LY-03 reserves: the corner yields to a tab
 //!   at the same anchor through the box that surface holds, and hides where even
 //!   that does not fit.
@@ -34,6 +34,10 @@ use spaceport_client::protocol::{
 };
 use spaceport_settings::{FontConfig, StartingSize};
 
+mod actions;
+mod interaction;
+mod tooltip;
+
 use super::SpaceportWindow;
 use super::find::BAR_WIDTH;
 use crate::i18n::fl;
@@ -42,8 +46,9 @@ use crate::identity::{
     collision::Suffixes,
     display::Density,
     fit::{self, Fit},
+    gesture,
     label::{self, Label, Source, Words},
-    measure::{self, Rect},
+    measure::{self, Placement, Rect},
     owner,
     paint::{self, Ink},
     state::{self, Claim, Commit, Connection, Corner, FrameProof, Shown, Signals},
@@ -61,7 +66,8 @@ const CARD_INSET: f32 = 16.;
 const FIND_BAR_CHROME: f32 = 22.;
 
 /// What this window holds of the identity layer: the slots and suffixes it
-/// accepted, the owner the corner last committed, and the fold it draws.
+/// accepted, the owner the corner last committed, the fold it draws and the
+/// gestures a reader makes on it.
 ///
 /// It is this window's alone: one window's fold is not another's, and none of it
 /// is a preference (PRD PF-02, LY-02).
@@ -71,11 +77,22 @@ pub(crate) struct Identity {
     /// The owner the corner last committed its mark to, which a held corner
     /// shows in place of a destination it no longer has.
     bound: Option<Owner>,
+    /// What a reader does to the badge: the click that folds it, Peek, Hide, the
+    /// timed reveal, the tooltip's dwell and the fold IN-02 keeps (B4).
+    control: gesture::Control,
+    /// The rung the ladder drew last frame, which a fold is asked for from.
+    drawn: Option<Density>,
+    /// Whether the window owes the reader IN-02's sentence about a pane too
+    /// small for the size asked for.
+    explain: bool,
     /// The rung drawn last frame and how long a larger one has fitted (LY-02).
     fit: Fit,
-    /// A manual fold: the largest rung this window may draw. The gesture that
-    /// sets it is B4's (#1376), and nothing here ever writes it anywhere.
-    pub(crate) size: Option<Density>,
+    /// The motion clock this frame reads, set once a frame so that a reveal, the
+    /// tooltip's dwell and the badge itself agree on one instant.
+    now: std::time::Instant,
+    /// The plate the last frame drew, when it drew one: what the pointer presses
+    /// and the tooltip describes.
+    shown: Option<Placement>,
     /// The suffixes this window allocated its labels (ID-02).
     suffixes: Suffixes,
 }
@@ -87,8 +104,12 @@ impl Default for Identity {
         Self {
             allocator: Allocator::new(),
             bound: None,
+            control: gesture::Control::default(),
+            drawn: None,
+            explain: false,
             fit: Fit::default(),
-            size: None,
+            now: crate::motion::now(),
+            shown: None,
             suffixes: Suffixes::new(),
         }
     }
@@ -97,12 +118,25 @@ impl Default for Identity {
 impl SpaceportWindow {
     /// The badge over the focused pane's cells, or `None` where the corner
     /// claims nothing: the switch is off, no pane is eligible, the corner's fit
-    /// hides it, or Zen mode has taken the window's chrome.
+    /// hides it, Zen mode has taken the window's chrome, or B4's gestures have
+    /// covered it.
     pub(super) fn render_identity(
         &mut self,
         surface: Option<&PaneSurfaceFrame>,
         window: &Window,
     ) -> Option<Div> {
+        let drawn = self.draw_identity(surface, window);
+        self.identity.shown = drawn.as_ref().map(|(placement, _)| placement.clone());
+        drawn.map(|(_, badge)| badge)
+    }
+
+    /// Everything the badge is this frame: the plate the corner decided on, and
+    /// the overlay holding it and the one tooltip.
+    fn draw_identity(
+        &mut self,
+        surface: Option<&PaneSurfaceFrame>,
+        window: &Window,
+    ) -> Option<(Placement, Div)> {
         // Off is the shipped state, and it short-circuits before anything is
         // measured, as the model's own claim does (PRD PF-01).
         if !self.config.session_identity.enabled || self.zen_layout() {
@@ -119,7 +153,20 @@ impl SpaceportWindow {
             return None;
         };
         let decision = self.fit_identity(surface, pane, &commit, corner, window);
+        // Another destination took the corner: Peek, a press in hand and the
+        // tooltip belong to the one that left (ID-04).
+        if self.identity.bound.as_ref() != Some(&commit.owner) {
+            self.identity.control.stand_down();
+        }
         self.identity.bound = Some(commit.owner.clone());
+        self.identity.drawn = decision.density();
+        // IN-02: the ladder's answer is what an expansion the pane could not
+        // hold is measured by. A corner another surface holds answers nothing,
+        // because the tab it draws there is LY-03's yield and not a fold.
+        if corner == Corner::Free && self.identity.control.observe(decision.density()) {
+            self.identity.explain = true;
+            window.request_animation_frame();
+        }
         let selector = rung_selector(decision.density()?);
         // A restore is the one thing the corner still waits for, and asking for
         // the next frame is how its window ends. An inactive window never starts
@@ -128,6 +175,12 @@ impl SpaceportWindow {
             window.request_animation_frame();
         }
         let placement = decision.placement?;
+        // Hide, Peek, the timed reveal, a press in hand and a selection drag
+        // through the corner all take the badge's pixels and hit testing off
+        // the frame without changing what the ladder decided (PRD §06).
+        if self.identity.control.covered(self.selection.is_some()) {
+            return None;
+        }
         let ink = Ink {
             color_mode: self.config.session_identity.color_mode,
             mono: &self.config.terminal,
@@ -136,13 +189,43 @@ impl SpaceportWindow {
             theme: &self.theme,
             tint: self.config.session_identity.tint,
         };
-        Some(
+        let badge = paint::badge(&placement, &ink);
+        let tooltip = self.identity_tooltip(&placement, self.identity.now);
+        Some((
+            placement,
             div()
                 .debug_selector(move || selector.into())
                 .absolute()
                 .inset_0()
-                .child(paint::badge(&placement, &ink)),
-        )
+                .child(badge)
+                .children(tooltip),
+        ))
+    }
+
+    /// The rung the badge's fold asks the ladder for: this window's own state,
+    /// which no preference names (IN-02).
+    #[cfg(test)]
+    pub(crate) fn identity_size(&self) -> Option<Density> {
+        self.identity.control.size()
+    }
+
+    /// Whether Peek is holding the plate off the screen.
+    #[cfg(test)]
+    pub(crate) fn identity_peeking(&self) -> bool {
+        self.identity.control.peeking()
+    }
+
+    /// Whether a gesture or a selection drag has taken the badge off the
+    /// screen this frame.
+    #[cfg(test)]
+    pub(crate) fn identity_covered(&self) -> bool {
+        self.identity.control.covered(self.selection.is_some())
+    }
+
+    /// The motion clock the badge's gestures last read.
+    #[cfg(test)]
+    pub(crate) fn identity_now(&self) -> std::time::Instant {
+        self.identity.now
     }
 
     /// The pane the corner anchors in: the focused pane of the frame on screen.
@@ -334,7 +417,7 @@ impl SpaceportWindow {
                 active: self.active,
                 advance: &run,
                 corner,
-                manual: self.identity.size,
+                manual: self.identity.control.size(),
                 now: crate::motion::now(),
                 obstacles: &obstacles,
                 rtl: crate::direction::is_rtl(),

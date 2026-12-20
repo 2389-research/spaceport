@@ -4,6 +4,7 @@ use spaceport_keymap::daemon::DaemonKeys;
 use spaceport_settings::keys::Binding;
 
 mod edit_keys;
+mod identity;
 
 /// A keymap with `command` bound to `keystroke` in the GUI's `[keybindings]`.
 fn configured(command: &str, keystroke: &str) -> Keymap {

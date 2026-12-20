@@ -118,6 +118,9 @@ impl SpaceportWindow {
         self.tick_chrome(window, cx);
         self.tick_menu_appear(window);
         self.tick_sidebar_slide(window, cx);
+        // The badge's gestures run on the motion clock: a reveal ends, the one
+        // tooltip falls due, and a hold that outlived its window stands down.
+        self.identity_clock(crate::motion::now(), window, cx);
         if self
             .chats
             .glide(crate::motion::now(), self.config.chat.glide)
@@ -476,7 +479,10 @@ impl SpaceportWindow {
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {
                     this.note_input();
-                    if this.scrollbar_mouse_down(event, cx)
+                    // The badge's own press first: it is consumed before the
+                    // pane sees the press under it (PRD §06, T06).
+                    if this.identity_mouse_down(event, cx)
+                        || this.scrollbar_mouse_down(event, cx)
                         || this.split_mouse_down(event, cx)
                         || this.terminal_mouse_down(event, window, cx)
                     {
@@ -659,6 +665,13 @@ impl SpaceportWindow {
         let root = div()
             .capture_key_down(cx.listener(Self::application_menu_shortcut))
             .capture_key_down(cx.listener(Self::chrome_focus_key))
+            // The badge's one key: Escape dismisses its tooltip before the pane
+            // reads it, and every other key is the pane's.
+            .capture_key_down(cx.listener(Self::identity_key_down))
+            // Peek is a hold, so its release ends it wherever the keyboard is:
+            // captured at the root, before a pane that asked for every key
+            // stops the event on its way past.
+            .capture_key_up(cx.listener(Self::identity_key_up))
             .on_modifiers_changed(cx.listener(Self::double_shift_modifiers))
             .capture_any_mouse_down(cx.listener(|this, _, _, _| this.shift_taps.cancel()))
             // Shift-taps are cancelled wherever the pointer goes in the

@@ -532,7 +532,12 @@ fn keybind_section(command: Command) -> usize {
         | Command::ToggleFullScreen
         | Command::CycleWindows
         | Command::CloseWindow
-        | Command::ReloadConfig => 2,
+        | Command::ReloadConfig
+        | Command::ToggleSessionIdentitySize
+        | Command::HideSessionIdentity
+        | Command::ShowSessionIdentity
+        | Command::RevealCoveredText
+        | Command::PeekSessionIdentity => 2,
     }
 }
 

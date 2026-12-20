@@ -190,6 +190,26 @@ impl SpaceportWindow {
         Run::Done
     }
 
+    /// The session identity badge's four palette actions and its one hold, all
+    /// of them this window's own state: none writes a preference (PRD §06).
+    pub(super) fn command_identity(
+        &mut self,
+        command: Command,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Run {
+        match command {
+            Command::ToggleSessionIdentitySize => self.toggle_identity_size(cx),
+            Command::HideSessionIdentity => self.hide_identity(cx),
+            Command::ShowSessionIdentity => self.show_identity(cx),
+            Command::RevealCoveredText => self.reveal_covered_text(cx),
+            Command::PeekSessionIdentity => self.peek_identity(cx),
+            _ => return Run::FallsThrough,
+        }
+        cx.notify();
+        Run::Done
+    }
+
     pub(super) fn command_sessions(
         &mut self,
         _command: Command,

@@ -160,6 +160,9 @@ focus_workspace_9 windows: -
 forward linux: ctrl-shift-] ctrl-}
 forward macos: cmd-]
 forward windows: ctrl-shift-] ctrl-}
+hide_session_identity linux: -
+hide_session_identity macos: -
+hide_session_identity windows: -
 increase_font_size linux: ctrl-shift-= ctrl-shift-+ ctrl-+
 increase_font_size macos: cmd-= cmd-+
 increase_font_size windows: ctrl-shift-= ctrl-shift-+
@@ -220,6 +223,9 @@ next_workspace windows: -
 open_notification_target linux: ctrl-alt-shift-u
 open_notification_target macos: cmd-alt-n
 open_notification_target windows: ctrl-alt-shift-u
+peek_session_identity linux: -
+peek_session_identity macos: -
+peek_session_identity windows: -
 previous_agent linux: -
 previous_agent macos: -
 previous_agent windows: -
@@ -274,12 +280,18 @@ resize_pane_up windows: -
 resume_palette linux: ctrl-alt-shift-r
 resume_palette macos: cmd-shift-r
 resume_palette windows: ctrl-alt-shift-r
+reveal_covered_text linux: -
+reveal_covered_text macos: -
+reveal_covered_text windows: -
 sessions linux: ctrl-shift-s
 sessions macos: cmd-shift-s
 sessions windows: ctrl-shift-s
 settings linux: ctrl-shift-, ctrl-<
 settings macos: cmd-,
 settings windows: ctrl-shift-, ctrl-<
+show_session_identity linux: -
+show_session_identity macos: -
+show_session_identity windows: -
 split_down linux: ctrl-alt-shift-d
 split_down macos: cmd-shift-d
 split_down windows: ctrl-alt-shift-d
@@ -307,6 +319,9 @@ themes windows: -
 toggle_full_screen linux: ctrl-shift-f11
 toggle_full_screen macos: ctrl-cmd-f
 toggle_full_screen windows: ctrl-shift-f11
+toggle_session_identity_size linux: -
+toggle_session_identity_size macos: -
+toggle_session_identity_size windows: -
 toggle_sidebar linux: ctrl-shift-b
 toggle_sidebar macos: cmd-b
 toggle_sidebar windows: ctrl-shift-b

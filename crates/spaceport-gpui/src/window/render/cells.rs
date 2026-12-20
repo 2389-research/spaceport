@@ -157,6 +157,10 @@ impl SpaceportWindow {
                     // Window-wide, so leaving the terminal
                     // drops the underline too.
                     this.hover_link(event.position, event.modifiers, cx);
+                    // The badge's press follows the pointer and its one
+                    // tooltip waits out its dwell, before any of it reaches
+                    // the pane under the plate (PRD §06).
+                    this.identity_mouse_move(event, cx);
                     if this.scrollbar_mouse_move(event, cx)
                         || this.split_mouse_move(event, cx)
                         || this.terminal_mouse_move(event, cx)
@@ -190,7 +194,8 @@ impl SpaceportWindow {
                     if matches!(event.button, MouseButton::Left | MouseButton::Right) {
                         this.menu.opening_right_click = false;
                     }
-                    if this.scrollbar_mouse_up(event, cx)
+                    if this.identity_mouse_up(event, cx)
+                        || this.scrollbar_mouse_up(event, cx)
                         || this.split_mouse_up(event, cx)
                         || this.terminal_mouse_up(event, cx)
                         || (event.button == MouseButton::Left
