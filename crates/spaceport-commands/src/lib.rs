@@ -185,6 +185,11 @@ pub fn request(command: Command, snapshot: &ClientShellSnapshot) -> Option<(Meth
         | Command::FocusNextRegion
         | Command::FocusPreviousRegion
         | Command::ToggleZenMode
+        | Command::ToggleSessionIdentitySize
+        | Command::HideSessionIdentity
+        | Command::ShowSessionIdentity
+        | Command::RevealCoveredText
+        | Command::PeekSessionIdentity
         | Command::DevicesOverview
         | Command::NewCoreTerminal
         | Command::MirrorCorePane

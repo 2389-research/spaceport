@@ -38,6 +38,11 @@
 //!   restore window and LY-03's yield to whatever surface holds the corner: a
 //!   value over the room, the corner and the clock that answers which rung the
 //!   window draws.
+//! - [`gesture`] is what a reader does to that rung without a keystroke
+//!   reaching the pane: the click that folds it, Peek's hold, Hide, the timed
+//!   reveal, the fold IN-02 keeps across session changes and the tooltip's
+//!   dwell. A value over the pointer and the caller's clock, holding no
+//!   preference.
 //! - [`signs`] is §26's table of the 24 published sign paths, indexed directly by
 //!   `sign`, and [`outline`] reads one into contours and fits its 32-unit view
 //!   box into the mark's box without stretching. Data and plain geometry: no
@@ -77,6 +82,9 @@ pub mod error;
 /// LY-01's ladder, LY-02's restore window and LY-03's yield, read by the window
 /// that draws the corner (#1375).
 pub(crate) mod fit;
+/// B4's gestures over the corner: the click that folds it, Peek, Hide, the
+/// timed reveal and the tooltip's dwell (#1376).
+pub(crate) mod gesture;
 #[allow(
     dead_code,
     reason = "2026-12-21: B3 hashes the owners it allocates; the detail seed is read by the treatment permutation (#1374)"

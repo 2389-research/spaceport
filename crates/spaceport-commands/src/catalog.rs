@@ -251,6 +251,26 @@ catalog! {
     /// Hides the window's chrome and every group but the one in use.
     ToggleZenMode, "toggle_zen_mode", "commands-toggle-zen-mode",
         mac: ["ctrl-cmd-z"], linux: ["ctrl-shift-z"];
+    /// Folds this window's session identity to the tab, or unfolds it again.
+    // The badge's own click does the same. No chord: IN-01 keeps printable
+    // keys, and every shipped shortcut, with the terminal.
+    ToggleSessionIdentitySize, "toggle_session_identity_size",
+        "commands-toggle-session-identity-size", mac: [], linux: [];
+    /// Hides this window's session identity until [`ShowSessionIdentity`].
+    HideSessionIdentity, "hide_session_identity", "commands-hide-session-identity",
+        mac: [], linux: [];
+    /// Shows a session identity hidden with [`HideSessionIdentity`].
+    ShowSessionIdentity, "show_session_identity", "commands-show-session-identity",
+        mac: [], linux: [];
+    /// Uncovers the pane's text under the badge for five seconds.
+    RevealCoveredText, "reveal_covered_text", "commands-reveal-covered-text",
+        mac: [], linux: [];
+    /// Hides this window's session identity while the key is held.
+    // Shipped unbound: IN-01 and the PRD's decisions section both leave the
+    // Peek chord to a reader who has verified one, so the row exists to be
+    // bound and names no default of its own.
+    PeekSessionIdentity, "peek_session_identity", "commands-peek-session-identity",
+        mac: [], linux: [];
     DevicesOverview, "devices_overview", "commands-devices-overview", mac: [], linux: [];
     /// Starts a shell in herdr-core (Herdr 2) and shows it in a tab.
     NewCoreTerminal, "new_core_terminal", "commands-new-core-terminal", mac: [], linux: [];
