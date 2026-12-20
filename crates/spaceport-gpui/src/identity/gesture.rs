@@ -172,6 +172,10 @@ pub(crate) struct Control {
     hidden: bool,
     /// Peek's hold, from key-down to key-up.
     peek: bool,
+    /// The key whose hold is keeping Peek on, when a bound chord began it:
+    /// that key's release is the only key-up that ends it. `None` means the
+    /// palette began the hold, which any key-up may release.
+    hold_key: Option<String>,
     /// The primary press in hand, if one is.
     press: Option<Press>,
     /// When the timed reveal ends, while one runs.
@@ -207,6 +211,15 @@ impl Control {
     /// nothing, which is how a repeat is ignored.
     pub(crate) fn hold(&mut self) {
         self.peek = true;
+    }
+
+    /// Records the key whose chord began a hold Peek just took, so that the
+    /// release that ends it is that key's and not the next key the reader
+    /// lets go of.
+    pub(crate) fn set_hold_key(&mut self, key: String) {
+        if self.peek {
+            self.hold_key = Some(key);
+        }
     }
 
     /// The plate the press in hand landed on, under the owner it named: the
@@ -271,6 +284,21 @@ impl Control {
     /// Peek's key-up, and the end a cancelled hold takes too.
     pub(crate) fn release_hold(&mut self) {
         self.peek = false;
+        self.hold_key = None;
+    }
+
+    /// A key-up while Peek may be held: ends the hold only when `key` is the
+    /// one that began it, or when the palette began it and no key owns it.
+    /// Answers whether the hold ended.
+    pub(crate) fn release_hold_key(&mut self, key: &str) -> bool {
+        if !self.peek {
+            return false;
+        }
+        if self.hold_key.as_deref().is_some_and(|held| held != key) {
+            return false;
+        }
+        self.release_hold();
+        true
     }
 
     /// The pointer released over `hit`. Answers whether the release lands in the
@@ -318,6 +346,7 @@ impl Control {
     pub(crate) fn stand_down(&mut self) -> bool {
         let standing = self.peek || self.press.is_some() || self.dwell.is_some();
         self.peek = false;
+        self.hold_key = None;
         self.press = None;
         self.dwell = None;
         self.dismissed = false;

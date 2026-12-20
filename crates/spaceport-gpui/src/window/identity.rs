@@ -53,7 +53,7 @@ use crate::identity::{
     paint::{self, Ink},
     state::{self, Claim, Commit, Connection, Corner, FrameProof, Shown, Signals},
 };
-use crate::terminal::CellMetrics;
+use crate::terminal::{CellMetrics, Selection};
 use crate::terminal_painter::Highlight;
 
 /// The widest the recovery card is laid out, and how far it stands off the
@@ -163,7 +163,10 @@ impl SpaceportWindow {
         // IN-02: the ladder's answer is what an expansion the pane could not
         // hold is measured by. A corner another surface holds answers nothing,
         // because the tab it draws there is LY-03's yield and not a fold.
-        if corner == Corner::Free && self.identity.control.observe(decision.density()) {
+        if corner == Corner::Free
+            && !decision.restoring
+            && self.identity.control.observe(decision.density())
+        {
             self.identity.explain = true;
             window.request_animation_frame();
         }
@@ -178,7 +181,7 @@ impl SpaceportWindow {
         // Hide, Peek, the timed reveal, a press in hand and a selection drag
         // through the corner all take the badge's pixels and hit testing off
         // the frame without changing what the ladder decided (PRD §06).
-        if self.identity.control.covered(self.selection.is_some()) {
+        if self.identity.control.covered(self.selection_dragging()) {
             return None;
         }
         let ink = Ink {
@@ -219,13 +222,28 @@ impl SpaceportWindow {
     /// screen this frame.
     #[cfg(test)]
     pub(crate) fn identity_covered(&self) -> bool {
-        self.identity.control.covered(self.selection.is_some())
+        self.identity.control.covered(self.selection_dragging())
+    }
+
+    /// Whether a selection drag is in flight: the badge steps aside while the
+    /// pointer selects through it and returns for a selection kept after the
+    /// copy, which the reader may still want to see (PRD §06).
+    fn selection_dragging(&self) -> bool {
+        self.selection.as_ref().is_some_and(Selection::dragging)
     }
 
     /// The motion clock the badge's gestures last read.
     #[cfg(test)]
     pub(crate) fn identity_now(&self) -> std::time::Instant {
         self.identity.now
+    }
+
+    /// Moves this window's motion clock to `at`, as a later frame reads it:
+    /// the next draw's clock step ticks the gestures at that instant and
+    /// keeps its frames requested inside paint.
+    #[cfg(test)]
+    pub(crate) fn identity_advance_to(&mut self, at: std::time::Instant) {
+        self.identity.now = self.identity.now.max(at);
     }
 
     /// The pane the corner anchors in: the focused pane of the frame on screen.

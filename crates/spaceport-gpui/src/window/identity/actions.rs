@@ -25,6 +25,7 @@ use gpui::{Context, KeyDownEvent, KeyUpEvent, Window};
 use std::time::Instant;
 
 use super::SpaceportWindow;
+use crate::controls::Command;
 use crate::i18n::fl;
 
 impl SpaceportWindow {
@@ -95,12 +96,11 @@ impl SpaceportWindow {
     /// the badge.
     pub(crate) fn identity_key_up(
         &mut self,
-        _: &KeyUpEvent,
+        event: &KeyUpEvent,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.identity.control.peeking() {
-            self.identity.control.release_hold();
+        if self.identity.control.release_hold_key(&event.keystroke.key) {
             cx.notify();
         }
     }
@@ -114,6 +114,18 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // A bound Peek chord owns the release that ends its hold: the action
+        // ran on this key, so remember which key it was and let that key's
+        // release end the hold, not an unrelated key-up.
+        if self
+            .keymap()
+            .triggers(Command::PeekSessionIdentity, &event.keystroke, false)
+            && self.identity.control.peeking()
+        {
+            self.identity
+                .control
+                .set_hold_key(event.keystroke.key.clone());
+        }
         if event.keystroke.key != "escape" || !self.identity.control.tip(self.identity.now) {
             return;
         }

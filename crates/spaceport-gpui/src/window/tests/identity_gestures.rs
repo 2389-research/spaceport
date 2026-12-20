@@ -37,8 +37,13 @@ fn window(
         view.live.snapshot = Some(Arc::new(shown.clone()));
         view.live.surface = Some(Arc::new(surface(&shown, cols, rows)));
         view.config.session_identity.enabled = enabled;
+        view.live.supports_copy_search = true;
         view.active = true;
         view
+    });
+    cx.update(|window, cx| {
+        let focus = view.read(cx).focus.clone();
+        window.focus(&focus, cx);
     });
     cx.simulate_resize(size(px(1_200.), px(720.)));
     draw(cx);
@@ -127,11 +132,14 @@ fn release_key(cx: &mut VisualTestContext) {
 
 /// The motion clock moved on by `step`, as a later frame of the window reads it.
 fn advance(view: &Entity<SpaceportWindow>, step: Duration, cx: &mut VisualTestContext) {
-    cx.update(|window, cx| {
-        view.update(cx, |view, cx| {
-            let now = view.identity_now() + step;
-            view.identity_clock(now, window, cx);
-        })
+    let now = view.read_with(cx, |view, _| view.identity_now()) + step;
+    advance_to(view, now, cx);
+}
+
+/// Moves the motion clock to `at`, as a later frame of the window reads it.
+fn advance_to(view: &Entity<SpaceportWindow>, at: std::time::Instant, cx: &mut VisualTestContext) {
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| view.identity_advance_to(at));
     });
     draw(cx);
 }
@@ -211,17 +219,18 @@ fn hide_show_and_the_timed_reveal_cover_and_uncover_this_window(cx: &mut TestApp
     assert!(cx.debug_bounds("identity-badge").is_some());
     // Reveal Covered Text takes it away for five seconds and puts it back on
     // the motion clock, with no click and no key.
+    let started = view.read_with(cx, |view, _| view.identity_now());
     run(&view, Command::RevealCoveredText, cx);
     assert!(
         cx.debug_bounds("identity-badge").is_none(),
         "a reveal uncovers the text the badge covers"
     );
-    advance(&view, REVEAL - Duration::from_millis(1), cx);
+    advance_to(&view, started + REVEAL - Duration::from_millis(1), cx);
     assert!(
         cx.debug_bounds("identity-badge").is_none(),
         "still covering"
     );
-    advance(&view, Duration::from_millis(1), cx);
+    advance_to(&view, started + REVEAL, cx);
     assert!(
         cx.debug_bounds("identity-badge").is_some(),
         "the reveal ends on its own fifth second"
@@ -232,7 +241,7 @@ fn hide_show_and_the_timed_reveal_cover_and_uncover_this_window(cx: &mut TestApp
 fn the_tooltip_names_the_identity_after_its_dwell_and_escape_dismisses_it(cx: &mut TestAppContext) {
     let (view, cx) = window(true, 100, 30, cx);
     let at = plate(cx);
-    cx.simulate_mouse_move(at, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(at, None::<MouseButton>, Modifiers::default());
     draw(cx);
     assert!(
         cx.debug_bounds("identity-tooltip").is_none(),
@@ -329,7 +338,7 @@ fn the_menu_find_and_the_recovery_ui_work_while_the_badge_is_in_hand(cx: &mut Te
     let (view, cx) = window(true, 100, 30, cx);
     // The pointer is on the badge and its tooltip is up.
     let at = plate(cx);
-    cx.simulate_mouse_move(at, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(at, None::<MouseButton>, Modifiers::default());
     advance(&view, DWELL, cx);
     assert!(cx.debug_bounds("identity-tooltip").is_some());
     // The command palette opens over it, and a dialog stands the badge's
@@ -413,6 +422,7 @@ fn typed(enabled: bool, cx: &mut TestAppContext) -> Typed {
         let mut view = fixture_window(window, cx);
         peer.prepare(&mut view, cx);
         view.config.session_identity.enabled = enabled;
+        view.live.supports_copy_search = true;
         view.active = true;
         view
     });
@@ -538,6 +548,14 @@ fn peek_a_selection_and_a_badge_click_leak_no_press_byte_or_clipboard(cx: &mut T
     draw(cx);
     run(&view, Command::PeekSessionIdentity, cx);
     release_key(cx);
+    // The pane reports the mouse above, so a press under the badge would reach
+    // the app: the badge click and Peek left it hearing nothing. Turning
+    // reporting off here makes the next drag a text selection, which still
+    // sends the pane no press while it passes through the badge.
+    view.update(cx, |view, _| {
+        let surface = Arc::make_mut(view.live.surface.as_mut().unwrap());
+        surface.panes[0].mouse_reporting = false;
+    });
     let origin = view.read_with(cx, |view, _| view.bounds.origin);
     cx.simulate_mouse_down(
         origin + point(px(30.), px(30.)),

@@ -475,44 +475,7 @@ impl SpaceportWindow {
                     this.menu.opening_right_click = this.menu.page == Some(crate::menu::Page::Pane);
                 }),
             )
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, event: &MouseDownEvent, window, cx| {
-                    this.note_input();
-                    // The badge's own press first: it is consumed before the
-                    // pane sees the press under it (PRD §06, T06).
-                    if this.identity_mouse_down(event, cx)
-                        || this.scrollbar_mouse_down(event, cx)
-                        || this.split_mouse_down(event, cx)
-                        || this.terminal_mouse_down(event, window, cx)
-                    {
-                        return;
-                    }
-                    this.pressed_terminal_link =
-                        this.terminal_link_press(event.position, event.modifiers);
-                    if this.menu.page.is_some() {
-                        return;
-                    }
-                    // A press on a link may still turn into a drag across it,
-                    // so the selection starts either way; the click that opens
-                    // the link is the one that never left its half-cell.
-                    this.begin_selection(event.position, event.click_count, cx);
-                    if this.pressed_terminal_link.is_some() {
-                        cx.stop_propagation();
-                        return;
-                    }
-                    window.focus(&this.focus, cx);
-                    if this.input_ready()
-                        && let Some(surface) = &this.live.surface
-                    {
-                        let pane = pane_at(surface, this.bounds, event.position, this.metrics())
-                            .map(str::to_owned);
-                        if let Some(id) = pane {
-                            this.focus_clicked_pane(&id, cx);
-                        }
-                    }
-                }),
-            )
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::terminal_left_down))
             // The cached regions paint the cells; the canvas above them takes
             // input and paints what changes without them. Both fill this box,
             // so every region shares the canvas's bounds. What is laid over

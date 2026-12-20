@@ -169,6 +169,14 @@ impl Fit {
             self.since = None;
             return Some(placement);
         }
+        // A plate the reader asked for is not the ladder restoring one: in the
+        // window the reader is looking at it is honored on the frame it fits,
+        // while LY-02's restore window stays for a fit-driven fold (IN-02, and
+        // a manual tab still wins).
+        if inputs.manual == Some(Density::Expanded) && inputs.active {
+            self.since = None;
+            return Some(placement);
+        }
         // A larger rung that fits without the spare width, or in a window the
         // reader is not looking at, is not restored: LY-02 asks for both, and an
         // inactive window keeps a static badge.

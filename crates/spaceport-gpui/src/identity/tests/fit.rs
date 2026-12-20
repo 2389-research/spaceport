@@ -250,6 +250,33 @@ fn a_manual_fold_wins_and_stays_this_windows_own() {
 }
 
 #[test]
+fn a_manual_expansion_is_honored_the_frame_it_fits() {
+    let identity = prepared();
+    let start = Instant::now();
+    let mut fit = Fit::default();
+    // The reader folds to the tab by hand.
+    let folded = fit.observe(
+        &identity,
+        &Inputs {
+            manual: Some(Density::Tab),
+            ..frame(WIDE, start, Density::Expanded)
+        },
+    );
+    assert_eq!(rung(&folded), Some(Density::Tab));
+    // Asking for the plate again draws it on that frame: LY-02's restore
+    // window is the ladder's, not the reader's.
+    let asked = fit.observe(
+        &identity,
+        &Inputs {
+            manual: Some(Density::Expanded),
+            ..frame(WIDE, start, Density::Expanded)
+        },
+    );
+    assert_eq!(rung(&asked), Some(Density::Expanded));
+    assert!(!asked.restoring);
+}
+
+#[test]
 fn an_inactive_window_keeps_its_badge_static() {
     let identity = prepared();
     let start = Instant::now();

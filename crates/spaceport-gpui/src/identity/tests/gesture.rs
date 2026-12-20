@@ -106,6 +106,24 @@ fn peek_holds_the_badge_from_key_down_to_key_up_and_ignores_a_repeat() {
 }
 
 #[test]
+fn a_bound_peek_hold_ends_only_when_the_key_that_began_it_comes_up() {
+    let mut control = control();
+    control.hold();
+    control.set_hold_key("p".into());
+    // Another key's release leaves the hold standing.
+    assert!(!control.release_hold_key("x"));
+    assert!(control.peeking() && control.covered(false));
+    // The activating key's release ends it, once.
+    assert!(control.release_hold_key("p"));
+    assert!(!control.peeking());
+    assert!(!control.release_hold_key("p"));
+    // A palette-activated hold owns no key, so any key-up ends it.
+    control.hold();
+    assert!(control.release_hold_key("x"));
+    assert!(!control.peeking());
+}
+
+#[test]
 fn hide_stays_until_show_and_the_timed_reveal_ends_on_the_clock() {
     let mut control = control();
     control.hide();
