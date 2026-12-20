@@ -4,13 +4,12 @@ use crate::{
     SpaceportWindow,
     browser::GroupId,
     controls::Command,
-    menu::{Page, labels},
+    menu::{Page, labels, rename},
     notification_mutes::Scope,
     pane_move::{self, Choice, Destination},
     search_input::SearchInput,
 };
 use gpui::{prelude::*, *};
-use spaceport_client::Method;
 use spaceport_menu::form;
 use spaceport_menu::rows::Row;
 use spaceport_menu::tab::{Action, Offers, Target, render};
@@ -50,9 +49,9 @@ pub(super) struct TabMenu {
     /// opens in it, and while split, closing removes the tab from it alone.
     group: Option<GroupId>,
     selected: Option<usize>,
-    input: Option<Entity<SearchInput>>,
-    pending: Option<String>,
-    error: Option<String>,
+    pub(super) input: Option<Entity<SearchInput>>,
+    pub(super) pending: Option<String>,
+    pub(super) error: Option<String>,
     /// Whether this endpoint's host can run `herdr pane move`.
     movable: bool,
     /// The move in flight, which keeps the menu from starting another.
@@ -129,7 +128,7 @@ impl SpaceportWindow {
         }
     }
 
-    fn validate_tab_target(&self) -> crate::Result<&Target> {
+    pub(super) fn validate_tab_target(&self) -> crate::Result<&Target> {
         if !self.menu_target_current() {
             return Err(crate::Error::StaleConnection);
         }
@@ -141,18 +140,6 @@ impl SpaceportWindow {
                 .ok_or(crate::Error::NotConnected)?,
         )?;
         Ok(target)
-    }
-
-    /// Drops the pending rename and puts the caret back in its field, so a
-    /// refusal reads where the name was typed.
-    fn abandon_tab_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(tab) = &mut self.menu.tab {
-            tab.pending = None;
-            if let Some(input) = &tab.input {
-                window.focus(&input.read(cx).focus.clone(), cx);
-            }
-        }
-        cx.notify();
     }
 
     fn tab_error(&mut self, error: impl std::fmt::Display, cx: &mut Context<Self>) {
@@ -351,80 +338,11 @@ impl SpaceportWindow {
     }
 
     fn submit_tab_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(tab) = &self.menu.tab else { return };
-        let Some(input) = &tab.input else { return };
-        if tab.pending.is_some() || input.read(cx).is_composing() {
-            return;
-        }
-        let result = (|| {
-            let target = self.validate_tab_target()?;
-            let params = target.rename_params(input.read(cx).text())?;
-            if !self.input_ready()
-                || self
-                    .live
-                    .surface
-                    .as_ref()
-                    .is_some_and(|s| s.popup.is_some())
-            {
-                return Err(crate::Error::ConnectionNotReady);
-            }
-            let endpoint = &self.endpoints[self.selected_endpoint];
-            let handle = endpoint
-                .connection
-                .handle
-                .as_ref()
-                .ok_or(crate::Error::NotConnected)?;
-            let mut inbox = endpoint
-                .connection
-                .inbox
-                .try_lock()
-                .map_err(|_| crate::Error::ConnectionBusy)?;
-            // Install correlation under the same lock used by the event reducer.
-            let request = handle.request(&target.boot, Method::TabRename, params)?;
-            inbox.tab_rename = Some(crate::state::RenameResult {
-                request: request.clone(),
-                result: None,
-            });
-            Ok::<_, crate::Error>(request)
-        })();
-        match result {
-            Ok(request) => {
-                if let Some(tab) = &mut self.menu.tab {
-                    tab.pending = Some(request);
-                    tab.error = None;
-                }
-                window.focus(&self.menu.focus, cx);
-                cx.notify();
-            }
-            Err(error) => self.tab_error(error, cx),
-        }
+        self.submit_rename(rename::Target::Tab, window, cx);
     }
 
     pub(super) fn poll_tab_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(request) = self.menu.tab.as_ref().and_then(|tab| tab.pending.as_ref()) else {
-            return;
-        };
-        // A target this window refuses is not the daemon's answer: report it
-        // here, where the slot still holds no result.
-        if let Err(error) = self.validate_tab_target() {
-            self.abandon_tab_rename(window, cx);
-            self.tab_error(error, cx);
-            return;
-        }
-        let result = self
-            .live
-            .tab_rename
-            .as_ref()
-            .filter(|r| &r.request == request)
-            .and_then(|r| r.result.clone());
-        match result {
-            Some(Ok(())) => self.dismiss_menu(window, cx),
-            Some(Err(error)) => {
-                self.abandon_tab_rename(window, cx);
-                self.tab_error(error, cx);
-            }
-            None => {}
-        }
+        self.poll_rename(rename::Target::Tab, window, cx);
     }
 
     pub(super) fn tab_menu_key(
