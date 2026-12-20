@@ -1,6 +1,6 @@
 // ABOUTME: Run the #1053 fixture-restart scenario against one isolated real Rex server.
 // ABOUTME: Cut an open observation at the restart, then reconcile what the server holds.
-#![cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
+#![cfg(any(target_os = "macos", target_os = "linux"))]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 #[path = "../../test-support/rex.rs"]

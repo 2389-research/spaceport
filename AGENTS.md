@@ -42,7 +42,7 @@ a hook or widen an allowance to get past one.
 - `just check-spec` covers the planning graph, acceptance legs and captured
   Rex schemas under `docs/spaceport/`. Run `cargo test --locked -p spaceport-rex-client`
   for method discovery, identity, block placement, control ordering and status replay in `crates/spaceport-rex-client/`.
-  Add `--all-features` to check snapshot framing, cell restoration and resize controls in `src/surface/`.
+  The same run checks snapshot framing, cell restoration and resize controls in `src/surface/`.
   Run `cargo test --locked -p spaceport-rex-runtime` for the connection generation, the bounded
   stamped roster handoff and the retry curve in `crates/spaceport-rex-runtime/src/`.
   Run `tools/probe-rex-macos.sh` from `docs/spaceport/` with an explicit Rex binary
@@ -59,7 +59,7 @@ a hook or widen an allowance to get past one.
   On macOS, run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui native_local_controls -- --ignored`
   for the real Settings window and restart boundary in `src/settings_window/native/core_opt_in.rs`.
   Set `SPACEPORT_REX_TEST_HOST` only for the next two checks on a verified Linux fixture.
-  Run `cargo test --locked -p spaceport-rex-client --all-features --test ssh -- --ignored`
+  Run `cargo test --locked -p spaceport-rex-client --test ssh -- --ignored`
   for the two SSH channels in `crates/spaceport-rex-client/src/ssh/`.
   Run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored`
   for `src/menu/devices/add_device/rex/native.rs` and `tests/live_gui/rex_device.rs`.
@@ -89,7 +89,7 @@ a hook or widen an allowance to get past one.
   The GPUI suite checks split bounds in `rex/panes.rs` and history dragging in `core_terminals/view/pointer.rs`.
   Run `cargo test --locked -p spaceport-settings -p spaceport-backend --lib` for pane colors and backend contracts.
   The same GPUI suite covers `src/rex/worker/feed.rs` and the shared terminal mailbox in `core_terminals/worker.rs`.
-  Run `cargo test --locked -p spaceport-rex-client --all-features --lib` for snapshot, graphics and control tests.
+  Run `cargo test --locked -p spaceport-rex-client --lib` for snapshot, graphics and control tests.
   This also checks setup cancellation in `device/opening.rs`, `device/attach.rs` and `local.rs`.
   Session tests cover lost receipts in `control/session.rs` and keepalives in `control/mod.rs`.
   Use `core_terminals::` in the GPUI suite for resize retries, pixel motion and ordered input.

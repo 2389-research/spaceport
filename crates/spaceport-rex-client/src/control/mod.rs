@@ -1,25 +1,21 @@
 // ABOUTME: Read the revision 31 Rex control channel over a caller-verified stream.
 // ABOUTME: Own one WebSocket with one in-flight request and no reconnect token.
-#[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod attachment;
-#[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use attachment::Terminal;
 mod error;
 mod inbox;
 mod projection;
-#[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod screens;
-#[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use screens::Screens;
-#[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod session;
-#[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "terminal"))]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use session::{CreatedSession, create_session};
-#[cfg(all(
-    test,
-    any(target_os = "macos", target_os = "linux"),
-    feature = "terminal"
-))]
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
 mod tests;
 
 use crate::{MAX_ROSTER_BYTES, Object, Result, Roster, watch::History};
@@ -200,7 +196,7 @@ fn upgrade<S: Read + Write>(
 }
 
 impl<S: Read + Write> Control<S> {
-    #[cfg(all(test, target_os = "macos", feature = "terminal"))]
+    #[cfg(all(test, target_os = "macos"))]
     fn open(stream: S) -> Result<Self> {
         Self::open_at(stream, "")
     }
@@ -319,11 +315,7 @@ impl<S: Read + Write> Control<S> {
         self.follow_with(roster, publish, &visibility, &mut now)
     }
 
-    #[cfg(all(
-        test,
-        any(target_os = "macos", target_os = "linux"),
-        feature = "terminal"
-    ))]
+    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
     fn follow(
         &mut self,
         roster: Roster,

@@ -125,7 +125,7 @@ interprocess.workspace = true
 [features]
 default = []
 macos-updater = ["dep:sparkle-updater"]
-rex-terminal-preview = ["spaceport-rex-client/terminal"]
+rex-terminal-preview = []
 integration-test = [
   "gpui_platform/test-support",
   "objc2-app-kit/NSPasteboardItem",
@@ -183,7 +183,7 @@ nix.workspace          = true
 oo7.workspace          = true
 
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
-spaceport-rex-client = { workspace = true, features = ["terminal"] }
+spaceport-rex-client.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 sparkle-updater = { optional = true, workspace = true }

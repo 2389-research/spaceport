@@ -16,7 +16,7 @@ mod object;
 pub mod replay;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub mod ssh;
-#[cfg(feature = "terminal")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub mod surface;
 mod watch;
 

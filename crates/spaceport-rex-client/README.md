@@ -43,7 +43,7 @@ It refuses file and shared-memory transfers. Other graphical layouts can still f
 To check both channels on an authorized test host, set `test_host` explicitly and run this command.
 
 ```sh
-SPACEPORT_REX_TEST_HOST="${test_host:?}" cargo test --locked -p spaceport-rex-client --all-features --test ssh -- --ignored
+SPACEPORT_REX_TEST_HOST="${test_host:?}" cargo test --locked -p spaceport-rex-client --test ssh -- --ignored
 ```
 
 This test reads one roster. It never requests terminal contents or sends input.
@@ -102,8 +102,8 @@ It checks the scrollback, styled and wide cells, cursor, two modes and two serve
 It drops only its data connection. It resumes once at the last consumed byte and checks the missing output.
 It sends no keys and opens no window. The control connection remains open throughout the test.
 
-Run `cargo test --locked -p spaceport-rex-client --all-features` for offline decoder tests.
-The optional `terminal` feature targets revision 31 and Ghostty snapshot v1 on one primary screen.
+Run `cargo test --locked -p spaceport-rex-client` for offline decoder tests.
+The decoder targets revision 31 and Ghostty snapshot v1 on one primary screen.
 An error invalidates the stream. A fresh connection needs a fresh decoder.
 This diagnostic cannot restore arbitrary programs. See the [limits and results](../../docs/spaceport/evidence/rex-r0.md#terminal-stream).
 
@@ -139,7 +139,7 @@ It checks two terminal sizes, opens Vim read-only, returns to the shell and conf
 The probe then stops its test server. Keep the printed directory private.
 Both paths require a fresh local fixture. The default build rejects interactive requests.
 
-With the `terminal` feature, a worker can call `control::Terminal::attach` on two verified fixture streams.
+On macOS and Linux, a worker can call `control::Terminal::attach` on two verified fixture streams.
 Supply the independently checked identity and exact session and block IDs.
 The worker refuses occupied sessions and requests size ownership without taking another client's claim.
 Rex's ordered data channel supplies the initial screen, subsequent output, and resize boundaries.

@@ -41,7 +41,7 @@ socket outside its own private root. Contract:
 
 ```sh
 SPACEPORT_REX_TEST_BINARY=/absolute/path/to/rex \
-  cargo test --locked -p spaceport-rex-client --all-features --test rex_fixture -- \
+  cargo test --locked -p spaceport-rex-client --test rex_fixture -- \
   --exact --ignored restarting_the_fixture_reconciles_the_sessions_it_holds --nocapture
 ```
 
@@ -66,7 +66,7 @@ no-replay and no-duplicate half of the acceptance box and reports
 ## `flood-quiet-peer` — deterministic
 
 ```sh
-cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::flood
+cargo test --locked -p spaceport-rex-client --lib control::tests::flood
 ```
 
 Two independent control connections over paired Unix streams, no server and no
@@ -107,7 +107,7 @@ against an unsent click.
 ## The fixture foundation — deterministic
 
 ```sh
-cargo test --locked -p spaceport-rex-client --all-features --test rex_fixture
+cargo test --locked -p spaceport-rex-client --test rex_fixture
 ```
 
 Eleven tests over the fixture itself, none of which starts a server: the binary

@@ -125,11 +125,11 @@ test-chat-perf update="10" reconnect="1000" command="200" bytes="65536":
 
 # Rex decoder baselines: first paint, live paint, reconnect, roster and pane projection.
 test-perf-rex:
-    cargo test --locked --release -p spaceport-rex-client --all-features --lib performance -- --nocapture --test-threads=1
+    cargo test --locked --release -p spaceport-rex-client --lib performance -- --nocapture --test-threads=1
 
 # The #1053 Rex failure scenarios that need no server: control, data, watch and replay faults.
 test-rex-failures:
-    cargo test --locked -p spaceport-rex-client --all-features --lib -- control::tests:: control::attachment::tests:: control::projection::tests:: replay::tests:: tests::watch:: tests::control:: tests::compat:: tests::scenarios:: performance
+    cargo test --locked -p spaceport-rex-client --lib -- control::tests:: control::attachment::tests:: control::projection::tests:: replay::tests:: tests::watch:: tests::control:: tests::compat:: tests::scenarios:: performance
 
 # Golden parity for the Duty Cycle, Far Reach, Night Shift and Nearfield against
 # the handoffs' own compare.cjs; needs a handoff root and Node, else skips.
