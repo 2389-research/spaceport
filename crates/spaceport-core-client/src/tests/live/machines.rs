@@ -1,46 +1,9 @@
-//! Private Core processes exercise machine and terminal file routes.
+//! Private Core processes exercise machine and remote terminal routes.
 //! A test-only pipe command carries bytes without real SSH or user state.
 use super::*;
 use crate::{CoreBackend, event::Notice, wire::Run};
 use spaceport_backend::Spawn;
 use std::os::unix::fs::PermissionsExt as _;
-
-#[test]
-#[ignore = "needs HERDR_CORE_TEST_BINARY"]
-fn a_real_core_stages_distinct_binary_files_for_one_terminal() {
-    let binary = std::env::var_os("HERDR_CORE_TEST_BINARY").expect("HERDR_CORE_TEST_BINARY");
-    let mut local = Sandbox::start(binary);
-    let core = local.connect();
-    let argv = ["sh".into(), "-c".into(), "sleep 20".into()];
-    let terminal = core
-        .run(&Run {
-            argv: &argv,
-            ..Run::default()
-        })
-        .unwrap();
-
-    let first_bytes = [0, 255, 65];
-    let second_bytes = [66, 0, 254];
-    let first = core
-        .terminal_put(&terminal.address, "report.bin", &first_bytes)
-        .unwrap();
-    let second = core
-        .terminal_put(&terminal.address, "report.bin", &second_bytes)
-        .unwrap();
-    assert_eq!(first.bytes, first_bytes.len());
-    assert_eq!(second.bytes, second_bytes.len());
-    assert_ne!(first.path, second.path);
-    assert_eq!(Path::new(&first.path).file_name().unwrap(), "report.bin");
-    assert_eq!(Path::new(&second.path).file_name().unwrap(), "report-2.bin");
-    for path in [&first.path, &second.path] {
-        assert!(Path::new(path).starts_with(local._dir.path()));
-    }
-    assert_eq!(std::fs::read(&first.path).unwrap(), first_bytes);
-    assert_eq!(std::fs::read(&second.path).unwrap(), second_bytes);
-
-    core.kill(&terminal.address).unwrap();
-    local.stop().unwrap();
-}
 
 #[test]
 #[ignore = "needs HERDR_CORE_TEST_BINARY"]
@@ -87,9 +50,6 @@ fn a_real_core_aggregates_a_fixture_machine() {
         assert!(Instant::now() < deadline, "fixture machine did not connect");
         std::thread::sleep(Duration::from_millis(30));
     }
-    let line = core.machine_connect("lab").unwrap();
-    assert_eq!(line.machine.id, added.id);
-    assert_eq!(line.state, "connected");
     let mut events = core.subscribe().unwrap();
     assert_eq!(core.doc_get("spaceport", Some("lab")).unwrap().version, 0);
     assert_eq!(
@@ -205,24 +165,7 @@ fn a_real_core_aggregates_a_fixture_machine() {
         })
         .unwrap();
     assert!(resumed.address.starts_with("lab/"), "{}", resumed.address);
-    let bytes = [0, 255, 65];
-    let staged = core
-        .terminal_put(&resumed.address, "binary.png", &bytes)
-        .unwrap();
-    assert_eq!(staged.bytes, bytes.len());
-    assert_eq!(std::fs::read(&staged.path).unwrap(), bytes);
     let local_address = resumed.address.strip_prefix("lab/").unwrap();
-    let renamed = core.machine_rename("lab", "work").unwrap();
-    assert_eq!(renamed.id, added.id);
-    assert_eq!(renamed.name, "work");
-    assert_eq!(
-        core.terminal_get(&format!("work/{local_address}"))
-            .unwrap()
-            .address,
-        format!("work/{local_address}")
-    );
-    assert_eq!(core.machine_rm("work").unwrap(), "work");
-    assert!(core.machine_list().unwrap().machines.is_empty());
     let remote_core = remote.connect();
     assert!(
         remote_core

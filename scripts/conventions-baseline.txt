@@ -48,7 +48,6 @@ test-sleep	crates/spaceport-control-protocol/src/socket/tests/pipe.rs
 test-sleep	crates/spaceport-core-client/src/tests/backend.rs
 test-sleep	crates/spaceport-core-client/src/tests/live.rs
 test-sleep	crates/spaceport-core-client/src/tests/live/acp.rs
-test-sleep	crates/spaceport-core-client/src/tests/live/file_read.rs
 test-sleep	crates/spaceport-core-client/src/tests/live/machines.rs
 test-sleep	crates/spaceport-core-client/src/tests/live/remote_document.rs
 test-sleep	crates/spaceport-core-client/src/tests/live/remote_terminal.rs

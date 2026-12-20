@@ -8,15 +8,12 @@ mod connection;
 mod document;
 mod endpoint;
 mod event;
-mod file_read;
 mod frame;
 mod hello;
 mod labels;
 pub(crate) mod live;
 mod machine;
-mod machine_manage;
 mod observation;
-mod put;
 mod resize;
 mod stale;
 #[cfg(unix)]

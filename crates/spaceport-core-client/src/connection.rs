@@ -11,11 +11,8 @@ use crate::{
     frame::{Decoder, Frame, Kind},
     hello::{GENERATION, Hello},
     stream::{self, Attachment, End, Link, Route, Stream, Subscription},
-    wire::{
-        self, Doc, DocGet, DocSet, DocWrite, FileRead, FileReadResult, List, Subscribed, Terminal,
-    },
+    wire::{self, Doc, DocGet, DocSet, DocWrite, List, Subscribed, Terminal},
 };
-use base64::Engine as _;
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender, TryRecvError};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -48,8 +45,6 @@ const MAX_IN_FLIGHT: usize = 64;
 const MAX_OUTBOUND: usize = 1024;
 /// Frames written before the worker reads again.
 const WRITE_BATCH: usize = 64;
-/// Core's raw byte ceiling for `terminal.put`; base64 stays within our frame limit.
-pub const MAX_PUT_BYTES: usize = 8 << 20;
 
 struct Reply {
     result: std::result::Result<Value, Refusal>,
@@ -448,11 +443,6 @@ impl Core {
         self.typed(Method::MachineList, &json!({}))
     }
 
-    /// Ask Core to dial one saved machine now and report its own line.
-    pub fn machine_connect(&self, machine: &str) -> Result<wire::MachineView> {
-        self.typed(Method::MachineConnect, &json!({"machine": machine}))
-    }
-
     /// Ask Core to add an existing remote Core through SSH. No install option
     /// or alternate command transport is exposed by this call.
     pub fn machine_add(
@@ -471,23 +461,6 @@ impl Core {
                 temporary,
             },
         )
-    }
-
-    /// Rename one saved machine in Core; its permanent ID is unchanged.
-    /// Old qualified addresses stop working after Core accepts this call.
-    pub fn machine_rename(&self, machine: &str, new_name: &str) -> Result<wire::Machine> {
-        self.typed(
-            Method::MachineRename,
-            &wire::MachineRename { machine, new_name },
-        )
-    }
-
-    /// Forget one saved machine through Core. Remote terminals keep running.
-    /// A timed-out removal has an unknown outcome and must not be retried blindly.
-    pub fn machine_rm(&self, machine: &str) -> Result<String> {
-        let removed: wire::MachineRemoved =
-            self.typed(Method::MachineRm, &json!({"machine": machine}))?;
-        Ok(removed.removed)
     }
 
     /// Every terminal now, and the events after it.
@@ -540,45 +513,8 @@ impl Core {
         )
     }
 
-    /// Stage bytes for a live terminal on its exact Core-owned machine.
-    /// This does not submit the returned path to the terminal.
-    pub fn terminal_put(
-        &self,
-        terminal: &str,
-        name: &str,
-        bytes: &[u8],
-    ) -> Result<wire::PutResult> {
-        if name.trim().is_empty()
-            || name.len() > 255
-            || name.contains(['/', '\\'])
-            || name.chars().any(char::is_control)
-        {
-            return Err(Error::InvalidPutName);
-        }
-        if bytes.len() > MAX_PUT_BYTES {
-            return Err(Error::PutTooLarge {
-                size: bytes.len(),
-                limit: MAX_PUT_BYTES,
-            });
-        }
-        let data = base64::engine::general_purpose::STANDARD.encode(bytes);
-        self.typed(
-            Method::TerminalPut,
-            &wire::Put {
-                data: &data,
-                name,
-                terminal,
-            },
-        )
-    }
-
     pub fn doc_get(&self, name: &str, on: Option<&str>) -> Result<Doc> {
         self.typed(Method::DocGet, &DocGet { name, on })
-    }
-
-    /// Reads bounded UTF-8 lines from Core's target machine, without modifying the file.
-    pub fn file_read(&self, read: &FileRead<'_>) -> Result<FileReadResult> {
-        self.typed(Method::FileRead, read)
     }
 
     /// Writes `value` over `version` (from `doc_get`) and returns the new

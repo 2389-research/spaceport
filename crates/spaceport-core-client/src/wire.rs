@@ -143,32 +143,6 @@ pub(crate) struct MachineAdd<'a> {
     pub temporary: bool,
 }
 
-#[derive(Serialize)]
-pub(crate) struct MachineRename<'a> {
-    pub machine: &'a str,
-    pub new_name: &'a str,
-}
-
-#[derive(Deserialize)]
-pub(crate) struct MachineRemoved {
-    pub removed: String,
-}
-
-/// Bytes staged in a terminal's private state directory on its exact machine.
-#[derive(Serialize)]
-pub(crate) struct Put<'a> {
-    pub data: &'a str,
-    pub name: &'a str,
-    pub terminal: &'a str,
-}
-
-/// Core's staging result; `path` belongs to the target machine.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct PutResult {
-    pub bytes: usize,
-    pub path: String,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Subscribed {
     #[serde(default)]
@@ -192,30 +166,6 @@ pub struct Doc {
     pub value: Value,
     /// Zero for a name never written.
     pub version: u64,
-}
-
-/// A text file on the local Core or a Core-owned machine.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct FileRead<'a> {
-    pub path: &'a str,
-    /// Pass `Machine.id` for a remote read; names can be reassigned.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub on: Option<&'a str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cwd: Option<&'a str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub offset: Option<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub limit: Option<usize>,
-}
-
-/// Whole UTF-8 lines and their position in Core's bounded response.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct FileReadResult {
-    pub text: String,
-    pub first: usize,
-    pub last: usize,
-    pub lines: usize,
 }
 
 /// Core routes an opaque document to `on` without changing its contents.
