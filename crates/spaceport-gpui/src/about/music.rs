@@ -346,7 +346,9 @@ impl SpaceportWindow {
     /// reported, and the score of the scene on the stage while the reader has
     /// music on.
     pub(crate) fn follow_about_music(&mut self, cx: &mut Context<Self>) {
-        if self.menu.page != Some(Page::About) {
+        // A hidden window is silent: nothing is asked for while nobody is
+        // looking, and the box asks again when it is shown.
+        if self.menu.page != Some(Page::About) || self.about.hidden {
             return;
         }
         let window = cx.entity_id();

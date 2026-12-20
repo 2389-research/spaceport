@@ -35,6 +35,8 @@ mod effects;
 mod handoff;
 mod keys;
 mod mark;
+#[cfg(feature = "integration-test")]
+pub(crate) mod measure;
 mod music;
 mod nfo;
 mod pick;
@@ -60,7 +62,7 @@ mod transport;
 /// counts the scene's requests stops counting them, so the raise waits on that.
 pub(crate) const FPS: f32 = scene::FPS;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "integration-test"))]
 pub(crate) use catalog::Scene;
 #[cfg(test)]
 pub(crate) use demos::Demo;
@@ -68,9 +70,11 @@ use demos::Ink;
 use document::Room;
 pub(crate) use handoff::FrameView;
 pub(crate) use music::{Music, Owner};
-pub(crate) use session::{AboutSession, Field, Route};
 #[cfg(test)]
-pub(crate) use session::{Control, Palette, Style};
+pub(crate) use session::Control;
+pub(crate) use session::{AboutSession, Field, Route};
+#[cfg(any(test, feature = "integration-test"))]
+pub(crate) use session::{Palette, Style};
 
 pub(super) const WEBSITE: &str = "https://herdr.dev/";
 pub(super) const REPOSITORY: &str = "https://github.com/2389-research/spaceport";
@@ -155,6 +159,11 @@ impl SpaceportWindow {
             self.about.show(open);
         } else {
             self.about.hide();
+            // A box nobody is looking at is silent as well as still: the song
+            // gives back what it was playing while the consent the reader gave
+            // stays, so the window that comes back asks for it again at the
+            // phase the frozen picture holds.
+            self.about_music.stop();
         }
         cx.notify();
     }

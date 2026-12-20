@@ -10,8 +10,11 @@ use crate::about::{Demo, Field};
 use core::prelude::v1::test;
 
 mod bytes;
+mod degrade;
+mod failure;
 mod lifecycle;
 mod music;
+mod review;
 mod switch;
 mod view;
 

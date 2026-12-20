@@ -11,6 +11,7 @@ mod classic;
 mod copy;
 mod document;
 mod en_xa;
+mod fallback;
 mod ink;
 mod layout;
 mod links;
@@ -23,6 +24,7 @@ mod scene;
 mod selection;
 mod session;
 mod stage;
+mod still;
 mod transport;
 mod volume;
 mod wordmark;
@@ -89,6 +91,33 @@ fn open_the_box(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
     cx.simulate_resize(size(px(505.), px(627.)));
     open_document(view, cx);
     cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+/// One display frame of the window's About loop, as `poll_on_frame` runs it:
+/// `advance_about` at an instant a whole second after the last one it saw, so
+/// the box's 30 fps throttle lets it through without the test waiting.
+fn display_frame(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
+    view.update(cx, |view, _| {
+        view.about_since = Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.advance_about(window, cx));
+    });
+}
+
+/// Runs the background executor and draws, so a frame the display loop asked
+/// for has landed on the stage.
+fn settle(cx: &mut VisualTestContext) {
+    cx.run_until_parked();
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+}
+
+/// The picture the stage shows: its scene, treatment and instant.
+fn showing(
+    view: &Entity<SpaceportWindow>,
+    cx: &mut VisualTestContext,
+) -> Option<(Scene, Style, f64)> {
+    cx.update(|_, cx| view.read(cx).about_frame.read(cx).showing())
 }
 
 /// The window text size this window sets its document at.

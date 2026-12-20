@@ -1,10 +1,13 @@
 # About 1.0 · review slice (issue #1408)
 
-The headless half of slice 6: the compact and large layouts checked against the
-PRD's viewport set, the 1.0 route compared with the NFO row by row, the migration
-switch and its fallback audited, and one fix-up the review uncovered. The
-**native measurements are not in this file** — they need a GUI machine and are
-`not_run` here, with the run sheet at the end.
+Slice 6 as delivered. This file began as the **headless half** (PR #1460: the
+layout matrix, the NFO comparison, the switch and fallback audit, the first
+reduced-motion fix-up). The **GUI-measured half** is folded in below: the M1 Max
+measurements on a real 2× window, the compact-stage supersampling reduction, the
+render-failure fallback to the plain document, and the fix-ups the measurements
+found. §1–§3 are the headless half's record (kept, with the fallback section
+updated now that the path exists); §4 holds the measured numbers; §5–§7 the
+fix-ups and what is still open.
 
 Kit: the Dev Kit's PRD (`/tmp/about-kit/PRD.md`, §01, §04 "Migration", §06) and
 its viewport set. Branch base: `origin/main` at `d2172aa33`, where slices 1a–5b
@@ -155,66 +158,331 @@ stays reachable by Tab and by Escape in every case.
 | The legacy route's links, rows and build identity still work | `nfo.rs` | `tests/attribution.rs::ownership_rows_and_project_links_fit_the_about_box`, `tests.rs::about_box_shows_build_identity_and_opens_links` |
 | The plain credits are a working fallback box: every row, the links, and both ways out, with no stage and no transport | `Route::Plain` → `scene::panel(..., plain)` | `tests/classic.rs::the_plain_route_is_the_credits_alone_and_still_works` |
 
-**The fallback is a seam, not yet a path.** `Route::Plain` draws the NFO with no
-stage and it works, but *nothing selects it at run time*: `session.rs` says so
-("Slice 1 defines the seam; nothing selects it"), and the handoff cannot fail its
-way there — `handoff::draw::frame` is total (`(Frame, Scratch)`, no `Result`), so
-a rasterization failure has no route to report. Two follow-ups, both outside this
-slice's headless half:
+**The fallback is now a path.** It was a seam only in the headless half (nothing
+selected `Route::Plain`); the measured half built the route to it:
 
-- give the frame pass an error and have `advance_about`/`FrameView` fall back to
-  `Route::Plain` on it (the PRD's "If rendering fails, use the plain document");
-- a test that a failed frame leaves the plain document on the panel with OK and
-  Escape still working.
+- `handoff::draw::frame` returns a typed `Result<_, Error>` (`handoff/error.rs`:
+  `Error::Picture` when the picture is not the box it was drawn for, and
+  `Error::Panicked`), and the worker wrapper `draw::rendered` runs the draw in
+  `catch_unwind`, so a scene that panics becomes the same typed failure instead
+  of unwinding through the executor.
+- a failed frame stops the handoff (`Handoff::fail`: job slot and waiting request
+  cleared, the stage picture retired), and the window's next display frame calls
+  `fall_back_to_plain`: the song goes, the handoff shuts, `Route::Plain` shows
+  the credits with every row, OK and Escape still work, and nothing is asked of
+  the renderer again until the box opens anew.
+- tests: `tests/fallback.rs` (the typed failure and a panicking draw through a
+  `FrameView` injection both reach the plain document with all rows, OK closes
+  it, Escape closes it, and a reopen tries the renderer again) and
+  `handoff/tests/failure.rs` (the panic seam and the stopped handoff).
 
 **The migration switch does not flip in this change.** The ordinary route was
 already the 1.0 one before this branch, and per the PRD it is only *complete* once
 the targets in §4 have been measured on a GUI machine. Nothing here removes
 classic, and no default changed.
 
-## 4 · Measurements: `not_run` on this machine
+## 4 · Measurements: the M1 Max half
 
-No GUI session, no audio device, no release window, no captures. Every cell below
-is `not_run`, and the run sheet names what a GUI machine must do to fill it.
+Every cell below that carries a number was measured on this machine by the
+harness committed beside this file; a cell this run did not measure says
+`not_run` and §4.4 says why.
 
-| Target (§06) | Method | 1× M1 Max | 2× M1 Max | 1× lower-powered | 2× lower-powered |
-|---|---|---|---|---|---|
-| First art ≤ 150 ms p95 over 30 opens, NFO shown without awaiting art | release build, 30 opens per device scale | not_run | not_run | not_run | not_run |
-| p95 worker ≤ 22 ms | 60 s per style and per scene, 30 fps requested | not_run | not_run | not_run | not_run |
-| UI presentation ≤ 4 ms | same run, per frame | not_run | not_run | not_run | not_run |
-| < 2 % missed 33.3 ms deadlines | same run | not_run | not_run | not_run | not_run |
-| ≤ 48 MiB incremental CPU per visible session | peak resident minus baseline app and GPU driver | not_run | not_run | not_run | not_run |
-| No steady climb over 100 switches and 50 open/close cycles | resident memory after each batch | not_run | not_run | not_run | not_run |
-| No recurring paint while paused, hidden, reduced or closed | frame counter + GPU present counter, 60 s per state | not_run | not_run | not_run | not_run |
-| No sound while hidden or closed | audio device active-stream counter | not_run | not_run | not_run | not_run |
-| Terminal input still responsive while About is open | typing latency in a pane behind the box | not_run | not_run | not_run | not_run |
-| Each supported graphics backend | repeat every row on Metal, and on Linux on the supported backend | not_run | not_run | not_run | not_run |
+### 4.1 Verified inputs
 
-### Run sheet for a GUI machine
+| Input | Value |
+|---|---|
+| Code measured | the merge commit this evidence is committed in — main's headless half with the measured half, harness and raw logs folded into the same change |
+| Date | 2026-12-19 |
+| Machine | Apple MacBookPro18,4, Apple M1 Max (10 CPU cores, 24-core GPU), 32 GiB |
+| OS | macOS 26.7.1 (25G313), arm64, Darwin 25.6.0 |
+| Display | BenQ RD320UA, 5120 × 2880, "looks like 2560 × 1440" @ 60 Hz, the only display, device scale 2× |
+| Toolchain | rustc 1.100.0 (0ef1bc386 2026-11-09), cargo 1.100.0 |
+| Build | `cargo test --release --locked -p spaceport-gpui --features integration-test`, release profile, development channel |
+| Graphics backend | macOS Metal (GPUI's `gpui_platform_macos` Metal renderer; the only backend GPUI builds on macOS) |
+| Session | The display was locked and asleep (`CGSSessionScreenIsLocked` true); the run held it awake with `caffeinate -u -t 3300` so the window's `CADisplayLink` paced frames. The window reported active (`is_window_active` true). |
+| Raw logs | [`about-review-native-2x.log`](about-review-native-2x.log), [`about-review-headless.log`](about-review-headless.log) |
 
-1. Build a release bundle: `just bundle release` on macOS (`cargo build --locked
-   --release -p spaceport-gpui` elsewhere), and run it from the bundle so the OS
-   window and GPU path are the shipped ones.
-2. Pin one scene at a time: `SPACEPORT_ABOUT_SCENE=<slug>` for each of the ten
-   catalog slugs, and `SPACEPORT_ABOUT_DEMO=starfield` etc. for the five legacy
-   demos. Both pins are development-build only.
-3. Open and close about 30 times (Help → About, Escape) with a screen recorder on
-   and time the first presented art from the open to the first frame in the
-   window; take the p95 of the 30.
-4. With one scene open for 60 s, record worker time and UI present time per frame
-   and the missed 33.3 ms deadlines, for Vector and for Pixel, at 1× and 2×
-   (`HERDR_UI_SCALE` or the display's own scaling).
-5. Take peak resident memory of the app process with About closed, with one
-   session visible, and after 100 scene switches and 50 open/close cycles; report
-   the difference against the baseline app and the GPU driver.
-6. Repeat the six states — running, paused, window hidden, OS reduced motion on,
-   box closed, and scrolled so the stage is off screen — for 60 s each, counting
-   painted frames and audio streams started.
-7. Capture the seven viewports of §2 at 1× and 2×, in the default Full color,
-   dark panel, lettering on, plus one Mono and one Tinted still, and attach them
-   to the PR beside the kit's own frames.
-8. Write the table above with the numbers, and record every exception with the
-   measurement that produced it.
+### 4.2 Method
+
+**Native window (the real About box).** `crates/spaceport-gpui/src/smoke_about_measure.rs`,
+launched by `tests/about_review.rs` in a private sandbox. It opens the box
+through its own `open_about`; the stage asks for every picture through the
+window's own `advance_about` on the window's `CADisplayLink` frames. The
+`--sidebar-test` window skips the app's general `poll_on_frame` loop (which
+reconnects daemons and polls terminals), so the fixture installs the same About
+callback on each display frame — the production request/presentation path at the
+platform's 60 Hz cadence with the box's own 30 fps throttle on top (a 33.3 ms
+interval over 16.7 ms frames, so a 60 s leg asks for about 1,364–1,429 pictures).
+
+```sh
+export CARGO_TARGET_DIR=…/target
+cargo test --release --locked -p spaceport-gpui --features integration-test --test about_review --no-run
+caffeinate -u -t 3300 &
+HERDR_ABOUT_MEASURE_SECONDS=60 cargo test --release --locked -p spaceport-gpui \
+  --features integration-test --test about_review about_review_measurements -- --ignored --nocapture
+```
+
+Counters (`about::measure`, compiled only with `--features integration-test`,
+idle until a run begins):
+
+- **Asked / presented.** `asked` is a request `Handoff::want` took for a picture
+  the stage did not already have; `presented` is a frame `Handoff::accept`
+  installed on the stage. One job in flight, the newest request replaces the
+  oldest waiting one.
+- **Missed 33.3 ms deadline.** A request never presented before a newer one
+  replaced it: `asked − presented` over the leg; a picture still in flight at the
+  end is drained for up to 200 ms first.
+- **Worker.** Wall time around `draw::rendered` on GPUI's background executor:
+  scene pass (Vector or Pixel raster), edge/score chrome, resample and BGRA pass
+  into the stage box; excludes the window's texture upload.
+- **UI presentation.** Four `Instant` scopes on the UI thread — `advance`
+  (`advance_about`), `finish` (filing a finished frame), `render` (stage view
+  element build), `paint` (`paint_image`, including the upload for a new
+  picture). The reported `ui_p95` is the sum of the four p95s, a conservative
+  upper bound.
+- **First art.** Wall time from `open_about` to the first stage paint carrying a
+  picture (`measure::art_painted`, after `paint_image`). The NFO is checked on
+  the first draw after the open (painted publisher text probe, stage picture
+  absent) and the open is checked silent (`music_off` true, no song heard).
+- **Resident memory.** `sysinfo` resident set for this process on a dedicated
+  thread; incremental is the peak during the visible session minus the baseline
+  with the same window open and About closed. Process-wide RSS — shared
+  libraries and the Metal driver's allocations sit in both numbers.
+- **Inactive.** Counters cleared; `asked`, `presented`, `worker` draws and view
+  `notifies` must all be 0. `host_renders` is recorded, not a target: the
+  fixture's 40-agent sidebar snapshot animates its working marks and redraws the
+  host window (60 renders in the 2 s paused stretch), which is pre-existing host
+  animation, not About work.
+
+**Headless legs (1× device boxes and the raster comparison).** This Mac has one
+display, at 2×, so a native 1× window was not available; the 1× legs run the same
+worker and stage view in the release unit-test binary
+(`crates/spaceport-gpui/src/about/handoff/tests/review.rs`):
+
+```sh
+cargo test --release --locked -p spaceport-gpui --bin spaceport \
+  -- about::handoff::tests::review -- --ignored --nocapture --test-threads=1
+```
+
+- `worker_legs`: `draw::frame` at the exact 1× and 2× device box of 505 × 627
+  (268 × 151 at 1×, 536 × 301 at 2×), 1,800 frames (60 s at 30 fps) per scene and
+  treatment, scratch reused as the handoff reuses it.
+- `cold_first_frames`: 30 fresh scratches at each scale.
+- `viewport_sweep`: the seven viewports at 1× and 2×, device box, which raster
+  the compact rule picks, 180 frames of the heaviest scene per treatment.
+- `presentation_legs`: GPUI's headless test window at scale 1.0 and 2.0:
+  `finish` and `window.draw` (stage element build + `paint_image`, no GPU upload).
+- `raster_cost`: the same scene and instant on the full 1600 × 900 Vector raster
+  and on the reduced 800 × 450 one, both resampled to the reference 2× stage box
+  (536 × 301), 180 frames each — the supersampling reduction isolated from
+  everything else.
+
+### 4.3 Targets against the measurements
+
+| Target (§06) | How measured | M1 Max 2× (native) | M1 Max 1× (headless worker; no native 1× window) | Lower-powered machine |
+|---|---|---|---|---|
+| First art ≤ 150 ms p95 over 30 opens, NFO shown without awaiting art | release build, 30 opens at 505 × 627 | **p95 83.81 ms**, p50 70.55, max 84.70; NFO without art 30/30; silent opens 30/30 — **meets** | not_run natively (no 1× display); worker cold first frame p95 4.702 ms at the 1× box (see §4.4) | not_run |
+| p95 worker ≤ 22 ms | 60 s per style and scene | **worst 20.78 ms** at the reference box (536 × 301), **worst 19.55 ms** at the large box (932 × 524); all 40 legs under 22 — **meets** | worst p95 across the 20 1× legs 9.178 ms at 268 × 151, n = 1,800 each — **meets** | not_run |
+| UI presentation ≤ 4 ms | same run, per frame, sum of four p95 scopes | worst 1.31 ms (reference), worst 2.48 ms (large) — **meets** | headless `finish` p95 ≤ 0.007 ms, `draw` p95 ≤ 0.034 ms at both scales (no GPU upload) | not_run |
+| < 2 % missed 33.3 ms deadlines | same run, asked − presented | **0.0%** on all 40 legs (0 missed) — **meets** | not applicable (no display link; worker-only) | not_run |
+| ≤ 48 MiB incremental CPU per visible session | peak RSS − baseline with About closed, large 2× stage | **13,136 KiB** (baseline 118,848, peak 131,984) — **meets** | not measured separately | not_run |
+| No steady climb over 100 switches and 50 open/close cycles | RSS after each batch | 100 switches 132,752 KiB; 25 cycles 134,400 KiB = 50 cycles 134,400 KiB; final 132,208 KiB (13,360 over baseline); 346 textures dropped — **meets** | not measured | not_run |
+| No recurring paint while paused, hidden, reduced or closed | asked / presented / worker / notifies, 2 s per state (1.5 s closed) | all four counters 0 in every state — **meets** (2 s stretches, not the PRD's 60 s; host window still draws for its own animated sidebar) | covered by headless tests (`tests/still.rs`, `tests/session.rs`) | not_run |
+| No sound while hidden or closed | song state (`heard()`, consent) at zero volume | closed: silent; hidden: song stopped, consent kept, resumed at the frozen phase on show (`true`, scene 0.083 → 0.117 s) — **meets** (song state, not a device-active-stream counter) | covered by `tests/music.rs::hiding_the_window_stops_the_song_and_showing_resumes_it` | not_run |
+| Terminal input still responsive while About is open | typing latency in a pane behind the box | **not_run** — the fixture opened no terminal and installed no input probe | not_run | not_run |
+| Each supported graphics backend | repeat every row | Metal only (macOS); Linux/Windows backends **not_run** | not_run | not_run |
+
+### 4.4 Numbers behind the table
+
+**First art** (native 2×, 505 × 627, 30 opens):
+
+| n | p50 | p95 | max | NFO shown without art | Silent opens |
+|---:|---:|---:|---:|---:|---:|
+| 30 | 70.55 ms | 83.81 ms | 84.70 ms | 30/30 | 30/30 |
+
+**Motion, reference viewport 505 × 627** (stage 268x151 logical, 536x301 device at 2×; Vector draws the compact 800 × 450 raster, Pixel 480 × 270; 60 s per leg):
+
+| Style | Scene | Asked | Missed | Worker p50 | Worker p95 | Worker max | Advance p95 | Finish p95 | Render p95 | Paint p95 | UI p95 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Vector | OuterTrack | 1,369 | 0.00% | 8.37 | 17.02 | 35.11 | 0.03 | 0.01 | 0.01 | 0.57 | 0.61 |
+| Vector | LastExit | 1,375 | 0.00% | 8.50 | 18.37 | 34.21 | 0.03 | 0.01 | 0.01 | 0.58 | 0.62 |
+| Vector | ChromeRelay | 1,365 | 0.00% | 9.16 | 18.19 | 30.02 | 0.03 | 0.01 | 0.01 | 0.67 | 0.72 |
+| Vector | BadSector | 1,378 | 0.00% | 6.39 | 16.13 | 29.40 | 0.04 | 0.01 | 0.01 | 0.80 | 0.85 |
+| Vector | SeaOfRam | 1,377 | 0.00% | 8.76 | 18.63 | 33.67 | 0.04 | 0.01 | 0.01 | 0.80 | 0.86 |
+| Vector | BurnRate | 1,375 | 0.00% | 6.59 | 16.94 | 30.22 | 0.04 | 0.01 | 0.01 | 0.97 | 1.03 |
+| Vector | LiquidSignal | 1,371 | 0.00% | 11.03 | 20.75 | 35.70 | 0.03 | 0.01 | 0.01 | 0.61 | 0.65 |
+| Vector | SpriteRider | 1,386 | 0.00% | 8.37 | 18.50 | 35.30 | 0.03 | 0.01 | 0.01 | 0.95 | 1.00 |
+| Vector | DeepPacket | 1,375 | 0.00% | 10.25 | 19.99 | 33.72 | 0.03 | 0.01 | 0.01 | 0.80 | 0.85 |
+| Vector | BounceTest | 1,386 | 0.00% | 8.64 | 19.74 | 36.41 | 0.03 | 0.01 | 0.01 | 0.68 | 0.73 |
+| Pixel | OuterTrack | 1,381 | 0.00% | 5.09 | 15.53 | 34.23 | 0.04 | 0.01 | 0.01 | 1.00 | 1.05 |
+| Pixel | LastExit | 1,386 | 0.00% | 4.30 | 15.09 | 27.21 | 0.04 | 0.01 | 0.01 | 1.25 | 1.31 |
+| Pixel | ChromeRelay | 1,373 | 0.00% | 11.41 | 20.78 | 51.52 | 0.03 | 0.01 | 0.01 | 0.31 | 0.35 |
+| Pixel | BadSector | 1,387 | 0.00% | 3.86 | 13.45 | 32.59 | 0.04 | 0.01 | 0.01 | 1.05 | 1.11 |
+| Pixel | SeaOfRam | 1,368 | 0.00% | 6.05 | 15.79 | 29.95 | 0.04 | 0.01 | 0.01 | 0.80 | 0.86 |
+| Pixel | BurnRate | 1,374 | 0.00% | 5.42 | 16.47 | 35.33 | 0.06 | 0.01 | 0.01 | 0.83 | 0.91 |
+| Pixel | LiquidSignal | 1,380 | 0.00% | 4.69 | 14.57 | 29.58 | 0.04 | 0.01 | 0.01 | 0.89 | 0.95 |
+| Pixel | SpriteRider | 1,367 | 0.00% | 3.30 | 12.64 | 29.98 | 0.03 | 0.01 | 0.01 | 0.86 | 0.91 |
+| Pixel | DeepPacket | 1,378 | 0.00% | 9.17 | 18.64 | 35.84 | 0.04 | 0.01 | 0.01 | 0.68 | 0.74 |
+| Pixel | BounceTest | 1,386 | 0.00% | 5.15 | 13.38 | 22.01 | 0.04 | 0.01 | 0.01 | 1.01 | 1.08 |
+
+**Motion, large viewport 1600 × 1000** (stage 466x262 logical, 932x524 device at 2×; Vector draws the full 1600 × 900 raster, Pixel 480 × 270; 60 s per leg):
+
+| Style | Scene | Asked | Missed | Worker p50 | Worker p95 | Worker max | Advance p95 | Finish p95 | Render p95 | Paint p95 | UI p95 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Vector | OuterTrack | 1,409 | 0.00% | 12.93 | 16.51 | 29.35 | 0.02 | 0.01 | 0.01 | 0.53 | 0.56 |
+| Vector | LastExit | 1,397 | 0.00% | 13.28 | 15.83 | 20.98 | 0.02 | 0.01 | 0.01 | 0.50 | 0.53 |
+| Vector | ChromeRelay | 1,402 | 0.00% | 12.33 | 17.28 | 30.69 | 0.02 | 0.01 | 0.01 | 0.54 | 0.57 |
+| Vector | BadSector | 1,374 | 0.00% | 12.27 | 19.55 | 36.06 | 0.03 | 0.01 | 0.01 | 0.65 | 0.68 |
+| Vector | SeaOfRam | 1,391 | 0.00% | 12.63 | 17.79 | 36.78 | 0.02 | 0.01 | 0.01 | 0.57 | 0.60 |
+| Vector | BurnRate | 1,373 | 0.00% | 11.66 | 19.28 | 60.85 | 0.03 | 0.01 | 0.01 | 0.61 | 0.65 |
+| Vector | LiquidSignal | 1,410 | 0.00% | 13.31 | 15.26 | 55.21 | 0.02 | 0.01 | 0.01 | 0.45 | 0.47 |
+| Vector | SpriteRider | 1,389 | 0.00% | 12.37 | 17.24 | 28.76 | 0.02 | 0.01 | 0.01 | 0.55 | 0.58 |
+| Vector | DeepPacket | 1,405 | 0.00% | 12.97 | 15.81 | 51.41 | 0.02 | 0.01 | 0.01 | 0.49 | 0.52 |
+| Vector | BounceTest | 1,407 | 0.00% | 12.94 | 15.90 | 26.44 | 0.02 | 0.01 | 0.01 | 0.51 | 0.54 |
+| Pixel | OuterTrack | 1,375 | 0.00% | 8.56 | 17.41 | 38.65 | 0.04 | 0.01 | 0.01 | 1.96 | 2.01 |
+| Pixel | LastExit | 1,379 | 0.00% | 6.71 | 15.52 | 31.42 | 0.04 | 0.01 | 0.01 | 2.20 | 2.26 |
+| Pixel | ChromeRelay | 1,390 | 0.00% | 12.15 | 17.45 | 29.00 | 0.02 | 0.01 | 0.01 | 0.52 | 0.56 |
+| Pixel | BadSector | 1,382 | 0.00% | 6.71 | 14.58 | 29.40 | 0.04 | 0.01 | 0.01 | 1.99 | 2.04 |
+| Pixel | SeaOfRam | 1,383 | 0.00% | 9.05 | 17.65 | 31.87 | 0.04 | 0.01 | 0.01 | 1.74 | 1.79 |
+| Pixel | BurnRate | 1,383 | 0.00% | 8.46 | 17.86 | 31.35 | 0.04 | 0.01 | 0.01 | 1.61 | 1.66 |
+| Pixel | LiquidSignal | 1,378 | 0.00% | 7.88 | 17.70 | 29.01 | 0.04 | 0.01 | 0.01 | 2.08 | 2.14 |
+| Pixel | SpriteRider | 1,371 | 0.00% | 4.58 | 13.62 | 25.33 | 0.03 | 0.01 | 0.01 | 2.01 | 2.05 |
+| Pixel | DeepPacket | 1,364 | 0.00% | 10.56 | 17.36 | 32.59 | 0.03 | 0.01 | 0.01 | 0.83 | 0.87 |
+| Pixel | BounceTest | 1,374 | 0.00% | 6.74 | 14.21 | 37.01 | 0.04 | 0.01 | 0.01 | 2.42 | 2.48 |
+
+**Isolated raster cost** (Vector, same 536 × 301 destination, 180 frames each):
+
+| Scene | Full 1600 × 900 p50 | Full p95 | Reduced 800 × 450 p50 | Reduced p95 |
+|---|---:|---:|---:|---:|
+| OuterTrack | 7.452 | 7.768 | 3.709 | 3.891 |
+| LastExit | 9.365 | 9.776 | 4.145 | 4.290 |
+| ChromeRelay | 6.024 | 8.571 | 3.509 | 3.620 |
+| BadSector | 4.449 | 4.627 | 2.317 | 2.451 |
+| SeaOfRam | 5.946 | 6.159 | 3.403 | 3.514 |
+| BurnRate | 4.576 | 4.837 | 2.443 | 3.611 |
+| LiquidSignal | 9.970 | 11.005 | 4.889 | 4.990 |
+| SpriteRider | 6.059 | 6.332 | 2.921 | 2.971 |
+| DeepPacket | 8.604 | 8.839 | 4.073 | 4.291 |
+| BounceTest | 7.772 | 9.478 | 4.018 | 4.185 |
+
+The reduced raster costs about half the full one at the same box (p50 3.5–4.1 ms
+against 6.0–9.4 ms across the ten scenes; p95 ratios similar).
+
+**Memory** (native 2×, large stage 932 × 524):
+
+| Reading | KiB |
+|---|---:|
+| Baseline (window open, About closed) | 118,848 |
+| Visible session peak | 131,984 |
+| **Incremental (peak − baseline)** | **13,136** |
+| After 100 switches | 132,752 |
+| After 25 open/close cycles | 134,400 |
+| After 50 open/close cycles | 134,400 |
+| Final (0.5 s after the cycles) | 132,208 |
+| Final incremental over baseline | 13,360 |
+| Textures dropped by the window | 346 |
+
+**Inactive states** (native 2×, counters cleared per stretch):
+
+| State | Asked | Presented | Worker draws | Root notifies | Host renders | Sound / state |
+|---|---:|---:|---:|---:|---:|---|
+| Paused (2 s) | 0 | 0 | 0 | 0 | 60 | not asked |
+| Reduced motion (2 s) | 0 | 0 | 0 | 0 | 0 | not asked |
+| Closed (1.5 s) | 0 | 0 | 0 | 0 | 0 | silent `true` |
+| Hidden (2 s) | 0 | 0 | 0 | 0 | 0 | stopped `true`, consent kept `true`, hidden `true`, active `false` |
+
+A still repaints on a direct change: while paused a treatment change and a
+resize each drew one picture; under reduced motion a treatment change drew one.
+On show the hidden box resumed its song (`resumed=true`, frozen
+scene 0.083 s → shown 0.117 s).
+
+**Headless 1× worker legs** (505 × 627 → 268 × 151 device, compact 800 × 450
+Vector raster, 1,800 frames per scene and style):
+
+| Scene | Style | Raster | n | p50 | p95 | max |
+|---|---|---|---:|---:|---:|---:|
+| OuterTrack | Vector | 800x450 | 1800 | 2.580 | 2.800 | 18.271 |
+| LastExit | Vector | 800x450 | 1800 | 3.011 | 3.461 | 28.975 |
+| ChromeRelay | Vector | 800x450 | 1800 | 2.507 | 4.835 | 131.533 |
+| BadSector | Vector | 800x450 | 1800 | 1.255 | 2.512 | 5.929 |
+| SeaOfRam | Vector | 800x450 | 1800 | 2.286 | 2.566 | 112.712 |
+| BurnRate | Vector | 800x450 | 1800 | 1.406 | 1.520 | 5.599 |
+| LiquidSignal | Vector | 800x450 | 1800 | 3.964 | 5.548 | 77.753 |
+| SpriteRider | Vector | 800x450 | 1800 | 1.891 | 3.027 | 139.757 |
+| DeepPacket | Vector | 800x450 | 1800 | 3.003 | 9.178 | 91.960 |
+| BounceTest | Vector | 800x450 | 1800 | 2.932 | 4.345 | 28.011 |
+| OuterTrack | Pixel | 480x270 | 1800 | 1.489 | 2.492 | 21.794 |
+| LastExit | Pixel | 480x270 | 1800 | 0.897 | 1.079 | 4.264 |
+| ChromeRelay | Pixel | 480x270 | 1800 | 6.505 | 8.946 | 55.912 |
+| BadSector | Pixel | 480x270 | 1800 | 0.768 | 0.961 | 3.392 |
+| SeaOfRam | Pixel | 480x270 | 1800 | 1.949 | 2.302 | 9.349 |
+| BurnRate | Pixel | 480x270 | 1800 | 1.818 | 2.449 | 29.920 |
+| LiquidSignal | Pixel | 480x270 | 1800 | 1.195 | 1.293 | 4.327 |
+| SpriteRider | Pixel | 480x270 | 1800 | 0.891 | 1.007 | 3.336 |
+| DeepPacket | Pixel | 480x270 | 1800 | 3.580 | 4.802 | 42.696 |
+| BounceTest | Pixel | 480x270 | 1800 | 0.923 | 1.082 | 5.795 |
+
+**Cold first frames** (30 opens, fresh scratch, worker only):
+
+| Scale | Viewport | Device | Raster | n | p50 | p95 | max |
+|---|---|---|---|---:|---:|---:|---:|
+| 1x | 505x627 | 268x151 | 800x450 | 30 | 3.136 | 4.702 | 7.452 |
+| 2x | 505x627 | 536x301 | 800x450 | 30 | 3.782 | 5.180 | 13.369 |
+
+**Headless presentation** (GPUI test window, no GPU upload):
+
+| Scale | Device | n | Finish p50 | Finish p95 | Draw p50 | Draw p95 |
+|---|---|---:|---:|---:|---:|---:|
+| 1x | 268x151 | 120 | 0.002 | 0.007 | 0.011 | 0.031 |
+| 2x | 536x301 | 120 | 0.002 | 0.007 | 0.013 | 0.034 |
+
+**Viewport sweep** (180 frames, heaviest scene per treatment):
+
+| Scale | Viewport | Device | Raster | Style | Scene | p50 | p95 |
+|---|---|---|---|---|---|---:|---:|
+| 1x | 320x580 | 213x120 | 800x450 | Vector | LiquidSignal | 3.716 | 3.877 |
+| 1x | 320x580 | 213x120 | 480x270 | Pixel | OuterTrack | 1.404 | 1.494 |
+| 2x | 320x580 | 427x240 | 800x450 | Vector | LiquidSignal | 4.291 | 4.494 |
+| 2x | 320x580 | 427x240 | 480x270 | Pixel | OuterTrack | 1.710 | 1.857 |
+| 1x | 360x600 | 220x124 | 800x450 | Vector | LiquidSignal | 3.717 | 3.892 |
+| 1x | 360x600 | 220x124 | 480x270 | Pixel | OuterTrack | 1.380 | 1.423 |
+| 2x | 360x600 | 440x247 | 800x450 | Vector | LiquidSignal | 4.349 | 4.526 |
+| 2x | 360x600 | 440x247 | 480x270 | Pixel | OuterTrack | 1.736 | 1.928 |
+| 1x | 375x800 | 337x190 | 800x450 | Vector | LiquidSignal | 4.035 | 5.249 |
+| 1x | 375x800 | 337x190 | 480x270 | Pixel | OuterTrack | 1.598 | 2.215 |
+| 2x | 375x800 | 674x379 | 800x450 | Vector | LiquidSignal | 5.543 | 5.813 |
+| 2x | 375x800 | 674x379 | 480x270 | Pixel | OuterTrack | 2.346 | 2.440 |
+| 1x | 505x627 | 268x151 | 800x450 | Vector | LiquidSignal | 3.788 | 3.936 |
+| 1x | 505x627 | 268x151 | 480x270 | Pixel | OuterTrack | 1.446 | 1.500 |
+| 2x | 505x627 | 536x301 | 800x450 | Vector | LiquidSignal | 4.649 | 4.808 |
+| 2x | 505x627 | 536x301 | 480x270 | Pixel | OuterTrack | 1.966 | 2.012 |
+| 1x | 800x600 | 220x124 | 800x450 | Vector | LiquidSignal | 3.790 | 3.927 |
+| 1x | 800x600 | 220x124 | 480x270 | Pixel | OuterTrack | 1.416 | 1.547 |
+| 2x | 800x600 | 440x247 | 800x450 | Vector | LiquidSignal | 4.436 | 4.607 |
+| 2x | 800x600 | 440x247 | 480x270 | Pixel | OuterTrack | 1.793 | 1.918 |
+| 1x | 1024x768 | 466x262 | 800x450 | Vector | LiquidSignal | 4.563 | 4.840 |
+| 1x | 1024x768 | 466x262 | 480x270 | Pixel | OuterTrack | 1.827 | 1.930 |
+| 2x | 1024x768 | 932x524 | 1600x900 | Vector | LiquidSignal | 12.356 | 15.157 |
+| 2x | 1024x768 | 932x524 | 480x270 | Pixel | OuterTrack | 3.404 | 3.491 |
+| 1x | 1600x1000 | 466x262 | 800x450 | Vector | LiquidSignal | 4.513 | 4.622 |
+| 1x | 1600x1000 | 466x262 | 480x270 | Pixel | OuterTrack | 1.851 | 1.952 |
+| 2x | 1600x1000 | 932x524 | 1600x900 | Vector | LiquidSignal | 12.393 | 12.996 |
+| 2x | 1600x1000 | 932x524 | 480x270 | Pixel | OuterTrack | 3.412 | 3.457 |
+
+### 4.5 Exceptions and measurements not taken
+
+| Item | Status | Reason and what was measured instead |
+|---|---|---|
+| Lower-powered supported machine | **not_run** | No second machine was available; only the M1 Max above. Still to take. |
+| Second graphics backend | **not_run** | macOS builds GPUI with Metal only; Linux/Windows backends not run. |
+| Native 1× window | **not_run** | One 2× display; changing the operator's display scaling is not acceptable. 1× legs measured through the same worker at exact 1× boxes and GPUI's headless window (no GPU upload) — labelled above, not dressed as native. |
+| Native GPU texture upload at 1× | **not_run** | Same reason; upload is inside the native 2× `paint` scope only. |
+| Terminal input latency while About is open | **not_run** | No terminal in the fixture, no input probe; still to take. |
+| Native captures of the seven viewports | **not_run** | The session was locked; the layout matrix stays headless (§2). |
+| Display-link pacing of the real `poll_on_frame` | **partly** | `--sidebar-test` windows skip `poll_on_frame`; the fixture installed the identical `advance_about` callback on the platform's 60 Hz frames. Panel vsync latency is not isolated. |
+| Inactive stretches | 2 s (1.5 s closed), not 60 s | The same counters over a shorter run; host window still draws for its animated sidebar, no About work. |
+| Sound hidden/closed | song state, zero volume | Device opened at volume 0 so the machine stayed quiet; device-active-stream counter not instrumented. |
+| UI presentation | sum of per-scope p95s | Conservative upper bound; all well under 4 ms. |
 
 ## 5 · Fix-ups this review produced
 
@@ -240,42 +508,90 @@ is `not_run`, and the run sheet names what a GUI machine must do to fill it.
    flag, so the transport's Pause control keeps saying what the reader set and
    turning the host's setting off resumes the picture; a box under reduced motion
    therefore reports `paused == false` while it is a still.
-   The window's per-frame read is one line in `window.rs::advance_about` and is
-   **not covered by a test**: the test window built by
-   `sidebar::layout_tests::fixture_window` does not install the frame loop a
-   constructed window installs (`window::poll_on_frame`, registered in
-   `window/construct.rs`), so no test frame reaches `advance_about`. What is
-   covered is every rule it calls.
+   The window's per-frame read is one line in `window.rs::advance_about`. The
+   fixture window does not install `poll_on_frame` (`window/construct.rs`), so
+   `about/tests/still.rs` drives `advance_about` directly with a posed
+   `about_since`: reduced motion holds the picture and notifies nothing, a
+   treatment or size change still draws one picture, and a paused box with its
+   song playing paints nothing. The native `reduced` and `paused` legs of §4.4
+   repeat the same check in the real window.
 
-## 6 · Degradation order: an exception still to build
+2. **The stage never started on its own.** `advance_about` fell back to
+   `since = now` when `about_since` was `None` and returned before setting it, so
+   the first display frame of an open left `about_since` unset and no picture was
+   ever asked for. The first frame now only starts the interval
+   (`about_since = Some(now)` and return), and the next frame a whole interval
+   later asks for first art. Regression test:
+   `tests/still.rs::the_stage_starts_on_the_first_display_frames_after_an_open`;
+   the native first-art leg (§4.4) proves it in the real window.
+3. **A hidden window kept playing About's music.** `about_visibility` hid the box
+   and froze its clocks but the stream kept sounding, and `follow_about_music`
+   kept asking while hidden. Hiding now stops the song (keeping the reader's
+   consent), `follow_about_music` does nothing while hidden, and showing asks for
+   it again at the frozen phase. Tests:
+   `tests/music.rs::hiding_the_window_stops_the_song_and_showing_resumes_it` and
+   the native `hidden` leg (§4.4: stopped, consent kept, resumed).
+4. **A paused box with its song playing repainted every frame** (the window's
+   notify ran on every tick). Covered by main's `asks_for_picture` rule above,
+   and now also by the native `paused` leg: 0 asked, 0 presented, 0 notifies over
+   2 s while the song's clock runs.
+5. **The compact-stage supersampling reduction and the failure fallback** (§6):
+   see that section.
 
-The PRD's degradation rule (§06) — "First reduce supersampling on compact
+## 6 · Degradation order: supersampling reduced, failure caught, thinning open
+
+The PRD's degradation rule (§06): "First reduce supersampling on compact
 displays, then reduce interior strokes symmetrically", keeping outline, identity,
-controls, score timing and content — **is not implemented anywhere in the tree**
-as this branch stands.
+controls, score timing and content; "If rendering fails, use the plain document."
 
-- There is no load- or size-driven supersampling switch: the Vector raster is
-  always drawn at its fixed 1600 × 900 and filtered down to the stage
-  (`handoff/draw.rs::raster`, `resample`), and Pixel always at 480 × 270 with
-  nearest sampling.
-- There is no symmetric interior thinning: `render/liquid.rs` draws every strand
-  it is told to (the PRD's "under load thin interior strands symmetrically"
-  sentence has no counterpart), and nothing in `render/` or `handoff/` decides
-  what to drop under pressure.
-- There is also no failure path to fall back from: `draw::frame` is total, so
-  "if rendering fails, use the plain document" has nothing to catch yet (§3).
+**Supersampling reduction — implemented.** The Vector raster is 1600 × 900 (two
+samples a logical unit) and the reduced raster is 800 × 450 (one sample a unit).
+`render/vector.rs` now reads the scale from the surface width
+(`surface.width() / 800`), so the ten scenes draw on either surface, and
+`handoff/draw.rs::raster(style, destination)` keeps the full raster on a stage
+whose device box is at least 800 px wide and drops to the reduced raster below
+(`COMPACT_WIDTH = 800`). Pixel is 480 × 270 whole pixels and is unchanged.
 
-This is a renderer concern that slices 3/4 own, not a review fix-up: it needs a
-decided policy (which displays count as compact, what the thinning step is) that
-this slice should not invent. Recorded here as an unmet §06 target with no
-measurement — there is nothing to measure.
+- Rule at each viewport: every 1× stage is compact (the panel caps the stage at
+  466 units, so 1× boxes are 213–466 px wide); at 2× the reference box
+  (536 × 301) is compact and 1024 × 768 (932 × 524) and the large Retina window
+  keep the full raster. Pinned in
+  `handoff/tests/degrade.rs::the_compact_rule_follows_the_device_box` and
+  `a_large_retina_stage_keeps_the_full_supersampled_raster`.
+- The full raster is byte-pinned: all ten Vector scenes at t = 1.25 s have a
+  digest in `the_full_raster_draws_today_bytes`; any change to the full path
+  fails it.
+- The reduced drawing is the same scene: against the full raster at one
+  400 × 225 box it differs by a mean of 2.6–9.3 levels a channel (2.6 Bad Sector
+  … 9.3 Liquid Signal), its ink coverage is 0.98–1.15× the full drawing's, it
+  keeps the edge-scale marks and the score strips, moves the strips with the
+  beat, keeps the lettering, and all ten scenes draw distinct reduced pictures
+  (`a_compact_stage_keeps_the_drawing_its_chrome_and_its_identity`). The
+  reduced raster's primitives are pinned at 800 × 450 in `render/tests/reduced.rs`.
+- What it yields at the reference 2× box: the same scene at the same 536 × 301
+  destination costs about half the worker time on the reduced raster — p50
+  3.5–4.1 ms against 6.0–9.4 ms on the full one, p95 3.6–4.4 against 7.8–9.8 ms
+  across the ten scenes (`raster_cost`, §4.4) — and the 40 native legs stay
+  under the 22 ms worker target on both rasters.
+
+**Render failure — implemented.** `handoff::draw::frame` returns a typed
+`Result` (`handoff/error.rs`), the worker wrapper catches a scene's panic into
+the same failure, a failed frame stops the handoff, and the window falls back to
+`Route::Plain` with every row and OK/Escape still working until a reopen
+(§3 tests).
+
+**Symmetric interior thinning — still an exception, by ruling.** Not implemented.
+The PRD gives the step one sentence and the Dev Kit has no reference for it;
+choosing which strokes of each of ten scenes are "interior" and how pairs thin
+is a visual-design decision that needs an addendum to #1363 rather than a review
+slice. Recorded for that addendum with what the first step alone yielded above.
 
 ## 7 · What is left for slice 6
 
-- Everything in §4: the measured targets on a GUI machine, at 1× and 2×, on two
-  machines and every supported backend, plus the native captures for the PR.
+- A supported lower-powered machine, a second graphics backend (Linux/Windows)
+  and a native 1× window with the GPU upload path (§4.5).
+- Terminal input latency while About is open, and the native captures of the
+  seven viewports (§4.5).
 - The stage's size at 505 × 627 (§2 exception 1), which needs an addendum to
   #1363 before the design is retuned.
-- The failure-to-plain-document path (§3) and the degradation order (§6), both of
-  which need a renderer that can fail or degrade.
-- The migration switch flips only after the first of those exists.
+- Symmetric interior thinning (§6), which needs the same addendum.

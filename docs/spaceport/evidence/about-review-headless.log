@@ -1,0 +1,104 @@
+
+running 5 tests
+test about::handoff::tests::review::cold_first_frames ... ABOUT REVIEW cold_first_frame scale=1x viewport=505x627 device=268x151 raster=800x450 n=30 p50_ms=2.686 p95_ms=4.154 max_ms=4.179
+ABOUT REVIEW cold_first_frame scale=2x viewport=505x627 device=536x301 raster=800x450 n=30 p50_ms=3.779 p95_ms=5.255 max_ms=5.281
+ok
+test about::handoff::tests::review::presentation_legs ... ABOUT REVIEW presentation scale=1x method=headless_test_window device=268x151 n=120 finish_p50_ms=0.001 finish_p95_ms=0.005 draw_p50_ms=0.006 draw_p95_ms=0.025
+ABOUT REVIEW presentation scale=2x method=headless_test_window device=536x301 n=120 finish_p50_ms=0.001 finish_p95_ms=0.002 draw_p50_ms=0.006 draw_p95_ms=0.011
+ok
+test about::handoff::tests::review::raster_cost ... ABOUT REVIEW raster_cost scene=OuterTrack raster=full_1600x900 device=536x301 n=180 p50_ms=7.452 p95_ms=7.768
+ABOUT REVIEW raster_cost scene=OuterTrack raster=reduced_800x450 device=536x301 n=180 p50_ms=3.709 p95_ms=3.891
+ABOUT REVIEW raster_cost scene=LastExit raster=full_1600x900 device=536x301 n=180 p50_ms=9.365 p95_ms=9.776
+ABOUT REVIEW raster_cost scene=LastExit raster=reduced_800x450 device=536x301 n=180 p50_ms=4.145 p95_ms=4.290
+ABOUT REVIEW raster_cost scene=ChromeRelay raster=full_1600x900 device=536x301 n=180 p50_ms=6.024 p95_ms=8.571
+ABOUT REVIEW raster_cost scene=ChromeRelay raster=reduced_800x450 device=536x301 n=180 p50_ms=3.509 p95_ms=3.620
+ABOUT REVIEW raster_cost scene=BadSector raster=full_1600x900 device=536x301 n=180 p50_ms=4.449 p95_ms=4.627
+ABOUT REVIEW raster_cost scene=BadSector raster=reduced_800x450 device=536x301 n=180 p50_ms=2.317 p95_ms=2.451
+ABOUT REVIEW raster_cost scene=SeaOfRam raster=full_1600x900 device=536x301 n=180 p50_ms=5.946 p95_ms=6.159
+ABOUT REVIEW raster_cost scene=SeaOfRam raster=reduced_800x450 device=536x301 n=180 p50_ms=3.403 p95_ms=3.514
+ABOUT REVIEW raster_cost scene=BurnRate raster=full_1600x900 device=536x301 n=180 p50_ms=4.576 p95_ms=4.837
+ABOUT REVIEW raster_cost scene=BurnRate raster=reduced_800x450 device=536x301 n=180 p50_ms=2.443 p95_ms=3.611
+ABOUT REVIEW raster_cost scene=LiquidSignal raster=full_1600x900 device=536x301 n=180 p50_ms=9.970 p95_ms=11.005
+ABOUT REVIEW raster_cost scene=LiquidSignal raster=reduced_800x450 device=536x301 n=180 p50_ms=4.889 p95_ms=4.990
+ABOUT REVIEW raster_cost scene=SpriteRider raster=full_1600x900 device=536x301 n=180 p50_ms=6.059 p95_ms=6.332
+ABOUT REVIEW raster_cost scene=SpriteRider raster=reduced_800x450 device=536x301 n=180 p50_ms=2.921 p95_ms=2.971
+ABOUT REVIEW raster_cost scene=DeepPacket raster=full_1600x900 device=536x301 n=180 p50_ms=8.604 p95_ms=8.839
+ABOUT REVIEW raster_cost scene=DeepPacket raster=reduced_800x450 device=536x301 n=180 p50_ms=4.073 p95_ms=4.291
+ABOUT REVIEW raster_cost scene=BounceTest raster=full_1600x900 device=536x301 n=180 p50_ms=7.772 p95_ms=9.478
+ABOUT REVIEW raster_cost scene=BounceTest raster=reduced_800x450 device=536x301 n=180 p50_ms=4.018 p95_ms=4.185
+ok
+test about::handoff::tests::review::viewport_sweep ... ABOUT REVIEW viewport scale=1x viewport=320x580 device=213x120 style=Vector scene=LiquidSignal raster=800x450 n=180 p50_ms=3.665 p95_ms=3.896
+ABOUT REVIEW viewport scale=1x viewport=320x580 device=213x120 style=Pixel scene=OuterTrack raster=480x270 n=180 p50_ms=1.273 p95_ms=1.301
+ABOUT REVIEW viewport scale=2x viewport=320x580 device=427x240 style=Vector scene=LiquidSignal raster=800x450 n=180 p50_ms=4.435 p95_ms=4.579
+ABOUT REVIEW viewport scale=2x viewport=320x580 device=427x240 style=Pixel scene=OuterTrack raster=480x270 n=180 p50_ms=1.645 p95_ms=1.790
+ABOUT REVIEW viewport scale=1x viewport=360x600 device=220x124 style=Vector scene=LiquidSignal raster=800x450 n=180 p50_ms=3.796 p95_ms=3.893
+ABOUT REVIEW viewport scale=1x viewport=360x600 device=220x124 style=Pixel scene=OuterTrack raster=480x270 n=180 p50_ms=1.280 p95_ms=1.310
+ABOUT REVIEW viewport scale=2x viewport=360x600 device=440x247 style=Vector scene=LiquidSignal raster=800x450 n=180 p50_ms=4.561 p95_ms=4.643
+ABOUT REVIEW viewport scale=2x viewport=360x600 device=440x247 style=Pixel scene=OuterTrack raster=480x270 n=180 p50_ms=1.664 p95_ms=1.777
+ABOUT REVIEW viewport scale=1x viewport=375x800 device=337x190 style=Vector scene=LiquidSignal raster=800x450 n=180 p50_ms=4.193 p95_ms=4.300
+ABOUT REVIEW viewport scale=1x viewport=375x800 device=337x190 style=Pixel scene=OuterTrack raster=480x270 n=180 p50_ms=1.471 p95_ms=1.540
+ABOUT REVIEW viewport scale=2x viewport=375x800 device=674x379 style=Vector scene=LiquidSignal raster=800x450 n=180 p50_ms=5.786 p95_ms=6.343
+ABOUT REVIEW viewport scale=2x viewport=375x800 device=674x379 style=Pixel scene=OuterTrack raster=480x270 n=180 p50_ms=2.342 p95_ms=3.332
+ABOUT REVIEW viewport scale=1x viewport=505x627 device=268x151 style=Vector scene=LiquidSignal raster=800x450 n=180 p50_ms=3.906 p95_ms=3.965
+ABOUT REVIEW viewport scale=1x viewport=505x627 device=268x151 style=Pixel scene=OuterTrack raster=480x270 n=180 p50_ms=1.371 p95_ms=1.434
+ABOUT REVIEW viewport scale=2x viewport=505x627 device=536x301 style=Vector scene=LiquidSignal raster=800x450 n=180 p50_ms=5.039 p95_ms=5.170
+ABOUT REVIEW viewport scale=2x viewport=505x627 device=536x301 style=Pixel scene=OuterTrack raster=480x270 n=180 p50_ms=1.859 p95_ms=1.974
+ABOUT REVIEW viewport scale=1x viewport=800x600 device=220x124 style=Vector scene=LiquidSignal raster=800x450 n=180 p50_ms=3.728 p95_ms=3.868
+ABOUT REVIEW viewport scale=1x viewport=800x600 device=220x124 style=Pixel scene=OuterTrack raster=480x270 n=180 p50_ms=1.279 p95_ms=1.331
+ABOUT REVIEW viewport scale=2x viewport=800x600 device=440x247 style=Vector scene=LiquidSignal raster=800x450 n=180 p50_ms=4.574 p95_ms=4.748
+ABOUT REVIEW viewport scale=2x viewport=800x600 device=440x247 style=Pixel scene=OuterTrack raster=480x270 n=180 p50_ms=1.688 p95_ms=1.767
+ABOUT REVIEW viewport scale=1x viewport=1024x768 device=466x262 style=Vector scene=LiquidSignal raster=800x450 n=180 p50_ms=4.604 p95_ms=4.818
+ABOUT REVIEW viewport scale=1x viewport=1024x768 device=466x262 style=Pixel scene=OuterTrack raster=480x270 n=180 p50_ms=1.724 p95_ms=1.827
+ABOUT REVIEW viewport scale=2x viewport=1024x768 device=932x524 style=Vector scene=LiquidSignal raster=1600x900 n=180 p50_ms=12.855 p95_ms=14.764
+ABOUT REVIEW viewport scale=2x viewport=1024x768 device=932x524 style=Pixel scene=OuterTrack raster=480x270 n=180 p50_ms=3.304 p95_ms=3.354
+ABOUT REVIEW viewport scale=1x viewport=1600x1000 device=466x262 style=Vector scene=LiquidSignal raster=800x450 n=180 p50_ms=4.631 p95_ms=4.714
+ABOUT REVIEW viewport scale=1x viewport=1600x1000 device=466x262 style=Pixel scene=OuterTrack raster=480x270 n=180 p50_ms=1.737 p95_ms=1.839
+ABOUT REVIEW viewport scale=2x viewport=1600x1000 device=932x524 style=Vector scene=LiquidSignal raster=1600x900 n=180 p50_ms=12.803 p95_ms=13.142
+ABOUT REVIEW viewport scale=2x viewport=1600x1000 device=932x524 style=Pixel scene=OuterTrack raster=480x270 n=180 p50_ms=3.254 p95_ms=3.417
+ok
+test about::handoff::tests::review::worker_legs ... ABOUT REVIEW worker scale=1x scale_factor=1 viewport=505x627 stage=268x151 device=268x151 vector_raster=800x450
+ABOUT REVIEW worker_leg scale=1x style=Vector scene=OuterTrack n=1800 raster=800x450 p50_ms=2.562 p95_ms=2.783 max_ms=21.191
+ABOUT REVIEW worker_leg scale=1x style=Vector scene=LastExit n=1800 raster=800x450 p50_ms=2.993 p95_ms=3.175 max_ms=26.880
+ABOUT REVIEW worker_leg scale=1x style=Vector scene=ChromeRelay n=1800 raster=800x450 p50_ms=2.477 p95_ms=2.577 max_ms=3.260
+ABOUT REVIEW worker_leg scale=1x style=Vector scene=BadSector n=1800 raster=800x450 p50_ms=1.209 p95_ms=1.259 max_ms=21.895
+ABOUT REVIEW worker_leg scale=1x style=Vector scene=SeaOfRam n=1800 raster=800x450 p50_ms=2.302 p95_ms=2.420 max_ms=8.583
+ABOUT REVIEW worker_leg scale=1x style=Vector scene=BurnRate n=1800 raster=800x450 p50_ms=1.390 p95_ms=1.426 max_ms=1.603
+ABOUT REVIEW worker_leg scale=1x style=Vector scene=LiquidSignal n=1800 raster=800x450 p50_ms=3.913 p95_ms=4.113 max_ms=24.198
+ABOUT REVIEW worker_leg scale=1x style=Vector scene=SpriteRider n=1800 raster=800x450 p50_ms=1.850 p95_ms=2.015 max_ms=23.788
+ABOUT REVIEW worker_leg scale=1x style=Vector scene=DeepPacket n=1800 raster=800x450 p50_ms=2.964 p95_ms=3.058 max_ms=18.350
+ABOUT REVIEW worker_leg scale=1x style=Vector scene=BounceTest n=1800 raster=800x450 p50_ms=3.016 p95_ms=3.171 max_ms=15.683
+ABOUT REVIEW worker_leg scale=1x style=Pixel scene=OuterTrack n=1800 raster=480x270 p50_ms=1.369 p95_ms=1.452 max_ms=24.178
+ABOUT REVIEW worker_leg scale=1x style=Pixel scene=LastExit n=1800 raster=480x270 p50_ms=0.889 p95_ms=1.021 max_ms=8.009
+ABOUT REVIEW worker_leg scale=1x style=Pixel scene=ChromeRelay n=1800 raster=480x270 p50_ms=6.293 p95_ms=7.163 max_ms=39.944
+ABOUT REVIEW worker_leg scale=1x style=Pixel scene=BadSector n=1800 raster=480x270 p50_ms=0.753 p95_ms=0.831 max_ms=11.557
+ABOUT REVIEW worker_leg scale=1x style=Pixel scene=SeaOfRam n=1800 raster=480x270 p50_ms=1.891 p95_ms=2.026 max_ms=12.816
+ABOUT REVIEW worker_leg scale=1x style=Pixel scene=BurnRate n=1800 raster=480x270 p50_ms=1.794 p95_ms=1.871 max_ms=5.497
+ABOUT REVIEW worker_leg scale=1x style=Pixel scene=LiquidSignal n=1800 raster=480x270 p50_ms=1.185 p95_ms=1.336 max_ms=22.644
+ABOUT REVIEW worker_leg scale=1x style=Pixel scene=SpriteRider n=1800 raster=480x270 p50_ms=0.872 p95_ms=0.928 max_ms=1.219
+ABOUT REVIEW worker_leg scale=1x style=Pixel scene=DeepPacket n=1800 raster=480x270 p50_ms=3.649 p95_ms=3.881 max_ms=31.678
+ABOUT REVIEW worker_leg scale=1x style=Pixel scene=BounceTest n=1800 raster=480x270 p50_ms=0.883 p95_ms=0.919 max_ms=1.112
+ABOUT REVIEW worker scale=2x scale_factor=2 viewport=505x627 stage=268x151 device=536x301 vector_raster=800x450
+ABOUT REVIEW worker_leg scale=2x style=Vector scene=OuterTrack n=1800 raster=800x450 p50_ms=3.579 p95_ms=3.815 max_ms=25.581
+ABOUT REVIEW worker_leg scale=2x style=Vector scene=LastExit n=1800 raster=800x450 p50_ms=4.023 p95_ms=4.361 max_ms=19.925
+ABOUT REVIEW worker_leg scale=2x style=Vector scene=ChromeRelay n=1800 raster=800x450 p50_ms=3.519 p95_ms=3.729 max_ms=26.124
+ABOUT REVIEW worker_leg scale=2x style=Vector scene=BadSector n=1800 raster=800x450 p50_ms=2.266 p95_ms=2.383 max_ms=2.603
+ABOUT REVIEW worker_leg scale=2x style=Vector scene=SeaOfRam n=1800 raster=800x450 p50_ms=3.328 p95_ms=3.531 max_ms=18.011
+ABOUT REVIEW worker_leg scale=2x style=Vector scene=BurnRate n=1800 raster=800x450 p50_ms=2.436 p95_ms=2.611 max_ms=28.556
+ABOUT REVIEW worker_leg scale=2x style=Vector scene=LiquidSignal n=1800 raster=800x450 p50_ms=4.940 p95_ms=5.192 max_ms=31.497
+ABOUT REVIEW worker_leg scale=2x style=Vector scene=SpriteRider n=1800 raster=800x450 p50_ms=2.890 p95_ms=3.027 max_ms=29.851
+ABOUT REVIEW worker_leg scale=2x style=Vector scene=DeepPacket n=1800 raster=800x450 p50_ms=4.022 p95_ms=4.200 max_ms=13.463
+ABOUT REVIEW worker_leg scale=2x style=Vector scene=BounceTest n=1800 raster=800x450 p50_ms=4.034 p95_ms=4.258 max_ms=25.776
+ABOUT REVIEW worker_leg scale=2x style=Pixel scene=OuterTrack n=1800 raster=480x270 p50_ms=1.846 p95_ms=2.139 max_ms=22.534
+ABOUT REVIEW worker_leg scale=2x style=Pixel scene=LastExit n=1800 raster=480x270 p50_ms=1.355 p95_ms=1.392 max_ms=1.567
+ABOUT REVIEW worker_leg scale=2x style=Pixel scene=ChromeRelay n=1800 raster=480x270 p50_ms=6.759 p95_ms=7.652 max_ms=43.859
+ABOUT REVIEW worker_leg scale=2x style=Pixel scene=BadSector n=1800 raster=480x270 p50_ms=1.266 p95_ms=1.343 max_ms=1.525
+ABOUT REVIEW worker_leg scale=2x style=Pixel scene=SeaOfRam n=1800 raster=480x270 p50_ms=2.411 p95_ms=2.591 max_ms=27.443
+ABOUT REVIEW worker_leg scale=2x style=Pixel scene=BurnRate n=1800 raster=480x270 p50_ms=2.290 p95_ms=2.387 max_ms=2.544
+ABOUT REVIEW worker_leg scale=2x style=Pixel scene=LiquidSignal n=1800 raster=480x270 p50_ms=1.691 p95_ms=1.880 max_ms=21.963
+ABOUT REVIEW worker_leg scale=2x style=Pixel scene=SpriteRider n=1800 raster=480x270 p50_ms=1.377 p95_ms=1.453 max_ms=1.596
+ABOUT REVIEW worker_leg scale=2x style=Pixel scene=DeepPacket n=1800 raster=480x270 p50_ms=4.167 p95_ms=4.452 max_ms=34.238
+ABOUT REVIEW worker_leg scale=2x style=Pixel scene=BounceTest n=1800 raster=480x270 p50_ms=1.426 p95_ms=1.477 max_ms=1.659
+ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 5296 filtered out; finished in 229.68s
+

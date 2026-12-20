@@ -34,16 +34,28 @@
 //!
 //! About imagery shares nothing with the remote terminal's graphics: no cache
 //! key, no pane and no placement is read here.
+//!
+//! # When a frame cannot draw
+//!
+//! A frame that comes back as a failure — a picture that is not the box it was
+//! drawn for, or a scene that panicked while drawing it — stops the handoff:
+//! the job slot and the request waiting behind it go, the stage shows its
+//! ground, and the view says it failed so the box falls back to the plain
+//! document. Nothing is asked for again until the box opens anew.
 
 mod draw;
+mod error;
 
 #[cfg(test)]
 mod tests;
 
 use super::AboutSession;
 use super::catalog::Scene;
+#[cfg(feature = "integration-test")]
+use super::measure;
 use super::render::{Rgba, Surface, mask, outer};
 use super::session::{Ground, Palette, Style};
+use error::Error;
 use gpui::{prelude::*, *};
 use image::RgbaImage;
 use std::sync::Arc;
@@ -213,12 +225,12 @@ struct Painted<'a> {
 }
 
 impl Scratch {
-    /// The raster `style` draws into, cleared to `ground`, with the plate mask
-    /// and the nebula kept beside it. A treatment switch replaces the raster
-    /// rather than copying between the two treatments' sizes; the mask and the
-    /// nebula are measured once, whatever the treatment.
-    fn paint(&mut self, style: Style, ground: Rgba) -> Painted<'_> {
-        let (width, height) = draw::raster(style);
+    /// The `width` by `height` raster cleared to `ground`, with the plate mask
+    /// and the nebula kept beside it. A treatment switch — or a compact stage
+    /// dropping Vector's supersampling — replaces the raster rather than
+    /// copying between sizes; the mask and the nebula are measured once,
+    /// whatever the treatment.
+    fn paint(&mut self, ground: Rgba, (width, height): (usize, usize)) -> Painted<'_> {
         if self
             .raster
             .as_ref()
@@ -271,6 +283,9 @@ struct Handoff {
     /// How many textures this handoff has asked the window to drop, which is
     /// what a session of frames that leaked an atlas entry would show as zero.
     dropped: u64,
+    /// Whether a frame failed to draw: nothing is asked for again until the
+    /// box opens anew, and the box falls back to the plain document.
+    failed: bool,
     /// One per picture the stage asked for, so a frame drawn for an older one
     /// can tell that it is stale.
     generation: u64,
@@ -297,7 +312,7 @@ impl Handoff {
     /// Answers the job to start: one at a time, with the newest request waiting
     /// behind it. A request for a frame already in hand starts nothing.
     fn want(&mut self, mut input: FrameInput, destination: Destination) -> Option<FrameInput> {
-        if self.closed {
+        if self.closed || self.failed {
             return None;
         }
         let look = input.look();
@@ -314,6 +329,8 @@ impl Handoff {
         if self.already(&input) {
             return None;
         }
+        #[cfg(feature = "integration-test")]
+        measure::requested();
         if self.drawing.is_some() {
             self.waiting = Some(input);
             return None;
@@ -325,7 +342,7 @@ impl Handoff {
     /// The frame that waited behind the job that just finished, at the box it
     /// was asked for, if the stage still wants one.
     fn next(&mut self) -> Option<(FrameInput, Destination)> {
-        if self.closed || self.drawing.is_some() {
+        if self.closed || self.failed || self.drawing.is_some() {
             return None;
         }
         let destination = self.destination?;
@@ -362,6 +379,8 @@ impl Handoff {
             input: frame.input,
             texture: Arc::new(frame.texture()),
         });
+        #[cfg(feature = "integration-test")]
+        measure::presented();
         Taken::Current
     }
 
@@ -370,6 +389,16 @@ impl Handoff {
     fn ground(&self) -> Option<Rgba> {
         self.look
             .map(|look| draw::ground(look.scene, look.palette, look.style, look.ground))
+    }
+
+    /// Stops after a frame failed to draw: the job slot and the request waiting
+    /// behind it go, the stage shows its ground, and nothing is asked for again
+    /// until the box opens anew.
+    fn fail(&mut self) {
+        self.failed = true;
+        self.drawing = None;
+        self.waiting = None;
+        self.retire();
     }
 
     /// Shuts the box: every completion is invalidated before the requests and
@@ -431,17 +460,54 @@ impl Handoff {
     }
 }
 
+/// What a test asks the next draw to answer instead of drawing, so the box's
+/// fallback is exercised on both the failure it returns and a panic.
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Injected {
+    Error,
+    Panic,
+}
+
 /// The About stage's frame as a view: the seam the 1.0 document embeds, and the
 /// only code that touches the executor, the window and the atlas.
 pub(crate) struct FrameView {
     handoff: Handoff,
+    #[cfg(test)]
+    injected: Option<Injected>,
 }
 
 impl FrameView {
     pub(crate) fn new() -> Self {
         Self {
             handoff: Handoff::default(),
+            #[cfg(test)]
+            injected: None,
         }
+    }
+
+    /// Asks the next draw to answer with `injected` rather than drawing, for
+    /// the tests that pose a render failure without a scene that can fail.
+    #[cfg(test)]
+    pub(crate) fn inject(&mut self, injected: Injected) {
+        self.injected = Some(injected);
+    }
+
+    /// How many textures the window has dropped for this handoff: one for every
+    /// picture a switch replaced, so a leak shows as fewer drops than switches.
+    #[cfg(feature = "integration-test")]
+    pub(crate) fn dropped(&self) -> u64 {
+        self.handoff.dropped
+    }
+
+    /// The picture the stage shows: its scene, treatment and instant, or `None`
+    /// until the first frame lands or after a look change or failure retired it.
+    #[cfg(any(test, feature = "integration-test"))]
+    pub(crate) fn showing(&self) -> Option<(Scene, Style, f64)> {
+        self.handoff
+            .shown
+            .as_ref()
+            .map(|shown| (shown.input.scene, shown.input.style, shown.input.elapsed))
     }
 
     /// Asks for the frame `session` wants at `elapsed` in the box the stage has.
@@ -464,6 +530,12 @@ impl FrameView {
         {
             self.start(input, destination, cx);
         }
+    }
+
+    /// Whether a frame failed to draw: the box falls back to the plain document
+    /// and does not ask this handoff for another picture.
+    pub(crate) fn failed(&self) -> bool {
+        self.handoff.failed
     }
 
     /// Whether the box's look or the stage's size has moved since the last
@@ -494,16 +566,46 @@ impl FrameView {
     /// nothing else.
     fn start(&mut self, input: FrameInput, destination: Destination, cx: &mut Context<Self>) {
         let scratch = std::mem::take(&mut self.handoff.scratch);
-        let drawing = cx.background_spawn(async move { draw::frame(input, destination, scratch) });
+        #[cfg(test)]
+        let injected = self.injected.take();
+        let drawing = cx.background_spawn(async move {
+            #[cfg(feature = "integration-test")]
+            let started = std::time::Instant::now();
+            #[cfg(test)]
+            let outcome = match injected {
+                Some(Injected::Error) => Err(Error::Picture),
+                Some(Injected::Panic) => draw::guarded(|| panic!("injected About render panic")),
+                None => draw::rendered(input, destination, scratch),
+            };
+            #[cfg(not(test))]
+            let outcome = draw::rendered(input, destination, scratch);
+            #[cfg(feature = "integration-test")]
+            measure::worker(started.elapsed());
+            outcome
+        });
         cx.spawn(async move |view, cx| {
-            let (frame, scratch) = drawing.await;
-            let _ = view.update(cx, |view, cx| view.finish(frame, scratch, cx));
+            let outcome = drawing.await;
+            let _ = view.update(cx, |view, cx| view.finish(outcome, cx));
         })
         .detach();
     }
 
-    /// Files a finished frame and starts the one that waited behind it.
-    fn finish(&mut self, frame: Frame, scratch: Scratch, cx: &mut Context<Self>) {
+    /// Files a finished frame and starts the one that waited behind it. A frame
+    /// that failed to draw stops the handoff and tells the window to paint the
+    /// stage's ground; the box falls back to the plain document on its next
+    /// display frame.
+    fn finish(&mut self, outcome: Result<(Frame, Scratch), Error>, cx: &mut Context<Self>) {
+        #[cfg(feature = "integration-test")]
+        let _measure = measure::scope(measure::Kind::Finish);
+        let (frame, scratch) = match outcome {
+            Ok(pair) => pair,
+            Err(error) => {
+                tracing::warn!(%error, "About frame did not draw");
+                self.handoff.fail();
+                cx.notify();
+                return;
+            }
+        };
         if self.handoff.accept(frame, scratch) == Taken::Current {
             cx.notify();
         }
@@ -515,6 +617,8 @@ impl FrameView {
 
 impl Render for FrameView {
     fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(feature = "integration-test")]
+        let _measure = measure::scope(measure::Kind::Render);
         // A paint is the one moment the window is at hand to take a texture out
         // of its atlas: everything a replaced frame left behind goes now.
         self.handoff.drop_retired(window);
@@ -539,6 +643,8 @@ impl Render for FrameView {
                         let Some(texture) = &texture else {
                             return;
                         };
+                        #[cfg(feature = "integration-test")]
+                        let _measure = measure::scope(measure::Kind::Paint);
                         // The picture was resampled for this box, so it is
                         // painted one texel to a pixel inside it and clipped to
                         // the stage's own edge.
@@ -552,6 +658,8 @@ impl Render for FrameView {
                                 false,
                             );
                         });
+                        #[cfg(feature = "integration-test")]
+                        measure::art_painted();
                     },
                 )
                 .size_full(),
