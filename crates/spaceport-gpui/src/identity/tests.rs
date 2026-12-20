@@ -7,6 +7,7 @@ mod colours;
 mod displays;
 mod fit;
 mod fixtures;
+mod gesture;
 mod harness;
 mod hashing;
 mod labels;

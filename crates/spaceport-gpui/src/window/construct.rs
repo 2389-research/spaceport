@@ -89,6 +89,7 @@ impl SpaceportWindow {
             _browser_tabs: effects.browser_tabs,
             _device_tags: effects.device_tags_changed,
             _host_theme: effects.host_theme,
+            _identity_keys: effects.identity_keys,
             _notification_mutes: effects.notification_mutes,
             _poll: effects.poll,
             _prefix_interceptor: effects.prefix_interceptor,
@@ -323,6 +324,7 @@ impl SpaceportWindow {
         });
         let sidebar_invalidation = Self::invalidate_sidebar(cx);
         let host_theme = Self::observe_host_theme(cx);
+        let identity_keys = Self::observe_identity_keys(window, cx);
         // Another window, or an agent, may open or close a tab.
         let browser_tabs = cx.observe_global::<crate::browser::Store>(|_, cx| cx.notify());
         let device_tags_changed = Self::observe_device_tags(cx);
@@ -367,6 +369,7 @@ impl SpaceportWindow {
             browser_tabs,
             device_tags_changed,
             host_theme,
+            identity_keys,
             notification_mutes,
             poll,
             prefix_interceptor,
@@ -500,6 +503,7 @@ struct Effects {
     browser_tabs: Subscription,
     device_tags_changed: Subscription,
     host_theme: Subscription,
+    identity_keys: Subscription,
     notification_mutes: Subscription,
     poll: Task<()>,
     prefix_interceptor: Subscription,

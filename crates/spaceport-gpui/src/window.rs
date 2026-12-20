@@ -114,6 +114,8 @@ pub(crate) struct SpaceportWindow {
     pub(crate) _browser_tabs: Subscription,
     pub(crate) _device_tags: Subscription,
     pub(crate) _host_theme: Subscription,
+    /// The key whose chord holds Peek, so its release ends the hold.
+    pub(crate) _identity_keys: Subscription,
     /// Another window may mute or unmute what this one shows.
     pub(crate) _notification_mutes: Subscription,
     pub(crate) _poll: Task<()>,

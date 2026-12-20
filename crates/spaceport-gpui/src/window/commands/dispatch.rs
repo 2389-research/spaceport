@@ -230,6 +230,21 @@ const ROWS: &[Row] = &[
         takes: |command| matches!(command, Command::ReloadConfig),
         run: SpaceportWindow::command_reload_config,
     },
+    // The badge's actions answer in this window and ask the daemon nothing:
+    // they change what it draws, never what a pane runs (PRD §06).
+    Row {
+        takes: |command| {
+            matches!(
+                command,
+                Command::ToggleSessionIdentitySize
+                    | Command::HideSessionIdentity
+                    | Command::ShowSessionIdentity
+                    | Command::RevealCoveredText
+                    | Command::PeekSessionIdentity
+            )
+        },
+        run: SpaceportWindow::command_identity,
+    },
     Row {
         takes: |command| matches!(command, Command::EqualizeSplits),
         run: SpaceportWindow::command_equalize_splits,

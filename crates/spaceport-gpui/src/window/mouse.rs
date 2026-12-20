@@ -11,7 +11,7 @@ use crate::{
     endpoint::fence::SelectionFence,
     navigation::NavigationTarget,
     terminal::{
-        InputTarget, Scrollbar, WheelTarget,
+        InputTarget, Scrollbar, WheelTarget, pane_at,
         splits::{self, SplitTarget},
         wheel_target,
     },
@@ -230,6 +230,53 @@ impl SpaceportWindow {
 
     /// Returns ownership, not queue success: an unavailable application must not
     /// turn a click into an unexpected clipboard write or browser launch.
+    /// A left press in the terminal area: the badge's own press first, then
+    /// the scrollbar and splitters, the pane's reported mouse, a link, focus
+    /// and a selection drag.
+    pub(crate) fn terminal_left_down(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.note_input();
+        // The badge's own press first: it is consumed before the pane sees the
+        // press under it (PRD §06, T06), and it suppresses the focus transfer
+        // a press into the pane makes, so a click on the badge takes no focus.
+        if self.identity_mouse_down(event, cx) {
+            window.prevent_default();
+            return;
+        }
+        if self.scrollbar_mouse_down(event, cx)
+            || self.split_mouse_down(event, cx)
+            || self.terminal_mouse_down(event, window, cx)
+        {
+            return;
+        }
+        self.pressed_terminal_link = self.terminal_link_press(event.position, event.modifiers);
+        if self.menu.page.is_some() {
+            return;
+        }
+        // A press on a link may still turn into a drag across it, so the
+        // selection starts either way; the click that opens the link is the
+        // one that never left its half-cell.
+        self.begin_selection(event.position, event.click_count, cx);
+        if self.pressed_terminal_link.is_some() {
+            cx.stop_propagation();
+            return;
+        }
+        window.focus(&self.focus, cx);
+        if self.input_ready()
+            && let Some(surface) = &self.live.surface
+        {
+            let pane =
+                pane_at(surface, self.bounds, event.position, self.metrics()).map(str::to_owned);
+            if let Some(id) = pane {
+                self.focus_clicked_pane(&id, cx);
+            }
+        }
+    }
+
     pub(crate) fn terminal_mouse_down(
         &mut self,
         event: &MouseDownEvent,
@@ -378,6 +425,11 @@ impl SpaceportWindow {
     pub(crate) fn terminal_mouse_hover(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
         // Hover belongs to the hit-tested element, unlike an owned drag.
         if self.rex_visible(cx) {
+            return;
+        }
+        // The badge is not the pane: a pointer resting on it reports no motion
+        // to the program under the cells it covers (PRD §06).
+        if self.identity_over(event.position) {
             return;
         }
         if event.pressed_button.is_none()

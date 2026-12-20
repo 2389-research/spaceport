@@ -104,12 +104,43 @@ pub(crate) fn route(command: Command) -> Route {
         | CycleWindows => Route::Refused(Elsewhere),
         // Sidebar steps, chrome, palettes, dialogs and quitting answer in this
         // window, whichever runtime fills it.
-        PreviousWorkspace | NextWorkspace | WorkspaceNumber(_) | PreviousTab | NextTab
-        | TabNumber(_) | PreviousAgent | NextAgent | AgentNumber(_) | ToggleSidebar
-        | ToggleStatusBar | FocusNextRegion | FocusPreviousRegion | ToggleZenMode
-        | DevicesOverview | IncreaseFontSize | DecreaseFontSize | ResetFontSize | Settings
-        | Logs | Keybinds | Sessions | Themes | AmbientStyle | CycleAmbientStyle
-        | WorkspacePicker | Palette | ResumePalette | Quit | CheckForUpdates | About
-        | ToggleFullScreen | CloseWindow => Route::Local,
+        PreviousWorkspace
+        | NextWorkspace
+        | WorkspaceNumber(_)
+        | PreviousTab
+        | NextTab
+        | TabNumber(_)
+        | PreviousAgent
+        | NextAgent
+        | AgentNumber(_)
+        | ToggleSidebar
+        | ToggleStatusBar
+        | FocusNextRegion
+        | FocusPreviousRegion
+        | ToggleZenMode
+        | DevicesOverview
+        | IncreaseFontSize
+        | DecreaseFontSize
+        | ResetFontSize
+        | Settings
+        | Logs
+        | Keybinds
+        | Sessions
+        | Themes
+        | AmbientStyle
+        | CycleAmbientStyle
+        | WorkspacePicker
+        | Palette
+        | ResumePalette
+        | Quit
+        | CheckForUpdates
+        | About
+        | ToggleFullScreen
+        | CloseWindow
+        | ToggleSessionIdentitySize
+        | HideSessionIdentity
+        | ShowSessionIdentity
+        | RevealCoveredText
+        | PeekSessionIdentity => Route::Local,
     }
 }
