@@ -118,6 +118,9 @@ fn both_densities_draw_inside_the_plate_they_measured(cx: &mut TestAppContext) {
         assert_eq!(mark.size.height, px(placed.mask.height()), "{density:?}");
         assert!(mark.left() >= plate.left() && mark.right() <= plate.right());
         assert!(mark.top() >= plate.top() && mark.bottom() <= plate.bottom());
+        // The sign canvas is drawn inside the mark box. Its bounds are the box
+        // by construction (an absolute fill inside the mask div); the fitted
+        // geometry itself is pinned headless in tests/marks.rs.
         let sign = cx
             .debug_bounds("identity-sign")
             .unwrap_or_else(|| panic!("{density:?}: the sign is not drawn"));

@@ -15,12 +15,12 @@
 //! "adjust the backing" once blur is unavailable: the step never eats into the
 //! dye's contrast, which the tests measure.
 //!
-//! Mono and Tinted derive their stops from the same design *before* the dye is
-//! laid on it, from each colour's tonal value `v = (.28R + .55G + .17B) / 255`
-//! as VS-05 measures it. Mono draws that value as a neutral, and Tinted runs
-//! black through one hue at the chrome pivot to white, so two sessions never
-//! differ by hue alone (VS-06) and a silhouette or a hole stays where the
-//! colorway put it.
+//! Mono and Tinted read each dyed stop's tonal value
+//! `v = (.28R + .55G + .17B) / 255` (VS-05) and lay the colourway back on top
+//! of it: Mono draws that value as a neutral, and Tinted runs black through one
+//! hue at the chrome pivot to white. The tonal value is the design's own, so
+//! two sessions never differ by hue alone (VS-06) and a silhouette or a hole
+//! stays where the colorway put it.
 //!
 //! Nothing here reads a theme, a window or a clock: the caller passes the colour
 //! mode, the tint and the accent `Tint::Theme` means, and gets sRGB colours

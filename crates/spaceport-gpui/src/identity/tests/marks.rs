@@ -300,17 +300,51 @@ fn the_fitted_sign_stays_inside_the_mark_box() {
 
 #[test]
 fn a_fitted_sign_draws_the_same_shape_at_every_scale() {
-    // 1×, 2× and a fractional scale land on the same drawing: the fit is a
-    // uniform scale of the same contours, so no size redraws a different sign.
+    // 1×, 2× and a fractional scale land on the same drawing, for every one of
+    // the 24 signs: the fit is a uniform scale of the same contours, so no size
+    // redraws a different sign.
+    for entry in SIGNS {
+        let outline =
+            Outline::parse(entry.path).unwrap_or_else(|| panic!("{} does not parse", entry.name));
+        let contours = outline.subpaths.len();
+        let drawn = points(&outline).len();
+        let box_start = outline.subpaths[0].start;
+        for side in [49., 98., 61.25] {
+            let fitted = outline.fitted(measure::Rect::new(0., 0., side, side));
+            assert_eq!(fitted.subpaths.len(), contours, "{}", entry.name);
+            assert_eq!(points(&fitted).len(), drawn, "{}", entry.name);
+            let start = fitted.subpaths[0].start;
+            let (want_x, want_y) = (side * box_start.x / VIEW, side * box_start.y / VIEW);
+            assert!((start.x - want_x).abs() < 1e-3, "{} {side} px", entry.name);
+            assert!((start.y - want_y).abs() < 1e-3, "{} {side} px", entry.name);
+        }
+    }
+}
+
+/// A mask with no room is no fit: the scale is zero, or not a number, and the
+/// fitted points cannot be drawn past their box.
+#[test]
+fn a_degenerate_mask_fits_nothing_drawable() {
     let bolt = named("Bolt");
-    let contours = bolt.subpaths.len();
-    let drawn = points(&bolt).len();
-    for side in [49., 98., 61.25] {
-        let fitted = bolt.fitted(measure::Rect::new(0., 0., side, side));
-        assert_eq!(fitted.subpaths.len(), contours);
-        assert_eq!(points(&fitted).len(), drawn);
-        let start = fitted.subpaths[0].start;
-        assert!((start.x - side * 18. / VIEW).abs() < 1e-3, "{side} px");
-        assert!((start.y - side * 1. / VIEW).abs() < 1e-3, "{side} px");
+    for (width, height) in [
+        (0., 0.),
+        (0., 49.),
+        (49., 0.),
+        (f32::NAN, 49.),
+        (49., f32::NAN),
+    ] {
+        let fitted = bolt.fitted(measure::Rect::new(0., 0., width, height));
+        let points = points(&fitted);
+        // Either the coordinates are not numbers, or the sign collapses to a
+        // line: no width, or no height, nothing a fill can draw.
+        let flat = points
+            .iter()
+            .any(|point| !point.x.is_finite() || !point.y.is_finite())
+            || points.iter().all(|point| point.x == points[0].x)
+            || points.iter().all(|point| point.y == points[0].y);
+        assert!(
+            flat,
+            "{width} × {height} produced a drawable sign: {points:?}"
+        );
     }
 }

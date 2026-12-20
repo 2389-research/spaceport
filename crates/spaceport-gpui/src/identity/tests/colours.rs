@@ -73,16 +73,19 @@ fn stops(wash: Wash) -> [u32; 5] {
     [wash.contour, wash.edge, wash.ground, wash.mark, wash.stock]
 }
 
+/// PRD §15 VS-04, typed out again here so a wrong byte in the table fails:
+/// R is the index, so the order is the contract.
+const VS04: [u32; 20] = [
+    0xED4816, 0x4544EE, 0x008353, 0x009AC1, 0xC61676, //
+    0x8D49DB, 0xBD8300, 0x0960A5, 0x77A719, 0xC03929, //
+    0x148B83, 0xCF5AF3, 0xFB8B11, 0x48566E, 0xFA5383, //
+    0x674937, 0x5B93FB, 0xAC1641, 0x00BA80, 0x55358C,
+];
+
 #[test]
 fn the_twenty_dyes_are_the_published_table_at_every_index() {
-    // PRD §15 VS-04, row for row: R is the index, so the table is not sorted.
-    assert_eq!(DYES.len(), 20);
-    assert_eq!(DYES[0], 0xED4816);
-    assert_eq!(DYES[1], 0x4544EE);
-    assert_eq!(DYES[4], 0xC61676);
-    assert_eq!(DYES[7], 0x0960A5);
-    assert_eq!(DYES[12], 0xFB8B11);
-    assert_eq!(DYES[19], 0x55358C);
+    assert_eq!(DYES.len(), VS04.len());
+    assert_eq!(DYES, VS04, "R is the index of the VS-04 row");
     for (dye, colour) in DYES.iter().enumerate() {
         assert_eq!(full(dye as u8, PALE).mark, *colour);
         assert_eq!(full(dye as u8, DEEP).mark, *colour);
@@ -140,6 +143,18 @@ fn the_mask_stock_never_eats_into_the_dyes_contrast() {
     }
 }
 
+/// The floor the fixed VS-05 grounds leave the mark over its plate and stock.
+///
+/// AX-02 asks 3:1 for essential graphics over the final composited surface and
+/// says to adjust the backing, then the ink. With the PRD's own 84 % white /
+/// 74 % black grounds the twenty dyes do not all reach it in every colour mode
+/// — the worst measured is 1.63:1 (Tinted dye 17 on a deep field, where the
+/// tint ramp's pivot puts the mark close to the ground) — so the 3:1 target is
+/// a recorded conflict to decide on #1374, not something this test can assert
+/// today. The floor sits just under today's worst: any dye, mode or field that
+/// drops below it fails here.
+const LEGIBILITY_FLOOR: f32 = 1.6;
+
 #[test]
 fn the_mark_stands_off_its_plate_in_every_dye_and_field() {
     // The measured pass both themes get: the dye against the ground, the dye
@@ -158,14 +173,14 @@ fn the_mark_stands_off_its_plate_in_every_dye_and_field() {
                 for (what, against) in [("ground", wash.ground), ("stock", wash.stock)] {
                     let ratio = contrast(wash.mark, against);
                     assert!(
-                        ratio >= 1.5,
+                        ratio >= LEGIBILITY_FLOOR,
                         "{mode:?} dye {dye} on {field:?}: mark against {what} is {ratio:.2}"
                     );
                 }
                 if mode == ColorMode::Full {
                     let ratio = contrast(wash.edge, wash.ground);
                     assert!(
-                        ratio >= 1.5,
+                        ratio >= LEGIBILITY_FLOOR,
                         "dye {dye} on {field:?}: the plate's edge is {ratio:.2}"
                     );
                 }

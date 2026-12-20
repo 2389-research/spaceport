@@ -74,6 +74,7 @@ fn a_rename_keeps_the_path_and_the_dye() {
     assert_ne!(before.display.project, after.display.project);
     // …and the art does not: sign and dye come from the accepted slot alone.
     assert_eq!(before.display.commit.slot, after.display.commit.slot);
+    assert!(wash(&before).is_some(), "the fixture holds a slot to dye");
     assert_eq!(wash(&before), wash(&after));
 }
 
@@ -84,6 +85,7 @@ fn a_resize_repaints_the_same_dye_at_the_smaller_size() {
     let tab = placed(&identity, Density::Tab);
     // The mark's box shrinks, and no colour moves with it.
     assert!(tab.mask.width() < expanded.mask.width());
+    assert!(wash(&expanded).is_some(), "the fixture holds a slot to dye");
     assert_eq!(wash(&expanded), wash(&tab));
     assert_eq!(expanded.display.commit.slot, tab.display.commit.slot);
 }
