@@ -442,6 +442,12 @@ impl Card {
         let Some(reviewed) = stage.held() else {
             return Err(stage::Refusal::Nothing);
         };
+        // The draft in hand must be the one the person reviewed before its answer
+        // is read again: an edited draft, even one now invalid, is stale and not
+        // a form the person should be told to correct.
+        if !reviewed.names(self) {
+            return Err(stage::Refusal::Review(reviewed::Refusal::Stale));
+        }
         let action = reviewed.action();
         let payload = self
             .answer(action, cx)

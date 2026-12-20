@@ -53,7 +53,16 @@ impl SpaceportWindow {
                     this.edit_question(&back_pane, index, cx);
                 });
                 if let Some(review) = self.render_chat_review(card.stage(), index, confirm, back) {
-                    rendered.push(review);
+                    rendered.push(
+                        div()
+                            .id(("chat-review-focus", index as u64))
+                            .debug_selector(move || format!("chat-review-focus-{index}"))
+                            .track_focus(card.focus())
+                            .flex()
+                            .flex_col()
+                            .child(review)
+                            .into_any_element(),
+                    );
                 }
                 continue;
             }

@@ -53,6 +53,14 @@ by the desktop form today. No authority was invented or faked.
 4. `a_replaced_generation_refuses_the_confirmation` — a connection restart
    leaves the old review refused with the confirmation-generation message, the
    form editable again, nothing in flight and nothing queued.
+5. `keyboard_enter_confirms_the_review_once` — the review panel keeps the
+   card's focus handle, Enter confirms through the same path as the pointer and
+   writes once; a second Enter while the answer is in flight queues nothing.
+6. `keyboard_escape_returns_to_editing_with_the_draft` — Escape releases the
+   review, returns the form and keeps the ticked choice and typed text.
+7. `a_confirm_on_an_edited_draft_reports_it_as_stale` — a draft edited after
+   review to an invalid form is reported as the stale review, not as a field
+   the person must fix, and writes nothing.
 
 Existing behavior kept: `question_forms` validation, disconnect editing,
 draft retention, delivery result and receipt tests all pass. One deliberate
@@ -69,8 +77,8 @@ Run from the worktree root, verbatim:
 - `cargo test --locked -p spaceport-chat-core` → 340 passed, 0 failed; doc-tests
   0 passed.
 - `cargo test --locked -p spaceport-gpui --bin spaceport -- chat::tests::question_forms`
-  → 91 passed, 0 failed, 5267 filtered out.
-- `cargo test --locked -p spaceport-gpui --bin spaceport -- chat::` → 696
+  → 94 passed, 0 failed, 5267 filtered out.
+- `cargo test --locked -p spaceport-gpui --bin spaceport -- chat::` → 699
   passed, 0 failed, 4662 filtered out.
 - `just check-file-size && just check-conventions && just check-sorted && just format-check`
   → all passed; `All source files are within 1000 lines`, conventions and

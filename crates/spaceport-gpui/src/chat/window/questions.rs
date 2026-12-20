@@ -28,7 +28,22 @@ enum Step {
     Newline(usize),
     Toggle { field: usize, option: usize },
     Answer(Outcome),
+    ConfirmReview,
+    BackToEditing,
     Ignore,
+}
+
+/// The step a key takes while the card holds a review: Enter confirms it, and
+/// Escape returns to the draft without sending.
+fn review_step(event: &KeyDownEvent) -> Step {
+    if event.keystroke.modifiers.modified() {
+        return Step::Ignore;
+    }
+    match event.keystroke.key.as_str() {
+        "enter" => Step::ConfirmReview,
+        "escape" => Step::BackToEditing,
+        _ => Step::Ignore,
+    }
 }
 
 /// The step a key takes in `card`, with `control` holding the keyboard.
@@ -125,6 +140,7 @@ impl SpaceportWindow {
         match draft.review_action(outcome, authority, cx) {
             Ok(()) => {
                 pane.error = None;
+                window.focus(draft.focus(), cx);
             }
             Err(stage::Refusal::Review(ReviewRefusal::Answer(error))) => {
                 let field = error.field().to_owned();
@@ -283,12 +299,23 @@ impl SpaceportWindow {
         if draft.sending() {
             return true;
         }
-        if draft.composing(control, cx) {
+        let held = draft.stage().held().is_some();
+        if !held && draft.composing(control, cx) {
             return false;
         }
-        let step = question_step(draft, control, event);
+        let step = if held {
+            review_step(event)
+        } else {
+            question_step(draft, control, event)
+        };
         match step {
             Step::Ignore => return false,
+            Step::ConfirmReview => {
+                self.confirm_question(pane_id, card_index, window, cx);
+            }
+            Step::BackToEditing => {
+                self.edit_question(pane_id, card_index, cx);
+            }
             Step::Advance(forward) => {
                 if let Some(draft) = self
                     .chats

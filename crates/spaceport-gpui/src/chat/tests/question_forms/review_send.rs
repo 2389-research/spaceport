@@ -327,3 +327,163 @@ fn a_replaced_generation_refuses_the_confirmation(cx: &mut TestAppContext) {
         "nothing is queued after the refusal"
     );
 }
+
+/// The answer the fixture question's first choice alone carries.
+fn lint_only() -> Answer {
+    Answer::Submit {
+        answers: vec![FieldAnswer {
+            field: "checks".into(),
+            value: QuestionValue::Choices {
+                ids: vec!["lint".into()],
+            },
+        }],
+    }
+}
+
+#[gpui::test]
+fn keyboard_enter_confirms_the_review_once(cx: &mut TestAppContext) {
+    let (view, _peer, cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let mut stream = attach_with(&view, &program, asking(vec![two_fields()]), cx);
+
+    review_first_choice(cx);
+    assert!(
+        cx.debug_bounds("chat-review-0-submit").is_some(),
+        "the review is drawn for the keyboard"
+    );
+    cx.simulate_keystrokes("enter");
+    let (command, question, answer) = next_answer(&mut stream);
+    assert_eq!(question, QuestionId(1));
+    assert_eq!(answer, lint_only(), "Enter confirms the reviewed answer");
+    assert_eq!(
+        view.read_with(cx, |view, _| view
+            .chats
+            .pane("w1:p1")
+            .and_then(|pane| pane.answers.answering(QuestionId(1)))),
+        Some(command),
+        "the keyboard confirmation hands the answer over once"
+    );
+    assert_eq!(
+        view.update(cx, |view, _| view
+            .chats
+            .pane_mut("w1:p1")
+            .map(|pane| pane.session.resend().len())),
+        Some(0),
+        "the confirmed answer is written once and not queued again"
+    );
+
+    // A second Enter while the answer is in flight sends nothing.
+    cx.simulate_keystrokes("enter");
+    assert_eq!(
+        view.read_with(cx, |view, _| view
+            .chats
+            .pane("w1:p1")
+            .and_then(|pane| pane.answers.answering(QuestionId(1)))),
+        Some(command),
+        "one keyboard confirmation cannot send the answer twice"
+    );
+    assert_eq!(
+        view.update(cx, |view, _| view
+            .chats
+            .pane_mut("w1:p1")
+            .map(|pane| pane.session.resend().len())),
+        Some(0),
+        "nothing else is queued by the second Enter"
+    );
+    assert!(cx.debug_bounds("chat-review-0-submit").is_none());
+}
+
+#[gpui::test]
+fn keyboard_escape_returns_to_editing_with_the_draft(cx: &mut TestAppContext) {
+    let (view, _peer, cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let _stream = attach_with(&view, &program, asking(vec![two_fields()]), cx);
+
+    click("chat-question-option-0-0-0", cx);
+    click("chat-question-input-0-1", cx);
+    cx.simulate_input("Keep me");
+    click("chat-question-submit-0", cx);
+    assert!(
+        cx.debug_bounds("chat-review-0-submit").is_some(),
+        "the draft enters review"
+    );
+
+    cx.simulate_keystrokes("escape");
+    assert!(
+        cx.debug_bounds("chat-review-0-submit").is_none(),
+        "Escape leaves the review"
+    );
+    assert!(
+        cx.debug_bounds("chat-question-0").is_some(),
+        "the form returns to editing"
+    );
+    assert!(
+        view.read_with(cx, |view, cx| view
+            .chats
+            .pane("w1:p1")
+            .and_then(|pane| pane.questions.card(0))
+            .is_some_and(|card| {
+                card.stage().held().is_none()
+                    && card.checked(0, 0)
+                    && card.typed(1, cx).as_deref() == Some("Keep me")
+            })),
+        "the draft stays intact and unreviewed"
+    );
+    assert_eq!(
+        view.read_with(cx, |view, _| view
+            .chats
+            .pane("w1:p1")
+            .and_then(|pane| pane.answers.answering(QuestionId(1)))),
+        None,
+        "Escape sends nothing"
+    );
+    assert_eq!(
+        view.update(cx, |view, _| view
+            .chats
+            .pane_mut("w1:p1")
+            .map(|pane| pane.session.resend().len())),
+        Some(0),
+        "nothing is queued by leaving the review"
+    );
+}
+
+#[gpui::test]
+fn a_confirm_on_an_edited_draft_reports_it_as_stale(cx: &mut TestAppContext) {
+    let (view, _peer, cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let _stream = attach_with(&view, &program, asking(vec![two_fields()]), cx);
+
+    review_first_choice(cx);
+    assert!(cx.debug_bounds("chat-review-confirm-0").is_some());
+    // The draft is edited after its review, to a form that would be an invalid
+    // answer of its own; the confirmation must still name the stale review.
+    view.update(cx, |view, _| {
+        let card = view
+            .chats
+            .pane_mut("w1:p1")
+            .and_then(|pane| pane.questions.card_mut(0))
+            .unwrap_or_else(|| panic!("missing question form"));
+        card.toggle(0, 0);
+    });
+    click("chat-review-confirm-0", cx);
+
+    assert!(
+        view.read_with(cx, |view, _| view.chats.pane("w1:p1").is_some_and(|pane| {
+            pane.error.as_deref() == Some(fl!("error-chat-confirmation-edited").as_str())
+                && pane.answers.answering(QuestionId(1)).is_none()
+                && pane.questions.card(0).is_some_and(|card| {
+                    !card.sending() && card.error().is_none() && card.stage().held().is_none()
+                })
+        })),
+        "the stale review is named as stale, not as a field the person must fix"
+    );
+    assert!(cx.debug_bounds("chat-review-0-submit").is_none());
+    assert_eq!(
+        view.update(cx, |view, _| view
+            .chats
+            .pane_mut("w1:p1")
+            .map(|pane| pane.session.resend().len())),
+        Some(0),
+        "the stale confirmation writes nothing"
+    );
+}
