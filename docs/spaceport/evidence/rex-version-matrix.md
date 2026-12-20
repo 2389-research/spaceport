@@ -195,3 +195,6 @@ capture).
 - Redaction: no capture, address, account, path or terminal text was added or
   changed here; every fixture uses the committed, redacted revision 31 capture
   and synthetic identities.
+- Recorded against [#546](https://github.com/2389-research/spaceport/issues/546):
+  fixture evidence only; the live mixed-version leg stays *not_run* with the
+  reason above.
