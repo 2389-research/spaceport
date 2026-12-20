@@ -30,7 +30,7 @@ fn new_workspace_on_empty_rex_requires_a_verified_device(cx: &mut gpui::TestAppC
             view.command(Command::Workspace, window, cx);
             assert!(view.menu.page.is_none());
             assert!(view.flash_shown().is_some());
-            assert!(Monitor::current(cx).pending_workspace.is_none());
+            assert!(Monitor::current(cx).operation().ticket().is_none());
         })
     });
     cx.run_until_parked();
@@ -59,7 +59,7 @@ fn shortcut_reports_a_failed_connection_without_falling_back_to_herdr(
             panic!("missing connection warning")
         };
         assert_eq!(flash.text.as_ref(), fl!("sidebar-rex-workspace-reconnect"));
-        assert!(Monitor::current(cx).pending_workspace.is_none());
+        assert!(Monitor::current(cx).operation().ticket().is_none());
         assert!(view.menu.page.is_none() && view.pending_navigation.is_none());
     });
 }
@@ -70,16 +70,16 @@ fn only_one_request_can_own_the_active_device() {
     let Some(request) = monitor.reserve_workspace(None) else {
         panic!("expected live device")
     };
-    assert_eq!(request.intent.target, "-fixture");
+    assert_eq!(request.ticket.intent().target(), "-fixture");
     assert!(monitor.reserve_workspace(None).is_none());
     monitor.publish(workspace_sample());
     assert!(monitor.select(&("s".into(), "a".into()), crate::rex::tests::surface()));
-    assert!(request.ticket.upgrade().is_none());
+    assert!(request.ticket.cancelled());
     let Some(next) = monitor.reserve_workspace(None) else {
         panic!("expected live device")
     };
     monitor.fail(Failure::Unreachable);
-    assert!(next.ticket.upgrade().is_none());
+    assert!(next.ticket.cancelled());
     assert!(monitor.reserve_workspace(None).is_none());
     monitor.publish(workspace_sample());
     monitor.view = View::Herdr;
@@ -117,7 +117,7 @@ fn receipt_waits_for_its_terminal_and_cannot_steal_focus(cx: &mut gpui::TestAppC
                 cx
             ));
             assert_eq!(view.rex_space_id(cx), Some("t"));
-            assert!(Monitor::current(cx).pending_workspace.is_none());
+            assert!(Monitor::current(cx).operation().ticket().is_none());
             let Some(next) = Monitor::current_mut(cx).reserve_workspace(None) else {
                 panic!("no request")
             };

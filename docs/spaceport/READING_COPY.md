@@ -1543,7 +1543,7 @@ version or method set is `incompatible_api` for that device alone.
 | Executor that waits a backoff and opens the device again | `rex/recovery.rs` today, the runtime's after #1047 | `crates/spaceport-gpui/src/rex/recovery.rs` | decide the curve itself: it reads the schedule the connection record holds |
 | Fleet budgets | `spaceport-rex-runtime::budget` | `crates/spaceport-rex-runtime/src/budget.rs`; `crates/spaceport-gpui/src/rex/budget.rs` re-exports | hold a connection record, or render anything |
 | Session and agent state | the runtime projects it; `rex/spaces.rs`, `rex/fleet.rs` and `rex/attention.rs` shape it for the window | `crates/spaceport-rex-client/src/control/projection.rs` | infer state from screen text |
-| Operation tracking | runtime receipts | `control/session.rs`, `crates/spaceport-gpui/src/rex/workspace/mutation.rs` | repeat a write whose outcome is unknown |
+| Operation tracking | the runtime: `operation::Ledger`, one per device, in `session::Session` | `crates/spaceport-rex-runtime/src/operation.rs`; `rex/workspace.rs` keeps the reservation and the window's presentation | repeat a write whose outcome is unknown |
 | Rendering and input translation | `spaceport-gpui` | `rex/input.rs`, `rex/panes.rs`, `core_terminals/`, `spaceport-terminal` | send input without a verified destination |
 | Types the CLI and window share | `spaceport-control-protocol` | `protocol/rex.rs` | carry GPUI, executor or transport types |
 | Terminal worker seam | `spaceport-backend` | `lib.rs` (`Backend`, `Terminal`) | know about Rex |
@@ -1563,7 +1563,7 @@ what lets `spaceport rex` answer without starting a window.
 | Session, block | `Session::session_id`, `Block::block_id`, `Key = (Arc<str>, Arc<str>)` | the server | until Rex removes it | identifying a pane without its device |
 | View revision | `Session::revision` | the server | one session view | standing in for the connection sequence |
 | Observation time | `Observation::observed_at`, unix seconds | the runtime | one published roster | proving liveness |
-| Operation receipt | local, paired with the device and generation | the runtime | one mutation, to its resolution | an idempotency key: Rex guarantees none |
+| Operation receipt | local, paired with the device and generation | the runtime: `operation::Ledger` | one mutation, to its resolution; a pending operation ends with its epoch while the last reported receipt stands | an idempotency key: Rex guarantees none |
 
 Rules that follow from the table:
 
@@ -1611,7 +1611,13 @@ variants:
 No code matches error text, and no reply body reaches a person: `Error::Malformed` carries the
 parse failure, not the payload, and the doctor's `next_steps` are the app's own sentences so a
 caller cannot quote a device with them. An error ends the epoch — no partial roster, cell or
-operation record survives one.
+pending operation survives one: the pending operation dies with its epoch ("no operation record
+survives one") and its ticket cancels the request that sent it. The last reported receipt is the
+one thing that stands: it reports what a person read, and the CLI quotes it (`spaceport rex
+receipt`), so a lost device or a replaced epoch does not erase it — wiping it would make the CLI
+claim nothing happened after a drop. One pending operation per
+device: a second request is refused while one is pending, and a settle from a replaced generation
+or a released ticket writes nothing.
 
 ## 6. Subscriptions, snapshot boundary and ordering
 
@@ -1796,10 +1802,17 @@ Left open, with its owner:
   `registry::Registry<V: HasSession>`; `rex::Monitor` stays the window's view of one record,
   gains a `session`, and the registry is installed as the GPUI global. The fleet stream pools
   moved to `spaceport-rex-runtime::budget` in slice 2 of #1046; `rex/budget.rs` re-exports them.
+  Slice 3a of #1046 moved operation tracking to the runtime:
+  `spaceport-rex-runtime::operation` holds `Intent`, `Settled`, `Receipt`, the receipt helpers,
+  `create`/`reconcile` and the per-device `Ledger` (the one pending `Ticket` and the last
+  reported `Record`) held by `session::Session`. `rex/workspace.rs` keeps the reservation and the
+  window's presentation, and `Monitor::workspace_receipt()` delegates to the ledger's `report()`.
   What stays in GPUI for now: the executor that waits a backoff and opens the device again
   (`rex/recovery.rs`), which is
   [#1047](https://github.com/2389-research/spaceport/issues/1047)'s. Remaining #1046 slices:
-  terminal workers and operations (slice 3) and the CLI read path (slice 4).
+  terminal workers and their generation together with the attachment (3b,
+  [#1474](https://github.com/2389-research/spaceport/issues/1474)) and the CLI read path
+  (slice 4).
 - Mobile consumption of the runtime is #552's, under its own build, trust and release rules; the
   shared types here are the ones it may use.
 - Direct Tailscale HTTPS has no recorded live qualification yet (#1068), and no live mixed-version

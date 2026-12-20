@@ -90,7 +90,7 @@ fn assert_search_kept(cx: &mut gpui::TestAppContext, roster_first: bool) {
         "the query survives the reply"
     );
     view.read_with(cx, |view, cx| {
-        assert!(Monitor::current(cx).pending_workspace.is_none());
+        assert!(Monitor::current(cx).operation().ticket().is_none());
         assert!(view.rex_pane_key(cx).is_none(), "the reply opened a shell");
         assert!(view.pending_navigation.is_none());
     });
@@ -137,7 +137,7 @@ fn a_vanished_session_keeps_the_confirmed_workspace_in_the_list(cx: &mut gpui::T
     let result = Ok(("t".into(), "d".into()));
     assert!(finish(cx, &view, &request, &result));
     view.read_with(cx, |view, cx| {
-        assert!(Monitor::current(cx).pending_workspace.is_none());
+        assert!(Monitor::current(cx).operation().ticket().is_none());
         assert!(view.rex_space_id(cx).is_none(), "opened a shell instead");
         assert!(
             Monitor::current(cx)
@@ -165,7 +165,7 @@ fn assert_opened_once(cx: &mut gpui::TestAppContext, roster_first: bool) {
     }
     view.read_with(cx, |view, cx| {
         assert_eq!(view.rex_space_id(cx), Some("t"));
-        assert!(Monitor::current(cx).pending_workspace.is_none());
+        assert!(Monitor::current(cx).operation().ticket().is_none());
     });
     // The request is spent: it opens nothing again, even after a move.
     let surface = view.read_with(cx, |view, _| view.window_id);
@@ -210,7 +210,7 @@ fn the_shortcut_never_moves_the_keyboard_out_of_search(cx: &mut gpui::TestAppCon
             panic!("the shortcut never asked for a workspace")
         };
         assert_eq!(flash.text.as_ref(), fl!("sidebar-rex-workspace-reconnect"));
-        assert!(Monitor::current(cx).pending_workspace.is_none());
+        assert!(Monitor::current(cx).operation().ticket().is_none());
         assert!(view.rex_pane_key(cx).is_none());
         assert!(view.menu.page.is_none());
     });

@@ -1,6 +1,7 @@
 //! One Rex device's runtime below GPUI: the connection record every event
-//! carries, the bounded handoff a roster reaches the window on, the curve a
-//! lost device is opened again on, and the stream pools every device shares.
+//! carries, the operation ledger each device keeps, the bounded handoff a
+//! roster reaches the window on, the curve a lost device is opened again on,
+//! and the stream pools every device shares.
 //!
 //! This is the runtime side of [#1046](https://github.com/2389-research/spaceport/issues/1046)
 //! acting on the shared interfaces in `docs/spaceport/docs/11-rex-runtime-interfaces.md`.
@@ -18,6 +19,7 @@ pub mod budget;
 pub mod device;
 pub mod epoch;
 mod error;
+pub mod operation;
 pub mod recovery;
 pub mod registry;
 pub mod session;

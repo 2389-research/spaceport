@@ -1,0 +1,366 @@
+// ABOUTME: Check one device's operation ledger holds one request and reports what became of it.
+// ABOUTME: Settle a lost reply from the fleet it recorded, never from a replaced generation or a released ticket.
+#![allow(
+    clippy::unwrap_used,
+    reason = "2026-12-19: fixture setup and assertions must fail on unexpected errors"
+)]
+use super::*;
+use crate::{device::DeviceKey, epoch::Epoch, subscription::open};
+use spaceport_control_protocol::protocol::rex::{Failure, Outcome, RECEIPT_SCHEMA};
+
+/// A workspace and its one terminal, as a creation's receipt names them.
+fn created() -> Key {
+    ("s9".into(), "b9".into())
+}
+
+/// The identity the fixture device answers as.
+fn pin() -> Arc<Pin> {
+    let Ok(pin) = Pin::decode(fixture(&[]).to_string().as_bytes()) else {
+        panic!("invalid fixture identity")
+    };
+    Arc::new(pin)
+}
+
+/// An intent recorded against `sessions`, the fleet the fixture device holds.
+fn recorded(sessions: &[&str]) -> Intent {
+    Intent::record(
+        "-fixture".into(),
+        pin(),
+        sessions.iter().map(|id| Arc::from(*id)),
+    )
+}
+
+/// One roster JSON answer: `sessions` each hold their number of terminals.
+fn fixture(sessions: &[(&str, usize)]) -> serde_json::Value {
+    let sessions: Vec<serde_json::Value> = sessions
+        .iter()
+        .map(|(id, blocks)| {
+            let blocks: Vec<serde_json::Value> = (0..*blocks)
+                .map(|index| {
+                    serde_json::json!({
+                        "block_id": format!("b{index}"),
+                        "creator_name": "com.superlogical.terminal",
+                        "label": format!("terminal {index}"),
+                        "layer_id": format!("l{index}"),
+                        "status": {"records": []},
+                        "window_id": format!("w{index}"),
+                    })
+                })
+                .collect();
+            serde_json::json!({
+                "blocks": blocks,
+                "label": id,
+                "member_count": 1,
+                "revision": 1,
+                "session_id": id,
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "account": "guest",
+        "api_revision": 31,
+        "endpoint": "unix:///demo",
+        "host_id": "host",
+        "instance_id": "i",
+        "principal": {"gid": 1, "kind": "peer", "transport": "unix", "uid": 22},
+        "rex_version": "1.0.1",
+        "sessions": sessions,
+    })
+}
+
+/// The roster built from `fixture(sessions)`.
+fn roster_with(sessions: &[(&str, usize)]) -> Roster {
+    let Ok(roster) = Roster::decode(fixture(sessions).to_string().as_bytes()) else {
+        panic!("the fixture roster decodes");
+    };
+    roster
+}
+
+/// The ticket a live device begins for `sessions`, failing the test when the
+/// device refuses the request.
+fn begin(session: &mut Session, sessions: &[&str]) -> Ticket {
+    let Some(ticket) = session.begin(recorded(sessions)) else {
+        panic!("a live device holds one request");
+    };
+    ticket
+}
+
+/// One live connection record and the generation it was opened on.
+fn live() -> (Session, Epoch) {
+    let device = DeviceKey::new("local://");
+    let (epoch, _publish, _feed) = open::<u32, &'static str>(device.clone());
+    let mut session = Session::new(device);
+    session.connect(epoch.clone());
+    session.verified();
+    (session, epoch)
+}
+
+#[test]
+fn one_pending_operation_per_device() {
+    let device = DeviceKey::new("local://");
+    let mut session = Session::new(device.clone());
+    // Nothing begins on a connection that is not Live.
+    assert!(session.begin(recorded(&["s"])).is_none());
+    let (epoch, _publish, _feed) = open::<u32, &'static str>(device);
+    session.connect(epoch);
+    assert!(
+        session.begin(recorded(&["s"])).is_none(),
+        "connecting is not live"
+    );
+    session.verified();
+    let first = begin(&mut session, &["s"]);
+    assert!(
+        session.begin(recorded(&["s"])).is_none(),
+        "one pending operation per device"
+    );
+    assert!(session.operation().ticket() == Some(&first));
+    session.release();
+    assert!(
+        session.begin(recorded(&["s"])).is_some(),
+        "the slot is free once released"
+    );
+    // A device that is no longer live begins nothing.
+    session.ended(Failure::Unreachable);
+    assert!(session.begin(recorded(&["s"])).is_none());
+}
+
+#[test]
+fn a_lost_creation_is_read_back_to_needs_review_without_a_replay() {
+    // The request records the fleet it is judged against before it leaves.
+    let (mut session, _first) = live();
+    let ticket = begin(&mut session, &["s", "t"]);
+    // The reply was lost as `CreationUnknown`. Reconcile reads the same
+    // device's own roster and finds the fleet unchanged: absence settles
+    // nothing, so the answer is review and nothing is sent a second time.
+    let unchanged = roster_with(&[("s", 1), ("t", 1)]);
+    let answer = ticket.intent().settle(&unchanged).answer();
+    assert_eq!(answer, Err(Receipt::NeedsReview));
+    assert!(session.settle(&ticket, &answer));
+    // The reservation stands while the answer is followed; once it is
+    // released, the device reports what became of the request.
+    assert_eq!(session.report().outcome, Outcome::InFlight);
+    session.release();
+    let record = session.report();
+    assert_eq!(record.outcome, Outcome::NeedsReview);
+    assert_eq!(record.session_id, None);
+    assert_eq!(record.block_id, None);
+    assert!(record.next.contains("rex list"), "{}", record.next);
+}
+
+#[test]
+fn one_new_workspace_with_one_terminal_settles_a_lost_reply() {
+    let intent = recorded(&["s", "t"]);
+    let Settled::Created(key) = intent.settle(&roster_with(&[("s", 1), ("t", 1), ("u", 1)])) else {
+        panic!("one new workspace was not taken as the creation")
+    };
+    assert_eq!(key, ("u".into(), "b0".into()));
+}
+
+#[test]
+fn a_fleet_without_a_new_workspace_settles_nothing() {
+    // The request may still be running, and Rex has no idempotency token, so
+    // absence never becomes a refusal.
+    let intent = recorded(&["s", "t"]);
+    assert!(matches!(
+        intent.settle(&roster_with(&[("s", 1), ("t", 1)])),
+        Settled::Unsettled
+    ));
+    // A workspace the fleet already listed is never this creation, however
+    // much it looks like one.
+    assert!(matches!(
+        recorded(&["u"]).settle(&roster_with(&[("u", 1)])),
+        Settled::Unsettled
+    ));
+}
+
+#[test]
+fn two_new_workspaces_settle_nothing() {
+    let intent = recorded(&["s", "t"]);
+    // Another client's creation cannot be told from this window's.
+    let roster = roster_with(&[("s", 1), ("t", 1), ("u", 1), ("v", 1)]);
+    assert!(matches!(intent.settle(&roster), Settled::Unsettled));
+}
+
+#[test]
+fn a_new_workspace_without_one_terminal_to_open_is_named_instead_of_confirmed() {
+    let intent = recorded(&["s", "t"]);
+    // The workspace is real, so it is named for review: nothing in it proves
+    // it is this request's, and a second request would make another.
+    for blocks in [0, 2] {
+        assert!(
+            matches!(
+                intent.settle(&roster_with(&[("s", 1), ("t", 1), ("u", blocks)])),
+                Settled::Unconfirmed(session) if session.as_ref() == "u"
+            ),
+            "{blocks} terminals were taken as one creation"
+        );
+    }
+}
+
+#[test]
+fn a_settle_from_a_replaced_generation_changes_nothing() {
+    let (mut session, _first) = live();
+    let stale = begin(&mut session, &["s"]);
+    // The device is opened again on another generation, so the request that
+    // was out dies with the one it left.
+    let (second, _publish, _feed) = open::<u32, &'static str>(DeviceKey::new("local://"));
+    session.connect(second);
+    session.verified();
+    assert!(stale.cancelled());
+    assert!(session.operation().ticket().is_none());
+    // A new request owns the pending slot, and an answer for the old one
+    // changes neither it nor the report.
+    let current = begin(&mut session, &["s"]);
+    assert!(!session.settle(&stale, &Ok(created())));
+    assert!(session.operation().ticket() == Some(&current));
+    session.release();
+    assert_eq!(
+        session.report().outcome,
+        Outcome::None,
+        "the stale answer was recorded"
+    );
+}
+
+#[test]
+fn pending_dies_with_the_epoch_while_the_report_stays() {
+    let (mut session, _first) = live();
+    let first = begin(&mut session, &["s"]);
+    assert!(session.settle(&first, &Ok(created())));
+    session.release();
+    assert_eq!(session.report().outcome, Outcome::Created);
+    // A second request is out when the connection ends.
+    let second = begin(&mut session, &["s"]);
+    assert_eq!(session.report().outcome, Outcome::InFlight);
+    session.ended(Failure::Unreachable);
+    assert!(
+        second.cancelled(),
+        "the pending request died with the epoch"
+    );
+    assert!(session.operation().ticket().is_none());
+    // The last reported receipt survives: it says what a person read.
+    let record = session.report();
+    assert_eq!(record.outcome, Outcome::Created);
+    assert_eq!(record.session_id.as_deref(), Some("s9"));
+}
+
+#[test]
+fn a_cancelled_ticket_writes_nothing() {
+    let (mut session, _first) = live();
+    let ticket = begin(&mut session, &["s"]);
+    session.release();
+    assert!(ticket.cancelled());
+    assert!(!session.settle(&ticket, &Ok(created())));
+    assert!(session.operation().ticket().is_none());
+    assert_eq!(session.report().outcome, Outcome::None);
+}
+
+#[test]
+fn a_request_still_out_is_reported_as_out_and_not_as_its_answer() {
+    let (mut session, _first) = live();
+    assert_eq!(session.report().outcome, Outcome::None);
+    let first = begin(&mut session, &["s"]);
+    assert_eq!(session.report().outcome, Outcome::InFlight);
+    assert!(session.settle(&first, &Ok(created())));
+    session.release();
+    // The outcome a request leaves stands until another request replaces it.
+    assert_eq!(session.report().outcome, Outcome::Created);
+    let second = begin(&mut session, &["s"]);
+    assert_eq!(session.report().outcome, Outcome::InFlight);
+    assert!(session.operation().ticket() == Some(&second));
+}
+
+#[test]
+fn a_refusal_records_why_the_device_did_not_ask() {
+    let (mut session, _first) = live();
+    session.refuse(Error::Unverified);
+    let record = session.report();
+    assert_eq!(record.outcome, Outcome::Refused);
+    assert_eq!(record.session_id, None);
+    assert!(record.next.contains("Devices"), "{}", record.next);
+    // A refusal while a request is out releases it: its ticket dies.
+    let ticket = begin(&mut session, &["s"]);
+    session.refuse(Error::Busy);
+    assert!(ticket.cancelled());
+    assert!(session.operation().ticket().is_none());
+    assert_eq!(session.report().outcome, Outcome::Refused);
+}
+
+/// The record's own JSON, so a reader checks what a script actually receives.
+fn wire(record: &Record) -> serde_json::Value {
+    let Ok(value) = serde_json::to_value(record) else {
+        panic!("a receipt serializes")
+    };
+    value
+}
+
+#[test]
+fn a_confirmed_creation_names_its_workspace_and_terminal() {
+    let record = receipt::of(&Ok(created()));
+    assert_eq!(record.schema, RECEIPT_SCHEMA);
+    assert_eq!(record.outcome, Outcome::Created);
+    assert_eq!(record.session_id.as_deref(), Some("s9"));
+    assert_eq!(record.block_id.as_deref(), Some("b9"));
+    assert!(record.next.contains("rex focus"), "{}", record.next);
+}
+
+#[test]
+fn an_answer_that_names_no_workspace_never_reads_as_a_creation() {
+    for result in [
+        Err(Receipt::Undispatched),
+        Err(Receipt::Rejected),
+        Err(Receipt::NeedsReview),
+    ] {
+        let record = receipt::of(&result);
+        assert_eq!(record.session_id, None, "{record:?}");
+        assert_eq!(record.block_id, None, "{record:?}");
+        assert_ne!(record.outcome, Outcome::Created, "{record:?}");
+        // Every one of them says what to do instead of only what happened.
+        assert!(!record.next.is_empty(), "{record:?}");
+    }
+    assert_eq!(
+        receipt::of(&Err(Receipt::Undispatched)).outcome,
+        Outcome::Undispatched
+    );
+    assert_eq!(
+        receipt::of(&Err(Receipt::Rejected)).outcome,
+        Outcome::Rejected
+    );
+    assert_eq!(
+        receipt::of(&Err(Receipt::NeedsReview)).outcome,
+        Outcome::NeedsReview
+    );
+}
+
+#[test]
+fn a_workspace_that_appeared_without_proof_is_named_for_review() {
+    let record = receipt::of(&Err(Receipt::Unconfirmed("u".into())));
+    assert_eq!(record.outcome, Outcome::Partial);
+    assert_eq!(record.session_id.as_deref(), Some("u"));
+    // Nothing in it proves it holds the terminal this request asked for.
+    assert_eq!(record.block_id, None);
+    assert!(record.next.contains("rex list"), "{}", record.next);
+}
+
+#[test]
+fn every_local_refusal_says_what_to_do_instead() {
+    let mut steps = Vec::new();
+    for error in [Error::Busy, Error::Pending, Error::Unverified] {
+        let record = receipt::refused(error);
+        assert_eq!(record.outcome, Outcome::Refused);
+        assert_eq!(record.session_id, None);
+        assert_eq!(record.block_id, None);
+        steps.push(record.next);
+    }
+    // Each refusal is one need, so two of them never read the same.
+    let unique: BTreeSet<&String> = steps.iter().collect();
+    assert_eq!(unique.len(), steps.len(), "{steps:?}");
+}
+
+#[test]
+fn a_receipt_carries_no_device_address_or_label() {
+    let record = receipt::of(&Ok(created()));
+    let text = wire(&record).to_string();
+    for private in ["-fixture", "unix://", "/home/", "@"] {
+        assert!(!text.contains(private), "{private} in {text}");
+    }
+}

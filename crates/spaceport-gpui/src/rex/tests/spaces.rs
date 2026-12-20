@@ -78,6 +78,18 @@ fn report_identifies_the_selected_pane_without_screen_contents(cx: &mut gpui::Te
     });
 }
 
+/// The verified pin the fixture device answers as, for a device a test holds
+/// without opening a connection.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) fn workspace_pin() -> Arc<spaceport_rex_client::control::Pin> {
+    let Ok(pin) = spaceport_rex_client::control::Pin::decode(
+        workspace_sample().roster.to_string().as_bytes(),
+    ) else {
+        panic!("invalid workspace fixture")
+    };
+    Arc::new(pin)
+}
+
 /// A live Rex device pinned to [`workspace_sample`], as a window that may ask
 /// Rex for a workspace has it. The transport rejects the option-like host
 /// before starting SSH, so a creation these tests let run fails fast.
@@ -87,11 +99,7 @@ pub(crate) fn rex_device() -> Monitor {
     monitor.view = View::Rex;
     monitor.device = Some("-fixture".into());
     let mut sample = workspace_sample();
-    let Ok(pin) = spaceport_rex_client::control::Pin::decode(sample.roster.to_string().as_bytes())
-    else {
-        panic!("invalid workspace fixture")
-    };
-    monitor.session.hold_pin(Arc::new(pin));
+    monitor.session.hold_pin(workspace_pin());
     sample.spaces.clear();
     sample.rows.clear();
     monitor.publish(sample);

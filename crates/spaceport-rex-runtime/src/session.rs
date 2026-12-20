@@ -3,6 +3,7 @@
 use crate::{
     device::DeviceKey,
     epoch::Epoch,
+    operation::Ledger,
     recovery::{Disposition, Schedule},
     subscription::Feed,
 };
@@ -70,6 +71,10 @@ pub struct Session {
     /// Complete rosters this device published while the window held one it had
     /// not taken yet: what its intake was behind by at the last take.
     coalesced: usize,
+    /// What this device asked Rex for: the one request it is waiting on and
+    /// the receipt it last reported. The pending request dies with the epoch;
+    /// the last report stands, because the CLI quotes it.
+    pub(crate) ledger: Ledger,
     /// Every stream the live connection opened, and the one setup deadline
     /// that covers them. Dropping it revokes writes, so it lives exactly as
     /// long as the connection does.
@@ -101,6 +106,7 @@ impl Session {
             stood: false,
             schedule: Schedule::default(),
             coalesced: 0,
+            ledger: Ledger::default(),
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             guard: None,
             #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -159,13 +165,15 @@ impl Session {
     /// attempt was opened on even when the window holds no target string.
     ///
     /// End the connection you still hold through [`Session::ended`] before
-    /// opening another: this replaces the epoch and nothing else, so a guard
-    /// still held is only swapped by `hold_guard` or dropped with the session.
+    /// opening another: this replaces the epoch, and a pending operation dies
+    /// with it, so a guard still held is only swapped by `hold_guard` or
+    /// dropped with the session.
     pub fn connect(&mut self, epoch: Epoch) {
         self.device = epoch.device().clone();
         self.epoch = Some(epoch);
         self.health = Health::Connecting;
         self.coalesced = 0;
+        self.ledger.release();
     }
 
     /// A complete roster stood on this connection: the device is live, the
@@ -186,8 +194,10 @@ impl Session {
     /// Ends the connection this device held, whatever the diagnosis. The
     /// generation is cleared before the curve is read, so nothing stamped with
     /// it can change state after this and a delivery taken from its feed is
-    /// refused; the guard is dropped, which revokes every stream the connection
-    /// opened; the curve records the loss and the health maps it.
+    /// refused; a pending operation dies with the epoch, while the last
+    /// reported receipt stands; the guard is dropped, which revokes every
+    /// stream the connection opened; the curve records the loss and the health
+    /// maps it.
     ///
     /// Returns the [`Disposition`] of the loss, which the view takes as its
     /// edge to release its own half: its tasks, its input attachment and its
@@ -201,6 +211,7 @@ impl Session {
         // The connection this device held is over: nothing stamped with its
         // generation may change state after this.
         self.epoch = None;
+        self.ledger.release();
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         self.guard.take();
         // A channel lost under a standing roster is a stale roster rather than

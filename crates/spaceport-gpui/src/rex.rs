@@ -2,12 +2,11 @@
 // ABOUTME: Leave ordinary Spaceport windows alone without explicit opt-in.
 use gpui::App;
 use serde_json::{Value, json};
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-use spaceport_control_protocol::protocol::rex::Receipt as Record;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 use spaceport_control_protocol::protocol::rex::RecoveryOutcome;
 use spaceport_control_protocol::protocol::rex::{Failure, MAX_RECOVERY, Recovery};
 use spaceport_rex_client::State;
+pub(crate) use spaceport_rex_runtime::operation::Key;
 pub(crate) use spaceport_rex_runtime::session::Health;
 use spaceport_rex_runtime::{
     device::DeviceKey, recovery::Disposition, registry::HasSession, session::Session,
@@ -74,14 +73,6 @@ pub(crate) struct Monitor {
     pub(crate) observation: Option<Observation>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     parked: VecDeque<input::Active>,
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
-    pending_workspace: Option<Arc<()>>,
-    /// What the last New Workspace asked of this device became: the outcome
-    /// the window showed and the step that follows it, which the control
-    /// socket reports. It stands until another request settles or this app
-    /// run ends, so a reader never sees a lost reply as the one before it.
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
-    pub(crate) receipt: Option<Record>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) reconnect_error: Option<String>,
     /// Bounded, newest last: the attempts and outcomes the doctor reports.
@@ -161,7 +152,6 @@ pub(crate) struct RosterFacts {
     pub(crate) sessions: usize,
 }
 
-pub(crate) type Key = (Arc<str>, Arc<str>);
 pub(crate) struct Row {
     pub(crate) agent: Option<String>,
     pub(crate) detached: bool,
@@ -370,10 +360,11 @@ impl Monitor {
     /// Ends this observation epoch with the failure it ended on. An earlier
     /// roster stands, so its panes keep showing the last verified state, and
     /// a channel lost under one is a stale roster rather than an unreachable
-    /// device. The connection ends in one place, the runtime's record, and the
-    /// window releases what it still held for it on the same edge: its tasks,
-    /// the request it was waiting on, its input attachment and its parked
-    /// streams. A lost device never keeps a live attachment.
+    /// device. The connection ends in one place, the runtime's record, which
+    /// also ends the pending operation with the epoch, and the window releases
+    /// what it still held for it on the same edge: its tasks, its input
+    /// attachment and its parked streams. A lost device never keeps a live
+    /// attachment.
     pub(crate) fn fail(&mut self, failure: Failure) {
         let disposition = self.session.ended(failure);
         // A device the app tries again keeps the keyboard it had only while
@@ -396,13 +387,12 @@ impl Monitor {
 
     /// Drops what the window held for the connection that ended, so nothing
     /// outlives it: both observation tasks, including a sleeping screen retry,
-    /// the workspace request it was waiting on, the one input attachment and
-    /// every parked stream.
+    /// the one input attachment and every parked stream. The pending operation
+    /// ended with the epoch in `Session::ended`.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     fn release_connection(&mut self) {
         // Stop both observation tasks, including a sleeping screen retry.
         self.tasks.clear();
-        self.pending_workspace = None;
         self.input.release();
         self.parked.clear();
     }

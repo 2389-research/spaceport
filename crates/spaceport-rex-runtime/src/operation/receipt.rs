@@ -1,10 +1,10 @@
-// ABOUTME: Write the receipt a New Workspace leaves, for the window and the CLI.
+// ABOUTME: Write the receipt a New Workspace leaves, for the device and the CLI.
 // ABOUTME: Tell a local refusal, a lost dispatch, a refusal, a creation, partial work and an unknown answer apart.
 
 use super::{Error, Key, Receipt};
 use spaceport_control_protocol::protocol::rex::{Outcome, RECEIPT_SCHEMA, Receipt as Record};
 
-/// The receipt of a request that answered. The window keeps it after its
+/// The receipt of a request that answered. The device keeps it after its
 /// flash, so the control socket reports the outcome a person read and the step
 /// that follows it.
 pub(super) fn of(result: &Result<Key, Receipt>) -> Record {
@@ -42,8 +42,8 @@ pub(super) fn of(result: &Result<Key, Receipt>) -> Record {
     }
 }
 
-/// The receipt of a New Workspace this window refused to ask for. Nothing left
-/// the window, so the record says why and what to do instead.
+/// The receipt of a New Workspace this device refused to ask for. Nothing left
+/// the device, so the record says why and what to do instead.
 pub(super) fn refused(error: Error) -> Record {
     let next = match error {
         Error::Busy => "Close the open dialog, then ask again.",
@@ -55,7 +55,7 @@ pub(super) fn refused(error: Error) -> Record {
     record(Outcome::Refused, None, next.into())
 }
 
-/// The receipt of a request the window has sent and not settled yet. The
+/// The receipt of a request the device has sent and not settled yet. The
 /// reservation says it is out; nothing here claims what it made.
 pub(super) fn in_flight() -> Record {
     record(

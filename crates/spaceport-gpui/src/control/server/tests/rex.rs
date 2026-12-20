@@ -129,13 +129,21 @@ fn rex_receipt_answers_with_the_outcome_the_window_kept(cx: &mut gpui::TestAppCo
     let incoming = server.next().unwrap();
     cx.update(|cx| {
         let mut monitor = crate::rex::tests::spaces::rex_device();
-        monitor.receipt = Some(crate::control::protocol::rex::Receipt {
-            schema: RECEIPT_SCHEMA,
-            outcome: Outcome::Partial,
-            session_id: Some("u".into()),
-            block_id: None,
-            next: "Open that workspace in `spaceport rex list` before asking again.".into(),
-        });
+        let Some(ticket) = monitor
+            .session
+            .begin(spaceport_rex_runtime::operation::Intent::record(
+                "-fixture".into(),
+                crate::rex::tests::spaces::workspace_pin(),
+                std::iter::empty(),
+            ))
+        else {
+            panic!("a live device holds one request")
+        };
+        let lost = Err(spaceport_rex_runtime::operation::Receipt::Unconfirmed(
+            "u".into(),
+        ));
+        assert!(monitor.session.settle(&ticket, &lost));
+        monitor.session.release();
         monitor.register(cx);
         serve(incoming, &mut State::default(), cx);
     });

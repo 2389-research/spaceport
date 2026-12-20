@@ -24,7 +24,7 @@ fn a_stale_device_refuses_before_asking_rex(cx: &mut gpui::TestAppContext) {
                 view.run_command(Command::Workspace, window, cx),
                 Err(Refusal::RexWorkspace(Error::Unverified))
             );
-            assert!(Monitor::current(cx).pending_workspace.is_none());
+            assert!(Monitor::current(cx).operation().ticket().is_none());
             let Some((flash, _)) = view.flash_shown() else {
                 panic!("missing reconnect warning")
             };
@@ -34,7 +34,7 @@ fn a_stale_device_refuses_before_asking_rex(cx: &mut gpui::TestAppContext) {
     // No request was dispatched, so no receipt took the warning's place.
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert!(Monitor::current(cx).pending_workspace.is_none());
+        assert!(Monitor::current(cx).operation().ticket().is_none());
         let Some((flash, _)) = view.flash_shown() else {
             panic!("missing reconnect warning")
         };
@@ -52,12 +52,12 @@ fn a_request_in_flight_refuses_a_second_one(cx: &mut gpui::TestAppContext) {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             assert_eq!(view.run_command(Command::Workspace, window, cx), Ok(()));
-            assert!(Monitor::current(cx).pending_workspace.is_some());
+            assert!(Monitor::current(cx).operation().ticket().is_some());
             assert_eq!(
                 view.run_command(Command::Workspace, window, cx),
                 Err(Refusal::RexWorkspace(Error::Pending))
             );
-            assert!(Monitor::current(cx).pending_workspace.is_some());
+            assert!(Monitor::current(cx).operation().ticket().is_some());
             let Some((flash, _)) = view.flash_shown() else {
                 panic!("missing in-flight hint")
             };
@@ -68,7 +68,7 @@ fn a_request_in_flight_refuses_a_second_one(cx: &mut gpui::TestAppContext) {
     // fails here because the fixture host cannot be connected to.
     cx.run_until_parked();
     view.read_with(cx, |view, cx| {
-        assert!(Monitor::current(cx).pending_workspace.is_none());
+        assert!(Monitor::current(cx).operation().ticket().is_none());
         let Some((flash, _)) = view.flash_shown() else {
             panic!("missing connection warning")
         };
@@ -91,7 +91,7 @@ fn a_full_worker_pool_refuses_without_reserving(cx: &mut gpui::TestAppContext) {
                 view.run_command(Command::Workspace, window, cx),
                 Err(Refusal::RexWorkspace(Error::Busy))
             );
-            assert!(Monitor::current(cx).pending_workspace.is_none());
+            assert!(Monitor::current(cx).operation().ticket().is_none());
             let Some((flash, _)) = view.flash_shown() else {
                 panic!("missing busy warning")
             };
@@ -121,7 +121,7 @@ fn a_lost_reply_that_could_not_be_settled_asks_for_review(cx: &mut gpui::TestApp
                 window,
                 cx
             ));
-            assert!(Monitor::current(cx).pending_workspace.is_none());
+            assert!(Monitor::current(cx).operation().ticket().is_none());
             assert!(view.rex_space_id(cx).is_none());
             let Some((flash, _)) = view.flash_shown() else {
                 panic!("missing unknown warning")
