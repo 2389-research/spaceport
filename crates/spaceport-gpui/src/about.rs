@@ -22,6 +22,12 @@
 //! clock, so the picture and the score are one phase; closing the box stops the
 //! song and gives the device back on the same route that retires the picture.
 //!
+//! B1's variation lives in [`model`]: one seed an open, the impulses a pointer
+//! leaves on the art and the residue a committed switch carries into the next
+//! drawing, all of it behind a baseline mode that takes no seed at all — so a
+//! build with B1 off draws exactly what it drew before, and the transition that
+//! draws the variation is #1410.
+//!
 //! Everything the box says is an embedded constant: no daemon, no network, no
 //! file at run time.
 // i18n: migrated
@@ -37,6 +43,15 @@ mod keys;
 mod mark;
 #[cfg(feature = "integration-test")]
 pub(crate) mod measure;
+// B1's model is deliberately not part of the drawing yet: the transition that
+// draws it is #1410, and the model is held to the kit's goldens by its own
+// tests until then. Baseline mode is the default, so nothing below is reached
+// by a release build.
+#[allow(
+    dead_code,
+    reason = "2026-12-21: the B1 model's consumers are its goldens and #1410"
+)]
+mod model;
 mod music;
 mod nfo;
 mod pick;
@@ -116,6 +131,12 @@ impl SpaceportWindow {
             cx.reduce_motion(),
         );
         self.about.scene = opening.scene;
+        // B1's model, taken once an open beside the pick: the baseline in every
+        // release build and in a development one whose pin does not ask for it,
+        // which holds no seed, no impulse, no residue and no clock at all. A
+        // box that opens under the host's reduced motion opens held, so nothing
+        // of the model is carried into a still.
+        self.about.model = model::Model::opening(cx.reduce_motion());
         // Every open starts silent: the reader's consent is the press of the
         // Music control, and nothing of the last open's sound is left to hear.
         self.about_music = Music::new();

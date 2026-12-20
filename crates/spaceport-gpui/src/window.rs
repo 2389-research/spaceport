@@ -581,8 +581,9 @@ impl SpaceportWindow {
         }
         // The host's own setting, read every frame: a box that opens under it
         // opens on a composed still, and one whose reader turns it on mid-play
-        // freezes where it is without a second path to keep.
-        self.about.reduced = cx.reduce_motion();
+        // freezes where it is without a second path to keep — and drops what
+        // B1's model was carrying, so the still it leaves is clean.
+        self.about.reduce_motion(cx.reduce_motion());
         // No more than the scene's own rate: the clock is handed whole frames,
         // so a display that runs faster than the drawing composes nothing. The
         // first frame of an open — or of a box coming back — only starts the

@@ -1,0 +1,242 @@
+//! What B1's model is held to through the box's own session: the baseline a
+//! build with B1 off draws, the stills that admit nothing, and the switches and
+//! resizes that may not reroll what an open drew.
+
+use super::*;
+use crate::about::model::{self, Mode, Model, Point, Sample, Seed};
+use gpui::{TestAppContext, px, size};
+use std::ffi::OsStr;
+
+/// The seed the kit's goldens pin.
+const SEED: u32 = 0x2389;
+
+/// The session one ordinary open starts with.
+fn open() -> AboutSession {
+    AboutSession::open(false, Demo::Starfield, Field::Ok, false)
+}
+
+/// Poses the generative model on `session`, which is what a development build's
+/// pin asks for: a test process keeps no pin of its own, so B1 is posed rather
+/// than asked for.
+fn pose(session: &mut AboutSession) {
+    let held = session.still();
+    session.model = Model::new(Mode::Generative(Seed::fixed(SEED)), held);
+}
+
+/// The geometry a scene would present for a switch to carry: more points than a
+/// batch keeps, in the scene's own order.
+fn geometry() -> Vec<Sample> {
+    (0..80)
+        .map(|index| Sample {
+            channel: index as u8 % 4,
+            feature: index as u32,
+            point: Point {
+                x: index as f32 / 100.,
+                y: 0.5,
+            },
+            tangent: 0.,
+        })
+        .collect()
+}
+
+/// The model's switch is a development build's and nothing else: a release build
+/// always runs the baseline, and an absent pin asks for nothing.
+#[test]
+fn the_generative_model_is_asked_for_by_a_development_build_only() {
+    let set = OsStr::new("1");
+    assert!(model::asked_for(Some(set), true));
+    assert!(
+        !model::asked_for(Some(set), false),
+        "a release build asked for B1"
+    );
+    assert!(!model::asked_for(None, true), "an absent pin asked for B1");
+    assert_eq!(model::GENERATIVE, "SPACEPORT_ABOUT_B1");
+}
+
+/// A box that runs the baseline — every release build, and a development one
+/// whose pin does not ask for B1 — carries no seed, no impulse and no residue,
+/// whatever it is asked to do.
+#[test]
+fn a_baseline_open_carries_nothing_of_b1() {
+    let mut session = open();
+    assert_eq!(session.model.mode(), Mode::Baseline);
+    let token = session.token();
+    for _ in 0..10 {
+        session.tick(token, 0.5, None, false);
+    }
+    session.model.point_at(Some(Point { x: 0.1, y: 0.5 }));
+    session.model.point_at(Some(Point { x: 0.9, y: 0.5 }));
+    session.model.present(&geometry());
+    session.select(Scene::DeepPacket);
+    assert!(
+        session.model.impulses().is_empty(),
+        "the baseline kept an impulse"
+    );
+    assert_eq!(
+        session.model.residue().count(),
+        0,
+        "the baseline kept residue"
+    );
+    assert!(session.model.branches(Scene::DeepPacket).is_empty());
+}
+
+/// A reopen under the host's reduced motion carries nothing at all: no impulse,
+/// no history and no frame to ask for the moment it opens.
+#[test]
+fn a_reduced_motion_open_carries_nothing_and_asks_for_no_frame() {
+    let mut session = AboutSession::open(false, Demo::Starfield, Field::Ok, true);
+    pose(&mut session);
+    assert!(
+        session.still(),
+        "a box opened under reduced motion is a still"
+    );
+    let token = session.token();
+    for step in 0..10 {
+        session.tick(token, 0.5, None, false);
+        session.model.point_at(Some(Point {
+            x: 0.05 * step as f32,
+            y: 0.5,
+        }));
+        assert!(
+            session.model.impulses().is_empty(),
+            "a reduced open admitted an impulse"
+        );
+    }
+    assert_eq!(
+        session.model.residue().count(),
+        0,
+        "a reduced open kept history"
+    );
+    assert!(
+        !session.asks_for_picture(true, false),
+        "a reduced open asked for a frame"
+    );
+    assert!(!session.asks_for_picture(false, false));
+}
+
+/// A paused session admits no impulse, however fast the pointer travels, and the
+/// same stream is answered again as soon as the picture moves.
+#[test]
+fn a_paused_session_admits_no_impulse() {
+    let mut session = open();
+    pose(&mut session);
+    let token = session.token();
+    session.tick(token, 0.5, None, false);
+    session.toggle_motion();
+    for step in 0..20 {
+        session.tick(token, 0.5, None, false);
+        session.model.point_at(Some(Point {
+            x: 0.02 * step as f32,
+            y: 0.5,
+        }));
+        assert!(
+            session.model.impulses().is_empty(),
+            "a paused session admitted an impulse"
+        );
+    }
+    session.toggle_motion();
+    session.tick(token, 0.5, None, false);
+    session.model.point_at(Some(Point { x: 0.1, y: 0.5 }));
+    session.tick(token, 0.2, None, false);
+    session.model.point_at(Some(Point { x: 0.4, y: 0.5 }));
+    assert_eq!(
+        session.model.impulses().len(),
+        1,
+        "a moving session answered nothing"
+    );
+}
+
+/// A manual switch while paused clears the traces: the still it shows is clean,
+/// while a switch the reader makes under a moving picture carries the last
+/// frame's geometry.
+#[test]
+fn a_paused_manual_switch_clears_the_traces() {
+    let mut session = open();
+    pose(&mut session);
+    let token = session.token();
+    session.tick(token, 0.5, None, false);
+    session.model.present(&geometry());
+    assert!(
+        session.select(Scene::DeepPacket),
+        "the switch was not committed"
+    );
+    assert_eq!(
+        session.model.residue().count(),
+        1,
+        "a moving switch took no batch"
+    );
+    session.toggle_motion();
+    session.tick(token, 0.5, None, false);
+    assert!(session.select(Scene::OuterTrack));
+    assert_eq!(
+        session.model.residue().count(),
+        0,
+        "a paused switch kept the traces"
+    );
+}
+
+/// The host's reduced motion coming on mid-flight clears the history: the still
+/// it leaves shows no trace of what moved.
+#[test]
+fn reduced_motion_turning_on_clears_what_moved() {
+    let mut session = open();
+    pose(&mut session);
+    let token = session.token();
+    session.tick(token, 0.5, None, false);
+    session.model.present(&geometry());
+    session.select(Scene::DeepPacket);
+    assert_eq!(session.model.residue().count(), 1);
+    session.reduce_motion(true);
+    assert_eq!(
+        session.model.residue().count(),
+        0,
+        "reduced motion kept the history"
+    );
+}
+
+/// The model's clock is the picture's: a song playing under a still runs the
+/// module's playhead and leaves the model's own seconds where they are.
+#[test]
+fn a_song_under_a_still_runs_no_visible_time() {
+    let mut session = open();
+    pose(&mut session);
+    let token = session.token();
+    session.start_music();
+    assert!(session.tick(token, 0.5, Some(40.), false));
+    let moving = session.model.visual();
+    assert!(moving > 0., "a moving picture ran no visible time");
+    session.toggle_motion();
+    for heard in [41., 42., 43.] {
+        assert!(session.tick(token, 0.5, Some(heard), false));
+    }
+    assert_eq!(
+        session.model.visual(),
+        moving,
+        "a still ran the model's clock with the song"
+    );
+    assert_eq!(session.module_time.seconds(), 43.);
+}
+
+/// A resize redraws the stage in a new box and rerolls nothing: the scene's key,
+/// and the branches it grows, are the same at every viewport the box draws in.
+#[gpui::test]
+fn a_resize_rerolls_nothing(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    open_document(&view, cx);
+    view.update(cx, |view, _| {
+        pose(&mut view.about);
+        view.about.scene = Scene::DeepPacket;
+    });
+    let mut drawn = Vec::new();
+    for (width, height) in [(320., 580.), (505., 627.), (1024., 768.), (1728., 1117.)] {
+        cx.simulate_resize(size(px(width), px(height)));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        drawn.push(view.read_with(cx, |view, _| {
+            let model = &view.about.model;
+            (model.mode(), model.branches(view.about.scene))
+        }));
+    }
+    for at in 1..drawn.len() {
+        assert_eq!(drawn[at], drawn[0], "drawing {at} rerolled the key");
+    }
+}
