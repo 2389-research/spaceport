@@ -51,8 +51,8 @@
 //! weights and the interpolation of the first receiving geometry B1 has
 //! ([`orbit`]), in [`tests`]. Each receiving geometry that followed — the two
 //! rails, Last Exit's reflectors, Bad Sector's check banks, Sea of RAM's survey
-//! stakes, Sprite Rider's distant air traffic and Bounce Test's floor echoes — is
-//! held to its own scene's evaluator in the same suite.
+//! stakes, Sprite Rider's distant air traffic, Bounce Test's floor echoes and Burn
+//! Rate's spark origins — is held to its own scene's evaluator in the same suite.
 
 pub(in crate::about) mod branch;
 pub(in crate::about) mod check;
@@ -64,6 +64,7 @@ pub(in crate::about) mod reflector;
 pub(in crate::about) mod residue;
 pub(in crate::about) mod ribbon;
 pub(in crate::about) mod sky;
+pub(in crate::about) mod spark;
 pub(in crate::about) mod stake;
 pub(in crate::about) mod strand;
 

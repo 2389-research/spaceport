@@ -19,6 +19,7 @@ mod reflector;
 mod residue;
 mod ribbon;
 mod sky;
+mod spark;
 mod stake;
 mod strand;
 

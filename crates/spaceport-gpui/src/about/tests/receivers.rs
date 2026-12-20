@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::about::model::{Mode, Model, Point, Sample, Seed, residue};
-use crate::about::render::{bounce, liquid, outer, relay, sea, sprite};
+use crate::about::render::{bounce, burn, liquid, outer, relay, sea, sprite};
 
 /// The seed the kit's goldens pin.
 const SEED: u32 = 0x2389;
@@ -170,7 +170,19 @@ fn inside(scene: Scene, at: render::vector::Pos) {
                 at.y
             );
         }
-        Scene::BurnRate | Scene::DeepPacket => {
+        Scene::BurnRate => {
+            // A residue spark stands in the band the scene's own sparks launch in,
+            // between the rows they climb.
+            assert!(
+                (burn::SPARK_LEFT..=burn::SPARK_LEFT + burn::SPARK_SPAN).contains(&at.x)
+                    && (burn::SPARK_ORIGIN - burn::SPARK_CLIMB..=burn::SPARK_ORIGIN)
+                        .contains(&at.y),
+                "{scene:?} put a spark at ({}, {}) off the spark band",
+                at.x,
+                at.y
+            );
+        }
+        Scene::DeepPacket => {
             unreachable!("{scene:?} draws no residue, so no test asks where one stands")
         }
     }
