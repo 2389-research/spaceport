@@ -1,19 +1,23 @@
-// ABOUTME: Pins the plain painter through the real text shaping: the plate, the mark box and the list.
+// ABOUTME: Pins Callsign's painter through the real text shaping: plate, mark box, drawn sign and list.
 // ABOUTME: A GPUI test: the shaped width is the window's, so the model stays pinned headless.
 use super::*;
 
 use display::{Density, Role};
 use fixtures::{FIRST, commit};
-use gpui::{SharedString, TestAppContext, TextRun, Window, div, prelude::*, px, rgb, size};
+use gpui::{
+    Bounds, Pixels, SharedString, TestAppContext, TextRun, Window, div, prelude::*, px, rgb, size,
+};
 use measure::{Inputs, Rect, place};
 use paint::Ink;
-use spaceport_settings::FontConfig;
+use spaceport_settings::{ColorMode, FontConfig, Tint};
 
 /// The size every part is measured and drawn at.
 const TEXT_SIZE: f32 = 12.;
 
-/// One badge on an empty plate, drawn where the measure step placed it.
+/// One badge on an empty plate, drawn where the measure step placed it, in one
+/// colour mode.
 struct Badge {
+    color_mode: ColorMode,
     placement: measure::Placement,
 }
 
@@ -22,11 +26,12 @@ impl Render for Badge {
         let config = crate::config::Config::default();
         let theme = crate::config::Theme::default();
         let ink = Ink {
-            accent: rgb(theme.active),
+            color_mode: self.color_mode,
             mono: &config.terminal,
             project: &config.sidebar,
             text_size: TEXT_SIZE,
             theme: &theme,
+            tint: Tint::Theme,
         };
         div()
             .relative()
@@ -71,10 +76,10 @@ fn selector(role: Role) -> &'static str {
 
 #[gpui::test]
 fn both_densities_draw_inside_the_plate_they_measured(cx: &mut TestAppContext) {
-    let identity = commit(FIRST, "Sidebar rewrite", "tinyboi", Some(3), Some("KJ"));
     let usable = Rect::new(0., 0., 800., 600.);
     for density in [Density::Expanded, Density::Tab] {
-        let (view, cx) = cx.add_window_view(|window, _| {
+        let identity = commit(FIRST, "Sidebar rewrite", "tinyboi", Some(3), Some("KJ"));
+        let (view, cx) = cx.add_window_view(move |window, _| {
             let face = crate::config::Config::default().terminal;
             let run = |text: &str, at: f32| shaped(window, &face, text, at);
             let placement = place(
@@ -89,22 +94,38 @@ fn both_densities_draw_inside_the_plate_they_measured(cx: &mut TestAppContext) {
                 },
             )
             .unwrap();
-            Badge { placement }
+            Badge {
+                color_mode: ColorMode::Full,
+                placement,
+            }
         });
         cx.simulate_resize(size(px(800.), px(600.)));
         cx.update(|window, cx| window.draw(cx).clear(cx));
         let placed = view.read_with(cx, |badge, _| badge.placement.clone());
-        let plate = cx.debug_bounds("identity-badge").unwrap();
+        let plate = cx
+            .debug_bounds("identity-badge")
+            .unwrap_or_else(|| panic!("{density:?}: no plate is drawn"));
         assert_eq!(plate.left(), px(placed.rect.left), "{density:?}");
         assert_eq!(plate.top(), px(placed.rect.top), "{density:?}");
         assert_eq!(plate.size.width, px(placed.rect.width()), "{density:?}");
         assert_eq!(plate.size.height, px(placed.rect.height()), "{density:?}");
-        // The mark's box is the rectangle the treatment's art is clipped to.
-        let mark = cx.debug_bounds("identity-mark").unwrap();
+        // The mark's box is the rectangle the sign is clipped to, and the sign's
+        // own element lies inside it.
+        let mark = cx
+            .debug_bounds("identity-mark")
+            .unwrap_or_else(|| panic!("{density:?}: no mark is drawn"));
         assert_eq!(mark.size.width, px(placed.mask.width()), "{density:?}");
         assert_eq!(mark.size.height, px(placed.mask.height()), "{density:?}");
         assert!(mark.left() >= plate.left() && mark.right() <= plate.right());
         assert!(mark.top() >= plate.top() && mark.bottom() <= plate.bottom());
+        // The sign canvas is drawn inside the mark box. Its bounds are the box
+        // by construction (an absolute fill inside the mask div); the fitted
+        // geometry itself is pinned headless in tests/marks.rs.
+        let sign = cx
+            .debug_bounds("identity-sign")
+            .unwrap_or_else(|| panic!("{density:?}: the sign is not drawn"));
+        assert!(sign.left() >= mark.left() && sign.right() <= mark.right());
+        assert!(sign.top() >= mark.top() && sign.bottom() <= mark.bottom());
         // Every part the measure step fitted is drawn, and ends inside the
         // plate: a part the painter drops is a failure, not a skip.
         for part in &placed.display.line {
@@ -128,5 +149,60 @@ fn both_densities_draw_inside_the_plate_they_measured(cx: &mut TestAppContext) {
             assert!(project.left() >= plate.left() && project.right() <= plate.right());
             assert!(project.top() >= plate.top() && project.bottom() <= plate.bottom());
         }
+    }
+}
+
+#[gpui::test]
+fn mono_draws_the_same_mark_box_and_sign(cx: &mut TestAppContext) {
+    // The colour mode re-derives colour and moves nothing structural: the mark
+    // box and the sign stand at the same place in every mode.
+    let usable = Rect::new(0., 0., 800., 600.);
+    let mut drawn: Vec<(Density, ColorMode, Bounds<Pixels>, Bounds<Pixels>)> = Vec::new();
+    for density in [Density::Expanded, Density::Tab] {
+        for color_mode in [ColorMode::Full, ColorMode::Monochrome] {
+            let identity = commit(FIRST, "Sidebar rewrite", "tinyboi", Some(3), Some("KJ"));
+            let (_, cx) = cx.add_window_view(move |window, _| {
+                let face = crate::config::Config::default().terminal;
+                let run = |text: &str, at: f32| shaped(window, &face, text, at);
+                let placement = place(
+                    &identity,
+                    &Inputs {
+                        advance: &run,
+                        obstacles: &[],
+                        rtl: false,
+                        start: density,
+                        text_size: TEXT_SIZE,
+                        usable,
+                    },
+                )
+                .unwrap();
+                Badge {
+                    color_mode,
+                    placement,
+                }
+            });
+            cx.simulate_resize(size(px(800.), px(600.)));
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            let mark = cx
+                .debug_bounds("identity-mark")
+                .unwrap_or_else(|| panic!("{density:?} in {color_mode:?}: no mark box is drawn"));
+            let sign = cx
+                .debug_bounds("identity-sign")
+                .unwrap_or_else(|| panic!("{density:?} in {color_mode:?}: no sign is drawn"));
+            drawn.push((density, color_mode, mark, sign));
+        }
+    }
+    for density in [Density::Expanded, Density::Tab] {
+        let found = |mode: ColorMode| {
+            drawn
+                .iter()
+                .find(|(found, mode_found, ..)| *found == density && *mode_found == mode)
+                .map(|(.., mark, sign)| (*mark, *sign))
+                .unwrap()
+        };
+        let (full_mark, full_sign) = found(ColorMode::Full);
+        let (mono_mark, mono_sign) = found(ColorMode::Monochrome);
+        assert_eq!(mono_mark, full_mark, "{density:?}");
+        assert_eq!(mono_sign, full_sign, "{density:?}");
     }
 }
