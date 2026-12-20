@@ -21,7 +21,7 @@ use crate::{Error, Result, device::DeviceKey, epoch::Epoch};
 use std::{
     sync::{
         Arc, Mutex, TryLockError,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
         mpsc::{self, SyncSender, TryRecvError},
     },
     time::Duration,
@@ -39,6 +39,8 @@ const FIRST_ROSTER_WAIT: Duration = Duration::from_secs(30);
 type Latest<T, E> = Arc<Mutex<Option<Delivered<T, E>>>>;
 /// Complete rosters the publisher replaced before the window took one.
 type Superseded = Arc<AtomicUsize>;
+/// Whether a window shows the device this connection feeds.
+type Shown = Arc<AtomicBool>;
 
 /// What one connection hands the window: a roster the connection stands behind,
 /// or the report that ended it. `E` is the caller's own diagnosis type, so the
@@ -53,6 +55,7 @@ pub enum Delivered<T, E> {
 /// One connection's publishing half. Dropping it ends the connection.
 pub struct Publisher<T, E> {
     latest: Latest<T, E>,
+    shown: Shown,
     signal: SyncSender<()>,
     superseded: Superseded,
 }
@@ -61,6 +64,7 @@ pub struct Publisher<T, E> {
 pub struct Feed<T, E> {
     epoch: Epoch,
     latest: Latest<T, E>,
+    shown: Shown,
     signal: mpsc::Receiver<()>,
     superseded: Superseded,
 }
@@ -69,17 +73,20 @@ pub struct Feed<T, E> {
 /// and takes from it until the device is opened again.
 fn handoff<T, E>(epoch: Epoch) -> (Publisher<T, E>, Feed<T, E>) {
     let latest = Latest::<T, E>::default();
+    let shown = Arc::new(AtomicBool::new(true));
     let superseded = Superseded::default();
     let (signal, receive) = mpsc::sync_channel(QUEUED_ROSTERS);
     (
         Publisher {
             latest: latest.clone(),
+            shown: shown.clone(),
             signal,
             superseded: superseded.clone(),
         },
         Feed {
             epoch,
             latest,
+            shown,
             signal: receive,
             superseded,
         },
@@ -102,6 +109,12 @@ pub fn open<T, E>(device: DeviceKey) -> (Epoch, Publisher<T, E>, Feed<T, E>) {
 }
 
 impl<T, E> Publisher<T, E> {
+    /// Whether a window currently shows the device this connection feeds. The
+    /// window's half sets it through [`Feed::show`]; a connection starts shown.
+    pub fn shown(&self) -> bool {
+        self.shown.load(Ordering::Relaxed)
+    }
+
     /// Publish the newest delivery. A handoff whose window stopped taking is
     /// closed, which is not a failure the connection can repair.
     pub fn publish(&self, delivery: Delivered<T, E>) -> Result<()> {
@@ -127,6 +140,13 @@ impl<T, E> Publisher<T, E> {
 }
 
 impl<T, E> Feed<T, E> {
+    /// Tell the publishing half whether a window currently shows this device.
+    /// A hidden device still applies events at once; it reconciles silently
+    /// less often.
+    pub fn show(&self, shown: bool) {
+        self.shown.store(shown, Ordering::Relaxed);
+    }
+
     /// Wait for this connection's first delivery, so a verified device reports
     /// a settled scan before the window is told it is live. `None` is a handoff
     /// that ended without delivering: the attempt did not verify anything.

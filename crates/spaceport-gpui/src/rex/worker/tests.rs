@@ -37,3 +37,38 @@ fn a_refreshing_scan_publishes_no_roster() -> Result<()> {
     assert_eq!(observation.spaces[0].id.as_ref(), "s");
     Ok(())
 }
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
+fn a_device_no_window_shows_is_reported_hidden_to_its_observer(cx: &mut gpui::TestAppContext) {
+    use std::time::Duration;
+    let (publish, feed) = opened();
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let mut monitor = Monitor::alongside_herdr();
+        monitor.device = Some("lab".into());
+        monitor.register(cx);
+        receive_observations(feed, Some("lab".into()), cx);
+        crate::sidebar::layout_tests::fixture_window(window, cx)
+    });
+    let tick = |cx: &mut gpui::VisualTestContext| {
+        cx.executor().advance_clock(Duration::from_millis(100));
+        cx.run_until_parked();
+    };
+    tick(cx);
+    assert!(
+        !publish.shown(),
+        "a device in a window showing something else is hidden"
+    );
+    cx.update(|_, cx| {
+        let Some(monitor) = Monitor::find_mut(Some("lab"), cx) else {
+            panic!("the device left the fleet");
+        };
+        monitor.view = crate::rex::View::Rex;
+        monitor.take_surface(crate::rex::tests::surface());
+    });
+    tick(cx);
+    assert!(
+        publish.shown(),
+        "the window that shows the surface is foreground"
+    );
+}

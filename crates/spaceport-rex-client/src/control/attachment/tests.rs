@@ -36,6 +36,7 @@ fn connection() -> Result<(Terminal, Socket, Socket)> {
         block: "block:one".into(),
         client: "local".into(),
         control: Control {
+            idle: 0,
             inbox: Default::default(),
             limit: LIMIT,
             request: 0,

@@ -30,6 +30,7 @@ pub use projection::Pin;
 use projection::Rescanned;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 use tungstenite::{
@@ -55,6 +56,47 @@ const MOVING_BACKOFF_CAP: Duration = Duration::from_millis(80);
 // A burst of view changes re-reads at most this many sessions before the epoch
 // reads the catalog again. Each re-read is four requests plus one per terminal.
 const RESCANS_PER_SETTLE: usize = 8;
+// A full catalog pass catches changes no event names: a label on a detached
+// block, a missed status report, a layout that moved silently. It runs this
+// long after the last pass while a window shows the device, and a hidden
+// device waits `HIDDEN_RECONCILE` times longer because no window reads it.
+const RECONCILE_AFTER: Duration = Duration::from_secs(30);
+const HIDDEN_RECONCILE: u32 = 4;
+
+/// Whether a window shows the device an observation feeds. An event applies at
+/// once either way; only the silent reconciliation waits longer when hidden.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Visibility {
+    Shown,
+    Hidden,
+}
+
+impl Visibility {
+    /// How long this visibility goes between full catalog passes.
+    pub(crate) fn reconcile_after(self) -> Duration {
+        match self {
+            Self::Shown => RECONCILE_AFTER,
+            Self::Hidden => RECONCILE_AFTER.saturating_mul(HIDDEN_RECONCILE),
+        }
+    }
+}
+
+/// One verified connection generation's roster cache: the sequence the last
+/// catalog pass came from, each terminal's own status boundary, and when that
+/// pass ran. Each session keeps its published revision in the roster, so an
+/// event at or below it never re-reads that session; a new generation begins
+/// with a fresh catalog pass instead of reusing this cache.
+struct Cache {
+    marks: HashMap<String, u64>,
+    reconciled: Duration,
+    start: u64,
+}
+
+impl Cache {
+    fn due(&self, now: Duration, visibility: Visibility) -> bool {
+        now.saturating_sub(self.reconciled) >= visibility.reconcile_after()
+    }
+}
 
 /// What one publish from an observation epoch carries. A refreshing frame
 /// repeats no roster: the last complete frame stands until a scan settles.
@@ -77,6 +119,10 @@ struct Limits {
 }
 
 pub(crate) struct Control<S> {
+    // Test seam: this many reads return an idle window before the socket is
+    // read, so a cadence test steps time without waiting for a read timeout.
+    #[cfg(test)]
+    idle: usize,
     inbox: Inbox,
     limit: usize,
     request: u64,
@@ -89,10 +135,23 @@ pub(crate) struct Control<S> {
 pub fn observe<S: Read + Write>(
     stream: S,
     pin: &[u8],
+    publish: impl FnMut(Observed<'_>) -> Result<bool>,
+) -> Result<()> {
+    observe_with(stream, pin, || Visibility::Shown, publish)
+}
+
+/// [`observe`] with the caller's answer to whether a window shows this device.
+/// A hidden device keeps applying events at once and reconciles silently less
+/// often; every other rule, including the one-in-flight request and the event
+/// ordering, is the same.
+pub fn observe_with<S: Read + Write>(
+    stream: S,
+    pin: &[u8],
+    visibility: impl Fn() -> Visibility,
     mut publish: impl FnMut(Observed<'_>) -> Result<bool>,
 ) -> Result<()> {
     let mut client = Control::open_at(stream, &Pin::decode(pin)?.endpoint)?;
-    let result = client.run(pin, &mut publish);
+    let result = client.run(pin, visibility, &mut publish);
     let closed = client.socket.close(None);
     result?;
     closed.map_err(Error::from)?;
@@ -154,10 +213,12 @@ impl<S: Read + Write> Control<S> {
             MAX_ROSTER_BYTES,
         )?;
         let mut client = Self {
-            socket,
+            #[cfg(test)]
+            idle: 0,
             inbox: Inbox::default(),
             limit: MAX_ROSTER_BYTES,
             request: 0,
+            socket,
         };
         client.send(
             json!({"type":"hello","api_revision":31,"api_min_revision":31,
@@ -237,85 +298,197 @@ impl<S: Read + Write> Control<S> {
     fn run(
         &mut self,
         pin: &[u8],
+        visibility: impl Fn() -> Visibility,
         publish: &mut impl FnMut(Observed<'_>) -> Result<bool>,
     ) -> Result<()> {
         let roster = self.authenticate(pin)?;
-        self.follow(roster, publish)
+        let began = Instant::now();
+        let mut now = move || began.elapsed();
+        self.follow_with(roster, publish, &visibility, &mut now)
     }
 
+    #[cfg(all(
+        test,
+        any(target_os = "macos", target_os = "linux"),
+        feature = "terminal"
+    ))]
     fn follow(
+        &mut self,
+        roster: Roster,
+        publish: &mut impl FnMut(Observed<'_>) -> Result<bool>,
+    ) -> Result<()> {
+        let began = Instant::now();
+        let mut now = move || began.elapsed();
+        self.follow_with(roster, publish, &|| Visibility::Shown, &mut now)
+    }
+
+    fn follow_with(
         &mut self,
         mut roster: Roster,
         publish: &mut impl FnMut(Observed<'_>) -> Result<bool>,
+        visibility: &impl Fn() -> Visibility,
+        now: &mut impl FnMut() -> Duration,
     ) -> Result<()> {
         let mut history = History::default();
         let mut initial = true;
         let mut moves = 0usize;
         loop {
+            let Some(mut cache) = self.reconcile_full(
+                &mut roster,
+                publish,
+                &mut history,
+                &mut initial,
+                &mut moves,
+                now,
+            )?
+            else {
+                return Ok(());
+            };
+            // A busy connection reconciles silently too, between its events.
+            if !self.apply_events(
+                &mut roster,
+                publish,
+                &mut history,
+                &mut cache,
+                now,
+                visibility,
+            )? {
+                return Ok(());
+            }
+        }
+    }
+
+    // One full catalog pass, with the retry for a layout that moves under it.
+    // The subscription is requested once per epoch, before the first scan; a
+    // retry only re-reads, so it never replays that request. A mixed snapshot
+    // is discarded and the last complete roster kept; the connection and its
+    // independently verified streams are never released here. Returns `None`
+    // when publish closed the epoch at a complete observation.
+    fn reconcile_full(
+        &mut self,
+        roster: &mut Roster,
+        publish: &mut impl FnMut(Observed<'_>) -> Result<bool>,
+        history: &mut History,
+        initial: &mut bool,
+        moves: &mut usize,
+        now: &mut impl FnMut() -> Duration,
+    ) -> Result<Option<Cache>> {
+        loop {
             let previous = std::mem::take(&mut roster.sessions);
-            // The subscription is requested once per epoch, before the first scan.
-            // A retry only re-reads, so it never replays that request.
-            let (start, mut marks) = match self.refresh(&mut roster, initial && moves == 0) {
+            let (start, marks) = match self.refresh(roster, *initial && *moves == 0) {
                 Ok(settled) => {
-                    moves = 0;
+                    *moves = 0;
                     settled
                 }
-                // Discard the mixed snapshot, keep the last complete roster, and
-                // retry once the server has had time to settle. The connection and
-                // its independently verified streams are never released here.
-                Err(crate::Error::Control(Error::Moving)) if moves < MOVING_RETRIES => {
+                Err(crate::Error::Control(Error::Moving)) if *moves < MOVING_RETRIES => {
                     roster.sessions = previous;
-                    if moves == 0 && !publish(Observed::Refreshing)? {
-                        return Ok(());
+                    if *moves == 0 && !publish(Observed::Refreshing)? {
+                        return Ok(None);
                     }
-                    std::thread::sleep(moving_backoff(moves));
-                    moves += 1;
+                    std::thread::sleep(moving_backoff(*moves));
+                    *moves += 1;
                     continue;
                 }
                 Err(error) => return Err(error),
             };
-            history.observe(&roster)?;
-            if (initial || previous != roster.sessions) && !publish_bounded(&roster, publish)? {
-                return Ok(());
+            let cache = Cache {
+                marks,
+                reconciled: now(),
+                start,
+            };
+            history.observe(roster)?;
+            if (*initial || previous != roster.sessions) && !publish_bounded(roster, publish)? {
+                return Ok(None);
             }
-            drop(previous);
-            initial = false;
-            // A detached label can change silently even on a busy connection.
-            // Keep partial frames across idle timeouts. Request timeouts end the epoch.
-            let confirmed = Instant::now();
-            'settle: while confirmed.elapsed() < Duration::from_secs(3) {
-                let text = match self.text() {
-                    Err(crate::Error::Control(error)) if error.is_timeout() => break,
-                    result => result?,
-                };
-                self.inbox.receive(&text, "")?;
-                for _ in 0..RESCANS_PER_SETTLE {
-                    match self.inbox.reconcile(&mut roster, start, &marks)? {
-                        // Creation, removal and ordering belong to one catalog read.
-                        Outcome::Refresh => break 'settle,
-                        Outcome::Unchanged => break,
-                        Outcome::Changed => {
-                            if !publish_bounded(&roster, publish)? {
-                                return Ok(());
-                            }
-                            break;
+            *initial = false;
+            return Ok(Some(cache));
+        }
+    }
+
+    // Apply events as they arrive for as long as the connection stands. Return
+    // true when a full catalog pass is due: creation, removal and ordering, a
+    // spent rescan burst or the reconcile cadence. A detached label can change
+    // silently even while events arrive, so the cadence bounds it; a quiet
+    // device spends no catalog calls until it elapses. Request timeouts end the
+    // epoch, idle windows never do. Return false when publish closed the epoch.
+    fn apply_events(
+        &mut self,
+        roster: &mut Roster,
+        publish: &mut impl FnMut(Observed<'_>) -> Result<bool>,
+        history: &mut History,
+        cache: &mut Cache,
+        now: &mut impl FnMut() -> Duration,
+        visibility: &impl Fn() -> Visibility,
+    ) -> Result<bool> {
+        loop {
+            let mut refresh = false;
+            let mut settled = false;
+            for _ in 0..RESCANS_PER_SETTLE {
+                match self.inbox.reconcile(roster, cache.start, &cache.marks)? {
+                    // Creation, removal and ordering belong to one catalog read.
+                    Outcome::Refresh => {
+                        refresh = true;
+                        settled = true;
+                        break;
+                    }
+                    Outcome::Unchanged => {
+                        settled = true;
+                        break;
+                    }
+                    Outcome::Changed => {
+                        if !publish_bounded(roster, publish)? {
+                            return Ok(false);
                         }
-                        // A view change names its session, so re-read only that one
-                        // and then settle the events that queued up behind it.
-                        Outcome::Rescan(session) => {
-                            match self.rescan(&mut roster, &session, &mut marks)? {
-                                Rescanned::Refresh => break 'settle,
-                                Rescanned::Unchanged => {}
-                                Rescanned::Changed => {
-                                    if !publish_bounded(&roster, publish)? {
-                                        return Ok(());
-                                    }
+                        settled = true;
+                        break;
+                    }
+                    // A view change names its session, so re-read only that one
+                    // and then settle the events that queued up behind it.
+                    Outcome::Rescan(session) => {
+                        match self.rescan(roster, &session, &mut cache.marks)? {
+                            Rescanned::Refresh => {
+                                refresh = true;
+                                settled = true;
+                                break;
+                            }
+                            Rescanned::Unchanged => {}
+                            Rescanned::Changed => {
+                                // The highest revision this connection published
+                                // guards a restored session even after it leaves.
+                                history.observe(roster)?;
+                                if !publish_bounded(roster, publish)? {
+                                    return Ok(false);
                                 }
                             }
                         }
                     }
                 }
             }
+            // A burst that spent its rescan budget hands the rest to the catalog.
+            if !settled {
+                refresh = true;
+            }
+            if refresh || cache.due(now(), visibility()) {
+                return Ok(true);
+            }
+            // An idle window, or the next frame, starts another pass over the queue.
+            if let Some(text) = self.next()? {
+                self.inbox.receive(&text, "")?;
+            }
+        }
+    }
+
+    // The next frame, or `None` for an idle window: nothing arrived before the
+    // connection's read timeout. A partial frame survives an idle window.
+    fn next(&mut self) -> Result<Option<tungstenite::Utf8Bytes>> {
+        #[cfg(test)]
+        if self.idle > 0 {
+            self.idle -= 1;
+            return Ok(None);
+        }
+        match self.text() {
+            Err(crate::Error::Control(error)) if error.is_timeout() => Ok(None),
+            result => result.map(Some),
         }
     }
 }

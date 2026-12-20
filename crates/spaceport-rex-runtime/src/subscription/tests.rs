@@ -138,3 +138,19 @@ fn the_first_delivery_arrives_without_a_round_trip_through_the_slot() {
     drop(publish);
     assert!(feed.first().is_none());
 }
+
+#[test]
+fn a_connection_starts_shown_and_the_window_tells_it_when_it_is_hidden() {
+    let (publish, feed, _) = opened("local://");
+    assert!(publish.shown(), "a fresh connection is foreground");
+    feed.show(false);
+    assert!(
+        !publish.shown(),
+        "a hidden device keeps its observer working"
+    );
+    feed.show(true);
+    assert!(
+        publish.shown(),
+        "a surface the window shows is foreground again"
+    );
+}

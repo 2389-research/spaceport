@@ -274,8 +274,26 @@ impl<S: Read + Write> Control<S> {
                 let text = self.text()?;
                 self.inbox.receive(&text, "")?;
             }
-            if self.inbox.reconcile(roster, start, &scan.marks)? == super::Outcome::Refresh {
-                continue;
+            // Apply what the drain caught up with inside this pass. A view change
+            // names its session, so re-read that session here instead of leaving
+            // the consumed notice for the next cadence; a catalog change, a layout
+            // that keeps moving or a spent rescan burst repeats the whole scan.
+            let mut rescans = 0;
+            loop {
+                match self.inbox.reconcile(roster, start, &scan.marks)? {
+                    super::Outcome::Refresh => continue 'scan,
+                    super::Outcome::Unchanged | super::Outcome::Changed => break,
+                    super::Outcome::Rescan(session) => {
+                        if rescans >= super::RESCANS_PER_SETTLE {
+                            continue 'scan;
+                        }
+                        rescans += 1;
+                        match self.rescan(roster, &session, &mut scan.marks)? {
+                            Rescanned::Refresh => continue 'scan,
+                            Rescanned::Unchanged | Rescanned::Changed => {}
+                        }
+                    }
+                }
             }
             if latest
                 .sessions

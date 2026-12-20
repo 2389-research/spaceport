@@ -16,6 +16,7 @@ pub(super) fn paired() -> Result<(Control<UnixStream>, Peer)> {
     }
     Ok((
         Control {
+            idle: 0,
             inbox: Default::default(),
             limit: MAX_ROSTER_BYTES,
             request: 0,

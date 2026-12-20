@@ -141,8 +141,14 @@ the device releases it, so nothing is asked twice while the answer is followed t
   and a scrolling layout never blanks the panes.
 - The window coalesces: the newest complete roster replaces one it has not taken, and that backlog
   is not loss. Two independent CLI streams are never merged by arrival time.
-- Request deadlines are 4 s, and a settle window is 3 s; partial frames survive idle timeouts, and
-  a timeout on a pending request ends that connection.
+- Events apply for as long as the connection stands. A full catalog pass runs only for creation,
+  removal and reordering (`Outcome::Refresh`), a spent rescan burst, or the reconcile cadence:
+  every 30 s while a window shows the device, four times less often while none does
+  (`control::Visibility::reconcile_after`). The cache belongs to one connection generation: the
+  sequence its catalog pass came from, each terminal's own status boundary, and each session's
+  published revision.
+- Request deadlines are 4 s; partial frames survive idle timeouts, and a timeout on a pending
+  request ends that connection.
 
 ## 7. Cancellation, bounded queues, memory budgets and shutdown
 
@@ -156,6 +162,7 @@ the device releases it, so nothing is asked twice while the answer is followed t
 | Parked streams | 4 together, 2 per device | `spaceport-rex-runtime::budget` | attachments kept for the next tab |
 | Input workers | `INPUT_WORKERS` = `PARKED_STREAMS` + 2, so 6 | `spaceport-rex-runtime::budget` | concurrent attachments, including the ones still detaching |
 | Recovery records | `MAX_RECOVERY` 8 per device | `protocol/rex.rs` | one doctor answer |
+| Silent reconciliation | 30 s shown, 120 s hidden | `spaceport-rex-client` (`control::Visibility::reconcile_after`) | the wait between two full catalog passes with no catalog change; events still apply at once |
 
 The terminal worker thread and its `Mailbox` stay in `spaceport-gpui`'s `core_terminals` over the
 `spaceport-backend` seam; the runtime's `terminal::Attachment` owns who may open the stream, not
@@ -342,5 +349,8 @@ Left open, with its owner:
   shared types here are the ones it may use.
 - Direct Tailscale HTTPS has no recorded live qualification yet (#1068), and no live mixed-version
   fleet run is recorded; both stay fixture-only claims.
+- No fleet-wide concurrency bound exists: each connection keeps one request in flight and one
+  observer thread, and the signal work bounds scans per device, but nothing limits how many
+  devices read at once. #1048 records the gap; a cross-device limit needs a shared design.
 - `spaceport rex capture` does not exist. A live recording needs a disposable server, so
   committed captures come from the probes.

@@ -11,6 +11,7 @@ fn keepalive_cannot_extend_a_pending_request() -> Result<()> {
         client.set_read_timeout(Some(Duration::from_secs(1)))?;
         let mut server = WebSocket::from_raw_socket(peer, Role::Server, None);
         let mut control = Control {
+            idle: 0,
             inbox: Default::default(),
             limit: MAX_ROSTER_BYTES,
             request: 1,

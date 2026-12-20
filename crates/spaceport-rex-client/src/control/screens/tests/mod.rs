@@ -93,6 +93,7 @@ fn screen_read_checks_order_without_buffering_idle_roster_events() -> Result<()>
         s.set_write_timeout(Some(Duration::from_secs(4)))?;
     }
     let mut screen = Screens(Control {
+        idle: 0,
         socket: WebSocket::from_raw_socket(a.into(), Role::Client, None),
         inbox: Default::default(),
         limit: MAX_EXPORT,
