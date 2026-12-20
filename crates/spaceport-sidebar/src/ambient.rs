@@ -229,7 +229,8 @@ pub fn draws(ambient: Ambient) -> bool {
 /// so a click on the gap opens the gallery while a row keeps its own click.
 #[allow(
     clippy::too_many_lines,
-    reason = "2026-12-20: 109 lines; the gap target's pointer watch joined the\nlayer. Split the frame closure out before the next addition."
+    reason = "2026-12-20: 114 lines; the gap target's pointer watch and idle
+joined the layer. Split the frame closure out before the next addition."
 )]
 pub fn layer(
     ambient: Ambient,
@@ -299,6 +300,11 @@ pub fn layer(
                 }
                 // A scene with nothing to draw leaves the panel bare, not washed.
                 let bare = !paints || drawn.as_ref().is_some_and(|frame| frame.draws.is_empty());
+                // A frame that boxes no gap registers no listener to see the
+                // pointer leave it, so the box's pointer is cleared while
+                // there is no box to point at.
+                let boxed = drawn.as_ref().is_some_and(|frame| frame.draws.len() > 1);
+                let gap_idle = gap.clone();
                 layer
                     .child(
                         canvas(
@@ -307,6 +313,9 @@ pub fn layer(
                                 measured.see_panel(bounds);
                                 if !bare {
                                     paint_floor(&ink, bounds, window);
+                                }
+                                if !boxed && let Some(gap) = &gap_idle {
+                                    gap.idle();
                                 }
                             },
                         )
@@ -346,7 +355,7 @@ pub fn layer(
                                                         playfield.as_ref(),
                                                         window,
                                                     );
-                                                    gap.offer(cx, window);
+                                                    gap.offer(bounds, cx, window);
                                                 }
                                                 paint_frame(
                                                     &frame,

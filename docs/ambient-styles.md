@@ -89,7 +89,9 @@ command opens, beside the sidebar. The reviewed mockup is at
   the gallery is open dismisses it instead of reopening it.
 - The pointer affordance is the pointing hand, offered to the window cursor
   during the gap's paint only while the pointer is inside the gap box and no
-  overlay owns the click. Because it is not a hitbox or a role, the
+  overlay owns the click. A hover the box recorded is cleared when the box
+  leaves or the scene unmounts, so a box that returns waits for a new move
+  before it offers the hand. Because it is not a hitbox or a role, the
   accessibility tree is unchanged for every style.
 - With the garden on, an empty-gap click still ripples the garden and also
   opens the gallery; a click on a creature opens only its row.

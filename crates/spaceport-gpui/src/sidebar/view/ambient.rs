@@ -114,6 +114,22 @@ impl AmbientView {
         self.gap.as_ref().and_then(ambient::GapTarget::cursor)
     }
 
+    /// Whether the gap target still records a pointer inside its box, for a
+    /// test that removes the box while the pointer rests on it.
+    #[cfg(test)]
+    pub(crate) fn gap_hovered(&self) -> bool {
+        self.gap.as_ref().is_some_and(ambient::GapTarget::hovered)
+    }
+
+    /// Clears the pointer the gap target last recorded, for a window whose
+    /// scene is not mounted this frame: no gap box is drawn to see the pointer
+    /// leave, so a hover from before must not linger.
+    pub(crate) fn gap_idle(&self) {
+        if let Some(gap) = &self.gap {
+            gap.idle();
+        }
+    }
+
     /// The sidebar's free region as the ambient gallery's click target, made
     /// once and shared into every frame's layer from then on. A hover draws
     /// this view again so the pointer affordance follows the pointer, a click

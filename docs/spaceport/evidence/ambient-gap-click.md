@@ -101,3 +101,19 @@ garden or weather with no agents, or the beacon with nothing blocked) draws the
 floor alone and therefore offers no click target, although
 `ambient_layer_shown()` is true. This follows the card's "gap box or no box"
 rule and the same box the garden's playfield already uses.
+
+## Review follow-up (P2 fixes)
+
+- `GapTarget::idle` clears the recorded pointer, press and offered cursor. The
+  layer calls it on every frame it boxes no gap (the floor canvas paints
+  unconditionally), and `prepare_groups` clears it when the scene is not
+  mounted (off, rail, collapsed, hidden). `GapTarget::offer` also checks that
+  the recorded place is still inside the box the frame draws, so a moved or
+  returned box offers no hand without a new mouse move.
+- `crates/spaceport-gpui/src/sidebar/tests/ambient_gap.rs` adds
+  `a_stale_gap_hover_is_cleared_when_the_gap_box_leaves` (rows fill, box
+  returns, scene off and back) and
+  `a_gap_click_while_the_gallery_is_open_dismisses_it` (the `covered` branch).
+- Re-run on the fix commit: `sidebar::` 411 passed; `spaceport-sidebar --lib
+  ambient::` 577 passed, 27 ignored; clippy, file-size, conventions, sorted
+  and format checks clean.

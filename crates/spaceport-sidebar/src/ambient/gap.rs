@@ -23,7 +23,7 @@ use super::draw::Clip;
 use super::garden::Playfield;
 use gpui::{
     App, Bounds, CursorStyle, DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Point, Window,
+    MouseUpEvent, Pixels, Point, Window, point, px,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -89,6 +89,16 @@ impl GapTarget {
         self.cursor.get()
     }
 
+    /// Clears the pointer the gap last recorded: a frame with no gap box
+    /// registers no listener to see the pointer leave it, so the layer calls
+    /// this whenever it draws no box or no layer at all. `hovered` is false
+    /// and no cursor is offered until a new move over a box arrives.
+    pub fn idle(&self) {
+        self.at.set(None);
+        self.press.set(None);
+        self.cursor.set(None);
+    }
+
     /// Takes the pointer over `gap` for one frame: `gap` is the box in window
     /// pixels, `clip` is the same box in the frame's own pixels so a place in
     /// it can be read as a place in the frame, and `playfield` is the garden's,
@@ -142,12 +152,19 @@ impl GapTarget {
         });
     }
 
-    /// Offers the pointer over the gap box for this frame: the pointing hand
-    /// while the pointer is inside the box and no overlay owns the click, and
-    /// nothing anywhere else. Called from the gap's own paint, so the frame
-    /// carries the cursor and the layer adds no hitbox.
-    pub fn offer(&self, cx: &mut App, window: &mut Window) {
-        let style = (self.hovered() && !(self.covered)(cx)).then_some(CursorStyle::PointingHand);
+    /// Offers the pointer over `gap` for this frame: the pointing hand while
+    /// the recorded pointer is still inside the box and no overlay owns the
+    /// click, and nothing anywhere else. Reading the box the frame is drawing
+    /// keeps a place an earlier box recorded from showing the hand after the
+    /// box moved or reappeared without a new mouse move. Called from the gap's
+    /// own paint, so the frame carries the cursor and the layer adds no
+    /// hitbox.
+    pub fn offer(&self, gap: Bounds<Pixels>, cx: &mut App, window: &mut Window) {
+        let inside = self
+            .at
+            .get()
+            .is_some_and(|(x, y)| gap.contains(&point(px(x), px(y))));
+        let style = (inside && !(self.covered)(cx)).then_some(CursorStyle::PointingHand);
         self.cursor.set(style);
         if let Some(style) = style {
             window.set_window_cursor_style(style);

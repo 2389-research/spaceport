@@ -59,6 +59,11 @@ fn gap_cursor(panel: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> Op
     panel.read_with(cx, |panel, cx| panel.ambient_view.read(cx).gap_cursor())
 }
 
+/// Whether the gap target still records a pointer inside its box.
+fn gap_hovered(panel: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> bool {
+    panel.read_with(cx, |panel, cx| panel.ambient_view.read(cx).gap_hovered())
+}
+
 /// A click on the empty gap opens the ambient gallery beside the sidebar.
 #[gpui::test]
 fn a_click_on_the_gap_opens_the_ambient_gallery(cx: &mut TestAppContext) {
@@ -75,6 +80,30 @@ fn a_click_on_the_gap_opens_the_ambient_gallery(cx: &mut TestAppContext) {
     assert!(
         cx.debug_bounds("sidebar-ambient-popover").is_some(),
         "the gallery opens beside the sidebar"
+    );
+}
+
+/// A click on the gap while the gallery is open belongs to the gallery's
+/// overlay: it dismisses the gallery and never reopens it.
+#[gpui::test]
+fn a_gap_click_while_the_gallery_is_open_dismisses_it(cx: &mut TestAppContext) {
+    let (panel, cx) = gap_window(Ambient::Lock, cx);
+    let gap = cx
+        .debug_bounds("sidebar-ambient-gap")
+        .expect("the study draws in the gap");
+    cx.simulate_click(gap.center(), Modifiers::default());
+    drawn(cx);
+    assert_eq!(menu_page(&panel, cx), Some(Page::AmbientStyle));
+    cx.simulate_click(gap.center(), Modifiers::default());
+    drawn(cx);
+    assert_eq!(
+        menu_page(&panel, cx),
+        None,
+        "the gap click reopened the gallery instead of dismissing it"
+    );
+    assert!(
+        cx.debug_bounds("sidebar-ambient-popover").is_none(),
+        "the gallery did not close"
     );
 }
 
@@ -272,6 +301,108 @@ fn the_pointer_affordance_shows_only_over_the_clickable_gap(cx: &mut TestAppCont
         gap_cursor(&off, cx),
         None,
         "the scene off offered a pointer"
+    );
+}
+
+/// A hover the gap recorded does not outlive the box: when the gap box leaves
+/// — rows filling the panel, or the scene unmounted — the pointer and the
+/// offered cursor are cleared, and a box that comes back needs a new mouse
+/// move before it offers the hand again.
+#[gpui::test]
+fn a_stale_gap_hover_is_cleared_when_the_gap_box_leaves(cx: &mut TestAppContext) {
+    let (panel, cx) = gap_window(Ambient::Lock, cx);
+    let gap = cx
+        .debug_bounds("sidebar-ambient-gap")
+        .expect("the study draws in the gap");
+    cx.simulate_mouse_move(gap.center(), None, Modifiers::default());
+    drawn(cx);
+    assert!(gap_hovered(&panel, cx), "the gap recorded the pointer");
+    assert_eq!(
+        gap_cursor(&panel, cx),
+        Some(CursorStyle::PointingHand),
+        "the hovered gap offered no hand"
+    );
+
+    // The rows grow and the panel shrinks until they fill it: the layer still
+    // paints, but it boxes no gap.
+    panel.update(cx, |panel, cx| {
+        panel.live.snapshot = Some(Arc::new(snapshot(40)));
+        cx.notify();
+    });
+    cx.simulate_resize(size(px(1000.), px(320.)));
+    drawn(cx);
+    assert!(
+        cx.debug_bounds("sidebar-ambient-gap").is_none(),
+        "the rows left a gap to hover"
+    );
+    assert!(
+        !gap_hovered(&panel, cx),
+        "the pointer outlived the gap box it was in"
+    );
+    assert_eq!(
+        gap_cursor(&panel, cx),
+        None,
+        "the vanished gap still offered a cursor"
+    );
+
+    // The gap box returns without a new mouse move: it must not offer the hand
+    // from the place the vanished box recorded.
+    cx.simulate_resize(size(px(1000.), px(800.)));
+    drawn(cx);
+    let returned = cx
+        .debug_bounds("sidebar-ambient-gap")
+        .expect("the shorter rows leave a gap again");
+    assert!(
+        !gap_hovered(&panel, cx),
+        "a stale hover came back with the box"
+    );
+    assert_eq!(
+        gap_cursor(&panel, cx),
+        None,
+        "the returned box offered the hand with no move on it"
+    );
+
+    // A new move over the returned gap offers it again.
+    cx.simulate_mouse_move(returned.center(), None, Modifiers::default());
+    drawn(cx);
+    assert!(
+        gap_hovered(&panel, cx),
+        "a move over the gap was not recorded"
+    );
+    assert_eq!(
+        gap_cursor(&panel, cx),
+        Some(CursorStyle::PointingHand),
+        "the returned gap did not offer the hand on a new move"
+    );
+
+    // The scene off unmounts the layer instead of merely boxing no gap: the
+    // hover it left is dropped too, and coming back needs a new move as well.
+    panel.update(cx, |panel, cx| {
+        panel.config.sidebar_style.ambient = Ambient::Off;
+        cx.notify();
+    });
+    drawn(cx);
+    assert!(!gap_hovered(&panel, cx), "the scene off kept the hover");
+    assert_eq!(gap_cursor(&panel, cx), None);
+    panel.update(cx, |panel, cx| {
+        panel.config.sidebar_style.ambient = Ambient::Lock;
+        cx.notify();
+    });
+    drawn(cx);
+    let again = cx
+        .debug_bounds("sidebar-ambient-gap")
+        .expect("the scene draws its gap again");
+    assert!(
+        !gap_hovered(&panel, cx),
+        "a stale hover came back with the scene"
+    );
+    assert_eq!(gap_cursor(&panel, cx), None);
+    cx.simulate_mouse_move(again.center(), None, Modifiers::default());
+    drawn(cx);
+    assert_eq!(
+        gap_cursor(&panel, cx),
+        Some(CursorStyle::PointingHand),
+        "the scene's gap did not offer the hand on a new move"
     );
 }
 
