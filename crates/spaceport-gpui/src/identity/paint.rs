@@ -205,6 +205,9 @@ fn part_of(role: Role, content: &str, reading: Reading, ink: &Ink<'_>) -> AnyEle
         .flex_none()
         .text_size(px(ink.text_size))
         .text_font(ink.mono)
+        // `text_font` sets family and fallbacks only; the configured weight is
+        // what LY-01 measured this role at.
+        .font_weight(crate::config::font_for(ink.mono).weight)
         .text_color(rgb(colour))
         .whitespace_nowrap()
         .child(crate::sidebar::label_text(content))

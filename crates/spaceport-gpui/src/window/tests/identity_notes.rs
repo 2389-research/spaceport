@@ -341,23 +341,37 @@ fn the_composition_obstacle_is_the_shaped_width_at_the_caret(cx: &mut TestAppCon
             }),
         );
         view.live.surface = Some(Arc::new(frame));
+        // A wide glyph: one char, shaped wider than one cell. A count of chars
+        // would reserve less than the painter shapes.
         view.marked = "😀".to_owned();
     });
     let cell_width = view.read_with(cx, |view, _| view.cell_width);
     let cell_height = view.read_with(cx, |view, _| view.config.terminal.line_height());
-    let expected = Rect::new(
+    let shaped = cx.update(|window, cx| {
+        view.read_with(cx, |view, _| {
+            view.identity_composition_width_for_test(window)
+        })
+    });
+    let guessed = cell_width;
+    assert!(
+        (shaped - guessed).abs() > 0.5,
+        "the fixture must shape wider than chars x cell width: {shaped} vs {guessed}"
+    );
+    let preview_width = unicode_width::UnicodeWidthStr::width("😀") as f32 * cell_width;
+    let preview_expected = Rect::new(
         90. * cell_width,
         1. * cell_height,
-        2. * cell_width,
+        preview_width,
         cell_height,
     );
     let (_, _, preview) = view
         .read_with(cx, |view, _| view.identity_preview())
         .expect("a focused agent pane holds an identity");
     assert!(
-        preview.iter().any(|rect| close(*rect, expected)),
-        "the preview obstacle {preview:?} is not the shaped composition {expected:?}"
+        preview.iter().any(|rect| close(*rect, preview_expected)),
+        "the preview obstacle {preview:?} is not the cell-width composition {preview_expected:?}"
     );
+    let expected = Rect::new(90. * cell_width, 1. * cell_height, shaped, cell_height);
     let obstacles = cx.update(|window, cx| {
         view.read_with(cx, |view, _| view.identity_obstacles_for_test(window))
     });

@@ -457,6 +457,13 @@ impl SpaceportWindow {
     }
 
     #[cfg(test)]
+    /// The width the window's text system shapes the marked composition at,
+    /// so a test compares the obstacle against the painter's own shaping.
+    pub(crate) fn identity_composition_width_for_test(&self, window: &Window) -> f32 {
+        composition_width(window, &self.config, &self.marked)
+    }
+
+    #[cfg(test)]
     /// The obstacles the window's own fit subtracts this frame, shaped with
     /// `window`'s text system, so a test can pin the boxes the corner yields
     /// to without painting a badge.
