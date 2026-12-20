@@ -1,12 +1,12 @@
 //! What the page's reports do to the settings file: a preview and a dismissal
 //! write nothing, a confirm writes the changed keys once, a restart reads them
-//! back, unrelated preferences survive, and a refused write keeps the page
-//! offering a retry (PRD PF-02, T08).
+//! back, unrelated preferences survive, and a refused write brings the
+//! committed values back with a retry (PRD PF-02, T08).
 #![allow(clippy::unwrap_used)]
 use super::super::*;
 use core::prelude::v1::test;
 use spaceport_settings::Config;
-use spaceport_settings::session_identity_draft::SessionIdentityDraft;
+use spaceport_settings::session_identity_draft::{SessionIdentityDraft, save};
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
@@ -56,28 +56,53 @@ fn profile(name: &str) -> Result<(Scratch, PathBuf), Box<dyn Error>> {
     Ok((scratch, path))
 }
 
-/// The draft the window holds for [`PROFILE`].
-fn draft() -> Result<SessionIdentityDraft, Box<dyn Error>> {
-    Ok(SessionIdentityDraft::of(
-        Config::parse(PROFILE)?.session_identity,
-    ))
+/// The window's state: the draft the page draws, and the values a write asked
+/// for, which a refused write keeps for the retry.
+struct Window {
+    draft: SessionIdentityDraft,
+    asked: Option<SessionIdentity>,
 }
 
-/// What the window does with a report: preview it, confirm it, or retry the
-/// refused write.
-fn apply(draft: &mut SessionIdentityDraft, path: &Path, report: Report) {
-    match report {
-        Report::Preview(change) => {
-            draft.preview(change);
+impl Window {
+    /// What the window answers a report with: a preview writes nothing, a
+    /// confirm writes the shown values, and a retry writes the values the
+    /// refused write kept.
+    fn apply(&mut self, path: &Path, report: Report) {
+        match report {
+            Report::Preview(change) => {
+                self.draft.preview(change);
+            }
+            Report::Confirm => {
+                let wanted = self.draft.shown();
+                // The page draws the file's values again at once, while the
+                // write runs off the UI thread.
+                self.draft.revert();
+                self.asked = Some(wanted);
+                self.land(path, wanted);
+            }
+            Report::Retry => {
+                if let Some(wanted) = self.asked {
+                    self.land(path, wanted);
+                }
+            }
         }
-        Report::Confirm => {
-            draft.confirm(path).ok();
-        }
-        Report::Retry => {
-            draft.retry(path).ok();
-        }
-        Report::EditTint => {}
     }
+
+    /// Writes `wanted` over the file's values, and keeps it for a retry when
+    /// the write is refused.
+    fn land(&mut self, path: &Path, wanted: SessionIdentity) {
+        if save(path, &self.draft.committed(), &wanted).is_ok() {
+            self.draft.saved(wanted);
+            self.asked = None;
+        }
+    }
+}
+
+fn window() -> Result<Window, Box<dyn Error>> {
+    Ok(Window {
+        draft: SessionIdentityDraft::of(Config::parse(PROFILE)?.session_identity),
+        asked: None,
+    })
 }
 
 fn treatment(id: u8) -> Treatment {
@@ -89,16 +114,16 @@ fn treatment(id: u8) -> Treatment {
 #[test]
 fn a_preview_and_a_dismissal_write_nothing() -> Result<(), Box<dyn Error>> {
     let (_scratch, path) = profile("preview")?;
-    let mut draft = draft()?;
-    let committed = draft.committed();
+    let mut window = window()?;
+    let committed = window.draft.committed();
     for report in [
         Report::Preview(SessionIdentityChange::Treatment(treatment(40))),
         Report::Preview(SessionIdentityChange::Show(false)),
         Report::Preview(SessionIdentityChange::ColorMode(ColorMode::Tinted)),
     ] {
-        apply(&mut draft, &path, report);
+        window.apply(&path, report);
     }
-    assert!(draft.previewing());
+    assert!(window.draft.previewing());
     assert_eq!(
         std::fs::read_to_string(&path)?,
         PROFILE,
@@ -106,8 +131,8 @@ fn a_preview_and_a_dismissal_write_nothing() -> Result<(), Box<dyn Error>> {
     );
 
     // Escape, focus loss or closing the page.
-    draft.revert();
-    assert_eq!(draft.shown(), committed);
+    window.draft.revert();
+    assert_eq!(window.draft.shown(), committed);
     assert_eq!(std::fs::read_to_string(&path)?, PROFILE);
     Ok(())
 }
@@ -116,18 +141,16 @@ fn a_preview_and_a_dismissal_write_nothing() -> Result<(), Box<dyn Error>> {
 #[test]
 fn a_confirm_writes_the_changed_keys_once_and_a_restart_reads_them() -> Result<(), Box<dyn Error>> {
     let (_scratch, path) = profile("confirm")?;
-    let mut draft = draft()?;
-    apply(
-        &mut draft,
+    let mut window = window()?;
+    window.apply(
         &path,
         Report::Preview(SessionIdentityChange::StartingSize(StartingSize::Tab)),
     );
-    apply(
-        &mut draft,
+    window.apply(
         &path,
         Report::Preview(SessionIdentityChange::Motion(Motion::Still)),
     );
-    apply(&mut draft, &path, Report::Confirm);
+    window.apply(&path, Report::Confirm);
 
     let text = std::fs::read_to_string(&path)?;
     let confirmed = Config::parse(&text)?.session_identity;
@@ -138,10 +161,11 @@ fn a_confirm_writes_the_changed_keys_once_and_a_restart_reads_them() -> Result<(
         12,
         "an unchanged key is untouched"
     );
-    assert!(!draft.previewing());
+    assert!(!window.draft.previewing());
+    assert!(window.asked.is_none());
 
     // A second confirm has nothing left to write.
-    apply(&mut draft, &path, Report::Confirm);
+    window.apply(&path, Report::Confirm);
     assert_eq!(std::fs::read_to_string(&path)?, text);
 
     // A restart is a fresh load of the file.
@@ -156,13 +180,12 @@ fn a_confirm_writes_the_changed_keys_once_and_a_restart_reads_them() -> Result<(
 #[test]
 fn unrelated_preferences_survive_a_confirm() -> Result<(), Box<dyn Error>> {
     let (_scratch, path) = profile("unrelated")?;
-    let mut draft = draft()?;
-    apply(
-        &mut draft,
+    let mut window = window()?;
+    window.apply(
         &path,
         Report::Preview(SessionIdentityChange::Treatment(treatment(60))),
     );
-    apply(&mut draft, &path, Report::Confirm);
+    window.apply(&path, Report::Confirm);
 
     let text = std::fs::read_to_string(&path)?;
     for kept in [
@@ -178,29 +201,44 @@ fn unrelated_preferences_survive_a_confirm() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// A write the file refuses brings the committed values back and keeps the
-/// values asked for, so the page's Retry re-attempts the same write.
+/// A write the file refuses brings the committed values back, keeps the values
+/// asked for, and writes them when the retry asks again.
 #[test]
-fn a_refused_write_offers_a_retry_that_writes_nothing_more() -> Result<(), Box<dyn Error>> {
+fn a_refused_write_offers_a_retry_that_re_attempts_it() -> Result<(), Box<dyn Error>> {
     let (_scratch, path) = profile("refused")?;
-    let mut draft = draft()?;
-    let committed = draft.committed();
+    let mut window = window()?;
+    let committed = window.draft.committed();
     // A colour JSON reads as a hex string the parser refuses, which is what a
     // tint control can hand the writer.
-    apply(
-        &mut draft,
+    window.apply(
         &path,
         Report::Preview(SessionIdentityChange::Tint(Tint::Custom(0xFFF_FFFF))),
     );
-    let refused = draft.confirm(&path);
-    assert!(refused.is_err(), "the write is refused");
-    assert_eq!(draft.shown(), committed, "the committed values are back");
-    assert!(draft.rejected().is_some(), "the page offers a retry");
+    window.apply(&path, Report::Confirm);
+    assert_eq!(
+        window.draft.shown(),
+        committed,
+        "the committed values are back"
+    );
+    assert!(window.asked.is_some(), "the page offers a retry");
     assert_eq!(std::fs::read_to_string(&path)?, PROFILE);
 
-    // The retry asks for the same values again, and still writes nothing.
-    apply(&mut draft, &path, Report::Retry);
-    assert_eq!(draft.shown(), committed);
+    // The retry asks for the same values again, and is refused again.
+    window.apply(&path, Report::Retry);
     assert_eq!(std::fs::read_to_string(&path)?, PROFILE);
+    assert!(window.asked.is_some());
+
+    // A colour the writer accepts lands when the person confirms it.
+    window.apply(
+        &path,
+        Report::Preview(SessionIdentityChange::Tint(Tint::Custom(0x00_8353))),
+    );
+    window.apply(&path, Report::Confirm);
+    assert!(window.asked.is_none());
+    let text = std::fs::read_to_string(&path)?;
+    assert_eq!(
+        Config::parse(&text)?.session_identity.tint,
+        Tint::Custom(0x00_8353)
+    );
     Ok(())
 }

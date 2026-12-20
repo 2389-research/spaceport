@@ -15,8 +15,7 @@
 //! badge over a pane: `preview` is called with the values in force and answers
 //! with the two sizes, or with nothing when no pane can hold one — then the
 //! page draws a labelled sample instead, so the controls still show their
-//! effect. A custom tint's colour field arrives the same way, as the element
-//! the window owns.
+//! effect. Until a window paints them, the samples are what this page shows.
 
 use crate::look::SettingsLook;
 use crate::ui;
@@ -43,7 +42,6 @@ const COLOR_MONOCHROME: &str = "settings-session-identity-color-monochrome";
 const COLOR_TINTED: &str = "settings-session-identity-color-tinted";
 const TINT_THEME: &str = "settings-session-identity-tint-theme";
 const TINT_CUSTOM: &str = "settings-session-identity-tint-custom";
-const TINT_EDIT: &str = "settings-session-identity-tint-edit";
 const MOTION_SYSTEM: &str = "settings-session-identity-motion-system";
 const MOTION_STILL: &str = "settings-session-identity-motion-still";
 const TREATMENT_PREVIOUS: &str = "settings-session-identity-treatment-previous";
@@ -71,7 +69,6 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     SIZE_EXPANDED,
     SIZE_TAB,
     TINT_CUSTOM,
-    TINT_EDIT,
     TINT_THEME,
     TREATMENT_NEXT,
     TREATMENT_PREVIOUS,
@@ -94,8 +91,6 @@ pub enum Report {
     Confirm,
     /// The refused write's own values, asked for again.
     Retry,
-    /// The custom tint's colour field was asked for.
-    EditTint,
 }
 
 /// The values one render draws.
@@ -115,13 +110,12 @@ pub struct Preview {
 type OnReport = dyn Fn(Report, &mut Window, &mut App);
 
 /// The Session identity page: what the feature is, the preview, then the six
-/// controls. `preview` paints the two sizes or answers none, and `tint_field`
-/// is the window's field for a custom tint's colour.
+/// controls. `preview` paints the two sizes, or answers none and the page draws
+/// its own labelled samples.
 pub fn session_identity(
     look: SettingsLook<'_>,
     values: Values,
     preview: impl Fn(&SessionIdentity) -> Option<Preview>,
-    tint_field: Option<AnyElement>,
     on_report: impl Fn(Report, &mut Window, &mut App) + 'static,
 ) -> Div {
     let on_report: Rc<OnReport> = Rc::new(on_report);
@@ -157,7 +151,7 @@ pub fn session_identity(
             SessionIdentityChange::ColorMode,
             &on_report,
         ))
-        .child(tint_row(look, &identity, tint_field, &on_report))
+        .child(tint_row(look, &identity, &on_report))
         .child(choice_row(
             look,
             &catalog::IDENTITY_MOTION,
@@ -387,12 +381,11 @@ fn choice_row<T: Copy + PartialEq + 'static>(
         ))
 }
 
-/// Tint source: the theme's accent, or a colour of the person's own, whose
-/// field the window owns.
+/// Tint source: the theme's accent, or a colour of the person's own, which
+/// this page shows and a later slice lets them pick.
 fn tint_row(
     look: SettingsLook<'_>,
     identity: &SessionIdentity,
-    field: Option<AnyElement>,
     on_report: &Rc<OnReport>,
 ) -> impl IntoElement {
     let tint = identity.tint;
@@ -405,7 +398,6 @@ fn tint_row(
         (Tint::Custom(custom), message(TINT_CUSTOM, &[])),
     ];
     let picked = on_report.clone();
-    let edited = on_report.clone();
     let row = ui::row(look, &catalog::IDENTITY_TINT)
         .tag(ui::Source::Spaceport)
         .control(ui::segmented(
@@ -424,8 +416,7 @@ fn tint_row(
         ));
     match tint {
         Tint::Theme => row,
-        // The colour itself, and the field the window holds or the control
-        // that asks it for one.
+        // The colour itself, as a swatch and the hex the file stores.
         Tint::Custom(color) => row
             .control(
                 div()
@@ -434,11 +425,13 @@ fn tint_row(
                     .rounded(px(corners::SMALL))
                     .bg(rgb(color)),
             )
-            .control(field.unwrap_or_else(|| {
-                ui::button(&look, "identity-tint-edit", message(TINT_EDIT, &[]), true)
-                    .on_click(move |_, window, cx| edited(Report::EditTint, window, cx))
-                    .into_any_element()
-            })),
+            .control(
+                div()
+                    .debug_selector(|| "identity-tint-hex".into())
+                    .text_size(look.text(11.))
+                    .text_color(rgb(look.subtext()))
+                    .child(format!("#{color:06x}")),
+            ),
     }
 }
 

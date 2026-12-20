@@ -40,10 +40,6 @@ settings-session-identity-motion-still = Still
 settings-session-identity-treatment-previous = Previous treatment
 settings-session-identity-treatment-next = Next treatment
 
-## The custom tint's colour, which the window's own field edits.
-
-settings-session-identity-tint-edit = Set a color
-
 ## The live preview: the badge at both sizes, or a labelled sample.
 
 settings-session-identity-preview = Preview

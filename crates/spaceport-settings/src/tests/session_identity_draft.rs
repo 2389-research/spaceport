@@ -1,7 +1,8 @@
-//! A `[session_identity]` draft previews without writing, writes only the keys
-//! a confirm changed, and rolls a refused write back to the committed values
+//! A `[session_identity]` draft previews without writing, and the one save
+//! writes only the keys a confirm changed and leaves a refused file untouched
 //! (PRD PF-02).
 use super::*;
+use crate::session_identity_draft::save;
 
 /// A profile with the identity on at treatment 12, other preferences beside
 /// it, and a key this build does not know, as a person's file can hold.
@@ -48,8 +49,11 @@ fn a_preview_writes_nothing_and_its_confirm_writes_the_key_it_changed() -> anyho
         "a preview writes nothing"
     );
 
-    // Enter, or the confirm control.
-    draft.confirm(&path)?;
+    // Enter, or the confirm control: the window writes the shown values.
+    let wanted = draft.shown();
+    save(&path, &draft.committed(), &wanted)?;
+    draft.saved(wanted);
+
     let text = fs::read_to_string(&path)?;
     assert_eq!(text.matches("treatment = 40").count(), 1, "{text}");
     assert_eq!(Config::parse(&text)?.session_identity.treatment.id(), 40);
@@ -60,7 +64,7 @@ fn a_preview_writes_nothing_and_its_confirm_writes_the_key_it_changed() -> anyho
     assert!(text.contains("future_key = \"keep\""), "{text}");
 
     // A second confirm changes nothing, so it writes nothing.
-    draft.confirm(&path)?;
+    save(&path, &draft.committed(), &draft.committed())?;
     assert_eq!(fs::read_to_string(&path)?, text);
     Ok(())
 }
@@ -89,7 +93,9 @@ fn a_restart_shows_the_confirmed_values() -> anyhow::Result<()> {
     draft.preview(SessionIdentityChange::Show(false));
     draft.preview(SessionIdentityChange::StartingSize(StartingSize::Tab));
     draft.preview(SessionIdentityChange::Motion(Motion::Still));
-    draft.confirm(&path)?;
+    let wanted = draft.shown();
+    save(&path, &draft.committed(), &wanted)?;
+    draft.saved(wanted);
 
     // A restart is a fresh load of the file.
     let restarted =
@@ -117,7 +123,8 @@ fn a_profile_with_no_session_identity_table_shows_off() -> anyhow::Result<()> {
         "theme = \"Nord\"\n",
         "turning it on is a preview until it is confirmed"
     );
-    draft.confirm(&path)?;
+    let wanted = draft.shown();
+    save(&path, &draft.committed(), &wanted)?;
 
     let text = fs::read_to_string(&path)?;
     assert!(
@@ -139,19 +146,22 @@ fn a_malformed_colour_is_refused_and_the_file_keeps_its_values() -> anyhow::Resu
     let mut draft = draft()?;
     let committed = draft.committed();
     draft.preview(SessionIdentityChange::Tint(Tint::Custom(0xFFF_FFFF)));
-    assert!(draft.confirm(&path).is_err(), "a colour JSON reads as hex");
+    assert!(
+        save(&path, &committed, &draft.shown()).is_err(),
+        "a colour JSON reads as hex"
+    );
+    draft.revert();
     assert_eq!(draft.shown(), committed);
     assert_eq!(fs::read_to_string(&path)?, PROFILE);
     Ok(())
 }
 
 /// A folder the process cannot write into refuses the write; the profile comes
-/// back intact and the refused values wait for a retry that lands once the
-/// folder is writable again.
+/// back intact, and the retry that uses the same values lands once the folder
+/// is writable again.
 #[cfg(unix)]
 #[test]
-fn a_refused_write_brings_the_committed_values_back_and_a_retry_writes_them() -> anyhow::Result<()>
-{
+fn a_refused_write_keeps_the_file_and_a_retry_writes_the_same_values() -> anyhow::Result<()> {
     use std::os::unix::fs::PermissionsExt;
 
     let directory = tempfile::tempdir()?;
@@ -170,20 +180,17 @@ fn a_refused_write_brings_the_committed_values_back_and_a_retry_writes_them() ->
         fs::set_permissions(&folder, fs::Permissions::from_mode(0o755))?;
         return Ok(());
     }
-    let refused = draft.confirm(&path);
+    let wanted = draft.shown();
+    let refused = save(&path, &committed, &wanted);
     fs::set_permissions(&folder, fs::Permissions::from_mode(0o755))?;
 
     assert!(refused.is_err(), "a refused write is reported");
-    assert_eq!(draft.shown(), committed, "the committed values come back");
-    assert!(
-        draft.rejected().is_some(),
-        "the refused values wait for a retry"
-    );
     assert_eq!(fs::read_to_string(&path)?, PROFILE, "the file is as it was");
+    draft.revert();
+    assert_eq!(draft.shown(), committed, "the committed values come back");
 
-    draft.retry(&path)?;
-    assert!(draft.rejected().is_none());
-    assert_eq!(draft.shown().treatment.id(), 40);
+    // The retry asks for the same values again, and lands.
+    save(&path, &committed, &wanted)?;
     let text = fs::read_to_string(&path)?;
     assert_eq!(Config::parse(&text)?.session_identity.treatment.id(), 40);
     Ok(())

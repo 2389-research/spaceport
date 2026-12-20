@@ -7,8 +7,8 @@
 //! losing focus or closing the page costs nothing. A confirm writes only the
 //! keys whose value differs from the file's, in one document, through the
 //! writer that refuses to break a file that loads: a refusal leaves the file as
-//! it was, brings the committed values back, and keeps the refused ones for
-//! [`SessionIdentityDraft::retry`].
+//! it was, so the page draws the committed values again while the caller keeps
+//! the values it asked for and can offer a retry.
 //!
 //! Nothing here turns the feature on by itself: `enabled` is written only when a
 //! control asked for it and a confirm landed, and a profile with no
@@ -109,16 +109,18 @@ impl Key {
     }
 }
 
-/// What the Session identity page shows until a confirm lands, and the values
-/// it writes then.
+/// What the Session identity page shows until a confirm lands.
+///
+/// The draft holds values only; the write is [`save`], which the window runs
+/// off the UI thread. A refused write leaves the file as it was, so the page
+/// draws [`SessionIdentityDraft::committed`] again and keeps the values it
+/// asked for to write again.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SessionIdentityDraft {
-    /// The values the file holds, which a refusal rolls back to.
+    /// The values the file holds.
     committed: SessionIdentity,
     /// The values a hover or an arrow is previewing: drawn, never written.
     preview: Option<SessionIdentity>,
-    /// The values a refused confirm asked for, kept for a retry.
-    rejected: Option<SessionIdentity>,
 }
 
 impl SessionIdentityDraft {
@@ -126,7 +128,6 @@ impl SessionIdentityDraft {
         Self {
             committed,
             preview: None,
-            rejected: None,
         }
     }
 
@@ -155,58 +156,28 @@ impl SessionIdentityDraft {
     }
 
     /// Escape, focus loss or a dismissal: the file's appearance comes back and
-    /// nothing is written. Returns nothing; a draft that showed nothing stays
-    /// as it is.
+    /// nothing is written.
     pub fn revert(&mut self) {
         self.preview = None;
-        self.rejected = None;
     }
 
-    /// The values a refused confirm asked for, which [`Self::retry`] writes
-    /// again; none while no write has been refused.
-    pub fn rejected(&self) -> Option<SessionIdentity> {
-        self.rejected
-    }
-
-    /// Writes the keys that differ from the file's, once. On a refusal the
-    /// committed values come back and the refused ones wait for a retry.
-    pub fn confirm(&mut self, path: &Path) -> Result<()> {
-        let values = self.shown();
-        self.commit(path, values)
-    }
-
-    /// Writes again the values a refused confirm asked for. Nothing to write
-    /// is not a failure, so a retry after a landed confirm is a no-op.
-    pub fn retry(&mut self, path: &Path) -> Result<()> {
-        match self.rejected {
-            Some(values) => self.commit(path, values),
-            None => Ok(()),
-        }
-    }
-
-    fn commit(&mut self, path: &Path, values: SessionIdentity) -> Result<()> {
-        let written = write(path, &self.committed, &values);
+    /// Takes the file's place with the values `save` just wrote, which a reload
+    /// reads back the same way.
+    pub fn saved(&mut self, values: SessionIdentity) {
+        self.committed = values;
         self.preview = None;
-        match written {
-            Ok(()) => {
-                self.committed = values;
-                self.rejected = None;
-                Ok(())
-            }
-            Err(error) => {
-                self.rejected = Some(values);
-                Err(error)
-            }
-        }
     }
 }
 
-/// Writes the keys `after` changes from `before`, and only those.
-fn write(path: &Path, before: &SessionIdentity, after: &SessionIdentity) -> Result<()> {
+/// Writes the keys `wanted` changes from `committed`, and only those, in one
+/// document, through the writer that refuses to break a file that loads. A
+/// refusal leaves the file untouched, so the caller can ask the person whether
+/// to try again with the same values.
+pub fn save(path: &Path, committed: &SessionIdentity, wanted: &SessionIdentity) -> Result<()> {
     let edits = Key::ALL
         .into_iter()
-        .filter(|key| key.differs(before, after))
-        .map(|key| Ok((key.bare(), key.value(after)?)))
+        .filter(|key| key.differs(committed, wanted))
+        .map(|key| Ok((key.bare(), key.value(wanted)?)))
         .collect::<Result<Vec<_>>>()?;
     if edits.is_empty() {
         return Ok(());

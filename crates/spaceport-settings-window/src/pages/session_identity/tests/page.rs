@@ -36,7 +36,6 @@ impl Render for Harness {
                     tab: marked("preview-tab"),
                 })
             },
-            None,
             move |report, _, _| reports.borrow_mut().push(report),
         ))
     }
@@ -211,18 +210,20 @@ fn the_last_row_confirms_or_retries(cx: &mut TestAppContext) {
     assert_eq!(reported(&reports), Some(Report::Retry));
 }
 
-/// A custom tint shows its colour and its field's control, and asks for the
-/// field only when a person clicks it.
+/// A custom tint shows the colour the file stores, and the theme's accent
+/// shows none of its own.
 #[gpui::test]
-fn a_custom_tint_offers_its_colour(cx: &mut TestAppContext) {
+fn a_custom_tint_shows_its_colour(cx: &mut TestAppContext) {
     let identity = SessionIdentity {
         tint: Tint::Custom(0x00_8353),
         ..SessionIdentity::default()
     };
-    let (reports, cx) = harness(cx, identity, false, true);
+    let (_, cx) = harness(cx, identity, false, true);
     assert!(cx.debug_bounds("identity-tint-swatch").is_some());
-    click(cx, "identity-tint-edit");
-    assert_eq!(reported(&reports), Some(Report::EditTint));
+    assert!(cx.debug_bounds("identity-tint-hex").is_some());
+
+    let (_, cx) = harness(cx, SessionIdentity::default(), false, true);
+    assert!(cx.debug_bounds("identity-tint-swatch").is_none());
 }
 
 /// Stepping wraps at both ends of the 1–75 range, so an arrow never leaves the
