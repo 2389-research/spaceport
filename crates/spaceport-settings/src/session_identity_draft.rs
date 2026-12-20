@@ -162,7 +162,9 @@ impl SessionIdentityDraft {
     }
 
     /// Takes the file's place with the values `save` just wrote, which a reload
-    /// reads back the same way.
+    /// reads back the same way. It takes all six keys, not a touched set as
+    /// `sidebar_draft` does: the write is a diff against these committed
+    /// values, and a reload re-derives the draft from the file if it changed.
     pub fn saved(&mut self, values: SessionIdentity) {
         self.committed = values;
         self.preview = None;

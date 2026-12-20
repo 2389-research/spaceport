@@ -95,6 +95,9 @@ pub enum Report {
 
 /// The values one render draws.
 pub struct Values {
+    /// The values in the file: the Custom tint option keeps that colour, so
+    /// previewing Theme accent never rewrites a stored one.
+    pub committed: SessionIdentity,
     /// Whether the last confirm was refused, so the page offers a retry.
     pub failed: bool,
     /// What to draw: the draft while it previews, else the file's values.
@@ -151,7 +154,7 @@ pub fn session_identity(
             SessionIdentityChange::ColorMode,
             &on_report,
         ))
-        .child(tint_row(look, &identity, &on_report))
+        .child(tint_row(look, &identity, &values.committed, &on_report))
         .child(choice_row(
             look,
             &catalog::IDENTITY_MOTION,
@@ -386,10 +389,14 @@ fn choice_row<T: Copy + PartialEq + 'static>(
 fn tint_row(
     look: SettingsLook<'_>,
     identity: &SessionIdentity,
+    committed: &SessionIdentity,
     on_report: &Rc<OnReport>,
 ) -> impl IntoElement {
     let tint = identity.tint;
-    let custom = match tint {
+    // The Custom option stands for the colour the file holds, not the fixed
+    // default, so previewing Theme accent and picking Custom gives the stored
+    // colour back instead of replacing it.
+    let custom = match committed.tint {
         Tint::Custom(color) => color,
         Tint::Theme => CUSTOM_TINT,
     };

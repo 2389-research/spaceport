@@ -12,6 +12,8 @@ use std::{cell::RefCell, rc::Rc};
 /// A page that records every report its controls make.
 struct Harness {
     reports: Rc<RefCell<Vec<Report>>>,
+    /// The values the file holds; the previewed ones start from them.
+    committed: SessionIdentity,
     failed: bool,
     identity: SessionIdentity,
     /// Whether the window has a pane to paint the preview over.
@@ -27,6 +29,7 @@ impl Render for Harness {
         div().size_full().child(session_identity(
             look,
             Values {
+                committed: self.committed,
                 failed: self.failed,
                 identity: self.identity,
             },
@@ -61,6 +64,7 @@ fn harness(
     let recorded = reports.clone();
     let (_, cx) = cx.add_window_view(move |_, _| Harness {
         reports: recorded,
+        committed: identity,
         failed,
         identity,
         pane,

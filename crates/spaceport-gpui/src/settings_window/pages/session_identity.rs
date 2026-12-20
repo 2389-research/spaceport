@@ -18,6 +18,7 @@ impl SettingsWindow {
         session_identity::session_identity(
             page.look,
             Values {
+                committed: self.session_identity.committed(),
                 failed: self.session_identity_asked.is_some(),
                 identity: self.session_identity.shown(),
             },
@@ -47,6 +48,11 @@ impl SettingsWindow {
             // the values asked for in `session_identity_asked`, which the page
             // reads as its retry.
             Report::Confirm => {
+                // A save already running would take the queue and return
+                // silently; asking now would show a refusal that never was.
+                if self.busy() || self.persistence.closing() {
+                    return;
+                }
                 let wanted = self.session_identity.shown();
                 self.session_identity.revert();
                 self.session_identity_asked = Some(wanted);
@@ -67,8 +73,13 @@ impl SettingsWindow {
         let load = self.loader(cx);
         self.save_with_completion(
             move || {
+                // The values live in the local overrides file: prepare_files
+                // takes the config lock and answers that path, as every
+                // preference write does.
                 let path = spaceport_settings::Config::path().map_err(crate::Error::from)?;
-                save(&path, &committed, &wanted).map_err(crate::Error::from)
+                let (_lock, local) =
+                    spaceport_settings::Config::prepare_files(&path).map_err(crate::Error::from)?;
+                save(&local, &committed, &wanted).map_err(crate::Error::from)
             },
             load,
             false,

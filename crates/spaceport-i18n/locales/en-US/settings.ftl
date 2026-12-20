@@ -74,19 +74,19 @@ settings-section-sidebar = Sidebar
 settings-section-indicators = Indicators
 settings-section-fonts = Fonts
 settings-section-status-bar = Status bar
+settings-section-session-identity = Session identity
 settings-section-tabs-and-panes = Tabs & panes
 settings-section-notifications = Notifications
 settings-section-integrations = Integrations
 settings-section-configuration = Configuration
-settings-section-session-identity = Session identity
 settings-lead-theme = Hover a theme to try it in the app; click to keep it.
 settings-lead-sidebar = Changes apply to every open window immediately.
 settings-lead-indicators = How agent status shows in the sidebar, tabs and the collapsed rail. Working always moves; reduced motion holds it still.
 settings-lead-fonts = Each face can have its own family and size.
 settings-lead-status-bar = Which items the bottom bar shows, and how compactly.
+settings-lead-session-identity = Off by default. A badge names the session a pane holds, and nothing outside this page shows or turns it on.
 settings-lead-integrations = Agents Herdr can launch and track.
 settings-lead-configuration = Files behind these settings. Saved edits reload automatically.
-settings-lead-session-identity = Off by default. A badge names the session a pane holds, and nothing outside this page shows or turns it on.
 
 ## Rows, in catalog order: each title, then its description.
 
