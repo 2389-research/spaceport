@@ -22,7 +22,15 @@ thiserror.workspace          = true
 [dev-dependencies]
 serde_json.workspace = true
 
-# The stream guard and verified pin a live connection holds. Both are macOS and
-# Linux only in the client, so the dependency is declared the same way.
+[features]
+# The app's native macOS test binary clones a terminal attachment's data
+# channel to cut it. A cargo feature, not `cfg(test)`, because the probe is
+# used from the app's test binary, where this crate's `cfg(test)` is false.
+integration-test = []
+
+# The stream guard, verified pin and terminal attachment a live connection
+# holds. All are macOS and Linux only in the client, so the dependencies are
+# declared the same way.
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
-spaceport-rex-client.workspace = true
+spaceport-backend.workspace = true
+spaceport-rex-client = { features = ["terminal"], workspace = true }
