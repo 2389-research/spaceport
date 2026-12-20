@@ -14,6 +14,8 @@ mod orbit;
 mod pointer;
 mod receipt;
 mod residue;
+mod ribbon;
+mod strand;
 
 /// The seed `spec/geometry.json` pins, which every golden here is measured
 /// against.

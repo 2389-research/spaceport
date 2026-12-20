@@ -1,5 +1,5 @@
-//! Where residue lies on Outer Track's rings: the one receiving geometry B1 has
-//! so far, and the one the kit's goldens measure directly.
+//! Where residue lies on Outer Track's rings: the first receiving geometry B1 had,
+//! and the one the kit's goldens measure directly.
 //!
 //! A point a switch saved is placed by its own coordinates: the art's height
 //! chooses a ring band, the art's width starts the orbit round that band and the
@@ -11,15 +11,16 @@
 //! turned onto its incline, which is why the target the kit's analytic geometry
 //! gives is reproduced here to a fraction of a logical unit.
 //!
-//! Over the first [`ARRIVAL`] seconds the point travels from where it was saved
-//! to its orbit along `u²(3 − 2u)`, so it leaves and arrives at rest, and after
-//! that it keeps turning with the ring it belongs to. Both ends of the travel
-//! are in Vector's logical units: a residue that arrived in normalized
-//! coordinates would have to be multiplied by the box it is drawn in, and the
-//! kit's goldens are measured in the scene's own space.
+//! Over the first eight tenths of a second the point travels from where it was
+//! saved to its orbit along `u²(3 − 2u)` ([`super::receipt::arrive`]), so it
+//! leaves and arrives at rest, and after that it keeps turning with the ring it
+//! belongs to. Both ends of the travel are in Vector's logical units: a residue
+//! that arrived in normalized coordinates would have to be multiplied by the box
+//! it is drawn in, and the kit's goldens are measured in the scene's own space.
 
 use super::Point;
-use crate::about::render::vector::{self, Pos};
+use super::receipt::{arrive, saved};
+use crate::about::render::vector::Pos;
 use crate::about::render::{math, outer};
 
 /// How many bands the art's height is divided into: the rings' plane reads
@@ -44,9 +45,6 @@ const PITCH: f32 = 5.2;
 /// further `.22 + .035 channel` radians a second of visible motion.
 const RATE: f32 = 0.22;
 const CHANNEL_RATE: f32 = 0.035;
-
-/// How long a point takes to travel from where it was saved to its orbit.
-const ARRIVAL: f32 = 0.8;
 
 /// Where one point of residue lies on Outer Track's rings `age` visible seconds
 /// into the drawing.
@@ -79,33 +77,22 @@ pub(in crate::about) fn band(y: f32) -> i32 {
 
 /// Where the point `at`, saved from `channel`'s branch, lies `age` visible
 /// seconds into the drawing: its band's ring, reached from where it was saved
-/// over [`ARRIVAL`] and turned by `.22 + .035 channel` radians a second since.
+/// over the arrival and turned by `.22 + .035 channel` radians a second since.
 pub(in crate::about) fn orbit(at: Point, channel: u8, age: f64) -> Orbit {
     let band = band(at.y);
     let major = FIRST + PITCH * band as f32;
     let angle = math::TAU * at.x + (RATE + CHANNEL_RATE * f32::from(channel)) * age as f32;
     let target = outer::ring_point(outer::CENTRE, major, angle);
-    let saved = Pos {
-        x: vector::UNITS_WIDTH * at.x,
-        y: vector::UNITS_HEIGHT * at.y,
-    };
-    let mix = progress(age);
+    let from = saved(at);
+    let mix = arrive(age);
     Orbit {
         angle,
         band,
         major,
         position: Pos {
-            x: math::lerp(saved.x, target.x, mix),
-            y: math::lerp(saved.y, target.y, mix),
+            x: math::lerp(from.x, target.x, mix),
+            y: math::lerp(from.y, target.y, mix),
         },
         target,
     }
-}
-
-/// The share of the way a point has travelled `age` visible seconds in, eased:
-/// `u²(3 − 2u)` at `u = age / [`ARRIVAL`]` held to 0..1, so it leaves where it was
-/// saved and arrives on its orbit at rest.
-pub(in crate::about) fn progress(age: f64) -> f32 {
-    let u = math::clamp(age as f32 / ARRIVAL);
-    u * u * (3. - 2. * u)
 }

@@ -261,31 +261,44 @@ fn the_pointer_over_the_stage_disturbs_the_art(cx: &mut TestAppContext) {
 }
 
 /// A resize redraws the stage in a new box and rerolls nothing: the scene's key,
-/// and the branches it grows, are the same at every viewport the box draws in.
+/// the branches it grows and the residue a switch carried are the same at every
+/// viewport the box draws in — on the rings, and on a rail that turns with its
+/// scene.
 #[gpui::test]
 fn a_resize_rerolls_nothing(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
     open_document(&view, cx);
-    let token = view.read_with(cx, |view, _| view.about.token());
-    view.update(cx, |view, _| {
-        pose(&mut view.about);
-        view.about.scene = Scene::DeepPacket;
-        // A committed switch, so residue is in flight while the box is resized.
-        let _ = view.about.tick(token, 0.5, None, false);
-        view.about.model.present(&geometry());
-        view.about.select(Scene::OuterTrack);
-    });
-    let mut drawn = Vec::new();
-    for (width, height) in [(320., 580.), (505., 627.), (1024., 768.), (1728., 1117.)] {
-        cx.simulate_resize(size(px(width), px(height)));
-        cx.update(|window, cx| window.draw(cx).clear(cx));
-        drawn.push(view.read_with(cx, |view, _| {
-            let model = &view.about.model;
-            let placed: Vec<_> = model.receipts(view.about.scene).iter().copied().collect();
-            (model.mode(), model.branches(view.about.scene), placed)
-        }));
-    }
-    for at in 1..drawn.len() {
-        assert_eq!(drawn[at], drawn[0], "drawing {at} rerolled the key");
+    for into in [Scene::OuterTrack, Scene::ChromeRelay] {
+        let token = view.read_with(cx, |view, _| view.about.token());
+        view.update(cx, |view, _| {
+            pose(&mut view.about);
+            view.about.scene = Scene::DeepPacket;
+            // A committed switch, so residue is in flight while the box is resized.
+            let _ = view.about.tick(token, 0.5, None, false);
+            view.about.model.present(&geometry());
+            view.about.select(into);
+        });
+        let mut drawn = Vec::new();
+        for (width, height) in [(320., 580.), (505., 627.), (1024., 768.), (1728., 1117.)] {
+            cx.simulate_resize(size(px(width), px(height)));
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            drawn.push(view.read_with(cx, |view, _| {
+                let model = &view.about.model;
+                let clock = view.about.scene_time.seconds() as f32;
+                let placed: Vec<_> = model
+                    .receipts(view.about.scene, clock)
+                    .iter()
+                    .copied()
+                    .collect();
+                assert!(!placed.is_empty(), "the switch left nothing on {into:?}");
+                (model.mode(), model.branches(view.about.scene), placed)
+            }));
+        }
+        for at in 1..drawn.len() {
+            assert_eq!(
+                drawn[at], drawn[0],
+                "{into:?} drawing {at} rerolled the key"
+            );
+        }
     }
 }

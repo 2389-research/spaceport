@@ -39,9 +39,8 @@
 use super::glyphs::{self, Lettering};
 use super::palette::{Ink, rgb};
 use super::vector::Pos;
-use super::{Rgba, Surface, blend, mask, math, phase, pixel, score, vector};
+use super::{Rgba, Surface, blend, mask, math, phase, pixel, residue, score, vector};
 use crate::about::model::Receipts;
-use crate::about::model::residue;
 
 /// The renderer id the kit draws Outer Track at: `field.c`'s `case 9`, which is
 /// also the family its inks come from, its row in the score's tables, and the
@@ -359,12 +358,6 @@ fn rings(surface: &mut Surface, inks: &Ink, side: usize) {
     }
 }
 
-/// How long a residue point's stroke is, in logical units, and how big its dot is:
-/// enough to say which way the geometry it came from ran, and never enough to read
-/// as one of the scene's own nodes.
-const STROKE: f32 = 4.5;
-const DOT: f32 = 1.35;
-
 /// The residue on the half of the ring plane `behind` names: where each point's
 /// orbit has put it, at the share of its peak its batch is drawn at, with a short
 /// stroke along the tangent it carries.
@@ -374,41 +367,19 @@ const DOT: f32 = 1.35;
 /// the rings are painted in, so residue sits in the picture rather than on top of
 /// it.
 fn residue_points(surface: &mut Surface, inks: &Ink, receipts: &Receipts, behind: bool) {
-    for receipt in receipts.iter().filter(|receipt| receipt.behind == behind) {
-        vector::dot(
-            surface,
-            receipt.at.x,
-            receipt.at.y,
-            DOT,
-            inks.front,
-            receipt.opacity,
-        );
-        vector::seg(
-            surface,
-            receipt.at,
-            Pos {
-                x: receipt.at.x + STROKE * phase::cs(receipt.tangent),
-                y: receipt.at.y + STROKE * phase::sn(receipt.tangent),
-            },
-            inks.hot,
-            receipt.opacity * 0.7,
-        );
-    }
+    residue::points(
+        surface,
+        receipts.iter().filter(|receipt| receipt.behind == behind),
+        inks.front,
+        inks.hot,
+    );
 }
 
 /// The same residue on the Pixel plate: each point where its orbit has put it, at
 /// the nearest cell of the plate's own raster, with the ordered dither that holds
 /// the batch to its Vector opacity on average rather than at every cell.
 fn pixel_residue(surface: &mut Surface, receipts: &Receipts) {
-    let across = pixel::WIDTH as f32 / vector::UNITS_WIDTH;
-    let down = pixel::HEIGHT as f32 / vector::UNITS_HEIGHT;
-    for receipt in receipts.iter() {
-        let x = (receipt.at.x * across) as i32;
-        let y = (receipt.at.y * down) as i32;
-        if residue::dithered(receipt.opacity, x, y) {
-            pixel::dot(surface, x, y, DITHERED);
-        }
-    }
+    residue::cells(surface, receipts, DITHERED);
 }
 
 /// The ink the Pixel plate's residue is drawn in before the palette recolours the

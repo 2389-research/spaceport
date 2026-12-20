@@ -65,7 +65,7 @@ fn admitted(at: Point, run: f64) -> Signal {
     model.advance(pointer::GAP);
     model.point_at(Some(at));
     model.advance(run);
-    model.signal(Scene::DeepPacket)
+    model.signal(Scene::DeepPacket, 2.)
 }
 
 /// The branches a seed grows are confined to the art between the nameplate and the
@@ -126,7 +126,7 @@ fn a_disturbance_is_never_wider_than_seven_units() {
             y: 0.5,
         }));
     }
-    let signal = model.signal(Scene::DeepPacket);
+    let signal = model.signal(Scene::DeepPacket, 2.);
     assert!(signal.pulses.iter().count() > 1, "too few disturbances");
     for step in 0..=400 {
         let f = step as f32 / 400.;
@@ -183,7 +183,7 @@ fn the_shutter_flares_one_group_after_the_front_arrives() {
     model.advance(pointer::GAP);
     model.point_at(Some(Point { x: 0.4, y: 0.3 }));
     let born = model.visual();
-    let pulses = model.signal(Scene::DeepPacket).pulses;
+    let pulses = model.signal(Scene::DeepPacket, 2.).pulses;
     assert!(!pulses.is_empty(), "no disturbance was admitted");
     assert!(
         packet::arrival(&pulses, born).is_none(),
@@ -258,11 +258,11 @@ fn a_head_and_its_wire_take_the_same_offset() {
 #[test]
 fn a_frames_signal_is_the_models_own() {
     let model = Model::new(Mode::Generative(Seed::fixed(SEED)), false);
-    let plan = model.signal(Scene::DeepPacket).branches;
+    let plan = model.signal(Scene::DeepPacket, 2.).branches;
     for _ in 0..4 {
-        assert_eq!(model.signal(Scene::DeepPacket).branches, plan);
+        assert_eq!(model.signal(Scene::DeepPacket, 2.).branches, plan);
     }
-    let baseline = Model::new(Mode::Baseline, false).signal(Scene::DeepPacket);
+    let baseline = Model::new(Mode::Baseline, false).signal(Scene::DeepPacket, 2.);
     assert_eq!(
         baseline,
         Signal::default(),

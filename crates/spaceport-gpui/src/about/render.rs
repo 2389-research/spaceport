@@ -29,8 +29,9 @@
 //! owns the instant, the surface and the draw order.
 
 // The handoff that draws a frame of its own reads a scene's own pass, the
-// frame's edges and score, the inks they are drawn in, the Pixel plate's kept
-// mask, the Pixel ground a scene caches, and the two rasters' own sizes.
+// frame's edges and score, the inks they are drawn in, the marks a receiving
+// scene draws its residue with, the Pixel plate's kept mask, the Pixel ground a
+// scene caches, and the two rasters' own sizes.
 pub(in crate::about) mod bounce;
 pub(in crate::about) mod burn;
 pub(in crate::about) mod edges;
@@ -45,6 +46,7 @@ pub(in crate::about) mod palette;
 mod phase;
 pub(in crate::about) mod pixel;
 pub(in crate::about) mod relay;
+pub(in crate::about) mod residue;
 pub(in crate::about) mod score;
 pub(in crate::about) mod sea;
 pub(in crate::about) mod sector;
