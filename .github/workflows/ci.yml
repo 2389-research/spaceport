@@ -99,6 +99,23 @@ jobs:
         run: |
           python3 scripts/test_widget_catalog.py
           python3 scripts/widget-catalog.py --check
+      - name: Test repository scripts
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          python3 scripts/test_vibes_fixtures.py
+          python3 scripts/test_briefing_fixtures.py
+          python3 scripts/test_briefing_evaluation.py
+          python3 scripts/test_briefing_pair_baseline.py
+          PYTHONPATH=scripts python3 -m unittest scripts.test_rich_chat_native_input
+          python3 -m unittest \
+            scripts.test_vibes_fixtures \
+            scripts.test_vibes_evidence \
+            scripts.test_board_guard \
+            scripts.test_briefing_fixtures \
+            scripts.test_briefing_evaluation \
+            scripts.test_briefing_pair_baseline
       - name: Detect build and test inputs
         id: changes
         env:

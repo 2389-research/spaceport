@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-# ABOUTME: Exercises CI mirror fallback with real signed Ubuntu APT metadata.
-# ABOUTME: Runs only inside an explicitly selected disposable Ubuntu container.
+# ABOUTME: Manual qualification harness: real signed Ubuntu APT mirror fallback.
+# ABOUTME: Intentionally not run by CI; requires a disposable container and explicit opt-in.
 
 import argparse
 import hashlib
