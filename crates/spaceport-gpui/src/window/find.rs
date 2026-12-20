@@ -44,7 +44,7 @@ impl FindBar {
     /// The cells the shown answer's current match covers in `pane`, the hit
     /// LY-03 reserves. Empty when the answer has no current match, is for
     /// another query, or is for another pane.
-    pub(crate) fn current_hit(&self, pane: &PaneSurfacePane) -> Vec<Highlight> {
+    pub(super) fn current_hit(&self, pane: &PaneSurfacePane) -> Vec<Highlight> {
         self.search
             .highlights(pane)
             .into_iter()

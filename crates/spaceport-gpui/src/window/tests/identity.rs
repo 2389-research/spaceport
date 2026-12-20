@@ -237,3 +237,24 @@ fn a_resize_storm_writes_no_preference(cx: &mut TestAppContext) {
         "a fold, a restore and a resize dispatch no save"
     );
 }
+
+/// LY-03 reserves the selected search hit where the corner would draw: the
+/// hit's box runs its columns across in cell widths and then its row down in
+/// cell heights. The two axes are not interchangeable — a hit in the pane's
+/// top-right must land in the corner band, not on the transpose of itself.
+#[test]
+fn the_hit_box_runs_columns_across_and_the_row_down() {
+    use crate::terminal::CellMetrics;
+    use crate::terminal_painter::{Highlight, Tint};
+    let metrics = CellMetrics::new(8., 16.);
+    let hit = Highlight {
+        row: 3,
+        columns: 40..44,
+        tint: Tint::CurrentMatch,
+    };
+    let box_of_hit = crate::window::identity::hit_box(&hit, metrics);
+    assert_eq!(box_of_hit.left, 320.);
+    assert_eq!(box_of_hit.top, 48.);
+    assert_eq!(box_of_hit.width(), 32.);
+    assert_eq!(box_of_hit.height(), 16.);
+}

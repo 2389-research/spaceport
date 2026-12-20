@@ -487,12 +487,13 @@ fn box_of(bounds: Bounds<Pixels>) -> Rect {
     )
 }
 
-/// The pixels one tinted cell of the frame covers, as the corner's rectangle.
-fn hit_box(hit: &Highlight, metrics: CellMetrics) -> Rect {
+/// The pixels one tinted cell of the frame covers, as the corner's rectangle:
+/// columns run across in cell widths, then the row down in cell heights.
+pub(super) fn hit_box(hit: &Highlight, metrics: CellMetrics) -> Rect {
     let columns = hit.columns.end.saturating_sub(hit.columns.start);
     Rect::new(
-        f32::from(hit.row) * metrics.height,
         f32::from(hit.columns.start) * metrics.width,
+        f32::from(hit.row) * metrics.height,
         f32::from(columns) * metrics.width,
         metrics.height,
     )
