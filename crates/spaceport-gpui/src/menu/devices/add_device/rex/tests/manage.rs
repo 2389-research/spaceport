@@ -305,6 +305,7 @@ fn forgetting_a_retrying_device_cancels_its_retry_and_leaves_nothing_behind(
             "the fixture did not arm the retry"
         );
     });
+    cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
     let Some(row) = cx.debug_bounds("rex-manage-0") else {
         panic!("no manage row for the saved device")
     };
@@ -341,6 +342,10 @@ fn forgetting_a_retrying_device_cancels_its_retry_and_leaves_nothing_behind(
             "the forgotten device stayed in the saved list"
         );
         assert_eq!(devices.error, None, "the removal reported a failure");
+        assert!(
+            devices.pending.is_none(),
+            "the forgotten device left a request behind"
+        );
         // No monitor: no roster, no workspace receipt, and the retry task
         // that watched its schedule was dropped with it.
         assert!(Monitor::find(Some("lab"), cx).is_none());

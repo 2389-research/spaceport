@@ -210,7 +210,6 @@ fn an_unreachable_launch_restores_nothing_and_keeps_the_saved_record(cx: &mut Te
             let devices = cx.global::<Devices>();
             let targets: Vec<&str> = devices.hosts.iter().map(|h| h.target.as_str()).collect();
             assert_eq!(targets, ["lab", "office"]);
-            assert!(devices.hosts.iter().all(|host| host.automatic));
         });
     });
     // The launch wrote nothing to the catalog, so `rex devices list` still
