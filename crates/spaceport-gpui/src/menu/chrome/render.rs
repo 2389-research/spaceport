@@ -173,7 +173,7 @@ impl SpaceportWindow {
         } else if page == Page::Group {
             panel = self.render_group_menu(panel, cx);
         } else if page == Page::MovePane {
-            panel = self.render_move_picker(panel, cx);
+            panel = self.render_pane_move_picker(panel, cx);
         } else if matches!(page, Page::PaneProcesses | Page::KillProcesses) {
             panel = panel.child(self.render_processes(cx));
         } else if matches!(page, Page::Pane | Page::RenamePane) {

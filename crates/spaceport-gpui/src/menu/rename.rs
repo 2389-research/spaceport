@@ -6,18 +6,11 @@
 //! `crate::pane_menu` and `crate::tab_menu`.
 
 use crate::SpaceportWindow;
+use crate::menu::Target;
 use crate::search_input::SearchInput;
 use crate::state::RenameResult;
 use gpui::{prelude::*, *};
 use spaceport_client::Method;
-
-/// Which menu's rename dialog a submit or poll drives. It decides what the
-/// target validates, which request is sent and where the answer lands.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Target {
-    Pane,
-    Tab,
-}
 
 impl SpaceportWindow {
     /// The rename dialog's draft, when `target`'s menu opened one.

@@ -1,26 +1,21 @@
 // i18n: migrated
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use crate::{
     SpaceportWindow,
     browser::GroupId,
     controls::Command,
-    menu::{Page, labels, rename},
+    menu::{Page, Target as MenuTarget, labels},
     notification_mutes::Scope,
-    pane_move::{self, Choice, Destination},
+    pane_move::{self, Choice},
     search_input::SearchInput,
 };
 use gpui::{prelude::*, *};
 use spaceport_menu::form;
 use spaceport_menu::rows::Row;
 use spaceport_menu::tab::{Action, Offers, Target, render};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 #[cfg(test)]
 mod tests;
-
-/// Tells one tab move's result from another's, so a late answer never
-/// settles a menu reopened since.
-static NEXT_MOVE: AtomicU64 = AtomicU64::new(0);
 
 impl TabMenu {
     /// The rows this menu offers, in the order the keys walk them.
@@ -32,7 +27,7 @@ impl TabMenu {
     }
 
     /// How many rows the current page lists.
-    fn rows(&self, page: Option<Page>) -> usize {
+    pub(crate) fn rows(&self, page: Option<Page>) -> usize {
         if page == Some(Page::MoveTab) {
             self.choices.len()
         } else {
@@ -44,21 +39,21 @@ impl TabMenu {
 pub(super) struct TabMenu {
     target: Target,
     /// Destinations the tab can move to: a new workspace, then other workspaces.
-    choices: Vec<Choice>,
+    pub(super) choices: Vec<Choice>,
     /// The editor group whose strip opened the menu, if any. A new tab
     /// opens in it, and while split, closing removes the tab from it alone.
     group: Option<GroupId>,
-    selected: Option<usize>,
+    pub(super) selected: Option<usize>,
     pub(super) input: Option<Entity<SearchInput>>,
     pub(super) pending: Option<String>,
     pub(super) error: Option<String>,
     /// Whether this endpoint's host can run `herdr pane move`.
     movable: bool,
     /// The move in flight, which keeps the menu from starting another.
-    moving: Option<u64>,
+    pub(super) moving: Option<u64>,
     /// The move picker's panel scroll, so a row the keyboard selects in a
     /// long list of workspaces scrolls into view.
-    scroll: ScrollHandle,
+    pub(super) scroll: ScrollHandle,
     /// The mute row, as the tab and its workspace were muted when the menu
     /// opened.
     mute: Action,
@@ -191,14 +186,7 @@ impl SpaceportWindow {
                 }
                 self.dismiss_menu(window, cx);
             }
-            Action::MoveToWorkspace => {
-                if let Some(tab) = &mut self.menu.tab {
-                    tab.selected = None;
-                    tab.error = None;
-                }
-                self.menu.page = Some(Page::MoveTab);
-                cx.notify();
-            }
+            Action::MoveToWorkspace => self.open_move_picker(MenuTarget::Tab, cx),
             Action::Rename => {
                 let input = cx.new(SearchInput::new);
                 input.update(cx, |input, cx| {
@@ -217,132 +205,12 @@ impl SpaceportWindow {
         }
     }
 
-    /// Moves every pane in the menu's tab to `destination` through the `herdr`
-    /// CLI on a background thread. The menu stays open until Herdr answers.
-    pub(super) fn move_tab(
-        &mut self,
-        destination: Destination,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self
-            .menu
-            .tab
-            .as_ref()
-            .is_none_or(|tab| tab.moving.is_some())
-        {
-            return;
-        }
-        let started = (|| {
-            let target = self.validate_tab_target()?;
-            let snapshot = self
-                .live
-                .snapshot
-                .as_ref()
-                .ok_or(crate::Error::NotConnected)?;
-            target.validate_move(snapshot)?;
-            if !destination.exists(snapshot) {
-                return Err(match destination {
-                    Destination::NewTab { .. } => crate::Error::StaleWorkspace,
-                    Destination::Tab { .. } | Destination::NewWorkspace => crate::Error::StaleTab,
-                });
-            }
-            let label = snapshot
-                .tabs
-                .iter()
-                .find(|t| t.tab_id == target.tab && t.workspace_id == target.workspace)
-                .map(|t| t.label.as_str())
-                .unwrap_or(target.label.as_str());
-            let label = (!label.trim().is_empty()).then(|| label.to_owned());
-            let request = pane_move::TabRequest::new(target.panes.clone(), destination, label)?;
-            let host =
-                pane_move::host_for(&self.endpoints[self.selected_endpoint].connection.target)?;
-            Ok::<_, crate::Error>((request, host))
-        })();
-        let (request, host) = match started {
-            Ok(started) => started,
-            Err(error) => {
-                self.tab_error(error.localize(), cx);
-                return;
-            }
-        };
-        let id = NEXT_MOVE.fetch_add(1, Ordering::Relaxed);
-        if let Some(tab) = &mut self.menu.tab {
-            tab.moving = Some(id);
-            tab.error = None;
-        }
-        // The CLI is a child process, possibly over SSH: never on this thread.
-        let job = cx
-            .background_executor()
-            .spawn(async move { request.run(&host, &AtomicBool::new(false)) });
-        cx.spawn_in(window, async move |this, cx| {
-            let result = job.await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                this.finish_tab_move(id, result, window, cx)
-            });
-        })
-        .detach();
-        cx.notify();
-    }
-
-    pub(super) fn finish_tab_move(
-        &mut self,
-        id: u64,
-        result: pane_move::Result<pane_move::TabMoved>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let open = self
-            .menu
-            .tab
-            .as_ref()
-            .is_some_and(|tab| tab.moving == Some(id));
-        match result {
-            Ok(moved) => {
-                if open {
-                    self.dismiss_menu(window, cx);
-                }
-                // The panes all moved, so the menu closes either way; a lost
-                // name is reported on the window rather than in a closed menu.
-                if let Some(warning) = moved.warning {
-                    self.notices
-                        .show(crate::notice::Cause::Command, warning.localize());
-                    cx.notify();
-                }
-            }
-            Err(error) if open => {
-                if let Some(tab) = &mut self.menu.tab {
-                    tab.moving = None;
-                }
-                self.tab_error(error.localize(), cx);
-            }
-            Err(error) => {
-                self.notices
-                    .show(crate::notice::Cause::Command, error.localize());
-                cx.notify();
-            }
-        }
-    }
-
-    fn submit_tab_move_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(destination) = self
-            .menu
-            .tab
-            .as_ref()
-            .and_then(|tab| tab.selected.and_then(|index| tab.choices.get(index)))
-            .map(|choice| choice.destination.clone())
-        else {
-            return;
-        };
-        self.move_tab(destination, window, cx);
-    }
-
     fn submit_tab_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.submit_rename(rename::Target::Tab, window, cx);
+        self.submit_rename(MenuTarget::Tab, window, cx);
     }
 
     pub(super) fn poll_tab_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.poll_rename(rename::Target::Tab, window, cx);
+        self.poll_rename(MenuTarget::Tab, window, cx);
     }
 
     pub(super) fn tab_menu_key(
@@ -351,7 +219,7 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(tab) = &mut self.menu.tab else {
+        let Some(tab) = &self.menu.tab else {
             return;
         };
         let key = event.keystroke.key.as_str();
@@ -367,123 +235,37 @@ impl SpaceportWindow {
         }
         cx.stop_propagation();
         window.prevent_default();
-        match key {
-            "escape" => self.dismiss_menu(window, cx),
-            "enter" if self.menu.page == Some(Page::RenameTab) => {
-                self.submit_tab_rename(window, cx)
-            }
-            "up" | "down" if matches!(self.menu.page, Some(Page::Tab | Page::MoveTab)) => {
-                let count = tab.rows(self.menu.page);
-                if count == 0 {
-                    return;
-                }
-                tab.selected = Some(match (tab.selected, key) {
-                    (None, "up") => count - 1,
-                    (None, _) => 0,
-                    (Some(i), "up") => (i + count - 1) % count,
-                    (Some(i), _) => (i + 1) % count,
-                });
-                // The picker's heading is the panel's first child.
-                if self.menu.page == Some(Page::MoveTab)
-                    && let Some(selected) = tab.selected
-                {
-                    tab.scroll.scroll_to_item(selected + 1);
-                }
-                cx.notify();
-            }
-            "enter" if self.menu.page == Some(Page::MoveTab) => {
-                self.submit_tab_move_picker(window, cx)
-            }
-            "enter" => {
-                if let Some(action) = tab
-                    .selected
+        let handled = self.menu_navigation_key(MenuTarget::Tab, key, window, cx);
+        if !handled
+            && key == "enter"
+            && let Some(action) = self.menu.tab.as_ref().and_then(|tab| {
+                tab.selected
                     .and_then(|index| tab.actions().get(index).copied())
-                {
-                    self.activate_tab_menu(action, window, cx);
-                }
-            }
-            _ => {}
+            })
+        {
+            self.activate_tab_menu(action, window, cx);
         }
     }
 
-    fn render_tab_move_pending(&self) -> Div {
-        div().flex().flex_col().child(
-            div()
-                .debug_selector(|| "tab-move-pending".into())
-                .p(px(8.))
-                .text_color(rgb(self.theme.muted))
-                .child(fl!("tab-menu-moving")),
-        )
-    }
-
-    /// Fills the menu's `panel` with the workspace picker. The heading and
-    /// rows are the panel's own children, which its scroll handle addresses by
-    /// index, so a row the keyboard selects in a long list scrolls into view.
+    /// Fills the menu's `panel` with the workspace picker. The shared flow
+    /// draws the heading and rows; this owns each workspace row's label.
     pub(crate) fn render_tab_move_picker(
         &self,
         panel: Stateful<Div>,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let Some(tab) = &self.menu.tab else {
-            return panel;
-        };
-        if tab.moving.is_some() {
-            return panel.child(self.render_tab_move_pending());
-        }
-        let mut body = panel.track_scroll(&tab.scroll).flex().flex_col().child(
-            div()
-                .flex_none()
-                .px(px(8.))
-                .py(px(4.))
-                .text_color(rgb(self.theme.muted))
-                .child(fl!("tab-menu-move-heading")),
-        );
-        for (index, choice) in tab.choices.iter().enumerate() {
-            let destination = choice.destination.clone();
-            let place = choice.place.clone();
-            body = body.child(
+        self.render_move_picker(
+            MenuTarget::Tab,
+            panel,
+            |index, choice| {
                 div()
-                    .id(("tab-move-destination", index))
-                    .flex_none()
-                    .debug_selector(move || format!("tab-move-{index}"))
-                    .min_h(px(self.config.ui.line_height() + 12.))
-                    .px(px(8.))
-                    .flex()
-                    .items_center()
-                    .overflow_hidden()
-                    .cursor_pointer()
-                    .when(tab.selected == Some(index), |row| {
-                        row.bg(rgb(self.theme.active))
-                    })
-                    .hover(|row| row.bg(rgb(self.theme.active)))
-                    .on_hover(cx.listener(move |this, hovered, _, cx| {
-                        if *hovered && let Some(tab) = &mut this.menu.tab {
-                            tab.selected = Some(index);
-                            cx.notify();
-                        }
-                    }))
-                    .child(
-                        div()
-                            .debug_selector(move || format!("tab-move-place-{index}"))
-                            .min_w(px(0.))
-                            .truncate()
-                            .child(place),
-                    )
-                    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                        // The picker replaces the menu under the pointer, and
-                        // snapping it into the window can shift its rows, so
-                        // a double-click's second click would otherwise pick
-                        // whatever row it lands on.
-                        if event.click_count() > 1 {
-                            return;
-                        }
-                        this.move_tab(destination.clone(), window, cx)
-                    })),
-            );
-        }
-        body.when_some(tab.error.clone(), |body, error| {
-            body.child(div().flex_none().p(px(8.)).child(error))
-        })
+                    .debug_selector(move || format!("tab-move-place-{index}"))
+                    .min_w(px(0.))
+                    .truncate()
+                    .child(choice.place.clone())
+            },
+            cx,
+        )
     }
 
     pub(super) fn render_tab_menu(&self, cx: &mut Context<Self>) -> Div {
@@ -492,7 +274,7 @@ impl SpaceportWindow {
         };
         let mut body = div().flex().flex_col();
         if tab.moving.is_some() {
-            body = self.render_tab_move_pending();
+            body = self.render_move_pending(MenuTarget::Tab);
         } else if self.menu.page == Some(Page::Tab) {
             let actions = tab.actions();
             let rows: Vec<Row> = actions
