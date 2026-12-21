@@ -199,7 +199,7 @@
       "kind": "deterministic",
       "command": "cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::flood::a_reconnected_connection_gets_its_whole_budget_back -- --exact",
       "proofs": ["control::tests::flood::a_reconnected_connection_gets_its_whole_budget_back"],
-      "expect": "A connection dropped at its retained-event bound is replaced by one that retains no event, reports no overload and answers its own correlated reply, eight times over. The quiet-peer half of this box is pinned by the runtime's session tests, which the checker cannot cite here."
+      "expect": "Eight rounds flood a fresh connection to its retained-event bound and drop it; a replacement connection begins with no retained event, reports no overload and answers its own correlated reply. The quiet-peer half of this box is pinned by the runtime's session tests, which the checker cannot cite here."
     },
     {
       "id": "data-flood-bound",
