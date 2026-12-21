@@ -2,7 +2,7 @@
 // ABOUTME: Keeps the current session attached while browsing its ancestors.
 import SwiftUI
 
-private enum HomeRoute: Hashable { case settings, host(UUID), session(SessionPresentation, browseSession: Bool) }
+private enum HomeRoute: Hashable { case settings, host(UUID), session(SessionPresentation, browseSession: Bool, landing: SessionLanding) }
 
 private enum CatalogSheet: Identifiable {
     case addHost, editHost(SavedHost), session(SavedHost, HostProfile?)
@@ -70,10 +70,10 @@ struct HostList: View {
                 switch route {
                 case .settings: MobileSettings(hosts: catalog.hosts, openHostDetails: { path.append(.host($0)) })
 
-                case let .session(presentation, browseSession):
+                case let .session(presentation, browseSession, landing):
                     if let session = catalog.sessions.first(where: { $0.id == presentation.connection.profile.id }),
                        let host = catalog.hosts.first(where: { $0.id == session.hostID }) {
-                        SessionScreen(presentation: presentation, browseSession: browseSession, hostID: host.id,
+                        SessionScreen(presentation: presentation, browseSession: browseSession, landing: landing, hostID: host.id,
                                       hostTitle: host.listHeading(in: catalog.hosts), ancestors: { scope, select, terminal in
                             AnyView(browser(scope: scope, query: $ancestorQuery, terminal: terminal) { profile in
                                 if profile == presentation.connection.profile { select(profile) }
@@ -512,22 +512,28 @@ struct HostList: View {
     /// Opens the agent a person tapped on Home.
     ///
     /// A row tap is the one visit the saved Briefing entry choice answers for.
-    /// No screen presents an agent's Briefing yet (#759), so a Briefing choice
-    /// opens the terminal this row has always opened — the rollout's fallback
-    /// for a build without the surface. Reading the choice decides this visit
-    /// only: no session ends, reconnects, replays input or drops a draft, and a
-    /// session already on screen keeps what it shows. Resume Terminal, a
+    /// A Briefing choice opens the session's Briefing roster (#753), which reads
+    /// the projection without focusing a pane; the terminal stays a separate
+    /// step in that screen. An existing choice opens the agent's own terminal in
+    /// its live pane, as this row always has. Reading the choice decides this
+    /// visit only: no session ends, reconnects, replays input or drops a draft,
+    /// and a session already on screen keeps what it shows. Resume Terminal, a
     /// shortcut, the widget, Compose and a session restored at relaunch name
     /// their own destination, so none of them comes through here.
     private func visit(_ row: HomeAgent) {
-        guard BriefingEntry(storedIn: .standard).opensTerminal(for: .agentRow) else { return }
-        open(row.profile, agent: row.agent)
+        let landing = BriefingEntry(storedIn: .standard).landing(for: .agentRow)
+        guard landing == .briefing else {
+            open(row.profile, agent: row.agent)
+            return
+        }
+        open(row.profile, landing: landing)
     }
 
-    private func open(_ profile: HostProfile, agent: SeenAgent? = nil, browseSession: Bool = false) {
+    private func open(_ profile: HostProfile, agent: SeenAgent? = nil, browseSession: Bool = false,
+                      landing: SessionLanding = .terminal) {
         do {
             guard try store.load().contains(profile) else { reload(); return }
-            let request = SessionOpenRequest(agent: agent, browseSession: browseSession)
+            let request = SessionOpenRequest(agent: agent, browseSession: browseSession, landing: landing)
             guard let question = EvictionQuestion(opening: profile, request: request, in: sessions) else {
                 openNow(profile, request: request)
                 return
@@ -544,7 +550,7 @@ struct HostList: View {
         ancestorQuery = ""
         let presentation = sessions.open(profile, agent: request.agent)
         if path.last?.presentation != presentation {
-            path = [.session(presentation, browseSession: request.browseSession)]
+            path = [.session(presentation, browseSession: request.browseSession, landing: request.landing)]
         }
     }
 
@@ -813,7 +819,9 @@ struct HostList: View {
               leaving == nil, requeuedLeaving == nil, hostRemoval == nil, requeuedHostRemoval == nil,
               eviction == nil, refusedEviction == nil else { throw ShortcutFailure.editing }
         let presentation = try sessions.openShortcut(request, in: store.catalog())
-        if path.last?.presentation != presentation { path = [.session(presentation, browseSession: false)] }
+        if path.last?.presentation != presentation {
+            path = [.session(presentation, browseSession: false, landing: .terminal)]
+        }
     }
 
     /// Asks before an explicit Disconnect discards a draft; a session that holds none ends at
@@ -878,7 +886,7 @@ struct HostList: View {
 
 private extension HomeRoute {
     var presentation: SessionPresentation? {
-        if case let .session(presentation, _) = self { return presentation }
+        if case let .session(presentation, _, _) = self { return presentation }
         return nil
     }
 }

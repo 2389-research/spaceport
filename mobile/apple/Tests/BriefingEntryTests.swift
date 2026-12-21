@@ -61,10 +61,10 @@ final class BriefingEntryTests: XCTestCase {
     }
 
     func testOnlyAnAgentRowTapTakesTheBriefingRoute() {
-        // A person who chose Briefing gets the detail from an agent-row tap and
+        // A person who chose Briefing gets Briefing from an agent-row tap and
         // from nothing else: an explicit Terminal destination and a restored
         // view keep their own route.
-        XCTAssertEqual(BriefingEntry.briefing.route(for: .agentRow), .briefingDetail)
+        XCTAssertEqual(BriefingEntry.briefing.route(for: .agentRow), .briefing)
         XCTAssertEqual(BriefingEntry.briefing.route(for: .terminal), .terminal)
         XCTAssertEqual(BriefingEntry.briefing.route(for: .restored), .terminal)
         for origin in [BriefingEntry.Origin.agentRow, .terminal, .restored] {
@@ -76,21 +76,27 @@ final class BriefingEntryTests: XCTestCase {
         let (suite, defaults) = try isolatedDefaults()
         defaults.set("briefing", forKey: BriefingEntry.preference)
         XCTAssertEqual(BriefingEntry(storedIn: try relaunched(suite)).route(for: .agentRow),
-                       .briefingDetail)
+                       .briefing)
         // Clearing the choice is the missing value again, not an error.
         defaults.removeObject(forKey: BriefingEntry.preference)
         XCTAssertEqual(BriefingEntry(storedIn: try relaunched(suite)), .existing)
     }
 
-    func testThisBuildKeepsTheTerminalWhateverTheChoiceSays() {
-        // #759 presents the roster's selection as a Briefing; until it does, a
-        // Briefing choice lands where every visit already did, so the switch
-        // turns on without promising a screen this build does not draw.
-        XCTAssertFalse(BriefingEntry.presented)
-        for entry in [BriefingEntry.existing, .briefing] {
-            for origin in [BriefingEntry.Origin.agentRow, .terminal, .restored] {
-                XCTAssertTrue(entry.opensTerminal(for: origin), "\(entry) \(origin)")
-            }
+    func testThisBuildPresentsBriefingForAnAgentRowAndKeepsEveryOtherTerminal() {
+        // #753 presents the session's Briefing roster, so a Briefing choice on
+        // Home's agent row lands there instead of the terminal. Every other
+        // origin keeps the terminal the app has always opened, and the existing
+        // choice never leaves it.
+        XCTAssertTrue(BriefingEntry.presented)
+        XCTAssertFalse(BriefingEntry.briefing.opensTerminal(for: .agentRow))
+        XCTAssertEqual(BriefingEntry.briefing.landing(for: .agentRow), .briefing)
+        for origin in [BriefingEntry.Origin.terminal, .restored] {
+            XCTAssertTrue(BriefingEntry.briefing.opensTerminal(for: origin), "\(origin)")
+            XCTAssertEqual(BriefingEntry.briefing.landing(for: origin), .terminal, "\(origin)")
+        }
+        for origin in [BriefingEntry.Origin.agentRow, .terminal, .restored] {
+            XCTAssertTrue(BriefingEntry.existing.opensTerminal(for: origin), "\(origin)")
+            XCTAssertEqual(BriefingEntry.existing.landing(for: origin), .terminal, "\(origin)")
         }
     }
 
@@ -126,9 +132,10 @@ final class BriefingEntryTests: XCTestCase {
         let evicted = fixture.evicted
         XCTAssertTrue(evicted === fixture.connection, "the staged draft is the one at risk")
         let (_, defaults) = try isolatedDefaults()
-        for choice in [BriefingEntry.briefing, .existing] {
+        for (choice, opensTerminal) in [(BriefingEntry.briefing, false), (BriefingEntry.existing, true)] {
             defaults.set(choice.rawValue, forKey: BriefingEntry.preference)
-            XCTAssertTrue(BriefingEntry(storedIn: defaults).opensTerminal(for: .agentRow), "\(choice)")
+            XCTAssertEqual(BriefingEntry(storedIn: defaults).opensTerminal(for: .agentRow), opensTerminal,
+                           "\(choice)")
             XCTAssertEqual(fixture.connection.draft.text, SyntheticDraftFixture.draftText, "\(choice)")
             XCTAssertEqual(fixture.connection.draft.destination?.name, "shell", "\(choice)")
             XCTAssertTrue(fixture.evicted === evicted, "the same session and draft remain, \(choice)")
