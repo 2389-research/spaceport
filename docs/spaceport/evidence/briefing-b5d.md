@@ -40,11 +40,17 @@ Escape), accessibility labels (agent name, status and observation age; no key
 parts; Terminal names the agent and device) and that detail/Mark reviewed are
 #758.
 
-Read back after publishing:
+The page also embeds the two native frames as attachments (see **Review
+follow-up**):
+
+- before: <https://artifacts.folk-fujita.ts.net/p/spaceport-briefing-b5d/@files/briefing-roster.png>
+- after: <https://artifacts.folk-fujita.ts.net/p/spaceport-briefing-b5d/@files/briefing-surface.png>
+
+Read back after publishing (after adding the native frames):
 
 ```text
-$ curl -fsS -o /tmp/b5d-readback.html -w "%{http_code} %{size_download}\n" https://artifacts.folk-fujita.ts.net/p/spaceport-briefing-b5d/
-200 43409
+$ curl -fsS -o /tmp/b5d-readback3.html -w "%{http_code} %{size_download}\n" https://artifacts.folk-fujita.ts.net/p/spaceport-briefing-b5d/
+200 45168
 
 $ artifact get spaceport-briefing-b5d
 {
@@ -54,10 +60,12 @@ $ artifact get spaceport-briefing-b5d
   "visibility": "everyone",
   "kind": "page",
   "url": "https://artifacts.folk-fujita.ts.net/p/spaceport-briefing-b5d/",
-  "version": 1,
+  "version": 2,
   "published": false
 }
 ```
+
+The initial publish read back as `200 43409` before the frames were attached.
 
 ## Decision: the entry gate for the roster slice
 
@@ -233,9 +241,22 @@ window::`):
   pins `selection_to_focus`: a key opens its own pane, a key from another boot
   reusing the pane id is refused as `Unlisted`, and no snapshot is
   `Unverified`.
+- `sidebar::rail::tests::collapsed_sidebar_is_a_rail_in_every_layout_that_navigates`
+  now clicks an agent mark under **both** entries: `AgentEntry::Existing` still
+  queues `NavigationTarget::Pane("p1")`, while `AgentEntry::Briefing` opens
+  `briefing_surface` with no pending navigation and keeps the sidebar collapsed.
+- `sidebar::rail::tests::a_collapsed_rail_agent_mark_follows_the_briefing_entry_choice`
+  is the focused regression test for the same path: Briefing choice opens the
+  roster, existing choice keeps the pane.
+- `briefing::tests::surface::a_dialog_keeps_briefing_closed_and_a_blocked_terminal_states_why`
+  pins the `menu.page` guard on `open_briefing` and the blocked Terminal
+  notice while a dialog owns the window.
 
-The suite had 1062 tests matching the combined selector before this change; the
-six added tests above bring it to 1068.
+The first-round combined selector (`briefing:: agent_entry::
+sidebar::layout_tests::agent_entry:: window::`) had 1062 tests before this
+branch's first change and 1068 after it. The review round adds `sidebar::rail::`
+to the required selector and two more tests; the combined run below passed
+1087 tests.
 
 Extended helpers: `endpoint/fixtures.rs` gained `read_snapshot_for_test` and
 `briefing_observed_at_for_test`; `smoke` gained the `briefing_surface` fixture
@@ -247,16 +268,16 @@ roster and its existing frame are kept unchanged.
 Run from `/Users/clint/code/spaceport/.worktrees/752-briefing-b5d` on macOS,
 base `5274eadfe5`.
 
-`cargo test --locked -p spaceport-gpui --bin spaceport -- briefing:: agent_entry:: sidebar::layout_tests::agent_entry:: window::`
+`cargo test --locked -p spaceport-gpui --bin spaceport -- briefing:: agent_entry:: sidebar::layout_tests::agent_entry:: sidebar::rail:: window::`
 
 ```text
-test result: ok. 1068 passed; 0 failed; 0 ignored; 0 measured; 4525 filtered out; finished in 26.32s
+test result: ok. 1087 passed; 0 failed; 0 ignored; 0 measured; 4508 filtered out; finished in 17.92s
 ```
 
 `cargo test --locked -p spaceport-gpui --bin spaceport -- sidebar::`
 
 ```text
-test result: ok. 411 passed; 0 failed; 0 ignored; 0 measured; 5182 filtered out; finished in 29.14s
+test result: ok. 412 passed; 0 failed; 0 ignored; 0 measured; 5183 filtered out; finished in 34.57s
 ```
 
 `just check-file-size && just check-sorted && just check-conventions && just check-i18n && just format-check`
@@ -286,14 +307,14 @@ Ran 14 tests in 0.001s
 
 OK
 python3 scripts/check-i18n.py
-2662 messages in 122 files are valid and used.
+2663 messages in 122 files are valid and used.
 cargo fmt --all -- --check
 ```
 
 `cargo clippy --locked -p spaceport-gpui --all-targets -- -D warnings`
 
 ```text
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 15.83s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 03s
 ```
 
 No findings. The test binary's link still reports the existing macOS
@@ -311,15 +332,15 @@ Before: the existing isolated component frame (the real `RosterList` in its own
 test window, synthetic reading, retained link, duplicate titles, chosen row):
 
 ```sh
-HERDR_TEST_BASELINE_CAPTURE=/tmp/spaceport-752-captures \
+HERDR_TEST_BASELINE_CAPTURE=/tmp/spaceport-752-captures-rev \
   cargo test --locked -p spaceport-gpui --features integration-test \
   --test live_gui native_roster_frame -- --ignored --nocapture --test-threads=1
 ```
 
 ```text
-test roster::native_roster_frame ... ROSTER baseline saved: /tmp/spaceport-752-captures/briefing-roster.png (420x241)
+test roster::native_roster_frame ... ROSTER baseline saved: /tmp/spaceport-752-captures-rev/briefing-roster.png (420x241)
 ROSTER native PASS: one real roster list: a retained link, duplicate titles and a chosen row
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 47 filtered out; finished in 2.65s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 47 filtered out; finished in 4.67s
 ```
 
 After: the real `SpaceportWindow` with the Briefing surface open, the sidebar
@@ -327,19 +348,20 @@ still the agent list, two agents named Mira, Ellis, observation ages and the
 second Mira selected by its stable key:
 
 ```sh
-HERDR_TEST_BASELINE_CAPTURE=/tmp/spaceport-752-captures \
+HERDR_TEST_BASELINE_CAPTURE=/tmp/spaceport-752-captures-rev \
   cargo test --locked -p spaceport-gpui --features integration-test \
   --test live_gui native_briefing_surface_frame -- --ignored --nocapture --test-threads=1
 ```
 
 ```text
-test briefing_surface::native_briefing_surface_frame ... BRIEFING SURFACE baseline saved: /tmp/spaceport-752-captures/briefing-surface.png (1200x781)
+test briefing_surface::native_briefing_surface_frame ... BRIEFING SURFACE baseline saved: /tmp/spaceport-752-captures-rev/briefing-surface.png (1200x781)
 BRIEFING SURFACE native PASS: the real window with Briefing open: duplicate names, observation ages and a chosen row
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 47 filtered out; finished in 2.89s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 47 filtered out; finished in 4.19s
 ```
 
-Both PNGs were written only to the private capture directory; they are not
-committed. `briefing-surface.png` drew the real window with the default dark
+Both PNGs were written to the private capture directory and also attached to
+the mockup page (see **Review follow-up**); they are not committed.
+`briefing-surface.png` drew the real window with the default dark
 theme at 1200×781; the surface rows showed their ages as `reported just now`
 because the fixture installs and polls the synthetic snapshot immediately
 before the frame (the injected-clock window tests pin `reported 1 min ago`).
@@ -394,6 +416,69 @@ Environment limits, not product defects:
   task passed.
 - The native capture runs draw a synthetic sandbox window only; no live daemon,
   real host, real terminal input or screen reader was exercised.
+
+## Review follow-up
+
+Review round on this branch (core surface/open/endpoint APPROVE with P2s;
+wiring/tests/docs COMMENT with a P1). Fixed in the follow-up commit:
+
+- **P1 — collapsed-rail agent marks now honour the entry choice.**
+  `sidebar/rail/render.rs` routes an agent mark click through
+  `visit_agent(&endpoint, &id, window, cx)` (the same path the expanded rows
+  and fleet garden use) instead of `navigate_endpoint(Pane)`. Workspace marks
+  keep their workspace navigation. `sidebar/rail/tests.rs` now covers both
+  `AgentEntry::Existing` and `AgentEntry::Briefing` in the layout loop and adds
+  `a_collapsed_rail_agent_mark_follows_the_briefing_entry_choice`. Other direct
+  `NavigationTarget::Pane` paths checked: `overview.rs` opens a pane from the
+  Overview page's own explicit row action, `window/status_bar.rs` opens the
+  pane for the model picker after typing, and pane menus/devices tables are not
+  sidebar agent entries; expanded rows, nested agent cells and the fleet garden
+  already call `visit_agent`; workspace marks stay as they were.
+- **P2a — failed Terminal actions no longer drop the surface silently.**
+  `open_briefing_terminal` calls `cx.notify()` when the endpoint left the
+  catalog; when `navigate_endpoint` returns `false` (e.g. the window could not
+  select the host) it reinserts the surface with `Notice::Blocked` and states
+  `briefing-open-blocked`; a dialog owning the window leaves the surface with
+  that notice too. Regression test:
+  `briefing::tests::surface::a_dialog_keeps_briefing_closed_and_a_blocked_terminal_states_why`.
+- **P2b — dialog guard on opening.** `open_briefing` early-returns while
+  `menu.page.is_some()`, matching the navigate paths; covered by the same test.
+- **P2c — shareable native captures.** Both PNGs are attachments of the mockup
+  page and embedded there as `@files/briefing-roster.png` and
+  `@files/briefing-surface.png`; see the Mockup section for the attachment URLs
+  and readback. They are not committed to Git.
+- **P2d — notes.**
+  - Pre-existing `Selection::drawn` Missing→Unidentified widening
+    (`briefing/selection.rs:146-152`) is identical on `origin/main`; it is a
+    forward follow-up, not changed in this branch.
+  - `Endpoint::briefing_attachment` keeps its dated `dead_code` allowance; its
+    reason text now says only tests read the attachment until row actions land
+    in the detail slice (#758).
+  - Branch base: the review brief named `d12c887c4e`; the branch was created
+    from that commit and rebased onto `origin/main` `5274eadfe5` (after the
+    merged Android #754 sibling) before the final checks and first commit; the
+    review follow-up sits on the same `5274eadfe5` base.
+  - Native captures were re-run after the fixes (same commands, capture
+    directory `/tmp/spaceport-752-captures-rev`); both passed and the refreshed
+    `briefing-surface.png` was re-attached (`sha256
+    0e8a26c6e11af1d0fef2383526507f97f315409d7465180809d6834cb11a7e74`).
+
+Review-round code and test diff stat (before the follow-up commit; the evidence
+file's own diff is omitted):
+
+```text
+ crates/spaceport-gpui/src/briefing/surface.rs      |  58 +++++++++---
+ .../spaceport-gpui/src/briefing/tests/surface.rs   |  51 ++++++++++
+ crates/spaceport-gpui/src/endpoint/list.rs         |   2 +-
+ crates/spaceport-gpui/src/sidebar/rail/render.rs   |   3 +-
+ crates/spaceport-gpui/src/sidebar/rail/tests.rs    | 103 ++++++++++++++++++---
+ crates/spaceport-i18n/locales/en-US/briefing.ftl   |   1 +
+ 6 files changed, 189 insertions(+), 29 deletions(-)
+```
+
+What ran in this review round, verbatim, is the **Checks run** and **Real
+native frames** sections above (the combined selector now includes
+`sidebar::rail::`; 1087 passed).
 
 ## Not run
 

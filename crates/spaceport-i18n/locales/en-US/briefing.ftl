@@ -79,6 +79,7 @@ briefing-open-unverified = This window cannot verify the agent's pane, so no ter
 briefing-open-elsewhere = The agent's pane is no longer the place it was listed in, so no terminal opens.
 briefing-open-missing = The agent's place is gone from this device's reading, so no terminal opens.
 briefing-open-context = This reading contradicts itself, so no terminal opens.
+briefing-open-blocked = This window could not open the terminal now, so no terminal opens.
 
 # The detail of one session: its catch-up since the person's last check, then
 # every stretch this client cannot account for. The name, status, times and

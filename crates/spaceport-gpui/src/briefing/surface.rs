@@ -55,10 +55,20 @@ pub(crate) struct BriefingSurface {
     /// window's own keys reach this surface and not the hidden pane.
     focus: FocusHandle,
     /// Why the last Terminal action opened no pane, stated beside the rows.
-    notice: Option<OpenRefusal>,
+    notice: Option<Notice>,
     /// The clock a test draws ages at, so no row reads the wall clock.
     #[cfg(test)]
     clock_ms: Option<u64>,
+}
+
+/// Why the open surface states that the chosen row opened no terminal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Notice {
+    /// The verified open refused the selected row for the reason it gives.
+    Refused(OpenRefusal),
+    /// The window could not ask its host to focus the pane now, as while a
+    /// dialog owns the window or the host could not be selected.
+    Blocked,
 }
 
 impl BriefingSurface {
@@ -102,6 +112,10 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // A dialog owns the window's attention, so no surface opens under it.
+        if self.menu.page.is_some() {
+            return;
+        }
         let focus = self.prepare_briefing(endpoint, pane, cx);
         // The surface takes the keyboard from every chrome region, so its own
         // keys move among its rows and close it instead of the sidebar's.
@@ -177,6 +191,13 @@ impl SpaceportWindow {
     /// the verified open leave the surface open with the refusal stated and
     /// queue no focus request.
     pub(crate) fn open_briefing_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.menu.page.is_some() {
+            if let Some(surface) = &mut self.briefing_surface {
+                surface.notice = Some(Notice::Blocked);
+            }
+            cx.notify();
+            return;
+        }
         let Some(mut surface) = self.briefing_surface.take() else {
             return;
         };
@@ -185,6 +206,9 @@ impl SpaceportWindow {
             .iter()
             .position(|each| each.id == surface.endpoint)
         else {
+            // The endpoint that read the rows left the catalog, so the surface
+            // cannot stand; redraw so no stale frame outlives it.
+            cx.notify();
             return;
         };
         let Some(selection) = surface.selection.as_ref() else {
@@ -194,12 +218,17 @@ impl SpaceportWindow {
         match self.endpoints[index].briefing_open_selection(selection) {
             Ok(pane) => {
                 let endpoint = surface.endpoint.clone();
-                self.navigate_endpoint(&endpoint, NavigationTarget::Pane(&pane), cx);
-                window.focus(&self.focus, cx);
-                cx.notify();
+                if self.navigate_endpoint(&endpoint, NavigationTarget::Pane(&pane), cx) {
+                    window.focus(&self.focus, cx);
+                    cx.notify();
+                } else {
+                    surface.notice = Some(Notice::Blocked);
+                    self.briefing_surface = Some(surface);
+                    cx.notify();
+                }
             }
             Err(why) => {
-                surface.notice = Some(why);
+                surface.notice = Some(Notice::Refused(why));
                 self.briefing_surface = Some(surface);
                 cx.notify();
             }
@@ -416,20 +445,21 @@ fn chosen_name(list: &List, endpoint: &crate::endpoint::Endpoint) -> Option<Stri
 
 /// Why the selected row opened no terminal, in the list's own words for each
 /// case.
-fn open_refusal_text(why: OpenRefusal) -> String {
+fn open_refusal_text(why: Notice) -> String {
     match why {
-        OpenRefusal::Unread => fl!("briefing-open-unread"),
-        OpenRefusal::Unlisted => fl!("briefing-open-unlisted"),
-        OpenRefusal::Ambiguous => fl!("briefing-open-ambiguous"),
-        OpenRefusal::Unverified => fl!("briefing-open-unverified"),
-        OpenRefusal::Elsewhere => fl!("briefing-open-elsewhere"),
-        OpenRefusal::Missing(_) => fl!("briefing-open-missing"),
-        OpenRefusal::Context => fl!("briefing-open-context"),
+        Notice::Blocked => fl!("briefing-open-blocked"),
+        Notice::Refused(OpenRefusal::Unread) => fl!("briefing-open-unread"),
+        Notice::Refused(OpenRefusal::Unlisted) => fl!("briefing-open-unlisted"),
+        Notice::Refused(OpenRefusal::Ambiguous) => fl!("briefing-open-ambiguous"),
+        Notice::Refused(OpenRefusal::Unverified) => fl!("briefing-open-unverified"),
+        Notice::Refused(OpenRefusal::Elsewhere) => fl!("briefing-open-elsewhere"),
+        Notice::Refused(OpenRefusal::Missing(_)) => fl!("briefing-open-missing"),
+        Notice::Refused(OpenRefusal::Context) => fl!("briefing-open-context"),
     }
 }
 
 /// A sentence the surface states beside its rows.
-fn statement(theme: &Theme, ui: &FontConfig, why: OpenRefusal) -> Stateful<Div> {
+fn statement(theme: &Theme, ui: &FontConfig, why: Notice) -> Stateful<Div> {
     let text = open_refusal_text(why);
     div()
         .id("briefing-surface-notice")

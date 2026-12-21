@@ -13,6 +13,7 @@ use gpui::{
     size,
 };
 use spaceport_client::ConnectTarget;
+use spaceport_settings::AgentEntry;
 use std::sync::Arc;
 
 mod mutes;
@@ -26,7 +27,14 @@ fn rail_window(
     let (fixture, cx) = cx.add_window_view(move |window, cx| {
         let view = cx.new(|cx| {
             let mut view = fixture_window(window, cx);
-            view.live.snapshot = Some(Arc::new(snapshot(6)));
+            let listing = snapshot(6);
+            assert!(
+                view.endpoints[0]
+                    .read_snapshot_for_test(listing.clone())
+                    .is_some(),
+                "the fixture endpoint read its Briefing roster"
+            );
+            view.live.snapshot = Some(Arc::new(listing));
             *view.endpoints[0].live_mut() = view.live.clone();
             for host in 1..hosts {
                 let mut remote = crate::endpoint::Endpoint::new(
@@ -69,7 +77,9 @@ fn collapsed_sidebar_is_a_rail_in_every_layout_that_navigates(cx: &mut TestAppCo
     for mode in LayoutMode::ALL {
         view.update(cx, |view, cx| {
             view.config.layout.mode = mode;
+            view.config.agent_entry = AgentEntry::Existing;
             view.pending_navigation = None;
+            view.briefing_surface = None;
             cx.notify();
         });
         cx.update(|window, cx| full_draw(window, cx).clear(cx));
@@ -105,18 +115,47 @@ fn collapsed_sidebar_is_a_rail_in_every_layout_that_navigates(cx: &mut TestAppCo
                 "{mode:?}"
             );
         });
-        cx.update(|window, cx| full_draw(window, cx).clear(cx));
-        let agent = cx.debug_bounds("rail-agent-local-p1").unwrap();
-        cx.simulate_click(agent.center(), Modifiers::default());
-        view.read_with(cx, |view, _| {
-            assert_eq!(
-                view.pending_navigation,
-                Some(NavigationTarget::Pane("p1".into())),
-                "{mode:?}"
-            );
-            assert!(!view.sidebar_visible);
-        });
+        for entry in [AgentEntry::Existing, AgentEntry::Briefing] {
+            view.update(cx, |view, cx| {
+                view.config.agent_entry = entry;
+                view.pending_navigation = None;
+                view.briefing_surface = None;
+                cx.notify();
+            });
+            cx.update(|window, cx| full_draw(window, cx).clear(cx));
+            let agent = cx.debug_bounds("rail-agent-local-p1").unwrap();
+            cx.simulate_click(agent.center(), Modifiers::default());
+            view.read_with(cx, |view, _| {
+                assert!(!view.sidebar_visible, "{mode:?} {entry:?}");
+                match entry {
+                    AgentEntry::Existing => {
+                        assert_eq!(
+                            view.pending_navigation,
+                            Some(NavigationTarget::Pane("p1".into())),
+                            "{mode:?} {entry:?}: an existing choice keeps the pane"
+                        );
+                        assert!(view.briefing_surface.is_none());
+                    }
+                    AgentEntry::Briefing => {
+                        assert_eq!(
+                            view.pending_navigation, None,
+                            "{mode:?} {entry:?}: a rail mark opens the roster without focusing"
+                        );
+                        assert!(
+                            view.briefing_surface.is_some(),
+                            "{mode:?} {entry:?}: a rail mark opens the Briefing roster"
+                        );
+                    }
+                }
+            });
+        }
     }
+    view.update(cx, |view, cx| {
+        view.config.agent_entry = AgentEntry::Existing;
+        view.briefing_surface = None;
+        cx.notify();
+    });
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
     // The titlebar's one sidebar toggle expands the sidebar again.
     assert!(cx.debug_bounds("rail-expand").is_none());
     let expand = cx.debug_bounds("toggle-sidebar").unwrap();
@@ -131,6 +170,46 @@ fn collapsed_sidebar_is_a_rail_in_every_layout_that_navigates(cx: &mut TestAppCo
     assert!(view.read_with(cx, |view, _| view.sidebar_visible));
     assert!(cx.debug_bounds("sidebar").is_some());
     assert!(cx.debug_bounds("sidebar-rail").is_none());
+}
+
+/// The collapsed rail's agent mark follows the same entry choice as the
+/// expanded row: a Briefing choice opens the roster, an existing choice keeps
+/// the pane navigation.
+#[gpui::test]
+fn a_collapsed_rail_agent_mark_follows_the_briefing_entry_choice(cx: &mut TestAppContext) {
+    let (view, cx) = rail_window(cx, 1);
+    view.update(cx, |view, cx| {
+        view.config.agent_entry = AgentEntry::Briefing;
+        cx.notify();
+    });
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let mark = cx.debug_bounds("rail-agent-local-p1").unwrap();
+    cx.simulate_click(mark.center(), Modifiers::default());
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.pending_navigation, None);
+        assert!(
+            view.briefing_surface.is_some(),
+            "a collapsed rail mark opens the Briefing roster for a Briefing choice"
+        );
+    });
+
+    view.update(cx, |view, cx| {
+        view.config.agent_entry = AgentEntry::Existing;
+        view.pending_navigation = None;
+        view.briefing_surface = None;
+        cx.notify();
+    });
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let mark = cx.debug_bounds("rail-agent-local-p1").unwrap();
+    cx.simulate_click(mark.center(), Modifiers::default());
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.pending_navigation,
+            Some(NavigationTarget::Pane("p1".into())),
+            "an existing choice keeps the pane the mark always navigated to"
+        );
+        assert!(view.briefing_surface.is_none());
+    });
 }
 
 /// Host headers keep their own small box, centered on the grid the rows

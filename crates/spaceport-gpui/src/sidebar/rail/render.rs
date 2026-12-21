@@ -476,8 +476,7 @@ impl SpaceportWindow {
         .cursor_pointer()
         .map(|row| self.rail_row(row, hint, spoken))
         .on_click(cx.listener(move |this, _, window, cx| {
-            this.navigate_endpoint(&navigate_endpoint, NavigationTarget::Pane(&id), cx);
-            window.focus(&this.focus, cx);
+            this.visit_agent(&navigate_endpoint, &id, window, cx);
         }))
     }
 

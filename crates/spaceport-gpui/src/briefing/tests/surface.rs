@@ -355,3 +355,54 @@ fn escape_closes_the_surface_without_navigating_or_writing_input(cx: &mut TestAp
         ));
     });
 }
+
+#[gpui::test]
+fn a_dialog_keeps_briefing_closed_and_a_blocked_terminal_states_why(cx: &mut TestAppContext) {
+    let listing = surface_snapshot(&[("p0", "Mira", Status::Working, 4)]);
+    let (view, cx) =
+        cx.add_window_view(|window, cx| window_with(AgentEntry::Briefing, listing, window, cx));
+    cx.simulate_resize(size(px(900.), px(600.)));
+    cx.simulate_accessibility_activation();
+
+    // A dialog owns the window's attention, so no Briefing surface opens under
+    // it and no navigation is queued.
+    view.update(cx, |view, cx| {
+        view.menu.page = Some(crate::menu::Page::Keybinds);
+        cx.notify();
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.visit_agent("local", "p0", window, cx));
+    });
+    view.read_with(cx, |view, _| {
+        assert!(view.briefing_surface.is_none());
+        assert_eq!(view.pending_navigation, None);
+    });
+
+    // An open surface keeps its rows when a dialog blocks Terminal, and states
+    // that no terminal opened rather than vanishing silently.
+    view.update(cx, |view, cx| {
+        view.menu.page = None;
+        cx.notify();
+    });
+    open_surface(&view, "p0", cx);
+    draw(cx);
+    draw(cx);
+    view.update(cx, |view, cx| {
+        view.menu.page = Some(crate::menu::Page::Keybinds);
+        cx.notify();
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.open_briefing_terminal(window, cx));
+    });
+    view.read_with(cx, |view, _| {
+        assert!(view.briefing_surface.is_some());
+        assert_eq!(view.pending_navigation, None);
+    });
+    view.update(cx, |view, cx| {
+        view.menu.page = None;
+        cx.notify();
+    });
+    draw(cx);
+    let tree = drawn_tree(cx);
+    named(&tree, &fl!("briefing-open-blocked"));
+}

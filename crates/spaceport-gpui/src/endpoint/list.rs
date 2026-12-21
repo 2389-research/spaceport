@@ -71,7 +71,7 @@ impl Endpoint {
     /// counted another connection start.
     #[allow(
         dead_code,
-        reason = "2026-12-16: row actions name the attachment beside the detail slice (#758)"
+        reason = "2026-12-16: only tests read the attachment until row actions land in the detail slice (#758)"
     )]
     pub(crate) fn briefing_attachment(&self) -> &Attachment<ConnectTarget> {
         self.briefing.attachment()
