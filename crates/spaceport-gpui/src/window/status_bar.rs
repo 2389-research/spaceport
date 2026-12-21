@@ -53,11 +53,13 @@ impl SpaceportWindow {
             .then(|| crate::state::status_text(&self.live, self.notices.text_at(now), now))
         };
         let show_dot = !self.live.status.is_connected();
+        // A window notice answers a gesture just made, so it shows even while a
+        // Rex surface fills the window; otherwise the pane status keeps the bar.
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         let (status, show_dot) =
             match crate::rex::Monitor::try_current(cx).filter(|m| m.shows(self.window_id)) {
-                Some(m) => (Some(m.pane_status(cx)), false),
-                None => (status, show_dot),
+                Some(m) if !self.notices.is_some_at(now) => (Some(m.pane_status(cx)), false),
+                _ => (status, show_dot),
             };
         #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
         let (status, show_dot) = match &self.rex_terminal {

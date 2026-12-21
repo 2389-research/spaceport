@@ -242,7 +242,7 @@ impl Monitor {
             .as_deref()
             .filter(|_| self.session.health() == Health::Stale)
     }
-    fn contains(&self, key: &Key) -> bool {
+    pub(crate) fn contains(&self, key: &Key) -> bool {
         self.observation
             .as_ref()
             .is_some_and(|o| o.rows.iter().any(|row| &row.key == key))
