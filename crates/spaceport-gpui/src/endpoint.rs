@@ -21,7 +21,7 @@ use std::{
 
 mod briefing;
 mod briefing_open;
-#[cfg(feature = "integration-test")]
+#[cfg(all(feature = "integration-test", target_os = "macos"))]
 mod capture;
 mod catalog;
 mod config_reload;

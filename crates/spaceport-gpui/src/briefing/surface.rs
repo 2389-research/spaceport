@@ -153,7 +153,7 @@ impl SpaceportWindow {
 
     /// Opens the Briefing surface for a native capture fixture, without moving
     /// the window's keyboard.
-    #[cfg(feature = "integration-test")]
+    #[cfg(all(feature = "integration-test", target_os = "macos"))]
     pub(crate) fn open_briefing_for_capture(
         &mut self,
         endpoint: &str,

@@ -5,6 +5,7 @@ use super::*;
 impl Endpoint {
     /// Applies `snapshot` to this endpoint's inbox and polls it, as its event
     /// reader does, and answers the time the Briefing roster read it at.
+    #[cfg(all(feature = "integration-test", target_os = "macos"))]
     pub(crate) fn install_snapshot_for_capture(
         &mut self,
         snapshot: spaceport_client::protocol::ClientShellSnapshot,

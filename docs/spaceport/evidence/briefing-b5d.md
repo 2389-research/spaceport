@@ -111,10 +111,10 @@ New files:
   observation age through the existing `age_text`, and draws Terminal and
   **Back to terminal** as separate controls. The sidebar remains the agent list;
   no second permanent list or home screen is created.
-- `crates/spaceport-gpui/src/briefing/tests/surface.rs`: five window tests
+- `crates/spaceport-gpui/src/briefing/tests/surface.rs`: six window tests
   (below).
-- `crates/spaceport-gpui/src/endpoint/capture.rs` (only under the
-  `integration-test` feature): installs a synthetic polled snapshot for the
+- `crates/spaceport-gpui/src/endpoint/capture.rs` (only under
+  `integration-test` on macOS): installs a synthetic polled snapshot for the
   native capture fixture.
 - `crates/spaceport-gpui/src/smoke_briefing_surface.rs`: the opt-in
   `HERDR_TEST_BRIEFING_SURFACE_SHOT` `--sidebar-test` fixture that opens the
@@ -462,6 +462,24 @@ wiring/tests/docs COMMENT with a P1). Fixed in the follow-up commit:
     directory `/tmp/spaceport-752-captures-rev`); both passed and the refreshed
     `briefing-surface.png` was re-attached (`sha256
     0e8a26c6e11af1d0fef2383526507f97f315409d7465180809d6834cb11a7e74`).
+  - The false-`navigate_endpoint` branch that restores the surface with
+    `Notice::Blocked` has no direct regression test; the dialog branch of the
+    same notice is covered by the test above.
+  - When the endpoint has left the catalog, the Terminal action drops the taken
+    surface and calls `cx.notify()` without returning focus to `self.focus`,
+    consistent with `render_briefing_surface` dropping the surface silently when
+    its endpoint is gone.
+  - CI follow-up (#1566): the Ubuntu `all` lint jobs failed on
+    `open_briefing_for_capture` and `install_snapshot_for_capture` being
+    compiled but unused there, because their only caller,
+    `smoke_briefing_surface.rs`, is registered for macOS only. Both methods and
+    the `endpoint::capture` module are now gated
+    `#[cfg(all(feature = "integration-test", target_os = "macos"))]`. Locally
+    (macOS) `cargo clippy --locked -p spaceport-gpui --features
+    integration-test --all-targets -- -D warnings` and the default clippy ran
+    clean; `--all-features` still cannot run here because the Sparkle framework
+    is absent, so the Linux/Windows cfgs are reasoned from the gate and left to
+    CI.
 
 Review-round code and test diff stat (before the follow-up commit; the evidence
 file's own diff is omitted):
