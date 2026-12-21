@@ -2,8 +2,10 @@
 
 Issue [#759](https://github.com/2389-research/spaceport/issues/759), card `g759`,
 part of [#710](https://github.com/2389-research/spaceport/issues/710). Base
-`8d8f8b7484` (`origin/main`), branch `feat/759-briefing-b6i`, worktree
-`/Users/clint/code/spaceport/.worktrees/759-briefing-b6i`.
+`8d8f8b7484` (`origin/main` at branch creation), branch `feat/759-briefing-b6i`,
+worktree `/Users/clint/code/spaceport/.worktrees/759-briefing-b6i`. Rebased onto
+`ca0c94502d` (`origin/main`) before the final checks; no `mobile/apple` or
+`mobile/rust` file changed between those two commits.
 
 Mockup: [spaceport-briefing-b6i](https://artifacts.folk-fujita.ts.net/p/spaceport-briefing-b6i/)
 (slug `spaceport-briefing-b6i`, version 1). It is interactive: fixture switch
