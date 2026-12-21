@@ -348,8 +348,9 @@ dropped Herdr connection leaves it running. The master uses the bridge's
 noninteractive SSH policy but never a master of yours, which would keep the
 forward after it is stopped, so hosts that authenticate only through a master
 cannot forward. It still applies `LocalForward`/`RemoteForward` entries from
-your SSH config, as `ssh -N` would. Forwarding needs a Unix client, like every
-saved SSH device.
+your SSH config, as `ssh -N` would. The **Forward port…** dialog needs a Unix
+client, like every saved SSH device; `spaceport ports forward` and clicked
+listed ports work on Windows through a direct SSH child.
 
 The label is optional: left empty, the app sends no name and Core chooses
 one. Once Core saves the device, the dialog closes by itself.

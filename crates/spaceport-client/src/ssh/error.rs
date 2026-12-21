@@ -21,8 +21,6 @@ pub enum Error {
     Refused(#[source] SshFailure),
     #[error("SSH discovery timed out")]
     Timeout,
-    #[error("SSH port forwarding is not supported on this platform")]
-    Unsupported,
     // keep-sorted end
 }
 
@@ -31,7 +29,6 @@ impl Error {
     pub(crate) fn kind(&self) -> io::ErrorKind {
         match self {
             Self::InvalidTarget => io::ErrorKind::InvalidInput,
-            Self::Unsupported => io::ErrorKind::Unsupported,
             Self::Cancelled => io::ErrorKind::Interrupted,
             Self::Closed => io::ErrorKind::UnexpectedEof,
             Self::Refused(failure) => match failure {

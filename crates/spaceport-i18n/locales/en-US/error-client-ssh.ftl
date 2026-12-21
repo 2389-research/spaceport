@@ -8,7 +8,6 @@ error-client-ssh-output-limit = SSH startup output exceeds limit
 # $error is why, one of the error-client-ssh-failure messages.
 error-client-ssh-refused = The SSH connection closed: { $error }
 error-client-ssh-timeout = SSH discovery timed out
-error-client-ssh-unsupported = SSH port forwarding is not supported on this platform
 
 # Why SSH closed the connection, shown after "The SSH connection closed:" or
 # on its own.
