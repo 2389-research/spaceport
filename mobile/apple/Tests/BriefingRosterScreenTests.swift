@@ -740,4 +740,84 @@ final class BriefingRosterScreenTests: XCTestCase {
         renamed.sessions[0].name = "other"
         XCTAssertFalse(CatalogReload.adoptsWhileInSession(renamed, over: current))
     }
+
+    func testAReturnToBriefingPutsBackTheSameRowItsDetailAndItsReadingPosition() throws {
+        let first = observation(pane: ScreenFixture.firstPane.id, status: "blocked")
+        let second = observation(pane: ScreenFixture.secondPane.id, status: "working")
+        let firstKey = try key(first)
+        let secondKey = try key(second)
+        let after = projection(panes: [ScreenFixture.secondPane, ScreenFixture.firstPane,
+                                       ScreenFixture.thirdPane],
+                               observations: [second, first])
+        let record = BriefingReturn(generation: generation, selection: secondKey,
+                                    anchor: firstKey, detail: true)
+        let restored = record.restore(in: after, generation: generation)
+        let next = BriefingRosterScreen.returned(BriefingVisit<BriefingRosterKey?>(),
+                                                 to: restored, in: after, generation: generation,
+                                                 anchor: nil, detail: false)
+        // The row in the visit is the one that was left, not its same-named
+        // neighbour, and the detail and reading position come back with it.
+        XCTAssertEqual(next.visit.chosen?.selection.key, secondKey)
+        XCTAssertEqual(next.anchor, firstKey)
+        XCTAssertTrue(next.detail)
+        XCTAssertEqual(next.visit.detail(in: after, generation: generation, at: now)?.key, secondKey)
+        // The returned row's Terminal is its own verified pane and nothing is
+        // opened, focused or sent by the return itself.
+        guard case let .terminal(route, item) = offer(next.visit, in: after) else {
+            return XCTFail("the returned row offers its Terminal")
+        }
+        XCTAssertEqual(route.selection.key, secondKey)
+        XCTAssertEqual(route.pane.pane.id, ScreenFixture.secondPane.id)
+        XCTAssertEqual(item.id, secondKey)
+        XCTAssertNil(after.focusedPane)
+        XCTAssertNil(after.inputTarget)
+        XCTAssertFalse(after.goToPending)
+        // The existing return entry's seed does not move a restored visit to the
+        // row that was tapped.
+        let seed = BriefingRosterSeed(bootId: ScreenFixture.boot, paneId: ScreenFixture.firstPane.id)
+        let seeded = BriefingRosterScreen.seeded(next.visit, seed: seed, in: after,
+                                                 generation: generation, at: now)
+        XCTAssertEqual(seeded.chosen?.selection.key, secondKey)
+    }
+
+    func testAReturnOnAnotherGenerationOrBootLeavesTheEntryToItsSeed() throws {
+        let first = observation(pane: ScreenFixture.firstPane.id)
+        let second = observation(pane: ScreenFixture.secondPane.id)
+        let view = projection(observations: [first, second])
+        let firstKey = try key(first)
+        let secondKey = try key(second)
+        let record = BriefingReturn(generation: generation, selection: secondKey,
+                                    anchor: firstKey, detail: true, draft: secondKey)
+        let nothing = BriefingReturn.Restored(selection: nil, anchor: nil, detail: false,
+                                              draft: nil)
+        // Another connection generation or a restarted daemon keeps nothing, so no
+        // row, detail, reading position or sendable draft target is inherited.
+        let other = UUID()
+        let stale = record.restore(in: view, generation: other)
+        XCTAssertEqual(stale, nothing)
+        let next = BriefingRosterScreen.returned(BriefingVisit<BriefingRosterKey?>(), to: stale,
+                                                 in: view, generation: other, anchor: nil,
+                                                 detail: false)
+        XCTAssertNil(next.visit.chosen)
+        XCTAssertNil(next.anchor)
+        XCTAssertFalse(next.detail)
+        // The existing entry still selects the row a person tapped, by its stable key.
+        let seed = BriefingRosterSeed(bootId: ScreenFixture.boot, paneId: ScreenFixture.firstPane.id)
+        let seeded = BriefingRosterScreen.seeded(next.visit, seed: seed, in: view,
+                                                 generation: other, at: now)
+        XCTAssertEqual(seeded.chosen?.selection.key, firstKey)
+        // A rebooted daemon restores nothing either, and a seed from the old boot
+        // selects no row in the rebooted reading.
+        let rebooted = projection(observations: [observation(pane: ScreenFixture.firstPane.id,
+                                                             boot: ScreenFixture.rebooted),
+                                                 observation(pane: ScreenFixture.secondPane.id,
+                                                             boot: ScreenFixture.rebooted)],
+                                  boot: ScreenFixture.rebooted)
+        XCTAssertEqual(record.restore(in: rebooted, generation: generation), nothing)
+        let rebootedSeed = BriefingRosterScreen.seeded(
+            BriefingVisit<BriefingRosterKey?>(), seed: seed, in: rebooted,
+            generation: generation, at: now)
+        XCTAssertNil(rebootedSeed.chosen,
+                     "a seed from the old boot selects no row in the rebooted reading")
+    }
 }

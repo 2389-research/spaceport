@@ -42,8 +42,12 @@ enum BriefingRosterOffer {
 /// Choosing a row opens that row's ``BriefingDetailView`` with the
 /// projection's latest report and stated gap; the detail offers the caller's
 /// local review marker path for one finished row, and returning to the roster
-/// keeps the selection and every other row's marker as they were. This screen
-/// never changes a marker itself.
+/// keeps the selection and every other row's marker as they were. Opening the
+/// chosen row's Terminal leaves the visit through `leave`, and the screen
+/// returning to Briefing takes it back once through `takeReturn`, choosing the
+/// same row by its stable key and putting back its detail and reading position
+/// while the projection still keeps it in this connection generation. This
+/// screen never changes a marker itself.
 struct BriefingRosterScreen: View {
     /// The projection of the session this roster shows, or `nil` before one is
     /// read.
@@ -61,6 +65,12 @@ struct BriefingRosterScreen: View {
     /// Receives the verified route when the person deliberately opens the
     /// selected row's Terminal.
     let openTerminal: (BriefingRoute<BriefingRosterKey?>) -> Void
+    /// Receives the visit the person left when they deliberately open the chosen
+    /// row's Terminal, so the connection can keep it for the return.
+    var leave: (BriefingReturn) -> Void = { _ in }
+    /// Takes the visit this connection left for a Terminal, once, when this
+    /// screen returns to Briefing; `nil` when none is waiting.
+    var takeReturn: () -> BriefingReturn? = { nil }
     /// Whether the row `key` already carries the caller's local review marker.
     var reviewed: (BriefingRosterKey) -> Bool = { _ in false }
     /// Receives the one row the person deliberately marks reviewed.
@@ -68,6 +78,9 @@ struct BriefingRosterScreen: View {
 
     /// The row the person chose and the place they were in the roster before it.
     @State private var visit = BriefingVisit<BriefingRosterKey?>()
+    /// The row at the top of the roster, which is the reading position a return
+    /// puts back.
+    @State private var anchor: BriefingRosterKey?
     /// Whether the compact layout is showing the chosen row's detail.
     @State private var showsDetail = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -76,8 +89,14 @@ struct BriefingRosterScreen: View {
         TimelineView(.periodic(from: .now, by: 30)) { _ in
             content
         }
-        .onAppear { chooseSeed() }
-        .onChange(of: view?.version) { _, _ in chooseSeed() }
+        .onAppear {
+            restoreReturn()
+            chooseSeed()
+        }
+        .onChange(of: view?.version) { _, _ in
+            restoreReturn()
+            chooseSeed()
+        }
         .onChange(of: generation) { _, _ in chooseSeed() }
         .background(Color(uiColor: .systemGroupedBackground))
         .accessibilityIdentifier("briefing.roster")
@@ -122,6 +141,7 @@ struct BriefingRosterScreen: View {
                 }
                 .padding(.horizontal, 16).padding(.vertical, 12)
             }
+            .scrollPosition(id: $anchor)
             action(offer)
         }
     }
@@ -159,7 +179,11 @@ struct BriefingRosterScreen: View {
                                          name: @escaping (BriefingRosterKey) -> String) -> some View {
         if let view, let detail = visit.detail(in: view, generation: generation, at: nowMs) {
             let outcome = visit.route(in: view, generation: generation) ?? .refused(.noReading)
-            BriefingDetailView(detail: detail, name: name, route: outcome, openTerminal: openTerminal,
+            BriefingDetailView(detail: detail, name: name, route: outcome,
+                               openTerminal: { route in
+                                   leaveForTerminal(route)
+                                   openTerminal(route)
+                               },
                                location: location, review: review,
                                markReviewed: { _ = Self.markReviewed(review, using: markReviewed) })
         } else if case let .unavailable(reason) = offer {
@@ -213,15 +237,56 @@ struct BriefingRosterScreen: View {
     /// Activates the pinned Terminal shortcut through the shared wiring, which
     /// opens only a verified route and calls nothing for a refusal.
     private func activate(_ offer: BriefingRosterOffer) {
-        BriefingTerminalShortcut.run(BriefingTerminalShortcut.activation(for: offer),
-                                     open: openTerminal)
+        let activation = BriefingTerminalShortcut.activation(for: offer)
+        if case let .open(route) = activation { leaveForTerminal(route) }
+        BriefingTerminalShortcut.run(activation, open: openTerminal)
     }
 
     private func choose(_ key: BriefingRosterKey) {
         guard let view else { return }
         guard visit.choose(key, in: view, generation: generation, drawnIn: generation,
-                           from: visit.chosen?.selection.key) != nil else { return }
+                           from: anchor) != nil else { return }
         showsDetail = true
+    }
+
+    /// Keeps the visit the person is leaving when they open the chosen row's
+    /// Terminal from `route`: its chosen row, the roster's reading position and
+    /// whether the compact detail was showing.
+    private func leaveForTerminal(_ route: BriefingRoute<BriefingRosterKey?>) {
+        guard let chosen = visit.chosen?.selection.key, chosen == route.selection.key else { return }
+        leave(BriefingReturn(generation: generation, selection: chosen,
+                             anchor: anchor ?? visit.chosen?.anchor, detail: showsDetail))
+    }
+
+    /// Puts back the visit this connection left for a Terminal, once, when the
+    /// projection in hand still keeps it in this connection generation.
+    private func restoreReturn() {
+        guard let view, let pending = takeReturn() else { return }
+        let next = Self.returned(visit, to: pending.restore(in: view, generation: generation),
+                                 in: view, generation: generation, anchor: anchor,
+                                 detail: showsDetail)
+        visit = next.visit
+        anchor = next.anchor
+        showsDetail = next.detail
+    }
+
+    /// The visit, reading position and compact detail state after a return to
+    /// Briefing: the row `restored` keeps is chosen again by its stable key in
+    /// `view` for `generation` with the reading position it came back to, and a
+    /// stale generation or a replaced row leaves the visit and detail as they
+    /// were.
+    static func returned(_ visit: BriefingVisit<BriefingRosterKey?>,
+                         to restored: BriefingReturn.Restored,
+                         in view: MobileView?, generation: UUID,
+                         anchor: BriefingRosterKey?, detail: Bool)
+        -> (visit: BriefingVisit<BriefingRosterKey?>, anchor: BriefingRosterKey?, detail: Bool) {
+        guard let view else { return (visit, anchor, detail) }
+        var next = visit
+        let position = restored.anchor ?? anchor
+        guard let key = restored.selection,
+              next.choose(key, in: view, generation: generation, drawnIn: generation,
+                          from: restored.anchor) != nil else { return (next, position, detail) }
+        return (next, position, restored.detail)
     }
 
     /// Selects the agent row this visit began at, once the reading in hand

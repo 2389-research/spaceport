@@ -516,12 +516,25 @@ extension SessionScreen {
               case let .ready(verified) = BriefingRouteOutcome(selecting: route.selection, in: view,
                                                                generation: connection.generation,
                                                                anchor: route.anchor),
-              verified.pane == route.pane else { return }
+              verified.pane == route.pane else {
+            connection.briefingReturn.forget()
+            return
+        }
         select(verified.pane, in: view, generation: connection.generation)
         // The walk is only entered once the existing navigation issued it: a
-        // refused jump leaves the person in Briefing with their selection.
-        guard sidebarRequest != nil else { return }
+        // refused jump leaves the person in Briefing with their selection and no
+        // visit left for a return.
+        guard sidebarRequest != nil else {
+            connection.briefingReturn.forget()
+            return
+        }
         landing = .terminal
+    }
+
+    /// Keeps the Briefing visit the person left for the Terminal, naming the
+    /// conversation an unsent draft belongs to, in memory on this connection.
+    private func briefingLeave(_ visit: BriefingReturn) {
+        connection.briefingReturn.leave(visit.notingDraft(connection.draft, in: connection.view))
     }
 
     private func updateInterrupt() {
@@ -551,6 +564,8 @@ extension SessionScreen {
                              location: "\(connection.profile.session) · \(hostTitle)",
                              seed: landing.briefingRow,
                              openTerminal: openBriefingTerminal,
+                             leave: briefingLeave,
+                             takeReturn: { connection.briefingReturn.take() },
                              reviewed: briefingReviewed,
                              markReviewed: { key in
                                  markBriefingReviewed(key, connection.view?.observations.first {
