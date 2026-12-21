@@ -29,7 +29,7 @@ mod startup;
 mod tests;
 
 pub(in crate::menu) use manage::Manage as RexDevice;
-use reopen::{Keys, Landing};
+pub(crate) use reopen::{Keys, Landing};
 
 fn device_lines(target: &str, label: &str) -> (String, String) {
     // Shorten generated labels only. Keep the original target for every action.
@@ -247,6 +247,17 @@ impl Devices {
     #[cfg(test)]
     pub(crate) fn with_restore(record: restore::Record) -> Self {
         Self {
+            restore: Some(record),
+            ..Self::default()
+        }
+    }
+
+    /// A device the launch opted into beside the layout the last quit saved,
+    /// as a restart holds both.
+    #[cfg(test)]
+    pub(crate) fn with_saved(hosts: Vec<Host>, record: restore::Record) -> Self {
+        Self {
+            hosts,
             restore: Some(record),
             ..Self::default()
         }
