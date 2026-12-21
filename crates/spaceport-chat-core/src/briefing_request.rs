@@ -26,12 +26,15 @@
 //! # Where an answer is checked
 //!
 //! This value keeps only what the source sent; it takes no answer itself.
-//! The answer is checked against the question and the live snapshot by
-//! [`crate::briefing_confirmation::Confirmation::check`], and handed to the
-//! session by [`crate::briefing_delivery::Answers::answer`], so a refusal is
-//! whole there: an answer naming a field the request does not ask, leaving a
-//! required field out, or offering a choice the field does not offer is never
-//! partly accepted, and never narrowed into something that would fit.
+//! [`crate::briefing_confirmation::Confirmation::check`] compares the review
+//! snapshot with the live reading (epoch, generation, question, request
+//! identity, action and payload); it does not validate answer fields or reject
+//! unsupported field kinds. That form-validation boundary is
+//! [`crate::briefing_delivery::Answers::answer`], which rejects unsupported
+//! fields and validates the whole answer before handing it to the session: an
+//! answer naming a field the request does not ask, leaving a required field
+//! out, or offering a choice the field does not offer is never partly accepted,
+//! and never narrowed into something that would fit.
 //!
 //! Nothing here sends an answer, holds a draft, decides which actions a view
 //! offers, reads a clock, a terminal, a store or a connection, or writes copy.
@@ -54,8 +57,8 @@ impl BriefingRequest {
     /// ([`Question::fits`]): this program would not keep it whole, and part of a
     /// question is not the question a person was asked. A question holding a
     /// field of a kind this program cannot show is still held — its wording is
-    /// what the person is shown — and the confirmation refuses every answer to
-    /// it.
+    /// what the person is shown — and `Answers::answer` refuses every answer to
+    /// it as unsupported.
     pub fn new(question: Question, generation: u64) -> Option<Self> {
         question.fits().then_some(Self {
             generation,
