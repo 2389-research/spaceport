@@ -401,9 +401,24 @@ impl SpaceportWindow {
     /// `None` where the pane hosts no agent, or where the endpoint is not this
     /// window's to name.
     fn identity_owner(&self, pane_id: &str) -> Option<(Owner, Vec<(Owner, Label)>)> {
-        let snapshot = self.live.snapshot.as_ref()?;
         let endpoint = self.endpoints.get(self.selected_endpoint)?;
-        let endpoint_id = endpoint.id.as_str();
+        self.identity_owner_on(endpoint.id.as_str(), pane_id)
+    }
+
+    /// The owner the pane `pane_id`'s agent record names on the endpoint
+    /// `endpoint_id` and every label this window lists on that host, before any
+    /// suffix or slot is allocated. `None` where the endpoint is not among the
+    /// window's, the pane hosts no agent, or there is no snapshot.
+    fn identity_owner_on(
+        &self,
+        endpoint_id: &str,
+        pane_id: &str,
+    ) -> Option<(Owner, Vec<(Owner, Label)>)> {
+        let snapshot = self.live.snapshot.as_ref()?;
+        let endpoint = self
+            .endpoints
+            .iter()
+            .find(|endpoint| endpoint.id == endpoint_id)?;
         let host = label::Host {
             alias: Some(endpoint.label.as_str()),
             endpoint_id,
@@ -419,6 +434,27 @@ impl SpaceportWindow {
         let owner = owner::herdr1(endpoint_id, focused).owner().clone();
         let entries = self.labelled(snapshot, host);
         Some((owner, entries))
+    }
+
+    /// The identity this window already holds for the pane `pane_id` on the
+    /// endpoint `endpoint_id`, read without allocating: the label the pane's
+    /// agent record carries, the suffix the window holds for its owner and the
+    /// slot its key was accepted into. A toast naming the pane that sent a
+    /// notice reads this, so reading changes no code and no slot. `None` where
+    /// the endpoint is not this window's, the pane hosts no agent, or the
+    /// window holds nothing for that owner yet.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the toast slice (S2, #1597) is its first caller")
+    )]
+    pub(crate) fn identity_commit_for(&self, endpoint_id: &str, pane_id: &str) -> Option<Commit> {
+        let (owner, entries) = self.identity_owner_on(endpoint_id, pane_id)?;
+        state::held_commit(
+            &owner,
+            &entries,
+            &self.identity.suffixes,
+            &self.identity.allocator,
+        )
     }
 
     /// The focused pane's identity as the corner would prepare it, and the

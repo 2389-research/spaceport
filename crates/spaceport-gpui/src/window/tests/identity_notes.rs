@@ -230,6 +230,34 @@ fn the_find_corner_reserves_the_bar_it_draws(cx: &mut TestAppContext) {
     }
 }
 
+/// The identity a notice reads for its pane is the one the corner already
+/// holds: the same owner, slot, suffix and label as the preview for the
+/// focused pane, read without allocating anything new, and nothing for a pane or
+/// an endpoint the window does not hold.
+#[gpui::test]
+fn a_notice_reads_the_commit_the_corner_already_holds(cx: &mut TestAppContext) {
+    let (view, cx) = window(80, 24, cx);
+    let before = view.read_with(cx, |view, _| view.identity_slots_held());
+    view.read_with(cx, |view, _| {
+        let endpoint = view.endpoints[view.selected_endpoint].id.clone();
+        let notice = view
+            .identity_commit_for(&endpoint, "p0")
+            .expect("the corner's own commit");
+        let (preview, _, _) = view.identity_preview().expect("a focused agent pane");
+        assert_eq!(notice, preview);
+        assert!(
+            view.identity_commit_for(&endpoint, "no-such-pane")
+                .is_none()
+        );
+        assert!(view.identity_commit_for("no-such-endpoint", "p0").is_none());
+    });
+    assert_eq!(
+        view.read_with(cx, |view, _| view.identity_slots_held()),
+        before,
+        "reading a notice's identity allocated a slot or a suffix"
+    );
+}
+
 /// The find bar's controls stay inside the plate the identity reserves as its
 /// obstacle as long as a badge can be placed: the count elides and the fixed
 /// controls fit in the narrowest badge-bearing pane.

@@ -53,7 +53,8 @@
 
 use spaceport_client::protocol::AgentStatus;
 
-use super::allocator::{Assignment, Owner};
+use super::allocator::{Allocator, Assignment, Owner};
+use super::collision::Suffixes;
 use super::label::Label;
 
 /// Which of ID-03's five states the corner is in.
@@ -278,6 +279,26 @@ fn held<'a>(signals: &Signals<'a>) -> Claim<'a> {
         shown,
         state: State::Held,
     }
+}
+
+/// The commit the window already holds for `owner`, read without allocating: the
+/// label `entries` names for it, the suffix the window holds for it and the slot
+/// its key was accepted into. A surface that must not perturb the window's own
+/// allocation — a toast naming the pane that sent a notice — reads this, and
+/// never resolves or allocates for the asking.
+pub(crate) fn held_commit(
+    owner: &Owner,
+    entries: &[(Owner, Label)],
+    suffixes: &Suffixes,
+    allocator: &Allocator,
+) -> Option<Commit> {
+    let (_, label) = entries.iter().find(|(each, _)| each == owner)?.clone();
+    Some(Commit {
+        label,
+        owner: owner.clone(),
+        slot: allocator.assignment(owner),
+        suffix: suffixes.held(owner).map(str::to_owned),
+    })
 }
 
 /// The commit the corner may show for `requested`: the identity prepared for

@@ -314,6 +314,38 @@ impl Harness {
             .find(|commit| &commit.owner == owner)
     }
 
+    /// The address a notice names the pane at `index` by: a Herdr 1 pane's
+    /// `pane_id`, or a Core terminal's address.
+    pub(super) fn address(&self, index: usize) -> &str {
+        match &self.panes[index] {
+            Pane::Herdr1 { agent, .. } => &agent.pane_id,
+            Pane::Core { terminal, .. } => &terminal.address,
+        }
+    }
+
+    /// The commit this window already holds for the pane a notice names by its
+    /// `pane_id` (Herdr 1) or terminal address (Core), sent under `boot`: read
+    /// from the labels, suffixes and slots the window has allocated, allocating
+    /// nothing for the asking. `None` where no listed pane has that address, the
+    /// notice's boot is not the boot the window is on, or the window holds
+    /// nothing for that owner yet.
+    pub(super) fn notice_commit(&self, pane_id: &str, boot: &str) -> Option<Commit> {
+        if boot != self.boot {
+            return None;
+        }
+        let index = self
+            .all()
+            .into_iter()
+            .find(|&index| self.address(index) == pane_id)?;
+        let owner = self.owner(index);
+        let entries: Vec<(Owner, Label)> = self
+            .all()
+            .into_iter()
+            .map(|index| (self.owner(index), self.label(index)))
+            .collect();
+        state::held_commit(&owner, &entries, &self.suffixes, &self.slots)
+    }
+
     /// The label ID-01 reads for the pane at `index`.
     fn label(&self, index: usize) -> Label {
         match &self.panes[index] {
@@ -534,4 +566,53 @@ fn core_label(terminal: &Terminal, alias: &str, short: Option<&str>) -> Label {
         tab: None,
         unnamed,
     }
+}
+
+/// A notice names its pane and the boot it was sent under. The commit the
+/// window already holds for that `(pane_id, boot)` is the one the sidebar shows
+/// — the same owner, slot, suffix and label — on both backends, read without
+/// allocating; before the window resolves its panes the commit has the label
+/// and no slot or suffix yet, and a boot it is not on or a pane it does not list
+/// reads nothing.
+#[test]
+fn a_notice_reads_the_commit_the_sidebar_already_holds() {
+    let mut window = Harness::new();
+    let herdr = window.add_herdr1("tinyboi", "tinyboi", "agent-tubes", "p0", "t0");
+    let core = window.add_core("core-1", "studio", "t7", "Build");
+    let herdr_address = window.address(herdr).to_owned();
+    let core_address = window.address(core).to_owned();
+    let unallocated = window
+        .notice_commit(&herdr_address, FIRST_BOOT)
+        .expect("the pane's label is read from its record");
+    assert!(
+        unallocated.slot.is_none() && unallocated.suffix.is_none(),
+        "the window has allocated nothing for the pane yet"
+    );
+
+    let listed = window.all();
+    let commits = window.resolve(&listed);
+    let before = (window.suffixes.count(), window.slots.save().len());
+    for (index, commit) in listed.iter().zip(&commits) {
+        let notice = window.notice_commit(window.address(*index), FIRST_BOOT);
+        assert_eq!(notice.as_ref(), Some(commit), "pane {index}");
+    }
+    let core_commit = commits
+        .iter()
+        .find(|commit| commit.owner == window.owner(core))
+        .expect("the Core pane's own commit");
+    assert_eq!(
+        window.notice_commit(&core_address, FIRST_BOOT).as_ref(),
+        Some(core_commit),
+        "a Core terminal's address names its pane"
+    );
+    assert_eq!(
+        (window.suffixes.count(), window.slots.save().len()),
+        before,
+        "reading a notice's identity allocated a suffix or a slot"
+    );
+    assert!(
+        window.notice_commit(&herdr_address, "boot-2").is_none(),
+        "a notice from another boot named a pane"
+    );
+    assert!(window.notice_commit("no-such-pane", FIRST_BOOT).is_none());
 }

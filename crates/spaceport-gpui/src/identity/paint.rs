@@ -67,7 +67,20 @@ pub(crate) fn badge(placement: &Placement, ink: &Ink<'_>) -> Stateful<Div> {
     let reading = reading(placement, ink);
     let ground = reading.ground;
     let edge = reading.edge;
-    let mark = mark(placement, reading, ink);
+    let mark = mark(
+        metrics.mark,
+        crate::config::corners::SMALL,
+        Mark {
+            sign: display.commit.slot.map(|slot| slot.sign),
+            stock: reading.stock,
+            dye: reading.mark,
+            contour: reading.contour,
+            outlined: display.density == Density::Expanded
+                && !crate::caption::dark(ink.theme)
+                && !reading.plain,
+            mask: placement.mask,
+        },
+    );
     let line = div().flex().items_center().gap(px(metrics.gap)).children(
         display
             .line
@@ -128,33 +141,44 @@ fn wash(placement: &Placement, ink: &Ink<'_>) -> Option<Wash> {
     )
 }
 
-/// The mark: the sign the accepted slot indexes, in the session's dye, on the
-/// opaque stock that stands in for the reference's frosted backing. The stock is
-/// the app's small corner radius rather than a pill, because the box clips the
-/// sign: a rounder corner would cut the artwork's own corners, and every sign
-/// keeps its ink clear of them.
-fn mark(placement: &Placement, reading: Reading, ink: &Ink<'_>) -> Div {
-    let metrics = placement.display.density.metrics();
-    let mask = placement.mask;
-    let stock = reading.stock;
+/// What a mark is drawn from: the sign the accepted slot indexes, the colours it
+/// takes, whether the pale-field outline is drawn and where the sign's mask sits
+/// on screen. Every surface that draws the mark — the corner plate, a toast —
+/// fills one in and calls [`mark`], so all of them draw one mark.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Mark {
+    /// The sign the accepted slot indexes, `None` when the workspace holds every
+    /// slot and the caller keeps its static fallback art.
+    pub(crate) sign: Option<u8>,
+    /// The opaque stock inside the mark box.
+    pub(crate) stock: u32,
+    /// The session's dye on the silhouette.
+    pub(crate) dye: u32,
+    /// The outline a pale field draws when [`Mark::outlined`] is set.
+    pub(crate) contour: u32,
+    /// Whether the pale-field outline is drawn: the expanded mark on a pale
+    /// field, never in high contrast (VS-05, AX-02).
+    pub(crate) outlined: bool,
+    /// Where the sign's mask sits, in the window's own coordinates.
+    pub(crate) mask: Rect,
+}
+
+/// The mark: `size` pixels square with a `corners` radius — the app's small
+/// corner radius rather than a pill, because the box clips the sign and a
+/// rounder corner would cut the artwork's own corners — the sign `accent` names
+/// in its dye on its stock.
+pub(crate) fn mark(size: f32, corners: f32, accent: Mark) -> Div {
     let box_ = div()
         .debug_selector(|| "identity-mark".into())
         .flex_none()
-        .w(px(metrics.mark))
-        .h(px(metrics.mark))
-        .rounded(px(crate::config::corners::SMALL))
+        .w(px(size))
+        .h(px(size))
+        .rounded(px(corners))
         .overflow_hidden()
-        .bg(rgb(stock));
-    let Some(sign) = placement.display.commit.slot.map(|slot| slot.sign) else {
+        .bg(rgb(accent.stock));
+    let Some(sign) = accent.sign else {
         return box_;
     };
-    // VS-05's dark outlines belong to pale fields, so only a pale field's
-    // expanded mark draws one; the folded tab keeps §26's bare silhouette, and
-    // AX-02's high contrast drops the low-value contour while keeping the sign.
-    let outlined = placement.display.density == Density::Expanded
-        && !crate::caption::dark(ink.theme)
-        && !reading.plain;
-    let (contour, fill) = (reading.contour, reading.mark);
     box_.child(
         div()
             .debug_selector(|| "identity-sign".into())
@@ -164,12 +188,14 @@ fn mark(placement: &Placement, reading: Reading, ink: &Ink<'_>) -> Div {
                 canvas(
                     |_, _, _| (),
                     move |bounds, _, window, _| {
-                        let mask = mask_at(bounds, mask);
+                        let mask = mask_at(bounds, accent.mask);
                         if let Some(path) = sign::filled(sign, mask) {
-                            window.paint_path(path, rgb(fill));
+                            window.paint_path(path, rgb(accent.dye));
                         }
-                        if outlined && let Some(path) = sign::outlined(sign, mask, OUTLINE) {
-                            window.paint_path(path, rgb(contour));
+                        if accent.outlined
+                            && let Some(path) = sign::outlined(sign, mask, OUTLINE)
+                        {
+                            window.paint_path(path, rgb(accent.contour));
                         }
                     },
                 )
