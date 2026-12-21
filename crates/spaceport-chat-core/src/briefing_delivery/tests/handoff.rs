@@ -168,3 +168,51 @@ fn a_second_answer_waits_until_the_first_settles() {
         .expect("a settled answer frees the question for a new review");
     assert_ne!(command_id(&second), first);
 }
+
+#[test]
+fn an_answer_past_a_fields_limit_is_refused_whole() {
+    let mut question = survey();
+    question.fields.push(QuestionField {
+        id: "draft".into(),
+        kind: QuestionKind::Editor { max_length: None },
+        label: "Draft the change".into(),
+        required: true,
+    });
+    let request = BriefingRequest::new(question.clone(), 4).expect("the enlarged survey fits");
+    let answer = Answer::Submit {
+        answers: vec![
+            FieldAnswer {
+                field: "scope".into(),
+                value: QuestionValue::Choice {
+                    id: "parser".into(),
+                },
+            },
+            FieldAnswer {
+                field: "draft".into(),
+                value: QuestionValue::Text {
+                    text: "x".repeat(MAX_ANSWER_SIZE + 1),
+                },
+            },
+        ],
+    };
+    let key = session_key();
+    let mut session = chat(question);
+    let refused = Answers::default()
+        .answer(
+            &mut session,
+            held(request.clone(), answer.clone()),
+            target(&key, Some(&request), &answer),
+        )
+        .unwrap_err();
+    assert_eq!(
+        match refused {
+            Refusal::Answer(error) => error,
+            other => panic!("{other:?} is not an answer that does not fit the form"),
+        },
+        AnswerError::TextTooLong {
+            field: "draft".into(),
+            max: MAX_ANSWER_SIZE,
+        }
+    );
+    assert!(nothing_queued(&mut session));
+}

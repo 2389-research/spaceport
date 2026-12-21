@@ -46,11 +46,12 @@
 
 use super::reviewed::{Refusal as ReviewRefusal, Reviewed};
 use super::{Card, Outcome};
+use crate::chat::identity::{Incarnation, Session as ChatSession};
 use spaceport_chat_core::briefing_delivery::{Answers, Error as DeliveryRefusal, Target};
 use spaceport_chat_core::briefing_request::BriefingRequest;
 use spaceport_chat_core::session::Session;
 use spaceport_chat_protocol::{Answer, ClientMessage};
-use spaceport_client::session_key::{ConnectionGeneration, SessionKey};
+use spaceport_client::session_key::ConnectionGeneration;
 
 /// The caller's reading of the session and of the draft, in the moment of the
 /// handoff.
@@ -62,9 +63,7 @@ use spaceport_client::session_key::{ConnectionGeneration, SessionKey};
 /// [`Self::payload`] and [`Self::edit_revision`] what the detail would send now.
 /// The reviewed session id, stream epoch and request are deliberately absent:
 /// they belong to the review, and the core compares this reading with them.
-/// `H`, `T`, `C` and `I` are the caller's own types, and nothing here inspects
-/// them.
-pub(crate) struct Live<'a, H, T, C, I> {
+pub(crate) struct Live<'a> {
     /// The action the detail takes now.
     pub(crate) action: Outcome,
     /// The draft's revision now: a count the caller advances on every edit it
@@ -73,9 +72,9 @@ pub(crate) struct Live<'a, H, T, C, I> {
     /// The connection generation read now.
     pub(crate) generation: ConnectionGeneration,
     /// The provider process holding the conversation now.
-    pub(crate) incarnation: I,
+    pub(crate) incarnation: Incarnation,
     /// The session the person was reading, revalidated now.
-    pub(crate) key: SessionKey<H, T, C>,
+    pub(crate) key: ChatSession,
     /// The answer the form would send now.
     pub(crate) payload: &'a Answer,
     /// The request the source carries now, or `None` when it withdrew it.
@@ -109,19 +108,13 @@ pub(crate) enum Refusal {
 /// review instead of inheriting it. A refused handoff writes nothing, and
 /// the answer an accepted one queues is written once by the session, never
 /// replayed here.
-pub(crate) fn answer<H, T, C, I>(
+pub(crate) fn answer(
     answers: &mut Answers,
     session: &mut Session,
-    reviewed: Reviewed<H, T, C, I>,
+    reviewed: Reviewed,
     card: &Card,
-    live: Live<'_, H, T, C, I>,
-) -> Result<ClientMessage, Refusal>
-where
-    C: PartialEq,
-    H: PartialEq,
-    I: PartialEq,
-    T: PartialEq,
-{
+    live: Live<'_>,
+) -> Result<ClientMessage, Refusal> {
     let confirmation = reviewed.clear(card).map_err(Refusal::Reviewed)?;
     let Live {
         action,

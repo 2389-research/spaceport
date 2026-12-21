@@ -9,7 +9,9 @@ impl Localize for Error {
         match self {
             Self::Action => fl!("error-chat-confirmation-action"),
             Self::Edited => fl!("error-chat-confirmation-edited"),
+            Self::Epoch { .. } => fl!("error-chat-handoff-epoch"),
             Self::Generation => fl!("error-chat-confirmation-generation"),
+            Self::Identity(_) => fl!("error-chat-handoff-identity"),
             Self::Incarnation => fl!("error-chat-confirmation-incarnation"),
             Self::Payload => fl!("error-chat-confirmation-payload"),
             Self::Replaced => fl!("error-chat-confirmation-replaced"),

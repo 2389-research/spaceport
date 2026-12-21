@@ -24,12 +24,12 @@ impl Handoff {
     }
 
     /// The review a case hands over for the fixture answer.
-    fn confirmed(&self) -> Held {
+    fn confirmed(&self) -> Confirmation {
         held(self.request.clone(), self.answer.clone())
     }
 
     /// The target reading that agrees with the fixture confirmation.
-    fn target(&self) -> Target<'_, &'static str, u32, &'static str, Incarnation, Action> {
+    fn target(&self) -> Target<'_> {
         target(&self.key, Some(&self.request), &self.answer)
     }
 }
@@ -201,7 +201,7 @@ fn a_replacement_question_with_the_same_id_is_refused() {
 fn another_provider_process_ends_the_review() {
     let handoff = Handoff::new();
     let mut session = chat(survey());
-    let other = Incarnation(10);
+    let other = OTHER_INCARNATION;
     let mut target = handoff.target();
     target.incarnation = other;
     let refused = Answers::default()
@@ -216,7 +216,6 @@ fn another_provider_process_ends_the_review() {
 
 #[test]
 fn an_action_the_detail_no_longer_offers_is_refused() {
-    const OTHER_ACTION: Action = Action::Other;
     let handoff = Handoff::new();
     let mut session = chat(survey());
     let mut target = handoff.target();

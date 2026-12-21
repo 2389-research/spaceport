@@ -1,5 +1,5 @@
 // ABOUTME: Holds one source-supplied request as it was written, for the visit that answers it.
-// ABOUTME: Refuses an answer from another connection or about another form.
+// ABOUTME: Keeps its wording, fields and choices whole until the confirmation checks an answer.
 //! The original request one agent session waits on: the question the source
 //! asked, its fields and its choices in the order the source gave them, and the
 //! one fact that must stay beside it — the connection generation that read it.
@@ -23,24 +23,22 @@
 //! without renaming it, and a request read in another generation is answered in
 //! neither.
 //!
-//! # What may be submitted
+//! # Where an answer is checked
 //!
-//! [`BriefingRequest::check`] is the one gate. It refuses an answer read in
-//! another generation, an answer to a request holding a field this program
-//! cannot show, and an answer that does not fit every field the request asks. A
-//! refusal is whole: an answer naming a field the request does not ask, leaving
-//! a required field out, or offering a choice the field does not offer is never
+//! This value keeps only what the source sent; it takes no answer itself.
+//! The answer is checked against the question and the live snapshot by
+//! [`crate::briefing_confirmation::Confirmation::check`], and handed to the
+//! session by [`crate::briefing_delivery::Answers::answer`], so a refusal is
+//! whole there: an answer naming a field the request does not ask, leaving a
+//! required field out, or offering a choice the field does not offer is never
 //! partly accepted, and never narrowed into something that would fit.
 //!
 //! Nothing here sends an answer, holds a draft, decides which actions a view
 //! offers, reads a clock, a terminal, a store or a connection, or writes copy.
-//! The reading is the caller's ([`BriefingRequest::check`]); the wording of a
-//! refusal and the delivery of an accepted answer belong to their owners.
+//! The wording of a refusal and the delivery of an accepted answer belong to
+//! their owners.
 
-mod error;
-pub use error::Error;
-
-use spaceport_chat_protocol::{Answer, Question, QuestionId};
+use spaceport_chat_protocol::{Question, QuestionId};
 
 /// One source-supplied request, as it was written.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -56,8 +54,8 @@ impl BriefingRequest {
     /// ([`Question::fits`]): this program would not keep it whole, and part of a
     /// question is not the question a person was asked. A question holding a
     /// field of a kind this program cannot show is still held — its wording is
-    /// what the person is shown — and [`Self::check`] is where the answer is
-    /// refused.
+    /// what the person is shown — and the confirmation refuses every answer to
+    /// it.
     pub fn new(question: Question, generation: u64) -> Option<Self> {
         question.fits().then_some(Self {
             generation,
@@ -81,30 +79,6 @@ impl BriefingRequest {
     /// another generation is another link, so it cannot answer this one.
     pub fn generation(&self) -> u64 {
         self.generation
-    }
-
-    /// Whether `answer` may be submitted for this request as this caller holds
-    /// it, or the one reason it may not.
-    ///
-    /// `generation` is the connection the caller reads in now. A request from
-    /// another generation is refused before its wording is read, and a question
-    /// holding a field this program cannot show is refused before any answer to
-    /// it is judged: the person could not have seen the whole form, so no part
-    /// of it is submitted.
-    pub fn check(&self, generation: u64, answer: &Answer) -> Result<(), Error> {
-        if generation != self.generation {
-            return Err(Error::Generation {
-                now: generation,
-                read: self.generation,
-            });
-        }
-        if let Some(field) = self.question.unsupported() {
-            return Err(Error::Unsupported {
-                field: field.id.clone(),
-            });
-        }
-        self.question.validate(answer)?;
-        Ok(())
     }
 }
 

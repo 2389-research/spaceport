@@ -21,21 +21,16 @@ use spaceport_chat_core::briefing_confirmation::Error as ConfirmationRefusal;
 use spaceport_chat_core::briefing_delivery::{Answers, Error as DeliveryRefusal, ProviderIdentity};
 use spaceport_chat_core::briefing_request::BriefingRequest;
 use spaceport_chat_protocol::SessionInfo;
-use spaceport_client::session_key::{ConnectionGeneration, Location, Match, SessionKey};
+use spaceport_client::session_key::{ConnectionGeneration, Match};
 use spaceport_settings::{Config, Theme};
-
-/// The provider process the fixture review was made in.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Incarnation(u64);
 
 /// The provider conversation the fixture transcript names.
 const CONVERSATION: &str = "c0ffee";
 /// The connection generation the fixture request was read in.
 const GENERATION: u64 = 4;
 
-type Key = SessionKey<&'static str, u32, &'static str>;
-type Recorded = Reviewed<&'static str, u32, &'static str, Incarnation>;
-type Facts = Authority<&'static str, u32, &'static str, Incarnation>;
+type Recorded = Reviewed;
+type Facts = Authority;
 
 /// Syncs `questions` into `forms` in `epoch`, as the chat does for the pending
 /// requests a snapshot lists.
@@ -91,16 +86,13 @@ fn request() -> BriefingRequest {
 }
 
 /// The session facts a review is recorded in: the pane `host-1`/`boot-1`/`p1`
-/// in [`CONVERSATION`], read in [`GENERATION`], held by
-/// [`Incarnation(9)`](Incarnation), waiting on the request.
+/// in [`CONVERSATION`], read in [`GENERATION`], held by process 9, waiting on
+/// the request.
 fn authority() -> Facts {
-    let place = Location::herdr("host-1", "boot-1", "p1").expect("the fixture pane names a place");
-    let key: Key =
-        SessionKey::new(place, Some(CONVERSATION)).expect("the fixture key names a conversation");
     Facts {
         generation: ConnectionGeneration::new(GENERATION),
-        key,
-        provider: ProviderIdentity::new(CONVERSATION, epoch(1), Incarnation(9))
+        key: fixture_key("p1"),
+        provider: ProviderIdentity::new(CONVERSATION, epoch(1), fixture_incarnation(9))
             .expect("the fixture conversation names a provider session"),
         request: request(),
     }
@@ -122,21 +114,15 @@ fn review(forms: &Forms, cx: &mut TestAppContext) -> Recorded {
 ///
 /// Every case starts from the reading that agrees with the review and then moves
 /// the one fact it is about, so a refusal names that fact and nothing else.
-fn live<'a>(
-    card: &Card,
-    payload: &'a Answer,
-) -> Live<'a, &'static str, u32, &'static str, Incarnation> {
-    let place = Location::herdr("host-1", "boot-1", "p1").expect("the fixture pane names a place");
-    let key: Key =
-        SessionKey::new(place, Some(CONVERSATION)).expect("the fixture key names a conversation");
+fn live<'a>(card: &Card, payload: &'a Answer) -> Live<'a> {
     Live {
         action: Outcome::Submit,
         edit_revision: card
             .edit_revision()
             .expect("a reviewed draft names a revision"),
         generation: ConnectionGeneration::new(GENERATION),
-        incarnation: Incarnation(9),
-        key,
+        incarnation: fixture_incarnation(9),
+        key: fixture_key("p1"),
         payload,
         request: Some(request()),
     }
@@ -390,9 +376,7 @@ fn another_session_reading_hands_nothing_to_the_session(cx: &mut TestAppContext)
     let mut reading = live(card, &answer);
     // The window now reads another pane. Nothing else moved: the provider, the
     // request and the draft are the ones the person reviewed.
-    let place = Location::herdr("host-1", "boot-2", "p1").expect("the other pane names a place");
-    reading.key =
-        SessionKey::new(place, Some(CONVERSATION)).expect("the other key names a conversation");
+    reading.key = fixture_key("p2");
 
     let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading);
 
@@ -454,7 +438,7 @@ fn a_review_of_another_provider_session_hands_nothing_to_the_session(cx: &mut Te
     let reviewed = record(
         &forms,
         Facts {
-            provider: ProviderIdentity::new("beef", epoch(1), Incarnation(9))
+            provider: ProviderIdentity::new("beef", epoch(1), fixture_incarnation(9))
                 .expect("the other conversation names a provider session"),
             ..authority()
         },
@@ -492,7 +476,7 @@ fn a_review_of_another_provider_session_hands_nothing_to_the_session(cx: &mut Te
 fn a_provider_from_another_epoch_cannot_authorize_the_card(cx: &mut TestAppContext) {
     let forms = answered(cx);
     let mut facts = authority();
-    facts.provider = ProviderIdentity::new(CONVERSATION, epoch(2), Incarnation(9))
+    facts.provider = ProviderIdentity::new(CONVERSATION, epoch(2), fixture_incarnation(9))
         .expect("the fixture conversation names a provider session");
     let result = cx.update(|cx| Reviewed::record(draft(&forms, 0), Outcome::Submit, facts, cx));
     assert_eq!(result.err(), Some(ReviewRefusal::Stale));
@@ -507,7 +491,7 @@ fn a_review_from_another_stream_epoch_hands_nothing_to_the_session(cx: &mut Test
     let reviewed = record(
         &forms,
         Facts {
-            provider: ProviderIdentity::new(CONVERSATION, epoch(2), Incarnation(9))
+            provider: ProviderIdentity::new(CONVERSATION, epoch(2), fixture_incarnation(9))
                 .expect("the fixture conversation names a provider session"),
             ..authority()
         },
@@ -552,7 +536,7 @@ fn another_provider_process_holding_the_session_hands_nothing(cx: &mut TestAppCo
     let mut reading = live(card, &answer);
     // The conversation outlived a restart of the agent, so another process holds
     // it now.
-    reading.incarnation = Incarnation(10);
+    reading.incarnation = fixture_incarnation(10);
 
     let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading);
 

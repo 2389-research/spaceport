@@ -5,13 +5,13 @@
 //! value is moved into the adapter and cannot be asked again.
 
 use super::*;
-use crate::briefing_confirmation::Confirmation;
 use crate::briefing_request::BriefingRequest;
+use crate::identity::Host;
 use spaceport_chat_protocol::{
-    Cursor, FieldAnswer, Question, QuestionField, QuestionKind, QuestionOption, QuestionValue,
-    ServerMessage, SessionInfo, Transcript, VERSION,
+    Cursor, FieldAnswer, MAX_ANSWER_SIZE, Question, QuestionField, QuestionKind, QuestionOption,
+    QuestionValue, ServerMessage, SessionInfo, Transcript, VERSION,
 };
-use spaceport_client::session_key::{ConnectionGeneration, Location, SessionKey};
+use spaceport_client::session_key::Location;
 
 mod handoff;
 mod outcome;
@@ -33,29 +33,24 @@ fn epoch() -> uuid::Uuid {
 /// The provider session id the fixture transcript names.
 const SESSION_ID: &str = "c0ffee";
 
-/// One provider process, named by the caller's own type, which no case reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Incarnation(u64);
+/// The one action a review of a question confirms, and another that offers no
+/// answer to it.
+const ACTION: Outcome = Outcome::Submit;
+const OTHER_ACTION: Outcome = Outcome::Decline;
 
-/// The one action a review of a question confirms, which no case reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Action {
-    Answer,
-    Other,
-}
-
-/// The provider process and action the fixture review was made in.
-const ACTION: Action = Action::Answer;
-const INCARNATION: Incarnation = Incarnation(9);
-
-/// The provider identity the fixture review holds.
-type Provider = ProviderIdentity<Incarnation>;
+/// The provider process the fixture review was made in, and another holding the
+/// same conversation.
+const INCARNATION: Incarnation = Incarnation::Observed {
+    pid: 9,
+    started_ticks: 0,
+};
+const OTHER_INCARNATION: Incarnation = Incarnation::Observed {
+    pid: 10,
+    started_ticks: 0,
+};
 
 /// The key of the fixture session.
-type Key = SessionKey<&'static str, u32, &'static str>;
-
-/// The fixture confirmation: one answer, and every fact the review rested on.
-type Held = Confirmation<&'static str, u32, &'static str, Provider, Action, Answer>;
+type Key = crate::briefing_confirmation::Session;
 
 /// The draft revision the fixture review was made at.
 const REVISION: u64 = 3;
@@ -122,43 +117,45 @@ fn session_key() -> Key {
 
 /// The key of the same conversation in pane `pane` on `host`.
 fn session_key_on(host: &'static str, pane: &str) -> Key {
-    let place = Location::herdr(host, "boot-1", pane).expect("the fixture pane names a place");
-    SessionKey::new(place, Some(SESSION_ID)).expect("the fixture key names a conversation")
+    let place = Location::herdr(Host::Ssh(host.into()), "boot-1", pane)
+        .expect("the fixture pane names a place");
+    SessionKey::new(place, Some(SESSION_ID.into())).expect("the fixture key names a conversation")
 }
 
 /// The key of the fixture terminal holding the conversation `conversation`.
 fn session_key_naming(conversation: &'static str) -> Key {
-    let place =
-        Location::herdr("host-1", "boot-1", "pane-1").expect("the fixture pane names a place");
-    SessionKey::new(place, Some(conversation)).expect("the named conversation identifies a session")
+    let place = Location::herdr(Host::Ssh("host-1".into()), "boot-1", "pane-1")
+        .expect("the fixture pane names a place");
+    SessionKey::new(place, Some(conversation.into()))
+        .expect("the named conversation identifies a session")
 }
 
 /// The provider identity of the fixture session read in `epoch`, held by
 /// [`INCARNATION`].
-fn identity_at(epoch: uuid::Uuid) -> Provider {
+fn identity_at(epoch: uuid::Uuid) -> ProviderIdentity {
     ProviderIdentity::new(SESSION_ID, epoch, INCARNATION)
         .expect("the fixture session names a provider session")
 }
 
 /// The provider identity the fixture review was made in.
-fn reviewed_identity() -> Provider {
+fn reviewed_identity() -> ProviderIdentity {
     identity_at(epoch())
 }
 
 /// The confirmation of `answer` for `request`, about the fixture session at
 /// draft revision [`REVISION`].
-fn held(request: BriefingRequest, answer: Answer) -> Held {
+fn held(request: BriefingRequest, answer: Answer) -> Confirmation {
     held_in(reviewed_identity(), REVISION, request, answer)
 }
 
 /// The confirmation of `answer` for `request`, made about the provider `identity`
 /// at draft revision `edit_revision`.
 fn held_in(
-    identity: Provider,
+    identity: ProviderIdentity,
     edit_revision: u64,
     request: BriefingRequest,
     answer: Answer,
-) -> Held {
+) -> Confirmation {
     Confirmation::new(
         session_key(),
         generation(),
@@ -176,7 +173,7 @@ fn target<'a>(
     key: &'a Key,
     request: Option<&'a BriefingRequest>,
     answer: &'a Answer,
-) -> Target<'a, &'static str, u32, &'static str, Incarnation, Action> {
+) -> Target<'a> {
     Target {
         action: &ACTION,
         edit_revision: REVISION,

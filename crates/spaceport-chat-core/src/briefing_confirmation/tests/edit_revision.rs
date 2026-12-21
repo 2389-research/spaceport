@@ -53,7 +53,7 @@ fn an_edited_request_is_named_as_the_edit_it_is() {
 #[test]
 fn an_edited_action_is_named_as_the_edit_it_is() {
     let live = Live {
-        action: Step::Message,
+        action: Outcome::Decline,
         edit_revision: revised(),
         ..Live::agreeing()
     };
@@ -69,8 +69,8 @@ fn a_review_made_again_after_the_edit_is_cleared() {
     assert_eq!(
         check(confirm_at(request(), revised()), &live),
         Ok(Confirmed {
-            action: Step::Steer,
-            payload: "go on".to_owned(),
+            action: Outcome::Submit,
+            payload: answered(),
             request: QuestionId(7),
         })
     );

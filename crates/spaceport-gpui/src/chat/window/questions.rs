@@ -10,7 +10,7 @@ use super::super::question_form::{
 use super::super::{
     Surface,
     chats::ChatPane,
-    identity::{Host, Incarnation, Provider, Session as ProviderSession},
+    identity::{Host, Provider, Session as ProviderSession, incarnation},
 };
 use crate::SpaceportWindow;
 use crate::i18n::{Localize, fl};
@@ -261,7 +261,7 @@ impl SpaceportWindow {
             Surface::Core(terminal) => Location::core(host, terminal.clone()),
         };
         let key = ProviderSession::new(location, Some(session_id.clone()))?;
-        let incarnation = Incarnation::of(&chat.target.source);
+        let incarnation = incarnation(&chat.target.source);
         let provider = Provider::new(session_id, epoch, incarnation.clone())?;
         Some(Reading {
             generation: ConnectionGeneration::new(generation),

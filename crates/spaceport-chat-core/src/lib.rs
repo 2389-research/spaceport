@@ -13,7 +13,8 @@
 //! the search of the bounded copy this client retains of a conversation and
 //! the walk over the entries it found,
 //! the selectable text of a transcript and
-//! the selection over it, and the catalog agent JSON is read into.
+//! the selection over it, the host and the provider process or program that
+//! name a chat session, and the catalog agent JSON is read into.
 //! The transcript's own wire types are [`spaceport_chat_protocol`]'s.
 //!
 //! Everything here is a pure function of its inputs or hands its blocking work
@@ -35,6 +36,7 @@ pub mod discovery;
 pub mod env;
 pub mod existing;
 pub mod highlight;
+pub mod identity;
 pub mod link;
 pub mod list;
 pub mod prepared;
