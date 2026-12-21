@@ -359,15 +359,15 @@ Left open, with its owner:
   worker thread cannot read `rex::Monitor` (a GPUI global needs the UI thread), so GPUI's live
   invalidation stays the cancel ticket and the mailbox stop; the runtime's stale-generation
   refusal is the contract for a caller that holds the session. Slice 2 of #1047 moved the retry
-  supervisor to `spaceport-rex-runtime::supervisor`: `take_arm`, `step`, the `Supervisor` loop
-  and `Reading`/`Step`/`Opened` say when an armed wait rechecks on a wake or a network change and
-  opens the device, with the caller's clock and opener supplied as its own (`Clock`, the `open`
-  closure). `rex/recovery.rs` is the window's adapter: it awaits its tick on the executor, feeds
-  the clock and network reading and opens the device through `recover_rex`, and opens no decision
-  of its own. What stays in GPUI for now: the terminal worker thread and `Mailbox`
-  (`core_terminals/`) and that executor adapter. Supervision without a window (driving the same
-  loop from a run with no window) is still
-  [#1047](https://github.com/2389-research/spaceport/issues/1047)'s.
+  supervisor to `spaceport-rex-runtime::supervisor`: `arm` takes a device's one armed flag,
+  `step` reads a `Reading` (the time, and the `slept`/`moved` wake signals) against the schedule
+  and answers `Step::Wait`, `Step::Open` or `Step::Stop`, and `supervise` runs the same loop with
+  the caller's `Clock` and `Opened` answer. `rex/recovery.rs` is the window's adapter: it awaits
+  `supervisor::TICK` on the executor, feeds the clock reading (`SleepClock`, `NetworkChanges`) and
+  opens the device through `recover_rex`, and makes no decision of its own. What stays in GPUI
+  for now: the terminal worker thread and `Mailbox` (`core_terminals/`) and that executor
+  adapter. Supervision without a window (driving the same loop from a run with no window) is
+  still [#1047](https://github.com/2389-research/spaceport/issues/1047)'s.
   Slice 4 of #1046 settled the CLI read path: `rex list`, `agents`, `doctor`, `receipt` and
   `watch` answer from state the run already holds, with no window and nothing started, and
   `Unsupported` now means exactly one thing — Rex is off in this run (no saved device catalog and

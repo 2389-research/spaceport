@@ -78,8 +78,8 @@ pub enum Opened {
     /// The attempt ran, or the same rules that refuse a person's reconnect
     /// refused it: the supervisor is done.
     Taken,
-    /// A busy picker, another device opening or a missing window deferred the
-    /// attempt: the supervisor keeps its place and reads again next tick.
+    /// A busy picker or another device opening deferred the attempt: the
+    /// supervisor keeps its place and reads again next tick.
     Deferred,
 }
 
@@ -131,8 +131,9 @@ pub fn step(schedule: &mut Schedule, reading: Reading) -> Step {
 /// Waits one device's schedule out with `clock` and calls `open` when it is
 /// due: the loop a synchronous owner drives and a test drives with scripted
 /// readings. A deferred opener keeps the supervisor's place and the next
-/// reading tries again. The armed flag is given back whatever the loop ends
-/// with, so a device lost again arms a fresh task.
+/// reading tries again. Both exits — an opener that took the device, or a wait
+/// that stopped being live — give the armed flag back, so a device lost again
+/// arms a fresh task.
 pub fn supervise<C: Clock + ?Sized>(
     schedule: &mut Schedule,
     clock: &mut C,
