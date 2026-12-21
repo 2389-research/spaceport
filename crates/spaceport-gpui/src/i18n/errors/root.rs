@@ -80,7 +80,7 @@ impl Localize for Error {
             // their parser's.
             Self::Io(error) => error.to_string(),
             Self::Json(error) => error.to_string(),
-            Self::Keymap(error) => error.localize(),
+            Self::Keymap(error) => error.to_string(),
             #[cfg(any(windows, target_os = "macos"))]
             Self::LaunchAtLogin(error) => error.localize(),
             Self::LinkedFileMissing { path: file } => {
