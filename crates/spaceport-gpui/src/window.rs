@@ -174,6 +174,9 @@ pub(crate) struct SpaceportWindow {
     /// cursor. Kept apart from every pane view's own, which share the painter.
     pub(crate) blink_asked: terminal_painter::BlinkAsked,
     pub(crate) bounds: Bounds<Pixels>,
+    /// The visit this window left for a terminal, kept for the person's return
+    /// to Briefing; see [`crate::briefing::return_path`].
+    pub(crate) briefing_return: crate::briefing::return_path::DesktopReturn,
     /// The open Briefing roster and chosen row's detail across the window's
     /// body; see [`crate::briefing::surface`].
     pub(crate) briefing_surface: Option<crate::briefing::BriefingSurface>,

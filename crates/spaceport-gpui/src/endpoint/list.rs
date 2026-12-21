@@ -39,6 +39,23 @@ impl Endpoint {
         Selection::of_pane(&self.briefing, pane)
     }
 
+    /// The session key of every row this endpoint's Briefing reading lists, in
+    /// the order its list draws them, or nothing before its first reading.
+    ///
+    /// This is a return's current list: one reading per row, in the order it
+    /// would show them.
+    pub(crate) fn briefing_keys(&self) -> Vec<Key> {
+        self.briefing
+            .held()
+            .map(|held| {
+                held.rows()
+                    .iter()
+                    .map(|row| row.session().clone())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// The caller's own word for the session `key` names, from the snapshot of
     /// this endpoint's reading, or empty when this reading has none.
     pub(crate) fn briefing_name(&self, key: &Key) -> String {

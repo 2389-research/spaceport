@@ -649,6 +649,7 @@ pub(crate) fn fixture_window(
         speech_wait: None,
         bell: Default::default(),
         blink_asked: Default::default(),
+        briefing_return: Default::default(),
         briefing_surface: None,
         daemon_text: Default::default(),
         #[cfg(feature = "integration-test")]
