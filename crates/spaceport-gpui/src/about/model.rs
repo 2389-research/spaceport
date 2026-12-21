@@ -40,11 +40,11 @@
 //!
 //! # Baseline
 //!
-//! [`Mode::Baseline`] is the default and the only mode a release build can
-//! reach: it takes no seed, keeps no impulse and no residue, and runs no clock
-//! of its own. A session that runs it calls the same methods and gets nothing
-//! back, so the box stays shippable with B1 off and the slice is reviewable
-//! apart from A1–A5.
+//! [`Mode::Baseline`] is kept for the goldens and the parity tests that read
+//! the baseline drawing: it takes no seed, keeps no impulse and no residue, and
+//! runs no clock of its own, so a session that runs it calls the same methods
+//! and gets nothing back. No open reaches it any more — B1 ships (#1517 Q7) —
+//! but the generative model is still held to it.
 //!
 //! The goldens the kit ships — `spec/geometry.json` and `tests/geometry.py` —
 //! pin the key vectors ([`Seed::key`]), the ring-gap remapping, the fade
