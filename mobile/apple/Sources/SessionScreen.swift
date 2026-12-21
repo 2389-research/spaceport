@@ -20,7 +20,7 @@ struct SessionScreen: View {
     private let hostDetails: () -> Void
     private let home: () -> Void
     private let briefingReviewed: (BriefingRosterKey) -> Bool
-    private let markBriefingReviewed: (BriefingRosterKey) -> Void
+    private let markBriefingReviewed: (BriefingRosterKey, MobileAgentObservation?) -> Void
     private let disconnect: () -> Void
     @State private var revealAgentsID: UUID?
     @State private var sidebarCollapsed = false
@@ -69,7 +69,7 @@ struct SessionScreen: View {
          ancestors: @escaping (Binding<HostBrowserScope>, @escaping (HostProfile) -> Void, @escaping () -> Void) -> AnyView,
          hostDetails: @escaping () -> Void, home: @escaping () -> Void,
          briefingReviewed: @escaping (BriefingRosterKey) -> Bool = { _ in false },
-         markBriefingReviewed: @escaping (BriefingRosterKey) -> Void = { _ in },
+         markBriefingReviewed: @escaping (BriefingRosterKey, MobileAgentObservation?) -> Void = { _, _ in },
          disconnect: @escaping () -> Void) {
         self.presentation = presentation.id
         self.hostID = hostID
@@ -552,7 +552,11 @@ extension SessionScreen {
                              seed: landing.briefingRow,
                              openTerminal: openBriefingTerminal,
                              reviewed: briefingReviewed,
-                             markReviewed: markBriefingReviewed)
+                             markReviewed: { key in
+                                 markBriefingReviewed(key, connection.view?.observations.first {
+                                     BriefingRosterKey($0) == key
+                                 })
+                             })
     }
 
     private func terminalContent(wide: Bool) -> some View {

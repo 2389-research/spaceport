@@ -558,4 +558,112 @@ final class BriefingRosterScreenTests: XCTestCase {
         XCTAssertNil(view.inputTarget)
         XCTAssertFalse(view.goToPending)
     }
+
+    private func assertMissingAgent(_ body: @autoclosure () throws -> Void,
+                                    file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertThrowsError(try body(), file: file, line: line) { error in
+            guard case ProfileError.missingAgent = error else {
+                return XCTFail("expected missingAgent, got \(error)", file: file, line: line)
+            }
+        }
+    }
+
+    func testTheMarkPathRecordsOnlyOneFinishedRowAndRefusesAStaleSavedRow() throws {
+        let suite = "spaceport.briefing.mark.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let store = ProfileStore(defaults: defaults)
+        let profile = try HostProfile.make(hostname: "briefing.fixture", port: "22",
+                                           username: "pilot", session: "default")
+        try store.save(profile)
+        let start = Date(timeIntervalSince1970: 1_766_016_000)
+        func savedAgent(pane: String, status: String, sequence: UInt64) -> SeenAgent {
+            SeenAgent(bootId: ScreenFixture.boot, workspaceId: ScreenFixture.workspace.id,
+                      tabId: ScreenFixture.firstTab.id, paneId: pane, name: "Mira",
+                      status: status, location: "Briefing", stateChangeSeq: sequence)
+        }
+        func snapshot(_ agents: [SeenAgent], at date: Date) -> SessionStatusSnapshot {
+            SessionStatusSnapshot(seenAt: date, blocked: 0, working: 0, hasIdle: true,
+                                  location: [], agents: agents)
+        }
+        try store.recordSeen(profile: profile, snapshot: snapshot([
+            savedAgent(pane: ScreenFixture.firstPane.id, status: "done", sequence: 1),
+            savedAgent(pane: ScreenFixture.secondPane.id, status: "done", sequence: 1)
+        ], at: start))
+
+        let firstLive = observation(pane: ScreenFixture.firstPane.id, status: "done")
+        let firstKey = try key(firstLive)
+        try store.markBriefingReviewed(firstKey, on: profile, live: firstLive)
+        // Only the one finished row the tap named carries the saved marker.
+        let marked = try store.catalog().observedAgents
+        XCTAssertEqual(marked.first { $0.agent.paneId == ScreenFixture.firstPane.id }?
+            .agent.marks?.settled, true)
+        XCTAssertNil(marked.first { $0.agent.paneId == ScreenFixture.secondPane.id }?
+            .agent.marks?.settled)
+
+        // The live reading moved off finished work: refuse and write nothing.
+        let secondLive = observation(pane: ScreenFixture.secondPane.id, status: "done")
+        let secondKey = try key(secondLive)
+        assertMissingAgent(try store.markBriefingReviewed(
+            secondKey, on: profile,
+            live: observation(pane: ScreenFixture.secondPane.id, status: "working")))
+        XCTAssertNil(try store.catalog().observedAgents.first {
+            $0.agent.paneId == ScreenFixture.secondPane.id
+        }?.agent.marks?.settled)
+
+        // The saved snapshot moved off finished work while the live reading is
+        // still done: refuse instead of writing nothing silently.
+        try store.recordSeen(profile: profile, snapshot: snapshot([
+            savedAgent(pane: ScreenFixture.firstPane.id, status: "done", sequence: 1),
+            savedAgent(pane: ScreenFixture.secondPane.id, status: "working", sequence: 2)
+        ], at: start.addingTimeInterval(60)))
+        let liveSecondDone = MobileAgentObservation(
+            host: ScreenFixture.host, bootId: ScreenFixture.boot,
+            paneId: ScreenFixture.secondPane.id, stateChangeSeq: 2, revision: 7,
+            status: "done", reading: .reported, coverage: .none,
+            observedAtMs: ScreenFixture.observedAt, lastSeenMs: ScreenFixture.observedAt)
+        assertMissingAgent(try store.markBriefingReviewed(secondKey, on: profile,
+                                                         live: liveSecondDone))
+        XCTAssertNil(try store.catalog().observedAgents.first {
+            $0.agent.paneId == ScreenFixture.secondPane.id
+        }?.agent.marks?.settled)
+
+        // A changed daemon state sequence or a missing saved row also fails
+        // closed, and the already-reviewed row keeps its marker.
+        let changedSequence = MobileAgentObservation(
+            host: ScreenFixture.host, bootId: ScreenFixture.boot,
+            paneId: ScreenFixture.firstPane.id, stateChangeSeq: 2, revision: 7,
+            status: "done", reading: .reported, coverage: .none,
+            observedAtMs: ScreenFixture.observedAt, lastSeenMs: ScreenFixture.observedAt)
+        assertMissingAgent(try store.markBriefingReviewed(firstKey, on: profile,
+                                                         live: changedSequence))
+        let missingLive = observation(pane: "fixture-pane-missing", status: "done")
+        assertMissingAgent(try store.markBriefingReviewed(try key(missingLive), on: profile,
+                                                         live: missingLive))
+        XCTAssertEqual(try store.catalog().observedAgents.first {
+            $0.agent.paneId == ScreenFixture.firstPane.id
+        }?.agent.marks?.settled, true)
+    }
+
+    func testTheInSessionReloadAdoptsOnlyAnUnchangedHostAndProfiles() {
+        let host = SavedHost(id: UUID(),
+                             address: SSHAddress(hostname: "briefing.fixture", port: 22,
+                                                 username: "pilot"),
+                             login: .phoneKey)
+        let session = SavedSession(id: UUID(), hostID: host.id, name: "default")
+        var current = HostCatalog()
+        current.hosts = [host]
+        current.sessions = [session]
+        var observed = current
+        observed.sessions[0].lastStatus = SessionStatusSnapshot(
+            seenAt: Date(timeIntervalSince1970: 1_766_016_000), blocked: 0, working: 0,
+            hasIdle: true, location: [], agents: [])
+        XCTAssertTrue(CatalogReload.adoptsWhileInSession(observed, over: current))
+        var retagged = current
+        retagged.hosts[0].tags = ["review"]
+        XCTAssertFalse(CatalogReload.adoptsWhileInSession(retagged, over: current))
+        var renamed = current
+        renamed.sessions[0].name = "other"
+        XCTAssertFalse(CatalogReload.adoptsWhileInSession(renamed, over: current))
+    }
 }

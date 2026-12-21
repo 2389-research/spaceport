@@ -94,8 +94,9 @@ struct HostList: View {
                             path = []
                         }, briefingReviewed: { key in
                             briefingReviewed(key, for: presentation.connection.profile)
-                        }, markBriefingReviewed: { key in
-                            markBriefingReviewed(key, for: presentation.connection.profile)
+                        }, markBriefingReviewed: { key, live in
+                            markBriefingReviewed(key, live: live,
+                                                 for: presentation.connection.profile)
                         }) {
                             requestDisconnect(presentation.connection.profile) { path = [] }
                         }
@@ -903,14 +904,14 @@ struct HostList: View {
     }
 
     /// Marks exactly one Briefing row reviewed through the existing local
-    /// review marker path, failing closed when the saved row moved on. No
+    /// review marker path. The live projection row and the saved row must both
+    /// still be current finished work in the same daemon state; otherwise the
+    /// tap is refused with a notice rather than writing nothing silently. No
     /// other row's marker changes and no terminal is written.
-    private func markBriefingReviewed(_ key: BriefingRosterKey, for profile: HostProfile) {
+    private func markBriefingReviewed(_ key: BriefingRosterKey, live: MobileAgentObservation?,
+                                      for profile: HostProfile) {
         do {
-            guard let row = briefingAgent(key, on: profile, in: try store.catalog()) else {
-                throw ProfileError.missingAgent
-            }
-            try store.mark(.settle(true), row: row)
+            try store.markBriefingReviewed(key, on: profile, live: live)
             reload()
         } catch { notice = error.localizedDescription }
     }
@@ -926,7 +927,7 @@ struct HostList: View {
         case let .applied(latest):
             // A status or local review marker change reaches the Briefing screen
             // without reconciling the retained connections and their drafts.
-            if whileInSession && catalog.hosts == latest.hosts && catalog.profiles == latest.profiles {
+            if whileInSession && CatalogReload.adoptsWhileInSession(latest, over: catalog) {
                 catalog = latest
                 loadedCatalog = true
                 return

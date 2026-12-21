@@ -73,16 +73,29 @@ clock behind the report states no age.
 - `mobile/apple/Sources/SessionScreen.swift` passes `briefingReviewed` and
   `markBriefingReviewed` closures (default no markers) into
   `BriefingRosterScreen`; its init keeps defaults so existing callers compile.
+  The mark callback carries the live `MobileAgentObservation` looked up from
+  `connection.view` at tap time, so the marker path can revalidate the live row.
 - `mobile/apple/Sources/HostList.swift` supplies those closures from the saved
   catalog. `briefingReviewed` reads `HomeAgent.agent.marks?.settled` for the
-  exact `(profile.id, bootId, paneId)`; `markBriefingReviewed` finds that exact
-  saved row and calls the existing local review marker path
-  `ProfileStore.mark(.settle(true), row:)` (`AgentMarks.settled`), failing closed
-  with `missingAgent` when the saved row moved on, then reloads. No other row's
-  marker changes and no terminal is written. `reload(whileInSession:)` now adopts
-  a catalog whose hosts and profiles are unchanged so a status or marker change
-  reaches the open Briefing screen without reconciling retained connections or
-  their drafts.
+  exact `(profile.id, bootId, paneId)`; `markBriefingReviewed` delegates to
+  `ProfileStore.markBriefingReviewed(_:on:live:)`, reloads only after it
+  succeeds, and surfaces `ProfileError.missingAgent` as a notice otherwise. No
+  other row's marker changes and no terminal is written.
+- `mobile/apple/Sources/BriefingReviewMark.swift` (new) holds the guarded mark
+  path. It refuses with `ProfileError.missingAgent` when the live status is not
+  `done` or its report is retained, when the saved row is not `done` or its
+  state-change sequence differs from the live reading, or when the saved row is
+  missing; it then reads the catalog back and refuses if `settled` was not
+  recorded. This closes the silent no-op where `reviewOffer` saw live `done`
+  while `AgentMarks.apply(.settle(true), status:)` wrote nothing against a
+  saved snapshot that had moved off `done`. The existing
+  `ProfileStore.mark(.settle(true), row:)` (`AgentMarks.settled`) remains the
+  only write.
+- `mobile/apple/Sources/CatalogReload.swift` adds
+  `CatalogReload.adoptsWhileInSession(_:over:)` for the rule that a catalog
+  whose hosts and profiles are unchanged updates the saved status or local
+  review marker without reconciling retained connections or their drafts;
+  `HostList.reload(whileInSession:)` uses it.
 - Reused existing local review behavior: `AgentMarks.apply(.settle(true),
   status:)` only records settled work for the daemon's `done` status, and a new
   status or state-change sequence clears it. The detail therefore offers the
@@ -91,8 +104,8 @@ clock behind the report states no age.
   phone projection has no review boundary or change history, so the marker is
   this client's existing local per-agent marker, not a desktop boundary.
 
-No new source or test class was added, so `.github/workflows/ios-pr-tests.yml`
-and `scripts/ios-fixture-images.py` are unchanged. No new capture name was
+No new test class was added, so `.github/workflows/ios-pr-tests.yml` and
+`scripts/ios-fixture-images.py` are unchanged. No new capture name was
 exported; the existing synthetic roster fixture still compiles and passes.
 
 ### Before and after
@@ -111,10 +124,11 @@ Terminal is unchanged: exact verified pane through the existing walk.
 ## New and updated tests
 
 All cases live in existing test classes, so the CI allowlist does not change.
-They use synthetic readings, an injected clock and `AgentMarks` values; no
-connection, daemon, saved default, host or wall clock is read.
+They use synthetic readings, an injected clock, `AgentMarks` values and an
+isolated `UserDefaults` suite for the mark-path test; no live connection,
+daemon, host or wall clock is read.
 
-`mobile/apple/Tests/BriefingRosterScreenTests.swift` (8 existing + 5 new):
+`mobile/apple/Tests/BriefingRosterScreenTests.swift` (8 existing + 7 new):
 
 - `testTheDetailShowsTheChosenRowsEvidenceAndGaps`: the chosen finished row's
   detail carries its own name, status, age, latest-report evidence and
@@ -137,6 +151,16 @@ connection, daemon, saved default, host or wall clock is read.
 - `testTheTerminalStillOpensTheChosenRowsExactPane`: the finished row's Terminal
   offer is the verified `fixture-workspace-1`/`fixture-tab-2`/`fixture-pane-3`
   route, and offering it leaves focus, input target and go-to pending untouched.
+- `testTheMarkPathRecordsOnlyOneFinishedRowAndRefusesAStaleSavedRow` (review
+  fix): with a real `ProfileStore` in an isolated defaults suite and two saved
+  done `Mira` rows, `store.markBriefingReviewed` marks only the tapped row;
+  it refuses and writes nothing when the live reading is not done, when the
+  saved snapshot moved off done while live is done, when the state-change
+  sequence differs, or when the saved row is missing, and the already-reviewed
+  row keeps its marker.
+- `testTheInSessionReloadAdoptsOnlyAnUnchangedHostAndProfiles` (review fix):
+  `CatalogReload.adoptsWhileInSession` adopts a catalog whose only change is a
+  session's saved status, and refuses a retagged host or renamed session.
 
 `mobile/apple/Tests/BriefingDetailViewTests.swift` (11 existing + 1 new):
 
@@ -163,8 +187,8 @@ Xcode `26.0.1` (Build `17A400`), iOS Simulator SDK 26.0, simulator
 ```
 
 ```text
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.45s
-xcframework successfully written out to: /Users/clint/code/spaceport/.worktrees/759-briefing-b6i/mobile/.build/package.xOTd27/SpaceportMobileCore.xcframework
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.25s
+xcframework successfully written out to: /Users/clint/code/spaceport/.worktrees/759-briefing-b6i/mobile/.build/package.E8wmcb/SpaceportMobileCore.xcframework
 ⚙️  Generating plists...
 ⚙️  Generating project...
 ⚙️  Writing project...
@@ -207,14 +231,18 @@ production files unchanged against the worktree's built
 `SpaceportMobileCore.xcframework`: `AgentMarks`, `BriefingDetailView`,
 `BriefingEntry`, `BriefingRosterRows`, `BriefingRosterScreen`,
 `BriefingRosterSelection`, `BriefingRosterView`, `BriefingRoute`,
-`BriefingVisit`, `SessionDestination`, the generated `spaceport_mobile.swift`,
+`BriefingVisit`, `BriefingReviewMark`, `CatalogReload`, `HostProfiles`,
+`HomeAgent`, `SessionDestination`, the generated `spaceport_mobile.swift`,
 and the eleven real Briefing/destination test files. It adds stand-ins for app
-types outside the Briefing slice: `PaneActivity`, `HomeAgent`/`HomeAgentSection`
-(with the fields `AgentMarks` reads), `GoToPane`, `MobilePane.displayPaneTitle`,
-`TerminalPreferences`, `TerminalAppearance` and `SyntheticDraftFixture`.
+types outside the Briefing slice: `PaneActivity`, `GoToPane`,
+`MobilePane.displayPaneTitle`, `TerminalPreferences`, `TerminalAppearance`,
+`SyntheticDraftFixture`, `AgentCounts`, `AgentWidgetSnapshot`,
+`SpaceportAppShortcuts`, `AgentQuery` and `HostCatalog.lastOpenedSession`.
 `GoToPane` is the route's destination type, not an unrelated helper; CI
-`xcode-27` runs the same tests against the real type. The harness is not the
-repository project.
+`xcode-27` runs the same tests against the real type. The harness compiles
+`HostProfiles`/`HomeAgent`/`ProfileStore` so the new mark-path guard is exercised
+against the real store; it still does not compile `HostList` or `SessionScreen`,
+and it is not the repository project.
 
 ```sh
 xcodebuild -project SpaceportMobile.xcodeproj -scheme SpaceportMobile -configuration Debug \
@@ -222,42 +250,32 @@ xcodebuild -project SpaceportMobile.xcodeproj -scheme SpaceportMobile -configura
 ```
 
 ```text
-Test Suite 'BriefingDetailViewTests' passed at 2026-12-21 02:54:03.237.
-	 Executed 12 tests, with 0 failures (0 unexpected) in 0.013 (0.026) seconds
-Test Suite 'BriefingEntryTests' started at 2026-12-21 02:54:03.237.
-Test Suite 'BriefingEntryTests' passed at 2026-12-21 02:54:03.274.
-	 Executed 8 tests, with 0 failures (0 unexpected) in 0.034 (0.037) seconds
-Test Suite 'BriefingRosterRowsTests' started at 2026-12-21 02:54:03.274.
-Test Suite 'BriefingRosterRowsTests' passed at 2026-12-21 02:54:03.289.
-	 Executed 8 tests, with 0 failures (0 unexpected) in 0.012 (0.015) seconds
-Test Suite 'BriefingRosterScreenTests' started at 2026-12-21 02:54:03.290.
-Test Suite 'BriefingRosterScreenTests' passed at 2026-12-21 02:54:03.316.
-	 Executed 13 tests, with 0 failures (0 unexpected) in 0.021 (0.026) seconds
-Test Suite 'BriefingRosterSelectionTests' started at 2026-12-21 02:54:03.316.
-Test Suite 'BriefingRosterSelectionTests' passed at 2026-12-21 02:54:03.335.
-	 Executed 7 tests, with 0 failures (0 unexpected) in 0.016 (0.019) seconds
-Test Suite 'BriefingRosterTests' started at 2026-12-21 02:54:03.335.
-Test Suite 'BriefingRosterTests' passed at 2026-12-21 02:54:03.345.
-	 Executed 3 tests, with 0 failures (0 unexpected) in 0.008 (0.010) seconds
-Test Suite 'BriefingRosterViewTests' started at 2026-12-21 02:54:03.345.
-Test Suite 'BriefingRosterViewTests' passed at 2026-12-21 02:54:03.356.
-	 Executed 9 tests, with 0 failures (0 unexpected) in 0.008 (0.011) seconds
-Test Suite 'BriefingRouteTests' started at 2026-12-21 02:54:03.356.
-Test Suite 'BriefingRouteTests' passed at 2026-12-21 02:54:03.381.
-	 Executed 11 tests, with 0 failures (0 unexpected) in 0.009 (0.025) seconds
-Test Suite 'BriefingVisitTests' started at 2026-12-21 02:54:03.382.
-Test Suite 'BriefingVisitTests' passed at 2026-12-21 02:54:03.397.
-	 Executed 10 tests, with 0 failures (0 unexpected) in 0.012 (0.016) seconds
-Test Suite 'SessionDestinationTests' started at 2026-12-21 02:54:03.398.
-Test Suite 'SessionDestinationTests' passed at 2026-12-21 02:54:03.405.
-	 Executed 4 tests, with 0 failures (0 unexpected) in 0.003 (0.007) seconds
-Test Suite 'SyntheticBriefingRosterFixtureTests' started at 2026-12-21 02:54:03.405.
-Test Suite 'SyntheticBriefingRosterFixtureTests' passed at 2026-12-21 02:54:03.491.
-	 Executed 2 tests, with 0 failures (0 unexpected) in 0.085 (0.086) seconds
-Test Suite 'SpaceportMobileTests.xctest' passed at 2026-12-21 02:54:03.491.
-	 Executed 87 tests, with 0 failures (0 unexpected) in 0.221 (0.281) seconds
-Test Suite 'All tests' passed at 2026-12-21 02:54:03.492.
-	 Executed 87 tests, with 0 failures (0 unexpected) in 0.221 (0.282) seconds
+Test Suite 'BriefingDetailViewTests' passed at 2026-12-21 03:29:49.083.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 0.011 (0.023) seconds
+Test Suite 'BriefingEntryTests' passed at 2026-12-21 03:29:49.119.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.033 (0.036) seconds
+Test Suite 'BriefingRosterRowsTests' passed at 2026-12-21 03:29:49.132.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.011 (0.013) seconds
+Test Suite 'BriefingRosterScreenTests' passed at 2026-12-21 03:29:49.192.
+	 Executed 15 tests, with 0 failures (0 unexpected) in 0.054 (0.059) seconds
+Test Suite 'BriefingRosterSelectionTests' passed at 2026-12-21 03:29:49.207.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.012 (0.015) seconds
+Test Suite 'BriefingRosterTests' passed at 2026-12-21 03:29:49.216.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.008 (0.009) seconds
+Test Suite 'BriefingRosterViewTests' passed at 2026-12-21 03:29:49.232.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.007 (0.016) seconds
+Test Suite 'BriefingRouteTests' passed at 2026-12-21 03:29:49.253.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 0.012 (0.021) seconds
+Test Suite 'BriefingVisitTests' passed at 2026-12-21 03:29:49.278.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.011 (0.024) seconds
+Test Suite 'SessionDestinationTests' passed at 2026-12-21 03:29:49.290.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.010 (0.011) seconds
+Test Suite 'SyntheticBriefingRosterFixtureTests' passed at 2026-12-21 03:29:49.378.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.088 (0.088) seconds
+Test Suite 'SpaceportMobileTests.xctest' passed at 2026-12-21 03:29:49.379.
+	 Executed 89 tests, with 0 failures (0 unexpected) in 0.256 (0.319) seconds
+Test Suite 'All tests' passed at 2026-12-21 03:29:49.379.
+	 Executed 89 tests, with 0 failures (0 unexpected) in 0.256 (0.321) seconds
 ** TEST SUCCEEDED **
 ```
 
@@ -274,6 +292,8 @@ xcrun swiftc -parse -sdk "$SDK" -target arm64-apple-ios17.0-simulator \
   mobile/apple/Sources/BriefingRosterScreen.swift \
   mobile/apple/Sources/BriefingDetailView.swift \
   mobile/apple/Sources/BriefingRosterView.swift \
+  mobile/apple/Sources/BriefingReviewMark.swift \
+  mobile/apple/Sources/CatalogReload.swift \
   mobile/apple/Sources/SessionScreen.swift \
   mobile/apple/Sources/HostList.swift \
   mobile/apple/Tests/BriefingRosterScreenTests.swift \
@@ -315,7 +335,7 @@ just check-spec
 ```text
 ......................................................
 ----------------------------------------------------------------------
-Ran 54 tests in 1.864s
+Ran 54 tests in 1.491s
 
 OK
 ```
@@ -327,7 +347,7 @@ python3 -m unittest scripts/test_ios_fixture_images.py scripts/test_ios_failure_
 ```text
 ................................
 ----------------------------------------------------------------------
-Ran 32 tests in 1.183s
+Ran 32 tests in 1.185s
 
 OK
 ```
@@ -358,7 +378,8 @@ curl -fsS -o /tmp/b6i/mockup-readback.html -w "%{http_code} %{size_download}\n" 
 
 ## Failure cases found
 
-No product defect was found in this scope:
+The review round's P2 silent no-op is fixed below; no other product defect was
+found in this scope:
 
 - One of two same-named finished rows can be marked reviewed; the other row's
   marker is unchanged and re-marking a marked row writes nothing.
@@ -380,6 +401,45 @@ the repository simulator tests cannot build under Xcode 26.0.1 because
 `TerminalHeader.swift` needs the iOS 27.1 SDK and `SessionScreen.swift`'s
 pre-existing `terminalContent` expression exceeds Xcode 26.0.1's type-check
 budget.
+
+## Review follow-up
+
+Both reviewers returned on the B6I branch: **production: APPROVE** (P2s) and
+**tests/evidence: COMMENT** (P2s only, no P0/P1). This round addresses the P2s
+and records the remaining notes.
+
+- **P2 (production) — `Mark reviewed` could be a silent no-op.** `reviewOffer`
+  gates on the live projection (`done`), while `AgentMarks.apply(.settle(true),
+  status:)` gates on the saved snapshot's status. If the saved snapshot had
+  moved off `done` since the last `recordLastSeen` write (or the saved row was
+  missing), `store.mark` could succeed writing nothing and the offer recomputed
+  to `.mark` again. Fixed by carrying the live `MobileAgentObservation` from
+  `SessionScreen` and guarding the write in
+  `ProfileStore.markBriefingReviewed(_:on:live:)`: live status must be `done`
+  with a reported reading, the saved row must be `done` with the same
+  state-change sequence, and the catalog is read back to confirm `settled` was
+  recorded. Every refusal throws `ProfileError.missingAgent`, which
+  `HostList` shows as a notice rather than a silent no-op; fail-closed behaviour
+  is kept. Added `testTheMarkPathRecordsOnlyOneFinishedRowAndRefusesAStaleSavedRow`.
+- **P2 (tests/evidence) — CI coverage sentence overstated.** CI `xcode-27`
+  compiles `HostList` and `SessionScreen`; the new mark-path guard is covered by
+  `BriefingRosterScreenTests.testTheMarkPathRecordsOnlyOneFinishedRowAndRefusesAStaleSavedRow`
+  through the real `ProfileStore`, and the reload adoption rule by
+  `testTheInSessionReloadAdoptsOnlyAnUnchangedHostAndProfiles` through
+  `CatalogReload.adoptsWhileInSession`. `HostList`'s private callback wiring
+  (`briefingReviewed` / `markBriefingReviewed` invocation and the `reload()`
+  call) is compiled by CI but still has no HostList-targeted test until one
+  lands. The local harness now also compiles `HostProfiles`, `HomeAgent`,
+  `AgentMarks`, `CatalogReload` and `BriefingReviewMark` with stand-ins for
+  unrelated app types (`AgentCounts`, `AgentWidgetSnapshot`,
+  `SpaceportAppShortcuts`, `AgentQuery`, `lastOpenedSession`), while still not
+  compiling `HostList` or `SessionScreen`.
+- **P2 notes — line ceiling, mockup verification, device checks.**
+  `HostList.swift` is 973/1000 lines; the next Briefing slice will hit the
+  ceiling and should split its HostList additions. Human verification of the
+  interactive mockup is still outstanding (`spaceport-briefing-b6i`, v1; no
+  visible change this round). Device VoiceOver, Dynamic Type and UI tests were
+  not run.
 
 ## Not run
 
@@ -406,9 +466,13 @@ budget.
 - Local Xcode is 26.0.1; the app target requires Xcode 27.1. The harness proves
   the touched Briefing files compile and the Briefing tests pass against the
   generated binding, but it uses stand-ins for app types outside the Briefing
-  slice and is not the repository app target. CI `xcode-27` compiles and tests
-  the real `HostList`, `SessionScreen` and `ProfileStore` wiring, which the
-  local harness does not compile.
+  slice and is not the repository app target. CI `xcode-27` compiles the real
+  `HostList` and `SessionScreen`; the mark-path guard and reload-adoption rule
+  are covered through `ProfileStore.markBriefingReviewed` and
+  `CatalogReload.adoptsWhileInSession` tests in `BriefingRosterScreenTests`,
+  while HostList's private callback wiring itself is only compiled until a
+  HostList-targeted test lands. The local harness does not compile `HostList`
+  or `SessionScreen`.
 - The phone projection retains no change history or review boundary, so the
   detail states the latest report and the no-history gap and the review marker
   is the client's existing local `AgentMarks.settled` per-agent marker. A
