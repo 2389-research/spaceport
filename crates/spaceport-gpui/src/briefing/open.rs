@@ -32,11 +32,40 @@ use spaceport_client::{
     },
     navigation::Missing,
     protocol::ClientShellSnapshot,
-    session_key::{Location, SessionKey},
+    session_key::{Location, Place, SessionKey},
 };
 
 /// One reading of the row's session or of the place that pane is in now.
 type Read = Reading<ConnectTarget, Unnamed, Unnamed>;
+
+/// The one pane of `roster` the session `selection` names may open now,
+/// verified against `snapshot`, the live reading the window shows; or why it
+/// opens none.
+///
+/// The selection is resolved by its exact stable key first, so a key a reading
+/// no longer names is refused rather than opened as whichever session now holds
+/// its pane. The accepted pane then passes the same verification
+/// [`pane_to_focus`] gives a pane named outside the window.
+pub(crate) fn selection_to_focus(
+    roster: &Roster,
+    snapshot: Option<&ClientShellSnapshot>,
+    selection: &Selection,
+) -> Result<String, Refusal> {
+    let row = selection.resolve(roster).map_err(Refusal::of_selection)?;
+    let Some(pane) = named_pane(row.session()) else {
+        return Err(Refusal::Unlisted);
+    };
+    pane_to_focus(roster, snapshot, pane)
+}
+
+/// The Herdr 1 pane `key` names, or `None` for a key with no place.
+fn named_pane(key: &selection::Key) -> Option<&str> {
+    match key.location().place()? {
+        Place::Herdr { pane, .. } => Some(pane.as_str()),
+        // A Herdr 1 roster names no Core terminal, so no row is one.
+        Place::Core(terminal) => match *terminal {},
+    }
+}
 
 /// The one pane of `roster` a caller may open now, verified against `snapshot`,
 /// the live reading the window shows; or why it opens none.

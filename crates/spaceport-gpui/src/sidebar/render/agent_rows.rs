@@ -303,8 +303,7 @@ impl SpaceportWindow {
             }),
         )
         .on_click(cx.listener(move |this, _, window, cx| {
-            this.visit_agent(&navigate_endpoint, &id, cx);
-            window.focus(&this.focus, cx);
+            this.visit_agent(&navigate_endpoint, &id, window, cx);
         }))
     }
 
@@ -312,18 +311,28 @@ impl SpaceportWindow {
     /// or the creature of the fleet garden that stands for it: the cartridge is
     /// a pointer shortcut onto this visit and not an action of its own.
     ///
-    /// A selection is the one visit the saved entry choice answers for, and
-    /// this build draws no Briefing, so the choice keeps the pane the row
-    /// opened before the choice existed. A window that draws one opens it where
-    /// this opens the pane (#752). An explicit Terminal shortcut and a restored
-    /// window never come through here, so no choice moves them.
-    pub(crate) fn visit_agent(&mut self, endpoint: &str, pane: &str, cx: &mut Context<Self>) {
+    /// A selection is the one visit the saved entry choice answers for. With the
+    /// shipped choice, or in a build that draws no Briefing, it opens the pane
+    /// the row always opened; with a Briefing choice this build opens the
+    /// roster surface, which keeps the row selected by its stable key and
+    /// offers Terminal as its own target. An explicit Terminal shortcut and a
+    /// restored window never come through here, so no choice moves them.
+    pub(crate) fn visit_agent(
+        &mut self,
+        endpoint: &str,
+        pane: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if crate::agent_entry::opens_pane(
             &self.config,
             AgentVisit::Selection,
             crate::agent_entry::BRIEFING_DRAWN,
         ) {
             self.navigate_endpoint(endpoint, NavigationTarget::Pane(pane), cx);
+            window.focus(&self.focus, cx);
+        } else {
+            self.open_briefing(endpoint, pane, window, cx);
         }
     }
 }

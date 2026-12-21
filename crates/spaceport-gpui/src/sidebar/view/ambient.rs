@@ -176,8 +176,7 @@ impl AmbientView {
             },
             move |endpoint: &str, pane: &str, window: &mut Window, cx: &mut App| {
                 let _ = host.update(cx, |view, cx| {
-                    view.visit_agent(endpoint, pane, cx);
-                    window.focus(&view.focus, cx);
+                    view.visit_agent(endpoint, pane, window, cx);
                 });
             },
         );

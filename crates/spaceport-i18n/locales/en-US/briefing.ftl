@@ -61,6 +61,26 @@ briefing-chosen-unavailable = This device has not reported its agents yet.
 briefing-chosen-unidentified = The agent you chose could not be placed in this list.
 briefing-chosen-wrong-host = The agent you chose is on another device.
 
+# The open Briefing surface across the window's body: the roster of one device
+# and the one action that leaves it for a chosen agent's exact terminal.
+# $host is the saved device label; $name is the agent's own row name.
+briefing-surface-title = Briefing
+briefing-surface-label = Briefing for { $host }
+briefing-surface-close = Back to terminal
+briefing-terminal = Terminal
+briefing-terminal-label = Open the terminal for { $name } on { $host }
+
+# Why a chosen row opens no terminal. Each case stays apart so the person is
+# told what changed instead of being given a substitute pane.
+briefing-open-unread = This device has not reported its agents yet, so no terminal opens.
+briefing-open-unlisted = This agent is no longer listed on this device, so no terminal opens.
+briefing-open-ambiguous = This agent is listed twice, so no single terminal is yours to open.
+briefing-open-unverified = This window cannot verify the agent's pane, so no terminal opens.
+briefing-open-elsewhere = The agent's pane is no longer the place it was listed in, so no terminal opens.
+briefing-open-missing = The agent's place is gone from this device's reading, so no terminal opens.
+briefing-open-context = This reading contradicts itself, so no terminal opens.
+briefing-open-blocked = This window could not open the terminal now, so no terminal opens.
+
 # The detail of one session: its catch-up since the person's last check, then
 # every stretch this client cannot account for. The name, status, times and
 # status words are the roster's own, so a row and its detail agree.
