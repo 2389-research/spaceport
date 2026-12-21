@@ -622,7 +622,7 @@ impl PortForwards {
         });
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn listed_len(&self) -> usize {
         self.listed_open_count()
     }

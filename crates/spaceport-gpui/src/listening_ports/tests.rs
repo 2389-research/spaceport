@@ -7,10 +7,9 @@ use super::{
     scan::{Bind, COMMAND, Link, MAX_ARGS, MAX_PORTS, Origin, Port, Scan, parse},
     tunnel::{self, Key},
 };
-use crate::{
-    Error,
-    port_forward::{self, Origin as ForwardOrigin, PortForwards},
-};
+use crate::Error;
+#[cfg(unix)]
+use crate::port_forward::{self, Origin as ForwardOrigin, PortForwards};
 use spaceport_client::ConnectTarget;
 use spaceport_remote::Host;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
