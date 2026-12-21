@@ -1,11 +1,11 @@
-//! What B1's model is held to through the box's own session: the baseline a
-//! build with B1 off draws, the stills that admit nothing, and the switches and
-//! resizes that may not reroll what an open drew.
+//! What B1's model is held to through the box's own session: the generative
+//! model every open runs now, the baseline kept for the parity tests, the stills
+//! that admit nothing, and the switches and resizes that may not reroll what an
+//! open drew.
 
 use super::*;
-use crate::about::model::{self, Mode, Model, Point, Sample, Seed};
+use crate::about::model::{Mode, Model, Point, Sample, Seed};
 use gpui::{TestAppContext, px, size};
-use std::ffi::OsStr;
 
 /// The seed the kit's goldens pin.
 const SEED: u32 = 0x2389;
@@ -15,9 +15,8 @@ fn open() -> AboutSession {
     AboutSession::open(Demo::Starfield, Field::Ok, false)
 }
 
-/// Poses the generative model on `session`, which is what a development build's
-/// pin asks for: a test process keeps no pin of its own, so B1 is posed rather
-/// than asked for.
+/// Poses the generative model on `session` with the kit's fixed seed, so a test
+/// reads a known seed rather than the open's own draw.
 fn pose(session: &mut AboutSession) {
     let held = session.still();
     session.model = Model::new(Mode::Generative(Seed::fixed(SEED)), held);
@@ -39,23 +38,31 @@ fn geometry() -> Vec<Sample> {
         .collect()
 }
 
-/// The model's switch is a development build's and nothing else: a release build
-/// always runs the baseline, and an absent pin asks for nothing.
+/// Every open runs the generative model now (B1 shipped, #1517 Q7): its seed
+/// is the open's own draw, and a still open is held from its first frame.
 #[test]
-fn the_generative_model_is_asked_for_by_a_development_build_only() {
-    let set = OsStr::new("1");
-    assert!(model::asked_for(Some(set), true));
-    assert!(
-        !model::asked_for(Some(set), false),
-        "a release build asked for B1"
-    );
-    assert!(!model::asked_for(None, true), "an absent pin asked for B1");
-    assert_eq!(model::GENERATIVE, "SPACEPORT_ABOUT_B1");
+fn every_open_runs_the_generative_model() {
+    let mut running = Model::opening(false);
+    assert!(running.generative(), "an open runs the baseline");
+    running.advance(0.5);
+    assert_eq!(running.visual(), 0.5, "an open runs no clock");
+
+    // A still open commits nothing: its switch clears the traces instead.
+    let mut held = Model::opening(true);
+    assert!(held.generative());
+    held.present(&[Sample {
+        channel: 0,
+        feature: 0,
+        point: Point { x: 0.5, y: 0.5 },
+        tangent: 0.,
+    }]);
+    held.leave(Scene::OuterTrack);
+    assert_eq!(held.residue().count(), 0, "a still open kept a batch");
 }
 
-/// A box that runs the baseline — every release build, and a development one
-/// whose pin does not ask for B1 — carries no seed, no impulse and no residue,
-/// whatever it is asked to do.
+/// A session that runs the baseline before its window opens — the session's
+/// own default, and the parity mode — carries no seed, no impulse and no
+/// residue, whatever it is asked to do.
 #[test]
 fn a_baseline_open_carries_nothing_of_b1() {
     let mut session = open();

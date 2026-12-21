@@ -125,11 +125,10 @@ impl SpaceportWindow {
         // opens under it opens on a composed still.
         self.about = AboutSession::open(opening.demo, Field::Ok, cx.reduce_motion());
         self.about.scene = opening.scene;
-        // B1's model, taken once an open beside the pick: the baseline in every
-        // release build and in a development one whose pin does not ask for it,
-        // which holds no seed, no impulse, no residue and no clock at all. A
-        // box that opens under the host's reduced motion opens held, so nothing
-        // of the model is carried into a still.
+        // B1's model, taken once an open beside the pick: the generative one
+        // every build runs now, seeded from the box's own entropy. A box that
+        // opens under the host's reduced motion opens held, so nothing of the
+        // model is carried into a still.
         self.about.model = model::Model::opening(cx.reduce_motion());
         // Every open starts silent: the reader's consent is the press of the
         // Music control, and nothing of the last open's sound is left to hear.
