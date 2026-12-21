@@ -149,13 +149,23 @@ fn snooze(_id: &str, _seconds: u64, _cx: &mut App) -> Response {
 /// What became of the last Rex mutation this app asked a device for, and the
 /// step that follows it. Nothing is sent to a device to answer, and a request
 /// still out is reported as out rather than as the outcome before it.
+/// `rex receipt` answers for the run, not for one window: a run that registered
+/// no device has asked nothing of one, and its own ledger says so.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn receipt(cx: &mut App) -> Response {
-    let Some(monitor) = crate::rex::Monitor::try_current(cx) else {
+    if let Some(monitor) = crate::rex::Monitor::try_current(cx) {
+        return replied(
+            monitor.workspace_receipt(),
+            "The Rex receipt cannot be reported",
+        );
+    }
+    if !crate::rex::informed(cx) {
         return Response::error(ErrorCode::Unsupported, "Rex observation is disabled");
-    };
+    }
+    // No device is registered, so the ledger this run asked nothing of answers
+    // for it: the runtime's own receipt, never a document written here.
     replied(
-        monitor.workspace_receipt(),
+        spaceport_rex_runtime::operation::Ledger::default().report(),
         "The Rex receipt cannot be reported",
     )
 }
@@ -167,23 +177,20 @@ fn receipt(_cx: &mut App) -> Response {
 }
 
 /// Every connected device's agents in one answer, without any roster or
-/// terminal contents. A window with no Rex surface at all has nothing to
-/// supervise, and says Rex is off rather than answering an empty fleet.
+/// terminal contents. Rex off in this run has nothing to supervise and refuses;
+/// Rex on with nothing connected answers the empty fleet, at exit 0.
 fn agents(cx: &mut App) -> Response {
     #[cfg(any(target_os = "macos", target_os = "linux", test))]
     {
-        if crate::rex::Monitor::all(cx).is_empty() {
-            return Response::error(ErrorCode::Unsupported, "Rex observation is disabled");
-        }
-        Response::Rex {
-            reply: crate::rex::fleet::report(cx),
+        if crate::rex::informed(cx) {
+            return Response::Rex {
+                reply: crate::rex::fleet::report(cx),
+            };
         }
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
-    {
-        let _ = cx;
-        Response::error(ErrorCode::Unsupported, "Rex observation is disabled")
-    }
+    let _ = cx;
+    Response::error(ErrorCode::Unsupported, "Rex observation is disabled")
 }
 
 fn focus(
@@ -499,7 +506,9 @@ impl Global for Ticker {}
 
 /// Parks a reader until the fleet differs from the revision it names, or
 /// `wait_seconds` runs out. The answer carries the whole fleet and the
-/// cursor to resume after, so a reader that fell behind misses no row.
+/// cursor to resume after, so a reader that fell behind misses no row. Only a
+/// run with Rex off refuses: a fleet with no device still parses, and a reader
+/// with no cursor is answered by the first wake.
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 fn watch(
     after: Option<u64>,
@@ -509,7 +518,7 @@ fn watch(
     watches: &mut Watches,
     cx: &mut App,
 ) {
-    if crate::rex::Monitor::all(cx).is_empty() {
+    if !crate::rex::informed(cx) {
         incoming.respond(Response::error(
             ErrorCode::Unsupported,
             "Rex observation is disabled",

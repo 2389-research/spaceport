@@ -405,20 +405,17 @@ impl Devices {
         {
             report["target"] = json!(target);
         }
-        report["devices"] = self
-            .hosts
+        report["devices"] = crate::rex::catalog::walk(cx)
             .iter()
-            .map(|host| {
-                let monitor = Monitor::find(Some(&host.target), cx);
-                let state =
-                    monitor.map_or_else(|| json!("disconnected"), |m| json!(m.session.health()));
-                let sessions = monitor
+            .filter_map(|candidate| {
+                let saved = candidate.saved?;
+                let sessions = candidate
+                    .monitor
                     .and_then(|m| m.observation.as_ref())
                     .map(|o| o.spaces.len());
-                // What a person can ask this device now, read from the same
-                // proof the doctor and the panel use, so none of them disagree.
-                let abilities = crate::rex::doctor::abilities_of(monitor, cx);
-                json!({"label":host.label,"target":host.target,"state":state,"sessions":sessions,"abilities":abilities})
+                // The state and every ability come from the one candidate the
+                // doctor reports, so `rex list` and `rex doctor` agree.
+                Some(json!({"label":saved.label,"target":saved.target,"state":candidate.state(),"sessions":sessions,"abilities":candidate.abilities}))
             })
             .collect();
         report

@@ -8,6 +8,7 @@ mod pipe_status;
 mod rex;
 mod rex_attention;
 mod rex_watch;
+mod rex_windowless;
 
 #[test]
 fn a_huge_wait_is_clamped_instead_of_overflowing() {

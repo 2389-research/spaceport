@@ -19,6 +19,8 @@ pub(crate) mod budget;
 mod connections;
 pub(crate) use connections::Fleet;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) mod catalog;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod doctor;
 pub(crate) mod fleet;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -199,14 +201,19 @@ impl Row {
     }
 }
 
-/// Whether this app run holds any Rex state a read-only command can report:
-/// the preference's device catalog, or an observation.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+/// Whether Rex is on in this app run: the saved device catalog, or a device
+/// this run registered. A run with neither is off, and a read-only command
+/// refuses it rather than answering an empty one.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub(crate) fn informed(cx: &App) -> bool {
-    Monitor::try_current(cx).is_some()
-        || cx
-            .try_global::<crate::menu::devices::RexDevices>()
-            .is_some()
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    if cx
+        .try_global::<crate::menu::devices::RexDevices>()
+        .is_some()
+    {
+        return true;
+    }
+    !Monitor::all(cx).is_empty()
 }
 
 pub(crate) fn report(cx: &App) -> Option<Value> {

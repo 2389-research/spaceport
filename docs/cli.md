@@ -421,8 +421,9 @@ disconnect it there or restart. No device command starts, stops or reconnects
 a server, and none stops a shell.
 
 `rex list` reads the running app's last Rex observation. It never starts Rex,
-joins a session or requests a refresh. Rex is off by default. A disabled
-observer returns `unsupported` (exit 8).
+joins a session or requests a refresh. Rex is off by default, and a run with
+Rex off is the only one that returns `unsupported` (exit 8): a run with Rex on
+answers from the catalog it holds even when no device is connected.
 
 `spaceport rex list --json` reports `state` (`disconnected`, `connecting`, `live`, `stale`,
 `denied` or `error`), `observed_at` (Unix seconds), `overloaded` and `roster`. The time
@@ -487,7 +488,8 @@ parent. Report fields this client does not know are kept under `unknown` as
 bounded JSON data, never instructions: at most eight fields, each key at most
 64 characters and each value at most 256 serialized bytes, with extra fields
 dropped while the known record still decodes. The answer holds no roster and
-no terminal contents. It exits 8 when the window has no Rex surface at all.
+no terminal contents. It exits 8 only when Rex is off in this run; a run with
+Rex on and nothing connected answers the empty fleet.
 
 The text prints the same rows in the same order: a line per device with its
 connection state and observation time, then each agent's state,
@@ -497,7 +499,9 @@ report with an `id` of its own follows on an indented line with its state,
 kind, title, reason, and, when sent, its app, owner as `name:pid` and progress.
 The words are the ones the JSON carries: `blocked` means the agent waits for
 you, usually for an approval, `error` is a failure, `done` is finished work,
-and `no report` means the terminal reports no status at all.
+and `no report` means the terminal reports no status at all. With no device
+connected the text says `No Rex device is connected`, and the JSON is still
+the empty fleet.
 
 `QUERY` keeps the agents whose host, session, block, name, label, report ID,
 kind, title, reason, app, owner, progress or state contains it, and a device
@@ -644,8 +648,10 @@ sixteen waiting requests at once, answering the rest `busy` (exit 6). A wake
 the socket could not deliver leaves that reader to resume from the last cursor
 it printed. Watching reads the observation, so it never attaches, types or
 reconnects; a device that is not `live` keeps its last rows, and each line's
-device `state` says which. The stream exits 8 when Rex is disabled, 3 when the
-app stops, and 7 when a wake does not arrive in time.
+device `state` says which. The stream exits 8 only when Rex is off in this
+run, 3 when the app stops, and 7 when a wake does not arrive in time. A fleet
+with nothing connected is still a fleet: a reader with no cursor is answered by
+the first wake, which carries the empty device list and its cursor.
 
 `spaceport rex focus SESSION_ID BLOCK_ID` selects a workspace, tab and pane in the target window.
 Pass both exact IDs from the same entry in the roster. The command never attaches, sends text or retries.
@@ -687,7 +693,7 @@ not list before the request, which nothing proves came from it, and
 `needs_review` says a lost reply may still be running: read `rex list` before
 asking again. Every outcome exits 0, because the receipt is what the app
 recorded and not a verdict on the caller. It reads the app's own record, so it
-never opens a device.
+never opens a device, and a run that has asked no device answers `none`.
 
 ### Settings and services
 

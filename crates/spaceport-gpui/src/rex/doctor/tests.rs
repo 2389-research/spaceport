@@ -5,6 +5,7 @@
     reason = "2026-12-13: fixture setup and assertions must fail on unexpected errors"
 )]
 use super::*;
+use crate::menu::devices::RexDevices;
 use crate::rex::{Monitor, tests::sample};
 use serde_json::json;
 use spaceport_control_protocol::protocol::rex::{

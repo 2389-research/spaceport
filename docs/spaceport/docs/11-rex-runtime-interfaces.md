@@ -122,10 +122,12 @@ pending operation survives one: the pending operation dies with its epoch ("no o
 survives one") and its ticket cancels the request that sent it. The last reported receipt is the
 one thing that stands: it reports what a person read, and the CLI quotes it (`spaceport rex
 receipt`), so a lost device or a replaced epoch does not erase it — wiping it would make the CLI
-claim nothing happened after a drop. One pending operation per
-device: a second request is refused while one is pending, and a settle from a replaced generation
-or a released ticket writes nothing. A settle records the receipt but holds the reservation until
-the device releases it, so nothing is asked twice while the answer is followed to its terminal.
+claim nothing happened after a drop. That receipt belongs to this run: quitting drops the fleet
+with its ledgers, so the next launch answers `none` until it asks a device again. One pending
+operation per device: a second request is refused while one is pending, and a settle from a
+replaced generation or a released ticket writes nothing. A settle records the receipt but holds
+the reservation until the device releases it, so nothing is asked twice while the answer is
+followed to its terminal.
 
 ## 6. Subscriptions, snapshot boundary and ordering
 
@@ -290,7 +292,7 @@ mobile clients reporting the same thing.
 
 ### Inspect a running app's Rex state
 
-`spaceport rex list --json` answers from state the window already holds and starts nothing:
+`spaceport rex list --json` answers from state the run already holds and starts nothing:
 
 ```console
 $ spaceport rex list --json
@@ -300,7 +302,7 @@ $ spaceport rex list --json
 
 `roster` is one `Roster` (§3) and is elided here; `state` is the device's health, `overloaded`
 says the window is behind by more than eight complete rosters, and each entry of `devices` names a
-saved record with the connection state the window holds for it. `target` and `selected` appear only
+saved record with the connection state the run holds for it. `target` and `selected` appear only
 while the window holds that state. What one device can do now is `spaceport rex doctor`, which
 carries the same `Ability` values the picker uses; one entry of `devices[].abilities` is exactly:
 
@@ -358,8 +360,17 @@ Left open, with its owner:
   refusal is the contract for a caller that holds the session. What stays in GPUI for now: the
   terminal worker thread and `Mailbox` (`core_terminals/`), and the executor that waits a backoff
   and opens the device again (`rex/recovery.rs`), which is
-  [#1047](https://github.com/2389-research/spaceport/issues/1047)'s. Remaining #1046 slices:
-  the CLI read path (slice 4).
+  [#1047](https://github.com/2389-research/spaceport/issues/1047)'s.
+  Slice 4 of #1046 settled the CLI read path: `rex list`, `agents`, `doctor`, `receipt` and
+  `watch` answer from state the run already holds, with no window and nothing started, and
+  `Unsupported` now means exactly one thing — Rex is off in this run (no saved device catalog and
+  an empty fleet registry). A run with Rex on and nothing registered answers instead: the empty
+  `rex.fleet.v1` document from `agents`, a `watch` first wake on the empty fleet, the runtime's own
+  `operation::Ledger::default().report()` (`receipt::none`) from `receipt`, and an `Unknown`
+  verdict from `doctor`. `rex::informed` is the one predicate those reads share, so they cannot
+  disagree about whether Rex is on. One catalog walk (`rex/catalog.rs`) over the saved catalog and
+  the registered devices gives `rex list` and `rex doctor` the same state and abilities per
+  device.
 - Mobile consumption of the runtime is #552's, under its own build, trust and release rules; the
   shared types here are the ones it may use.
 - Direct Tailscale HTTPS has no recorded live qualification yet (#1068), and no live mixed-version

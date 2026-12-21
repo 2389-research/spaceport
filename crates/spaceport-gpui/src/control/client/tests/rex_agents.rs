@@ -223,17 +223,18 @@ fn a_child_without_a_reason_leaves_no_column_behind() {
 }
 
 #[test]
-fn an_answer_with_no_devices_prints_nothing() {
+fn an_empty_fleet_says_no_device_is_connected() {
     let output = rex::agents_output(
         json!({"schema": "rex.fleet.v2", "devices": []}),
         &Filter::default(),
     )
     .unwrap();
-    assert_eq!(output.text, "");
+    assert_eq!(output.text, "No Rex device is connected");
     assert_eq!(
         output.json,
         json!({"schema": "rex.fleet.v2", "devices": []})
     );
+    assert_eq!(output.status, 0);
 }
 
 #[test]
