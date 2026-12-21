@@ -35,14 +35,15 @@ enum BriefingRosterOffer {
 ///
 /// Terminal is a separate accessible target for the selected row, pinned in a
 /// footer below the scrolling list so it stays reachable however many rows
-/// there are. It is offered only when ``BriefingRosterOffer`` verifies the
-/// exact live pane, and the caller opens it with the navigation the rest of the
-/// app already uses; this screen never opens a preview, a replacement session,
-/// generated input or a replay. Choosing a row opens that row's
-/// ``BriefingDetailView`` with the projection's latest report and stated gap;
-/// the detail offers the caller's local review marker path for one finished
-/// row, and returning to the roster keeps the selection and every other row's
-/// marker as they were. This screen never changes a marker itself.
+/// there are, and Command-Return triggers the same action. It is offered only
+/// when ``BriefingRosterOffer`` verifies the exact live pane, and the caller
+/// opens it with the navigation the rest of the app already uses; this screen
+/// never opens a preview, a replacement session, generated input or a replay.
+/// Choosing a row opens that row's ``BriefingDetailView`` with the
+/// projection's latest report and stated gap; the detail offers the caller's
+/// local review marker path for one finished row, and returning to the roster
+/// keeps the selection and every other row's marker as they were. This screen
+/// never changes a marker itself.
 struct BriefingRosterScreen: View {
     /// The projection of the session this roster shows, or `nil` before one is
     /// read.
@@ -159,7 +160,7 @@ struct BriefingRosterScreen: View {
         if let view, let detail = visit.detail(in: view, generation: generation, at: nowMs) {
             let outcome = visit.route(in: view, generation: generation) ?? .refused(.noReading)
             BriefingDetailView(detail: detail, name: name, route: outcome, openTerminal: openTerminal,
-                               review: review,
+                               location: location, review: review,
                                markReviewed: { _ = Self.markReviewed(review, using: markReviewed) })
         } else if case let .unavailable(reason) = offer {
             Text(verbatim: reason.statement)
@@ -176,14 +177,22 @@ struct BriefingRosterScreen: View {
         switch offer {
         case .none:
             EmptyView()
-        case let .terminal(route, item):
+        case let .terminal(_, item):
             VStack(spacing: 0) {
                 Divider()
-                Button { openTerminal(route) } label: {
-                    Label("Terminal", systemImage: "terminal").frame(maxWidth: .infinity, minHeight: 44)
+                Button { activate(offer) } label: {
+                    HStack(spacing: 8) {
+                        Label("Terminal", systemImage: "terminal")
+                        Spacer(minLength: 4)
+                        BriefingTerminalKeyCap()
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
+                .keyboardShortcut(BriefingTerminalShortcut.key,
+                                  modifiers: BriefingTerminalShortcut.modifiers)
                 .accessibilityLabel(Text(verbatim: Self.terminalSpeech(item, location: location)))
+                .accessibilityHint(Text(verbatim: BriefingTerminalShortcut.hint))
                 .accessibilityIdentifier("briefing.roster.terminal")
                 .padding(.horizontal, 16).padding(.vertical, 10)
             }
@@ -199,6 +208,13 @@ struct BriefingRosterScreen: View {
             }
             .background(Color(uiColor: .secondarySystemGroupedBackground))
         }
+    }
+
+    /// Activates the pinned Terminal shortcut through the shared wiring, which
+    /// opens only a verified route and calls nothing for a refusal.
+    private func activate(_ offer: BriefingRosterOffer) {
+        BriefingTerminalShortcut.run(BriefingTerminalShortcut.activation(for: offer),
+                                     open: openTerminal)
     }
 
     private func choose(_ key: BriefingRosterKey) {
@@ -269,8 +285,7 @@ struct BriefingRosterScreen: View {
     /// What a screen reader hears on the selected row's Terminal, naming the
     /// agent the route opens and the location it belongs to.
     static func terminalSpeech(_ item: BriefingRosterItem, location: String) -> String {
-        let place = location.trimmingCharacters(in: .whitespacesAndNewlines)
-        return place.isEmpty ? "Terminal, \(item.name)" : "Terminal, \(item.name), \(place)"
+        BriefingTerminalShortcut.controlSpeech(item, location: location)
     }
 
     /// What the detail says when the split layout has no row chosen yet.

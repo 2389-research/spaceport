@@ -288,6 +288,68 @@ final class BriefingDetailViewTests: XCTestCase {
         XCTAssertEqual(Detail.terminalSpeech(item), "Terminal, Mira")
     }
 
+    func testTheDetailTerminalShortcutOpensTheDrawnRowAndStaysOnRefusal() throws {
+        // The detail's Terminal shortcut runs the same shared activation: it
+        // opens the exact pane and anchor the route names, and a refused route
+        // calls nothing and stays in Briefing with the existing wording.
+        let view = projection(observations: [observation(),
+                                             observation(pane: Fixture.otherPane.id,
+                                                         status: "working")])
+        let anchor = FixtureAnchor(row: 2, query: "release")
+        let visit = tapped(try rosterKey(of: observation()), in: view, from: anchor)
+        let item = try detailItem(visit, in: view, name: name)
+        let offered = terminal(for: item, visit, in: view)
+        var opened: [BriefingRoute<FixtureAnchor>] = []
+        let route = BriefingTerminalShortcut.run(
+            BriefingTerminalShortcut.activation(for: offered)) { opened.append($0) }
+        XCTAssertEqual(opened.count, 1)
+        XCTAssertEqual(route?.pane, GoToPane(workspace: Fixture.workspace, tab: Fixture.tab,
+                                             pane: Fixture.pane))
+        XCTAssertEqual(route?.selection.key, try rosterKey(of: observation()))
+        XCTAssertEqual(route?.anchor, anchor)
+        // Activating the shortcut focused, resized, attached and wrote nothing.
+        XCTAssertNil(view.focusedPane)
+        XCTAssertNil(view.inputTarget)
+        XCTAssertFalse(view.goToPending)
+
+        // An ended connection keeps the retained report and refuses the
+        // shortcut in place: no open callback, existing refusal wording.
+        let ended = projection(disconnected: true, observations: [observation(reading: .offline)])
+        let endedVisit = tapped(try rosterKey(of: observation()), in: ended, from: anchor)
+        let endedItem = try detailItem(endedVisit, in: ended, name: name)
+        let activation = BriefingTerminalShortcut.activation(
+            for: terminal(for: endedItem, endedVisit, in: ended))
+        guard case let .stay(reason) = activation else {
+            return XCTFail("a retained report stays in Briefing")
+        }
+        XCTAssertEqual(reason, .offline)
+        XCTAssertEqual(reason.statement, "Terminal needs an active, verified connection.")
+        var refusedOpens = 0
+        XCTAssertNil(BriefingTerminalShortcut.run(activation) { _ in refusedOpens += 1 })
+        XCTAssertEqual(refusedOpens, 0)
+
+        // An outcome that names another row has no detail Terminal shortcut.
+        let other = try XCTUnwrap(rosterRows(view)
+            .first { $0.key.paneId == Fixture.otherPane.id })
+        let otherItem = BriefingRosterView.item(for: other, name: name)
+        guard case .nothing = BriefingTerminalShortcut.activation(
+            for: terminal(for: otherItem, visit, in: view)) else {
+            return XCTFail("another row's outcome offers no detail shortcut")
+        }
+    }
+
+    func testTheDetailTerminalShortcutNamesTheHostForDuplicateNames() throws {
+        let view = projection(observations: [observation()])
+        let visit = tapped(try rosterKey(of: observation()), in: view)
+        let item = try detailItem(visit, in: view, name: name)
+        let location = "default · laptop · laptop.example"
+        XCTAssertEqual(Detail.terminalSpeech(item, location: location),
+                       "Terminal, Mira, \(location)")
+        XCTAssertEqual(Detail.terminalSpeech(item, location: "   "), "Terminal, Mira")
+        // Without a location the existing announcement stays exactly as it was.
+        XCTAssertEqual(Detail.terminalSpeech(item), "Terminal, Mira")
+    }
+
     func testTheReviewActionAndMarkerNameTheDrawnAgent() throws {
         let finished = observation(status: "done")
         let view = projection(observations: [finished])
