@@ -8,6 +8,10 @@ mod pipe_status;
 mod rex;
 mod rex_attention;
 mod rex_watch;
+// The windowless reads name the saved Rex devices, which exist on macOS and
+// Linux only.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod rex_windowless;
 
 #[test]
 fn a_huge_wait_is_clamped_instead_of_overflowing() {

@@ -639,6 +639,10 @@ pub(super) fn agents_output(json: Value, filter: &Filter) -> crate::Result<Outpu
             }
         }
     }
+    if lines.is_empty() {
+        // An empty fleet is an answer, and silence reads as a failure.
+        lines.push("No Rex device is connected".into());
+    }
     Ok(Output {
         text: lines.join("\n"),
         json: serde_json::to_value(fleet.document())?,

@@ -1,7 +1,10 @@
 // ABOUTME: Explain a Rex device, or the fleet, from the state the window holds.
 // ABOUTME: Report kinds and counts only, and read a device again only when asked.
-use super::{Health, Monitor, utc_seconds};
-use crate::menu::devices::RexDevices;
+use super::{
+    Health, Monitor,
+    catalog::{self, Candidate, id_of},
+    utc_seconds,
+};
 use crate::rex::hosts::Host;
 use gpui::App;
 use spaceport_control_protocol::protocol::rex::{
@@ -135,36 +138,7 @@ pub(crate) fn diagnose(named: Option<&str>, cx: &App) -> Answer {
 }
 
 pub(crate) fn diagnose_at(named: Option<&str>, now: u64, cx: &App) -> Answer {
-    let saved = RexDevices::saved(cx);
-    let monitors = Monitor::all(cx);
-    let mut candidates: Vec<Candidate> = Vec::new();
-    for record in saved {
-        let monitor = monitors
-            .iter()
-            .copied()
-            .find(|m| m.device.as_deref() == Some(record.target.as_str()));
-        candidates.push(Candidate {
-            monitor,
-            saved: Some(record),
-            target: record.target.clone(),
-        });
-    }
-    let mut unsaved: Vec<&Monitor> = monitors
-        .into_iter()
-        .filter(|m| {
-            candidates
-                .iter()
-                .all(|c| m.device.as_deref() != Some(c.target.as_str()))
-        })
-        .collect();
-    unsaved.sort_by_key(|m| m.device.as_deref().map(str::to_owned));
-    for monitor in unsaved {
-        candidates.push(Candidate {
-            monitor: Some(monitor),
-            saved: None,
-            target: monitor.device.as_deref().unwrap_or_default().to_owned(),
-        });
-    }
+    let candidates = catalog::walk(cx);
     // A named device is one the caller can point at without its address.
     let filtered = match named {
         Some(name) => {
@@ -195,7 +169,7 @@ pub(crate) fn diagnose_at(named: Option<&str>, now: u64, cx: &App) -> Answer {
     let mut jobs = Vec::new();
     for index in &filtered {
         let candidate = &candidates[*index];
-        let device = candidate.device(*index, now, cx);
+        let device = candidate.device(*index, now);
         if candidate.probeable() {
             jobs.push(ProbeJob {
                 index: *index,
@@ -212,42 +186,15 @@ pub(crate) fn diagnose_at(named: Option<&str>, now: u64, cx: &App) -> Answer {
     }))
 }
 
-struct Candidate<'a> {
-    monitor: Option<&'a Monitor>,
-    saved: Option<&'a Host>,
-    target: String,
-}
-
 impl Candidate<'_> {
-    /// A device the report names by `d1`, `d2`, … in the order it lists them:
-    /// a saved label, or the address only to find what was saved.
-    fn matches(&self, name: &str, index: usize) -> bool {
-        id_of(index) == name
-            || self
-                .saved
-                .is_some_and(|saved| saved.label.eq_ignore_ascii_case(name) || saved.target == name)
-    }
-
-    /// Only a device that is not connected now, and has an address a probe
-    /// may open, is worth reading again.
-    fn probeable(&self) -> bool {
-        self.monitor.is_none_or(|m| {
-            matches!(
-                m.session.health(),
-                Health::Stale | Health::Denied | Health::Error
-            )
-        }) && !self.target.is_empty()
-    }
-
-    fn device(&self, index: usize, now: u64, cx: &App) -> Device {
+    fn device(&self, index: usize, now: u64) -> Device {
         let monitor = self.monitor;
-        let proof = proof(monitor, cx);
         let Proof {
             roster,
             screens,
             input,
             ..
-        } = proof;
+        } = self.proof;
         let observed = monitor.and_then(|m| m.observation.as_ref());
         let mut failure = monitor.and_then(|m| m.session.failure());
         if failure.is_none()
@@ -275,7 +222,7 @@ impl Candidate<'_> {
             api_revision: observed.map(|o| o.facts.api_revision),
             rex_version: observed.map(|o| o.facts.rex_version.clone()),
             capability_gaps: gaps,
-            abilities: abilities(proof),
+            abilities: self.abilities.clone(),
             last_verified: observed.map(|o| LastVerified {
                 at: o.observed_at,
                 age_seconds: now.saturating_sub(o.observed_at),
@@ -301,18 +248,6 @@ impl Candidate<'_> {
             blocks: observed.map(|o| o.facts.blocks),
         }
     }
-
-    /// The saved label, unless it is the address itself or reads like one: a
-    /// pasted report then names no path, host or user.
-    fn safe_label(&self) -> Option<String> {
-        let label = self.saved?.label.trim();
-        let private = label == self.target || label.contains(['/', '\\', '@', ':', '~']);
-        (!label.is_empty() && !private).then(|| label.to_owned())
-    }
-}
-
-fn id_of(index: usize) -> String {
-    format!("d{}", index + 1)
 }
 
 /// What one device's channels prove now, which is all an ability is granted
@@ -356,7 +291,7 @@ pub(crate) fn abilities_of(monitor: Option<&Monitor>, cx: &App) -> Vec<Ability> 
 ///
 /// An action names the first proof it lacks: with no roster there is nothing
 /// to attach to, so that is what every action reports.
-fn abilities(proof: Proof) -> Vec<Ability> {
+pub(crate) fn abilities(proof: Proof) -> Vec<Ability> {
     let Proof {
         standing,
         roster,
@@ -397,7 +332,7 @@ fn abilities(proof: Proof) -> Vec<Ability> {
     .collect()
 }
 
-fn state_of(health: Health) -> State {
+pub(crate) fn state_of(health: Health) -> State {
     match health {
         Health::Live => State::Live,
         Health::Connecting => State::Connecting,
