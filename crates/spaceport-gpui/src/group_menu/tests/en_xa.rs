@@ -1,6 +1,7 @@
 //! The `en-XA` leak test (`crate::i18n::leak_tests`) for a group's "…"
 //! menu: it draws only translated messages, except for product and agent
-//! names, ports, and the keys bound to its rows.
+//! names, ports, the keys bound to its rows, and an unavailable chat's
+//! error Display.
 use super::*;
 use crate::i18n::leak_tests::{assert_translated, under_en_xa};
 
@@ -29,6 +30,7 @@ fn the_group_menu_shows_only_messages_under_en_xa() {
                         ..
                     } => vec![name],
                     Action::Chat { .. } => vec![action.label().into()],
+                    Action::ChatUnavailable(reason) => vec![reason],
                     Action::Port { process, link, .. } => vec![link.label(), process],
                     _ => Vec::new(),
                 });
