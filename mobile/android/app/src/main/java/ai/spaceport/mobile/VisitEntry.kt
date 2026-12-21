@@ -1,15 +1,19 @@
 // ABOUTME: Names the choice of what visiting an agent opens, defaulting to existing navigation.
-// ABOUTME: Keeps this build's visits on the terminal walk until an agent detail ships (#754, #760).
+// ABOUTME: Keeps this build's visits on its Briefing screen once one ships, and on the terminal otherwise.
 package ai.spaceport.mobile
 
 /**
- * No Android screen presents an agent's Briefing yet: #754 builds the native roster and #760 the
- * agent detail. Until one of them lands, Home opens the terminal for every choice.
+ * Whether an Android screen presents an agent's Briefing in this build.
+ *
+ * The Briefing roster (#754) is openable from Home's agent row, and the agent detail lands in
+ * #760, which wires its own surface. A Briefing choice therefore opens the roster, whose
+ * Terminal control is the separate request for the existing interactive terminal; the roster
+ * itself opens and focuses nothing.
  */
-internal const val AGENT_DETAIL_AVAILABLE = false
+internal const val AGENT_BRIEFING_AVAILABLE = true
 
 /**
- * What visiting an agent opens: the existing terminal walk, or the agent's Briefing detail.
+ * What visiting an agent opens: the existing terminal walk, or the agent's Briefing.
  *
  * [EXISTING] is the default. Home's agent row reads this choice for the one visit it begins, and
  * Settings writes it. Deciding reads no session and writes nothing, so it never moves an open
@@ -23,10 +27,10 @@ internal enum class VisitEntry(val saved: String) {
      * Whether the visit starting now opens the existing terminal walk.
      *
      * An explicit terminal request keeps the terminal whatever the saved choice is, and a build
-     * without the agent detail keeps it too. Deciding reads no session and writes nothing.
+     * without an agent Briefing keeps it too. Deciding reads no session and writes nothing.
      */
-    fun opensTerminal(detailAvailable: Boolean, explicitTerminal: Boolean): Boolean =
-        explicitTerminal || !detailAvailable || this != BRIEFING
+    fun opensTerminal(briefingAvailable: Boolean, explicitTerminal: Boolean): Boolean =
+        explicitTerminal || !briefingAvailable || this != BRIEFING
 
     companion object {
         /**
@@ -45,4 +49,4 @@ internal enum class VisitEntry(val saved: String) {
  * Workspaces — names its own destination and never asks this.
  */
 internal fun VisitEntry.opensTerminalFromHomeRow(): Boolean =
-    opensTerminal(AGENT_DETAIL_AVAILABLE, explicitTerminal = false)
+    opensTerminal(AGENT_BRIEFING_AVAILABLE, explicitTerminal = false)

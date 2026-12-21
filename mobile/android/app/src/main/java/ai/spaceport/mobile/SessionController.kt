@@ -103,6 +103,13 @@ class SessionController(context: Context) {
         private set
     var view: MobileView? = null
         private set
+
+    /**
+     * How many times this connection has started, for pairing a Briefing row with the drawing it
+     * was chosen in. It is read and never derived: a screen compares it and keeps its own count.
+     */
+    val connectionGeneration: Long
+        get() = generation
     var message: String? = null
         private set
     var fingerprint: String? = null

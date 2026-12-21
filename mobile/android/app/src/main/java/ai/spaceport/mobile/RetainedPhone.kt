@@ -22,6 +22,8 @@ internal class RetainedPhone(app: Application) : AndroidViewModel(app) {
     var nextWaiting = false
     var parkedShortcutHost: HostProfile? = null
     var routeError: String? = null
+    /** The open Briefing roster visit, or null while none is showing. */
+    var briefing: BriefingRosterScreen? = null
     /** Screens opened above Home, newest last. */
     val pages = mutableListOf<Page>()
     val work: ExecutorService = Executors.newSingleThreadExecutor()

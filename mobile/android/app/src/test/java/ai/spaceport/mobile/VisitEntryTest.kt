@@ -30,42 +30,46 @@ class VisitEntryTest {
         assertEquals(VisitEntry.entries.size, VisitEntry.entries.map { it.saved }.toSet().size)
     }
 
-    @Test fun thisBuildKeepsEveryChoiceOnTheTerminalWalk() {
-        // #754 ships the Android roster and #760 the detail, and the change that reaches Home
-        // flips this gate with it, so saving a Briefing choice before then still opens the
-        // agent's own pane from Home's agent row.
-        assertFalse(AGENT_DETAIL_AVAILABLE)
+    @Test fun thisBuildOpensItsBriefingRosterForABriefingChoice() {
+        // #754 ships the Android roster and #760 the detail. This build presents the roster, so a
+        // saved Briefing choice leaves Home's agent row for the roster; the default choice keeps
+        // the terminal the row has always opened.
+        assertTrue(AGENT_BRIEFING_AVAILABLE)
         for (entry in VisitEntry.entries)
-            assertTrue("$entry", entry.opensTerminalFromHomeRow())
+            assertEquals("$entry", entry == VisitEntry.EXISTING, entry.opensTerminalFromHomeRow())
     }
 
     @Test fun theHomeRowRuleIsThisBuildsGateAndTheSavedChoice() {
-        // The Home row asks this build's gate and its own saved word: a build with the detail
-        // leaves the terminal for a saved Briefing choice, and a build without it never does.
+        // The Home row asks this build's gate and its own saved word: a build with a Briefing
+        // leaves the terminal for a saved Briefing choice, and a build without one never does.
         for (entry in VisitEntry.entries) {
             assertEquals(
-                entry == VisitEntry.EXISTING || !AGENT_DETAIL_AVAILABLE,
+                entry == VisitEntry.EXISTING || !AGENT_BRIEFING_AVAILABLE,
                 entry.opensTerminalFromHomeRow(),
             )
         }
+        // A build that presents no Briefing keeps every saved choice on the terminal walk.
+        for (entry in VisitEntry.entries) {
+            assertTrue("$entry", entry.opensTerminal(briefingAvailable = false, explicitTerminal = false))
+        }
     }
 
-    @Test fun onlyABriefingChoiceLeavesTheTerminalForAnAvailableDetail() {
-        assertTrue(VisitEntry.EXISTING.opensTerminal(detailAvailable = true, explicitTerminal = false))
-        assertFalse(VisitEntry.BRIEFING.opensTerminal(detailAvailable = true, explicitTerminal = false))
+    @Test fun onlyABriefingChoiceLeavesTheTerminalForAnAvailableBriefing() {
+        assertTrue(VisitEntry.EXISTING.opensTerminal(briefingAvailable = true, explicitTerminal = false))
+        assertFalse(VisitEntry.BRIEFING.opensTerminal(briefingAvailable = true, explicitTerminal = false))
     }
 
     @Test fun anExplicitTerminalKeepsTheTerminalWhateverIsSaved() {
         for (entry in VisitEntry.entries)
-            assertTrue("$entry", entry.opensTerminal(detailAvailable = true, explicitTerminal = true))
+            assertTrue("$entry", entry.opensTerminal(briefingAvailable = true, explicitTerminal = true))
     }
 
     @Test fun decidingAgainGivesTheSameAnswer() {
         // The decision is read from the saved choice every time and advances no
         // state, so a recreated activity asking again gets the same answer.
         val entry = VisitEntry.BRIEFING
-        val first = entry.opensTerminal(detailAvailable = true, explicitTerminal = false)
-        val second = entry.opensTerminal(detailAvailable = true, explicitTerminal = false)
+        val first = entry.opensTerminal(briefingAvailable = true, explicitTerminal = false)
+        val second = entry.opensTerminal(briefingAvailable = true, explicitTerminal = false)
         assertEquals(first, second)
         assertSame(entry, VisitEntry.parse(entry.saved))
     }
