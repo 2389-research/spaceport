@@ -29,6 +29,9 @@ class MainActivity : ComponentActivity(), Pages {
     private lateinit var root: LinearLayout
     private var terminal: TerminalScreen? = null
     private var terminalBar: TextView? = null
+    private var briefingRoster: BriefingRosterView? = null
+    private var briefingScroll: ScrollView? = null
+    private var briefingTerminal: Button? = null
     private var homeButton: Button? = null
     private var homeLayout: HomeLayout? = null
     private var createButton: Button? = null
@@ -145,7 +148,7 @@ class MainActivity : ComponentActivity(), Pages {
             return
         }
         val resuming = phone.parkedShortcutHost == host && phone.selected == host
-        if (shortcutBlocked() || (!resuming && page !in setOf("home", "terminal"))) {
+        if (shortcutBlocked() || (!resuming && page !in setOf("home", "terminal", "briefing"))) {
             toast("Finish the current action, then try the shortcut again.")
             return
         }
@@ -248,29 +251,44 @@ class MainActivity : ComponentActivity(), Pages {
     /**
      * Opens the agent a person tapped on Home.
      *
-     * A row tap is the one visit the saved Briefing entry choice answers for. No Android screen
-     * presents an agent's Briefing yet (#754 builds the roster, #760 the detail), so a Briefing
-     * choice opens the terminal this row has always opened: the rollout's fallback for a build
-     * without the surface. Reading the choice decides this visit only, so no session ends,
-     * reconnects, focuses, replays input or drops a draft, and a terminal already on screen keeps
-     * what it shows. An explicit Terminal destination — Resume terminal, a shortcut, the widget, a
-     * saved session row or Workspaces — names its own destination and never comes through here.
+     * A row tap is the one visit the saved Briefing entry choice answers for. A Briefing choice
+     * opens the Briefing roster of the session the row's projection published (#754); the
+     * existing choice opens that agent's own terminal as it always has, and an explicit Terminal
+     * destination — Resume terminal, a shortcut, the widget, a saved session row or Workspaces —
+     * names its own destination and never comes through here. Reading the choice decides this
+     * visit only, so no session ends, reconnects, focuses, replays input or drops a draft, and a
+     * terminal already on screen keeps what it shows.
      */
     private fun visit(row: AgentRow) {
-        if (preferences.visitEntry.opensTerminalFromHomeRow()) open(row.host, row)
+        if (preferences.visitEntry.opensTerminalFromHomeRow()) open(row.host, row) else openBriefing(row)
+    }
+
+    /**
+     * Opens the Briefing roster for the agent row a person tapped on Home.
+     *
+     * The host's session opens the way any visit opens one, so the roster is read from the same
+     * live projection the terminal reads ([SessionController.view]) and no saved catalog, title
+     * or focused pane. The tapped row is handed on as the daemon boot and pane its projection
+     * published, so the roster marks that session by its stable key and marks nothing when the
+     * projection no longer names it. Opening the roster focuses no pane and sends no input: the
+     * Terminal control on it is the separate request.
+     */
+    private fun openBriefing(row: AgentRow) {
+        open(row.host, briefing = BriefingOpened(row.boot, row.id))
     }
 
     /** Opens [host], asking first when that open would retire a retained session's unsent draft. */
-    private fun open(host: HostProfile, agent: AgentRow? = null, workspaces: Boolean = false, nextWaiting: Boolean = false, fromPage: Boolean = false) {
-        val proceed = { if (fromPage) phone.pages.clear(); openNow(host, agent, workspaces, nextWaiting) }
+    private fun open(host: HostProfile, agent: AgentRow? = null, workspaces: Boolean = false, nextWaiting: Boolean = false, fromPage: Boolean = false, briefing: BriefingOpened? = null) {
+        val proceed = { if (fromPage) phone.pages.clear(); openNow(host, agent, workspaces, nextWaiting, briefing) }
         if (!eviction.show(this, ui, phone, host, proceed)) proceed()
     }
 
-    private fun openNow(host: HostProfile, agent: AgentRow?, workspaces: Boolean, nextWaiting: Boolean) {
+    private fun openNow(host: HostProfile, agent: AgentRow?, workspaces: Boolean, nextWaiting: Boolean, briefing: BriefingOpened?) {
         rosterRefresh.cancel()
         handler.removeCallbacks(refresh)
         phone.selected = host
         phone.pending = agent
+        phone.briefing = briefing?.let { BriefingRosterScreen(it) }
         phone.routed = false
         phone.revision = null
         phone.routeError = null
@@ -316,6 +334,9 @@ class MainActivity : ComponentActivity(), Pages {
         createButton = null
         password = null
         homeLayout = null
+        briefingRoster = null
+        briefingScroll = null
+        briefingTerminal = null
         page = next
         root.removeAllViews()
     }
@@ -337,6 +358,7 @@ class MainActivity : ComponentActivity(), Pages {
         phone.selected = null
         phone.parkedShortcutHost = null
         phone.pending = null
+        phone.briefing = null
         phone.routeError = null
         phone.toWorkspaces = false
         phone.nextWaiting = false
@@ -651,6 +673,93 @@ class MainActivity : ComponentActivity(), Pages {
         return false
     }
 
+    /**
+     * Draws the Briefing roster of the session in hand from its own projection.
+     *
+     * The rows come from [SessionController.view] and nothing else, asked at this phone's clock
+     * and marked with the row the screen selected by its stable key. Each row is one accessibility
+     * stop that speaks its name, the daemon's status, the observation and the selection; a note
+     * about the list claims nothing about any agent. Nothing here focuses, resizes, attaches to or
+     * sends input to a terminal: the separate Terminal control asks [openBriefingTerminal].
+     */
+    private fun drawBriefing(c: SessionController, view: MobileView) {
+        val screen = phone.briefing ?: return
+        val generation = c.connectionGeneration
+        val list = screen.prepare(view, generation, System.currentTimeMillis())
+        if (page != "briefing") {
+            clear("briefing")
+            val bar = ui.line().apply { setPadding(ui.dp(4), ui.dp(8), ui.dp(8), ui.dp(4)) }
+            bar.addView(ui.button("Home", ::goHome))
+            bar.addView(ui.text("Briefing", 20, ui.ink, true).apply { maxLines = 1 }, LinearLayout.LayoutParams(0, -2, 1f))
+            val terminal = ui.button("Terminal") { openBriefingTerminal() }
+            bar.addView(terminal)
+            root.addView(bar)
+            val roster = BriefingRosterView(this, ::briefingName, ::onBriefingRow).apply {
+                setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(24))
+            }
+            val scroll = ScrollView(this).apply { addView(roster) }
+            root.addView(scroll)
+            briefingRoster = roster
+            briefingScroll = scroll
+            briefingTerminal = terminal
+        }
+        briefingRoster?.draw(list)
+        val chosen = screen.selection(generation)
+        briefingTerminal?.apply {
+            isEnabled = chosen != null
+            contentDescription = chosen?.let { selection ->
+                "Open the existing terminal for ${briefingName(selection.key).ifEmpty { UNNAMED_AGENT }}"
+            } ?: "Terminal"
+        }
+    }
+
+    /** The caller's own name for one roster row, from the projection the terminal reads. */
+    private fun briefingName(key: RosterKey): String =
+        active?.view?.let { briefingAgentName(it, key) }.orEmpty()
+
+    /**
+     * Binds the row a person tapped on the Briefing roster by the key the row carried.
+     *
+     * The tap carries that row's own [RosterKey] and nothing else, so two rows named alike stay
+     * two sessions and a reordered reading marks the session the person chose rather than the
+     * place it used to hold. A refused tap leaves the selection as it stood, and no tap opens a
+     * terminal: the separate Terminal control is the deliberate request.
+     */
+    private fun onBriefingRow(key: RosterKey) {
+        val c = active ?: return
+        val view = c.view ?: return
+        val screen = phone.briefing ?: return
+        when (screen.tap(view, c.connectionGeneration, key)) {
+            is BriefingChoice.Named -> render()
+            is BriefingChoice.Refused -> {}
+            BriefingChoice.AlreadyVisiting -> {}
+        }
+    }
+
+    /**
+     * Opens the existing terminal for the row the Briefing roster selected, when its route verifies.
+     *
+     * The route is asked again through [BriefingVisit.openTerminal] against the projection in hand,
+     * so a connection that ended, another generation, another boot, a duplicated session, an
+     * unplaced pane or no selection opens nothing and states why. A ready route carries the exact
+     * pane, and its row is handed to the same [open] walk an agent visit already takes; the
+     * terminal it shows is the ordinary interactive one and nothing is focused, attached or sent
+     * here.
+     */
+    private fun openBriefingTerminal() {
+        val host = phone.selected ?: return
+        val c = active ?: return
+        val view = c.view ?: return
+        val screen = phone.briefing ?: return
+        val position = briefingScroll?.scrollY ?: 0
+        when (val terminal = screen.openTerminal(host, view, c.connectionGeneration, position)) {
+            is BriefingTerminalChoice.Ready -> open(host, terminal.row)
+            is BriefingTerminalChoice.Withheld -> toast(terminalWithheld(terminal.reason))
+            BriefingTerminalChoice.NothingChosen -> {}
+            BriefingTerminalChoice.AlreadyVisiting -> {}
+        }
+    }
+
     private fun render() {
         val c = active ?: return
         val host = phone.selected ?: return
@@ -673,6 +782,16 @@ class MainActivity : ComponentActivity(), Pages {
                     }
                 }
                 if (!confirmArrival(c, host, view)) return
+                if (phone.briefing != null) {
+                    drawBriefing(c, view)
+                    c.message
+                        ?.takeUnless { it == lastNotice }
+                        ?.let {
+                            lastNotice = it
+                            toast(it)
+                        }
+                    return
+                }
                 if (page != "terminal") {
                     clear("terminal")
                     val bar = ui.line()

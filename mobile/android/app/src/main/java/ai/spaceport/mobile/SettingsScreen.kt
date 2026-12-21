@@ -55,8 +55,9 @@ internal class SettingsScreen(private val activity: Activity, private val ui: Ph
         footer(
             body,
             "Opening agents in Briefing changes where the next agent you tap on Home starts. " +
-                "Until Briefing ships on Android, that tap opens the agent's terminal, and open " +
-                "terminals keep their connection and unsent draft.",
+                "That tap opens the Briefing roster of the agent's session, and its Terminal " +
+                "control opens the agent's existing terminal. Open terminals keep their " +
+                "connection and unsent draft.",
         )
         ui.heading(body, "About")
         val info = activity.packageManager.getPackageInfo(activity.packageName, 0)
