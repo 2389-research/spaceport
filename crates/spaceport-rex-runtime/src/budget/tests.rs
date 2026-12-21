@@ -66,11 +66,9 @@ fn a_flooding_device_cannot_take_the_foreground_devices_reserved_streams() {
     // foreground's reservation is the whole pool, and the input pool keeps its
     // foreground attachments beside the parked streams.
     const {
-        assert!(FOREGROUND_RESERVED + PARKED_PER_DEVICE <= PARKED_STREAMS);
-        assert!(FOREGROUND_RESERVED + PARKED_PER_DEVICE >= PARKED_STREAMS);
+        assert!(FOREGROUND_RESERVED + PARKED_PER_DEVICE == PARKED_STREAMS);
         assert!(FOREGROUND_RESERVED > 0);
-        assert!(INPUT_WORKERS <= PARKED_STREAMS + FOREGROUND_ATTACHMENTS);
-        assert!(INPUT_WORKERS >= PARKED_STREAMS + FOREGROUND_ATTACHMENTS);
+        assert!(INPUT_WORKERS == PARKED_STREAMS + FOREGROUND_ATTACHMENTS);
         assert!(FOREGROUND_ATTACHMENTS >= 1);
     }
     // A flooding device holds its whole per-device budget while a peer holds

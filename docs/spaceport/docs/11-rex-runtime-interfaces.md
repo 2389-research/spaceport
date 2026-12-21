@@ -165,7 +165,7 @@ followed to its terminal.
 | Watch history | 4096 session IDs, 1 MiB of ID bytes | `spaceport-rex-client` | hidden sessions kept for a return |
 | Queued rosters | 1 per device (newest replaces) | `spaceport-rex-runtime::subscription` | a flood's cost to the window |
 | Parked streams | 4 together, 2 per device | `spaceport-rex-runtime::budget` | attachments kept for the next tab |
-| Input workers | `INPUT_WORKERS` = `PARKED_STREAMS` + 2, so 6 | `spaceport-rex-runtime::budget` | concurrent attachments, including the ones still detaching |
+| Input workers | `INPUT_WORKERS` = `PARKED_STREAMS` + `FOREGROUND_ATTACHMENTS`, so 6 | `spaceport-rex-runtime::budget` | concurrent attachments, including the ones still detaching |
 | Foreground reservation | `FOREGROUND_RESERVED` = 2 parked streams, `FOREGROUND_ATTACHMENTS` = 2 attachments | `spaceport-rex-runtime::budget` | the device the user opens: `evict` charges another device first, so a full pool never takes its room, and its control reply path is its own connection's inbox (`RETENTION`, `RETAINED_BYTES`), which another connection's flood cannot grow |
 | Recovery records | `MAX_RECOVERY` 8 per device | `protocol/rex.rs` | one doctor answer |
 | Unknown record fields | 8 fields, 64-character keys, 256 bytes each | `spaceport-rex-client` | one status record; extra fields drop, the known record still decodes |
