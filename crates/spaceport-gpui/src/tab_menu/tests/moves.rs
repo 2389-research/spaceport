@@ -110,7 +110,10 @@ fn check_tab_moves(cx: &mut TestAppContext) {
             v.move_tab(Destination::NewWorkspace, window, cx);
             let tab = v.menu.tab.as_ref().unwrap();
             assert!(tab.moving.is_none());
-            assert_eq!(tab.error, Some(crate::Error::StaleTab.localize()));
+            assert_eq!(
+                tab.error,
+                Some(crate::Error::Menu(spaceport_menu::Error::StaleTab).to_string())
+            );
 
             // While a move runs, the menu starts no other.
             v.menu.tab.as_mut().unwrap().moving = Some(7);
@@ -223,6 +226,9 @@ fn double_click_into_the_tab_move_picker_moves_nothing(cx: &mut TestAppContext) 
     view.read_with(cx, |v, _| {
         let tab = v.menu.tab.as_ref().unwrap();
         assert!(tab.moving.is_none());
-        assert_eq!(tab.error, Some(crate::Error::StaleTab.localize()));
+        assert_eq!(
+            tab.error,
+            Some(crate::Error::Menu(spaceport_menu::Error::StaleTab).to_string())
+        );
     });
 }

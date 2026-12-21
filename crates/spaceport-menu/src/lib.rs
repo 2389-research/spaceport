@@ -26,7 +26,6 @@ pub mod form;
 pub mod group;
 pub mod host;
 pub mod keybinds;
-mod localize;
 pub mod page;
 pub mod page_title;
 pub mod pane;

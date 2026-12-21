@@ -18,7 +18,7 @@ impl Localize for Error {
                 fl!("error-agent-context", operation = *operation)
             }
             Self::Backdrop(error) => error.localize(),
-            Self::Browser(error) => error.localize(),
+            Self::Browser(error) => error.to_string(),
             Self::BundleExists { path: file } => fl!("error-bundle-exists", path = path(file)),
             Self::BundleWrite { path: file, source } => fl!(
                 "error-bundle-write",
@@ -44,9 +44,9 @@ impl Localize for Error {
             Self::ConfigLoad(error) => error.to_string(),
             Self::ConnectionBusy => fl!("error-connection-busy"),
             Self::ConnectionNotReady => fl!("error-connection-not-ready"),
-            Self::Control(error) => error.localize(),
+            Self::Control(error) => error.to_string(),
             Self::Daemon(error) => error.localize(),
-            Self::Endpoint(error) => error.localize(),
+            Self::Endpoint(error) => error.to_string(),
             Self::FileDrop(error) => error.localize(),
             Self::Identity(error) => error.localize(),
             Self::ImageAnimationResize => fl!("error-image-animation-resize"),
@@ -86,7 +86,7 @@ impl Localize for Error {
                 error = source.to_string()
             ),
             Self::MalformedLink => fl!("error-malformed-link"),
-            Self::Menu(error) => error.localize(),
+            Self::Menu(error) => error.to_string(),
             Self::MissingHome => fl!("error-missing-home"),
             Self::MissingStateRoot => fl!("error-missing-state-root"),
             Self::NoSnapshot => fl!("error-no-snapshot"),
@@ -141,14 +141,14 @@ impl Localize for Error {
                 path = path(dir),
                 error = source.to_string()
             ),
-            Self::Sound(error) => error.localize(),
+            Self::Sound(error) => error.to_string(),
             Self::SshHosts(error) => error.localize(),
             Self::StaleCloseTarget => fl!("error-stale-close-target"),
             Self::StaleConnection => fl!("error-stale-connection"),
             Self::StalePane => fl!("error-stale-pane"),
             Self::StaleTab => fl!("error-stale-tab"),
             Self::StaleWorkspace => fl!("error-stale-workspace"),
-            Self::StateFile(error) => error.localize(),
+            Self::StateFile(error) => error.to_string(),
             Self::TabLayout(error) => error.localize(),
             Self::Toml(error) => error.to_string(),
             Self::TomlEdit(error) => error.to_string(),

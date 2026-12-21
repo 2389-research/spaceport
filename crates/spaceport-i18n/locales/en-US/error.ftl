@@ -14,8 +14,6 @@ error-bundle-write = Could not write { $path }: { $error }
 error-cleanup = { $error }; removing { $path }: { $cleanup }
 error-connection-busy = Connection is busy. Try again.
 error-connection-not-ready = The connection is not ready. Try again.
-error-empty-tab-name = Enter a tab name.
-error-empty-workspace-label = Workspace label must not be empty.
 # $key is a config key, such as token.
 error-image-animation-resize = Oversized GIF, WebP, and animated PNG images cannot be resized safely.
 error-image-decode = Could not decode the oversized image.
@@ -41,7 +39,6 @@ error-invalid-worktree-notes = Invalid saved worktree notes
 error-linked-file-missing = File not found: { $path }
 # $host is the computer a terminal link names.
 error-link-on-another-host = This link names a file on another computer, { $host }. It is not opened from here.
-error-local-worktree-note = Worktree notes stay in this app and are never sent to the daemon
 error-log-read = Could not read the log { $path }: { $error }
 error-malformed-link = This link's address is not valid, so it opens nothing.
 # HOME is an environment variable.

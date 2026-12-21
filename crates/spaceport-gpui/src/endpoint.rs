@@ -4,7 +4,7 @@
 use super::{
     LiveState, NavigationTarget, SpaceportWindow, WheelAccumulator, connection::ConnectionBridge,
 };
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use crate::state::activation::TIMEOUT as ACTIVATION_TIMEOUT;
 use gpui::Context;
 use spaceport_client::{
@@ -745,7 +745,7 @@ impl SpaceportWindow {
         if let Some(error) = self.catalog.poll_write() {
             self.notices.show(
                 crate::notice::Cause::Configuration,
-                fl!("endpoint-save-selection-failed", error = error.localize()),
+                fl!("endpoint-save-selection-failed", error = error.to_string()),
             );
             cx.notify();
         }
@@ -792,7 +792,7 @@ impl SpaceportWindow {
         if let Some(error) = self.catalog.poll_write() {
             self.notices.show(
                 crate::notice::Cause::Configuration,
-                fl!("endpoint-save-selection-failed", error = error.localize()),
+                fl!("endpoint-save-selection-failed", error = error.to_string()),
             );
         }
         cx.notify();
@@ -846,7 +846,7 @@ impl SpaceportWindow {
         if let Some(error) = self.catalog.poll_write() {
             self.notices.show(
                 crate::notice::Cause::Configuration,
-                fl!("endpoint-save-selection-failed", error = error.localize()),
+                fl!("endpoint-save-selection-failed", error = error.to_string()),
             );
         }
         cx.notify();
@@ -874,7 +874,7 @@ impl SpaceportWindow {
         {
             let error = Error::SurfaceSwitchingUnsupported;
             self.notices
-                .show(crate::notice::Cause::Activation, error.localize());
+                .show(crate::notice::Cause::Activation, error.to_string());
             cx.notify();
             return Err(error);
         }
