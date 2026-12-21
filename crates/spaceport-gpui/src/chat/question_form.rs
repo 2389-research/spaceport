@@ -50,19 +50,14 @@ use self::receipts::Receipts;
 use self::reviewed::{Authority, count_edit};
 pub(crate) use self::reviewed::{Edits, Review};
 use self::stage::Stage;
-use super::identity::{Host, Incarnation, Provider, Session as ProviderSession};
+use super::identity::{Incarnation, Provider, Session as ProviderSession};
 use crate::i18n::fl;
 use crate::notifications::safe_text;
-use spaceport_backend::TerminalId;
 use spaceport_chat_core::briefing_delivery::Answers;
 use spaceport_chat_core::briefing_request::BriefingRequest;
 use spaceport_chat_core::session::Session as ChatSession;
 use spaceport_chat_protocol::ClientMessage;
 use spaceport_client::session_key::ConnectionGeneration;
-
-/// The stage one desktop draft stands in, between the form a person edits and
-/// the one write its reviewed answer reaches.
-pub(crate) type DraftStage = Stage<Host, TerminalId, String, Incarnation>;
 
 /// The chat's session facts one desktop review or handoff reads in the moment,
 /// from the window's own sources: the counted connection generation, the stable
@@ -79,7 +74,7 @@ pub(crate) struct Reading {
 
 impl Reading {
     /// The session facts a review freezes, as the core holds them.
-    pub(crate) fn authority(self) -> Authority<Host, TerminalId, String, Incarnation> {
+    pub(crate) fn authority(self) -> Authority {
         Authority {
             generation: self.generation,
             key: self.key,
@@ -323,7 +318,7 @@ pub(crate) struct Card {
     sending: bool,
     /// The stage this draft stands in: editing, or the one reviewed answer it
     /// may still write.
-    stage: DraftStage,
+    stage: Stage,
 }
 
 impl Card {
@@ -343,7 +338,7 @@ impl Card {
             focus: cx.focus_handle(),
             question: question.clone(),
             sending: false,
-            stage: DraftStage::editing(),
+            stage: Stage::editing(),
         }
     }
 
@@ -369,7 +364,7 @@ impl Card {
 
     /// The stage this draft stands in, holding the reviewed answer while one
     /// waits for its confirmation.
-    pub(crate) fn stage(&self) -> &DraftStage {
+    pub(crate) fn stage(&self) -> &Stage {
         &self.stage
     }
 
@@ -378,7 +373,7 @@ impl Card {
     pub(crate) fn review_action(
         &mut self,
         action: Outcome,
-        authority: Authority<Host, TerminalId, String, Incarnation>,
+        authority: Authority,
         cx: &App,
     ) -> Result<(), stage::Refusal> {
         let mut stage = std::mem::take(&mut self.stage);
@@ -387,11 +382,10 @@ impl Card {
         outcome
     }
 
-    /// Lets the held review go when it no longer names this draft or its
-    /// request's deadline has passed.
-    pub(crate) fn invalidate_review(&mut self, now_ms: u64) -> bool {
+    /// Lets the held review go when it no longer names this draft.
+    pub(crate) fn invalidate_review(&mut self) -> bool {
         let mut stage = std::mem::take(&mut self.stage);
-        let ended = stage.invalidate(self, now_ms);
+        let ended = stage.invalidate(self);
         self.stage = stage;
         ended
     }
@@ -410,12 +404,10 @@ impl Card {
         session: &mut ChatSession,
         receipts: &mut Receipts,
         reading: Reading,
-        now_ms: u64,
         cx: &App,
     ) -> Result<ClientMessage, stage::Refusal> {
         let mut stage = std::mem::take(&mut self.stage);
-        let outcome =
-            self.handoff_review(&mut stage, answers, session, receipts, reading, now_ms, cx);
+        let outcome = self.handoff_review(&mut stage, answers, session, receipts, reading, cx);
         let _ = stage.edit();
         self.stage = stage;
         if outcome.is_ok() {
@@ -431,12 +423,11 @@ impl Card {
     )]
     fn handoff_review(
         &self,
-        stage: &mut DraftStage,
+        stage: &mut Stage,
         answers: &mut Answers,
         session: &mut ChatSession,
         receipts: &mut Receipts,
         reading: Reading,
-        now_ms: u64,
         cx: &App,
     ) -> Result<ClientMessage, stage::Refusal> {
         let Some(reviewed) = stage.held() else {
@@ -464,7 +455,7 @@ impl Card {
             payload: &payload,
             request: Some(reading.request),
         };
-        stage.handoff(answers, session, self, live, now_ms, receipts)
+        stage.handoff(answers, session, self, live, receipts)
     }
 
     /// The control holding the keyboard, even when a text input took it
@@ -852,13 +843,8 @@ impl Card {
     }
 }
 
-/// What a form's actions ask for.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum Outcome {
-    Submit,
-    Decline,
-    Cancel,
-}
+// The control a form's buttons ask for, held by the core's review snapshot.
+pub(crate) use spaceport_chat_core::briefing_confirmation::Outcome;
 
 fn kind_length(kind: &QuestionKind) -> usize {
     match kind {
@@ -960,12 +946,12 @@ impl Forms {
         changed
     }
 
-    /// Lets every held review whose draft or deadline ended go, and answers
-    /// whether any was released.
-    pub(crate) fn invalidate_reviews(&mut self, now_ms: u64) -> bool {
+    /// Lets every held review whose draft ended go, and answers whether any was
+    /// released.
+    pub(crate) fn invalidate_reviews(&mut self) -> bool {
         let mut changed = false;
         for card in &mut self.cards {
-            changed |= card.invalidate_review(now_ms);
+            changed |= card.invalidate_review();
         }
         changed
     }

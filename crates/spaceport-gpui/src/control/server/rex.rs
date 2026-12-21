@@ -219,6 +219,13 @@ fn focus(
     }
     #[cfg(any(target_os = "macos", target_os = "linux", test))]
     {
+        // A device named that the app does not hold is refused by name,
+        // whether or not any other device could select a pane locally.
+        if let Some(target) = target.as_deref()
+            && crate::rex::Monitor::find(Some(target), _cx).is_none()
+        {
+            return not_found("No Rex device has that target");
+        }
         // The preview's surfaces are the ones that can select a pane locally.
         let samples = match target.as_deref() {
             Some(target) => {

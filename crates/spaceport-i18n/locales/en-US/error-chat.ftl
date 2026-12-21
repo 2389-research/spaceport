@@ -28,20 +28,12 @@ error-chat-stream = chat change { $got } does not follow { $after }
 error-chat-version = the chat program speaks protocol version { $version }
 
 # The briefing request a window holds while it is answered.
-# $read is the connection generation that read the request; $now is the one
-# asking.
-error-chat-briefing-generation = the request was read in connection generation { $read }, not { $now }
-# $expires is the request's deadline, in milliseconds.
-error-chat-briefing-expired = the request expired at { $expires } ms
-# $field is a field of a kind this window cannot show.
-error-chat-briefing-unsupported = this window cannot show the requested field { $field }
 error-chat-briefing-answer = the answer does not match the requested fields
 
 # The action a person confirmed in a briefing detail, refused before it is
 # written. None of these words names the request, its fields or its identity.
 error-chat-confirmation-action = the detail offers a different action now than the one you confirmed
 error-chat-confirmation-edited = the draft or its request changed since you reviewed it
-error-chat-confirmation-expired = the request expired before you confirmed it
 error-chat-confirmation-generation = the connection to the session restarted since you reviewed it
 error-chat-confirmation-incarnation = a different agent now holds the session you reviewed
 error-chat-confirmation-payload = the detail no longer holds what you confirmed

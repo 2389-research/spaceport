@@ -20,36 +20,26 @@ use gpui::{
 };
 use spaceport_chat_core::briefing_delivery::ProviderIdentity;
 use spaceport_chat_core::briefing_request::BriefingRequest;
-use spaceport_client::session_key::{ConnectionGeneration, Location, SessionKey};
-
-/// The provider process the fixture review was made in.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Incarnation(u64);
+use spaceport_client::session_key::ConnectionGeneration;
 
 /// The provider conversation the fixture transcript names.
 const CONVERSATION: &str = "c0ffee";
 /// The connection generation the fixture request was read in.
 const GENERATION: u64 = 4;
 
-type Key = SessionKey<&'static str, u32, &'static str>;
-type Fixture = Stage<&'static str, u32, &'static str, Incarnation>;
-type Facts = Authority<&'static str, u32, &'static str, Incarnation>;
+type Fixture = Stage;
+type Facts = Authority;
 
 /// The session facts a review is recorded in: the pane `host-1`/`boot-1`/`p1`
-/// in [`CONVERSATION`], read in [`GENERATION`], held by
-/// [`Incarnation(9)`](Incarnation), waiting on the fixture request with no
-/// deadline.
+/// in [`CONVERSATION`], read in [`GENERATION`], held by process 9, waiting on
+/// the fixture request.
 fn authority() -> Facts {
-    let place = Location::herdr("host-1", "boot-1", "p1").expect("the fixture pane names a place");
-    let key: Key =
-        SessionKey::new(place, Some(CONVERSATION)).expect("the fixture key names a conversation");
     Facts {
         generation: ConnectionGeneration::new(GENERATION),
-        key,
-        provider: ProviderIdentity::new(CONVERSATION, epoch(1), Incarnation(9))
+        key: fixture_key("p1"),
+        provider: ProviderIdentity::new(CONVERSATION, epoch(1), fixture_incarnation(9))
             .expect("the fixture conversation names a provider session"),
-        request: BriefingRequest::new(two_fields(), GENERATION, None)
-            .expect("the fixture request fits"),
+        request: BriefingRequest::new(two_fields(), GENERATION).expect("the fixture request fits"),
     }
 }
 

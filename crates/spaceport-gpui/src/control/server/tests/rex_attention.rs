@@ -31,6 +31,10 @@ fn device() -> fleet::Device {
                 title: None,
                 reason: Some("waiting for approval".into()),
                 updated_at: Some(1_700_000_000),
+                app: None,
+                owner: None,
+                progress: None,
+                unknown: Default::default(),
             }],
         }],
     }
@@ -140,4 +144,31 @@ fn the_listing_names_the_event_and_settling_it_answers_with_the_event(
             ..
         }
     ));
+}
+
+#[gpui::test]
+fn a_fresh_instance_leaves_attention_history_and_current_rows_separate(
+    cx: &mut gpui::TestAppContext,
+) {
+    let mut app = App::new();
+    cx.update(|cx| {
+        cx.set_global(Attention::default());
+        Attention::note(cx, device());
+        // The device answers again as a fresh instance with no reporting
+        // terminal: its current fleet has no agents.
+        let mut monitor = crate::rex::Monitor::alongside_herdr();
+        monitor.device = Some("lab".into());
+        monitor.register(cx);
+    });
+    let fleet = match app.ask(RexOp::Agents {}, cx) {
+        Response::Rex { reply } => reply,
+        other => panic!("expected a fleet answer, got {other:?}"),
+    };
+    assert_eq!(fleet["devices"][0]["target"], "lab");
+    assert_eq!(fleet["devices"][0]["agents"], serde_json::json!([]));
+    // The event from before the restart is still history, not a current row.
+    let listing = reply(app.ask(inbox(), cx));
+    assert_eq!(listing["unread"], 1);
+    assert_eq!(listing["items"][0]["block_id"], "a");
+    assert_eq!(listing["items"][0]["report_id"], "build/approve");
 }

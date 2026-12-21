@@ -1,8 +1,11 @@
 // i18n: migrated
 use crate::i18n::fl;
-use crate::menu::{labels, rename};
+use crate::menu::{Target as MenuTarget, labels};
 use crate::{
-    SpaceportWindow, close_modal::CloseConfirmation, menu::Page, pane_move::Destination,
+    SpaceportWindow,
+    close_modal::CloseConfirmation,
+    menu::Page,
+    pane_move::{self, Destination},
     search_input::SearchInput,
 };
 use gpui::{prelude::*, *};
@@ -35,8 +38,8 @@ impl PaneMenu {
 pub(super) struct PaneMenu {
     target: Target,
     /// Existing tabs, and new tabs in other workspaces, the pane can move to.
-    choices: Vec<crate::pane_move::Choice>,
-    selected: Option<usize>,
+    choices: Vec<pane_move::Choice>,
+    pub(super) selected: Option<usize>,
     pub(super) input: Option<Entity<SearchInput>>,
     pub(super) pending: Option<String>,
     pub(super) error: Option<String>,
@@ -45,10 +48,10 @@ pub(super) struct PaneMenu {
     /// Whether this endpoint's host can run `herdr pane move`.
     movable: bool,
     /// The move in flight, which keeps the menu from starting another.
-    moving: Option<u64>,
+    pub(super) moving: Option<u64>,
     /// The move picker's panel scroll, so a row the keyboard selects in a
     /// long list of destinations scrolls into view.
-    scroll: ScrollHandle,
+    pub(super) scroll: ScrollHandle,
 }
 
 impl SpaceportWindow {
@@ -82,7 +85,7 @@ impl SpaceportWindow {
     ) {
         let Some((target, choices)) = self.live.snapshot.as_ref().and_then(|snapshot| {
             let target = Target::capture(snapshot, id)?;
-            let choices = crate::pane_move::choices(snapshot, &target.tab);
+            let choices = pane_move::choices(snapshot, &target.tab);
             Some((target, choices))
         }) else {
             return;
@@ -92,7 +95,7 @@ impl SpaceportWindow {
         }
         let connect = &self.endpoints[self.selected_endpoint].connection.target;
         let daemon = crate::processes::Daemon::for_target(connect);
-        let movable = moves::refusal(connect).is_none();
+        let movable = pane_move::refusal(connect).is_none();
         self.menu.anchor = anchor;
         self.menu.page = Some(Page::Pane);
         self.menu.pane = Some(PaneMenu {
@@ -225,7 +228,7 @@ impl SpaceportWindow {
                 cx,
             ),
             Action::MoveToNewWorkspace => self.move_pane(Destination::NewWorkspace, window, cx),
-            Action::MoveTo => self.open_move_picker(cx),
+            Action::MoveTo => self.open_move_picker(MenuTarget::Pane, cx),
             Action::Rename => {
                 let input = cx.new(SearchInput::new);
                 input.update(cx, |input, cx| {
@@ -321,11 +324,11 @@ impl SpaceportWindow {
     }
 
     fn submit_pane_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.submit_rename(rename::Target::Pane, window, cx);
+        self.submit_rename(MenuTarget::Pane, window, cx);
     }
 
     pub(super) fn poll_pane_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.poll_rename(rename::Target::Pane, window, cx);
+        self.poll_rename(MenuTarget::Pane, window, cx);
     }
 
     pub(super) fn pane_menu_key(
@@ -334,7 +337,7 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(pane) = &mut self.menu.pane else {
+        let Some(pane) = &self.menu.pane else {
             return;
         };
         let key = event.keystroke.key.as_str();
@@ -350,42 +353,15 @@ impl SpaceportWindow {
         }
         cx.stop_propagation();
         window.prevent_default();
-        match key {
-            "escape" => self.dismiss_menu(window, cx),
-            "enter" if self.menu.page == Some(Page::RenamePane) => {
-                self.submit_pane_rename(window, cx)
-            }
-            "up" | "down" if matches!(self.menu.page, Some(Page::Pane | Page::MovePane)) => {
-                let count = pane.rows(self.menu.page);
-                if count == 0 {
-                    return;
-                }
-                pane.selected = Some(match (pane.selected, key) {
-                    (None, "up") => count - 1,
-                    (None, _) => 0,
-                    (Some(i), "up") => (i + count - 1) % count,
-                    (Some(i), _) => (i + 1) % count,
-                });
-                // The picker's heading is the panel's first child.
-                if self.menu.page == Some(Page::MovePane)
-                    && let Some(selected) = pane.selected
-                {
-                    pane.scroll.scroll_to_item(selected + 1);
-                }
-                cx.notify();
-            }
-            "enter" if self.menu.page == Some(Page::MovePane) => {
-                self.submit_move_picker(window, cx)
-            }
-            "enter" => {
-                if let Some(action) = pane
-                    .selected
+        let handled = self.menu_navigation_key(MenuTarget::Pane, key, window, cx);
+        if !handled
+            && key == "enter"
+            && let Some(action) = self.menu.pane.as_ref().and_then(|pane| {
+                pane.selected
                     .and_then(|index| pane.actions().get(index).copied())
-                {
-                    self.activate_pane_menu(action, window, cx);
-                }
-            }
-            _ => {}
+            })
+        {
+            self.activate_pane_menu(action, window, cx);
         }
     }
 
@@ -395,7 +371,7 @@ impl SpaceportWindow {
         };
         let mut body = div().flex().flex_col();
         if pane.moving.is_some() {
-            body = self.render_pane_move_pending();
+            body = self.render_move_pending(MenuTarget::Pane);
         } else if self.menu.page == Some(Page::Pane) {
             let actions = pane.actions();
             let rows: Vec<Row> = actions

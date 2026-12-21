@@ -83,13 +83,6 @@ impl Output {
         self.status = exit::NOTHING;
         self
     }
-
-    /// Done, but the answer is a failure the command reports: exits
-    /// [`exit::REFUSED`], as a replay that did not converge does.
-    pub(crate) fn refused(mut self) -> Self {
-        self.status = exit::REFUSED;
-        self
-    }
 }
 
 /// Who asks and where: the pane, workspace, and daemon Herdr set in the
@@ -300,10 +293,6 @@ pub(crate) fn status(error: &crate::Error) -> u8 {
         crate::Error::RexHosts(rex_hosts::Error::Invalid | rex_hosts::Error::Label(_)) => {
             exit::USAGE
         }
-        // A capture that carries a secret is one this command line refuses;
-        // one it cannot read or cannot fault is a file or argument it cannot use.
-        crate::Error::Replay(spaceport_rex_client::replay::Error::Private(_)) => exit::REFUSED,
-        crate::Error::Replay(_) | crate::Error::FixtureRead { .. } => exit::USAGE,
         _ => exit::REFUSED,
     }
 }
@@ -446,13 +435,23 @@ pub(crate) fn run(invocation: Invocation) -> ExitCode {
         ControlCommand::Host(command) => hosts::host(command, &context),
         ControlCommand::Workspace(command) => workspace::workspace(command, &context),
         ControlCommand::Rex(op) => rex::run(&context, op),
-        ControlCommand::RexAgents(query) => rex::agents(&context, query),
+        ControlCommand::RexAgents {
+            query,
+            state,
+            target,
+        } => rex::agents(
+            &context,
+            crate::rex_filter::Filter {
+                query,
+                state,
+                target,
+            },
+        ),
         ControlCommand::RexWatch { after, wait, jsonl } => {
             rex::watch::run(after, wait, jsonl || context.json, &context)
         }
         ControlCommand::RexPreset(command) => rex::run_preset(command, &context),
         ControlCommand::RexDevices(command) => rex::run_devices(command, &context),
-        ControlCommand::RexReplay(command) => local::rex_replay(command),
         ControlCommand::Ports(command) => hosts::ports(command, &context),
         ControlCommand::Processes { pane } => local::processes(pane.as_deref()),
         ControlCommand::Config(command) => settings::config(command, &context),

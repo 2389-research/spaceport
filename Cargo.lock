@@ -6908,6 +6908,7 @@ dependencies = [
  "pulldown-cmark",
  "serde",
  "serde_json",
+ "spaceport-backend",
  "spaceport-chat-protocol",
  "spaceport-client",
  "spaceport-i18n",
@@ -7162,7 +7163,6 @@ dependencies = [
  "gpui",
  "spaceport-client",
  "spaceport-commands",
- "spaceport-i18n",
  "spaceport-settings",
  "thiserror 2.0.21",
  "toml 1.2.3+spec-1.1.0",
@@ -7446,7 +7446,6 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
- "spaceport-i18n",
  "thiserror 2.0.21",
  "url",
 ]

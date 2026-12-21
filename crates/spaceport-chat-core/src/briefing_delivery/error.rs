@@ -22,10 +22,10 @@ pub enum Error {
     Answer(#[source] AnswerError),
     /// The review no longer matches the session: another reading of the
     /// connection, host, place, conversation or provider process, a request
-    /// that was withdrawn, replaced or edited, a deadline that passed or moved,
-    /// a draft revision that moved, or an action or payload the detail no
-    /// longer holds. The confirmation names which fact ended the review, and
-    /// stays the source so the person reads that one fact.
+    /// that was withdrawn, replaced or edited, a draft revision that moved, or
+    /// an action or payload the detail no longer holds. The confirmation names
+    /// which fact ended the review, and stays the source so the person reads
+    /// that one fact.
     #[error("{0}")]
     Confirmation(#[source] ConfirmationRefusal),
     /// The transcript's stream epoch is not the one the review was made in: the

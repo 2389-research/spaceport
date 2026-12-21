@@ -23,7 +23,7 @@ just test-rex-failures
 ```
 
 That is one `cargo test` over the crate's control, attachment, replay, watch and
-performance topics: 99 tests pass, the 3 live ones stay `#[ignore]`d, and the
+performance topics: they all pass, the 3 live ones stay `#[ignore]`d, and the
 test run itself takes about a second. It starts no server, no socket, no window
 and reads no clock. It is the check to run after touching the control channel,
 the terminal attachment, a replay fault or the watch loop.
@@ -228,9 +228,10 @@ before it becomes a regression.
 
 ## Redaction
 
-- A recorded control exchange is redacted with `spaceport rex sanitize` before it
-  is committed, and `spaceport rex inspect` shows what a reader would get. A
-  capture carrying a credential field, a token prefix or key material is refused
+- A recorded control exchange is sanitized with the test-only `replay::sanitize`
+  helper before it is committed, and `Fixture::summary` shows what a reader would
+  get; both are reachable only from `spaceport-rex-client` unit tests. A capture
+  carrying a credential field, a token prefix or key material is refused
   outright.
 - Account, host id, instance id, user, uid, gid and home directory are rewritten;
   a probe's private directory is quoted as its `mktemp` pattern, not its path.

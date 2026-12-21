@@ -15,16 +15,26 @@ pub enum Error {
     Action,
     /// The draft changed since the person read it: the caller advanced its
     /// revision — an edit, the undo of one, a request it replaced — or the
-    /// request's words, fields, choices or deadline are not the ones read.
+    /// request's words, fields or choices are not the ones read.
     #[error("the draft or its request changed since you reviewed it")]
     Edited,
-    /// The request is dead at its deadline, so no action of any kind goes out.
-    #[error("the request expired before you confirmed it")]
-    Expired { expires_at_ms: u64 },
+    /// The transcript's stream epoch is not the one the review was made in: the
+    /// program started or reloaded its session after the person read it.
+    #[error("the program started its session again since you reviewed it")]
+    Epoch {
+        /// The stream epoch the session reads now.
+        live: uuid::Uuid,
+        /// The stream epoch the review was made in.
+        reviewed: uuid::Uuid,
+    },
     /// Another connection generation reads now, so nothing recorded before the
     /// restart is known to be the same session.
     #[error("the connection to the session restarted since you reviewed it")]
     Generation,
+    /// The transcript does not prove the conversation the review names: it
+    /// names none ([`Match::Terminal`]), or another ([`Match::Stale`]).
+    #[error("you are no longer looking at the conversation you reviewed")]
+    Identity(Match),
     /// Another provider process holds the session now.
     #[error("a different agent now holds the session you reviewed")]
     Incarnation,

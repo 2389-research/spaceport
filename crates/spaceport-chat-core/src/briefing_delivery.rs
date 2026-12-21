@@ -12,24 +12,27 @@
 //!
 //! The provider session id, the stream epoch and the provider process are one
 //! reading of one conversation, and a person reviews the three together or not
-//! at all. [`ProviderIdentity`] holds them as one value, and the delivery asks
-//! for it in the confirmation's provider-process position: a [`Confirmation`]
+//! at all. [`ProviderIdentity`] holds them as one value, and the confirmation
+//! holds the reviewed one as its provider identity: a [`Confirmation`]
 //! that reaches [`Answers::answer`] therefore names the exact session the
 //! person read, and cannot name two of its facts that disagree with each other.
 //!
-//! The adapter compares that value with the session's own transcript id and
-//! cursor epoch, and with the provider process read now, and then hands the same
-//! value to [`Confirmation::check`]. No second reading of those facts is
-//! trusted, because there is none: the caller never states them twice, once in
-//! the review and once in the reading of the moment.
+//! The adapter reads the session's own transcript id and cursor epoch and the
+//! provider process read now, and hands them to [`Confirmation::check`] with
+//! the rest of the target's reading, so the review and the moment are compared
+//! in one place. No second reading of those facts is trusted, because there is
+//! none: the caller never states them twice, once in the review and once in the
+//! reading of the moment.
 //!
 //! # The session is checked, not assumed
 //!
 //! A question id is not a destination. Another session can wait on the same id,
 //! the source can replace a question under the id the person reviewed, and a
 //! program can start again in the same pane and ask the same words, so the
-//! adapter reads every fact the `Session` itself can answer and refuses when the
-//! review and that session disagree:
+//! adapter reads every fact the `Session` itself can answer and hands it with
+//! the target's reading to [`Confirmation::check`], which compares the whole
+//! snapshot in one place and refuses when the review and that signature
+//! disagree:
 //!
 //! 1. The session holds a current transcript and a cursor
 //!    ([`Refusal::Session`]).
@@ -40,29 +43,26 @@
 //!    names ([`Refusal::Identity`]). A transcript with no session proves only a
 //!    terminal, and another id is another conversation whatever the caller's own
 //!    reading of the place says.
-//! 4. The request is dead at its deadline ([`Refusal::Confirmation`] naming
-//!    [`ConfirmationRefusal::Expired`]). Expiry is asked before withdrawal and
-//!    replacement, because a dead request takes nothing whatever else moved.
-//! 5. The transcript still waits on the confirmed question
-//!    ([`Refusal::Withdrawn`]).
-//! 6. No earlier answer for that question is still in the session's hands
+//! 4. The transcript still waits on the confirmed question and the target still
+//!    carries it ([`Refusal::Withdrawn`]).
+//! 5. The target's live request names the reviewed request's id
+//!    ([`Refusal::Confirmation`]: [`ConfirmationRefusal::Replaced`]), and its
+//!    question is the one the transcript waits on
+//!    ([`ConfirmationRefusal::Edited`]).
+//! 6. The connection generation and the request's own reading generation still
+//!    agree, as do the reviewed host, place and conversation, provider
+//!    identity, draft revision and action ([`Refusal::Confirmation`]).
+//! 7. No earlier answer for that question is still in the session's hands
 //!    ([`Refusal::Waiting`]): one question takes one answer at a time, so an
 //!    acknowledgement can belong to at most one review.
-//! 7. The target's live request is the transcript's own question, id and words
-//!    whole ([`Refusal::Confirmation`]): a different id was replaced, and the
-//!    same id read again with other words was edited.
-//! 8. [`Confirmation::check`] compares the reviewed host, place, conversation,
-//!    connection generation, provider identity, request and deadline, draft
-//!    revision, action and payload with the reading this adapter assembles from
-//!    the session and the target ([`Refusal::Confirmation`]).
-//! 9. The question holds no field this program cannot show, and the confirmed
+//! 8. The question holds no field this program cannot show, and the confirmed
 //!    answer fits it ([`Refusal::Answer`]). A form the person could not read, a
 //!    field the request does not ask, a required field left out, or an option
 //!    the field does not offer is refused whole, and never narrowed into
 //!    something the session would take.
-//! 10. The session takes a command now ([`Refusal::Session`]): a read-only
-//!     transcript, a lost reading, or a full pending list refuses the answer as
-//!     it refuses the composer's own write.
+//! 9. The session takes a command now ([`Refusal::Session`]): a read-only
+//!    transcript, a lost reading, or a full pending list refuses the answer as
+//!    it refuses the composer's own write.
 //!
 //! The target is the caller's reading of the connection, host, place, process,
 //! request and detail, and this module cannot see the host, store or provider
@@ -112,55 +112,17 @@ pub use error::Error as Refusal;
 
 // The crate's own failures, which a refused handoff keeps as its source.
 use crate::Error as SessionError;
-use crate::briefing_confirmation::{Confirmation, Current, Refusal as ConfirmationRefusal};
-use crate::briefing_request::BriefingRequest;
-use crate::session::{Delivery, Session};
-use spaceport_chat_protocol::{
-    Answer, AnswerError, ClientMessage, Command, CommandId, Cursor, QuestionId,
+use crate::briefing_confirmation::{
+    Confirmation, Current, Outcome, Refusal as ConfirmationRefusal,
 };
-use spaceport_client::session_key::{ConnectionGeneration, Match, SessionKey};
+use crate::briefing_request::BriefingRequest;
+pub use crate::identity::ProviderIdentity;
+use crate::identity::{Host, Incarnation};
+use crate::session::{Delivery, Session};
+use spaceport_backend::TerminalId;
+use spaceport_chat_protocol::{Answer, AnswerError, ClientMessage, Command, CommandId, QuestionId};
+use spaceport_client::session_key::{ConnectionGeneration, SessionKey};
 use std::collections::VecDeque;
-
-/// The one provider session a review was made in: the provider's own session
-/// id, the stream epoch the caller read it at, and the process holding it then.
-///
-/// This is the value the delivery asks for in the confirmation's
-/// provider-process position, so a [`Confirmation`] it accepts names these three
-/// facts as one reading. The adapter compares it whole with the session's own
-/// transcript id and cursor epoch and with the provider process holding the
-/// conversation now: a program that started again under a reused question id is
-/// another epoch, another process, or both, and the review ends with it.
-#[derive(Debug, Eq, PartialEq)]
-pub struct ProviderIdentity<I> {
-    epoch: uuid::Uuid,
-    incarnation: I,
-    session_id: String,
-}
-
-impl<I> ProviderIdentity<I> {
-    /// The identity of `session_id` in stream `epoch`, held by `incarnation`.
-    ///
-    /// `None` when `session_id` is empty or blank: an absent id proves only a
-    /// terminal, so this value is never guessed from the place.
-    pub fn new(session_id: impl Into<String>, epoch: uuid::Uuid, incarnation: I) -> Option<Self> {
-        let session_id = session_id.into();
-        (!session_id.trim().is_empty()).then_some(Self {
-            epoch,
-            incarnation,
-            session_id,
-        })
-    }
-
-    /// The stream epoch the session was read at.
-    pub fn epoch(&self) -> uuid::Uuid {
-        self.epoch
-    }
-
-    /// The provider session's own id.
-    pub fn session_id(&self) -> &str {
-        &self.session_id
-    }
-}
 
 /// The caller's fresh reading of the one session it is about to write to.
 ///
@@ -172,56 +134,21 @@ impl<I> ProviderIdentity<I> {
 /// now.
 ///
 /// The provider session id and the stream epoch are deliberately not read from
-/// here. The review holds them ([`ProviderIdentity`]) and the adapter compares
-/// them with the `Session`'s own transcript and cursor, so no reading of the
-/// moment can pass for the one the person reviewed.
+/// here. The review holds them ([`ProviderIdentity`]) and the adapter reads the
+/// session's own transcript and cursor, so no reading of the moment can pass
+/// for the one the person reviewed.
 #[derive(Debug)]
-pub struct Target<'a, H, T, C, I, A> {
-    pub action: &'a A,
+pub struct Target<'a> {
+    pub action: &'a Outcome,
     /// The caller's revision of the draft now: a count it advances on every
     /// edit it accepts, and never one it derives from the payload, which cannot
     /// see words put back as they were.
     pub edit_revision: u64,
     pub generation: ConnectionGeneration,
-    pub incarnation: I,
-    pub key: &'a SessionKey<H, T, C>,
+    pub incarnation: Incarnation,
+    pub key: &'a SessionKey<Host, TerminalId, String>,
     pub payload: &'a Answer,
     pub request: Option<&'a BriefingRequest>,
-}
-
-/// The session's own reading of the provider identity, compared with the one the
-/// review holds, or the one fact that ends the review.
-///
-/// `cursor` is the position the session resumes from, so `epoch` is the stream
-/// the transcript on screen was read in.
-fn provider_identity<I>(
-    session: &Session,
-    cursor: Cursor,
-    reviewed: &ProviderIdentity<I>,
-    incarnation: I,
-) -> Result<ProviderIdentity<I>, Refusal> {
-    if cursor.epoch != reviewed.epoch() {
-        return Err(Refusal::Epoch {
-            live: cursor.epoch,
-            reviewed: reviewed.epoch(),
-        });
-    }
-    let live_session = session
-        .transcript()
-        .session
-        .as_ref()
-        .map(|session| session.id.as_str())
-        .filter(|id| !id.trim().is_empty())
-        .ok_or(Refusal::Identity(Match::Terminal))?;
-    if live_session != reviewed.session_id() {
-        return Err(Refusal::Identity(Match::Stale));
-    }
-    let session_id = live_session.to_owned();
-    Ok(ProviderIdentity {
-        epoch: cursor.epoch,
-        incarnation,
-        session_id,
-    })
 }
 
 /// How many settled answers a window keeps the outcome of. Past it the oldest
@@ -253,75 +180,55 @@ impl Answers {
     /// returns the message that sends it.
     ///
     /// `target` must be read from `session` in the moment of this call: its
-    /// request is compared with the question the transcript still waits on, and
-    /// its key, generation, process, draft revision, action and payload with
-    /// the review. The provider session id and stream epoch come from the
-    /// session itself and are compared with the [`ProviderIdentity`] the
-    /// confirmation holds. The gates are the [`Refusal`] variants, in the order
-    /// the module documents, and [`Confirmation::check`] runs after every read
-    /// and immediately before the answer is submitted.
-    pub fn answer<H, T, C, I, A>(
+    /// request, key, generation, process, draft revision, action and payload
+    /// are compared once with the review by [`Confirmation::check`], beside the
+    /// session's own stream epoch, transcript session id and waiting question
+    /// ([`Refusal::Epoch`], [`Refusal::Identity`], [`Refusal::Withdrawn`], and
+    /// [`Refusal::Confirmation`]). The gates are the [`Refusal`] variants, in
+    /// the order the module documents, and [`Confirmation::check`] is the one
+    /// comparison of the review with the live reading.
+    pub fn answer(
         &mut self,
         session: &mut Session,
-        confirmation: Confirmation<H, T, C, ProviderIdentity<I>, A, Answer>,
-        target: Target<'_, H, T, C, I, A>,
-        now_ms: u64,
-    ) -> Result<ClientMessage, Refusal>
-    where
-        A: PartialEq,
-        C: PartialEq,
-        H: PartialEq,
-        I: PartialEq,
-        T: PartialEq,
-    {
+        confirmation: Confirmation,
+        target: Target<'_>,
+    ) -> Result<ClientMessage, Refusal> {
         if !session.live() {
             return Err(Refusal::Session(Box::new(SessionError::NotAttached)));
         }
         let cursor = session
             .since()
             .ok_or_else(|| Refusal::Session(Box::new(SessionError::NotAttached)))?;
-        let reviewed = confirmation.incarnation();
-        let live = provider_identity(session, cursor, reviewed, target.incarnation)?;
         let request = confirmation.request().id();
-        // Asked before withdrawal and replacement, as the confirmation asks it:
-        // a dead request takes nothing whatever else moved.
-        if let Some(expires_at_ms) = confirmation
-            .request()
-            .expires_at_ms()
-            .filter(|expires_at_ms| now_ms >= *expires_at_ms)
-        {
-            return Err(Refusal::Confirmation(ConfirmationRefusal::Expired {
-                expires_at_ms,
-            }));
-        }
-        let question = session
-            .transcript()
-            .question(request)
-            .ok_or(Refusal::Withdrawn { request })?;
-        if let Some(id) = self.answering(request) {
-            return Err(Refusal::Waiting { id });
-        }
-        let Some(live_request) = target.request else {
-            return Err(Refusal::Withdrawn { request });
-        };
-        if live_request.id() != request {
-            return Err(Refusal::Confirmation(ConfirmationRefusal::Replaced));
-        }
-        if live_request.question() != question {
-            return Err(Refusal::Confirmation(ConfirmationRefusal::Edited));
-        }
+        let question = session.transcript().question(request);
         let current = Current {
             action: target.action,
             edit_revision: target.edit_revision,
+            epoch: cursor.epoch,
             generation: target.generation,
-            incarnation: &live,
+            incarnation: &target.incarnation,
             key: target.key,
             payload: target.payload,
-            request: Some(live_request),
+            question,
+            request: target.request,
+            session_id: session
+                .transcript()
+                .session
+                .as_ref()
+                .map(|session| session.id.as_str()),
         };
-        let confirmed = confirmation
-            .check(current, now_ms)
-            .map_err(Refusal::Confirmation)?;
+        let confirmed = confirmation.check(current).map_err(|error| match error {
+            ConfirmationRefusal::Epoch { live, reviewed } => Refusal::Epoch { live, reviewed },
+            ConfirmationRefusal::Identity(matched) => Refusal::Identity(matched),
+            ConfirmationRefusal::Withdrawn => Refusal::Withdrawn { request },
+            other => Refusal::Confirmation(other),
+        })?;
+        let Some(question) = question else {
+            return Err(Refusal::Withdrawn { request });
+        };
+        if let Some(id) = self.answering(request) {
+            return Err(Refusal::Waiting { id });
+        }
         if let Some(field) = question.unsupported() {
             return Err(Refusal::Answer(AnswerError::Unsupported {
                 field: field.id.clone(),

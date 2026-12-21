@@ -2,10 +2,10 @@
 // ABOUTME: Draws a retained link, duplicate titles and a chosen row from synthetic data.
 //! Opt-in native roster frame, reached only through `--sidebar-test`.
 //!
-//! The window that draws the roster has not landed yet (#752), so a visible
-//! change to it has nothing to capture. This fixture prepares one in-memory
-//! roster, draws the real [`RosterList`] in a window this process owns, and
-//! saves that window as a PNG. Nothing here connects to a daemon, starts an
+//! The GPUI window draws the roster since #752; this fixture still keeps the
+//! isolated component frame it has captured since #942, preparing one in-memory
+//! roster, drawing the real [`RosterList`] in a window this process owns, and
+//! saving that window as a PNG. Nothing here connects to a daemon, starts an
 //! observer, SSH or shell, or opens a terminal: every host, pane, title and time
 //! below is invented, and the roster is built without a connection. The harness
 //! that asks for the frame runs it in a disposable sandbox, so the app's

@@ -60,13 +60,13 @@ final class DisconnectConfirmationTests: XCTestCase {
         connection.draft.image = try screenshot()
         let question = try XCTUnwrap(owner.disconnectConfirmation(a))
         XCTAssertEqual(question.profile, a)
-        XCTAssertEqual(question.loss.ending, .leave)
+        XCTAssertEqual(question.loss?.ending, .leave)
         XCTAssertEqual(question.loss, connection.draftLoss(on: .leave),
                        "The question is the connection's own Disconnect loss")
         XCTAssertEqual(question.destination, destination().label,
                        "The question names the pane the way the composer does")
-        XCTAssertEqual(DisconnectConfirmation.title, "Disconnect and discard draft?")
-        XCTAssertEqual(DisconnectConfirmation.confirmTitle, "Disconnect and Discard")
+        XCTAssertEqual(question.title, "Disconnect and discard draft?")
+        XCTAssertEqual(question.confirmLabel, "Disconnect and Discard")
         XCTAssertEqual(question.message,
                        heading("A") + "\n\n"
                            + "disconnect.invalid · A, shell · workspace api › tab 1\n"
@@ -79,13 +79,13 @@ final class DisconnectConfirmationTests: XCTestCase {
         let a = try profile("A")
         let connection = owner.connection(for: a)
         let pasted = String(repeating: "paste ", count: 30)
-        let cut = String(pasted.prefix(DisconnectConfirmation.previewLimit))
+        let cut = String(pasted.prefix(DraftLossQuestion.previewLimit))
         connection.draft.text = pasted + "through the end"
         let question = try XCTUnwrap(owner.disconnectConfirmation(a))
-        XCTAssertEqual(question.loss.text, pasted + "through the end",
+        XCTAssertEqual(question.loss?.text, pasted + "through the end",
                        "The question keeps the whole paste for the stale check")
         XCTAssertEqual(question.preview, cut + "…")
-        XCTAssertEqual(question.preview.count, DisconnectConfirmation.previewLimit + 1)
+        XCTAssertEqual(question.preview.count, DraftLossQuestion.previewLimit + 1)
         XCTAssertTrue(question.message.contains("“\(cut)…”"), "The alert quotes the cut preview")
         XCTAssertFalse(question.message.contains("through the end"),
                        "A long paste cannot bury the question")
@@ -99,7 +99,7 @@ final class DisconnectConfirmationTests: XCTestCase {
         let owner = SceneSessions()
         let a = try profile("A")
         let connection = owner.connection(for: a)
-        let short = String(repeating: "x", count: DisconnectConfirmation.previewLimit)
+        let short = String(repeating: "x", count: DraftLossQuestion.previewLimit)
         connection.draft.text = short
         let question = try XCTUnwrap(owner.disconnectConfirmation(a))
         XCTAssertEqual(question.preview, short, "A draft at the limit needs no cut")
@@ -116,7 +116,7 @@ final class DisconnectConfirmationTests: XCTestCase {
         connection.draft.file = try DraftFile(url: url)
         let question = try XCTUnwrap(owner.disconnectConfirmation(a))
         XCTAssertEqual(question.attachment, "\(url.lastPathComponent) attached")
-        XCTAssertEqual(question.loss.attachment, connection.draft.file?.id)
+        XCTAssertEqual(question.loss?.attachment, connection.draft.file?.id)
         XCTAssertEqual(question.message,
                        heading("A") + "\n\n" + "disconnect.invalid · A\n\(url.lastPathComponent) attached")
         XCTAssertFalse(question.message.contains("“"), "An attachment-only draft has nothing to quote")
@@ -132,7 +132,7 @@ final class DisconnectConfirmationTests: XCTestCase {
         connection.draft.retarget(to: destination(pane: "two", label: "vim"))
         connection.draft.text = "unsent, then ship"
         XCTAssertEqual(question.destination, "shell · workspace api › tab 1")
-        XCTAssertEqual(question.loss.text, "unsent")
+        XCTAssertEqual(question.loss?.text, "unsent")
         XCTAssertTrue(question.message.contains("“unsent”"))
         XCTAssertFalse(question.message.contains("unsent, then ship"),
                        "The question keeps the state the person answered about")
@@ -169,8 +169,8 @@ final class DisconnectConfirmationTests: XCTestCase {
         XCTAssertEqual(connection.draft.text, "unsent, then ship")
         let reasked = try XCTUnwrap(fresh)
         XCTAssertEqual(reasked.profile, a)
-        XCTAssertEqual(reasked.loss.owner, question.loss.owner)
-        XCTAssertEqual(reasked.loss.text, "unsent, then ship")
+        XCTAssertEqual(reasked.loss?.owner, question.loss?.owner)
+        XCTAssertEqual(reasked.loss?.text, "unsent, then ship")
         XCTAssertNotEqual(reasked.loss, question.loss)
         XCTAssertTrue(reasked.askedAgain)
         XCTAssertTrue(reasked.message.hasPrefix(askedAgainNote))
@@ -219,8 +219,8 @@ final class DisconnectConfirmationTests: XCTestCase {
         }
         XCTAssertTrue(owner.contains(a), "The recreated session stays connected")
         let reasked = try XCTUnwrap(fresh)
-        XCTAssertEqual(reasked.loss.text, "unsent")
-        XCTAssertNotEqual(reasked.loss.owner, question.loss.owner)
+        XCTAssertEqual(reasked.loss?.text, "unsent")
+        XCTAssertNotEqual(reasked.loss?.owner, question.loss?.owner)
         XCTAssertTrue(reasked.askedAgain)
         XCTAssertTrue(reasked.message.hasPrefix(askedAgainNote),
                       "The session changed, not the text, so the re-ask must not claim the draft did")

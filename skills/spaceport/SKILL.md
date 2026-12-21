@@ -28,7 +28,7 @@ for what only Spaceport shows or keeps.
 | Silence a whole host's notifications | `spaceport host mute studio` |
 | See how busy each host is before starting heavy work there | `spaceport host load` |
 | Inspect the optional Rex roster without joining a session. Check for `state` equal to `live` first | `spaceport rex list --json` |
-| Supervise the agents of every connected Rex host: state, session and block IDs, and how fresh each report is | `spaceport rex agents`, then `spaceport rex agents lab --json` for one host |
+| Supervise the agents of every connected Rex host: state, what each report says it is doing, session and block IDs, process owner and how fresh each report is, with state and host filters | `spaceport rex agents`, then `spaceport rex agents --state blocked --target lab --json` for the blocked agents on one host |
 | Follow those agents as they change, one JSON line per changed row, resuming with the cursor a line carried | `spaceport rex watch --json`, then `spaceport rex watch --json --after 1234:7` with the cursor a line printed |
 | Find the Rex agents that finished, failed or need a decision, including ones from before this app run | `spaceport rex attention`, and `spaceport rex attention --unread --json` for only what nobody settled |
 | Settle one of those events as read, or hold it out of the inbox for a while. Neither acts on the agent | `spaceport rex acknowledge ID`, or `spaceport rex snooze ID SECONDS` |

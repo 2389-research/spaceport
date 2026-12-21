@@ -10,7 +10,7 @@ use super::super::question_form::{
 use super::super::{
     Surface,
     chats::ChatPane,
-    identity::{Host, Incarnation, Provider, Session as ProviderSession},
+    identity::{Host, Provider, Session as ProviderSession, incarnation},
 };
 use crate::SpaceportWindow;
 use crate::i18n::{Localize, fl};
@@ -186,7 +186,6 @@ impl SpaceportWindow {
             cx.notify();
             return;
         };
-        let now_ms = super::super::now_ms();
         let Some(pane) = self.chats.pane_mut(pane_id) else {
             return;
         };
@@ -201,7 +200,7 @@ impl SpaceportWindow {
             let Some(draft) = questions.card_mut(card) else {
                 return;
             };
-            draft.confirm_review(answers, session, receipts, reading, now_ms, cx)
+            draft.confirm_review(answers, session, receipts, reading, cx)
         };
         match outcome {
             Ok(_) => {
@@ -262,7 +261,7 @@ impl SpaceportWindow {
             Surface::Core(terminal) => Location::core(host, terminal.clone()),
         };
         let key = ProviderSession::new(location, Some(session_id.clone()))?;
-        let incarnation = Incarnation::of(&chat.target.source);
+        let incarnation = incarnation(&chat.target.source);
         let provider = Provider::new(session_id, epoch, incarnation.clone())?;
         Some(Reading {
             generation: ConnectionGeneration::new(generation),

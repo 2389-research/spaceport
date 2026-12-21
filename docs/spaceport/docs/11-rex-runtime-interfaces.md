@@ -22,8 +22,10 @@ bug to file and this document is the claim to re-derive.
 | API revision | `31` | `Principal::validate` in `crates/spaceport-rex-client/src/lib.rs` |
 | Server version | `1.0.1` | the same check |
 | Terminal snapshot | Ghostty snapshot v1, primary screen | `crates/spaceport-rex-client/src/surface/snapshot.rs` |
-| Recorded capture | `replay::fixture::FORMAT` = 1 | `crates/spaceport-rex-client/src/replay/fixture.rs` |
+| Recorded capture | `replay::fixture::FORMAT` = 1 (test-only harness) | `crates/spaceport-rex-client/src/replay/fixture.rs` |
 | Doctor report | `DOCTOR_SCHEMA` = 2 | `crates/spaceport-control-protocol/src/protocol/rex.rs` |
+| Fleet report | `rex.fleet.v2` | `crates/spaceport-gpui/src/rex/fleet.rs` |
+| Watch change line | `rex.change.v2` | `crates/spaceport-gpui/src/control/client/rex/watch.rs` |
 
 Negotiation is per device, not per app run: one window can observe a device on this build, one
 upgraded first and one still behind, and each answers for itself. A device on another revision,
@@ -41,7 +43,7 @@ version or method set is `incompatible_api` for that device alone.
 | Terminal attachment | the runtime: `terminal::Attachment`, one per requested pane, reached through `spaceport-backend::Backend` | `crates/spaceport-rex-runtime/src/terminal.rs`; the window's `rex::input::Device` is its `Backend` | open a stream under a generation the device has left, or hold a window |
 | Executor that waits a backoff and opens the device again | `rex/recovery.rs` today, the runtime's after #1047 | `crates/spaceport-gpui/src/rex/recovery.rs` | decide the curve itself: it reads the schedule the connection record holds |
 | Fleet budgets | `spaceport-rex-runtime::budget` | `crates/spaceport-rex-runtime/src/budget.rs`; `crates/spaceport-gpui/src/rex/budget.rs` re-exports | hold a connection record, or render anything |
-| Session and agent state | the runtime projects it; `rex/spaces.rs`, `rex/fleet.rs` and `rex/attention.rs` shape it for the window | `crates/spaceport-rex-client/src/control/projection.rs` | infer state from screen text |
+| Session and agent state | the runtime projects it; `rex/spaces.rs`, `rex/fleet.rs` and `rex/attention.rs` shape it for the window, keeping app, owner and progress beside it and unknown record fields bounded | `crates/spaceport-rex-client/src/control/projection.rs`, `lib.rs` (`Record`) | infer state from screen text, a process owner or unknown fields |
 | Operation tracking | the runtime: `operation::Ledger`, one per device, in `session::Session` | `crates/spaceport-rex-runtime/src/operation.rs`; `rex/workspace.rs` keeps the reservation and the window's presentation | repeat a write whose outcome is unknown |
 | Rendering and input translation | `spaceport-gpui` | `rex/input.rs`, `rex/panes.rs`, `core_terminals/`, `spaceport-terminal` | send input without a verified destination |
 | Types the CLI and window share | `spaceport-control-protocol` | `protocol/rex.rs` | carry GPUI, executor or transport types |
@@ -61,6 +63,7 @@ what lets `spaceport rex` answer without starting a window.
 | Connection generation | `epoch::Epoch { device, generation }`, minted only by `subscription::open` from a process-global monotonic counter, so a generation is never reused for an address within one run | `session::Session` | one verified connection | anything the server saw |
 | Terminal attachment | `Attachment` = `(Epoch, Key, window)`: the generation its pane was requested under, the session and block it opens, the window that block must still sit in | `terminal::Attachment` | one requested attachment, until its worker stops or the device releases it | opening a stream after the device has left that generation |
 | Session, block | `Session::session_id`, `Block::block_id`, `Key = (Arc<str>, Arc<str>)` | the server | until Rex removes it | identifying a pane without its device |
+| Agent | composite of device `target`, `session_id` and `block_id` | the fleet report (`rex.fleet.v2`) | while the server reports the terminal | a routing key without its device, or a replacement for a report's hierarchical `id` |
 | View revision | `Session::revision` | the server | one session view | standing in for the connection sequence |
 | Observation time | `Observation::observed_at`, unix seconds | the runtime | one published roster | proving liveness |
 | Operation receipt | local, paired with the device and generation | the runtime: `operation::Ledger` | one mutation, to its resolution; a pending operation ends with its epoch while the last reported receipt stands | an idempotency key: Rex guarantees none |
@@ -162,6 +165,7 @@ the device releases it, so nothing is asked twice while the answer is followed t
 | Parked streams | 4 together, 2 per device | `spaceport-rex-runtime::budget` | attachments kept for the next tab |
 | Input workers | `INPUT_WORKERS` = `PARKED_STREAMS` + 2, so 6 | `spaceport-rex-runtime::budget` | concurrent attachments, including the ones still detaching |
 | Recovery records | `MAX_RECOVERY` 8 per device | `protocol/rex.rs` | one doctor answer |
+| Unknown record fields | 8 fields, 64-character keys, 256 bytes each | `spaceport-rex-client` | one status record; extra fields drop, the known record still decodes |
 | Silent reconciliation | 30 s shown, 120 s hidden | `spaceport-rex-client` (`control::Visibility::reconcile_after`) | the wait between two full catalog passes with no catalog change; events still apply at once |
 
 The terminal worker thread and its `Mailbox` stay in `spaceport-gpui`'s `core_terminals` over the
@@ -241,7 +245,7 @@ gap and the smallest safe design are in
 
 | Hook | Proves | Run it with |
 | --- | --- | --- |
-| Committed replay captures (`replay::Fixture`, `Fault`, `Plan`, `Recording`) | one exchange, replayed through the real client, with seven named faults | `just test-rex-failures`; `spaceport rex inspect`, `sanitize`, `replay` need no app |
+| Committed replay captures (`replay::Fixture`, `Fault`, `Plan`; test-only harness) | one exchange, replayed through the real client, with seven named faults | `just test-rex-failures` (unit tests only; no CLI verb) |
 | Scenario index (`evidence/rex-failure-scenarios.json`) | every failure and load scenario #1053 names, one command each | machine-checked by `tests::scenarios`; see the [harness note](../evidence/rex-failure-harness.md) |
 | Decoder baselines | first paint, live paint, reconnect, roster read, pane projection | `just test-perf-rex`; budgets in the [baseline note](../evidence/rex-p1-perf-baselines.md) |
 | Local disposable server | identity, methods, passive screens, typing, splits, detach | `docs/spaceport/tools/probe-rex-macos.sh` with `--devices`, `--startup`, `--terminal`, `--app`, `--desktop`, `--spaces`, `--mixed` |
@@ -256,7 +260,8 @@ The environment variables a fixture uses are named in the task instructions and 
 Isolation is part of the hook, not advice: a fixture is an isolated server, home, state directory
 and control socket; the app attaches only, starts no daemon and stops only the children a probe
 started. No test reads a personal daemon, a real transcript or real credentials, and no capture is
-committed before `replay::sanitize` and the credential check accept it.
+committed before `replay::sanitize` and the credential check accept it; both helpers are test-only
+and run with `just test-rex-failures`.
 
 ## 11. Acceptance owners for streams A–D
 
@@ -353,4 +358,7 @@ Left open, with its owner:
   observer thread, and the signal work bounds scans per device, but nothing limits how many
   devices read at once. #1048 records the gap; a cross-device limit needs a shared design.
 - `spaceport rex capture` does not exist. A live recording needs a disposable server, so
-  committed captures come from the probes.
+  committed captures come from the probes. The replay harness is compiled only for the
+  `spaceport-rex-client` unit tests (`#[cfg(test)]`), with no inspect, sanitize, replay or
+  capture CLI verb; `just test-rex-failures` replays every committed capture and checks that
+  sanitizing it changes nothing.

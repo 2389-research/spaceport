@@ -20,17 +20,20 @@ class EvictionQuestionTest {
             note = text
         }
 
-    private fun approvalOf(opening: HostProfile, order: List<HostProfile>): RetainedEviction.Approval {
-        val approval = RetainedEviction.preflight(opening, order, drafts::get)
+    private fun approvalOf(opening: HostProfile, order: List<HostProfile>): DraftLossApproval {
+        val victim = RetainedSessions.evicted(order, opening)
+        val approval =
+            victim?.let { DraftLossPolicy.preflight(DraftLossAction.Open(opening, it), drafts::get) }
         assertNotNull("expected an eviction approval for $opening", approval)
-        return approval as RetainedEviction.Approval
+        return approval as DraftLossApproval
     }
 
-    private fun question(
-        opening: HostProfile,
-        order: List<HostProfile>,
-        destination: String = drafts[order.first()]?.label.orEmpty(),
-    ): EvictionQuestion = EvictionQuestion.of(approvalOf(opening, order), order, destination)
+    private fun question(opening: HostProfile, order: List<HostProfile>): DraftLossQuestion =
+        DraftLossQuestion.of(
+            approvalOf(opening, order),
+            labelOf = { drafts[it]?.label.orEmpty() },
+            order = order,
+        )
 
     @Test fun aThirdOpenNamesTheVictimAndTheSessionThatStays() {
         drafts[work] = composing("unfinished")
@@ -68,7 +71,7 @@ class EvictionQuestionTest {
         assertEquals("test@build-7.invalid · api", line.who)
         assertEquals("build-7.invalid › api › workspace api › tab 1 › shell", line.destination)
         assertEquals("unfinished", line.text)
-        assertEquals(EvictionQuestion.Attachment.File("notes.txt"), line.attachment)
+        assertEquals(DraftLossQuestion.Attachment.File("notes.txt"), line.attachment)
     }
 
     @Test fun aScreenshotAloneIsTheWholeDraftLine() {
@@ -78,23 +81,23 @@ class EvictionQuestionTest {
         drafts[lab] = composing()
         val line = question(spare, listOf(work, lab)).drafts.single()
         assertEquals("", line.text)
-        assertEquals(EvictionQuestion.Attachment.Screenshot, line.attachment)
+        assertEquals(DraftLossQuestion.Attachment.Screenshot, line.attachment)
     }
 
     @Test fun aDraftTypedBeforeAPaneWasChosenSaysSo() {
         val draft = SessionDraft().apply { note = "unfinished" }
         drafts[work] = draft
         drafts[lab] = composing()
-        val line = question(spare, listOf(work, lab), destination = "").drafts.single()
+        val line = question(spare, listOf(work, lab)).drafts.single()
         assertEquals("No pane chosen", line.destination)
-        assertEquals(EvictionQuestion.Attachment.None, line.attachment)
+        assertEquals(DraftLossQuestion.Attachment.None, line.attachment)
     }
 
     @Test fun aTextOnlyDraftCarriesNoAttachment() {
         drafts[work] = composing("unfinished")
         drafts[lab] = composing()
         val line = question(spare, listOf(work, lab)).drafts.single()
-        assertEquals(EvictionQuestion.Attachment.None, line.attachment)
+        assertEquals(DraftLossQuestion.Attachment.None, line.attachment)
     }
 
     @Test fun theQuestionKeepsTheDraftItWasAskedWith() {
@@ -103,12 +106,13 @@ class EvictionQuestionTest {
         drafts[lab] = composing()
         val order = listOf(work, lab)
         val approval = approvalOf(spare, order)
-        val asked = EvictionQuestion.of(approval, order, victim.label)
+        val asked = DraftLossQuestion.of(approval, labelOf = { drafts[it]?.label.orEmpty() }, order = order)
         victim.note = "unfinished, then ship"
         assertEquals("unfinished", asked.drafts.single().text)
+        val victimNow = requireNotNull(RetainedSessions.evicted(order, spare)) { "expected a victim" }
         assertFalse(
             "A changed draft refuses the answer the question was asked with",
-            RetainedEviction.permits(approval, spare, order, drafts::get),
+            DraftLossPolicy.permits(approval, DraftLossAction.Open(spare, victimNow), drafts::get),
         )
     }
 }

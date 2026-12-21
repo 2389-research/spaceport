@@ -91,9 +91,9 @@ impl SpaceportWindow {
     /// `index` places the panel, so two reviews keep two sets of controls.
     /// `confirm` is the caller's confirmation of the reviewed action and `back`
     /// its return to editing; the panel calls them and writes nothing else.
-    pub(in crate::chat) fn render_chat_review<H, T, C, I>(
+    pub(in crate::chat) fn render_chat_review(
         &self,
-        stage: &Stage<H, T, C, I>,
+        stage: &Stage,
         index: usize,
         confirm: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
         back: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,

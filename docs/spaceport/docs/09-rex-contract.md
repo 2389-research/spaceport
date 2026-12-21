@@ -55,6 +55,9 @@ Never merge two unrelated CLI streams by arrival time.
 
 Keep the latest complete record per target and hierarchical ID. Apply explicit removals. Retain children under idle parents.
 Rank blocked and error above working, unreviewed done, idle and unknown. Preserve the reason and distinguish errors from requests.
+Keep the report's app, process owner and progress beside its state; never derive agent state from process state.
+Carry unknown record fields bounded as data, never as instructions.
+An agent's stable server-scoped ID is the composite of device target, session ID and block ID; a report ID's path names its parent.
 Missing reports remain unknown. Keep last observation time separate from process state and reachability.
 Reopen reviewed or snoozed items on new working, blocked or error reports.
 Deduplicate by target and observation. Rate-limit notifications and suppress historical notifications on reconnect.

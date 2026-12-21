@@ -16,12 +16,12 @@ struct AlertFixtureData {
 
     /// The saved session `HomeSessionRow` draws.
     let session: SavedSession
-    let removal: RemovalQuestion
-    let eviction: EvictionQuestion
-    let replacement: EvictionQuestion
+    let removal: DraftLossQuestion
+    let eviction: DraftLossQuestion
+    let replacement: DraftLossQuestion
     /// The edit sheet's question when it saves the same rename over the same draft.
-    let sessionEdit: SavedSessionEditQuestion
-    let leaving: DisconnectConfirmation
+    let sessionEdit: DraftLossQuestion
+    let leaving: DraftLossQuestion
 
     init() {
         let host = SavedHost(id: UUID(),
@@ -40,14 +40,15 @@ struct AlertFixtureData {
                                   attachment: nil, text: AlertFixtureData.draftText)
         let evictionLoss = DraftLoss(session: victim.id, owner: DraftOwner(), ending: .eviction, pane: nil,
                                      attachment: nil, text: AlertFixtureData.draftText)
-        let removal = RemovalQuestion(profile: victim, loss: removalLoss, destination: nil,
-                                      attachment: nil, askedAgain: false)
-        let leaving = DisconnectConfirmation(profile: victim, loss: leaveLoss, destination: nil,
-                                             attachment: nil, askedAgain: false)
-        let eviction = EvictionQuestion(approval: DraftLossOnOpen(opening: openingProfile, loss: evictionLoss),
-                                        destination: nil,
-                                        request: SessionOpenRequest(agent: nil, browseSession: true),
-                                        victim: victim)
+        let removal = DraftLossQuestion(subject: .remove(victim), losses: [removalLoss], destination: nil,
+                                        attachment: nil, askedAgain: false)
+        let leaving = DraftLossQuestion(subject: .disconnect(victim), losses: [leaveLoss], destination: nil,
+                                        attachment: nil, askedAgain: false)
+        let request = SessionOpenRequest(agent: nil, browseSession: true)
+        let eviction = DraftLossQuestion(subject: .open(opening: openingProfile, victim: victim,
+                                                        request: request),
+                                         losses: [evictionLoss], destination: nil, attachment: nil,
+                                         askedAgain: false)
 
         self.session = saved
         self.removal = removal
@@ -57,11 +58,11 @@ struct AlertFixtureData {
         edited.session = "renamed"
         let loss = DraftLoss(session: victim.id, owner: DraftOwner(), ending: .replacement,
                              pane: nil, attachment: nil, text: Self.draftText)
-        let approval = DraftLossOnOpen(opening: edited, loss: loss)
-        self.replacement = EvictionQuestion(approval: approval, destination: nil,
-                                            request: eviction.request, victim: victim)
-        self.sessionEdit = SavedSessionEditQuestion(saved: victim, approval: approval,
-                                                    destination: nil, attachment: nil, askedAgain: false)
+        self.replacement = DraftLossQuestion(subject: .open(opening: edited, victim: victim, request: request),
+                                             losses: [loss], destination: nil, attachment: nil,
+                                             askedAgain: false)
+        self.sessionEdit = DraftLossQuestion(subject: .edit(saved: victim, renamed: edited), losses: [loss],
+                                             destination: nil, attachment: nil, askedAgain: false)
     }
 }
 
@@ -77,7 +78,7 @@ struct HostRemovalCardFixture {
 
     /// The card's question, or `nil` when the staging named no draft: the write would then discard
     /// nothing and Home would leave its plain dialog to go ahead.
-    let question: HostRemovalQuestion?
+    let question: DraftLossQuestion?
     /// The scene holding the drafts the question quotes, kept for the fixture screen's lifetime so
     /// its connections retire only when the run ends.
     private let sessions: SceneSessions
@@ -95,8 +96,7 @@ struct HostRemovalCardFixture {
         sessions.connection(for: host.profile(session: api)).draft.text = Self.draftText
         sessions.connection(for: host.profile(session: web)).draft.text = Self.companionDraftText
         self.sessions = sessions
-        question = sessions.removalPreflight(removing: host, from: catalog)
-            .map { HostRemovalQuestion(preflight: $0) }
+        question = sessions.removalQuestion(removing: host, from: catalog)
     }
 
     /// A saved session's ID that sorts the same way every launch, so the card lists its drafts in
@@ -107,18 +107,18 @@ struct HostRemovalCardFixture {
 }
 
 /// Home's row for the staged session, with one button per alert the capture drives and one that
-/// opens the saved-host removal card. The alert modifiers and the card are the ones `HostList` and
-/// `HostEditor` use, so a captured alert or card has the same title, message and buttons the app
-/// shows. The fixture holds no store, so answering closes the alert or card and writes nothing; the
-/// answers themselves are covered by the question unit tests.
+/// opens the saved-host removal card. The alert modifiers and the card are the ones `HostList`
+/// uses, so a captured alert or card has the same title, message and buttons the app shows. The
+/// fixture holds no store, so answering closes the alert or card and writes nothing; the answers
+/// themselves are covered by the question unit tests.
 @MainActor
 struct AlertFixtureScene: View {
     private let data = AlertFixtureData()
     /// Held as state so one staging of the drafts outlives every render of the card.
     @State private var hostCard = HostRemovalCardFixture()
-    @State private var removal: RemovalQuestion?
-    @State private var eviction: EvictionQuestion?
-    @State private var sessionEdit: SavedSessionEditQuestion?
+    @State private var removal: DraftLossQuestion?
+    @State private var eviction: DraftLossQuestion?
+    @State private var sessionEdit: DraftLossQuestion?
     @State private var leaving: LeavingRequest?
     @State private var hostCardShown = false
 
@@ -133,7 +133,7 @@ struct AlertFixtureScene: View {
                 Button("Eviction question") { eviction = data.eviction }
                     .accessibilityIdentifier("alertFixture.eviction")
                 Button("Disconnect question") {
-                    leaving = LeavingRequest(confirmation: data.leaving, finish: {})
+                    leaving = LeavingRequest(question: data.leaving, finish: {})
                 }
                 .accessibilityIdentifier("alertFixture.disconnect")
                 Button("Replacement question") { eviction = data.replacement }
@@ -148,10 +148,10 @@ struct AlertFixtureScene: View {
         }
         .listStyle(.insetGrouped)
         .background(Color(uiColor: .systemGroupedBackground))
-        .modifier(RemovalQuestionAlert(question: $removal, confirm: { _ in }))
-        .modifier(EvictionQuestionAlert(question: $eviction, answer: { _, _ in }))
+        .modifier(DraftLossQuestionAlert(question: $removal, confirm: { _ in }))
+        .modifier(DraftLossQuestionAlert(question: $eviction, confirm: { _ in }))
         .modifier(DisconnectQuestionAlert(request: $leaving, answer: { _ in }))
-        .modifier(SavedSessionEditQuestionAlert(question: $sessionEdit, confirm: { _ in }))
+        .modifier(DraftLossQuestionAlert(question: $sessionEdit, confirm: { _ in }))
         .overlay {
             if hostCardShown, let question = hostCard.question {
                 HostRemovalQuestionCard(question: question) { _ in hostCardShown = false }

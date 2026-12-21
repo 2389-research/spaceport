@@ -1,5 +1,5 @@
 // ABOUTME: Proves a form holds one review at a time and writes it once, from the draft it was read.
-// ABOUTME: Checks an edit, a replacement, a deadline and a refusal all end it without a receipt.
+// ABOUTME: Checks an edit, a replacement and a refusal all end it without a receipt.
 //!
 //! These cases drive [`Stage`] beside one real draft, a synthetic chat session
 //! and the window's own receipts, so every handoff goes the way the window's
@@ -18,21 +18,16 @@ use spaceport_chat_core::briefing_confirmation::Error as ConfirmationRefusal;
 use spaceport_chat_core::briefing_delivery::{Answers, Error as DeliveryRefusal, ProviderIdentity};
 use spaceport_chat_core::briefing_request::BriefingRequest;
 use spaceport_chat_protocol::SessionInfo;
-use spaceport_client::session_key::{ConnectionGeneration, Location, SessionKey};
+use spaceport_client::session_key::ConnectionGeneration;
 use spaceport_settings::{Config, Theme};
-
-/// The provider process the fixture review was made in.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Incarnation(u64);
 
 /// The provider conversation the fixture transcript names.
 const CONVERSATION: &str = "c0ffee";
 /// The connection generation the fixture request was read in.
 const GENERATION: u64 = 4;
 
-type Key = SessionKey<&'static str, u32, &'static str>;
-type Fixture = Stage<&'static str, u32, &'static str, Incarnation>;
-type Facts = Authority<&'static str, u32, &'static str, Incarnation>;
+type Fixture = Stage;
+type Facts = Authority;
 
 /// Syncs `questions` into `forms` in `epoch`, as the chat does for the pending
 /// requests a snapshot lists.
@@ -82,25 +77,21 @@ fn lint_only() -> Answer {
     }
 }
 
-/// The request the fixture review was made of, read in [`GENERATION`], with
-/// `deadline` as its deadline.
-fn request(deadline: Option<u64>) -> BriefingRequest {
-    BriefingRequest::new(two_fields(), GENERATION, deadline).expect("the fixture request fits")
+/// The request the fixture review was made of, read in [`GENERATION`].
+fn request() -> BriefingRequest {
+    BriefingRequest::new(two_fields(), GENERATION).expect("the fixture request fits")
 }
 
 /// The session facts a review is recorded in: the pane `host-1`/`boot-1`/`p1`
-/// in [`CONVERSATION`], read in [`GENERATION`], held by
-/// [`Incarnation(9)`](Incarnation), waiting on the request with `deadline`.
-fn authority(deadline: Option<u64>) -> Facts {
-    let place = Location::herdr("host-1", "boot-1", "p1").expect("the fixture pane names a place");
-    let key: Key =
-        SessionKey::new(place, Some(CONVERSATION)).expect("the fixture key names a conversation");
+/// in [`CONVERSATION`], read in [`GENERATION`], held by process 9, waiting on
+/// the request.
+fn authority() -> Facts {
     Facts {
         generation: ConnectionGeneration::new(GENERATION),
-        key,
-        provider: ProviderIdentity::new(CONVERSATION, epoch(1), Incarnation(9))
+        key: fixture_key("p1"),
+        provider: ProviderIdentity::new(CONVERSATION, epoch(1), fixture_incarnation(9))
             .expect("the fixture conversation names a provider session"),
-        request: request(deadline),
+        request: request(),
     }
 }
 
@@ -109,25 +100,17 @@ fn authority(deadline: Option<u64>) -> Facts {
 ///
 /// Every case starts from the reading that agrees with the review, so only the
 /// fact a case is about is moved afterwards.
-fn live<'a>(
-    card: &Card,
-    action: Outcome,
-    payload: &'a Answer,
-    deadline: Option<u64>,
-) -> Live<'a, &'static str, u32, &'static str, Incarnation> {
-    let place = Location::herdr("host-1", "boot-1", "p1").expect("the fixture pane names a place");
-    let key: Key =
-        SessionKey::new(place, Some(CONVERSATION)).expect("the fixture key names a conversation");
+fn live<'a>(card: &Card, action: Outcome, payload: &'a Answer) -> Live<'a> {
     Live {
         action,
         edit_revision: card
             .edit_revision()
             .expect("a reviewed draft names a revision"),
         generation: ConnectionGeneration::new(GENERATION),
-        incarnation: Incarnation(9),
-        key,
+        incarnation: fixture_incarnation(9),
+        key: fixture_key("p1"),
         payload,
-        request: Some(request(deadline)),
+        request: Some(request()),
     }
 }
 
@@ -185,15 +168,13 @@ fn hand(
     writes: &mut Writes,
     action: Outcome,
     payload: &Answer,
-    deadline: Option<u64>,
 ) -> Result<ClientMessage, Refusal> {
     let card = draft(forms, 0);
     stage.handoff(
         &mut writes.answers,
         &mut writes.session,
         card,
-        live(card, action, payload, deadline),
-        10,
+        live(card, action, payload),
         &mut writes.receipts,
     )
 }
@@ -219,7 +200,7 @@ fn a_reviewed_answer_reaches_the_session_with_the_stamp_it_was_read_from(cx: &mu
     let mut stage = Fixture::default();
     let mut writes = Writes::new();
     let card = draft(&forms, 0);
-    cx.update(|cx| stage.review(card, Outcome::Submit, authority(None), cx))
+    cx.update(|cx| stage.review(card, Outcome::Submit, authority(), cx))
         .unwrap_or_else(|refusal| panic!("the ticked field answers the request: {refusal:?}"));
 
     let message = hand(
@@ -228,7 +209,6 @@ fn a_reviewed_answer_reaches_the_session_with_the_stamp_it_was_read_from(cx: &mu
         &mut writes,
         Outcome::Submit,
         &lint_only(),
-        None,
     )
     .unwrap_or_else(|refusal| panic!("the session waits on the reviewed question: {refusal:?}"));
     let ClientMessage::Command { command, id } = message else {
@@ -276,14 +256,14 @@ fn a_second_activation_reviews_nothing_while_one_is_held(cx: &mut TestAppContext
     let mut stage = Fixture::default();
     let mut writes = Writes::new();
     let card = draft(&forms, 0);
-    cx.update(|cx| stage.review(card, Outcome::Decline, authority(None), cx))
+    cx.update(|cx| stage.review(card, Outcome::Decline, authority(), cx))
         .unwrap_or_else(|refusal| panic!("a decline carries no field: {refusal:?}"));
 
     // A second activation, as a second click before the answer leaves, reviews
     // nothing: the review the person took first is the one the stage holds.
     assert!(
         matches!(
-            cx.update(|cx| stage.review(card, Outcome::Submit, authority(None), cx)),
+            cx.update(|cx| stage.review(card, Outcome::Submit, authority(), cx)),
             Err(Refusal::AlreadyReviewed)
         ),
         "a held review is not replaced by a second activation"
@@ -296,7 +276,6 @@ fn a_second_activation_reviews_nothing_while_one_is_held(cx: &mut TestAppContext
         &mut writes,
         Outcome::Decline,
         &Answer::Decline,
-        None,
     )
     .unwrap_or_else(|refusal| panic!("the session waits on the reviewed question: {refusal:?}"));
     let ClientMessage::Command { command, .. } = message else {
@@ -318,7 +297,7 @@ fn a_second_activation_after_the_handoff_writes_nothing(cx: &mut TestAppContext)
     let mut stage = Fixture::default();
     let mut writes = Writes::new();
     let card = draft(&forms, 0);
-    cx.update(|cx| stage.review(card, Outcome::Submit, authority(None), cx))
+    cx.update(|cx| stage.review(card, Outcome::Submit, authority(), cx))
         .unwrap_or_else(|refusal| panic!("the ticked field answers the request: {refusal:?}"));
     hand(
         &mut stage,
@@ -326,7 +305,6 @@ fn a_second_activation_after_the_handoff_writes_nothing(cx: &mut TestAppContext)
         &mut writes,
         Outcome::Submit,
         &lint_only(),
-        None,
     )
     .unwrap_or_else(|refusal| panic!("the session waits on the reviewed question: {refusal:?}"));
     assert_eq!(writes.session.resend().len(), 1, "the answer is written");
@@ -334,7 +312,7 @@ fn a_second_activation_after_the_handoff_writes_nothing(cx: &mut TestAppContext)
     // The form is still drawn and the person activates it again while the first
     // answer is on its way: one question takes one answer at a time, so the
     // second handoff hands nothing over and keeps no receipt.
-    cx.update(|cx| stage.review(card, Outcome::Submit, authority(None), cx))
+    cx.update(|cx| stage.review(card, Outcome::Submit, authority(), cx))
         .unwrap_or_else(|refusal| panic!("the draft is unchanged: {refusal:?}"));
     let refusal = hand(
         &mut stage,
@@ -342,7 +320,6 @@ fn a_second_activation_after_the_handoff_writes_nothing(cx: &mut TestAppContext)
         &mut writes,
         Outcome::Submit,
         &lint_only(),
-        None,
     );
     assert!(
         matches!(
@@ -369,18 +346,18 @@ fn an_edit_invalidates_the_held_review(cx: &mut TestAppContext) {
     let mut forms = answered(cx);
     let mut stage = Fixture::default();
     let card = draft(&forms, 0);
-    cx.update(|cx| stage.review(card, Outcome::Submit, authority(None), cx))
+    cx.update(|cx| stage.review(card, Outcome::Submit, authority(), cx))
         .unwrap_or_else(|refusal| panic!("the ticked field answers the request: {refusal:?}"));
 
     assert!(
-        !stage.invalidate(card, 10),
+        !stage.invalidate(card),
         "the draft in hand is the one the review names"
     );
     assert!(stage.held().is_some(), "so the review stays held");
 
     draft_mut(&mut forms, 0).toggle(0, 1);
     assert!(
-        stage.invalidate(draft(&forms, 0), 10),
+        stage.invalidate(draft(&forms, 0)),
         "another tick is an edit the review did not see"
     );
     assert!(stage.held().is_none(), "the review was let go");
@@ -396,7 +373,6 @@ fn an_edit_invalidates_the_held_review(cx: &mut TestAppContext) {
                 &mut writes,
                 Outcome::Submit,
                 &lint_only(),
-                None
             ),
             Err(Refusal::Nothing)
         ),
@@ -409,7 +385,7 @@ fn an_edit_invalidates_the_held_review(cx: &mut TestAppContext) {
 fn a_replaced_request_invalidates_the_held_review(cx: &mut TestAppContext) {
     let mut forms = answered(cx);
     let mut stage = Fixture::default();
-    cx.update(|cx| stage.review(draft(&forms, 0), Outcome::Decline, authority(None), cx))
+    cx.update(|cx| stage.review(draft(&forms, 0), Outcome::Decline, authority(), cx))
         .unwrap_or_else(|refusal| panic!("a decline carries no field: {refusal:?}"));
 
     // The source re-asks under the same id with other words, so the draft in
@@ -423,28 +399,8 @@ fn a_replaced_request_invalidates_the_held_review(cx: &mut TestAppContext) {
         cx,
     );
     assert!(
-        stage.invalidate(draft(&forms, 0), 10),
+        stage.invalidate(draft(&forms, 0)),
         "another question under the same id ends the review"
-    );
-    assert!(stage.held().is_none());
-}
-
-#[gpui::test]
-fn a_deadline_invalidates_the_held_review(cx: &mut TestAppContext) {
-    let forms = answered(cx);
-    let mut stage = Fixture::default();
-    let card = draft(&forms, 0);
-    cx.update(|cx| stage.review(card, Outcome::Submit, authority(Some(20)), cx))
-        .unwrap_or_else(|refusal| panic!("the ticked field answers the request: {refusal:?}"));
-
-    assert!(
-        !stage.invalidate(card, 19),
-        "the request is alive until its deadline"
-    );
-    assert!(stage.held().is_some());
-    assert!(
-        stage.invalidate(card, 20),
-        "the deadline itself ends the review"
     );
     assert!(stage.held().is_none());
 }
@@ -454,7 +410,7 @@ fn back_to_editing_releases_the_review(cx: &mut TestAppContext) {
     let forms = answered(cx);
     let mut stage = Fixture::default();
     let card = draft(&forms, 0);
-    cx.update(|cx| stage.review(card, Outcome::Submit, authority(None), cx))
+    cx.update(|cx| stage.review(card, Outcome::Submit, authority(), cx))
         .unwrap_or_else(|refusal| panic!("the ticked field answers the request: {refusal:?}"));
 
     assert!(stage.edit(), "the person left the review");
@@ -463,7 +419,7 @@ fn back_to_editing_releases_the_review(cx: &mut TestAppContext) {
 
     // The draft is untouched, so the person reviews the form they left.
     assert!(
-        cx.update(|cx| stage.review(card, Outcome::Submit, authority(None), cx))
+        cx.update(|cx| stage.review(card, Outcome::Submit, authority(), cx))
             .is_ok(),
         "leaving the review spent no draft"
     );
@@ -474,7 +430,7 @@ fn a_refused_handoff_spends_the_review_and_keeps_no_receipt(cx: &mut TestAppCont
     let mut forms = answered(cx);
     let mut stage = Fixture::default();
     let mut writes = Writes::new();
-    cx.update(|cx| stage.review(draft(&forms, 0), Outcome::Submit, authority(None), cx))
+    cx.update(|cx| stage.review(draft(&forms, 0), Outcome::Submit, authority(), cx))
         .unwrap_or_else(|refusal| panic!("the ticked field answers the request: {refusal:?}"));
 
     // The draft is edited after the review, so the answer the stage holds is not
@@ -486,7 +442,6 @@ fn a_refused_handoff_spends_the_review_and_keeps_no_receipt(cx: &mut TestAppCont
         &mut writes,
         Outcome::Submit,
         &lint_only(),
-        None,
     );
     assert!(
         matches!(
@@ -516,7 +471,6 @@ fn a_refused_handoff_spends_the_review_and_keeps_no_receipt(cx: &mut TestAppCont
                 &mut writes,
                 Outcome::Submit,
                 &lint_only(),
-                None
             ),
             Err(Refusal::Nothing)
         ),
@@ -530,21 +484,20 @@ fn a_reading_the_review_never_named_ends_it_without_a_receipt(cx: &mut TestAppCo
     let mut stage = Fixture::default();
     let mut writes = Writes::new();
     let card = draft(&forms, 0);
-    cx.update(|cx| stage.review(card, Outcome::Submit, authority(None), cx))
+    cx.update(|cx| stage.review(card, Outcome::Submit, authority(), cx))
         .unwrap_or_else(|refusal| panic!("the ticked field answers the request: {refusal:?}"));
 
     // The caller reads a count of edits the review did not record, as a caller
     // whose draft moved under it would. The live facts are its own and the stage
     // supplies none of them.
     let answer = lint_only();
-    let mut reading = live(card, Outcome::Submit, &answer, None);
+    let mut reading = live(card, Outcome::Submit, &answer);
     reading.edit_revision += 1;
     let refusal = stage.handoff(
         &mut writes.answers,
         &mut writes.session,
         card,
         reading,
-        10,
         &mut writes.receipts,
     );
     assert!(
@@ -575,7 +528,7 @@ fn a_submit_the_model_refuses_holds_no_review(cx: &mut TestAppContext) {
     // submission: nothing is reviewed, and the form is the one that says why.
     assert!(
         matches!(
-            cx.update(|cx| stage.review(draft(&forms, 0), Outcome::Submit, authority(None), cx)),
+            cx.update(|cx| stage.review(draft(&forms, 0), Outcome::Submit, authority(), cx)),
             Err(Refusal::Review(ReviewRefusal::Answer(
                 CardError::Required {
                     empty: Empty::Choices,

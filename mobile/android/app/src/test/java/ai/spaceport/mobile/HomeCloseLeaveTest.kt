@@ -21,17 +21,20 @@ class HomeCloseLeaveTest {
     private fun closing(): List<ConnectionPhase> =
         ConnectionPhase.entries.filter { HomeLeavePolicy.decide(it, composing("x")) is HomeExit.Close }
 
+    private fun preflight(phase: ConnectionPhase?, draft: SessionDraft?): HomeCloseStep =
+        DraftLossHomeClose.preflight(work, phase, draft)
+
     private fun question(
         draft: SessionDraft,
         phase: ConnectionPhase = ConnectionPhase.Failed,
     ): HomeCloseStep.Ask {
-        val step = HomeCloseLeave.preflight(phase, draft)
+        val step = preflight(phase, draft)
         assertTrue("expected a question for $phase, got $step", step is HomeCloseStep.Ask)
         return step as HomeCloseStep.Ask
     }
 
     private fun answer(asked: HomeCloseStep.Ask, phase: ConnectionPhase?, draft: SessionDraft?): HomeCloseStep =
-        HomeCloseLeave.answer(asked, phase, draft)
+        DraftLossHomeClose.answer(asked, work, phase, draft)
 
     private fun reask(asked: HomeCloseStep.Ask, draft: SessionDraft): HomeCloseStep.Ask {
         val step = answer(asked, ConnectionPhase.Failed, draft)
@@ -39,33 +42,40 @@ class HomeCloseLeaveTest {
         return step as HomeCloseStep.Ask
     }
 
+    private fun messageOf(asked: HomeCloseStep.Ask): String =
+        DraftLossQuestion.of(
+            asked.approval,
+            labelOf = { asked.label },
+            askedAgain = asked.reasked,
+        ).message
+
     private fun quote(message: String): String = message.substringAfter("“").substringBefore("”")
 
     @Test fun aConnectedSessionAsksNothingBecauseHomeParksIt() {
         val draft = composing("unfinished")
-        assertSame(HomeCloseStep.Leave, HomeCloseLeave.preflight(ConnectionPhase.Connected, draft))
+        assertSame(HomeCloseStep.Leave, preflight(ConnectionPhase.Connected, draft))
         assertEquals("unfinished", draft.note)
         assertTrue(draft.canSend(pane))
     }
 
     @Test fun aParkedSessionAsksNothing() {
         val draft = composing("unfinished")
-        assertSame(HomeCloseStep.Leave, HomeCloseLeave.preflight(ConnectionPhase.Parked, draft))
+        assertSame(HomeCloseStep.Leave, preflight(ConnectionPhase.Parked, draft))
         assertEquals("unfinished", draft.note)
     }
 
     @Test fun aLeaveWithNoRetainedSessionAsksNothing() {
-        assertSame(HomeCloseStep.Leave, HomeCloseLeave.preflight(null, null))
+        assertSame(HomeCloseStep.Leave, preflight(null, null))
         // A retained session always holds one draft store; without a phase there is nothing to close.
-        assertSame(HomeCloseStep.Leave, HomeCloseLeave.preflight(null, composing("unfinished")))
+        assertSame(HomeCloseStep.Leave, preflight(null, composing("unfinished")))
     }
 
     @Test fun everyClosingPhaseWithNothingUnsentAsksNothing() {
         val phases = closing()
         assertTrue("Home must close some phase", phases.isNotEmpty())
         for (phase in phases) {
-            assertSame("$phase without a draft store", HomeCloseStep.Leave, HomeCloseLeave.preflight(phase, null))
-            assertSame("$phase with an empty draft", HomeCloseStep.Leave, HomeCloseLeave.preflight(phase, composing()))
+            assertSame("$phase without a draft store", HomeCloseStep.Leave, preflight(phase, null))
+            assertSame("$phase with an empty draft", HomeCloseStep.Leave, preflight(phase, composing()))
         }
     }
 
@@ -75,8 +85,9 @@ class HomeCloseLeaveTest {
         assertTrue("Home must close some phase", phases.isNotEmpty())
         for (phase in phases) {
             val asked = question(draft, phase)
-            assertEquals("$phase", "unfinished", asked.discard.note)
-            assertEquals("$phase", pane, asked.discard.destination)
+            val discard = asked.approval.drafts.single().draft
+            assertEquals("$phase", "unfinished", discard.note)
+            assertEquals("$phase", pane, discard.destination)
             assertEquals("$phase", "work › 1 › shell", asked.label)
             assertFalse("$phase", asked.reasked)
             assertEquals("$phase keeps the text", "unfinished", draft.note)
@@ -97,7 +108,7 @@ class HomeCloseLeaveTest {
         draft.note = "unfinished, then ship"
         val again = reask(asked, draft)
         assertTrue(again.reasked)
-        assertEquals("unfinished, then ship", again.discard.note)
+        assertEquals("unfinished, then ship", again.approval.drafts.single().draft.note)
         assertEquals("unfinished, then ship", draft.note)
         assertTrue(draft.canSend(pane))
         assertSame(HomeCloseStep.Leave, answer(again, ConnectionPhase.Failed, draft))
@@ -109,17 +120,17 @@ class HomeCloseLeaveTest {
         draft.retarget(otherPane, "work › 2 › shell")
         val again = reask(asked, draft)
         assertTrue(again.reasked)
-        assertEquals(otherPane, again.discard.destination)
+        assertEquals(otherPane, again.approval.drafts.single().draft.destination)
         assertEquals("work › 2 › shell", again.label)
     }
 
     @Test fun aReplacedDraftIsAskedAgain() {
         val asked = question(draft = composing("unfinished"))
         val recreated = composing("unfinished")
-        assertNotSame(asked.discard.owner, recreated.owner)
+        assertNotSame(asked.approval.drafts.single().draft.owner, recreated.owner)
         val again = reask(asked, recreated)
         assertTrue(again.reasked)
-        assertSame(recreated.owner, again.discard.owner)
+        assertSame(recreated.owner, again.approval.drafts.single().draft.owner)
     }
 
     @Test fun aDraftSentWhileTheQuestionWasOpenLetsHomeGo() {
@@ -152,32 +163,32 @@ class HomeCloseLeaveTest {
             "Leaving test@draft-loss.invalid · work for Home closes this session and discards " +
                 "1 unsent draft.\n\n" +
                 "work › 1 › shell\n“unfinished”",
-            HomeCloseLeave.message(question(draft = composing("unfinished")), work),
+            messageOf(question(draft = composing("unfinished"))),
         )
     }
 
     @Test fun anAttachmentIsNamedInTheQuestion() {
         val draft = composing("unfinished")
         draft.png = byteArrayOf(1)
-        val screenshot = HomeCloseLeave.message(question(draft = draft), work)
+        val screenshot = messageOf(question(draft = draft))
         assertTrue(screenshot.endsWith("work › 1 › shell\n“unfinished”\nScreenshot attached"))
         draft.png = null
         draft.file = DraftFile("notes.txt", byteArrayOf(2))
-        val file = HomeCloseLeave.message(question(draft = draft), work)
+        val file = messageOf(question(draft = draft))
         assertTrue(file.endsWith("“unfinished”\nnotes.txt attached"))
     }
 
     @Test fun aDraftWithOnlyAnAttachmentQuotesNoText() {
         val draft = composing()
         draft.file = DraftFile("notes.txt", byteArrayOf(2))
-        val message = HomeCloseLeave.message(question(draft = draft), work)
+        val message = messageOf(question(draft = draft))
         assertTrue(message.endsWith("work › 1 › shell\nnotes.txt attached"))
         assertFalse(message.contains("“"))
     }
 
     @Test fun aLongDraftIsQuotedUpToTheLimitAndMarkedAsShortened() {
         val note = "y".repeat(DraftQuote.LIMIT + 40)
-        val message = HomeCloseLeave.message(question(draft = composing(note)), work)
+        val message = messageOf(question(draft = composing(note)))
         val quoted = quote(message)
         assertEquals(DraftQuote.LIMIT, quoted.removeSuffix("…").length)
         assertTrue(quoted.endsWith("…"))
@@ -189,22 +200,22 @@ class HomeCloseLeaveTest {
         val head = "y".repeat(DraftQuote.LIMIT)
         val draft = composing("$head then ship")
         val asked = question(draft = draft)
-        assertFalse(HomeCloseLeave.message(asked, work).contains("then ship"))
+        assertFalse(messageOf(asked).contains("then ship"))
         draft.note = "$head then ship it"
         val again = reask(asked, draft)
         assertTrue(again.reasked)
-        assertEquals("$head then ship it", again.discard.note)
+        assertEquals("$head then ship it", again.approval.drafts.single().draft.note)
         assertSame(HomeCloseStep.Leave, answer(again, ConnectionPhase.Failed, draft))
     }
 
     @Test fun aRefusedAnswerIsAskedAgainAboutTheCurrentText() {
         val draft = composing("unfinished")
         val asked = question(draft = draft)
-        val answered = HomeCloseLeave.message(asked, work)
-        assertFalse(answered.startsWith(HomeCloseLeave.REASKED))
+        val answered = messageOf(asked)
+        assertFalse(answered.startsWith(DraftLossQuestion.HOME_CLOSE_REASKED))
         draft.note = "unfinished, then ship"
-        val message = HomeCloseLeave.message(reask(asked, draft), work)
-        assertTrue(message.startsWith(HomeCloseLeave.REASKED))
+        val message = messageOf(reask(asked, draft))
+        assertTrue(message.startsWith(DraftLossQuestion.HOME_CLOSE_REASKED))
         assertTrue(message.contains("“unfinished, then ship”"))
         assertFalse(message.contains("“unfinished”"))
         assertTrue("the answered question keeps the text it was asked with", answered.contains("“unfinished”"))

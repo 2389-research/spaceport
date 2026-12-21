@@ -3,66 +3,33 @@
 //! states all of it before the first prompt, and the New Chat entry states
 //! the host and folder before the chat exists.
 
-use super::{ChatInput, Route, Source, Target};
+use super::{ChatInput, Source, Target};
 use crate::i18n::fl;
 use crate::notifications::safe_text;
 use spaceport_backend::TerminalId;
 use spaceport_chat_core::briefing_delivery::ProviderIdentity;
-use spaceport_chat_protocol::{EndpointId, OptionCategory, Transcript};
+pub(crate) use spaceport_chat_core::identity::{Host, Incarnation};
+use spaceport_chat_protocol::{OptionCategory, Transcript};
 use spaceport_client::session_key::SessionKey;
 
-/// Where a chat's program runs, as its identity row says.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum Host {
-    /// This machine, whether Herdr 1 or herdr-core owns the pane.
-    Local,
-    /// An SSH host's Herdr.
-    Ssh(String),
-}
-
-impl Host {
-    pub(crate) fn of(route: &Route) -> Self {
-        match route {
-            Route::Local => Self::Local,
-            Route::Ssh(host) => Self::Ssh(host.clone()),
-        }
-    }
-
-    /// The host's name beside the agent's.
-    pub(crate) fn label(&self) -> String {
-        match self {
-            Self::Local => fl!("chat-identity-host-local"),
-            Self::Ssh(host) => fl!("chat-identity-host-ssh", host = safe_text(host, 80)),
-        }
+/// The host's name beside an agent's, as the identity row and the New Chat
+/// entry show it.
+pub(crate) fn host_label(host: &Host) -> String {
+    match host {
+        Host::Local => fl!("chat-identity-host-local"),
+        Host::Ssh(host) => fl!("chat-identity-host-ssh", host = safe_text(host, 80)),
     }
 }
 
-/// The provider process or program holding a chat's conversation, as the
-/// window reads it from the target it attached to.
-///
-/// An observed CLI conversation is held by the process the probe matched: its
-/// pid and `/proc` start time, so a reused pid is another process. A chat
-/// program is reached at the endpoint id a program session starts with, which
-/// a new program session changes. The window has no process id for a program
-/// it did not start itself, so the endpoint is the one identity it honestly
-/// has there.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) enum Incarnation {
-    /// An observed CLI conversation, by the process that holds it.
-    Observed { pid: u32, started_ticks: u64 },
-    /// A chat program, by the endpoint id its session started with.
-    Program(EndpointId),
-}
-
-impl Incarnation {
-    pub(crate) fn of(source: &Source) -> Self {
-        match source {
-            Source::Observed(binding) => Self::Observed {
-                pid: binding.pid,
-                started_ticks: binding.started_ticks,
-            },
-            Source::Program(endpoint) => Self::Program(endpoint.clone()),
-        }
+/// The provider process or program holding the chat whose target `source` was
+/// read from.
+pub(crate) fn incarnation(source: &Source) -> Incarnation {
+    match source {
+        Source::Observed(binding) => Incarnation::Observed {
+            pid: binding.pid,
+            started_ticks: binding.started_ticks,
+        },
+        Source::Program(endpoint) => Incarnation::Program(endpoint.clone()),
     }
 }
 
@@ -71,7 +38,7 @@ impl Incarnation {
 pub(crate) type Session = SessionKey<Host, TerminalId, String>;
 
 /// The provider session, stream epoch and process a reviewed answer names.
-pub(crate) type Provider = ProviderIdentity<Incarnation>;
+pub(crate) type Provider = ProviderIdentity;
 
 /// What the header states about one chat before its first prompt.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -121,10 +88,10 @@ pub(crate) fn entry_line(agent: &str, host: &Host, folder: Option<&str>) -> Stri
         Some(folder) => fl!(
             "chat-entry-line-folder",
             agent = agent,
-            host = host.label(),
+            host = host_label(host),
             folder = safe_text(folder, 120)
         ),
-        None => fl!("chat-entry-line", agent = agent, host = host.label()),
+        None => fl!("chat-entry-line", agent = agent, host = host_label(host)),
     }
 }
 
@@ -134,9 +101,9 @@ pub(crate) fn entry_detail(host: &Host, folder: Option<&str>) -> String {
     match folder {
         Some(folder) => fl!(
             "chat-entry-detail-folder",
-            host = host.label(),
+            host = host_label(host),
             folder = safe_text(folder, 120)
         ),
-        None => fl!("chat-entry-detail", host = host.label()),
+        None => fl!("chat-entry-detail", host = host_label(host)),
     }
 }

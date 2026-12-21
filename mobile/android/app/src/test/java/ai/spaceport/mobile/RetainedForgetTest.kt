@@ -20,25 +20,17 @@ class RetainedForgetTest {
             note = text
         }
 
-    private fun preflight(
-        targets: Collection<HostProfile>,
-        action: RetainedLeave.Action = RetainedLeave.Action.Forget,
-    ): RetainedForget.Approval? = RetainedForget.preflight(action, targets, drafts::get)
+    private fun preflight(targets: Collection<HostProfile>): DraftLossApproval? =
+        DraftLossPolicy.preflight(DraftLossAction.RemoveHost(targets.toSet()), drafts::get)
 
-    private fun approvalOf(
-        targets: Collection<HostProfile>,
-        action: RetainedLeave.Action = RetainedLeave.Action.Forget,
-    ): RetainedForget.Approval {
-        val approval = preflight(targets, action)
+    private fun approvalOf(targets: Collection<HostProfile>): DraftLossApproval {
+        val approval = preflight(targets)
         assertNotNull("expected an approval to forget $targets", approval)
-        return approval as RetainedForget.Approval
+        return approval as DraftLossApproval
     }
 
-    private fun permits(
-        approval: RetainedForget.Approval,
-        targets: Collection<HostProfile>,
-        action: RetainedLeave.Action = RetainedLeave.Action.Forget,
-    ): Boolean = RetainedForget.permits(approval, action, targets, drafts::get)
+    private fun permits(approval: DraftLossApproval, targets: Collection<HostProfile>): Boolean =
+        DraftLossPolicy.permits(approval, DraftLossAction.RemoveHost(targets.toSet()), drafts::get)
 
     @Test fun aBatchWithoutAnUnsentDraftAsksNothing() {
         drafts[work] = composing()
@@ -50,8 +42,8 @@ class RetainedForgetTest {
         val draft = composing("unfinished")
         drafts[work] = draft
         val approval = approvalOf(listOf(work, lab, sibling))
-        assertEquals(RetainedLeave.Action.Forget, approval.action)
-        assertEquals(setOf(work, lab, sibling), approval.hosts)
+        val action = approval.action as DraftLossAction.RemoveHost
+        assertEquals(setOf(work, lab, sibling), action.hosts)
         assertEquals(listOf(work), approval.drafts.map { it.host })
         assertSame(draft.owner, approval.drafts.single().draft.owner)
         assertEquals("unfinished", approval.drafts.single().draft.note)
@@ -70,7 +62,7 @@ class RetainedForgetTest {
     @Test fun aTargetNamedTwiceAsksOnce() {
         drafts[work] = composing("unfinished")
         val approval = approvalOf(listOf(work, work))
-        assertEquals(setOf(work), approval.hosts)
+        assertEquals(setOf(work), (approval.action as DraftLossAction.RemoveHost).hosts)
         assertEquals(1, approval.drafts.size)
         assertTrue(permits(approval, listOf(work, work)))
     }
@@ -79,7 +71,7 @@ class RetainedForgetTest {
         drafts[work] = composing("work text")
         drafts[sibling] = composing("ops text")
         val approval = approvalOf(listOf(work, sibling))
-        assertEquals(setOf(work, sibling), approval.hosts)
+        assertEquals(setOf(work, sibling), (approval.action as DraftLossAction.RemoveHost).hosts)
         assertEquals(setOf(work, sibling), approval.drafts.map { it.host }.toSet())
         assertEquals(listOf("work text", "ops text"), approval.drafts.map { it.draft.note })
         assertTrue(permits(approval, listOf(sibling, work)))
@@ -176,11 +168,15 @@ class RetainedForgetTest {
 
     @Test fun anApprovalAnswersOnlyTheActionAsked() {
         drafts[work] = composing("work text")
-        val forForget = approvalOf(listOf(work))
-        val forDisconnect = approvalOf(listOf(work), RetainedLeave.Action.Disconnect)
-        assertTrue(permits(forForget, listOf(work)))
-        assertFalse(permits(forForget, listOf(work), RetainedLeave.Action.Disconnect))
-        assertTrue(permits(forDisconnect, listOf(work), RetainedLeave.Action.Disconnect))
-        assertFalse(permits(forDisconnect, listOf(work)))
+        val forRemoveHost = approvalOf(listOf(work))
+        val forDisconnect = requireNotNull(
+            DraftLossPolicy.preflight(DraftLossAction.Disconnect(work), drafts::get)
+        )
+        assertTrue(permits(forRemoveHost, listOf(work)))
+        assertFalse(DraftLossPolicy.permits(forRemoveHost, DraftLossAction.Disconnect(work), drafts::get))
+        assertTrue(DraftLossPolicy.permits(forDisconnect, DraftLossAction.Disconnect(work), drafts::get))
+        assertFalse(
+            DraftLossPolicy.permits(forDisconnect, DraftLossAction.RemoveHost(setOf(work)), drafts::get)
+        )
     }
 }

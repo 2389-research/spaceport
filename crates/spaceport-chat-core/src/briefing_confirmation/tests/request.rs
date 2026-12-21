@@ -9,25 +9,34 @@ fn a_withdrawn_request_ends_the_confirmation() {
         request: None,
         ..Live::agreeing()
     };
-    assert_eq!(check(confirmation(), &live, 10), Err(Refusal::Withdrawn));
+    assert_eq!(check(confirmation(), &live), Err(Refusal::Withdrawn));
+}
+
+#[test]
+fn a_transcript_that_waits_on_no_question_ends_the_confirmation() {
+    let live = Live {
+        question: None,
+        ..Live::agreeing()
+    };
+    assert_eq!(check(confirmation(), &live), Err(Refusal::Withdrawn));
 }
 
 #[test]
 fn another_request_standing_in_its_place_ends_the_confirmation() {
     let live = Live {
-        request: Some(request_read(QuestionId(8), 4, None)),
+        request: Some(request_read(QuestionId(8), 4)),
         ..Live::agreeing()
     };
-    assert_eq!(check(confirmation(), &live, 10), Err(Refusal::Replaced));
+    assert_eq!(check(confirmation(), &live), Err(Refusal::Replaced));
 }
 
 #[test]
 fn a_request_read_again_in_another_connection_ends_the_confirmation() {
     let live = Live {
-        request: Some(request_read(QuestionId(7), 5, None)),
+        request: Some(request_read(QuestionId(7), 5)),
         ..Live::agreeing()
     };
-    assert_eq!(check(confirmation(), &live, 10), Err(Refusal::Replaced));
+    assert_eq!(check(confirmation(), &live), Err(Refusal::Replaced));
 }
 
 #[test]
@@ -36,42 +45,44 @@ fn a_request_whose_wording_changed_ends_the_confirmation() {
         request: Some(request_rewritten()),
         ..Live::agreeing()
     };
-    assert_eq!(check(confirmation(), &live, 10), Err(Refusal::Edited));
+    assert_eq!(check(confirmation(), &live), Err(Refusal::Edited));
 }
 
 #[test]
-fn a_request_whose_deadline_changed_ends_the_confirmation() {
+fn a_question_the_transcript_replaced_under_the_same_id_ends_the_confirmation() {
+    let mut revised = survey();
+    revised.message = "Fixture survey, revised".into();
     let live = Live {
-        request: Some(request_expiring(1_760_019_600_000)),
+        question: Some(revised),
         ..Live::agreeing()
     };
-    assert_eq!(check(confirmation(), &live, 10), Err(Refusal::Edited));
+    assert_eq!(check(confirmation(), &live), Err(Refusal::Edited));
 }
 
 #[test]
 fn another_action_ends_the_confirmation() {
     let live = Live {
-        action: Step::Message,
+        action: Outcome::Decline,
         ..Live::agreeing()
     };
-    assert_eq!(check(confirmation(), &live, 10), Err(Refusal::Action));
+    assert_eq!(check(confirmation(), &live), Err(Refusal::Action));
 }
 
 #[test]
 fn another_payload_ends_the_confirmation() {
     let live = Live {
-        payload: "go on!".to_owned(),
+        payload: Answer::Decline,
         ..Live::agreeing()
     };
-    assert_eq!(check(confirmation(), &live, 10), Err(Refusal::Payload));
+    assert_eq!(check(confirmation(), &live), Err(Refusal::Payload));
 }
 
 #[test]
 fn another_request_is_named_before_the_payload_changed() {
     let live = Live {
-        payload: "go on!".to_owned(),
-        request: Some(request_read(QuestionId(8), 4, None)),
+        payload: Answer::Decline,
+        request: Some(request_read(QuestionId(8), 4)),
         ..Live::agreeing()
     };
-    assert_eq!(check(confirmation(), &live, 10), Err(Refusal::Replaced));
+    assert_eq!(check(confirmation(), &live), Err(Refusal::Replaced));
 }

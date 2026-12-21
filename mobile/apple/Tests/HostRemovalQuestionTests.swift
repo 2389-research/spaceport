@@ -27,8 +27,8 @@ final class HostRemovalQuestionTests: XCTestCase {
 
     /// The question the details screen asks for `saved`, read against the store as it is now.
     private func question(_ saved: (host: SavedHost, profiles: [HostProfile]), in sessions: SceneSessions,
-                          store: ProfileStore) throws -> HostRemovalQuestion {
-        try XCTUnwrap(HostRemovalQuestion(removing: saved.host, from: try store.catalog(), in: sessions))
+                          store: ProfileStore) throws -> DraftLossQuestion {
+        try XCTUnwrap(DraftLossQuestion.removeHost(removing: saved.host, from: try store.catalog(), in: sessions))
     }
 
     func testAHostWhoseRetainedSessionsHoldNoDraftKeepsTodaysDialog() throws {
@@ -37,16 +37,16 @@ final class HostRemovalQuestionTests: XCTestCase {
         let saved = try saveHost(["api", "web"], in: store)
         let sessions = SceneSessions()
         sessions.reconcile(try store.load())
-        XCTAssertNil(HostRemovalQuestion(removing: saved.host, from: try store.catalog(), in: sessions),
+        XCTAssertNil(DraftLossQuestion.removeHost(removing: saved.host, from: try store.catalog(), in: sessions),
                      "An empty draft loses nothing, so the plain dialog writes at once")
         let connection = sessions.connection(for: saved.profiles[0])
         connection.draft.text = " \n"
-        XCTAssertNotNil(HostRemovalQuestion(removing: saved.host, from: try store.catalog(), in: sessions),
+        XCTAssertNotNil(DraftLossQuestion.removeHost(removing: saved.host, from: try store.catalog(), in: sessions),
                         "Whitespace is still text the person typed")
         connection.draft.text = ""
-        XCTAssertNil(HostRemovalQuestion(removing: saved.host, from: try store.catalog(), in: sessions))
+        XCTAssertNil(DraftLossQuestion.removeHost(removing: saved.host, from: try store.catalog(), in: sessions))
         let unopened = try saveHost(["spare"], as: "unopened.invalid", in: store)
-        XCTAssertNil(HostRemovalQuestion(removing: unopened.host, from: try store.catalog(), in: sessions),
+        XCTAssertNil(DraftLossQuestion.removeHost(removing: unopened.host, from: try store.catalog(), in: sessions),
                      "A host this scene retains no session for loses nothing")
     }
 
@@ -62,9 +62,9 @@ final class HostRemovalQuestionTests: XCTestCase {
         api.draft.text = "Could you rerun the lint step?"
         web.draft.text = "ship the release"
         let catalog = try store.catalog()
-        let preflight = try XCTUnwrap(sessions.removalPreflight(removing: saved.host, from: catalog))
+        let preflight = try XCTUnwrap(sessions.removalQuestion(removing: saved.host, from: catalog))
         let asked = try question(saved, in: sessions, store: store)
-        XCTAssertEqual(asked.preflight, preflight, "The question is the preflight the removal reads")
+        XCTAssertEqual(asked, preflight, "The question is the one the removal preflight reads")
         XCTAssertEqual(asked.hostTitle, "removal.invalid")
         XCTAssertEqual(asked.title, "Remove removal.invalid and discard 2 drafts?",
                        "The title states the count the list shows")
@@ -118,10 +118,10 @@ final class HostRemovalQuestionTests: XCTestCase {
         web.draft.text = "ship the release"
         let asked = try question(saved, in: sessions, store: store)
         let row = try XCTUnwrap(asked.drafts.first { $0.session == "api" })
-        XCTAssertEqual(row.preview, String(pasted.prefix(HostRemovalQuestion.previewLimit)) + "…")
+        XCTAssertEqual(row.preview, String(pasted.prefix(DraftLossQuestion.previewLimit)) + "…")
         XCTAssertFalse(row.accessibilityLabel.contains("through the end"),
                        "A long paste cannot bury the question")
-        XCTAssertEqual(asked.preflight.losses.first { $0.session == saved.profiles[0].id }?.text,
+        XCTAssertEqual(asked.losses.first { $0.session == saved.profiles[0].id }?.text,
                        pasted + "through the end",
                        "The loss keeps the whole paste for the stale check")
         api.draft.text = pasted + "through the tail"
@@ -163,8 +163,8 @@ final class HostRemovalQuestionTests: XCTestCase {
         XCTAssertFalse(asked.stillApplies(in: sessions), "An edit after the question refuses the answer")
         let again = try XCTUnwrap(asked.askedAgain(in: sessions, from: try store.catalog()))
         XCTAssertTrue(again.askedAgain, "The fresh question says why it came back")
-        XCTAssertEqual(again.preflight.host, asked.preflight.host)
-        XCTAssertEqual(again.preflight.profiles, asked.preflight.profiles,
+        XCTAssertEqual(again.host, asked.host)
+        XCTAssertEqual(again.profiles, asked.profiles,
                        "The same host and the same saved sessions are named again")
         XCTAssertEqual(again.drafts.first { $0.session == "api" }?.preview, "unsent, then ship")
         XCTAssertEqual(again.drafts.first { $0.session == "web" }?.preview, "still mine",
@@ -213,10 +213,10 @@ final class HostRemovalQuestionTests: XCTestCase {
         let latest = try store.catalog()
         let current = try XCTUnwrap(latest.hosts.first { $0.id == saved.host.id })
         let retry = try XCTUnwrap(asked.askedAgain(in: sessions, from: latest))
-        XCTAssertEqual(retry.preflight.host, current, "A fresh question names the changed row as it is now")
+        XCTAssertEqual(retry.host, current, "A fresh question names the changed row as it is now")
         XCTAssertTrue(retry.stillSaved(in: latest), "The fresh question is approvable")
-        XCTAssertNotEqual(retry.preflight.host, asked.preflight.host)
-        let fresh = try XCTUnwrap(HostRemovalQuestion(removing: current, from: latest, in: sessions))
+        XCTAssertNotEqual(retry.host, asked.host)
+        let fresh = try XCTUnwrap(DraftLossQuestion.removeHost(removing: current, from: latest, in: sessions))
         XCTAssertTrue(fresh.stillSaved(in: latest))
         XCTAssertEqual(api.draft.text, "unsent", "Refusing wrote nothing")
     }
@@ -250,11 +250,11 @@ final class HostRemovalQuestionTests: XCTestCase {
         mineConnection.draft.text = "unsent"
         otherConnection.draft.text = "unsent"
         let catalog = try store.catalog()
-        let asked = try XCTUnwrap(HostRemovalQuestion(removing: saved.host, from: catalog, in: mine))
-        let elsewhere = try XCTUnwrap(HostRemovalQuestion(removing: saved.host, from: catalog, in: other))
+        let asked = try XCTUnwrap(DraftLossQuestion.removeHost(removing: saved.host, from: catalog, in: mine))
+        let elsewhere = try XCTUnwrap(DraftLossQuestion.removeHost(removing: saved.host, from: catalog, in: other))
         XCTAssertEqual(asked.drafts.map(\.preview), elsewhere.drafts.map(\.preview),
                        "Both windows read the same text")
-        XCTAssertNotEqual(asked.preflight.losses, elsewhere.preflight.losses,
+        XCTAssertNotEqual(asked.losses, elsewhere.losses,
                           "Each window's answer names its own connections")
         XCTAssertTrue(asked.stillApplies(in: mine))
         XCTAssertFalse(asked.stillApplies(in: other),
@@ -262,7 +262,7 @@ final class HostRemovalQuestionTests: XCTestCase {
         XCTAssertFalse(elsewhere.stillApplies(in: mine))
         try store.removeHost(saved.host.id)
         let written = try store.load()
-        XCTAssertEqual(other.retirements(applying: written)?.losses, elsewhere.preflight.losses,
+        XCTAssertEqual(other.retirements(applying: written)?.losses, elsewhere.losses,
                        "The other window's write discards exactly the drafts its own question named")
         other.reconcile(written)
         XCTAssertTrue(otherConnection.draft.isEmpty)
@@ -284,15 +284,15 @@ final class HostRemovalQuestionTests: XCTestCase {
         web.draft.text = "still mine"
         let asked = try question(saved, in: sessions, store: store)
         XCTAssertEqual(asked.drafts.count, 2)
-        try store.removeHost(asked.preflight.host.id)
+        try store.removeHost(try XCTUnwrap(asked.host).id)
         let written = try store.load()
-        XCTAssertEqual(sessions.retirements(applying: written)?.losses, asked.preflight.losses,
+        XCTAssertEqual(sessions.retirements(applying: written)?.losses, asked.losses,
                        "The write discards exactly the drafts the question listed")
         sessions.reconcile(written)
         XCTAssertFalse(sessions.contains(saved.profiles[0]), "The removed host's connections end")
         XCTAssertTrue(api.draft.isEmpty, "And they take their drafts")
         XCTAssertTrue(web.draft.isEmpty)
-        XCTAssertNil(sessions.removalPreflight(removing: saved.host, from: try store.catalog()),
+        XCTAssertNil(sessions.removalQuestion(removing: saved.host, from: try store.catalog()),
                      "Nothing is left to ask about")
         XCTAssertEqual(written, kept.profiles, "Another host's saved sessions stay")
     }

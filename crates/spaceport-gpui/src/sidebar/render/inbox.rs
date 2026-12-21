@@ -121,14 +121,25 @@ impl SpaceportWindow {
         );
         let gap = m.look.density.gap();
         let dot = scaled(font, 6.);
+        let hover = theme.active;
+        let target = (!item.target.is_empty()).then(|| item.target.clone());
+        let key: crate::rex::Key = (item.session_id.clone().into(), item.block_id.clone().into());
         // Two lines: what happened beside the actions that settle it, and
         // where it happened indented under it. A narrow panel has no room for
         // all three on one line without one of them crowding the buttons.
+        // Clicking the row selects the exact terminal the event names; the
+        // two actions stop propagation so they settle the event alone.
         div()
             .id(SharedString::from(format!("inbox-{index}")))
             .debug_selector(move || format!("inbox-{index}"))
             .role(Role::ListItem)
             .aria_label(format!("{name} · {detail}"))
+            .cursor_pointer()
+            .hover(move |style| style.bg(rgb(hover)))
+            .on_click(cx.listener(move |host, _, window, cx| {
+                cx.stop_propagation();
+                host.select_rex_device_pane(target.as_deref(), &key, window, cx);
+            }))
             .px(px(m.content_x))
             .flex_col()
             .text_size(px(font.size))

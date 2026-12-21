@@ -48,16 +48,6 @@ impl Localize for Error {
             Self::Daemon(error) => error.localize(),
             Self::Endpoint(error) => error.localize(),
             Self::FileDrop(error) => error.localize(),
-            Self::FixtureRead { path: file, source } => fl!(
-                "error-fixture-read",
-                path = path(file),
-                error = source.to_string()
-            ),
-            Self::FixtureWrite { path: file, source } => fl!(
-                "error-fixture-write",
-                path = path(file),
-                error = source.to_string()
-            ),
             Self::Identity(error) => error.localize(),
             Self::ImageAnimationResize => fl!("error-image-animation-resize"),
             Self::ImageDecode(_) => fl!("error-image-decode"),
@@ -80,7 +70,7 @@ impl Localize for Error {
             // their parser's.
             Self::Io(error) => error.to_string(),
             Self::Json(error) => error.to_string(),
-            Self::Keymap(error) => error.localize(),
+            Self::Keymap(error) => error.to_string(),
             #[cfg(any(windows, target_os = "macos"))]
             Self::LaunchAtLogin(error) => error.localize(),
             Self::LinkedFileMissing { path: file } => {
@@ -120,9 +110,6 @@ impl Localize for Error {
             Self::RemoteAgentTools(source) => {
                 fl!("error-remote-agent-tools", error = source.localize())
             }
-            // The replay library's own diagnostics, in its own words: they
-            // name the fixture field or frame that stopped the replay.
-            Self::Replay(error) => error.to_string(),
             Self::Request { method, source } => fl!(
                 "error-request",
                 method = method.to_string(),

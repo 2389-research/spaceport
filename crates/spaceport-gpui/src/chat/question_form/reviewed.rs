@@ -27,25 +27,25 @@
 //! The session's facts are the caller's, handed once in the moment of the review
 //! ([`Authority`]) and frozen here: the session key, the connection generation
 //! it was read in, the provider identity the person was reading, and the
-//! source's request with the deadline it carries. They are held as the core's
-//! own [`Confirmation`], so the one value the write carries is the one the
-//! person cleared.
+//! source's request. They are held as the core's own [`Confirmation`], so the
+//! one value the write carries is the one the person cleared.
 //!
 //! # One reading, and never a later one
 //!
 //! [`Reviewed::record`] takes the session facts by value and [`Reviewed::clear`]
 //! hands back only what it froze. Nothing here has a setter, a second
-//! constructor or a field that can be replaced, so a session, generation,
-//! provider or deadline read after the person reviewed it cannot take the
-//! reviewed one's place: a write that finds them changed is refused, not
+//! constructor or a field that can be replaced, so a session, generation or
+//! provider read after the person reviewed it cannot take the reviewed one's
+//! place: a write that finds them changed is refused, not
 //! re-authorized. The comparison with the moment of the write is the core's
 //! ([`Confirmation::check`]), and the reading it compares against is the
 //! caller's; this value is never that reading.
 //!
 //! The action is kept beside the answer rather than derived back out of it.
 //! [`Outcome`] is the control the person pressed and [`Answer`] is the wire
-//! value it sends; both are the same decision in two crates' own types, and
-//! computing either from the other would be a second spelling of it.
+//! value it sends; both are the same decision in the review's and the wire's
+//! own types, and computing either from the other would be a second spelling
+//! of it.
 //!
 //! # The three actions, and the fourth
 //!
@@ -86,21 +86,20 @@
 //! Nothing here writes, queues, retries, replays or schedules anything. It reads
 //! no clock, connection, terminal or store: the form's fields it reads itself
 //! ([`Card::answer`]), and the session, provider and request it holds were read
-//! by the caller in the same moment and are frozen here. The deadline a request
-//! carries, the live session it will be written to, and the check that the
-//! session still waits on this request belong to the core's own confirmation and
-//! its handoff, which is what a write passes this confirmation on to. This value
-//! binds the answer to the one draft in this window that produced it, and to the
-//! one session the person reviewed it in.
+//! by the caller in the same moment and are frozen here. The live session it
+//! will be written to, and the check that the session still waits on this
+//! request belong to the core's own confirmation and its handoff, which is what
+//! a write passes this confirmation on to. This value binds the answer to the
+//! one draft in this window that produced it, and to the one session the person
+//! reviewed it in.
 
 use super::{Card, CardError, Outcome};
+use crate::chat::identity::{Provider, Session};
 use gpui::App;
-use spaceport_chat_core::{
-    briefing_confirmation::Confirmation, briefing_delivery::ProviderIdentity,
-    briefing_request::BriefingRequest,
-};
+use spaceport_chat_core::briefing_confirmation::Confirmation;
+use spaceport_chat_core::briefing_request::BriefingRequest;
 use spaceport_chat_protocol::{Answer, Question};
-use spaceport_client::session_key::{ConnectionGeneration, SessionKey};
+use spaceport_client::session_key::ConnectionGeneration;
 use std::{cell::Cell, rc::Rc};
 
 /// One draft's count of the edits it accepted, which a review of it records so
@@ -173,24 +172,19 @@ impl Review {
     }
 }
 
-/// A review as the core holds it: the action and answer the person took, with
-/// the session facts they took it in, frozen when they reviewed.
-pub(crate) type Held<H, T, C, I> = Confirmation<H, T, C, ProviderIdentity<I>, Outcome, Answer>;
-
 /// The session facts a review rests on, read in the moment of the review.
 ///
-/// `H`, `T` and `C` are the session key's own types and `I` is the caller's
-/// provider-process identity; nothing here inspects them. Every field is read
-/// from the source that owns it, and [`Reviewed::record`] takes the whole value
-/// by value, so the review holds one reading and no later one reaches it.
-pub(crate) struct Authority<H, T, C, I> {
+/// Every field is read from the source that owns it, and [`Reviewed::record`]
+/// takes the whole value by value, so the review holds one reading and no later
+/// one reaches it.
+pub(crate) struct Authority {
     /// The connection generation the session and the request were read in.
     pub(crate) generation: ConnectionGeneration,
     /// The session the person was reading, revalidated when they reviewed.
-    pub(crate) key: SessionKey<H, T, C>,
+    pub(crate) key: Session,
     /// The provider session, stream epoch and process the person reviewed.
-    pub(crate) provider: ProviderIdentity<I>,
-    /// The request the source carried, whole, with the deadline it named.
+    pub(crate) provider: Provider,
+    /// The request the source carried, whole.
     pub(crate) request: BriefingRequest,
 }
 
@@ -223,12 +217,12 @@ pub(crate) enum Refusal {
 
 /// The one action and answer a person reviewed, with the session they reviewed
 /// it in and the draft they read.
-pub(crate) struct Reviewed<H, T, C, I> {
-    confirmation: Held<H, T, C, I>,
+pub(crate) struct Reviewed {
+    confirmation: Confirmation,
     review: Review,
 }
 
-impl<H, T, C, I> Reviewed<H, T, C, I> {
+impl Reviewed {
     /// Records what `card` would send for `action`, and the session it would
     /// send it to, as the person reviewed both.
     ///
@@ -245,7 +239,7 @@ impl<H, T, C, I> Reviewed<H, T, C, I> {
     pub(crate) fn record(
         card: &Card,
         action: Outcome,
-        authority: Authority<H, T, C, I>,
+        authority: Authority,
         cx: &App,
     ) -> Result<Self, Refusal> {
         let answer = card.answer(action, cx).map_err(Refusal::Answer)?;
@@ -315,13 +309,6 @@ impl<H, T, C, I> Reviewed<H, T, C, I> {
         self.review.clone()
     }
 
-    /// Whether the request this review names is dead at `now_ms`, so no answer
-    /// of it can go out. The deadline is the one the request carried when the
-    /// person reviewed it, and a request with none never expires on the clock.
-    pub(crate) fn expired(&self, now_ms: u64) -> bool {
-        self.confirmation.expired(now_ms)
-    }
-
     /// Whether this review still names `card`: the draft it was read from, in
     /// the epoch it appeared in, asking the request whole, at the count of
     /// edits that draft had accepted.
@@ -341,7 +328,7 @@ impl<H, T, C, I> Reviewed<H, T, C, I> {
     /// catch. This takes the review by value, so a refusal ends it as surely as
     /// an acceptance does, and what it hands back are the facts the person
     /// reviewed rather than a reading of now.
-    pub(crate) fn clear(self, card: &Card) -> Result<Held<H, T, C, I>, Refusal> {
+    pub(crate) fn clear(self, card: &Card) -> Result<Confirmation, Refusal> {
         if !self.review.names(card) {
             return Err(Refusal::Stale);
         }

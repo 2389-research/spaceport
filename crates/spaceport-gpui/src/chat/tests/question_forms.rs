@@ -10,6 +10,7 @@ use super::{
     *,
 };
 use crate::SpaceportWindow;
+use crate::chat::identity::{Host, Incarnation, Session as ProviderSession};
 use crate::chat::question_form::{Control, TextControl};
 use crate::config::ChatLayoutMode;
 use gpui::{Entity, EntityInputHandler as _, Modifiers, TestAppContext, VisualTestContext, px};
@@ -19,6 +20,7 @@ use spaceport_chat_protocol::{
     QuestionOption, QuestionValue, SessionInfo,
 };
 use spaceport_client::ConnectTarget;
+use spaceport_client::session_key::{Location, SessionKey};
 
 mod delivery_result;
 mod edits;
@@ -36,6 +38,26 @@ fn choice(id: &str, label: &str) -> QuestionOption {
         id: id.into(),
         label: label.into(),
     }
+}
+
+/// One provider process the fixture reviews were made in, by process id.
+fn fixture_incarnation(pid: u32) -> Incarnation {
+    Incarnation::Observed {
+        pid,
+        started_ticks: 0,
+    }
+}
+
+/// The fixture session key in pane `pane` on `host`, holding `c0ffee`.
+fn fixture_key_on(host: &str, pane: &str) -> ProviderSession {
+    let place = Location::herdr(Host::Ssh(host.into()), "boot-1", pane)
+        .expect("the fixture pane names a place");
+    SessionKey::new(place, Some("c0ffee".into())).expect("the fixture key names a conversation")
+}
+
+/// The fixture session key in pane `pane` on `host-1`, holding `c0ffee`.
+fn fixture_key(pane: &str) -> ProviderSession {
+    fixture_key_on("host-1", pane)
 }
 
 /// One multi-select and one free-text field, as the handoff's two-question

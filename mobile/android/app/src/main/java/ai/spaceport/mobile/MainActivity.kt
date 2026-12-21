@@ -130,11 +130,8 @@ class MainActivity : ComponentActivity(), Pages {
         launchShortcut(intent)
     }
 
-    private val eviction = EvictionAsk()
-    private var disconnectQuestion: java.lang.ref.WeakReference<DisconnectLeaveDialog>? = null
-    private val homeClose = HomeCloseAsk()
-    private val forgetAsk = ForgetAsk(this) { phone.sessions[it]?.draft }
-    private fun shortcutBlocked() = forgetAsk.showing || eviction.showing || homeClose.showing || disconnectQuestion?.get()?.showing == true ||
+    private val draftLoss = DraftLossAsk(this) { phone.sessions[it]?.draft }
+    private fun shortcutBlocked() = draftLoss.showing ||
         phone.pending != null || hostEditor != null || picker != null || terminal?.isEditing == true ||
         phone.pickingFileFor != null
 
@@ -161,7 +158,7 @@ class MainActivity : ComponentActivity(), Pages {
         val openWanted = { open(host, nextWaiting = action == LauncherAction.NEXT) }
         val leaving = phone.selected
         if (leaving != null) {
-            if (homeClose.show(this, phone, leaving) {
+            if (draftLoss.showHomeClose(this, phone, leaving) {
                     if (host in phone.hosts.profiles() && (widget == null || phone.hosts.lastOpened(widget) == host)) {
                         leaveHome(); openWanted()
                     } else toast("The shortcut changed. Choose a saved session.")
@@ -200,11 +197,8 @@ class MainActivity : ComponentActivity(), Pages {
     }
 
     override fun onDestroy() {
-        eviction.dismiss()
+        draftLoss.dismiss()
         handler.removeCallbacks(refresh)
-        homeClose.dismiss()
-        forgetAsk.dismiss()
-        disconnectQuestion?.get()?.dismiss()
         picker?.dismiss()
         install?.dispose()
         terminal?.dispose()
@@ -280,7 +274,7 @@ class MainActivity : ComponentActivity(), Pages {
     /** Opens [host], asking first when that open would retire a retained session's unsent draft. */
     private fun open(host: HostProfile, agent: AgentRow? = null, workspaces: Boolean = false, nextWaiting: Boolean = false, fromPage: Boolean = false, briefing: BriefingOpened? = null) {
         val proceed = { if (fromPage) phone.pages.clear(); openNow(host, agent, workspaces, nextWaiting, briefing) }
-        if (!eviction.show(this, ui, phone, host, proceed)) proceed()
+        if (!draftLoss.showOpen(this, ui, phone, host, proceed)) proceed()
     }
 
     private fun openNow(host: HostProfile, agent: AgentRow?, workspaces: Boolean, nextWaiting: Boolean, briefing: BriefingOpened?) {
@@ -344,7 +338,7 @@ class MainActivity : ComponentActivity(), Pages {
     /** Only a close can discard a draft. Parking asks nothing. */
     private fun goHome() {
         val host = phone.selected
-        if (host != null && homeClose.show(this, phone, host, ::leaveHome)) return
+        if (host != null && draftLoss.showHomeClose(this, phone, host, ::leaveHome)) return
         leaveHome()
     }
 
@@ -929,7 +923,7 @@ class MainActivity : ComponentActivity(), Pages {
     private fun reviewChangedKey(host: HostProfile, c: SessionController) {
         val challenged = c.fingerprint ?: return
         val pin = c.pinnedAtOpen ?: return
-        val batch = { ForgetKeyDraft.siblingBatch(host, phone.sessions.keys) }
+        val batch = { DraftLossPolicy.siblingBatch(host, phone.sessions.keys) }
         val forget = {
             if (active === c && c.phase == ConnectionPhase.Failed && c.keyChanged &&
                 c.fingerprint == challenged
@@ -944,13 +938,13 @@ class MainActivity : ComponentActivity(), Pages {
                 c.forgetHostKey()
             }
         }
-        if (forgetAsk.showKey(this, ui, host, pin, batch, forget)) return
+        if (draftLoss.showForgetKey(this, ui, host, pin, batch, forget)) return
         AlertDialog.Builder(this)
             .setTitle("Forget trusted host key?")
             .setMessage("Confirm the key change with the host administrator first. You will need to compare the new fingerprint.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Forget key") { _, _ ->
-                if (!forgetAsk.showKey(this, ui, host, pin, batch, forget)) forget()
+                if (!draftLoss.showForgetKey(this, ui, host, pin, batch, forget)) forget()
             }
             .show()
     }
@@ -1022,7 +1016,7 @@ class MainActivity : ComponentActivity(), Pages {
                     3 -> copyDiagnostics(c, host)
                     0 -> openPicker(true)
                     1 -> phoneKey(c)
-                    2 -> DisconnectLeaveDialog(this, host, { phone.sessions[it]?.draft }) leave@{
+                    2 -> draftLoss.showDisconnect(this, host) leave@{
                         if (phone.selected != host || active !== c) return@leave
                         phone.hosts.allowHomeObservation(host, false)
                         // The question above already approved discarding this draft, so Home's own
@@ -1032,7 +1026,7 @@ class MainActivity : ComponentActivity(), Pages {
                         phone.previews.remove(host)
                         c.changed = null
                         c.close()
-                    }.also { disconnectQuestion = java.lang.ref.WeakReference(it) }.ask()
+                    }
                 }
             }
             .show()
@@ -1113,7 +1107,7 @@ class MainActivity : ComponentActivity(), Pages {
     }
 
     override fun endpointSessions(endpoint: String) =
-        ForgetKeyDraft.endpointBatch(endpoint, (phone.hosts.profiles() + phone.sessions.keys).distinct())
+        DraftLossPolicy.endpointBatch(endpoint, (phone.hosts.profiles() + phone.sessions.keys).distinct())
     override fun closeEndpoint(endpoint: String) = forget(endpointSessions(endpoint))
 
     override fun <T> background(work: () -> T, done: (T) -> Unit) {
@@ -1148,7 +1142,7 @@ class MainActivity : ComponentActivity(), Pages {
             Page.Settings -> SettingsScreen(this, ui, this).build(body)
             Page.ToolbarKeys -> ToolbarKeyEditor(this, ui, this).build(body)
             is Page.InstallKey -> install = KeyInstallScreen(this, ui, this, group!!).also { it.build(body) }
-            is Page.HostDetail -> HostDetailScreen(this, ui, this, group!!, forgetAsk).build(body)
+            is Page.HostDetail -> HostDetailScreen(this, ui, this, group!!, draftLoss).build(body)
         }
     }
 }

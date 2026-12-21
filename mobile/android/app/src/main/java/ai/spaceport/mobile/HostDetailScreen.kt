@@ -15,7 +15,7 @@ internal class HostDetailScreen(
     private val ui: PhoneUi,
     private val pages: Pages,
     private val group: HostGroup,
-    private val forgetAsk: ForgetAsk,
+    private val draftLoss: DraftLossAsk,
 ) {
     private val first = group.first
 
@@ -89,10 +89,10 @@ internal class HostDetailScreen(
             pages.forget(group.sessions)
             pages.back()
         }
-        if (forgetAsk.showHost(activity, ui, group, done)) return
+        if (draftLoss.showRemoveHost(activity, ui, group, done)) return
         confirm("Remove ${title()} from this phone?",
             "This removes its saved sessions from this phone. Herdr keeps running on the host.", "Remove host") {
-            if (!forgetAsk.showHost(activity, ui, group, done)) done()
+            if (!draftLoss.showRemoveHost(activity, ui, group, done)) done()
         }
     }
 
@@ -112,10 +112,10 @@ internal class HostDetailScreen(
             pages.forget(listOf(session))
             if (group.sessions.size == 1) pages.back() else pages.redraw()
         }
-        if (forgetAsk.show(activity, session, done)) return
+        if (draftLoss.showRemove(activity, session, done)) return
         confirm("Remove ${session.session} from this phone?", "Its Herdr session keeps running on the host.", "Remove") {
-            if (session !in pages.hosts.profiles()) pages.toast(ForgetQuestion.REFUSED)
-            else if (!forgetAsk.show(activity, session, done)) done()
+            if (session !in pages.hosts.profiles()) pages.toast(DraftLossQuestion.REMOVE_REFUSED)
+            else if (!draftLoss.showRemove(activity, session, done)) done()
         }
     }
 
@@ -128,7 +128,7 @@ internal class HostDetailScreen(
      */
     private fun save(old: List<HostProfile>, new: HostProfile) {
         val older = old.singleOrNull()
-        if (older != null && forgetAsk.show(activity, older, new) { commit(old, new) }) return
+        if (older != null && draftLoss.showRename(activity, older, new) { commit(old, new) }) return
         commit(old, new)
     }
 
@@ -190,7 +190,7 @@ internal class HostDetailScreen(
                     pages.go(Page.HostDetail(account))
                 }
             }
-            if (replaces && forgetAsk.showEdit(activity, ui, group, moved, write)) {
+            if (replaces && draftLoss.showEditHost(activity, ui, group, moved, write)) {
                 return@setOnClickListener
             }
             write()
@@ -217,10 +217,10 @@ internal class HostDetailScreen(
         val batch = {
             pages.endpointSessions(first.endpoint)
         }
-        if (forgetAsk.showKey(activity, ui, first, pin, batch, done)) return
+        if (draftLoss.showForgetKey(activity, ui, first, pin, batch, done)) return
         confirm("Forget the trusted key for ${first.endpoint}?", "This clears cached agents and marks for this host. Verify its key again before connecting.",
             "Forget host key") {
-            if (!forgetAsk.showKey(activity, ui, first, pin, batch, done)) done()
+            if (!draftLoss.showForgetKey(activity, ui, first, pin, batch, done)) done()
         }
     }
 

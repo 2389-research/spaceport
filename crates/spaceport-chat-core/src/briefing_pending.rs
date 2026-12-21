@@ -33,10 +33,6 @@
 //! part of a form is not the form a person was asked; a transcript refuses to
 //! carry one in the first place.
 //!
-//! The deadline beside a question is `None` here. A deadline comes from the
-//! route that carried the request, not from the transcript, and this reading
-//! invents none.
-//!
 //! # The order a view draws
 //!
 //! Permissions first, then questions, each in the order the transcript keeps
@@ -72,9 +68,8 @@
 //!
 //! No status, turn or activity makes a request here: a chat whose agent waits
 //! carries a request only when its transcript holds one, and an agent being
-//! blocked on its own is never drawn as a question. No answer, draft, deadline,
-//! delivery or reviewed state is kept either; those belong to the routes that
-//! own them.
+//! blocked on its own is never drawn as a question. No answer, draft, delivery
+//! or reviewed state is kept either; those belong to the routes that own them.
 
 use crate::briefing_request::BriefingRequest;
 use spaceport_chat_protocol::{Permission, PermissionId, QuestionId, Transcript};
@@ -146,7 +141,7 @@ impl Pending {
         let questions = transcript
             .questions
             .iter()
-            .filter_map(|question| BriefingRequest::new(question.clone(), generation, None))
+            .filter_map(|question| BriefingRequest::new(question.clone(), generation))
             .map(Request::Question);
         Self {
             requests: permissions.chain(questions).collect(),

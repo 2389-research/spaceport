@@ -154,21 +154,3 @@ struct SessionEditor: View {
         }
     }
 }
-
-/// The edit sheet's question before a save retires the saved session's retained connection.
-/// Cancelling writes nothing and leaves the sheet open with the name the person typed.
-struct SavedSessionEditQuestionAlert: ViewModifier {
-    @Binding var question: SavedSessionEditQuestion?
-    let confirm: (SavedSessionEditQuestion) -> Void
-
-    func body(content: Content) -> some View {
-        content.alert(question?.title ?? "",
-                      isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }),
-                      presenting: question) { asked in
-            Button(asked.confirmLabel, role: .destructive) { confirm(asked) }
-            Button("Cancel", role: .cancel) { question = nil }
-        } message: { asked in
-            Text(asked.message)
-        }
-    }
-}

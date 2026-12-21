@@ -94,6 +94,7 @@ mod restart_manager;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 mod rex;
 mod rex_feature;
+mod rex_filter;
 mod scrollback;
 mod sessions;
 mod settings_panel;

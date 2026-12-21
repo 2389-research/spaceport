@@ -28,13 +28,13 @@ impl SpaceportWindow {
             Some(folder) => fl!(
                 "chat-question-target-folder",
                 agent = safe_text(&identity.agent, 60),
-                host = identity.host.label(),
+                host = crate::chat::identity::host_label(&identity.host),
                 folder = safe_text(folder, 120)
             ),
             None => fl!(
                 "chat-question-target",
                 agent = safe_text(&identity.agent, 60),
-                host = identity.host.label()
+                host = crate::chat::identity::host_label(&identity.host)
             ),
         };
         let can_answer = chat.attached();

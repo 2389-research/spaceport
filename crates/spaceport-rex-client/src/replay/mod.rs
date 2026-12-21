@@ -11,7 +11,9 @@
 //! names its own first divergence, checkpoint and seed. Nothing here waits: a step is
 //! either ready or the capture has nothing more to give.
 //!
-//! See `tests/fixtures/replay/README.md` for what a capture holds and how to commit a
+//! The harness is compiled only for this crate's unit tests: the release library and
+//! the command line carry neither it nor the fixtures under `tests/fixtures/replay/`.
+//! See that directory's README for what a capture holds and how to commit a
 //! minimized regression.
 
 mod driver;
@@ -20,16 +22,12 @@ mod fixture;
 mod inspect;
 mod peer;
 mod plan;
-mod record;
 mod sanitize;
 
 pub use driver::{Outcome, Report, replay};
 pub use error::{Error, Private};
-pub use fixture::{Fixture, Snapshot, Transport};
-pub use inspect::Summary;
-pub use peer::Mismatch;
+pub use fixture::{Fixture, Transport};
 pub use plan::{Fault, Plan};
-pub use record::{Recorded, Recording};
 pub use sanitize::sanitize;
 
 #[cfg(test)]

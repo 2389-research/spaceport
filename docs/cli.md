@@ -458,35 +458,55 @@ With device setup enabled, `devices` lists each saved label, target, connection 
 The top-level `target` identifies the device that owns the reported roster. The app never reconnects on a list request.
 The response excludes terminal contents.
 
-`spaceport rex agents [QUERY]` is the supervision read: every connected
-device's agents, the window's own surface included, so one request covers a
-Rex fleet rather than one per host. `--json` reports `{"schema": "rex.fleet.v1",
-"devices": ...}`, each device with its
+`spaceport rex agents [QUERY] [--state STATE] [--target TARGET]` is the
+supervision read: every connected device's agents, the window's own surface
+included, so one request covers a Rex fleet rather than one per host. `--json`
+reports `{"schema": "rex.fleet.v2", "devices": ...}`, each device with its
 `target` (null for the window's own surface), its connection `state`, its last
 `observed_at`, its `sessions` and its `agents`. An agent is a terminal whose
 creator reports status: `session_id`, `block_id`, the `name` it reports (null
 when it names none), the block's `label`, its `session` label, its `state`,
 `reported`, `detached`, `updated_at` (Unix seconds of its newest child report,
-null when none parses), and its `reports`. Each report carries the server's
-hierarchical `id`, its `kind`, its `state`, its `title`, its `reason` and its
-`updated_at`. Rex composes a block's state from those reports, so a blocked
-child arrives beside its idle parent. Rex reports no task, project or working
-directory on revision 31; a block's `label` and a report's `title` are what it
-sends. The device's connection, the terminal's placement and the agent's state
-are three separate answers: a stale device keeps its last rows. The answer
-holds no roster and no terminal contents. It exits 8 when the window has no
-Rex surface at all.
+null when none parses), and its `reports`. Its stable server-scoped ID is the
+composite of its device `target`, `session_id` and `block_id`; no separate `id`
+field is added, and two hosts that share names and IDs stay apart by `target`.
+Each report carries the server's hierarchical `id` (a `/` names a child, so
+`build/approve` is `build`'s child), its `kind`, its `state`, its `title`, its
+`reason`, its `updated_at`, and, when the server sends them, its `app`, its
+`owner` (`name` and `pid`) and its `progress`. Rex reports no task, project or
+working directory on revision 31: those stay unknown rather than invented, and
+a block's `label` and a report's `title` are what it sends.
+
+The device's connection, the process named by a report, the terminal's
+placement and the agent's state are separate answers: a stale device keeps its
+last rows, and an owner process never changes an agent's state. A blocked or
+error report outranks working, done, idle and unknown; a terminal with no
+report is `no report` and unknown is a reported state of its own. Rex composes
+a block's state from its reports, so a blocked child arrives beside its idle
+parent. Report fields this client does not know are kept under `unknown` as
+bounded JSON data, never instructions: at most eight fields, each key at most
+64 characters and each value at most 256 serialized bytes, with extra fields
+dropped while the known record still decodes. The answer holds no roster and
+no terminal contents. It exits 8 when the window has no Rex surface at all.
 
 The text prints the same rows in the same order: a line per device with its
 connection state and observation time, then each agent's state,
-`session_id/block_id`, its name, label and session, and how fresh its newest
-report is. A child report with an `id` of its own follows on an indented line
-with its state, kind and reason. The words are the ones the JSON carries:
-`blocked` means the agent waits for you, usually for an approval, `error` is a
-failure, `done` is finished work, and `no report` means the terminal reports no
-status at all. `QUERY` keeps the agents whose host, session, block, name, label,
-kind, reason or state contains it, and a device whose target matches keeps all
-its agents.
+`session_id/block_id`, its name, label and session, what the terminal says it is
+doing when a root report carries it, and how fresh its newest report is. A
+report with an `id` of its own follows on an indented line with its state,
+kind, title, reason, and, when sent, its app, owner as `name:pid` and progress.
+The words are the ones the JSON carries: `blocked` means the agent waits for
+you, usually for an approval, `error` is a failure, `done` is finished work,
+and `no report` means the terminal reports no status at all.
+
+`QUERY` keeps the agents whose host, session, block, name, label, report ID,
+kind, title, reason, app, owner, progress or state contains it, and a device
+whose target matches keeps all its agents. `--state` keeps one agent state, spelled
+`blocked`, `error`, `working`, `done`, `idle`, `unknown` or `no-report` (a
+terminal that sent no report); it narrows a query-matched device's agents too
+and drops a device left with none. `--target` keeps one saved device by its
+exact `target`. Both filters apply to the same read-only answer, so the request
+does not change.
 
 `spaceport rex attention [QUERY] [--target TARGET] [--unread] [--history]
 [--snoozed]` is the inbox: the events worth finding later, kept in the app's
@@ -511,7 +531,10 @@ and `--target` names one saved device. `--unread` lists only what nobody
 acknowledged, `--snoozed` adds what a snooze still holds back, and `--history`
 lists everything kept, snoozed events included. A listing names each event's
 device, state, `session_id/block_id`, report ID, when the app last saw it, and
-whether it is acknowledged or snoozed.
+whether it is acknowledged or snoozed. In the Agents view an unread event's
+row opens its exact terminal in one action: clicking the row selects the event's
+device (its own surface when the target is empty) and session and block, while
+acknowledge and snooze stay separate actions that only settle the event.
 
 An event names the device, session and block IDs `rex focus` takes, so a
 reader jumps to the pane that holds it: `--target` is the event's `target` (an
@@ -602,7 +625,7 @@ changes a line reports.
 
 Every line starts with the cursor to resume after it, written
 `INSTANCE:REVISION`: the app run, and the fleet revision it printed. The
-`--json` line is `{"schema": "rex.change.v1", "cursor", "change", ...}`; an
+`--json` line is `{"schema": "rex.change.v2", "cursor", "change", ...}`; an
 agent line carries the row an `agents` answer would, and a device line its
 `target` (null for the window's own surface), `state`, `sessions` and
 `observed_at`. `--jsonl` is another spelling of `--json` here.
@@ -648,31 +671,6 @@ from it, and `needs_review` says a lost reply may still be running: read
 `rex list` before asking again. Every outcome exits 0, because the receipt is
 what the app recorded and not a verdict on the caller. It reads the app's own
 record, so it never opens a device.
-
-`spaceport rex inspect FILE` prints what a recorded control fixture holds, without
-replaying it: its name, protocol, API revision, transport, target endpoint, frame
-count, request methods and named checkpoints. `--json` reports the same fields.
-A capture that does not decode exits 2. No app is needed.
-
-`spaceport rex sanitize FILE [--out FILE]` redacts the identities a capture carries
-(the account, host, instance, user, uid, gid and home directories) and prints the
-sanitized capture, so it can be piped or committed, or writes it to `--out`.
-It refuses a capture that carries a credential field, a recognized token prefix or
-private key material, writes nothing, and exits 1. Sanitizing twice changes nothing.
-No app is needed.
-
-`spaceport rex replay FILE [--at CHECKPOINT --fault NAME | --seed SEED]` plays one
-capture through the real Rex control client over an in-memory stream, so a
-timing-dependent failure reproduces here without a server or a clock. `NAME` is one
-of `half_open`, `late_receipt`, `loss_after_write`, `loss_before_write`, `reorder`,
-`restart` or `truncate` (the first 8 bytes of that frame). A checkpoint and a fault
-name each other; `--seed SEED` draws both from the seed instead.
-The answer names the plan it ran, the seed when one drew it, and the first
-divergence: `converged`, `ended` with the client's error, `roster` with the expected
-and actual sessions, or `write` with the frame the client wrote past the capture.
-`--json` carries the same read with the capture's summary. Exit 0 means the client
-published the roster the capture recorded; 1 means it did not; 2 means a fixture, a
-fault or a checkpoint this command line cannot use. No app is needed.
 
 ### Settings and services
 

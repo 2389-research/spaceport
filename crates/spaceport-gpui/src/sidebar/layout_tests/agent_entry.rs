@@ -6,7 +6,8 @@ use gpui::{Point, VisualTestContext};
 use spaceport_settings::AgentEntry;
 
 /// The window a person is in with `entry` saved: one connected host whose
-/// agents panel lists the fixture's two agents.
+/// agents panel lists the fixture's two agents and whose Briefing roster read
+/// the same snapshot.
 fn window_with(
     entry: AgentEntry,
     window: &mut Window,
@@ -14,7 +15,11 @@ fn window_with(
 ) -> SpaceportWindow {
     crate::bind_keys(cx);
     let mut view = fixture_window(window, cx);
-    view.live.snapshot = Some(Arc::new(snapshot(1)));
+    let listing = snapshot(1);
+    let Some(_observed) = view.endpoints[0].read_snapshot_for_test(listing.clone()) else {
+        panic!("the endpoint's Briefing roster read the fixture snapshot");
+    };
+    view.live.snapshot = Some(Arc::new(listing));
     view.live.status = ConnectionStatus::Connected;
     view.config.agent_entry = entry;
     view
@@ -29,18 +34,19 @@ fn row(selector: &'static str, cx: &mut VisualTestContext) -> Point<Pixels> {
         .center()
 }
 
-/// A Briefing choice opens nothing else while this build draws no Briefing: the
-/// click opens exactly the pane the row always opened, makes no connection and
-/// reads no snapshot. The saved choice stays what the person wrote, so turning
-/// it off later is the same next-visit decision and not a repair.
+/// A Briefing choice opens the roster surface: the click selects the agent by
+/// its stable key and covers the terminal with the reading, while queueing no
+/// navigation, making no connection and reading no snapshot. The saved choice
+/// stays what the person wrote.
 #[gpui::test]
-fn a_briefing_choice_keeps_the_pane_this_build_draws(cx: &mut gpui::TestAppContext) {
+fn a_briefing_choice_opens_the_roster_surface(cx: &mut gpui::TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| window_with(AgentEntry::Briefing, window, cx));
     cx.simulate_resize(size(px(800.), px(600.)));
-    let (generation, listing) = view.read_with(cx, |view, _| {
+    let (generation, listing, endpoint_listing) = view.read_with(cx, |view, _| {
         (
             view.endpoints[0].briefing_attachment().generation(),
             view.live.snapshot.clone(),
+            view.endpoints[0].live().snapshot.clone(),
         )
     });
 
@@ -48,10 +54,13 @@ fn a_briefing_choice_keeps_the_pane_this_build_draws(cx: &mut gpui::TestAppConte
     cx.simulate_click(position, Modifiers::default());
 
     view.read_with(cx, |view, _| {
+        assert!(
+            view.briefing_surface.is_some(),
+            "the selection opens the Briefing roster surface"
+        );
         assert_eq!(
-            view.pending_navigation,
-            Some(NavigationTarget::Pane("p0".into())),
-            "the selection opens the agent's own pane"
+            view.pending_navigation, None,
+            "opening Briefing queues no focus request"
         );
         assert_eq!(view.selected_endpoint, 0);
         assert_eq!(view.config.agent_entry, AgentEntry::Briefing);
@@ -66,6 +75,13 @@ fn a_briefing_choice_keeps_the_pane_this_build_draws(cx: &mut gpui::TestAppConte
                 &listing.clone().unwrap()
             ),
             "the click read no new snapshot"
+        );
+        assert!(
+            Arc::ptr_eq(
+                &view.endpoints[0].live().snapshot.clone().unwrap(),
+                &endpoint_listing.clone().unwrap()
+            ),
+            "the endpoint kept the snapshot it had already read"
         );
         assert_eq!(view.live.status, ConnectionStatus::Connected);
     });

@@ -23,7 +23,6 @@ pub use crate::control::{Cursor, EventKind, FontSize, Size, Sound, Switch};
 pub(crate) use preset::PresetCommand;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub(crate) use preset::{PresetDirection, PresetDraft, PresetLayout};
-pub use rex::{ReplayPlan, RexReplayCommand};
 pub(crate) use rex_devices::RexDevicesCommand;
 pub use settings::{
     CaffeineCommand, ConfigCommand, IntegrationsCommand, KeybindsCommand, LanguageCommand,
@@ -87,7 +86,11 @@ pub enum ControlCommand {
     /// `rex devices`: the saved Rex devices, read and changed from their file.
     RexDevices(RexDevicesCommand),
     /// `rex agents`: every connected device's agents, as one supervision list.
-    RexAgents(Option<String>),
+    RexAgents {
+        query: Option<String>,
+        state: Option<crate::rex_filter::StateFilter>,
+        target: Option<String>,
+    },
     /// `rex watch`: those rows as they change, one line per change.
     RexWatch {
         /// Resume after this cursor, when this app run handed it out.
@@ -96,9 +99,6 @@ pub enum ControlCommand {
         /// Write one JSON object per line, as `--json` does here.
         jsonl: bool,
     },
-    /// `rex inspect`, `sanitize` and `replay`: one recorded exchange, read
-    /// from a file by this process, without an app.
-    RexReplay(RexReplayCommand),
     Ports(HostOp),
     Processes {
         pane: Option<String>,
@@ -243,7 +243,7 @@ pub(crate) const FAMILIES: &[Family] = &[
     },
     Family {
         name: "rex",
-        summary: "Inspect Rex sessions, supervise their agents, watch them change, focus one pane, explain a device, or replay a capture",
+        summary: "Inspect Rex sessions, supervise their agents, watch them change, focus one pane, or explain a device",
         usage: rex::REX_USAGE,
         parse: rex::rex,
     },

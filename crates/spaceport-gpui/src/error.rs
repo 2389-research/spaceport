@@ -59,18 +59,6 @@ pub enum Error {
     Endpoint(#[from] crate::endpoint::Error),
     #[error(transparent)]
     FileDrop(#[from] crate::window::file_drop::Error),
-    #[error("Could not read the replay fixture {}: {source}", path.display())]
-    FixtureRead {
-        path: PathBuf,
-        #[source]
-        source: io::Error,
-    },
-    #[error("Could not write the replay fixture {}: {source}", path.display())]
-    FixtureWrite {
-        path: PathBuf,
-        #[source]
-        source: io::Error,
-    },
     #[error(transparent)]
     Identity(#[from] crate::identity::error::Error),
     #[error("Oversized GIF, WebP, and animated PNG images cannot be resized safely.")]
@@ -174,8 +162,6 @@ pub enum Error {
     Remote(#[from] spaceport_remote::Error),
     #[error("Could not install the agent tools on the SSH host: {0}")]
     RemoteAgentTools(#[source] spaceport_client::Error),
-    #[error(transparent)]
-    Replay(#[from] spaceport_rex_client::replay::Error),
     #[error("Could not send {method} to the daemon: {source}")]
     Request {
         method: spaceport_client::Method,

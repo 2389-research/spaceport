@@ -44,6 +44,7 @@ pub(crate) mod widgets;
 mod window;
 
 pub(crate) use chats::{ChatInput, Chats, LauncherDeck, Toward};
+pub(crate) use identity::host_label;
 // The attach side and the model below the views, at the paths the rest of the
 // chat reads them at. A refused delivery words itself; only the tests name the
 // type.

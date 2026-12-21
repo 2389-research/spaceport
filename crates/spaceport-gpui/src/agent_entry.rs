@@ -21,12 +21,13 @@
 //! are the app's existing navigation, so neither is a visit the choice could
 //! send anywhere else.
 //!
-//! A Briefing is a surface this window has to draw, and it draws none yet (#752
-//! brings the roster and #758 the detail). Until one does, a Briefing choice
-//! keeps the pane the visit always opened, which is the fallback the rollout
-//! asks of a build without the surface: a visit lands where it always did, and
-//! no control promises a place that is not drawn. [`BRIEFING_DRAWN`] is that
-//! fact about this build and [`opens_pane`] is the whole decision.
+//! A Briefing is a surface this window has to draw. This build draws the roster
+//! (#752), so a Briefing choice opens that roster surface instead of the pane;
+//! its detail is still #758. A build that draws none keeps the pane the visit
+//! always opened, which is the fallback the rollout asks of a build without the
+//! surface: a visit lands where it always did, and no control promises a place
+//! that is not drawn. [`BRIEFING_DRAWN`] is that fact about this build and
+//! [`opens_pane`] is the whole decision.
 //!
 //! A value this build cannot read refuses the whole settings file, so the
 //! launch draws the defaults instead and the existing navigation shows; a value
@@ -47,11 +48,10 @@ use spaceport_settings::AgentVisit;
 
 /// Whether this window draws an agent's Briefing.
 ///
-/// The roster and its detail land with #752 and #758; until one of them draws
-/// here, a Briefing choice opens the pane the visit always opened. That
-/// surface's change replaces this constant with its own fact and opens the
-/// Briefing where a selection opens its pane now.
-pub(crate) const BRIEFING_DRAWN: bool = false;
+/// The roster is drawn from #752 on, so a Briefing choice opens that surface
+/// where a selection used to open its pane; the detail beside a chosen row is
+/// still #758. A build that draws none keeps the pane the visit always opened.
+pub(crate) const BRIEFING_DRAWN: bool = true;
 
 /// Whether the visit `visit` opens the agent's own pane, and so its terminal.
 ///

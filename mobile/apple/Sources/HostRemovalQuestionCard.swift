@@ -10,7 +10,7 @@ import SwiftUI
 /// A tap outside answers nothing, matching a system alert, and Cancel takes the screen reader's and
 /// the keyboard's first stop, so neither Escape nor Return nor a resting finger removes a host.
 struct HostRemovalQuestionCard: View {
-    let question: HostRemovalQuestion
+    let question: DraftLossQuestion
     /// The answer: `true` confirms the removal, `false` cancels it.
     let answer: (Bool) -> Void
     @AccessibilityFocusState private var cancelFocused: Bool
