@@ -74,7 +74,7 @@ class CiChanges(GitFixture):
                 self.base = self.git("rev-parse", "HEAD").strip()
                 self.commit_path(path)
                 self.assertEqual(self.outputs(), {
-                    "code": "true", "windows_package": "false", "macos_release": "false",
+                    "code": "true", "macos_release": "false",
                 })
 
     def test_deletions_trigger_native_jobs(self):
@@ -101,31 +101,6 @@ class CiChanges(GitFixture):
         self.git("checkout", "-qb", "topic", self.base)
         self.commit_path("setup.sh")
         self.assertEqual(self.detect(base=base_tip), "code=false")
-
-
-class WindowsPackageChanges(GitFixture):
-    """The optimized Windows packaging check runs only for its own inputs."""
-
-    def test_windows_packaging_inputs_run_the_installer_check(self):
-        for path in ("scripts/release/package-windows.py", "scripts/release/windows-installer.py",
-                     "scripts/release/spaceport.iss", "scripts/release/installer/en-US.isl",
-                     "crates/spaceport-launcher/src/main.rs", "crates/spaceport-gpui/windows_resource.rs",
-                     "assets/icons/Spaceport.ico", "assets/icons/windows/wizard-128.png",
-                     ".github/workflows/ci.yml"):
-            self.base = self.git("rev-parse", "HEAD").strip()
-            self.commit_path(path)
-            self.assertEqual(self.outputs()["windows_package"], "true", path)
-
-    def test_other_changes_skip_the_installer_check(self):
-        for path in ("crates/spaceport-gpui/src/app.rs", "Cargo.lock", "README.md",
-                     "scripts/release/package-macos.sh"):
-            self.base = self.git("rev-parse", "HEAD").strip()
-            self.commit_path(path)
-            self.assertEqual(self.outputs()["windows_package"], "false", path)
-
-    def test_manual_and_unknown_base_run_the_installer_check(self):
-        self.assertEqual(self.outputs("workflow_dispatch")["windows_package"], "true")
-        self.assertEqual(self.outputs("push", "0" * 40)["windows_package"], "true")
 
 
 class MacosReleaseChanges(GitFixture):

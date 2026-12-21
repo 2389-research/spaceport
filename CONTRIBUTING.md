@@ -10,8 +10,10 @@ human and agent contributors alike.
 
 - **macOS, Linux, and Windows builds.** GPUI uses Metal on macOS, Vulkan
   with X11/Wayland on Linux, and DirectX on Windows. Active CI covers macOS
-  and Linux. Windows CI is paused until the native performance issue is fixed
-  under [decision D66](docs/spaceport/plan/decisions.json).
+  and Linux. Windows is parked: CI keeps one Windows compile-and-test leg so
+  the code keeps building, but no Windows job gates a release
+  ([#1504](https://github.com/2389-research/spaceport/issues/1504),
+  [#1508](https://github.com/2389-research/spaceport/issues/1508)).
 - **Choose a terminal backend.** Spaceport connects to separately installed
   [Herdr 1](https://github.com/herdrdev/herdr) and Herdr Core runtimes.
   Spaceport may start an installed local runtime when needed. Explicit socket

@@ -13,16 +13,15 @@ REPO = "2389-research/spaceport"
 ACTOR = None  # any collaborator may run CI; --actor narrows it to one login
 LOGIN = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?"
 # Job names are the API contract with ci.yml. Missing/renamed jobs fail closed.
-# Windows packaging is path-selected; the macOS release builds run on pull
-# requests only, so main CI does not hold the account's macOS runners.
-# Windows performance remains a separate qualification gap under h8g5.
+# Windows is parked (#1504, #1508): CI keeps one compile-and-test leg so the
+# code keeps building, but no Windows job gates a release. The macOS release
+# builds run on pull requests only, so main CI does not hold the account's
+# macOS runners. Windows performance remains a separate qualification gap
+# under h8g5.
 REQUIRED_JOBS = frozenset({
     "Workflow Security", "Commit messages", "Format, lint, and test",
     *(f"Format, lint, and test ({runner}, {features})" for runner in
       ("macos-15", "ubuntu-24.04", "ubuntu-24.04-arm") for features in ("default", "all")),
-    *(f"Windows check ({runner}, {features})" for runner in
-      ("windows-2025", "windows-11-arm") for features in ("default", "all")),
-    *(f"Windows native GUI ({runner})" for runner in ("windows-2025", "windows-11-arm")),
     *(f"Release ({target})" for target in
       ("x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu")),
 })

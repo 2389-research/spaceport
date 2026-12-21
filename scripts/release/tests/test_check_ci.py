@@ -175,8 +175,8 @@ class CheckCi(unittest.TestCase):
         definitions = dict(zip(sections[1::2], sections[2::2]))
         expected = set()
         # build-macos runs on pull requests only, so main's runs never have it.
-        # Packaging follows changed inputs and is enforced by checks-passed.
-        for key in ("zizmor", "commits", "checks-passed", "checks", "build", "windows", "windows-native"):
+        # The parked Windows compile leg runs for code changes, not releases.
+        for key in ("zizmor", "commits", "checks-passed", "checks", "build"):
             definition = definitions[key]
             names = [re.search(r"^    name: (.+)$", definition, re.M)[1]]
             # Job names carry the logical platform and never the machine, so a
@@ -194,6 +194,11 @@ class CheckCi(unittest.TestCase):
                          for target in re.findall(r"^            target: (.+)$", definition, re.M)]
             expected.update(names)
         self.assertEqual(CI.REQUIRED_JOBS, expected)
+
+    def test_parked_windows_leg_does_not_gate_releases(self):
+        # Windows is parked (#1504, #1508): CI still compiles and tests it,
+        # but a release must not wait for a Windows job.
+        self.assertFalse([name for name in CI.REQUIRED_JOBS if "Windows" in name])
 
     def test_main_runs_no_macos_release_build(self):
         # The macOS preview builds share the account's macOS runners; CI on

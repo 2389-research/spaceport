@@ -20,7 +20,7 @@ REPOSITORY = "2389-research/spaceport"
 OWNER = "harperreed"
 # The repositories this was forked from, and one stranger's fork: none may run a job.
 OTHER_REPOSITORIES = ("sheprd-labs/sheprd", "penso/herdr-gpui", "larry0x/spaceport")
-WINDOWS_JOBS = ("windows", "windows-native", "windows-package")
+WINDOWS_JOBS = ("windows",)
 # Jobs that never run on main, where they would hold the macOS runners.
 PR_ONLY_JOBS = ("build-macos",)
 
@@ -93,9 +93,7 @@ class CiPolicy(unittest.TestCase):
             "github.event.pull_request.user.login": "larry0x",
             "github.event.pull_request.head.repo.full_name": "larry0x/spaceport",
             "needs.commits.outputs.code": "true",
-            "needs.commits.outputs.windows_package": "true",
             "needs.commits.outputs.macos_release": "true",
-            "vars.WINDOWS_ENABLED": "",
             **overrides,
         }
 
@@ -129,23 +127,21 @@ class CiPolicy(unittest.TestCase):
             self.assertTrue(self.runs(job, context), job)
         self.assertFalse(self.runs("build", context))
 
-    def test_windows_checks_run_independently_of_the_performance_variable(self):
+    def test_parked_windows_job_is_one_compile_and_test_leg(self):
+        # Windows is parked (#1504, #1508): the compile-and-test leg runs for
+        # code changes on the x64 runner, and the native GUI and packaging jobs
+        # are gone.
         self.assertTrue(set(WINDOWS_JOBS) <= set(JOBS))
-        for value in ("true", "", "false", "1"):
-            context = self.context(**{"vars.WINDOWS_ENABLED": value})
-            for job in WINDOWS_JOBS:
-                with self.subTest(value=value, job=job):
-                    self.assertTrue(self.runs(job, context))
+        self.assertTrue(self.runs("windows", self.context()))
+        self.assertEqual(platform_runners(JOBS["windows"]),
+                         {"windows-2025": "blacksmith-4vcpu-windows-2025"})
+        for dropped in ("windows-native", "windows-package"):
+            self.assertNotIn(dropped, JOBS)
 
-    def test_only_the_native_performance_budget_needs_the_variable(self):
-        step = JOBS["windows-native"].split("      - name: Release-mode performance budget\n", 1)[1]
-        condition = re.search(r"^        if: (.+)$", step, re.M)
-        for value in ("true", "", "false", "1"):
-            context = self.context(**{"vars.WINDOWS_ENABLED": value})
-            # Earlier steps succeeded, so an absent step condition permits execution.
-            runs = condition is None or expression_value(condition[1], context)
-            with self.subTest(value=value):
-                self.assertEqual(runs, value == "true")
+    def test_no_job_gates_on_the_windows_enable_variable(self):
+        # The release-mode performance budget that WINDOWS_ENABLED gated was
+        # dropped with the windows-native job (#1508).
+        self.assertNotIn("WINDOWS_ENABLED", WORKFLOW)
 
     def test_non_pr_events_require_main_and_expected_event(self):
         # Every collaborator's push or dispatch of main runs CI; no login gates it.
@@ -177,7 +173,7 @@ class CiPolicy(unittest.TestCase):
             context = self.context(**{
                 "github.repository": repository, "github.event_name": event,
                 "github.ref": "refs/heads/main", "github.actor": actor,
-                "github.triggering_actor": actor, "vars.WINDOWS_ENABLED": "true",
+                "github.triggering_actor": actor,
             })
             for job in JOBS:
                 self.assertFalse(self.runs(job, context), (repository, job, event))
@@ -215,7 +211,7 @@ class CiPolicy(unittest.TestCase):
             context = self.context(**{"needs.commits.outputs.code": code})
             for job in PR_JOBS:
                 self.assertEqual(condition_matches(job, context),
-                                 job not in ("checks", "build-macos", "windows", "windows-native"),
+                                 job not in ("checks", "build-macos", "windows"),
                                  (job, code))
 
     def test_macos_release_builds_run_only_for_their_inputs(self):
@@ -228,20 +224,16 @@ class CiPolicy(unittest.TestCase):
 
     def test_required_gate_rejects_failures_skips_and_missing_detection(self):
         # Run the actual shell gate, including the docs-only exception.
-        def gate(code, checks, windows, native, commits, package_inputs="false", package="skipped",
-                 event="push", macos=None, macos_inputs="true"):
+        def gate(code, checks, windows, commits, event="push", macos=None, macos_inputs="true"):
             if macos is None:
                 macos = "success" if code == "true" and event == "pull_request" else "skipped"
             context = self.context(**{
                 "github.event_name": event,
                 "needs.checks.result": checks,
                 "needs.windows.result": windows,
-                "needs.windows-native.result": native,
-                "needs.windows-package.result": package,
                 "needs.build-macos.result": macos,
                 "needs.commits.result": commits,
                 "needs.commits.outputs.code": code,
-                "needs.commits.outputs.windows_package": package_inputs,
                 "needs.commits.outputs.macos_release": macos_inputs,
             })
             return aggregate_succeeds(context)
@@ -252,20 +244,8 @@ class CiPolicy(unittest.TestCase):
             expected = commits == "success" and (
                 (code == "true" and checks == windows == "success")
                 or (code == "false" and checks == windows == "skipped"))
-            # The native Windows job follows the same rule as the Windows check.
-            self.assertEqual(gate(code, checks, windows, windows, commits), expected,
+            self.assertEqual(gate(code, checks, windows, commits), expected,
                              (code, checks, windows, commits))
-        for native in ("failure", "cancelled", "skipped"):
-            self.assertFalse(gate("true", "success", "success", native, "success"), native)
-        self.assertFalse(gate("false", "skipped", "skipped", "success", "success"))
-        # The Windows package job runs only when its inputs change, and must
-        # then succeed; missing detection fails like the platform jobs'.
-        for inputs, package in itertools.product(
-                ("true", "false", ""), ("success", "failure", "cancelled", "skipped")):
-            expected = ((inputs == "true" and package == "success")
-                        or (inputs == "false" and package == "skipped"))
-            self.assertEqual(gate("true", "success", "success", "success", "success", inputs, package),
-                             expected, (inputs, package))
         # The macOS release builds run, and must pass, on pull requests that
         # change their inputs; anywhere else they must have been skipped.
         # Missing detection on a pull request fails rather than skipping.
@@ -278,7 +258,7 @@ class CiPolicy(unittest.TestCase):
                             or (inputs == "false" and macos == "skipped"))
             else:
                 expected = macos == "skipped"
-            self.assertEqual(gate(code, platform, platform, platform, "success", event=event,
+            self.assertEqual(gate(code, platform, platform, "success", event=event,
                                   macos=macos, macos_inputs=inputs),
                              expected, (code, event, inputs, macos))
 
@@ -301,23 +281,16 @@ class CiPolicy(unittest.TestCase):
         self.assertEqual(re.findall(r"^    runs-on: (.+)$", WORKFLOW, re.M), [
             "blacksmith-4vcpu-ubuntu-2604", "blacksmith-4vcpu-ubuntu-2404",
             "${{ matrix.platform.runner }}", "${{ matrix.platform.runner }}",
-            "${{ matrix.platform.runner }}", "blacksmith-4vcpu-windows-2025",
             "blacksmith-4vcpu-ubuntu-2404", "${{ matrix.runner }}",
             "blacksmith-6vcpu-macos-15",
         ])
         self.assertEqual(re.findall(r"^          - runner: (.+)$", WORKFLOW, re.M),
                          ["blacksmith-4vcpu-ubuntu-2404", "blacksmith-4vcpu-ubuntu-2404-arm"])
 
-    def test_both_windows_platforms_run_on_distinct_machines(self):
-        # Blacksmith serves no Windows ARM image. Collapsing the arm leg onto
-        # the x64 label or dropping it silently weakens the Windows checks; the
-        # names must stay the two platforms the release gate requires.
-        windows = {"windows-2025": "blacksmith-4vcpu-windows-2025",
-                   "windows-11-arm": "windows-11-arm"}
-        for job in ("windows", "windows-native"):
-            with self.subTest(job=job):
-                self.assertEqual(platform_runners(JOBS[job]), windows)
-                self.assertIn("    runs-on: ${{ matrix.platform.runner }}\n", JOBS[job])
+    def test_parked_windows_leg_runs_on_the_fixed_x64_machine(self):
+        # The parked Windows leg uses the logical platform name in its job name
+        # and the fixed Blacksmith x64 label as its machine.
+        self.assertIn("    runs-on: ${{ matrix.platform.runner }}\n", JOBS["windows"])
 
     def test_checks_name_their_logical_platforms(self):
         self.assertEqual(platform_runners(JOBS["checks"]), {
@@ -337,10 +310,10 @@ class CiPolicy(unittest.TestCase):
             section = checks.split(f"      - name: {step}\n", 1)[1].split("        run:", 1)[0]
             self.assertIn(f"        if: {selector}\n", section)
 
-    def test_windows_native_qualification_selects_the_logical_platform(self):
-        native = JOBS["windows-native"]
-        self.assertIn("          RUNNER: ${{ matrix.platform.name }}\n", native)
-        self.assertIn("if [[ $RUNNER == windows-11-arm ]]; then skip=(--skip native_gui_live); fi",
-                      native)
-        self.assertIn("        if: matrix.platform.name == 'windows-2025'\n", native)
-        self.assertNotIn("matrix.runner", native)
+    def test_parked_windows_leg_keeps_the_all_features_pass(self):
+        windows = JOBS["windows"]
+        self.assertIn("        features: [all]\n", windows)
+        self.assertNotIn("matrix.features == 'default'", windows)
+        for command in ("cargo clippy --locked --workspace --all-targets --all-features -- -D warnings",
+                        "cargo test --locked --workspace --all-features --no-fail-fast"):
+            self.assertIn(f"        run: {command}\n", windows)

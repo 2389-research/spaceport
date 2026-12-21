@@ -3,28 +3,24 @@
 ABOUTME: Check installed artifacts while preserving external link-handler ownership.
 
 Build the per-user Windows installer, Spaceport-VERSION-TARGET-setup.exe.
+Windows is parked (#1504, #1508): no CI job runs these commands now, and
+nothing signs the build. They stay for a future Windows release route.
 
   install-iscc DESTINATION_DIR
       Install the pinned Inno Setup compiler into DESTINATION_DIR after checking its SHA-256, and print the path of ISCC.exe.
-  build [--sign] VERSION TARGET ZIP OUTPUT_DIR ISCC
+  build VERSION TARGET ZIP OUTPUT_DIR ISCC
       Compile spaceport.iss over the tree of the release ZIP that
       package-windows.py wrote, so the installer holds exactly the zip's files,
-      and print the installer's path. With --sign, ISCC Authenticode-signs the
-      uninstaller it embeds and Setup.exe through windows-sign-file.ps1.
-      Nothing passes it: its only caller, the upstream release workflow's
-      windows-sign job, was removed with that workflow, so every build here
-      stays unsigned (see README.md, Signing Gates).
-  smoke [--signed] INSTALLER
+      and print the installer's path.
+  smoke INSTALLER
       On Windows: install silently into a scratch directory with the PATH
       task, check the files, their subsystems, spaceport.exe's output, the
       app's name, the Start menu shortcut's AppUserModelID and target (the
       launcher), the user PATH, and the entry Settings lists under Installed
       apps; preserve URL handlers; write the startup entry Launch at login would, marked off in
       Startup apps; reinstall silently and check that state is preserved; then
-      uninstall and check its owned state is gone and URL handlers and an unowned desktop shortcut remain. With --signed,
-      also require valid timestamped signatures from one signer on the
-      installer and on everything it installed that runs, the uninstaller
-      included. Changes this user's PATH and Start menu shortcut while it
+      uninstall and check its owned state is gone and URL handlers and an unowned desktop shortcut remain.
+      Changes this user's PATH and Start menu shortcut while it
       runs: for CI runners only. Under a
       process a packaged (MSIX) app started, Windows redirects HKCU into that
       app's private hive, so the checks pass while Settings and new terminals
@@ -49,10 +45,6 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/release/spaceport.iss"
-SIGN_SCRIPT = ROOT / "scripts/release/windows-sign-file.ps1"
-# ISCC replaces $q with a quote and $f with the quoted file to sign. Quotes
-# inside the argument itself would not survive Windows command-line parsing.
-SIGN_TOOL = ("herdr", f"pwsh.exe -NoLogo -NoProfile -NonInteractive -File $q{SIGN_SCRIPT}$q $f")
 # Inno Setup's own architecture identifiers for each release target.
 ARCHITECTURES = {"x86_64-pc-windows-msvc": "x64compatible", "aarch64-pc-windows-msvc": "arm64"}
 # The digest was taken from the release asset when the pin was chosen; bump
@@ -97,19 +89,18 @@ def install_iscc(destination):
     return iscc
 
 
-def iscc_arguments(version, target, source, output_dir, sign=False):
+def iscc_arguments(version, target, source, output_dir):
     """The compiler's command line after ISCC itself."""
     if not re.fullmatch(r"[1-9][0-9]{7}\.[1-9][0-9]*", version):
         raise ValueError("Version must be YYYYMMDD.COUNTER (no v prefix, counter from 1, no leading zeros)")
     if target not in ARCHITECTURES:
         raise ValueError("Unsupported Windows target")
-    signing = [f"/S{SIGN_TOOL[0]}={SIGN_TOOL[1]}", f"/DSignTool={SIGN_TOOL[0]}"] if sign else []
     return ["/Q", f"/DVersion={version}", f"/DTarget={target}",
             f"/DArchitecture={ARCHITECTURES[target]}", f"/DSourceDir={source}",
-            f"/DOutputDir={output_dir}", *signing, str(SCRIPT)]
+            f"/DOutputDir={output_dir}", str(SCRIPT)]
 
 
-def build(version, target, archive, output_dir, iscc, sign=False):
+def build(version, target, archive, output_dir, iscc):
     arguments = iscc_arguments(version, target, "", "")
     if not archive.is_file() or not output_dir.is_dir():
         raise ValueError("Release zip and existing output directory required")
@@ -128,7 +119,7 @@ def build(version, target, archive, output_dir, iscc, sign=False):
         for required in packaged_executables():
             if not (source / required).is_file():
                 raise ValueError(f"Release zip has no {required}")
-        arguments = iscc_arguments(version, target, source, output_dir, sign)
+        arguments = iscc_arguments(version, target, source, output_dir)
         subprocess.run([str(iscc), *arguments], check=True, timeout=1800)
     if not output.is_file() or not output.stat().st_size:
         raise ValueError(f"Inno Setup did not write {output}")
@@ -270,13 +261,6 @@ def check_startup_preserved(launcher):
             raise ValueError("Upgrade created a second startup identity")
 
 
-def check_signed(paths):
-    spec = importlib.util.spec_from_file_location("windows_signing", ROOT / "scripts/release/windows-signing.py")
-    signing = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(signing)
-    signing.check_signed(paths)
-
-
 def app_user_model_id():
     """The AppUserModelID the installer gives its shortcuts."""
     return define("AppUserModelID")
@@ -336,7 +320,7 @@ def unowned_shortcut(shortcut):
         shortcut.unlink()
 
 
-def smoke(installer, signed=False):
+def smoke(installer):
     handlers = link_handlers()
     desktop = subprocess.check_output([
         "powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
@@ -358,7 +342,7 @@ def smoke(installer, signed=False):
         # Uninstall even when a check fails, so the user PATH and the
         # uninstall entry never point into the deleted scratch directory.
         try:
-            check_installation(app, installer if signed else None, handlers)
+            check_installation(app, handlers)
             launcher = app / "spaceport-launcher.exe"
             enable_startup(launcher)
             check_reinstall(installer, app, env)
@@ -368,9 +352,8 @@ def smoke(installer, signed=False):
             uninstall(app, env, handlers)
 
 
-def check_installation(app, signed_installer, handlers):
-    """`signed_installer` is the installer whose signatures to require along
-    with the installed files', or None to skip signature checks."""
+def check_installation(app, handlers):
+    """Check the installed files and state, preserving the handlers it does not own."""
     exe, launcher = app / "spaceport.exe", app / "spaceport-launcher.exe"
     for path in [*(app / name for name in packaged_executables()), app / "licenses" / "THIRD-PARTY-NOTICES.txt"]:
         if not path.is_file():
@@ -392,9 +375,6 @@ def check_installation(app, signed_installer, handlers):
     built_id = embedded_app_id(exe)
     if built_id != app_user_model_id():
         raise ValueError(f"Executable carries app ID {built_id!r}, not {app_user_model_id()!r}")
-    if signed_installer is not None:
-        check_signed([signed_installer.resolve(), *(app / name for name in packaged_executables()),
-                      app / "unins000.exe"])
     if str(app).lower() not in user_path_entries():
         raise ValueError("Installer did not add the app directory to the user PATH")
     check_uninstall_entry(app)
@@ -449,22 +429,20 @@ def main():
     install = commands.add_parser("install-iscc")
     install.add_argument("destination", type=Path)
     compile_ = commands.add_parser("build")
-    compile_.add_argument("--sign", action="store_true")
     compile_.add_argument("version")
     compile_.add_argument("target")
     compile_.add_argument("archive", type=Path)
     compile_.add_argument("output_dir", type=Path)
     compile_.add_argument("iscc", type=Path)
     check = commands.add_parser("smoke")
-    check.add_argument("--signed", action="store_true")
     check.add_argument("installer", type=Path)
     args = parser.parse_args()
     if args.command == "install-iscc":
         print(install_iscc(args.destination))
     elif args.command == "build":
-        print(build(args.version, args.target, args.archive, args.output_dir, args.iscc, args.sign))
+        print(build(args.version, args.target, args.archive, args.output_dir, args.iscc))
     else:
-        smoke(args.installer, args.signed)
+        smoke(args.installer)
 
 
 if __name__ == "__main__":

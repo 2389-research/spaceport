@@ -12,15 +12,14 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 
-# Workflows use fixed Blacksmith labels and GitHub's Windows ARM64 and Xcode
-# images. A new runner is a reviewed edit here, never a label an event supplies.
+# Workflows use fixed Blacksmith labels and GitHub's Xcode image. A new
+# runner is a reviewed edit here, never a label an event supplies.
 FIXED_RUNNERS = frozenset({
     "blacksmith-4vcpu-ubuntu-2404",
     "blacksmith-4vcpu-ubuntu-2404-arm",
     "blacksmith-4vcpu-ubuntu-2604",
     "blacksmith-4vcpu-windows-2025",
     "blacksmith-6vcpu-macos-15",
-    "windows-11-arm",
     "xcode-27",
 })
 # The only indirection allowed: a fixed matrix entry, never a workflow input.
@@ -42,7 +41,7 @@ class ReleaseTargets(unittest.TestCase):
             self.assertNotIn("secrets.", job, name)
         # Keeps every main cache inside the repository's 10 GB cache budget.
         self.assertIn("\nenv:\n  CARGO_PROFILE_DEV_DEBUG: '0'\n\njobs:\n", workflow)
-        self.assertIn("    needs: [checks, windows, windows-native, windows-package, build-macos, commits]\n",
+        self.assertIn("    needs: [checks, windows, build-macos, commits]\n",
                       jobs["checks-passed"])
         self.assertIn('test "$COMMITS" = success || exit 1', jobs["checks-passed"])
         self.assertIn('test "$RESULT" = success || exit 1', jobs["checks-passed"])
@@ -88,7 +87,7 @@ class ReleaseTargets(unittest.TestCase):
                         'cargo test --locked --release -p spaceport-gpui --test cli --target "$TARGET"\n'):
             self.assertIn(command, warmer)
         self.assertNotIn("refs/heads/main", macos)
-        self.assertIn("target: [aarch64-apple-darwin, x86_64-apple-darwin]\n", macos)
+        self.assertIn("target: [aarch64-apple-darwin]\n", macos)
         for command in ('cargo build --locked --release -p spaceport-gpui --target "$TARGET"',
                         'cargo test --locked --release -p spaceport-gpui --test cli --target "$TARGET"'):
             self.assertIn(command, macos)
@@ -102,63 +101,45 @@ class ReleaseTargets(unittest.TestCase):
         # absence checks.
         self.assertIn("python3 -m unittest discover -s scripts/release/tests -v", jobs["checks"])
         windows = jobs["windows"]
-        for name in ("windows-2025", "windows-11-arm"):
-            self.assertIn(f"          - name: {name}\n", windows)
+        self.assertIn("          - name: windows-2025\n", windows)
+        self.assertNotIn("windows-11-arm", windows)
         self.assertIn("    runs-on: ${{ matrix.platform.runner }}\n", windows)
-        # Each platform splits into a default-features and an all-features
+        # The checks job splits into a default-features and an all-features
         # leg that run side by side; every check runs in exactly one of them.
+        # The parked Windows leg (#1508) keeps only the all-features pass.
         legs = {"cargo fmt --all -- --check": "default",
                 "cargo clippy --locked --workspace --all-targets --all-features -- -D warnings": "all",
                 "cargo clippy --locked --workspace --all-targets --no-default-features -- -D warnings": "default",
                 "cargo test --locked --workspace --no-fail-fast": "default",
                 "cargo test --locked --workspace --all-features --no-fail-fast": "all"}
-        for name in ("checks", "windows"):
-            self.assertIn("        features: [default, all]\n", jobs[name])
-            self.assertIn("${{ matrix.features }})\n", re.search(r"^    name: .+\n", jobs[name], re.M)[0])
-            self.assertIn("${{ matrix.features }}\n          save-if:", jobs[name])
-            for command, leg in legs.items():
-                self.assertIn(f"        if: matrix.features == '{leg}'\n        run: {command}\n", jobs[name])
+        checks = jobs["checks"]
+        self.assertIn("        features: [default, all]\n", checks)
+        self.assertIn("${{ matrix.features }})\n", re.search(r"^    name: .+\n", checks, re.M)[0])
+        self.assertIn("${{ matrix.features }}\n          save-if:", checks)
+        for command, leg in legs.items():
+            self.assertIn(f"        if: matrix.features == '{leg}'\n        run: {command}\n", checks)
+        self.assertIn("        features: [all]\n", windows)
+        self.assertIn("${{ matrix.features }})\n", re.search(r"^    name: .+\n", windows, re.M)[0])
+        self.assertIn("${{ matrix.features }}\n          save-if:", windows)
+        for command in ("cargo clippy --locked --workspace --all-targets --all-features -- -D warnings",
+                        "cargo test --locked --workspace --all-features --no-fail-fast"):
+            self.assertIn(f"        run: {command}\n", windows)
+        self.assertNotIn("matrix.features == 'default'", windows)
         for command in ("python3 -m unittest discover -s scripts/release/tests -v",
                         "bash scripts/check-file-size.sh", "python3 scripts/check-sorted.py",
                         "python3 scripts/release/test-release-security.py"):
             self.assertEqual(jobs["checks"].count(command), 1, command)
         self.assertNotIn("--release", windows)
         self.assertNotIn("cargo build", windows)
-        # The installer check runs only for its inputs, and the gate requires
-        # it then, and its absence otherwise.
-        package = jobs["windows-package"]
-        self.assertIn("needs.commits.outputs.windows_package == 'true'", package)
-        self.assertIn("needs: [zizmor, commits]", package)
-        self.assertNotIn("secrets.", package)
-        # Bash, so "$TARGET" and friends expand on the Windows runner.
-        self.assertIn("    defaults:\n      run:\n        shell: bash\n", package)
-        for command in ('cargo build --locked --release -p spaceport-gpui -p spaceport-launcher -p spaceport-acp --target "$TARGET"',
-                        'python scripts/release/package-windows.py "$VERSION" "$TARGET"',
-                        'python scripts/release/windows-installer.py install-iscc',
-                        'python scripts/release/windows-installer.py build "$VERSION" "$TARGET"',
-                        'python scripts/release/windows-installer.py smoke'):
-            self.assertIn(command, package)
-        self.assertIn("windows_package: ${{ steps.changes.outputs.windows_package }}", jobs["commits"])
-        # Native Windows GUI tests run whenever code changes, against the
-        # pinned daemon only, and the gate requires them as it does windows.
-        native = jobs["windows-native"]
-        self.assertIn("needs.commits.outputs.code == 'true'", native)
-        self.assertIn("needs: [zizmor, commits]", native)
-        for name in ("windows-2025", "windows-11-arm"):
-            self.assertIn(f"          - name: {name}\n", native)
-        self.assertIn("    runs-on: ${{ matrix.platform.runner }}\n", native)
-        self.assertNotIn("secrets.", native)
-        for command in ('python scripts/install-herdr-windows.py "$RUNNER_TEMP/herdr"',
-                        "cargo test --locked -p spaceport-gpui --features integration-test --test live_gui -- --ignored",
-                        "cargo test --locked --release -p spaceport-gpui --features integration-test --test performance_gui dense_terminal_sidebar_performance -- --ignored --nocapture --exact"):
-            self.assertIn(command, native)
-        self.assertIn("          HERDR_PERF_P95_MS: '100'\n", native)
-        self.assertIn("NATIVE: ${{ needs.windows-native.result }}", jobs["checks-passed"])
-        self.assertIn('test "$WINDOWS" = success && test "$NATIVE" = success', jobs["checks-passed"])
-        self.assertIn('test "$WINDOWS" = skipped && test "$NATIVE" = skipped', jobs["checks-passed"])
-        self.assertIn("PACKAGE: ${{ needs.windows-package.result }}", jobs["checks-passed"])
-        self.assertIn('test "$PACKAGE" = success', jobs["checks-passed"])
-        self.assertIn('test "$PACKAGE_INPUTS" = false && test "$PACKAGE" = skipped', jobs["checks-passed"])
+        # The Windows native GUI and packaging jobs were dropped with the park;
+        # the path-selection output and gate no longer name them.
+        for dropped in ("windows-native", "windows-package"):
+            self.assertNotIn(dropped, jobs)
+            self.assertNotIn(dropped, jobs["checks-passed"])
+        self.assertNotIn("windows_package", jobs["commits"])
+        self.assertIn("WINDOWS: ${{ needs.windows.result }}", jobs["checks-passed"])
+        self.assertIn('test "$WINDOWS" = success || exit 1', jobs["checks-passed"])
+        self.assertIn('test "$WINDOWS" = skipped || exit 1', jobs["checks-passed"])
 
     def test_every_workflow_names_a_fixed_runner(self):
         # A provider swap that changes which platform a job runs on is a
