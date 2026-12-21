@@ -41,6 +41,18 @@ internal class PhoneUi(private val ctx: Context) {
             if (bold) setTypeface(typeface, Typeface.BOLD)
         }
 
+    /**
+     * The keycap hint beside a control that answers a hardware keyboard shortcut.
+     *
+     * The control's own contentDescription states the same shortcut, so this hint is drawn for
+     * sighted keyboard users and kept out of the accessibility tree rather than read twice.
+     */
+    fun shortcutKeycap(label: String) =
+        text(label, 13, muted).apply {
+            setPadding(dp(10), 0, 0, 0)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+
     fun agentSearch(placeholder: String) = EditText(ctx).apply {
         hint = placeholder
         isSingleLine = true

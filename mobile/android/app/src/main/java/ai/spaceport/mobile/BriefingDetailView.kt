@@ -15,10 +15,11 @@ import android.widget.LinearLayout
  * after the connection ended colors no dot there, so no activity is claimed still to hold. The
  * review marker beneath the facts is the person's own and names the session its one explicit
  * action sets or clears; the Terminal target below it is a separate stop named after its session,
- * not a swipe and not the row's tap. Nothing here reads a projection, asks a daemon, marks a row
- * reviewed or holds a destination: [onReview] and [onTerminal] hand the caller the row this detail
- * states, and only [AgentCatalog.mark] and [BriefingVisit.openTerminal] decide what a tap writes
- * or opens. No terminal content, history or preview is drawn.
+ * not a swipe and not the row's tap, and the keycap beside it states the hardware keyboard
+ * shortcut without becoming a stop of its own. Nothing here reads a projection, asks a daemon,
+ * marks a row reviewed or holds a destination: [onReview] and [onTerminal] hand the caller the row
+ * this detail states, and only [AgentCatalog.mark] and [BriefingVisit.openTerminal] decide what a
+ * tap writes or opens. No terminal content, history or preview is drawn.
  *
  * [onTerminal] receives the [RosterSelection] the detail was prepared for, so a caller asks
  * [BriefingVisit.openTerminal] with that selection's generation and the place it was reading.
@@ -55,10 +56,15 @@ internal class BriefingDetailView(
 
                 is BriefingDetailItem.Terminal ->
                     addView(
-                        ui.button("Terminal") { onTerminal(item.selection) }.apply {
-                            // A roster of agents leaves two controls called Terminal, so this one
-                            // says which session it opens.
-                            contentDescription = "Open the existing terminal for ${item.name}"
+                        ui.line().apply {
+                            addView(
+                                ui.button("Terminal") { onTerminal(item.selection) }.apply {
+                                    // A roster of agents leaves two controls called Terminal, so this
+                                    // one says which session it opens and which chord opens it.
+                                    contentDescription = briefingTerminalSpeech(item.name)
+                                }
+                            )
+                            addView(ui.shortcutKeycap(BRIEFING_TERMINAL_SHORTCUT))
                         }
                     )
             }
