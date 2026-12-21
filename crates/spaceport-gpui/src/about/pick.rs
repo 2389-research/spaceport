@@ -1,6 +1,5 @@
 //! What one open of the box starts on: which of the ten scenes the stage shows
-//! and which of the five legacy demos the overlay paints, picked once and never
-//! rotated.
+//! and which of the five demos was picked, named once and never rotated.
 //!
 //! A QA pin may name either list — `SPACEPORT_ABOUT_DEMO` the demo or the
 //! scene, `SPACEPORT_ABOUT_SCENE` a scene by its catalog slug — and both are
@@ -35,8 +34,8 @@ pub(super) enum Pinned {
     Scene(Scene),
 }
 
-/// What one open starts on: the scene the stage shows, and the demo the legacy
-/// overlay paints.
+/// What one open starts on: the scene the stage shows, and the demo it was
+/// picked with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Opening {
     pub(crate) demo: Demo,

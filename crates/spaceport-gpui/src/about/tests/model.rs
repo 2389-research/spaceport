@@ -12,7 +12,7 @@ const SEED: u32 = 0x2389;
 
 /// The session one ordinary open starts with.
 fn open() -> AboutSession {
-    AboutSession::open(false, Demo::Starfield, Field::Ok, false)
+    AboutSession::open(Demo::Starfield, Field::Ok, false)
 }
 
 /// Poses the generative model on `session`, which is what a development build's
@@ -84,7 +84,7 @@ fn a_baseline_open_carries_nothing_of_b1() {
 /// no history and no frame to ask for the moment it opens.
 #[test]
 fn a_reduced_motion_open_carries_nothing_and_asks_for_no_frame() {
-    let mut session = AboutSession::open(false, Demo::Starfield, Field::Ok, true);
+    let mut session = AboutSession::open(Demo::Starfield, Field::Ok, true);
     pose(&mut session);
     assert!(
         session.still(),

@@ -90,7 +90,7 @@ struct Playback {
 /// recorded pointer path up to 1.00 s, the `1` key at 2.00 s, and the frame sampled
 /// at each of the [`AGES`].
 fn play(seed: u32) -> Playback {
-    let mut session = AboutSession::open(false, Demo::Starfield, Field::Ok, false);
+    let mut session = AboutSession::open(Demo::Starfield, Field::Ok, false);
     session.model = Model::new(Mode::Generative(Seed::fixed(seed)), false);
     session.scene = Scene::DeepPacket;
     let token = session.token();
@@ -230,7 +230,7 @@ fn another_seed_moves_the_branches_and_not_the_transition() {
 /// one batch the committed switch took, still ageing.
 #[test]
 fn rapid_switching_takes_no_batch_and_resets_no_age() {
-    let mut session = AboutSession::open(false, Demo::Starfield, Field::Ok, false);
+    let mut session = AboutSession::open(Demo::Starfield, Field::Ok, false);
     session.model = Model::new(Mode::Generative(Seed::fixed(SEED)), false);
     session.scene = Scene::DeepPacket;
     let token = session.token();
@@ -281,7 +281,7 @@ fn rapid_switching_takes_no_batch_and_resets_no_age() {
 /// pointer does reaches the art until it moves again.
 #[test]
 fn pause_freezes_the_transition() {
-    let mut session = AboutSession::open(false, Demo::Starfield, Field::Ok, false);
+    let mut session = AboutSession::open(Demo::Starfield, Field::Ok, false);
     session.model = Model::new(Mode::Generative(Seed::fixed(SEED)), false);
     session.scene = Scene::DeepPacket;
     let token = session.token();

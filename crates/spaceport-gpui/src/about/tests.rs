@@ -7,13 +7,11 @@ use gpui::{VisualTestContext, px, size};
 mod attribution;
 mod bidi;
 mod catalog;
-mod classic;
 mod copy;
 mod document;
 mod en_xa;
 mod fallback;
 pub(super) mod golden;
-mod ink;
 mod layout;
 mod links;
 mod model;
@@ -33,16 +31,14 @@ mod transport;
 mod volume;
 mod wordmark;
 
-/// Opens the box on the legacy route with `demo` pinned: the legacy fixtures
-/// read the animated overlay the box has drawn for years, which the ordinary
-/// route no longer draws. The overlay's own demo is a launch's pick, and a test
-/// reads one arrangement.
+/// Opens the box on the plain fallback route with `demo` pinned: the credits
+/// alone, in a fixed ink, at the margin the mark stands at.
 fn open_about_with(view: &Entity<SpaceportWindow>, demo: Demo, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.open_about(window, cx);
             view.about.demo = demo;
-            view.about.route = Route::Legacy;
+            view.about.route = Route::Plain;
         })
     });
 }

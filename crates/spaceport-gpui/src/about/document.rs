@@ -185,9 +185,8 @@ impl SpaceportWindow {
     /// would have taken: one line either way, so no row of the document moves and
     /// nothing waits to be dismissed.
     ///
-    /// The greeting is the classic route's marquee message, said once and still:
-    /// its own selector is what the review reads it by, beside the marquee band
-    /// the overlay rides.
+    /// The greeting is the hello's own message, said once and still: the selector
+    /// `about-marquee` is what the review reads it by.
     pub(super) fn render_about_footer(&self, text: f32, cx: &mut Context<Self>) -> Div {
         let muted = rgb(RowInk::on_surface(&self.theme).muted);
         let said = match self.about.stopped {

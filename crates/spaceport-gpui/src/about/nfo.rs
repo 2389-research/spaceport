@@ -38,10 +38,10 @@ const ROW_SIZE: std::ops::RangeInclusive<f32> = 9.0..=13.0;
 /// The two inks the document's rows draw in: the one a field name is muted
 /// into, and the one the facts themselves are set in.
 ///
-/// The legacy route measures both against the scene painted under them —
-/// [`Ink`]'s own recipe — because a row over a moving field has to clear the
-/// worst cell of it. The 1.0 route reads them against the panel's own surface
-/// and nothing else, so a scene can never tint release text.
+/// The plain fallback measures both against the stage span [`Ink`] keeps — a
+/// fixed ink, shaped when a demo painted under the credits — and the 1.0 route
+/// reads them against the panel's own surface and nothing else, so a scene can
+/// never tint release text.
 #[derive(Clone, Copy)]
 pub(super) struct RowInk {
     pub(super) body: u32,
@@ -108,7 +108,7 @@ impl SpaceportWindow {
     }
 
     /// The name, set once in the document: a title above the fields on the 1.0
-    /// route, and the line under the mark on the legacy one. It is the window's
+    /// route, and the line under the mark on the plain one. It is the window's
     /// own title, kept verbatim in every language.
     pub(super) fn render_about_name(&self) -> Div {
         div()

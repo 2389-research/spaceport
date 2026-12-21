@@ -14,7 +14,7 @@ const STEP: f64 = 1. / 30.;
 
 /// The session one ordinary open starts with, posed on the generative model.
 fn generating() -> AboutSession {
-    let mut session = AboutSession::open(false, Demo::Starfield, Field::Ok, false);
+    let mut session = AboutSession::open(Demo::Starfield, Field::Ok, false);
     session.model = Model::new(Mode::Generative(Seed::fixed(SEED)), false);
     session.scene = Scene::DeepPacket;
     session
