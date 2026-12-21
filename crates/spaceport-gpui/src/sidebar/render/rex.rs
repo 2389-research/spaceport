@@ -14,7 +14,10 @@ use crate::{
 use gpui::{prelude::*, *};
 use spaceport_client::protocol::AgentStatus;
 use spaceport_rex_client::State;
-use spaceport_sidebar::row::{RowIcon, RowKind, RowTree, row};
+use spaceport_sidebar::{
+    metrics::{ARROW_RESERVE, line_height},
+    row::{RowIcon, RowKind, RowTree, row},
+};
 
 pub(in crate::sidebar) fn status(state: Option<State>) -> AgentStatus {
     match state {
@@ -216,6 +219,35 @@ impl SpaceportWindow {
             None => format!("rex-space-{id}"),
         };
         // Use the same painter as Herdr without inventing checkout or branch metadata.
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        let (end_button, end_reserve) = {
+            let end_id = space.id.clone();
+            let end_target = target.clone();
+            let action = div()
+                .id(SharedString::from(format!("rex-end-{index}")))
+                .debug_selector(move || format!("rex-end-{index}"))
+                .role(Role::Button)
+                .aria_label(fl!("sidebar-rex-end-action"))
+                .flex()
+                .items_center()
+                .justify_center()
+                .w(px(ARROW_RESERVE))
+                .h(px(line_height(&self.config.sidebar)))
+                .flex_none()
+                .rounded(px(4.))
+                .text_color(rgb(self.theme.muted))
+                .cursor_pointer()
+                .hover(|style| style.bg(rgb(self.theme.active)))
+                .child("…")
+                .on_click(cx.listener(move |host, _, window, cx| {
+                    cx.stop_propagation();
+                    host.open_rex_end_confirmation(end_target.as_deref(), &end_id, window, cx);
+                }));
+            (Some(action), true)
+        };
+        // Windows has no Rex surface, so the row offers only selection.
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        let (end_button, end_reserve): (Option<Stateful<Div>>, bool) = (None, false);
         let button = row(
             &key,
             &[(&space.label, true)],
@@ -229,9 +261,9 @@ impl SpaceportWindow {
                 ..Default::default()
             },
             RowTree::None,
-            false,
+            end_reserve,
             RowIcon::None,
-            None,
+            end_button,
             None,
             None,
             &[],

@@ -86,8 +86,10 @@ Refresh after idle timeouts and periodically on busy connections for changes tha
 Keep each connected target's observer and terminal streams separate. Include the target when resolving session and block IDs.
 Adding a host preserves the current selection. Disconnecting the selected host never transfers keyboard input to another host.
 On a selected Rex device, **New Workspace** requests one session with a default shell.
+On a selected Rex workspace, the sidebar row's **End Workspace…** action asks separately before `session.destroy`.
 Check the instance and principal on a separate connection before sending the request. Never retry a missing receipt.
 Follow the receipt only while the original device and selection remain active. Wait for a matching placed terminal.
+Ending records one operation receipt and never resends a lost request; every other layout, tab and pane command stays refused until its partial outcomes are proven.
 Connecting reads the roster. Selecting a workspace, tab or pane attaches its selected terminal for shared input.
 Verify the account and server instance again. Wait for a live frame before accepting keystrokes.
 Group only adjacent plain text already in the queue. Keep special keys, control characters and pastes separate.

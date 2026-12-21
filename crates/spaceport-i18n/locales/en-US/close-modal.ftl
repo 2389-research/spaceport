@@ -18,6 +18,10 @@ close-modal-core-tab-note = { $count ->
 }
 close-modal-pane-note = This terminates the pane and its running processes. This cannot be undone.
 close-modal-tab-note = This terminates every pane and running process in this tab. This cannot be undone.
+# A Rex workspace ends on its server, not only in this window.
+close-modal-rex-session-title = End workspace?
+close-modal-rex-session-note = This ends the workspace and every terminal and running process in it on the Rex server. Closing this window or switching away only hides it. This cannot be undone.
+close-modal-rex-session-confirm = End workspace
 close-modal-do-not-ask = Do not ask again
 close-modal-cancel = Cancel
 close-modal-close-pane = Close pane

@@ -19,6 +19,13 @@ sidebar-rex-workspace-busy = Rex is busy. Try again after the terminals connect.
 sidebar-rex-workspace-missing = Rex created the workspace. Reconnect to refresh the list.
 sidebar-rex-workspace-refused = Rex declined the workspace request.
 sidebar-rex-workspace-unknown = Couldn’t confirm creation. Check the Rex workspace list before trying again.
+sidebar-rex-end-action = End Workspace…
+sidebar-rex-end-pending = Ending a Rex workspace…
+sidebar-rex-end-busy = Rex is busy. Try again after the terminals connect.
+sidebar-rex-end-reconnect = Reconnect the Rex device before ending a workspace.
+sidebar-rex-end-applied = Rex ended the workspace.
+sidebar-rex-end-refused = Rex declined to end the workspace.
+sidebar-rex-end-unknown = Couldn’t confirm the workspace ended. Check the Rex workspace list before trying again.
 # A key asked a Rex workspace for something this app has never verified Rex
 # doing. The name is the catalog's, so it reads as the palette's row does.
 sidebar-rex-action-unverified = { $command } is not available in a Rex workspace. Rex owns the layout and its panes, and this app has verified no Rex request that changes them.

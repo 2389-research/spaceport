@@ -1,14 +1,16 @@
 // ABOUTME: Start a default shell on the device selected by New Workspace.
 // ABOUTME: Follow the receipt, and a lost reply, only while its original device and selection remain active.
-use super::{Health, Key, Monitor};
+use super::{Health, Monitor};
 use crate::{SpaceportWindow, i18n::fl, menu::devices::RexDevices, window::Flash};
 use gpui::{AppContext, Context, FocusHandle, Window};
 use spaceport_control_protocol::protocol::rex::Receipt as Record;
-use spaceport_rex_runtime::operation::{self, Intent, Ledger, Receipt, Ticket};
+use spaceport_rex_runtime::operation::{self, Applied, Intent, Ledger, Receipt, Ticket};
 use std::{sync::Arc, time::Duration};
 
 pub(crate) use spaceport_rex_runtime::operation::Error;
 
+mod end;
+pub(crate) use end::message as end_message;
 #[cfg(test)]
 mod tests;
 
@@ -118,7 +120,7 @@ impl SpaceportWindow {
         let origin = request.origin.clone();
         let job = cx.background_spawn(async move {
             let _finished = finished;
-            operation::create(request.ticket.intent(), &request.ticket.reservation())
+            operation::apply(request.ticket.intent(), &request.ticket.reservation())
         });
         let timer = cx.background_executor().clone();
         cx.spawn_in(window, async move |this, cx| {
@@ -142,7 +144,7 @@ impl SpaceportWindow {
         &mut self,
         ticket: &Ticket,
         origin: &Origin,
-        result: &Result<Key, Receipt>,
+        result: &Result<Applied, Receipt>,
         expired: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -164,7 +166,7 @@ impl SpaceportWindow {
             Monitor::current_mut(cx).session.release();
             return true;
         }
-        if let Ok(key) = result {
+        if let Ok(Applied::Created(key)) = result {
             // A search, another pane or another session took the keyboard while
             // the request was in flight. The new workspace stays in the list for
             // the user to open, and nothing here tries to win the focus back.

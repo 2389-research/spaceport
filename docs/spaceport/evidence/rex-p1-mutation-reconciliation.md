@@ -7,10 +7,14 @@ Issue [#1050](https://github.com/2389-research/spaceport/issues/1050), part of
 [shared runtime interfaces](../docs/11-rex-runtime-interfaces.md) §3, §5, §9,
 §13. Contract: [Rex contract](../docs/09-rex-contract.md).
 
-Only `session.create` is a supported Rex mutation. Attachment writes (`input`,
-`resize`, `detach`, `client.action`) are fire-and-forget and cannot be reconciled.
-Rename, close, split, move and terminate have no client request and stay refused as
-`Refusal::Unverified` (R4).
+Only `session.create` and `session.destroy` are supported Rex mutations. Attachment
+writes (`input`, `resize`, `detach`, `client.action`) are fire-and-forget and cannot
+be reconciled. Rename, close, split, move, float, focus and terminate have no client
+request and stay refused as `Refusal::Unverified` (R4). The one exception is ending a
+workspace, added in slice 1 of
+[#1051](https://github.com/2389-research/spaceport/issues/1051): its sidebar
+confirmation and `spaceport rex end` send `session.destroy`, never resend a lost
+request, and keep a tracked receipt.
 
 ## What changed
 
@@ -20,9 +24,11 @@ Rename, close, split, move and terminate have no client request and stay refused
   intended effect (`Effect::CreateWorkspace`) and the fleet baseline. The
   receipt carries the operation as `Receipt.operation { id, effect, target }`:
   `target` is a 16-hex FNV-1a fingerprint of the saved address and the verified
-  identity, never the address, account, path or label. `RECEIPT_SCHEMA` is 2;
-  the `operation` field is optional and additive, and a schema-1 record still
-  decodes. An in-flight receipt names the operation, a settled receipt keeps the
+  identity, never the address, account, path or label. `RECEIPT_SCHEMA` was 2
+  for this change; slice 1 of #1051 below bumps it to 3 with the optional
+  `subject` field, and a schema-2 record still decodes. The `operation` field is
+  optional and additive, and a schema-1 record still decodes. An in-flight
+  receipt names the operation, a settled receipt keeps the
   same identity, and a local refusal or a run that asked for nothing names none.
 - **CLI.** `spaceport rex receipt` prints `operation  ID  effect  target
   FINGERPRINT` above the workspace and keeps the same JSON, now carrying
@@ -31,6 +37,46 @@ Rename, close, split, move and terminate have no client request and stay refused
   reuses none and does not send a key. `operation::create` sends one
   `session.create`; `operation::reconcile` only reads one roster on a fresh
   verified connection.
+
+## Issue #1051 slice 1 — end a Rex workspace
+
+Interactive mockup: [spaceport-rex-end-workspace](https://artifacts.folk-fujita.ts.net/p/spaceport-rex-end-workspace/).
+
+- **Effect-aware ledger.** `Effect` now has `EndWorkspace`, `Outcome` has `Applied`,
+  and `Receipt.subject` names the session an end targeted. `RECEIPT_SCHEMA` is 3;
+  the added fields are optional, so a schema-2 record still decodes.
+- **One dispatcher.** `operation::apply` matches the recorded effect: a creation
+  calls the one `session.create`, an end calls the one `session.destroy`. Both use
+  the same fresh verified connection, saved pin, cancellation check and bounded
+  timeout; a lost or cut reply becomes `CreationUnknown` or `EndUnknown` and is
+  settled against a fresh roster, never resent.
+- **Non-create settle rule.** `Intent::settle` matches the effect. A creation is one
+  new workspace by ID; an end is confirmed only when its target session is absent
+  from a fresh roster. Anything absent or ambiguous is `NeedsReview`; the creation
+  rule is not reused for an end.
+- **UI and CLI.** The sidebar Rex workspace row offers **End Workspace…**, which
+  always opens a confirmation with Cancel as the default and a destructive label;
+  cancelling asks Rex nothing. `spaceport rex end SESSION_ID [--target TARGET]`
+  dispatches the same operation and prints the in-flight receipt; `rex receipt`
+  prints the operation identity, effect, target and subject.
+- **Schema capture gate.** `docs/spaceport/tools/probe-rex-macos.sh --mutations`
+  captures `api list` and `api describe` for the layout methods plus the
+  window-create method `api list` names. See
+  [the layout request note](rex-layout-requests.md) for the proven payloads and the
+  payloads that stay unknown until that capture runs.
+
+## Effects and settle rules
+
+| Effect | Wire request | Confirmed settle rule | Anything else |
+| --- | --- | --- | --- |
+| `CreateWorkspace` | `session.create` with the default shell | exactly one session by ID that was not in the baseline, holding one live terminal | two new sessions = `Unsettled`; one new without one terminal = `Partial`; absent = `Unsettled` |
+| `EndWorkspace` | `session.destroy` with `session_id` | target session absent from a fresh roster = `Applied` | target still listed or roster unreadable = `NeedsReview`; a non-create effect never produces `Partial` |
+
+Every effect keeps one operation identity from the in-flight receipt to the
+resolved receipt, and a pending operation still dies with its epoch. The required
+tests are `operation::tests::an_end_settles_only_when_its_session_leaves_the_roster`,
+`an_end_that_leaves_the_session_is_needs_review` and
+`every_effect_keeps_one_operation_identity`.
 
 ## Fault matrix — fixture only, no server started
 

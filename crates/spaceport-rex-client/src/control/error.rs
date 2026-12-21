@@ -13,6 +13,9 @@ pub enum Error {
     CreationUnknown(#[source] Box<crate::Error>),
     #[error("Rex refused access")]
     Denied,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[error("Rex session end was not confirmed")]
+    EndUnknown(#[source] Box<crate::Error>),
     #[error("Rex control handshake failed")]
     Handshake,
     #[error("invalid Rex control message")]

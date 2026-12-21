@@ -31,6 +31,9 @@ pub(super) fn serve(
             block_id,
             target,
         } => incoming.respond(focus(&call.caller, session_id, block_id, target, cx)),
+        RexOp::End { session_id, target } => {
+            incoming.respond(end(&call.caller, session_id, target, cx))
+        }
         RexOp::Doctor { device, probe } => explain(device.as_deref(), probe, incoming, watches, cx),
         RexOp::Attention {
             query,
@@ -251,6 +254,78 @@ fn focus(
     }
     let _ = (session_id, block_id, target);
     unavailable()
+}
+
+/// End one Rex workspace on the device that owns it, after checking that the
+/// device still holds it. A dispatch answers with the in-flight receipt that
+/// names the operation it recorded.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn end(caller: &Caller, session_id: String, target: Option<String>, cx: &mut App) -> Response {
+    let device = match end_device(target.as_deref(), &session_id, cx) {
+        Ok(device) => device,
+        Err(response) => return response,
+    };
+    in_free_window(caller, cx, move |host, window, cx| {
+        match host.send_rex_end(device.as_deref(), &session_id, window, cx) {
+            Ok(()) => {
+                let Some(receipt) = crate::rex::Monitor::find(device.as_deref(), cx)
+                    .map(crate::rex::Monitor::workspace_receipt)
+                else {
+                    return not_found("No Rex device has that target");
+                };
+                match serde_json::to_value(receipt) {
+                    Ok(reply) => Response::Rex { reply },
+                    Err(error) => {
+                        tracing::warn!(%error, "Rex end receipt");
+                        Response::error(ErrorCode::Failed, "The Rex receipt cannot be reported")
+                    }
+                }
+            }
+            Err(error) => Response::error(
+                ErrorCode::Failed,
+                crate::rex::workspace::end_message(&error),
+            ),
+        }
+    })
+}
+
+/// The device that owns `session_id`, refusing a named target or session that
+/// is gone and an ID two devices share when no target names one.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn end_device(
+    target: Option<&str>,
+    session_id: &str,
+    cx: &App,
+) -> Result<Option<String>, Response> {
+    if let Some(target) = target {
+        let Some(monitor) = crate::rex::Monitor::find(Some(target), cx) else {
+            return Err(not_found("No Rex device has that target"));
+        };
+        if !monitor.holds_session(session_id) {
+            return Err(not_found("No Rex workspace has that session"));
+        }
+        return Ok(Some(target.to_owned()));
+    }
+    let monitors = crate::rex::Monitor::all(cx);
+    let mut matching = monitors
+        .iter()
+        .filter(|monitor| monitor.holds_session(session_id));
+    let Some(first) = matching.next() else {
+        return Err(not_found("No Rex workspace has that session"));
+    };
+    if matching.next().is_some() {
+        return Err(not_found("No unique matching Rex workspace"));
+    }
+    Ok(first
+        .device
+        .as_ref()
+        .map(|device| device.as_str().to_owned()))
+}
+
+/// Windows has no Rex surface, so no workspace can be ended.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn end(_caller: &Caller, _session_id: String, _target: Option<String>, _cx: &mut App) -> Response {
+    Response::error(ErrorCode::Unsupported, "Rex observation is disabled")
 }
 
 fn list(_cx: &mut App) -> Response {

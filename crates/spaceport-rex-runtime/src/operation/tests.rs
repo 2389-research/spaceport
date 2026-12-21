@@ -37,6 +37,16 @@ fn recorded(sessions: &[&str]) -> Intent {
     )
 }
 
+/// An end intent for `subject` recorded against `sessions`.
+fn recorded_end(sessions: &[&str], subject: &str) -> Intent {
+    Intent::record_end(
+        "-fixture".into(),
+        pin(),
+        subject.into(),
+        sessions.iter().map(|id| Arc::from(*id)),
+    )
+}
+
 /// One roster JSON answer: `sessions` each hold their number of terminals.
 fn fixture(sessions: &[(&str, usize)]) -> serde_json::Value {
     let sessions: Vec<serde_json::Value> = sessions
@@ -218,7 +228,7 @@ fn a_settle_from_a_replaced_generation_changes_nothing() {
     // A new request owns the pending slot, and an answer for the old one
     // changes neither it nor the report.
     let current = begin(&mut session, &["s"]);
-    assert!(!session.settle(&stale, &Ok(created())));
+    assert!(!session.settle(&stale, &Ok(Applied::Created(created()))));
     assert!(session.operation().ticket() == Some(&current));
     assert_eq!(
         session.report().operation,
@@ -236,7 +246,7 @@ fn a_settle_from_a_replaced_generation_changes_nothing() {
 fn pending_dies_with_the_epoch_while_the_report_stays() {
     let (mut session, _first) = live();
     let first = begin(&mut session, &["s"]);
-    assert!(session.settle(&first, &Ok(created())));
+    assert!(session.settle(&first, &Ok(Applied::Created(created()))));
     session.release();
     assert_eq!(session.report().outcome, Outcome::Created);
     // A second request is out when the connection ends.
@@ -260,7 +270,7 @@ fn a_cancelled_ticket_writes_nothing() {
     let ticket = begin(&mut session, &["s"]);
     session.release();
     assert!(ticket.cancelled());
-    assert!(!session.settle(&ticket, &Ok(created())));
+    assert!(!session.settle(&ticket, &Ok(Applied::Created(created()))));
     assert!(session.operation().ticket().is_none());
     assert_eq!(session.report().outcome, Outcome::None);
 }
@@ -271,7 +281,7 @@ fn a_request_still_out_is_reported_as_out_and_not_as_its_answer() {
     assert_eq!(session.report().outcome, Outcome::None);
     let first = begin(&mut session, &["s"]);
     assert_eq!(session.report().outcome, Outcome::InFlight);
-    assert!(session.settle(&first, &Ok(created())));
+    assert!(session.settle(&first, &Ok(Applied::Created(created()))));
     session.release();
     // The outcome a request leaves stands until another request replaces it.
     assert_eq!(session.report().outcome, Outcome::Created);
@@ -306,7 +316,7 @@ fn wire(record: &Record) -> serde_json::Value {
 
 #[test]
 fn a_confirmed_creation_names_its_workspace_and_terminal() {
-    let record = receipt::of(&recorded(&["s"]), &Ok(created()));
+    let record = receipt::of(&recorded(&["s"]), &Ok(Applied::Created(created())));
     assert_eq!(record.schema, RECEIPT_SCHEMA);
     assert_eq!(record.outcome, Outcome::Created);
     assert_eq!(record.session_id.as_deref(), Some("s9"));
@@ -370,7 +380,7 @@ fn every_local_refusal_says_what_to_do_instead() {
 
 #[test]
 fn a_receipt_carries_no_device_address_or_label() {
-    let record = receipt::of(&recorded(&["s"]), &Ok(created()));
+    let record = receipt::of(&recorded(&["s"]), &Ok(Applied::Created(created())));
     let text = wire(&record).to_string();
     for private in ["-fixture", "unix://", "/home/", "@"] {
         assert!(!text.contains(private), "{private} in {text}");
@@ -405,7 +415,7 @@ fn the_operation_is_recorded_before_dispatch_and_reported_to_resolution() {
     assert_eq!(operation.id, id.to_string());
     assert_eq!(operation.target, fingerprint);
     assert_eq!(operation.effect, Effect::CreateWorkspace);
-    assert!(session.settle(&ticket, &Ok(created())));
+    assert!(session.settle(&ticket, &Ok(Applied::Created(created()))));
     session.release();
     let settled = session.report();
     assert_eq!(settled.outcome, Outcome::Created);
@@ -449,11 +459,109 @@ fn a_target_fingerprint_names_the_verified_target_without_quoting_it() {
         first.target_fingerprint(),
         recorded(&["t"]).target_fingerprint()
     );
-    let record = receipt::of(&first, &Ok(created()));
+    let record = receipt::of(&first, &Ok(Applied::Created(created())));
     let text = wire(&record).to_string();
     for private in ["-fixture", "unix://", "/home/", "someone", "guest"] {
         assert!(!text.contains(private), "{private} in {text}");
     }
+}
+
+#[test]
+fn an_end_settles_only_when_its_session_leaves_the_roster() {
+    let intent = recorded_end(&["s", "t"], "s");
+    // Still listed: the request may still be running or was not applied.
+    assert!(matches!(
+        intent.settle(&roster_with(&[("s", 1), ("t", 1)])),
+        Settled::Unsettled
+    ));
+    // Gone from a fresh roster: the end is confirmed by the target leaving.
+    assert!(matches!(
+        intent.settle(&roster_with(&[("t", 1)])),
+        Settled::Ended(subject) if subject.as_ref() == "s"
+    ));
+    // Another workspace leaving settles nothing.
+    assert!(matches!(
+        intent.settle(&roster_with(&[("s", 1)])),
+        Settled::Unsettled
+    ));
+}
+
+#[test]
+fn an_end_that_leaves_the_session_is_needs_review() {
+    let (mut session, _first) = live();
+    let Some(ticket) = session.begin(recorded_end(&["s", "t"], "s")) else {
+        panic!("a live device holds one request")
+    };
+    // The target is still present in the fresh roster, so the answer is review
+    // and the same operation identity labels it.
+    let answer = ticket
+        .intent()
+        .settle(&roster_with(&[("s", 1), ("t", 1)]))
+        .answer();
+    assert_eq!(answer, Err(Receipt::NeedsReview));
+    assert!(session.settle(&ticket, &answer));
+    session.release();
+    let record = session.report();
+    assert_eq!(record.outcome, Outcome::NeedsReview);
+    assert_eq!(record.session_id, None);
+    assert_eq!(record.subject.as_deref(), Some("s"));
+    assert_eq!(
+        record.operation.as_ref().map(|operation| operation.effect),
+        Some(Effect::EndWorkspace)
+    );
+}
+
+#[test]
+fn every_effect_keeps_one_operation_identity() {
+    let cases: [(Intent, Result<Applied, Receipt>, Outcome); 3] = [
+        (
+            recorded(&["s"]),
+            Ok(Applied::Created(created())),
+            Outcome::Created,
+        ),
+        (
+            recorded_end(&["s"], "s"),
+            Ok(Applied::Ended("s".into())),
+            Outcome::Applied,
+        ),
+        (
+            recorded_end(&["s"], "s"),
+            Err(Receipt::NeedsReview),
+            Outcome::NeedsReview,
+        ),
+    ];
+    for (intent, result, expected) in cases {
+        let (mut session, _first) = live();
+        let Some(ticket) = session.begin(intent.clone()) else {
+            panic!("a live device holds one request")
+        };
+        let operation = session.report().operation;
+        assert_eq!(
+            operation.as_ref().map(|operation| operation.effect),
+            Some(intent.effect())
+        );
+        assert!(session.settle(&ticket, &result));
+        session.release();
+        let record = session.report();
+        assert_eq!(record.outcome, expected);
+        assert_eq!(record.operation, operation);
+    }
+}
+
+#[test]
+fn an_applied_end_names_its_subject_and_not_a_workspace() {
+    let intent = recorded_end(&["s", "t"], "s");
+    let record = receipt::of(&intent, &Ok(Applied::Ended("s".into())));
+    assert_eq!(record.outcome, Outcome::Applied);
+    assert_eq!(record.subject.as_deref(), Some("s"));
+    assert_eq!(record.session_id, None);
+    assert_eq!(record.block_id, None);
+    assert_eq!(
+        record.operation.as_ref().map(|operation| operation.effect),
+        Some(Effect::EndWorkspace)
+    );
+    assert!(record.next.contains("rex list"), "{}", record.next);
+    assert!(!record.next.contains("focus"), "{}", record.next);
 }
 
 #[test]
@@ -525,7 +633,7 @@ fn a_restart_holds_no_pending_operation_and_no_key_to_reuse() {
     restarted.connect(epoch);
     restarted.verified();
     assert!(restarted.operation().ticket().is_none());
-    assert!(!restarted.settle(&ticket, &Ok(created())));
+    assert!(!restarted.settle(&ticket, &Ok(Applied::Created(created()))));
     let record = restarted.report();
     assert_eq!(record.outcome, Outcome::None);
     assert_eq!(record.operation, None);

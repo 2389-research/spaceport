@@ -1,38 +1,58 @@
-// ABOUTME: Write the receipt a New Workspace leaves, for the device and the CLI.
-// ABOUTME: Tell a local refusal, a lost dispatch, a refusal, a creation, partial work and an unknown answer apart.
+// ABOUTME: Write the receipt one Rex mutation leaves, for the device and the CLI.
+// ABOUTME: Tell a local refusal, a lost dispatch, a refusal, a confirmed effect, partial work and an unknown answer apart.
 
-use super::{Error, Intent, Key, Receipt};
+use super::{Applied, Error, Intent, Key, Receipt};
 use spaceport_control_protocol::protocol::rex::{
-    Operation, Outcome, RECEIPT_SCHEMA, Receipt as Record,
+    Effect, Operation, Outcome, RECEIPT_SCHEMA, Receipt as Record,
 };
 
 /// The receipt of a request that answered. The device keeps it after its
 /// flash, so the control socket reports the outcome a person read, the
 /// operation it answers and the step that follows it.
-pub(super) fn of(intent: &Intent, result: &Result<Key, Receipt>) -> Record {
+pub(super) fn of(intent: &Intent, result: &Result<Applied, Receipt>) -> Record {
     let operation = Some(intent.operation());
+    let subject = intent.subject().map(str::to_owned);
     match result {
-        Ok(key) => record(
+        Ok(Applied::Created(key)) => record(
             Outcome::Created,
             Some(key),
+            None,
             "Open it in the sidebar, or select it with `spaceport rex focus`.".into(),
+            operation,
+        ),
+        Ok(Applied::Ended(subject)) => record(
+            Outcome::Applied,
+            None,
+            Some(subject.as_ref().to_owned()),
+            "The workspace ended on Rex; `spaceport rex list` no longer lists it.".into(),
             operation,
         ),
         Err(Receipt::Undispatched) => record(
             Outcome::Undispatched,
             None,
-            "Nothing was created. Reconnect the device in Devices, then ask again.".into(),
+            subject,
+            match intent.effect() {
+                Effect::CreateWorkspace => {
+                    "Nothing was created. Reconnect the device in Devices, then ask again."
+                }
+                Effect::EndWorkspace => {
+                    "Nothing was ended. Reconnect the device in Devices, then ask again."
+                }
+            }
+            .into(),
             operation,
         ),
         Err(Receipt::Rejected) => record(
             Outcome::Rejected,
             None,
+            subject,
             "Rex answered and refused it. Fix what it refused, then ask again.".into(),
             operation,
         ),
         Err(Receipt::NeedsReview) => record(
             Outcome::NeedsReview,
             None,
+            subject,
             "Read `spaceport rex list` before asking again; the request may still be running."
                 .into(),
             operation,
@@ -44,14 +64,15 @@ pub(super) fn of(intent: &Intent, result: &Result<Key, Receipt>) -> Record {
             outcome: Outcome::Partial,
             session_id: Some(session.as_ref().into()),
             block_id: None,
+            subject: None,
             next: "Open that workspace in `spaceport rex list` before asking again.".into(),
             operation,
         },
     }
 }
 
-/// The receipt of a New Workspace this device refused to ask for. Nothing left
-/// the device, so the record says why and what to do instead. No operation was
+/// The receipt of a mutation this device refused to ask for. Nothing left the
+/// device, so the record says why and what to do instead. No operation was
 /// dispatched, so the record names none.
 pub(super) fn refused(error: Error) -> Record {
     let next = match error {
@@ -61,28 +82,38 @@ pub(super) fn refused(error: Error) -> Record {
         Error::Pending => "A request is already out; its own receipt settles when Rex answers.",
         Error::Unverified => "Connect a Rex device in Devices, then ask again.",
     };
-    record(Outcome::Refused, None, next.into(), None)
+    record(Outcome::Refused, None, None, next.into(), None)
 }
 
 /// The receipt of a request the device has sent and not settled yet. The
-/// reservation says it is out; nothing here claims what it made, but the
+/// reservation says it is out; nothing here claims what it changed, but the
 /// operation recorded before dispatch is named.
 pub(super) fn in_flight(intent: &Intent) -> Record {
+    let next = match intent.effect() {
+        Effect::CreateWorkspace => {
+            "Wait for Rex to answer; `spaceport rex list` names the workspace once it makes one."
+        }
+        Effect::EndWorkspace => {
+            "Wait for Rex to answer; `spaceport rex list` stops naming the workspace once it ends."
+        }
+    };
     record(
         Outcome::InFlight,
         None,
-        "Wait for Rex to answer; `spaceport rex list` names the workspace once it makes one."
-            .into(),
+        intent.subject().map(str::to_owned),
+        next.into(),
         Some(intent.operation()),
     )
 }
 
-/// The receipt of an app run that has asked for no workspace yet.
+/// The receipt of an app run that has asked for no mutation yet.
 pub(super) fn none() -> Record {
     record(
         Outcome::None,
         None,
-        "Ask for a New Workspace in the Rex window; this receipt says what became of it.".into(),
+        None,
+        "Ask for a New Workspace or end a workspace in the Rex window; this receipt says what became of it."
+            .into(),
         None,
     )
 }
@@ -90,24 +121,20 @@ pub(super) fn none() -> Record {
 fn record(
     outcome: Outcome,
     key: Option<&Key>,
+    subject: Option<String>,
     next: String,
     operation: Option<Operation>,
 ) -> Record {
-    let Some((session, block)) = key else {
-        return Record {
-            schema: RECEIPT_SCHEMA,
-            outcome,
-            session_id: None,
-            block_id: None,
-            next,
-            operation,
-        };
+    let (session_id, block_id) = match key {
+        Some((session, block)) => (Some(session.as_ref().into()), Some(block.as_ref().into())),
+        None => (None, None),
     };
     Record {
         schema: RECEIPT_SCHEMA,
         outcome,
-        session_id: Some(session.as_ref().into()),
-        block_id: Some(block.as_ref().into()),
+        session_id,
+        block_id,
+        subject,
         next,
         operation,
     }

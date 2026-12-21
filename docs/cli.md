@@ -654,23 +654,34 @@ the fleet reported; without it the command refuses rather than guess.
 For saved connections and `--spaces`, selection stays local. It never changes focus on the server or enables input.
 The metadata-only preview refuses focus. If the pane disconnects, choose another live pane explicitly.
 
-`spaceport rex receipt` reports what became of the last New Workspace this app
+`spaceport rex end SESSION_ID [--target TARGET]` asks the app to end one Rex
+workspace on its device. It writes `session.destroy` once on a fresh verified
+connection; a lost reply is read back from a fresh roster and never sent again.
+If two devices share `SESSION_ID`, name one with `--target TARGET`; without it
+the command refuses rather than guess. A named target or session the app does
+not hold exits 5. The answer is the in-flight receipt naming the operation, its
+effect and target and the session as `subject`; `rex receipt` reports what
+became of it. Every outcome exits 0, and nothing is sent to a device to answer.
+
+`spaceport rex receipt` reports what became of the last Rex mutation this app
 asked a device for, and the step that follows it. The outcome is one of
-`created`, `partial`, `rejected`, `refused`, `undispatched`, `needs_review`,
-`in_flight` or `none`, and `--json` reports `{"schema": 2, "outcome": ...,
-"session_id": ..., "block_id": ..., "next": ..., "operation": {"id": ...,
-"target": ..., "effect": ...}}`. `operation` names the request the receipt
-answers, recorded before dispatch: a run-local ID, the effect it asked for
-(`create_workspace`) and an opaque fingerprint of the verified target, never
-the address, account or label. It is absent when this app run asked for
-nothing or refused before recording a request. Only a
-confirmed creation or a workspace that appeared without proof of the request
-carries `session_id`; only a creation carries `block_id`. `partial` names a
-workspace the app did not list before the request, which nothing proves came
-from it, and `needs_review` says a lost reply may still be running: read
-`rex list` before asking again. Every outcome exits 0, because the receipt is
-what the app recorded and not a verdict on the caller. It reads the app's own
-record, so it never opens a device.
+`created`, `applied`, `partial`, `rejected`, `refused`, `undispatched`,
+`needs_review`, `in_flight` or `none`, and `--json` reports `{"schema": 3,
+"outcome": ..., "session_id": ..., "block_id": ..., "subject": ...,
+"next": ..., "operation": {"id": ..., "target": ..., "effect": ...}}`.
+`operation` names the request the receipt answers, recorded before dispatch: a
+run-local ID, the effect it asked for (`create_workspace` or `end_workspace`)
+and an opaque fingerprint of the verified target, never the address, account or
+label. It is absent when this app run asked for nothing or refused before
+recording a request. Only a confirmed creation or a workspace that appeared
+without proof of the request carries `session_id`; only a creation carries
+`block_id`. An end names the session it targeted as `subject`, and `applied`
+means that session left a fresh roster. `partial` names a workspace the app did
+not list before the request, which nothing proves came from it, and
+`needs_review` says a lost reply may still be running: read `rex list` before
+asking again. Every outcome exits 0, because the receipt is what the app
+recorded and not a verdict on the caller. It reads the app's own record, so it
+never opens a device.
 
 ### Settings and services
 

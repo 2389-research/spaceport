@@ -84,6 +84,10 @@ fn reading_a_rex_roster_or_focusing_a_pane_does_not_wait() {
             block_id: "b".into(),
             target: None,
         },
+        RexOp::End {
+            session_id: "s".into(),
+            target: None,
+        },
         RexOp::Attention {
             query: None,
             target: None,

@@ -98,7 +98,7 @@ fn receipt_waits_for_its_terminal_and_cannot_steal_focus(cx: &mut gpui::TestAppC
             let Some(request) = Monitor::current_mut(cx).reserve_workspace(None) else {
                 panic!("no request")
             };
-            let result = Ok(("t".into(), "d".into()));
+            let result = Ok(Applied::Created(("t".into(), "d".into())));
             assert!(!view.finish_rex_workspace(
                 &request.ticket,
                 &request.origin,
