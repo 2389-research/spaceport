@@ -387,7 +387,7 @@ Resume Terminal, Siri shortcuts, the widget and Compose name their own destinati
 
 On Android, **Settings → Agents → Open agents in Briefing** saves the same choice in the app's own preferences.
 It ships off, so a tap on Home opens that agent's terminal as it always has; turned on, the tap opens that session's Briefing roster, and its **Terminal** button opens the agent's existing terminal.
-The roster lists each agent session by its stable key and states each report's age. Its Terminal button opens a selected row only while the projection still places that row's pane, and states why when it does not.
+The roster lists each agent session by its stable key and states each report's age, or that its time is unavailable. Its Terminal button opens a selected row only while the projection still places that row's pane, and states why when it does not.
 Only a Home agent row reads the choice: a saved session row, Workspaces, the Resume terminal shortcut and the widget go straight to the session.
 Back from a session that would discard unsent text still asks first, including after the screen is recreated.
 

@@ -365,3 +365,28 @@ Environment limits, not product defects:
   <https://artifacts.folk-fujita.ts.net/p/spaceport-briefing-native-comparison/>
 - Prior evidence (`briefing-b4.md`), entry preference (#826) mockup:
   <https://artifacts.folk-fujita.ts.net/p/spaceport-826-briefing-entry-pref/>
+
+## Review follow-up
+
+Both reviewers approved with P2 notes only. This round is documentation only: no
+`.kt` file changed.
+
+- **File-size scanner and `MainActivity.kt`.** `scripts/check-file-size.sh`
+  counts only `*.rs`, `*.py`, `*.sh` and `*.swift`, so it does not scan Kotlin.
+  `MainActivity.kt` was already 1035 lines at base `d12c887c4e` and is 1154
+  lines after this slice. Splitting `MainActivity` by responsibility is a
+  forward item and is not done here.
+- **P2 forward notes** (none blocks merge):
+  - (a) Refused taps and `AlreadyVisiting` in `onBriefingRow` are silent (no
+    toast or redraw); Terminal requests do toast `terminalWithheld(reason)`.
+  - (b) Roster ages refresh only when a projection update fires `changed` and
+    `drawBriefing` asks the clock; there is no separate age ticker.
+  - (c) The `position` / `BriefingReturn` plumbing is unreachable until the
+    return-to-roster slice (#760); the only `back()` path today is the
+    null-row fallback in `BriefingRosterScreen.openTerminal`.
+  - (d) Pre-existing `BriefingRosterView.kt` sets `row.isSelected` and also
+    appends `, Selected` to the row label, which may double the announcement;
+    left unchanged to keep the reviewed Kotlin untouched.
+- **Compilation limit.** The Kotlin remains uncompiled and unrun here (no Java
+  runtime, no Android SDK); the reviewer-verified test expectations against
+  the existing component APIs stand.
