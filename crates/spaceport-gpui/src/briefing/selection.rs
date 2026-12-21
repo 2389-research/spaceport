@@ -196,7 +196,7 @@ fn unlisted(held: &Held) -> Refusal {
             Refusal::Empty
         };
     }
-    if held.ambiguous() > 0 {
+    if held.ambiguous() > 0 || held.unidentified() > 0 {
         return Refusal::Unidentified;
     }
     Refusal::Missing
