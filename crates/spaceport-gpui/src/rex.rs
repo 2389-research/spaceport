@@ -549,5 +549,14 @@ pub(crate) fn utc_seconds() -> u64 {
     chrono::Utc::now().timestamp().max(0) as u64
 }
 
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+impl Monitor {
+    /// How many tasks this window holds: a lost connection drops them all, and
+    /// one waiting retry is one task.
+    pub(crate) fn task_count(&self) -> usize {
+        self.tasks.len()
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests;

@@ -1,7 +1,7 @@
 # Rex failure harness — #1053
 
 **Every failure and load scenario #1053 names is listed once, with one command
-to run it. Twenty-five of them are deterministic and run offline in this crate; the
+to run it. Twenty-six of them are deterministic and run offline in this crate; the
 other nine need a live fixture server, a native window or a physical event, and
 are `not_run` below with the reason and the command that would run them.**
 The deterministic run itself starts no Rex server, socket, tunnel or window, and
@@ -105,6 +105,11 @@ with no transport at all.
   local queue bound while a second connection's roster read completes on its own
   first reply, with no event of the flood retained.
   `cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::flood::a_flooded_connection_cannot_delay_another_connections_read -- --exact`
+- `reconnect-loop-bounds` · RX16 · RX20 · control — a connection dropped at its
+  retained-event bound is replaced by one that retains no event, reports no
+  overload and answers its own correlated reply, eight times over; the quiet
+  peer reads its own reply inside every flood.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::flood::a_reconnected_connection_gets_its_whole_budget_back -- --exact`
 - `data-flood-bound` · RX20 · data — a full output batch yields to paint, still
   delivers the next frame, and cannot starve an unsent click.
   `cargo test --locked -p spaceport-rex-client --all-features --lib control::attachment::tests::`

@@ -7,6 +7,7 @@
 use super::*;
 use crate::{
     recovery::Disposition,
+    registry::{HasSession, Registry},
     subscription::{Delivered, open},
 };
 use spaceport_control_protocol::protocol::rex::Failure;
@@ -15,8 +16,48 @@ use std::time::{Duration, Instant};
 /// One connection's diagnosis type; what it means is the caller's.
 type Diagnosis = &'static str;
 
+/// The recovery module's `MAX_RETRY_DELAY`, which is private to it: no wait the
+/// curve arms is longer than this many seconds.
+const RETRY_CAP: u64 = 30;
+
 fn lab() -> DeviceKey {
     DeviceKey::new("local://")
+}
+
+/// A reading of the record a test drives it with: no clock, no sleep, no timer.
+fn at(second: u64) -> Instant {
+    Instant::now() + Duration::from_secs(second)
+}
+
+/// One device's record as a fleet holds it: the connection record and the
+/// address that names it.
+struct Held {
+    device: DeviceKey,
+    session: Session,
+}
+
+impl Held {
+    fn new(target: &str) -> Self {
+        let device = DeviceKey::new(target);
+        Self {
+            session: Session::new(device.clone()),
+            device,
+        }
+    }
+}
+
+impl HasSession for Held {
+    fn session(&self) -> &Session {
+        &self.session
+    }
+
+    fn session_mut(&mut self) -> &mut Session {
+        &mut self.session
+    }
+
+    fn device(&self) -> Option<&DeviceKey> {
+        Some(&self.device)
+    }
 }
 
 #[test]
@@ -231,6 +272,115 @@ fn ending_a_connection_drops_the_guard_before_the_diagnosis() {
         wait_for_drop.recv_timeout(Duration::from_secs(5)).is_ok(),
         "the ended connection revoked its streams"
     );
+}
+
+/// A connection that ends and is opened again, over and over, leaves nothing of
+/// the attempt before it: the generation, the handoff, the pending operation and
+/// the retry wait belong to one attempt rather than to the run.
+#[test]
+fn repeated_reconnects_return_every_bounded_resource() {
+    let mut session = Session::new(lab());
+    for cycle in 0..64u32 {
+        let (epoch, publish, feed) = open::<u32, Diagnosis>(lab());
+        session.connect(epoch);
+        assert!(
+            session.epoch().is_some(),
+            "cycle {cycle} opened no connection"
+        );
+        assert!(
+            session.ledger.ticket().is_none(),
+            "cycle {cycle} began with the request of the connection before it"
+        );
+        publish.publish(Delivered::Roster(cycle)).unwrap();
+        assert!(
+            session.accept(&feed),
+            "cycle {cycle} refused its own roster"
+        );
+        session.verified();
+        assert!(
+            !session.overloaded(),
+            "cycle {cycle} left a took-nothing roster behind"
+        );
+        // The connection ends the way a lost channel does: the publisher stops
+        // filling the handoff and the record gives up its generation, its
+        // pending request and the task that waited on it.
+        drop(publish);
+        assert!(feed.closed(), "cycle {cycle} left the handoff open");
+        assert_eq!(session.ended(Failure::StaleRoster), Disposition::Retry);
+        assert!(
+            session.epoch().is_none(),
+            "cycle {cycle} kept its generation"
+        );
+        assert!(
+            session.ledger.ticket().is_none(),
+            "cycle {cycle} kept a pending request past its epoch"
+        );
+        let schedule = session.schedule();
+        assert!(schedule.waiting(), "cycle {cycle} armed no retry");
+        assert!(!schedule.due(at(0)), "cycle {cycle} waited no time at all");
+        assert!(
+            schedule.due(at(RETRY_CAP)),
+            "cycle {cycle} waited past the retry cap"
+        );
+        assert_eq!(schedule.review(), None, "cycle {cycle} asked for a person");
+    }
+}
+
+/// One record per device, so the noisy one's reconnect cycles cost the quiet one
+/// nothing: its connection keeps its generation, its delivery lands in every
+/// round and no depth is left behind on its handoff.
+#[test]
+fn a_noisy_device_reconnecting_leaves_a_quiet_one_usable() {
+    let mut registry = Registry::<Held>::default();
+    registry.insert(Held::new("noisy"));
+    registry.insert(Held::new("quiet"));
+    let (epoch, quiet_publish, quiet_feed) = open::<u32, Diagnosis>(DeviceKey::new("quiet"));
+    let quiet = registry.find_mut(Some("quiet")).unwrap();
+    quiet.session.connect(epoch);
+    quiet_publish.publish(Delivered::Roster(0)).unwrap();
+    assert!(matches!(quiet_feed.latest(), Some(Delivered::Roster(0))));
+    assert!(quiet.session.accept(&quiet_feed));
+    quiet.session.verified();
+    for cycle in 0..64u32 {
+        let (epoch, publish, feed) = open::<u32, Diagnosis>(DeviceKey::new("noisy"));
+        let noisy = registry.find_mut(Some("noisy")).unwrap();
+        noisy.session.connect(epoch);
+        publish.publish(Delivered::Roster(cycle)).unwrap();
+        assert!(
+            noisy.session.accept(&feed),
+            "cycle {cycle} refused the noisy device's own roster"
+        );
+        noisy.session.verified();
+        drop(publish);
+        // The loss is the noisy device's alone: the record keeps its place in
+        // the fleet and the quiet device's connection is not opened, ended or
+        // replaced by it.
+        noisy.session.ended(Failure::StaleRoster);
+        assert!(
+            !quiet_feed.closed(),
+            "cycle {cycle} took the quiet device's handoff"
+        );
+        quiet_publish.publish(Delivered::Roster(cycle + 1)).unwrap();
+        assert!(
+            matches!(quiet_feed.latest(), Some(Delivered::Roster(roster)) if roster == cycle + 1),
+            "cycle {cycle} lost the quiet device's newest roster"
+        );
+        let quiet = registry.find_mut(Some("quiet")).unwrap();
+        assert!(
+            quiet.session.accept(&quiet_feed),
+            "cycle {cycle} refused the quiet device's own delivery"
+        );
+        assert_eq!(
+            quiet.session.coalesced, 0,
+            "cycle {cycle} left depth on the quiet device's handoff"
+        );
+        assert_eq!(quiet.session.health(), Health::Live);
+        assert_eq!(
+            registry.all().len(),
+            2,
+            "cycle {cycle} left a record for the same device behind"
+        );
+    }
 }
 
 #[test]

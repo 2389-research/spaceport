@@ -132,6 +132,12 @@ shape that would produce the evidence; none runs here.
 
 ## Next slice
 
+- Repeated restarts of one fixture with a reconnect between them, recording the
+  client's own bounds — handoff depth, pending request, retry wait, tasks — after
+  each cycle. This is the live half of "disconnect and reconnect the noisy peer
+  repeatedly"; the offline half is pinned by
+  `spaceport-rex-runtime`'s `session::tests` and `control::tests::flood`. It needs
+  a real binary, which no run here had.
 - A `--restore=true` restart variant, once a real binary confirms the state file.
 - A second client on one fixture session, to prove a removal revokes input against
   a live server instead of a scripted one.
