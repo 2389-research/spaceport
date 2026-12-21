@@ -316,7 +316,18 @@ fn exchange(command: ControlCommand, context: &Context) {
         ControlCommand::Tab(command) => tabs::tab(command, context),
         ControlCommand::Host(command) => hosts::host(command, context),
         ControlCommand::Rex(op) => rex::run(context, op),
-        ControlCommand::RexAgents(query) => rex::agents(context, query),
+        ControlCommand::RexAgents {
+            query,
+            state,
+            target,
+        } => rex::agents(
+            context,
+            crate::rex::fleet::Filter {
+                query,
+                state,
+                target,
+            },
+        ),
         ControlCommand::Ports(command) => hosts::ports(command, context),
         ControlCommand::Chat(command) => chat::chat(command, context),
         ControlCommand::Workspace(command) => workspace::workspace(command, context),

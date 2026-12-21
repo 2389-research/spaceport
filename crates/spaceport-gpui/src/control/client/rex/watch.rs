@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 /// The schema every line carries: one row that changed, and the cursor it
 /// resumes after.
-const LINE: &str = "rex.change.v1";
+const LINE: &str = "rex.change.v2";
 
 pub(crate) fn run(
     after: Option<Cursor>,

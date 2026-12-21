@@ -76,8 +76,9 @@ use crate::control::protocol::rex::{
 use crate::control::protocol::{Request, Response, RexOp};
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 use crate::rex::attention::{Document as AttentionDocument, Receipt};
+use crate::rex::fleet::Filter;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
-use crate::rex::fleet::{Agent, Fleet, connection_word, state_word};
+use crate::rex::fleet::{Agent, Fleet, connection_word, driving, state_word};
 use serde::Deserialize;
 use serde_json::Value;
 use spaceport_rex_client::Roster;
@@ -139,11 +140,12 @@ pub(super) fn run(context: &Context, op: RexOp) -> crate::Result<Output> {
 }
 
 /// The agents of every connected device, most urgent first: one request, one
-/// read-only answer, and no terminal contents.
+/// read-only answer, and no terminal contents. Filters apply to the answer
+/// this process received, so the request stays the same read-only one.
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
-pub(super) fn agents(context: &Context, query: Option<String>) -> crate::Result<Output> {
+pub(super) fn agents(context: &Context, filter: Filter) -> crate::Result<Output> {
     match context.call(Request::Rex, RexOp::Agents {})? {
-        Response::Rex { reply } => agents_output(reply, query.as_deref()),
+        Response::Rex { reply } => agents_output(reply, &filter),
         Response::Done { message } => Ok(Output::message(message)),
         response => Err(unexpected(response)),
     }
@@ -151,7 +153,7 @@ pub(super) fn agents(context: &Context, query: Option<String>) -> crate::Result<
 
 /// Windows has no Rex observation, so the app refuses the request.
 #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
-pub(super) fn agents(context: &Context, _query: Option<String>) -> crate::Result<Output> {
+pub(super) fn agents(context: &Context, _filter: Filter) -> crate::Result<Output> {
     match context.call(Request::Rex, RexOp::Agents {})? {
         Response::Done { message } => Ok(Output::message(message)),
         response => Err(unexpected(response)),
@@ -529,12 +531,22 @@ pub(super) fn output(json: Value) -> crate::Result<Output> {
 
 /// The supervision list, and the same rows as JSON for another agent to read.
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
-pub(super) fn agents_output(json: Value, query: Option<&str>) -> crate::Result<Output> {
+pub(super) fn agents_output(json: Value, filter: &Filter) -> crate::Result<Output> {
     let mut fleet = Fleet::deserialize(&json).map_err(crate::control::Error::Json)?;
-    fleet.retain_matching(query);
+    fleet.retain(filter);
     let mut lines = Vec::new();
-    if let Some(query) = query.filter(|query| !query.is_empty()) {
-        lines.push(format!("matching {}", field(query)));
+    let mut applied = Vec::new();
+    if let Some(query) = filter.query.as_deref().filter(|query| !query.is_empty()) {
+        applied.push(format!("matching {}", field(query)));
+    }
+    if let Some(state) = filter.state {
+        applied.push(format!("state {}", state.word()));
+    }
+    if let Some(target) = filter.target.as_deref() {
+        applied.push(format!("target {}", field(target)));
+    }
+    if !applied.is_empty() {
+        lines.push(applied.join("  "));
     }
     for device in &fleet.devices {
         let target = device.target.as_deref().map_or_else(|| "-".into(), field);
@@ -551,13 +563,21 @@ pub(super) fn agents_output(json: Value, query: Option<&str>) -> crate::Result<O
         for agent in &device.agents {
             let title = agent_title(agent);
             let place = if agent.detached { "  detached" } else { "" };
-            lines.push(format!(
-                "  {}  {}/{}  {title}  since {}{place}",
+            // A report with an ID of its own follows on an indented line, so
+            // only a root report's activity joins the agent line.
+            let root_says_it = driving(&agent.reports).is_some_and(|report| report.id.is_empty());
+            let mut line = format!(
+                "  {}  {}/{}  {title}",
                 state_word(agent.state, agent.reported),
                 field(&agent.session_id),
                 field(&agent.block_id),
-                at(agent.updated_at),
-            ));
+            );
+            if root_says_it && let Some(activity) = agent.activity() {
+                line.push_str("  ");
+                line.push_str(&field(&activity));
+            }
+            let _ = write!(line, "  since {}{place}", at(agent.updated_at));
+            lines.push(line);
             for report in agent.reports.iter().filter(|report| !report.id.is_empty()) {
                 let kind = report.kind.as_deref().map_or_else(|| "-".into(), field);
                 let mut line = format!(
@@ -565,14 +585,29 @@ pub(super) fn agents_output(json: Value, query: Option<&str>) -> crate::Result<O
                     field(&report.id),
                     state_word(report.state, true),
                 );
-                if let Some(reason) = report
-                    .reason
-                    .as_deref()
+                for text in [report.title.as_deref(), report.reason.as_deref()]
+                    .into_iter()
+                    .flatten()
                     .map(field)
-                    .filter(|r| !r.is_empty())
+                    .filter(|text| !text.is_empty())
                 {
                     line.push_str("  ");
-                    line.push_str(&reason);
+                    line.push_str(&text);
+                }
+                if let Some(app) = report
+                    .app
+                    .as_deref()
+                    .map(field)
+                    .filter(|app| !app.is_empty())
+                {
+                    line.push_str("  app ");
+                    line.push_str(&app);
+                }
+                if let Some(owner) = &report.owner {
+                    let _ = write!(line, "  owner {}:{}", field(&owner.name), owner.pid);
+                }
+                if let Some(progress) = report.progress {
+                    let _ = write!(line, "  progress {progress}");
                 }
                 lines.push(line);
             }

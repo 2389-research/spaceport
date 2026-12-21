@@ -13,8 +13,13 @@ const NOW: u64 = 1_700_000_000;
 
 /// One device whose blocks each report one child.
 fn device(events: &[(&str, State, &str)]) -> fleet::Device {
+    device_at("lab", events)
+}
+
+/// One device under `target` whose blocks each report one child.
+fn device_at(target: &str, events: &[(&str, State, &str)]) -> fleet::Device {
     fleet::Device {
-        target: Some("lab".into()),
+        target: (!target.is_empty()).then(|| target.to_owned()),
         state: Health::Live,
         observed_at: Some(NOW),
         sessions: 1,
@@ -38,6 +43,10 @@ fn device(events: &[(&str, State, &str)]) -> fleet::Device {
                     title: Some((*title).into()),
                     reason: None,
                     updated_at: Some(NOW + index as u64),
+                    app: None,
+                    owner: None,
+                    progress: None,
+                    unknown: Default::default(),
                 }],
             })
             .collect(),
@@ -63,8 +72,37 @@ fn two() -> Inbox {
 fn window(
     inbox: Inbox,
 ) -> impl FnOnce(&mut Window, &mut Context<SpaceportWindow>) -> SpaceportWindow {
+    window_with(inbox, None)
+}
+
+/// A window over one Rex device at `target`, whose Agents view reads `inbox`.
+fn window_with(
+    inbox: Inbox,
+    target: Option<&'static str>,
+) -> impl FnOnce(&mut Window, &mut Context<SpaceportWindow>) -> SpaceportWindow {
     move |window, cx| {
-        crate::rex::Monitor::default().register(cx);
+        let bytes = serde_json::to_vec(&serde_json::json!({
+            "account":"guest","api_revision":31,"endpoint":"unix:///demo",
+            "host_id":"host","instance_id":"i","rex_version":"1.0.1",
+            "principal":{"uid":22,"gid":1,"kind":"peer","transport":"unix"},
+            "sessions":[{"session_id":"web","label":"studio","member_count":0,"revision":3,
+                "blocks":[
+                    {"block_id":"a","label":"build","creator_name":"com.superlogical.terminal",
+                     "window_id":"w","layer_id":"l","status":{"records":[]}},
+                    {"block_id":"b","label":"test","creator_name":"com.superlogical.terminal",
+                     "window_id":"x","layer_id":"m","status":{"records":[]}}
+                ]}]
+        }))
+        .unwrap();
+        let mut monitor = crate::rex::Monitor::alongside_herdr();
+        monitor.device = target.map(Into::into);
+        monitor.publish(
+            crate::rex::Observation::prepare(
+                &spaceport_rex_client::Roster::decode(&bytes).unwrap(),
+            )
+            .unwrap(),
+        );
+        monitor.register(cx);
         cx.set_global(Attention::seeded(inbox.items().to_vec()));
         fixture_window(window, cx)
     }
@@ -201,4 +239,89 @@ fn an_acknowledged_event_is_history_and_not_listed(cx: &mut gpui::TestAppContext
     assert_eq!(shown.len(), 1, "only what nobody settled is listed");
     assert_ne!(shown[0], settled);
     assert!(cx.debug_bounds("inbox-1").is_none());
+}
+
+/// What the first unread event names, so a test follows the row it clicks.
+fn first_event(cx: &mut gpui::VisualTestContext) -> (String, String) {
+    cx.update(|_, cx| {
+        let item = &Attention::listing(
+            cx,
+            &Filter {
+                unread: true,
+                ..Filter::default()
+            },
+        )
+        .items[0];
+        (item.session_id.clone(), item.block_id.clone())
+    })
+}
+
+/// The point in `selector`'s row clear of its two action buttons: the detail
+/// line under them.
+fn detail_point(cx: &mut gpui::VisualTestContext, selector: &'static str) -> gpui::Point<Pixels> {
+    let bounds = cx.debug_bounds(selector).unwrap();
+    point(bounds.left() + px(8.), bounds.bottom() - px(6.))
+}
+
+#[gpui::test]
+fn clicking_an_inbox_row_opens_its_exact_pane_without_settling_it(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(window_with(two(), Some("lab")));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let before = listed(cx);
+    let (session, block) = first_event(cx);
+    let point = detail_point(cx, "inbox-0");
+    cx.simulate_click(point, Modifiers::default());
+    cx.run_until_parked();
+    view.read_with(cx, |host, cx| {
+        let Some(key) = host.rex_pane_key(cx) else {
+            panic!("the row opens its pane");
+        };
+        assert_eq!(key.0.as_ref(), session);
+        assert_eq!(key.1.as_ref(), block);
+    });
+    // Opening is not settling: the event stays unread and keeps its ID.
+    assert_eq!(listed(cx), before);
+    assert!(cx.debug_bounds("agents-unread").is_some());
+}
+
+#[gpui::test]
+fn an_inbox_row_for_a_missing_target_changes_nothing(cx: &mut gpui::TestAppContext) {
+    let mut inbox = Inbox::default();
+    inbox.observe(
+        &device_at("gone", &[("a", State::Blocked, "approve migration")]),
+        NOW,
+    );
+    let (view, cx) = cx.add_window_view(window_with(inbox, Some("lab")));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let before = listed(cx);
+    let point = detail_point(cx, "inbox-0");
+    cx.simulate_click(point, Modifiers::default());
+    cx.run_until_parked();
+    view.read_with(cx, |host, cx| assert!(host.rex_pane_key(cx).is_none()));
+    assert_eq!(listed(cx), before);
+}
+
+#[gpui::test]
+fn an_inbox_row_with_no_target_opens_the_windows_own_device(cx: &mut gpui::TestAppContext) {
+    let mut inbox = Inbox::default();
+    inbox.observe(
+        &device_at("", &[("a", State::Blocked, "approve migration")]),
+        NOW,
+    );
+    let (view, cx) = cx.add_window_view(window_with(inbox, None));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let (session, block) = first_event(cx);
+    let point = detail_point(cx, "inbox-0");
+    cx.simulate_click(point, Modifiers::default());
+    cx.run_until_parked();
+    view.read_with(cx, |host, cx| {
+        let Some(key) = host.rex_pane_key(cx) else {
+            panic!("the row opens its pane");
+        };
+        assert_eq!(key.0.as_ref(), session);
+        assert_eq!(key.1.as_ref(), block);
+    });
 }

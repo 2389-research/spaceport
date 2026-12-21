@@ -237,7 +237,11 @@ fn rex_sessions_use_one_workspace_each_and_reported_apps_use_agents(cx: &mut gpu
             .unwrap()
             .contains(&agent.center())
     );
-    assert!(cx.debug_bounds("rex-agent-1").is_none());
+    // Every terminal that reports status is an agent row, including one that
+    // names no program: its state and its empty report still matter.
+    assert!(cx.debug_bounds("rex-agent-1").is_some());
+    assert!(cx.debug_bounds("rex-agent-2").is_some());
+    assert!(cx.debug_bounds("rex-agent-3").is_none());
     for selector in ["agents-section", "spaces-section"] {
         assert!(cx.debug_bounds(selector).is_some(), "{selector}");
     }
@@ -374,7 +378,8 @@ fn identical_rex_ids_follow_their_host_across_clicks_search_and_shortcuts(
     };
     click(cx, "rex-row-0");
     click(cx, "rex-tab-1");
-    click(cx, "rex-agent-1");
+    // Each host holds three agents now: a@lab's are 0..=2, b@lab's 3..=5.
+    click(cx, "rex-agent-3");
     view.update_in(cx, |host, window, cx| {
         assert_eq!(Monitor::current(cx).device.as_deref(), Some("b@lab"));
         assert_eq!(host.rex_pane_key(cx).unwrap().1.as_ref(), "a");
@@ -495,4 +500,128 @@ fn device_review_empty_rex_host_adds_a_keyboard_stop(cx: &mut gpui::TestAppConte
         assert!(host.rex_visible(cx));
         assert!(host.rex_pane_key(cx).is_none());
     });
+}
+
+/// One session whose first terminal has a blocked child under an idle parent
+/// and whose second terminal is working with an activity of its own.
+fn reporting() -> crate::rex::Observation {
+    let bytes = serde_json::to_vec(&serde_json::json!({
+        "account":"guest","api_revision":31,"endpoint":"unix:///demo",
+        "host_id":"host","instance_id":"i","rex_version":"1.0.1",
+        "principal":{"uid":22,"gid":1,"kind":"peer","transport":"unix"},
+        "sessions":[{"session_id":"s","label":"studio","member_count":0,"revision":3,
+            "blocks":[
+                {"block_id":"a","label":"build","creator_name":"com.superlogical.terminal",
+                 "window_id":"w","layer_id":"l","status":{"records":[
+                    {"id":"build","effective_app":"pi","state":"idle",
+                     "updated_at":"2026-12-13T15:44:32Z"},
+                    {"id":"build/approve","effective_app":"pi","kind":"permission",
+                     "state":"blocked","title":"rm -rf build","msg":"waiting for approval",
+                     "updated_at":"2026-12-13T15:45:32Z"}
+                 ]}},
+                {"block_id":"b","label":"tests","creator_name":"com.superlogical.terminal",
+                 "window_id":"x","layer_id":"m","status":{"records":[
+                    {"id":"","effective_app":"pi","state":"working","title":"running tests",
+                     "updated_at":"2026-12-13T15:46:32Z"}
+                 ]}}
+            ]}]
+    }))
+    .unwrap();
+    crate::rex::Observation::prepare(&spaceport_rex_client::Roster::decode(&bytes).unwrap())
+        .unwrap()
+}
+
+/// Every painted text, without counting a row twice for one frame.
+fn painted_words(cx: &mut gpui::VisualTestContext) -> Vec<String> {
+    cx.update(|window, cx| {
+        cx.default_global::<TextProbes>().0.clear();
+        full_draw(window, cx).clear(cx);
+        cx.global::<TextProbes>().0.keys().cloned().collect()
+    })
+}
+
+#[gpui::test]
+fn rex_agent_rows_show_the_report_that_says_what_they_are_doing(cx: &mut gpui::TestAppContext) {
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let mut monitor = crate::rex::Monitor::default();
+        monitor.publish(reporting());
+        monitor.register(cx);
+        fixture_window(window, cx)
+    });
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    let words = painted_words(cx);
+    // The blocked child, not the idle parent, names the row.
+    assert!(
+        words
+            .iter()
+            .any(|word| word.contains("rm -rf build") && word.contains("waiting for approval")),
+        "the blocked child's report is what the row says: {words:?}"
+    );
+    // The second terminal says what it is doing from its own report.
+    assert!(
+        words.iter().any(|word| word.contains("running tests")),
+        "the working report is painted: {words:?}"
+    );
+    // Both reported terminals are agent rows, whether or not they name a program.
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    assert!(cx.debug_bounds("rex-agent-0").is_some());
+    assert!(cx.debug_bounds("rex-agent-1").is_some());
+    assert!(cx.debug_bounds("rex-agent-2").is_none());
+}
+
+#[gpui::test]
+fn search_finds_a_report_reason_and_opens_its_exact_terminal(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        crate::bind_keys(cx);
+        let mut monitor = crate::rex::Monitor::default();
+        monitor.publish(reporting());
+        monitor.register(cx);
+        fixture_window(window, cx)
+    });
+    cx.simulate_resize(size(px(1000.), px(720.)));
+    cx.update(|window, cx| {
+        let focus = view.read(cx).sidebar_search.input.read(cx).focus.clone();
+        window.focus(&focus, cx);
+        full_draw(window, cx).clear(cx);
+    });
+    // The reason lives on the child report, not in the row title.
+    cx.simulate_input("waiting for approval");
+    cx.run_until_parked();
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    assert!(cx.debug_bounds("sidebar-search-hit-0").is_some());
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.read_with(cx, |host, cx| {
+        let Some(key) = host.rex_pane_key(cx) else {
+            panic!("search opens the named terminal");
+        };
+        assert_eq!(key.0.as_ref(), "s");
+        assert_eq!(key.1.as_ref(), "a");
+        assert!(host.sidebar_search.query().is_none());
+        assert!(host.pending_navigation.is_none());
+    });
+}
+
+#[gpui::test]
+fn search_by_device_name_draws_every_terminal_that_device_reports(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        crate::bind_keys(cx);
+        let mut monitor = crate::rex::Monitor::alongside_herdr();
+        monitor.device = Some("a@lab".into());
+        monitor.publish(reporting());
+        monitor.register(cx);
+        fixture_window(window, cx)
+    });
+    cx.simulate_resize(size(px(1000.), px(720.)));
+    cx.update(|window, cx| {
+        let focus = view.read(cx).sidebar_search.input.read(cx).focus.clone();
+        window.focus(&focus, cx);
+        full_draw(window, cx).clear(cx);
+    });
+    cx.simulate_input("a@lab");
+    cx.run_until_parked();
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    assert!(cx.debug_bounds("sidebar-search-hit-0").is_some());
+    assert!(cx.debug_bounds("sidebar-search-hit-1").is_some());
+    assert!(cx.debug_bounds("sidebar-search-hit-2").is_none());
 }

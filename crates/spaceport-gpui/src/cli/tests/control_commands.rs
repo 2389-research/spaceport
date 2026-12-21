@@ -506,6 +506,44 @@ fn rex_doctor_names_one_device_or_the_fleet_and_probes_only_when_asked() {
 }
 
 #[test]
+fn rex_agents_reads_state_and_target_filters_before_the_query() {
+    use crate::rex::fleet::StateFilter;
+    assert_eq!(
+        command(&["rex", "agents"]),
+        ControlCommand::RexAgents {
+            query: None,
+            state: None,
+            target: None,
+        }
+    );
+    assert_eq!(
+        command(&[
+            "rex",
+            "agents",
+            "--state",
+            "no-report",
+            "--target",
+            "lab",
+            "approval",
+            "--json"
+        ]),
+        ControlCommand::RexAgents {
+            query: Some("approval".into()),
+            state: Some(StateFilter::NoReport),
+            target: Some("lab".into()),
+        }
+    );
+    assert_eq!(
+        parse(&["rex", "agents", "--state", "bogus"]).unwrap_err(),
+        CliError::InvalidValue("--state")
+    );
+    assert_eq!(
+        parse(&["rex", "agents", "--state"]).unwrap_err(),
+        CliError::MissingValue("--state")
+    );
+}
+
+#[test]
 fn rex_receipt_asks_for_the_last_workspace_outcome_and_nothing_else() {
     assert_eq!(
         command(&["rex", "receipt"]),

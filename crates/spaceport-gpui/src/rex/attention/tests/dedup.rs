@@ -119,3 +119,38 @@ fn a_terminal_that_reports_nothing_keeps_nothing() {
     );
     assert!(inbox.items().is_empty());
 }
+
+#[test]
+fn a_fresh_server_instance_keeps_history_without_fabricating_current_rows() {
+    let mut inbox = Inbox::default();
+    assert_eq!(inbox.observe(&blocked("lab", NOW), NOW), 1);
+    // The same target answers as a fresh instance with a different terminal:
+    // the old row does not carry over into what the device reports now.
+    let fresh = device(
+        "lab",
+        vec![agent(
+            "b",
+            vec![report("tests", State::Done, NOW + 60, "finished")],
+        )],
+    );
+    assert_eq!(inbox.observe(&fresh, NOW + 60), 1);
+    assert!(fresh.agents.iter().all(|agent| agent.block_id != "a"));
+    // The history keeps the event from before the restart.
+    let history = inbox.select(
+        &Filter {
+            history: true,
+            ..Filter::default()
+        },
+        NOW + 60,
+    );
+    assert_eq!(history.items.len(), 2);
+    assert!(
+        history
+            .items
+            .iter()
+            .any(|item| item.block_id == "a" && item.report_id == "build/approve")
+    );
+    // Reading a fleet with no reports never invents an inbox row.
+    let empty = Inbox::default();
+    assert!(empty.select(&Filter::default(), NOW).items.is_empty());
+}

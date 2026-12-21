@@ -20,7 +20,7 @@ pub mod ssh;
 pub mod surface;
 mod watch;
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 pub use api::RosterApi;
 pub use error::{Error, Result};
@@ -106,8 +106,55 @@ pub struct Status {
     pub records: Vec<Record>,
 }
 
+/// The most unknown record fields one report keeps, and the most serialized
+/// bytes each may take, so a newer server cannot grow a fleet answer without
+/// bound. Extra fields are dropped; the known record still decodes.
+const MAX_UNKNOWN_FIELDS: usize = 8;
+const MAX_UNKNOWN_BYTES: usize = 256;
+const MAX_UNKNOWN_KEY_CHARS: usize = 64;
+
+/// Record fields this client does not know, kept as bounded JSON data so a
+/// newer Rex does not lose them, and never read as instructions.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(transparent)]
+pub struct Unknown(pub BTreeMap<String, serde_json::Value>);
+
+impl Unknown {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl<'de> Deserialize<'de> for Unknown {
+    fn deserialize<D: Deserializer<'de>>(input: D) -> std::result::Result<Self, D::Error> {
+        let all = BTreeMap::<String, serde_json::Value>::deserialize(input)?;
+        Ok(Self(
+            all.into_iter()
+                .filter(|(key, value)| {
+                    !key.is_empty()
+                        && key.chars().count() <= MAX_UNKNOWN_KEY_CHARS
+                        && !key.chars().any(char::is_control)
+                        && serde_json::to_vec(value)
+                            .is_ok_and(|bytes| bytes.len() <= MAX_UNKNOWN_BYTES)
+                })
+                .take(MAX_UNKNOWN_FIELDS)
+                .collect(),
+        ))
+    }
+}
+
+/// The process a status record names as its owner, when it names one.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct Owner {
+    pub name: String,
+    pub pid: u32,
+}
+
 #[derive(Deserialize, PartialEq, Serialize)]
 pub struct Record {
+    /// The program the terminal names for this record, when it names one.
+    #[serde(default)]
+    pub app: Option<String>,
     pub effective_app: Option<String>,
     #[serde(default)]
     pub id: String,
@@ -115,11 +162,20 @@ pub struct Record {
     /// Why the terminal holds this state, when it gives a reason.
     #[serde(default)]
     pub msg: Option<String>,
+    /// The process that owns the terminal, when the server names one.
+    #[serde(default)]
+    pub owner: Option<Owner>,
+    /// A bounded progress reading, when the server sends one.
+    #[serde(default)]
+    pub progress: Option<u8>,
     #[serde(deserialize_with = "state_name")]
     pub state: State,
     /// What the terminal says it is doing, when it says.
     #[serde(default)]
     pub title: Option<String>,
+    /// Fields a newer server sent that this client does not know, bounded.
+    #[serde(flatten)]
+    pub unknown: Unknown,
     pub updated_at: String,
 }
 

@@ -55,6 +55,10 @@ fn report(id: &str, state: State, at: u64, reason: &str) -> fleet::Report {
         title: None,
         reason: Some(reason.into()),
         updated_at: Some(at),
+        app: None,
+        owner: None,
+        progress: None,
+        unknown: Default::default(),
     }
 }
 

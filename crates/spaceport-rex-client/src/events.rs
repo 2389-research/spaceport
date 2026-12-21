@@ -83,7 +83,7 @@ pub(super) enum Change {
     Report {
         id: String,
         #[serde(deserialize_with = "object")]
-        record: Record,
+        record: Box<Record>,
     },
     #[serde(rename = "program_status_removed")]
     Removal { ids: Vec<String> },
@@ -93,6 +93,7 @@ impl Status {
     pub(super) fn apply(&mut self, change: Change) -> Result<bool> {
         match change {
             Change::Report { id, record } => {
+                let record = *record;
                 if record.id != id || !record.valid() {
                     return Err(Error::Status);
                 }

@@ -102,7 +102,7 @@ impl SpaceportWindow {
                 ));
                 spaces.rows += 1;
             }
-            for block in blocks.filter(|r| r.agent.is_some()) {
+            for block in blocks.filter(|r| r.state.is_some()) {
                 if m.agents_panel {
                     apps.push((space, block));
                 } else if m.nested_agents && show_spaces {
@@ -282,6 +282,9 @@ impl SpaceportWindow {
         };
         let key = row.key.clone();
         let name = row.agent.as_deref().unwrap_or(&row.title);
+        // The report that says what the terminal is doing, when it says
+        // anything the name does not already say. Never screen text.
+        let activity = row.activity().filter(|activity| activity.as_str() != name);
         let target = monitor.device.clone();
         let selected =
             monitor.shows(self.window_id) && self.rex_pane_key(cx).as_ref() == Some(&key);
@@ -299,7 +302,7 @@ impl SpaceportWindow {
                 icon: crate::icons::AgentIcon::from_identity(Some(name)),
                 status: status(row.state),
                 place: (!m.nested_agents).then_some((&space.label, None)),
-                pane: None,
+                pane: activity,
                 status_text: Some(state.as_str().into()),
                 lines: Vec::new(),
             }),
