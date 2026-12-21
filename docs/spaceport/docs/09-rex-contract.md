@@ -90,7 +90,7 @@ On a selected Rex workspace, the sidebar row's **End Workspace…** action asks 
 Check the instance and principal on a separate connection before sending the request. Never retry a missing receipt.
 Follow the receipt only while the original device and selection remain active. Wait for a matching placed terminal.
 Ending records one operation receipt and never resends a lost request; every other layout, tab and pane command stays refused until its partial outcomes are proven.
-Connecting reads the roster. Selecting a workspace, tab or pane attaches its selected terminal for shared input.
+Connecting reads the roster. Selecting a workspace, tab or pane attaches its selected terminal for shared input. An attention-inbox row is a selection like any other: opening one attaches its terminal and enables shared input too (D83-adjacent evidence: `evidence/rex-fleet-supervision.md`, card `bkic0r`).
 Verify the account and server instance again. Wait for a live frame before accepting keystrokes.
 Group only adjacent plain text already in the queue. Keep special keys, control characters and pastes separate.
 Keep the roster subscription off the shared terminal connection. Join only the selected session.
