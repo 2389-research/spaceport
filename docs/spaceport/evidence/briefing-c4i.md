@@ -5,7 +5,10 @@ part of [#713](https://github.com/2389-research/spaceport/issues/713). Base
 `5f36246027d6488996928363c5be295c8c12321c` (`origin/main` at branch creation,
 after B6I #1582, C2I #1584, C3 #731, B7 #825, B8 #828 and C6 #822),
 branch `feat/765-briefing-c4i`, worktree
-`/Users/clint/code/spaceport/.worktrees/765-briefing-c4i`.
+`/Users/clint/code/spaceport/.worktrees/765-briefing-c4i`. Rebased onto
+`de18bee612` (`origin/main`, #1589 refreshed `mobile/rust/Cargo.lock` after
+#1587); no Swift file changed between the two bases, and every check below was
+rerun on the rebased branch.
 
 Mockup: [spaceport-briefing-c4i](https://artifacts.folk-fujita.ts.net/p/spaceport-briefing-c4i/)
 (slug `spaceport-briefing-c4i`, version 1, `kind: page`, `visibility: everyone`,
@@ -179,21 +182,21 @@ Xcode `26.0.1` (Build `17A400`), iOS Simulator SDK 26.0, simulator
 ```
 
 ```text
-info: component rust-std for target aarch64-apple-ios is up to date
-info: component rust-std for target aarch64-apple-ios-sim is up to date
-error: cannot update the lock file /Users/clint/code/spaceport/.worktrees/765-briefing-c4i/mobile/rust/Cargo.lock because --locked was passed to prevent it
-help: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead.
+   Compiling spaceport-mobile v0.1.0 (/Users/clint/code/spaceport/.worktrees/765-briefing-c4i/mobile/rust)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.59s
+xcframework successfully written out to: /Users/clint/code/spaceport/.worktrees/765-briefing-c4i/mobile/.build/package.bS7Tdt/SpaceportMobileCore.xcframework
+⚙️  Generating plists...
+⚙️  Generating project...
+⚙️  Writing project...
+Created project at /Users/clint/code/spaceport/.worktrees/765-briefing-c4i/mobile/apple/SpaceportMobile.xcodeproj
 ```
 
-Exit 101. The base's `mobile/rust/Cargo.lock` is stale relative to the merged
-i18n slice (#1587) that removed `spaceport-i18n` dependency edges from path
-crates; `mobile/rust` is outside this change and was not touched. The generated
-binding and `SpaceportMobileCore.xcframework` used by the local harness were
-therefore taken from `.worktrees/762-briefing-c2i`, whose `mobile/rust` tree is
-identical (`git diff e2ca0dda82..HEAD -- mobile/rust` is empty). The generated
-Swift binding and xcframework were copied into the worktree's ignored
-`mobile/apple/Generated/` and `mobile/.build/` only to reach the repository
-project attempt below; they are not part of the diff.
+Exit 0 on the rebased base. Before #1589 merged, the same command failed at
+`cargo build --locked` because `origin/main`'s `mobile/rust/Cargo.lock` was stale
+after #1587 removed the `spaceport-i18n` edge from `spaceport-protocol`; that
+lock fix landed separately and is in the rebased base. The harness below uses
+this worktree's own built `SpaceportMobileCore.xcframework` and generated
+binding.
 
 ### Repository project test attempt (blocked by Xcode 26.0.1)
 
@@ -216,9 +219,10 @@ and `briefing-c2i.md`; CI `xcode-27` builds the app target and runs the suite.
 ### Minimal harness for the touched files (iPhone simulator, Xcode 26.0.1)
 
 A `/tmp/c4i/harness` XcodeGen project named `SpaceportMobile` compiled the
-production files unchanged against the built
-`SpaceportMobileCore.xcframework`: `AgentMarks`, `BriefingDetailView`,
-`BriefingEntry`, `BriefingReturn`, `BriefingReviewMark`, `BriefingRosterRows`,
+production files unchanged against this worktree's built
+`SpaceportMobileCore.xcframework` and generated `spaceport_mobile.swift`:
+`AgentMarks`, `BriefingDetailView`, `BriefingEntry`, `BriefingReturn`,
+`BriefingReviewMark`, `BriefingRosterRows`,
 `BriefingRosterScreen`, `BriefingRosterSelection`, `BriefingRosterView`,
 `BriefingRoute`, `BriefingTerminalShortcut`, `BriefingVisit`, `CatalogReload`,
 `HostProfiles`, `HomeAgent`, `SessionDestination`, `TerminalDraft`,
@@ -239,34 +243,34 @@ xcodebuild -project SpaceportMobile.xcodeproj -scheme SpaceportMobile -configura
 ```
 
 ```text
-Test Suite 'BriefingDetailViewTests' passed at 2026-12-21 06:50:23.731.
-	 Executed 14 tests, with 0 failures (0 unexpected) in 0.019 (0.025) seconds
-Test Suite 'BriefingEntryTests' passed at 2026-12-21 06:50:23.771.
-	 Executed 8 tests, with 0 failures (0 unexpected) in 0.033 (0.036) seconds
-Test Suite 'BriefingReturnTests' passed at 2026-12-21 06:50:23.787.
-	 Executed 7 tests, with 0 failures (0 unexpected) in 0.013 (0.015) seconds
-Test Suite 'BriefingRosterRowsTests' passed at 2026-12-21 06:50:23.801.
-	 Executed 8 tests, with 0 failures (0 unexpected) in 0.011 (0.014) seconds
-Test Suite 'BriefingRosterScreenTests' passed at 2026-12-21 06:50:23.860.
-	 Executed 19 tests, with 0 failures (0 unexpected) in 0.051 (0.059) seconds
-Test Suite 'BriefingRosterSelectionTests' passed at 2026-12-21 06:50:23.874.
-	 Executed 7 tests, with 0 failures (0 unexpected) in 0.011 (0.014) seconds
-Test Suite 'BriefingRosterTests' passed at 2026-12-21 06:50:23.884.
-	 Executed 3 tests, with 0 failures (0 unexpected) in 0.008 (0.009) seconds
-Test Suite 'BriefingRosterViewTests' passed at 2026-12-21 06:50:23.894.
-	 Executed 9 tests, with 0 failures (0 unexpected) in 0.007 (0.010) seconds
-Test Suite 'BriefingRouteTests' passed at 2026-12-21 06:50:23.916.
-	 Executed 11 tests, with 0 failures (0 unexpected) in 0.008 (0.021) seconds
-Test Suite 'BriefingVisitTests' passed at 2026-12-21 06:50:23.938.
-	 Executed 10 tests, with 0 failures (0 unexpected) in 0.013 (0.017) seconds
-Test Suite 'SessionDestinationTests' passed at 2026-12-21 06:50:23.946.
-	 Executed 4 tests, with 0 failures (0 unexpected) in 0.003 (0.008) seconds
-Test Suite 'SyntheticBriefingRosterFixtureTests' passed at 2026-12-21 06:50:24.036.
-	 Executed 2 tests, with 0 failures (0 unexpected) in 0.087 (0.087) seconds
-Test Suite 'SpaceportMobileTests.xctest' passed at 2026-12-21 06:50:24.037.
-	 Executed 102 tests, with 0 failures (0 unexpected) in 0.264 (0.331) seconds
-Test Suite 'All tests' passed at 2026-12-21 06:50:24.037.
-	 Executed 102 tests, with 0 failures (0 unexpected) in 0.264 (0.332) seconds
+Test Suite 'BriefingDetailViewTests' passed at 2026-12-21 07:11:47.081.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 0.018 (0.076) seconds
+Test Suite 'BriefingEntryTests' passed at 2026-12-21 07:11:47.191.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.080 (0.110) seconds
+Test Suite 'BriefingReturnTests' passed at 2026-12-21 07:11:47.219.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.014 (0.016) seconds
+Test Suite 'BriefingRosterRowsTests' passed at 2026-12-21 07:11:47.232.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.009 (0.013) seconds
+Test Suite 'BriefingRosterScreenTests' passed at 2026-12-21 07:11:47.279.
+	 Executed 19 tests, with 0 failures (0 unexpected) in 0.037 (0.046) seconds
+Test Suite 'BriefingRosterSelectionTests' passed at 2026-12-21 07:11:47.288.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.006 (0.008) seconds
+Test Suite 'BriefingRosterTests' passed at 2026-12-21 07:11:47.294.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.006 (0.006) seconds
+Test Suite 'BriefingRosterViewTests' passed at 2026-12-21 07:11:47.309.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.006 (0.014) seconds
+Test Suite 'BriefingRouteTests' passed at 2026-12-21 07:11:47.322.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 0.007 (0.013) seconds
+Test Suite 'BriefingVisitTests' passed at 2026-12-21 07:11:47.345.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.010 (0.023) seconds
+Test Suite 'SessionDestinationTests' passed at 2026-12-21 07:11:47.354.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.007 (0.009) seconds
+Test Suite 'SyntheticBriefingRosterFixtureTests' passed at 2026-12-21 07:11:47.459.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.102 (0.104) seconds
+Test Suite 'SpaceportMobileTests.xctest' passed at 2026-12-21 07:11:47.459.
+	 Executed 102 tests, with 0 failures (0 unexpected) in 0.303 (0.454) seconds
+Test Suite 'All tests' passed at 2026-12-21 07:11:47.459.
+	 Executed 102 tests, with 0 failures (0 unexpected) in 0.303 (0.455) seconds
 ** TEST SUCCEEDED **
 ```
 
@@ -372,7 +376,7 @@ just check-spec
 scripts/check-spec.sh
 ......................................................
 ----------------------------------------------------------------------
-Ran 54 tests in 1.485s
+Ran 54 tests in 1.490s
 
 OK
 {
@@ -382,7 +386,7 @@ OK
   "local_file_links_checked": 660,
   "schema_validation": "not_run",
   ...
-  "checked_at_utc": "2026-12-21T12:47:55.771045+00:00"
+  "checked_at_utc": "2026-12-21T13:12:46.608281+00:00"
 }
 ```
 
@@ -462,10 +466,9 @@ acceptance names:
   the existing verified pane walk for the exact TUI.
 
 Environment limits, not product defects (recorded above with exact output):
-`./mobile/build-apple` fails on this base because `mobile/rust/Cargo.lock` is
-stale after the merged i18n slice (and `mobile/rust` is outside this change);
 the repository app target cannot build under Xcode 26.0.1 because
-`TerminalHeader.swift` needs the iOS 27.1 SDK.
+`TerminalHeader.swift` needs the iOS 27.1 SDK. `./mobile/build-apple` succeeds
+on the rebased base (#1589).
 
 ## Not run
 
@@ -474,9 +477,6 @@ the repository app target cannot build under Xcode 26.0.1 because
   real app target (including `HostList` and `SessionScreen`) and runs the suite,
   including the new `BriefingReturnTests` class and the two new
   `BriefingRosterScreenTests` cases. No new capture name was exported.
-- `./mobile/build-apple` on this base (stale `mobile/rust/Cargo.lock` described
-  above); the harness used the identical `mobile/rust` binding and xcframework
-  from the C2I worktree.
 - `BriefingEntryWorkflowTests` and all UI tests (live simulator/device run); the
   return flow was exercised in the mockup and harness tests, not in a live app.
 - Real device captures, VoiceOver announcements, Dynamic Type and hardware
