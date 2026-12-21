@@ -6,16 +6,21 @@
 )]
 use super::*;
 use crate::{
-    operation::Intent,
     recovery::Disposition,
     registry::{HasSession, Registry},
     subscription::{Delivered, open},
 };
 use spaceport_control_protocol::protocol::rex::Failure;
+// The pending operation and the pin a request carries are macOS and Linux
+// only, like the client dependency they name.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use crate::operation::Intent;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use spaceport_rex_client::control::Pin;
 
 /// The identity the fixture device answers as, enough for `Intent::record` to
 /// hold as the connection's pin. Shape copied from the ledger's own tests.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn operation_fixture_pin() -> Arc<Pin> {
     let value = serde_json::json!({
         "account": "guest",
@@ -296,7 +301,9 @@ fn ending_a_connection_drops_the_guard_before_the_diagnosis() {
 
 /// A connection that ends and is opened again, over and over, leaves nothing of
 /// the attempt before it: the generation, the handoff, the pending operation and
-/// the retry wait belong to one attempt rather than to the run.
+/// the retry wait belong to one attempt rather than to the run. The pending
+/// operation and the pin a request carries are macOS and Linux only.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn repeated_reconnects_return_every_bounded_resource() {
     let mut session = Session::new(lab());
@@ -363,7 +370,9 @@ fn repeated_reconnects_return_every_bounded_resource() {
 
 /// One record per device, so the noisy one's reconnect cycles cost the quiet one
 /// nothing: its connection keeps its generation, its delivery lands in every
-/// round and no depth is left behind on its handoff.
+/// round and no depth is left behind on its handoff. The pending operation and
+/// the pin a request carries are macOS and Linux only.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 fn a_noisy_device_reconnecting_leaves_a_quiet_one_usable() {
     let mut registry = Registry::<Held>::default();
