@@ -303,6 +303,88 @@ fn a_roster_listing_one_pane_twice_is_unidentified() {
 }
 
 #[test]
+fn a_missing_selection_beside_an_unplaced_entry_is_unidentified() {
+    let mut roster = attached(&local(), 3);
+    read(
+        &mut roster,
+        &local(),
+        3,
+        &listing(
+            "boot-v1",
+            7,
+            &[
+                ("w1:p1", AgentStatus::Working, 4),
+                ("w1:p2", AgentStatus::Blocked, 11),
+            ],
+        ),
+    );
+    let selection = selecting(&roster, "w1:p2");
+    // The newer reading places one session and lists another that names no
+    // place, so it cannot say whether the selected session is the one it could
+    // not put in a row.
+    read(
+        &mut roster,
+        &local(),
+        3,
+        &listing(
+            "boot-v1",
+            8,
+            &[
+                ("w1:p1", AgentStatus::Working, 5),
+                ("", AgentStatus::Idle, 6),
+            ],
+        ),
+    );
+    let held = roster.held().expect("the newer roster");
+    assert_eq!(held.unidentified(), 1);
+    assert_eq!(held.ambiguous(), 0);
+
+    let why = selection
+        .drawn(&roster)
+        .expect_err("a selection the reading no longer places");
+    assert_eq!(
+        why,
+        Refusal::Unidentified,
+        "a list cannot say the session went away while an entry in it named no place"
+    );
+}
+
+#[test]
+fn a_missing_selection_when_every_entry_is_placed_is_missing() {
+    let mut roster = attached(&local(), 3);
+    read(
+        &mut roster,
+        &local(),
+        3,
+        &listing(
+            "boot-v1",
+            7,
+            &[
+                ("w1:p1", AgentStatus::Working, 4),
+                ("w1:p2", AgentStatus::Blocked, 11),
+            ],
+        ),
+    );
+    let selection = selecting(&roster, "w1:p2");
+    // The same shape as the reading above, with every entry placed: the list
+    // can say the selected session is gone.
+    read(
+        &mut roster,
+        &local(),
+        3,
+        &listing("boot-v1", 8, &[("w1:p1", AgentStatus::Working, 5)]),
+    );
+    let held = roster.held().expect("the newer roster");
+    assert_eq!(held.unidentified(), 0);
+    assert_eq!(held.ambiguous(), 0);
+
+    let why = selection
+        .drawn(&roster)
+        .expect_err("a selection a placed reading leaves out");
+    assert_eq!(why, Refusal::Missing);
+}
+
+#[test]
 fn a_roster_that_names_one_session_twice_resolves_no_row() {
     let mut roster = attached(&local(), 3);
     read(

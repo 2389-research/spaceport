@@ -142,10 +142,14 @@ impl Selection {
     /// session is gone. A session such a reading no longer names is therefore
     /// [`Refusal::Unidentified`] here rather than [`Refusal::Missing`], so a
     /// list never tells a person their session went away when the daemon may
-    /// have listed it twice.
+    /// have listed it twice or named no place for an entry.
     pub(crate) fn drawn<'a>(&self, roster: &'a Roster) -> Result<&'a Row, Refusal> {
         match self.resolve(roster) {
-            Err(Refusal::Missing) if roster.held().is_some_and(|held| held.ambiguous() > 0) => {
+            Err(Refusal::Missing)
+                if roster
+                    .held()
+                    .is_some_and(|held| held.ambiguous() > 0 || held.unidentified() > 0) =>
+            {
                 Err(Refusal::Unidentified)
             }
             other => other,
