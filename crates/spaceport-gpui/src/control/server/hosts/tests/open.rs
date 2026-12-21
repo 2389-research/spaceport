@@ -2,10 +2,6 @@
 //! tunnel or forward that was to open it failing, never before.
 use super::super::ports::{Connection, Opening, start_open, still_connecting, wait_open};
 use super::*;
-#[cfg(unix)]
-use crate::listening_ports::Tunnel;
-#[cfg(unix)]
-use crate::port_forward::Origin;
 use crate::{
     listening_ports::{Bind, Key, Link, Owner, Port, Scan, ScriptedTunnel},
     port_forward::State,
@@ -109,13 +105,22 @@ fn wait(
     })
 }
 
+/// One window tick polling the forward table, as the app's frame timer does.
+fn tick(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.update_port_forwards(window, cx);
+        })
+    });
+}
+
 #[gpui::test]
 fn a_tunnelled_port_opens_once_across_completion_and_the_control_watch(cx: &mut TestAppContext) {
     let (view, cx) = ssh_window(cx);
     let (place, connection) = waiting(&view, cx, 5173);
     assert_eq!(wait(&view, cx, &place, &connection), None);
     assert_eq!(cx.opened_url(), None);
-    cx.run_until_parked();
+    tick(&view, cx);
     // GPUI's test platform remembers only its last URL. Mark the boundary
     // between the completion callback and the watch to detect a second open.
     let callback = cx.opened_url();
@@ -142,7 +147,7 @@ fn a_click_opens_its_tunnel_without_a_control_watch(cx: &mut TestAppContext) {
             view.open_port_link("ssh:devbox", "w3", &Link::Tunnel(key(5173)), window, cx);
         });
     });
-    cx.run_until_parked();
+    tick(&view, cx);
     assert_eq!(cx.opened_url().as_deref(), Some("http://127.0.0.1:40517/"));
 }
 
@@ -155,7 +160,7 @@ fn a_watch_shares_a_pending_click_but_a_later_request_opens_again(cx: &mut TestA
         });
     });
     let (place, connection) = waiting(&view, cx, 5173);
-    cx.run_until_parked();
+    tick(&view, cx);
     assert_eq!(cx.opened_url().as_deref(), Some("http://127.0.0.1:40517/"));
     cx.cx.update(|cx| cx.open_url("about:blank"));
     assert!(matches!(
@@ -181,11 +186,12 @@ fn a_watch_does_not_report_another_endpoints_page(cx: &mut TestAppContext) {
     let (place, connection) = waiting(&view, cx, 5173);
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
-            view.endpoints.pop();
+            // The endpoint the watch names is no longer the one this window shows.
+            view.endpoints[1].id = "ssh:other".into();
             view.selected_endpoint = 0;
         })
     });
-    cx.run_until_parked();
+    tick(&view, cx);
     assert_eq!(cx.opened_url().as_deref(), Some("http://127.0.0.1:40517/"));
     let response = wait(&view, cx, &place, &connection).unwrap();
     assert_eq!(error_code(&response), Some(ErrorCode::Failed));
@@ -205,7 +211,7 @@ fn a_cancelled_attempt_does_not_consume_its_replacements_page(cx: &mut TestAppCo
         error_code(&wait(&view, cx, &place, &old).unwrap()),
         Some(ErrorCode::Failed)
     );
-    cx.run_until_parked();
+    tick(&view, cx);
     assert!(matches!(
         wait(&view, cx, &place, &current),
         Some(Response::Done { .. })
@@ -238,7 +244,7 @@ fn a_tunnelled_port_answers_when_its_tunnel_fails(cx: &mut TestAppContext) {
     cx.cx.update(|cx| cx.set_global(ScriptedTunnel(None)));
     let (place, connection) = waiting(&view, cx, 5173);
     assert_eq!(wait(&view, cx, &place, &connection), None);
-    cx.run_until_parked();
+    tick(&view, cx);
     let answered = wait(&view, cx, &place, &connection).unwrap();
     let Response::Error { code, message } = answered else {
         panic!("expected the failed tunnel, got {answered:?}");
@@ -275,13 +281,16 @@ fn a_port_open_joins_a_listed_tunnel_already_open_for_its_key(cx: &mut TestAppCo
     let listed = key(8080);
     cx.update(|_, cx| {
         view.update(cx, |view, _| {
-            assert!(view.port_forwards.start(&listed, Origin::Listed).is_ok());
-            let attempt = view.port_forwards.attempt_listed(&listed).unwrap();
-            assert_eq!(
-                view.port_forwards
-                    .finish_listed(&listed, &attempt, Tunnel::new(&attempt, 40_018)),
-                Some(40_018)
-            );
+            let child = std::process::Command::new("/bin/sh")
+                .args(["-c", "exec sleep 600"])
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .unwrap();
+            view.port_forwards
+                .finish_listed_handle(&listed, child, 40_018);
+            assert!(view.port_forwards.is_open_listed(&listed));
         })
     });
     match start(&view, cx, 8080).unwrap() {

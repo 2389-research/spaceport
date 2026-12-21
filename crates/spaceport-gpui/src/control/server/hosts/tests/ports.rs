@@ -62,7 +62,7 @@ fn a_port_says_where_this_machine_reaches_it() {
 #[cfg(unix)]
 #[test]
 fn a_tunnelled_port_reports_its_local_address() {
-    use crate::listening_ports::{Key, Tunnel};
+    use crate::listening_ports::Key;
     let mut forwards = PortForwards::default();
     let child = std::process::Command::new("/bin/sh")
         .args(["-c", "sleep 30"])
@@ -73,7 +73,7 @@ fn a_tunnelled_port_reports_its_local_address() {
         address: None,
         port: 5173,
     };
-    forwards.insert_listed(key, Tunnel::around(child, 5173));
+    forwards.insert_listed(key, child, 5173);
     let listed = port_info(&port(5173, Bind::Any), &remote(), &forwards, &[]);
     assert_eq!(listed.local_url.as_deref(), Some("http://127.0.0.1:5173/"));
     // Dropping the forwards kills and reaps the child.

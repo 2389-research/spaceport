@@ -12,8 +12,8 @@ fn reports_move_a_forward_to_listening_then_ended_and_say_so() {
         state: State::Starting,
         remembered: None,
         handle: None,
-        tunnel: None,
         attempt: None,
+        scripted: None,
     };
     assert_eq!(forward.url(), None);
     let notice = forward.apply(ForwardEvent::Listening { local_port: 10080 });
@@ -96,24 +96,6 @@ fn stopping_removes_only_the_named_forward_and_hosts_that_leave_lose_theirs() {
 }
 
 #[test]
-fn only_a_running_forward_of_that_host_and_port_can_be_reused() {
-    let mut forwards = PortForwards::default();
-    forwards.fixture("box", 3000, State::Starting);
-    forwards.fixture("box", 4000, State::Listening { local_port: 14_000 });
-    forwards.fixture("box", 5000, State::Ended("gone".into()));
-    assert_eq!(forwards.reuse("box", 3000), Some(Reuse::Starting));
-    assert_eq!(
-        forwards.reuse("box", 4000),
-        Some(Reuse::Listening { local_port: 14_000 })
-    );
-    // An ended forward holds no port, and the local port is not the key.
-    assert_eq!(forwards.reuse("box", 5000), None);
-    assert_eq!(forwards.reuse("box", 14_000), None);
-    assert_eq!(forwards.reuse("other", 4000), None);
-    assert_eq!(forwards.reuse("box", 0), None);
-}
-
-#[test]
 fn a_listed_tunnel_is_not_listed_as_a_hand_started_forward() {
     let mut forwards = PortForwards::default();
     let key = Key {
@@ -121,13 +103,9 @@ fn a_listed_tunnel_is_not_listed_as_a_hand_started_forward() {
         address: None,
         port: 3000,
     };
-    assert!(forwards.start(&key, Origin::Listed).is_ok());
+    assert!(forwards.start_scripted(&key, Some(41_000)).is_ok());
     assert!(forwards.for_host("box").next().is_none());
-    let attempt = forwards.attempt_listed(&key).unwrap();
-    assert_eq!(
-        forwards.finish_listed(&key, &attempt, Tunnel::new(&attempt, 41_000)),
-        Some(41_000)
-    );
+    assert!(within_listening(&mut forwards, &key, 41_000));
     // A clicked tunnel stays out of the host menu's hand-started list.
     assert!(forwards.for_host("box").next().is_none());
 }
@@ -141,19 +119,15 @@ fn a_listed_tunnel_ends_when_unlisted_while_a_hand_started_one_stays_ended() {
         address: None,
         port: 3000,
     };
-    assert!(forwards.start(&key, Origin::Listed).is_ok());
-    let attempt = forwards.attempt_listed(&key).unwrap();
-    assert_eq!(
-        forwards.finish_listed(&key, &attempt, Tunnel::new(&attempt, 41_000)),
-        Some(41_000)
-    );
+    assert!(forwards.start_scripted(&key, Some(41_000)).is_ok());
+    assert!(within_listening(&mut forwards, &key, 41_000));
     assert!(forwards.is_open_listed(&key));
     assert!(
         forwards.retain_listed(|_| false),
         "the open listed tunnel went away"
     );
     assert!(!forwards.is_open_listed(&key));
-    assert!(forwards.attempt_listed(&key).is_none());
+    assert!(!forwards.is_opening_listed(&key));
     let manual: Vec<_> = forwards
         .for_host("box")
         .map(|forward| (forward.remote_port().get(), forward.state().clone()))
@@ -169,7 +143,7 @@ fn a_live_listed_tunnel_refuses_a_second_hand_started_forward() {
         address: None,
         port: 3000,
     };
-    assert!(forwards.start(&key, Origin::Listed).is_ok());
+    assert!(forwards.start_scripted(&key, Some(41_000)).is_ok());
     assert!(matches!(
         forwards.insert(&Key::manual("box", port(3000)), || unreachable!()),
         Err(crate::Error::PortForward(Error::Duplicate(3000)))
@@ -194,7 +168,7 @@ fn hand_started_and_listed_forwards_share_one_bound() {
         port: 9999,
     };
     assert!(matches!(
-        forwards.start(&key, Origin::Listed),
+        forwards.start_scripted(&key, Some(41_000)),
         Err(crate::Error::PortForward(Error::Limit(LIMIT)))
     ));
 }
@@ -212,7 +186,7 @@ fn a_refused_listed_start_keeps_the_manual_ended_row() {
         port: 9999,
     };
     assert!(matches!(
-        forwards.start(&key, Origin::Listed),
+        forwards.start_scripted(&key, Some(41_000)),
         Err(crate::Error::PortForward(Error::Limit(LIMIT)))
     ));
     let ended: Vec<_> = forwards
@@ -232,8 +206,55 @@ fn a_listed_start_replaces_an_ended_hand_started_forward_of_the_same_key() {
         address: None,
         port: 3000,
     };
-    assert!(forwards.start(&key, Origin::Listed).is_ok());
+    assert!(forwards.start_scripted(&key, Some(41_000)).is_ok());
+    assert!(forwards.for_host("box").next().is_none());
+    assert!(forwards.is_opening_listed(&key));
+}
+
+#[test]
+fn a_scripted_listed_result_reports_its_local_port_once() {
+    let mut forwards = PortForwards::default();
+    let key = Key {
+        target: "box".into(),
+        address: None,
+        port: 3000,
+    };
+    assert!(forwards.start_scripted(&key, Some(41_000)).is_ok());
+    let reports = forwards.poll();
+    assert!(matches!(
+        reports.as_slice(),
+        [Report::ListedListening { key: reported, local_port: 41_000 }] if *reported == key
+    ));
+    assert_eq!(forwards.live_local(&key), Some(41_000));
+    assert!(forwards.poll().is_empty(), "a report is consumed once");
+}
+
+#[test]
+fn a_scripted_listed_failure_hides_its_row() {
+    let mut forwards = PortForwards::default();
+    let key = Key {
+        target: "box".into(),
+        address: None,
+        port: 3000,
+    };
+    assert!(forwards.start_scripted(&key, None).is_ok());
+    let reports = forwards.poll();
+    assert!(matches!(
+        reports.as_slice(),
+        [Report::ListedFailed { key: reported, .. }] if *reported == key
+    ));
+    assert!(!forwards.is_open_listed(&key));
+    assert!(!forwards.is_opening_listed(&key));
     assert!(forwards.for_host("box").next().is_none());
 }
 
-mod reuse;
+fn within_listening(forwards: &mut PortForwards, key: &Key, local: u16) -> bool {
+    let reports = forwards.poll();
+    matches!(
+        reports.as_slice(),
+        [Report::ListedListening { key: reported, local_port }]
+            if *reported == *key && *local_port == local
+    ) && forwards.is_open_listed(key)
+}
+
+mod lookup;

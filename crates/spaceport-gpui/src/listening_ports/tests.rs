@@ -3,13 +3,12 @@
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use super::{
-    Daemon, ListeningPorts, Reading,
+    Daemon, Key, ListeningPorts, Reading,
     scan::{Bind, COMMAND, Link, MAX_ARGS, MAX_PORTS, Origin, Port, Scan, parse},
-    tunnel::{self, Key},
 };
 use crate::Error;
 #[cfg(unix)]
-use crate::port_forward::{self, Origin as ForwardOrigin, PortForwards};
+use crate::port_forward::{self, PortForwards};
 use spaceport_client::ConnectTarget;
 use spaceport_remote::Host;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -17,7 +16,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 mod core_terminals;
 mod en_xa;
 mod excluded_processes;
-mod forward_reuse;
+mod forward_lookup;
 #[cfg(unix)]
 mod repeated_scans;
 mod shell_errors;
@@ -349,40 +348,7 @@ fn a_local_daemon_owns_the_api_socket_beside_its_client_socket() {
     assert!(!custom.owns("/run/x/herdr.sock"));
 }
 
-#[test]
-fn a_tunnel_keeps_its_local_port_while_it_is_free() {
-    let free = |port: u16| Ok(if port == 0 { 50000 } else { port });
-    assert_eq!(tunnel::pick(Some(41000), free).unwrap(), 41000);
-    assert_eq!(tunnel::pick(None, free).unwrap(), 50000);
-    let taken = |port: u16| {
-        if port == 41000 {
-            Err(std::io::ErrorKind::AddrInUse.into())
-        } else {
-            Ok(50001)
-        }
-    };
-    assert_eq!(tunnel::pick(Some(41000), taken).unwrap(), 50001);
-    // The real binder never offers a port someone holds.
-    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let busy = held.local_addr().unwrap().port();
-    let other = tunnel::free_port(Some(busy)).unwrap();
-    assert!(other != busy && other != 0);
-}
-
-#[test]
-fn a_bad_target_never_starts_ssh() {
-    let key = Key {
-        target: "-oProxyCommand=bad".into(),
-        address: None,
-        port: 3000,
-    };
-    assert!(matches!(
-        tunnel::open(&key, None, &tunnel::Attempt::default()),
-        Err(Error::Client(_))
-    ));
-}
-
-/// A child that runs until killed, standing in for `ssh -N`.
+/// A child that runs until killed, standing in for an SSH master.
 #[cfg(unix)]
 fn idle_child() -> std::process::Child {
     std::process::Command::new("/bin/sh")
@@ -414,49 +380,44 @@ fn gone(pid: u32) -> bool {
 }
 
 #[cfg(unix)]
-#[test]
-fn tunnels_close_with_their_port_and_never_open_twice() {
-    let key = Key {
+fn listed(port: u16) -> Key {
+    Key {
         target: "devbox".into(),
         address: None,
-        port: 5173,
-    };
+        port,
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn tunnels_close_with_their_port_and_never_open_twice() {
+    let key = listed(5173);
     let mut forwards = PortForwards::default();
     assert_eq!(
-        forwards
-            .start(&key, ForwardOrigin::Listed)
-            .unwrap()
-            .preferred(),
+        forwards.start_scripted(&key, Some(41_000)).unwrap(),
         Some(5173),
         "the server's own number first"
     );
     assert!(
         matches!(
-            forwards.start(&key, ForwardOrigin::Listed),
+            forwards.start_scripted(&key, Some(41_000)),
             Err(Error::PortForward(port_forward::Error::Duplicate(_)))
         ),
         "one attempt at a time"
     );
     let child = idle_child();
     let pid = child.id();
+    forwards.finish_listed_handle(&key, child, 41_000);
+    assert_eq!(forwards.live_local(&key), Some(41_000));
+    // A retry while the tunnel is open keeps it until the replacement listens
+    // or fails, and prefers the same local port.
+    assert_eq!(forwards.start_scripted(&key, None).unwrap(), Some(41_000));
     assert_eq!(
-        forwards.finish_listed(
-            &key,
-            &forwards.attempt_listed(&key).unwrap(),
-            tunnel::Tunnel::around(child, 41000)
-        ),
-        Some(41000)
+        forwards.poll().len(),
+        1,
+        "the replacement attempt's failure reports"
     );
-    assert_eq!(forwards.local_listed(&key), Some(41000));
-    // Reopening after a close prefers the same local port.
-    assert_eq!(
-        forwards
-            .start(&key, ForwardOrigin::Listed)
-            .unwrap()
-            .preferred(),
-        Some(41000)
-    );
-    forwards.fail_listed(&key, &forwards.attempt_listed(&key).unwrap());
+    assert_eq!(forwards.live_local(&key), Some(41_000));
     // The port stops listening: its tunnel's child is killed and reaped.
     forwards.retain_listed(|_| false);
     assert_eq!(forwards.listed_len(), 0);
@@ -466,33 +427,12 @@ fn tunnels_close_with_their_port_and_never_open_twice() {
 #[cfg(unix)]
 #[test]
 fn a_tunnel_can_be_closed_by_hand_and_reopens_on_its_old_port() {
-    let (mine, other) = (
-        Key {
-            target: "devbox".into(),
-            address: None,
-            port: 5173,
-        },
-        Key {
-            target: "devbox".into(),
-            address: None,
-            port: 5174,
-        },
-    );
+    let (mine, other) = (listed(5173), listed(5174));
     let mut forwards = PortForwards::default();
     let (child, kept) = (idle_child(), idle_child());
     let (pid, kept_pid) = (child.id(), kept.id());
-    assert!(forwards.start(&mine, ForwardOrigin::Listed).is_ok());
-    forwards.finish_listed(
-        &mine,
-        &forwards.attempt_listed(&mine).unwrap(),
-        tunnel::Tunnel::around(child, 41005),
-    );
-    assert!(forwards.start(&other, ForwardOrigin::Listed).is_ok());
-    forwards.finish_listed(
-        &other,
-        &forwards.attempt_listed(&other).unwrap(),
-        tunnel::Tunnel::around(kept, 41006),
-    );
+    forwards.finish_listed_handle(&mine, child, 41_005);
+    forwards.finish_listed_handle(&other, kept, 41_006);
     assert!(forwards.is_open_listed(&mine));
 
     assert!(forwards.close_listed(&mine));
@@ -503,55 +443,40 @@ fn a_tunnel_can_be_closed_by_hand_and_reopens_on_its_old_port() {
     assert!(!gone(kept_pid));
     assert!(!forwards.close_listed(&mine), "nothing left to close");
     assert_eq!(
-        forwards
-            .start(&mine, ForwardOrigin::Listed)
-            .unwrap()
-            .preferred(),
-        Some(41005)
+        forwards.start_scripted(&mine, Some(41_007)).unwrap(),
+        Some(41_005)
     );
+    forwards.close_all_listed();
 }
 
 #[cfg(unix)]
 #[test]
 fn closing_a_tunnel_still_opening_drops_its_result() {
-    let key = Key {
-        target: "devbox".into(),
-        address: None,
-        port: 8081,
-    };
+    let key = listed(8081);
     let mut forwards = PortForwards::default();
-    assert!(forwards.start(&key, ForwardOrigin::Listed).is_ok());
-    let attempt = forwards.attempt_listed(&key).unwrap();
+    assert!(forwards.start_scripted(&key, Some(41_007)).is_ok());
     assert!(forwards.close_listed(&key));
-    let child = idle_child();
-    let pid = child.id();
-    assert_eq!(
-        forwards.finish_listed(&key, &attempt, tunnel::Tunnel::around(child, 41007)),
-        None
-    );
+    assert!(forwards.poll().is_empty());
     assert!(!forwards.is_open_listed(&key));
-    assert!(gone(pid));
+    assert!(!forwards.is_opening_listed(&key));
 }
 
 #[cfg(unix)]
 #[test]
 fn closing_all_kills_a_tunnel_that_is_still_connecting() {
-    let key = Key {
-        target: "devbox".into(),
-        address: None,
-        port: 3002,
-    };
+    let key = listed(3002);
     let mut forwards = PortForwards::default();
-    assert!(forwards.start(&key, ForwardOrigin::Listed).is_ok());
-    // The background task's child, owned by the attempt while connecting.
-    let attempt = forwards.attempt_listed(&key).unwrap();
-    attempt.adopt(idle_child());
+    let child = idle_child();
+    let pid = child.id();
+    forwards.insert_listed_attempt(key.clone(), child);
+    assert!(forwards.is_opening_listed(&key));
 
     forwards.close_all_listed();
 
-    assert!(killed(&attempt), "the connecting child outlived close_all");
+    assert!(gone(pid), "the connecting child outlived close_all");
+    assert!(!forwards.is_opening_listed(&key));
     assert!(
-        !forwards.fail_listed(&key, &attempt),
+        forwards.poll().is_empty(),
         "nobody waits for the cancelled attempt"
     );
 }
@@ -560,15 +485,11 @@ fn closing_all_kills_a_tunnel_that_is_still_connecting() {
 #[test]
 fn closing_a_connecting_port_by_hand_or_when_it_unlists_kills_its_child() {
     for by_hand in [true, false] {
-        let key = Key {
-            target: "devbox".into(),
-            address: None,
-            port: 3003,
-        };
+        let key = listed(3003);
         let mut forwards = PortForwards::default();
-        assert!(forwards.start(&key, ForwardOrigin::Listed).is_ok());
-        let attempt = forwards.attempt_listed(&key).unwrap();
-        attempt.adopt(idle_child());
+        let child = idle_child();
+        let pid = child.id();
+        forwards.insert_listed_attempt(key.clone(), child);
 
         if by_hand {
             assert!(forwards.close_listed(&key));
@@ -579,56 +500,45 @@ fn closing_a_connecting_port_by_hand_or_when_it_unlists_kills_its_child() {
             );
         }
 
-        assert!(killed(&attempt), "by_hand={by_hand}");
+        assert!(gone(pid), "by_hand={by_hand}");
+        assert!(!forwards.is_opening_listed(&key));
     }
 }
 
 #[cfg(unix)]
 #[test]
-fn an_attempt_cancelled_before_its_child_exists_kills_it_on_arrival() {
-    let attempt = tunnel::Attempt::default();
-    attempt.cancel();
-    attempt.adopt(idle_child());
-    assert!(killed(&attempt));
-}
-
-#[cfg(unix)]
-#[test]
-fn quitting_kills_a_finished_tunnel_still_on_its_way_to_the_window() {
-    let key = Key {
-        target: "devbox".into(),
-        address: None,
-        port: 3004,
-    };
+fn closing_all_tunnels_kills_every_child() {
+    let (open, opening) = (listed(3000), listed(3001));
     let mut forwards = PortForwards::default();
-    assert!(forwards.start(&key, ForwardOrigin::Listed).is_ok());
-    let attempt = forwards.attempt_listed(&key).unwrap();
-    attempt.adopt(idle_child());
-    // SSH reported ready; the result has not reached `finish` yet.
-    let in_flight = tunnel::Tunnel::new(&attempt, 41011);
+    let open_child = idle_child();
+    let open_pid = open_child.id();
+    forwards.finish_listed_handle(&open, open_child, 41_003);
+    let attempt_child = idle_child();
+    let attempt_pid = attempt_child.id();
+    forwards.insert_listed_attempt(opening.clone(), attempt_child);
 
     forwards.close_all_listed();
 
-    assert!(
-        killed(&attempt),
-        "the finished tunnel's child outlived quit"
+    assert_eq!(forwards.listed_len(), 0);
+    assert!(gone(open_pid), "the open tunnel's child outlived close_all");
+    assert!(gone(attempt_pid), "the opening child outlived close_all");
+    assert_eq!(
+        forwards.start_scripted(&open, Some(41_004)).unwrap(),
+        Some(3000),
+        "no stale local port kept"
     );
-    assert_eq!(forwards.finish_listed(&key, &attempt, in_flight), None);
+    forwards.close_all_listed();
 }
 
 #[cfg(unix)]
 #[test]
 fn retain_reports_when_a_dead_tunnel_is_pruned() {
-    let key = Key {
-        target: "devbox".into(),
-        address: None,
-        port: 9001,
-    };
+    let key = listed(9001);
     let mut forwards = PortForwards::default();
     let mut child = idle_child();
     child.kill().unwrap();
     child.wait().unwrap();
-    forwards.insert_listed(key.clone(), tunnel::Tunnel::around(child, 41008));
+    forwards.insert_listed(key.clone(), child, 41_008);
     assert!(
         forwards.retain_listed(|_| true),
         "the redraw must be requested"
@@ -637,211 +547,61 @@ fn retain_reports_when_a_dead_tunnel_is_pruned() {
     assert!(!forwards.retain_listed(|_| true), "nothing more changed");
 }
 
-/// Whether the child `attempt` holds was killed, waiting a bounded while.
-/// The attempt only kills it; reaping is its owner's job, so this reaps it
-/// here, which works on every Unix rather than reading `/proc`.
-#[cfg(unix)]
-fn killed(attempt: &tunnel::Attempt) -> bool {
-    use std::os::unix::process::ExitStatusExt;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while std::time::Instant::now() < deadline {
-        if let Some(status) = attempt.try_wait().unwrap() {
-            // `Child::kill` sends SIGKILL on every Unix.
-            return status.signal() == Some(9);
-        }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    false
-}
-
-#[cfg(unix)]
-#[test]
-fn closing_all_tunnels_kills_every_child_and_drops_late_results() {
-    let (open, opening) = (
-        Key {
-            target: "devbox".into(),
-            address: None,
-            port: 3000,
-        },
-        Key {
-            target: "devbox".into(),
-            address: None,
-            port: 3001,
-        },
-    );
-    let mut forwards = PortForwards::default();
-    let child = idle_child();
-    let pid = child.id();
-    forwards.insert_listed(open.clone(), tunnel::Tunnel::around(child, 41003));
-    assert!(forwards.start(&opening, ForwardOrigin::Listed).is_ok());
-    let attempt = forwards.attempt_listed(&opening).unwrap();
-
-    forwards.close_all_listed();
-
-    assert_eq!(forwards.listed_len(), 0);
-    assert!(gone(pid), "the tunnel's child outlived close_all");
-    // The attempt still in flight finds nobody waiting for it.
-    let late = idle_child();
-    let late_pid = late.id();
-    assert_eq!(
-        forwards.finish_listed(&opening, &attempt, tunnel::Tunnel::around(late, 41004)),
-        None
-    );
-    assert!(gone(late_pid));
-    assert_eq!(
-        forwards
-            .start(&open, ForwardOrigin::Listed)
-            .unwrap()
-            .preferred(),
-        Some(3000),
-        "no stale local port kept"
-    );
-}
-
 #[cfg(unix)]
 #[test]
 fn a_tunnel_finished_after_its_port_closed_is_dropped() {
-    let key = Key {
-        target: "devbox".into(),
-        address: None,
-        port: 8080,
-    };
+    let key = listed(8080);
     let mut forwards = PortForwards::default();
-    assert!(forwards.start(&key, ForwardOrigin::Listed).is_ok());
-    let attempt = forwards.attempt_listed(&key).unwrap();
-    forwards.retain_listed(|_| false);
     let child = idle_child();
     let pid = child.id();
-    assert_eq!(
-        forwards.finish_listed(&key, &attempt, tunnel::Tunnel::around(child, 41001)),
-        None
-    );
-    assert_eq!(forwards.local_listed(&key), None);
+    forwards.insert_listed_attempt(key.clone(), child);
+    assert!(!forwards.retain_listed(|_| false));
     assert!(gone(pid));
+    assert!(forwards.poll().is_empty());
+    assert_eq!(forwards.live_local(&key), None);
 }
 
 #[cfg(unix)]
 #[test]
 fn a_dead_tunnel_is_forgotten() {
-    let key = Key {
-        target: "devbox".into(),
-        address: None,
-        port: 9000,
-    };
+    let key = listed(9000);
     let mut forwards = PortForwards::default();
     let mut child = idle_child();
     child.kill().unwrap();
     child.wait().unwrap();
-    forwards.insert_listed(key.clone(), tunnel::Tunnel::around(child, 41002));
-    assert_eq!(forwards.local_listed(&key), None);
+    forwards.insert_listed(key.clone(), child, 41_002);
+    assert_eq!(forwards.live_local(&key), None);
     assert_eq!(forwards.listed_len(), 0);
-}
-
-/// A child printing `script`'s output on a pipe, standing in for `ssh -N`.
-#[cfg(unix)]
-fn scripted(script: &str) -> (std::process::Child, std::process::ChildStdout) {
-    let mut child = std::process::Command::new("/bin/sh")
-        .args(["-c", script])
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .unwrap();
-    let stdout = child.stdout.take().unwrap();
-    (child, stdout)
-}
-
-#[cfg(unix)]
-#[test]
-fn another_process_on_the_port_is_never_taken_for_the_tunnel() {
-    // Something else already listens on the port the tunnel was given; a
-    // probe would connect to it. SSH has not said it holds the port, so the
-    // tunnel is not ready, however long the port answers.
-    let squatter = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let _port = squatter.local_addr().unwrap().port();
-    let (mut child, stdout) = scripted("exec sleep 600");
-    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(300);
-    let result = tunnel::ready(|| child.try_wait(), stdout, deadline);
-    child.kill().unwrap();
-    child.wait().unwrap();
-    assert!(
-        matches!(result, Err(Error::Tunnel(tunnel::Error::Timeout))),
-        "{result:?}"
-    );
-}
-
-#[cfg(unix)]
-#[test]
-fn a_tunnel_is_ready_once_ssh_prints_its_line() {
-    let (mut child, stdout) =
-        scripted("echo 'shell noise'; echo herdr-forward-ready; exec sleep 600");
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    let result = tunnel::ready(|| child.try_wait(), stdout, deadline);
-    child.kill().unwrap();
-    child.wait().unwrap();
-    assert!(result.is_ok(), "{result:?}");
-}
-
-#[cfg(unix)]
-#[test]
-fn ssh_ending_before_its_forward_is_bound_reports_why() {
-    // ExitOnForwardFailure: a taken port ends SSH before LocalCommand runs.
-    let (mut child, stdout) = scripted("echo 'bind failed' >&2; exit 255");
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    match tunnel::ready(|| child.try_wait(), stdout, deadline) {
-        Err(Error::Tunnel(tunnel::Error::Exited(status))) => assert_eq!(status.code(), Some(255)),
-        other => panic!("expected the exit status, got {other:?}"),
-    }
 }
 
 #[cfg(unix)]
 #[test]
 fn a_local_port_is_never_handed_back_to_a_previous_remote_port() {
-    let first = Key {
-        target: "devbox".into(),
-        address: None,
-        port: 3000,
-    };
-    let second = Key {
-        target: "devbox".into(),
-        address: None,
-        port: 4000,
-    };
+    let (first, second) = (listed(3000), listed(4000));
     let mut forwards = PortForwards::default();
-    assert!(forwards.start(&first, ForwardOrigin::Listed).is_ok());
-    let (exiting, _) = scripted("exit 0");
-    assert_eq!(
-        forwards.finish_listed(
-            &first,
-            &forwards.attempt_listed(&first).unwrap(),
-            tunnel::Tunnel::around(exiting, 41000)
-        ),
-        Some(41000)
-    );
+    let child = idle_child();
+    let pid = child.id();
+    forwards.finish_listed_handle(&first, child, 41_000);
     // The first tunnel dies; its local port is reused by the second.
+    let killed = std::process::Command::new("/bin/kill")
+        .args(["-9", &pid.to_string()])
+        .status()
+        .unwrap();
+    assert!(killed.success());
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while forwards.local_listed(&first).is_some() {
+    while forwards.live_local(&first).is_some() {
         assert!(
             std::time::Instant::now() < deadline,
             "the child never exited"
         );
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    assert!(forwards.start(&second, ForwardOrigin::Listed).is_ok());
-    assert_eq!(
-        forwards.finish_listed(
-            &second,
-            &forwards.attempt_listed(&second).unwrap(),
-            tunnel::Tunnel::around(idle_child(), 41000)
-        ),
-        Some(41000)
-    );
+    assert!(forwards.start_scripted(&second, Some(41_000)).is_ok());
+    assert!(forwards.poll().len() == 1);
+    assert_eq!(forwards.live_local(&second), Some(41_000));
     // Reopening the first must not prefer the port now showing the second.
     assert_eq!(
-        forwards
-            .start(&first, ForwardOrigin::Listed)
-            .unwrap()
-            .preferred(),
+        forwards.start_scripted(&first, Some(41_001)).unwrap(),
         Some(3000)
     );
     forwards.retain_listed(|_| false);

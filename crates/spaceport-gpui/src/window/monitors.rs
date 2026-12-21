@@ -4,13 +4,18 @@
 // i18n: migrated
 
 use super::{Flash, SpaceportWindow};
-use gpui::Context;
+use crate::{
+    i18n::{Localize, fl},
+    port_forward::Report,
+};
+use gpui::{Context, Window};
 
 impl SpaceportWindow {
     /// Listening ports are scanned on the connected hosts.
     pub(super) fn update_listening_ports(&mut self) -> bool {
         if !self.config.show_listening_ports {
             self.port_forwards.close_all_listed();
+            self.listening_ports.clear_opening();
             return self.listening_ports.poll(Vec::new());
         }
         let hosts = self.watched_hosts();
@@ -66,8 +71,9 @@ impl SpaceportWindow {
 
     /// Forwards outlive a dropped connection, since SSH may still reach the
     /// host, but end once their host is removed or disabled. A report the
-    /// user did not just ask for is flashed.
-    pub(crate) fn update_port_forwards(&mut self, cx: &mut Context<Self>) {
+    /// user did not just ask for is flashed; a listed tunnel opens its
+    /// waiting pages once it reports.
+    pub(crate) fn update_port_forwards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let endpoints = &self.endpoints;
         let mut changed = self.port_forwards.retain_hosts(|target| {
             endpoints.iter().any(|endpoint| {
@@ -77,15 +83,39 @@ impl SpaceportWindow {
                         .is_some_and(|(saved, _)| saved == target)
             })
         });
-        let notices = self.port_forwards.poll();
-        if let Some(notice) = notices.last() {
-            let flash = match notice {
+        let reports = self.port_forwards.poll();
+        let mut notice = None;
+        for report in reports {
+            changed = true;
+            match report {
+                Report::Notice(report) => notice = Some(report),
+                Report::ListedListening { key, local_port } => {
+                    self.open_listed_pages(&key, local_port, window, cx);
+                }
+                Report::ListedFailed { key, error } => {
+                    if self.listening_ports.remove_opening(&key) {
+                        self.show_flash(
+                            Flash::warning(fl!(
+                                "listening-ports-open-failed",
+                                port = key.port.to_string(),
+                                error = error.localize()
+                            )),
+                            cx,
+                        );
+                    }
+                }
+            }
+        }
+        if let Some(notice) = notice {
+            let flash = match &notice {
                 crate::port_forward::Notice::Listening { .. } => Flash::success(notice.text()),
                 crate::port_forward::Notice::Ended { .. } => Flash::warning(notice.text()),
             };
             self.show_flash(flash, cx);
-            changed = true;
         }
+        let forwards = &self.port_forwards;
+        self.listening_ports
+            .retain_opening(|key| forwards.is_opening_listed(key));
         if changed {
             cx.notify();
         }

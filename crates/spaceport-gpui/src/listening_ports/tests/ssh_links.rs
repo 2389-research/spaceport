@@ -4,7 +4,7 @@
 //! on its own number when that is free.
 
 use super::*;
-use crate::port_forward::{Origin as ForwardOrigin, PortForwards};
+use crate::port_forward::PortForwards;
 
 fn key(port: u16, address: Option<IpAddr>) -> Key {
     Key {
@@ -42,54 +42,35 @@ fn a_first_tunnel_prefers_the_servers_own_port() {
     let mut forwards = PortForwards::default();
     assert_eq!(
         forwards
-            .start(&key(5173, None), ForwardOrigin::Listed)
-            .unwrap()
-            .preferred(),
+            .start_scripted(&key(5173, None), Some(5173))
+            .unwrap(),
         Some(5173)
     );
     // A privileged port moves up as the host menu's Forward port moves it.
     assert_eq!(
         forwards
-            .start(&key(80, None), ForwardOrigin::Listed)
-            .unwrap()
-            .preferred(),
+            .start_scripted(&key(80, None), Some(10080))
+            .unwrap(),
         Some(10080)
     );
     forwards.close_all_listed();
 }
 
-#[cfg(unix)]
 #[test]
 fn a_port_another_remote_port_last_used_is_not_preferred() {
     let mut forwards = PortForwards::default();
     let first = key(3000, None);
     let second = key(41000, None);
-    assert!(forwards.start(&first, ForwardOrigin::Listed).is_ok());
+    assert!(forwards.start_scripted(&first, Some(41_000)).is_ok());
+    assert!(forwards.poll().len() == 1);
     // 3000 was taken here, so the first remote port got 41000.
-    assert_eq!(
-        forwards.finish_listed(
-            &first,
-            &forwards.attempt_listed(&first).unwrap(),
-            tunnel::Tunnel::around(idle_child(), 41000)
-        ),
-        Some(41000)
-    );
     assert!(forwards.close_listed(&first));
     // A page may still show the first server at 41000.
-    assert_eq!(
-        forwards
-            .start(&second, ForwardOrigin::Listed)
-            .unwrap()
-            .preferred(),
-        None
-    );
-    assert!(forwards.fail_listed(&second, &forwards.attempt_listed(&second).unwrap()));
+    assert_eq!(forwards.start_scripted(&second, None).unwrap(), None);
+    assert!(forwards.poll().len() == 1, "the refused attempt reports");
     // The first keeps its remembered port.
     assert_eq!(
-        forwards
-            .start(&first, ForwardOrigin::Listed)
-            .unwrap()
-            .preferred(),
+        forwards.start_scripted(&first, Some(41_000)).unwrap(),
         Some(41000)
     );
     forwards.close_all_listed();

@@ -518,21 +518,24 @@ link may have died unnoticed. Local connections ignore it. Any complete inbound 
 probe, independently of the initial-snapshot deadline. As with local connections, continuously drain
 events: event backpressure pauses transport processing, including health checks.
 
-`PortForward::start(target, remote_port)` forwards a saved host's loopback port
-to `127.0.0.1` and returns at once. A worker thread starts one `ssh -N` master
-on a control socket in a fresh owner-only directory, waits for it to
-authenticate, and asks it to listen with `ssh -O forward -L`: the preferred port
-(`preferred_local_port`), then once more on a port the system picks. That
-request succeeds only when this master itself binds the port, so a listener
-another process took first is never reported. It reports
-`ForwardEvent::Listening`, then `ForwardEvent::Ended` when the master exits,
-every port is refused, or the master does not connect within 30 seconds.
-`stop`, or dropping the handle, kills the master without waiting; the worker
-reaps it and removes its directory. `alive` says without blocking whether the
-master still runs, ahead of the worker's `Ended` report, for a caller about to
-open a listening forward's page. Nothing reconnects. Callers name the remote
-port, so discovery stays elsewhere. Windows OpenSSH has no control master, so
-there `PortForward::start` returns `ssh::Error::Unsupported`; `forward_command`,
+`PortForward::start(target, remote_port, address, preferred)` forwards a saved
+host's port to `127.0.0.1` and returns at once. `address` is the remote address
+to dial, or None for the remote's `localhost`; `preferred` is the local port
+tried first, or None to ask only for one the system picks. A worker thread
+starts one `ssh -N` master on a control socket in a fresh owner-only directory,
+waits for it to authenticate, and asks it to listen with `ssh -O forward -L`:
+the preferred port, then once more on a port the system picks. That request
+succeeds only when this master itself binds the port, so a listener another
+process took first is never reported. It reports `ForwardEvent::Listening`,
+then `ForwardEvent::Ended` when the master exits, every port is refused, or the
+master does not connect within 30 seconds. `stop`, or dropping the handle, kills
+the master without waiting; the worker reaps it and removes its directory.
+`alive` says without blocking whether the master still runs, ahead of the
+worker's `Ended` report, for a caller about to open a listening forward's page.
+Nothing reconnects. Callers name the remote port, so discovery stays elsewhere.
+Both hand-started forwards and clicked listening-port tunnels use this one
+child mechanism. Windows OpenSSH has no control master, so there
+`PortForward::start` returns `ssh::Error::Unsupported`; `forward_command`,
 which holds its forward in its own child, works on Windows too.
 
 On Unix the bridge hands the `ssh` child one end of a socket pair as its

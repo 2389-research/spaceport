@@ -165,7 +165,6 @@ impl Localize for Error {
             Self::TabLayout(error) => error.localize(),
             Self::Toml(error) => error.to_string(),
             Self::TomlEdit(error) => error.to_string(),
-            Self::Tunnel(error) => error.localize(),
             Self::UnsupportedCommand => fl!("error-unsupported-command"),
             Self::Updates(error) => error.localize(),
             Self::WorkspaceDocument(error) => error.to_string(),

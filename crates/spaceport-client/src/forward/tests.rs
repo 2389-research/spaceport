@@ -133,7 +133,7 @@ fn the_master_is_private_to_the_forward_and_the_request_binds_loopback_only() {
     assert!(!args.contains(&OsStr::new("ClearAllForwardings=yes")));
     assert_eq!(&args[args.len() - 2..], ["--", "penso@box"]);
 
-    let request = forward_command("penso@box", socket, 13000, 3000);
+    let request = forward_command("penso@box", socket, 13000, None, 3000);
     let args: Vec<&OsStr> = request.get_args().collect();
     assert!(args.contains(&OsStr::new("ControlPath=/tmp/herdr-fwd-1-1/c%%h")));
     let at = args.iter().position(|arg| *arg == "-O").unwrap();
@@ -141,6 +141,16 @@ fn the_master_is_private_to_the_forward_and_the_request_binds_loopback_only() {
     assert_eq!(args[at + 2], "-L");
     assert_eq!(args[at + 3], "127.0.0.1:13000:localhost:3000");
     assert_eq!(&args[args.len() - 2..], ["--", "penso@box"]);
+
+    let bound = forward_command(
+        "penso@box",
+        socket,
+        13000,
+        Some(Ipv4Addr::new(10, 0, 0, 2).into()),
+        3000,
+    );
+    let args: Vec<&OsStr> = bound.get_args().collect();
+    assert!(args.contains(&OsStr::new("127.0.0.1:13000:10.0.0.2:3000")));
 }
 
 #[test]
@@ -156,7 +166,7 @@ fn a_long_temporary_directory_falls_back_to_tmp_for_the_socket() {
 #[test]
 fn option_like_targets_are_refused_before_anything_runs() {
     assert!(matches!(
-        PortForward::start("-oProxyCommand=x", port(3000)),
+        PortForward::start("-oProxyCommand=x", port(3000), None, None),
         Err(Error::Ssh(ssh::Error::InvalidTarget))
     ));
 }
@@ -166,7 +176,7 @@ fn option_like_targets_are_refused_before_anything_runs() {
 #[test]
 fn a_granted_port_is_listening_and_stop_kills_the_master() {
     let dir = scratch("granted");
-    let forward = PortForward::start_with(port(3000), WAIT, master(&dir), grant(&dir, 0)).unwrap();
+    let forward = PortForward::start_with(Some(3000), WAIT, master(&dir), grant(&dir, 0)).unwrap();
     assert!(matches!(
         next_event(&forward),
         ForwardEvent::Listening { local_port: 3000 }
@@ -193,7 +203,7 @@ fn a_granted_port_is_listening_and_stop_kills_the_master() {
 fn a_port_taken_by_another_process_is_never_reported_as_the_forward() {
     let dir = scratch("taken");
     let forward =
-        PortForward::start_with(port(3000), WAIT, master(&dir), grant(&dir, 3000)).unwrap();
+        PortForward::start_with(Some(3000), WAIT, master(&dir), grant(&dir, 3000)).unwrap();
     let ForwardEvent::Listening { local_port } = next_event(&forward) else {
         panic!("expected Listening");
     };
@@ -205,7 +215,7 @@ fn a_port_taken_by_another_process_is_never_reported_as_the_forward() {
 #[test]
 fn a_master_refusing_every_port_ends_the_forward() {
     let dir = scratch("refused");
-    let forward = PortForward::start_with(port(3000), WAIT, master(&dir), |_, _| {
+    let forward = PortForward::start_with(Some(3000), WAIT, master(&dir), |_, _| {
         let mut command = Command::new("/bin/sh");
         command.args(["-c", "exit 255"]);
         command
@@ -226,7 +236,7 @@ fn a_master_that_exits_ends_the_forward_without_a_retry() {
     let count = dir.join("count");
     let script = format!("echo run >> '{}'; exit 255", count.display());
     let forward = PortForward::start_with(
-        port(3000),
+        Some(3000),
         WAIT,
         move |_| {
             let mut command = Command::new("/bin/sh");
@@ -252,7 +262,7 @@ fn a_master_that_never_connects_times_out_and_is_killed() {
     let pid_file = dir.join("pid");
     let script = format!("echo $$ > '{}'; exec sleep 30", pid_file.display());
     let forward = PortForward::start_with(
-        port(3000),
+        Some(3000),
         Duration::from_millis(300),
         move |_| {
             let mut command = Command::new("/bin/sh");
@@ -274,7 +284,7 @@ fn a_master_that_never_connects_times_out_and_is_killed() {
 #[test]
 fn a_master_that_cannot_start_ends_the_forward_with_its_cause() {
     let forward = PortForward::start_with(
-        port(3000),
+        Some(3000),
         WAIT,
         |_| Command::new("/nonexistent/herdr-test-ssh"),
         |_, _| unreachable!(),
@@ -313,7 +323,7 @@ fn a_forward_for_a_skipped_host_reads_no_known_hosts_ahead_of_the_default() {
 #[test]
 fn a_forward_is_alive_only_while_its_master_runs() {
     let dir = scratch("alive");
-    let forward = PortForward::start_with(port(3000), WAIT, master(&dir), grant(&dir, 0)).unwrap();
+    let forward = PortForward::start_with(Some(3000), WAIT, master(&dir), grant(&dir, 0)).unwrap();
     assert!(matches!(
         next_event(&forward),
         ForwardEvent::Listening { local_port: 3000 }
@@ -339,7 +349,7 @@ fn a_forward_is_alive_only_while_its_master_runs() {
 #[test]
 fn a_stopped_or_never_started_forward_is_not_alive() {
     let dir = scratch("stopped-alive");
-    let forward = PortForward::start_with(port(3000), WAIT, master(&dir), grant(&dir, 0)).unwrap();
+    let forward = PortForward::start_with(Some(3000), WAIT, master(&dir), grant(&dir, 0)).unwrap();
     assert!(matches!(
         next_event(&forward),
         ForwardEvent::Listening { .. }
@@ -347,7 +357,7 @@ fn a_stopped_or_never_started_forward_is_not_alive() {
     forward.stop();
     assert!(!forward.alive());
     let failed = PortForward::start_with(
-        port(3000),
+        Some(3000),
         WAIT,
         |_| Command::new("/nonexistent/herdr-test-ssh"),
         |_, _| unreachable!("no master to ask"),
@@ -358,5 +368,59 @@ fn a_stopped_or_never_started_forward_is_not_alive() {
         ForwardEvent::Ended(Error::ForwardSpawn(_))
     ));
     assert!(!failed.alive());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A caller-chosen local port is the one asked of the master first.
+#[test]
+fn a_caller_chosen_preferred_port_is_asked_for_first() {
+    let dir = scratch("chosen");
+    let forward =
+        PortForward::start_with(Some(41_000), WAIT, master(&dir), grant(&dir, 0)).unwrap();
+    assert!(matches!(
+        next_event(&forward),
+        ForwardEvent::Listening { local_port: 41_000 }
+    ));
+    assert_eq!(read(&dir.join("asked")), "41000\n");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// With no preferred port, only a system-chosen port is asked for.
+#[test]
+fn no_preferred_port_asks_only_for_a_system_port() {
+    let dir = scratch("system");
+    let forward = PortForward::start_with(None, WAIT, master(&dir), grant(&dir, 0)).unwrap();
+    let ForwardEvent::Listening { local_port } = next_event(&forward) else {
+        panic!("expected Listening");
+    };
+    assert_eq!(read(&dir.join("asked")), format!("{local_port}\n"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// Dropping a forward while SSH still connects kills its master, which the
+/// worker reaps.
+#[test]
+fn dropping_a_connecting_forward_stops_its_master() {
+    let dir = scratch("connecting");
+    let pid_file = dir.join("pid");
+    let script = format!("echo $$ > '{}'; exec sleep 30", pid_file.display());
+    let forward = PortForward::start_with(
+        Some(3000),
+        WAIT,
+        move |_| {
+            let mut command = Command::new("/bin/sh");
+            command.args(["-c", &script]);
+            command
+        },
+        |_, _| unreachable!("the master never opens a socket"),
+    )
+    .unwrap();
+    let pid = read(&pid_file);
+    assert!(running(&pid));
+    drop(forward);
+    wait_until(
+        || !running(&pid),
+        "a dropped connecting master was left running",
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
