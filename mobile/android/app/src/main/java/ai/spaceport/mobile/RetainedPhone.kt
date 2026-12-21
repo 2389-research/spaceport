@@ -24,6 +24,12 @@ internal class RetainedPhone(app: Application) : AndroidViewModel(app) {
     var routeError: String? = null
     /** The open Briefing roster visit, or null while none is showing. */
     var briefing: BriefingRosterScreen? = null
+    /** The Briefing visit a person left for its terminal, kept in memory for the return. */
+    var briefingReturn: BriefingReturning? = null
+    /** Whether the Briefing screen in hand still has its return to apply on its next drawing. */
+    var briefingReturnPending = false
+    /** Where to put the returning Briefing roster or detail, or null when there is no return to place. */
+    var briefingReturnScroll: Int? = null
     /** Screens opened above Home, newest last. */
     val pages = mutableListOf<Page>()
     val work: ExecutorService = Executors.newSingleThreadExecutor()

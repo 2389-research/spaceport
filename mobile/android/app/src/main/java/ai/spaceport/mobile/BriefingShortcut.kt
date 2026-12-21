@@ -2,6 +2,7 @@
 // ABOUTME: Matches the chord as a pure value and routes it through the same Terminal request controls use.
 package ai.spaceport.mobile
 
+import uniffi.spaceport_mobile.InputTarget
 import uniffi.spaceport_mobile.MobileView
 
 /** The keycap the Briefing Terminal controls show for the hardware keyboard shortcut. */
@@ -73,7 +74,9 @@ internal sealed interface BriefingShortcutAnswer {
  * the shortcut opens the focused row's own pane; a null [key] means no row held focus, so the
  * request is the one the roster's Terminal control makes for the selected row. Both paths ask
  * [BriefingRosterScreen] for the route against [view] in [generation] again, and only a ready
- * answer carries the existing walk's own row. A held repeat changes nothing.
+ * answer carries the existing walk's own row. [draft] is the unsent draft's destination at this
+ * moment, recorded for the return only and never carrying its text or permission to send. A held
+ * repeat changes nothing.
  */
 internal fun briefingRosterShortcut(
     press: BriefingKeypress,
@@ -84,11 +87,12 @@ internal fun briefingRosterShortcut(
     generation: Long,
     key: RosterKey?,
     position: Int = 0,
+    draft: InputTarget? = null,
 ): BriefingShortcutAnswer {
     if (repeat || !briefingTerminalShortcut(press)) return BriefingShortcutAnswer.Passed
     val choice =
-        if (key == null) screen.openTerminal(host, view, generation, position)
-        else screen.openTerminalFor(key, host, view, generation, position)
+        if (key == null) screen.openTerminal(host, view, generation, position, draft)
+        else screen.openTerminalFor(key, host, view, generation, position, draft)
     return BriefingShortcutAnswer.Requested(choice)
 }
 
@@ -98,7 +102,8 @@ internal fun briefingRosterShortcut(
  *
  * The request is the one the detail's Terminal control makes: [BriefingRosterScreen.openTerminal]
  * asks the route again for the detail's selection against [view] in [generation], so a row a
- * reconnect left behind is withheld with its reason. A held repeat changes nothing.
+ * reconnect left behind is withheld with its reason. [draft] is the unsent draft's destination at
+ * this moment, recorded for the return only. A held repeat changes nothing.
  */
 internal fun briefingDetailShortcut(
     press: BriefingKeypress,
@@ -108,9 +113,10 @@ internal fun briefingDetailShortcut(
     view: MobileView,
     generation: Long,
     position: Int = 0,
+    draft: InputTarget? = null,
 ): BriefingShortcutAnswer {
     if (repeat || !briefingTerminalShortcut(press) || screen.detailSelection() == null) {
         return BriefingShortcutAnswer.Passed
     }
-    return BriefingShortcutAnswer.Requested(screen.openTerminal(host, view, generation, position))
+    return BriefingShortcutAnswer.Requested(screen.openTerminal(host, view, generation, position, draft))
 }
