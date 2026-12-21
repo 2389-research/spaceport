@@ -1,9 +1,9 @@
 # Replay fixtures
 
 One file here is one Rex control exchange recorded against a disposable server, plus the roster
-that server showed at the time. `src/replay/` replays it through the real control client without a
-server, a clock or a thread. Read [`../../README.md`](../../README.md) for what the seven injected
-faults mean.
+that server showed at the time. `src/replay/`, compiled only for the crate's unit tests
+(`#[cfg(test)]`), replays it through the real control client without a server, a clock or a thread.
+Read [`../../README.md`](../../README.md) for what the seven injected faults mean.
 
 ## What a capture holds
 
@@ -45,27 +45,24 @@ Use a disposable server, one client and no other writer. The exchange is the `he
 socket. Record the client frame as it was written and the server frame as it was read; never
 reorder, reformat or summarize them.
 
-In code, `spaceport_rex_client::replay::Recording` wraps the stream the control client opens and
-keeps those frames in wire order, each comparable as JSON because the client writes its own field
-order. Connecting to the server, verifying its identity and reading its roster independently of the
-client stay with the caller: `spaceport rex` has no `capture` subcommand yet, because a live
-recording needs a disposable Rex server that no offline check can stand in for.
+The command line has no `capture`, `inspect`, `sanitize` or `replay` verb. The replay harness lives
+behind `#[cfg(test)]` in `spaceport-rex-client`, and the captures committed here are already
+sanitized. Connecting to a disposable server, verifying its identity and reading its roster
+independently of the client stay with the probes in the crate README.
 
-Then sanitize it before it is committed:
-
-```bash
-spaceport rex sanitize recorded.json --out capture.json   # redact identities, or refuse secrets
-spaceport rex inspect capture.json                        # what a reader is committing
-spaceport rex replay capture.json --seed 7                # break it at a drawn checkpoint
-```
-
-`spaceport rex sanitize` rewrites the account, host, instance, user, uid, gid and home directory a
+Before a capture is committed, sanitize it with the test-only `replay::sanitize` helper and inspect
+it with `Fixture::summary`; both are reachable only from this crate's unit tests.
+`replay::sanitize` rewrites the account, host, instance, user, uid, gid and home directory a
 capture records, and refuses the capture outright when it carries a credential field, a recognized
 token prefix or private key material. A refused capture cannot be replayed either, so a secret
-cannot reach CI by accident. Sanitizing twice changes nothing.
-A test calls the same three reads directly: `Fixture::decode`,
-`spaceport_rex_client::replay::sanitize` and `Fixture::summary` (what `rex inspect` prints, with
-the protocol, API revision, transport, target, frame count, request methods and checkpoints).
+cannot reach CI by accident. Sanitizing twice changes nothing, and
+`replay::tests::redaction::a_committed_capture_survives_sanitizing_unchanged` fails when a capture
+here still carries an identity.
+
+A test calls the same three reads directly: `Fixture::decode`, `replay::sanitize` and
+`Fixture::summary` (with the protocol, API revision, transport, target, frame count, request
+methods and checkpoints). Run the corpus with
+`cargo test --locked -p spaceport-rex-client --lib replay::`.
 
 ## Add a minimized regression
 

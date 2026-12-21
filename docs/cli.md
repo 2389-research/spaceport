@@ -649,31 +649,6 @@ from it, and `needs_review` says a lost reply may still be running: read
 what the app recorded and not a verdict on the caller. It reads the app's own
 record, so it never opens a device.
 
-`spaceport rex inspect FILE` prints what a recorded control fixture holds, without
-replaying it: its name, protocol, API revision, transport, target endpoint, frame
-count, request methods and named checkpoints. `--json` reports the same fields.
-A capture that does not decode exits 2. No app is needed.
-
-`spaceport rex sanitize FILE [--out FILE]` redacts the identities a capture carries
-(the account, host, instance, user, uid, gid and home directories) and prints the
-sanitized capture, so it can be piped or committed, or writes it to `--out`.
-It refuses a capture that carries a credential field, a recognized token prefix or
-private key material, writes nothing, and exits 1. Sanitizing twice changes nothing.
-No app is needed.
-
-`spaceport rex replay FILE [--at CHECKPOINT --fault NAME | --seed SEED]` plays one
-capture through the real Rex control client over an in-memory stream, so a
-timing-dependent failure reproduces here without a server or a clock. `NAME` is one
-of `half_open`, `late_receipt`, `loss_after_write`, `loss_before_write`, `reorder`,
-`restart` or `truncate` (the first 8 bytes of that frame). A checkpoint and a fault
-name each other; `--seed SEED` draws both from the seed instead.
-The answer names the plan it ran, the seed when one drew it, and the first
-divergence: `converged`, `ended` with the client's error, `roster` with the expected
-and actual sessions, or `write` with the frame the client wrote past the capture.
-`--json` carries the same read with the capture's summary. Exit 0 means the client
-published the roster the capture recorded; 1 means it did not; 2 means a fixture, a
-fault or a checkpoint this command line cannot use. No app is needed.
-
 ### Settings and services
 
 | Command | What it does |

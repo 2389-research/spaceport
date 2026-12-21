@@ -15,7 +15,7 @@ spaceport COMMAND ... [--json] [--window ID]
   notes         Notes kept on worktrees
   worktree      Mute or unmute the caller's worktree
   host          List the window's hosts, show one, or mute one
-  rex           Inspect Rex sessions, supervise their agents, watch them change, focus one pane, explain a device, or replay a capture
+  rex           Inspect Rex sessions, supervise their agents, watch them change, focus one pane, or explain a device
   ports         Listening ports, and forwarding them to this machine
   processes     The processes running under a pane
   config        Spaceport settings: path, get, set, reload, check
@@ -339,20 +339,6 @@ spaceport rex devices readdress DEVICE ADDRESS
     command answers that question. The server's shells keep running and a
     running Spaceport applies the address when it next starts rather than
     changing a live connection now.
-spaceport rex inspect FILE
-    What a recorded control fixture holds: its protocol, API revision,
-    transport, target, frames, requests and checkpoints. No app needed.
-spaceport rex sanitize FILE [--out FILE]
-    Redact the identities a capture carries and print it, or write it to --out.
-    Refuses a capture holding a credential, a token or key material. No app
-    needed.
-spaceport rex replay FILE [--at CHECKPOINT --fault NAME | --seed SEED]
-    Replay the capture through the real control client over an in-memory
-    stream. NAME is one of half_open, late_receipt, loss_after_write,
-    loss_before_write, reorder, restart or truncate (the first 8 bytes of that
-    frame); --seed draws both the fault and its checkpoint instead.
-    Exits 0 when the client published the roster the capture recorded, 1 when
-    it did not, and 2 for a fixture or checkpoint it cannot read. No app needed.
 
 === ports ===
 spaceport ports [list]

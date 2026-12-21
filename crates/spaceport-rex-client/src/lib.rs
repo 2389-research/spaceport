@@ -13,7 +13,8 @@ mod events;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub mod local;
 mod object;
-pub mod replay;
+#[cfg(test)]
+mod replay;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub mod ssh;
 #[cfg(any(target_os = "macos", target_os = "linux"))]

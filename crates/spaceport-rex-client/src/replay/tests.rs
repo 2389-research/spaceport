@@ -3,7 +3,7 @@
 
 use super::*;
 
-/// Every committed capture, through the same reader a command would use.
+/// Every committed capture, through the same reader the replay tests use.
 fn corpus() -> Vec<Fixture> {
     [
         include_str!("../../tests/fixtures/replay/epoch-empty.json"),
@@ -44,5 +44,4 @@ mod corpus_checks;
 mod faults;
 mod fixtures;
 mod plans;
-mod recording;
 mod redaction;
