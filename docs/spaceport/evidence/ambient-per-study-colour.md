@@ -16,9 +16,22 @@ frame, the disabled-under-`own` state and the narrow popover:
 - page: <https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-per-study-colour/>
 
 Published before this slice and read back here with
-`curl -fsS -o /dev/null -w "%{http_code} %{size_download}\n" …` → `200 52320`;
-not republished in this change. A local copy was read at
-`/tmp/g1253-mockup.html`.
+`curl -fsS -o /dev/null -w "%{http_code} %{size_download}\n" …` → `200 52320`.
+A local copy was read at `/tmp/g1253-mockup.html` (sha256
+`f357f172…c483b`, matching the host's v1 file).
+
+**Review-round addendum (v2).** The page was read first with `artifact get
+spaceport-ambient-per-study-colour --json` (owner `clint@2389.ai`, v1 file
+28,760 bytes), then the addendum was prepended above the reviewed design and
+published with `artifact put spaceport-ambient-per-study-colour --file
+/tmp/g1253-mockup-addendum.html --content-type text/html` → version 2, 29,842
+bytes, sha256 `dc3f13ec…3747de`. Read back with `curl -fsS` → 53,401 bytes
+served (the host chrome adds the rest), the addendum present and the v1 design
+intact below it. The addendum states the shipped disc is a sibling
+`Role::Button` with `aria_toggled`, pointer-clickable and screen-reader
+activatable; that it has no keyboard shortcut yet (issue #1563); and that a
+failure on the popover's second serial write leaves `ambient_colour_studies`
+as the file had it (not "unset").
 
 ## What changed
 
@@ -108,15 +121,18 @@ not republished in this change. A local copy was read at
 ## Checks that ran
 
 All on macOS arm64, in `.worktrees/1253-per-study-colour`, with `cargo` at
-rustc/clippy 1.100.0.
+rustc/clippy 1.100.0. The review round re-ran the settings/settings-window/i18n
+tests, the check chain and clippy after adding one settings test; the sidebar
+and gpui suites last ran on the implementation commit, and no production or UI
+test code changed in the review round.
 
 | Command | Result |
 | --- | --- |
-| `cargo test --locked -p spaceport-settings -p spaceport-settings-window -p spaceport-i18n --lib` | i18n `test result: ok. 28 passed; 0 failed`; settings `test result: ok. 376 passed; 0 failed`; settings-window `test result: ok. 243 passed; 0 failed` |
+| `cargo test --locked -p spaceport-settings -p spaceport-settings-window -p spaceport-i18n --lib` | i18n `test result: ok. 28 passed; 0 failed`; settings `test result: ok. 377 passed; 0 failed`; settings-window `test result: ok. 243 passed; 0 failed` |
 | `cargo test --locked -p spaceport-sidebar --lib` | `test result: ok. 670 passed; 0 failed; 27 ignored; 0 measured; 0 filtered out` |
 | `cargo test --locked -p spaceport-gpui --bin spaceport -- sidebar:: settings_window::` | `test result: ok. 672 passed; 0 failed; 0 ignored; 0 measured; 4917 filtered out; finished in 57.82s` |
 | `just check-file-size && just check-sorted && just check-conventions && just check-i18n && just format-check` | `All source files are within 1000 lines.`; sorted 10/10 OK; conventions 12/12 OK; `2654 messages in 122 files are valid and used.`; `cargo fmt --all -- --check` silent |
-| `cargo clippy --locked -p spaceport-settings -p spaceport-settings-window -p spaceport-sidebar -p spaceport-gpui --all-targets -- -D warnings` | `Finished \`dev\` profile [unoptimized + debuginfo] target(s) in 2.64s` (clean) |
+| `cargo clippy --locked -p spaceport-settings -p spaceport-settings-window -p spaceport-sidebar -p spaceport-gpui --all-targets -- -D warnings` | `Finished \`dev\` profile [unoptimized + debuginfo] target(s) in 15.09s` (clean) |
 
 ## Not run, deferred to CI
 
@@ -141,4 +157,28 @@ rustc/clippy 1.100.0.
 
 ## Review follow-up
 
-None yet; pending review.
+All three reviewers returned APPROVE/COMMENT with P2 notes only; no production
+logic changed in this round.
+
+- Keyboard reachability gap for the colour disc: it takes no focus and
+  `Picker::key` has no binding for it (pointer click and screen-reader
+  activation both work). Filed as issue
+  [#1563](https://github.com/2389-research/spaceport/issues/1563) / board card
+  `g1563`, and recorded in the mockup addendum.
+- `one_tile_draws_its_palette_while_another_draws_the_theme` proves the
+  resolution rule and that both thumbs render in one frame; it does not
+  pixel-compare the painted canvases (sound by construction, since `tile`
+  paints with `Values::colours_for`).
+- `AmbientColourStudies` is exported from the settings crate as the parse
+  helper while the stored type is `Vec<Ambient>`; the list's `as_spellings`,
+  iteration, `contains` and `into_vec` are its surface.
+- Three doc one-liners fixed in this round: the draft-test citation cites
+  `crates/spaceport-settings/src/tests/sidebar_draft.rs`, the status-ink
+  rendering bullet no longer claims only the blocked beacon uses the status
+  colour, and the PRD's R8 now says the eight sections / 77 styles.
+- Added `writing_ambient_colours_keeps_the_study_list_and_its_comment` in
+  `crates/spaceport-settings/src/tests/ambient.rs`, pinning that writing
+  `ambient_colours` over a file holding `ambient_colour_studies = ["strata"] #
+  mine` keeps the array and its comment verbatim.
+- Re-ran the settings/settings-window/i18n tests after the test addition and
+  the check chain and clippy; results are in the checks table above.

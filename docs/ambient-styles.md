@@ -642,10 +642,12 @@ so a test can pin the shapes rather than the pixels.
   bounded number of shapes the handoff's `counts.json` caps.
 - Every ink comes from the theme — the primary accent and the muted ink — or,
   from the study's own authored pair when the study is listed in
-  `ambient_colour_studies` or `ambient_colours = "own"`. The status colour the
-  rows draw a blocked agent in is the theme's either way, and only the blocked
-  beacon's mark uses it. No single shape shows more than 0.6 alpha, and a broad
-  field stays well under that, so the rows over the scene keep their contrast.
+  `ambient_colour_studies` or `ambient_colours = "own"`. The status inks the
+  rows draw agents in are the theme's either way, for every scene: the blocked
+  beacon's lamp, the garden's creatures and the weather's nodes, and the census
+  marks of the fleet-reactive studies all carry their row's own status ink. No
+  single shape shows more than 0.6 alpha, and a broad field stays well under
+  that, so the rows over the scene keep their contrast.
 - Every study is drawn at the control's neutral 0.5, the setting its reference
   frames use. The review app's gesture knobs are not part of Spaceport.
 - While a style is on, the ambient view repaints a frame per tick; the cached
@@ -738,9 +740,10 @@ What the checks cover:
   for `ambient_colours`'s and `ambient_ornaments`'s two spellings each, checks
   a listed study draws its own pair while an unlisted one draws the theme's
   under both global settings, refuses an unknown study spelling, collapses
-  duplicates, keeps a non-study spelling inert, round-trips the list through a
-  save and reload, and checks a draft that changes only one of those keys
-  writes only that key (`crates/spaceport-settings/src/tests/ambient.rs`).
+  duplicates, keeps a non-study spelling inert, and round-trips the list
+  through a save and reload (`crates/spaceport-settings/src/tests/ambient.rs`);
+  a draft that changes only one of those keys writes only that key
+  (`crates/spaceport-settings/src/tests/sidebar_draft.rs`).
 - `cargo test -p spaceport-sidebar --lib ambient::tests::ornaments` pins the
   parts: every style's frame opens with the floor and carries a figure, `all`
   keeps every frame exactly as the study drew it, `none` drops every ornamental

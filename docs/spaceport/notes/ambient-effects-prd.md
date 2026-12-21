@@ -85,7 +85,7 @@ A Rust dump adapter + the handoff `compare.cjs` comparator (exact command order,
 `[sidebar] ambient`, `ambient_colours`, `ambient_ornaments` in the managed defaults; `config get/set` generic path; `cycle_ambient_style` unbound command; `ambient_style` in-place popover; lane in window preferences. Docs in `docs/cli.md` and `docs/ambient-styles.md`. (shipped: #1249/#1250/#1252; new: #1302, #1305)
 
 ### R8 — Documentation
-`docs/ambient-styles.md`: the seven sections / 66 styles, the fleet-reactive rules, the ornament parts and `ambient_ornaments`, the lane and the gap rule, the mockup/contract links; the PRD links from the issues. (#1283, #1305)
+`docs/ambient-styles.md`: the eight sections / 77 styles, the fleet-reactive rules, the ornament parts and `ambient_ornaments`, the lane and the gap rule, the mockup/contract links; the PRD links from the issues. (#1283, #1305)
 
 ### R9 — Safety and quality bars
 Determinism (same inputs → same frame, 12 s loops, quantized phase); no names/titles/pane identity/terminal content in the fleet input; no network, clock, random, storage; no accessibility nodes in the layer; reduced-motion held frame keeps the count marks; contrast — own colours rescue ≥ 3:1 on odd panels, status inks from the rows; rows keep legibility (alpha ceilings); no unwrap/expect, no unsafe, no sleeping tests.

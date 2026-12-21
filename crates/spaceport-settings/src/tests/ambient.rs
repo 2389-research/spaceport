@@ -476,3 +476,34 @@ fn the_list_survives_save_and_reload() -> anyhow::Result<()> {
     );
     Ok(())
 }
+
+/// Writing another `[sidebar]` key over a file holding the study list leaves
+/// the list and its comment exactly as they were: the targeted writer touches
+/// only the key it was asked for, keeping toml_edit's decor on the array.
+#[test]
+fn writing_ambient_colours_keeps_the_study_list_and_its_comment() -> anyhow::Result<()> {
+    use crate::{AmbientColours, Preference};
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("local.toml");
+    fs::write(
+        &path,
+        "[sidebar]\nambient_colour_studies = [\"strata\"] # mine\n",
+    )?;
+    Config::save_preference_path(
+        Preference::SidebarAmbientColours(AmbientColours::Theme),
+        &path,
+    )?;
+    let text = fs::read_to_string(&path)?;
+    assert_eq!(
+        text,
+        "[sidebar]\nambient_colour_studies = [\"strata\"] # mine\nambient_colours = \"theme\"\n"
+    );
+    let config = Config::parse(&text)?;
+    assert_eq!(
+        config.sidebar_style.ambient_colour_studies,
+        [Ambient::Strata],
+        "the list still loads with its comment intact"
+    );
+    assert_eq!(config.sidebar_style.ambient_colours, AmbientColours::Theme);
+    Ok(())
+}
