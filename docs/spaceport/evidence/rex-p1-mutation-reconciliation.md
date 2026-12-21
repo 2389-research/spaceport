@@ -172,6 +172,14 @@ This slice did not run `probe-rex-macos.sh --mutations` or a live
 `session.destroy`; both need a disposable Rex binary. Windows compilation is
 left to the CI leg that names it.
 
+The branch was then rebased over `origin/main` containing
+[#1571](https://github.com/2389-research/spaceport/issues/1571) and neighboring
+#1572-era changes. #1571 moved the replay harness behind `cfg(test)` and removed
+the release-CLI `rex inspect`, `sanitize` and `replay` verbs,
+`RexReplayCommand`/`ReplayPlan`, their usage lines, help-snapshot rows and
+`docs/cli.md` paragraphs. The rebase keeps those removals and keeps only this
+slice's `rex end` verb, receipt wording and `family_help.txt` snapshot change.
+
 ## What stayed `not_run`
 
 | Check | Why it did not run |

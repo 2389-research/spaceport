@@ -299,7 +299,7 @@ fn feed(hash: &mut u64, field: &[u8]) {
     }
 }
 
-/// What became of a creation this device asked for. Refusing to ask at all is
+/// What became of a mutation this device asked for. Refusing to ask at all is
 /// [`Error`], and these are what follows: a request that never left, a request
 /// Rex answered and refused, one whose answer was lost and could not be settled
 /// from Rex's own list, and one where a workspace appeared that the list cannot
@@ -309,12 +309,12 @@ fn feed(hash: &mut u64, field: &[u8]) {
 /// receipt, which is what the control socket reports.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Receipt {
-    /// The request never left this window, so nothing was created and asking
+    /// The request never left this window, so nothing was sent and asking
     /// again is safe.
     Undispatched,
     /// Rex answered and refused it.
     Rejected,
-    /// Rex may have created it. The reply was lost and one roster read could
+    /// Rex may have applied it. The reply was lost and one roster read could
     /// not settle it, so the user reviews the list before asking again.
     NeedsReview,
     /// One workspace the fleet did not hold appeared, and nothing proves it is
@@ -566,6 +566,9 @@ pub fn end(intent: &Intent, reservation: &Weak<()>) -> Result<Arc<str>, Receipt>
         Err(spaceport_rex_client::Error::Control(
             spaceport_rex_client::control::Error::Denied
             | spaceport_rex_client::control::Error::Refused(_)
+            // `end_session` maps every reply except Denied and Refused,
+            // including a gone target, to `EndUnknown`, so this arm stays only
+            // as the conservative rejection if that mapping changes.
             | spaceport_rex_client::control::Error::Moving,
         )) => Err(Receipt::Rejected),
         Err(spaceport_rex_client::Error::Control(

@@ -524,7 +524,10 @@ fn rex_end_asks_for_one_session_and_an_optional_target() {
     );
     assert_eq!(
         parse(&["rex", "end"]).unwrap_err(),
-        CliError::MissingValue("SESSION_ID")
+        CliError::MissingArgument {
+            command: "rex",
+            what: "SESSION_ID",
+        }
     );
     assert_eq!(
         parse(&["rex", "end", "s1", "--target"]).unwrap_err(),
