@@ -385,6 +385,60 @@ fn a_missing_selection_when_every_entry_is_placed_is_missing() {
 }
 
 #[test]
+fn a_pane_absent_from_a_roster_with_an_unplaced_entry_is_unidentified() {
+    let mut roster = attached(&local(), 3);
+    read(
+        &mut roster,
+        &local(),
+        3,
+        &listing(
+            "boot-v1",
+            8,
+            &[
+                ("w1:p1", AgentStatus::Working, 5),
+                ("", AgentStatus::Idle, 6),
+            ],
+        ),
+    );
+    let held = roster.held().expect("the roster");
+    assert_eq!(held.unidentified(), 1);
+    assert_eq!(held.ambiguous(), 0);
+
+    let why = Selection::of_pane(&roster, "w1:p2")
+        .expect_err("a pane no row names while an entry names no place");
+    assert_eq!(
+        why,
+        Refusal::Unidentified,
+        "the reading cannot say whether the pane it did not place is the entry it could not put in a row"
+    );
+}
+
+#[test]
+fn a_pane_absent_from_a_fully_placed_roster_is_missing() {
+    let mut roster = attached(&local(), 3);
+    read(
+        &mut roster,
+        &local(),
+        3,
+        &listing(
+            "boot-v1",
+            8,
+            &[
+                ("w1:p1", AgentStatus::Working, 5),
+                ("w1:p2", AgentStatus::Blocked, 11),
+            ],
+        ),
+    );
+    let held = roster.held().expect("the roster");
+    assert_eq!(held.unidentified(), 0);
+    assert_eq!(held.ambiguous(), 0);
+
+    let why =
+        Selection::of_pane(&roster, "w1:p9").expect_err("a pane a fully placed reading leaves out");
+    assert_eq!(why, Refusal::Missing);
+}
+
+#[test]
 fn a_roster_that_names_one_session_twice_resolves_no_row() {
     let mut roster = attached(&local(), 3);
     read(
