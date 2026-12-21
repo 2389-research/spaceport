@@ -38,7 +38,8 @@ internal sealed interface BriefingReview {
 
 /**
  * The review marker state of the Briefing row [selection] names in [view], read in [generation]
- * against the app's per-session [marks] and the board rows [saved] it last read.
+ * against the app's per-session [marks] and the board rows [saved] it last read, at [now] on the
+ * caller's clock.
  *
  * The selected row is resolved against the projection again, so a choice recorded in another
  * generation, a session the projection lists twice or not at all, and a pane no tab and workspace
@@ -48,7 +49,8 @@ internal sealed interface BriefingReview {
  *
  * [BriefingReview.Ready.reviewed] is the marker the app holds for this row's own sequence, never
  * one set for an earlier sequence and never a marker of a same-named neighbour. Nothing is written
- * or moved here: the detail only reads what [AgentCatalog.mark] wrote.
+ * or moved here: the detail only reads what [AgentCatalog.mark] wrote, through the same
+ * [AgentMark.current] rule the Home list's display paths read it with.
  */
 internal fun briefingReview(
     host: HostProfile,
@@ -57,6 +59,7 @@ internal fun briefingReview(
     selection: RosterSelection,
     marks: Map<AgentId, AgentMark>,
     saved: List<AgentRow>,
+    now: Long,
 ): BriefingReview {
     if (selection.generation != generation) return BriefingReview.Unplaced
     val reading = ViewRoster(view, generation).resolve(selection) ?: return BriefingReview.Unplaced
@@ -66,28 +69,35 @@ internal fun briefingReview(
             .firstOrNull { it.boot == key.bootId && it.id == key.paneId && !it.name.isNullOrBlank() }
             ?: return BriefingReview.Unplaced
     if (reading.status != FINISHED || row.status != FINISHED) return BriefingReview.NotFinished
-    return BriefingReview.Ready(row, briefingReviewed(marks, saved, row))
+    return BriefingReview.Ready(row, briefingReviewed(marks, saved, row, now))
 }
 
 /**
- * Whether the app's review marker stands for [row] as the board rows [saved] last read it.
+ * Whether the app's review marker stands for [row] as the board rows [saved] last read it, read at
+ * [now] on the caller's clock.
  *
  * A marker belongs to the sequence the app observed: a row whose sequence the board has not read
  * is new work, so a marker set for an earlier sequence is not this row's marker, and a row the
- * board has no reading of carries none. The two rows are joined by [AgentRow.key] alone, so a
- * same-named neighbour never answers for this row.
+ * board has no reading of carries none. Only finished work carries one: both the joined board row
+ * and [row] itself must carry the daemon's `done`, the rule [briefingReview] and the Home list's
+ * mark menu keep. The stored mark is read through [AgentMark.current] at [now], so a settled flag
+ * a non-finished status clears is never drawn as a review here either. The two rows are joined by
+ * [AgentRow.key] alone, so a same-named neighbour never answers for this row.
  */
 internal fun briefingReviewed(
     marks: Map<AgentId, AgentMark>,
     saved: List<AgentRow>,
     row: AgentRow,
+    now: Long,
 ): Boolean {
     val observed = saved.firstOrNull { it.key == row.key } ?: return false
-    return observed.seq == row.seq && marks[row.key]?.settled == true
+    if (observed.seq != row.seq || row.status != FINISHED || observed.status != FINISHED) return false
+    return marks[row.key]?.current(row.status, now)?.settled == true
 }
 
 /**
- * The Briefing rows of [view] whose review marker stands, by the [RosterKey] each row carries.
+ * The Briefing rows of [view] whose review marker stands, by the [RosterKey] each row carries,
+ * read at [now] on the caller's clock.
  *
  * The rows are the same board rows [briefingReview] resolves, so the roster and the detail name
  * one marker per session, and a row whose report the projection no longer lists or names twice
@@ -98,10 +108,11 @@ internal fun briefingReviewedKeys(
     view: MobileView,
     marks: Map<AgentId, AgentMark>,
     saved: List<AgentRow>,
+    now: Long,
 ): Set<RosterKey> {
     val published = view.observations.mapNotNull(::rosterKey).associateBy { it.bootId to it.paneId }
     return AgentBoard.rows(host, view)
-        .filter { row -> briefingReviewed(marks, saved, row) }
+        .filter { row -> briefingReviewed(marks, saved, row, now) }
         .mapNotNull { row -> published[row.boot to row.id] }
         .toSet()
 }

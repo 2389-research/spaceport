@@ -73,6 +73,12 @@ $ artifact get spaceport-briefing-b6k
 
 The inline script passed `node --check` before upload (see checks below).
 
+On this host `published` is the open-internet flag, not whether the upload succeeded: the
+artifact host offers a page to a public listener only after `PATCH /api/v1/artifacts/<slug>`
+with `{"published": true}`, and `published: false` means the page answers on the tailnet at
+the URL above and nowhere else. The `curl` readback above returned 200 from the tailnet, so
+the page is live at that URL; the flag is not a draft marker.
+
 ## What changed
 
 New files:
@@ -81,21 +87,24 @@ New files:
   marker state for one Briefing row.
   - `BriefingReview` (`Ready(row, reviewed)`, `NotFinished`, `Unplaced`): whether a selected
     row offers the app's review marker, and why it offers none.
-  - `briefingReview(host, view, generation, selection, marks, saved)`: resolves the selected
-    row against the projection again and answers `Ready` only for finished work (`done` on
-    both the row's reading and the app's board row) whose board row names its session. The
-    reviewed state is read only for the row's own observed sequence, so a marker set for an
-    earlier sequence (new work) is never shown, and a same-named neighbour never answers.
-  - `briefingReviewed(marks, saved, row)`: whether the marker stands for this row's sequence,
-    joined by `AgentRow.key` alone.
-  - `briefingReviewedKeys(host, view, marks, saved)`: the roster's reviewed keys by
-    `RosterKey`, read by the same board rows.
+  - `briefingReview(host, view, generation, selection, marks, saved, now)`: resolves the
+    selected row against the projection again and answers `Ready` only for finished work (`done`
+    on both the row's reading and the app's board row) whose board row names its session. The
+    reviewed state is read only for the row's own observed sequence, through the same
+    `AgentMark.current(row.status, now)` rule the Home list's display paths use, so a marker
+    set for an earlier sequence (new work) or a settled flag on a non-finished row is never
+    shown, and a same-named neighbour never answers.
+  - `briefingReviewed(marks, saved, row, now)`: whether the marker stands for this row's
+    sequence, joined by `AgentRow.key` alone, with both the joined saved board row and the row
+    itself required to be `done`.
+  - `briefingReviewedKeys(host, view, marks, saved, now)`: the roster's reviewed keys by
+    `RosterKey`, read by the same board rows and guard, at the caller's clock.
   - `briefingReviewedMark(marks, row, reviewed, now)`: the app's own `AgentMark` for that one
     row after **Mark reviewed** / **Return to review**, keeping the existing pin/snooze fields
     and applying the Home list's `AgentMark.current` rule; `null` when the tap changes
     nothing (unfinished row, already in that state, or no marker to clear).
   - `REVIEWED = "Reviewed"`: the word the roster row and the detail marker draw.
-- `mobile/android/app/src/test/java/ai/spaceport/mobile/BriefingReviewTest.kt`: 9 JVM unit
+- `mobile/android/app/src/test/java/ai/spaceport/mobile/BriefingReviewTest.kt`: 10 JVM unit
   tests (listed below).
 - `mobile/android/app/src/test/java/ai/spaceport/mobile/BriefingDetailScreenTest.kt`: 5 JVM
   unit tests for the screen's detail open/return path (listed below).
@@ -197,6 +206,10 @@ fixture `mobile/rust/tests/fixtures/briefing-roster.json`, the androidTest
   Reviewed`) and in its one-stop label, and no other row's words change. The detail draws the
   `Reviewed` marker and the toggled button. Returning from the detail never reads or writes a
   marker.
+- Display reads the marker through the same `AgentMark.current(row.status, now)` rule the Home
+  list's display paths use, at the caller's clock: `briefingReviewed` requires both the joined
+  saved board row and the row itself to be `done`, so a stale settled flag on a working row is
+  never drawn as a review, and the roster's `Reviewed` and the detail's marker share that guard.
 - A retained (offline) report of finished work still offers its review marker, because the
   report is readable and the marker is local; only the Terminal target stays withheld.
 - One stop per row is preserved: the row is still one `PhoneUi.row` with `isSelected` for the
@@ -214,7 +227,7 @@ marking a row reviewed.
 
 ## Deterministic regression tests added
 
-`mobile/android/app/src/test/java/ai/spaceport/mobile/BriefingReviewTest.kt` (9 tests; each
+`mobile/android/app/src/test/java/ai/spaceport/mobile/BriefingReviewTest.kt` (10 tests; each
 builds synthetic projections and `AgentRow`/`AgentMark` fixtures; no daemon, host, clock,
 Android context or device is read):
 
@@ -234,6 +247,11 @@ Android context or device is read):
 - `aMarkerFromAnEarlierSequenceIsNotThisRowsMarker` — a marker for sequence 4 is not shown on
   a row at sequence 6; a matching sequence shows it; no saved row, a same-named neighbour's
   key or another sequence does not.
+- `aMarkerIsDrawnOnlyWhileTheRowAndItsSavedBoardRowAreFinishedWork` — a settled mark reads
+  reviewed only while both the row and its joined saved board row are `done`; a saved working
+  row or a working row never draws the marker (`AgentMark.current`'s settled-clearing, and
+  `briefingReview` answers `NotFinished`), and the roster names no reviewed key for a working
+  row even while its saved board row still reads done and the settled flag stands.
 - `theRosterDrawsTheReviewMarkerOnThatRowAlone` — only the reviewed row says
   `done · Seen just now · Reviewed` / `Mira, done, Seen just now, Reviewed`; the chosen row
   keeps `, Selected` after its marker; no word names a host, boot or pane.
@@ -426,8 +444,10 @@ Environment failure, not a product defect:
 
 - The Kotlin is uncompiled here, so a compile error or a type mismatch in the new files or in
   the reordered `briefingRosterItems` call would surface only on a machine with the JDK and
-  Android SDK (or in CI). The static checks and whole-file review above are the evidence
-  available on this machine.
+  Android SDK or in the release workflow's next Android build: there is no PR Android CI job,
+  and `.github/workflows/android-release.yml:99` (`:app:assembleRelease :app:bundleRelease`)
+  is the only CI build of the app. The static checks and whole-file review above are the
+  evidence available on this machine.
 - The review marker is the app's existing per-session `AgentMark.settled`, restricted to
   `done` rows, as on Home; the desktop's bounded change history and `Since last checked`
   interval are not part of the Android client and are not introduced here.
@@ -445,3 +465,88 @@ Environment failure, not a product defect:
 - Sibling Apple roster mockup: <https://artifacts.folk-fujita.ts.net/p/spaceport-briefing-b5i/>
 - Release plan: <https://artifacts.folk-fujita.ts.net/p/spaceport-briefing-releases/>
 - Issue matrix: <https://artifacts.folk-fujita.ts.net/p/spaceport-briefing-issues/>
+
+## Review follow-up
+
+Both reviewers APPROVED `feat/760-briefing-b6k` (no P0/P1; P2 notes only; tests and evidence
+APPROVE). This round fixes the production P2 and the evidence P2s and records the remaining
+P2 notes without changing their behaviour.
+
+- **P2 (production) — display-side review guard symmetry.** `briefingReviewed` and
+  `briefingReviewedKeys` in `BriefingReview.kt` now take the caller's `now`, read the stored
+  mark through the same `AgentMark.current(row.status, now)` rule the Home list's display
+  paths use, and require both the joined saved board row and the row itself to be `done`
+  (symmetrical with `briefingReview`). `briefingReview` takes `now` and passes it through;
+  `MainActivity` passes the clock it draws with (`drawBriefing`, `drawBriefingDetail`,
+  `onBriefingReview`). New test
+  `BriefingReviewTest.aMarkerIsDrawnOnlyWhileTheRowAndItsSavedBoardRowAreFinishedWork` pins
+  the saved-working-row and working-row cases; the existing `BriefingReviewTest` and
+  `BriefingDetailScreenTest` calls were updated for the `now` parameter. No other production
+  behaviour changed.
+- **P2 (evidence) — `"published": false` in the mockup readback.** The Mockup section now
+  states that on this host `published` is the open-internet flag (a `PATCH` of the artifact with
+  `{"published": true}` offers a page to a public listener), not an upload or draft flag: the
+  `curl` readback returned 200 from the tailnet, so the page is live at the URL above and
+  `published: false` only means it is not offered outside the tailnet.
+- **P2 (evidence) — CI claim in Limits.** The Limits bullet no longer says compile errors
+  would surface "or in CI": there is no PR Android CI job, and the only CI build of the app is
+  `.github/workflows/android-release.yml:99` (`:app:assembleRelease :app:bundleRelease`), so
+  the text now names the release workflow's next Android build.
+- **P2 notes recorded without a change** (none blocks merge):
+  - **`onBriefingReview`'s `AgentCatalog.observe` caveat is display-invisible.** Both display
+    paths join on `seq == row.seq` and read through `AgentMark.current`, so the reconciliation
+    `observe` runs is the one the lifecycle `observe` runs anyway, and the tap's own write is
+    `AgentCatalog.mark` for that one row. `observe` stays because without it
+    `AgentCatalog.mark` would silently refuse a stale stored row (`current.seq != row.seq`).
+    An optional future improvement is to call `observe` only when the stored row's status or
+    sequence no longer matches `review.row`.
+  - **`SharedPreferences` read/write on the UI thread** (`AgentCatalog.observe`/`mark`) matches
+    the pre-existing Home mark path; no new thread or disk behaviour is introduced here.
+  - **`MainActivity.kt` is about 1,250 lines** (1,253 when reviewed, 1,252 at this tip).
+    Kotlin is not counted by `scripts/check-file-size.sh`; splitting `MainActivity` by
+    responsibility remains a forward seam, not part of B6K.
+  - **Tests and evidence** were approved by the reviewers.
+
+What ran this round (verbatim, from the worktree after the edits):
+
+```text
+$ git diff --check
+exit=0
+
+$ # delimiter balance over the 11 changed .kt files on origin/main (strings and comments stripped)
+BriefingDetail.kt balanced
+BriefingDetailView.kt balanced
+BriefingReview.kt balanced
+BriefingRosterItems.kt balanced
+BriefingRosterScreen.kt balanced
+BriefingRosterView.kt balanced
+MainActivity.kt balanced
+BriefingDetailScreenTest.kt balanced
+BriefingDetailTest.kt balanced
+BriefingReviewTest.kt balanced
+BriefingRosterScreenTest.kt balanced
+
+$ just check-file-size && just check-sorted && just check-conventions && just format-check
+bash scripts/check-file-size.sh
+All source files are within 1000 lines.
+python3 scripts/test_check_sorted.py
+..........
+----------------------------------------------------------------------
+Ran 10 tests in 0.000s
+
+OK
+python3 scripts/check-sorted.py
+All keep-sorted regions are sorted.
+python3 scripts/test_check_conventions.py
+............
+----------------------------------------------------------------------
+Ran 12 tests in 0.020s
+
+OK
+python3 scripts/check-conventions.py
+cargo fmt --all -- --check
+exit=0
+```
+
+`node --check` on the mockup script was not re-run because the mockup HTML was not changed
+this round; the published page is still `spaceport-briefing-b6k` version 1.

@@ -710,7 +710,7 @@ class MainActivity : ComponentActivity(), Pages {
             briefingScroll = scroll
             briefingTerminal = terminal
         }
-        val reviewed = briefingReviewedKeys(host, view, phone.catalog.marks, phone.catalog.rows(host))
+        val reviewed = briefingReviewedKeys(host, view, phone.catalog.marks, phone.catalog.rows(host), now)
         briefingRoster?.draw(list, reviewed)
         val chosen = screen.selection(generation)
         briefingTerminal?.apply {
@@ -753,7 +753,7 @@ class MainActivity : ComponentActivity(), Pages {
             briefingScroll = scroll
         }
         val review =
-            briefingReview(host, view, generation, selection, phone.catalog.marks, phone.catalog.rows(host))
+            briefingReview(host, view, generation, selection, phone.catalog.marks, phone.catalog.rows(host), now)
         val route = BriefingRoute.validate(view, generation, selection)
         val items = briefingDetailItems(view, generation, selection, route, ::briefingName, now, review)
         briefingDetail?.draw(items)
@@ -824,12 +824,12 @@ class MainActivity : ComponentActivity(), Pages {
         val screen = phone.briefing ?: return
         val generation = c.connectionGeneration
         if (screen.detailSelection() != item.selection) return
+        val now = System.currentTimeMillis()
         val review =
-            briefingReview(host, view, generation, item.selection, phone.catalog.marks, phone.catalog.rows(host))
+            briefingReview(host, view, generation, item.selection, phone.catalog.marks, phone.catalog.rows(host), now)
         if (review !is BriefingReview.Ready) return
         phone.catalog.observe(host, view)
-        val mark =
-            briefingReviewedMark(phone.catalog.marks, review.row, !item.reviewed, System.currentTimeMillis())
+        val mark = briefingReviewedMark(phone.catalog.marks, review.row, !item.reviewed, now)
         if (mark != null) phone.catalog.mark(review.row, mark)
         render()
     }

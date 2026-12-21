@@ -214,7 +214,7 @@ class BriefingReviewTest {
         val selection = selected(second)
         val board = agentRow(pane = OTHER_PANE, seq = 4u)
         // No marker yet: the row is finished work, so the detail offers the one explicit action.
-        val fresh = ready(briefingReview(PROFILE, finished, GENERATION, selection, emptyMap(), listOf(agentRow())))
+        val fresh = ready(briefingReview(PROFILE, finished, GENERATION, selection, emptyMap(), listOf(agentRow()), OBSERVED.toLong()))
         assertEquals(OTHER_PANE, fresh.row.id)
         assertEquals("done", fresh.row.status)
         assertFalse(fresh.reviewed)
@@ -229,6 +229,7 @@ class BriefingReviewTest {
                     selection,
                     marked,
                     listOf(agentRow(), board),
+                    OBSERVED.toLong(),
                 )
             )
         assertEquals(board.key, reviewed.row.key)
@@ -248,7 +249,7 @@ class BriefingReviewTest {
             // The daemon's own status decides, so no unfinished row is offered a review marker and
             // the existing mark path is never asked to set one it would refuse.
             val review =
-                briefingReview(PROFILE, projection, GENERATION, selection, emptyMap(), listOf(agentRow(status = status)))
+                briefingReview(PROFILE, projection, GENERATION, selection, emptyMap(), listOf(agentRow(status = status)), OBSERVED.toLong())
             assertEquals("status \"$status\"", BriefingReview.NotFinished, review)
             assertNull(briefingReviewedMark(emptyMap(), agentRow(status = status), reviewed = true, now = OBSERVED.toLong()))
         }
@@ -263,35 +264,35 @@ class BriefingReviewTest {
         val unplaced = finished.copy(tabs = emptyList(), workspaces = emptyList())
         assertEquals(
             BriefingReview.Unplaced,
-            briefingReview(PROFILE, unplaced, GENERATION, selected(first), emptyMap(), saved),
+            briefingReview(PROFILE, unplaced, GENERATION, selected(first), emptyMap(), saved, OBSERVED.toLong()),
         )
         // A session the reading does not list, one it lists twice, and a choice from another
         // connection generation each name no single row.
         val absent = selected(reading(pane = "fixture-pane-missing"))
         assertEquals(
             BriefingReview.Unplaced,
-            briefingReview(PROFILE, finished, GENERATION, absent, emptyMap(), saved),
+            briefingReview(PROFILE, finished, GENERATION, absent, emptyMap(), saved, OBSERVED.toLong()),
         )
         val twice = finished.copy(observations = listOf(first, reading(status = "done", seq = 8u)))
         assertEquals(
             BriefingReview.Unplaced,
-            briefingReview(PROFILE, twice, GENERATION, selected(first), emptyMap(), saved),
+            briefingReview(PROFILE, twice, GENERATION, selected(first), emptyMap(), saved, OBSERVED.toLong()),
         )
         assertEquals(
             BriefingReview.Unplaced,
-            briefingReview(PROFILE, finished, GENERATION + 1, selected(first), emptyMap(), saved),
+            briefingReview(PROFILE, finished, GENERATION + 1, selected(first), emptyMap(), saved, OBSERVED.toLong()),
         )
         // A row whose pane the daemon names nothing for carries no board key to write.
         val unnamed = view(panes = listOf(pane(agent = null)), observations = listOf(reading()))
         assertEquals(
             BriefingReview.Unplaced,
-            briefingReview(PROFILE, unnamed, GENERATION, selected(unnamed.observations.single()), emptyMap(), saved),
+            briefingReview(PROFILE, unnamed, GENERATION, selected(unnamed.observations.single()), emptyMap(), saved, OBSERVED.toLong()),
         )
         // Another boot's pane id is another session, never this one.
         val restarted = finishedTwins(boot = OTHER_BOOT)
         assertEquals(
             BriefingReview.Unplaced,
-            briefingReview(PROFILE, restarted, GENERATION, selected(first), emptyMap(), saved),
+            briefingReview(PROFILE, restarted, GENERATION, selected(first), emptyMap(), saved, OBSERVED.toLong()),
         )
     }
 
@@ -339,12 +340,43 @@ class BriefingReviewTest {
         val marks = mapOf(live.key to AgentMark(settled = true))
         // The app's marker belongs to the sequence its board last read, so a row whose sequence
         // has moved is new work and never shows the earlier marker.
-        assertFalse(briefingReviewed(marks, listOf(agentRow(pane = OTHER_PANE, seq = 4u)), live))
-        assertTrue(briefingReviewed(marks, listOf(agentRow(pane = OTHER_PANE, seq = 6u)), live))
+        assertFalse(briefingReviewed(marks, listOf(agentRow(pane = OTHER_PANE, seq = 4u)), live, OBSERVED.toLong()))
+        assertTrue(briefingReviewed(marks, listOf(agentRow(pane = OTHER_PANE, seq = 6u)), live, OBSERVED.toLong()))
         // A board with no reading of the row, or a same-named neighbour's row, carries no marker.
-        assertFalse(briefingReviewed(marks, emptyList(), live))
-        assertFalse(briefingReviewed(marks, listOf(agentRow(pane = PANE, seq = 6u)), live))
-        assertFalse(briefingReviewed(marks, listOf(agentRow(pane = OTHER_PANE)), live))
+        assertFalse(briefingReviewed(marks, emptyList(), live, OBSERVED.toLong()))
+        assertFalse(briefingReviewed(marks, listOf(agentRow(pane = PANE, seq = 6u)), live, OBSERVED.toLong()))
+        assertFalse(briefingReviewed(marks, listOf(agentRow(pane = OTHER_PANE)), live, OBSERVED.toLong()))
+    }
+
+    @Test
+    fun aMarkerIsDrawnOnlyWhileTheRowAndItsSavedBoardRowAreFinishedWork() {
+        val now = OBSERVED.toLong()
+        val doneRow = agentRow(pane = OTHER_PANE, status = "done", seq = 4u)
+        val workingRow = agentRow(pane = OTHER_PANE, status = "working", seq = 4u)
+        val marks = mapOf(doneRow.key to AgentMark(settled = true))
+        // Finished work with a finished saved row reads the marker through the same rule the Home
+        // list displays it with.
+        assertTrue(briefingReviewed(marks, listOf(doneRow), doneRow, now))
+        // A saved board row that is no longer finished work draws no marker, and a working row
+        // never draws a stale settled flag, exactly as AgentMark.current clears it on Home.
+        assertFalse(briefingReviewed(marks, listOf(workingRow), doneRow, now))
+        assertFalse(briefingReviewed(marks, listOf(doneRow), workingRow, now))
+        assertFalse(briefingReviewed(marks, listOf(workingRow), workingRow, now))
+        // A working row in the projection offers no review marker at all, even while its saved
+        // board row still reads done and the settled flag stands, and the roster names no reviewed
+        // key for it.
+        val workingView =
+            view(
+                panes = listOf(pane(id = OTHER_PANE, tab = OTHER_TAB, status = "working", seq = 4u)),
+                tabs = listOf(tab(), tab(id = OTHER_TAB)),
+                observations = listOf(reading(pane = OTHER_PANE, status = "working", seq = 4u)),
+            )
+        val selection = selected(workingView.observations.single())
+        assertEquals(
+            BriefingReview.NotFinished,
+            briefingReview(PROFILE, workingView, GENERATION, selection, marks, listOf(doneRow), now),
+        )
+        assertTrue(briefingReviewedKeys(PROFILE, workingView, marks, listOf(doneRow), now).isEmpty())
     }
 
     @Test
@@ -374,12 +406,12 @@ class BriefingReviewTest {
         // One saved row carries the marker for its own sequence, so only that session's row is named.
         assertEquals(
             setOf(keyOf(first)),
-            briefingReviewedKeys(PROFILE, twins, marks, listOf(board, agentRow(pane = OTHER_PANE))),
+            briefingReviewedKeys(PROFILE, twins, marks, listOf(board, agentRow(pane = OTHER_PANE)), OBSERVED.toLong()),
         )
         // A board row read at another sequence names no reviewed key.
         assertEquals(
             emptySet<RosterKey>(),
-            briefingReviewedKeys(PROFILE, twins, marks, listOf(agentRow(seq = 9u), agentRow(pane = OTHER_PANE))),
+            briefingReviewedKeys(PROFILE, twins, marks, listOf(agentRow(seq = 9u), agentRow(pane = OTHER_PANE)), OBSERVED.toLong()),
         )
     }
 
@@ -398,6 +430,7 @@ class BriefingReviewTest {
                 selection,
                 mapOf(agentRow().key to AgentMark(settled = true)),
                 listOf(agentRow(), agentRow(pane = OTHER_PANE)),
+                now,
             )
         val items =
             briefingDetailItems(
@@ -460,6 +493,7 @@ class BriefingReviewTest {
                     selected(second),
                     mapOf(agentRow(pane = OTHER_PANE).key to AgentMark(settled = true)),
                     listOf(agentRow(), agentRow(pane = OTHER_PANE)),
+                    now,
                 ),
             )
         assertEquals(listOf(NOT_IN_READING), stale.notes())
@@ -482,7 +516,7 @@ class BriefingReviewTest {
                     ),
             )
         val selection = selected(done.observations.single())
-        val review = ready(briefingReview(PROFILE, done, GENERATION, selection, emptyMap(), listOf(agentRow())))
+        val review = ready(briefingReview(PROFILE, done, GENERATION, selection, emptyMap(), listOf(agentRow()), OBSERVED.toLong()))
         assertFalse(review.reviewed)
         val items =
             briefingDetailItems(

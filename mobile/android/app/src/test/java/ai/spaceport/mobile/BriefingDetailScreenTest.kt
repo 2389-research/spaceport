@@ -213,11 +213,11 @@ class BriefingDetailScreenTest {
         // The first row was already reviewed through the app's own per-session mark path.
         var marks = mapOf(agentRow(status = "done").key to AgentMark(settled = true))
         val saved = listOf(agentRow(status = "done"), agentRow(pane = OTHER_PANE, status = "done", seq = 5u))
-        assertEquals(setOf(keyOf(first)), briefingReviewedKeys(PROFILE, finished, marks, saved))
+        assertEquals(setOf(keyOf(first)), briefingReviewedKeys(PROFILE, finished, marks, saved, OBSERVED.toLong()))
         // The person opens the second row's detail and marks that one reviewed.
         assertTrue(screen.tap(finished, GENERATION, keyOf(second)) is BriefingChoice.Named)
         val opened = requireNotNull(screen.detailSelection())
-        val review = ready(briefingReview(PROFILE, finished, GENERATION, opened, marks, saved))
+        val review = ready(briefingReview(PROFILE, finished, GENERATION, opened, marks, saved, OBSERVED.toLong()))
         assertEquals(OTHER_PANE, review.row.id)
         assertFalse(review.reviewed)
         val mark =
@@ -233,7 +233,7 @@ class BriefingDetailScreenTest {
         assertEquals(opened, screen.selection(GENERATION))
         val roster = screen.prepare(finished, GENERATION, OBSERVED.toLong()) as BriefingList.Read
         assertEquals(listOf(false, true), roster.rows.map { it.chosen })
-        val reviewed = briefingReviewedKeys(PROFILE, finished, marks, saved)
+        val reviewed = briefingReviewedKeys(PROFILE, finished, marks, saved, OBSERVED.toLong())
         assertEquals(setOf(keyOf(first), keyOf(second)), reviewed)
         val items =
             briefingRosterItems(roster, nameOf = { NAME }, reviewedOf = { key -> key in reviewed })
@@ -258,7 +258,7 @@ class BriefingDetailScreenTest {
         // shown another row or an empty list.
         assertEquals(opened, screen.detailSelection())
         val later = GENERATION + 1
-        val review = briefingReview(PROFILE, placed, later, opened, emptyMap(), emptyList())
+        val review = briefingReview(PROFILE, placed, later, opened, emptyMap(), emptyList(), OBSERVED.toLong())
         assertEquals(BriefingReview.Unplaced, review)
         val items =
             briefingDetailItems(
