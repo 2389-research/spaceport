@@ -406,46 +406,87 @@ impl SpaceportWindow {
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 fn rex_hits(snapshot: &crate::rex::Observation, device: Option<&str>, query: &str) -> Vec<Hit> {
     let needle = query.to_lowercase();
-    snapshot
-        .spaces
-        .iter()
-        .filter_map(|space| {
-            let label = find(&space.label, query);
-            let matched = snapshot
-                .rows
-                .iter()
-                .find(|r| r.key.0 == space.id && r.matches(&needle));
-            let (text, range, block) = if let Some(range) = label {
-                (space.label.clone(), range, None)
-            } else {
-                let row = matched?;
-                (
-                    row.title.clone(),
-                    find(&row.title, query)?,
-                    Some(row.key.1.clone()),
-                )
-            };
-            Some(Hit {
+    let device_named = device.is_some_and(|target| target.to_lowercase().contains(&needle));
+    let mut hits = Vec::new();
+    for space in &snapshot.spaces {
+        let rows: Vec<&crate::rex::Row> = snapshot
+            .rows
+            .iter()
+            .filter(|row| row.key.0 == space.id)
+            .collect();
+        let attention = rows.iter().filter_map(|row| row.state).min();
+        let placed = device.map(|target| format!("{target} · {}", space.label));
+        if let Some(range) = find(&space.label, query) {
+            hits.push(Hit {
                 kind: Kind::Worktree,
                 target: Target::Rex {
                     device: device.map(str::to_owned),
                     session: space.id.clone(),
-                    block: block.clone(),
+                    block: None,
+                },
+                text: space.label.clone(),
+                range,
+                context: placed.clone().unwrap_or_default(),
+                status: Some(super::render::rex_status(attention)),
+            });
+            continue;
+        }
+        for row in rows {
+            if !device_named && !row.matches(&needle) {
+                continue;
+            }
+            let (text, range) = match row_match_text(row, query) {
+                Some(found) => found,
+                None if device_named => (row.title.clone(), 0..0),
+                None => continue,
+            };
+            hits.push(Hit {
+                kind: Kind::Worktree,
+                target: Target::Rex {
+                    device: device.map(str::to_owned),
+                    session: space.id.clone(),
+                    block: Some(row.key.1.clone()),
                 },
                 text,
                 range,
-                context: if let Some(target) = device {
-                    format!("{target} · {}", space.label)
-                } else if block.is_some() {
-                    space.label.clone()
-                } else {
-                    matched.map_or_else(String::new, |r| r.title.clone())
-                },
-                status: Some(super::render::rex_status(matched.and_then(|r| r.state))),
-            })
-        })
-        .take(RESULT_LIMIT)
-        .collect()
+                context: placed.clone().unwrap_or_else(|| space.label.clone()),
+                status: Some(super::render::rex_status(row.state)),
+            });
+        }
+    }
+    hits.truncate(RESULT_LIMIT);
+    hits
+}
+
+/// The first text the row shows that holds `query`, with the matching range,
+/// so a hit on a report's reason or a state word still has text to paint.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+fn row_match_text(row: &crate::rex::Row, query: &str) -> Option<(String, Range<usize>)> {
+    let state = row
+        .state
+        .map(|state| crate::rex::fleet::state_word(state, row.reported));
+    let mut texts: Vec<&str> = vec![&row.title, &row.label, &row.key.0, &row.key.1];
+    texts.extend(row.agent.as_deref());
+    texts.extend(state);
+    let mut numbers = Vec::new();
+    for report in &row.reports {
+        texts.push(&report.id);
+        texts.extend(report.kind.as_deref());
+        texts.extend(report.title.as_deref());
+        texts.extend(report.reason.as_deref());
+        texts.extend(report.app.as_deref());
+        if let Some(owner) = &report.owner {
+            texts.push(&owner.name);
+            numbers.push(owner.pid.to_string());
+        }
+        if let Some(progress) = report.progress {
+            numbers.push(progress.to_string());
+        }
+    }
+    texts.extend(numbers.iter().map(String::as_str));
+    texts
+        .into_iter()
+        .find_map(|text| find(text, query).map(|range| (text.to_owned(), range)))
 }
 
 #[cfg(test)]

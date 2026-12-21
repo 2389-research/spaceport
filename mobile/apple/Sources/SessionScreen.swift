@@ -42,6 +42,7 @@ struct SessionScreen: View {
     @State private var keyboardBeforeNavigation: Bool?
     @State private var keyboardReturnTarget: InputTarget?
     @State private var wantsBrowser: Bool
+    @State private var landing: SessionLanding
     @State private var composing = false
     @State private var modifiers: UInt8 = 0
     @State private var selectedText: String?
@@ -55,7 +56,13 @@ struct SessionScreen: View {
             || (connection.phase == .connecting && connection.reconnectFrame != nil)
     }
 
+    private var showsBriefing: Bool {
+        if case .briefing = landing, connection.phase == .ready { return true }
+        return false
+    }
+
     init(presentation: SessionPresentation, browseSession: Bool = false,
+         landing: SessionLanding = .terminal,
          hostID: UUID, hostTitle: String,
          ancestors: @escaping (Binding<HostBrowserScope>, @escaping (HostProfile) -> Void, @escaping () -> Void) -> AnyView,
          hostDetails: @escaping () -> Void, home: @escaping () -> Void, disconnect: @escaping () -> Void) {
@@ -67,6 +74,7 @@ struct SessionScreen: View {
         self.home = home
         self.disconnect = disconnect
         _wantsBrowser = State(initialValue: browseSession)
+        _landing = State(initialValue: landing)
         _connection = ObservedObject(wrappedValue: presentation.connection)
     }
 
@@ -82,13 +90,15 @@ struct SessionScreen: View {
                 }
             case .connecting where !showsTerminal: transition
             case .ready, .locatingAgent, .connecting:
-                terminal
+                if showsBriefing { briefingRoster } else { terminal }
             }
         }
-        .navigationTitle(showsTerminal ? (verticalToolbar ? "" : connection.profile.session) : "Connect")
+        .navigationTitle(showsBriefing ? "Briefing"
+                         : (showsTerminal ? (verticalToolbar ? "" : connection.profile.session) : "Connect"))
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(showsTerminal)
-        .toolbar(showsTerminal && (!verticalToolbar || composing || compactBrowserOpen) ? .hidden : .visible, for: .navigationBar)
+        .navigationBarBackButtonHidden(showsTerminal && !showsBriefing)
+        .toolbar(showsTerminal && !showsBriefing && (!verticalToolbar || composing || compactBrowserOpen)
+                 ? .hidden : .visible, for: .navigationBar)
         .sheet(isPresented: $selectedText.presented) {
             NavigationStack {
                 SelectableTerminalText(text: selectedText ?? "")
@@ -485,6 +495,28 @@ extension SessionScreen {
         interrupt.dismiss()
     }
 
+    /// Opens the selected Briefing row's Terminal through the native pane walk
+    /// the rest of the session screen uses.
+    ///
+    /// The route is checked against the projection in hand again before the
+    /// walk, and the walk revalidates the pane before focusing it: no preview,
+    /// replacement session, generated input or replay. A projection that moved
+    /// on, or a connection that can no longer accept the walk, leaves the person
+    /// in Briefing.
+    private func openBriefingTerminal(_ route: BriefingRoute<BriefingRosterKey?>) {
+        guard let view = connection.view, connection.acceptsInput(from: presentation),
+              sidebarRequest == nil,
+              case let .ready(verified) = BriefingRouteOutcome(selecting: route.selection, in: view,
+                                                               generation: connection.generation,
+                                                               anchor: route.anchor),
+              verified.pane == route.pane else { return }
+        select(verified.pane, in: view, generation: connection.generation)
+        // The walk is only entered once the existing navigation issued it: a
+        // refused jump leaves the person in Briefing with their selection.
+        guard sidebarRequest != nil else { return }
+        landing = .terminal
+    }
+
     private func updateInterrupt() {
         guard let view = connection.view, connection.phase == .ready else {
             interrupt = WaitingInterrupt()
@@ -505,6 +537,13 @@ extension SessionScreen {
     private var interruptRow: GoToPane? {
         guard let id = interrupt.pane, let view = connection.view else { return nil }
         return GoToPane.agents(workspaces: view.workspaces, tabs: view.tabs, panes: view.panes).first { $0.id == id }
+    }
+
+    private var briefingRoster: some View {
+        BriefingRosterScreen(view: connection.view, generation: connection.generation,
+                             location: "\(connection.profile.session) · \(hostTitle)",
+                             seed: landing.briefingRow,
+                             openTerminal: openBriefingTerminal)
     }
 
     private func terminalContent(wide: Bool) -> some View {

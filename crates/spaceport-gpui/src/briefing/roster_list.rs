@@ -56,11 +56,6 @@
 //! retained, so its rows are what the daemon last reported rather than what it
 //! says now.
 
-#![allow(
-    dead_code,
-    reason = "2026-12-16: no window draws the roster list yet (#752)"
-)]
-
 use super::{
     list::{Chosen, Entry, Link, List},
     selection::{Key, Refusal, Selection},

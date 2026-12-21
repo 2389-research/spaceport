@@ -140,18 +140,7 @@ struct BriefingDetailView<Anchor>: View {
     static var noHistoryText: String { "This session has no change history to show." }
 
     /// Why this row has no Terminal to offer, in this client's own words.
-    ///
-    /// Each reason says what changed, so a person chooses the row again or opens
-    /// it themselves; none of them suggests another pane.
     static func unavailableText(_ reason: BriefingRouteRefusal) -> String {
-        switch reason {
-        case .otherGeneration: "This row was read on another connection. Choose it again."
-        case .otherHost: "This row was read on another host. Choose it again."
-        case .otherBoot: "The host restarted its session service. Choose the session again."
-        case .offline: "Terminal needs an active, verified connection."
-        case .noReading: "This session is no longer listed."
-        case .duplicate: "This session is listed twice, so no single pane is chosen."
-        case .unplacedPane: "This pane is not in exactly one tab and workspace."
-        }
+        reason.statement
     }
 }

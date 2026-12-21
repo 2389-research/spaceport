@@ -173,3 +173,49 @@ fn rex_receipt_answers_with_the_outcome_the_window_kept(cx: &mut gpui::TestAppCo
         response => panic!("unexpected answer {response:?}"),
     }
 }
+
+// A named target the app does not hold is not_found, and names itself as the
+// reason, whether or not any device can select a pane locally.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
+fn rex_focus_refuses_a_named_target_the_app_does_not_hold(cx: &mut gpui::TestAppContext) {
+    let address = socket::test_address();
+    let server = socket::Server::bind(&address.path).unwrap();
+    cx.update(|cx| {
+        let mut monitor = crate::rex::Monitor::alongside_herdr();
+        monitor.device = Some("lab".into());
+        monitor.register(cx);
+    });
+    for target in ["missing", "lab"] {
+        let request = Request::Rex(call(RexOp::Focus {
+            session_id: "s".into(),
+            block_id: "b".into(),
+            target: Some(target.into()),
+        }));
+        let path = address.path.clone();
+        let caller = std::thread::spawn(move || socket::call(&path, &request));
+        let incoming = server.next().unwrap();
+        cx.update(|cx| serve(incoming, &mut State::default(), cx));
+        match (target, caller.join().unwrap().unwrap()) {
+            (
+                "missing",
+                Response::Error {
+                    code: ErrorCode::NotFound,
+                    message,
+                },
+            ) => assert!(
+                message.contains("No Rex device has that target"),
+                "{message}"
+            ),
+            // The device exists but has no interactive surface yet.
+            (
+                "lab",
+                Response::Error {
+                    code: ErrorCode::Unsupported,
+                    ..
+                },
+            ) => {}
+            (target, response) => panic!("{target}: unexpected answer {response:?}"),
+        }
+    }
+}

@@ -54,11 +54,6 @@
 //! session a person opened, which [`status_of`](super::status::status_of) answers
 //! from that visit; a list adds no second answer to the same row.
 
-#![allow(
-    dead_code,
-    reason = "2026-12-16: no view draws the roster list yet (#752)"
-)]
-
 use super::{
     Roster,
     selection::{self, Key, Row, Selection},

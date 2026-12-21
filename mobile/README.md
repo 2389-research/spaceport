@@ -381,7 +381,7 @@ Reopening the session refreshes the counts after Herdr responds. Disconnecting e
 The widget receives the counts, observation time, and whether updates paused. It makes no network requests.
 
 **Settings → Agents → Open Agents in Briefing** chooses what tapping an agent on Home opens next.
-It ships off, so a tap opens that agent's terminal as it always has. No build shows an agent's Briefing yet, so the tap opens that terminal either way.
+It ships off, so a tap opens that agent's terminal as it always has. Turned on, the tap opens that session's Briefing roster — the agents Herdr reports with their status and observation age — without focusing a pane; the roster's Terminal button opens the exact existing live session.
 Turning the switch either way changes the next tap only: no session ends or reconnects, no input is replayed, and each unsent draft keeps its text and recipient.
 Resume Terminal, Siri shortcuts, the widget and Compose name their own destination, so they never read the choice.
 

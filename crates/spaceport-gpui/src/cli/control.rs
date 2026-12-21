@@ -86,7 +86,11 @@ pub enum ControlCommand {
     /// `rex devices`: the saved Rex devices, read and changed from their file.
     RexDevices(RexDevicesCommand),
     /// `rex agents`: every connected device's agents, as one supervision list.
-    RexAgents(Option<String>),
+    RexAgents {
+        query: Option<String>,
+        state: Option<crate::rex_filter::StateFilter>,
+        target: Option<String>,
+    },
     /// `rex watch`: those rows as they change, one line per change.
     RexWatch {
         /// Resume after this cursor, when this app run handed it out.

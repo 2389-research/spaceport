@@ -121,9 +121,9 @@ struct BriefingRosterItem: Identifiable, Equatable {
 /// a reading that reorders its sessions draws the same session as the same row,
 /// and a tap names the session of the row it was on rather than whichever
 /// session now holds that place. Nothing here opens what was chosen: what a
-/// selection becomes is the caller's decision. No screen draws this roster yet
-/// (#753); the visit that selects a row and opens its Briefing detail wires it
-/// under #759.
+/// selection becomes is the caller's decision. The Briefing roster screen
+/// (#753) draws this list and selects a row by its key; #759 wires that
+/// selection to the row's detail.
 struct BriefingRosterView: View {
     /// The reading to draw, or the fact that none arrived.
     let rows: BriefingRosterRows
@@ -132,6 +132,10 @@ struct BriefingRosterView: View {
     let name: (BriefingRosterKey) -> String
     /// Receives the session of the row a person tapped.
     let select: (BriefingRosterKey) -> Void
+    /// The row the caller draws as the person's choice, or `nil` when nothing
+    /// is chosen. Only the row with this key is marked; a reading that moved
+    /// the session draws it marked at its new place.
+    var selected: BriefingRosterKey? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -149,9 +153,12 @@ struct BriefingRosterView: View {
                 } else {
                     VStack(spacing: 0) {
                         ForEach(Self.items(in: prepared, name: name)) { item in
-                            Button { select(item.id) } label: { row(item) }
+                            let isSelected = selected == item.id
+                            Button { select(item.id) } label: { row(item, selected: isSelected) }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(Text(verbatim: item.spoken))
+                                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                                .accessibilityIdentifier("briefing.roster.row.\(item.id.paneId)")
                         }
                     }
                 }
@@ -209,7 +216,7 @@ struct BriefingRosterView: View {
             : "\(count) agents are listed twice, so they have no rows."
     }
 
-    private func row(_ item: BriefingRosterItem) -> some View {
+    private func row(_ item: BriefingRosterItem, selected: Bool) -> some View {
         HStack(spacing: 10) {
             BriefingStatusDot(status: item.status)
             VStack(alignment: .leading, spacing: 3) {
@@ -222,7 +229,8 @@ struct BriefingRosterView: View {
             }
             Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
         }
-        .padding(.vertical, 3)
+        .padding(.vertical, 6).padding(.horizontal, 8)
+        .background(selected ? Color(uiColor: .systemFill) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
         .contentShape(Rectangle())
     }
 

@@ -119,3 +119,43 @@ fn a_terminal_that_reports_nothing_keeps_nothing() {
     );
     assert!(inbox.items().is_empty());
 }
+
+#[test]
+fn a_fresh_server_instance_keeps_history_without_fabricating_current_rows() {
+    let mut inbox = Inbox::default();
+    assert_eq!(inbox.observe(&blocked("lab", NOW), NOW), 1);
+    // The same target answers as a fresh instance with a different terminal:
+    // the old row does not carry over into what the device reports now.
+    let fresh = device(
+        "lab",
+        vec![agent(
+            "b",
+            vec![report("tests", State::Done, NOW + 60, "finished")],
+        )],
+    );
+    assert_eq!(inbox.observe(&fresh, NOW + 60), 1);
+    // The history keeps the event from before the restart, and the fresh
+    // reading did not re-report it: its last_seen stays at the old reading.
+    let history = inbox.select(
+        &Filter {
+            history: true,
+            ..Filter::default()
+        },
+        NOW + 60,
+    );
+    assert_eq!(history.items.len(), 2);
+    let old = history
+        .items
+        .iter()
+        .find(|item| item.block_id == "a")
+        .unwrap_or_else(|| panic!("the event before the restart stays in history"));
+    assert_eq!(old.report_id, "build/approve");
+    assert_eq!(old.last_seen, NOW);
+    let new = history
+        .items
+        .iter()
+        .find(|item| item.block_id == "b")
+        .unwrap_or_else(|| panic!("the fresh instance's report is a new event"));
+    assert_eq!(new.report_id, "tests");
+    assert_eq!(new.last_seen, NOW + 60);
+}

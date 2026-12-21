@@ -8,6 +8,7 @@ pub(crate) mod chrome;
 mod colors;
 pub(crate) mod devices;
 pub(crate) mod labels;
+pub(crate) mod moves;
 mod mute;
 mod open_link;
 mod page;
@@ -56,6 +57,13 @@ pub(crate) use {
     state::MenuState,
     version_mismatch::Notice as VersionNotice,
 };
+
+/// Which of the pane and tab menus a shared rename or move flow drives.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Target {
+    Pane,
+    Tab,
+}
 
 use crate::direction::Logical;
 pub(crate) use devices::{SettingsHint, enter as enter_key};

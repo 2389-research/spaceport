@@ -147,6 +147,8 @@ pub(crate) mod open;
 pub(crate) mod roster_detail;
 pub(crate) mod roster_list;
 pub(crate) mod selection;
+pub(crate) mod surface;
+pub(crate) use surface::BriefingSurface;
 pub(crate) mod status;
 #[cfg(test)]
 pub(crate) use status::Refusal as StatusRefusal;

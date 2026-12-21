@@ -2,11 +2,19 @@
 // ABOUTME: Reads the retained pair through SceneSessions and never opens on a stale answer.
 import Foundation
 
-/// How an open should land once its question is answered: the agent the person tapped, and whether
-/// the session screen opens already browsing that session's ancestors.
+/// How an open should land once its question is answered: the agent the person tapped, whether
+/// the session screen opens already browsing that session's ancestors, and whether it opens on the
+/// session's Briefing roster or its live terminal.
 struct SessionOpenRequest: Equatable {
     let agent: SeenAgent?
     let browseSession: Bool
+    let landing: SessionLanding
+
+    init(agent: SeenAgent?, browseSession: Bool, landing: SessionLanding = .terminal) {
+        self.agent = agent
+        self.browseSession = browseSession
+        self.landing = landing
+    }
 }
 
 /// One explicit open held at a draft it would discard. Nothing has opened yet: confirming runs the

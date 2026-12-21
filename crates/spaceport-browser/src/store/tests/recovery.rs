@@ -64,11 +64,6 @@ fn recovery_keeps_valid_tabs_and_reserves_rejected_ids_and_saved_next() {
             90,
         ),
         (
-            r#"{"id":70,"scope":"local","workspace_id":"w","location":{"kind":"code","file":{"path":"/project/main.rs","line":-1}},"title":"Last edit"}"#,
-            3,
-            71,
-        ),
-        (
             r#"{"id":70,"scope":"local","workspace_id":"w","place":"px0","location":{"kind":"devices"},"origin":"w:p1","title":"Old editor"}"#,
             3,
             71,

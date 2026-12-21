@@ -91,7 +91,7 @@ fn a_reader_with_no_cursor_is_told_every_row_at_once(cx: &mut gpui::TestAppConte
         },
         cx,
     ));
-    assert_eq!(answer["schema"], "rex.fleet.v1");
+    assert_eq!(answer["schema"], "rex.fleet.v2");
     assert_eq!(answer["devices"][0]["target"], "lab");
     assert_eq!(answer["devices"][0]["agents"][0]["state"], "working");
     // Resuming needs no discontinuity: nothing came before this fleet.

@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 /// The schema every line carries: one row that changed, and the cursor it
 /// resumes after.
-const LINE: &str = "rex.change.v1";
+const LINE: &str = "rex.change.v2";
 
 pub(crate) fn run(
     after: Option<Cursor>,
@@ -51,7 +51,7 @@ fn next(after: Option<Cursor>, wait: u64, context: &Context) -> crate::Result<(D
 
 /// An answer this command line cannot read, or one from an app of another
 /// version: the exit status unsupported takes.
-fn incompatible() -> crate::Error {
+pub(super) fn incompatible() -> crate::Error {
     crate::control::Error::Rejected {
         code: ErrorCode::Unsupported,
         message: "The app sent a Rex fleet this command line does not know; update one of them"

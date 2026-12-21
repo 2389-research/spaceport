@@ -27,6 +27,7 @@ mod roster_detail;
 mod roster_list;
 mod selection;
 mod status;
+mod surface;
 mod visit;
 
 /// The time every test reads at, so the clock in a row is the test's own.
