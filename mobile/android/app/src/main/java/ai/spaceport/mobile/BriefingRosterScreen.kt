@@ -152,7 +152,43 @@ internal class BriefingRosterScreen(
         generation: Long,
         position: Int = 0,
     ): BriefingTerminalChoice =
-        when (val terminal = visit.openTerminal(view, generation, position)) {
+        answerTerminal(visit.openTerminal(view, generation, position), host, view, generation)
+
+    /**
+     * The explicit Terminal request for the roster row [key], pressed while this screen's roster
+     * was drawn, asked at [position].
+     *
+     * A row shortcut carries the row's own [RosterKey], so two rows named alike stay two sessions
+     * and the shortcut names the row the keyboard focused rather than a place or a name. The row
+     * is validated by [BriefingVisit.openTerminalFor] against [view] in [generation] and bound
+     * only when its route is ready and the caller is about to enter that terminal: a refused route
+     * binds nothing, so the selection as it stood and the roster already drawn still match it and
+     * no redraw is needed to keep them in step. A ready answer carries the existing walk's own row
+     * for that exact pane, and a request while a visit is in hand changes nothing. Nothing is
+     * focused, attached or sent here.
+     */
+    fun openTerminalFor(
+        key: RosterKey,
+        host: HostProfile,
+        view: MobileView,
+        generation: Long,
+        position: Int = 0,
+    ): BriefingTerminalChoice {
+        val drawn = drawnIn ?: return BriefingTerminalChoice.Withheld(BriefingRefusal.ABSENT)
+        return answerTerminal(visit.openTerminalFor(view, generation, key, drawn, position), host, view, generation)
+    }
+
+    /**
+     * Turns one [BriefingVisit] Terminal answer into the existing walk's own row and route, or the
+     * reason to explain, so the selected-row and focused-row requests answer one way.
+     */
+    private fun answerTerminal(
+        terminal: BriefingTerminal,
+        host: HostProfile,
+        view: MobileView,
+        generation: Long,
+    ): BriefingTerminalChoice =
+        when (terminal) {
             is BriefingTerminal.Opened -> {
                 val row = briefingTerminalRow(host, view, terminal.route.destination)
                 if (row == null) {
@@ -170,34 +206,6 @@ internal class BriefingRosterScreen(
             BriefingTerminal.NothingChosen -> BriefingTerminalChoice.NothingChosen
             BriefingTerminal.AlreadyVisiting -> BriefingTerminalChoice.AlreadyVisiting
         }
-
-    /**
-     * The explicit Terminal request for the roster row [key], pressed while this screen's roster
-     * was drawn, asked at [position].
-     *
-     * A row shortcut carries the row's own [RosterKey], so two rows named alike stay two sessions
-     * and the shortcut names the row the keyboard focused rather than a place or a name. The row
-     * is bound by the same [BriefingVisit.select] a tap uses, without opening its detail, and then
-     * the same [openTerminal] the Terminal controls ask answers: the route is validated again
-     * against [view] in [generation], and a ready answer carries the existing walk's own row for
-     * that exact pane. A row this screen has not prepared, an unread, absent, duplicated or
-     * other-generation row, and a request while a visit is in hand each leave the selection as it
-     * stood and answer the existing refusal. Nothing is focused, attached or sent here.
-     */
-    fun openTerminalFor(
-        key: RosterKey,
-        host: HostProfile,
-        view: MobileView,
-        generation: Long,
-        position: Int = 0,
-    ): BriefingTerminalChoice {
-        val drawn = drawnIn ?: return BriefingTerminalChoice.Withheld(BriefingRefusal.ABSENT)
-        return when (val choice = visit.select(view, generation, key, drawn)) {
-            is BriefingChoice.Named -> openTerminal(host, view, generation, position)
-            is BriefingChoice.Refused -> BriefingTerminalChoice.Withheld(choice.reason)
-            BriefingChoice.AlreadyVisiting -> BriefingTerminalChoice.AlreadyVisiting
-        }
-    }
 }
 
 /**

@@ -95,9 +95,10 @@ New files:
 
 - `mobile/android/app/src/main/java/ai/spaceport/mobile/BriefingShortcut.kt`: the pure
   hardware-keyboard shortcut rule and its routing, with no Android types.
-  - `BRIEFING_TERMINAL_SHORTCUT = "Ctrl+Enter"` and
-    `BRIEFING_TERMINAL_SHORTCUT_SPOKEN = "Control plus Enter"`: the keycap and its spoken
-    form.
+  - `BRIEFING_TERMINAL_SHORTCUT = "Ctrl+Enter"`,
+    `BRIEFING_TERMINAL_SHORTCUT_SPOKEN = "Control plus Enter"` and
+    `BRIEFING_TERMINAL_IDLE_SPEECH = "Terminal. Shortcut: Control plus Enter."`: the keycap,
+    its spoken form and the Terminal control's name while no row is chosen.
   - `BriefingKeypress(enter, ctrl, alt, shift, meta)`: one hardware key press as a pure value,
     so unit tests build it directly and no `KeyEvent` is needed.
   - `briefingTerminalShortcut(press)`: true only for Enter with Control and no other
@@ -112,20 +113,27 @@ New files:
     the selected row when no row holds focus.
   - `briefingDetailShortcut(...)`: passes when no detail is open; otherwise asks
     `openTerminal` for the detail's row.
-- `mobile/android/app/src/test/java/ai/spaceport/mobile/BriefingShortcutTest.kt`: 7 JVM unit
+- `mobile/android/app/src/test/java/ai/spaceport/mobile/BriefingShortcutTest.kt`: 8 JVM unit
   tests (listed below) with synthetic projections and no daemon, host, clock, Android context
   or device.
 
 Wired files:
 
+- `mobile/android/app/src/main/java/ai/spaceport/mobile/BriefingVisit.kt`:
+  `openTerminalFor(view, generation, key, drawnIn, position)` adds the roster row shortcut's
+  visit request. It validates the row with `BriefingRoute.validate` against the projection and
+  generation, binds `chosen` and holds the visit (anchor and position) only when the route is
+  ready, and answers `BriefingTerminal.Refused(reason)` without binding anything when the route
+  is refused. A request while a visit is in hand still answers
+  `BriefingTerminal.AlreadyVisiting` first.
 - `mobile/android/app/src/main/java/ai/spaceport/mobile/BriefingRosterScreen.kt`:
   `openTerminalFor(key, host, view, generation, position)` adds the roster row shortcut's
-  request. It refuses before any drawing (`drawnIn == null` → `Withheld(ABSENT)`), binds the
-  pressed row by its `RosterKey` through the same `BriefingVisit.select` a tap uses **without
-  opening its detail**, then asks the same `openTerminal` the Terminal controls ask, so the
-  route is validated again against the current projection and generation. A ready answer
-  carries the existing `briefingTerminalRow` walk row for the exact pane; a refused, absent,
-  duplicated or other-generation row answers the existing refusal.
+  request. It refuses before any drawing (`drawnIn == null` → `Withheld(ABSENT)`), asks
+  `BriefingVisit.openTerminalFor`, and shares `answerTerminal` with `openTerminal` to turn a
+  `BriefingTerminal` answer into the existing `briefingTerminalRow` walk row and route or the
+  reason to explain. A refused route binds nothing, so the selection as it stood and the
+  roster already drawn match and no redraw is needed; a ready route carries the existing walk's
+  own row for the exact pane.
 - `mobile/android/app/src/main/java/ai/spaceport/mobile/MainActivity.kt`:
   - `dispatchKeyEvent(event)` answers Control+Enter before the focused control sees it, only
     while `page` is `"briefing"` or `"briefing-detail"` and `phone.briefing != null`. On the
@@ -142,15 +150,21 @@ Wired files:
     Briefing, `NothingChosen` and `AlreadyVisiting` change nothing. `openBriefingTerminal()`
     now uses the same helper.
   - `drawBriefing` adds the `Ctrl+Enter` keycap beside the bar Terminal control and sets the
-    Terminal `contentDescription` with `briefingTerminalSpeech(...)`.
+    Terminal `contentDescription` with `briefingTerminalSpeech(...)`, or
+    `BRIEFING_TERMINAL_IDLE_SPEECH` while no row is chosen so the disabled control still
+    names the shortcut.
 - `mobile/android/app/src/main/java/ai/spaceport/mobile/BriefingDetailView.kt`: the Terminal
   item draws its button and the `Ctrl+Enter` keycap on one line and names its session through
   `briefingTerminalSpeech(item.name)` (the keycap is not an accessibility stop).
 - `mobile/android/app/src/main/java/ai/spaceport/mobile/PhoneUi.kt`: `shortcutKeycap(label)`
   draws the small muted keycap TextView with
   `IMPORTANT_FOR_ACCESSIBILITY_NO`, so the chord is visible without being read twice.
-- `mobile/README.md`: the Android Briefing paragraph states Control+Enter on the roster and
-  detail and the `Ctrl+Enter` keycap; the iOS paragraph is untouched.
+- `mobile/README.md`: the Android Briefing paragraph gains one sentence for the hardware
+  keyboard, covering the roster and detail description and the keycap: "With a hardware
+  keyboard, Control+Enter on the roster opens the focused row's exact terminal, or the
+  selected row's when no row is focused, and on the detail opens that detail row's terminal
+  through the same route check and refusal; both Terminal controls show a Ctrl+Enter
+  keycap." The iOS paragraph is untouched.
 
 Not touched: `mobile/apple/` (C2I #762), `mobile/rust/`, any crate under `crates/`, the shared
 fixture `mobile/rust/tests/fixtures/briefing-roster.json`, the androidTest
@@ -162,11 +176,12 @@ still hold), the board and claim records, and any other slice's files.
 - The chord is Control+Enter with no other modifier. Enter alone still opens the focused
   roster row's detail or activates the focused button; the shortcut never shadows it.
 - On the roster, the row the keyboard focused is found from the focused view's `RosterKey`
-  tag (already set by B5K/B6K). `openTerminalFor` binds it through `BriefingVisit.select`,
-  then `BriefingRosterScreen.openTerminal` asks `BriefingVisit.openTerminal` →
-  `BriefingRoute.validate` again, and `briefingTerminalRow` builds the same `AgentRow` from
-  `AgentBoard.rows` an agent visit uses. The row is thus selected by its stable key; two
-  `Mira` rows stay two sessions and never resolve to a same-named neighbour.
+  tag (already set by B5K/B6K). `BriefingVisit.openTerminalFor` validates it with
+  `BriefingRoute.validate` and binds the row only when the route is ready, then
+  `briefingTerminalRow` builds the same `AgentRow` from `AgentBoard.rows` an agent visit uses.
+  The row is thus selected by its stable key; two `Mira` rows stay two sessions and never
+  resolve to a same-named neighbour. A refused route binds nothing, so the selection as it
+  stood and the drawn roster keep matching it without a redraw.
 - On the detail, `briefingDetailShortcut` asks the same `openTerminal` the detail's Terminal
   target asks, for the row the detail shows; a detail opened from another generation keeps its
   choice and withholds `OTHER_GENERATION`.
@@ -174,7 +189,7 @@ still hold), the board and claim records, and any other slice's files.
   retained `SessionController` for that host and only calls `goTo(pane)`; it does not open a
   second connection or a replacement session, and nothing is focused, resized, attached or
   sent while reading the roster or detail.
-- A withheld answer leaves the page in Briefing and toasts the existing
+- A withheld answer leaves the page in Briefing, changes no selection and toasts the existing
   `terminalWithheld(reason)` words. A press with no chosen/focused row answers
   `NothingChosen` and changes nothing; a second press while a visit is in hand answers
   `AlreadyVisiting` and changes nothing.
@@ -184,12 +199,12 @@ still hold), the board and claim records, and any other slice's files.
 
 ## Deterministic regression tests added
 
-`mobile/android/app/src/test/java/ai/spaceport/mobile/BriefingShortcutTest.kt` (7 JVM unit
+`mobile/android/app/src/test/java/ai/spaceport/mobile/BriefingShortcutTest.kt` (8 JVM unit
 tests; synthetic projections only):
 
 - `theShortcutIsControlEnterWithNoOtherModifier` — only Control+Enter (with no Shift, Alt or
-  Meta) matches; Enter alone, Ctrl alone and modified chords do not; a held repeat and a
-  detail shortcut with no detail open both answer `Passed`.
+  Meta) matches; Enter alone, Control without Enter and modified chords do not; a held repeat
+  and a detail shortcut with no detail open both answer `Passed`.
 - `theRosterShortcutOpensTheFocusedRowsExactPaneByItsStableKey` — two same-named `Mira` rows
   in their own tabs each answer `Ready` for their own exact pane, workspace, tab and boot; the
   returned row is the existing `AgentBoard.rows` row; the pressed row is selected and no
@@ -202,12 +217,15 @@ tests; synthetic projections only):
 - `aMissingOrStalePaneStaysInBriefingWithTheExistingWords` — every refusal (`OFFLINE`,
   `OTHER_CONNECTION`, `OTHER_BOOT`, `AMBIGUOUS`, `ABSENT`, `UNPLACED`, and a roster or detail
   `OTHER_GENERATION`) returns `Withheld` with the exact existing `terminalWithheld` wording,
-  opens no detail, keeps a stale detail's choice, and leaves the selection as it stood where
-  the row was not bound.
+  binds no row, opens no detail and keeps a stale detail's choice.
+- `aRefusedShortcutLeavesTheSelectionAndTheDrawnRosterAsTheyStood` — a selected first row and a
+  refused shortcut on a named-but-unplaced second row (and the same for two rows of a kept
+  report of an ended connection) leave the first row selected and the re-prepared roster
+  still marking it `chosen`, so a refused shortcut never silently rebinds display and state.
 - `aSecondShortcutWhileAVisitIsInHandChangesNothing` — a second roster or detail shortcut after
   a ready answer answers `AlreadyVisiting`; the visit keeps the first row.
-- `theTerminalSpeechNamesItsAgentAndTheShortcut` — the keycap constant, spoken chord and
-  agent-specific Terminal name are the expected strings.
+- `theTerminalSpeechNamesItsAgentAndTheShortcut` — the keycap constant, spoken chord,
+  no-selection Terminal name and agent-specific Terminal name are the expected strings.
 
 The existing `BriefingDetailScreenTest`, `BriefingDetailTest`, `BriefingReviewTest`,
 `BriefingRosterItemsTest`, `BriefingRosterListTest`, `BriefingRosterScreenTest`,
@@ -220,15 +238,10 @@ Run from `/Users/clint/code/spaceport/.worktrees/763-briefing-c2k` on macOS, bas
 `e2ca0dda82` (`origin/main`; `git fetch origin` reported no move).
 
 ```text
-$ git fetch origin
-$ git rev-parse HEAD origin/main
-e2ca0dda828258a1e5e27bf81b741faccce233a4
-e2ca0dda828258a1e5e27bf81b741faccce233a4
-
 $ git diff --check
 exit=0
 
-$ just check-file-size && just check-sorted && just check-conventions && just format-check
+$ just check-file-size && just check-sorted && just check-conventions && just check-i18n && just format-check
 bash scripts/check-file-size.sh
 All source files are within 1000 lines.
 python3 scripts/test_check_sorted.py
@@ -242,10 +255,18 @@ All keep-sorted regions are sorted.
 python3 scripts/test_check_conventions.py
 ............
 ----------------------------------------------------------------------
-Ran 12 tests in 0.057s
+Ran 12 tests in 0.017s
 
 OK
 python3 scripts/check-conventions.py
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_check_i18n.py
+...................
+----------------------------------------------------------------------
+Ran 19 tests in 0.003s
+
+OK
+python3 scripts/check-i18n.py
+2666 messages in 122 files are valid and used.
 cargo fmt --all -- --check
 exit=0
 ```
@@ -260,12 +281,15 @@ without a Kotlin compiler):
   BriefingDetailView.kt balanced
   BriefingRosterScreen.kt balanced
   BriefingShortcut.kt balanced
+  BriefingVisit.kt balanced
   MainActivity.kt balanced
   PhoneUi.kt balanced
   BriefingShortcutTest.kt balanced
   ```
 
-- `node --check` on the mockup's inline `<script>`: `node-check-exit=0`.
+- `node --check` on the mockup's inline `<script>`: `node-check-exit=0` (the mockup HTML was
+  not changed in the review round, so its script check and headless Chrome check were not
+  re-run then).
 - Headless Chrome smoke check of the published mockup's HTML interactivity (the same
   `file://` page uploaded to the artifact host; a synthetic DOM check, not device evidence):
 
@@ -298,21 +322,22 @@ without a Kotlin compiler):
   exit=0
   ```
 
-The Kotlin sources were **not compiled**: this machine has no Android SDK and no Java runtime,
-so Gradle, the Kotlin compiler and the JVM unit tests could not run. See "Not run".
+The Kotlin sources were **not compiled**: this machine has no Android SDK and no JDK
+17/21/24 that Gradle 8.14.8 and the Android Gradle plugin accept, so Gradle, the Kotlin
+compiler and the JVM unit tests could not run. See "Not run".
 
 ## Failure cases found
 
 No product defect in the existing Briefing components was found for this scope. The tests pin
 the cases the shortcut must refuse rather than substitute:
 
-- A non-shortcut press (Enter alone, Ctrl alone, Ctrl+Shift+Enter, Ctrl+Alt+Enter,
-  Ctrl+Meta+Enter) is passed to the focused control; a held repeat is consumed and changes
-  nothing.
+- A non-shortcut press (Enter alone, Control without Enter, Ctrl+Shift+Enter,
+  Ctrl+Alt+Enter, Ctrl+Meta+Enter) is passed to the focused control; a held repeat is
+  consumed and changes nothing.
 - A missing/absent row, a session listed twice, another connection generation, another host,
   another daemon boot, a kept report of an ended connection and a pane no tab/workspace places
   each withhold the terminal with the existing words and stay in Briefing; no substitute pane
-  is focused and no detail opens.
+  is focused, no detail opens and no refused shortcut rebinds the selection.
 - Two rows named alike open their own exact panes by their stable keys; neither opens the
   neighbour.
 - A second shortcut while a visit is in hand changes nothing; a shortcut with no chosen or
@@ -414,6 +439,108 @@ Environment failure, not a product defect:
   still opens the existing walk, which replaces the Briefing visit as before.
 - The mockup's frames are synthetic component drawings at phone and tablet widths, not native
   device captures.
+
+## Review follow-up
+
+Both reviewers APPROVED `feat/763-briefing-c2k` (no P0/P1; P2 notes only). This round fixes the
+production P2 and the tests/evidence P2s; the pre-existing deferred-open defect is recorded as a
+forward item below.
+
+- **P2 (production) — a refused shortcut rebound the roster selection without a redraw.**
+  `BriefingVisit.openTerminalFor(view, generation, key, drawnIn, position)` now validates the
+  focused row with `BriefingRoute.validate` and binds `chosen` and the visit (anchor + position)
+  only when the route is ready; a refused route answers `BriefingTerminal.Refused(reason)` and
+  binds nothing. `BriefingRosterScreen.openTerminalFor` asks it and shares `answerTerminal` with
+  `openTerminal`. A refused shortcut (`OFFLINE`, `UNPLACED`, absent, ambiguous, other boot, other
+  connection, other generation, unread) therefore leaves the selection as it stood and the drawn
+  roster still matches it; no `render()` call is needed. New regression test
+  `BriefingShortcutTest.aRefusedShortcutLeavesTheSelectionAndTheDrawnRosterAsTheyStood` pins a
+  selected first row plus a refused shortcut on a named-but-unplaced second row and the offline
+  twin; `aMissingOrStalePaneStaysInBriefingWithTheExistingWords` now also asserts that no refused
+  shortcut binds a row.
+- **P2 (production) — a deferred `open` can strand the visit in hand (pre-existing on base).**
+  On base `e2ca0dda82`, `MainActivity.openBriefingTerminal()` calls `screen.openTerminal` ->
+  `BriefingVisit.openTerminal`, which sets `visiting` before `open(host, terminal.row)`; `open`
+  calls `draftLoss.showOpen` and may defer behind the draft-loss question, and cancelling the
+  question never calls `proceed` or clears `visiting`, so later Terminal requests answer
+  `AlreadyVisiting` silently. This branch's shortcut shares that path; the phantom visit is not
+  introduced here. Not fixed in this round: clearing on cancel needs a new cancel path through
+  `DraftLossAsk.present` / `showOpen` / `MainActivity.open`, which all open callers use, so it is
+  not a small, safe P2 edit. **Forward item:** clear the Briefing visit (and redraw, restoring
+  the previous selection if the shortcut bound a focused row) when the deferred open is
+  cancelled, or mark the visit in hand only once the open commits, plus a regression test. Note
+  a Ready row shortcut binds the focused row before that deferred `open`, so a cancelled question
+  after a Ready row shortcut also leaves the old row drawn until a redraw; the forward fix covers
+  it.
+- **P2 (production) — the roster bar Terminal control named no shortcut when nothing was
+  selected.** `BRIEFING_TERMINAL_IDLE_SPEECH = "Terminal. Shortcut: Control plus Enter."` now
+  names the disabled control, consistent with `briefingTerminalSpeech(...)` when a row is
+  chosen; `MainActivity.drawBriefing` uses it and
+  `BriefingShortcutTest.theTerminalSpeechNamesItsAgentAndTheShortcut` asserts it.
+- **P2 (tests/evidence) — duplicate assertion and README/evidence notes.** Removed the
+  duplicated unmessaged `assertFalse(briefingTerminalShortcut(BriefingKeypress(ctrl = true)))`
+  from `theShortcutIsControlEnterWithNoOtherModifier` and kept the messaged one ("Control
+  without Enter is not the shortcut"). The README bullet above now quotes the added
+  roster-and-detail description sentence.
+- **P2 notes recorded without a change** (none blocks merge):
+  - `MainActivity.kt` is 1,319 lines. Kotlin is not scanned by `scripts/check-file-size.sh`
+    (`*.rs *.py *.sh *.swift` only), so the file-size check stays green; splitting
+    `MainActivity` by responsibility remains a forward seam, not part of C2K.
+  - `MainActivity.dispatchKeyEvent`'s Android `KeyEvent` mapping and `currentFocus` row lookup
+    are Android-only and must be verified by a human on a device with a hardware keyboard (key
+    delivery, focus retention across redraws, TalkBack/large text, tablet/fold layouts).
+  - The published mockup `spaceport-briefing-c2k` still needs human visual/reviewer verification;
+    the headless Chrome check is a synthetic DOM smoke check, not a native capture.
+  - The Kotlin remains uncompiled here (no Android SDK; no JDK 17/21/24 accepted by Gradle
+    8.14.8/AGP; see "Not run").
+
+What ran this round (verbatim, from the worktree after the edits):
+
+```text
+$ git diff --check
+exit=0
+
+$ just check-file-size && just check-sorted && just check-conventions && just check-i18n && just format-check
+bash scripts/check-file-size.sh
+All source files are within 1000 lines.
+python3 scripts/test_check_sorted.py
+..........
+----------------------------------------------------------------------
+Ran 10 tests in 0.000s
+
+OK
+python3 scripts/check-sorted.py
+All keep-sorted regions are sorted.
+python3 scripts/test_check_conventions.py
+............
+----------------------------------------------------------------------
+Ran 12 tests in 0.017s
+
+OK
+python3 scripts/check-conventions.py
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_check_i18n.py
+...................
+----------------------------------------------------------------------
+Ran 19 tests in 0.003s
+
+OK
+python3 scripts/check-i18n.py
+2666 messages in 122 files are valid and used.
+cargo fmt --all -- --check
+exit=0
+
+$ # delimiter balance over the 7 changed .kt files on origin/main (strings and comments stripped)
+BriefingDetailView.kt balanced
+BriefingRosterScreen.kt balanced
+BriefingShortcut.kt balanced
+BriefingVisit.kt balanced
+MainActivity.kt balanced
+PhoneUi.kt balanced
+BriefingShortcutTest.kt balanced
+```
+
+The mockup HTML was not changed this round, so `node --check` on its script and the headless
+Chrome check were not re-run.
 
 ## Links
 

@@ -721,7 +721,7 @@ class MainActivity : ComponentActivity(), Pages {
             isEnabled = chosen != null
             contentDescription = chosen?.let { selection ->
                 briefingTerminalSpeech(briefingName(selection.key).ifEmpty { UNNAMED_AGENT })
-            } ?: "Terminal"
+            } ?: BRIEFING_TERMINAL_IDLE_SPEECH
         }
     }
 

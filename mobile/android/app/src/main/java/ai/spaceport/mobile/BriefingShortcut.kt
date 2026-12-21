@@ -10,6 +10,9 @@ internal const val BRIEFING_TERMINAL_SHORTCUT = "Ctrl+Enter"
 /** The same chord in words a screen reader speaks. */
 internal const val BRIEFING_TERMINAL_SHORTCUT_SPOKEN = "Control plus Enter"
 
+/** The Terminal control's name while no row is chosen, stating the same shortcut. */
+internal const val BRIEFING_TERMINAL_IDLE_SPEECH = "Terminal. Shortcut: Control plus Enter."
+
 /**
  * One hardware keyboard key press a Briefing screen reads, as a pure value.
  *

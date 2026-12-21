@@ -160,11 +160,10 @@ class BriefingShortcutTest {
         assertTrue("Control and Enter is the shortcut", briefingTerminalShortcut(SHORTCUT))
         // Enter alone stays the focused control's own activation, and no other chord is ours.
         assertFalse(briefingTerminalShortcut(BriefingKeypress(enter = true)))
-        assertFalse(briefingTerminalShortcut(BriefingKeypress(ctrl = true)))
         assertFalse(briefingTerminalShortcut(BriefingKeypress(enter = true, ctrl = true, shift = true)))
         assertFalse(briefingTerminalShortcut(BriefingKeypress(enter = true, ctrl = true, alt = true)))
         assertFalse(briefingTerminalShortcut(BriefingKeypress(enter = true, ctrl = true, meta = true)))
-        assertFalse("another key with Control is not the shortcut", briefingTerminalShortcut(BriefingKeypress(ctrl = true)))
+        assertFalse("Control without Enter is not the shortcut", briefingTerminalShortcut(BriefingKeypress(ctrl = true)))
         // A held repeat and a screen with no detail open pass the press to the focused view.
         val placed = placedTwins()
         val screen = BriefingRosterScreen()
@@ -354,6 +353,7 @@ class BriefingShortcutTest {
                 )
             assertEquals(case.name, case.reason, withheld(choice))
             assertEquals(case.name, case.words, terminalWithheld(case.reason))
+            assertNull("${case.name}: a refused shortcut binds no row", screen.selection(GENERATION))
             assertNull("${case.name}: a refused shortcut opens no detail", screen.detailSelection())
         }
         // A reconnect between the selected row and the shortcut withholds with its reason and
@@ -384,6 +384,87 @@ class BriefingShortcutTest {
         assertEquals(BriefingRefusal.OTHER_GENERATION, withheld(detailChoice))
         assertEquals(openedDetail, detailScreen.detailSelection())
         assertNull(detailScreen.selection(GENERATION + 1))
+    }
+
+    @Test
+    fun aRefusedShortcutLeavesTheSelectionAndTheDrawnRosterAsTheyStood() {
+        // The second row is named once but sits in no listed tab, so its route is refused while
+        // the row itself is still readable. Selecting the first row and taking the refused
+        // shortcut on the second must not silently rebind the selection: the roster the caller
+        // already drew and the screen's selection stay the same row.
+        val secondUnplaced =
+            view(
+                panes =
+                    listOf(
+                        pane(status = "blocked", seq = 4u),
+                        pane(id = OTHER_PANE, tab = OTHER_TAB, status = "working", seq = 5u),
+                    ),
+                tabs = listOf(tab()),
+                observations =
+                    listOf(
+                        reading(status = "blocked", seq = 4u),
+                        reading(pane = OTHER_PANE, status = "working", seq = 5u),
+                    ),
+            )
+        val (first, second) = secondUnplaced.observations
+        val screen = BriefingRosterScreen()
+        screen.prepare(secondUnplaced, GENERATION, OBSERVED.toLong())
+        assertTrue(screen.tap(secondUnplaced, GENERATION, keyOf(first)) is BriefingChoice.Named)
+        assertEquals(RosterSelection(keyOf(first), GENERATION), screen.backToRoster())
+        assertEquals(RosterSelection(keyOf(first), GENERATION), screen.selection(GENERATION))
+        assertNull(screen.detailSelection())
+        assertEquals(listOf(true, false), (screen.prepare(secondUnplaced, GENERATION, OBSERVED.toLong()) as BriefingList.Read).rows.map { it.chosen })
+        val unplacedChoice =
+            requested(
+                briefingRosterShortcut(SHORTCUT, false, screen, PROFILE, secondUnplaced, GENERATION, keyOf(second))
+            )
+        assertEquals(BriefingRefusal.UNPLACED, withheld(unplacedChoice))
+        assertEquals(RosterSelection(keyOf(first), GENERATION), screen.selection(GENERATION))
+        assertNull("the refused shortcut opens no detail", screen.detailSelection())
+        assertEquals(
+            "the drawn roster still marks the selected row",
+            listOf(true, false),
+            (screen.prepare(secondUnplaced, GENERATION, OBSERVED.toLong()) as BriefingList.Read).rows.map { it.chosen },
+        )
+        // The same holds for a kept report of an ended connection: selecting the first row and
+        // asking for the second row's terminal withholds and leaves the first row selected.
+        val offlineTwins =
+            view(
+                panes =
+                    listOf(
+                        pane(status = "blocked", seq = 4u),
+                        pane(id = OTHER_PANE, tab = OTHER_TAB, status = "working", seq = 5u),
+                    ),
+                tabs = listOf(tab(), tab(id = OTHER_TAB)),
+                observations =
+                    listOf(
+                        reading(status = "blocked", seq = 4u, reading = MobileReading.OFFLINE, coverage = MobileCoverage.RETAINED),
+                        reading(
+                            pane = OTHER_PANE,
+                            status = "working",
+                            seq = 5u,
+                            reading = MobileReading.OFFLINE,
+                            coverage = MobileCoverage.RETAINED,
+                        ),
+                    ),
+                disconnected = true,
+            )
+        val offlineScreen = BriefingRosterScreen(BriefingOpened(BOOT, PANE))
+        offlineScreen.prepare(offlineTwins, GENERATION, OBSERVED.toLong())
+        assertEquals(RosterSelection(keyOf(offlineTwins.observations[0]), GENERATION), offlineScreen.selection(GENERATION))
+        val offlineChoice =
+            requested(
+                briefingRosterShortcut(
+                    SHORTCUT, false, offlineScreen, PROFILE, offlineTwins, GENERATION, keyOf(offlineTwins.observations[1])
+                )
+            )
+        assertEquals(BriefingRefusal.OFFLINE, withheld(offlineChoice))
+        assertEquals(RosterSelection(keyOf(offlineTwins.observations[0]), GENERATION), offlineScreen.selection(GENERATION))
+        assertEquals(
+            "the offline roster still marks the seeded row",
+            listOf(true, false),
+            (offlineScreen.prepare(offlineTwins, GENERATION, OBSERVED.toLong()) as BriefingList.Read).rows.map { it.chosen },
+        )
     }
 
     @Test
@@ -425,6 +506,7 @@ class BriefingShortcutTest {
     fun theTerminalSpeechNamesItsAgentAndTheShortcut() {
         assertEquals(SHORTCUT_KEYCAP, BRIEFING_TERMINAL_SHORTCUT)
         assertEquals("Control plus Enter", BRIEFING_TERMINAL_SHORTCUT_SPOKEN)
+        assertEquals("Terminal. Shortcut: Control plus Enter.", BRIEFING_TERMINAL_IDLE_SPEECH)
         assertEquals(
             "Open the existing terminal for Mira. Shortcut: Control plus Enter.",
             briefingTerminalSpeech(NAME),
