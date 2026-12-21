@@ -41,24 +41,24 @@ struct HostList: View {
     @State private var removal: HostProfile?
     /// The draft question an explicit saved-session removal answers before its catalog write, and
     /// the question waiting for the surface it replaced to close.
-    @State private var removalQuestion: RemovalQuestion?
-    @State private var requeuedRemovalQuestion: RemovalQuestion?
+    @State private var removalQuestion: DraftLossQuestion?
+    @State private var requeuedRemovalQuestion: DraftLossQuestion?
     /// The question a saved-session edit answers before its catalog write, the question waiting for
     /// the surface it replaced to close, and the notice the edit sheet answers with.
-    @State private var sessionEdit: SavedSessionEditQuestion?
-    @State private var requeuedSessionEdit: SavedSessionEditQuestion?
+    @State private var sessionEdit: DraftLossQuestion?
+    @State private var requeuedSessionEdit: DraftLossQuestion?
     @State private var sheetNotice: String?
     @State private var leaving: LeavingRequest?
     @State private var requeuedLeaving: LeavingRequest?
     @State private var refreshing: HostProfile?
     @State private var refreshPass = UUID()
     @State private var refreshFailures: Set<UUID> = []
-    @State private var eviction: EvictionQuestion?
-    @State private var refusedEviction: EvictionQuestion?
+    @State private var eviction: DraftLossQuestion?
+    @State private var refusedEviction: DraftLossQuestion?
     /// The card an explicit saved-host removal answers before its catalog write, and the question
     /// waiting for the card it replaced to close.
-    @State private var hostRemoval: HostRemovalQuestion?
-    @State private var requeuedHostRemoval: HostRemovalQuestion?
+    @State private var hostRemoval: DraftLossQuestion?
+    @State private var requeuedHostRemoval: DraftLossQuestion?
 
     private var navigation: some View {
         NavigationStack(path: $path) {
@@ -149,7 +149,7 @@ struct HostList: View {
                 SessionEditor(profile: profile) { name in
                     try saveSession(named: name, on: host, editing: profile)
                 }
-                .modifier(SavedSessionEditQuestionAlert(question: $sessionEdit, confirm: { answer($0) }))
+                .modifier(DraftLossQuestionAlert(question: $sessionEdit, confirm: { answerSessionEdit($0) }))
                 .modifier(SessionNoticeAlert(notice: $sheetNotice))
             }
         }
@@ -161,7 +161,7 @@ struct HostList: View {
     }
 
     var body: some View {
-        catalogNavigation.modifier(RemovalQuestionAlert(question: $removalQuestion, confirm: { answer($0) }))
+        catalogNavigation.modifier(DraftLossQuestionAlert(question: $removalQuestion, confirm: { answerRemoval($0) }))
         .onChange(of: removalQuestion) { _, question in
             // The answered question closed without writing, so the fresh one opens on the following
             // turn instead of being dropped with the closing alert.
@@ -177,7 +177,7 @@ struct HostList: View {
             // turn instead of being dropped with the closing alert.
             if question == nil { presentRequeuedSessionEdit() }
         }
-        .modifier(DisconnectQuestionAlert(request: $leaving, answer: { answer($0) }))
+        .modifier(DisconnectQuestionAlert(request: $leaving, answer: { answerDisconnect($0) }))
         .onChange(of: leaving == nil) { _, closed in
             guard closed, let next = requeuedLeaving else { return }
             requeuedLeaving = nil
@@ -240,7 +240,7 @@ struct HostList: View {
             }
         }
         .modifier(SessionNoticeAlert(notice: $notice))
-        .modifier(EvictionQuestionAlert(question: $eviction, answer: { answer($0, opening: $1) }))
+        .modifier(DraftLossQuestionAlert(question: $eviction, confirm: { answerOpen($0) }))
         .onChange(of: eviction) { _, question in
             // The answer arrived on a draft that changed, so that question closed without opening
             // anything. The saved catalog is read again before the pair: a session no longer saved
@@ -248,18 +248,18 @@ struct HostList: View {
             // the refused answer.
             guard question == nil, let refused = refusedEviction else { return }
             refusedEviction = nil
-            guard stillSaved(refused) else { return }
+            guard stillSavedForOpen(refused) else { return }
             guard let again = refused.askedAgain(in: sessions) else {
                 notice = "Nothing opened. The draft changed before your answer arrived."
                 return
             }
             Task { @MainActor in
-                if eviction == nil, leaving == nil, stillSaved(again) { eviction = again }
+                if eviction == nil, leaving == nil, stillSavedForOpen(again) { eviction = again }
             }
         }
         .overlay {
             if let question = hostRemoval {
-                HostRemovalQuestionCard(question: question) { answer(question, removing: $0) }
+                HostRemovalQuestionCard(question: question) { answerHostRemoval(question, removing: $0) }
             }
         }
     }
@@ -538,7 +538,8 @@ struct HostList: View {
         do {
             guard try store.load().contains(profile) else { reload(); return }
             let request = SessionOpenRequest(agent: agent, browseSession: browseSession, landing: landing)
-            guard let question = EvictionQuestion(opening: profile, request: request, in: sessions) else {
+            guard let question = DraftLossQuestion.open(opening: profile, request: request,
+                                                        in: sessions) else {
                 openNow(profile, request: request)
                 return
             }
@@ -572,24 +573,25 @@ struct HostList: View {
 
     /// Answers the open question. A refused answer opens nothing: the catalog is read again and
     /// the pair asks about the current draft, or nothing opens when the draft is now empty.
-    private func answer(_ question: EvictionQuestion, opening: Bool) {
+    private func answerOpen(_ question: DraftLossQuestion) {
         eviction = nil
-        guard opening else { return }
         guard question.stillApplies(in: sessions) else {
             refusedEviction = question
             return
         }
-        guard stillSaved(question) else { return }
-        openNow(question.opening, request: question.request)
+        guard stillSavedForOpen(question) else { return }
+        guard let opening = question.opening, let request = question.request else { return }
+        openNow(opening, request: request)
     }
 
     /// Whether the saved catalog still holds the session `question` opens, read without applying it.
     /// A session removed or edited while the question was open fails closed: nothing opens and the
     /// catalog stays as it is.
-    private func stillSaved(_ question: EvictionQuestion) -> Bool {
+    private func stillSavedForOpen(_ question: DraftLossQuestion) -> Bool {
+        guard let opening = question.opening else { return false }
         do {
             guard question.stillSaved(in: try store.load()) else {
-                notice = "\(question.opening.session) changed or was removed. Nothing opened."
+                notice = "\(opening.session) changed or was removed. Nothing opened."
                 return false
             }
             return true
@@ -624,7 +626,7 @@ struct HostList: View {
     /// Answers the removal question. Only the exact saved session, owning connection and draft the
     /// question named may be written: a changed draft, a recreated connection or a saved session
     /// edited since fails closed, and the fresh question opens once the answered alert has closed.
-    private func answer(_ question: RemovalQuestion) {
+    private func answerRemoval(_ question: DraftLossQuestion) {
         removalQuestion = nil
         guard question.stillApplies(in: sessions) else {
             requeuedRemovalQuestion = question.askedAgain(in: sessions)
@@ -634,8 +636,9 @@ struct HostList: View {
             presentRequeuedRemoval()
             return
         }
-        guard stillSaved(question) else { return }
-        remove(question.profile)
+        guard stillSavedForRemoval(question) else { return }
+        guard let profile = question.profile else { return }
+        remove(profile)
     }
 
     /// Writes the removal. The write comes first: `reload()` applies the new catalog, and applying
@@ -658,7 +661,7 @@ struct HostList: View {
             notice = error.localizedDescription
             return true
         }
-        guard let question = HostRemovalQuestion(removing: host, from: catalog, in: sessions) else {
+        guard let question = sessions.removalQuestion(removing: host, from: catalog) else {
             return false
         }
         hostRemoval = question
@@ -668,7 +671,7 @@ struct HostList: View {
     /// Answers the host-removal card. Only the exact saved host, its saved sessions and every draft
     /// the question named may be written: a changed draft, a recreated connection or a moved catalog
     /// row fails closed, and the fresh question opens once the answered card has closed.
-    private func answer(_ question: HostRemovalQuestion, removing: Bool) {
+    private func answerHostRemoval(_ question: DraftLossQuestion, removing: Bool) {
         hostRemoval = nil
         guard removing else { return }
         guard question.stillApplies(in: sessions) else {
@@ -680,14 +683,15 @@ struct HostList: View {
                 notice = "\(question.hostTitle) changed or was removed. Nothing was removed."
                 return
             }
-            try removeHost(question.preflight.host.id)
+            guard let host = question.host else { return }
+            try removeHost(host.id)
         } catch { notice = error.localizedDescription }
     }
 
     /// Answers a refused question. Nothing is written: the fresh question names the drafts as they
     /// are now, or nothing is asked when no draft would go.
-    private func refuse(_ question: HostRemovalQuestion) {
-        let fresh: HostRemovalQuestion?
+    private func refuse(_ question: DraftLossQuestion) {
+        let fresh: DraftLossQuestion?
         do {
             let latest = try store.catalog()
             guard question.stillSaved(in: latest) else { throw ProfileError.missingHost }
@@ -734,7 +738,7 @@ struct HostList: View {
             guard removalQuestion == nil, removal == nil, let next = requeuedRemovalQuestion else { return }
             requeuedRemovalQuestion = nil
             guard leaving == nil, eviction == nil, hostRemoval == nil, requeuedHostRemoval == nil,
-                  stillSaved(next) else { return }
+                  stillSavedForRemoval(next) else { return }
             removalQuestion = next
         }
     }
@@ -742,10 +746,11 @@ struct HostList: View {
     /// Whether the saved catalog still holds the session `question` removes, read without applying
     /// it. A session removed or edited while the question was open fails closed: nothing is written
     /// and its retained draft stays.
-    private func stillSaved(_ question: RemovalQuestion) -> Bool {
+    private func stillSavedForRemoval(_ question: DraftLossQuestion) -> Bool {
+        guard let profile = question.profile else { return false }
         do {
             guard question.stillSaved(in: try store.load()) else {
-                notice = "\(question.profile.session) changed or was removed. Nothing was removed."
+                notice = "\(profile.session) changed or was removed. Nothing was removed."
                 return false
             }
             return true
@@ -762,7 +767,7 @@ struct HostList: View {
         if let profile, !(try store.load()).contains(profile) { throw ProfileError.missingHost }
         let renamed = try store.sessionProfile(on: host.id, id: profile?.id, name: name)
         guard let profile,
-              let question = SavedSessionEditQuestion(renaming: profile, to: renamed, in: sessions)
+              let question = DraftLossQuestion.sessionEdit(renaming: profile, to: renamed, in: sessions)
         else {
             try store.save(renamed)
             reload()
@@ -775,7 +780,7 @@ struct HostList: View {
     /// Answers the edit question by writing the exact name it froze. Only the exact saved session and
     /// draft it named may be written: a session edited or removed since, or a draft that changed
     /// under the answer, fails closed and leaves the sheet with the name still in it.
-    private func answer(_ question: SavedSessionEditQuestion) {
+    private func answerSessionEdit(_ question: DraftLossQuestion) {
         sessionEdit = nil
         guard question.stillApplies(in: sessions) else {
             requeuedSessionEdit = question.askedAgain(in: sessions)
@@ -785,9 +790,10 @@ struct HostList: View {
             presentRequeuedSessionEdit()
             return
         }
-        guard stillSaved(question) else { return }
+        guard stillSavedForEdit(question) else { return }
+        guard let renamed = question.renamed else { return }
         do {
-            try store.save(question.renamed)
+            try store.save(renamed)
             reload()
             sheet = nil
         } catch { sheetNotice = error.localizedDescription }
@@ -801,7 +807,7 @@ struct HostList: View {
         Task { @MainActor in
             guard sessionEdit == nil, sheet != nil, let next = requeuedSessionEdit else { return }
             requeuedSessionEdit = nil
-            guard stillSaved(next) else { return }
+            guard stillSavedForEdit(next) else { return }
             sessionEdit = next
         }
     }
@@ -809,10 +815,11 @@ struct HostList: View {
     /// Whether the saved catalog still holds the session `question` renames, read without writing
     /// it. A session edited or removed while the question was open fails closed, and the sheet it
     /// came from says so.
-    private func stillSaved(_ question: SavedSessionEditQuestion) -> Bool {
+    private func stillSavedForEdit(_ question: DraftLossQuestion) -> Bool {
+        guard let saved = question.saved else { return false }
         do {
             guard question.stillSaved(in: try store.load()) else {
-                sheetNotice = "\(question.saved.session) changed or was removed. Nothing was saved."
+                sheetNotice = "\(saved.session) changed or was removed. Nothing was saved."
                 return false
             }
             return true
@@ -848,23 +855,23 @@ struct HostList: View {
     /// before its saved session moved cannot take the person away from a connection it does not end.
     private func requestDisconnect(_ profile: HostProfile, then finish: @escaping () -> Void) {
         guard sessions.permitsDisconnect(profile) else { return }
-        guard let confirmation = sessions.disconnectConfirmation(profile) else {
+        guard let question = sessions.disconnectConfirmation(profile) else {
             sessions.disconnect(profile)
             finish()
             return
         }
-        leaving = LeavingRequest(confirmation: confirmation, finish: finish)
+        leaving = LeavingRequest(question: question, finish: finish)
     }
 
-    /// Answers the open question. A changed connection or draft ends nothing; the fresh question
-    /// opens on what would go now once the answered alert has closed.
-    private func answer(_ request: LeavingRequest) {
+    /// Answers the Disconnect question. A changed connection or draft ends nothing; the fresh
+    /// question opens on what would go now once the answered alert has closed.
+    private func answerDisconnect(_ request: LeavingRequest) {
         leaving = nil
-        switch sessions.answer(request.confirmation) {
+        switch sessions.answer(request.question) {
         case .disconnected:
             request.finish()
         case let .refused(fresh):
-            requeuedLeaving = fresh.map { LeavingRequest(confirmation: $0, finish: request.finish) }
+            requeuedLeaving = fresh.map { LeavingRequest(question: $0, finish: request.finish) }
         }
     }
 

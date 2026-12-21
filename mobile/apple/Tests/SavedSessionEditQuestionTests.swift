@@ -53,19 +53,19 @@ final class SavedSessionEditQuestionTests: XCTestCase {
         let sessions = SceneSessions()
         let a = try profile("A")
         let connection = sessions.connection(for: a)
-        XCTAssertNil(SavedSessionEditQuestion(renaming: a, to: try renamed(a, to: "A-2"), in: sessions),
+        XCTAssertNil(DraftLossQuestion.sessionEdit(renaming: a, to: try renamed(a, to: "A-2"), in: sessions),
                      "An empty draft loses nothing, so the name is saved at once")
         connection.draft.text = " \n"
-        XCTAssertNotNil(SavedSessionEditQuestion(renaming: a, to: try renamed(a, to: "A-2"), in: sessions),
+        XCTAssertNotNil(DraftLossQuestion.sessionEdit(renaming: a, to: try renamed(a, to: "A-2"), in: sessions),
                         "Whitespace is still text the person typed")
         connection.draft.text = ""
-        XCTAssertNil(SavedSessionEditQuestion(renaming: a, to: try renamed(a, to: "A-2"), in: sessions),
+        XCTAssertNil(DraftLossQuestion.sessionEdit(renaming: a, to: try renamed(a, to: "A-2"), in: sessions),
                      "A draft that left names nothing to answer about")
-        XCTAssertNil(SavedSessionEditQuestion(renaming: a, to: a, in: sessions),
+        XCTAssertNil(DraftLossQuestion.sessionEdit(renaming: a, to: a, in: sessions),
                      "Saving the name the session already has retires no connection")
         let unretained = try profile("B")
-        XCTAssertNil(SavedSessionEditQuestion(renaming: unretained, to: try renamed(unretained, to: "B-2"),
-                                             in: sessions),
+        XCTAssertNil(DraftLossQuestion.sessionEdit(renaming: unretained, to: try renamed(unretained, to: "B-2"),
+                                                   in: sessions),
                      "A session the scene does not retain discards no draft")
     }
 
@@ -73,7 +73,7 @@ final class SavedSessionEditQuestionTests: XCTestCase {
         let sessions = SceneSessions()
         let a = try profile("A")
         sessions.connection(for: a).draft.text = "unsent"
-        XCTAssertNil(SavedSessionEditQuestion(renaming: a, to: try profile("C"), in: sessions),
+        XCTAssertNil(DraftLossQuestion.sessionEdit(renaming: a, to: try profile("C"), in: sessions),
                      "A name saved under a new saved session replaces nothing")
     }
 
@@ -84,12 +84,12 @@ final class SavedSessionEditQuestionTests: XCTestCase {
         connection.draft.open(at: destination())
         connection.draft.text = "Could you rerun the lint step?"
         connection.draft.image = try screenshot()
-        let question = try XCTUnwrap(SavedSessionEditQuestion(renaming: a, to: try renamed(a, to: "A-2"),
-                                                             in: sessions))
+        let question = try XCTUnwrap(DraftLossQuestion.sessionEdit(renaming: a, to: try renamed(a, to: "A-2"),
+                                                                   in: sessions))
         XCTAssertEqual(question.saved, a, "The question names the saved session the sheet opened")
-        XCTAssertEqual(question.renamed.id, a.id, "The write keeps the saved session's ID")
-        XCTAssertEqual(question.renamed.session, "A-2", "The question binds the name the sheet holds")
-        XCTAssertEqual(question.loss.ending, .replacement)
+        XCTAssertEqual(question.renamed?.id, a.id, "The write keeps the saved session's ID")
+        XCTAssertEqual(question.renamed?.session, "A-2", "The question binds the name the sheet holds")
+        XCTAssertEqual(question.loss?.ending, .replacement)
         XCTAssertEqual(question.loss, connection.draftLoss(on: .replacement),
                        "The question is the connection's own replacement loss")
         XCTAssertEqual(question.destination, destination().label,
@@ -109,11 +109,11 @@ final class SavedSessionEditQuestionTests: XCTestCase {
         let a = try profile("A")
         let connection = sessions.connection(for: a)
         let pasted = String(repeating: "paste ", count: 30)
-        let cut = String(pasted.prefix(SavedSessionEditQuestion.previewLimit))
+        let cut = String(pasted.prefix(DraftLossQuestion.previewLimit))
         connection.draft.text = pasted + "through the end"
-        let question = try XCTUnwrap(SavedSessionEditQuestion(renaming: a, to: try renamed(a, to: "A-2"),
-                                                             in: sessions))
-        XCTAssertEqual(question.loss.text, pasted + "through the end",
+        let question = try XCTUnwrap(DraftLossQuestion.sessionEdit(renaming: a, to: try renamed(a, to: "A-2"),
+                                                                   in: sessions))
+        XCTAssertEqual(question.loss?.text, pasted + "through the end",
                        "The question keeps the whole paste for the stale check")
         XCTAssertEqual(question.preview, cut + "…")
         XCTAssertFalse(question.message.contains("through the end"),
@@ -131,10 +131,10 @@ final class SavedSessionEditQuestionTests: XCTestCase {
         let a = try profile("A")
         let connection = sessions.connection(for: a)
         connection.draft.file = try DraftFile(url: url)
-        let question = try XCTUnwrap(SavedSessionEditQuestion(renaming: a, to: try renamed(a, to: "A-2"),
-                                                             in: sessions))
+        let question = try XCTUnwrap(DraftLossQuestion.sessionEdit(renaming: a, to: try renamed(a, to: "A-2"),
+                                                                   in: sessions))
         XCTAssertEqual(question.attachment, "\(url.lastPathComponent) attached")
-        XCTAssertEqual(question.loss.attachment, connection.draft.file?.id)
+        XCTAssertEqual(question.loss?.attachment, connection.draft.file?.id)
         XCTAssertEqual(question.message,
                        heading + "\n\n" + "edit.invalid · A\n\(url.lastPathComponent) attached")
         XCTAssertFalse(question.message.contains("“"), "An attachment-only draft has nothing to quote")
@@ -146,12 +146,12 @@ final class SavedSessionEditQuestionTests: XCTestCase {
         let connection = sessions.connection(for: a)
         connection.draft.open(at: destination())
         connection.draft.text = "unsent"
-        let question = try XCTUnwrap(SavedSessionEditQuestion(renaming: a, to: try renamed(a, to: "A-2"),
-                                                             in: sessions))
+        let question = try XCTUnwrap(DraftLossQuestion.sessionEdit(renaming: a, to: try renamed(a, to: "A-2"),
+                                                                   in: sessions))
         connection.draft.retarget(to: destination(pane: "two", label: "vim"))
         connection.draft.text = "unsent, then ship"
         XCTAssertEqual(question.destination, "shell · workspace api › tab 1")
-        XCTAssertEqual(question.loss.text, "unsent")
+        XCTAssertEqual(question.loss?.text, "unsent")
         XCTAssertFalse(question.message.contains("unsent, then ship"),
                        "The question keeps the state the person answered about")
     }
@@ -161,15 +161,15 @@ final class SavedSessionEditQuestionTests: XCTestCase {
         let a = try profile("A")
         let connection = sessions.connection(for: a)
         connection.draft.text = "unsent"
-        let question = try XCTUnwrap(SavedSessionEditQuestion(renaming: a, to: try renamed(a, to: "A-2"),
-                                                             in: sessions))
+        let question = try XCTUnwrap(DraftLossQuestion.sessionEdit(renaming: a, to: try renamed(a, to: "A-2"),
+                                                                   in: sessions))
         connection.draft.text = "unsent, then ship"
         XCTAssertFalse(question.stillApplies(in: sessions), "An edit after the question refuses the answer")
         let reasked = try XCTUnwrap(question.askedAgain(in: sessions))
         XCTAssertEqual(reasked.saved, a)
         XCTAssertEqual(reasked.renamed, question.renamed, "The fresh question keeps the name it saves")
-        XCTAssertEqual(reasked.loss.owner, question.loss.owner)
-        XCTAssertEqual(reasked.loss.text, "unsent, then ship")
+        XCTAssertEqual(reasked.loss?.owner, question.loss?.owner)
+        XCTAssertEqual(reasked.loss?.text, "unsent, then ship")
         XCTAssertNotEqual(reasked.loss, question.loss)
         XCTAssertTrue(reasked.askedAgain)
         XCTAssertTrue(reasked.message.hasPrefix(askedAgainNote))
@@ -183,8 +183,8 @@ final class SavedSessionEditQuestionTests: XCTestCase {
         let a = try profile("A")
         let connection = sessions.connection(for: a)
         connection.draft.text = "unsent"
-        let question = try XCTUnwrap(SavedSessionEditQuestion(renaming: a, to: try renamed(a, to: "A-2"),
-                                                             in: sessions))
+        let question = try XCTUnwrap(DraftLossQuestion.sessionEdit(renaming: a, to: try renamed(a, to: "A-2"),
+                                                                   in: sessions))
         connection.draft.text = ""
         XCTAssertFalse(question.stillApplies(in: sessions))
         XCTAssertNil(question.askedAgain(in: sessions), "Nothing would go, so nothing is asked again")
@@ -196,8 +196,8 @@ final class SavedSessionEditQuestionTests: XCTestCase {
         let a = try profile("A"), b = try profile("B"), c = try profile("C")
         let first = sessions.connection(for: a)
         first.draft.text = "unsent"
-        let question = try XCTUnwrap(SavedSessionEditQuestion(renaming: a, to: try renamed(a, to: "A-2"),
-                                                             in: sessions))
+        let question = try XCTUnwrap(DraftLossQuestion.sessionEdit(renaming: a, to: try renamed(a, to: "A-2"),
+                                                                   in: sessions))
         _ = sessions.connection(for: b)
         _ = sessions.connection(for: c)
         XCTAssertFalse(sessions.contains(a), "The two-session cap ended the answered connection")
@@ -206,8 +206,8 @@ final class SavedSessionEditQuestionTests: XCTestCase {
         XCTAssertFalse(question.stillApplies(in: sessions),
                        "A recreated connection's identical draft is not the answered draft")
         let reasked = try XCTUnwrap(question.askedAgain(in: sessions))
-        XCTAssertEqual(reasked.loss.text, "unsent")
-        XCTAssertNotEqual(reasked.loss.owner, question.loss.owner)
+        XCTAssertEqual(reasked.loss?.text, "unsent")
+        XCTAssertNotEqual(reasked.loss?.owner, question.loss?.owner)
         XCTAssertTrue(reasked.askedAgain)
     }
 
@@ -219,8 +219,8 @@ final class SavedSessionEditQuestionTests: XCTestCase {
         let sessions = SceneSessions()
         sessions.reconcile(try store.load())
         sessions.connection(for: a).draft.text = "unsent"
-        let question = try XCTUnwrap(SavedSessionEditQuestion(renaming: a, to: try renamed(a, to: "A-2"),
-                                                             in: sessions))
+        let question = try XCTUnwrap(DraftLossQuestion.sessionEdit(renaming: a, to: try renamed(a, to: "A-2"),
+                                                                   in: sessions))
         XCTAssertTrue(question.stillSaved(in: try store.load()))
         try store.save(try renamed(a, to: "typed-elsewhere"))
         XCTAssertFalse(question.stillSaved(in: try store.load()),
@@ -241,18 +241,19 @@ final class SavedSessionEditQuestionTests: XCTestCase {
         renamedConnection.draft.text = "unsent"
         let kept = sessions.connection(for: b)
         kept.draft.text = "still mine"
-        let question = try XCTUnwrap(SavedSessionEditQuestion(renaming: a, to: try renamed(a, to: "A-2"),
-                                                             in: sessions))
-        try store.save(question.renamed)
+        let question = try XCTUnwrap(DraftLossQuestion.sessionEdit(renaming: a, to: try renamed(a, to: "A-2"),
+                                                                   in: sessions))
+        let savedName = try XCTUnwrap(question.renamed)
+        try store.save(savedName)
         let saved = try store.load()
-        XCTAssertEqual(saved, [question.renamed, b],
+        XCTAssertEqual(saved, [savedName, b],
                        "The write saves the exact name the question named and keeps every other session")
-        XCTAssertEqual(sessions.retirements(applying: saved)?.losses, [question.loss],
+        XCTAssertEqual(sessions.retirements(applying: saved)?.losses, question.loss.map { [$0] },
                        "The write discards exactly the draft the question named")
         sessions.reconcile(saved)
         XCTAssertFalse(sessions.contains(a), "The renamed session's older connection ends")
         XCTAssertTrue(renamedConnection.draft.isEmpty, "And it takes its draft")
-        XCTAssertNil(sessions.removalQuestion(question.renamed))
+        XCTAssertNil(sessions.removalQuestion(savedName))
         XCTAssertTrue(sessions.contains(b), "Another saved session keeps its connection and draft")
         XCTAssertEqual(kept.draft.text, "still mine")
     }
@@ -268,12 +269,12 @@ final class SavedSessionEditQuestionTests: XCTestCase {
         connection.draft.open(at: destination())
         connection.draft.text = "unsent"
         let renamedProfile = try renamed(a, to: "A-2")
-        let question = try XCTUnwrap(SavedSessionEditQuestion(renaming: a, to: renamedProfile, in: sessions))
+        let question = try XCTUnwrap(DraftLossQuestion.sessionEdit(renaming: a, to: renamedProfile, in: sessions))
         // Cancel answers nothing, so no write and no answer run; the next press names the same
         // question and a reload of the unchanged catalog keeps the draft.
         sessions.reconcile(try store.load())
-        XCTAssertEqual(SavedSessionEditQuestion(renaming: try XCTUnwrap(store.load().first),
-                                                to: renamedProfile, in: sessions), question)
+        XCTAssertEqual(DraftLossQuestion.sessionEdit(renaming: try XCTUnwrap(store.load().first),
+                                                     to: renamedProfile, in: sessions), question)
         XCTAssertEqual(try store.load(), [a], "Nothing was written")
         XCTAssertTrue(sessions.contains(a))
         XCTAssertEqual(connection.draft.text, "unsent")
