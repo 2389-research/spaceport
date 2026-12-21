@@ -56,7 +56,7 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 use spaceport_client::{ConnectTarget, briefing_roster::Attachment};
-use std::{rc::Rc, sync::Arc};
+use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 /// One frame's Briefing state, named by the two owners it is drawn from.
 ///
@@ -174,15 +174,34 @@ pub(crate) enum Refusal {
     Visit(visit::Refusal),
 }
 
+/// The detail's bounds in the window's pixels, as the last frame laid them
+/// out, while a detail was drawn.
+type DetailDrawn = Rc<RefCell<Option<Bounds<Pixels>>>>;
+
 /// The roster list and the detail beside it, with the row identity the list
 /// keeps between readings.
 #[derive(Default)]
 pub(crate) struct RosterDetail {
+    /// The detail's bounds in the pixels of the frame that drew it, for a
+    /// return to find where the detail itself was scrolled.
+    detail_drawn: DetailDrawn,
     /// The row identity the list keeps between readings.
     roster_list: RosterList,
 }
 
 impl RosterDetail {
+    /// Every roster row the last frame laid out: its session's key and its
+    /// bounds in the window's pixels, in the order the list drew them.
+    pub(crate) fn drawn_rows(&self) -> Vec<(Key, Bounds<Pixels>)> {
+        self.roster_list.drawn()
+    }
+
+    /// The detail's bounds in the window's pixels as the last frame laid them
+    /// out, or `None` while no detail was drawn.
+    pub(crate) fn detail_bounds(&self) -> Option<Bounds<Pixels>> {
+        *self.detail_drawn.borrow()
+    }
+
     /// Draws `frame`: the rows of its endpoint's reading, and the detail of the
     /// row its visit chose.
     ///
@@ -248,7 +267,14 @@ impl RosterDetail {
             .visit
             .detail(frame.endpoint)
             .zip(frame.visit.selection());
+        // The detail of the last frame is gone with it unless this frame draws
+        // one, so a return never reads a stale frame's bounds.
+        *self.detail_drawn.borrow_mut() = None;
+        let detail_drawn = Rc::clone(&self.detail_drawn);
         let mut section = div()
+            .on_children_prepainted(move |bounds, _, _| {
+                *detail_drawn.borrow_mut() = bounds.get(1).copied();
+            })
             .id("briefing-roster-detail")
             .debug_selector(|| "briefing-roster-detail".into())
             .flex()

@@ -44,10 +44,6 @@ use spaceport_client::{
 };
 use std::convert::Infallible;
 
-// #764's desktop slice hands this to the window when the person leaves for a
-// terminal; until it lands only the module's own tests construct it.
-// Dated 2026-12-16.
-#[allow(dead_code)]
 pub(crate) mod return_path;
 
 pub(crate) mod history;

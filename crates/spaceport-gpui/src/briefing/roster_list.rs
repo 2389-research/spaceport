@@ -71,6 +71,7 @@ use crate::{
 use gpui::{prelude::*, *};
 use spaceport_client::{ConnectTarget, briefing_attention::Attention, briefing_status::Age};
 use spaceport_sidebar::origin::host_name;
+use std::{cell::RefCell, rc::Rc};
 
 /// What every part of the list draws with: the app's theme and its UI face.
 pub(crate) struct RosterLook<'a> {
@@ -85,10 +86,17 @@ struct RowState {
     ordinal: usize,
 }
 
+/// Every row the last frame laid out: its session's key and its bounds in the
+/// window's pixels, in the order the list drew them.
+type Drawn = Rc<RefCell<Vec<(Key, Bounds<Pixels>)>>>;
+
 /// The rows one prepared list draws, and the identity each session keeps
 /// between readings.
 #[derive(Default)]
 pub(crate) struct RosterList {
+    /// Every row the last frame laid out, for a return to find the row its
+    /// person was reading at.
+    drawn: Drawn,
     /// The ordinal a session this list has not drawn yet takes.
     next: usize,
     /// Every drawn session's ordinal, by the session's key.
@@ -112,6 +120,9 @@ impl RosterList {
         on_terminal: impl Fn(&mut H, Selection, &mut Window, &mut Context<H>) + Clone + 'static,
         cx: &mut Context<H>,
     ) -> Stateful<Div> {
+        // The rows of the last frame are gone with this one unless its own
+        // layout puts them back, so a return never reads a stale frame.
+        self.drawn.borrow_mut().clear();
         let mut section = div()
             .id("briefing-roster")
             .debug_selector(|| "briefing-roster".into())
@@ -160,7 +171,12 @@ impl RosterList {
         // no row draws and no reading can settle.
         self.rows
             .retain(|row| entries.iter().any(|entry| entry.key() == &row.key));
+        let drawn = Rc::clone(&self.drawn);
+        let keys: Vec<Key> = entries.iter().map(|entry| entry.key().clone()).collect();
         let mut rows = div()
+            .on_children_prepainted(move |bounds, _, _| {
+                *drawn.borrow_mut() = keys.iter().cloned().zip(bounds).collect();
+            })
             .id("briefing-roster-list")
             .debug_selector(|| "briefing-roster-list".into())
             .role(Role::List)
@@ -299,6 +315,13 @@ impl RosterList {
                     .text_color(rgb(theme.muted))
                     .child(age),
             )
+    }
+
+    /// Every row the last frame laid out: its session's key and its bounds in
+    /// the window's pixels, in the order the list drew them. Empty before the
+    /// first frame and while the list draws no row.
+    pub(crate) fn drawn(&self) -> Vec<(Key, Bounds<Pixels>)> {
+        self.drawn.borrow().clone()
     }
 
     /// The element ordinal of the row naming `key`, kept from the frame that

@@ -33,6 +33,22 @@
 //! check and every stretch this client cannot account for, drawn by the roster
 //! detail component without asking a daemon or marking anything.
 //!
+//! # Leaving for the terminal and coming back
+//!
+//! Opening the chosen row's terminal drops this surface for the terminal it
+//! opens. What the person left is kept in the window's return record
+//! ([`super::return_path`]): the chosen row by its stable key, the connection
+//! generation it was read in, the list's reading position (the row at the top of
+//! the scroll and the pixels past its start) and the pixels the detail had
+//! scrolled. No text, cells or input are kept; the window holds no unsent
+//! terminal input for a pane, and its Herdr 1 rows name no conversation, so no
+//! draft is recorded. The next Briefing open reads the record once: a part the
+//! live reading still keeps comes back by its stable key — a same-named
+//! neighbour's row never substitutes for the session left — and another
+//! connection generation, host or daemon boot resolves nothing, so the clicked
+//! row seeds a fresh visit instead. Escape and the close control come back to
+//! the terminal the surface covered without recording a visit.
+//!
 //! **Mark reviewed** is the one control that advances a review marker. It
 //! acknowledges only the detail on display and marks what that detail showed
 //! ([`VisitController::review`]), so a change that arrived after it stays unread
@@ -46,10 +62,12 @@ use super::{
     keys,
     list::{Chosen, List},
     open::Refusal as OpenRefusal,
+    return_path::{DesktopVisit, Reading, Returned, Spot},
     roster_detail::{
         Refusal as RowRefusal, RosterDetail, RosterDetailLook, RosterFrame, RowAction,
     },
     roster_list::refusal_text as selection_refusal_text,
+    selection::{Key, Selection},
     visit::Refusal as VisitRefusal,
 };
 use crate::{
@@ -60,7 +78,12 @@ use crate::{
     i18n::fl,
 };
 use gpui::{prelude::*, *};
-use spaceport_client::briefing_review::Marked;
+use spaceport_client::{briefing_review::Marked, session_key::ConnectionGeneration};
+
+/// What the last laid-out frame drew: every roster row's key and bounds, and
+/// the detail's bounds while one was drawn.
+#[cfg(test)]
+type DrawnFrame = (Vec<(Key, Bounds<Pixels>)>, Option<Bounds<Pixels>>);
 
 /// The Briefing surface one window has open: the endpoint whose roster it
 /// draws, the one visit and selection its controller owns, and the list identity
@@ -68,6 +91,15 @@ use spaceport_client::briefing_review::Marked;
 pub(crate) struct BriefingSurface {
     /// The catalog ID of the endpoint whose reading this surface draws.
     endpoint: String,
+    /// The scroll position of the roster and detail column, kept so a leave
+    /// can observe the reading position and a return can put it back.
+    scroll: ScrollHandle,
+    /// Where a return that came back with a reading position puts the scroll,
+    /// once the frame that drew the returned row has laid its rows out.
+    restored: Option<Spot>,
+    /// Whether the frame that drew the restored row has been laid out, so the
+    /// next frame has the bounds the restored position settles over.
+    restored_drawn: bool,
     /// The one selection owner: the visit opened for the chosen row and the
     /// detail prepared from the reading in hand. `None` until the visit opens,
     /// and the pick stays here even when the reading stops naming its row.
@@ -113,6 +145,9 @@ impl BriefingSurface {
     fn new(endpoint: String, focus: FocusHandle) -> Self {
         Self {
             endpoint,
+            scroll: ScrollHandle::new(),
+            restored: None,
+            restored_drawn: false,
             visit: VisitController::default(),
             roster: RosterDetail::default(),
             focus,
@@ -154,6 +189,93 @@ impl BriefingSurface {
             let _ = self.visit.display(endpoint, &detail);
         }
     }
+
+    /// The visit this surface's person leaves for its terminal, and the whole
+    /// pixels its detail had scrolled past its start, or `None` while no row is
+    /// chosen.
+    ///
+    /// The reading position comes from the last frame this surface laid out:
+    /// its rows, its detail and its scroll viewport. A surface no frame has laid
+    /// out yet records the chosen row alone, so a return still puts the row
+    /// back.
+    fn leaving(&self, generation: ConnectionGeneration) -> Option<(DesktopVisit, u32)> {
+        let selection = self.visit.selection()?;
+        let reading = Reading::observe(
+            self.scroll.bounds().top(),
+            &self.roster.drawn_rows(),
+            self.roster.detail_bounds(),
+        );
+        Some((
+            reading.visit(selection.key().clone(), generation),
+            reading.detail(),
+        ))
+    }
+
+    /// Puts the reading position a return came back with into the scroll, once
+    /// the frame that drew the returned row has laid its rows out.
+    ///
+    /// The frame that restores a row has no bounds of its own yet, so this
+    /// waits one frame for it and asks for that frame. The next frame settles
+    /// over the bounds the restored frame laid out and spends the spot; a place
+    /// the restored frame did not lay out is dropped rather than guessed at.
+    fn settle_restored(&mut self, cx: &mut Context<SpaceportWindow>) {
+        if self.restored.is_none() {
+            return;
+        }
+        if !self.restored_drawn {
+            self.restored_drawn = true;
+            cx.notify();
+            return;
+        }
+        if let Some(spot) = self.restored.take()
+            && let Some(offset) = spot.offset_in(
+                self.scroll.offset(),
+                self.scroll.bounds(),
+                &self.roster.drawn_rows(),
+                self.roster.detail_bounds(),
+                self.scroll.max_offset(),
+            )
+        {
+            self.scroll.set_offset(offset);
+        }
+    }
+
+    /// The scroll position of the open surface, for a test to move the reading
+    /// position a return restores.
+    #[cfg(test)]
+    pub(crate) fn scroll_for_test(&self) -> ScrollHandle {
+        self.scroll.clone()
+    }
+
+    /// The rows and the detail the last frame laid out, for a test to read the
+    /// reading position a return restores.
+    #[cfg(test)]
+    pub(crate) fn drawn_for_test(&self) -> DrawnFrame {
+        (self.roster.drawn_rows(), self.roster.detail_bounds())
+    }
+}
+
+/// The row and reading position a returned visit puts back, or `None` while its
+/// chosen row did not come back.
+///
+/// `returned` is the return path's answer and `live` the reading's rows in
+/// order; the row is an index into `live`. A detail offset the visit was left
+/// with says the person was reading inside the detail, so it comes back instead
+/// of the list anchor; a zero offset is the column's start, where the list
+/// anchor is the place to put back.
+fn restored_reading(returned: Option<&Returned>, live: &[Key]) -> Option<(usize, Option<Spot>)> {
+    let returned = returned?;
+    let row = returned.restored.selection?;
+    if let Some(past) = returned.detail.filter(|past| *past > 0) {
+        return Some((row, Some(Spot::Detail { past })));
+    }
+    let anchor = returned.restored.anchor.and_then(|anchor| {
+        Some(Spot::Row {
+            key: live.get(*anchor.row())?.clone(),
+            past: anchor.offset(),
+        })
+    });
+    Some((row, anchor))
 }
 
 impl SpaceportWindow {
@@ -196,6 +318,7 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> Option<FocusHandle> {
         let Self {
+            briefing_return,
             briefing_surface,
             endpoints,
             ..
@@ -213,7 +336,21 @@ impl SpaceportWindow {
         // prepared detail and its display stand only for the row they were
         // opened on.
         surface.visit = VisitController::default();
-        if let Ok(selection) = endpoints[index].briefing_selection(pane) {
+        surface.restored = None;
+        surface.restored_drawn = false;
+        let clicked = endpoints[index].briefing_selection(pane);
+        let live = endpoints[index].briefing_keys();
+        // A visit left for a terminal comes back on the next Briefing open,
+        // read by its stable key against the live reading; a part the reading
+        // no longer keeps is withheld, and the clicked row seeds the visit
+        // instead. The record is spent by the read.
+        let returned =
+            briefing_return.restore(&live, endpoints[index].briefing_attachment().generation());
+        if let Some((row, spot)) = restored_reading(returned.as_ref(), &live) {
+            let selection = Selection::new(live[row].clone());
+            let _ = surface.visit.choose_row(&mut endpoints[index], selection);
+            surface.restored = spot;
+        } else if let Ok(selection) = clicked {
             let _ = surface.visit.choose_row(&mut endpoints[index], selection);
         }
         Some(surface.focus.clone())
@@ -386,7 +523,15 @@ impl SpaceportWindow {
         match self.endpoints[index].briefing_open_selection(&selection) {
             Ok(pane) => {
                 let endpoint = surface.endpoint.clone();
+                // The visit the person leaves is kept for their return: the
+                // chosen row by its stable key and the reading position this
+                // surface last laid out, in the connection it was read in.
+                let leaving =
+                    surface.leaving(self.endpoints[index].briefing_attachment().generation());
                 if self.navigate_endpoint(&endpoint, NavigationTarget::Pane(&pane), cx) {
+                    if let Some((visit, detail)) = leaving {
+                        self.briefing_return.leave(visit, detail);
+                    }
                     window.focus(&self.focus, cx);
                     cx.notify();
                 } else {
@@ -479,6 +624,8 @@ impl SpaceportWindow {
         let endpoint = endpoints.iter().find(|each| each.id == surface.endpoint)?;
         let now_ms = surface.now_ms();
         surface.show_detail(endpoint);
+        surface.settle_restored(cx);
+        let scroll = surface.scroll.clone();
         let list = surface.visit.list(endpoint, now_ms);
         let detail_shown = surface.visit.detail(endpoint).is_some();
         let chosen = chosen_name(&list, endpoint);
@@ -539,6 +686,7 @@ impl SpaceportWindow {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
+                    .track_scroll(&scroll)
                     .px(px(8.))
                     .py(px(6.))
                     .child(roster),
