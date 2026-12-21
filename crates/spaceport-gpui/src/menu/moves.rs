@@ -84,6 +84,15 @@ impl Target {
             Self::Tab => "tab-move-",
         }
     }
+
+    /// Pane picker rows mirror under RTL through `.row()`; tab picker rows
+    /// have always stayed plain left-to-right.
+    fn row_direction<E: Logical>(self, row: E) -> E {
+        match self {
+            Self::Pane => row.row(),
+            Self::Tab => row.flex(),
+        }
+    }
 }
 
 /// The move a menu is waiting on, run on a background worker.
@@ -598,14 +607,15 @@ impl SpaceportWindow {
             let destination = choice.destination.clone();
             let row_id = target.row_id();
             let row_selector = target.row_selector();
+            let row = div()
+                .id((row_id, index))
+                .flex_none()
+                .debug_selector(move || format!("{row_selector}{index}"))
+                .min_h(px(self.config.ui.line_height() + 12.))
+                .px(px(8.));
             body = body.child(
-                div()
-                    .id((row_id, index))
-                    .flex_none()
-                    .debug_selector(move || format!("{row_selector}{index}"))
-                    .min_h(px(self.config.ui.line_height() + 12.))
-                    .px(px(8.))
-                    .row()
+                target
+                    .row_direction(row)
                     .items_center()
                     .overflow_hidden()
                     .cursor_pointer()

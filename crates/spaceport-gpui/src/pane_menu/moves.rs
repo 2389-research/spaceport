@@ -1,7 +1,7 @@
-//! The pane menu's moves: to a new tab, a new workspace, or another tab
-//! through the move picker. Each move runs the `herdr` CLI on a background
-//! worker (see `crate::pane_move`); the menu stays open saying so until
-//! Herdr answers.
+//! The pane menu's move destinations and picker rows: a new tab, a new
+//! workspace, or another tab through the move picker. The picker flow, run on
+//! a background worker and settled by `crate::pane_move`, lives in
+//! `crate::menu::moves`.
 
 use super::{Action, PaneMenu};
 use crate::direction::Logical;
