@@ -15,8 +15,8 @@
 //! # The four rules
 //!
 //! - **Seed.** One unsigned 32-bit seed an open, drawn from the box's own
-//!   entropy unless a development build pins one ([`GENERATIVE`]), which is
-//!   the switch B1 stays behind. A scene's key
+//!   entropy (and pinned through a test-only constructor where a golden or a
+//!   replay reads it). A scene's key
 //!   is `hash(seed XOR picker × 0x9e3779b9 XOR visit)` with every step wrapping,
 //!   where `hash` is the integer stage a scene's own fixed scatter is drawn
 //!   from, the picker number is the catalog's one-based slot and the visit is
@@ -86,7 +86,6 @@ use super::catalog::Scene;
 use super::pick;
 use super::render::math::{hash, sample};
 use super::render::vector;
-use std::ffi::OsStr;
 
 /// The golden ratio's fraction, as the integer both a scene key and a scene's
 /// own choices are spaced with: the kit's `0x9e3779b9`.
@@ -95,26 +94,6 @@ const GOLDEN: u32 = 0x9e37_79b9;
 /// How much visible motion a scene must have run before a switch carries its
 /// geometry into the next drawing: a quick switch leaves nothing behind.
 const COMMIT: f64 = 0.4;
-
-/// The variable that asks for B1's generative model, for review while the one
-/// worked transition is the only one drawn. Development builds only: a release
-/// build always runs the baseline, which holds no seed at all.
-pub(crate) const GENERATIVE: &str = "SPACEPORT_ABOUT_B1";
-
-/// Whether this process asks for the model: the variable is set, and this is a
-/// build that keeps a way to ask for it.
-pub(in crate::about) fn asked() -> bool {
-    asked_for(
-        std::env::var_os(GENERATIVE).as_deref(),
-        cfg!(debug_assertions),
-    )
-}
-
-/// The same question asked of a value, so a test can pose it without reaching
-/// for the process's environment.
-pub(in crate::about) fn asked_for(value: Option<&OsStr>, development: bool) -> bool {
-    development && value.is_some()
-}
 
 /// The id of the `choice`th decision behind the scene key `key`: every random
 /// choice has a number of its own, so the same choice is the same number on
@@ -264,14 +243,10 @@ impl Model {
         }
     }
 
-    /// The model one open runs: the baseline, unless a development build asks
-    /// for the generative one, whose seed is the open's one draw from the box's
-    /// entropy. `held` is the still the box opened on, so a reduced-motion open
-    /// carries nothing from its first frame.
+    /// The model one open runs: the generative one, whose seed is the open's
+    /// one draw from the box's entropy. `held` is the still the box opened on,
+    /// so a reduced-motion open carries nothing from its first frame.
     pub(crate) fn opening(held: bool) -> Self {
-        if !asked() {
-            return Self::new(Mode::Baseline, held);
-        }
         Self::new(Mode::Generative(Seed::opened(pick::entropy())), held)
     }
 

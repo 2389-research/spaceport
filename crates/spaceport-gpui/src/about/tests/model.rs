@@ -3,9 +3,8 @@
 //! resizes that may not reroll what an open drew.
 
 use super::*;
-use crate::about::model::{self, Mode, Model, Point, Sample, Seed};
+use crate::about::model::{Mode, Model, Point, Sample, Seed};
 use gpui::{TestAppContext, px, size};
-use std::ffi::OsStr;
 
 /// The seed the kit's goldens pin.
 const SEED: u32 = 0x2389;
@@ -39,18 +38,27 @@ fn geometry() -> Vec<Sample> {
         .collect()
 }
 
-/// The model's switch is a development build's and nothing else: a release build
-/// always runs the baseline, and an absent pin asks for nothing.
+/// Every open runs the generative model now (B1 shipped, #1517 Q7): its seed
+/// is the open's own draw, and a still open is held from its first frame.
 #[test]
-fn the_generative_model_is_asked_for_by_a_development_build_only() {
-    let set = OsStr::new("1");
-    assert!(model::asked_for(Some(set), true));
-    assert!(
-        !model::asked_for(Some(set), false),
-        "a release build asked for B1"
-    );
-    assert!(!model::asked_for(None, true), "an absent pin asked for B1");
-    assert_eq!(model::GENERATIVE, "SPACEPORT_ABOUT_B1");
+fn every_open_runs_the_generative_model() {
+    assert!(matches!(Model::opening(false).mode(), Mode::Generative(_)));
+    assert!(Model::opening(false).generative());
+    let mut running = Model::opening(false);
+    running.advance(0.5);
+    assert_eq!(running.visual(), 0.5, "an open runs no clock");
+
+    // A still open commits nothing: its switch clears the traces instead.
+    let mut held = Model::opening(true);
+    assert!(held.generative());
+    held.present(&[Sample {
+        channel: 0,
+        feature: 0,
+        point: Point { x: 0.5, y: 0.5 },
+        tangent: 0.,
+    }]);
+    held.leave(Scene::OuterTrack);
+    assert_eq!(held.residue().count(), 0, "a still open kept a batch");
 }
 
 /// A box that runs the baseline — every release build, and a development one
