@@ -2,6 +2,7 @@
 // ABOUTME: Nothing here writes: a change the panel refuses must leave the saved record alone.
 use super::*;
 use crate::menu::Page;
+use crate::rex::restore::tests::{saved, saved_record};
 use crate::sidebar::layout_tests::fixture_window;
 use std::prelude::v1::test;
 
@@ -270,5 +271,88 @@ fn a_late_answer_from_an_older_write_keeps_the_newest_list(cx: &mut TestAppConte
             "a late answer from an older write replaced the newest list"
         );
         assert!(cx.global::<Devices>().hosts[0].target == "lab");
+    });
+}
+
+/// Forget a device whose retry is waiting: the write drops its record, its
+/// armed retry and everything the run held for it (no roster, no workspace
+/// receipt, no pending receipt), drops its layout from the run's restore
+/// record, and reports the removal once.
+#[gpui::test]
+fn forgetting_a_retrying_device_cancels_its_retry_and_leaves_nothing_behind(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx) = picker(&[("lab", "Lab")], cx);
+    cx.update(|_, cx| {
+        // The layout a previous quit saved, held by this run: the device's own
+        // entry and another device's that must stay.
+        cx.global_mut::<Devices>().restore =
+            Some(saved_record(vec![saved("lab"), saved("office")]));
+    });
+    cx.update(|_, cx| {
+        // The device verified a roster and lost its connection; the recovery
+        // curve armed the retry waiting on its schedule.
+        let mut monitor = Monitor::alongside_herdr();
+        monitor.device = Some("lab".into());
+        monitor.publish(crate::rex::tests::sample());
+        monitor.fail(Failure::Unreachable);
+        assert!(monitor.session.schedule().waiting());
+        monitor.register(cx);
+        crate::rex::recovery::arm(Some("lab".into()), cx);
+        assert_eq!(
+            Monitor::find(Some("lab"), cx).map(Monitor::task_count),
+            Some(1),
+            "the fixture did not arm the retry"
+        );
+    });
+    let Some(row) = cx.debug_bounds("rex-manage-0") else {
+        panic!("no manage row for the saved device")
+    };
+    cx.simulate_click(row.center(), Modifiers::default());
+    let Some(forget) = cx.debug_bounds("rex-device-forget") else {
+        panic!("the panel offers no way to forget the device")
+    };
+    cx.simulate_click(forget.center(), Modifiers::default());
+    cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
+    let Some(submit) = cx.debug_bounds("rex-device-submit") else {
+        panic!("the confirmation offers no way to forget the device")
+    };
+    cx.simulate_click(submit.center(), Modifiers::default());
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.menu
+                .rex_device
+                .as_ref()
+                .is_some_and(|manage| manage.writing),
+            "the confirmation started no write"
+        );
+    });
+    // The catalog job answers with the list it wrote: the device is gone.
+    assert!(cx.update(|_, cx| cx.global_mut::<Devices>().answer_catalog_write(Ok(vec![]))));
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        assert!(
+            view.menu.rex_device.is_none(),
+            "the panel stayed open after the removal was reported"
+        );
+        let devices = cx.global::<Devices>();
+        assert!(
+            devices.hosts.is_empty(),
+            "the forgotten device stayed in the saved list"
+        );
+        assert_eq!(devices.error, None, "the removal reported a failure");
+        // No monitor: no roster, no workspace receipt, and the retry task
+        // that watched its schedule was dropped with it.
+        assert!(Monitor::find(Some("lab"), cx).is_none());
+        assert!(!Monitor::present(cx));
+        // The run's restore record drops the forgotten device and keeps the
+        // other one.
+        assert_eq!(
+            devices
+                .restore
+                .as_ref()
+                .map(|record| record.devices.clone()),
+            Some(vec![saved("office")])
+        );
     });
 }

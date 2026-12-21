@@ -322,7 +322,13 @@ impl SpaceportWindow {
                     // The saved device is gone, whether or not the panel that
                     // asked is still open: its view detaches and its
                     // reconnects stop. Its server and shells keep running,
-                    // because forgetting is this client's record alone.
+                    // because forgetting is this client's record alone. Its
+                    // layout leaves this run's record too, so a device added
+                    // again at that address starts from nothing, not from the
+                    // pane a forgotten one left.
+                    if let Some(record) = cx.global_mut::<Devices>().restore.as_mut() {
+                        record.devices.retain(|saved| saved.target != *at);
+                    }
                     if open {
                         self.menu.rex_device = None;
                         window.focus(&self.menu.focus, cx);

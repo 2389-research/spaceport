@@ -4,7 +4,7 @@ use super::*;
 use crate::{
     rex::restore::{
         Resume,
-        tests::{key, roster, saved, saved_record},
+        tests::{host, key, roster, saved, saved_record},
     },
     sidebar::layout_tests::fixture_window,
 };
@@ -133,4 +133,88 @@ fn a_pane_the_device_no_longer_has_is_named_and_nothing_opens(cx: &mut TestAppCo
             );
         });
     });
+}
+
+/// A restart where every automatic device is unreachable restores nothing,
+/// keeps the saved record exactly as the last quit left it, and never marks a
+/// device connected.
+#[gpui::test]
+fn an_unreachable_launch_restores_nothing_and_keeps_the_saved_record(cx: &mut TestAppContext) {
+    let record = saved_record(vec![saved("lab"), saved("office")]);
+    let mut office = host("office", true);
+    office.label = "Office".into();
+    cx.update(|cx| {
+        crate::bind_keys(cx);
+        crate::rex_feature::install(true, cx);
+        let mut devices = Devices::with_restore(record.clone());
+        devices.remember(host("lab", true));
+        devices.remember(office);
+        devices.queue_startup();
+        cx.set_global(devices);
+    });
+    let (view, cx) = cx.add_window_view(fixture_window);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local;
+            // Both opted-in devices are asked for in catalog order, and both
+            // fail to answer.
+            assert!(view.open_next_rex(window, cx));
+            cx.global_mut::<Devices>().pending = None;
+            view.refuse_rex(
+                "lab",
+                "Lab",
+                Keys::Startup,
+                Refusal::new(Failure::Unreachable, fl!("add-device-rex-failed")),
+                cx,
+            );
+            assert_eq!(
+                view.flash.as_ref().map(|(flash, _)| flash.text.to_string()),
+                Some(fl!("add-device-rex-startup-failed", device = "Lab"))
+            );
+            view.continue_rex_startup(window, cx);
+            assert!(
+                cx.global::<Devices>().pending.is_some(),
+                "the launch stopped at the first unreachable device"
+            );
+            cx.global_mut::<Devices>().pending = None;
+            view.refuse_rex(
+                "office",
+                "Office",
+                Keys::Startup,
+                Refusal::new(Failure::Unreachable, fl!("add-device-rex-failed")),
+                cx,
+            );
+            assert_eq!(
+                view.flash.as_ref().map(|(flash, _)| flash.text.to_string()),
+                Some(fl!("add-device-rex-startup-failed", device = "Office"))
+            );
+            view.continue_rex_startup(window, cx);
+            // Nothing was restored: no device record, no pane on screen,
+            // nothing in flight, and the failure is what the person sees.
+            assert!(
+                !view.open_next_rex(window, cx),
+                "the launch asked again for a device it already tried"
+            );
+            assert!(Monitor::try_current(cx).is_none());
+            assert!(Monitor::find(Some("lab"), cx).is_none());
+            assert!(Monitor::find(Some("office"), cx).is_none());
+            assert!(view.rex_pane_key(cx).is_none());
+            assert!(cx.global::<Devices>().pending.is_none());
+            assert_eq!(
+                cx.global::<Devices>().error,
+                Some(fl!("add-device-rex-failed"))
+            );
+            // The saved record is kept as the last quit left it, and neither
+            // device was marked connected.
+            assert_eq!(cx.global::<Devices>().restore.as_ref(), Some(&record));
+            let devices = cx.global::<Devices>();
+            let targets: Vec<&str> = devices.hosts.iter().map(|h| h.target.as_str()).collect();
+            assert_eq!(targets, ["lab", "office"]);
+            assert!(devices.hosts.iter().all(|host| host.automatic));
+        });
+    });
+    // The launch wrote nothing to the catalog, so `rex devices list` still
+    // answers from the disk record rather than from the window: no catalog
+    // write was started.
+    assert!(!cx.update(|_, cx| { cx.global_mut::<Devices>().answer_catalog_write(Ok(vec![])) }));
 }
