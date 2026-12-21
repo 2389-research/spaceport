@@ -1,24 +1,29 @@
 //! Local forwards of a saved SSH host's listening ports. A worker thread owns
-//! one `ssh -N` master per forward, private to that forward, and asks it for
-//! the local listener with `ssh -O forward -L`. That request succeeds only once
-//! this master itself holds the port, so a forward is never reported for a
-//! port some other local process took first. Nothing reconnects; a forward
-//! that ends stays ended until someone starts it again. Callers name the
-//! remote port, so this knows nothing of how that port was found.
+//! one SSH child per forward. On Unix that child is a private `ssh -N` master,
+//! and the worker asks it for the local listener with `ssh -O forward -L`;
+//! that request succeeds only once this master itself holds the port, so a
+//! forward is never reported for a port some other local process took first.
+//! On Windows OpenSSH has no control master, so the worker runs one direct
+//! `ssh -N -L` child and waits for its [`ssh::FORWARD_READY`] line. Nothing
+//! reconnects; a forward that ends stays ended until someone starts it again.
+//! Callers name the remote port, so this knows nothing of how that port was
+//! found.
 #[cfg(unix)]
 use crate::control_dir::{ControlDir, control_path};
 use crate::{Error, Result, catalog::validate_target, ssh};
+use std::io::Read;
+#[cfg(any(windows, test))]
+use std::io::{BufRead as _, BufReader};
 #[cfg(unix)]
+use std::path::Path;
 use std::{
-    io::Read as _,
-    net::{Ipv4Addr, TcpListener},
-    path::Path,
+    net::{IpAddr, Ipv4Addr, TcpListener},
+    num::NonZeroU16,
     process::{Child, Command, Stdio},
     sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc},
     thread,
     time::{Duration, Instant},
 };
-use std::{net::IpAddr, num::NonZeroU16};
 
 /// What a forward's worker reports: at most one `Listening`, then at most one
 /// `Ended`. A forward stopped by its owner reports nothing more.
@@ -56,32 +61,36 @@ const STARTING_POLL: Duration = Duration::from_millis(50);
 #[cfg(unix)]
 const LISTENING_POLL: Duration = Duration::from_millis(250);
 
-/// The master, shared so its owner can kill it at once while the worker
+/// SSH connects, authenticates, and binds within its own `ConnectTimeout`.
+#[cfg(windows)]
+const DIRECT_READY_TIMEOUT: Duration = Duration::from_secs(15);
+/// How often a direct worker checks its child for an exit or a stop.
+#[cfg(any(windows, test))]
+const DIRECT_POLL: Duration = Duration::from_millis(50);
+/// Under `-N`, SSH's stdout carries only the readiness line, perhaps after
+/// whatever the user's shell prints when it runs `LocalCommand`.
+#[cfg(any(windows, test))]
+const DIRECT_READY_OUTPUT: u64 = 64 * 1024;
+
+/// The SSH child, shared so its owner can kill it at once while the worker
 /// alone waits for it. Neither side holds the lock across a blocking call.
-#[cfg(unix)]
 #[derive(Default)]
 struct Slot {
     stopped: bool,
     child: Option<Child>,
 }
 
-#[cfg(unix)]
 fn lock(slot: &Mutex<Slot>) -> MutexGuard<'_, Slot> {
     slot.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// One running forward. Dropping it stops the forward.
-#[cfg(unix)]
 pub struct PortForward {
     slot: Arc<Mutex<Slot>>,
     events: mpsc::Receiver<ForwardEvent>,
     #[cfg(any(test, feature = "test-support"))]
     _reaper: Option<mpsc::Sender<()>>,
 }
-
-/// No SSH child is ever spawned on Windows, so this type has no values.
-#[cfg(windows)]
-pub enum PortForward {}
 
 #[cfg(unix)]
 impl PortForward {
@@ -138,20 +147,72 @@ impl PortForward {
             _reaper: None,
         })
     }
+}
 
+#[cfg(windows)]
+impl PortForward {
+    /// Forwards `remote_port` on `target`, dialling the remote's `address`
+    /// (`localhost` when None), to a local port. `preferred` is the local port
+    /// tried first, when there is one. Returns at once: running SSH and
+    /// choosing the port happen on a worker thread.
+    pub fn start(
+        target: &str,
+        remote_port: NonZeroU16,
+        address: Option<IpAddr>,
+        preferred: Option<u16>,
+    ) -> Result<Self> {
+        validate_target(target)?;
+        let target = target.to_owned();
+        Self::start_direct_with(preferred, DIRECT_READY_TIMEOUT, move |local_port| {
+            ssh::forward_command(&target, local_port, address, remote_port.get())
+        })
+    }
+}
+
+#[cfg(any(windows, test))]
+impl PortForward {
+    fn start_direct_with(
+        preferred: Option<u16>,
+        ready_timeout: Duration,
+        command: impl Fn(u16) -> Result<Command> + Send + 'static,
+    ) -> Result<Self> {
+        let slot = Arc::new(Mutex::new(Slot::default()));
+        // Two events at most, so the worker never blocks on a slow owner.
+        let (sender, events) = mpsc::sync_channel(2);
+        let shared = slot.clone();
+        thread::Builder::new()
+            .name("herdr-port-forward".into())
+            .spawn(move || {
+                let result = run_direct(&shared, preferred, ready_timeout, command, &sender);
+                if let Err(error) = result {
+                    let _ = sender.try_send(ForwardEvent::Ended(error));
+                }
+            })?;
+        Ok(Self {
+            slot,
+            events,
+            #[cfg(any(test, feature = "test-support"))]
+            _reaper: None,
+        })
+    }
+}
+
+impl PortForward {
     /// The worker's next report, without waiting.
     pub fn try_event(&self) -> Option<ForwardEvent> {
         self.events.try_recv().ok()
     }
 
-    /// Whether the master still runs, so a listener it reported is still its
-    /// own. Never blocks; it does not wait for the worker to report the end.
+    /// Whether the SSH child still runs, so a listener it reported is still
+    /// its own. Never blocks; it does not wait for the worker to report the
+    /// end.
     pub fn alive(&self) -> bool {
         matches!(master(&self.slot), Master::Running)
     }
 
-    /// Kills the master without waiting for it; the worker reaps it. Safe on
-    /// the UI thread and while quitting, when the worker may never run again.
+    /// Kills the SSH child without waiting for it; the worker reaps it. Safe
+    /// on the UI thread and while quitting, when the worker may never run
+    /// again.
     pub fn stop(&self) {
         let mut slot = lock(&self.slot);
         slot.stopped = true;
@@ -162,7 +223,7 @@ impl PortForward {
     }
 }
 
-#[cfg(all(unix, any(test, feature = "test-support")))]
+#[cfg(any(test, feature = "test-support"))]
 impl PortForward {
     /// A forward around `child` whose worker has already reported `events`,
     /// for tests outside this crate. Dropping it stops the child as its worker
@@ -195,46 +256,18 @@ impl PortForward {
     }
 }
 
-#[cfg(unix)]
 impl Drop for PortForward {
     fn drop(&mut self) {
         self.stop();
     }
 }
 
-#[cfg(windows)]
-impl PortForward {
-    pub fn start(
-        target: &str,
-        _remote_port: NonZeroU16,
-        _address: Option<IpAddr>,
-        _preferred: Option<u16>,
-    ) -> Result<Self> {
-        validate_target(target)?;
-        Err(ssh::Error::Unsupported.into())
-    }
-
-    pub fn try_event(&self) -> Option<ForwardEvent> {
-        match *self {}
-    }
-
-    pub fn alive(&self) -> bool {
-        match *self {}
-    }
-
-    pub fn stop(&self) {
-        match *self {}
-    }
-}
-
-#[cfg(unix)]
 enum Master {
     Running,
     Stopped,
     Ended(Error),
 }
 
-#[cfg(unix)]
 fn master(slot: &Mutex<Slot>) -> Master {
     let mut slot = lock(slot);
     let Slot { stopped, child } = &mut *slot;
@@ -400,13 +433,193 @@ fn supervise(
     }
 }
 
+/// What waiting for a direct child's readiness line found.
+#[cfg(any(windows, test))]
+#[derive(Debug)]
+enum DirectReady {
+    Listening,
+    Stopped,
+    Failed(Error),
+}
+
+/// Spawns the direct child, waits for its readiness line, then watches it.
+/// Returns why the forward ended, or None once its owner stopped it.
+#[cfg(any(windows, test))]
+fn supervise_direct(
+    slot: &Mutex<Slot>,
+    preferred: Option<u16>,
+    ready_timeout: Duration,
+    command: impl Fn(u16) -> Result<Command>,
+    events: &mpsc::SyncSender<ForwardEvent>,
+) -> Option<Error> {
+    let mut preferred = preferred;
+    loop {
+        if lock(slot).stopped {
+            return None;
+        }
+        let local_port = match free_port(preferred) {
+            Ok(port) => port,
+            Err(error) => return Some(error),
+        };
+        let mut built = match command(local_port) {
+            Ok(command) => command,
+            Err(error) => return Some(error),
+        };
+        let mut child = match built
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            Ok(child) => child,
+            Err(error) => return Some(Error::ForwardSpawn(error)),
+        };
+        let stdout = child.stdout.take();
+        // A stop that came while spawning is seen by the ready checks below.
+        lock(slot).child = Some(child);
+        let outcome = match stdout {
+            Some(stdout) => ready(|| master(slot), stdout, Instant::now() + ready_timeout),
+            None => DirectReady::Failed(Error::ForwardSpawn(std::io::Error::other(
+                "no ssh stdout pipe", // i18n: data
+            ))),
+        };
+        match outcome {
+            DirectReady::Listening => {
+                let _ = events.try_send(ForwardEvent::Listening { local_port });
+                break;
+            }
+            DirectReady::Stopped => return None,
+            DirectReady::Failed(Error::ForwardExit(_))
+                if preferred.is_some() && !lock(slot).stopped =>
+            {
+                // Someone took the preferred port meanwhile; try one the
+                // system picks, as a direct child has no master to hold it.
+                preferred = None;
+                discard_child(slot);
+            }
+            DirectReady::Failed(error) => return Some(error),
+        }
+    }
+    loop {
+        match master(slot) {
+            Master::Running => {}
+            Master::Stopped => return None,
+            Master::Ended(error) => return Some(error),
+        }
+        thread::sleep(DIRECT_POLL);
+    }
+}
+
+/// Waits for a direct child to print [`ssh::FORWARD_READY`]. The port itself
+/// is never probed: a process that bound it before SSH could would answer a
+/// probe, and a page opened then would show that process instead. SSH prints
+/// the line only once it holds the port.
+#[cfg(any(windows, test))]
+fn ready(
+    mut state: impl FnMut() -> Master,
+    stdout: impl Read + Send + 'static,
+    deadline: Instant,
+) -> DirectReady {
+    let (sender, found) = mpsc::sync_channel(1);
+    if let Err(error) = thread::Builder::new()
+        .name("herdr-forward-ready".into())
+        .spawn(move || {
+            let heard = BufReader::new(stdout.take(DIRECT_READY_OUTPUT))
+                .lines()
+                .map_while(std::io::Result::ok)
+                .any(|line| line.trim_end() == ssh::FORWARD_READY);
+            let _ = sender.send(heard);
+        })
+    {
+        return DirectReady::Failed(Error::ForwardSpawn(error));
+    }
+    let mut closed = false;
+    loop {
+        if closed {
+            thread::sleep(DIRECT_POLL);
+        } else {
+            match found.recv_timeout(DIRECT_POLL) {
+                Ok(true) => {
+                    return match state() {
+                        Master::Running => DirectReady::Listening,
+                        Master::Stopped => DirectReady::Stopped,
+                        Master::Ended(error) => DirectReady::Failed(error),
+                    };
+                }
+                Ok(false) | Err(mpsc::RecvTimeoutError::Disconnected) => closed = true,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
+        }
+        match state() {
+            Master::Running => {}
+            Master::Stopped => return DirectReady::Stopped,
+            Master::Ended(error) => return DirectReady::Failed(error),
+        }
+        if Instant::now() >= deadline {
+            return DirectReady::Failed(Error::ForwardTimeout);
+        }
+    }
+}
+
+/// A loopback port the system considers free right now, `preferred` when it
+/// is free and there is one.
+#[cfg(any(windows, test))]
+fn free_port(preferred: Option<u16>) -> Result<u16> {
+    pick(preferred, loopback_port).map_err(Error::ForwardLocalPort)
+}
+
+/// `preferred` when `bind` takes it, else whatever port `bind(0)` gets.
+#[cfg(any(windows, test))]
+fn pick(
+    preferred: Option<u16>,
+    mut bind: impl FnMut(u16) -> std::io::Result<u16>,
+) -> std::io::Result<u16> {
+    match preferred.map(&mut bind) {
+        Some(Ok(port)) => Ok(port),
+        _ => bind(0),
+    }
+}
+
+/// The loopback port `port` bound now, or a system-picked one when zero.
+#[cfg(any(unix, windows))]
+fn loopback_port(port: u16) -> std::io::Result<u16> {
+    TcpListener::bind((Ipv4Addr::LOCALHOST, port))
+        .and_then(|listener| listener.local_addr())
+        .map(|address| address.port())
+}
+
 /// A loopback port the system considers free right now.
 #[cfg(unix)]
 fn system_port() -> Result<u16> {
-    TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-        .and_then(|listener| listener.local_addr())
-        .map(|address| address.port())
-        .map_err(Error::ForwardLocalPort)
+    loopback_port(0).map_err(Error::ForwardLocalPort)
+}
+
+#[cfg(any(windows, test))]
+fn discard_child(slot: &Mutex<Slot>) {
+    let child = lock(slot).child.take();
+    if let Some(mut child) = child {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+}
+
+#[cfg(any(windows, test))]
+fn run_direct(
+    slot: &Mutex<Slot>,
+    preferred: Option<u16>,
+    ready_timeout: Duration,
+    command: impl Fn(u16) -> Result<Command>,
+    events: &mpsc::SyncSender<ForwardEvent>,
+) -> Result<()> {
+    if lock(slot).stopped {
+        return Ok(());
+    }
+    let error = supervise_direct(slot, preferred, ready_timeout, command, events);
+    discard_child(slot);
+    match error {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
 }
 
 /// The forward's master: noninteractive like the bridge, its own connection

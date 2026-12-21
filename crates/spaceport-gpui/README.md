@@ -800,24 +800,27 @@ Every five seconds each host runs `ss -ltnp` (Linux) or `lsof -iTCP
 -sTCP:LISTEN` (macOS) in its own shell, this machine's locally, a connected
 remote host's over SSH, and a WSL distribution's through `wsl.exe` (see
 [WSL distributions](#wsl-distributions)), listing only your own processes. A remote server
-always opens at `http://127.0.0.1:<port>` through an SSH tunnel started on the
-first click, never at the address SSH reaches the host by (a Tailscale
-`HostName`, say): `ssh -N -L` from this machine's loopback, with the same
-noninteractive options as the remote connection. The tunnel dials the remote's
-`localhost` for a server listening on every address or on loopback, and the
-server's own address for one bound to a single address. Its local port is the
-server's own number when that is free (a privileged port moves up by 10000, as
-**Forward port…** moves it), otherwise any free one. The page opens only once SSH
-itself reports the forward bound, never because something answers on the
-port. A port this window already forwards from the remote's `localhost`
-(**Forward port…** or `spaceport ports forward`) opens through that forward
-instead of a second tunnel: at once when it listens, and with a notice to try
-again while it is still connecting. Tunnels do not share a `ControlMaster` connection, so they need
-noninteractive authentication (keys or an agent). The tunnel stays up while
-the port is listed, is reused by later clicks, and closes when the port
-stops listening, the host disconnects, scanning is turned off, or the window
-closes; a page reopened after a dropped tunnel keeps its address while that
-local port is free. Windows clients
+always opens at `http://127.0.0.1:<port>` through the window's port-forward
+table, started on the first click, never at the address SSH reaches the host
+by (a Tailscale `HostName`, say). On macOS and Linux each forward is a private
+`ssh -N` control master that this machine asks to listen with
+`ssh -O forward -L`; on Windows, where OpenSSH has no control master, it is one
+direct `ssh -N -L` child. Both use the same noninteractive options as the
+remote connection. The forward dials the remote's `localhost` for a server
+listening on every address or on loopback, and the server's own address for
+one bound to a single address. Its local port is the server's own number when
+that is free (a privileged port moves up by 10000, as **Forward port…** moves
+it), otherwise any free one. The page opens only once SSH itself reports the
+forward bound, never because something answers on the port. A port this window
+already forwards from the remote's `localhost` (**Forward port…** or
+`spaceport ports forward`) opens through that forward instead of a second
+tunnel: at once when it listens, and with a notice to try again while it is
+still connecting. Forwards do not share a `ControlMaster` connection with each
+other or the bridge, so they need noninteractive authentication (keys or an
+agent). The forward stays up while the port is listed, is reused by later
+clicks, and closes when the port stops listening, the host disconnects,
+scanning is turned off, or the window closes; a page reopened after a dropped
+tunnel keeps its address while that local port is free. Windows clients
 do not scan this machine. Set top-level `show_listening_ports = false`, or
 turn off **Show listening ports** in Settings, to hide them and stop scanning.
 Coding agents' own listeners, such as Claude Code's and Codex's, are left
@@ -3252,9 +3255,8 @@ Where this differs from macOS and Linux:
 - **`ProxyJump` and `ProxyCommand`** come from your SSH config and run as
   Windows OpenSSH runs them. A jump host that cannot be reached is reported as
   an unreachable host.
-- **Forward port…** is not offered in a device's menu: each of those forwards
-  holds its listener in a private control master. A listening port found on
-  the host still opens, through its own `ssh -N -L` child.
+- **Forward port…** is not offered in a device's menu. A listening port found
+  on the host still opens, through its own `ssh -N -L` child.
 - **Uploads.** Files and images dropped or pasted on an SSH host's pane are
   not uploaded yet.
 - **Steps that also run here.** Process lists and pane moves also run this machine's `/bin/sh` and stay

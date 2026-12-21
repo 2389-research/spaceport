@@ -308,7 +308,7 @@ Other-platform execution remains a separate check.
 ## Click tunnel ownership — t9fk
 
 [`port_forward.rs`](../crates/spaceport-gpui/src/port_forward.rs) owns both hand-started and listed forwards in one `PortForwards` table keyed by target, remote address and port. Each key carries an `Origin` (Manual or Listed) and one `Forward` with its state, remembered local port, an open `PortForward` child and, while a listed retry connects, its replacement child [§1529].
-`PortForward` is the one SSH child mechanism for both origins: its worker owns the `ssh -N` master, asks it to listen with `ssh -O forward -L` at the forward's remote address and preferred local port, reports `ForwardEvent`, and kills and reaps the master when stopped or dropped [§1529].
+`PortForward` is the one SSH child mechanism for both origins. On Unix its worker owns the `ssh -N` master, asks it to listen with `ssh -O forward -L` at the forward's remote address and preferred local port, and kills and reaps the master when stopped or dropped. On Windows OpenSSH has no control master, so its worker runs one direct `ssh -N -L` child, waits for `FORWARD_READY`, retries once on a system port, and reports the same `ForwardEvent` values [§1529].
 `PortForwards::start`, `begin_listed`, `poll`, `close_listed`, `retain_listed` and `close_all_listed` own every listed entry, state and remembered-port write; `insert`, `stop`, `retain_hosts` and `stop_all` own hand-started ones.
 `poll` drains each child's reports: a listed listening report opens its waiting pages and records its remembered port, a listed failure hides its row and reports to waiting pages, and a stale result cannot apply because cancelling or replacing drops its child handle.
 Close cancels activity while retaining port history; an unlisted key is pruned once it holds neither a live child nor a remembered port.
@@ -320,7 +320,7 @@ Live hand-started forwards and pending listed attempts share the one capacity bo
 
 - [Attempt tests](../crates/spaceport-gpui/src/listening_ports/tests/tunnel_attempts.rs) cover cancellation paths, replacement cleanup and the shared bound.
 - [Port forward tests](../crates/spaceport-gpui/src/port_forward/tests.rs), [lookup tests](../crates/spaceport-gpui/src/port_forward/tests/lookup.rs) and [forward lookup tests](../crates/spaceport-gpui/src/listening_ports/tests/forward_lookup.rs) cover the shared table, preferred ports and manual/listed lifecycle.
-- [Port forward client tests](../crates/spaceport-client/src/forward/tests.rs) cover preferred ports, remote bind addresses and cancellation of a connecting master.
+- [Port forward client tests](../crates/spaceport-client/src/forward/tests.rs) cover preferred ports, remote bind addresses, direct-child readiness and cancellation of a connecting master.
 - Clean listening-port checks passed 79 tests; scoped Clippy and quick checks passed.
 - Independent review checked exact children, retained port preferences, bounds, and cleanup.
 
