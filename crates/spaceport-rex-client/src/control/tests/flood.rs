@@ -402,3 +402,63 @@ fn a_reconnected_connection_gets_its_whole_budget_back() -> Result<()> {
     );
     Ok(())
 }
+
+// One connection's flood cannot grow another connection's retained depth:
+// each connection's reply keeps its own budget, so the foreground connection
+// holds exactly the bodies it took for its own unanswered request while another
+// connection floods past its own bound, and only its own bound stops it.
+#[::std::prelude::v1::test]
+fn a_second_connections_flood_cannot_grow_the_firsts_retained_depth() -> Result<()> {
+    let mut foreground = Inbox::default();
+    let mut flooding = Inbox::default();
+    // The foreground connection holds a few bodies of its own, inside its
+    // budget.
+    for seq in 1..=7u64 {
+        foreground.receive(&event(seq), "")?;
+    }
+    // The other connection floods past its own bound and is refused there.
+    for seq in 1..=RETENTION as u64 {
+        flooding.receive(&event(seq), "")?;
+    }
+    assert!(
+        matches!(
+            flooding.receive(&event(RETENTION as u64 + 1), ""),
+            Err(Error::Backlog)
+        ),
+        "the flooding connection did not stop at its own bound"
+    );
+    assert_eq!(flooding.depth(), RETENTION);
+    assert_eq!(
+        flooding.overload(),
+        Some(Overload {
+            retained: RETENTION,
+            last: RETENTION as u64,
+        })
+    );
+    // The foreground connection's retained depth is its own seven bodies, in
+    // order, with no overload: the other connection's flood never reached it.
+    assert_eq!(foreground.depth(), 7);
+    assert_eq!(foreground.last, 7);
+    assert_eq!(foreground.overload(), None);
+    // It still takes its own bodies up to its own bound, and its own bound is
+    // what refuses the next one.
+    for seq in 8..=RETENTION as u64 {
+        foreground.receive(&event(seq), "")?;
+    }
+    assert_eq!(foreground.depth(), RETENTION);
+    assert!(
+        matches!(
+            foreground.receive(&event(RETENTION as u64 + 1), ""),
+            Err(Error::Backlog)
+        ),
+        "the foreground connection grew past its own bound"
+    );
+    assert_eq!(
+        foreground.overload(),
+        Some(Overload {
+            retained: RETENTION,
+            last: RETENTION as u64,
+        })
+    );
+    Ok(())
+}

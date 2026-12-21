@@ -59,3 +59,50 @@ fn the_pool_keeps_four_recent_streams_across_devices() {
     assert_eq!(full.iter().sum::<usize>(), PARKED_STREAMS);
     assert_eq!(evict(&full, Some(PARKED_STREAMS)), Some(PARKED_STREAMS - 1));
 }
+
+#[test]
+fn a_flooding_device_cannot_take_the_foreground_devices_reserved_streams() {
+    // What makes the reservation hold: one device at its own budget plus the
+    // foreground's reservation is the whole pool, and the input pool keeps its
+    // foreground attachments beside the parked streams.
+    const {
+        assert!(FOREGROUND_RESERVED + PARKED_PER_DEVICE <= PARKED_STREAMS);
+        assert!(FOREGROUND_RESERVED + PARKED_PER_DEVICE >= PARKED_STREAMS);
+        assert!(FOREGROUND_RESERVED > 0);
+        assert!(INPUT_WORKERS <= PARKED_STREAMS + FOREGROUND_ATTACHMENTS);
+        assert!(INPUT_WORKERS >= PARKED_STREAMS + FOREGROUND_ATTACHMENTS);
+        assert!(FOREGROUND_ATTACHMENTS >= 1);
+    }
+    // A flooding device holds its whole per-device budget while a peer holds
+    // the rest of the pool. The foreground device opens a pane: the largest
+    // other holder is charged, never the foreground device.
+    let full = [PARKED_PER_DEVICE, FOREGROUND_RESERVED, 0];
+    assert_eq!(full.iter().sum::<usize>(), PARKED_STREAMS);
+    let victim = evict(&full, Some(2));
+    assert!(
+        victim.is_some_and(|victim| victim != 2),
+        "a full pool charged the foreground device or freed nothing"
+    );
+    // The flooding device is the largest holder, so it is the one charged and
+    // the foreground device keeps both its reserved streams.
+    let flooded = [PARKED_PER_DEVICE, 1, 1];
+    assert_eq!(flooded.iter().sum::<usize>(), PARKED_STREAMS);
+    assert_eq!(evict(&flooded, Some(2)), Some(0));
+    // Every full pool of three devices, each within its own budget: opening a
+    // pane on the foreground device always frees a stream on another device.
+    for a in 0..=PARKED_PER_DEVICE {
+        for b in 0..=PARKED_PER_DEVICE {
+            for c in 0..=PARKED_PER_DEVICE {
+                let held = [a, b, c];
+                if held.iter().sum::<usize>() < PARKED_STREAMS {
+                    continue;
+                }
+                let victim = evict(&held, Some(2));
+                assert!(
+                    victim.is_some_and(|victim| victim != 2),
+                    "the full pool {held:?} charged the foreground device or freed nothing"
+                );
+            }
+        }
+    }
+}
