@@ -1,26 +1,19 @@
 // ABOUTME: Renders listening ports and opens their local or tunneled pages.
-// ABOUTME: Applies tunnel results only for the originating click attempt.
+// ABOUTME: Opens pages as forwards report their local ports.
 //! Drawing a workspace's listening ports: a globe and `:3000 :5173` after
 //! it, each number opening its page with the system URL handler.
 
-use super::{
-    Link, Port,
-    tunnel::{self, Key},
-};
+use super::{Link, Port};
 use crate::{
     browser::{PageOpened, WebUrl},
     config::Theme,
     i18n::{Localize, fl},
-    port_forward::{Origin, PortForwards, Reuse},
+    port_forward::{Key, Origin, PortForwards},
     window::{Flash, SpaceportWindow},
 };
 use gpui::{prelude::*, *};
 use spaceport_backend::TerminalId;
-use std::{
-    cell::Cell,
-    fmt,
-    rc::{Rc, Weak},
-};
+use std::{cell::Cell, fmt, rc::Rc};
 
 /// Where a chip's click opens its port, and what names the chip.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -99,7 +92,7 @@ impl fmt::Display for Place {
     }
 }
 
-/// A childless tunnel for the test executor. Its local port stays live until closed.
+/// A scripted tunnel result for the test executor.
 #[cfg(test)]
 pub(crate) struct ScriptedTunnel(pub Option<u16>);
 
@@ -177,10 +170,11 @@ impl SpaceportWindow {
         }
     }
 
-    /// Only the callback for this attempt opens pages. A watch reads the
-    /// result for its own destination, even if the tunnel has since closed.
+    /// Opens the result's page once a listed tunnel reports, which the window
+    /// tick does when it polls [`PortForwards`]. A watch reads the result for
+    /// its own destination, even if the tunnel has since closed.
     pub(crate) fn waiting_for_page(&self, page: &Rc<PendingPage>) -> bool {
-        self.port_forwards.attempt_listed(&page.key).is_some()
+        self.port_forwards.is_opening_listed(&page.key)
             && self
                 .listening_ports
                 .opening
@@ -188,13 +182,13 @@ impl SpaceportWindow {
                 .is_some_and(|pages| {
                     pages
                         .iter()
-                        .any(|waiting| waiting.as_ptr() == Rc::as_ptr(page))
+                        .any(|waiting| Rc::as_ptr(waiting) == Rc::as_ptr(page))
                 })
     }
 }
 
-/// The callback owns the original click. Other destinations participate only
-/// while their requests still hold a page; duplicate requests share its result.
+/// Each click and `ports open` request waiting on a listed tunnel's page.
+/// Duplicate requests share one page.
 #[derive(Debug)]
 pub(crate) struct PendingPage {
     key: Key,
@@ -212,14 +206,12 @@ impl PendingPage {
         self.result.get()
     }
 
-    fn join(pages: &mut Vec<Weak<Self>>, key: Key, endpoint: &str, workspace: &str) -> Rc<Self> {
-        pages.retain(|page| page.strong_count() > 0);
+    fn join(pages: &mut Vec<Rc<Self>>, key: Key, endpoint: &str, workspace: &str) -> Rc<Self> {
         if let Some(page) = pages
             .iter()
-            .filter_map(Weak::upgrade)
             .find(|page| page.endpoint == endpoint && page.workspace == workspace)
         {
-            return page;
+            return page.clone();
         }
         let page = Rc::new(Self {
             key,
@@ -227,7 +219,7 @@ impl PendingPage {
             workspace: workspace.to_owned(),
             result: Cell::new(None),
         });
-        pages.push(Rc::downgrade(&page));
+        pages.push(page.clone());
         page
     }
 }
@@ -369,16 +361,6 @@ pub(crate) fn close_button(
         }))
 }
 
-/// The hand-started forward that already reaches `key`, if one runs. Such a
-/// forward dials the remote's localhost, which a server bound to one other
-/// address never answers on, so only a key without an address has one.
-pub(super) fn forwarded(forwards: &PortForwards, key: &Key) -> Option<Reuse> {
-    key.address
-        .is_none()
-        .then(|| forwards.reuse(&key.target, key.port))
-        .flatten()
-}
-
 /// `node listening on *:3000` over what clicking does.
 pub(super) fn hint(port: &Port, link: Option<&Link>) -> String {
     let listening = match port.process.as_str() {
@@ -401,12 +383,10 @@ pub(super) fn hint(port: &Port, link: Option<&Link>) -> String {
 }
 
 impl SpaceportWindow {
-    /// Opens a remote port through an SSH tunnel: an existing
-    /// one at once, otherwise a new one started on the background executor,
-    /// since SSH may take seconds to connect. The page opens once the tunnel
-    /// accepts; a window closed meanwhile drops, and so kills, the tunnel.
-    /// A port this window already forwards by hand opens through that
-    /// forward instead of a second SSH child.
+    /// Opens a remote port through its SSH forward: an existing one at once,
+    /// otherwise a new listed child started in [`PortForwards`], which the
+    /// window tick polls until it reports. A port this window already forwards
+    /// by hand opens through that forward instead of a second SSH child.
     pub(crate) fn open_tunneled_page(
         &mut self,
         endpoint: &str,
@@ -423,104 +403,78 @@ impl SpaceportWindow {
         {
             return self.open_local_port(endpoint, workspace, local, window, cx);
         }
-        if let Some(local) = self.port_forwards.local_listed(&key) {
+        if let Some(local) = self.port_forwards.live_local(&key) {
             return self.open_local_port(endpoint, workspace, local, window, cx);
         }
-        match forwarded(&self.port_forwards, &key) {
-            Some(Reuse::Listening { local_port }) => {
-                return self.open_local_port(endpoint, workspace, local_port, window, cx);
-            }
-            Some(Reuse::Starting) => {
-                self.show_flash(Flash::warning(fl!("listening-ports-tunnel-opening")), cx);
-                return PortOpen::Forward(key.target);
-            }
-            None => {}
+        if let Some(origin) = self.port_forwards.starting(&key) {
+            self.show_flash(Flash::warning(fl!("listening-ports-tunnel-opening")), cx);
+            return match origin {
+                Origin::Manual => PortOpen::Forward(key.target),
+                Origin::Listed => match self.listening_ports.opening.get_mut(&key) {
+                    Some(pages) => {
+                        PortOpen::Tunnel(PendingPage::join(pages, key, endpoint, workspace))
+                    }
+                    None => PortOpen::Ended,
+                },
+            };
         }
-        let preferred = match self.port_forwards.start(&key, Origin::Listed) {
-            Ok(started) => started.preferred(),
-            Err(_) => {
-                // The attempt this click found already running opens the page;
-                // a window already opening as many tunnels as it may opens none.
+        let started = {
+            #[cfg(test)]
+            let result = match scripted {
+                Some(result) => self.port_forwards.start_scripted(&key, result).map(|_| ()),
+                None => self.port_forwards.start(&key, Origin::Listed),
+            };
+            #[cfg(not(test))]
+            let result = self.port_forwards.start(&key, Origin::Listed);
+            result
+        };
+        if let Err(error) = started {
+            // The attempt this click found already running opens the page;
+            // a window already opening as many tunnels as it may opens none.
+            if matches!(
+                error,
+                crate::Error::PortForward(
+                    crate::port_forward::Error::Duplicate(_) | crate::port_forward::Error::Limit(_)
+                )
+            ) {
                 self.show_flash(Flash::warning(fl!("listening-ports-tunnel-opening")), cx);
                 return match self.listening_ports.opening.get_mut(&key) {
-                    Some(pages) if self.port_forwards.attempt_listed(&key).is_some() => {
+                    Some(pages) if self.port_forwards.is_opening_listed(&key) => {
                         PortOpen::Tunnel(PendingPage::join(pages, key, endpoint, workspace))
                     }
                     _ => PortOpen::Ended,
                 };
             }
-        };
+            self.show_flash(
+                Flash::warning(fl!(
+                    "listening-ports-open-failed",
+                    port = key.port.to_string(),
+                    error = error.localize()
+                )),
+                cx,
+            );
+            return PortOpen::Ended;
+        }
         let mut pages = Vec::new();
         let waiting = PendingPage::join(&mut pages, key.clone(), endpoint, workspace);
-        self.listening_ports.opening.insert(key.clone(), pages);
-        let attempt = self.port_forwards.attempt_listed(&key).unwrap_or_default();
-        let worker_attempt = attempt.clone();
-        let task = cx.background_executor().spawn(async move {
-            #[cfg(test)]
-            if let Some(local) = scripted {
-                return local
-                    .map(|local| tunnel::Tunnel::new(&worker_attempt, local))
-                    .ok_or_else(|| tunnel::Error::Timeout.into());
-            }
-            tunnel::open(&key, preferred, &worker_attempt)
-        });
-        let original = waiting.clone();
-        cx.spawn_in(window, async move |this, cx| {
-            let result = task.await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                this.finish_tunneled_pages(&original, &attempt, result, window, cx);
-            });
-        })
-        .detach();
+        self.listening_ports.opening.insert(key, pages);
         PortOpen::Tunnel(waiting)
     }
 
-    fn finish_tunneled_pages(
+    /// Opens the waiting pages of a listed tunnel that reported on `local`.
+    pub(crate) fn open_listed_pages(
         &mut self,
-        original: &Rc<PendingPage>,
-        attempt: &tunnel::Attempt,
-        result: crate::Result<tunnel::Tunnel>,
+        key: &Key,
+        local: u16,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let key = &original.key;
-        // A late callback must not take the replacement attempt's pages.
-        let Some(first) = self
-            .listening_ports
-            .opening
-            .get(key)
-            .and_then(|pages| pages.first())
-        else {
-            return;
-        };
-        if first.as_ptr() != Rc::as_ptr(original) {
-            return;
-        }
         let pages = self.listening_ports.opening.remove(key).unwrap_or_default();
-        match result {
-            Ok(tunnel) => {
-                let Some(local) = self.port_forwards.finish_listed(key, attempt, tunnel) else {
-                    return;
-                };
-                for page in pages.iter().filter_map(Weak::upgrade) {
-                    if let PortOpen::Opened(how) =
-                        self.open_local_port(&page.endpoint, &page.workspace, local, window, cx)
-                    {
-                        page.result.set(Some(how));
-                    }
-                }
-            }
-            Err(error) => {
-                if self.port_forwards.fail_listed(key, attempt) {
-                    self.show_flash(
-                        Flash::warning(fl!(
-                            "listening-ports-open-failed",
-                            port = key.port.to_string(),
-                            error = error.localize()
-                        )),
-                        cx,
-                    );
-                }
+        for page in pages {
+            if let PortOpen::Opened(how) =
+                self.open_local_port(&page.endpoint, &page.workspace, local, window, cx)
+            {
+                page.result.set(Some(how));
             }
         }
     }

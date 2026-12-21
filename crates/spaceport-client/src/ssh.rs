@@ -538,6 +538,17 @@ pub(crate) const POLICY: &[&str] = &[
     "ControlPath=none",
 ];
 
+/// The `-L` spec that binds `127.0.0.1:<local>` here to `<address>:<remote>`
+/// as `target` dials it, `address` being the remote's `localhost` when None.
+pub(crate) fn forward_spec(local: u16, address: Option<std::net::IpAddr>, remote: u16) -> String {
+    let address = match address {
+        None => "localhost".to_owned(),
+        Some(std::net::IpAddr::V4(address)) => address.to_string(),
+        Some(std::net::IpAddr::V6(address)) => format!("[{address}]"),
+    };
+    format!("127.0.0.1:{local}:{address}:{remote}")
+}
+
 /// The line a [`forward_command`] child prints on stdout once its forward is
 /// bound.
 pub const FORWARD_READY: &str = "herdr-forward-ready";
@@ -563,11 +574,6 @@ pub fn forward_command(
     remote: u16,
 ) -> Result<Command> {
     validate_target(target)?;
-    let address = match address {
-        None => "localhost".to_owned(),
-        Some(std::net::IpAddr::V4(address)) => address.to_string(),
-        Some(std::net::IpAddr::V6(address)) => format!("[{address}]"),
-    };
     let mut command = noninteractive(HostKeys::of(target));
     command.args([
         "-N",
@@ -580,7 +586,7 @@ pub fn forward_command(
         "-o",
         "ExitOnForwardFailure=yes",
         "-L",
-        &format!("127.0.0.1:{local}:{address}:{remote}"),
+        &forward_spec(local, address, remote),
         "--",
         target,
     ]);

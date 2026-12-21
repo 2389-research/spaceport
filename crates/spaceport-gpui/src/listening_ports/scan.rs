@@ -9,8 +9,7 @@
 //! anything started outside either runtime) belong to nothing and are dropped.
 
 use super::Error;
-use super::tunnel::Key;
-use crate::{Result, browser::WebUrl};
+use crate::{Result, browser::WebUrl, port_forward::Key};
 use spaceport_backend::TerminalId;
 use spaceport_remote::{Host, agent::AgentKind};
 use std::{collections::HashMap, net::IpAddr};

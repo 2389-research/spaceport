@@ -238,7 +238,6 @@ fn every_ssh_variant_has_a_message() {
         ssh::Error::InvalidTarget,
         ssh::Error::OutputLimit,
         ssh::Error::Timeout,
-        ssh::Error::Unsupported,
     ];
     errors.extend(failures.into_iter().map(ssh::Error::Refused));
     assert_localized(&errors);

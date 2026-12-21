@@ -1,5 +1,5 @@
 use super::*;
-use crate::listening_ports::{Key, Tunnel, parse};
+use crate::listening_ports::{Key, parse};
 use spaceport_client::ConnectTarget;
 
 /// A remote workspace `w0` listening on loopback alone at 5173 and 5174,
@@ -72,8 +72,7 @@ fn an_open_tunnel_closes_from_its_menu_row(cx: &mut TestAppContext) {
         .unwrap();
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
-            view.port_forwards
-                .insert_listed(key.clone(), Tunnel::around(child, 41010));
+            view.port_forwards.insert_listed(key.clone(), child, 41010);
             cx.notify();
         })
     });

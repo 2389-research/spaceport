@@ -11,15 +11,30 @@ mod error;
 
 pub(crate) use error::Error;
 
-use crate::{
-    Result,
-    listening_ports::{
-        Key,
-        tunnel::{Attempt, Tunnel},
-    },
-};
+use crate::Result;
 use spaceport_client::{ForwardEvent, PortForward};
-use std::num::NonZeroU16;
+use std::{net::IpAddr, num::NonZeroU16};
+
+/// A remote port, by the SSH target its host is dialled with.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Key {
+    pub target: String,
+    /// The one address the server listens on, or None for one listening on
+    /// every address or on loopback, which the remote's `localhost` reaches.
+    pub address: Option<IpAddr>,
+    pub port: u16,
+}
+
+impl Key {
+    /// The key of a hand-started forward, which dials the target's localhost.
+    pub(crate) fn manual(target: &str, port: NonZeroU16) -> Self {
+        Self {
+            target: target.to_owned(),
+            address: None,
+            port: port.get(),
+        }
+    }
+}
 
 /// A window keeps at most this many live forwards (hand-started or listed);
 /// a reopening listed attempt can briefly hold its old child beside the new
@@ -35,21 +50,6 @@ pub(crate) enum Origin {
     /// Started by clicking a listed port's chip; ends when the port stops
     /// being listed at the address it dials or its SSH child exits.
     Listed,
-}
-
-/// What [`PortForwards::start`] left for its caller.
-#[derive(Debug)]
-pub(crate) struct Started {
-    /// The local port a listed attempt prefers, chosen when it begins. A
-    /// hand-started forward picks its own port on its worker thread.
-    preferred: Option<u16>,
-}
-
-impl Started {
-    /// The local port a listed attempt prefers, when one began.
-    pub(crate) fn preferred(&self) -> Option<u16> {
-        self.preferred
-    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,12 +70,14 @@ pub(crate) struct Forward {
     /// The local port a listed forward last held, preferred when its port is
     /// clicked again or reopened.
     remembered: Option<u16>,
-    /// A hand-started forward's SSH child. None once ended, and in tests.
+    /// A hand-started forward's SSH child, or a listed tunnel's open child.
+    /// None once ended, and in tests.
     handle: Option<PortForward>,
-    /// A listed tunnel's live child, once SSH reported it ready.
-    tunnel: Option<Tunnel>,
-    /// A listed tunnel's connecting child, which cancels it.
-    attempt: Option<Attempt>,
+    /// A listed tunnel's connecting child, which cancels it. A retry can hold
+    /// one beside its open child.
+    attempt: Option<PortForward>,
+    #[cfg(test)]
+    scripted: Option<Option<u16>>,
 }
 
 impl Forward {
@@ -105,13 +107,20 @@ impl Forward {
     /// Whether the forward holds a child or an attempt.
     fn is_live(&self) -> bool {
         match self.origin {
-            Origin::Manual => !matches!(self.state, State::Ended(_)),
-            Origin::Listed => self.attempt.is_some() || self.tunnel.is_some(),
+            Origin::Manual => {
+                self.handle.is_some() || (cfg!(test) && !matches!(self.state, State::Ended(_)))
+            }
+            Origin::Listed => {
+                self.attempt.is_some()
+                    || self.handle.is_some()
+                    || (cfg!(test)
+                        && matches!(self.state, State::Starting | State::Listening { .. }))
+            }
         }
     }
 
-    /// Whether a hand-started forward's SSH still runs; a missing handle
-    /// counts as running only in tests that drive the state by hand.
+    /// Whether its SSH child still runs; a missing handle counts as running
+    /// only in tests that drive the state by hand.
     fn alive(&self) -> bool {
         self.handle
             .as_ref()
@@ -119,18 +128,37 @@ impl Forward {
             .unwrap_or(cfg!(test))
     }
 
-    /// What a click on this forward's remote port can use of it. A listening
-    /// forward counts only while its SSH still runs: once that exits, another
-    /// process may take the local port before the worker's report arrives.
-    fn reuse(&self) -> Option<Reuse> {
-        // A listening forward always holds its handle, except one driven by
-        // hand in tests. Outside tests a missing handle proves nothing about
-        // the local port, so it is not reused.
-        let alive = self.handle.as_ref().map(PortForward::alive);
-        reuse_of(&self.state, alive, cfg!(test))
+    /// The local port this forward holds while its child runs.
+    fn local(&self) -> Option<u16> {
+        match self.state {
+            State::Listening { local_port } if self.alive() => Some(local_port),
+            _ => None,
+        }
     }
 
-    /// Applies one worker report, returning what the user should be told.
+    /// Whether a listed tunnel's connecting child is still wanted.
+    fn is_opening_listed(&self) -> bool {
+        self.origin == Origin::Listed
+            && (self.attempt.is_some() || {
+                #[cfg(test)]
+                {
+                    self.scripted.is_some()
+                }
+                #[cfg(not(test))]
+                {
+                    false
+                }
+            })
+    }
+
+    /// Whether a listed tunnel has an open child.
+    fn is_open_listed(&self) -> bool {
+        self.origin == Origin::Listed
+            && (self.handle.is_some()
+                || cfg!(test) && matches!(self.state, State::Listening { .. }))
+    }
+
+    /// Applies one hand-started report, returning what the user should be told.
     fn apply(&mut self, event: ForwardEvent) -> Notice {
         let remote_port = self.key.port;
         match event {
@@ -152,19 +180,44 @@ impl Forward {
             }
         }
     }
+
+    /// Applies one listed attempt's report, keeping an open child until its
+    /// replacement succeeds.
+    fn apply_listed_attempt(&mut self, event: ForwardEvent) -> ListedUpdate {
+        match event {
+            ForwardEvent::Listening { local_port } => {
+                self.handle = self.attempt.take();
+                self.state = State::Listening { local_port };
+                self.remembered = Some(local_port);
+                ListedUpdate::Listening { local_port }
+            }
+            ForwardEvent::Ended(error) => {
+                self.attempt = None;
+                if self.handle.is_none() {
+                    self.state = listed_ended();
+                }
+                ListedUpdate::Failed(error)
+            }
+        }
+    }
+
+    /// Applies the open child's end; a retry, when one is connecting, is left
+    /// to take over.
+    fn apply_listed_open(&mut self, event: ForwardEvent) {
+        if let ForwardEvent::Ended(_) = event {
+            self.handle = None;
+            self.state = if self.attempt.is_some() {
+                State::Starting
+            } else {
+                listed_ended()
+            };
+        }
+    }
 }
 
-/// What a forward in `state` offers a click on its remote port. `alive` is
-/// whether its SSH still runs, `None` when it has no handle; `handleless` is
-/// what a missing handle counts as.
-fn reuse_of(state: &State, alive: Option<bool>, handleless: bool) -> Option<Reuse> {
-    match *state {
-        State::Starting => Some(Reuse::Starting),
-        State::Listening { local_port } if alive.unwrap_or(handleless) => {
-            Some(Reuse::Listening { local_port })
-        }
-        State::Listening { .. } | State::Ended(_) => None,
-    }
+enum ListedUpdate {
+    Listening { local_port: u16 },
+    Failed(spaceport_client::Error),
 }
 
 /// A listed forward that ended is hidden from the hand-started lists, so it
@@ -183,16 +236,6 @@ fn display(error: &dyn std::error::Error) -> String {
         source = cause.source();
     }
     text
-}
-
-/// A forward already running for a remote port someone asks to open.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Reuse {
-    /// SSH is still connecting; its page cannot open yet.
-    Starting,
-    Listening {
-        local_port: u16,
-    },
 }
 
 /// A change the user did not just ask for, worth a flash.
@@ -217,6 +260,19 @@ impl Notice {
     }
 }
 
+/// What [`PortForwards::poll`] leaves for the window to show or act on.
+pub(crate) enum Report {
+    /// A hand-started forward's report, worth a flash.
+    Notice(Notice),
+    /// A listed tunnel opened on `local_port`, for the pages waiting on it.
+    ListedListening { key: Key, local_port: u16 },
+    /// A listed tunnel failed before opening, for its waiting pages.
+    ListedFailed {
+        key: Key,
+        error: spaceport_client::Error,
+    },
+}
+
 #[derive(Default)]
 pub(crate) struct PortForwards {
     forwards: Vec<Forward>,
@@ -230,29 +286,29 @@ impl PortForwards {
             .filter(move |forward| forward.origin == Origin::Manual && forward.key.target == target)
     }
 
-    /// The running hand-started forward of `remote_port` on `target`'s
-    /// localhost, for a caller that would otherwise start an SSH child of its
-    /// own for it.
-    pub fn reuse(&self, target: &str, remote_port: u16) -> Option<Reuse> {
-        self.for_host(target)
-            .find(|forward| forward.key.port == remote_port)
-            .and_then(Forward::reuse)
-    }
-
     /// Starts forwarding `key` from `origin`. A live hand-started forward or
     /// an already-opening listed attempt of the same key is refused, so no
     /// port gets a second SSH child; an ended or dead one is replaced. A
     /// listed attempt returns the local port it prefers.
-    pub(crate) fn start(&mut self, key: &Key, origin: Origin) -> Result<Started> {
+    pub(crate) fn start(&mut self, key: &Key, origin: Origin) -> Result<()> {
         let remote_port = NonZeroU16::new(key.port).ok_or(Error::Port)?;
         match origin {
             Origin::Manual => {
                 self.insert(key, || {
-                    PortForward::start(&key.target, remote_port).map_err(crate::Error::from)
+                    PortForward::start(
+                        &key.target,
+                        remote_port,
+                        key.address,
+                        Some(spaceport_client::preferred_local_port(remote_port)),
+                    )
+                    .map_err(crate::Error::from)
                 })?;
-                Ok(Started { preferred: None })
+                Ok(())
             }
-            Origin::Listed => self.begin_listed(key, remote_port),
+            Origin::Listed => {
+                let _preferred = self.begin_listed(key, remote_port)?;
+                Ok(())
+            }
         }
     }
 
@@ -276,15 +332,29 @@ impl PortForwards {
             state: State::Starting,
             remembered: None,
             handle: Some(handle),
-            tunnel: None,
             attempt: None,
+            #[cfg(test)]
+            scripted: None,
         });
         Ok(())
     }
 
     /// Begins a listed tunnel attempt. A retry may keep an existing open
     /// tunnel until its replacement succeeds.
-    fn begin_listed(&mut self, key: &Key, remote_port: NonZeroU16) -> Result<Started> {
+    fn begin_listed(&mut self, key: &Key, remote_port: NonZeroU16) -> Result<Option<u16>> {
+        self.begin_listed_with(key, remote_port, |preferred| {
+            PortForward::start(&key.target, remote_port, key.address, preferred)
+                .map(Some)
+                .map_err(crate::Error::from)
+        })
+    }
+
+    fn begin_listed_with(
+        &mut self,
+        key: &Key,
+        remote_port: NonZeroU16,
+        launch: impl FnOnce(Option<u16>) -> Result<Option<PortForward>>,
+    ) -> Result<Option<u16>> {
         let blocked = self.forwards.iter().any(|forward| {
             forward.key == *key
                 && match forward.origin {
@@ -292,7 +362,7 @@ impl PortForwards {
                         matches!(forward.state, State::Starting)
                             || matches!(forward.state, State::Listening { .. }) && forward.alive()
                     }
-                    Origin::Listed => forward.attempt.is_some(),
+                    Origin::Listed => forward.is_opening_listed(),
                 }
         });
         if blocked {
@@ -310,7 +380,6 @@ impl PortForwards {
         if live >= LIMIT {
             return Err(Error::Limit(LIMIT).into());
         }
-        self.forwards.retain(|forward| !replaced(forward));
         let remembered = self
             .listed_index(key)
             .and_then(|index| self.forwards[index].remembered);
@@ -325,11 +394,13 @@ impl PortForwards {
                     })
                 })
         });
+        let attempt = launch(preferred)?;
+        self.forwards.retain(|forward| !replaced(forward));
         match self.listed_index(key) {
             Some(index) => {
                 let forward = &mut self.forwards[index];
-                forward.attempt = Some(Attempt::default());
-                if forward.tunnel.is_none() {
+                forward.attempt = attempt;
+                if forward.handle.is_none() {
                     forward.state = State::Starting;
                 }
             }
@@ -339,11 +410,12 @@ impl PortForwards {
                 state: State::Starting,
                 remembered: None,
                 handle: None,
-                tunnel: None,
-                attempt: Some(Attempt::default()),
+                attempt,
+                #[cfg(test)]
+                scripted: None,
             }),
         }
-        Ok(Started { preferred })
+        Ok(preferred)
     }
 
     fn listed_index(&self, key: &Key) -> Option<usize> {
@@ -365,114 +437,72 @@ impl PortForwards {
             .count()
     }
 
-    /// The local port of a live listed tunnel to `key`; a dead one is dropped.
-    pub(crate) fn local_listed(&mut self, key: &Key) -> Option<u16> {
-        let index = self.listed_index(key)?;
-        let forward = &mut self.forwards[index];
-        if forward
-            .tunnel
-            .as_ref()
-            .is_some_and(|tunnel| !tunnel.alive())
+    /// The local port any live forward holds for `key`, pruning a dead listed
+    /// child. A hand-started dead child is left to its worker's report.
+    pub(crate) fn live_local(&mut self, key: &Key) -> Option<u16> {
+        let index = self
+            .forwards
+            .iter()
+            .position(|forward| forward.key == *key)?;
+        let forward = &self.forwards[index];
+        if forward.origin == Origin::Listed
+            && matches!(forward.state, State::Listening { .. })
+            && !forward.alive()
         {
-            forward.tunnel = None;
+            let forward = &mut self.forwards[index];
+            forward.handle = None;
             forward.state = if forward.attempt.is_some() {
                 State::Starting
             } else {
                 listed_ended()
             };
+            self.prune_listed_idle();
+            return None;
         }
-        let local = forward
-            .tunnel
-            .as_ref()
-            .filter(|tunnel| tunnel.alive())
-            .map(Tunnel::local);
-        self.prune_listed_idle();
-        local
+        forward.local()
     }
 
-    /// The local port of a live listed tunnel, without changing its lifecycle.
+    /// The local port of a live listed tunnel to `key`, without changing its
+    /// lifecycle.
     pub(crate) fn live_listed(&self, key: &Key) -> Option<u16> {
-        self.listed_entry(key)?
-            .tunnel
-            .as_ref()
-            .filter(|tunnel| tunnel.alive())
-            .map(Tunnel::local)
+        self.listed_entry(key)
+            .filter(|forward| forward.origin == Origin::Listed)
+            .and_then(Forward::local)
+    }
+
+    /// The local port of a live forward, listed or hand-started, to `key`.
+    pub(crate) fn local_port(&self, key: &Key) -> Option<u16> {
+        self.forwards
+            .iter()
+            .find(|forward| forward.key == *key)
+            .and_then(Forward::local)
+    }
+
+    /// Where a forward already connecting for `key` came from, so a click can
+    /// join it instead of starting a second SSH child.
+    pub(crate) fn starting(&self, key: &Key) -> Option<Origin> {
+        self.forwards
+            .iter()
+            .find(|forward| {
+                forward.key == *key && matches!(forward.state, State::Starting) && forward.is_live()
+            })
+            .map(|forward| forward.origin)
     }
 
     /// Whether a listed tunnel is open. Dead children are pruned on the next
     /// scan.
     pub(crate) fn is_open_listed(&self, key: &Key) -> bool {
+        self.listed_entry(key).is_some_and(Forward::is_open_listed)
+    }
+
+    /// Whether a listed tunnel is still connecting for `key`.
+    pub(crate) fn is_opening_listed(&self, key: &Key) -> bool {
         self.listed_entry(key)
-            .is_some_and(|forward| forward.tunnel.is_some())
-    }
-
-    /// The handle on the listed attempt [`PortForwards::start`] began for
-    /// `key`.
-    pub(crate) fn attempt_listed(&self, key: &Key) -> Option<Attempt> {
-        self.listed_entry(key)?.attempt.clone()
-    }
-
-    /// Accepts only the current listed attempt's result. Stale tunnels are
-    /// dropped.
-    pub(crate) fn finish_listed(
-        &mut self,
-        key: &Key,
-        attempt: &Attempt,
-        tunnel: Tunnel,
-    ) -> Option<u16> {
-        let index = self.listed_index(key)?;
-        let forward = &mut self.forwards[index];
-        if !forward
-            .attempt
-            .as_ref()
-            .is_some_and(|current| current.same(attempt))
-        {
-            return None;
-        }
-        let local = tunnel.local();
-        forward.attempt = None;
-        forward.tunnel = Some(tunnel);
-        forward.state = State::Listening { local_port: local };
-        forward.remembered = Some(local);
-        // A page left on an old address must not acquire another server.
-        for other in &mut self.forwards {
-            if other.origin == Origin::Listed
-                && other.key != *key
-                && other.remembered == Some(local)
-            {
-                other.remembered = None;
-            }
-        }
-        self.prune_listed_idle();
-        Some(local)
-    }
-
-    /// Reports a listed failure only while that exact attempt is still wanted.
-    pub(crate) fn fail_listed(&mut self, key: &Key, attempt: &Attempt) -> bool {
-        let Some(index) = self.listed_index(key) else {
-            return false;
-        };
-        let forward = &mut self.forwards[index];
-        if !forward
-            .attempt
-            .as_ref()
-            .is_some_and(|current| current.same(attempt))
-        {
-            return false;
-        }
-        forward.attempt = None;
-        forward.state = match &forward.tunnel {
-            Some(tunnel) => State::Listening {
-                local_port: tunnel.local(),
-            },
-            None => listed_ended(),
-        };
-        self.prune_listed_idle();
-        true
+            .is_some_and(Forward::is_opening_listed)
     }
 
     /// Cancels a listed port's activity while keeping its remembered local
-    /// port. Dropping the tunnel kills SSH.
+    /// port. Dropping the child kills SSH.
     pub(crate) fn close_listed(&mut self, key: &Key) -> bool {
         let Some(index) = self.listed_index(key) else {
             return false;
@@ -481,10 +511,12 @@ impl PortForwards {
         if !forward.is_live() {
             return false;
         }
-        if let Some(attempt) = forward.attempt.take() {
-            attempt.cancel();
+        forward.attempt = None;
+        forward.handle = None;
+        #[cfg(test)]
+        {
+            forward.scripted = None;
         }
-        forward.tunnel = None;
         forward.state = listed_ended();
         self.prune_listed_idle();
         true
@@ -501,17 +533,10 @@ impl PortForwards {
                 continue;
             }
             if !listening(&forward.key) {
-                if let Some(attempt) = forward.attempt.take() {
-                    attempt.cancel();
-                }
                 continue;
             }
-            if forward
-                .tunnel
-                .as_ref()
-                .is_some_and(|tunnel| !tunnel.alive())
-            {
-                forward.tunnel = None;
+            if matches!(forward.state, State::Listening { .. }) && !forward.alive() {
+                forward.handle = None;
                 forward.state = if forward.attempt.is_some() {
                     State::Starting
                 } else {
@@ -526,16 +551,9 @@ impl PortForwards {
         self.listed_open_count() != before
     }
 
-    /// Cancels every listed attempt and drops listed tunnels without waiting
-    /// for children, keeping hand-started forwards.
+    /// Drops every listed attempt and tunnel without waiting for children,
+    /// keeping hand-started forwards.
     pub(crate) fn close_all_listed(&mut self) {
-        for forward in &mut self.forwards {
-            if forward.origin == Origin::Listed
-                && let Some(attempt) = forward.attempt.take()
-            {
-                attempt.cancel();
-            }
-        }
         self.forwards
             .retain(|forward| forward.origin == Origin::Manual);
     }
@@ -543,7 +561,7 @@ impl PortForwards {
     fn listed_open_count(&self) -> usize {
         self.forwards
             .iter()
-            .filter(|forward| forward.origin == Origin::Listed && forward.tunnel.is_some())
+            .filter(|forward| forward.is_open_listed())
             .count()
     }
 
@@ -570,24 +588,12 @@ impl PortForwards {
     /// Returns whether any stopped.
     pub fn retain_hosts(&mut self, keep: impl Fn(&str) -> bool) -> bool {
         let before = self.forwards.len();
-        for forward in &mut self.forwards {
-            if !keep(&forward.key.target)
-                && let Some(attempt) = forward.attempt.take()
-            {
-                attempt.cancel();
-            }
-        }
         self.forwards.retain(|forward| keep(&forward.key.target));
         self.forwards.len() != before
     }
 
     /// Kills every child at once, without waiting for any.
     pub fn stop_all(&mut self) {
-        for forward in &mut self.forwards {
-            if let Some(attempt) = forward.attempt.take() {
-                attempt.cancel();
-            }
-        }
         self.forwards.clear();
     }
 
@@ -606,25 +612,53 @@ impl PortForwards {
             state,
             remembered: None,
             handle: None,
-            tunnel: None,
             attempt: None,
+            scripted: None,
         });
     }
 
-    /// A listed tunnel around an existing child, standing in for a finished
-    /// attempt in tests.
+    /// Begins a listed attempt whose worker result is scripted, for tests.
+    #[cfg(test)]
+    pub(crate) fn start_scripted(&mut self, key: &Key, result: Option<u16>) -> Result<Option<u16>> {
+        let remote_port = NonZeroU16::new(key.port).ok_or(Error::Port)?;
+        let preferred = self.begin_listed_with(key, remote_port, |_| Ok(None))?;
+        if let Some(index) = self.listed_index(key) {
+            self.forwards[index].scripted = Some(result);
+        }
+        Ok(preferred)
+    }
+
+    /// A listed tunnel around an existing child, standing in for an open
+    /// tunnel in tests.
     #[cfg(all(test, unix))]
-    pub(crate) fn insert_listed(&mut self, key: Key, tunnel: Tunnel) {
-        let local = tunnel.local();
+    pub(crate) fn insert_listed(&mut self, key: Key, child: std::process::Child, local: u16) {
+        let handle = PortForward::fixture(Some(child), std::iter::empty());
         self.forwards.retain(|forward| forward.key != key);
         self.forwards.push(Forward {
             key,
             origin: Origin::Listed,
             state: State::Listening { local_port: local },
             remembered: None,
-            handle: None,
-            tunnel: Some(tunnel),
+            handle: Some(handle),
             attempt: None,
+            scripted: None,
+        });
+    }
+
+    /// A listed tunnel whose connecting child is `child`, for cancellation
+    /// tests.
+    #[cfg(all(test, unix))]
+    pub(crate) fn insert_listed_attempt(&mut self, key: Key, child: std::process::Child) {
+        let attempt = PortForward::fixture(Some(child), std::iter::empty());
+        self.forwards.retain(|forward| forward.key != key);
+        self.forwards.push(Forward {
+            key,
+            origin: Origin::Listed,
+            state: State::Starting,
+            remembered: None,
+            handle: None,
+            attempt: Some(attempt),
+            scripted: None,
         });
     }
 
@@ -633,27 +667,111 @@ impl PortForwards {
         self.listed_open_count()
     }
 
-    /// Takes the workers' reports, oldest first.
-    pub fn poll(&mut self) -> Vec<Notice> {
-        let mut notices = Vec::new();
-        for forward in &mut self.forwards {
-            if forward.origin != Origin::Manual {
-                continue;
-            }
-            while let Some(event) = forward.handle.as_ref().and_then(PortForward::try_event) {
-                notices.push(forward.apply(event));
+    /// A listed tunnel reported open, for tests with an existing child.
+    #[cfg(all(test, unix))]
+    pub(crate) fn finish_listed_handle(
+        &mut self,
+        key: &Key,
+        child: std::process::Child,
+        local: u16,
+    ) {
+        let handle = PortForward::fixture(Some(child), std::iter::empty());
+        self.forwards.retain(|forward| forward.key != *key);
+        self.forwards.push(Forward {
+            key: key.clone(),
+            origin: Origin::Listed,
+            state: State::Listening { local_port: local },
+            remembered: Some(local),
+            handle: Some(handle),
+            attempt: None,
+            scripted: None,
+        });
+    }
+
+    /// Takes the children's reports, oldest first.
+    pub fn poll(&mut self) -> Vec<Report> {
+        let mut reports = Vec::new();
+        for index in 0..self.forwards.len() {
+            match self.forwards[index].origin {
+                Origin::Manual => {
+                    while let Some(event) = self.forwards[index]
+                        .handle
+                        .as_ref()
+                        .and_then(PortForward::try_event)
+                    {
+                        let notice = self.forwards[index].apply(event);
+                        reports.push(Report::Notice(notice));
+                    }
+                }
+                Origin::Listed => {
+                    self.poll_listed(index, &mut reports);
+                }
             }
         }
-        notices
+        self.prune_listed_idle();
+        reports
     }
-}
 
-impl Drop for PortForwards {
-    /// A window that goes away takes its connecting tunnels with it.
-    fn drop(&mut self) {
-        for forward in &mut self.forwards {
-            if let Some(attempt) = forward.attempt.take() {
-                attempt.cancel();
+    fn poll_listed(&mut self, index: usize, reports: &mut Vec<Report>) {
+        #[cfg(test)]
+        if let Some(scripted) = self.forwards[index].scripted.take() {
+            let key = self.forwards[index].key.clone();
+            match scripted {
+                Some(local_port) => {
+                    let forward = &mut self.forwards[index];
+                    forward.attempt = None;
+                    forward.handle = None;
+                    forward.state = State::Listening { local_port };
+                    forward.remembered = Some(local_port);
+                    self.remember_exclusively(&key, local_port);
+                    reports.push(Report::ListedListening { key, local_port });
+                }
+                None => {
+                    let forward = &mut self.forwards[index];
+                    forward.attempt = None;
+                    if forward.handle.is_none() {
+                        forward.state = listed_ended();
+                    }
+                    reports.push(Report::ListedFailed {
+                        key,
+                        error: spaceport_client::Error::ForwardTimeout,
+                    });
+                }
+            }
+        }
+        while let Some(event) = self.forwards[index]
+            .attempt
+            .as_ref()
+            .and_then(PortForward::try_event)
+        {
+            match self.forwards[index].apply_listed_attempt(event) {
+                ListedUpdate::Listening { local_port } => {
+                    let key = self.forwards[index].key.clone();
+                    self.remember_exclusively(&key, local_port);
+                    reports.push(Report::ListedListening { key, local_port });
+                }
+                ListedUpdate::Failed(error) => {
+                    let key = self.forwards[index].key.clone();
+                    reports.push(Report::ListedFailed { key, error });
+                }
+            }
+        }
+        while let Some(event) = self.forwards[index]
+            .handle
+            .as_ref()
+            .and_then(PortForward::try_event)
+        {
+            self.forwards[index].apply_listed_open(event);
+        }
+    }
+
+    fn remember_exclusively(&mut self, key: &Key, local_port: u16) {
+        for other in &mut self.forwards {
+            if other.origin == Origin::Listed
+                && other.key != *key
+                && other.remembered == Some(local_port)
+            {
+                other.remembered = None;
             }
         }
     }

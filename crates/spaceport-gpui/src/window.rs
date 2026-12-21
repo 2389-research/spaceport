@@ -828,7 +828,7 @@ impl SpaceportWindow {
             self.network_quality_seen = network_quality;
             cx.notify();
         }
-        self.update_port_forwards(cx);
+        self.update_port_forwards(window, cx);
         if self.update_listening_ports() {
             cx.notify();
         }

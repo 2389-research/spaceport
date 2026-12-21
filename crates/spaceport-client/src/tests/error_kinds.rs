@@ -38,11 +38,6 @@ fn ssh_errors_keep_kind_and_text() {
             TimedOut,
             "SSH discovery timed out",
         ),
-        (
-            ssh::Error::Unsupported.into(),
-            Unsupported,
-            "SSH port forwarding is not supported on this platform",
-        ),
     ]);
     for (failure, kind) in [
         (SshFailure::HostKey, PermissionDenied),

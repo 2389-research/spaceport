@@ -226,8 +226,6 @@ pub enum Error {
     Toml(#[from] toml::de::Error),
     #[error("{0}")]
     TomlEdit(#[from] toml_edit::TomlError),
-    #[error(transparent)]
-    Tunnel(#[from] crate::listening_ports::tunnel::Error),
     #[error("This command action is not supported by this app.")]
     UnsupportedCommand,
     #[error(transparent)]

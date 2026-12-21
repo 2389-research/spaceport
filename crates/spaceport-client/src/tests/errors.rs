@@ -62,10 +62,6 @@ fn errors_preserve_sources_and_retry_categories() {
         (Error::HandshakeTimeout, io::ErrorKind::InvalidData),
         (Error::RequestTimeout, io::ErrorKind::InvalidData),
         (Error::InvalidSession, io::ErrorKind::InvalidInput),
-        (
-            Error::Ssh(ssh::Error::Unsupported),
-            io::ErrorKind::Unsupported,
-        ),
     ] {
         assert_eq!(error.kind(), kind, "{error}");
     }

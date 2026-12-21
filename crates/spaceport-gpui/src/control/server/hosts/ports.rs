@@ -312,8 +312,7 @@ pub(super) fn start_open(
     let key = Key::manual(&target, number);
     // A listed tunnel or attempt already holds this key; join it as a click
     // would rather than failing a hand-started start as a duplicate.
-    if view.port_forwards.is_open_listed(&key) || view.port_forwards.attempt_listed(&key).is_some()
-    {
+    if view.port_forwards.is_open_listed(&key) || view.port_forwards.is_opening_listed(&key) {
         let link = Link::Tunnel(key.clone());
         let opened = view.open_port_link(&place.endpoint, &place.workspace, &link, window, cx);
         return Ok(opening(port, place, number, opened));
@@ -384,7 +383,11 @@ fn open_forwarded(
             format!("Port {port} forward ended: {reason}"),
         )),
         State::Listening { .. } => {
-            if view.port_forwards.reuse(target, port.get()).is_none() {
+            if view
+                .port_forwards
+                .local_port(&Key::manual(target, port))
+                .is_none()
+            {
                 return Some(unopened(port.get(), place));
             }
             let url = forward.url()?;

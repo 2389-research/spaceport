@@ -12,11 +12,6 @@ fn key(port: u16) -> Key {
     }
 }
 
-fn start(forwards: &mut PortForwards, key: &Key) -> tunnel::Attempt {
-    assert!(forwards.start(key, Origin::Listed).is_ok());
-    forwards.attempt_listed(key).unwrap()
-}
-
 /// Every path that cancels an attempt before a second click starts one.
 const CANCELLATIONS: &[fn(&mut PortForwards, &Key)] = &[
     |forwards, key| {
@@ -29,105 +24,82 @@ const CANCELLATIONS: &[fn(&mut PortForwards, &Key)] = &[
 ];
 
 #[test]
-fn a_stale_failure_leaves_the_replacement_attempt_wanted() {
+fn a_closed_attempts_result_is_dropped_for_its_replacement() {
     for cancel in CANCELLATIONS {
         let mut forwards = PortForwards::default();
         let key = key(5173);
-        let old = start(&mut forwards, &key);
+        assert!(forwards.start_scripted(&key, Some(41_010)).is_ok());
         cancel(&mut forwards, &key);
-        let current = start(&mut forwards, &key);
-        assert!(
-            !forwards.fail_listed(&key, &old),
-            "stale failure consumed attempt B"
-        );
-        current.adopt(idle_child());
-        assert_eq!(
-            forwards.finish_listed(&key, &current, tunnel::Tunnel::new(&current, 41010)),
-            Some(41010)
-        );
-        assert_eq!(forwards.local_listed(&key), Some(41010));
-        assert!(!forwards.fail_listed(&key, &old));
-        assert_eq!(forwards.local_listed(&key), Some(41010));
+        assert!(forwards.start_scripted(&key, Some(41_011)).is_ok());
+        let reports = forwards.poll();
+        assert!(matches!(
+            reports.as_slice(),
+            [port_forward::Report::ListedListening {
+                local_port: 41_011,
+                ..
+            }]
+        ));
+        assert_eq!(forwards.live_local(&key), Some(41_011));
     }
 }
 
+#[cfg(unix)]
 #[test]
-fn a_stale_success_is_reaped_and_leaves_the_replacement_wanted() {
-    for cancel in CANCELLATIONS {
-        for complete_current_first in [false, true] {
-            let mut forwards = PortForwards::default();
-            let key = key(5173);
-            let old = start(&mut forwards, &key);
-            let child = idle_child();
-            let old_pid = child.id();
-            old.adopt(child);
-            let late = tunnel::Tunnel::new(&old, 41010);
-            cancel(&mut forwards, &key);
-            let current = start(&mut forwards, &key);
-            if complete_current_first {
-                current.adopt(idle_child());
-                assert_eq!(
-                    forwards.finish_listed(&key, &current, tunnel::Tunnel::new(&current, 41011)),
-                    Some(41011)
-                );
-            }
-            assert_eq!(
-                forwards.finish_listed(&key, &old, late),
-                None,
-                "stale success consumed attempt B"
-            );
-            assert!(gone(old_pid));
-            if !complete_current_first {
-                current.adopt(idle_child());
-                assert_eq!(
-                    forwards.finish_listed(&key, &current, tunnel::Tunnel::new(&current, 41011)),
-                    Some(41011)
-                );
-            }
-            assert_eq!(forwards.local_listed(&key), Some(41011));
-        }
-    }
-}
-
-#[test]
-fn a_retry_keeps_the_open_tunnel_until_its_replacement_succeeds() {
+fn a_replaced_open_tunnel_is_killed_when_its_replacement_listens() {
     let mut forwards = PortForwards::default();
     let key = key(5173);
-    let first = start(&mut forwards, &key);
-    let child = idle_child();
-    let first_pid = child.id();
-    first.adopt(child);
-    assert_eq!(
-        forwards.finish_listed(&key, &first, tunnel::Tunnel::new(&first, 41010)),
-        Some(41010)
+    let first = idle_child();
+    let first_pid = first.id();
+    forwards.finish_listed_handle(&key, first, 41_010);
+    assert_eq!(forwards.live_local(&key), Some(41_010));
+
+    let failed = forwards.start_scripted(&key, None).unwrap();
+    assert_eq!(failed, Some(41_010));
+    assert!(forwards.poll().len() == 1, "the failed retry reports");
+    assert_eq!(forwards.live_local(&key), Some(41_010));
+
+    let replacement = forwards.start_scripted(&key, Some(41_011)).unwrap();
+    assert_eq!(replacement, Some(41_010));
+    assert!(forwards.poll().len() == 1);
+    assert!(
+        gone(first_pid),
+        "the replaced tunnel outlived its replacement"
     );
-    let failed = start(&mut forwards, &key);
-    assert_eq!(forwards.local_listed(&key), Some(41010));
-    assert!(forwards.fail_listed(&key, &failed));
-    assert_eq!(forwards.local_listed(&key), Some(41010));
-    let replacement = start(&mut forwards, &key);
-    replacement.adopt(idle_child());
-    assert_eq!(
-        forwards.finish_listed(&key, &replacement, tunnel::Tunnel::new(&replacement, 41011)),
-        Some(41011)
-    );
-    assert!(gone(first_pid));
-    assert_eq!(forwards.local_listed(&key), Some(41011));
+    assert_eq!(forwards.live_local(&key), Some(41_011));
 }
 
 #[test]
 fn opening_attempts_are_bounded_and_release_capacity_after_cancellation() {
     let mut forwards = PortForwards::default();
     for port in 10000..10032 {
-        start(&mut forwards, &key(port));
+        assert!(forwards.start_scripted(&key(port), Some(port)).is_ok());
     }
     assert!(
         matches!(
-            forwards.start(&key(11000), Origin::Listed),
+            forwards.start_scripted(&key(11000), Some(11000)),
             Err(Error::PortForward(port_forward::Error::Limit(_)))
         ),
         "an attempt over the limit was accepted"
     );
     assert!(forwards.close_listed(&key(10000)));
-    assert!(forwards.start(&key(11000), Origin::Listed).is_ok());
+    assert!(forwards.start_scripted(&key(11000), Some(11000)).is_ok());
+}
+
+#[test]
+fn a_listed_start_does_not_replace_a_live_hand_started_forward() {
+    let mut forwards = PortForwards::default();
+    let key = key(5173);
+    forwards.fixture(
+        "devbox.invalid",
+        5173,
+        port_forward::State::Listening { local_port: 41_010 },
+    );
+    assert!(matches!(
+        forwards.start_scripted(&key, Some(41_011)),
+        Err(Error::PortForward(port_forward::Error::Duplicate(_)))
+    ));
+    assert!(matches!(
+        forwards.start(&key, Origin::Listed),
+        Err(Error::PortForward(port_forward::Error::Duplicate(_)))
+    ));
 }

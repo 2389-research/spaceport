@@ -13,13 +13,13 @@
 mod error;
 mod render;
 mod scan;
-pub(crate) mod tunnel;
 
 pub(crate) use error::Error;
 
 #[cfg(test)]
 mod tests;
 
+pub(crate) use crate::port_forward::Key;
 use crate::{Result, worker_stop::Stop};
 #[cfg(test)]
 pub(crate) use render::ScriptedTunnel;
@@ -33,13 +33,11 @@ use spaceport_remote::{Host, Shell};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
+    rc::Rc,
     sync::{Arc, mpsc},
     thread,
     time::{Duration, Instant},
 };
-pub(crate) use tunnel::Key;
-#[cfg(all(test, unix))]
-pub(crate) use tunnel::Tunnel;
 
 /// Ports open and close at human pace; `lsof` is not free on a busy machine.
 const INTERVAL: Duration = Duration::from_secs(5);
@@ -263,7 +261,7 @@ pub(crate) struct Listed<'a> {
 #[derive(Default)]
 pub(crate) struct ListeningPorts {
     monitors: HashMap<Host, Monitor>,
-    opening: HashMap<Key, Vec<std::rc::Weak<PendingPage>>>,
+    opening: HashMap<Key, Vec<Rc<PendingPage>>>,
 }
 
 impl ListeningPorts {
@@ -328,6 +326,22 @@ impl ListeningPorts {
                 reading,
             },
         );
+    }
+
+    /// Removes the pages waiting on a listed tunnel for `key`; whether any
+    /// waited.
+    pub(crate) fn remove_opening(&mut self, key: &Key) -> bool {
+        self.opening.remove(key).is_some()
+    }
+
+    /// Drops waiting pages whose listed tunnel no longer wants them.
+    pub(crate) fn retain_opening(&mut self, mut keep: impl FnMut(&Key) -> bool) {
+        self.opening.retain(|key, _| keep(key));
+    }
+
+    /// Drops every page waiting on a listed tunnel.
+    pub(crate) fn clear_opening(&mut self) {
+        self.opening.clear();
     }
 
     /// Scans exactly `hosts` (at most [`HOST_LIMIT`]): starts workers for new
