@@ -26,7 +26,7 @@ fn finish(
     cx: &mut gpui::VisualTestContext,
     view: &Entity<SpaceportWindow>,
     request: &Request,
-    result: &Result<Key, Receipt>,
+    result: &Result<Applied, Receipt>,
 ) -> bool {
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
@@ -68,7 +68,7 @@ fn assert_search_kept(cx: &mut gpui::TestAppContext, roster_first: bool) {
     if roster_first {
         publish(cx);
     }
-    let result = Ok(("t".into(), "d".into()));
+    let result = Ok(Applied::Created(("t".into(), "d".into())));
     let first = finish(cx, &view, &request, &result);
     cx.simulate_input("s");
     if roster_first {
@@ -134,7 +134,7 @@ fn a_vanished_session_keeps_the_confirmed_workspace_in_the_list(cx: &mut gpui::T
     after.rows.retain(|row| row.key.0.as_ref() != "s");
     after.spaces.retain(|space| space.id.as_ref() != "s");
     cx.update(|_, cx| Monitor::current_mut(cx).publish(after));
-    let result = Ok(("t".into(), "d".into()));
+    let result = Ok(Applied::Created(("t".into(), "d".into())));
     assert!(finish(cx, &view, &request, &result));
     view.read_with(cx, |view, cx| {
         assert!(Monitor::current(cx).operation().ticket().is_none());
@@ -157,7 +157,7 @@ fn assert_opened_once(cx: &mut gpui::TestAppContext, roster_first: bool) {
     if roster_first {
         publish(cx);
     }
-    let result = Ok(("t".into(), "d".into()));
+    let result = Ok(Applied::Created(("t".into(), "d".into())));
     assert_eq!(finish(cx, &view, &request, &result), roster_first);
     if !roster_first {
         publish(cx);

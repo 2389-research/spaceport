@@ -139,6 +139,10 @@ fn only_a_probe_waits() {
             block_id: "b".into(),
             target: None,
         },
+        RexOp::End {
+            session_id: "s".into(),
+            target: None,
+        },
         RexOp::Attention {
             query: None,
             target: None,
@@ -303,12 +307,21 @@ fn a_receipt_request_names_nothing_and_every_outcome_has_its_own_word() {
         serde_json::to_string(&Request::Rex(call(RexOp::Receipt {}))).unwrap(),
         r#"{"method":"rex","caller":{"pane_id":null,"workspace_id":null,"daemon_socket":null},"op":{"op":"receipt"}}"#
     );
+    assert_eq!(
+        serde_json::to_string(&Request::Rex(call(RexOp::End {
+            session_id: "s1".into(),
+            target: Some("lab".into()),
+        })))
+        .unwrap(),
+        r#"{"method":"rex","caller":{"pane_id":null,"workspace_id":null,"daemon_socket":null},"op":{"op":"end","session_id":"s1","target":"lab"}}"#
+    );
     let outcomes: std::collections::BTreeSet<String> = [
         Outcome::None,
         Outcome::Refused,
         Outcome::Undispatched,
         Outcome::Rejected,
         Outcome::Created,
+        Outcome::Applied,
         Outcome::Partial,
         Outcome::NeedsReview,
         Outcome::InFlight,
@@ -316,7 +329,7 @@ fn a_receipt_request_names_nothing_and_every_outcome_has_its_own_word() {
     .into_iter()
     .map(|outcome| serde_json::to_string(&outcome).unwrap())
     .collect();
-    assert_eq!(outcomes.len(), 8);
+    assert_eq!(outcomes.len(), 9);
 }
 
 #[test]
@@ -326,12 +339,13 @@ fn a_receipt_names_what_it_created_and_nothing_else_does() {
         outcome: Outcome::Created,
         session_id: Some("s1".into()),
         block_id: Some("b1".into()),
+        subject: None,
         next: "Open it from the list.".into(),
         operation: None,
     };
     assert_eq!(
         serde_json::to_string(&created).unwrap(),
-        r#"{"schema":2,"outcome":"created","session_id":"s1","block_id":"b1","next":"Open it from the list."}"#
+        r#"{"schema":3,"outcome":"created","session_id":"s1","block_id":"b1","next":"Open it from the list."}"#
     );
     // An answer without a workspace carries no ID fields at all, so a reader
     // cannot mistake an older receipt for a creation.
@@ -340,16 +354,31 @@ fn a_receipt_names_what_it_created_and_nothing_else_does() {
         outcome: Outcome::NeedsReview,
         session_id: None,
         block_id: None,
+        subject: None,
         next: "Read `spaceport rex list` before asking again.".into(),
         operation: None,
     };
     assert_eq!(
         serde_json::to_string(&unknown).unwrap(),
-        r#"{"schema":2,"outcome":"needs_review","next":"Read `spaceport rex list` before asking again."}"#
+        r#"{"schema":3,"outcome":"needs_review","next":"Read `spaceport rex list` before asking again."}"#
     );
     assert_eq!(
         serde_json::from_str::<Receipt>(&serde_json::to_string(&created).unwrap()).unwrap(),
         created
+    );
+    // An end names its subject and carries no workspace or terminal fields.
+    let ended = Receipt {
+        schema: RECEIPT_SCHEMA,
+        outcome: Outcome::Applied,
+        session_id: None,
+        block_id: None,
+        subject: Some("s1".into()),
+        next: "The workspace ended on Rex.".into(),
+        operation: None,
+    };
+    assert_eq!(
+        serde_json::to_string(&ended).unwrap(),
+        r#"{"schema":3,"outcome":"applied","subject":"s1","next":"The workspace ended on Rex."}"#
     );
 }
 
@@ -365,19 +394,38 @@ fn a_receipt_carries_the_operation_it_answers_and_reads_an_older_record() {
         outcome: Outcome::InFlight,
         session_id: None,
         block_id: None,
+        subject: None,
         next: "Wait for Rex to answer.".into(),
         operation: Some(operation.clone()),
     };
     let text = serde_json::to_string(&record).unwrap();
     assert_eq!(
         text,
-        r#"{"schema":2,"outcome":"in_flight","next":"Wait for Rex to answer.","operation":{"id":"op1","target":"0123456789abcdef","effect":"create_workspace"}}"#
+        r#"{"schema":3,"outcome":"in_flight","next":"Wait for Rex to answer.","operation":{"id":"op1","target":"0123456789abcdef","effect":"create_workspace"}}"#
     );
     assert_eq!(serde_json::from_str::<Receipt>(&text).unwrap(), record);
-    // A record an older build wrote has no operation and still decodes.
-    let older =
-        r#"{"schema":1,"outcome":"created","session_id":"s1","block_id":"b1","next":"Open it."}"#;
-    let decoded: Receipt = serde_json::from_str(older).unwrap();
-    assert_eq!(decoded.operation, None);
-    assert_eq!(decoded.outcome, Outcome::Created);
+    // A record an older build wrote has no operation or subject and still
+    // decodes; schema 2 also predates `applied` and `end_workspace`.
+    for schema in [1, 2] {
+        let older = serde_json::json!({
+            "schema": schema,
+            "outcome": "created",
+            "session_id": "s1",
+            "block_id": "b1",
+            "next": "Open it.",
+        });
+        let decoded: Receipt = serde_json::from_value(older).unwrap();
+        assert_eq!(decoded.operation, None);
+        assert_eq!(decoded.subject, None);
+        assert_eq!(decoded.outcome, Outcome::Created);
+    }
+    let end_operation = Operation {
+        id: "op2".into(),
+        target: "0123456789abcdef".into(),
+        effect: Effect::EndWorkspace,
+    };
+    assert_eq!(
+        serde_json::to_string(&end_operation).unwrap(),
+        r#"{"id":"op2","target":"0123456789abcdef","effect":"end_workspace"}"#
+    );
 }

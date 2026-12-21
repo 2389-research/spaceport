@@ -30,7 +30,9 @@ pub const DOCTOR_PROBE_WAIT_SECONDS: u64 = 25;
 /// long-running window cannot grow its answer without bound.
 pub const MAX_RECOVERY: usize = 8;
 /// Bumped with [`Receipt`] when a reported outcome changes shape or meaning.
-pub const RECEIPT_SCHEMA: u32 = 2;
+/// Schema 3 adds [`Outcome::Applied`] and the optional `subject` field; a
+/// schema-2 record still decodes because every added field is optional.
+pub const RECEIPT_SCHEMA: u32 = 3;
 
 /// Inspect the observation, supervise every connected device's agents, watch
 /// them change, focus an open pane, or explain a device.
@@ -57,6 +59,16 @@ pub enum RexOp {
         block_id: String,
         /// The device that owns those IDs, as `list` reports it. Absent, one
         /// device must own them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<String>,
+    },
+    /// End one workspace on its device and report the receipt for that
+    /// request. The request is sent once; a lost reply is read back from a
+    /// fresh roster and never replayed.
+    End {
+        session_id: String,
+        /// The device that owns the workspace, as `list` reports it. Absent,
+        /// one device must own it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         target: Option<String>,
     },
@@ -102,7 +114,7 @@ pub enum RexOp {
         id: String,
         seconds: u64,
     },
-    /// What became of the last New Workspace this app asked a device for: the
+    /// What became of the last Rex mutation this app asked a device for: the
     /// outcome a person read in the window, and the step that follows it.
     /// Nothing is sent to a device to answer.
     Receipt {},
@@ -118,6 +130,7 @@ impl RexOp {
             Self::List {}
             | Self::Agents {}
             | Self::Focus { .. }
+            | Self::End { .. }
             | Self::Doctor { probe: false, .. }
             | Self::Attention { .. }
             | Self::Acknowledge { .. }
@@ -398,6 +411,9 @@ pub enum Outcome {
     Rejected,
     /// The device confirmed it, and the IDs name what it made.
     Created,
+    /// The device confirmed a non-create effect: the receipt's `subject`
+    /// names the workspace the mutation applied to.
+    Applied,
     /// One workspace the app had not listed appeared, and nothing proves it is
     /// this request's. It is named so a person reviews it before asking again.
     Partial,
@@ -414,6 +430,8 @@ pub enum Outcome {
 pub enum Effect {
     /// One workspace holding one default shell.
     CreateWorkspace,
+    /// End one existing workspace and everything running in it.
+    EndWorkspace,
 }
 
 /// One mutation's operation, recorded before dispatch: the window's own word
@@ -448,6 +466,10 @@ pub struct Receipt {
     /// outcome.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub block_id: Option<String>,
+    /// The workspace a non-create mutation targeted, such as the session an
+    /// end asked Rex to remove. Absent for a creation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
     /// What to do next, in the app's own words.
     pub next: String,
     /// The operation this receipt answers, recorded before dispatch. Absent

@@ -15,6 +15,8 @@ use spaceport_rex_runtime::{
 mod actions;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod capabilities;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod end;
 mod mouse_gate;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod panes;

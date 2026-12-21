@@ -41,7 +41,7 @@ fn a_lost_reply_leaves_the_answer_the_window_showed(cx: &mut gpui::TestAppContex
             // request is out, then on the answer that settles it.
             let operation = Monitor::current(cx).workspace_receipt().operation;
             assert!(operation.is_some(), "no operation on the in-flight receipt");
-            let lost: Result<Key, Receipt> = Err(Receipt::Unconfirmed("u".into()));
+            let lost: Result<Applied, Receipt> = Err(Receipt::Unconfirmed("u".into()));
             assert!(view.finish_rex_workspace(
                 &request.ticket,
                 &request.origin,

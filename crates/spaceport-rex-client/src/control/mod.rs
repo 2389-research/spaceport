@@ -6,6 +6,10 @@ mod attachment;
 pub use attachment::Terminal;
 mod error;
 mod inbox;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod layout;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub use layout::end_session;
 mod projection;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod screens;

@@ -41,7 +41,8 @@ pub(super) struct CloseConfirmation {
 }
 
 /// What a close confirmation closes: a Herdr tab or pane by the ids its
-/// daemon knows, or a herdr-core pane or tab this window lays out itself.
+/// daemon knows, a herdr-core pane or tab this window lays out itself, or a
+/// Rex workspace this app asks Rex to end.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum CloseTarget {
     Herdr(HerdrClose),
@@ -55,6 +56,19 @@ enum CloseTarget {
     /// every pane it drives.
     CoreTab {
         tab: TabId,
+    },
+    /// A Rex workspace, ended on its device only after this confirmation.
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "linux")),
+        allow(
+            dead_code,
+            reason = "2026-12-21: the Rex end action exists only where Rex connects"
+        )
+    )]
+    RexSession {
+        /// The device that owns the workspace, as the roster names it.
+        target: Option<String>,
+        session_id: String,
     },
 }
 
@@ -242,17 +256,73 @@ impl CloseConfirmation {
         }
     }
 
+    /// A confirmation for ending a Rex workspace, named by `label` as Rex
+    /// lists it and warned by `interrupts` when agents are busy there.
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "linux")),
+        allow(
+            dead_code,
+            reason = "2026-12-21: the Rex end action exists only where Rex connects"
+        )
+    )]
+    pub(super) fn of_rex(
+        target: Option<String>,
+        session_id: String,
+        label: String,
+        interrupts: Option<String>,
+    ) -> Self {
+        Self {
+            interrupts,
+            label,
+            target: CloseTarget::RexSession { target, session_id },
+            ends_panes: None,
+            confirm_selected: false,
+            confirming: false,
+            do_not_ask_again: false,
+            error: None,
+        }
+    }
+
     /// Whether the user confirmed: the dialog is closing its target, not only
     /// itself.
     pub(super) fn confirming(&self) -> bool {
         self.confirming
     }
 
+    /// The name the dialog prints for its target.
+    #[cfg(test)]
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "linux")),
+        allow(
+            dead_code,
+            reason = "2026-12-21: the Rex end action exists only where Rex connects"
+        )
+    )]
+    pub(super) fn label(&self) -> &str {
+        &self.label
+    }
+
+    /// Whether the destructive button holds the selection. Cancel is the
+    /// default on every confirmation.
+    #[cfg(test)]
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "linux")),
+        allow(
+            dead_code,
+            reason = "2026-12-21: the Rex end action exists only where Rex connects"
+        )
+    )]
+    pub(super) fn confirm_selected(&self) -> bool {
+        self.confirm_selected
+    }
+
     /// The Core pane this dialog names, even if its view has since changed.
     pub(super) fn core_pane(&self) -> Option<(TabId, &TerminalId)> {
         match &self.target {
             CloseTarget::Core { tab, terminal, .. } => Some((*tab, terminal)),
-            CloseTarget::Herdr(_) | CloseTarget::CoreTab { .. } => None,
+            CloseTarget::Herdr(_)
+            | CloseTarget::CoreTab { .. }
+            | CloseTarget::RexSession { .. } => None,
         }
     }
 
@@ -261,7 +331,9 @@ impl CloseConfirmation {
     pub(super) fn core_tab(&self) -> Option<TabId> {
         match &self.target {
             CloseTarget::CoreTab { tab } => Some(*tab),
-            CloseTarget::Herdr(_) | CloseTarget::Core { .. } => None,
+            CloseTarget::Herdr(_) | CloseTarget::Core { .. } | CloseTarget::RexSession { .. } => {
+                None
+            }
         }
     }
 
@@ -276,6 +348,7 @@ impl CloseConfirmation {
                 "close-modal-core-tab-note",
                 count = self.ends_panes.unwrap_or_default()
             ),
+            CloseTarget::RexSession { .. } => fl!("close-modal-rex-session-note"),
         }
     }
 
@@ -291,7 +364,9 @@ impl CloseConfirmation {
     fn herdr(&self) -> Option<&HerdrClose> {
         match &self.target {
             CloseTarget::Herdr(herdr) => Some(herdr),
-            CloseTarget::Core { .. } | CloseTarget::CoreTab { .. } => None,
+            CloseTarget::Core { .. }
+            | CloseTarget::CoreTab { .. }
+            | CloseTarget::RexSession { .. } => None,
         }
     }
 
@@ -301,7 +376,7 @@ impl CloseConfirmation {
         match &self.target {
             CloseTarget::Herdr(herdr) => herdr.pane.is_some(),
             CloseTarget::Core { .. } => true,
-            CloseTarget::CoreTab { .. } => false,
+            CloseTarget::CoreTab { .. } | CloseTarget::RexSession { .. } => false,
         }
     }
 
@@ -509,8 +584,10 @@ impl SpaceportWindow {
     ) {
         // A close that ends terminals asks as a pane's does, once for whatever
         // goes; only a Herdr tab, whose panes the daemon owns, asks by whether
-        // an agent is mid-task.
-        let immediate = if close.closes_pane() || close.closes_core_tab() {
+        // an agent is mid-task. A Rex end always asks: it destroys remote work.
+        let immediate = if matches!(close.target, CloseTarget::RexSession { .. }) {
+            false
+        } else if close.closes_pane() || close.closes_core_tab() {
             !self.config.confirm_close_pane
         } else {
             !self.config.confirm_close_tab
@@ -579,6 +656,27 @@ impl SpaceportWindow {
             CloseTarget::CoreTab { tab } => {
                 self.send_core_tab_close(*tab, window, cx).map(|()| true)
             }
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            CloseTarget::RexSession { target, session_id } => {
+                return match self.send_rex_end(target.as_deref(), session_id, window, cx) {
+                    Ok(()) => {
+                        if self.menu.close.is_some() {
+                            self.dismiss_menu(window, cx);
+                        }
+                        None
+                    }
+                    Err(error) => {
+                        let message = crate::rex::workspace::end_message(&error);
+                        if let Some(close) = &mut self.menu.close {
+                            close.error = Some(message);
+                        }
+                        cx.notify();
+                        None
+                    }
+                };
+            }
+            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+            CloseTarget::RexSession { .. } => Err(Error::StaleCloseTarget),
         };
         match sent {
             Ok(sent) => {
@@ -732,7 +830,13 @@ impl SpaceportWindow {
             return div();
         };
         let theme = &self.theme;
-        let (title, note, confirm) = if close.closes_pane() {
+        let (title, note, confirm) = if matches!(close.target, CloseTarget::RexSession { .. }) {
+            (
+                fl!("close-modal-rex-session-title"),
+                close.note(),
+                fl!("close-modal-rex-session-confirm"),
+            )
+        } else if close.closes_pane() {
             (
                 fl!("close-modal-pane-title"),
                 close.note(),

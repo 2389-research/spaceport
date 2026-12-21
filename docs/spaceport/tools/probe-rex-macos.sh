@@ -3,8 +3,8 @@
 # ABOUTME: Save private diagnostics and a reduced fixture for manual review.
 set -euo pipefail
 umask 077
-if [[ ($# != 1 && ($# != 2 || ($2 != --devices && $2 != --startup && $2 != --terminal && $2 != --app && $2 != --mixed && $2 != --desktop && $2 != --interactive))) || $1 != /* || ! -x $1 || $(uname) != Darwin ]]; then
-  echo "Usage: $0 /absolute/path/to/installed/rex [--devices | --startup | --terminal | --app | --mixed | --desktop | --interactive] (macOS, jq and ripgrep required)" >&2
+if [[ ($# != 1 && ($# != 2 || ($2 != --devices && $2 != --startup && $2 != --terminal && $2 != --app && $2 != --mixed && $2 != --desktop && $2 != --interactive && $2 != --mutations))) || $1 != /* || ! -x $1 || $(uname) != Darwin ]]; then
+  echo "Usage: $0 /absolute/path/to/installed/rex [--devices | --startup | --terminal | --app | --mixed | --desktop | --interactive | --mutations] (macOS, jq and ripgrep required)" >&2
   echo '--mixed also requires HERDR_TEST_BINARY to name an absolute Herdr 1 executable.' >&2
   exit 2
 fi
@@ -110,6 +110,23 @@ probe api describe data.connect --json >data.json
 
 probe api call server.version >version.json
 probe api describe com.superlogical.terminal.program_status --json >status-schema.json
+# Read-only schema capture for the layout and window mutations later slices need.
+if [[ ${2:-} == --mutations ]]; then
+  mkdir mutations
+  probe api list --json >mutations/api-list.json
+  for method in session.new_split session.set_label session.close_window session.destroy \
+    session.transfer_window session.detach_block session.move_block session.float_block \
+    session.focus_block client.set_label com.superlogical.terminal.program_status; do
+    probe api describe "$method" --json >"mutations/$method.json" 2>"mutations/$method.err" || true
+  done
+  jq -r '.methods[].name | select(test("window") and (test("create") or test("new") or test("open")))' \
+    mutations/api-list.json |
+    while IFS= read -r method; do
+      probe api describe "$method" --json >"mutations/$method.json" 2>"mutations/$method.err" || true
+    done
+  echo "Review $root/mutations before copying schemas to the evidence directory."
+  exit 0
+fi
 sample() {
   probe 'do' --json --all --fail-fast --args "@$1" - <"$client/roster.lua"
 }

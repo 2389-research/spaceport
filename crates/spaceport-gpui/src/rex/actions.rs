@@ -27,10 +27,12 @@ pub(crate) enum Route {
 /// what would make the command work instead of only that it did not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Refusal {
-    /// Rex owns the layout and its panes. Creating, splitting, moving,
-    /// renaming, closing or ending a workspace, tab or pane needs a request
-    /// whose partial outcomes are proven first, which is the R4 evidence gate
-    /// of the Rex contract; until then none is asked.
+    /// Rex owns the layout and its panes. Splitting, moving, renaming,
+    /// closing or creating a tab or pane needs a request whose partial
+    /// outcomes are proven first, which is the R4 evidence gate of the Rex
+    /// contract; until then none is asked. Ending a workspace is the one
+    /// verified mutation and is offered by its sidebar row action and
+    /// `spaceport rex end`, not by a catalog command.
     Unverified,
     /// Stepping back to the pane focused before this one. This window keeps
     /// that history for Herdr endpoints and herdr-core tabs, and a Rex

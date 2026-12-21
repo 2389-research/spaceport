@@ -33,6 +33,7 @@ for what only Spaceport shows or keeps.
 | Find the Rex agents that finished, failed or need a decision, including ones from before this app run | `spaceport rex attention`, and `spaceport rex attention --unread --json` for only what nobody settled |
 | Settle one of those events as read, or hold it out of the inbox for a while. Neither acts on the agent | `spaceport rex acknowledge ID`, or `spaceport rex snooze ID SECONDS` |
 | Select a local Rex pane in the Mac workspace or interactive preview using both roster IDs | `spaceport rex focus SESSION_ID BLOCK_ID --target TARGET`, naming the host when two share the IDs |
+| End one Rex workspace on its device and read the tracked receipt | `spaceport rex end SESSION_ID --target TARGET`, and `spaceport rex receipt --json` for the last outcome |
 | Explain a stale Rex pane or a device that will not connect, without joining a session or changing trust | `spaceport rex doctor --json`, and `spaceport rex doctor --probe` for one bounded read of a device that is not connected |
 | Confirm which Rex devices this machine has saved, without starting Spaceport | `spaceport rex devices --json`, and `spaceport rex devices show DEVICE --json` for one device's address and the identity it was verified against |
 | Change a saved Rex device's address, verified against the same server first | `spaceport rex devices readdress DEVICE ADDRESS` |

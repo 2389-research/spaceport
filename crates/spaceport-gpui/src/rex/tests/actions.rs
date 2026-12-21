@@ -36,7 +36,9 @@ fn key(id: &str) -> Key {
 /// The documented refused actions of a visible Rex workspace. Every command
 /// the catalog lists is either one of these or has a route of its own, which
 /// the second half of the test proves, so a new command cannot be added
-/// without deciding what a Rex workspace does with it.
+/// without deciding what a Rex workspace does with it. Ending a workspace is
+/// the one verified mutation; it is a sidebar row action and `rex end`, not a
+/// catalog command, so every catalog row here still refuses.
 const REFUSED: &[(Command, Refusal)] = &[
     // Rex's own layout, tabs and panes.
     (Command::RenameWorkspace, Refusal::Unverified),

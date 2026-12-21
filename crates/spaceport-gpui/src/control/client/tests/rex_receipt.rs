@@ -68,6 +68,28 @@ fn partial_work_is_reported_as_partial_with_the_workspace_that_appeared() {
 }
 
 #[test]
+fn an_applied_end_names_its_subject_and_effect() {
+    let reply = json!({
+        "schema": RECEIPT_SCHEMA,
+        "outcome": "applied",
+        "subject": "s1",
+        "next": "The workspace ended on Rex; `spaceport rex list` no longer lists it.",
+        "operation": {
+            "id": "op8",
+            "target": "0123456789abcdef",
+            "effect": "end_workspace"
+        }
+    });
+    let output = rex::receipt_output(reply.clone()).unwrap();
+    assert_eq!(
+        output.text,
+        "Rex receipt  applied\n  operation  op8  end_workspace  target 0123456789abcdef\n  subject  s1\n  next  The workspace ended on Rex; `spaceport rex list` no longer lists it."
+    );
+    assert_eq!(output.status, 0);
+    assert_eq!(output.json, reply);
+}
+
+#[test]
 fn every_outcome_prints_its_own_word() {
     let words: Vec<String> = [
         Outcome::None,
@@ -75,6 +97,7 @@ fn every_outcome_prints_its_own_word() {
         Outcome::Undispatched,
         Outcome::Rejected,
         Outcome::Created,
+        Outcome::Applied,
         Outcome::Partial,
         Outcome::NeedsReview,
         Outcome::InFlight,

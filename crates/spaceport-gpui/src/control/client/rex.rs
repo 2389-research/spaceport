@@ -116,6 +116,9 @@ pub(super) fn run(context: &Context, op: RexOp) -> crate::Result<Output> {
     if let RexOp::Receipt {} = op {
         return receipt(context);
     }
+    if matches!(&op, RexOp::End { .. }) {
+        return end(context, op);
+    }
     // The attention inbox answers with its own document, and settling an
     // event with the one it changed. Windows has no inbox, so the app refuses
     // those verbs before any reply comes back.
@@ -162,10 +165,20 @@ pub(super) fn agents(context: &Context, _filter: Filter) -> crate::Result<Output
     }
 }
 
-/// `rex receipt`: what became of the last New Workspace this app asked a
+/// `rex receipt`: what became of the last Rex mutation this app asked a
 /// device for, in the app's words, and the record itself as JSON.
 fn receipt(context: &Context) -> crate::Result<Output> {
     match context.call(Request::Rex, RexOp::Receipt {})? {
+        Response::Rex { reply } => receipt_output(reply),
+        Response::Done { message } => Ok(Output::message(message)),
+        response => Err(unexpected(response)),
+    }
+}
+
+/// `rex end`: ask the app to end one Rex workspace and print the receipt it
+/// recorded before dispatch.
+fn end(context: &Context, op: RexOp) -> crate::Result<Output> {
+    match context.call(Request::Rex, op)? {
         Response::Rex { reply } => receipt_output(reply),
         Response::Done { message } => Ok(Output::message(message)),
         response => Err(unexpected(response)),
@@ -187,6 +200,9 @@ pub(super) fn receipt_output(json: Value) -> crate::Result<Output> {
             effect(operation.effect),
             field(&operation.target)
         );
+    }
+    if let Some(subject) = &record.subject {
+        let _ = write!(text, "\n  subject  {}", field(subject));
     }
     if let Some(session) = &record.session_id {
         let _ = write!(text, "\n  workspace  {}", field(session));
@@ -210,6 +226,7 @@ fn outcome(outcome: Outcome) -> &'static str {
         Outcome::Undispatched => "undispatched",
         Outcome::Rejected => "rejected",
         Outcome::Created => "created",
+        Outcome::Applied => "applied",
         Outcome::Partial => "partial",
         Outcome::NeedsReview => "needs_review",
         Outcome::InFlight => "in_flight",
@@ -220,6 +237,7 @@ fn outcome(outcome: Outcome) -> &'static str {
 fn effect(effect: Effect) -> &'static str {
     match effect {
         Effect::CreateWorkspace => "create_workspace",
+        Effect::EndWorkspace => "end_workspace",
     }
 }
 

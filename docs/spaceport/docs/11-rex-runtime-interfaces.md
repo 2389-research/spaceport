@@ -221,24 +221,34 @@ stall another (RX20).
 | --- | --- | --- |
 | Refused before send | local validation or a cancellation check said no | nothing was written; the caller may ask again |
 | Rejected | the server answered a refusal (`control::Error::Refused`) | the action did not happen; report it, never retry blindly |
-| Confirmed | the receipt decoded and named the native IDs | follow the receipt only while the original device and selection remain |
-| Unknown | the write was accepted and the reply was lost | `control::Error::CreationUnknown`: reconcile before another attempt |
+| Confirmed | the receipt decoded and named what it made or removed | follow the receipt only while the original device and selection remain |
+| Unknown | the write was accepted and the reply was lost | `control::Error::CreationUnknown` or `EndUnknown`: reconcile before another attempt |
 
 Creation is the reference implementation (`control::session::create_session`): a fresh connection,
-the verified pin, one submit, and a receipt carrying the session and block IDs. A lost or invalid
-receipt is an unknown outcome, not a refusal and not a success. Reconciliation reads the roster for
-the exact target and looks for the intended effect; a matching label is not proof. A partial
-outcome stays visible, and nothing is rolled back automatically.
+the verified pin, one submit, and a receipt carrying the session and block IDs. Ending a
+workspace is the first non-create effect (`control::layout::end_session`): the same fresh verified
+connection and one `session.destroy`, with a lost reply read back from a fresh roster. A
+not-found reply on an end is treated the same way as a lost reply, so a target already gone settles
+as `Applied` from the roster rather than as `Rejected`. A lost or invalid receipt is an unknown
+outcome, not a refusal and not a success. Reconciliation reads the
+roster for the exact target and looks for the intended effect; a matching label is not proof. A
+partial outcome stays visible, and nothing is rolled back automatically.
 
 Every receipt answers one operation, recorded in `operation::Intent` before dispatch: a run-local
-identity (`opN`, never reused while the run lasts), the intended effect (`Effect::CreateWorkspace`)
-and an opaque fingerprint of the verified target (the saved address and verified identity hashed,
-never spelled out). `Receipt.operation` is optional and additive on the wire (`RECEIPT_SCHEMA` 2);
-a local refusal and a run that asked for nothing carry none. Rex guarantees no idempotency key, so
-none is stored or reused: `create` and `reconcile` never resend a creation, and the operation
-identity labels a request without ever acting as a retry token. A pending operation ends with its
-epoch and the last receipt stands. Nothing persists a pending operation across an app restart; the
-gap and the smallest safe design are in
+identity (`opN`, never reused while the run lasts), the intended effect (`Effect::CreateWorkspace`
+or `Effect::EndWorkspace`) and an opaque fingerprint of the verified target (the saved address and
+verified identity hashed, never spelled out). `Operation::apply` dispatches by the recorded effect.
+The settle rule is part of the effect: a creation is one workspace that left the baseline by ID,
+while an end settles only when its target session is absent from a fresh roster. Anything absent
+or ambiguous is `NeedsReview`; the creation rule is never reused for a non-create effect.
+`Receipt.operation` and `Receipt.subject` are optional and additive on the wire (`RECEIPT_SCHEMA`
+3; a schema-2 record still decodes); a local refusal and a run that asked for nothing carry none.
+An end names its target session as `subject` with `Outcome::Applied`, while only a creation or one
+workspace that appeared without proof carries `session_id`. Rex guarantees no idempotency key, so
+none is stored or reused: `operation::apply`, `create`, `end` and `reconcile` never resend a
+mutation, and the operation identity labels a request without ever acting as a retry token. A
+pending operation ends with its epoch and the last receipt stands. Nothing persists a pending
+operation across an app restart; the gap and the smallest safe design are in
 [the mutation note](../evidence/rex-p1-mutation-reconciliation.md).
 
 ## 10. Fixture hooks
