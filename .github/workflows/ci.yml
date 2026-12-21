@@ -64,7 +64,6 @@ jobs:
     needs: zizmor
     outputs:
       code: ${{ steps.changes.outputs.code }}
-      windows_package: ${{ steps.changes.outputs.windows_package }}
       macos_release: ${{ steps.changes.outputs.macos_release }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
     timeout-minutes: 5
@@ -314,9 +313,9 @@ jobs:
         if: runner.os == 'macOS' && matrix.features == 'all'
         run: cargo test --locked -p spaceport-gpui --features integration-test --test live_gui sidebar_routing::native_host_routing -- --ignored --exact --nocapture --test-threads=1
 
-  # Match the other platforms' Rust checks without an extra optimized build.
-  # Native GUI tests run in windows-native; the optimized Windows build runs
-  # in windows-package.
+  # One compile-and-test leg keeps the parked Windows code building (#1508).
+  # No Windows job gates a release; the native GUI and packaging/installer
+  # jobs were dropped with the park.
   windows:
     if: >-
       needs.commits.outputs.code == 'true' &&
@@ -329,16 +328,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Blacksmith serves no Windows ARM image, so that leg stays on GitHub's
-        # windows-11-arm. The names are the platforms the job name, branch
-        # protection and the release gate use; the labels are the machines.
+        # The name is the logical platform the job name uses; the label is the
+        # machine. Windows is parked, so only the x64 Blacksmith image runs.
         platform:
           - name: windows-2025
             runner: blacksmith-4vcpu-windows-2025
-          - name: windows-11-arm
-            runner: windows-11-arm
-        # Split as in the checks job: each test pass with one of the lints.
-        features: [default, all]
+        # The all-features pass lints every target and feature and tests the
+        # workspace with them, the widest compile coverage one leg can give.
+        features: [all]
     runs-on: ${{ matrix.platform.runner }}
     timeout-minutes: 60
     permissions:
@@ -353,143 +350,16 @@ jobs:
         with:
           key: ${{ matrix.platform.name }}-${{ matrix.features }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Check formatting
-        if: matrix.features == 'default'
-        run: cargo fmt --all -- --check
       - name: Lint every target and feature
-        if: matrix.features == 'all'
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-      - name: Lint without default features
-        if: matrix.features == 'default'
-        run: cargo clippy --locked --workspace --all-targets --no-default-features -- -D warnings
-      - name: Test default features and executable CLI
-        if: matrix.features == 'default'
-        run: cargo test --locked --workspace --no-fail-fast
       - name: Test integration-feature build and executable CLI
-        if: matrix.features == 'all'
         run: cargo test --locked --workspace --all-features --no-fail-fast
 
-  # The native GUI tests (`just test-gui`, `just test-sidebar`) on a real
-  # Windows desktop session against a pinned, checksummed Herdr daemon in the
-  # shared test sandbox. Only the release-mode performance budget remains
-  # paused for Kata h8g5, controlled by WINDOWS_ENABLED. Hosted runners use
-  # WARP; that unchanged budget remains a Windows qualification gap.
-  windows-native:
-    if: >-
-      needs.commits.outputs.code == 'true' &&
-      github.repository == '2389-research/spaceport' &&
-      (github.event_name == 'pull_request' ||
-       ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-        github.ref == 'refs/heads/main'))
-    name: Windows native GUI (${{ matrix.platform.name }})
-    needs: [zizmor, commits]
-    strategy:
-      fail-fast: false
-      matrix:
-        platform:
-          - name: windows-2025
-            runner: blacksmith-4vcpu-windows-2025
-          - name: windows-11-arm
-            runner: windows-11-arm
-    runs-on: ${{ matrix.platform.runner }}
-    timeout-minutes: 90
-    permissions:
-      contents: read
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install pinned Rust toolchain
-        run: rustup show
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          key: native-${{ matrix.platform.name }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Install the pinned Herdr daemon
-        run: echo "HERDR_TEST_BINARY=$(python scripts/install-herdr-windows.py "$RUNNER_TEMP/herdr")" >> "$GITHUB_ENV"
-      # Runners start at 1024x768; the sidebar fixture skips, and counts, any
-      # window size the display cannot hold if this is refused.
-      - name: Raise the desktop resolution
-        run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/set-display-resolution.ps1
-      # Herdr publishes no ARM64 Windows build. Under x64 emulation on
-      # windows-11-arm its panes echo typed text but never act on Enter, so
-      # the live-daemon test runs on x64; the native fixtures run on both.
-      - name: Native window, input, and live-daemon tests
-        env:
-          RUNNER: ${{ matrix.platform.name }}
-        run: |
-          skip=()
-          if [[ $RUNNER == windows-11-arm ]]; then skip=(--skip native_gui_live); fi
-          cargo test --locked -p spaceport-gpui --features integration-test --test live_gui -- --ignored --nocapture --test-threads=1 "${skip[@]}"
-      - name: Native accessibility tree and keyboard regions
-        if: matrix.platform.name == 'windows-2025'
-        run: cargo test --locked -p spaceport-gpui --features integration-test --test accessibility_windows ui_automation_names_the_chrome_and_ctrl_f6_reaches_it -- --ignored --exact --nocapture --test-threads=1
-      - name: Release-mode performance budget
-        if: vars.WINDOWS_ENABLED == 'true'
-        env:
-          HERDR_PERF_P95_MS: '100'
-        run: |
-          cargo test --locked --release -p spaceport-gpui --features integration-test --test performance_gui dense_terminal_sidebar_performance -- --ignored --nocapture --exact
-
-  # The optimized Windows build, its zip, and its installer, made and installed
-  # as a release would, so a packaging or installer mistake fails the
-  # pull request rather than a release. A release build is too slow for every
-  # change, so this runs only when what those artifacts are made from changes.
-  windows-package:
-    if: >-
-      needs.commits.outputs.windows_package == 'true' &&
-      github.repository == '2389-research/spaceport' &&
-      (github.event_name == 'pull_request' ||
-       ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-        github.ref == 'refs/heads/main'))
-    name: Windows package and installer
-    needs: [zizmor, commits]
-    runs-on: blacksmith-4vcpu-windows-2025
-    timeout-minutes: 60
-    # The steps read "$TARGET" and friends, so they run under Bash.
-    defaults:
-      run:
-        shell: bash
-    permissions:
-      contents: read
-    env:
-      # Packaging names files after a release version; any valid one will do.
-      VERSION: '20000101.1'
-      TARGET: x86_64-pc-windows-msvc
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install pinned Rust toolchain
-        run: rustup show
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          key: windows-package
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Build optimized Windows executables
-        run: cargo build --locked --release -p spaceport-gpui -p spaceport-launcher -p spaceport-acp --target "$TARGET"
-      - name: Smoke-test the optimized executable as the release does
-        run: python scripts/release/smoke-cli.py "target/$TARGET/release/spaceport.exe"
-      # A release would pass generated third-party notices; any nonempty
-      # file exercises the same packaging.
-      - name: Package the Windows zip
-        run: |
-          mkdir dist
-          python scripts/release/package-windows.py "$VERSION" "$TARGET" "target/$TARGET/release/spaceport.exe" "target/$TARGET/release/spaceport-launcher.exe" dist LICENSE
-      - name: Install the pinned Inno Setup compiler
-        run: python scripts/release/windows-installer.py install-iscc "$RUNNER_TEMP/inno-setup" > "$RUNNER_TEMP/iscc-path"
-      - name: Build the Windows installer
-        run: python scripts/release/windows-installer.py build "$VERSION" "$TARGET" "dist/Spaceport-$VERSION-$TARGET.zip" dist "$(cat "$RUNNER_TEMP/iscc-path")"
-      - name: Install and uninstall the Windows installer
-        run: python scripts/release/windows-installer.py smoke "dist/Spaceport-$VERSION-$TARGET-setup.exe"
-
   # Keep the branch-protection context stable while requiring active platforms.
+  # The parked Windows compile leg must pass when code changes, as `checks` must.
   checks-passed:
     name: Format, lint, and test
-    needs: [checks, windows, windows-native, windows-package, build-macos, commits]
+    needs: [checks, windows, build-macos, commits]
     if: >-
       always() &&
       github.repository == '2389-research/spaceport' &&
@@ -504,13 +374,10 @@ jobs:
         env:
           RESULT: ${{ needs.checks.result }}
           WINDOWS: ${{ needs.windows.result }}
-          NATIVE: ${{ needs.windows-native.result }}
-          PACKAGE: ${{ needs.windows-package.result }}
           MACOS_RELEASE: ${{ needs.build-macos.result }}
           EVENT: ${{ github.event_name }}
           COMMITS: ${{ needs.commits.result }}
           CODE: ${{ needs.commits.outputs.code }}
-          PACKAGE_INPUTS: ${{ needs.commits.outputs.windows_package }}
           MACOS_RELEASE_INPUTS: ${{ needs.commits.outputs.macos_release }}
         run: |
           test "$COMMITS" = success || exit 1
@@ -531,14 +398,9 @@ jobs:
             test "$MACOS_RELEASE" = skipped || exit 1
           fi
           if [ "$CODE" = true ]; then
-            test "$WINDOWS" = success && test "$NATIVE" = success || exit 1
+            test "$WINDOWS" = success || exit 1
           else
-            test "$WINDOWS" = skipped && test "$NATIVE" = skipped || exit 1
-          fi
-          if [ "$PACKAGE_INPUTS" = true ]; then
-            test "$PACKAGE" = success
-          else
-            test "$PACKAGE_INPUTS" = false && test "$PACKAGE" = skipped
+            test "$WINDOWS" = skipped || exit 1
           fi
 
   # Linux release builds on main, which the release gate requires. No workflow
@@ -613,9 +475,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # x86_64 macOS cross-compiles on Apple Silicon and runs under Rosetta;
-        # Intel runners are scarce.
-        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+        # The preview route builds arm64 only; the Intel x86_64 leg is parked
+        # with Windows (#1508).
+        target: [aarch64-apple-darwin]
     runs-on: blacksmith-6vcpu-macos-15
     timeout-minutes: 60
     permissions:
@@ -630,9 +492,6 @@ jobs:
         run: |
           rustup show
           rustup target add "$TARGET"
-      - name: Require Rosetta for the x86_64 macOS executable
-        if: matrix.target == 'x86_64-apple-darwin'
-        run: arch -x86_64 /usr/bin/true || sudo softwareupdate --install-rosetta --agree-to-license
       - uses: ./.github/actions/macos-build-cache # zizmor: ignore[self-repository] use the fixed checkout SHA
         with:
           flavor: ${{ matrix.target }}
@@ -640,17 +499,6 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: cargo build --locked --release -p spaceport-gpui --target "$TARGET"
-      # Rosetta translates an x86_64 executable on its first launch, which
-      # outlasts the CLI suite's 10 second limit when several tests start it
-      # at once. Build the suite's own executable (it differs from the one
-      # above) and launch it once, so the tests find it translated.
-      - name: Translate the x86_64 test executable once
-        if: matrix.target == 'x86_64-apple-darwin'
-        env:
-          TARGET: ${{ matrix.target }}
-        run: |
-          cargo test --locked --release -p spaceport-gpui --test cli --target "$TARGET" --no-run
-          "target/$TARGET/release/spaceport" --build-info
       - name: Exercise release executable without opening a window
         env:
           TARGET: ${{ matrix.target }}

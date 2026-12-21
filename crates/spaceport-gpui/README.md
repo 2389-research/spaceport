@@ -3185,24 +3185,15 @@ GPUI native action/menu/keybinding patterns.
 
 ## Windows
 
-CI checks formatting, lints every target and feature,
-and runs workspace tests with default and all features on `windows-2025` (x86_64)
-and `windows-11-arm` (ARM64), including headless UI and CLI tests. Its
-`windows-native` job then runs the native tests in both runners' desktop
-sessions: `just test-sidebar`'s fixtures, and on x86_64 `just test-gui` against
-a pinned Herdr `herdr.exe` (0.9.5) in the shared test sandbox, with PowerShell
-as the pane shell. Herdr publishes no ARM64 Windows build; emulated on
-`windows-11-arm`, its panes echo typed text but never act on Enter, so CI skips
-`native_gui_live` there. Both runners then run the release-mode performance
-budget, whose hover and scroll arrive as Win32 messages sent to the fixture's own
-window. The paint probes accept the sub-pixel offsets layout snapping gives at
-fractional display scales such as 150%. Nothing publishes Windows builds,
-and the Windows CI jobs run only while the repository variable
-`WINDOWS_ENABLED` is `true` (it is off). When on, CI's `windows-package` job,
-when its inputs change, builds and CLI-tests the
-optimized x86_64 executable, packages
-`Spaceport-VERSION-x86_64-pc-windows-msvc.zip`, and installs and uninstalls its
-unsigned installer (see `scripts/release/README.md`). The zip also holds
+Windows is parked (#1504, #1508): nothing publishes Windows builds and no
+Windows job gates a release. CI keeps one compile-and-test leg on `windows-2025`
+(x86_64): it lints every target and feature and runs workspace tests with all
+features, including headless UI and CLI tests. The native desktop tests
+(`windows-native`, its release-mode performance budget) and the Windows
+packaging job were dropped with the park; run `just test-gui
+C:/path/to/herdr.exe` (the path must name the separately installed daemon),
+`just test-sidebar` and the `scripts/release` packaging scripts on a Windows
+machine to exercise them (see `scripts/release/README.md`). The zip also holds
 `spaceport-launcher.exe` (`crates/spaceport-launcher`), a windowed program
 that starts the console-subsystem `spaceport.exe` from its own directory with
 `CREATE_NO_WINDOW` and exits. The GUI then shows no console window, and console

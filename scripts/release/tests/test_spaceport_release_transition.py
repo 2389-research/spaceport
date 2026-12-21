@@ -1,4 +1,4 @@
-"""ABOUTME: Verify Spaceport's organization move and Windows performance pause.
+"""ABOUTME: Verify Spaceport's organization move and parked Windows CI.
 ABOUTME: Exercise real workflow conditions and the aggregate shell gate offline.
 """
 import importlib.util
@@ -18,7 +18,7 @@ SPEC.loader.exec_module(CI)
 
 
 class SpaceportReleaseTransition(unittest.TestCase):
-    def test_new_repository_runs_windows_checks_with_performance_disabled(self):
+    def test_new_repository_runs_the_parked_windows_leg_for_code_changes(self):
         # A collaborator's push of main runs every job; the CI policy names no
         # login, so the same push from any of them qualifies.
         for actor in ("harperreed", "clintecker"):
@@ -30,33 +30,33 @@ class SpaceportReleaseTransition(unittest.TestCase):
             for job in ("zizmor", "commits", "checks", "checks-passed", "build"):
                 self.assertTrue(condition_matches(job, context), (job, actor))
             for event in ("push", "pull_request", "workflow_dispatch"):
-                for job in ("windows", "windows-native", "windows-package"):
-                    self.assertTrue(condition_matches(job, {**context, "github.event_name": event}),
-                                    (job, event, actor))
+                self.assertTrue(condition_matches("windows", {**context, "github.event_name": event}),
+                                (event, actor))
+        for dropped in ("windows-native", "windows-package"):
+            self.assertNotIn(dropped, policy.JOBS)
 
-    def test_restored_windows_gate_requires_success_and_preserves_other_failures(self):
+    def test_aggregate_gate_requires_the_parked_windows_leg_and_preserves_other_failures(self):
         context = policy.CiPolicy().context(**{
             "github.event_name": "push", "needs.commits.outputs.code": "true",
             "needs.checks.result": "success", "needs.commits.result": "success",
-            "needs.windows.result": "success", "needs.windows-native.result": "success",
-            "needs.windows-package.result": "success", "needs.build-macos.result": "skipped",
+            "needs.windows.result": "success", "needs.build-macos.result": "skipped",
         })
         for changes, expected in (({}, True), ({"needs.checks.result": "failure"}, False),
                                   ({"needs.commits.result": "failure"}, False),
                                   ({"needs.commits.outputs.code": ""}, False),
                                   ({"needs.windows.result": "skipped"}, False),
-                                  ({"needs.windows-native.result": "failure"}, False),
-                                  ({"needs.windows-package.result": "cancelled"}, False),
+                                  ({"needs.windows.result": "failure"}, False),
                                   ({"github.event_name": "pull_request",
                                     "needs.build-macos.result": "failure"}, False)):
             with self.subTest(changes=changes):
                 self.assertEqual(policy.aggregate_succeeds({**context, **changes}), expected)
 
-    def test_release_gate_requires_restored_windows_checks_and_native_jobs(self):
-        for runner in ("windows-2025", "windows-11-arm"):
-            self.assertIn(f"Windows native GUI ({runner})", CI.REQUIRED_JOBS)
-            for features in ("default", "all"):
-                self.assertIn(f"Windows check ({runner}, {features})", CI.REQUIRED_JOBS)
+    def test_release_gate_does_not_require_a_windows_job(self):
+        # Windows is parked (#1504, #1508): CI keeps one compile-and-test leg
+        # so the code keeps building, but a release waits for no Windows job.
+        self.assertFalse([name for name in CI.REQUIRED_JOBS if "Windows" in name])
+        self.assertNotIn("Windows check (windows-2025, all)", CI.REQUIRED_JOBS)
+        self.assertNotIn("Format, lint, and test", CI.REQUIRED_JOBS)
         active = [{"name": name, "status": "completed", "conclusion": "success"}
                   for name in CI.REQUIRED_JOBS]
         self.assertFalse(CI.missing_jobs(active))

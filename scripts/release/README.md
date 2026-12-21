@@ -41,10 +41,11 @@ newest published one.
 The [qualification record for 20261117.1](../../docs/spaceport/evidence/t12-macos-preview-20261117.1-signed.md)
 covers that public DMG and signed feed; the old feed URL redirect was not rerun.
 Both routes require the selected commit to belong to main and have a complete,
-successful main CI run. D66 temporarily pauses Spaceport Windows CI until
-Kata `h8g5` fixes native performance; macOS/Linux checks remain mandatory,
-and the aggregate gate requires Windows jobs to be skipped. No Windows
-performance budget or acceptance result changes.
+successful main CI run. Windows is parked (#1504, #1508): CI keeps one Windows
+compile-and-test leg so the code keeps building, but the release gate requires
+no Windows job, and the Windows native-GUI and packaging CI jobs are gone. D66
+still leaves Windows out of the release routes, and h8g5 remains a Windows
+qualification gap.
 The signing and publishing jobs re-fetch the tag and refuse it if it moved.
 Only the publishing job receives `contents: write`.
 
@@ -340,8 +341,9 @@ archive, and packages it as `.deb`, `.rpm` and Arch `pkg.tar.zst` through nfpm
 The tag's release is gated the same way the macOS preview is: `preview-request.py`
 re-proves the tag, its commit and main ancestry, `preview-history.py
 --workflow linux-preview.yml` refuses a version any earlier Linux-packages run
-reserved, and `check-ci.py` requires full CI on the exact main commit before any
-build starts. The package name is `spaceport`; every format installs the same
+reserved, and `check-ci.py` requires the release-required CI jobs on the exact
+main commit before any build starts (the parked Windows leg and the PR
+aggregate that includes it do not gate a release). The package name is `spaceport`; every format installs the same
 files under `/usr` — `/usr/bin/spaceport`, `/usr/bin/sheprd-acp` beside it, the
 desktop entry as `ai.2389.spaceport.desktop`, the hicolor icon, and the license
 set under `share/licenses/spaceport/` — with no legacy binary aliases. The
@@ -625,9 +627,10 @@ Gatekeeper before publishing the local output filename:
 Existing DMG outputs are refused before loading credentials.
 
 The Windows targets are `x86_64-pc-windows-msvc` and
-`aarch64-pc-windows-msvc`. No workflow publishes a Windows package now; CI's
-`windows-package` job, paused for the fork under D66, is the only caller of
-these scripts. `scripts/release/package-windows.py VERSION TARGET BINARY LAUNCHER
+`aarch64-pc-windows-msvc`. Windows is parked (#1504, #1508): no workflow
+publishes a Windows package, no CI job runs these scripts, and the release gate
+requires no Windows job; CI keeps one Windows compile-and-test leg so the code
+keeps building. `scripts/release/package-windows.py VERSION TARGET BINARY LAUNCHER
 OUTPUT_DIR THIRD_PARTY_NOTICES` (standard-library Python, since the runner has no
 zip tool) writes one `Spaceport-VERSION-TARGET.zip` per target with a same-named root
 containing `spaceport.exe`, the windowed `spaceport-launcher.exe` that the
@@ -643,11 +646,9 @@ the runner (`smoke`), checking the files, their subsystems, `spaceport.exe`'s
 output, the Start menu shortcut's target (the launcher) and AppUserModelID,
 that the AppUserModelID is the one build record the executable itself carries,
 the user `PATH` and Settings entries, and a silent reinstall that preserves
-startup settings without launching the app.
-CI's `windows-package` job runs the same
-optimized build, packaging, installer build, and install/uninstall check on
-Blacksmith's `blacksmith-4vcpu-windows-2025` for any pull request that changes their inputs
-(`scripts/ci-changes.sh` lists them), and the required gate then requires it. The installer is per-user (no elevation),
+startup settings without launching the app. Nothing signs the installer: the
+Windows signing scripts were deleted with the park (#1508) and can be restored
+from git history when a Windows release route opens. The installer is per-user (no elevation),
 installs to `%LOCALAPPDATA%\Programs\Spaceport`, adds that directory to the
 user `PATH`, and creates the Start menu shortcut to the launcher.
 The smoke test seeds a disabled `Spaceport` startup entry naming the installed
@@ -664,16 +665,13 @@ platform.
 | Platform | Mechanism | Credential, and where the step plugs in | State |
 | --- | --- | --- | --- |
 | macOS | Developer ID signature with hardened runtime, notarization, stapling | A 2389 Research Developer ID certificate for Team `HD9NM9NSMK`, `notarytool` credentials for the same team, and the Spaceport Sparkle Ed25519 key, all in the protected `macos-preview` environment. `sign-macos.sh` and the preview workflow run them. | Configured for previews (D61, D64, D65). |
-| Windows | Authenticode with an RFC 3161 timestamp on the executables and the installer | An Azure Artifact Signing endpoint, account and certificate profile plus an Azure CLI OIDC login, named by `ARTIFACT_SIGNING_ENDPOINT`, `ARTIFACT_SIGNING_ACCOUNT` and `ARTIFACT_SIGNING_PROFILE`. `windows-installer.py build --sign` points ISCC at `windows-sign-file.ps1` for Setup.exe and its uninstaller; `windows-signing.py unpack`, `repack` and `verify` sign and check the zip's tree. | Nothing calls them (D61 defers Windows signing); a protected signing job must set up that login and the three variables first. |
+| Windows | Authenticode with an RFC 3161 timestamp on the executables and the installer | No Windows signing tool lives in the repository. | Not started (D61 defers Windows signing). Windows is parked (#1504, #1508); restore the signing step from git history when a Windows release route opens. |
 | Linux | Detached signature over the published archive and its checksum list | No key exists. The Linux packages route publishes unsigned `.deb`, `.rpm`, Arch and archive previews by design (D77); package signing and any repository metadata arrive with the Linux update route under G-RELEASE. | Not started. |
 
-Every path stays unsigned until then, and each is tested: `windows-package` CI
-builds the zip and the installer with no sign tool and runs `smoke` (unsigned)
-on them, the macOS preview route refuses an unsigned input before packaging,
-and `--sign`, `smoke --signed` and `windows-signing.py verify` reject an
-artifact without a valid timestamped signature from one signer.
-`test-release-security.py` keeps signing credentials out of every workflow, so
-restoring signing needs a signing job, not a code change here.
+Every path stays unsigned until then: the macOS preview route refuses an
+unsigned input before packaging, and `test-release-security.py` keeps signing
+credentials out of every workflow, so restoring signing needs a signing job,
+not a code change here.
 
 ## Package Identities
 
@@ -855,12 +853,13 @@ original actor, or source repository to be the owner. An owner rerun only change
 `github.triggering_actor`; approval does not change the other identities.
 Pushes and manual dispatches name no login either: any collaborator's push or
 dispatch of `main` runs the full CI, and `check-ci.py` accepts whoever ran it.
-The final **Format, lint, and test** gate requires successful platform checks for
-code changes, and the macOS optimized builds on pull requests, and permits
-skipped platform jobs only for confirmed non-code edits.
+The final **Format, lint, and test** gate requires successful platform checks
+(including the parked Windows compile leg) for code changes, and the macOS
+optimized builds on pull requests, and permits skipped platform jobs only for
+confirmed non-code edits. Releases read the release-required Linux/macOS jobs
+directly, so a pending or failed Windows leg neither delays nor rejects them.
 
-Approved fork PRs run with read-only permissions on Blacksmith and on GitHub's
-Windows ARM64 runners. The `xcode-27` PR job excludes forks. GitHub
+Approved fork PRs run with read-only permissions on Blacksmith runners. The `xcode-27` PR job excludes forks. GitHub
 withholds repository secrets from fork `pull_request` runs, including after
 approval. PR jobs must not request protected environments or OIDC, and checkouts
 must not persist credentials. Do not switch to `pull_request_target` to run PR

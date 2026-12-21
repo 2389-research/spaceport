@@ -24,10 +24,6 @@
 #ifndef OutputDir
   #error Pass /DOutputDir=DIRECTORY
 #endif
-; Optional: /DSignTool=NAME with a matching /SNAME=COMMAND makes ISCC
-; Authenticode-sign the uninstaller and Setup.exe. Nothing passes them since
-; the upstream release workflow was removed, so every build stays unsigned;
-; README.md's Signing Gates lists what Windows signing still needs.
 
 #define AppName "Spaceport"
 ; The value Launch at login writes under Run, and Task Manager's Startup apps
@@ -84,10 +80,6 @@ WizardImageStretch=no
 UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\{#AppExe}
 SetupLogging=yes
-#ifdef SignTool
-SignTool={#SignTool}
-SignedUninstaller=yes
-#endif
 ; Asks only when no language below matches Windows' display language.
 ShowLanguageDialog=auto
 

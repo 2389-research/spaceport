@@ -62,15 +62,17 @@ class CheckCi(unittest.TestCase):
 
     def test_spaceport_selection_survives_wait_and_job_recheck(self):
         candidate = {**run(), "actor": {"login": "harperreed"},
-                     "triggering_actor": {"login": "harperreed"}}
-        responses = [{"workflow_runs": [{**candidate, "status": "in_progress", "conclusion": None}]},
-                     {"workflow_runs": [candidate]}, [{"jobs": jobs()}]]
+                     "triggering_actor": {"login": "harperreed"},
+                     "status": "in_progress", "conclusion": None}
+        responses = [{"workflow_runs": [candidate]},
+                     [{"jobs": jobs()[:-1]}],
+                     {"workflow_runs": [candidate]},
+                     [{"jobs": jobs()}]]
         with mock.patch.object(CI, "api", side_effect=responses) as api, \
-                mock.patch.object(CI, "gh") as gh:
+                mock.patch.object(CI.time, "sleep"):
             CI.require_ci(SHA, wait=True, repo="2389-research/spaceport", actor="harperreed")
             self.assertTrue(all(call.kwargs["repo"] == "2389-research/spaceport"
                                 for call in api.call_args_list))
-            self.assertEqual(gh.call_args.args[3:5], ("--repo", "2389-research/spaceport"))
 
     def test_api_uses_explicit_repository(self):
         with mock.patch.object(CI, "gh", return_value=mock.Mock(stdout='{}')) as gh:
@@ -131,27 +133,59 @@ class CheckCi(unittest.TestCase):
 
     def test_other_commits_branches_and_events_do_not_qualify(self):
         for changes in ({"head_sha": "b" * 40}, {"head_branch": "topic"},
-                        {"event": "pull_request"},
-                        {"conclusion": "failure"}, {"status": "in_progress"}):
+                        {"event": "pull_request"}):
             with self.subTest(changes=changes), mock.patch.object(
                     CI, "api", return_value={"workflow_runs": [{**run(), **changes}]}) as api:
                 with self.assertRaises(CI.CiError):
                     CI.require_ci(SHA)
                 api.assert_called_once()
 
-    def test_wait_rechecks_jobs_instead_of_trusting_watch_exit_code(self):
-        for conclusion in ("success", "skipped"):
-            responses = [{"workflow_runs": [{**run(), "status": "in_progress", "conclusion": None}]},
-                         {"workflow_runs": [run()]},
-                         [{"jobs": [{**job, "conclusion": conclusion} for job in jobs()]}]]
-            with self.subTest(conclusion=conclusion), mock.patch.object(CI, "api", side_effect=responses), \
-                    mock.patch.object(CI, "gh") as gh:
-                if conclusion == "success":
-                    CI.require_ci(SHA, wait=True)
-                else:
-                    with self.assertRaises(CI.CiError):
-                        CI.require_ci(SHA, wait=True)
-                self.assertEqual(gh.call_args.args[:3], ("run", "watch", "123"))
+    def test_failed_windows_job_does_not_block_a_release_when_required_jobs_pass(self):
+        # Windows is parked (#1504, #1508): the run conclusion and the PR
+        # aggregate may fail on the Windows leg while every release-required
+        # Linux/macOS job passed.
+        failed_run = {**run(), "conclusion": "failure"}
+        windows = {"name": "Windows check (windows-2025, all)",
+                   "status": "completed", "conclusion": "failure"}
+        self.check([failed_run], [{"jobs": jobs() + [windows]}])
+
+    def test_pending_windows_job_does_not_delay_a_release(self):
+        # Required jobs are green; the parked Windows leg is still running.
+        pending_run = {**run(), "status": "in_progress", "conclusion": None}
+        windows = {"name": "Windows check (windows-2025, all)",
+                   "status": "in_progress", "conclusion": None}
+        with mock.patch.object(CI.time, "sleep") as sleep:
+            self.check([pending_run], [{"jobs": jobs() + [windows]}])
+            sleep.assert_not_called()
+
+    def test_failed_required_platform_job_still_blocks_a_release(self):
+        required = jobs()[0]
+        failed = {**required, "conclusion": "failure"}
+        others = [job for job in jobs() if job["name"] != required["name"]]
+        for completed in (True, False):
+            candidate = {**run(), **({"conclusion": "failure"} if completed
+                                     else {"status": "in_progress", "conclusion": None})}
+            with self.subTest(completed=completed), self.assertRaises(CI.CiError):
+                self.check([candidate], [{"jobs": others + [failed]}])
+
+    def test_wait_polls_required_jobs_while_the_run_is_in_progress(self):
+        pending = {**run(), "status": "in_progress", "conclusion": None}
+        responses = [{"workflow_runs": [pending]}, [{"jobs": jobs()[:-1]}],
+                     {"workflow_runs": [pending]}, [{"jobs": jobs()}]]
+        with mock.patch.object(CI, "api", side_effect=responses), \
+                mock.patch.object(CI.time, "sleep") as sleep:
+            CI.require_ci(SHA, wait=True)
+            sleep.assert_called_once_with(CI.POLL_SECONDS)
+
+    def test_wait_fails_a_required_job_that_concluded_without_success(self):
+        pending = {**run(), "status": "in_progress", "conclusion": None}
+        final = [{**job, "conclusion": "skipped"} for job in jobs()]
+        responses = [{"workflow_runs": [pending]}, [{"jobs": final}]]
+        with mock.patch.object(CI, "api", side_effect=responses), \
+                mock.patch.object(CI.time, "sleep") as sleep:
+            with self.assertRaises(CI.CiError):
+                CI.require_ci(SHA, wait=True)
+            sleep.assert_not_called()
 
     def test_api_errors_fail_closed(self):
         with mock.patch.object(CI, "api", side_effect=OSError("network unavailable")):
@@ -175,8 +209,10 @@ class CheckCi(unittest.TestCase):
         definitions = dict(zip(sections[1::2], sections[2::2]))
         expected = set()
         # build-macos runs on pull requests only, so main's runs never have it.
-        # Packaging follows changed inputs and is enforced by checks-passed.
-        for key in ("zizmor", "commits", "checks-passed", "checks", "build", "windows", "windows-native"):
+        # The parked Windows compile leg runs for code changes, not releases.
+        # The PR aggregate (checks-passed) includes the parked Windows leg and
+        # is not a release requirement; releases read the platform jobs directly.
+        for key in ("zizmor", "commits", "checks", "build"):
             definition = definitions[key]
             names = [re.search(r"^    name: (.+)$", definition, re.M)[1]]
             # Job names carry the logical platform and never the machine, so a
@@ -194,6 +230,13 @@ class CheckCi(unittest.TestCase):
                          for target in re.findall(r"^            target: (.+)$", definition, re.M)]
             expected.update(names)
         self.assertEqual(CI.REQUIRED_JOBS, expected)
+
+    def test_parked_windows_leg_does_not_gate_releases(self):
+        # Windows is parked (#1504, #1508): CI still compiles and tests it,
+        # but a release must not wait for a Windows job or the PR aggregate
+        # that requires that leg.
+        self.assertFalse([name for name in CI.REQUIRED_JOBS if "Windows" in name])
+        self.assertNotIn("Format, lint, and test", CI.REQUIRED_JOBS)
 
     def test_main_runs_no_macos_release_build(self):
         # The macOS preview builds share the account's macOS runners; CI on

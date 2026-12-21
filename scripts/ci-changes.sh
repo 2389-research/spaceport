@@ -6,10 +6,8 @@
 # build or test here reads, so a landing-only change skips the native jobs; the
 # zizmor job still audits it on every run.
 #
-# Prints `code=` for the native jobs, and `windows_package=` for the optimized
-# Windows packaging and installer check, which is too slow to run for every
-# change and covers only what the Windows release artifacts are made from.
-# Prints `macos_release=` for the macOS release builds on pull requests. They
+# Prints `code=` for the native jobs, and `macos_release=` for the macOS
+# release builds on pull requests. Those builds
 # share one account-wide macOS runner limit with every other macOS job, so they
 # run only for what a release build or its CLI suite reads beyond the sources
 # the debug checks already compile. The scheduled run of cache-macos.yml covers
@@ -19,7 +17,7 @@ set -euo pipefail
 if [[ "$EVENT" == workflow_dispatch ]] ||
    [[ ! "$BASE" =~ ^[0-9a-f]{40}$ ]] ||
    ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-  printf 'code=true\nwindows_package=true\nmacos_release=true\n'
+  printf 'code=true\nmacos_release=true\n'
   exit 0
 fi
 
@@ -53,13 +51,6 @@ if [[ "$code" == false ]]; then
   code=$(changed skills/spaceport/SKILL.md docs/cli.md)
 fi
 
-windows_package=$(changed \
-  scripts/release/package-windows.py scripts/release/windows-installer.py \
-  scripts/release/spaceport.iss scripts/release/installer \
-  crates/spaceport-launcher crates/spaceport-gpui/src/main.rs \
-  crates/spaceport-gpui/build.rs crates/spaceport-gpui/windows_resource.rs \
-  assets/icons/Spaceport.ico assets/icons/Spaceport-worktree.ico assets/icons/windows \
-  .github/workflows/ci.yml)
 macos_release=$(changed \
   Cargo.toml Cargo.lock .cargo rust-toolchain.toml \
   ':(glob)crates/*/Cargo.toml' ':(glob)crates/*/build.rs' \
@@ -67,4 +58,4 @@ macos_release=$(changed \
   crates/spaceport-gpui/src/main.rs crates/spaceport-gpui/src/cli.rs crates/spaceport-gpui/src/cli \
   crates/spaceport-gpui/tests/cli.rs crates/spaceport-gpui/tests/cli crates/spaceport-gpui/tests/support \
   .github/workflows/ci.yml)
-printf 'code=%s\nwindows_package=%s\nmacos_release=%s\n' "$code" "$windows_package" "$macos_release"
+printf 'code=%s\nmacos_release=%s\n' "$code" "$macos_release"
