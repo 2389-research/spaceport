@@ -50,9 +50,11 @@ shortcut wiring is #762. Terminal stays the exact existing interactive TUI.
   replacement session, generated input or replay is added.
 - `BriefingEntry.landing(for:)` maps that decision to a `SessionLanding`; `BriefingEntry.presented` is now `true` and `BriefingEntry.Route.briefing`
   replaces `.briefingDetail` (the route names the Briefing surface; the detail
-  lives inside it). `BriefingEntryTests` keeps every assertion and states the
-  new truth: `.briefing` on an agent-row tap opens Briefing, every other origin
-  and `.existing` keep the terminal.
+  lives inside it). `BriefingEntryTests` keeps every case (8 before and after)
+  and states the new truth: the replaced fallback test's assertions are
+  necessarily inverted (`presented` is `true`, and `.briefing` on an agent-row
+  tap no longer opens the terminal), `.briefing` on an agent-row tap opens
+  Briefing, and every other origin and `.existing` keep the terminal.
 - `MobileSettings` footer and `mobile/README.md` now state what the switched-on
   entry opens. The Android paragraphs in `mobile/README.md` are unchanged.
 - `.github/workflows/ios-pr-tests.yml` adds
@@ -97,8 +99,10 @@ readings only):
 - `testTheTerminalShortcutNamesItsAgentAndLocation`: the Terminal announcement
   includes the agent and location, or only the agent when no location is given.
 
-`BriefingEntryTests` updates the existing truth (`presented`, route, landing, and
-the draft-preservation case) without deleting assertions.
+`BriefingEntryTests` keeps all 8 cases and states the new truth. The replaced
+fallback test's assertions are inverted: `presented` is `true` and `.briefing`
+on an agent-row tap opens Briefing rather than the terminal. The route, landing
+and draft-preservation cases pin the updated truth.
 
 ## Before and after
 
@@ -117,6 +121,23 @@ branch's rows named by `BriefingRosterScreen.name`, offered by
 `BriefingRosterScreen.offer` and announced by `terminalSpeech` as After. These
 are component/screen-content renders, not device screenshots; the screen's
 `ScrollView` wrapper is omitted because `ImageRenderer` does not rasterize it.
+
+## Native evidence and captures
+
+Local Xcode 26.0.1 cannot build the iOS app target (`TerminalHeader.swift:7`
+needs the iOS 27.1 `toolbarVerticalEdge` symbol, and `SessionScreen.swift`'s
+pre-existing `terminalContent` body exceeds the local type-check budget). The
+native evidence for this branch is therefore finished on CI. The pull request's
+`ios-pr-tests.yml` workflow runs on `xcode-27`: it runs the hermetic suite
+including `BriefingRosterScreenTests` and exports the simulator-rendered
+synthetic roster PNGs from `SyntheticBriefingRosterFixtureTests` as the
+`ios-fixture-images-<run_id>` artifact — duplicate names and offline, each at
+phone and iPad widths. Those images are attached to the PR before merge.
+
+The images embedded in the mockup are SwiftUI `ImageRenderer` renders of real
+production components at 393 and 820 points, with the disclosed `ScrollView`
+omission, not device screenshots. Real device captures, VoiceOver
+announcements, keyboard navigation and Dynamic Type remain manual QA.
 
 ## Reproducible checks run
 
@@ -157,10 +178,13 @@ mobile/apple/Sources/TerminalHeader.swift:7:45: error: cannot find 'toolbarVerti
 
 CI runs this suite on `xcode-27`. A temporary local workaround for that
 unrelated iOS 27.1 symbol (reverted, not in this branch) reached the second
-pre-existing Xcode 26.0.1 failure in the untouched `terminalContent` body:
+pre-existing Xcode 26.0.1 failure in the untouched `terminalContent` body. The
+error was captured mid-development, when the branch's lines above that body were
+shorter; at the branch tip `VStack(spacing: 0) {` is `SessionScreen.swift:552`.
+The quoted text is from the local Xcode 26.0.1 run:
 
 ```text
-mobile/apple/Sources/SessionScreen.swift:548:9: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
+SessionScreen.swift: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
         VStack(spacing: 0) {
         ^~~~~~~~~~~~~~~~~~~~
 ** TEST FAILED **
@@ -176,12 +200,15 @@ XcodeGen project named `SpaceportMobile` compiled these production files
 unchanged: `BriefingEntry`, `BriefingRosterRows`, `BriefingRosterSelection`,
 `BriefingRosterView`, `BriefingRoute`, `BriefingVisit`, `BriefingDetailView`,
 `BriefingRosterScreen`, the generated `spaceport_mobile.swift` and the built
-`SpaceportMobileCore.xcframework`. It added small stand-ins for unrelated app
-types (`PaneActivity`, `HomeAgent.idleLabel`/`milliseconds`, `GoToPane`,
-`MobilePane.displayPaneTitle`, `TerminalPreferences`, `TerminalAppearance`,
-`SyntheticDraftFixture`), and ran the ten real Briefing test files including the
-new `BriefingRosterScreenTests` and the updated `BriefingEntryTests`. The
-harness is not the repository project.
+`SpaceportMobileCore.xcframework`. It added stand-ins for app types outside the
+Briefing slice: `PaneActivity`, `HomeAgent.idleLabel`/`milliseconds`, `GoToPane`,
+`MobilePane.displayPaneTitle`, `TerminalPreferences`, `TerminalAppearance` and
+`SyntheticDraftFixture`. `GoToPane` is the route's destination type, not an
+unrelated helper: the local route tests exercised the stand-in's `Equatable` and
+initializer semantics, and CI `xcode-27` runs the same tests against the real
+type. The harness ran the ten real Briefing test files including the new
+`BriefingRosterScreenTests` and the updated `BriefingEntryTests`. The harness is
+not the repository project.
 
 ```sh
 xcodebuild -project SpaceportMobile.xcodeproj -scheme SpaceportMobile -configuration Debug \
@@ -279,10 +306,13 @@ budget.
 ## Not run
 
 - The repository iOS unit suite on a simulator (blocked by the Xcode 26.0.1 /
-  iOS 27.1 mismatch above); CI `ios-pr-tests.yml` on `xcode-27` runs it.
+  iOS 27.1 mismatch above); CI `ios-pr-tests.yml` on `xcode-27` runs it and
+  exports the simulator-rendered synthetic roster PNGs (`ios-fixture-images-<run_id>`
+  artifact: duplicate names and offline at phone and iPad).
 - `BriefingEntryWorkflowTests` and all UI tests (live simulator/device run).
-- Real iPhone and iPad simulator or device captures of the Briefing roster,
-  VoiceOver announcements, keyboard navigation and Dynamic Type.
+- Real device captures of the Briefing roster, VoiceOver announcements, keyboard
+  navigation and Dynamic Type (manual QA). The simulator-rendered synthetic
+  roster PNGs come from the CI artifact noted in "Native evidence and captures".
 - A real live SSH session through the Briefing screen, including the Terminal
   walk from the roster.
 - Android, desktop GPUI, `just ci`, release builds and other CI-only jobs.
@@ -293,10 +323,15 @@ budget.
 
 - Local Xcode is 26.0.1; the app target requires Xcode 27.1. The harness proves
   the touched files compile and the Briefing tests pass against the generated
-  binding, but it uses stand-ins for a few unrelated app types and is not the
-  repository app target.
-- The After images are SwiftUI `ImageRenderer` renders of the production rows
-  and roster offer at two widths, not screenshots from devices.
+  binding, but it uses stand-ins for app types outside the Briefing slice
+  (including `GoToPane`, the route's destination type, whose `Equatable` and
+  initializer semantics the local route tests exercised) and is not the
+  repository app target. CI `xcode-27` compiles and tests the real types.
+- The mockup's embedded After images are SwiftUI `ImageRenderer` renders of the
+  production rows and roster offer at two widths, with the screen's `ScrollView`
+  wrapper omitted because `ImageRenderer` does not rasterize it; they are not
+  screenshots from devices. The simulator-rendered synthetic roster PNGs come
+  from the CI artifact; real device evidence remains manual QA.
 - The addendum in the mockup records what shipped.
 
 ## Links
