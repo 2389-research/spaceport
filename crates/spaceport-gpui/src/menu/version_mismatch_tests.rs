@@ -9,7 +9,7 @@ use super::{
     },
 };
 use crate::{
-    i18n::fl,
+    i18n::{Localize, fl},
     sidebar::layout_tests::{fixture_window, full_draw},
 };
 use spaceport_client::VersionMismatch;

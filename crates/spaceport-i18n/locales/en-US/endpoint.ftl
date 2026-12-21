@@ -31,6 +31,6 @@ endpoint-catalog-failed = Host catalog: { $error }
 endpoint-reload-config-failed = Reload config: { $error }
 endpoint-activate-failed = Activate: { $error }
 # $device is the device's name.
-endpoint-activation-failed = { $device }: surface activation failed or timed out
+endpoint-activation-failed = { $device }: pane activation failed or timed out
 # $reason is what the connection reported.
-endpoint-activation-failed-because = { $device }: surface activation failed or timed out: { $reason }
+endpoint-activation-failed-because = { $device }: pane activation failed or timed out: { $reason }

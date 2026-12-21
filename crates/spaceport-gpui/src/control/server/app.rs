@@ -18,6 +18,7 @@ use crate::{
     controls::{COMMANDS, Command},
     core_terminals,
     endpoint::Phase,
+    i18n::Localize,
     settings_window,
     window::Refusal,
 };

@@ -1,5 +1,7 @@
 // ABOUTME: Preserves native updater failures and unsupported or busy states.
 // ABOUTME: Keeps Sparkle and trust errors typed until the user-facing boundary.
+use crate::i18n::{Localize, fl};
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("An update check is already in progress.")]
@@ -17,15 +19,15 @@ pub enum Error {
     Unsupported,
 }
 
-impl Error {
-    pub(crate) fn localize(&self) -> String {
+impl Localize for Error {
+    fn localize(&self) -> String {
         match self {
             // A failed check says it was a check before the updater's words.
             Self::InsecureFeed(_) | Self::MissingPublicKey | Self::Trust(_) => {
-                crate::i18n::fl!("updates-error", error = self.to_string())
+                fl!("updates-error", error = self.to_string())
             }
             #[cfg(all(target_os = "macos", feature = "macos-updater"))]
-            Self::Sparkle(_) => crate::i18n::fl!("updates-error", error = self.to_string()),
+            Self::Sparkle(_) => fl!("updates-error", error = self.to_string()),
             other => other.to_string(),
         }
     }
