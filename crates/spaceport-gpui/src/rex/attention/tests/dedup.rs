@@ -134,8 +134,8 @@ fn a_fresh_server_instance_keeps_history_without_fabricating_current_rows() {
         )],
     );
     assert_eq!(inbox.observe(&fresh, NOW + 60), 1);
-    assert!(fresh.agents.iter().all(|agent| agent.block_id != "a"));
-    // The history keeps the event from before the restart.
+    // The history keeps the event from before the restart, and the fresh
+    // reading did not re-report it: its last_seen stays at the old reading.
     let history = inbox.select(
         &Filter {
             history: true,
@@ -144,13 +144,18 @@ fn a_fresh_server_instance_keeps_history_without_fabricating_current_rows() {
         NOW + 60,
     );
     assert_eq!(history.items.len(), 2);
-    assert!(
-        history
-            .items
-            .iter()
-            .any(|item| item.block_id == "a" && item.report_id == "build/approve")
-    );
-    // Reading a fleet with no reports never invents an inbox row.
-    let empty = Inbox::default();
-    assert!(empty.select(&Filter::default(), NOW).items.is_empty());
+    let old = history
+        .items
+        .iter()
+        .find(|item| item.block_id == "a")
+        .unwrap_or_else(|| panic!("the event before the restart stays in history"));
+    assert_eq!(old.report_id, "build/approve");
+    assert_eq!(old.last_seen, NOW);
+    let new = history
+        .items
+        .iter()
+        .find(|item| item.block_id == "b")
+        .unwrap_or_else(|| panic!("the fresh instance's report is a new event"));
+    assert_eq!(new.report_id, "tests");
+    assert_eq!(new.last_seen, NOW + 60);
 }

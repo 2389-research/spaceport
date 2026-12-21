@@ -95,6 +95,12 @@ fn a_report_keeps_its_reason_and_title() {
 
 #[test]
 fn ambiguous_identity_or_status_fails_the_whole_read() {
+    // Seed the process fields so the pointer patches below can corrupt them.
+    let mut base = sample();
+    let record = &mut base["sessions"][0]["blocks"][0]["status"]["records"][0];
+    record["app"] = json!("pi");
+    record["owner"] = json!({"name":"node","pid":1});
+    record["progress"] = json!(1);
     for (field, invalid) in [
         ("/instance_id", json!("")),
         ("/account", json!("")),
@@ -121,8 +127,30 @@ fn ambiguous_identity_or_status_fails_the_whole_read() {
         ),
         ("/sessions/0/blocks/0/status", Value::Null),
         ("/sessions/0/blocks/0/creator_name", json!("plugin")),
+        ("/sessions/0/blocks/0/status/records/0/app", json!(7)),
+        (
+            "/sessions/0/blocks/0/status/records/0/owner",
+            json!({"name":"node","pid":"4242"}),
+        ),
+        (
+            "/sessions/0/blocks/0/status/records/0/owner",
+            json!({"name":"node","pid":-1}),
+        ),
+        (
+            "/sessions/0/blocks/0/status/records/0/owner",
+            json!({"name":7,"pid":4242}),
+        ),
+        (
+            "/sessions/0/blocks/0/status/records/0/progress",
+            json!(40.5),
+        ),
+        (
+            "/sessions/0/blocks/0/status/records/0/progress",
+            json!("40"),
+        ),
+        ("/sessions/0/blocks/0/status/records/0/progress", json!(256)),
     ] {
-        let mut input = sample();
+        let mut input = base.clone();
         *input.pointer_mut(field).unwrap() = invalid;
         assert!(decode(&input).is_err(), "{field}");
     }
@@ -277,7 +305,10 @@ fn unknown_record_fields_are_bounded_and_never_fail_the_read() {
     for index in 0..12 {
         record[format!("f{index}")] = json!(index);
     }
-    record["big"] = json!("x".repeat(MAX_UNKNOWN_BYTES + 1));
+    // Serialized JSON of a string of `MAX_UNKNOWN_BYTES - 2` bytes is exactly
+    // the bound (two quote bytes included): the last size that survives.
+    record["edge"] = json!("x".repeat(MAX_UNKNOWN_BYTES - 2));
+    record["big"] = json!("x".repeat(MAX_UNKNOWN_BYTES - 1));
     record["bad\nkey"] = json!(1);
     value["sessions"][0]["blocks"][0]["status"]["records"] = json!([record]);
     let roster = decode(&value).unwrap();
@@ -287,7 +318,12 @@ fn unknown_record_fields_are_bounded_and_never_fail_the_read() {
         .unwrap()
         .records[0]
         .unknown;
-    assert!(unknown.0.len() <= MAX_UNKNOWN_FIELDS);
+    assert_eq!(unknown.0.len(), MAX_UNKNOWN_FIELDS);
+    let edge = unknown
+        .0
+        .get("edge")
+        .unwrap_or_else(|| panic!("the exactly-{MAX_UNKNOWN_BYTES}-byte field survives"));
+    assert_eq!(serde_json::to_vec(edge).unwrap().len(), MAX_UNKNOWN_BYTES);
     assert!(
         unknown
             .0
@@ -296,6 +332,7 @@ fn unknown_record_fields_are_bounded_and_never_fail_the_read() {
     );
     assert!(!unknown.0.contains_key("big"));
     assert!(!unknown.0.contains_key("bad\nkey"));
+    assert!(unknown.0.keys().all(|key| key != "f7"));
     assert!(
         unknown
             .0

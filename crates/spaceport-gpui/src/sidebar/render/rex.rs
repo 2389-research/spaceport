@@ -294,6 +294,16 @@ impl SpaceportWindow {
         } else {
             state
         };
+        let place = (!m.nested_agents).then_some((space.label.as_str(), None));
+        // A row announces the same parts it paints: the name, the report
+        // activity as the pane, its state, where it runs and its host.
+        let spoken = crate::sidebar::accessibility::agent_name(
+            name,
+            activity.as_deref(),
+            &state,
+            place,
+            look.host,
+        );
         let button = Cell::new(
             m.row_layout,
             RowData::Agent(AgentRow {
@@ -301,7 +311,7 @@ impl SpaceportWindow {
                 name,
                 icon: crate::icons::AgentIcon::from_identity(Some(name)),
                 status: status(row.state),
-                place: (!m.nested_agents).then_some((&space.label, None)),
+                place,
                 pane: activity,
                 status_text: Some(state.as_str().into()),
                 lines: Vec::new(),
@@ -314,7 +324,7 @@ impl SpaceportWindow {
         .debug_selector(move || format!("rex-agent-{index}"))
         .role(Role::ListItem)
         .aria_selected(selected)
-        .aria_label(format!("{} · {state}", row.title))
+        .aria_label(spoken)
         .on_click(cx.listener(move |host, _, window, cx| {
             cx.stop_propagation();
             host.select_rex_device_pane(target.as_deref(), &key, window, cx);

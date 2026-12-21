@@ -500,8 +500,8 @@ you, usually for an approval, `error` is a failure, `done` is finished work,
 and `no report` means the terminal reports no status at all.
 
 `QUERY` keeps the agents whose host, session, block, name, label, report ID,
-kind, title, reason, app, owner or state contains it, and a device whose target
-matches keeps all its agents. `--state` keeps one agent state, spelled
+kind, title, reason, app, owner, progress or state contains it, and a device
+whose target matches keeps all its agents. `--state` keeps one agent state, spelled
 `blocked`, `error`, `working`, `done`, `idle`, `unknown` or `no-report` (a
 terminal that sent no report); it narrows a query-matched device's agents too
 and drops a device left with none. `--target` keeps one saved device by its

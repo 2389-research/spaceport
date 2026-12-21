@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 /// Two connected devices: one with a blocked agent and a child, one empty.
 fn fleet() -> Value {
-    json!({"devices":[
+    json!({"schema":"rex.fleet.v2","devices":[
         {"target":"lab","state":"live","observed_at":42,"sessions":1,"agents":[
             {"session_id":"s","block_id":"a","name":"pi","label":"build","session":"web",
              "state":"blocked","reported":true,"detached":false,"updated_at":99,
@@ -224,10 +224,28 @@ fn a_child_without_a_reason_leaves_no_column_behind() {
 
 #[test]
 fn an_answer_with_no_devices_prints_nothing() {
-    let output = rex::agents_output(json!({"devices":[]}), &Filter::default()).unwrap();
+    let output = rex::agents_output(
+        json!({"schema": "rex.fleet.v2", "devices": []}),
+        &Filter::default(),
+    )
+    .unwrap();
     assert_eq!(output.text, "");
     assert_eq!(
         output.json,
         json!({"schema": "rex.fleet.v2", "devices": []})
     );
+}
+
+#[test]
+fn an_answer_with_another_schema_is_refused_not_printed() {
+    for reply in [
+        json!({"schema": "rex.fleet.v1", "devices": []}),
+        json!({"devices": []}),
+    ] {
+        let error = match rex::agents_output(reply, &Filter::default()) {
+            Err(error) => error,
+            Ok(_) => panic!("a foreign schema is refused, not printed"),
+        };
+        assert_eq!(status(&error), exit::UNSUPPORTED);
+    }
 }

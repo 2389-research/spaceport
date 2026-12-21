@@ -108,7 +108,10 @@ pub struct Status {
 
 /// The most unknown record fields one report keeps, and the most serialized
 /// bytes each may take, so a newer server cannot grow a fleet answer without
-/// bound. Extra fields are dropped; the known record still decodes.
+/// bound. Parsing itself allocates no more than the message frame caps
+/// (`MAX_ROSTER_BYTES` and the control reply bound); only these bounded fields
+/// survive into the answer. Extra fields are dropped; the known record still
+/// decodes.
 const MAX_UNKNOWN_FIELDS: usize = 8;
 const MAX_UNKNOWN_BYTES: usize = 256;
 const MAX_UNKNOWN_KEY_CHARS: usize = 64;
@@ -153,7 +156,6 @@ pub struct Owner {
 #[derive(Deserialize, PartialEq, Serialize)]
 pub struct Record {
     /// The program the terminal names for this record, when it names one.
-    #[serde(default)]
     pub app: Option<String>,
     pub effective_app: Option<String>,
     #[serde(default)]
@@ -163,10 +165,8 @@ pub struct Record {
     #[serde(default)]
     pub msg: Option<String>,
     /// The process that owns the terminal, when the server names one.
-    #[serde(default)]
     pub owner: Option<Owner>,
     /// A bounded progress reading, when the server sends one.
-    #[serde(default)]
     pub progress: Option<u8>,
     #[serde(deserialize_with = "state_name")]
     pub state: State,

@@ -111,14 +111,14 @@ pub(crate) struct Report {
     pub(crate) reason: Option<String>,
     pub(crate) updated_at: Option<u64>,
     /// The program the record names, when it names one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) app: Option<String>,
     /// The process that owns the terminal, when the server names one. It is
     /// process state and never agent or connection state.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) owner: Option<Owner>,
     /// A bounded progress reading, when the server sends one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) progress: Option<u8>,
     /// Fields a newer server sent that this client does not know, bounded.
     #[serde(default, skip_serializing_if = "Unknown::is_empty")]
@@ -340,6 +340,9 @@ impl Report {
                 .owner
                 .as_ref()
                 .is_some_and(|owner| has(&owner.name) || has(&owner.pid.to_string()))
+            || self
+                .progress
+                .is_some_and(|progress| has(&progress.to_string()))
             || has(state_word(self.state, true))
     }
 }

@@ -625,3 +625,50 @@ fn search_by_device_name_draws_every_terminal_that_device_reports(cx: &mut gpui:
     assert!(cx.debug_bounds("sidebar-search-hit-1").is_some());
     assert!(cx.debug_bounds("sidebar-search-hit-2").is_none());
 }
+
+#[gpui::test]
+fn rex_agent_a11y_names_say_the_report_activity(cx: &mut gpui::TestAppContext) {
+    let (_view, cx) = cx.add_window_view(|window, cx| {
+        let mut monitor = crate::rex::Monitor::alongside_herdr();
+        monitor.device = Some("lab".into());
+        monitor.publish(reporting());
+        monitor.register(cx);
+        fixture_window(window, cx)
+    });
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    cx.run_until_parked();
+    cx.simulate_accessibility_activation();
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let tree = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .unwrap_or_else(|| panic!("accessibility was activated"));
+    let tree: serde_json::Value = serde_json::from_str(&tree).unwrap();
+    let labels: Vec<String> = tree["nodes"]
+        .as_object()
+        .unwrap()
+        .values()
+        .filter_map(|node| {
+            (node["aria"]["role"] == "ListItem")
+                .then(|| node["aria"]["label"].as_str().map(str::to_owned))
+                .flatten()
+        })
+        .collect();
+    let blocked = crate::i18n::fl!("sidebar-rex-blocked");
+    let working = crate::i18n::fl!("sidebar-rex-working");
+    let blocked_name = labels
+        .iter()
+        .find(|label| label.contains("rm -rf build"))
+        .unwrap_or_else(|| panic!("the blocked child has a row: {labels:?}"));
+    assert_eq!(
+        blocked_name,
+        &format!("pi, rm -rf build · waiting for approval, {blocked}, studio, lab")
+    );
+    let working_name = labels
+        .iter()
+        .find(|label| label.contains("running tests"))
+        .unwrap_or_else(|| panic!("the working row is named: {labels:?}"));
+    assert_eq!(
+        working_name,
+        &format!("pi, running tests, {working}, studio, lab")
+    );
+}

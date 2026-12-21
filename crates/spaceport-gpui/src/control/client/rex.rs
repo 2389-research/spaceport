@@ -78,7 +78,9 @@ use crate::control::protocol::{Request, Response, RexOp};
 use crate::rex::attention::{Document as AttentionDocument, Receipt};
 use crate::rex::fleet::Filter;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
-use crate::rex::fleet::{Agent, Fleet, connection_word, driving, state_word};
+use crate::rex::fleet::{
+    Agent, Document as FleetDocument, Fleet, SCHEMA, connection_word, driving, state_word,
+};
 use serde::Deserialize;
 use serde_json::Value;
 use spaceport_rex_client::Roster;
@@ -532,7 +534,13 @@ pub(super) fn output(json: Value) -> crate::Result<Output> {
 /// The supervision list, and the same rows as JSON for another agent to read.
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub(super) fn agents_output(json: Value, filter: &Filter) -> crate::Result<Output> {
-    let mut fleet = Fleet::deserialize(&json).map_err(crate::control::Error::Json)?;
+    let document = FleetDocument::deserialize(&json).map_err(crate::control::Error::Json)?;
+    if document.schema != SCHEMA {
+        return Err(watch::incompatible());
+    }
+    let mut fleet = Fleet {
+        devices: document.devices,
+    };
     fleet.retain(filter);
     let mut lines = Vec::new();
     let mut applied = Vec::new();

@@ -155,7 +155,7 @@ fn unread_events_sit_under_their_own_heading_with_a_count_beside_agents(
 
 #[gpui::test]
 fn acknowledging_a_row_settles_that_event_and_leaves_the_rest(cx: &mut gpui::TestAppContext) {
-    let (_, cx) = cx.add_window_view(window(two()));
+    let (view, cx) = cx.add_window_view(window_with(two(), Some("lab")));
     cx.simulate_resize(size(px(1280.), px(780.)));
     cx.update(|window, cx| full_draw(window, cx).clear(cx));
     let before = listed(cx);
@@ -169,6 +169,9 @@ fn acknowledging_a_row_settles_that_event_and_leaves_the_rest(cx: &mut gpui::Tes
         before[1..].to_vec(),
         "the row's own event is the one settled"
     );
+    // Acknowledge sits inside the clickable row: settling it must not open
+    // the terminal it names.
+    view.read_with(cx, |host, cx| assert!(host.rex_pane_key(cx).is_none()));
     assert!(
         cx.debug_bounds("inbox-1").is_none(),
         "a settled event leaves the section"
@@ -185,11 +188,12 @@ fn acknowledging_a_row_settles_that_event_and_leaves_the_rest(cx: &mut gpui::Tes
     assert!(listed(cx).is_empty());
     assert!(cx.debug_bounds("agents-unread").is_none());
     assert!(cx.debug_bounds("header-inbox").is_none());
+    view.read_with(cx, |host, cx| assert!(host.rex_pane_key(cx).is_none()));
 }
 
 #[gpui::test]
 fn a_snoozed_row_leaves_the_inbox_until_its_deadline(cx: &mut gpui::TestAppContext) {
-    let (_, cx) = cx.add_window_view(window(two()));
+    let (view, cx) = cx.add_window_view(window_with(two(), Some("lab")));
     cx.simulate_resize(size(px(1280.), px(780.)));
     cx.update(|window, cx| full_draw(window, cx).clear(cx));
     let before = listed(cx);
@@ -198,6 +202,8 @@ fn a_snoozed_row_leaves_the_inbox_until_its_deadline(cx: &mut gpui::TestAppConte
     cx.run_until_parked();
     cx.update(|window, cx| full_draw(window, cx).clear(cx));
     assert_eq!(listed(cx), before[1..].to_vec());
+    // Snooze sits inside the clickable row: it settles the event alone.
+    view.read_with(cx, |host, cx| assert!(host.rex_pane_key(cx).is_none()));
     assert!(
         cx.debug_bounds("inbox-1").is_none(),
         "a snoozed event is held out of the section"

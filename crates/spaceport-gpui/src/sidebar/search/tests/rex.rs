@@ -20,8 +20,9 @@ fn observation() -> crate::rex::Observation {
                  "window_id":"w","layer_id":"l","status":{"records":[
                     {"id":"build","effective_app":"pi","state":"idle",
                      "updated_at":"2026-12-13T15:44:32Z"},
-                    {"id":"build/approve","effective_app":"pi","kind":"permission",
+                    {"id":"build/approve","app":"node","effective_app":"pi","kind":"permission",
                      "state":"blocked","title":"rm -rf build","msg":"waiting for approval",
+                     "owner":{"name":"node","pid":4242},"progress":40,
                      "updated_at":"2026-12-13T15:45:32Z"}
                  ]}},
                 {"block_id":"b","label":"tests","creator_name":"com.superlogical.terminal",
@@ -67,6 +68,16 @@ fn a_report_reason_kind_and_state_word_each_reach_a_hit() {
     );
     assert_eq!(working.context, "a@lab · studio");
     assert_eq!(working.status, Some(AgentStatus::Working));
+}
+
+#[test]
+fn a_process_owner_and_progress_reach_the_same_hit() {
+    let observation = observation();
+    // The fleet and CLI match the owner pid and progress; the sidebar does too.
+    let pid = hit(rex_hits(&observation, Some("a@lab"), "4242"), Some("a"));
+    assert_eq!(pid.text, "4242");
+    let progress = hit(rex_hits(&observation, Some("a@lab"), "40"), Some("a"));
+    assert_eq!(progress.text, "40");
 }
 
 #[test]

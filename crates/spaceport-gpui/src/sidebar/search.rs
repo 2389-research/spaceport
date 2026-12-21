@@ -468,14 +468,22 @@ fn row_match_text(row: &crate::rex::Row, query: &str) -> Option<(String, Range<u
     let mut texts: Vec<&str> = vec![&row.title, &row.label, &row.key.0, &row.key.1];
     texts.extend(row.agent.as_deref());
     texts.extend(state);
+    let mut numbers = Vec::new();
     for report in &row.reports {
         texts.push(&report.id);
         texts.extend(report.kind.as_deref());
         texts.extend(report.title.as_deref());
         texts.extend(report.reason.as_deref());
         texts.extend(report.app.as_deref());
-        texts.extend(report.owner.as_ref().map(|owner| owner.name.as_str()));
+        if let Some(owner) = &report.owner {
+            texts.push(&owner.name);
+            numbers.push(owner.pid.to_string());
+        }
+        if let Some(progress) = report.progress {
+            numbers.push(progress.to_string());
+        }
     }
+    texts.extend(numbers.iter().map(String::as_str));
     texts
         .into_iter()
         .find_map(|text| find(text, query).map(|range| (text.to_owned(), range)))

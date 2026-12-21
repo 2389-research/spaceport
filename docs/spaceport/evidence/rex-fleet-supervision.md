@@ -26,8 +26,8 @@ attached g1253 files were not touched.
 Published design mockup (before/after, interactive filters and inbox rows):
 
 - Slug: `spaceport-rex-fleet-supervision`
-- URL: <https://artifacts.folk-fujita.ts.net/a/spaceport-rex-fleet-supervision>
-- Read back with `curl -fsS`: HTTP 200, 23125 bytes rendered.
+- URL: <https://artifacts.folk-fujita.ts.net/p/spaceport-rex-fleet-supervision/>
+- Read back with `curl -fsS`: HTTP 200 on `/p/` (42674 bytes rendered page HTML) and `/a/` (23125 bytes) both resolve.
 
 The page is a design rendering of the existing sidebar and CLI shapes, not a
 capture from a running native window (no disposable Rex server or live native
@@ -42,11 +42,11 @@ session was available).
 | `crates/spaceport-rex-client/src/tests/roster.rs` | fixtures for process/owner/progress/unknown preservation and the unknown-field bounds |
 | `crates/spaceport-gpui/src/rex/fleet.rs` | `Report` carries `app`/`owner`/`progress`/`unknown`, activity helpers, `Filter`/`StateFilter`, and `rex.fleet.v2` |
 | `crates/spaceport-gpui/src/rex.rs` | `Row::matches` covers report text, state word, IDs, app and owner; `Row::activity` names the most urgent report that says what the terminal is doing |
-| `crates/spaceport-gpui/src/sidebar/render/rex.rs` | every terminal with a state is an agent row, including one naming no program; the row shows the report title/reason in the pane slot |
+| `crates/spaceport-gpui/src/sidebar/render/rex.rs` | every terminal with a state is an agent row, including one naming no program; the row shows the report title/reason in the pane slot and announces the same parts through `accessibility::agent_name` |
 | `crates/spaceport-gpui/src/sidebar/render/inbox.rs` | clicking an unread event row opens its exact pane via `select_rex_device_pane` (`target` empty → window surface); acknowledge and snooze stop propagation and stay separate |
-| `crates/spaceport-gpui/src/sidebar/search.rs` | search matches report reason/kind/title/ID, app/owner, state word, host and native IDs; every matching terminal in a workspace is a hit; a workspace label still keeps one hit |
-| `crates/spaceport-gpui/src/control/client/rex.rs` | `rex agents` text prints root activity, report title/reason, app, owner and progress; JSON carries the same rows; filters apply to the same answer |
-| `crates/spaceport-gpui/src/cli/control.rs`, `cli/control/rex.rs`, `cli/control/rex.rs` `REX_USAGE`, `control/client.rs` | `rex agents [QUERY] [--state STATE] [--target TARGET]` parsing, help and dispatch |
+| `crates/spaceport-gpui/src/sidebar/search.rs` | search matches report reason/kind/title/ID, app/owner name and pid, progress, state word, host and native IDs; every matching terminal in a workspace is a hit; a workspace label still keeps one hit |
+| `crates/spaceport-gpui/src/control/client/rex.rs` | `rex agents` text prints root activity, report title/reason, app, owner and progress; JSON carries the same rows; filters apply to the same answer; a foreign fleet schema is refused through the watch loop's `incompatible()` refusal |
+| `crates/spaceport-gpui/src/cli/control.rs`, `cli/control/rex.rs` (`REX_USAGE` and parser), `control/client.rs` | `rex agents [QUERY] [--state STATE] [--target TARGET]` parsing, help and dispatch |
 | `crates/spaceport-gpui/src/control/server/rex.rs` | a named `rex focus` target the app does not hold is `not_found` ("No Rex device has that target") on the samples path too |
 | Tests | `rex/fleet/tests.rs`, `rex/attention/tests/dedup.rs`, `sidebar/layout_tests/rex.rs`, `sidebar/layout_tests/rex_inbox.rs`, `sidebar/search/tests/rex.rs`, `control/client/tests/rex_agents.rs`, `control/client/tests/family_help.txt`, `control/client/tests/wire.rs`, `control/server/tests/rex.rs`, `control/server/tests/rex_attention.rs`, `control/server/tests/rex_watch.rs`, `cli/tests/control_commands.rs` |
 | Docs | `docs/cli.md`, `skills/spaceport/SKILL.md`, `docs/spaceport/docs/09-rex-contract.md`, `docs/spaceport/docs/11-rex-runtime-interfaces.md` |
@@ -91,26 +91,30 @@ session was available).
 ```
 $ cargo test --locked -p spaceport-rex-client --lib
 running 223 tests
-test result: ok. 217 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 1.21s
+test result: ok. 217 passed; 0 failed; 6 ignored; 0 measured; 0 filtered out; finished in 2.99s
 
 $ cargo test --locked -p spaceport-rex-runtime --lib
 test result: ok. 76 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
 $ cargo test --locked -p spaceport-control-protocol
-test result: ok. 115 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+test result: ok. 115 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
-$ cargo test --locked -p spaceport-gpui --bin spaceport -- rex:: sidebar::layout_tests::rex:: sidebar::layout_tests::rex_inbox:: control::client::tests::rex_agents control::client::tests::rex_attention control::server::tests::rex_watch control::server::tests::rex_attention
-test result: ok. 381 passed; 0 failed; 0 ignored; 0 measured; 5229 filtered out; finished in 1.42s
+$ cargo test --locked -p spaceport-gpui --bin spaceport -- rex:: sidebar::layout_tests::rex:: sidebar::layout_tests::rex_inbox:: sidebar::search::tests::rex control::client::tests::rex_agents control::client::tests::rex_attention control::server::tests::rex_watch control::server::tests::rex_attention control::client::tests::family_help control::client::tests::wire
+test result: ok. 388 passed; 0 failed; 0 ignored; 0 measured; 5225 filtered out; finished in 1.79s
 
 $ cargo test --locked -p spaceport-gpui --test cli
-test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.95s
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.35s
+
+$ cargo test --locked -p spaceport-gpui --bin spaceport -- control::client::tests::family_help control::client::tests::wire
+running 4 tests
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; finished in 0.09s
 
 $ cargo clippy --locked -p spaceport-rex-client -p spaceport-gpui -p spaceport-control-protocol --all-targets -- -D warnings
-Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.08s
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 16.22s
 
 $ just check-spec
-Ran 54 tests in 1.499s
+Ran 54 tests in 2.077s
 OK
 ... "result": "passed", "acceptance": 87, "tasks": 23, "decisions": 82 ...
 
@@ -129,6 +133,34 @@ $ just check-i18n
 $ cargo fmt --all -- --check
 FMT-CLEAN
 ```
+
+## Review follow-up
+
+Review round on `feat/1049-rex-supervise`: rex-client core OK (P2s), CLI/docs
+COMMENT (P2s), GPUI projection/sidebar/search COMMENT with one P1 and P2s.
+All fixed in the follow-up commit; every reviewer P2 is dispositioned here.
+
+| Finding | Disposition |
+| --- | --- |
+| P1 — Rex agent row's accessible name omitted report activity (`render/rex.rs` aria label vs pane slot) | Fixed. The row now builds its spoken name through `accessibility::agent_name(name, activity, state, place, host)`, the same composition as the Herdr agent path, so a blocked child announces `pi, rm -rf build · waiting for approval, Blocked, studio, lab`. `rex_agent_a11y_names_say_the_report_activity` reads the activated accessibility tree and asserts both the blocked child and an unchanged working row. |
+| P2a — Search parity on owner pid | Fixed. `row_match_text` includes `owner.pid` and `progress`; `Report::matches` matches `progress` too so the row filter and text search agree with the fleet/CLI query. `a_process_owner_and_progress_reach_the_same_hit` covers both values. |
+| P2b — Acknowledge/snooze inside the now-clickable inbox row | Fixed. `acknowledging_a_row_settles_that_event_and_leaves_the_rest` and `a_snoozed_row_leaves_the_inbox_until_its_deadline` run against a window holding the event's `lab` device and assert `rex_pane_key` stays `None` after each action. |
+| P2c — Vacuous tail in the fresh-instance attention test | Fixed. The restart test now asserts the old event keeps its original `last_seen` (the fresh instance did not re-report it) and the new terminal's event carries the later reading; the fixture-only and empty-inbox assertions were removed. |
+| P2d — One-shot `rex agents` never checked the schema | Fixed. `agents_output` deserializes `fleet::Document` and refuses a schema other than `SCHEMA` (or a document without one) through the watch loop's shared `incompatible()` refusal; `an_answer_with_another_schema_is_refused_not_printed` asserts the unsupported exit status for a v1 and a schema-less reply. |
+| P2e — rex-client malformed and bound tests; redundant defaults | Fixed. `ambiguous_identity_or_status_fails_the_whole_read` seeds `app`/`owner`/`progress` and pointer-patches each wrong type (`owner.pid` string and negative, `progress` float/string/>255, `app` number, owner name number). The bound test asserts exactly 8 kept fields and one serialized value of exactly `MAX_UNKNOWN_BYTES`; the `MAX_UNKNOWN_BYTES` doc names the parse-time frame caps; redundant `#[serde(default)]` was dropped from the new `Option` fields in `Record` and `Report`. |
+| P2f — Docs | Fixed here: duplicate `cli/control/rex.rs` row corrected, `/p/` mockup URL used consistently, the family-help/wire guard command added to the checks, and this review section added. |
+
+Recorded forward items (pre-existing or accepted, not changed this round):
+
+- `select_rex_pane` calls `request_rex_input` for a selected pane on macOS/Linux;
+  that is the pre-existing sidebar selection path, also used by the inbox row,
+  and was not introduced or changed here.
+- Clicking an inbox row for a missing target (or a pane a stale device no
+  longer holds) is a silent no-op: `select_rex_device_pane` returns false and
+  nothing is selected or settled. This follows the attention contract that an
+  event is a record of what the app last read, not proof the pane is there
+  now; naming the refusal in the status bar is a possible future refinement.
+
 
 ## Not run / limits
 
