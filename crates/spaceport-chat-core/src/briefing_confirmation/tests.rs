@@ -1,7 +1,9 @@
 //! What a confirmed action binds, and what ends it before it is written.
 
 use super::*;
-use spaceport_chat_protocol::{Question, QuestionField, QuestionKind, QuestionOption};
+use spaceport_chat_protocol::{
+    Answer, FieldAnswer, QuestionField, QuestionKind, QuestionOption, QuestionValue,
+};
 use spaceport_client::session_key::Location;
 
 mod cleared;
@@ -13,35 +15,46 @@ mod session;
 /// to it so far.
 const REVISION: u64 = 3;
 
-/// One provider process, named by the caller's own type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Incarnation(u64);
-
-/// What a person may ask the agent for, named by the caller's own type. The
-/// module never reads which action this is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Step {
-    Message,
-    Steer,
+/// The stream epoch the fixture session was read in.
+fn epoch() -> Uuid {
+    Uuid::from_u128(1)
 }
 
-/// The key of a fixture session.
-type Key = SessionKey<&'static str, u32, &'static str>;
+/// The provider process the fixture review was made in.
+fn incarnation() -> Incarnation {
+    Incarnation::Observed {
+        pid: 9,
+        started_ticks: 0,
+    }
+}
 
-/// The fixture confirmation: one steer, its payload, and every fact the
-/// review rested on.
-type Held = Confirmation<&'static str, u32, &'static str, Incarnation, Step, String>;
+/// Another provider process holding the same conversation.
+fn other_incarnation() -> Incarnation {
+    Incarnation::Observed {
+        pid: 10,
+        started_ticks: 0,
+    }
+}
 
-/// The fixture session on `host-1`, holding `conversation`.
-fn session(pane: &str, conversation: Option<&'static str>) -> Key {
+/// The provider session, stream epoch and process the fixture review was made
+/// in.
+fn provider() -> ProviderIdentity {
+    ProviderIdentity::new("c0ffee", epoch(), incarnation())
+        .expect("the fixture conversation names a provider session")
+}
+
+/// The fixture session on `host-1`.
+fn session(pane: &str, conversation: Option<&str>) -> Session {
     session_on("host-1", pane, conversation)
 }
 
 /// The fixture session: pane `pane` of boot `boot-1` on `host`, holding
 /// `conversation` when one is named.
-fn session_on(host: &'static str, pane: &str, conversation: Option<&'static str>) -> Key {
-    let place = Location::herdr(host, "boot-1", pane).expect("the fixture pane names a place");
-    SessionKey::new(place, conversation).expect("the fixture key names a session")
+fn session_on(host: &str, pane: &str, conversation: Option<&str>) -> Session {
+    let place = Location::herdr(Host::Ssh(host.into()), "boot-1", pane)
+        .expect("the fixture pane names a place");
+    SessionKey::new(place, conversation.map(str::to_owned))
+        .expect("the fixture key names a session")
 }
 
 /// One required choice, whose options are deliberately out of alphabetical
@@ -73,6 +86,18 @@ fn survey() -> Question {
     }
 }
 
+/// The fixture survey answered with the option it offers first.
+fn answered() -> Answer {
+    Answer::Submit {
+        answers: vec![FieldAnswer {
+            field: "scope".into(),
+            value: QuestionValue::Choice {
+                id: "painter".into(),
+            },
+        }],
+    }
+}
+
 /// The request the person read: the fixture survey, read in generation 4.
 fn request() -> BriefingRequest {
     request_read(QuestionId(7), 4)
@@ -93,71 +118,80 @@ fn request_rewritten() -> BriefingRequest {
     BriefingRequest::new(question, 4).expect("the revised survey fits")
 }
 
-/// The confirmation of a steer with the fixture payload, for `request`.
-fn confirm(request: BriefingRequest) -> Held {
+/// The confirmation of a submit with the fixture answer, for `request`.
+fn confirm(request: BriefingRequest) -> Confirmation {
     confirm_at(request, REVISION)
 }
 
-/// The confirmation of a steer with the fixture payload, for `request` read at
+/// The confirmation of a submit with the fixture answer, for `request` read at
 /// draft revision `edit_revision`.
-fn confirm_at(request: BriefingRequest, edit_revision: u64) -> Held {
+fn confirm_at(request: BriefingRequest, edit_revision: u64) -> Confirmation {
     Confirmation::new(
         session("pane-1", Some("c0ffee")),
         ConnectionGeneration::new(4),
-        Incarnation(9),
+        provider(),
         request,
-        Step::Steer,
-        "go on".to_owned(),
+        Outcome::Submit,
+        answered(),
         edit_revision,
     )
     .expect("the fixture request was read in the fixture generation")
 }
 
 /// The confirmation of the fixture request.
-fn confirmation() -> Held {
+fn confirmation() -> Confirmation {
     confirm(request())
 }
 
 /// What the client reads now, owned by the test so each case changes one fact
 /// and leaves the rest agreeing with [`confirmation`].
 struct Live {
-    action: Step,
+    action: Outcome,
     edit_revision: u64,
+    epoch: Uuid,
     generation: ConnectionGeneration,
     incarnation: Incarnation,
-    key: Key,
-    payload: String,
+    key: Session,
+    payload: Answer,
+    question: Option<Question>,
     request: Option<BriefingRequest>,
+    session_id: Option<&'static str>,
 }
 
 impl Live {
     /// The reading that agrees with [`confirmation`] on every fact.
     fn agreeing() -> Self {
         Self {
-            action: Step::Steer,
+            action: Outcome::Submit,
             edit_revision: REVISION,
+            epoch: epoch(),
             generation: ConnectionGeneration::new(4),
-            incarnation: Incarnation(9),
+            incarnation: incarnation(),
             key: session("pane-1", Some("c0ffee")),
-            payload: "go on".to_owned(),
+            payload: answered(),
+            question: Some(survey()),
             request: Some(request()),
+            session_id: Some("c0ffee"),
         }
     }
 
-    fn current(&self) -> Current<'_, &'static str, u32, &'static str, Incarnation, Step, String> {
+    fn current(&self) -> Current<'_> {
         Current {
             action: &self.action,
             edit_revision: self.edit_revision,
+            epoch: self.epoch,
             generation: self.generation,
             incarnation: &self.incarnation,
             key: &self.key,
             payload: &self.payload,
+            question: self.question.as_ref(),
             request: self.request.as_ref(),
+            session_id: self.session_id,
         }
     }
 }
 
 /// The answer to `held` asked against `live`.
-fn check(held: Held, live: &Live) -> Result<Confirmed<Step, String>, Refusal> {
+fn check(held: Confirmation, live: &Live) -> Result<Confirmed, Refusal> {
     held.check(live.current())
 }

@@ -2,8 +2,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::{
-    Error, briefing_confirmation, briefing_delivery, briefing_request, briefing_search, env,
-    session::Refusal, widgets,
+    Error, briefing_confirmation, briefing_delivery, briefing_search, env, session::Refusal,
+    widgets,
 };
 use spaceport_chat_protocol::{AnswerError, ByeReason, CommandId, Cursor, QuestionId, Rejection};
 use spaceport_client::{briefing_ranges::Refusal as RangeRefusal, session_key::Match};
@@ -27,7 +27,6 @@ fn every_chat_variant_has_a_message() {
         Error::Apply(protocol()),
         Error::BriefingConfirmation(briefing_confirmation::Error::Generation),
         Error::BriefingDelivery(briefing_delivery::Error::Uncorrelated),
-        Error::BriefingRequest(briefing_request::Error::Generation { read: 4, now: 5 }),
         Error::BriefingSearch(briefing_search::Refused::EmptyTerm),
         Error::Busy,
         Error::Closed,
@@ -96,24 +95,17 @@ fn every_delivery_refusal_has_an_honest_localized_message() {
 }
 
 #[test]
-fn every_briefing_request_refusal_has_a_message() {
-    assert_localized(&[
-        briefing_request::Error::Answer(AnswerError::MissingField {
-            field: "scope".into(),
-        }),
-        briefing_request::Error::Generation { read: 4, now: 5 },
-        briefing_request::Error::Unsupported {
-            field: "attachment".into(),
-        },
-    ]);
-}
-
-#[test]
 fn every_briefing_confirmation_refusal_has_a_message() {
     assert_localized(&[
         briefing_confirmation::Error::Action,
         briefing_confirmation::Error::Edited,
+        briefing_confirmation::Error::Epoch {
+            live: uuid::Uuid::from_u128(2),
+            reviewed: uuid::Uuid::from_u128(1),
+        },
         briefing_confirmation::Error::Generation,
+        briefing_confirmation::Error::Identity(Match::Stale),
+        briefing_confirmation::Error::Identity(Match::Terminal),
         briefing_confirmation::Error::Incarnation,
         briefing_confirmation::Error::Payload,
         briefing_confirmation::Error::Replaced,

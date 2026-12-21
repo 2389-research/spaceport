@@ -22,9 +22,6 @@ pub enum Error {
     /// Handing that action's answer to the session that carries it.
     #[error(transparent)]
     BriefingDelivery(#[from] crate::briefing_delivery::Error),
-    /// Answering a source-supplied briefing request.
-    #[error(transparent)]
-    BriefingRequest(#[from] crate::briefing_request::Error),
     /// Searching the bounded copy this client retains of one conversation.
     #[error(transparent)]
     BriefingSearch(#[from] crate::briefing_search::Refused),

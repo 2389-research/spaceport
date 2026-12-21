@@ -18,21 +18,16 @@ use crate::chat::session::{Delivery, Session};
 use spaceport_chat_core::briefing_delivery::{Answers, ProviderIdentity};
 use spaceport_chat_core::briefing_request::BriefingRequest;
 use spaceport_chat_protocol::{CommandId, SessionInfo};
-use spaceport_client::session_key::{ConnectionGeneration, Location, SessionKey};
+use spaceport_client::session_key::ConnectionGeneration;
 use spaceport_settings::{Config, Theme};
-
-/// The provider process the fixture review was made in.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Incarnation(u64);
 
 /// The provider conversation the fixture transcript names.
 const CONVERSATION: &str = "c0ffee";
 /// The connection generation the fixture request was read in.
 const GENERATION: u64 = 4;
 
-type Key = SessionKey<&'static str, u32, &'static str>;
-type Recorded = Reviewed<&'static str, u32, &'static str, Incarnation>;
-type Facts = Authority<&'static str, u32, &'static str, Incarnation>;
+type Recorded = Reviewed;
+type Facts = Authority;
 
 /// Syncs `questions` into `forms` in `epoch`, as the chat does for the pending
 /// requests a snapshot lists.
@@ -88,16 +83,13 @@ fn request() -> BriefingRequest {
 }
 
 /// The session facts a review is recorded in: the pane `host-1`/`boot-1`/`p1`
-/// in [`CONVERSATION`], read in [`GENERATION`], held by
-/// [`Incarnation(9)`](Incarnation), waiting on the fixture request.
+/// in [`CONVERSATION`], read in [`GENERATION`], held by process 9, waiting on
+/// the fixture request.
 fn authority() -> Facts {
-    let place = Location::herdr("host-1", "boot-1", "p1").expect("the fixture pane names a place");
-    let key: Key =
-        SessionKey::new(place, Some(CONVERSATION)).expect("the fixture key names a conversation");
     Facts {
         generation: ConnectionGeneration::new(GENERATION),
-        key,
-        provider: ProviderIdentity::new(CONVERSATION, epoch(1), Incarnation(9))
+        key: fixture_key("p1"),
+        provider: ProviderIdentity::new(CONVERSATION, epoch(1), fixture_incarnation(9))
             .expect("the fixture conversation names a provider session"),
         request: request(),
     }
@@ -111,21 +103,15 @@ fn record(forms: &Forms, facts: Facts, cx: &mut TestAppContext) -> Recorded {
 
 /// The live reading of the reviewed session, naming the draft `card` and the
 /// `payload` the form would send for it.
-fn live<'a>(
-    card: &Card,
-    payload: &'a Answer,
-) -> Live<'a, &'static str, u32, &'static str, Incarnation> {
-    let place = Location::herdr("host-1", "boot-1", "p1").expect("the fixture pane names a place");
-    let key: Key =
-        SessionKey::new(place, Some(CONVERSATION)).expect("the fixture key names a conversation");
+fn live<'a>(card: &Card, payload: &'a Answer) -> Live<'a> {
     Live {
         action: Outcome::Submit,
         edit_revision: card
             .edit_revision()
             .expect("a reviewed draft names a revision"),
         generation: ConnectionGeneration::new(GENERATION),
-        incarnation: Incarnation(9),
-        key,
+        incarnation: fixture_incarnation(9),
+        key: fixture_key("p1"),
         payload,
         request: Some(request()),
     }

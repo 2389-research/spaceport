@@ -211,7 +211,7 @@ impl SpaceportWindow {
                     if self.chat_agents_known() {
                         actions.push(Action::ChatUnavailable(fl!(
                             "chat-entry-no-agents",
-                            host = entry.host.label()
+                            host = crate::chat::host_label(&entry.host)
                         )));
                     }
                 } else {

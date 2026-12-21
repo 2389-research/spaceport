@@ -68,26 +68,23 @@ use spaceport_chat_core::session::Session;
 use spaceport_chat_protocol::ClientMessage;
 
 /// What a form holds: its draft alone, or its draft and the one review of it.
-enum State<H, T, C, I> {
+enum State {
     Editing,
-    Reviewed(Box<Reviewed<H, T, C, I>>),
+    Reviewed(Box<Reviewed>),
 }
 
 /// The stage one question's form stands in, holding at most one review.
-///
-/// `H`, `T`, `C` and `I` are the reviewed session's own types, as
-/// [`Reviewed`] names them; nothing here inspects them.
-pub(crate) struct Stage<H, T, C, I> {
-    state: State<H, T, C, I>,
+pub(crate) struct Stage {
+    state: State,
 }
 
-impl<H, T, C, I> Default for Stage<H, T, C, I> {
+impl Default for Stage {
     fn default() -> Self {
         Self::editing()
     }
 }
 
-impl<H, T, C, I> Stage<H, T, C, I> {
+impl Stage {
     /// A form a person is editing, holding no review.
     pub(crate) fn editing() -> Self {
         Self {
@@ -96,7 +93,7 @@ impl<H, T, C, I> Stage<H, T, C, I> {
     }
 
     /// The one review this stage holds, while it holds one.
-    pub(crate) fn held(&self) -> Option<&Reviewed<H, T, C, I>> {
+    pub(crate) fn held(&self) -> Option<&Reviewed> {
         match &self.state {
             State::Editing => None,
             State::Reviewed(reviewed) => Some(reviewed),
@@ -116,7 +113,7 @@ impl<H, T, C, I> Stage<H, T, C, I> {
         &mut self,
         card: &Card,
         action: Outcome,
-        authority: Authority<H, T, C, I>,
+        authority: Authority,
         cx: &App,
     ) -> Result<(), Refusal> {
         if matches!(self.state, State::Reviewed(_)) {
@@ -171,15 +168,9 @@ impl<H, T, C, I> Stage<H, T, C, I> {
         answers: &mut Answers,
         session: &mut Session,
         card: &Card,
-        live: Live<'_, H, T, C, I>,
+        live: Live<'_>,
         receipts: &mut Receipts,
-    ) -> Result<ClientMessage, Refusal>
-    where
-        C: PartialEq,
-        H: PartialEq,
-        I: PartialEq,
-        T: PartialEq,
-    {
+    ) -> Result<ClientMessage, Refusal> {
         let State::Reviewed(reviewed) = std::mem::replace(&mut self.state, State::Editing) else {
             return Err(Refusal::Nothing);
         };

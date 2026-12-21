@@ -28,11 +28,6 @@ error-chat-stream = chat change { $got } does not follow { $after }
 error-chat-version = the chat program speaks protocol version { $version }
 
 # The briefing request a window holds while it is answered.
-# $read is the connection generation that read the request; $now is the one
-# asking.
-error-chat-briefing-generation = the request was read in connection generation { $read }, not { $now }
-# $field is a field of a kind this window cannot show.
-error-chat-briefing-unsupported = this window cannot show the requested field { $field }
 error-chat-briefing-answer = the answer does not match the requested fields
 
 # The action a person confirmed in a briefing detail, refused before it is

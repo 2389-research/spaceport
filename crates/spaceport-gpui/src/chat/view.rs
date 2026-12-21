@@ -716,7 +716,7 @@ impl SpaceportWindow {
                 div()
                     .debug_selector(|| "chat-identity-host".into())
                     .flex_none()
-                    .child(identity.host.label()),
+                    .child(crate::chat::identity::host_label(&identity.host)),
             )
             .children(identity.folder.as_ref().map(|folder| {
                 div()

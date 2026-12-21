@@ -3,7 +3,7 @@
 # the Localize impl and Fluent message that repeat the Display text, or by making the
 # two sentences differ where the user needs different words from the log line.
 1	crates/spaceport-browser/src/localize/tests.rs
-8	crates/spaceport-chat-core/src/localize/tests.rs
+7	crates/spaceport-chat-core/src/localize/tests.rs
 2	crates/spaceport-chat-protocol/src/localize/tests.rs
 6	crates/spaceport-client/src/localize/tests/root.rs
 2	crates/spaceport-client/src/localize/tests/terminal_attach.rs

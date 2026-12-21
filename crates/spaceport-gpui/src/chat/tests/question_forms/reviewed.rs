@@ -7,26 +7,22 @@
 //! holds, and none of them writes a command.
 
 use super::*;
-use crate::chat::question_form::reviewed::{Authority, Held, Refusal, Reviewed};
+use crate::chat::question_form::reviewed::{Authority, Refusal, Reviewed};
 use crate::chat::question_form::{Card, CardError, Edits, Empty, Forms, Outcome};
+use spaceport_chat_core::briefing_confirmation::Confirmation;
 use spaceport_chat_core::briefing_delivery::ProviderIdentity;
 use spaceport_chat_core::briefing_request::BriefingRequest;
-use spaceport_client::session_key::{ConnectionGeneration, Location, SessionKey};
+use spaceport_client::session_key::ConnectionGeneration;
 use spaceport_settings::{Config, Theme};
-
-/// The provider process the fixture review was recorded in.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Incarnation(u64);
 
 /// The provider conversation the fixture transcript names.
 const CONVERSATION: &str = "c0ffee";
 /// The connection generation the fixture request was read in.
 const GENERATION: u64 = 4;
 
-type Key = SessionKey<&'static str, u32, &'static str>;
-type Fixture = Reviewed<&'static str, u32, &'static str, Incarnation>;
-type Frozen = Held<&'static str, u32, &'static str, Incarnation>;
-type Facts = Authority<&'static str, u32, &'static str, Incarnation>;
+type Fixture = Reviewed;
+type Frozen = Confirmation;
+type Facts = Authority;
 
 /// Syncs `questions` into `forms` in `epoch`, as the chat does for the pending
 /// requests a snapshot lists.
@@ -61,15 +57,12 @@ fn request() -> BriefingRequest {
 }
 
 /// The session facts of the fixture: the pane `host-1`/`boot-1`/`p1` in
-/// [`CONVERSATION`], read in [`GENERATION`], held by [`Incarnation(1)`].
+/// [`CONVERSATION`], read in [`GENERATION`], held by process 1.
 fn facts() -> Facts {
-    let place = Location::herdr("host-1", "boot-1", "p1").expect("the fixture pane names a place");
-    let key: Key =
-        SessionKey::new(place, Some(CONVERSATION)).expect("the fixture key names a conversation");
     Facts {
         generation: ConnectionGeneration::new(GENERATION),
-        key,
-        provider: ProviderIdentity::new(CONVERSATION, epoch(1), Incarnation(1))
+        key: fixture_key("p1"),
+        provider: ProviderIdentity::new(CONVERSATION, epoch(1), fixture_incarnation(1))
             .expect("the fixture conversation names a provider session"),
         request: request(),
     }

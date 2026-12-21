@@ -10,6 +10,7 @@
 //! which is nothing, because a command id is the session's own.
 
 use super::*;
+use crate::chat::identity::{Host, Incarnation, Session as ProviderSession};
 use crate::chat::question_form::{Outcome, Review};
 use crate::chat::session::{Delivery, Session};
 use gpui::TestAppContext;
@@ -25,26 +26,17 @@ use spaceport_chat_protocol::{
 use spaceport_client::session_key::{ConnectionGeneration, Location, SessionKey};
 use spaceport_settings::{Config, Theme};
 
-/// The provider process a review was made in, which no case reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Incarnation(u64);
-
 /// The one action a review of a question confirms, which no case reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Action {
-    Answer,
-}
-
-const ACTION: Action = Action::Answer;
-const INCARNATION: Incarnation = Incarnation(9);
+const ACTION: Outcome = Outcome::Submit;
+/// The provider process the fixture review was made in, which no case reads.
+const INCARNATION: Incarnation = Incarnation::Observed {
+    pid: 9,
+    started_ticks: 0,
+};
 /// The provider conversation the fixture transcript names.
 const CONVERSATION: &str = "c0ffee";
 /// The draft revision the fixture review was made at.
 const REVISION: u64 = 3;
-
-type Key = SessionKey<&'static str, u32, &'static str>;
-type Provider = ProviderIdentity<Incarnation>;
-type Held = Confirmation<&'static str, u32, &'static str, Provider, Action, Answer>;
 
 /// The connection generation the fixture request was read in.
 fn generation() -> ConnectionGeneration {
@@ -53,16 +45,17 @@ fn generation() -> ConnectionGeneration {
 
 /// The review's reading of the provider conversation: the epoch the fixture
 /// snapshot opens in, and the fixture process.
-fn identity() -> Provider {
+fn identity() -> ProviderIdentity {
     ProviderIdentity::new(CONVERSATION, epoch(1), INCARNATION)
         .expect("the fixture conversation names a provider session")
 }
 
 /// The key of the fixture conversation: pane `p1` of boot `boot-1` on
 /// `host-1`, holding [`CONVERSATION`].
-fn session_key() -> Key {
-    let place = Location::herdr("host-1", "boot-1", "p1").expect("the fixture pane names a place");
-    SessionKey::new(place, Some(CONVERSATION)).expect("the fixture key names a conversation")
+fn session_key() -> ProviderSession {
+    let place = Location::herdr(Host::Ssh("host-1".into()), "boot-1", "p1")
+        .expect("the fixture pane names a place");
+    SessionKey::new(place, Some(CONVERSATION.into())).expect("the fixture key names a conversation")
 }
 
 /// One required choice, as the program asks it.
@@ -160,7 +153,7 @@ fn hand(chats: &mut Chats) -> CommandId {
     let request = request();
     let answer = answered();
     let key = session_key();
-    let held: Held = Confirmation::new(
+    let held = Confirmation::new(
         key.clone(),
         generation(),
         identity(),
