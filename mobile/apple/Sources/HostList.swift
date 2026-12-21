@@ -2,7 +2,7 @@
 // ABOUTME: Keeps the current session attached while browsing its ancestors.
 import SwiftUI
 
-private enum HomeRoute: Hashable { case settings, host(UUID), session(SessionPresentation, browseSession: Bool) }
+private enum HomeRoute: Hashable { case settings, host(UUID), session(SessionPresentation, browseSession: Bool, landing: SessionLanding, visit: UUID) }
 
 private enum CatalogSheet: Identifiable {
     case addHost, editHost(SavedHost), session(SavedHost, HostProfile?)
@@ -70,10 +70,10 @@ struct HostList: View {
                 switch route {
                 case .settings: MobileSettings(hosts: catalog.hosts, openHostDetails: { path.append(.host($0)) })
 
-                case let .session(presentation, browseSession):
+                case let .session(presentation, browseSession, landing, visit):
                     if let session = catalog.sessions.first(where: { $0.id == presentation.connection.profile.id }),
                        let host = catalog.hosts.first(where: { $0.id == session.hostID }) {
-                        SessionScreen(presentation: presentation, browseSession: browseSession, hostID: host.id,
+                        SessionScreen(presentation: presentation, browseSession: browseSession, landing: landing, hostID: host.id,
                                       hostTitle: host.listHeading(in: catalog.hosts), ancestors: { scope, select, terminal in
                             AnyView(browser(scope: scope, query: $ancestorQuery, terminal: terminal) { profile in
                                 if profile == presentation.connection.profile { select(profile) }
@@ -95,7 +95,8 @@ struct HostList: View {
                         }) {
                             requestDisconnect(presentation.connection.profile) { path = [] }
                         }
-                        .id(presentation.id)
+                        .id(SessionDestination(visit: visit, presentation: presentation.id,
+                                               browseSession: browseSession, landing: landing))
                     }
                 case let .host(id):
                     if let host = catalog.hosts.first(where: { $0.id == id }) {
@@ -509,25 +510,34 @@ struct HostList: View {
         }
     }
 
-    /// Opens the agent a person tapped on Home.
+    /// Opens the agent a person tapped on Home or in a session's ancestor browser.
     ///
     /// A row tap is the one visit the saved Briefing entry choice answers for.
-    /// No screen presents an agent's Briefing yet (#759), so a Briefing choice
-    /// opens the terminal this row has always opened — the rollout's fallback
-    /// for a build without the surface. Reading the choice decides this visit
-    /// only: no session ends, reconnects, replays input or drops a draft, and a
-    /// session already on screen keeps what it shows. Resume Terminal, a
-    /// shortcut, the widget, Compose and a session restored at relaunch name
-    /// their own destination, so none of them comes through here.
+    /// A Briefing choice opens the session's Briefing roster (#753) with that
+    /// agent's row seeded, reading the projection without focusing a pane; the
+    /// terminal stays a separate step in that screen. An existing choice opens
+    /// the agent's own terminal in its live pane, as this row always has.
+    /// Reading the choice decides this visit only: no session ends, reconnects,
+    /// replays input or drops a draft, and a terminal already on screen keeps
+    /// what it shows unless the Briefing landing replaces it below. Resume
+    /// Terminal, a shortcut, the widget, Compose and a session restored at
+    /// relaunch name their own destination, so none of them comes through here.
     private func visit(_ row: HomeAgent) {
-        guard BriefingEntry(storedIn: .standard).opensTerminal(for: .agentRow) else { return }
-        open(row.profile, agent: row.agent)
+        let landing = BriefingEntry(storedIn: .standard).landing(
+            for: .agentRow,
+            briefingRow: BriefingRosterSeed(bootId: row.agent.bootId, paneId: row.agent.paneId))
+        guard case .briefing = landing else {
+            open(row.profile, agent: row.agent)
+            return
+        }
+        open(row.profile, landing: landing)
     }
 
-    private func open(_ profile: HostProfile, agent: SeenAgent? = nil, browseSession: Bool = false) {
+    private func open(_ profile: HostProfile, agent: SeenAgent? = nil, browseSession: Bool = false,
+                      landing: SessionLanding = .terminal) {
         do {
             guard try store.load().contains(profile) else { reload(); return }
-            let request = SessionOpenRequest(agent: agent, browseSession: browseSession)
+            let request = SessionOpenRequest(agent: agent, browseSession: browseSession, landing: landing)
             guard let question = EvictionQuestion(opening: profile, request: request, in: sessions) else {
                 openNow(profile, request: request)
                 return
@@ -540,11 +550,23 @@ struct HostList: View {
     /// performs, so a confirmed question ends exactly the session and draft it named. It never
     /// reloads the catalog: applying one retires every connection it no longer holds, which would
     /// discard drafts no question named.
+    ///
+    /// The route is replaced when another session, another landing or any Briefing visit is
+    /// asked for; the new route carries a fresh visit token, so the screen is recreated on the
+    /// landing the visit asked for. A Briefing tap on the session already showing its terminal
+    /// therefore lands on the roster, and a repeat tap of the visited row lands there again even
+    /// after the walk moved the screen to its terminal. A terminal open of the same presentation
+    /// and landing keeps the route it has.
     private func openNow(_ profile: HostProfile, request: SessionOpenRequest) {
         ancestorQuery = ""
         let presentation = sessions.open(profile, agent: request.agent)
-        if path.last?.presentation != presentation {
-            path = [.session(presentation, browseSession: request.browseSession)]
+        let visit = UUID()
+        let destination = SessionDestination(visit: visit, presentation: presentation.id,
+                                             browseSession: request.browseSession,
+                                             landing: request.landing)
+        if destination.replaces(path.last?.destination) {
+            path = [.session(presentation, browseSession: request.browseSession,
+                             landing: request.landing, visit: visit)]
         }
     }
 
@@ -813,7 +835,12 @@ struct HostList: View {
               leaving == nil, requeuedLeaving == nil, hostRemoval == nil, requeuedHostRemoval == nil,
               eviction == nil, refusedEviction == nil else { throw ShortcutFailure.editing }
         let presentation = try sessions.openShortcut(request, in: store.catalog())
-        if path.last?.presentation != presentation { path = [.session(presentation, browseSession: false)] }
+        let visit = UUID()
+        let destination = SessionDestination(visit: visit, presentation: presentation.id,
+                                             browseSession: false, landing: .terminal)
+        if destination.replaces(path.last?.destination) {
+            path = [.session(presentation, browseSession: false, landing: .terminal, visit: visit)]
+        }
     }
 
     /// Asks before an explicit Disconnect discards a draft; a session that holds none ends at
@@ -878,8 +905,15 @@ struct HostList: View {
 
 private extension HomeRoute {
     var presentation: SessionPresentation? {
-        if case let .session(presentation, _) = self { return presentation }
+        if case let .session(presentation, _, _, _) = self { return presentation }
         return nil
+    }
+
+    /// Where this route lands, or `nil` for a route that is not a session.
+    var destination: SessionDestination? {
+        guard case let .session(presentation, browseSession, landing, visit) = self else { return nil }
+        return SessionDestination(visit: visit, presentation: presentation.id,
+                                  browseSession: browseSession, landing: landing)
     }
 }
 

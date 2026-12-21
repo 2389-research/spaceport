@@ -41,7 +41,7 @@ struct MobileSettings: View {
             } header: {
                 Text("Agents")
             } footer: {
-                Text("Show agent counts on the Lock Screen and Dynamic Island. Opening agents in Briefing changes what the next agent you tap opens; until Briefing ships, that tap opens the agent's terminal, and open terminals keep their connection and draft.")
+                Text("Show agent counts on the Lock Screen and Dynamic Island. Opening agents in Briefing changes what the next agent you tap opens: its session's Briefing roster, which shows each agent and how recently Spaceport saw it. Terminal still opens the existing live session, and open terminals keep their connection and draft.")
             }
             Section {
                 Picker("Appearance", selection: $appearance) {
