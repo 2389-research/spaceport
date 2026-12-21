@@ -157,9 +157,14 @@ All fixed in the follow-up commit; every reviewer P2 is dispositioned here.
 
 Recorded forward items (pre-existing or accepted, not changed this round):
 
-- `select_rex_pane` calls `request_rex_input` for a selected pane on macOS/Linux;
-  that is the pre-existing sidebar selection path, also used by the inbox row,
-  and was not introduced or changed here.
+- **Decided 2026-12-21 (card `bkic0r`, issue #1051's follow-up): intended.**
+  `select_rex_pane` calls `request_rex_input` for a selected pane on macOS/Linux —
+  the pre-existing sidebar selection path, also used by the inbox row. An inbox
+  row is a selection like any other, and the selection contract
+  (`docs/09-rex-contract.md`: "Connecting reads the roster. Selecting a workspace,
+  tab or pane attaches its selected terminal for shared input.") applies to it:
+  opening an inbox row focuses the pane and enables shared input. No change to the
+  selection path.
 - Clicking an inbox row for a missing target (or a pane a stale device no
   longer holds) is a silent no-op: `select_rex_device_pane` returns false and
   nothing is selected or settled. This follows the attention contract that an
