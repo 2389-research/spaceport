@@ -13,12 +13,13 @@ use spaceport_rex_client::State;
 use spaceport_rex_runtime::operation::{self, Applied, Error, Intent, Receipt, Ticket};
 
 /// The sentence a person reads for an end this window refused before asking
-/// Rex. The runtime's error words nothing for the window.
+/// Rex. The sidebar words its own states; the pending state is the runtime's
+/// `Display`.
 pub(crate) fn message(error: &Error) -> String {
     match error {
         Error::Busy => fl!("sidebar-rex-end-busy"),
         Error::Gone => fl!("sidebar-rex-end-gone"),
-        Error::Pending => fl!("error-rex-workspace-pending"),
+        Error::Pending => error.to_string(),
         Error::Unverified => fl!("sidebar-rex-end-reconnect"),
     }
 }

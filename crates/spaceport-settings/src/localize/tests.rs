@@ -1,7 +1,7 @@
 //! Every variant of this crate's failures words itself for a window.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use crate::{BackdropProblem, Error, ThemeParseError, session_identity, ssh_hosts};
+use crate::{BackdropProblem, Error, ThemeParseError, session_identity, ssh_hosts, tab_layout};
 use spaceport_i18n::{Locale, Localize, assertions::assert_verbatim, set_locale};
 use std::path::PathBuf;
 
@@ -154,6 +154,11 @@ fn every_ssh_hosts_variant_shows_its_display() {
         ]
         .map(Error::SshHosts),
     );
+}
+
+#[test]
+fn every_tab_layout_variant_shows_its_display() {
+    assert_verbatim(&[tab_layout::Error::Unknown("ribbons".into())]);
 }
 
 #[test]

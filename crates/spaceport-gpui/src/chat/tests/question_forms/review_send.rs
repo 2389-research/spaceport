@@ -4,7 +4,7 @@
 use super::*;
 use crate::chat::question_form::Card;
 use crate::chat::session::Delivery;
-use crate::i18n::fl;
+use spaceport_chat_core::briefing_confirmation::Error as ConfirmationError;
 use spaceport_chat_protocol::{CommandId, ServerMessage};
 
 /// The next answer command the program reads, without acknowledging it.
@@ -305,7 +305,7 @@ fn a_replaced_generation_refuses_the_confirmation(cx: &mut TestAppContext) {
     confirm(cx);
     assert!(
         view.read_with(cx, |view, _| view.chats.pane("w1:p1").is_some_and(|pane| {
-            pane.error.as_deref() == Some(fl!("error-chat-confirmation-generation").as_str())
+            pane.error.as_deref() == Some(ConfirmationError::Generation.to_string().as_str())
                 && pane.answers.answering(QuestionId(1)).is_none()
                 && pane
                     .questions
@@ -469,7 +469,7 @@ fn a_confirm_on_an_edited_draft_reports_it_as_stale(cx: &mut TestAppContext) {
 
     assert!(
         view.read_with(cx, |view, _| view.chats.pane("w1:p1").is_some_and(|pane| {
-            pane.error.as_deref() == Some(fl!("error-chat-confirmation-edited").as_str())
+            pane.error.as_deref() == Some(ConfirmationError::Edited.to_string().as_str())
                 && pane.answers.answering(QuestionId(1)).is_none()
                 && pane.questions.card(0).is_some_and(|card| {
                     !card.sending() && card.error().is_none() && card.stage().held().is_none()

@@ -15,6 +15,7 @@ use super::super::{
 use crate::SpaceportWindow;
 use crate::i18n::fl;
 use gpui::{Context, KeyDownEvent, Window};
+use spaceport_chat_core::briefing_confirmation::Error as ConfirmationError;
 use spaceport_chat_core::briefing_pending::{
     Key as PendingKey, Pending, Request as PendingRequest,
 };
@@ -396,10 +397,10 @@ fn review_refusal(refusal: &stage::Refusal) -> String {
 fn reviewed_refusal(refusal: &ReviewRefusal) -> String {
     match refusal {
         ReviewRefusal::Answer(_) => fl!("chat-question-error-invalid"),
-        ReviewRefusal::Generation => fl!("error-chat-confirmation-generation"),
+        ReviewRefusal::Generation => ConfirmationError::Generation.to_string(),
         ReviewRefusal::Request | ReviewRefusal::Unreviewed => {
             fl!("chat-question-review-unavailable")
         }
-        ReviewRefusal::Stale => fl!("error-chat-confirmation-edited"),
+        ReviewRefusal::Stale => ConfirmationError::Edited.to_string(),
     }
 }

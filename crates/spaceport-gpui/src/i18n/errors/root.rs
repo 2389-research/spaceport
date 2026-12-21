@@ -15,6 +15,8 @@ impl Localize for Error {
             // Settings names the config keys the person edits, which the
             // error's `Display` does not.
             Self::Settings(error) => error.localize(),
+            // An update failure names the check before the updater's own words.
+            Self::Updates(error) => error.localize(),
             // keep-sorted end
             other => other.to_string(),
         }

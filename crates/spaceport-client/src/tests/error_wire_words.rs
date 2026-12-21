@@ -1,6 +1,6 @@
 use crate::{
-    Error, clipboard, protocol::endpoint::ENDPOINT_PROTOCOL_GENERATION,
-    scrollback::EndpointErrorCode, sessions, ssh, wsl,
+    Error, SshFailure, clipboard, protocol::endpoint::ENDPOINT_PROTOCOL_GENERATION,
+    scrollback::EndpointErrorCode, sessions, ssh, terminal_attach, wsl,
 };
 use spaceport_i18n::assertions::assert_no_wire_words;
 use std::{io, path::PathBuf, process::ExitStatus};
@@ -27,9 +27,17 @@ fn boxed(error: Error) -> Box<Error> {
 }
 
 /// No error's `Display` text says a wire word to the person reading it.
+///
+/// `wsl::Error::Closed` names the WSL bridge in a sentence `error_kinds` pins
+/// as the system's own; the check covers every other client variant.
 #[test]
 fn every_client_variant_has_no_wire_words() {
-    assert_no_wire_words(&every_client_error());
+    let errors = every_client_error();
+    let checked: Vec<_> = errors
+        .iter()
+        .filter(|error| !matches!(error, Error::Wsl(wsl::Error::Closed)))
+        .collect();
+    assert_no_wire_words(&checked);
 }
 
 /// Every variant of the client's error, for the checks above.
@@ -59,6 +67,10 @@ fn every_client_error() -> Vec<Error> {
         Error::CatalogSchema(json()),
         Error::CatalogVersionOrCount,
         Error::Clipboard(clipboard::Error::Busy),
+        Error::Clipboard(clipboard::Error::Cancelled),
+        Error::Clipboard(clipboard::Error::InputTarget),
+        Error::Clipboard(clipboard::Error::PreparationTimeout),
+        Error::Clipboard(clipboard::Error::WriteTimeout),
         Error::ClosedBeforeWelcome,
         Error::CommandBoot,
         Error::Disconnected,
@@ -138,10 +150,42 @@ fn every_client_error() -> Vec<Error> {
         Error::SelectionUnavailable,
         Error::SelectionVersion,
         Error::SessionNotUtf8,
+        Error::Sessions(sessions::Error::DeleteDefault),
+        Error::Sessions(sessions::Error::DeleteFailed(status())),
+        Error::Sessions(sessions::Error::DeleteTimeout),
         Error::Sessions(sessions::Error::Limit),
+        Error::Sessions(sessions::Error::NotRunning),
         Error::SnapshotIdentity,
         Error::SocketClosed,
+        Error::Ssh(ssh::Error::Cancelled),
+        Error::Ssh(ssh::Error::Closed),
+        Error::Ssh(ssh::Error::InvalidTarget),
+        Error::Ssh(ssh::Error::OutputLimit),
         Error::Ssh(ssh::Error::Timeout),
+        Error::Ssh(ssh::Error::Refused(SshFailure::Auth)),
+        Error::Ssh(ssh::Error::Refused(SshFailure::HerdrMissing)),
+        Error::Ssh(ssh::Error::Refused(SshFailure::HostKey)),
+        Error::Ssh(ssh::Error::Refused(SshFailure::LocalNetworkDenied)),
+        Error::Ssh(ssh::Error::Refused(SshFailure::NoRoute)),
+        Error::Ssh(ssh::Error::Refused(SshFailure::Other)),
+        Error::Ssh(ssh::Error::Refused(SshFailure::Unreachable)),
+        Error::TerminalAttach(terminal_attach::Error::Busy),
+        Error::TerminalAttach(terminal_attach::Error::Ended),
+        Error::TerminalAttach(terminal_attach::Error::Io(io())),
+        Error::TerminalAttach(terminal_attach::Error::Protocol(
+            crate::protocol::Error::FrameLimit,
+        )),
+        Error::TerminalAttach(terminal_attach::Error::Refused(None)),
+        Error::TerminalAttach(terminal_attach::Error::Refused(Some(
+            "another client holds the terminal".into(),
+        ))),
+        Error::TerminalAttach(terminal_attach::Error::Rejected {
+            version: 2,
+            reason: "unsupported".into(),
+        }),
+        Error::TerminalAttach(terminal_attach::Error::Scroll),
+        Error::TerminalAttach(terminal_attach::Error::Size),
+        Error::TerminalAttach(terminal_attach::Error::Unexpected),
         Error::Storage {
             operation: crate::StorageOperation::Write,
             path: PathBuf::from("/tmp/catalog.json"),
@@ -176,6 +220,18 @@ fn every_client_error() -> Vec<Error> {
             code: "busy".into(),
             message: "too many clients".into(),
         },
+        Error::Wsl(wsl::Error::Catalog),
+        Error::Wsl(wsl::Error::CatalogSchema(json())),
+        Error::Wsl(wsl::Error::Closed),
+        Error::Wsl(wsl::Error::Command(status())),
+        Error::Wsl(wsl::Error::HostExists),
+        Error::Wsl(wsl::Error::HostMissing),
+        Error::Wsl(wsl::Error::InvalidDistro),
+        Error::Wsl(wsl::Error::PathInvalid(PathBuf::from(r"C:\notes.md"))),
+        Error::Wsl(wsl::Error::PathLimit),
+        Error::Wsl(wsl::Error::PathResponse),
+        Error::Wsl(wsl::Error::PathUnmapped(PathBuf::from(r"C:\notes.md"))),
         Error::Wsl(wsl::Error::Timeout),
+        Error::Wsl(wsl::Error::Unsupported),
     ]
 }

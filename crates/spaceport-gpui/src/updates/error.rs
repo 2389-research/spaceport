@@ -20,13 +20,13 @@ pub enum Error {
 impl Error {
     pub(crate) fn localize(&self) -> String {
         match self {
-            Self::Unsupported => crate::i18n::fl!("updates-unsupported"),
-            Self::Busy => crate::i18n::fl!("updates-busy"),
+            // A failed check says it was a check before the updater's words.
             Self::InsecureFeed(_) | Self::MissingPublicKey | Self::Trust(_) => {
                 crate::i18n::fl!("updates-error", error = self.to_string())
             }
             #[cfg(all(target_os = "macos", feature = "macos-updater"))]
             Self::Sparkle(_) => crate::i18n::fl!("updates-error", error = self.to_string()),
+            other => other.to_string(),
         }
     }
 }

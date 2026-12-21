@@ -1,7 +1,7 @@
 // ABOUTME: Paint chat-start failures through the real native flash renderer.
 // ABOUTME: Check focus and capture private fixture windows across sizes and locales.
 use super::Error;
-use crate::{SpaceportWindow, i18n::Localize};
+use crate::SpaceportWindow;
 use anyhow::{Context as _, Result, bail};
 use gpui::{AnyWindowHandle, App, AppContext as _, AsyncApp, WindowHandle, px, size};
 use spaceport_i18n::{Language, Locale, Pseudo};
@@ -50,7 +50,7 @@ async fn verify(
                     ("missing", Error::ProgramMissing),
                     ("pending", Error::ProgramUnknown),
                 ] {
-                    let message = error.localize();
+                    let message = error.to_string();
                     handle.update(cx, |view, window, cx| -> Result<()> {
                         window.resize(size(px(width), px(460.)));
                         view.theme = if light {

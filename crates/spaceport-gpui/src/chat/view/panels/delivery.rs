@@ -20,7 +20,7 @@
 //! - [`Delivery::NotSent`]: no writer took it before the connection ended, so it
 //!   never arrived.
 //! - [`Delivery::Refused`]: the agent refused it, in the session's own words
-//!   ([`Localize::localize`]), because that refusal names which gate failed.
+//!   (its `Display`), because that refusal names which gate failed.
 //!
 //! [`Delivery::Pending`] is no result at all: an answer the agent has not
 //! acknowledged yet draws nothing here, and its form says it waits.
