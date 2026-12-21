@@ -330,3 +330,75 @@ fn an_overload_report_tells_a_stalled_stream_from_an_idle_one() -> Result<()> {
     );
     Ok(())
 }
+
+// A reconnect is a whole budget, not whatever the last connection left of one:
+// a connection that refused at the bound and was dropped leaves nothing behind
+// for the connection that replaces it, which starts empty and answers its own
+// correlated reply.
+#[::std::prelude::v1::test]
+fn a_reconnected_connection_gets_its_whole_budget_back() -> Result<()> {
+    for round in 0..8u32 {
+        let (mut control, peer) = paired()?;
+        // The writer never holds: the bound alone stops the reader, and the
+        // flood's own count says how far past it the flood ran.
+        let (started, _reached) = mpsc::channel();
+        let (_release, held) = mpsc::channel();
+        let writer = thread::spawn(move || flood(peer, u64::MAX, started, held));
+        let reader = thread::spawn(move || {
+            let outcome = control.call("session.list", json!({}));
+            (outcome, control)
+        });
+        let (outcome, control) = match reader.join() {
+            Ok(reader) => reader,
+            Err(_) => panic!("the flooded thread panicked"),
+        };
+        assert!(
+            matches!(outcome, Err(crate::Error::Control(Error::Backlog))),
+            "round {round} did not stop at the local bound"
+        );
+        assert_eq!(
+            control.inbox.depth(),
+            RETENTION,
+            "round {round} refused before it held its whole budget"
+        );
+        // Dropping the connection is what lets a writer waiting for room go.
+        drop(control);
+        let (written, stop) = count(writer);
+        assert_ne!(
+            stop,
+            Stop::Stuck,
+            "round {round} waited out its deadline instead of the socket closing"
+        );
+        assert!(
+            written > RETENTION as u64,
+            "round {round} never reached the bound it refused at"
+        );
+    }
+    // The connection that replaces the last one holds none of the budget its
+    // predecessor spent: it reads its own first correlated reply.
+    let (mut fresh, mut fresh_peer) = paired()?;
+    assert_eq!(
+        fresh.inbox.depth(),
+        0,
+        "a reconnected connection retained the flood before it"
+    );
+    assert_eq!(
+        fresh.inbox.overload(),
+        None,
+        "a reconnected connection refused nothing"
+    );
+    fresh_peer
+        .send(Message::text(reply("1")))
+        .map_err(Error::from)?;
+    let answer = fresh.call("session.list", json!({}))?;
+    assert_eq!(
+        serde_json::from_str::<Value>(answer.body.get())?,
+        json!({"sessions":[]})
+    );
+    assert_eq!(
+        fresh.inbox.depth(),
+        0,
+        "the reconnected connection kept no event"
+    );
+    Ok(())
+}

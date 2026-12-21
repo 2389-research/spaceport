@@ -1,7 +1,7 @@
 # Rex failure harness — #1053
 
 **Every failure and load scenario #1053 names is listed once, with one command
-to run it. Twenty-five of them are deterministic and run offline in this crate; the
+to run it. Twenty-six of them are deterministic and run offline in this crate; the
 other nine need a live fixture server, a native window or a physical event, and
 are `not_run` below with the reason and the command that would run them.**
 The deterministic run itself starts no Rex server, socket, tunnel or window, and
@@ -105,6 +105,12 @@ with no transport at all.
   local queue bound while a second connection's roster read completes on its own
   first reply, with no event of the flood retained.
   `cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::flood::a_flooded_connection_cannot_delay_another_connections_read -- --exact`
+- `reconnect-loop-bounds` · RX16 · RX20 · control — eight rounds flood a fresh
+  connection to its retained-event bound and drop it; a replacement connection
+  begins with no retained event, reports no overload and answers its own
+  correlated reply. The quiet-peer half of this box is pinned by the runtime's
+  session tests, which this checker cannot cite.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::flood::a_reconnected_connection_gets_its_whole_budget_back -- --exact`
 - `data-flood-bound` · RX20 · data — a full output batch yields to paint, still
   delivers the next frame, and cannot starve an unsent click.
   `cargo test --locked -p spaceport-rex-client --all-features --lib control::attachment::tests::`
@@ -270,13 +276,13 @@ must not be recorded as Rex evidence.
 
 ## Verification
 
-- `just test-rex-failures` passed 99 tests with 3 ignored live ones in 1.0 s of
+- `just test-rex-failures` passed 139 tests with 3 ignored live ones in 1.1 s of
 test time, with no server or socket.
-- `cargo test --locked -p spaceport-rex-client` passed 99 tests with 2 ignored,
-  `cargo test --locked -p spaceport-rex-client --all-features` passed 190 tests
-  with 8 ignored, and its `rex_fixture` target passed 7 fixture-foundation tests
-  with the restart scenario ignored. The ignored ones are the live fixture tests
-  these scenarios record as `not_run`.
+- `cargo test --locked -p spaceport-rex-client` passed 223 tests with 6 ignored
+  in the library and 11 tests with 1 ignored in its `rex_fixture` target (its
+  `ssh` target stays ignored); `--all-features --lib` passed the same 223 with 6
+  ignored. The ignored ones are the live fixture tests these scenarios record as
+  `not_run`.
 - `cargo clippy --locked -p spaceport-rex-client --all-targets --all-features -- -D warnings`
   and the same command without `--all-features` passed, and so did
   `cargo fmt --all -- --check`.
