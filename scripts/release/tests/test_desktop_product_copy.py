@@ -16,12 +16,6 @@ LABELS = {
     ),
     "error-clipboard.ftl": ("error-clipboard-macos-missing",),
     "error-config.ftl": ("error-config-unknown-keys",),
-    "error-control.ftl": (
-        "error-control-no-response",
-        "error-control-pipe-foreign",
-        "error-control-socket-in-use",
-        "error-control-unavailable",
-    ),
     "menus.ftl": (
         "menus-herdr",
         "menus-about-herdr",
