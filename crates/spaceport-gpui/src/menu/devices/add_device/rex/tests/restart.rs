@@ -40,6 +40,7 @@ fn the_saved_pane_returns_on_screen_without_an_input_stream(cx: &mut TestAppCont
             view.finish_rex_reconnect(
                 Landing {
                     keys: Keys::Person,
+                    moved_to: None,
                     resumed,
                     restore: None,
                     shown: None,
@@ -67,6 +68,7 @@ fn a_window_showing_herdr_keeps_the_keyboard_when_the_layout_lands(cx: &mut Test
             view.finish_rex_reconnect(
                 Landing {
                     keys: Keys::Person,
+                    moved_to: None,
                     resumed: Resume::Open {
                         key: key("b"),
                         scroll: 0,
@@ -96,6 +98,7 @@ fn a_pane_the_device_no_longer_has_is_named_and_nothing_opens(cx: &mut TestAppCo
             view.finish_rex_reconnect(
                 Landing {
                     keys: Keys::Person,
+                    moved_to: None,
                     resumed: Resume::Missing,
                     restore: None,
                     shown: None,
@@ -117,6 +120,7 @@ fn a_pane_the_device_no_longer_has_is_named_and_nothing_opens(cx: &mut TestAppCo
             view.finish_rex_reconnect(
                 Landing {
                     keys: Keys::Person,
+                    moved_to: None,
                     resumed: Resume::Replaced,
                     restore: None,
                     shown: None,

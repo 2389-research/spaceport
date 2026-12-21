@@ -149,6 +149,7 @@ async fn an_app_initiated_reconnect_never_claims_the_keyboard(cx: &mut gpui::Tes
             view.finish_rex_reconnect(
                 RexLanding {
                     keys: RexKeys::Nobody,
+                    moved_to: None,
                     resumed: Resume::None,
                     restore: Some(key("b")),
                     shown: Some(key("b")),

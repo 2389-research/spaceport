@@ -142,6 +142,13 @@ impl Host {
         self.user_id.as_deref()
     }
 
+    /// Whether this record's address has moved. A readdress writes the
+    /// decision its question is about, and confirming only answers the
+    /// question, so a record that still carries one is a moved device.
+    pub(crate) fn moved(&self) -> bool {
+        self.decision.is_some()
+    }
+
     pub(crate) fn verify(&self, pin: &[u8]) -> Result<(), Error> {
         let observed = Self::new(&self.target, &self.label, pin)?;
         if !self.same_device(&observed) {

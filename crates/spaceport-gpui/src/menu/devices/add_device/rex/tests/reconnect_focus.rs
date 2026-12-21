@@ -102,6 +102,7 @@ fn the_palette_keeps_the_keys_when_a_reconnect_finishes(cx: &mut TestAppContext)
             view.finish_rex_reconnect(
                 Landing {
                     keys: Keys::Person,
+                    moved_to: None,
                     resumed: Resume::None,
                     restore: Some(pane()),
                     shown: Some(pane()),
@@ -147,6 +148,7 @@ fn the_devices_picker_closes_before_the_restored_pane_takes_the_keys(cx: &mut Te
             view.finish_rex_reconnect(
                 Landing {
                     keys: Keys::Person,
+                    moved_to: None,
                     resumed: Resume::None,
                     restore: Some(pane()),
                     shown: Some(pane()),
@@ -181,6 +183,7 @@ fn a_late_reconnect_keeps_the_pane_and_device_the_user_chose_meanwhile(cx: &mut 
             view.finish_rex_reconnect(
                 Landing {
                     keys: Keys::Person,
+                    moved_to: None,
                     resumed: Resume::None,
                     restore: Some(("s".into(), "a".into())),
                     shown: Some(pane()),
@@ -197,6 +200,7 @@ fn a_late_reconnect_keeps_the_pane_and_device_the_user_chose_meanwhile(cx: &mut 
             view.finish_rex_reconnect(
                 Landing {
                     keys: Keys::Person,
+                    moved_to: None,
                     resumed: Resume::None,
                     restore: Some(pane()),
                     shown: Some(pane()),
@@ -230,6 +234,7 @@ fn a_reconnect_the_app_made_by_itself_never_takes_the_keys(cx: &mut TestAppConte
             view.finish_rex_reconnect(
                 Landing {
                     keys: Keys::Nobody,
+                    moved_to: None,
                     resumed: Resume::None,
                     restore: Some(pane()),
                     shown: Some(pane()),
@@ -269,6 +274,7 @@ fn a_retry_does_not_close_the_picker_that_asked_for_nothing(cx: &mut TestAppCont
             view.finish_rex_reconnect(
                 Landing {
                     keys: Keys::Nobody,
+                    moved_to: None,
                     resumed: Resume::None,
                     restore: Some(pane()),
                     shown: Some(pane()),
