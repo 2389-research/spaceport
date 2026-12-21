@@ -95,7 +95,8 @@ struct HostList: View {
                         }) {
                             requestDisconnect(presentation.connection.profile) { path = [] }
                         }
-                        .id(presentation.id)
+                        .id(SessionDestination(presentation: presentation.id, browseSession: browseSession,
+                                               landing: landing))
                     }
                 case let .host(id):
                     if let host = catalog.hosts.first(where: { $0.id == id }) {
@@ -509,20 +510,23 @@ struct HostList: View {
         }
     }
 
-    /// Opens the agent a person tapped on Home.
+    /// Opens the agent a person tapped on Home or in a session's ancestor browser.
     ///
     /// A row tap is the one visit the saved Briefing entry choice answers for.
-    /// A Briefing choice opens the session's Briefing roster (#753), which reads
-    /// the projection without focusing a pane; the terminal stays a separate
-    /// step in that screen. An existing choice opens the agent's own terminal in
-    /// its live pane, as this row always has. Reading the choice decides this
-    /// visit only: no session ends, reconnects, replays input or drops a draft,
-    /// and a session already on screen keeps what it shows. Resume Terminal, a
-    /// shortcut, the widget, Compose and a session restored at relaunch name
-    /// their own destination, so none of them comes through here.
+    /// A Briefing choice opens the session's Briefing roster (#753) with that
+    /// agent's row seeded, reading the projection without focusing a pane; the
+    /// terminal stays a separate step in that screen. An existing choice opens
+    /// the agent's own terminal in its live pane, as this row always has.
+    /// Reading the choice decides this visit only: no session ends, reconnects,
+    /// replays input or drops a draft, and a terminal already on screen keeps
+    /// what it shows unless the Briefing landing replaces it below. Resume
+    /// Terminal, a shortcut, the widget, Compose and a session restored at
+    /// relaunch name their own destination, so none of them comes through here.
     private func visit(_ row: HomeAgent) {
-        let landing = BriefingEntry(storedIn: .standard).landing(for: .agentRow)
-        guard landing == .briefing else {
+        let landing = BriefingEntry(storedIn: .standard).landing(
+            for: .agentRow,
+            briefingRow: BriefingRosterSeed(bootId: row.agent.bootId, paneId: row.agent.paneId))
+        guard case .briefing = landing else {
             open(row.profile, agent: row.agent)
             return
         }
@@ -546,10 +550,18 @@ struct HostList: View {
     /// performs, so a confirmed question ends exactly the session and draft it named. It never
     /// reloads the catalog: applying one retires every connection it no longer holds, which would
     /// discard drafts no question named.
+    ///
+    /// The route is replaced when another session, another landing or another Briefing row is
+    /// asked for. A Briefing tap on the session already showing its terminal therefore lands on
+    /// the roster, with its screen identity keyed by the landing; the same presentation and
+    /// landing keep the route they have.
     private func openNow(_ profile: HostProfile, request: SessionOpenRequest) {
         ancestorQuery = ""
         let presentation = sessions.open(profile, agent: request.agent)
-        if path.last?.presentation != presentation {
+        let destination = SessionDestination(presentation: presentation.id,
+                                             browseSession: request.browseSession,
+                                             landing: request.landing)
+        if destination.replaces(path.last?.destination) {
             path = [.session(presentation, browseSession: request.browseSession, landing: request.landing)]
         }
     }
@@ -819,7 +831,9 @@ struct HostList: View {
               leaving == nil, requeuedLeaving == nil, hostRemoval == nil, requeuedHostRemoval == nil,
               eviction == nil, refusedEviction == nil else { throw ShortcutFailure.editing }
         let presentation = try sessions.openShortcut(request, in: store.catalog())
-        if path.last?.presentation != presentation {
+        let destination = SessionDestination(presentation: presentation.id, browseSession: false,
+                                             landing: .terminal)
+        if destination.replaces(path.last?.destination) {
             path = [.session(presentation, browseSession: false, landing: .terminal)]
         }
     }
@@ -888,6 +902,13 @@ private extension HomeRoute {
     var presentation: SessionPresentation? {
         if case let .session(presentation, _, _) = self { return presentation }
         return nil
+    }
+
+    /// Where this route lands, or `nil` for a route that is not a session.
+    var destination: SessionDestination? {
+        guard case let .session(presentation, browseSession, landing) = self else { return nil }
+        return SessionDestination(presentation: presentation.id, browseSession: browseSession,
+                                  landing: landing)
     }
 }
 

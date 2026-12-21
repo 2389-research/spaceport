@@ -90,8 +90,10 @@ enum BriefingEntry: String {
     ///
     /// The Briefing roster only where this build presents one and the route is
     /// Briefing; every other answer opens the terminal, as
-    /// ``opensTerminal(for:)`` decides.
-    func landing(for origin: Origin) -> SessionLanding {
-        opensTerminal(for: origin) ? .terminal : .briefing
+    /// ``opensTerminal(for:)`` decides. A Briefing landing carries
+    /// `briefingRow` — the agent row the visit began at — so the roster selects
+    /// that row once the live projection names it; a terminal landing drops it.
+    func landing(for origin: Origin, briefingRow: BriefingRosterSeed? = nil) -> SessionLanding {
+        opensTerminal(for: origin) ? .terminal : .briefing(row: briefingRow)
     }
 }

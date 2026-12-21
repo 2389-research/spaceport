@@ -82,6 +82,7 @@ jobs:
             -only-testing:SpaceportMobileTests/RemovalQuestionTests \
             -only-testing:SpaceportMobileTests/SavedSessionEditQuestionTests \
             -only-testing:SpaceportMobileTests/ScenePathChangeTests \
+            -only-testing:SpaceportMobileTests/SessionDestinationTests \
             -only-testing:SpaceportMobileTests/SessionLayoutTests \
             -only-testing:SpaceportMobileTests/SyntheticBriefingRosterFixtureTests \
             -only-testing:SpaceportMobileTests/SyntheticDraftFixtureTests \

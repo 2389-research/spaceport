@@ -89,14 +89,19 @@ final class BriefingEntryTests: XCTestCase {
         // choice never leaves it.
         XCTAssertTrue(BriefingEntry.presented)
         XCTAssertFalse(BriefingEntry.briefing.opensTerminal(for: .agentRow))
-        XCTAssertEqual(BriefingEntry.briefing.landing(for: .agentRow), .briefing)
+        XCTAssertEqual(BriefingEntry.briefing.landing(for: .agentRow), .briefing(row: nil))
+        let seed = BriefingRosterSeed(bootId: "fixture-boot-a", paneId: "fixture-pane-1")
+        XCTAssertEqual(BriefingEntry.briefing.landing(for: .agentRow, briefingRow: seed),
+                       .briefing(row: seed))
         for origin in [BriefingEntry.Origin.terminal, .restored] {
             XCTAssertTrue(BriefingEntry.briefing.opensTerminal(for: origin), "\(origin)")
-            XCTAssertEqual(BriefingEntry.briefing.landing(for: origin), .terminal, "\(origin)")
+            XCTAssertEqual(BriefingEntry.briefing.landing(for: origin, briefingRow: seed), .terminal,
+                           "\(origin)")
         }
         for origin in [BriefingEntry.Origin.agentRow, .terminal, .restored] {
             XCTAssertTrue(BriefingEntry.existing.opensTerminal(for: origin), "\(origin)")
-            XCTAssertEqual(BriefingEntry.existing.landing(for: origin), .terminal, "\(origin)")
+            XCTAssertEqual(BriefingEntry.existing.landing(for: origin, briefingRow: seed), .terminal,
+                           "\(origin)")
         }
     }
 

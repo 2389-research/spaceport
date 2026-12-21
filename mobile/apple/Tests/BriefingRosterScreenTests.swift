@@ -319,6 +319,47 @@ final class BriefingRosterScreenTests: XCTestCase {
         }
     }
 
+    func testAVisitSeededAtARowSelectsThatRowByStableKey() throws {
+        // A Briefing tap on Home or in the in-session ancestor browser names
+        // the agent row it came from. The roster selects that exact row —
+        // including the second of two same-named rows — and never a neighbour.
+        let blocked = observation(pane: ScreenFixture.firstPane.id, status: "blocked")
+        let working = observation(pane: ScreenFixture.secondPane.id, status: "working")
+        let view = projection(observations: [blocked, working])
+        let workingKey = try key(working)
+        let seed = BriefingRosterSeed(bootId: ScreenFixture.boot, paneId: ScreenFixture.secondPane.id)
+        let seeded = BriefingRosterScreen.seeded(BriefingVisit<BriefingRosterKey?>(), seed: seed,
+                                                 in: view, generation: generation, at: now)
+        XCTAssertEqual(seeded.chosen?.selection.key, workingKey)
+        guard case let .terminal(route, item) = offer(seeded, in: view) else {
+            return XCTFail("the seeded row's Terminal is ready")
+        }
+        XCTAssertEqual(route.pane.pane.id, ScreenFixture.secondPane.id)
+        XCTAssertEqual(item.name, "Mira")
+        XCTAssertEqual(item.status, .working)
+
+        // A seed from another boot or for a pane the reading does not list
+        // selects nothing rather than a same-named neighbour.
+        let rebooted = BriefingRosterScreen.seeded(
+            BriefingVisit<BriefingRosterKey?>(),
+            seed: BriefingRosterSeed(bootId: ScreenFixture.rebooted, paneId: ScreenFixture.secondPane.id),
+            in: view, generation: generation, at: now)
+        XCTAssertNil(rebooted.chosen)
+        let missing = BriefingRosterScreen.seeded(
+            BriefingVisit<BriefingRosterKey?>(),
+            seed: BriefingRosterSeed(bootId: ScreenFixture.boot, paneId: "fixture-pane-unknown"),
+            in: view, generation: generation, at: now)
+        XCTAssertNil(missing.chosen)
+        // No projection, or a row a person already chose, keeps the visit as it was.
+        let unread = BriefingRosterScreen.seeded(BriefingVisit<BriefingRosterKey?>(), seed: seed,
+                                                 in: nil, generation: generation, at: now)
+        XCTAssertNil(unread.chosen)
+        let chosen = visit(choosing: try key(blocked), in: view)
+        let kept = BriefingRosterScreen.seeded(chosen, seed: seed, in: view,
+                                               generation: generation, at: now)
+        XCTAssertEqual(kept.chosen?.selection.key, try key(blocked))
+    }
+
     func testTheTerminalShortcutNamesItsAgentAndLocation() throws {
         // The Terminal target is separate and announces the agent it opens and
         // the location it belongs to, so duplicate names stay distinguishable.

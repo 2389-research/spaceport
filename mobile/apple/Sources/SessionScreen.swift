@@ -4,13 +4,6 @@ import GameController
 import SwiftUI
 import UIKit
 
-/// What one session presentation opens on: its live terminal, or the session's
-/// Briefing roster with the terminal still a separate step.
-enum SessionLanding: Hashable {
-    case terminal
-    case briefing
-}
-
 struct SessionScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -64,7 +57,8 @@ struct SessionScreen: View {
     }
 
     private var showsBriefing: Bool {
-        landing == .briefing && connection.phase == .ready
+        if case .briefing = landing, connection.phase == .ready { return true }
+        return false
     }
 
     init(presentation: SessionPresentation, browseSession: Bool = false,
@@ -516,8 +510,11 @@ extension SessionScreen {
                                                                generation: connection.generation,
                                                                anchor: route.anchor),
               verified.pane == route.pane else { return }
-        landing = .terminal
         select(verified.pane, in: view, generation: connection.generation)
+        // The walk is only entered once the existing navigation issued it: a
+        // refused jump leaves the person in Briefing with their selection.
+        guard sidebarRequest != nil else { return }
+        landing = .terminal
     }
 
     private func updateInterrupt() {
@@ -545,6 +542,7 @@ extension SessionScreen {
     private var briefingRoster: some View {
         BriefingRosterScreen(view: connection.view, generation: connection.generation,
                              location: "\(connection.profile.session) · \(hostTitle)",
+                             seed: landing.briefingRow,
                              openTerminal: openBriefingTerminal)
     }
 

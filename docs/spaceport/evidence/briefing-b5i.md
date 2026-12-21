@@ -6,10 +6,11 @@ part of [#710](https://github.com/2389-research/spaceport/issues/710). Base
 `/Users/clint/code/spaceport/.worktrees/753-briefing-b5i`.
 
 Mockup: [spaceport-briefing-b5i](https://artifacts.folk-fujita.ts.net/p/spaceport-briefing-b5i/)
-(slug `spaceport-briefing-b5i`). It is interactive: entry choice, duplicate
-names, offline, stale, no agents, unread, row selection by stable key and the
-simulated Terminal destination. It also embeds the Before (B4 component) and
-After (this branch) SwiftUI renders at 393 and 820 points.
+(slug `spaceport-briefing-b5i`, version 3). It is interactive: entry choice,
+duplicate names, offline, stale, no agents, unread, row selection by stable key,
+the pinned Terminal footer and the simulated Terminal destination. It also
+embeds the Before (B4 component) and After (this branch) SwiftUI renders at 393
+and 820 points, and carries the review-round addendum.
 
 Scope is the SwiftUI roster, observation age and selection by stable key. The
 selected row's detail and mark-reviewed is #759. The rest of the row/detail
@@ -22,7 +23,19 @@ shortcut wiring is #762. Terminal stays the exact existing interactive TUI.
   `MobileView`, ages every row against the client clock (`now`, injectable) and
   selects a row by its `BriefingRosterKey` through `BriefingVisit`. It names a
   row from the projection's own pane labels (agent name, then terminal title,
-  then pane title), never from the key or pane id.
+  then pane title), never from the key or pane id. A `seed` selects the agent
+  row a visit began at once the projection names that place
+  (`BriefingRosterScreen.seeded`), and never a same-named or nearby row. The
+  Terminal offer or refusal is a footer pinned below the scrolling list, so it
+  stays reachable however many rows the list holds.
+- `mobile/apple/Sources/SessionDestination.swift` (new) holds
+  `SessionLanding` (`.terminal` or `.briefing(row: BriefingRosterSeed?)`),
+  `BriefingRosterSeed` (the visiting row's daemon boot and pane) and
+  `SessionDestination` (the presented session, whether the screen starts on its
+  ancestors, and the landing). `SessionDestination.replaces(_:)` says when an
+  open replaces the session route last on the stack: another session, another
+  landing or another Briefing row replaces it; the same presentation and
+  landing keep it.
 - `BriefingRosterOffer` and `BriefingRosterScreen.offer(for:in:generation:at:name:)`
   answer what the roster offers the chosen row: no Terminal yet, the verified
   route to the exact live pane, or the reason that row has no Terminal. The
@@ -35,18 +48,26 @@ shortcut wiring is #762. Terminal stays the exact existing interactive TUI.
   same wording and order.
 - `BriefingRouteRefusal.statement` now owns the refusal wording once, and
   `BriefingDetailView.unavailableText(_:)` delegates to it.
-- `SessionLanding` (`terminal` or `briefing`) is carried through
-  `SessionOpenRequest`, `HomeRoute.session` and `SessionScreen`. A Briefing
-  landing opens the roster; the terminal is a separate step.
+- `SessionLanding` is carried through `SessionOpenRequest`, `HomeRoute.session`
+  and `SessionScreen`. A Briefing landing opens the roster; the terminal is a
+  separate step.
 - `HostList.visit(_:)` reads the stored entry choice at the visit. With
-  `briefing`, it opens the session with `landing: .briefing` and no agent focus.
-  With `existing`, it still calls `open(row.profile, agent: row.agent)`. Explicit
-  Terminal destinations, shortcuts and restored sessions keep `.terminal`.
+  `briefing`, it opens the session with `landing: .briefing(row:)` seeded from
+  the tapped `HomeAgent`'s boot and pane, and no agent focus; with `existing`, it
+  still calls `open(row.profile, agent: row.agent)`. Explicit Terminal
+  destinations, shortcuts and restored sessions keep `.terminal`.
+  `openNow` replaces the path when `SessionDestination.replaces(path.last?.destination)`
+  is true, and the session screen's `.id` is its `SessionDestination`. A
+  Briefing tap in the in-session ancestor browser on the already-presented
+  session therefore replaces its terminal route and lands on the roster with the
+  visited row selected, instead of closing the browser with nothing shown.
 - `SessionScreen` draws `BriefingRosterScreen` when the landing is `briefing`
   and the connection is ready, with the normal back button and a `Briefing`
   title. `openBriefingTerminal(_:)` checks the route again against the
-  projection in hand, then runs the existing in-session pane walk
-  (`select` → `GoToSheet.Jump.begin` → `connection.goTo`). No preview,
+  projection in hand, runs the existing in-session pane walk (`select` →
+  `GoToSheet.Jump.begin` → `connection.goTo`), and switches `landing` to
+  `.terminal` only after that walk is issued (`sidebarRequest != nil`); a
+  refused jump keeps the person in Briefing with their selection. No preview,
   replacement session, generated input or replay is added.
 - `BriefingEntry.landing(for:)` maps that decision to a `SessionLanding`; `BriefingEntry.presented` is now `true` and `BriefingEntry.Route.briefing`
   replaces `.briefingDetail` (the route names the Briefing surface; the detail
@@ -58,7 +79,8 @@ shortcut wiring is #762. Terminal stays the exact existing interactive TUI.
 - `MobileSettings` footer and `mobile/README.md` now state what the switched-on
   entry opens. The Android paragraphs in `mobile/README.md` are unchanged.
 - `.github/workflows/ios-pr-tests.yml` adds
-  `SpaceportMobileTests/BriefingRosterScreenTests` to the hermetic list. No new
+  `SpaceportMobileTests/BriefingRosterScreenTests` and
+  `SpaceportMobileTests/SessionDestinationTests` to the hermetic list. No new
   capture name was added, so `scripts/ios-fixture-images.py` is unchanged.
 - `mobile/rust/tests/fixtures/briefing-roster.json` is unchanged; no new fixture
   case was needed. Duplicate names and stale ages come from the caller's names
@@ -74,7 +96,7 @@ or missing stored value still reads as `existing` without being rewritten.
 
 ## New and updated tests
 
-New `mobile/apple/Tests/BriefingRosterScreenTests.swift` (7 cases, synthetic
+New `mobile/apple/Tests/BriefingRosterScreenTests.swift` (8 cases, synthetic
 readings only):
 
 - `testRowsAreNamedFromTheProjectionsOwnPaneLabels`: agent name, terminal title,
@@ -98,11 +120,30 @@ readings only):
   records nothing.
 - `testTheTerminalShortcutNamesItsAgentAndLocation`: the Terminal announcement
   includes the agent and location, or only the agent when no location is given.
+- `testAVisitSeededAtARowSelectsThatRowByStableKey`: a visit seeded at the
+  second of two same-named rows selects that exact row and its pane; a seed from
+  another boot or for an unlisted pane selects nothing; an unread projection or
+  an existing choice keeps the visit as it was.
+
+New `mobile/apple/Tests/SessionDestinationTests.swift` (3 cases):
+
+- `testABriefingTapOnThePresentedSessionReplacesItsTerminalRoute`: a Briefing
+  landing replaces the terminal landing of the same presented session, changes
+  the destination identity, carries the seed, and leaves the same presentation
+  and terminal landing unchanged.
+- `testAnotherSessionOrAnotherBriefingRowReplacesTheRoute`: another session or
+  another Briefing row replaces the route; a repeat keeps it; no session route
+  opens the destination.
+- `testASeedNamesOnlyItsOwnBootAndPane`: a seed matches only its boot and pane,
+  not another boot's pane id or a same-named neighbour; `briefingRow` reads only
+  Briefing landings.
 
 `BriefingEntryTests` keeps all 8 cases and states the new truth. The replaced
 fallback test's assertions are inverted: `presented` is `true` and `.briefing`
 on an agent-row tap opens Briefing rather than the terminal. The route, landing
-and draft-preservation cases pin the updated truth.
+and draft-preservation cases pin the updated truth, and the landing case now
+also checks that a Briefing landing carries the visiting row's seed while every
+other landing drops it.
 
 ## Before and after
 
@@ -121,6 +162,42 @@ branch's rows named by `BriefingRosterScreen.name`, offered by
 `BriefingRosterScreen.offer` and announced by `terminalSpeech` as After. These
 are component/screen-content renders, not device screenshots; the screen's
 `ScrollView` wrapper is omitted because `ImageRenderer` does not rasterize it.
+
+## Review round 1 (production Swift)
+
+The production Swift review returned REQUEST-CHANGES with three findings; all
+three are fixed in this round.
+
+- **P1 — Briefing tap in the in-session ancestor browser was a silent no-op.**
+  With the Briefing choice on, tapping an agent row in the shared ancestor
+  browser closed the browser and opened the already-presented session with
+  `agent: nil`; `openNow` kept the existing route and `MobileConnection.present`
+  returned early, so nothing was shown. Fixed by making the session screen's
+  destination identity landing-aware (`SessionDestination` as the `.id`), by
+  replacing the route when the presentation or landing differs
+  (`SessionDestination.replaces`), and by seeding the Briefing landing with the
+  tapped row's boot and pane so the roster selects that row by stable key.
+  Terminal and existing-choice behaviour is unchanged: the same presentation
+  and landing keep the route, and the existing choice still calls
+  `open(row.profile, agent: row.agent)`.
+- **P2 — landing flipped before the pane walk was issued.** `SessionScreen`
+  now calls `select` first and switches `landing` to `.terminal` only when
+  `sidebarRequest != nil`, so a refused jump keeps the person in Briefing with
+  their selection.
+- **P2 — Terminal offer could scroll off-screen.** `BriefingRosterScreen` now
+  pins the Terminal offer or refusal in a footer below the scrolling rows, so
+  it stays reachable with many rows. The published mockup was updated to
+  version 3 with a review-round addendum, the interactive frames now pin the
+  footer, and the embedded After renders show the pinned footer and the seeded
+  selection.
+
+What ran this round: the minimal `/tmp` harness rerun for the touched tests
+(79 tests, 0 failures, including the new `SessionDestinationTests` and the seed
+case in `BriefingRosterScreenTests`), `xcrun swiftc -parse` on all changed Swift
+files, `just check-file-size`, `just check-sorted`, `just check-conventions`,
+`just format-check`, `just check-spec` and the iOS fixture-script tests. The
+repository app target and hermetic suite still need CI `xcode-27` (local Xcode
+26.0.1 cannot build the app target).
 
 ## Native evidence and captures
 
@@ -199,16 +276,17 @@ Because the repository app target needs Xcode 27.1, a minimal `/tmp/b5i/harness`
 XcodeGen project named `SpaceportMobile` compiled these production files
 unchanged: `BriefingEntry`, `BriefingRosterRows`, `BriefingRosterSelection`,
 `BriefingRosterView`, `BriefingRoute`, `BriefingVisit`, `BriefingDetailView`,
-`BriefingRosterScreen`, the generated `spaceport_mobile.swift` and the built
-`SpaceportMobileCore.xcframework`. It added stand-ins for app types outside the
+`BriefingRosterScreen`, `SessionDestination`, the generated
+`spaceport_mobile.swift` and the built `SpaceportMobileCore.xcframework`. It
+added stand-ins for app types outside the
 Briefing slice: `PaneActivity`, `HomeAgent.idleLabel`/`milliseconds`, `GoToPane`,
 `MobilePane.displayPaneTitle`, `TerminalPreferences`, `TerminalAppearance` and
 `SyntheticDraftFixture`. `GoToPane` is the route's destination type, not an
 unrelated helper: the local route tests exercised the stand-in's `Equatable` and
 initializer semantics, and CI `xcode-27` runs the same tests against the real
-type. The harness ran the ten real Briefing test files including the new
-`BriefingRosterScreenTests` and the updated `BriefingEntryTests`. The harness is
-not the repository project.
+type. The harness ran the eleven real Briefing and destination test files,
+including the new `BriefingRosterScreenTests` and `SessionDestinationTests` and
+the updated `BriefingEntryTests`. The harness is not the repository project.
 
 ```sh
 xcodebuild -project SpaceportMobile.xcodeproj -scheme SpaceportMobile -configuration Debug \
@@ -216,36 +294,39 @@ xcodebuild -project SpaceportMobile.xcodeproj -scheme SpaceportMobile -configura
 ```
 
 ```text
-Test Suite 'BriefingDetailViewTests' passed at 2026-12-20 22:25:19.055.
-	 Executed 11 tests, with 0 failures (0 unexpected) in 0.017 (0.024) seconds
-Test Suite 'BriefingEntryTests' passed at 2026-12-20 22:25:19.109.
-	 Executed 8 tests, with 0 failures (0 unexpected) in 0.052 (0.054) seconds
-Test Suite 'BriefingRosterRowsTests' passed at 2026-12-20 22:25:19.135.
-	 Executed 8 tests, with 0 failures (0 unexpected) in 0.013 (0.026) seconds
-Test Suite 'BriefingRosterScreenTests' passed at 2026-12-20 22:25:19.150.
-	 Executed 7 tests, with 0 failures (0 unexpected) in 0.012 (0.015) seconds
-Test Suite 'BriefingRosterSelectionTests' passed at 2026-12-20 22:25:19.172.
-	 Executed 7 tests, with 0 failures (0 unexpected) in 0.015 (0.017) seconds
-Test Suite 'BriefingRosterTests' passed at 2026-12-20 22:25:19.183.
-	 Executed 3 tests, with 0 failures (0 unexpected) in 0.008 (0.009) seconds
-Test Suite 'BriefingRosterViewTests' passed at 2026-12-20 22:25:19.197.
-	 Executed 8 tests, with 0 failures (0 unexpected) in 0.010 (0.014) seconds
-Test Suite 'BriefingRouteTests' passed at 2026-12-20 22:25:19.220.
-	 Executed 11 tests, with 0 failures (0 unexpected) in 0.007 (0.023) seconds
-Test Suite 'BriefingVisitTests' passed at 2026-12-20 22:25:19.288.
-	 Executed 10 tests, with 0 failures (0 unexpected) in 0.021 (0.061) seconds
-Test Suite 'SyntheticBriefingRosterFixtureTests' passed at 2026-12-20 22:25:19.380.
-	 Executed 2 tests, with 0 failures (0 unexpected) in 0.091 (0.092) seconds
-Test Suite 'SpaceportMobileTests.xctest' passed at 2026-12-20 22:25:19.380.
-	 Executed 75 tests, with 0 failures (0 unexpected) in 0.246 (0.350) seconds
-Test Suite 'All tests' passed at 2026-12-20 22:25:19.381.
-	 Executed 75 tests, with 0 failures (0 unexpected) in 0.246 (0.351) seconds
+Test Suite 'BriefingDetailViewTests' passed at 2026-12-20 22:48:04.596.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 0.011 (0.024) seconds
+Test Suite 'BriefingEntryTests' passed at 2026-12-20 22:48:04.631.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.033 (0.035) seconds
+Test Suite 'BriefingRosterRowsTests' passed at 2026-12-20 22:48:04.645.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.011 (0.014) seconds
+Test Suite 'BriefingRosterScreenTests' passed at 2026-12-20 22:48:04.655.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.006 (0.009) seconds
+Test Suite 'BriefingRosterSelectionTests' passed at 2026-12-20 22:48:04.670.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.009 (0.015) seconds
+Test Suite 'BriefingRosterTests' passed at 2026-12-20 22:48:04.679.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.008 (0.010) seconds
+Test Suite 'BriefingRosterViewTests' passed at 2026-12-20 22:48:04.688.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.006 (0.008) seconds
+Test Suite 'BriefingRouteTests' passed at 2026-12-20 22:48:04.709.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 0.009 (0.021) seconds
+Test Suite 'BriefingVisitTests' passed at 2026-12-20 22:48:04.731.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.018 (0.022) seconds
+Test Suite 'SessionDestinationTests' passed at 2026-12-20 22:48:04.736.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+Test Suite 'SyntheticBriefingRosterFixtureTests' passed at 2026-12-20 22:48:04.816.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.080 (0.080) seconds
+Test Suite 'SpaceportMobileTests.xctest' passed at 2026-12-20 22:48:04.817.
+	 Executed 79 tests, with 0 failures (0 unexpected) in 0.194 (0.246) seconds
+Test Suite 'All tests' passed at 2026-12-20 22:48:04.817.
+	 Executed 79 tests, with 0 failures (0 unexpected) in 0.194 (0.247) seconds
 ** TEST SUCCEEDED **
 ```
 
 The same harness rendered the After images in the mockup through SwiftUI
 `ImageRenderer` at 393 and 820 points (`HarnessRenders testRenderStates` —
-`TEST SUCCEEDED`).
+`TEST SUCCEEDED`); the renders were refreshed in review round 1 for the pinned
+footer and the seeded selection.
 
 ### Repository checks
 
@@ -267,7 +348,7 @@ All keep-sorted regions are sorted.
 python3 scripts/test_check_conventions.py
 ............
 ----------------------------------------------------------------------
-Ran 12 tests in 0.022s
+Ran 12 tests in 0.017s
 
 OK
 python3 scripts/check-conventions.py
@@ -277,10 +358,13 @@ cargo fmt --all -- --check
 `python3 -m unittest scripts/test_ios_fixture_images.py scripts/test_ios_failure_lines.py`
 
 ```text
-Ran 32 tests in 1.825s
+Ran 32 tests in 1.199s
 
 OK
 ```
+
+`xcrun swiftc -parse -sdk iphonesimulator -target arm64-apple-ios17.0-simulator <changed Swift files>`
+— exit 0, no diagnostics.
 
 ## Failure cases found
 
@@ -306,7 +390,8 @@ budget.
 ## Not run
 
 - The repository iOS unit suite on a simulator (blocked by the Xcode 26.0.1 /
-  iOS 27.1 mismatch above); CI `ios-pr-tests.yml` on `xcode-27` runs it and
+  iOS 27.1 mismatch above); CI `ios-pr-tests.yml` on `xcode-27` runs it,
+  including `BriefingRosterScreenTests` and `SessionDestinationTests`, and
   exports the simulator-rendered synthetic roster PNGs (`ios-fixture-images-<run_id>`
   artifact: duplicate names and offline at phone and iPad).
 - `BriefingEntryWorkflowTests` and all UI tests (live simulator/device run).

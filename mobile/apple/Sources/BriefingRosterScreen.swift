@@ -29,13 +29,16 @@ enum BriefingRosterOffer {
 /// against. Selecting a row records ``BriefingVisit`` by the row's
 /// ``BriefingRosterKey`` and nothing more — no pane is focused, resized,
 /// attached to or sent input. A tap the projection does not confirm keeps the
-/// previous selection rather than sliding to a nearby row.
+/// previous selection rather than sliding to a nearby row. A visit that began
+/// at an agent row via `seed` selects that exact row once the projection names
+/// it, and never a same-named or nearby row in its place.
 ///
-/// Terminal is a separate accessible target for the selected row. It is offered
-/// only when ``BriefingRosterOffer`` verifies the exact live pane, and the
-/// caller opens it with the navigation the rest of the app already uses; this
-/// screen never opens a preview, a replacement session, generated input or a
-/// replay. The selected row's detail is #759.
+/// Terminal is a separate accessible target for the selected row, pinned in a
+/// footer below the scrolling list so it stays reachable however many rows
+/// there are. It is offered only when ``BriefingRosterOffer`` verifies the
+/// exact live pane, and the caller opens it with the navigation the rest of the
+/// app already uses; this screen never opens a preview, a replacement session,
+/// generated input or a replay. The selected row's detail is #759.
 struct BriefingRosterScreen: View {
     /// The projection of the session this roster shows, or `nil` before one is
     /// read.
@@ -45,6 +48,9 @@ struct BriefingRosterScreen: View {
     /// The caller's own label for this session's location, for the Terminal
     /// shortcut.
     let location: String
+    /// The agent row the visit began at, when the visit named one, which this
+    /// screen selects once the projection names that place.
+    var seed: BriefingRosterSeed? = nil
     /// The clock the rows are aged against, in milliseconds.
     var now: () -> UInt64 = { HomeAgent.milliseconds(Date()) }
     /// Receives the verified route when the person deliberately opens the
@@ -58,6 +64,9 @@ struct BriefingRosterScreen: View {
         TimelineView(.periodic(from: .now, by: 30)) { _ in
             content
         }
+        .onAppear { chooseSeed() }
+        .onChange(of: view?.version) { _, _ in chooseSeed() }
+        .onChange(of: generation) { _, _ in chooseSeed() }
         .background(Color(uiColor: .systemGroupedBackground))
         .accessibilityIdentifier("briefing.roster")
     }
@@ -69,14 +78,16 @@ struct BriefingRosterScreen: View {
         let rows = BriefingRosterRows(view, at: nowMs)
         let name: (BriefingRosterKey) -> String = { Self.name(for: $0, in: view) }
         let offer = Self.offer(for: visit, in: view, generation: generation, at: nowMs, name: name)
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(verbatim: location).font(.footnote).foregroundStyle(.secondary)
-                BriefingRosterView(rows: rows, name: name, select: choose,
-                                   selected: visit.chosen?.selection.key)
-                action(offer)
+        return VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(verbatim: location).font(.footnote).foregroundStyle(.secondary)
+                    BriefingRosterView(rows: rows, name: name, select: choose,
+                                       selected: visit.chosen?.selection.key)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
             }
-            .padding(.horizontal, 16).padding(.vertical, 12)
+            action(offer)
         }
     }
 
@@ -85,15 +96,27 @@ struct BriefingRosterScreen: View {
         case .none:
             EmptyView()
         case let .terminal(route, item):
-            Button { openTerminal(route) } label: {
-                Label("Terminal", systemImage: "terminal").frame(minHeight: 44)
+            VStack(spacing: 0) {
+                Divider()
+                Button { openTerminal(route) } label: {
+                    Label("Terminal", systemImage: "terminal").frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityLabel(Text(verbatim: Self.terminalSpeech(item, location: location)))
+                .accessibilityIdentifier("briefing.roster.terminal")
+                .padding(.horizontal, 16).padding(.vertical, 10)
             }
-            .accessibilityLabel(Text(verbatim: Self.terminalSpeech(item, location: location)))
-            .accessibilityIdentifier("briefing.roster.terminal")
+            .background(Color(uiColor: .secondarySystemGroupedBackground))
         case let .unavailable(reason):
-            Text(verbatim: reason.statement)
-                .font(.subheadline).foregroundStyle(.secondary)
-                .accessibilityIdentifier("briefing.roster.unavailable")
+            VStack(alignment: .leading, spacing: 0) {
+                Divider()
+                Text(verbatim: reason.statement)
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .accessibilityIdentifier("briefing.roster.unavailable")
+            }
+            .background(Color(uiColor: .secondarySystemGroupedBackground))
         }
     }
 
@@ -101,6 +124,30 @@ struct BriefingRosterScreen: View {
         guard let view else { return }
         visit.choose(key, in: view, generation: generation, drawnIn: generation,
                      from: visit.chosen?.selection.key)
+    }
+
+    /// Selects the agent row this visit began at, once the reading in hand
+    /// names that place.
+    private func chooseSeed() {
+        visit = Self.seeded(visit, seed: seed, in: view, generation: generation, at: now())
+    }
+
+    /// The visit after selecting the seeded row in `view`, or the visit
+    /// unchanged.
+    ///
+    /// A visit with no seed, a reading that no longer lists that place, or a
+    /// visit that already chose a row keeps what it has rather than selecting a
+    /// same-named neighbour. The row is chosen by its stable key, so two
+    /// sessions with one name select the one whose boot and pane the seed names.
+    static func seeded(_ visit: BriefingVisit<BriefingRosterKey?>, seed: BriefingRosterSeed?,
+                       in view: MobileView?, generation: UUID, at nowMs: UInt64)
+        -> BriefingVisit<BriefingRosterKey?> {
+        guard visit.chosen == nil, let seed, let view else { return visit }
+        guard case let .prepared(rows, _, _) = BriefingRosterRows(view, at: nowMs),
+              let row = rows.first(where: { seed.names($0.key) }) else { return visit }
+        var next = visit
+        next.choose(row.key, in: view, generation: generation, drawnIn: generation, from: nil)
+        return next
     }
 
     /// The name this screen gives a row's session, from the projection's own
