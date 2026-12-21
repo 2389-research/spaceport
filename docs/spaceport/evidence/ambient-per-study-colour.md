@@ -33,6 +33,31 @@ activatable; that it has no keyboard shortcut yet (issue #1563); and that a
 failure on the popover's second serial write leaves `ambient_colour_studies`
 as the file had it (not "unset").
 
+### Keyboard addendum (issue #1563, 2026-12-21)
+
+The gap that addendum records is closed. The gallery's `Picker::key` now binds
+the `space` keystroke on the tile the keys are on to the study's disc when that
+tile names a study, reporting `Intent::ToggleColour` to the host it is drawn
+in — the Settings page's draft commit and the popover's previewed list run the
+same `ambient_colours::toggle` the disc's click and a screen reader's
+activation run, and the disc's `aria_toggled` state updates with the key's
+toggle. While the global setting is `own`, the key is silent like the disabled
+disc it answers. A tile with no study (Off, Beacon, Garden, Weather) reports
+nothing, so Space there is handed back to the field, which types it — and so
+is a Space typed while the field still holds the keyboard, which keeps the
+query typing spaces. The disc still
+takes no focus and stays out of the tab order: one cursor per gallery, the
+arrows step tiles, Enter picks, Space is the one key the disc answers, on the
+tile the keys name. The mockup page carries this correction as its newest
+addendum (version 3, 54,374 bytes; read back with `curl -fsS` → the keyboard
+addendum first, the review-round one and the v1 design intact below it),
+newest first above the review-round one. Tests:
+`space_toggles_the_study_the_keys_are_on_and_leaves_other_tiles_to_the_field`
+(unit, `Picker::key`), `space_toggles_the_cursor_study_in_the_settings_gallery`
+(Settings host, commits the list key and no other),
+`space_toggles_the_cursor_study_and_leaves_other_tiles_to_the_field` (popover
+host, previews the list, restores it on Escape).
+
 ## What changed
 
 - `crates/spaceport-settings/src/ambient_colours.rs` (new) and

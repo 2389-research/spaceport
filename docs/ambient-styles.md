@@ -499,17 +499,24 @@ Night Shift pages.
 it opens a searchable gallery over all seventy-seven styles, grouped Off, Fleet,
 Alien Instruments, Exo Array (with the four Exo families), Duty Cycle, Far
 Reach, Night Shift and Nearfield, the style in force checked; typing filters by
-name, section or family, the arrow keys step the tiles, Enter picks and Escape
-closes (`crates/spaceport-settings-window/src/pages/sidebar/ambient.rs`). Every
+name, section or family, the arrow keys step the tiles, Enter picks, Space
+presses the colour disc of the study the keys are on, and Escape closes
+(`crates/spaceport-settings-window/src/pages/sidebar/ambient.rs`). Every
 thumbnail is painted in the inks in force — the theme's pair, or its own pair
 for a study listed in `ambient_colour_studies` or whenever Scene colours is
 **Its own** — so the gallery shows the colours a style would be drawn in before
 it is picked. Each study's tile (73 of them) carries a small 16 px disc at the
 top-left of its preview that lists or unlists that study in
 `ambient_colour_studies`; its accessible name is "<style> · its own colours"
-and it is pressed while the study is listed. The disc is a sibling of the tile's
-list option, so clicking it never picks the style, and the styles with no study
-— Off, Beacon, Garden and Weather — have no disc. **Scene colours**, the row
+and it is pressed while the study is listed. The disc answers the pointer, a
+screen reader's activation, and the gallery's Space key on its own tile alike,
+and the three run the same toggle — which, while Scene colours is **Its own**,
+is no toggle at all, as the disabled discs are. The disc is a sibling of the
+tile's list option, so pressing it never picks the style, and the styles with
+no study — Off, Beacon, Garden and Weather — have no disc, and leave Space to
+the field, which types it. The Space answer belongs to the gallery once it
+holds the keyboard: while the field still does, a Space keeps typing the
+query, whatever tile the query's first match names. **Scene colours**, the row
 under it, keeps its two segments, Theme and Its own, and is the default for
 every study the list does not name. While Scene colours is **Its own**, every
 disc is shown checked and disabled and the gallery notes that the global setting
@@ -530,7 +537,9 @@ that style on the live sidebar at once; Enter or a click keeps it by writing
 `[sidebar] ambient` and, only when a disc changed the list,
 `ambient_colour_studies` after it (two serial preference writes, not one
 transaction: a failure on the second leaves the style applied and the list as
-the file had it). A disc toggles the previewed list without writing. Escape, a
+the file had it). A disc toggles the previewed list without writing, and the
+Space key on the tile the keys are on toggles it the same way; a tile with no
+study leaves Space to the field. Escape, a
 click outside the popover, or its close button puts back the style and the list
 that were in force when it opened and writes nothing, as closing the Settings
 gallery does.
