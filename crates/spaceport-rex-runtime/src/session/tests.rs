@@ -6,11 +6,31 @@
 )]
 use super::*;
 use crate::{
+    operation::Intent,
     recovery::Disposition,
     registry::{HasSession, Registry},
     subscription::{Delivered, open},
 };
 use spaceport_control_protocol::protocol::rex::Failure;
+use spaceport_rex_client::control::Pin;
+
+/// The identity the fixture device answers as, enough for `Intent::record` to
+/// hold as the connection's pin. Shape copied from the ledger's own tests.
+fn operation_fixture_pin() -> Arc<Pin> {
+    let value = serde_json::json!({
+        "account": "guest",
+        "api_revision": 31,
+        "endpoint": "unix:///demo",
+        "host_id": "host",
+        "instance_id": "i",
+        "principal": {"gid": 1, "kind": "peer", "transport": "unix", "uid": 22},
+        "rex_version": "1.0.1",
+    });
+    let Ok(pin) = Pin::decode(value.to_string().as_bytes()) else {
+        panic!("invalid fixture identity")
+    };
+    Arc::new(pin)
+}
 use std::time::{Duration, Instant};
 
 /// One connection's diagnosis type; what it means is the caller's.
@@ -297,6 +317,21 @@ fn repeated_reconnects_return_every_bounded_resource() {
             "cycle {cycle} refused its own roster"
         );
         session.verified();
+        // One request on the live epoch, so the pending-operation bound below
+        // is observed rather than vacuous: begin needs a verified connection,
+        // and the end must carry the ticket with it.
+        let intent = Intent::record(
+            lab().as_str().to_owned(),
+            operation_fixture_pin(),
+            std::iter::empty(),
+        );
+        session
+            .begin(intent)
+            .unwrap_or_else(|| panic!("cycle {cycle} could not begin on a verified connection"));
+        assert!(
+            session.ticket().is_some(),
+            "cycle {cycle} recorded no pending request"
+        );
         assert!(
             !session.overloaded(),
             "cycle {cycle} left a took-nothing roster behind"
@@ -313,7 +348,7 @@ fn repeated_reconnects_return_every_bounded_resource() {
         );
         assert!(
             session.ledger.ticket().is_none(),
-            "cycle {cycle} kept a pending request past its epoch"
+            "cycle {cycle} kept its begun request past its epoch"
         );
         let schedule = session.schedule();
         assert!(schedule.waiting(), "cycle {cycle} armed no retry");

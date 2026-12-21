@@ -107,8 +107,9 @@ with no transport at all.
   `cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::flood::a_flooded_connection_cannot_delay_another_connections_read -- --exact`
 - `reconnect-loop-bounds` · RX16 · RX20 · control — a connection dropped at its
   retained-event bound is replaced by one that retains no event, reports no
-  overload and answers its own correlated reply, eight times over; the quiet
-  peer reads its own reply inside every flood.
+  overload and answers its own correlated reply, eight times over. The
+  quiet-peer half of this box is pinned by the runtime's session tests, which
+  this checker cannot cite.
   `cargo test --locked -p spaceport-rex-client --all-features --lib control::tests::flood::a_reconnected_connection_gets_its_whole_budget_back -- --exact`
 - `data-flood-bound` · RX20 · data — a full output batch yields to paint, still
   delivers the next frame, and cannot starve an unsent click.
