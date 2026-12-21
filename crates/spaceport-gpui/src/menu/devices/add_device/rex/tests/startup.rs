@@ -262,3 +262,105 @@ fn a_launch_moves_on_past_a_record_it_may_no_longer_open(cx: &mut TestAppContext
         });
     });
 }
+
+/// Acceptance bullet 3 of #1060: "restore available devices independently".
+/// Three opted-in devices in one launch, the middle one unreachable: the first
+/// and last still restore the panes the last quit saved, the refused one is
+/// named in a notice, and the queue drains without retrying it on its own.
+#[gpui::test]
+fn an_unreachable_middle_device_never_stalls_the_other_restores(cx: &mut TestAppContext) {
+    let mut office = host("office", true);
+    office.label = "Office".into();
+    let (view, cx) = launch(
+        cx,
+        vec![host("lab", true), office, host("bench", true)],
+        Some(saved_record(vec![
+            saved("lab"),
+            saved("office"),
+            saved("bench"),
+        ])),
+    );
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local;
+            // 1. lab opens first and restores the pane the last quit saved.
+            assert!(view.open_next_rex(window, cx));
+            cx.global_mut::<Devices>().pending = None;
+            connected(cx, "lab");
+            let lab = cx.global::<Devices>().resume("lab", cx);
+            assert_eq!(
+                lab,
+                Resume::Open {
+                    key: key("b"),
+                    scroll: 0
+                }
+            );
+            view.resume_rex_startup("lab", lab, cx);
+            assert_eq!(
+                Monitor::find(Some("lab"), cx).and_then(Monitor::selected_pane),
+                Some(&key("b"))
+            );
+            assert!(view.flash.is_none());
+            // 2. The middle device is unreachable: named in a notice, and the
+            //    queue moves on rather than retrying it.
+            view.continue_rex_startup(window, cx);
+            assert!(
+                cx.global::<Devices>().pending.is_some(),
+                "the launch did not ask for the middle device"
+            );
+            cx.global_mut::<Devices>().pending = None;
+            view.refuse_rex(
+                "office",
+                "Office",
+                Keys::Startup,
+                Refusal::new(Failure::Unreachable, fl!("add-device-rex-failed")),
+                cx,
+            );
+            assert_eq!(
+                view.flash.as_ref().map(|(flash, _)| flash.text.to_string()),
+                Some(fl!("add-device-rex-startup-failed", device = "Office"))
+            );
+            assert_eq!(
+                cx.global::<Devices>().error,
+                Some(fl!("add-device-rex-failed"))
+            );
+            // 3. bench opens last and restores its own saved pane.
+            view.continue_rex_startup(window, cx);
+            assert!(
+                cx.global::<Devices>().pending.is_some(),
+                "the refused device stalled the queue behind it"
+            );
+            cx.global_mut::<Devices>().pending = None;
+            connected(cx, "bench");
+            let bench = cx.global::<Devices>().resume("bench", cx);
+            assert_eq!(
+                bench,
+                Resume::Open {
+                    key: key("b"),
+                    scroll: 0
+                }
+            );
+            view.resume_rex_startup("bench", bench, cx);
+            assert_eq!(
+                Monitor::find(Some("bench"), cx).and_then(Monitor::selected_pane),
+                Some(&key("b"))
+            );
+            // The refusal notice for office stays the one on screen, and the
+            // launch has nothing left to open: the queue is drained, nothing
+            // is in flight, and restore itself does not ask for office again.
+            assert_eq!(
+                view.flash.as_ref().map(|(flash, _)| flash.text.to_string()),
+                Some(fl!("add-device-rex-startup-failed", device = "Office"))
+            );
+            assert!(cx.global::<Devices>().startup.is_empty());
+            assert!(cx.global::<Devices>().pending.is_none());
+            assert!(!view.open_next_rex(window, cx));
+            assert!(cx.global::<Devices>().startup.is_empty());
+        });
+    });
+    cx.run_until_parked();
+    cx.update(|_, cx| {
+        assert!(cx.global::<Devices>().pending.is_none());
+        assert!(cx.global::<Devices>().startup.is_empty());
+    });
+}
