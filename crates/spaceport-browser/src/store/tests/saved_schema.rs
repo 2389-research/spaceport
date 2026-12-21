@@ -154,8 +154,10 @@ fn unknown_kinds_places_and_members_keep_their_outcome() {
     );
 }
 
+/// A retired row's payload is never read, so a malformed one no longer refuses
+/// the file: the row restores nothing and the live row beside it still loads.
 #[test]
-fn malformed_retired_payloads_trigger_file_recovery() {
+fn malformed_retired_payloads_leave_their_row_out_and_keep_the_file() {
     for location in [
         r#"{"kind":"web"}"#,
         r#"{"kind":"web","url":"file:///etc/passwd"}"#,
@@ -173,8 +175,14 @@ fn malformed_retired_payloads_trigger_file_recovery() {
             ],
             "",
         );
-        assert!(
-            matches!(Store::restored_for_test(&bytes), Err(Error::Json(_))),
+        let store =
+            Store::restored_for_test(&bytes).unwrap_or_else(|error| panic!("{location}: {error}"));
+        assert_eq!(
+            store
+                .tabs()
+                .map(|tab| u64::from(tab.id))
+                .collect::<Vec<_>>(),
+            [0],
             "{location}"
         );
     }
