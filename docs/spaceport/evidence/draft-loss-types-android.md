@@ -6,9 +6,10 @@ Base `51fad99ba44dc205fbe0e5d8ee6515986b8f5916` (`origin/main`), branch
 
 This change is a structural refactor of the Android draft-loss confirmation code only
 (`mobile/android`). It replaces the separate approval, copy and dialog types with one
-confirmation shape per layer, and keeps every copy string, stale predicate, dialog
-control and re-ask path identical. There is no visible change, so no mockup artifact
-is needed for the Android side. Swift/iOS and `mobile/rust` were not touched.
+confirmation shape per layer, and keeps every copy string and stale predicate identical
+except for the one intentional dialog-control improvement recorded below. There is no
+visible change, so no mockup artifact is needed for the Android side. Swift/iOS and
+`mobile/rust` were not touched.
 
 ## Unified type shape
 
@@ -51,6 +52,11 @@ is needed for the Android side. Swift/iOS and `mobile/rust` were not touched.
   `HomeCloseAsk` and `DisconnectLeaveDialog`. It keeps the Cancel default focus,
   `setCanceledOnTouchOutside(false)`, the activity-lifecycle guards, stale-answer toasts
   and the scrollable eviction and multi-draft bodies with the same accessibility headings.
+  - One intentional control improvement: the old `DisconnectLeaveDialog` ran its answer
+    inside the positive-button listener without dismissing the dialog first, so a stale
+    re-ask could stack a second dialog over the first. `DraftLossAsk.present()` now
+    dismisses before `onConfirm`, so a re-ask replaces the dialog. The answer semantics
+    are identical; the stacked-dialog bug is gone.
 - Kept as supporting types: `HomeLeavePolicy.kt` (`HomeExit` classifier), `SessionDraft.kt`
   (`DraftOwner`), `RetainedSessions.kt`.
 
@@ -120,14 +126,39 @@ deleted type names in production or test Kotlin.
 
 ## Not run
 
-- Gradle/Kotlin compile and JVM unit tests (`:app:testDebugUnitTest`) and the
-  instrumented `RetainedDraftSceneTest` (`:app:connectedDebugAndroidTest`): this machine
-  has no Java runtime (`/usr/bin/java -version` reports “Unable to locate a Java
-  Runtime”), no Android SDK (`ANDROID_HOME` unset, no `~/Library/Android/sdk`), no
-  Android Studio and no `gradle`. There is no Android CI job to run them remotely.
+- Gradle/Kotlin compile and JVM unit tests (`:app:testDebugUnitTest`), the debug build
+  (`:app:assembleDebug`) and the instrumented `RetainedDraftSceneTest`
+  (`:app:connectedDebugAndroidTest`): this machine has no Java runtime (`/usr/bin/java
+  -version` reports “Unable to locate a Java Runtime”), no Android SDK (`ANDROID_HOME`
+  unset, no `~/Library/Android/sdk`), no Android Studio and no `gradle`. There is no PR
+  Android CI job to run them remotely.
+- Android Kotlin IS compiled by `.github/workflows/android-release.yml:99`
+  (`./mobile/android/gradlew -p mobile/android :app:assembleRelease :app:bundleRelease`),
+  but that workflow runs after the `macOS signed preview` tag workflow and only on tagged
+  release builds — nothing compiles the Android sources on a PR, so the first automated
+  compile of these sources is a release build.
 - `just check-file-size`, `just check-sorted` and `just check-conventions` do not scan
   Kotlin (`check-file-size.sh` covers `.rs/.py/.sh/.swift`; `check-sorted` covers
   `.rs/.toml/.py/.sh`), so passing them does not validate the Kotlin edits.
 
 Every call site, constructor and string was checked by static reading against the
-original sources; the first real gate will be an Android Studio/Gradle build.
+original sources; the first real gate is still a local Android Studio/Gradle build (or
+the tagged release build above).
+
+## Review follow-up
+
+Both reviewers APPROVE `feat/1536-draft-loss-android` (base `51fad99ba4`) with no P0/P1
+findings. P2 notes, all accepted without code changes:
+
+- The `ForgetKey` `endpoint` check in `DraftLossPolicy.permits` is inert at its only call
+  site: the driver passes the same captured `host.endpoint` on both sides. It is kept as
+  stated intent and can be dropped later.
+- One shared `DraftLossAsk.showing` guard (previously one per dialog class) is equivalent,
+  because the dialogs are modal and `shortcutBlocked()` already gated on the union.
+- `RemoveHost`/`EditHost` derive the saved-session count from the host-set size; that is
+  identical to `group.sessions.size` because `HostStore.profiles()` keys unique encoded
+  profiles.
+- The parity gap on cross-action refusal tests for `HomeClose`/`Open` predates this
+  refactor.
+- Kotlin remains uncompiled and unrun here (no Java runtime, no Android SDK, and no PR
+  Android CI job).
