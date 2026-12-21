@@ -458,9 +458,12 @@ acceptance names:
 - The restored row is never a substitute for a replaced one: a gone selection
   restores only a still-listed anchor, and a gone anchor restores only the
   selection, its detail and its draft.
-- A return is answered once and a later leave replaces the earlier visit; a
-  Terminal walk refused by `SessionScreen.openBriefingTerminal` clears the
-  just-left record and leaves the person in Briefing with their selection.
+- A return is answered once and a later leave replaces the earlier visit; the
+  path's `forget()` semantics are tested by `BriefingReturnTests`, while the
+  `SessionScreen.openBriefingTerminal` call sites that clear the just-left
+  record on a refused walk are parse-checked locally and compiled by CI
+  (`SessionScreen` is excluded from the harness and no SessionScreen suite is
+  in the CI hermetic list).
 - Restoring focuses, resizes, attaches, sends, replays, previews and replaces
   nothing; Terminal still requires the person's own tap or `⌘↩` and still runs
   the existing verified pane walk for the exact TUI.
@@ -469,6 +472,42 @@ Environment limits, not product defects (recorded above with exact output):
 the repository app target cannot build under Xcode 26.0.1 because
 `TerminalHeader.swift` needs the iOS 27.1 SDK. `./mobile/build-apple` succeeds
 on the rebased base (#1589).
+
+## Review follow-up
+
+Both reviewers returned **APPROVE** on `feat/765-briefing-c4i` (production
+APPROVE with P2s; tests/evidence APPROVE with P2s; no P0/P1). This docs-only
+round records their P2 notes in this evidence file; no Swift, test, CI or
+mockup change was made, so the harness, renders and native checks above were
+not rerun. `just check-spec` (local file links) passed on the edited file.
+
+- **P2 (production) — `Restored.draft` has no production consumer yet.** The
+  draft text never leaves `connection.draft`, and `TerminalDraft.canSend(to:)`
+  on the live input target is what gates delivery. The restored draft pane key
+  is parity with the shared return model until a follow-up consumes it; it is
+  not read by any view path today.
+- **P2 (production) — two clearing paths have no unit test.**
+  `MobileConnection.leave()` clearing `briefingReturn` and
+  `SessionScreen.openBriefingTerminal`'s forget-on-refusal are not exercised by
+  a compiled test: the harness excludes `MobileConnection` and `SessionScreen`
+  and no SessionScreen suite is in the CI hermetic list. CI `xcode-27` compiles
+  both call sites; the underlying `BriefingReturnPath` semantics (`take()`,
+  `forget()`, replace-on-leave) are tested in `BriefingReturnTests`.
+- **P2 (production) — semantic narrowing against the Rust `VisitReturn`.** The
+  shared model restores a draft naming a conversation other than the selected
+  row; Swift `notingDraft(_:in:)` records a draft only when it is addressed to
+  the visit's own pane in the same boot. That narrowing is documented under
+  Limits and remains a parity item for a follow-up.
+- **P2 (tests) — `scrollPosition(id:)` anchor is not live-exercised.** The
+  anchor model is unit-tested and the `scrollPosition(id:)` modifier compiles
+  in the harness, but restoring the roster's scroll position in a running app
+  remains manual QA (see Not run and Limits).
+- **P2 (tests) — host-agreement guard is stricter than "listed exactly once".**
+  `BriefingReturn.restore` requires every observation in the projection to
+  share the selection's host, not only that the row is listed exactly once.
+  That is safe under the phone's one-host-per-connection projection and refuses
+  a mixed-host view rather than resolving a row from it; noted here for the
+  record.
 
 ## Not run
 
