@@ -337,6 +337,16 @@ compiler):
   BriefingReviewTest.kt balanced
   ```
 
+- Spec link check over `docs/spaceport` (including this evidence file's links):
+
+  ```text
+  $ cd docs/spaceport && python3 tools/spec.py check --skip-schema
+  ...
+    "local_file_links_checked": 655,
+    "schema_validation": "not_run",
+  exit=0
+  ```
+
 - `node --check` on the mockup's inline `<script>`: `node-check-exit=0`.
 - Whole-file review of the new Kotlin against the existing component APIs (`AgentBoard`,
   `AgentCatalog`, `AgentMark`, `AgentRow`, `ViewRoster`, `BriefingRoster`, `BriefingRoute`,
