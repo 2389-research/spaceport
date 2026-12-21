@@ -22,7 +22,7 @@ bug to file and this document is the claim to re-derive.
 | API revision | `31` | `Principal::validate` in `crates/spaceport-rex-client/src/lib.rs` |
 | Server version | `1.0.1` | the same check |
 | Terminal snapshot | Ghostty snapshot v1, primary screen | `crates/spaceport-rex-client/src/surface/snapshot.rs` |
-| Recorded capture | `replay::fixture::FORMAT` = 1 | `crates/spaceport-rex-client/src/replay/fixture.rs` |
+| Recorded capture | `replay::fixture::FORMAT` = 1 (test-only harness) | `crates/spaceport-rex-client/src/replay/fixture.rs` |
 | Doctor report | `DOCTOR_SCHEMA` = 2 | `crates/spaceport-control-protocol/src/protocol/rex.rs` |
 | Fleet report | `rex.fleet.v2` | `crates/spaceport-gpui/src/rex/fleet.rs` |
 | Watch change line | `rex.change.v2` | `crates/spaceport-gpui/src/control/client/rex/watch.rs` |
@@ -245,7 +245,7 @@ gap and the smallest safe design are in
 
 | Hook | Proves | Run it with |
 | --- | --- | --- |
-| Committed replay captures (`replay::Fixture`, `Fault`, `Plan`, `Recording`) | one exchange, replayed through the real client, with seven named faults | `just test-rex-failures`; `spaceport rex inspect`, `sanitize`, `replay` need no app |
+| Committed replay captures (`replay::Fixture`, `Fault`, `Plan`; test-only harness) | one exchange, replayed through the real client, with seven named faults | `just test-rex-failures` (unit tests only; no CLI verb) |
 | Scenario index (`evidence/rex-failure-scenarios.json`) | every failure and load scenario #1053 names, one command each | machine-checked by `tests::scenarios`; see the [harness note](../evidence/rex-failure-harness.md) |
 | Decoder baselines | first paint, live paint, reconnect, roster read, pane projection | `just test-perf-rex`; budgets in the [baseline note](../evidence/rex-p1-perf-baselines.md) |
 | Local disposable server | identity, methods, passive screens, typing, splits, detach | `docs/spaceport/tools/probe-rex-macos.sh` with `--devices`, `--startup`, `--terminal`, `--app`, `--desktop`, `--spaces`, `--mixed` |
@@ -260,7 +260,8 @@ The environment variables a fixture uses are named in the task instructions and 
 Isolation is part of the hook, not advice: a fixture is an isolated server, home, state directory
 and control socket; the app attaches only, starts no daemon and stops only the children a probe
 started. No test reads a personal daemon, a real transcript or real credentials, and no capture is
-committed before `replay::sanitize` and the credential check accept it.
+committed before `replay::sanitize` and the credential check accept it; both helpers are test-only
+and run with `just test-rex-failures`.
 
 ## 11. Acceptance owners for streams A–D
 
@@ -357,4 +358,7 @@ Left open, with its owner:
   observer thread, and the signal work bounds scans per device, but nothing limits how many
   devices read at once. #1048 records the gap; a cross-device limit needs a shared design.
 - `spaceport rex capture` does not exist. A live recording needs a disposable server, so
-  committed captures come from the probes.
+  committed captures come from the probes. The replay harness is compiled only for the
+  `spaceport-rex-client` unit tests (`#[cfg(test)]`), with no inspect, sanitize, replay or
+  capture CLI verb; `just test-rex-failures` replays every committed capture and checks that
+  sanitizing it changes nothing.

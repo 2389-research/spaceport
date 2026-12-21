@@ -2,8 +2,7 @@ use super::*;
 use crate::device_tags::{MAX_TAG_CHARS, MAX_TAGS};
 use control::{
     AppOp, BriefingOp, ConfigCommand, ControlCommand, Cursor, FontSize, HostOp, Invocation,
-    ReplayPlan, RexDevicesCommand, RexOp, RexReplayCommand, Size, Switch, TabOp, UiOp, WaitFor,
-    WindowOp, WorkOp, WorkspaceOp,
+    RexDevicesCommand, RexOp, Size, Switch, TabOp, UiOp, WaitFor, WindowOp, WorkOp, WorkspaceOp,
 };
 
 fn parse(args: &[&str]) -> Result<Invocation, CliError> {
@@ -500,7 +499,7 @@ fn rex_doctor_names_one_device_or_the_fleet_and_probes_only_when_asked() {
     assert_eq!(
         parse(&["rex"]).unwrap_err(),
         CliError::InvalidValue(
-            "list|agents|watch|attention|acknowledge|snooze|focus|receipt|doctor|inspect|sanitize|replay|preset|devices"
+            "list|agents|watch|attention|acknowledge|snooze|focus|receipt|doctor|preset|devices"
         )
     );
 }
@@ -564,92 +563,17 @@ fn rex_receipt_asks_for_the_last_workspace_outcome_and_nothing_else() {
 }
 
 #[test]
-fn rex_replay_reads_a_fixture_file_and_names_the_plan_it_runs() {
-    assert_eq!(
-        command(&["rex", "inspect", "capture.json"]),
-        ControlCommand::RexReplay(RexReplayCommand::Inspect {
-            path: "capture.json".into(),
-        })
-    );
-    assert_eq!(
-        command(&["rex", "sanitize", "capture.json", "--out", "committed.json"]),
-        ControlCommand::RexReplay(RexReplayCommand::Sanitize {
-            path: "capture.json".into(),
-            out: Some("committed.json".into()),
-        })
-    );
-    assert_eq!(
-        command(&["rex", "sanitize", "capture.json"]),
-        ControlCommand::RexReplay(RexReplayCommand::Sanitize {
-            path: "capture.json".into(),
-            out: None,
-        })
-    );
-    assert_eq!(
-        command(&["rex", "replay", "capture.json"]),
-        ControlCommand::RexReplay(RexReplayCommand::Replay {
-            path: "capture.json".into(),
-            plan: ReplayPlan::Clean,
-        })
-    );
-    assert_eq!(
-        command(&[
-            "rex",
-            "replay",
-            "capture.json",
-            "--at",
-            "welcome",
-            "--fault",
-            "restart"
-        ]),
-        ControlCommand::RexReplay(RexReplayCommand::Replay {
-            path: "capture.json".into(),
-            plan: ReplayPlan::At {
-                checkpoint: "welcome".into(),
-                fault: spaceport_rex_client::replay::Fault::Restart,
-            },
-        })
-    );
-    assert_eq!(
-        command(&["rex", "replay", "capture.json", "--seed", "9"]),
-        ControlCommand::RexReplay(RexReplayCommand::Replay {
-            path: "capture.json".into(),
-            plan: ReplayPlan::Seeded(9),
-        })
-    );
-    assert_eq!(
-        parse(&["rex", "replay"]).unwrap_err(),
-        CliError::MissingArgument {
-            command: "rex",
-            what: "FILE",
-        }
-    );
-    // Half a plan would replay something the caller did not ask for.
-    for args in [
-        &["rex", "replay", "c.json", "--at", "welcome"][..],
-        &["rex", "replay", "c.json", "--fault", "restart"],
-        &["rex", "replay", "c.json", "--seed", "1", "--at", "welcome"],
-        &[
-            "rex", "replay", "c.json", "--seed", "1", "--fault", "restart",
-        ],
-    ] {
+fn rex_has_no_inspect_sanitize_or_replay_verbs() {
+    for verb in ["inspect", "sanitize", "replay"] {
         assert_eq!(
-            parse(args).unwrap_err(),
-            CliError::InvalidValue("--at CHECKPOINT with --fault NAME, or --seed SEED"),
-            "{args:?}"
+            parse(&["rex", verb, "capture.json"]).unwrap_err(),
+            CliError::UnknownCommand {
+                family: "rex",
+                command: verb.into(),
+            },
+            "{verb}"
         );
     }
-    assert_eq!(
-        parse(&["rex", "replay", "c.json", "--fault", "melt"]).unwrap_err(),
-        CliError::InvalidValue("--fault NAME")
-    );
-    assert_eq!(
-        parse(&["rex", "inspect", "c.json", "extra"]).unwrap_err(),
-        CliError::Unexpected {
-            command: "rex",
-            argument: "extra".into(),
-        }
-    );
 }
 
 #[test]
