@@ -111,9 +111,9 @@ impl Bevel {
     }
 }
 
-/// The four colours the wordmark is painted in: the theme's own field, inked
-/// so the letters read over whatever the demo paints behind them, and a shadow
-/// that stands off the stage rather than off the letters.
+/// The four colours the wordmark is painted in: the theme's own field, inked so
+/// the letters read over the stage span the credits are measured against, and a
+/// shadow that stands off the stage rather than off the letters.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Palette {
     /// The body face, [`Bevel::Body`].
@@ -128,7 +128,7 @@ pub(super) struct Palette {
 
 impl Palette {
     /// The colours `theme` paints the wordmark in, standing off `stage`: the
-    /// darkest and the lightest colour the demo behind them paints.
+    /// darkest and the lightest colour the credits are measured against.
     ///
     /// The faces are measured against that composite rather than against the
     /// theme's ground, because the ground is only ever one of the colours the

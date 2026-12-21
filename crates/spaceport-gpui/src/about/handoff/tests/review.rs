@@ -69,7 +69,7 @@ fn worker_legs() {
         );
         for style in [Style::Vector, Style::Pixel] {
             for scene in Scene::ALL {
-                let mut session = AboutSession::open(false, Demo::Starfield, Field::Ok, false);
+                let mut session = AboutSession::open(Demo::Starfield, Field::Ok, false);
                 session.scene = scene;
                 session.style = style;
                 let mut scratch = Scratch::default();
@@ -105,7 +105,7 @@ fn cold_first_frames() {
         let (_, destination) = stage_at(505., 627., scale);
         let mut samples = Vec::with_capacity(30);
         for at in 0..30 {
-            let mut session = AboutSession::open(false, Demo::Starfield, Field::Ok, false);
+            let mut session = AboutSession::open(Demo::Starfield, Field::Ok, false);
             session.scene = Scene::ALL[at % Scene::ALL.len()];
             let (milliseconds, _) = draw(&session, 0., destination, Scratch::default());
             samples.push(milliseconds);
@@ -147,7 +147,7 @@ fn viewport_sweep() {
         for (scale, label) in [(1., "1x"), (2., "2x")] {
             let (_, destination) = stage_at(width, height, scale);
             for (scene, style) in heavy {
-                let mut session = AboutSession::open(false, Demo::Starfield, Field::Ok, false);
+                let mut session = AboutSession::open(Demo::Starfield, Field::Ok, false);
                 session.scene = scene;
                 session.style = style;
                 let mut scratch = Scratch::default();
@@ -185,7 +185,7 @@ fn presentation_legs(cx: &mut TestAppContext) {
         let (view, cx) = cx.add_window_view(|_, _| FrameView::new());
         cx.update(|window, _| window.set_scale_factor(scale));
         let (_, destination) = stage_at(505., 627., scale);
-        let mut session = AboutSession::open(false, Demo::Starfield, Field::Ok, false);
+        let mut session = AboutSession::open(Demo::Starfield, Field::Ok, false);
         session.style = Style::Vector;
         let mut finish = Vec::with_capacity(120);
         let mut draw_ms = Vec::with_capacity(120);
@@ -227,7 +227,7 @@ fn presentation_legs(cx: &mut TestAppContext) {
 fn raster_cost() {
     let (_, destination) = stage_at(505., 627., 2.);
     for scene in Scene::ALL {
-        let mut session = AboutSession::open(false, Demo::Starfield, Field::Ok, false);
+        let mut session = AboutSession::open(Demo::Starfield, Field::Ok, false);
         session.scene = scene;
         session.style = Style::Vector;
         for (raster, label) in [

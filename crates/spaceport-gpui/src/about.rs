@@ -4,12 +4,12 @@
 //!
 //! The words are the panel's own — the version, the publisher, the links and
 //! the credits, each row one message [`nfo`] lays out. They are read in one of
-//! three routes, chosen once an open and kept in [`session`]: the 1.0 layout, a
+//! two routes, chosen once an open and kept in [`session`]: the 1.0 layout, a
 //! live stage above a transport with the document below it ([`document`], whose
-//! stage paints the frames of [`handoff`]); the animated overlay the box has
-//! always drawn, which `SPACEPORT_ABOUT_CLASSIC` asks for in a development build
-//! ([`scene`], with [`demos`] picking the demo it paints); and the credits alone,
-//! which is where a build that cannot draw the stage belongs.
+//! stage paints the frames of [`handoff`]); and the credits alone, which is
+//! where a build that cannot draw the stage belongs ([`scene`]). The animated
+//! overlay that a development build's `SPACEPORT_ABOUT_CLASSIC` used to ask for
+//! went in the 2026-12-20 audit trim (SIFT-A1-02).
 //!
 //! The stage shows one of the ten scenes of [`catalog`] in [`session::Style`] and
 //! [`session::Palette`], picked once an open by [`pick`]. The window hands the
@@ -116,19 +116,14 @@ impl SpaceportWindow {
         if !self.open_menu(window, cx) {
             return;
         }
-        // What this open starts on: the scene the stage draws and the demo the
-        // legacy overlay paints, picked once by [`pick`] and never rotated.
+        // What this open starts on: the scene the stage draws, picked once by
+        // [`pick`] and never rotated.
         let opening = pick::opening();
         // One session an open, holding the route this build draws and every fact
         // the page owns for as long as it is open. Nothing of it survives the
         // close. The host's reduced motion is one of those facts: a box that
         // opens under it opens on a composed still.
-        self.about = AboutSession::open(
-            scene::classic(),
-            opening.demo,
-            Field::Ok,
-            cx.reduce_motion(),
-        );
+        self.about = AboutSession::open(opening.demo, Field::Ok, cx.reduce_motion());
         self.about.scene = opening.scene;
         // B1's model, taken once an open beside the pick: the baseline in every
         // release build and in a development one whose pin does not ask for it,
@@ -153,13 +148,11 @@ impl SpaceportWindow {
         let about = &self.about;
         match about.route {
             Route::Document => self.render_about_document(Room::of(viewport), cx),
-            Route::Legacy | Route::Plain => {
-                // One ink for the stage and the words over it: what the credits
-                // are drawn in depends on what the demo paints under them.
+            // The plain fallback: the credits alone, in a fixed ink, with the
+            // legacy stage gone there is nothing to paint behind them.
+            Route::Plain => {
                 let ink = Ink::of(&self.theme);
-                let credits = self.render_about_nfo(about.demo, &ink, cx);
-                let plain = about.route == Route::Plain;
-                scene::panel(credits, ink, self.config.ui.size, plain, about.demo)
+                self.render_about_nfo(about.demo, &ink, cx)
             }
         }
     }

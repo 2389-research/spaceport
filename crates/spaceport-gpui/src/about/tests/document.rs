@@ -245,3 +245,62 @@ fn the_document_asks_for_no_frame_of_its_own(cx: &mut TestAppContext) {
         frames.get()
     );
 }
+
+/// The greeting says who made this release, once, in the line above the OK: it
+/// stays inside the footer, draws something, and never runs into the close
+/// button. The footer carries the same words the legacy band used to.
+#[gpui::test]
+fn the_greeting_is_the_footers_own_line(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    cx.simulate_resize(size(px(505.), px(627.)));
+    open_document(&view, cx);
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let footer = cx.debug_bounds("about-footer").expect("the footer");
+    let greeting = cx
+        .debug_bounds("about-greeting")
+        .expect("the document does not greet the reader");
+    assert!(
+        greeting.left() >= footer.left()
+            && greeting.right() <= footer.right()
+            && greeting.top() >= footer.top()
+            && greeting.bottom() <= footer.bottom(),
+        "the greeting left the footer at {greeting:?} of {footer:?}"
+    );
+    assert!(greeting.size.width > px(0.), "the greeting drew nothing");
+    // The OK is the footer's other half, and the greeting never runs into it.
+    assert!(greeting.right() <= cx.debug_bounds("about-close").expect("the OK").left());
+}
+
+/// Every link the credits carry opens the same address on both routes that draw
+/// them, and the box stays open behind the browser.
+#[gpui::test]
+fn the_links_open_the_same_addresses_on_both_routes(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    cx.simulate_resize(size(px(505.), px(627.)));
+    let links = [
+        ("about-repository", REPOSITORY),
+        ("about-website", WEBSITE),
+        ("about-upstream-repository", UPSTREAM_REPOSITORY),
+        ("about-license", LICENSE_URL),
+        ("about-notices", NOTICE),
+    ];
+    for route in [Route::Document, Route::Plain] {
+        open_document(&view, cx);
+        view.update(cx, |view, _| view.about.route = route);
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        for (selector, url) in links {
+            let link = cx
+                .debug_bounds(selector)
+                .unwrap_or_else(|| panic!("{route:?}: {selector} is not drawn"));
+            cx.simulate_click(link.center(), Modifiers::default());
+            assert_eq!(
+                cx.opened_url(),
+                Some(url.to_owned()),
+                "{route:?}: {selector}"
+            );
+            view.read_with(cx, |view, _| {
+                assert_eq!(view.menu.page, Some(Page::About), "{route:?} closed");
+            });
+        }
+    }
+}

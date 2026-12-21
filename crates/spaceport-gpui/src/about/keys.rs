@@ -15,9 +15,9 @@
 //! move on it. What the overlay does with a key no page spends is the overlay's
 //! own business and this page leaves it as it was.
 //!
-//! Only the 1.0 route's stops exist to walk. The legacy overlay has none of them
+//! Only the 1.0 route's stops exist to walk; the plain fallback has none of them
 //! on screen, so it keeps the chrome's own keys — Enter and Escape close the box
-//! in one step, as they did before this page had a keyboard of its own.
+//! in one step.
 
 use super::session::{Field, Route};
 use crate::{SpaceportWindow, menu::Page};

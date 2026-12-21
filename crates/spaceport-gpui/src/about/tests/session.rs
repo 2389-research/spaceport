@@ -5,11 +5,11 @@
 use super::*;
 use crate::about::Scene;
 use crate::about::demos::Demo;
-use crate::about::session::{AboutSession, Control, Copy, Field, Route};
+use crate::about::session::{AboutSession, Control, Copy, Field};
 
 /// The session one ordinary open starts with.
 fn open() -> AboutSession {
-    AboutSession::open(false, Demo::Starfield, Field::Ok, false)
+    AboutSession::open(Demo::Starfield, Field::Ok, false)
 }
 
 /// Two opens of the box never share a token, even on the same scene: late work
@@ -190,17 +190,6 @@ fn the_picker_names_the_scene() {
     let slot = session.slot_label();
     assert!(slot.contains("01") && slot.contains("10"), "{slot}");
     assert!(!slot.contains(Scene::OuterTrack.name()), "{slot}");
-}
-
-/// The development switch picks the animated overlay and nothing else does: the
-/// ordinary open is the 1.0 route.
-#[test]
-fn the_development_switch_picks_the_legacy_route() {
-    assert_eq!(
-        AboutSession::open(true, Demo::Plasma, Field::Ok, false).route,
-        Route::Legacy
-    );
-    assert_eq!(open().route, Route::Document);
 }
 
 /// The clocks, run forward by a frame of the box's own tick.
@@ -468,7 +457,7 @@ fn a_fault_after_the_music_was_turned_off_is_no_notice() {
 /// the score stays the reader's to ask for, and its playhead is not the picture's.
 #[test]
 fn reduced_motion_opens_on_a_composed_still_and_leaves_the_song_alone() {
-    let mut still = AboutSession::open(false, Demo::Starfield, Field::Ok, true);
+    let mut still = AboutSession::open(Demo::Starfield, Field::Ok, true);
     assert!(
         still.still(),
         "a box opened under reduced motion is a still"

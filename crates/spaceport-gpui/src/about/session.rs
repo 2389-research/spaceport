@@ -123,10 +123,6 @@ pub(crate) enum Route {
     /// The 1.0 layout: a live stage in a box of its own, the transport under
     /// it, the reading area, and the footer. The ordinary route.
     Document,
-    /// The animated overlay the box has always drawn: the demo's canvas behind
-    /// the NFO and the marquee riding over it. A development build's QA route,
-    /// asked for by [`super::scene::CLASSIC`].
-    Legacy,
     /// The credits alone, with no stage at all: where a build that cannot draw
     /// the stage falls back to. Slice 1 defines the seam; nothing selects it.
     Plain,
@@ -409,8 +405,9 @@ impl Style {
 pub(crate) struct AboutSession {
     /// What the last copy of the version did this open.
     pub(crate) copy: Copy,
-    /// The demo the legacy route paints. Picked once an open, so a redraw never
-    /// changes the scene under the reader.
+    /// The demo the box opened with. Picked once an open, so a redraw never
+    /// changes it under the reader; the legacy stage that painted it is gone, so
+    /// it now only names the pool's pick.
     pub(crate) demo: Demo,
     /// Whether the stage fills the box for a closer look at the artwork.
     pub(crate) expanded: bool,
@@ -515,26 +512,22 @@ impl Default for AboutSession {
 }
 
 impl AboutSession {
-    /// The session one open of the box starts with: the route the development
-    /// switch asked for, the demo it pinned, and the reference's defaults —
-    /// Vector, the host theme, Full color, lettering on and sound off. Which
-    /// scene the pins start is [`super::pick`]'s, and lands with the live stage.
+    /// The session one open of the box starts with: the document route, the
+    /// demo the pick named, and the reference's defaults — Vector, the host
+    /// theme, Full color, lettering on and sound off. Which scene the pins start
+    /// is [`super::pick`]'s, and lands with the live stage.
     ///
     /// `reduced_motion` is the host's own setting, and a box that opens under it
     /// opens on a composed still: nothing of the scene's clock runs, though the
     /// reader may still ask for the score.
-    pub(super) fn open(classic: bool, demo: Demo, focused: Field, reduced_motion: bool) -> Self {
+    pub(super) fn open(demo: Demo, focused: Field, reduced_motion: bool) -> Self {
         Self {
             demo,
             focused,
             model: Model::new(Mode::Baseline, reduced_motion),
             open: OPENS.fetch_add(1, Ordering::Relaxed) + 1,
             reduced: reduced_motion,
-            route: if classic {
-                Route::Legacy
-            } else {
-                Route::Document
-            },
+            route: Route::Document,
             ..Self::default()
         }
     }
