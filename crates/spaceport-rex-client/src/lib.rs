@@ -162,7 +162,6 @@ pub struct Record {
     pub id: String,
     pub kind: Option<String>,
     /// Why the terminal holds this state, when it gives a reason.
-    #[serde(default)]
     pub msg: Option<String>,
     /// The process that owns the terminal, when the server names one.
     pub owner: Option<Owner>,
@@ -171,7 +170,6 @@ pub struct Record {
     #[serde(deserialize_with = "state_name")]
     pub state: State,
     /// What the terminal says it is doing, when it says.
-    #[serde(default)]
     pub title: Option<String>,
     /// Fields a newer server sent that this client does not know, bounded.
     #[serde(flatten)]

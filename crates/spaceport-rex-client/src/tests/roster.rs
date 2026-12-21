@@ -95,12 +95,15 @@ fn a_report_keeps_its_reason_and_title() {
 
 #[test]
 fn ambiguous_identity_or_status_fails_the_whole_read() {
-    // Seed the process fields so the pointer patches below can corrupt them.
+    // Seed the optional report fields so the pointer patches below can
+    // corrupt them.
     let mut base = sample();
     let record = &mut base["sessions"][0]["blocks"][0]["status"]["records"][0];
     record["app"] = json!("pi");
+    record["msg"] = json!("waiting");
     record["owner"] = json!({"name":"node","pid":1});
     record["progress"] = json!(1);
+    record["title"] = json!("running tests");
     for (field, invalid) in [
         ("/instance_id", json!("")),
         ("/account", json!("")),
@@ -128,6 +131,8 @@ fn ambiguous_identity_or_status_fails_the_whole_read() {
         ("/sessions/0/blocks/0/status", Value::Null),
         ("/sessions/0/blocks/0/creator_name", json!("plugin")),
         ("/sessions/0/blocks/0/status/records/0/app", json!(7)),
+        ("/sessions/0/blocks/0/status/records/0/msg", json!(7)),
+        ("/sessions/0/blocks/0/status/records/0/title", json!(7)),
         (
             "/sessions/0/blocks/0/status/records/0/owner",
             json!({"name":"node","pid":"4242"}),
