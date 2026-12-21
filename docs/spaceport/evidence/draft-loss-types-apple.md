@@ -118,7 +118,7 @@ label, message detail, buttons and accessibility identifiers.
   `sessions.removalQuestion(removing:from:)`, its locals and prose say "question", and the test
   method names drop "Preflight" (`…AsksNothing`, `…TheQuestionNames…`, `…AfterTheQuestion…`,
   `…TheDraftTheQuestionNamed`). The class name is unchanged, so the CI allowlist is untouched, and
-  all 15 assertions exercise the same batch rules.
+  every assertion in its ten tests exercises the same batch rules.
 - `DraftLossTests.swift`, `SyntheticDraftFixtureTests.swift`: only a comment naming the old type.
 
 ## Invariants checked
@@ -180,8 +180,13 @@ cargo fmt --all -- --check
 $ git diff --check
 (no output, exit 0)
 
-$ for f in <every changed/new Sources and Tests .swift file>; do xcrun swiftc -parse "$f"; done
-(no output, exit 0 for all 16 files)
+$ for f in <8 Sources files + 8 Tests files>; do xcrun swiftc -parse "$f"; done
+(no output, exit 0 for all 16 files: the 7 changed/new Sources files — AlertFixture,
+DraftLossQuestion, HomeAlerts, HostEditor, HostList, HostRemovalQuestionCard, SceneSessions — plus
+unchanged DraftLoss.swift, parsed because the new type builds on its API and the harness compiles
+it, and the 8 updated Tests files: DraftLossTests, EvictionQuestionTests, RemovalQuestionTests,
+SavedSessionEditQuestionTests, DisconnectConfirmationTests, HostRemovalQuestionTests,
+HostRemovalPreflightTests, SyntheticDraftFixtureTests)
 ```
 
 ### Throwaway typecheck + wording harness (outside the repo, not committed)
@@ -232,3 +237,27 @@ test targets; those are compiled only by CI `xcode-27`.
   harness and by unchanged assertions.
 - `SceneSessions`'s full file type-check, `HostList`'s SwiftUI modifiers and the XCTest targets
   were reviewed by hand and parsed, not compiled, under Xcode 26.0.1.
+
+## Review follow-up
+
+Docs-only fix round; no Swift changed. Both reviewers **APPROVE** `feat/1536-draft-loss-apple`.
+Branch base is `51fad99ba4`; `SessionDestination.swift` is base content from #1565 and is not in
+this branch's diff.
+
+P2 notes recorded:
+
+- (a) `HomeAlerts.swift` `DisconnectQuestionAlert` now reads its title as
+  `request?.question.title ?? ""` (base used the static `DisconnectConfirmation.title`). While
+  the alert is presented the string is identical (`Disconnect and discard draft?`); only a
+  transient empty-title dismissal frame can occur, the same pattern the removal/open alerts
+  already used.
+- (b) `DraftLossQuestion.stillApplies(in:)` returns `false` for `.disconnect` by design:
+  `SceneSessions.answer(_:)` owns that check against the owning connection and names the fresh
+  question, as the code comment on the case records.
+- (c) `HostRemovalQuestionTests:65` now compares two `DraftLossQuestion` values built by the same
+  factory path (`sessions.removalQuestion(removing:from:)` and the test's `question` helper); it is
+  a determinism check, and the batch rules stay pinned by the `drafts`, `losses`, `stillSaved` and
+  `retirements` assertions in the same test.
+- (d) Swift was parse-checked and the core was exercised by the throwaway harness; the full
+  app-target type-check, the hermetic unit tests and the capture UI tests remain for CI
+  `xcode-27`.
