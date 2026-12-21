@@ -44,7 +44,10 @@ fn the_plain_route_draws_the_credits_without_a_stage(cx: &mut TestAppContext) {
     let mark = cx.debug_bounds("about-icon").expect("the mark is drawn");
     assert_eq!(mark.top(), about.top() + px(margin(Demo::Starfield, text)));
     assert_eq!(mark.center().x, about.center().x);
-    assert!(cx.debug_bounds("about-scene").is_none(), "a stage was drawn");
+    assert!(
+        cx.debug_bounds("about-scene").is_none(),
+        "a stage was drawn"
+    );
     assert!(
         cx.debug_bounds("about-marquee").is_none(),
         "a marquee was drawn"
