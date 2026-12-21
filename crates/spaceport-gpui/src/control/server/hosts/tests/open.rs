@@ -2,9 +2,13 @@
 //! tunnel or forward that was to open it failing, never before.
 use super::super::ports::{Connection, Opening, start_open, still_connecting, wait_open};
 use super::*;
+#[cfg(unix)]
+use crate::listening_ports::Tunnel;
+#[cfg(unix)]
+use crate::port_forward::Origin;
 use crate::{
-    listening_ports::{Bind, Key, Link, Owner, Port, Scan, ScriptedTunnel, Tunnel},
-    port_forward::{Origin, State},
+    listening_ports::{Bind, Key, Link, Owner, Port, Scan, ScriptedTunnel},
+    port_forward::State,
 };
 use spaceport_remote::Host;
 use std::num::NonZeroU16;
@@ -262,6 +266,7 @@ fn a_port_a_forward_already_reaches_is_answered_with_its_page(cx: &mut TestAppCo
     assert_eq!(cx.opened_url().as_deref(), Some("http://127.0.0.1:40002/"));
 }
 
+#[cfg(unix)]
 #[gpui::test]
 fn a_port_open_joins_a_listed_tunnel_already_open_for_its_key(cx: &mut TestAppContext) {
     let (view, cx) = ssh_window(cx);
