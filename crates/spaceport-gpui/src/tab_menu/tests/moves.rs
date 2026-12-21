@@ -227,8 +227,8 @@ fn double_click_into_the_tab_move_picker_moves_nothing(cx: &mut TestAppContext) 
         let tab = v.menu.tab.as_ref().unwrap();
         assert!(tab.moving.is_none());
         assert_eq!(
-                tab.error,
-                Some(crate::Error::Menu(spaceport_menu::Error::StaleTab).to_string())
-            );
+            tab.error,
+            Some(crate::Error::Menu(spaceport_menu::Error::StaleTab).to_string())
+        );
     });
 }
