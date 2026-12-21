@@ -99,26 +99,6 @@ error-chat-visual-not-an-image = the address does not answer with a picture
 error-chat-visual-panicked = the diagram renderer failed
 error-chat-visual-raster = the diagram could not be drawn
 
-# Why the chat program did nothing with a command the window sent it.
-error-chat-rejection-empty-prompt = the prompt is empty
-error-chat-rejection-prompt-too-long = the prompt is longer than the program accepts
-error-chat-rejection-not-ready = the agent cannot take prompts
-error-chat-rejection-not-working = no turn is running
-error-chat-rejection-unknown-permission = that permission request was already answered
-error-chat-rejection-unknown-option = that is not one of the request's options
-error-chat-rejection-invalid-answer = that answer does not fit the question
-error-chat-rejection-unknown-mode = the agent has no such mode
-error-chat-rejection-unknown-setting = the agent has no such setting, or it does not take that value
-error-chat-rejection-unknown-queued = that prompt is no longer queued
-error-chat-rejection-unknown-question = that question was already answered or withdrawn
-error-chat-rejection-no-questions = this window does not show questions
-error-chat-rejection-agent-unavailable = the program could not deliver the command to the agent
-# $count is the most files one prompt takes.
-error-chat-rejection-too-many-attachments = a prompt takes at most { $count } files
-error-chat-rejection-queue-full = too many prompts are waiting; wait for the turn to end
-error-chat-rejection-unknown-file = an attached file does not exist or cannot be read
-error-chat-rejection-unsupported = this chat program is older than this app; start a new chat to use that
-error-chat-rejection-other = the program refused the command
 
 # An interactive card an agent's answer holds, whose JSON the window checks.
 error-chat-card-action-gone = invalid interactive card: action is no longer present

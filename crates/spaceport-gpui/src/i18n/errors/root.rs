@@ -96,7 +96,7 @@ impl Localize for Error {
             Self::Overview(error) => error.localize(),
             #[cfg(target_os = "macos")]
             Self::PageStack => fl!("error-page-stack"),
-            Self::Palette(error) => error.localize(),
+            Self::Palette(error) => error.to_string(),
             Self::PaneImageDecode(_) => fl!("error-pane-image-decode"),
             Self::PaneImageLimit => fl!("error-pane-image-limit"),
             Self::PaneMove(error) => error.localize(),

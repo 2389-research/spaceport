@@ -8,7 +8,7 @@ impl Localize for Refusal {
     fn localize(&self) -> String {
         match self {
             Self::DeliveryUnconfirmed => fl!("error-chat-delivery-unconfirmed"),
-            Self::Remote(rejection) => rejection.localize(),
+            Self::Remote(rejection) => rejection.to_string(),
             Self::SessionChanged => fl!("error-chat-session-changed"),
         }
     }
