@@ -326,9 +326,10 @@ impl Harness {
     /// The commit this window already holds for the pane a notice names by its
     /// `pane_id` (Herdr 1) or terminal address (Core), sent under `boot`: read
     /// from the labels, suffixes and slots the window has allocated, allocating
-    /// nothing for the asking. `None` where no listed pane has that address, the
-    /// notice's boot is not the boot the window is on, or the window holds
-    /// nothing for that owner yet.
+    /// nothing for the asking. `None` where no listed pane has that address or
+    /// the notice's boot is not the boot the window is on; a pane the window has
+    /// not resolved yet comes back with its label and no slot or suffix, so the
+    /// caller keeps its static fallback art.
     pub(super) fn notice_commit(&self, pane_id: &str, boot: &str) -> Option<Commit> {
         if boot != self.boot {
             return None;
@@ -578,6 +579,9 @@ fn core_label(terminal: &Terminal, alias: &str, short: Option<&str>) -> Label {
 fn a_notice_reads_the_commit_the_sidebar_already_holds() {
     let mut window = Harness::new();
     let herdr = window.add_herdr1("tinyboi", "tinyboi", "agent-tubes", "p0", "t0");
+    // A second pane read alike by its own label, so resolving holds a suffix
+    // for both and a read that resolved instead of reading would show one.
+    window.add_herdr1("tinyboi", "tinyboi", "agent-tubes", "p1", "t0");
     let core = window.add_core("core-1", "studio", "t7", "Build");
     let herdr_address = window.address(herdr).to_owned();
     let core_address = window.address(core).to_owned();
@@ -591,6 +595,14 @@ fn a_notice_reads_the_commit_the_sidebar_already_holds() {
 
     let listed = window.all();
     let commits = window.resolve(&listed);
+    let herdr_commit = commits
+        .iter()
+        .find(|commit| commit.owner == window.owner(herdr))
+        .expect("the Herdr 1 pane's own commit");
+    assert!(
+        herdr_commit.suffix.is_some(),
+        "the two alike labels take a code once the window resolves"
+    );
     let before = (window.suffixes.count(), window.slots.save().len());
     for (index, commit) in listed.iter().zip(&commits) {
         let notice = window.notice_commit(window.address(*index), FIRST_BOOT);

@@ -441,11 +441,15 @@ impl SpaceportWindow {
     /// agent record carries, the suffix the window holds for its owner and the
     /// slot its key was accepted into. A toast naming the pane that sent a
     /// notice reads this, so reading changes no code and no slot. `None` where
-    /// the endpoint is not this window's, the pane hosts no agent, or the
-    /// window holds nothing for that owner yet.
+    /// the endpoint is not this window's or the pane hosts no agent; a pane the
+    /// window has not resolved yet comes back with its label and no slot or
+    /// suffix, so the caller keeps its static fallback art.
     #[cfg_attr(
         not(test),
-        expect(dead_code, reason = "the toast slice (S2, #1597) is its first caller")
+        expect(
+            dead_code,
+            reason = "2026-12-21: the toast slice (S2, #1597) is its first caller"
+        )
     )]
     pub(crate) fn identity_commit_for(&self, endpoint_id: &str, pane_id: &str) -> Option<Commit> {
         let (owner, entries) = self.identity_owner_on(endpoint_id, pane_id)?;
