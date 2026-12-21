@@ -6,6 +6,8 @@
 )]
 use super::*;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+use crate::recovery::MAX_RETRY_DELAY;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::registry::{HasSession, Registry};
 use crate::{
     recovery::Disposition,
@@ -41,12 +43,6 @@ use std::time::{Duration, Instant};
 
 /// One connection's diagnosis type; what it means is the caller's.
 type Diagnosis = &'static str;
-
-/// The recovery module's `MAX_RETRY_DELAY`, which is private to it: no wait the
-/// curve arms is longer than this many seconds. Only the macOS and Linux cycle
-/// tests read the curve, so the constant goes with them.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-const RETRY_CAP: u64 = 30;
 
 fn lab() -> DeviceKey {
     DeviceKey::new("local://")
@@ -323,15 +319,35 @@ fn repeated_reconnects_return_every_bounded_resource() {
             session.epoch().is_some(),
             "cycle {cycle} opened no connection"
         );
+        // A connection opens clear of the depth the last one may have read:
+        // the first cycle below floods its handoff past the budget, so this
+        // fails if `connect` stops resetting the depth.
+        assert!(
+            !session.overloaded(),
+            "cycle {cycle} opened overloaded from the connection before it"
+        );
         assert!(
             session.ledger.ticket().is_none(),
             "cycle {cycle} began with the request of the connection before it"
         );
         publish.publish(Delivered::Roster(cycle)).unwrap();
+        // The first cycle replaces a full budget past this roster before the
+        // take, so the connection really ends that cycle overloaded.
+        if cycle == 0 {
+            for roster in 0..=(SUPERSEDED_ROSTERS as u32) {
+                publish.publish(Delivered::Roster(roster)).unwrap();
+            }
+        }
         assert!(
             session.accept(&feed),
             "cycle {cycle} refused its own roster"
         );
+        if cycle == 0 {
+            assert!(
+                session.overloaded(),
+                "cycle {cycle} took too little to be overloaded"
+            );
+        }
         session.verified();
         // One request on the live epoch, so the pending-operation bound below
         // is observed rather than vacuous: begin needs a verified connection,
@@ -347,10 +363,6 @@ fn repeated_reconnects_return_every_bounded_resource() {
         assert!(
             session.ticket().is_some(),
             "cycle {cycle} recorded no pending request"
-        );
-        assert!(
-            !session.overloaded(),
-            "cycle {cycle} left a took-nothing roster behind"
         );
         // The connection ends the way a lost channel does: the publisher stops
         // filling the handoff and the record gives up its generation, its
@@ -370,7 +382,7 @@ fn repeated_reconnects_return_every_bounded_resource() {
         assert!(schedule.waiting(), "cycle {cycle} armed no retry");
         assert!(!schedule.due(at(0)), "cycle {cycle} waited no time at all");
         assert!(
-            schedule.due(at(RETRY_CAP)),
+            schedule.due(at(MAX_RETRY_DELAY.as_secs())),
             "cycle {cycle} waited past the retry cap"
         );
         assert_eq!(schedule.review(), None, "cycle {cycle} asked for a person");
