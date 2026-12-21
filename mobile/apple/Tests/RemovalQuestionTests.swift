@@ -68,7 +68,7 @@ final class RemovalQuestionTests: XCTestCase {
         connection.draft.image = try screenshot()
         let question = try XCTUnwrap(sessions.removalQuestion(a))
         XCTAssertEqual(question.profile, a, "The question names the saved session the write removes")
-        XCTAssertEqual(question.loss.ending, .removal)
+        XCTAssertEqual(question.loss?.ending, .removal)
         XCTAssertEqual(question.loss, connection.draftLoss(on: .removal),
                        "The question is the connection's own removal loss")
         XCTAssertEqual(question.destination, destination().label,
@@ -88,10 +88,10 @@ final class RemovalQuestionTests: XCTestCase {
         let a = try profile("A")
         let connection = sessions.connection(for: a)
         let pasted = String(repeating: "paste ", count: 30)
-        let cut = String(pasted.prefix(RemovalQuestion.previewLimit))
+        let cut = String(pasted.prefix(DraftLossQuestion.previewLimit))
         connection.draft.text = pasted + "through the end"
         let question = try XCTUnwrap(sessions.removalQuestion(a))
-        XCTAssertEqual(question.loss.text, pasted + "through the end",
+        XCTAssertEqual(question.loss?.text, pasted + "through the end",
                        "The question keeps the whole paste for the stale check")
         XCTAssertEqual(question.preview, cut + "…")
         XCTAssertFalse(question.message.contains("through the end"),
@@ -111,7 +111,7 @@ final class RemovalQuestionTests: XCTestCase {
         connection.draft.file = try DraftFile(url: url)
         let question = try XCTUnwrap(sessions.removalQuestion(a))
         XCTAssertEqual(question.attachment, "\(url.lastPathComponent) attached")
-        XCTAssertEqual(question.loss.attachment, connection.draft.file?.id)
+        XCTAssertEqual(question.loss?.attachment, connection.draft.file?.id)
         XCTAssertEqual(question.message,
                        heading("A") + "\n\n" + "removal.invalid · A\n\(url.lastPathComponent) attached")
         XCTAssertFalse(question.message.contains("“"), "An attachment-only draft has nothing to quote")
@@ -127,7 +127,7 @@ final class RemovalQuestionTests: XCTestCase {
         connection.draft.retarget(to: destination(pane: "two", label: "vim"))
         connection.draft.text = "unsent, then ship"
         XCTAssertEqual(question.destination, "shell · workspace api › tab 1")
-        XCTAssertEqual(question.loss.text, "unsent")
+        XCTAssertEqual(question.loss?.text, "unsent")
         XCTAssertFalse(question.message.contains("unsent, then ship"),
                        "The question keeps the state the person answered about")
     }
@@ -142,8 +142,8 @@ final class RemovalQuestionTests: XCTestCase {
         XCTAssertFalse(question.stillApplies(in: sessions), "An edit after the question refuses the answer")
         let reasked = try XCTUnwrap(question.askedAgain(in: sessions))
         XCTAssertEqual(reasked.profile, a)
-        XCTAssertEqual(reasked.loss.owner, question.loss.owner)
-        XCTAssertEqual(reasked.loss.text, "unsent, then ship")
+        XCTAssertEqual(reasked.loss?.owner, question.loss?.owner)
+        XCTAssertEqual(reasked.loss?.text, "unsent, then ship")
         XCTAssertNotEqual(reasked.loss, question.loss)
         XCTAssertTrue(reasked.askedAgain)
         XCTAssertTrue(reasked.message.hasPrefix(askedAgainNote))
@@ -178,8 +178,8 @@ final class RemovalQuestionTests: XCTestCase {
         XCTAssertFalse(question.stillApplies(in: sessions),
                        "A recreated connection's identical draft is not the answered draft")
         let reasked = try XCTUnwrap(question.askedAgain(in: sessions))
-        XCTAssertEqual(reasked.loss.text, "unsent")
-        XCTAssertNotEqual(reasked.loss.owner, question.loss.owner)
+        XCTAssertEqual(reasked.loss?.text, "unsent")
+        XCTAssertNotEqual(reasked.loss?.owner, question.loss?.owner)
         XCTAssertTrue(reasked.askedAgain)
     }
 
@@ -217,9 +217,9 @@ final class RemovalQuestionTests: XCTestCase {
         let kept = sessions.connection(for: b)
         kept.draft.text = "still mine"
         let question = try XCTUnwrap(sessions.removalQuestion(a))
-        try store.remove(question.profile)
+        try store.remove(try XCTUnwrap(question.profile))
         let saved = try store.load()
-        XCTAssertEqual(sessions.retirements(applying: saved)?.losses, [question.loss],
+        XCTAssertEqual(sessions.retirements(applying: saved)?.losses, question.loss.map { [$0] },
                        "The write discards exactly the draft the question named")
         sessions.reconcile(saved)
         XCTAssertFalse(sessions.contains(a), "The removed saved session's connection ends")
@@ -265,11 +265,11 @@ final class RemovalQuestionTests: XCTestCase {
         let question = try XCTUnwrap(sessions.removalQuestion(moved),
                                      "The reloaded catalog retires this connection, so its draft is named")
         XCTAssertEqual(question.profile, moved, "The question names the row the person removes")
-        XCTAssertEqual(question.loss.session, a.id)
-        XCTAssertEqual(question.loss.ending, .removal)
+        XCTAssertEqual(question.loss?.session, a.id)
+        XCTAssertEqual(question.loss?.ending, .removal)
         XCTAssertTrue(question.stillApplies(in: sessions))
         XCTAssertFalse(question.stillSaved(in: try store.load()))
-        XCTAssertThrowsError(try store.remove(question.profile))
+        XCTAssertThrowsError(try store.remove(try XCTUnwrap(question.profile)))
         XCTAssertEqual(try store.load(), [a])
         XCTAssertTrue(sessions.contains(a))
         XCTAssertEqual(connection.draft.text, "unsent")

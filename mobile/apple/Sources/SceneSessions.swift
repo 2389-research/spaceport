@@ -222,22 +222,23 @@ final class SceneSessions: ObservableObject {
     /// when the retained session holds none. Reading it asks nothing and changes nothing, so a
     /// cancelled question leaves the session and its draft in place. `askedAgain` marks the fresh
     /// question after a refused answer, so it says why it came back.
-    func disconnectConfirmation(_ profile: HostProfile, askedAgain: Bool = false) -> DisconnectConfirmation? {
+    func disconnectConfirmation(_ profile: HostProfile, askedAgain: Bool = false) -> DraftLossQuestion? {
         recent.first { $0.profile == profile }
-            .flatMap { DisconnectConfirmation(connection: $0, askedAgain: askedAgain) }
+            .flatMap { DraftLossQuestion.disconnect($0, askedAgain: askedAgain) }
     }
 
-    /// Answers `confirmation`. Only the exact saved session, owning connection and draft the
-    /// question named may end: an edit, a new recipient, a replaced attachment, a draft that left
-    /// for its terminal or a connection recreated for the same saved session refuses the answer and
-    /// names the fresh question. The owning connection is the gate, so a replacement that inherited
-    /// the saved session's ID is asked about, never ended.
-    func answer(_ confirmation: DisconnectConfirmation) -> DisconnectAnswer {
-        guard let connection = recent.first(where: { $0.profile.id == confirmation.loss.session }) else {
+    /// Answers `question`. Only the exact saved session, owning connection and draft the question
+    /// named may end: an edit, a new recipient, a replaced attachment, a draft that left for its
+    /// terminal or a connection recreated for the same saved session refuses the answer and names
+    /// the fresh question. The owning connection is the gate, so a replacement that inherited the
+    /// saved session's ID is asked about, never ended.
+    func answer(_ question: DraftLossQuestion) -> DisconnectAnswer {
+        guard case .disconnect = question.subject, let loss = question.loss,
+              let connection = recent.first(where: { $0.profile.id == loss.session }) else {
             return .refused(nil)
         }
-        guard confirmation.loss.stillApplies(to: connection) else {
-            return .refused(DisconnectConfirmation(connection: connection, askedAgain: true))
+        guard loss.stillApplies(to: connection) else {
+            return .refused(DraftLossQuestion.disconnect(connection, askedAgain: true))
         }
         disconnect(connection.profile)
         return .disconnected
@@ -267,9 +268,9 @@ final class SceneSessions: ObservableObject {
     /// the retained connection holds no draft and today's dialog may write at once. Reading it
     /// writes nothing and changes nothing, so a cancelled question leaves the saved session and its
     /// draft in place.
-    func removalQuestion(_ profile: HostProfile, askedAgain: Bool = false) -> RemovalQuestion? {
+    func removalQuestion(_ profile: HostProfile, askedAgain: Bool = false) -> DraftLossQuestion? {
         removalConnection(for: profile)
-            .flatMap { RemovalQuestion(connection: $0, removing: profile, askedAgain: askedAgain) }
+            .flatMap { DraftLossQuestion.removal(connection: $0, removing: profile, askedAgain: askedAgain) }
     }
 
     /// The draft removing `profile` would discard. `removalQuestion(_:)` asks the same rule, so a
@@ -278,17 +279,18 @@ final class SceneSessions: ObservableObject {
         removalConnection(for: profile)?.draftLoss(on: .removal)
     }
 
-    /// The preflight an explicit saved-host removal reads before its catalog write, or `nil` when
-    /// the write would discard no unsent draft and the plain dialog may go ahead. Reading it writes
-    /// nothing and changes nothing, so a cancelled preflight leaves the host, its sessions and
+    /// The question an explicit saved-host removal asks before its catalog write, or `nil` when the
+    /// write would discard no unsent draft and the plain dialog may go ahead. Reading it writes
+    /// nothing and changes nothing, so a cancelled question leaves the host, its sessions and
     /// their drafts in place.
-    func removalPreflight(removing host: SavedHost, from catalog: HostCatalog) -> HostRemovalPreflight? {
-        HostRemovalPreflight(removing: host, from: catalog, in: self)
+    func removalQuestion(removing host: SavedHost, from catalog: HostCatalog,
+                         askedAgain: Bool = false) -> DraftLossQuestion? {
+        DraftLossQuestion.removeHost(removing: host, from: catalog, in: self, askedAgain: askedAgain)
     }
 
     /// The drafts removing `profiles` would discard, one per retained connection that holds a draft,
-    /// in the saved sessions' own order. `removalPreflight(removing:from:)` and its answer read this
-    /// one rule, so a refused answer names exactly what the fresh preflight asks about.
+    /// in the saved sessions' own order. `removalQuestion(removing:from:)` and its answer read this
+    /// one rule, so a refused answer names exactly what the fresh question asks about.
     func removalLosses(for profiles: [HostProfile]) -> [DraftLoss] {
         profiles.compactMap { removalConnection(for: $0)?.draftLoss(on: .removal) }
     }

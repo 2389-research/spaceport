@@ -10,7 +10,7 @@ import XCTest
 /// reaches no host, Keychain item, saved default, roster observer or socket, and `open(_:)` — the
 /// call that starts an attach, resumes observers and performs the eviction — is never called.
 ///
-/// Home now asks the capacity question before it opens a third session (`EvictionQuestion`), but a
+/// Home now asks the capacity question before it opens a third session (`DraftLossQuestion`), but a
 /// system alert is drawn by UIKit outside the render tree, so this fixture still captures the
 /// `HomeSessionRow` that question covers rather than a prompt. `AlertCaptureTests` screenshots the
 /// prompt itself in a simulator, over this same row. The one existing component that shows a
@@ -73,7 +73,7 @@ struct SyntheticDraftFixture {
     /// The connection opening `opening` would end for capacity, or `nil` when it ends nothing.
     var evicted: MobileConnection? { sessions.evicted(for: openingProfile) }
     /// The answer opening the third session gets at the decision layer; asking discards nothing.
-    /// `EvictionQuestion` wraps it with the copy Home shows.
+    /// `DraftLossQuestion` wraps it with the copy Home shows.
     var eviction: DraftLossOnOpen? { sessions.eviction(opening: openingProfile) }
     /// The question the session screen's Disconnect would ask; `leave()` still discards without one.
     var leave: DraftLoss? { connection.draftLoss(on: .leave) }

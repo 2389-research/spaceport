@@ -246,7 +246,7 @@ final class DraftLossTests: XCTestCase {
 
     func testWithoutAConfirmationOpeningAnEditedProfileStillDiscardsTheDraft() throws {
         // The decision layer only names the loss; a caller that opens without asking still loses
-        // the draft. Home asks through `EvictionQuestion`, which is the caller's choice to make.
+        // the draft. Home asks through `DraftLossQuestion`, which is the caller's choice to make.
         let owner = SceneSessions()
         let saved = try profile("A")
         let older = owner.connection(for: saved)
