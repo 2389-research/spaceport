@@ -6,7 +6,7 @@ use super::SpaceportWindow;
 use super::dispatch::Run;
 use crate::{
     controls::{self, Command},
-    i18n::fl,
+    i18n::{Localize, fl},
     log_window,
     menu::WorkspaceAction,
     navigation::NavigationTarget,
