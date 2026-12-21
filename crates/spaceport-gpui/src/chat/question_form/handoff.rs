@@ -20,7 +20,7 @@
 //!
 //! - The reviewed facts are frozen in the review ([`super::reviewed::Authority`]):
 //!   the session key, the connection generation, the provider identity and the
-//!   request with its deadline, all taken by value at record time. They reach
+//!   request, all taken by value at record time. They reach
 //!   this call only through [`Reviewed::clear`], which takes the review by
 //!   value and hands back the confirmation.
 //! - The live facts are the caller's [`Live`]: the session revalidated in the
@@ -32,14 +32,14 @@
 //! Nothing here copies the review into the reading or the reading into the
 //! review, and [`Live`] has no field for the reviewed session, generation,
 //! provider or request: a caller cannot restate them, so it cannot replace
-//! them either. A session, generation, provider, deadline, revision or action
-//! that moved after the person reviewed it is the reading's to report, and the
-//! core refuses the answer rather than letting it inherit the review.
+//! them either. A session, generation, provider, revision or action that moved
+//! after the person reviewed it is the reading's to report, and the core
+//! refuses the answer rather than letting it inherit the review.
 //!
 //! # What it never does
 //!
-//! Nothing here infers a provider, a session or a request. It reads no clock
-//! (the time is the caller's), no connection, no terminal and no store. It
+//! Nothing here infers a provider, a session or a request. It reads no clock,
+//! no connection, no terminal and no store. It
 //! writes nothing itself: the core queues one command and this module never
 //! asks the session to resend it, so a refused handoff writes nothing and an
 //! accepted one is written once and never replayed.
@@ -92,8 +92,7 @@ pub(crate) struct Live<'a, H, T, C, I> {
 pub(crate) enum Refusal {
     /// The core's own handoff refused the answer, and names the one fact that
     /// ended it: the reading names another connection generation, session,
-    /// provider, request, deadline, draft revision, action or answer than the
-    /// review.
+    /// provider, request, draft revision, action or answer than the review.
     Delivery(DeliveryRefusal),
     /// The draft in hand is no longer the one the person read, so the review
     /// cleared nothing.
@@ -106,8 +105,8 @@ pub(crate) enum Refusal {
 /// `card` is the draft in hand in the moment of the write, and `live` is read
 /// in the same moment. The review supplies the confirmation the person cleared
 /// and the reading supplies every fact the core compares it with, so a session,
-/// generation, provider, request, deadline, revision or action that moved ends
-/// the review instead of inheriting it. A refused handoff writes nothing, and
+/// generation, provider, request, revision or action that moved ends the
+/// review instead of inheriting it. A refused handoff writes nothing, and
 /// the answer an accepted one queues is written once by the session, never
 /// replayed here.
 pub(crate) fn answer<H, T, C, I>(
@@ -116,7 +115,6 @@ pub(crate) fn answer<H, T, C, I>(
     reviewed: Reviewed<H, T, C, I>,
     card: &Card,
     live: Live<'_, H, T, C, I>,
-    now_ms: u64,
 ) -> Result<ClientMessage, Refusal>
 where
     C: PartialEq,
@@ -144,6 +142,6 @@ where
         request: request.as_ref(),
     };
     answers
-        .answer(session, confirmation, target, now_ms)
+        .answer(session, confirmation, target)
         .map_err(Refusal::Delivery)
 }

@@ -37,8 +37,7 @@ type Facts = Authority<&'static str, u32, &'static str, Incarnation>;
 
 /// The session facts a review is recorded in: the pane `host-1`/`boot-1`/`p1`
 /// in [`CONVERSATION`], read in [`GENERATION`], held by
-/// [`Incarnation(9)`](Incarnation), waiting on the fixture request with no
-/// deadline.
+/// [`Incarnation(9)`](Incarnation), waiting on the fixture request.
 fn authority() -> Facts {
     let place = Location::herdr("host-1", "boot-1", "p1").expect("the fixture pane names a place");
     let key: Key =
@@ -48,8 +47,7 @@ fn authority() -> Facts {
         key,
         provider: ProviderIdentity::new(CONVERSATION, epoch(1), Incarnation(9))
             .expect("the fixture conversation names a provider session"),
-        request: BriefingRequest::new(two_fields(), GENERATION, None)
-            .expect("the fixture request fits"),
+        request: BriefingRequest::new(two_fields(), GENERATION).expect("the fixture request fits"),
     }
 }
 

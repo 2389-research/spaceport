@@ -9,9 +9,6 @@ pub enum Error {
     /// own validation is kept as the source.
     #[error("the answer does not match the requested fields")]
     Answer(#[from] AnswerError),
-    /// The request is dead at its deadline, so no answer of any kind goes out.
-    #[error("the request expired at {expires_at_ms} ms")]
-    Expired { expires_at_ms: u64 },
     /// The caller reads in another connection generation: `read` is the
     /// generation the request was held in, `now` the one asking.
     #[error("the request was read in connection generation {read}, not {now}")]

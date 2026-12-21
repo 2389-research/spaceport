@@ -23,7 +23,7 @@
 //!   not the process that holds it now, and an instruction composed for the old
 //!   one is not carried to the new one.
 //! - The source's request ([`Confirmation::request`]), whole and unmodified,
-//!   with the connection that read it and the deadline it carries.
+//!   with the connection that read it.
 //! - The action ([`Confirmation::action`]) and the payload
 //!   ([`Confirmation::payload`]): one action, and the exact words or choices
 //!   the person confirmed, in the caller's own types.
@@ -51,22 +51,19 @@
 //!    same terminal with no proof of the conversation ([`Match::Terminal`]),
 //!    which opens that terminal but carries no draft and no answer.
 //! 3. Another provider process holds the session ([`Error::Incarnation`]).
-//! 4. The request is dead at its deadline ([`Error::Expired`]): the deadline
-//!    itself is already past, and no action of any kind goes out.
-//! 5. The source no longer carries the request ([`Error::Withdrawn`]).
-//! 6. Another request stands where this one stood
+//! 4. The source no longer carries the request ([`Error::Withdrawn`]).
+//! 5. Another request stands where this one stood
 //!    ([`Error::Replaced`]): a different id, or the same id read again in
 //!    another connection.
-//! 7. The draft or its request changed since the person read it
+//! 6. The draft or its request changed since the person read it
 //!    ([`Error::Edited`]): the caller advanced the draft's revision
-//!    ([`Current::edit_revision`]), or the request's wording, its fields, its
-//!    choices or its deadline are not the ones read.
-//! 8. The detail offers another action now ([`Error::Action`]).
-//! 9. The payload is not the one that was confirmed ([`Error::Payload`]).
+//!    ([`Current::edit_revision`]), or the request's wording, its fields or its
+//!    choices are not the ones read.
+//! 7. The detail offers another action now ([`Error::Action`]).
+//! 8. The payload is not the one that was confirmed ([`Error::Payload`]).
 //!
 //! A refusal is whole and names one fact, so the caller can say what changed
-//! instead of guessing. Expiry is asked before the request is compared, because
-//! a dead request takes nothing whatever else moved.
+//! instead of guessing.
 //!
 //! # The edit an undone change leaves
 //!
@@ -87,11 +84,10 @@
 //! again rather than retrying a value that was composed for something else.
 //!
 //! Nothing here writes, queues, retries, replays or schedules anything, and it
-//! reads no clock, terminal, store or connection: the time is the caller's
-//! ([`Confirmation::expired`], [`Confirmation::check`]), the reading is the
-//! caller's, and the caller dispatches what it clears over the path it already
-//! has. Checking early and writing later is the hazard this value removes, so
-//! the two belong in one step.
+//! reads no clock, terminal, store or connection: the reading is the caller's,
+//! and the caller dispatches what it clears over the path it already has.
+//! Checking early and writing later is the hazard this value removes, so the
+//! two belong in one step.
 
 mod error;
 pub use error::Error;
@@ -167,13 +163,6 @@ impl<H, T, C, I, A, P> Confirmation<H, T, C, I, A, P> {
         self.edit_revision
     }
 
-    /// Whether the request is dead at `now_ms`, so no confirmation of it is
-    /// worth offering. A request dies at its deadline rather than after it, and
-    /// one with no deadline never does.
-    pub fn expired(&self, now_ms: u64) -> bool {
-        self.request.expired(now_ms)
-    }
-
     /// The connection generation that read the request and the session.
     pub fn generation(&self) -> ConnectionGeneration {
         self.generation
@@ -210,11 +199,7 @@ impl<H, T, C, I, A, P> Confirmation<H, T, C, I, A, P> {
     /// the caller is about to write in. This takes the confirmation by value: a
     /// review clears one write, and a refusal ends it as surely as an
     /// acceptance does.
-    pub fn check(
-        self,
-        current: Current<'_, H, T, C, I, A, P>,
-        now_ms: u64,
-    ) -> Result<Confirmed<A, P>, Error>
+    pub fn check(self, current: Current<'_, H, T, C, I, A, P>) -> Result<Confirmed<A, P>, Error>
     where
         A: PartialEq,
         C: PartialEq,
@@ -234,15 +219,6 @@ impl<H, T, C, I, A, P> Confirmation<H, T, C, I, A, P> {
         }
         if *current.incarnation != self.incarnation {
             return Err(Error::Incarnation);
-        }
-        // The request dies at its deadline, so the deadline itself is already
-        // past.
-        if let Some(expires_at_ms) = self
-            .request
-            .expires_at_ms()
-            .filter(|expires_at_ms| now_ms >= *expires_at_ms)
-        {
-            return Err(Error::Expired { expires_at_ms });
         }
         let Some(request) = current.request else {
             return Err(Error::Withdrawn);

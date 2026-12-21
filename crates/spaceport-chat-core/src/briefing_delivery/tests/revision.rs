@@ -23,12 +23,7 @@ fn an_edit_undone_before_the_write_ends_the_review() {
     let mut live = target(&key, Some(&request), &answer);
     live.edit_revision = revised();
     let refused = Answers::default()
-        .answer(
-            &mut session,
-            held(request.clone(), answer.clone()),
-            live,
-            10,
-        )
+        .answer(&mut session, held(request.clone(), answer.clone()), live)
         .unwrap_err();
     assert!(
         matches!(refused, Refusal::Confirmation(ConfirmationRefusal::Edited)),
@@ -55,7 +50,6 @@ fn a_review_made_again_after_the_edit_is_cleared() {
                 answer.clone(),
             ),
             live,
-            10,
         )
         .expect("the person reviewed the draft and the request they now hold");
     let ClientMessage::Command { command, .. } = message else {

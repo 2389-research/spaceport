@@ -186,7 +186,6 @@ impl SpaceportWindow {
             cx.notify();
             return;
         };
-        let now_ms = super::super::now_ms();
         let Some(pane) = self.chats.pane_mut(pane_id) else {
             return;
         };
@@ -201,7 +200,7 @@ impl SpaceportWindow {
             let Some(draft) = questions.card_mut(card) else {
                 return;
             };
-            draft.confirm_review(answers, session, receipts, reading, now_ms, cx)
+            draft.confirm_review(answers, session, receipts, reading, cx)
         };
         match outcome {
             Ok(_) => {

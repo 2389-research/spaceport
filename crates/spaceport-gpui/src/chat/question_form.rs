@@ -387,11 +387,10 @@ impl Card {
         outcome
     }
 
-    /// Lets the held review go when it no longer names this draft or its
-    /// request's deadline has passed.
-    pub(crate) fn invalidate_review(&mut self, now_ms: u64) -> bool {
+    /// Lets the held review go when it no longer names this draft.
+    pub(crate) fn invalidate_review(&mut self) -> bool {
         let mut stage = std::mem::take(&mut self.stage);
-        let ended = stage.invalidate(self, now_ms);
+        let ended = stage.invalidate(self);
         self.stage = stage;
         ended
     }
@@ -410,12 +409,10 @@ impl Card {
         session: &mut ChatSession,
         receipts: &mut Receipts,
         reading: Reading,
-        now_ms: u64,
         cx: &App,
     ) -> Result<ClientMessage, stage::Refusal> {
         let mut stage = std::mem::take(&mut self.stage);
-        let outcome =
-            self.handoff_review(&mut stage, answers, session, receipts, reading, now_ms, cx);
+        let outcome = self.handoff_review(&mut stage, answers, session, receipts, reading, cx);
         let _ = stage.edit();
         self.stage = stage;
         if outcome.is_ok() {
@@ -436,7 +433,6 @@ impl Card {
         session: &mut ChatSession,
         receipts: &mut Receipts,
         reading: Reading,
-        now_ms: u64,
         cx: &App,
     ) -> Result<ClientMessage, stage::Refusal> {
         let Some(reviewed) = stage.held() else {
@@ -464,7 +460,7 @@ impl Card {
             payload: &payload,
             request: Some(reading.request),
         };
-        stage.handoff(answers, session, self, live, now_ms, receipts)
+        stage.handoff(answers, session, self, live, receipts)
     }
 
     /// The control holding the keyboard, even when a text input took it
@@ -960,12 +956,12 @@ impl Forms {
         changed
     }
 
-    /// Lets every held review whose draft or deadline ended go, and answers
-    /// whether any was released.
-    pub(crate) fn invalidate_reviews(&mut self, now_ms: u64) -> bool {
+    /// Lets every held review whose draft ended go, and answers whether any was
+    /// released.
+    pub(crate) fn invalidate_reviews(&mut self) -> bool {
         let mut changed = false;
         for card in &mut self.cards {
-            changed |= card.invalidate_review(now_ms);
+            changed |= card.invalidate_review();
         }
         changed
     }

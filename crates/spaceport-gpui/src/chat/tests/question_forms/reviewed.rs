@@ -57,7 +57,7 @@ fn draft_mut(forms: &mut Forms, index: usize) -> &mut Card {
 
 /// The request the fixture review was made of, read in [`GENERATION`].
 fn request() -> BriefingRequest {
-    BriefingRequest::new(two_fields(), GENERATION, None).expect("the fixture request fits")
+    BriefingRequest::new(two_fields(), GENERATION).expect("the fixture request fits")
 }
 
 /// The session facts of the fixture: the pane `host-1`/`boot-1`/`p1` in
@@ -157,11 +157,7 @@ fn a_recorded_review_keeps_the_session_it_was_read_in(cx: &mut TestAppContext) {
         &facts().provider,
         "the provider session, stream epoch and process they were reading"
     );
-    assert_eq!(
-        cleared.request(),
-        &request(),
-        "the source's request with the deadline it carried"
-    );
+    assert_eq!(cleared.request(), &request(), "the source's request");
 }
 
 #[gpui::test]
@@ -200,7 +196,6 @@ fn session_facts_naming_another_request_record_nothing(cx: &mut TestAppContext) 
             ..two_fields()
         },
         GENERATION,
-        None,
     )
     .expect("the reworded request fits");
     assert_eq!(

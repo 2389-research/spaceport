@@ -6,7 +6,6 @@ use spaceport_client::session_key::Location;
 
 mod cleared;
 mod edit_revision;
-mod expiry;
 mod request;
 mod session;
 
@@ -74,23 +73,16 @@ fn survey() -> Question {
     }
 }
 
-/// The request the person read: the fixture survey, read in generation 4, with
-/// no deadline.
+/// The request the person read: the fixture survey, read in generation 4.
 fn request() -> BriefingRequest {
-    request_read(QuestionId(7), 4, None)
+    request_read(QuestionId(7), 4)
 }
 
-/// The fixture survey held as `id`, read in `generation`, with `expires_at_ms`
-/// as its deadline.
-fn request_read(id: QuestionId, generation: u64, expires_at_ms: Option<u64>) -> BriefingRequest {
+/// The fixture survey held as `id`, read in `generation`.
+fn request_read(id: QuestionId, generation: u64) -> BriefingRequest {
     let mut question = survey();
     question.id = id;
-    BriefingRequest::new(question, generation, expires_at_ms).expect("the fixture survey fits")
-}
-
-/// The fixture request with a deadline.
-fn request_expiring(expires_at_ms: u64) -> BriefingRequest {
-    request_read(QuestionId(7), 4, Some(expires_at_ms))
+    BriefingRequest::new(question, generation).expect("the fixture survey fits")
 }
 
 /// The fixture request after the source rewrote its message, without changing
@@ -98,7 +90,7 @@ fn request_expiring(expires_at_ms: u64) -> BriefingRequest {
 fn request_rewritten() -> BriefingRequest {
     let mut question = survey();
     question.message = "Fixture survey, revised".into();
-    BriefingRequest::new(question, 4, None).expect("the revised survey fits")
+    BriefingRequest::new(question, 4).expect("the revised survey fits")
 }
 
 /// The confirmation of a steer with the fixture payload, for `request`.
@@ -152,14 +144,6 @@ impl Live {
         }
     }
 
-    /// The reading that agrees with a confirmation of `request`.
-    fn holding(request: BriefingRequest) -> Self {
-        Self {
-            request: Some(request),
-            ..Self::agreeing()
-        }
-    }
-
     fn current(&self) -> Current<'_, &'static str, u32, &'static str, Incarnation, Step, String> {
         Current {
             action: &self.action,
@@ -173,7 +157,7 @@ impl Live {
     }
 }
 
-/// The answer to `held` asked against `live` at `now_ms`.
-fn check(held: Held, live: &Live, now_ms: u64) -> Result<Confirmed<Step, String>, Refusal> {
-    held.check(live.current(), now_ms)
+/// The answer to `held` asked against `live`.
+fn check(held: Held, live: &Live) -> Result<Confirmed<Step, String>, Refusal> {
+    held.check(live.current())
 }

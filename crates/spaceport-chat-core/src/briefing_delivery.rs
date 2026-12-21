@@ -40,29 +40,26 @@
 //!    names ([`Refusal::Identity`]). A transcript with no session proves only a
 //!    terminal, and another id is another conversation whatever the caller's own
 //!    reading of the place says.
-//! 4. The request is dead at its deadline ([`Refusal::Confirmation`] naming
-//!    [`ConfirmationRefusal::Expired`]). Expiry is asked before withdrawal and
-//!    replacement, because a dead request takes nothing whatever else moved.
-//! 5. The transcript still waits on the confirmed question
+//! 4. The transcript still waits on the confirmed question
 //!    ([`Refusal::Withdrawn`]).
-//! 6. No earlier answer for that question is still in the session's hands
+//! 5. No earlier answer for that question is still in the session's hands
 //!    ([`Refusal::Waiting`]): one question takes one answer at a time, so an
 //!    acknowledgement can belong to at most one review.
-//! 7. The target's live request is the transcript's own question, id and words
+//! 6. The target's live request is the transcript's own question, id and words
 //!    whole ([`Refusal::Confirmation`]): a different id was replaced, and the
 //!    same id read again with other words was edited.
-//! 8. [`Confirmation::check`] compares the reviewed host, place, conversation,
-//!    connection generation, provider identity, request and deadline, draft
-//!    revision, action and payload with the reading this adapter assembles from
-//!    the session and the target ([`Refusal::Confirmation`]).
-//! 9. The question holds no field this program cannot show, and the confirmed
+//! 7. [`Confirmation::check`] compares the reviewed host, place, conversation,
+//!    connection generation, provider identity, request, draft revision, action
+//!    and payload with the reading this adapter assembles from the session and
+//!    the target ([`Refusal::Confirmation`]).
+//! 8. The question holds no field this program cannot show, and the confirmed
 //!    answer fits it ([`Refusal::Answer`]). A form the person could not read, a
 //!    field the request does not ask, a required field left out, or an option
 //!    the field does not offer is refused whole, and never narrowed into
 //!    something the session would take.
-//! 10. The session takes a command now ([`Refusal::Session`]): a read-only
-//!     transcript, a lost reading, or a full pending list refuses the answer as
-//!     it refuses the composer's own write.
+//! 9. The session takes a command now ([`Refusal::Session`]): a read-only
+//!    transcript, a lost reading, or a full pending list refuses the answer as
+//!    it refuses the composer's own write.
 //!
 //! The target is the caller's reading of the connection, host, place, process,
 //! request and detail, and this module cannot see the host, store or provider
@@ -265,7 +262,6 @@ impl Answers {
         session: &mut Session,
         confirmation: Confirmation<H, T, C, ProviderIdentity<I>, A, Answer>,
         target: Target<'_, H, T, C, I, A>,
-        now_ms: u64,
     ) -> Result<ClientMessage, Refusal>
     where
         A: PartialEq,
@@ -283,17 +279,6 @@ impl Answers {
         let reviewed = confirmation.incarnation();
         let live = provider_identity(session, cursor, reviewed, target.incarnation)?;
         let request = confirmation.request().id();
-        // Asked before withdrawal and replacement, as the confirmation asks it:
-        // a dead request takes nothing whatever else moved.
-        if let Some(expires_at_ms) = confirmation
-            .request()
-            .expires_at_ms()
-            .filter(|expires_at_ms| now_ms >= *expires_at_ms)
-        {
-            return Err(Refusal::Confirmation(ConfirmationRefusal::Expired {
-                expires_at_ms,
-            }));
-        }
         let question = session
             .transcript()
             .question(request)
@@ -319,9 +304,7 @@ impl Answers {
             payload: target.payload,
             request: Some(live_request),
         };
-        let confirmed = confirmation
-            .check(current, now_ms)
-            .map_err(Refusal::Confirmation)?;
+        let confirmed = confirmation.check(current).map_err(Refusal::Confirmation)?;
         if let Some(field) = question.unsupported() {
             return Err(Refusal::Answer(AnswerError::Unsupported {
                 field: field.id.clone(),

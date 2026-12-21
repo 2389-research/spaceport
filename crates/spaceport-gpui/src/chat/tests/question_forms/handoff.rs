@@ -1,5 +1,5 @@
 // ABOUTME: Proves a reviewed answer reaches its session once, and nothing replays it.
-// ABOUTME: Checks a moved session, generation, provider, deadline or action hands nothing.
+// ABOUTME: Checks a moved session, generation, provider or action hands nothing.
 //!
 //! These cases drive [`Reviewed`], [`handoff::answer`] and one synthetic chat
 //! session directly, so each one holds the draft and the session it reads
@@ -85,16 +85,15 @@ fn lint_only() -> Answer {
     }
 }
 
-/// The request the fixture review was made of, read in [`GENERATION`], with
-/// `deadline` as its deadline.
-fn request(deadline: Option<u64>) -> BriefingRequest {
-    BriefingRequest::new(two_fields(), GENERATION, deadline).expect("the fixture request fits")
+/// The request the fixture review was made of, read in [`GENERATION`].
+fn request() -> BriefingRequest {
+    BriefingRequest::new(two_fields(), GENERATION).expect("the fixture request fits")
 }
 
 /// The session facts a review is recorded in: the pane `host-1`/`boot-1`/`p1`
 /// in [`CONVERSATION`], read in [`GENERATION`], held by
-/// [`Incarnation(9)`](Incarnation), waiting on the request with `deadline`.
-fn authority(deadline: Option<u64>) -> Facts {
+/// [`Incarnation(9)`](Incarnation), waiting on the request.
+fn authority() -> Facts {
     let place = Location::herdr("host-1", "boot-1", "p1").expect("the fixture pane names a place");
     let key: Key =
         SessionKey::new(place, Some(CONVERSATION)).expect("the fixture key names a conversation");
@@ -103,7 +102,7 @@ fn authority(deadline: Option<u64>) -> Facts {
         key,
         provider: ProviderIdentity::new(CONVERSATION, epoch(1), Incarnation(9))
             .expect("the fixture conversation names a provider session"),
-        request: request(deadline),
+        request: request(),
     }
 }
 
@@ -113,9 +112,9 @@ fn record(forms: &Forms, facts: Facts, cx: &mut TestAppContext) -> Recorded {
         .unwrap_or_else(|refusal| panic!("the ticked field answers the request: {refusal:?}"))
 }
 
-/// The form's one draft reviewed against a request carrying `deadline`.
-fn review(forms: &Forms, deadline: Option<u64>, cx: &mut TestAppContext) -> Recorded {
-    record(forms, authority(deadline), cx)
+/// The form's one draft reviewed against the fixture request.
+fn review(forms: &Forms, cx: &mut TestAppContext) -> Recorded {
+    record(forms, authority(), cx)
 }
 
 /// The live reading of the reviewed session, naming the draft `card` and the
@@ -139,7 +138,7 @@ fn live<'a>(
         incarnation: Incarnation(9),
         key,
         payload,
-        request: Some(request(None)),
+        request: Some(request()),
     }
 }
 
@@ -175,7 +174,7 @@ fn waiting() -> Session {
 #[gpui::test]
 fn a_reviewed_answer_reaches_the_session_as_one_command(cx: &mut TestAppContext) {
     let forms = answered(cx);
-    let reviewed = review(&forms, None, cx);
+    let reviewed = review(&forms, cx);
     let mut session = waiting();
     let mut answers = Answers::default();
     let card = draft(&forms, 0);
@@ -187,7 +186,6 @@ fn a_reviewed_answer_reaches_the_session_as_one_command(cx: &mut TestAppContext)
         reviewed,
         card,
         live(card, &answer),
-        10,
     )
     .unwrap_or_else(|refusal| panic!("the session waits on the reviewed question: {refusal:?}"));
 
@@ -218,7 +216,7 @@ fn a_reviewed_answer_reaches_the_session_as_one_command(cx: &mut TestAppContext)
 #[gpui::test]
 fn an_edit_after_the_review_hands_nothing_to_the_session(cx: &mut TestAppContext) {
     let mut forms = answered(cx);
-    let reviewed = review(&forms, None, cx);
+    let reviewed = review(&forms, cx);
     // Another tick is an edit the review did not see, even though the answer it
     // reviewed is still one the request would take.
     draft_mut(&mut forms, 0).toggle(0, 1);
@@ -233,7 +231,6 @@ fn an_edit_after_the_review_hands_nothing_to_the_session(cx: &mut TestAppContext
         reviewed,
         card,
         live(card, &answer),
-        10,
     );
 
     assert!(
@@ -251,7 +248,7 @@ fn an_edit_after_the_review_hands_nothing_to_the_session(cx: &mut TestAppContext
 #[gpui::test]
 fn a_draft_revision_the_review_never_named_hands_nothing(cx: &mut TestAppContext) {
     let forms = answered(cx);
-    let reviewed = review(&forms, None, cx);
+    let reviewed = review(&forms, cx);
     let mut session = waiting();
     let mut answers = Answers::default();
     let card = draft(&forms, 0);
@@ -261,7 +258,7 @@ fn a_draft_revision_the_review_never_named_hands_nothing(cx: &mut TestAppContext
     let mut moved = live(card, &answer);
     moved.edit_revision += 1;
 
-    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, moved, 10);
+    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, moved);
 
     assert!(
         matches!(
@@ -283,7 +280,7 @@ fn a_draft_revision_the_review_never_named_hands_nothing(cx: &mut TestAppContext
 #[gpui::test]
 fn a_request_reworded_after_the_review_hands_nothing_to_the_session(cx: &mut TestAppContext) {
     let forms = answered(cx);
-    let reviewed = review(&forms, None, cx);
+    let reviewed = review(&forms, cx);
     let mut session = waiting();
     let mut answers = Answers::default();
     let card = draft(&forms, 0);
@@ -295,10 +292,9 @@ fn a_request_reworded_after_the_review_hands_nothing_to_the_session(cx: &mut Tes
             ..two_fields()
         },
         GENERATION,
-        None,
     );
 
-    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading, 10);
+    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading);
 
     assert!(
         matches!(
@@ -320,7 +316,7 @@ fn a_request_reworded_after_the_review_hands_nothing_to_the_session(cx: &mut Tes
 #[gpui::test]
 fn another_request_in_the_reviewed_place_hands_nothing_to_the_session(cx: &mut TestAppContext) {
     let forms = answered(cx);
-    let reviewed = review(&forms, None, cx);
+    let reviewed = review(&forms, cx);
     let mut session = waiting();
     let mut answers = Answers::default();
     let card = draft(&forms, 0);
@@ -332,10 +328,9 @@ fn another_request_in_the_reviewed_place_hands_nothing_to_the_session(cx: &mut T
             ..two_fields()
         },
         GENERATION,
-        None,
     );
 
-    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading, 10);
+    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading);
 
     assert!(
         matches!(
@@ -357,15 +352,15 @@ fn another_request_in_the_reviewed_place_hands_nothing_to_the_session(cx: &mut T
 #[gpui::test]
 fn a_request_read_in_another_connection_hands_nothing_to_the_session(cx: &mut TestAppContext) {
     let forms = answered(cx);
-    let reviewed = review(&forms, None, cx);
+    let reviewed = review(&forms, cx);
     let mut session = waiting();
     let mut answers = Answers::default();
     let card = draft(&forms, 0);
     let answer = lint_only();
     let mut reading = live(card, &answer);
-    reading.request = BriefingRequest::new(two_fields(), GENERATION + 1, None);
+    reading.request = BriefingRequest::new(two_fields(), GENERATION + 1);
 
-    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading, 10);
+    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading);
 
     assert!(
         matches!(
@@ -385,71 +380,9 @@ fn a_request_read_in_another_connection_hands_nothing_to_the_session(cx: &mut Te
 }
 
 #[gpui::test]
-fn a_renewed_deadline_hands_nothing_to_the_session(cx: &mut TestAppContext) {
-    let forms = answered(cx);
-    let reviewed = review(&forms, Some(50), cx);
-    let mut session = waiting();
-    let mut answers = Answers::default();
-    let card = draft(&forms, 0);
-    let answer = lint_only();
-    let mut reading = live(card, &answer);
-    // The source renewed the request under the same id and words, and the person
-    // reviewed it at the earlier deadline.
-    reading.request = BriefingRequest::new(two_fields(), GENERATION, Some(90));
-
-    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading, 20);
-
-    assert!(
-        matches!(
-            refusal,
-            Err(Refusal::Delivery(DeliveryRefusal::Confirmation(
-                ConfirmationRefusal::Edited
-            )))
-        ),
-        "a deadline that moved is not the one the person reviewed: {refusal:?}"
-    );
-    assert_eq!(
-        answers.answering(QuestionId(1)),
-        None,
-        "no answer is in flight"
-    );
-    assert!(session.resend().is_empty(), "and nothing is written");
-}
-
-#[gpui::test]
-fn a_request_past_its_deadline_hands_nothing_to_the_session(cx: &mut TestAppContext) {
-    let forms = answered(cx);
-    let reviewed = review(&forms, Some(10), cx);
-    let mut session = waiting();
-    let mut answers = Answers::default();
-    let card = draft(&forms, 0);
-    let answer = lint_only();
-    let mut reading = live(card, &answer);
-    reading.request = BriefingRequest::new(two_fields(), GENERATION, Some(10));
-
-    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading, 10);
-
-    assert!(
-        matches!(
-            &refusal,
-            Err(Refusal::Delivery(DeliveryRefusal::Confirmation(
-                ConfirmationRefusal::Expired { expires_at_ms }
-            ))) if *expires_at_ms == 10
-        ),
-        "a request dead at its deadline takes no answer: {refusal:?}"
-    );
-    assert_eq!(
-        answers.answering(QuestionId(1)),
-        None,
-        "no answer is in flight"
-    );
-    assert!(session.resend().is_empty(), "and nothing is written");
-}
-
-#[gpui::test]
 fn another_session_reading_hands_nothing_to_the_session(cx: &mut TestAppContext) {
     let forms = answered(cx);
-    let reviewed = review(&forms, None, cx);
+    let reviewed = review(&forms, cx);
     let mut session = waiting();
     let mut answers = Answers::default();
     let card = draft(&forms, 0);
@@ -461,7 +394,7 @@ fn another_session_reading_hands_nothing_to_the_session(cx: &mut TestAppContext)
     reading.key =
         SessionKey::new(place, Some(CONVERSATION)).expect("the other key names a conversation");
 
-    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading, 10);
+    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading);
 
     assert!(
         matches!(
@@ -483,7 +416,7 @@ fn another_session_reading_hands_nothing_to_the_session(cx: &mut TestAppContext)
 #[gpui::test]
 fn a_restarted_connection_hands_nothing_even_with_the_same_request(cx: &mut TestAppContext) {
     let forms = answered(cx);
-    let reviewed = review(&forms, None, cx);
+    let reviewed = review(&forms, cx);
     let mut session = waiting();
     let mut answers = Answers::default();
     let card = draft(&forms, 0);
@@ -494,7 +427,7 @@ fn a_restarted_connection_hands_nothing_even_with_the_same_request(cx: &mut Test
     // says the reading is another one.
     reading.generation = ConnectionGeneration::new(GENERATION + 1);
 
-    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading, 10);
+    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading);
 
     assert!(
         matches!(
@@ -523,7 +456,7 @@ fn a_review_of_another_provider_session_hands_nothing_to_the_session(cx: &mut Te
         Facts {
             provider: ProviderIdentity::new("beef", epoch(1), Incarnation(9))
                 .expect("the other conversation names a provider session"),
-            ..authority(None)
+            ..authority()
         },
         cx,
     );
@@ -538,7 +471,6 @@ fn a_review_of_another_provider_session_hands_nothing_to_the_session(cx: &mut Te
         reviewed,
         card,
         live(card, &answer),
-        10,
     );
 
     assert!(
@@ -559,7 +491,7 @@ fn a_review_of_another_provider_session_hands_nothing_to_the_session(cx: &mut Te
 #[gpui::test]
 fn a_provider_from_another_epoch_cannot_authorize_the_card(cx: &mut TestAppContext) {
     let forms = answered(cx);
-    let mut facts = authority(None);
+    let mut facts = authority();
     facts.provider = ProviderIdentity::new(CONVERSATION, epoch(2), Incarnation(9))
         .expect("the fixture conversation names a provider session");
     let result = cx.update(|cx| Reviewed::record(draft(&forms, 0), Outcome::Submit, facts, cx));
@@ -577,7 +509,7 @@ fn a_review_from_another_stream_epoch_hands_nothing_to_the_session(cx: &mut Test
         Facts {
             provider: ProviderIdentity::new(CONVERSATION, epoch(2), Incarnation(9))
                 .expect("the fixture conversation names a provider session"),
-            ..authority(None)
+            ..authority()
         },
         cx,
     );
@@ -592,7 +524,6 @@ fn a_review_from_another_stream_epoch_hands_nothing_to_the_session(cx: &mut Test
         reviewed,
         card,
         live(card, &answer),
-        10,
     );
 
     assert!(
@@ -613,7 +544,7 @@ fn a_review_from_another_stream_epoch_hands_nothing_to_the_session(cx: &mut Test
 #[gpui::test]
 fn another_provider_process_holding_the_session_hands_nothing(cx: &mut TestAppContext) {
     let forms = answered(cx);
-    let reviewed = review(&forms, None, cx);
+    let reviewed = review(&forms, cx);
     let mut session = waiting();
     let mut answers = Answers::default();
     let card = draft(&forms, 0);
@@ -623,7 +554,7 @@ fn another_provider_process_holding_the_session_hands_nothing(cx: &mut TestAppCo
     // it now.
     reading.incarnation = Incarnation(10);
 
-    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading, 10);
+    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading);
 
     assert!(
         matches!(
@@ -645,7 +576,7 @@ fn another_provider_process_holding_the_session_hands_nothing(cx: &mut TestAppCo
 #[gpui::test]
 fn another_payload_for_the_same_action_hands_nothing(cx: &mut TestAppContext) {
     let forms = answered(cx);
-    let reviewed = review(&forms, None, cx);
+    let reviewed = review(&forms, cx);
     let mut session = waiting();
     let mut answers = Answers::default();
     let card = draft(&forms, 0);
@@ -653,7 +584,7 @@ fn another_payload_for_the_same_action_hands_nothing(cx: &mut TestAppContext) {
         answers: Vec::new(),
     };
     let reading = live(card, &changed);
-    let result = handoff::answer(&mut answers, &mut session, reviewed, card, reading, 10);
+    let result = handoff::answer(&mut answers, &mut session, reviewed, card, reading);
     assert!(matches!(
         result,
         Err(Refusal::Delivery(DeliveryRefusal::Confirmation(
@@ -667,7 +598,7 @@ fn another_payload_for_the_same_action_hands_nothing(cx: &mut TestAppContext) {
 #[gpui::test]
 fn another_action_than_the_one_reviewed_hands_nothing(cx: &mut TestAppContext) {
     let forms = answered(cx);
-    let reviewed = review(&forms, None, cx);
+    let reviewed = review(&forms, cx);
     let mut session = waiting();
     let mut answers = Answers::default();
     let card = draft(&forms, 0);
@@ -676,7 +607,7 @@ fn another_action_than_the_one_reviewed_hands_nothing(cx: &mut TestAppContext) {
     // The detail offers Decline now, while the person reviewed a Submit.
     reading.action = Outcome::Decline;
 
-    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading, 10);
+    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading);
 
     assert!(
         matches!(
@@ -698,7 +629,7 @@ fn another_action_than_the_one_reviewed_hands_nothing(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_second_answer_to_the_same_question_hands_nothing(cx: &mut TestAppContext) {
     let forms = answered(cx);
-    let reviewed = review(&forms, None, cx);
+    let reviewed = review(&forms, cx);
     let mut session = waiting();
     let mut answers = Answers::default();
     let card = draft(&forms, 0);
@@ -709,7 +640,6 @@ fn a_second_answer_to_the_same_question_hands_nothing(cx: &mut TestAppContext) {
         reviewed,
         card,
         live(card, &answer),
-        10,
     )
     .unwrap_or_else(|refusal| panic!("the session waits on the reviewed question: {refusal:?}"));
     let ClientMessage::Command { id: first_id, .. } = first else {
@@ -718,15 +648,8 @@ fn a_second_answer_to_the_same_question_hands_nothing(cx: &mut TestAppContext) {
 
     // The person reviews the same request again, and the session still holds the
     // answer the first review handed it.
-    let again = review(&forms, None, cx);
-    let refusal = handoff::answer(
-        &mut answers,
-        &mut session,
-        again,
-        card,
-        live(card, &answer),
-        20,
-    );
+    let again = review(&forms, cx);
+    let refusal = handoff::answer(&mut answers, &mut session, again, card, live(card, &answer));
 
     assert!(
         matches!(
@@ -749,7 +672,7 @@ fn a_second_answer_to_the_same_question_hands_nothing(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_request_the_program_no_longer_waits_on_hands_nothing(cx: &mut TestAppContext) {
     let forms = answered(cx);
-    let reviewed = review(&forms, None, cx);
+    let reviewed = review(&forms, cx);
     let mut session = waiting();
     // The program answered the request elsewhere, so the snapshot it sends waits
     // on nothing.
@@ -769,7 +692,6 @@ fn a_request_the_program_no_longer_waits_on_hands_nothing(cx: &mut TestAppContex
         reviewed,
         card,
         live(card, &answer),
-        10,
     );
 
     assert!(
@@ -791,7 +713,7 @@ fn a_request_the_program_no_longer_waits_on_hands_nothing(cx: &mut TestAppContex
 #[gpui::test]
 fn a_source_that_carries_no_request_now_hands_nothing(cx: &mut TestAppContext) {
     let forms = answered(cx);
-    let reviewed = review(&forms, None, cx);
+    let reviewed = review(&forms, cx);
     let mut session = waiting();
     let mut answers = Answers::default();
     let card = draft(&forms, 0);
@@ -801,7 +723,7 @@ fn a_source_that_carries_no_request_now_hands_nothing(cx: &mut TestAppContext) {
     // transcript has not caught up with it.
     reading.request = None;
 
-    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading, 10);
+    let refusal = handoff::answer(&mut answers, &mut session, reviewed, card, reading);
 
     assert!(
         matches!(
