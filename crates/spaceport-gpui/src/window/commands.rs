@@ -309,7 +309,7 @@ impl SpaceportWindow {
                     fl!(
                         "window-notices-request-failed",
                         operation = label,
-                        error = error.localize()
+                        error = error.to_string()
                     ),
                 );
             } else {
@@ -343,7 +343,7 @@ impl SpaceportWindow {
                 && !matches!(error, spaceport_client::Error::Full)
             {
                 self.notices
-                    .show(crate::notice::Cause::Command, error.localize());
+                    .show(crate::notice::Cause::Command, error.to_string());
             }
             state
                 .activation

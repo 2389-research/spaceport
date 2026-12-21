@@ -41,6 +41,7 @@ mod commands;
 #[cfg(unix)]
 mod embedded_bridge;
 mod error_kinds;
+mod error_wire_words;
 mod errors;
 mod focus_barrier;
 mod framing;
@@ -62,6 +63,7 @@ mod session_state;
 mod sleep;
 mod surface_encoding;
 mod surfaces;
+mod version_guidance;
 mod version_mismatch;
 mod worker_panic;
 const SNAPSHOT: &str =

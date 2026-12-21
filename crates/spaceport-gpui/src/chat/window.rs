@@ -16,10 +16,7 @@ use super::{
     visual::{DiagramStyle, Output, VisualId},
 };
 use crate::{
-    SpaceportWindow,
-    i18n::{Localize, fl},
-    multiline_input::MultilineInput,
-    search_input::SearchInput,
+    SpaceportWindow, i18n::fl, multiline_input::MultilineInput, search_input::SearchInput,
 };
 use gpui::{prelude::*, *};
 use spaceport_chat_core::status::Primary;
@@ -461,7 +458,7 @@ impl SpaceportWindow {
         let Some(pane) = self.chats.pane_mut(pane_id) else {
             return;
         };
-        pane.error = pane.send(command).err().map(|error| error.localize());
+        pane.error = pane.send(command).err().map(|error| error.to_string());
         cx.notify();
     }
 
@@ -861,7 +858,7 @@ impl SpaceportWindow {
                 true
             }
             Err(error) => {
-                pane.error = Some(error.localize());
+                pane.error = Some(error.to_string());
                 false
             }
         };

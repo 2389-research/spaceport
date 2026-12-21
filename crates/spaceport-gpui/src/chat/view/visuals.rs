@@ -6,7 +6,7 @@ use super::super::{
     selection::Region,
     visual::{Shown, VisualId, Visuals},
 };
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use crate::{SpaceportWindow, config::corners, release_notes};
 use gpui::{prelude::*, *};
 use spaceport_chat_protocol::{Author, EntryId};
@@ -123,7 +123,7 @@ impl SpaceportWindow {
                     div()
                         .text_size(px((self.chat_text_size() - 2.).max(10.)))
                         .text_color(rgb(self.theme.muted))
-                        .child(fl!("chat-visual-not-drawn", error = error.localize())),
+                        .child(fl!("chat-visual-not-drawn", error = error.to_string())),
                 )
                 .into_any_element();
         }
@@ -202,7 +202,7 @@ impl SpaceportWindow {
                 .py(px(4.))
                 .text_size(self.chat_small_text())
                 .text_color(rgb(theme.muted))
-                .child(fl!("chat-visual-image-failed", error = error.localize())),
+                .child(fl!("chat-visual-image-failed", error = error.to_string())),
         }
     }
 }

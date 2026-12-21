@@ -1,8 +1,8 @@
 use crate::{
-    Error, SshFailure, clipboard, protocol::endpoint::ENDPOINT_PROTOCOL_GENERATION,
+    Error, clipboard, protocol::endpoint::ENDPOINT_PROTOCOL_GENERATION,
     scrollback::EndpointErrorCode, sessions, ssh, wsl,
 };
-use spaceport_i18n::assertions::{assert_localized, assert_no_wire_words, assert_verbatim};
+use spaceport_i18n::assertions::assert_no_wire_words;
 use std::{io, path::PathBuf, process::ExitStatus};
 
 fn io() -> io::Error {
@@ -26,11 +26,10 @@ fn boxed(error: Error) -> Box<Error> {
     Box::new(error)
 }
 
+/// No error's `Display` text says a wire word to the person reading it.
 #[test]
-fn every_client_variant_has_a_message() {
-    let errors = every_client_error();
-    assert_localized(&errors);
-    assert_no_wire_words(&errors);
+fn every_client_variant_has_no_wire_words() {
+    assert_no_wire_words(&every_client_error());
 }
 
 /// Every variant of the client's error, for the checks above.
@@ -179,87 +178,4 @@ fn every_client_error() -> Vec<Error> {
         },
         Error::Wsl(wsl::Error::Timeout),
     ]
-}
-
-#[test]
-fn daemon_text_is_shown_as_it_is() {
-    assert_verbatim(&[
-        // The wire protocol's own failure shows its Display text, as the log does.
-        Error::Protocol(crate::protocol::Error::FrameLimit),
-        Error::Endpoint {
-            code: EndpointErrorCode::PaneNotFound,
-            message: "pane not found".into(),
-        },
-        Error::ServerShutdown("server is shutting down".into()),
-        Error::Storage {
-            operation: crate::StorageOperation::Open,
-            path: PathBuf::from("/tmp/catalog.json"),
-            source: boxed(Error::ServerShutdown("server is shutting down".into())),
-        },
-    ]);
-}
-
-#[test]
-fn every_clipboard_variant_has_a_message() {
-    assert_localized(&[
-        clipboard::Error::Busy,
-        clipboard::Error::Cancelled,
-        clipboard::Error::InputTarget,
-        clipboard::Error::PreparationTimeout,
-        clipboard::Error::WriteTimeout,
-    ]);
-}
-
-#[test]
-fn every_sessions_variant_has_a_message() {
-    assert_localized(&[
-        sessions::Error::DeleteDefault,
-        sessions::Error::DeleteFailed(status()),
-        sessions::Error::DeleteTimeout,
-        sessions::Error::Limit,
-        sessions::Error::NotRunning,
-    ]);
-}
-
-#[test]
-fn every_ssh_variant_has_a_message() {
-    let failures = [
-        SshFailure::Auth,
-        SshFailure::HerdrMissing,
-        SshFailure::HostKey,
-        SshFailure::LocalNetworkDenied,
-        SshFailure::NoRoute,
-        SshFailure::Other,
-        SshFailure::Unreachable,
-    ];
-    assert_localized(&failures);
-    let mut errors = vec![
-        ssh::Error::Cancelled,
-        ssh::Error::Closed,
-        ssh::Error::InvalidTarget,
-        ssh::Error::OutputLimit,
-        ssh::Error::Timeout,
-    ];
-    errors.extend(failures.into_iter().map(ssh::Error::Refused));
-    assert_localized(&errors);
-}
-
-#[test]
-fn every_wsl_variant_has_a_message() {
-    let path = PathBuf::from(r"C:\Users\ada\notes.md");
-    assert_localized(&[
-        wsl::Error::Catalog,
-        wsl::Error::CatalogSchema(json()),
-        wsl::Error::Closed,
-        wsl::Error::Command(status()),
-        wsl::Error::HostExists,
-        wsl::Error::HostMissing,
-        wsl::Error::InvalidDistro,
-        wsl::Error::PathInvalid(path.clone()),
-        wsl::Error::PathLimit,
-        wsl::Error::PathResponse,
-        wsl::Error::PathUnmapped(path),
-        wsl::Error::Timeout,
-        wsl::Error::Unsupported,
-    ]);
 }

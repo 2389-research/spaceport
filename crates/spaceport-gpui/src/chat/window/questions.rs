@@ -13,7 +13,7 @@ use super::super::{
     identity::{Host, Provider, Session as ProviderSession, incarnation},
 };
 use crate::SpaceportWindow;
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use gpui::{Context, KeyDownEvent, Window};
 use spaceport_chat_core::briefing_pending::{
     Key as PendingKey, Pending, Request as PendingRequest,
@@ -386,7 +386,7 @@ fn review_refusal(refusal: &stage::Refusal) -> String {
     match refusal {
         stage::Refusal::AlreadyReviewed => fl!("chat-question-review-already"),
         stage::Refusal::Nothing => fl!("chat-question-review-nothing"),
-        stage::Refusal::Handoff(handoff::Refusal::Delivery(error)) => error.localize(),
+        stage::Refusal::Handoff(handoff::Refusal::Delivery(error)) => error.to_string(),
         stage::Refusal::Handoff(handoff::Refusal::Reviewed(refusal)) => reviewed_refusal(refusal),
         stage::Refusal::Review(refusal) => reviewed_refusal(refusal),
     }

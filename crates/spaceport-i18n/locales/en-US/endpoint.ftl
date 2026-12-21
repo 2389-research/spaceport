@@ -34,4 +34,3 @@ endpoint-activate-failed = Activate: { $error }
 endpoint-activation-failed = { $device }: surface activation failed or timed out
 # $reason is what the connection reported.
 endpoint-activation-failed-because = { $device }: surface activation failed or timed out: { $reason }
-endpoint-surface-switching-unsupported = Current endpoint does not support surface switching

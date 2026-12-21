@@ -302,7 +302,7 @@ fn probe_all(stale: &[(String, RemoteHost)], probe: &Probe) -> Vec<(String, Remo
             // never sits on "Checking…" waiting for a thread that is already gone.
             let answer = match handle.join() {
                 Ok(Ok(sessions)) => Scan::Listed(sessions),
-                Ok(Err(error)) => Scan::Failed(error.localize()),
+                Ok(Err(error)) => Scan::Failed(error.to_string()),
                 Err(_) => Scan::Failed(fl!("sessions-device-probe-stopped")),
             };
             answers.push((id.clone(), host.clone(), answer));

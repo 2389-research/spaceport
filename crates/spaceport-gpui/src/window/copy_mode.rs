@@ -10,7 +10,7 @@
 // i18n: migrated
 
 use super::SpaceportWindow;
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use crate::{
     copy_mode::{Command, CopyMode, Outcome, Request},
     scrollback::Inbox,
@@ -316,7 +316,7 @@ impl SpaceportWindow {
                     fl!(
                         "window-find-copy-request-not-sent",
                         request = request,
-                        error = error.localize()
+                        error = error.to_string()
                     ),
                 );
                 cx.notify();
@@ -354,7 +354,10 @@ impl SpaceportWindow {
             Err(error) => {
                 self.notices.show(
                     crate::notice::Cause::Input,
-                    fl!("window-find-selection-not-copied", error = error.localize()),
+                    fl!(
+                        "window-find-selection-not-copied",
+                        error = error.to_string()
+                    ),
                 );
                 cx.notify();
             }
@@ -385,7 +388,7 @@ impl SpaceportWindow {
         ) {
             self.notices.show(
                 crate::notice::Cause::Input,
-                fl!("window-find-copy-scroll-failed", error = error.localize()),
+                fl!("window-find-copy-scroll-failed", error = error.to_string()),
             );
             cx.notify();
         }
@@ -433,7 +436,7 @@ impl SpaceportWindow {
                 Ok(false) => {}
                 Err(error) => self.notices.show(
                     crate::notice::Cause::Input,
-                    fl!("window-find-copy-request-failed", error = error.localize()),
+                    fl!("window-find-copy-request-failed", error = error.to_string()),
                 ),
             }
             cx.notify();

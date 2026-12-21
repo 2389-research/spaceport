@@ -478,10 +478,10 @@ impl SpaceportWindow {
             Outcome::Pane(Err(error)) | Outcome::Tab(Err(error)) => {
                 if open {
                     self.end_move_wait(target);
-                    self.set_move_error(target, error.localize(), cx);
+                    self.set_move_error(target, error.to_string(), cx);
                 } else {
                     self.notices
-                        .show(crate::notice::Cause::Command, error.localize());
+                        .show(crate::notice::Cause::Command, error.to_string());
                     cx.notify();
                 }
                 return;
@@ -489,7 +489,7 @@ impl SpaceportWindow {
         };
         if let Some(warning) = warning {
             self.notices
-                .show(crate::notice::Cause::Command, warning.localize());
+                .show(crate::notice::Cause::Command, warning.to_string());
             cx.notify();
         }
     }

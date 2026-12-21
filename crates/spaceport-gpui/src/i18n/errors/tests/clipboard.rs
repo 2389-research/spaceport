@@ -1,21 +1,24 @@
 use super::*;
-use crate::window::clipboard::Error;
+use crate::{Error, window::clipboard::Error as ClipboardError};
 
 #[test]
-fn every_clipboard_variant_has_a_message() {
-    assert_localized(&[
-        Error::Changed,
-        Error::Encoding(String::from_utf8(vec![0xff]).unwrap_err().utf8_error()),
-        Error::Process(std::io::Error::other("disk on fire")),
-        Error::Size { limit: 16_777_216 },
-        Error::Timeout,
-        Error::Unsupported,
-    ]);
+fn every_clipboard_variant_shows_its_display() {
+    assert_verbatim(
+        &[
+            ClipboardError::Changed,
+            ClipboardError::Encoding(String::from_utf8(vec![0xff]).unwrap_err().utf8_error()),
+            ClipboardError::Process(std::io::Error::other("disk on fire")),
+            ClipboardError::Size { limit: 16_777_216 },
+            ClipboardError::Timeout,
+            ClipboardError::Unsupported,
+        ]
+        .map(Error::Clipboard),
+    );
 }
 
 #[cfg(target_os = "macos")]
 #[test]
-fn every_macos_reader_variant_has_a_message() {
+fn every_macos_reader_variant_shows_its_display() {
     use crate::window::clipboard::macos::Error as Native;
     use std::os::unix::process::ExitStatusExt as _;
     let errors = [
@@ -24,7 +27,8 @@ fn every_macos_reader_variant_has_a_message() {
         Native::Process(std::io::Error::other("disk on fire")),
         Native::Response,
         Native::TextEncoding,
-    ];
-    assert_localized(&errors);
-    assert_localized(&errors.map(Error::Native));
+    ]
+    .map(ClipboardError::Native)
+    .map(Error::Clipboard);
+    assert_verbatim(&errors);
 }

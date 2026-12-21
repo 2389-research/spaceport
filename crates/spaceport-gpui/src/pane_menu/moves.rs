@@ -5,7 +5,7 @@
 
 use super::{Action, PaneMenu};
 use crate::direction::Logical;
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use crate::menu::{Page, Target};
 use crate::{
     SpaceportWindow,
@@ -86,7 +86,7 @@ impl SpaceportWindow {
                 let error =
                     pane_move::refusal(&self.endpoints[self.selected_endpoint].connection.target)
                         .unwrap_or(pane_move::Error::UnsupportedHost);
-                self.pane_error(error.localize(), cx);
+                self.pane_error(error.to_string(), cx);
                 return;
             }
             self.activate_pane_menu(Action::MoveTo, window, cx);

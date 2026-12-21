@@ -7,7 +7,7 @@ use super::{
     Hues,
     layout::{ComposerParts, layout_for},
 };
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use crate::{SpaceportWindow, config::corners, notifications::safe_text};
 use gpui::{prelude::*, *};
 use spaceport_chat_protocol::{Command, Transcript};
@@ -22,7 +22,7 @@ impl SpaceportWindow {
         let problem = chat.error.clone().or_else(|| {
             chat.session
                 .rejection()
-                .map(|rejection| rejection.localize())
+                .map(|rejection| rejection.to_string())
         });
         let parts = self.chat_composer_parts(chat, transcript, cx);
         let card = layout_for(self.config.chat.layout).composer(parts, &self.chat_look());

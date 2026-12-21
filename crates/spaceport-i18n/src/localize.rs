@@ -76,11 +76,11 @@ pub mod assertions {
         "surface",
     ];
 
-    /// No message in `errors` says one of those words to the person reading it.
-    pub fn assert_no_wire_words<E: Localize + Display>(errors: &[E]) {
-        set_locale(&Locale::FALLBACK);
+    /// No sentence in `errors` says one of those words to the person reading
+    /// it, as the `Display` text the app shows.
+    pub fn assert_no_wire_words<E: Display>(errors: &[E]) {
         for error in errors {
-            let shown = error.localize().to_lowercase();
+            let shown = error.to_string().to_lowercase();
             for word in WIRE_WORDS {
                 assert!(!shown.contains(word), "{word} in {error}: {shown}");
             }
@@ -88,7 +88,7 @@ pub mod assertions {
     }
 
     /// Errors whose text is the system's or a parser's, shown as it is in
-    /// every language.
+    /// every language under the catalog that still implements [`Localize`].
     pub fn assert_verbatim<E: Localize + Display>(errors: &[E]) {
         for error in errors {
             set_locale(&Pseudo::Accented.locale());

@@ -1,12 +1,15 @@
 use super::*;
-use crate::endpoint::Error;
+use crate::{Error, endpoint::Error as EndpointError};
 
 #[test]
-fn every_endpoint_variant_has_a_message() {
-    assert_localized(&[
-        Error::NoHost {
-            id: "ssh:devbox".into(),
-        },
-        Error::SurfaceSwitchingUnsupported,
-    ]);
+fn every_endpoint_variant_shows_its_display() {
+    assert_verbatim(
+        &[
+            EndpointError::NoHost {
+                id: "ssh:devbox".into(),
+            },
+            EndpointError::SurfaceSwitchingUnsupported,
+        ]
+        .map(Error::Endpoint),
+    );
 }

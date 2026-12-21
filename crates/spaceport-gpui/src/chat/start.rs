@@ -411,7 +411,7 @@ impl SpaceportWindow {
 
     fn flash_chat_error(&mut self, error: &Error, cx: &mut Context<Self>) {
         self.show_flash(
-            Flash::warning(fl!("chat-start-failed", error = error.localize())),
+            Flash::warning(fl!("chat-start-failed", error = error.to_string())),
             cx,
         );
     }
@@ -453,7 +453,7 @@ impl SpaceportWindow {
                 let _ = starting.report.try_send(Err(Arc::new(error)));
             }
             return self.show_flash(
-                Flash::warning(fl!("chat-start-failed", error = Error::Timeout.localize())),
+                Flash::warning(fl!("chat-start-failed", error = Error::Timeout.to_string())),
                 cx,
             );
         }

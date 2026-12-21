@@ -5,7 +5,7 @@
 // i18n: migrated
 
 use super::SpaceportWindow;
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use crate::{
     connection::ConnectionBridge,
     endpoint::fence::SelectionFence,
@@ -132,7 +132,7 @@ impl SpaceportWindow {
                 crate::notice::Cause::Input,
                 fl!(
                     "window-input-mouse-release-failed",
-                    error = error.localize()
+                    error = error.to_string()
                 ),
             );
             cx.notify();
@@ -187,7 +187,7 @@ impl SpaceportWindow {
             Err(error) => {
                 self.notices.show(
                     crate::notice::Cause::Input,
-                    fl!("window-input-mouse-failed", error = error.localize()),
+                    fl!("window-input-mouse-failed", error = error.to_string()),
                 );
                 cx.notify();
                 false
@@ -725,7 +725,7 @@ impl SpaceportWindow {
                 drop(state);
                 self.notices.show(
                     crate::notice::Cause::Input,
-                    fl!("window-input-scroll-failed", error = error.localize()),
+                    fl!("window-input-scroll-failed", error = error.to_string()),
                 );
                 cx.notify();
             }
@@ -974,7 +974,7 @@ impl SpaceportWindow {
                 self.split_drag = None;
                 self.notices.show(
                     crate::notice::Cause::Input,
-                    fl!("window-input-pane-resize-failed", error = error.localize()),
+                    fl!("window-input-pane-resize-failed", error = error.to_string()),
                 );
                 cx.notify();
             }

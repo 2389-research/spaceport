@@ -301,8 +301,6 @@ fn send(
     asked: &'static str,
     cx: &mut App,
 ) -> Response {
-    use crate::i18n::Localize as _;
-
     super::in_window(caller, cx, move |view, window, cx| {
         let pane = match target_pane(view, caller, pane, window, cx) {
             Ok(pane) => pane,
@@ -317,7 +315,7 @@ fn send(
         match chat.send(command) {
             Ok(()) => Response::done(format!("Asked the chat in {pane} to {asked}")),
             Err(error) => {
-                let message = error.localize();
+                let message = error.to_string();
                 chat.error = Some(message.clone());
                 cx.notify();
                 Response::error(send_code(&error), message)

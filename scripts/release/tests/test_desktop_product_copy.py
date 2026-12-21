@@ -14,8 +14,6 @@ LABELS = {
         "config-diagnostic-icon-font-homebrew",
         "config-diagnostic-icon-font-download",
     ),
-    "error-clipboard.ftl": ("error-clipboard-macos-missing",),
-    "error-config.ftl": ("error-config-unknown-keys",),
     "menus.ftl": (
         "menus-herdr",
         "menus-about-herdr",

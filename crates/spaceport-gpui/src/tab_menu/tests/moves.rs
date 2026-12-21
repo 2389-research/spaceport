@@ -131,7 +131,7 @@ fn check_tab_moves(cx: &mut TestAppContext) {
             assert_eq!(v.menu.tab.as_ref().unwrap().moving, Some(7));
             assert_eq!(
                 v.notices.text(),
-                Some(pane_move::Unchanged::SameTab.localize().as_str())
+                Some(pane_move::Unchanged::SameTab.to_string().as_str())
             );
             v.finish_tab_move(
                 7,
@@ -141,7 +141,7 @@ fn check_tab_moves(cx: &mut TestAppContext) {
             );
             let tab = v.menu.tab.as_ref().unwrap();
             assert!(tab.moving.is_none());
-            assert_eq!(tab.error, Some(pane_move::Unchanged::ZoomedTab.localize()));
+            assert_eq!(tab.error, Some(pane_move::Unchanged::ZoomedTab.to_string()));
             assert_eq!(v.menu.page, Some(Page::MoveTab));
             v.menu.tab.as_mut().unwrap().moving = Some(8);
             v.finish_tab_move(8, Ok(pane_move::TabMoved::default()), window, cx);
@@ -159,7 +159,7 @@ fn check_tab_moves(cx: &mut TestAppContext) {
                     source: Box::new(pane_move::Error::Unchanged(pane_move::Unchanged::Other)),
                 }),
             };
-            let warning = moved.warning.as_ref().unwrap().localize();
+            let warning = moved.warning.as_ref().unwrap().to_string();
             v.finish_tab_move(10, Ok(moved), window, cx);
             assert!(v.menu.tab.is_none());
             assert_eq!(v.notices.text(), Some(warning.as_str()));

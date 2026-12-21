@@ -395,7 +395,7 @@ impl SpaceportWindow {
         {
             self.notices.show(
                 crate::notice::Cause::Input,
-                kind.not_sent(spaceport_client::clipboard::Error::Busy.localize()),
+                kind.not_sent(spaceport_client::clipboard::Error::Busy.to_string()),
             );
             cx.notify();
             return Delivery::Refused;
@@ -414,8 +414,10 @@ impl SpaceportWindow {
         } {
             Ok(upload) => upload,
             Err(error) => {
-                self.notices
-                    .show(crate::notice::Cause::Input, kind.not_sent(error.localize()));
+                self.notices.show(
+                    crate::notice::Cause::Input,
+                    kind.not_sent(error.to_string()),
+                );
                 cx.notify();
                 return Delivery::Refused;
             }

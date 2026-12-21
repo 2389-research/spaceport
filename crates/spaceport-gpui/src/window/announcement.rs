@@ -174,7 +174,7 @@ impl SpaceportWindow {
                         crate::notice::Cause::Command,
                         fl!(
                             "window-dismiss-announcement-failed",
-                            error = error.localize()
+                            error = error.to_string()
                         ),
                     );
                     cx.notify();

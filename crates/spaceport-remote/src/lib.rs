@@ -6,7 +6,6 @@ pub mod agent;
 mod error;
 pub mod host_script;
 pub mod host_shell;
-mod localize;
 pub mod setup;
 pub mod snapshot;
 

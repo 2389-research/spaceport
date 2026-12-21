@@ -1,7 +1,7 @@
 use super::*;
-use crate::window::wsl_drop::Error;
+use crate::{Error, window::wsl_drop::Error as WslDropError};
 
 #[test]
-fn every_wsl_drop_variant_has_a_message() {
-    assert_localized(&[Error::Busy, Error::TargetGone]);
+fn every_wsl_drop_variant_shows_its_display() {
+    assert_verbatim(&[WslDropError::Busy, WslDropError::TargetGone].map(Error::WslDrop));
 }

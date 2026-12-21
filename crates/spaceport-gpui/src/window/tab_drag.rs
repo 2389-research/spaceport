@@ -13,7 +13,7 @@
 // i18n: migrated
 
 use super::SpaceportWindow;
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use crate::{
     browser::{GroupId, Pick, Store},
     motion,
@@ -501,7 +501,7 @@ impl SpaceportWindow {
             }
             Err(error) => self.notices.show(
                 crate::notice::Cause::Command,
-                fl!("window-input-tab-move-failed", error = error.localize()),
+                fl!("window-input-tab-move-failed", error = error.to_string()),
             ),
         }
     }

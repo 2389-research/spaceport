@@ -4,7 +4,7 @@
 // i18n: migrated
 
 use super::SpaceportWindow;
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use crate::{WINDOW_TITLE, sidebar, state::LiveState};
 use gpui::{App, Context, Pixels, Point, Window};
 use serde_json::json;
@@ -121,7 +121,7 @@ impl SpaceportWindow {
                 Err(spaceport_client::Error::Full) => {}
                 Err(error) => self.notices.show(
                     crate::notice::Cause::Input,
-                    fl!("window-input-resize-failed", error = error.localize()),
+                    fl!("window-input-resize-failed", error = error.to_string()),
                 ),
             }
         }

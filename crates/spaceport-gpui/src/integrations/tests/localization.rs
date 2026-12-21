@@ -1,14 +1,19 @@
 use super::*;
-use crate::i18n::errors::tests::{assert_localized, assert_verbatim};
 use spaceport_i18n::{Locale, Pseudo};
 
 #[::std::prelude::v1::test]
-fn response_errors_translate_only_the_apps_own_words() {
-    assert_localized(&[ResponseError::Invalid, ResponseError::Limit]);
+fn response_errors_show_their_display_text() {
+    assert_eq!(
+        ResponseError::Invalid.to_string(),
+        "Invalid integration response from the daemon."
+    );
+    assert_eq!(
+        ResponseError::Limit.to_string(),
+        "Integration response exceeds the display limits."
+    );
     let response = json!({"error": {"code": "denied", "message": "permission denied"}});
     let daemon = parse_list(&response, Method::IntegrationList).unwrap_err();
     assert_eq!(daemon.to_string(), "denied: permission denied");
-    assert_verbatim(&[daemon]);
 }
 
 #[gpui::test]
@@ -20,7 +25,7 @@ fn load_shows_the_localized_connection_error(cx: &mut TestAppContext) {
             view.load_integrations(cx);
             assert_eq!(
                 view.integrations.error,
-                Some(crate::Error::NotConnected.localize())
+                Some(crate::Error::NotConnected.to_string())
             );
         }
         crate::i18n::show(&Locale::FALLBACK);
@@ -50,7 +55,7 @@ fn install_and_inbox_failures_use_the_panel_locale(cx: &mut TestAppContext) {
             view.install_integration(target.clone(), cx);
             assert_eq!(
                 view.integrations.error,
-                Some(spaceport_client::Error::UnsupportedMethod.localize())
+                Some(spaceport_client::Error::UnsupportedMethod.to_string())
             );
             let list = Operation::List(Method::IntegrationList);
             let install = Operation::Install {
@@ -63,14 +68,14 @@ fn install_and_inbox_failures_use_the_panel_locale(cx: &mut TestAppContext) {
                 (
                     list.clone(),
                     Err(crate::Error::ConnectionBusy),
-                    crate::Error::ConnectionBusy.localize(),
+                    crate::Error::ConnectionBusy.to_string(),
                 ),
                 (
                     list.clone(),
                     Ok(json!({})),
-                    ResponseError::Invalid.localize(),
+                    ResponseError::Invalid.to_string(),
                 ),
-                (install, Ok(oversized), ResponseError::Limit.localize()),
+                (install, Ok(oversized), ResponseError::Limit.to_string()),
                 (
                     list,
                     Ok(json!({"error": {"code": "denied", "message": "no"}})),

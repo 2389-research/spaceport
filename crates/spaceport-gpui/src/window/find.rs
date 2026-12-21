@@ -10,7 +10,7 @@
 // i18n: migrated
 
 use super::SpaceportWindow;
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use crate::{
     find::{Search, Step, memory::Left},
     scrollback::{Inbox, reveal_offset},
@@ -335,7 +335,7 @@ impl SpaceportWindow {
         ) {
             self.notices.show(
                 crate::notice::Cause::Input,
-                fl!("window-find-scroll-failed", error = error.localize()),
+                fl!("window-find-scroll-failed", error = error.to_string()),
             );
             cx.notify();
         }

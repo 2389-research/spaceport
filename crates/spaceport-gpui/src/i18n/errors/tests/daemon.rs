@@ -1,5 +1,5 @@
 use super::*;
-use crate::daemon::Error;
+use crate::{Error, daemon::Error as DaemonError};
 use std::{path::PathBuf, process::ExitStatus};
 
 #[cfg(unix)]
@@ -15,20 +15,23 @@ fn exit_status() -> ExitStatus {
 }
 
 #[test]
-fn every_daemon_variant_has_a_message() {
+fn every_daemon_variant_shows_its_display() {
     let errors = every_daemon_error();
-    assert_localized(&errors);
+    assert_verbatim(&errors);
     assert_no_wire_words(&errors);
 }
 
 /// Every variant of the daemon's error, for the checks above.
 fn every_daemon_error() -> Vec<Error> {
-    vec![
-        Error::Cancelled,
-        Error::Exited(exit_status()),
-        Error::Spawn {
+    [
+        DaemonError::Cancelled,
+        DaemonError::Exited(exit_status()),
+        DaemonError::Spawn {
             source: std::io::Error::other("no such file"),
         },
-        Error::Timeout(PathBuf::from("/tmp/herdr.sock")),
+        DaemonError::Timeout(PathBuf::from("/tmp/herdr.sock")),
     ]
+    .map(Error::Daemon)
+    .into_iter()
+    .collect()
 }

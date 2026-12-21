@@ -2,23 +2,23 @@
 //! Windows's startup entry and launcher, and macOS's login item and approval.
 
 use super::*;
-use crate::launch_at_login::Error;
+use crate::{Error, launch_at_login::Error as LoginError};
 
-/// Every variant this platform can report has a message, in English and in
-/// the pseudo-locale.
+/// Every variant this platform can report shows its `Display` verbatim, in
+/// every locale.
 #[test]
-fn every_launch_at_login_variant_has_a_message() {
+fn every_launch_at_login_variant_shows_its_display() {
     #[cfg(windows)]
     let errors = {
-        let registry = |operation| Error::Registry {
+        let registry = |operation| LoginError::Registry {
             operation,
             source: windows_result::Error::empty(),
         };
         vec![
-            Error::NoLauncher {
+            LoginError::NoLauncher {
                 path: std::path::PathBuf::from(r"C:\Program Files\Sheprd\herdr-gpui-launcher.exe"),
             },
-            Error::CurrentExe(std::io::Error::other("disk on fire")),
+            LoginError::CurrentExe(std::io::Error::other("disk on fire")),
             registry("open"),
             registry("read"),
             registry("write"),
@@ -27,14 +27,15 @@ fn every_launch_at_login_variant_has_a_message() {
     };
     #[cfg(target_os = "macos")]
     let errors = vec![
-        Error::TooOld,
-        Error::Unavailable,
-        Error::AddRefused {
+        LoginError::TooOld,
+        LoginError::Unavailable,
+        LoginError::AddRefused {
             reason: "Operation not permitted".into(),
         },
-        Error::RemoveRefused {
+        LoginError::RemoveRefused {
             reason: "Operation not permitted".into(),
         },
     ];
-    assert_localized(&errors);
+    let errors: Vec<Error> = errors.into_iter().map(Error::LaunchAtLogin).collect();
+    assert_verbatim(&errors);
 }
