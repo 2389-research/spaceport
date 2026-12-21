@@ -51,8 +51,6 @@ mod tests;
 
 use super::AboutSession;
 use super::catalog::Scene;
-#[cfg(feature = "integration-test")]
-use super::measure;
 use super::model::Signal;
 use super::render::{Rgba, Surface, mask, outer};
 use super::session::{Ground, Palette, Style};
@@ -340,8 +338,6 @@ impl Handoff {
         if self.already(&input) {
             return None;
         }
-        #[cfg(feature = "integration-test")]
-        measure::requested();
         if self.drawing.is_some() {
             self.waiting = Some(input);
             return None;
@@ -390,8 +386,6 @@ impl Handoff {
             input: frame.input,
             texture: Arc::new(frame.texture()),
         });
-        #[cfg(feature = "integration-test")]
-        measure::presented();
         Taken::Current
     }
 
@@ -530,16 +524,9 @@ impl FrameView {
         self.injected = Some(injected);
     }
 
-    /// How many textures the window has dropped for this handoff: one for every
-    /// picture a switch replaced, so a leak shows as fewer drops than switches.
-    #[cfg(feature = "integration-test")]
-    pub(crate) fn dropped(&self) -> u64 {
-        self.handoff.dropped
-    }
-
     /// The picture the stage shows: its scene, treatment and instant, or `None`
     /// until the first frame lands or after a look change or failure retired it.
-    #[cfg(any(test, feature = "integration-test"))]
+    #[cfg(test)]
     pub(crate) fn showing(&self) -> Option<(Scene, Style, f64)> {
         self.handoff
             .shown
@@ -606,8 +593,6 @@ impl FrameView {
         #[cfg(test)]
         let injected = self.injected.take();
         let drawing = cx.background_spawn(async move {
-            #[cfg(feature = "integration-test")]
-            let started = std::time::Instant::now();
             #[cfg(test)]
             let outcome = match injected {
                 Some(Injected::Error) => Err(Error::Picture),
@@ -616,8 +601,6 @@ impl FrameView {
             };
             #[cfg(not(test))]
             let outcome = draw::rendered(input, destination, scratch);
-            #[cfg(feature = "integration-test")]
-            measure::worker(started.elapsed());
             outcome
         });
         cx.spawn(async move |view, cx| {
@@ -632,8 +615,6 @@ impl FrameView {
     /// stage's ground; the box falls back to the plain document on its next
     /// display frame.
     fn finish(&mut self, outcome: Result<(Frame, Scratch), Error>, cx: &mut Context<Self>) {
-        #[cfg(feature = "integration-test")]
-        let _measure = measure::scope(measure::Kind::Finish);
         let (frame, scratch) = match outcome {
             Ok(pair) => pair,
             Err(error) => {
@@ -654,8 +635,6 @@ impl FrameView {
 
 impl Render for FrameView {
     fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        #[cfg(feature = "integration-test")]
-        let _measure = measure::scope(measure::Kind::Render);
         // A paint is the one moment the window is at hand to take a texture out
         // of its atlas: everything a replaced frame left behind goes now.
         self.handoff.drop_retired(window);
@@ -681,8 +660,6 @@ impl Render for FrameView {
                         let Some(texture) = &texture else {
                             return;
                         };
-                        #[cfg(feature = "integration-test")]
-                        let _measure = measure::scope(measure::Kind::Paint);
                         // The picture was resampled for this box, so it is
                         // painted one texel to a pixel inside it and clipped to
                         // the stage's own edge.
@@ -696,8 +673,6 @@ impl Render for FrameView {
                                 false,
                             );
                         });
-                        #[cfg(feature = "integration-test")]
-                        measure::art_painted();
                     },
                 )
                 .size_full(),

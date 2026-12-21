@@ -41,8 +41,6 @@ mod effects;
 mod handoff;
 mod keys;
 mod mark;
-#[cfg(feature = "integration-test")]
-pub(crate) mod measure;
 // What the model's own goldens and the pinned replay read of it — its mode, its
 // own second, the batches still fading — is read by no frame: the stage draws the
 // signal the session gathers instead.
@@ -76,7 +74,7 @@ mod transport;
 /// counts the scene's requests stops counting them, so the raise waits on that.
 pub(crate) const FPS: f32 = scene::FPS;
 
-#[cfg(any(test, feature = "integration-test"))]
+#[cfg(test)]
 pub(crate) use catalog::Scene;
 #[cfg(test)]
 pub(crate) use demos::Demo;
@@ -87,7 +85,7 @@ pub(crate) use music::{Music, Owner};
 #[cfg(test)]
 pub(crate) use session::Control;
 pub(crate) use session::{AboutSession, Field, Route};
-#[cfg(any(test, feature = "integration-test"))]
+#[cfg(test)]
 pub(crate) use session::{Palette, Style};
 
 pub(super) const WEBSITE: &str = "https://herdr.dev/";
