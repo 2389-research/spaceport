@@ -59,8 +59,8 @@ enum BriefingReviewOffer: Equatable {
 /// while `route` — the outcome the caller asked for this row in the same
 /// connection generation — verifies exactly the row beside it; opening it is
 /// the caller's own deliberate step through the navigation the rest of the app
-/// already uses. ``BriefingRosterScreen`` presents this detail for the row its
-/// visit chose.
+/// already uses, and Command-Return triggers the same action.
+/// ``BriefingRosterScreen`` presents this detail for the row its visit chose.
 struct BriefingDetailView<Anchor>: View {
     /// The prepared row the visit selected, as
     /// ``BriefingVisit/detail(in:generation:at:)`` answers for it.
@@ -76,6 +76,10 @@ struct BriefingDetailView<Anchor>: View {
     /// Receives the verified route when the person deliberately opens this row's
     /// Terminal.
     let openTerminal: (BriefingRoute<Anchor>) -> Void
+
+    /// The caller's own label for the session's location, so the Terminal
+    /// shortcut names its host when names collide.
+    var location: String = ""
 
     /// What the local review marker permits for this row, from the caller's
     /// own marker path.
@@ -120,19 +124,34 @@ struct BriefingDetailView<Anchor>: View {
             }
             if let terminal = Self.terminal(route, for: item) {
                 switch terminal {
-                case let .open(route):
-                    Button { openTerminal(route) } label: {
-                        Label("Terminal", systemImage: "terminal").frame(minHeight: 44)
+                case .open:
+                    Button { activate(terminal) } label: {
+                        HStack(spacing: 8) {
+                            Label("Terminal", systemImage: "terminal")
+                            BriefingTerminalKeyCap()
+                        }
+                        .frame(minHeight: 44)
                     }
-                    .accessibilityLabel(Text(verbatim: Self.terminalSpeech(item)))
+                    .keyboardShortcut(BriefingTerminalShortcut.key,
+                                      modifiers: BriefingTerminalShortcut.modifiers)
+                    .accessibilityLabel(Text(verbatim: Self.terminalSpeech(item, location: location)))
+                    .accessibilityHint(Text(verbatim: BriefingTerminalShortcut.hint))
                     .accessibilityIdentifier("briefing.detail.terminal")
                 case let .unavailable(reason):
                     Text(verbatim: Self.unavailableText(reason))
                         .font(.subheadline).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("briefing.detail.terminal.unavailable")
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Activates this detail's Terminal shortcut through the shared wiring,
+    /// which opens only a verified route and calls nothing for a refusal.
+    private func activate(_ terminal: BriefingDetailTerminal<Anchor>) {
+        BriefingTerminalShortcut.run(BriefingTerminalShortcut.activation(for: terminal),
+                                     open: openTerminal)
     }
 
     /// The Terminal this detail offers for `item`, from the outcome the caller
@@ -154,9 +173,10 @@ struct BriefingDetailView<Anchor>: View {
     }
 
     /// What a screen reader hears on this row's Terminal, naming the agent the
-    /// route opens rather than only the destination.
-    static func terminalSpeech(_ item: BriefingRosterItem) -> String {
-        "Terminal, \(item.name)"
+    /// route opens and, when the caller supplies one, the location that keeps
+    /// duplicate names apart.
+    static func terminalSpeech(_ item: BriefingRosterItem, location: String = "") -> String {
+        BriefingTerminalShortcut.controlSpeech(item, location: location)
     }
 
     /// The action's word for marking this row reviewed.

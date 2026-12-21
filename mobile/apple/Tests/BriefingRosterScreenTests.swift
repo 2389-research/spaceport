@@ -39,11 +39,12 @@ final class BriefingRosterScreenTests: XCTestCase {
     private var now: UInt64 { ScreenFixture.observedAt + 90_000 }
 
     /// One published reading of the invented session.
-    private func observation(pane: String, status: String = "blocked",
+    private func observation(host: String = ScreenFixture.host,
+                             pane: String, status: String = "blocked",
                              reading: MobileReading = .reported,
                              boot: String = ScreenFixture.boot,
                              lastSeen: UInt64? = nil) -> MobileAgentObservation {
-        MobileAgentObservation(host: ScreenFixture.host, bootId: boot, paneId: pane,
+        MobileAgentObservation(host: host, bootId: boot, paneId: pane,
                                stateChangeSeq: 1, revision: 7, status: status, reading: reading,
                                coverage: .none, observedAtMs: ScreenFixture.observedAt,
                                lastSeenMs: lastSeen ?? ScreenFixture.observedAt)
@@ -557,6 +558,79 @@ final class BriefingRosterScreenTests: XCTestCase {
         XCTAssertNil(view.focusedPane)
         XCTAssertNil(view.inputTarget)
         XCTAssertFalse(view.goToPending)
+    }
+
+    func testTheRowTerminalShortcutOpensTheExactPaneForTheSelectedKey() throws {
+        // The roster's Terminal shortcut runs the same activation the pinned
+        // Terminal button does: one action opens the exact verified pane of the
+        // row chosen by its stable key, and two same-named rows stay apart.
+        let blocked = observation(pane: ScreenFixture.firstPane.id, status: "blocked")
+        let working = observation(pane: ScreenFixture.secondPane.id, status: "working")
+        let view = projection(observations: [blocked, working])
+        let blockedKey = try key(blocked)
+        let workingKey = try key(working)
+
+        XCTAssertEqual(BriefingTerminalShortcut.key, .return)
+        XCTAssertEqual(BriefingTerminalShortcut.modifiers, .command)
+        XCTAssertEqual(BriefingTerminalShortcut.keyCap, "⌘↩")
+        XCTAssertEqual(BriefingTerminalShortcut.hint, "Command-Return opens the terminal.")
+
+        for (selected, pane, tab) in [(workingKey, ScreenFixture.secondPane, ScreenFixture.firstTab),
+                                      (blockedKey, ScreenFixture.firstPane, ScreenFixture.firstTab)] {
+            let activation = BriefingTerminalShortcut.activation(
+                for: offer(visit(choosing: selected, in: view), in: view))
+            var opened: [BriefingRoute<BriefingRosterKey?>] = []
+            let route = BriefingTerminalShortcut.run(activation) { opened.append($0) }
+            XCTAssertEqual(opened.count, 1)
+            XCTAssertEqual(route?.selection.key, selected)
+            XCTAssertEqual(route?.pane, GoToPane(workspace: ScreenFixture.workspace,
+                                                 tab: tab, pane: pane))
+        }
+        // Activating the shortcut focused, resized, attached and wrote nothing.
+        XCTAssertNil(view.focusedPane)
+        XCTAssertNil(view.inputTarget)
+        XCTAssertFalse(view.goToPending)
+        // With no row chosen the shortcut has nothing to open or explain.
+        var none = 0
+        let empty = BriefingTerminalShortcut.activation(
+            for: offer(BriefingVisit<BriefingRosterKey?>(), in: view))
+        guard case .nothing = empty else { return XCTFail("no chosen row has no shortcut") }
+        XCTAssertNil(BriefingTerminalShortcut.run(empty) { _ in none += 1 })
+        XCTAssertEqual(none, 0)
+    }
+
+    func testTheRowTerminalShortcutStaysInBriefingWhenThePaneIsMissingOrStale() throws {
+        // Every refusal keeps the person in Briefing: the shortcut calls no
+        // open callback and carries the existing refusal wording.
+        let blocked = observation(pane: ScreenFixture.firstPane.id)
+        let view = projection(observations: [blocked])
+        let chosen = visit(choosing: try key(blocked), in: view)
+        let otherHost = "[\"fixture-pilot\",\"fixture-host-box\",22,\"fixture-session-default\",\"SHA256:fixture-pin-box\"]"
+        let elsewhere = observation(host: otherHost, pane: ScreenFixture.firstPane.id)
+        let cases: [(MobileView?, UUID, BriefingRouteRefusal)] = [
+            (view, UUID(), .otherGeneration),
+            (projection(observations: [elsewhere]), generation, .otherHost),
+            (projection(observations: [blocked], boot: ScreenFixture.rebooted), generation, .otherBoot),
+            (projection(observations: [blocked], disconnected: true), generation, .offline),
+            (projection(observations: []), generation, .noReading),
+            (projection(observations: [blocked, blocked]), generation, .duplicate),
+            (projection(panes: [ScreenFixture.secondPane], observations: [blocked]), generation,
+             .unplacedPane),
+            (nil, generation, .offline)
+        ]
+        for (other, otherGeneration, expected) in cases {
+            let activation = BriefingTerminalShortcut.activation(
+                for: offer(chosen, in: other, generation: otherGeneration))
+            guard case let .stay(reason) = activation else {
+                return XCTFail("\(expected) stays in Briefing")
+            }
+            XCTAssertEqual(reason, expected)
+            XCTAssertEqual(reason.statement, expected.statement)
+            XCTAssertFalse(reason.statement.isEmpty)
+            var opens = 0
+            XCTAssertNil(BriefingTerminalShortcut.run(activation) { _ in opens += 1 })
+            XCTAssertEqual(opens, 0, "\(expected)")
+        }
     }
 
     private func assertMissingAgent(_ body: @autoclosure () throws -> Void,
