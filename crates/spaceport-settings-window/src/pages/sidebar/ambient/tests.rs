@@ -360,6 +360,31 @@ fn enter_picks_the_tile_the_keys_are_on_and_escape_dismisses() {
     assert_eq!(picker.key(&key("tab"), 6), None);
 }
 
+/// Space on a study toggles the colours its disc would, and a tile with no
+/// study keeps the key for the field.
+#[test]
+fn space_toggles_the_study_the_keys_are_on_and_leaves_other_tiles_to_the_field() {
+    let mut picker = Picker::new(Ambient::Off);
+    picker.query("strata");
+    assert_eq!(picker.selected(), 0);
+    assert_eq!(
+        picker.key(&key("space"), 6),
+        Some(Intent::ToggleColour(Ambient::Strata))
+    );
+    // Off, the beacon, the garden and the weather have no study, so Space is
+    // not theirs: the keys stay put and the field may take the key.
+    picker.query("off");
+    assert_eq!(picker.selected(), 0);
+    assert_eq!(picker.key(&key("space"), 6), None);
+    picker.query("beacon");
+    assert_eq!(picker.key(&key("space"), 6), None);
+    // A modified Space is still the field's, as every modified key is.
+    picker.query("strata");
+    for modified in ["shift-space", "ctrl-space", "alt-space"] {
+        assert_eq!(picker.key(&key(modified), 6), None, "{modified}");
+    }
+}
+
 /// A query the gallery already lists changes nothing, so the field's own clear
 /// as the picker opens cannot move the keys off the scene in force.
 #[test]

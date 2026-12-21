@@ -474,3 +474,60 @@ fn the_popover_applies_the_keys_its_gallery_does_not_answer(cx: &mut TestAppCont
         "the query narrowed the gallery to the styles its character names"
     );
 }
+
+/// Space on the tile the keys are on is the colour disc's press: the previewed
+/// list takes the study and nothing else moves, and Space on a tile with no
+/// study belongs to the field, which types it as a character.
+#[gpui::test]
+fn space_toggles_the_cursor_study_and_leaves_other_tiles_to_the_field(cx: &mut TestAppContext) {
+    let (view, cx) = gallery_window(Ambient::Lock, cx);
+    open(&view, cx);
+    // The keys step into the gallery, which holds them from here on; one
+    // Right from the gallery's open style is the tile Space lands on.
+    cx.simulate_keystrokes("right");
+    draw(cx);
+    let style = stepped_from(Ambient::Lock);
+    cx.simulate_keystrokes("space");
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.config.sidebar_style.ambient_colour_studies,
+            vec![style],
+            "Space pressed the study's disc: it joined the previewed list"
+        );
+        assert_eq!(
+            view.config.sidebar_style.ambient, style,
+            "the step previewed the cursor tile; the press changed only the list"
+        );
+    });
+
+    // A query lands the keys on Off, which has no study: Space is the field's
+    // own key there, and it types the character into the query (the typed
+    // space itself is asserted in the Settings host's test, which reads the
+    // field).
+    cx.simulate_keystrokes("o");
+    draw(cx);
+    cx.simulate_keystrokes("space");
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.config.sidebar_style.ambient_colour_studies,
+            vec![style],
+            "a tile with no study takes no toggle"
+        );
+        assert_eq!(
+            view.config.sidebar_style.ambient,
+            Ambient::Off,
+            "the query previews its first match; Space typed into the field"
+        );
+    });
+    // The gallery is a preview: Escape puts the list back and writes nothing.
+    cx.simulate_keystrokes("escape");
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.config.sidebar_style.ambient_colour_studies.is_empty(),
+            "the dismissal restores the list the gallery opened on"
+        );
+    });
+}

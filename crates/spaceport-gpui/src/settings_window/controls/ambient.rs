@@ -209,6 +209,16 @@ impl SettingsWindow {
                 self.dismiss_ambient_picker(window, cx);
                 self.set_ambient(style, cx);
             }
+            ambient::Intent::ToggleColour(style) => {
+                // The disc's press is the gallery's own key: while the field
+                // still holds the keyboard, Space is the query's, and the
+                // field types it.
+                if self.controls.ambient.gallery.is_focused(window) {
+                    self.toggle_ambient_colour(style, cx);
+                } else {
+                    hand_back_to_field(&self.controls.ambient.search.clone(), event, window, cx);
+                }
+            }
         }
     }
 }

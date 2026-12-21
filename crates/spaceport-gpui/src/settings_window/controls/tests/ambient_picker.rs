@@ -530,3 +530,84 @@ fn a_disc_commits_only_the_study_list_in_the_settings_gallery(cx: &mut TestAppCo
         "the commit wrote no other sidebar key: {text}"
     );
 }
+
+/// Space on the tile the keys are on presses the study's disc in the Settings
+/// gallery: the study joins the list and the draft commits only that key, as
+/// the disc's own click does — and only once the gallery holds the keyboard,
+/// which one cursor key takes. A tile with no study leaves Space for the
+/// field, which types it.
+#[gpui::test]
+fn space_toggles_the_cursor_study_in_the_settings_gallery(cx: &mut TestAppContext) {
+    let (view, cx, config) = sidebar(cx);
+    open(cx);
+    cx.simulate_input("strata");
+    draw(cx);
+    // One cursor key takes the keyboard from the field; with a single match
+    // it steps onto the match itself.
+    cx.simulate_keystrokes("right");
+    draw(cx);
+    cx.simulate_keystrokes("space");
+    cx.run_until_parked();
+    draw(cx);
+    assert!(
+        view.read_with(cx, |view, _| view.controls.ambient.is_open()),
+        "the gallery stays open while its discs are pressed"
+    );
+    assert_eq!(
+        view.read_with(cx, |view, _| view.config.sidebar_style.ambient),
+        Ambient::Off,
+        "a press does not change the style"
+    );
+    assert_eq!(
+        view.read_with(cx, |view, _| view
+            .config
+            .sidebar_style
+            .ambient_colour_studies
+            .clone()),
+        [Ambient::Strata]
+    );
+    let text = std::fs::read_to_string(config.path().join("config.local.toml")).unwrap();
+    assert!(
+        text.contains("ambient_colour_studies = [\"strata\"]"),
+        "the key committed the list key: {text}"
+    );
+    assert!(
+        !text.contains("ambient_colours") && !text.contains("activity_bar"),
+        "the commit wrote no other sidebar key: {text}"
+    );
+
+    // Off has no study, so Space there is the field's: it types the character
+    // and the list stays as the disc left it.
+    view.update(cx, |view, cx| {
+        view.controls
+            .ambient
+            .search
+            .update(cx, |input, cx| input.set_text_at("", 0, cx));
+    });
+    draw(cx);
+    cx.simulate_input("off");
+    draw(cx);
+    cx.simulate_keystrokes("space");
+    cx.run_until_parked();
+    draw(cx);
+    assert_eq!(
+        view.read_with(cx, |view, _| view
+            .config
+            .sidebar_style
+            .ambient_colour_studies
+            .clone()),
+        [Ambient::Strata],
+        "a tile with no study takes no toggle"
+    );
+    assert_eq!(
+        view.update(cx, |view, window| view
+            .controls
+            .ambient
+            .search
+            .read(window)
+            .text()
+            .to_owned()),
+        "off ",
+        "the field typed the space its query asked for"
+    );
+}

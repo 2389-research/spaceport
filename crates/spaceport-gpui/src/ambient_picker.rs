@@ -21,7 +21,7 @@ use crate::{
     search_input::{Changed, SearchInput},
 };
 use gpui::{prelude::*, *};
-use spaceport_settings::Ambient;
+use spaceport_settings::{Ambient, AmbientColours};
 use spaceport_settings_window::{look::SettingsLook, pages::sidebar::ambient};
 
 /// The gap the popover keeps from the sidebar's edge and the title bar.
@@ -215,6 +215,11 @@ impl SpaceportWindow {
     /// preview the gallery draws; a pick writes the list and a dismissal puts
     /// it back.
     fn toggle_ambient_colour_study(&mut self, style: Ambient, cx: &mut Context<Self>) {
+        // While the global setting owns the answer, the disc is drawn disabled:
+        // a key on its tile does not override it either.
+        if self.config.sidebar_style.ambient_colours == AmbientColours::Own {
+            return;
+        }
         spaceport_settings::ambient_colours::toggle(
             &mut self.config.sidebar_style.ambient_colour_studies,
             style,
@@ -346,6 +351,28 @@ impl SpaceportWindow {
                     self.set_ambient_pick(style, ambient.baseline, cx);
                 }
                 self.dismiss_menu(window, cx);
+            }
+            ambient::Intent::ToggleColour(style) => {
+                // The disc's press is the gallery's own key: while the field
+                // still holds the keyboard, Space is the query's, and the
+                // field types it.
+                let holds = self
+                    .menu
+                    .ambient
+                    .as_ref()
+                    .is_some_and(|ambient| ambient.gallery.is_focused(window));
+                if holds {
+                    self.toggle_ambient_colour_study(style, cx);
+                } else {
+                    let field = self
+                        .menu
+                        .ambient
+                        .as_ref()
+                        .map(|ambient| ambient.search.clone());
+                    if let Some(field) = field {
+                        hand_back_to_field(&field, event, window, cx);
+                    }
+                }
             }
         }
     }

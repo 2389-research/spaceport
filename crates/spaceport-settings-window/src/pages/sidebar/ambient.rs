@@ -29,6 +29,10 @@
 //! field's own wrapper before the field sees them; a key that steps the cursor
 //! hands the keyboard to the gallery, which then owns every key [`Picker::key`]
 //! answers, and a key no tile answers hands it back to the field to type with.
+//! Space is the gallery's only key that presses something: the colour disc of
+//! the study tile the keys are on, and only while the gallery holds the
+//! keyboard — while the field still does, a Space belongs to the query it is
+//! typing, whatever tile the query's first match names.
 //! The gallery holds the keyboard while the keys are in it so that the tile
 //! they are on can name itself its active descendant, which is how assistive
 //! technology hears the cursor move. [`Picker::key`] is handed the gallery's
@@ -162,6 +166,9 @@ pub enum Intent {
     Pick(Ambient),
     /// The keys moved to another tile, so the window redraws.
     Step,
+    /// The study the keys are on joins or leaves `ambient_colour_studies`, the
+    /// way its colour disc's press does.
+    ToggleColour(Ambient),
 }
 
 /// What a control reports, as the controls share it.
@@ -312,8 +319,12 @@ impl Picker {
 
     /// What `event` asks the window to do: Up and Down step by `columns`,
     /// Left and Right by one tile, Home and End to either end, Enter picks the
-    /// tile the keys are on and Escape closes the picker. Nothing when the key
-    /// is not the gallery's, which is every key the search field types with.
+    /// tile the keys are on, Space presses the colour disc of the tile the
+    /// keys are on when it names a study, and Escape closes the picker.
+    /// Nothing when the key is not the gallery's, which is every key the
+    /// search field types with. The Space answer belongs to the gallery once
+    /// it holds the keyboard: the hosts hand it back to the field while the
+    /// field still does, so a query keeps typing spaces.
     pub fn key(&mut self, event: &KeyDownEvent, columns: usize) -> Option<Intent> {
         // A plain key alone: with a modifier it is the field's own editing, as
         // Cmd-Left takes the caret to the start of the query and Fn-Left the
@@ -344,6 +355,12 @@ impl Picker {
         match key {
             "enter" => tiled(&self.items, self.selected).map(Intent::Pick),
             "escape" => Some(Intent::Dismiss),
+            // Space on a study is its colour disc's press, as Space on a row
+            // or a checkbox is its own action; a tile with no study has none
+            // and keeps the key for the field.
+            "space" => tiled(&self.items, self.selected)
+                .filter(|style| matches!(scene::study::scene(*style), Some(Scene::Study(_))))
+                .map(Intent::ToggleColour),
             _ => None,
         }
     }

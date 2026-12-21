@@ -13,7 +13,7 @@ use crate::{
 #[cfg(all(feature = "integration-test", target_os = "macos"))]
 use gpui::ParentElement;
 use gpui::{Context, Div, IntoElement, Window};
-use spaceport_settings::{Ambient, SidebarStyle};
+use spaceport_settings::{Ambient, AmbientColours, SidebarStyle};
 use spaceport_settings_window::pages::sidebar::{self, Host, Report, SpacingNumber, Values};
 use spaceport_settings_window::ui::HostColorChange;
 
@@ -171,6 +171,11 @@ impl SettingsWindow {
         style: Ambient,
         cx: &mut Context<Self>,
     ) {
+        // While the global setting owns the answer, the disc is drawn
+        // disabled: a key on its tile does not override it either.
+        if self.config.sidebar_style.ambient_colours == AmbientColours::Own {
+            return;
+        }
         self.commit_style(cx, |sidebar| {
             spaceport_settings::ambient_colours::toggle(&mut sidebar.ambient_colour_studies, style);
         });
