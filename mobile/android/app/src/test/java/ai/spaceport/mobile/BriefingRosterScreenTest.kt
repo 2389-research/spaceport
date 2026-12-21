@@ -138,7 +138,7 @@ private fun rowsOf(list: BriefingList): List<BriefingRow> = (list as BriefingLis
 
 /** The items a prepared roster draws under the names the projection itself publishes. */
 private fun itemsOf(list: BriefingList, projection: MobileView): List<BriefingRosterItem> =
-    briefingRosterItems(list) { key -> briefingAgentName(projection, key) }
+    briefingRosterItems(list, nameOf = { key -> briefingAgentName(projection, key) })
 
 /** The sessions among [items], with the roster's notes dropped. */
 private fun List<BriefingRosterItem>.sessions(): List<BriefingRosterItem.Session> =
@@ -246,7 +246,7 @@ class BriefingRosterScreenTest {
         val screen = BriefingRosterScreen(BriefingOpened(BOOT, PANE))
         assertSame(BriefingList.Unread, screen.prepare(unread, GENERATION, OBSERVED.toLong()))
         assertNull(screen.selection(GENERATION))
-        val items = briefingRosterItems(BriefingList.Unread) { "Mira" }
+        val items = briefingRosterItems(BriefingList.Unread, nameOf = { "Mira" })
         assertTrue(items.sessions().isEmpty())
         assertEquals(listOf("Waiting for the first reading"), items.notes())
         assertSame(BriefingTerminalChoice.NothingChosen, screen.openTerminal(PROFILE, unread, GENERATION))

@@ -157,6 +157,7 @@ private fun List<BriefingDetailItem>.drawnWords() =
     flatMap { item ->
         when (item) {
             is BriefingDetailItem.Session -> listOf(item.name, item.status, item.detail, item.label)
+            is BriefingDetailItem.Review -> listOf(item.name)
             is BriefingDetailItem.Note -> listOf(item.text)
             is BriefingDetailItem.Terminal -> listOf(item.name)
         }

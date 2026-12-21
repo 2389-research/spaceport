@@ -1,17 +1,18 @@
 // ABOUTME: Prepares one Briefing session's factual detail and the words its Android view draws.
-// ABOUTME: States the selected report, its age, what it cannot show and why a Terminal is withheld.
+// ABOUTME: States the report, its age, the review marker, what it cannot show and a withheld Terminal.
 package ai.spaceport.mobile
 
 import uniffi.spaceport_mobile.MobileView
 
 /**
- * One thing a Briefing session's detail draws: the session it is, a line about what it cannot
- * show, or the separate Terminal target.
+ * One thing a Briefing session's detail draws: the session it is, the review marker and action for
+ * it, a line about what it cannot show, or the separate Terminal target.
  *
  * The cases stay apart because a person does something different with each. A [Session] states
- * what the daemon reported about one session; a [Note] states what this detail has no source for
- * and never claims anything about an agent; a [Terminal] is the one control that leaves the detail,
- * and it carries no destination.
+ * what the daemon reported about one session; a [Review] is the person's own marker and the one
+ * action that sets or clears it; a [Note] states what this detail has no source for and never
+ * claims anything about an agent; a [Terminal] is the one control that leaves the detail, and it
+ * carries no destination.
  */
 internal sealed interface BriefingDetailItem {
     /**
@@ -20,7 +21,8 @@ internal sealed interface BriefingDetailItem {
      * The words are the roster's own for the same reading ([BriefingRoster.prepare]), so a row and
      * the detail it opened never describe one session differently. Nothing here names a connection,
      * a daemon boot or a pane: every word shown comes from [name] or from facts the projection
-     * published, and the row itself is carried by this detail's [Terminal] target alone.
+     * published, and the row itself is carried by this detail's [Review] and [Terminal] targets
+     * alone.
      */
     data class Session(
         /** The caller's own name for the session, or [UNNAMED_AGENT] when it named none. */
@@ -37,6 +39,23 @@ internal sealed interface BriefingDetailItem {
         val detail: String,
         /** Everything this session states, in one phrase for a screen reader. */
         val label: String,
+    ) : BriefingDetailItem
+
+    /**
+     * The detail's review marker and the one explicit action that sets or clears it.
+     *
+     * [reviewed] is the person's own marker for this session in the app's per-session marks
+     * ([AgentMark.settled]), never a claim about the agent's work. The control stands for the one
+     * row this detail was prepared for ([selection]), so a tap marks that row and never a neighbour
+     * or a later listing; it opens no terminal, sends nothing and changes no other row's marker.
+     */
+    data class Review(
+        /** The caller's own name for the session, so a screen reader tells two agents apart. */
+        val name: String,
+        /** The row this control is for: the detail's own selection, never a nearby or later one. */
+        val selection: RosterSelection,
+        /** Whether the app's review marker stands for this session now. */
+        val reviewed: Boolean,
     ) : BriefingDetailItem
 
     /** A line about what this detail cannot show, which claims nothing about any agent. */
@@ -81,15 +100,20 @@ private const val NO_CHANGE_HISTORY =
  * blank is drawn as [UNNAMED_AGENT], and nothing here substitutes a pane id or a title for it.
  *
  * Nothing here reads a clock, a transport, a terminal, a store or a file, and no action is derived
- * from a status: the [BriefingDetailItem.Terminal] target only carries the row it stands for, and
- * [BriefingVisit.openTerminal] is what a tap asks. Terminal content, history and previews are
- * never read or drawn, and nothing focuses, resizes, attaches to, spawns, connects or sends.
+ * from a status: the [BriefingDetailItem.Terminal] and [BriefingDetailItem.Review] targets each
+ * carry the row they stand for, and [BriefingVisit.openTerminal] and [AgentCatalog.mark] are what
+ * a tap asks. Terminal content, history and previews are never read or drawn, and nothing focuses,
+ * resizes, attaches to, spawns, connects, sends or marks anything reviewed.
  *
  * [route] is the answer the caller already holds for [selection], from [BriefingVisit.select] or
  * from the projection it read that selection against. The [BriefingDetailItem.Terminal] target is
  * drawn only while that answer still names this row's own pane; a refusal states in this phone's
  * words why no Terminal is offered and the row keeps its facts, because a report is still
  * readable after the connection that would open it has ended.
+ *
+ * [review] is the app's review marker state the caller resolved for [selection] with
+ * [briefingReview]. The [BriefingDetailItem.Review] control is drawn only for a finished row that
+ * state still names, and without it the detail draws no review control at all.
  */
 internal fun briefingDetailItems(
     view: MobileView,
@@ -98,6 +122,7 @@ internal fun briefingDetailItems(
     route: BriefingRoute,
     nameOf: (RosterKey) -> String,
     now: Long,
+    review: BriefingReview = BriefingReview.Unplaced,
 ): List<BriefingDetailItem> {
     // The roster's answer is the detail's answer, so a row and its detail cannot disagree.
     val read =
@@ -120,11 +145,38 @@ internal fun briefingDetailItems(
             detail = listOfNotNull(status, observation).joinToString(" · "),
             label = listOfNotNull(name, status, observation).joinToString(", "),
         ),
+        // The person's own review marker, and only while the board row still names this row.
+        reviewItem(review, row, selection, name),
         // The one control that leaves the detail, and only while the route names this row.
         terminalItem(route, row, selection, name),
         BriefingDetailItem.Note(NO_CHANGE_HISTORY),
     )
 }
+
+/**
+ * The detail's review marker and action when [review] names [row], or null when it offers none.
+ *
+ * [review] was resolved for the detail's selection, and the board row it carries is compared with
+ * the row beside it again, so a marker read for another row is never drawn as this one's. An
+ * unfinished row and a session the projection places no row for both offer none, and the row keeps
+ * its facts either way.
+ */
+private fun reviewItem(
+    review: BriefingReview,
+    row: BriefingRow,
+    selection: RosterSelection,
+    name: String,
+): BriefingDetailItem? =
+    when (review) {
+        is BriefingReview.Ready ->
+            if (review.row.boot == row.key.bootId && review.row.id == row.key.paneId) {
+                BriefingDetailItem.Review(name = name, selection = selection, reviewed = review.reviewed)
+            } else {
+                null
+            }
+
+        BriefingReview.NotFinished, BriefingReview.Unplaced -> null
+    }
 
 /**
  * The detail's one Terminal target when [route] names [row]'s own pane, or the note that says why

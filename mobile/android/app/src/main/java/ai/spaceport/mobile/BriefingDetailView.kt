@@ -1,5 +1,5 @@
-// ABOUTME: Draws one Briefing session's factual detail above its separate Terminal target.
-// ABOUTME: Draws prepared words only; the Terminal target asks its caller and enters nothing itself.
+// ABOUTME: Draws one Briefing session's factual detail above its review marker and Terminal target.
+// ABOUTME: Draws prepared words only; the review and Terminal targets ask their caller and enter nothing themselves.
 package ai.spaceport.mobile
 
 import android.annotation.SuppressLint
@@ -13,19 +13,23 @@ import android.widget.LinearLayout
  * The session's name, the daemon's status and the age of the report they were read from are one
  * accessibility stop, so the facts are announced once and no status is read twice. A report kept
  * after the connection ended colors no dot there, so no activity is claimed still to hold. The
- * Terminal target beneath them is a separate stop named after its session, not a swipe and not the
- * row's tap. Nothing here reads a projection, asks a daemon or holds a destination: [onTerminal]
- * hands the caller the row this detail states, and only [BriefingVisit.openTerminal] decides
- * whether that opens a terminal. No terminal content, history or preview is drawn.
+ * review marker beneath the facts is the person's own and names the session its one explicit
+ * action sets or clears; the Terminal target below it is a separate stop named after its session,
+ * not a swipe and not the row's tap. Nothing here reads a projection, asks a daemon, marks a row
+ * reviewed or holds a destination: [onReview] and [onTerminal] hand the caller the row this detail
+ * states, and only [AgentCatalog.mark] and [BriefingVisit.openTerminal] decide what a tap writes
+ * or opens. No terminal content, history or preview is drawn.
  *
  * [onTerminal] receives the [RosterSelection] the detail was prepared for, so a caller asks
  * [BriefingVisit.openTerminal] with that selection's generation and the place it was reading.
+ * [onReview] receives the same selection with the marker state the detail drew.
  */
 // Built in code from the caller's prepared items; never inflated from XML.
 @SuppressLint("ViewConstructor")
 internal class BriefingDetailView(
     context: Context,
     private val onTerminal: (RosterSelection) -> Unit,
+    private val onReview: (BriefingDetailItem.Review) -> Unit,
 ) : LinearLayout(context) {
     private val ui = PhoneUi(context)
 
@@ -39,6 +43,8 @@ internal class BriefingDetailView(
         for (item in items) {
             when (item) {
                 is BriefingDetailItem.Session -> addView(facts(item))
+
+                is BriefingDetailItem.Review -> addView(review(item))
 
                 is BriefingDetailItem.Note ->
                     addView(
@@ -58,6 +64,33 @@ internal class BriefingDetailView(
             }
         }
     }
+
+    /**
+     * The person's review marker and the one explicit action for the row this detail shows.
+     *
+     * The marker is drawn only once the person marked the session reviewed, and the button states
+     * what a tap would do and names its session for a screen reader. The marker word is not a stop
+     * of its own, because the button already announces the state it stands for.
+     */
+    private fun review(item: BriefingDetailItem.Review): View =
+        ui.column().apply {
+            setPadding(ui.dp(4), ui.dp(8), ui.dp(4), ui.dp(4))
+            if (item.reviewed) {
+                addView(
+                    ui.text(REVIEWED, 14, ui.muted, true).apply {
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }
+                )
+            }
+            addView(
+                ui.button(if (item.reviewed) "Return to review" else "Mark reviewed") { onReview(item) }.apply {
+                    // A roster of agents leaves many controls called "Mark reviewed", so this one
+                    // says which session it marks.
+                    contentDescription =
+                        if (item.reviewed) "Return ${item.name} to review" else "Mark ${item.name} reviewed"
+                }
+            )
+        }
 
     /** The session's facts as one stop, so its words are announced once and not as three labels. */
     private fun facts(session: BriefingDetailItem.Session): View =
