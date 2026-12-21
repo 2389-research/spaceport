@@ -121,7 +121,7 @@ impl Localize for Error {
             Self::PatchBeforeBaseline => fl!("error-client-patch-before-baseline"),
             Self::ProfileId => fl!("error-client-profile-id"),
             Self::ProfileLabel => fl!("error-client-profile-label"),
-            Self::Protocol(error) => error.localize(),
+            Self::Protocol(error) => error.to_string(),
             Self::RemoteCommand(status) => {
                 fl!("error-client-remote-command", status = status.to_string())
             }

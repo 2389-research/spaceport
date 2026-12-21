@@ -7,7 +7,7 @@ use crate::{
 };
 use spaceport_chat_protocol::{AnswerError, ByeReason, CommandId, Cursor, QuestionId, Rejection};
 use spaceport_client::{briefing_ranges::Refusal as RangeRefusal, session_key::Match};
-use spaceport_i18n::assertions::assert_localized;
+use spaceport_i18n::assertions::{assert_localized, assert_verbatim};
 use std::io;
 
 fn protocol() -> spaceport_chat_protocol::Error {
@@ -65,33 +65,10 @@ fn every_chat_variant_has_a_message() {
 }
 
 #[test]
-fn every_permission_answer_refusal_has_a_message() {
-    assert_localized(&[
-        Rejection::EmptyPrompt,
-        Rejection::PromptTooLong,
-        Rejection::NotReady,
-        Rejection::NotWorking,
-        Rejection::UnknownPermission,
-        Rejection::UnknownOption,
-        Rejection::UnknownMode,
-        Rejection::UnknownSetting,
-        Rejection::UnknownQueued,
-        Rejection::AgentUnavailable,
-        Rejection::TooManyAttachments,
-        Rejection::QueueFull,
-        Rejection::UnknownFile,
-        Rejection::Unsupported,
-        Rejection::Other,
-    ]);
-}
-
-#[test]
 fn every_delivery_refusal_has_an_honest_localized_message() {
-    assert_localized(&[
-        Refusal::DeliveryUnconfirmed,
-        Refusal::Remote(Rejection::Unsupported),
-        Refusal::SessionChanged,
-    ]);
+    assert_localized(&[Refusal::DeliveryUnconfirmed, Refusal::SessionChanged]);
+    // The program's own refusal shows its Display text, as the log does.
+    assert_verbatim(&[Refusal::Remote(Rejection::Unsupported)]);
 }
 
 #[test]

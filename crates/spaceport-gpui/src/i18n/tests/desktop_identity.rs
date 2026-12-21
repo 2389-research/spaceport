@@ -55,12 +55,9 @@ fn client_fallback_labels_preserve_spaceport() {
 
 #[test]
 fn shared_chat_rejection_uses_client_neutral_text() {
-    show(&Locale::FALLBACK);
     let rejection = spaceport_chat_protocol::Rejection::Unsupported;
-    let text = rejection.localize().replace(['\u{2068}', '\u{2069}'], "");
     assert_eq!(
-        text,
+        rejection.to_string(),
         "this chat program is older than this app; start a new chat to use that"
     );
-    assert_eq!(text, rejection.to_string());
 }

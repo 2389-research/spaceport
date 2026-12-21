@@ -5,7 +5,7 @@
 // i18n: migrated
 
 use super::SpaceportWindow;
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use crate::terminal::{InputTarget, QUIET, Transcript, spoken};
 use gpui::{accesskit::ActionData, prelude::*, *};
 use spaceport_client::protocol::{ClientPaneInputEvent, MAX_FRAME_SIZE};
@@ -179,7 +179,7 @@ impl SpaceportWindow {
                 crate::notice::Cause::Input,
                 fl!(
                     "window-input-accessibility-failed",
-                    error = spaceport_client::protocol::Error::FrameLimit.localize()
+                    error = spaceport_client::protocol::Error::FrameLimit.to_string()
                 ),
             );
             cx.notify();

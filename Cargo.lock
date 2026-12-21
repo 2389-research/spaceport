@@ -6929,7 +6929,6 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
- "spaceport-i18n",
  "thiserror 2.0.21",
  "uuid",
 ]
@@ -7227,7 +7226,6 @@ dependencies = [
  "serde_json",
  "spaceport-client",
  "spaceport-commands",
- "spaceport-i18n",
  "spaceport-live",
  "thiserror 2.0.21",
  "unicode-segmentation",
@@ -7251,7 +7249,6 @@ dependencies = [
  "bincode 2.0.1",
  "serde",
  "serde_json",
- "spaceport-i18n",
  "thiserror 2.0.21",
 ]
 

@@ -110,7 +110,6 @@ fn every_client_error() -> Vec<Error> {
         Error::PatchBeforeBaseline,
         Error::ProfileId,
         Error::ProfileLabel,
-        Error::Protocol(crate::protocol::Error::FrameLimit),
         Error::RemoteCommand(status()),
         Error::RemoteOutput,
         Error::RequestTimeout,
@@ -185,6 +184,8 @@ fn every_client_error() -> Vec<Error> {
 #[test]
 fn daemon_text_is_shown_as_it_is() {
     assert_verbatim(&[
+        // The wire protocol's own failure shows its Display text, as the log does.
+        Error::Protocol(crate::protocol::Error::FrameLimit),
         Error::Endpoint {
             code: EndpointErrorCode::PaneNotFound,
             message: "pane not found".into(),
