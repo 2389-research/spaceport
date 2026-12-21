@@ -89,7 +89,7 @@ pub enum ControlCommand {
     /// `rex agents`: every connected device's agents, as one supervision list.
     RexAgents {
         query: Option<String>,
-        state: Option<crate::rex::fleet::StateFilter>,
+        state: Option<crate::rex_filter::StateFilter>,
         target: Option<String>,
     },
     /// `rex watch`: those rows as they change, one line per change.

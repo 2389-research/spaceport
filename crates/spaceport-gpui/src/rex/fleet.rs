@@ -125,56 +125,9 @@ pub(crate) struct Report {
     pub(crate) unknown: Unknown,
 }
 
-/// One `rex agents` filter: text across the rows, one agent state, and one
-/// saved device. A field left out keeps everything.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Filter {
-    pub(crate) query: Option<String>,
-    pub(crate) state: Option<StateFilter>,
-    pub(crate) target: Option<String>,
-}
-
-/// The agent state a filter names, spelled as the words `rex agents` prints,
-/// with `no-report` apart from a reported `unknown`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum StateFilter {
-    Blocked,
-    Error,
-    Working,
-    Done,
-    Idle,
-    Unknown,
-    NoReport,
-}
+pub(crate) use crate::rex_filter::{Filter, StateFilter};
 
 impl StateFilter {
-    /// Parse one of the words a row shows, at the boundary.
-    pub(crate) fn parse(word: &str) -> Option<Self> {
-        Some(match word {
-            "blocked" => Self::Blocked,
-            "error" => Self::Error,
-            "working" => Self::Working,
-            "done" => Self::Done,
-            "idle" => Self::Idle,
-            "unknown" => Self::Unknown,
-            "no-report" => Self::NoReport,
-            _ => return None,
-        })
-    }
-
-    /// The word this filter is spelled with.
-    pub(crate) fn word(self) -> &'static str {
-        match self {
-            Self::Blocked => "blocked",
-            Self::Error => "error",
-            Self::Working => "working",
-            Self::Done => "done",
-            Self::Idle => "idle",
-            Self::Unknown => "unknown",
-            Self::NoReport => "no-report",
-        }
-    }
-
     /// Whether `agent` stands in the state this filter names. A terminal with
     /// no report is `no-report`, never `unknown`.
     pub(crate) fn matches(self, agent: &Agent) -> bool {

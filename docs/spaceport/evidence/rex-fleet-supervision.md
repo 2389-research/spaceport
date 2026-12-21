@@ -42,6 +42,7 @@ session was available).
 | `crates/spaceport-rex-client/src/tests/roster.rs` | fixtures for process/owner/progress/unknown preservation and the unknown-field bounds |
 | `crates/spaceport-gpui/src/rex/fleet.rs` | `Report` carries `app`/`owner`/`progress`/`unknown`, activity helpers, `Filter`/`StateFilter`, and `rex.fleet.v2` |
 | `crates/spaceport-gpui/src/rex.rs` | `Row::matches` covers report text, state word, IDs, app and owner; `Row::activity` names the most urgent report that says what the terminal is doing |
+| `crates/spaceport-gpui/src/rex_filter.rs` | cross-platform `Filter` and `StateFilter` (with `parse`/`word`) shared by the CLI and control client where the Rex surface does not exist; `rex::fleet` re-exports them and keeps agent matching on Unix |
 | `crates/spaceport-gpui/src/sidebar/render/rex.rs` | every terminal with a state is an agent row, including one naming no program; the row shows the report title/reason in the pane slot and announces the same parts through `accessibility::agent_name` |
 | `crates/spaceport-gpui/src/sidebar/render/inbox.rs` | clicking an unread event row opens its exact pane via `select_rex_device_pane` (`target` empty → window surface); acknowledge and snooze stop propagation and stay separate |
 | `crates/spaceport-gpui/src/sidebar/search.rs` | search matches report reason/kind/title/ID, app/owner name and pid, progress, state word, host and native IDs; every matching terminal in a workspace is a hit; a workspace label still keeps one hit |
@@ -101,10 +102,10 @@ test result: ok. 115 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fi
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
 $ cargo test --locked -p spaceport-gpui --bin spaceport -- rex:: sidebar::layout_tests::rex:: sidebar::layout_tests::rex_inbox:: sidebar::search::tests::rex control::client::tests::rex_agents control::client::tests::rex_attention control::server::tests::rex_watch control::server::tests::rex_attention control::client::tests::family_help control::client::tests::wire
-test result: ok. 388 passed; 0 failed; 0 ignored; 0 measured; 5225 filtered out; finished in 1.79s
+test result: ok. 388 passed; 0 failed; 0 ignored; 0 measured; 5225 filtered out; finished in 1.09s
 
 $ cargo test --locked -p spaceport-gpui --test cli
-test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.35s
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.34s
 
 $ cargo test --locked -p spaceport-gpui --bin spaceport -- control::client::tests::family_help control::client::tests::wire
 running 4 tests
@@ -112,6 +113,9 @@ test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 5609 filtered out; f
 
 $ cargo clippy --locked -p spaceport-rex-client -p spaceport-gpui -p spaceport-control-protocol --all-targets -- -D warnings
 Finished `dev` profile [unoptimized + debuginfo] target(s) in 16.22s
+
+$ cargo clippy --locked -p spaceport-gpui --all-targets -- -D warnings
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 29.92s
 
 $ just check-spec
 Ran 54 tests in 2.077s
@@ -149,6 +153,7 @@ All fixed in the follow-up commit; every reviewer P2 is dispositioned here.
 | P2d — One-shot `rex agents` never checked the schema | Fixed. `agents_output` deserializes `fleet::Document` and refuses a schema other than `SCHEMA` (or a document without one) through the watch loop's shared `incompatible()` refusal; `an_answer_with_another_schema_is_refused_not_printed` asserts the unsupported exit status for a v1 and a schema-less reply. |
 | P2e — rex-client malformed and bound tests; redundant defaults | Fixed. `ambiguous_identity_or_status_fails_the_whole_read` seeds `app`/`owner`/`progress` and pointer-patches each wrong type (`owner.pid` string and negative, `progress` float/string/>255, `app` number, owner name number). The bound test asserts exactly 8 kept fields and one serialized value of exactly `MAX_UNKNOWN_BYTES`; the `MAX_UNKNOWN_BYTES` doc names the parse-time frame caps; redundant `#[serde(default)]` was dropped from the new `Option` fields in `Record` and `Report`. |
 | P2f — Docs | Fixed here: duplicate `cli/control/rex.rs` row corrected, `/p/` mockup URL used consistently, the family-help/wire guard command added to the checks, and this review section added. |
+| Windows check failure — cross-platform CLI/control referenced the Unix/test-gated `crate::rex::fleet` | Fixed. `Filter` and `StateFilter` (`parse` and `word`) moved to the unconditional `crate::rex_filter` module; `rex::fleet` re-exports them and keeps `StateFilter::matches` and the agent/report matching logic on Unix. The CLI parser, `ControlCommand::RexAgents`, control client dispatch and `control/client/rex.rs` now use `crate::rex_filter`; `--state`/`--target` parsing and its `CliError` are identical on every platform. Windows build verification is deferred to CI (`windows-2025, all`); no Windows target is installed on this machine. |
 
 Recorded forward items (pre-existing or accepted, not changed this round):
 

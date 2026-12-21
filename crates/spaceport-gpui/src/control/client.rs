@@ -452,7 +452,7 @@ pub(crate) fn run(invocation: Invocation) -> ExitCode {
             target,
         } => rex::agents(
             &context,
-            crate::rex::fleet::Filter {
+            crate::rex_filter::Filter {
                 query,
                 state,
                 target,

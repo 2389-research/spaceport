@@ -76,11 +76,11 @@ use crate::control::protocol::rex::{
 use crate::control::protocol::{Request, Response, RexOp};
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 use crate::rex::attention::{Document as AttentionDocument, Receipt};
-use crate::rex::fleet::Filter;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 use crate::rex::fleet::{
     Agent, Document as FleetDocument, Fleet, SCHEMA, connection_word, driving, state_word,
 };
+use crate::rex_filter::Filter;
 use serde::Deserialize;
 use serde_json::Value;
 use spaceport_rex_client::Roster;
