@@ -22,16 +22,23 @@ class RenameDraftTest {
     private fun preflight(
         older: HostProfile = api,
         next: HostProfile = renamed,
-    ): RenameDraft.Approval? = RenameDraft.preflight(older, next, drafts::get)
+    ): DraftLossApproval? =
+        DraftLossPolicy.preflight(DraftLossAction.Rename(older, next), drafts::get)
 
     private fun approvalOf(
         older: HostProfile = api,
         next: HostProfile = renamed,
-    ): RenameDraft.Approval {
+    ): DraftLossApproval {
         val approval = preflight(older, next)
         assertNotNull("expected an approval to rename $older to $next", approval)
-        return approval as RenameDraft.Approval
+        return approval as DraftLossApproval
     }
+
+    private fun permits(
+        approval: DraftLossApproval,
+        older: HostProfile = api,
+        next: HostProfile = renamed,
+    ): Boolean = DraftLossPolicy.permits(approval, DraftLossAction.Rename(older, next), drafts::get)
 
     @Test fun aRenameOfACleanSessionAsksNothing() {
         drafts[api] = composing(text = "")
@@ -47,12 +54,12 @@ class RenameDraftTest {
         val draft = composing()
         drafts[api] = draft
         val approval = approvalOf()
-        assertEquals(api, approval.older)
-        assertEquals(renamed, approval.next)
-        assertEquals(RetainedLeave.Action.Forget, approval.forget.action)
-        assertEquals(setOf(api), approval.forget.hosts)
-        assertSame(draft.owner, approval.forget.drafts.single().draft.owner)
-        assertEquals("unfinished", approval.forget.drafts.single().draft.note)
+        val action = approval.action as DraftLossAction.Rename
+        assertEquals(api, action.older)
+        assertEquals(renamed, action.next)
+        assertEquals(listOf(api), approval.drafts.map { it.host })
+        assertSame(draft.owner, approval.drafts.single().draft.owner)
+        assertEquals("unfinished", approval.drafts.single().draft.note)
     }
 
     @Test fun savingUnderTheSameNameIsNotARename() {
@@ -66,10 +73,10 @@ class RenameDraftTest {
     @Test fun anotherNewNameRefusesTheAnswer() {
         drafts[api] = composing()
         val approval = approvalOf()
-        assertTrue(RenameDraft.permits(approval, api, renamed, drafts::get))
+        assertTrue(permits(approval, api, renamed))
         assertFalse(
             "a name typed afterwards is a different rename",
-            RenameDraft.permits(approval, api, api.copy(session = "api-3"), drafts::get),
+            permits(approval, api, api.copy(session = "api-3")),
         )
     }
 
@@ -79,7 +86,7 @@ class RenameDraftTest {
         val approval = approvalOf()
         assertFalse(
             "another saved session is a different rename",
-            RenameDraft.permits(approval, web, web.copy(session = "api-2"), drafts::get),
+            permits(approval, web, web.copy(session = "api-2")),
         )
     }
 
@@ -90,7 +97,7 @@ class RenameDraftTest {
         draft.note = "unfinished, then ship"
         assertFalse(
             "the draft on screen is not the one the person approved",
-            RenameDraft.permits(approval, api, renamed, drafts::get),
+            permits(approval, api, renamed),
         )
         assertEquals("the draft itself stays with the session", "unfinished, then ship", draft.note)
     }
@@ -103,7 +110,7 @@ class RenameDraftTest {
         assertNull("a saved rename discards nothing now", preflight())
         assertFalse(
             "the approved draft is gone, so the rename waits for a new question",
-            RenameDraft.permits(approval, api, renamed, drafts::get),
+            permits(approval, api, renamed),
         )
     }
 }

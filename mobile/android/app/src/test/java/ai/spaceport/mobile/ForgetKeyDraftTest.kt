@@ -25,22 +25,31 @@ class ForgetKeyDraftTest {
     private fun preflight(
         targets: Collection<HostProfile>,
         fingerprint: String = pin,
-    ): ForgetKeyDraft.Approval? = ForgetKeyDraft.preflight(fingerprint, targets, drafts::get)
+    ): DraftLossApproval? =
+        DraftLossPolicy.preflight(
+            DraftLossAction.ForgetKey(api.endpoint, fingerprint, targets.toSet()),
+            drafts::get,
+        )
 
     private fun approvalOf(
         targets: Collection<HostProfile>,
         fingerprint: String = pin,
-    ): ForgetKeyDraft.Approval {
+    ): DraftLossApproval {
         val approval = preflight(targets, fingerprint)
         assertNotNull("expected an approval to forget $fingerprint for $targets", approval)
-        return approval as ForgetKeyDraft.Approval
+        return approval as DraftLossApproval
     }
 
     private fun permits(
-        approval: ForgetKeyDraft.Approval,
+        approval: DraftLossApproval,
         targets: Collection<HostProfile>,
         savedPin: String? = pin,
-    ): Boolean = ForgetKeyDraft.permits(approval, savedPin, targets, drafts::get)
+    ): Boolean =
+        DraftLossPolicy.permits(
+            approval,
+            DraftLossAction.ForgetKey(api.endpoint, savedPin, targets.toSet()),
+            drafts::get,
+        )
 
     @Test fun anEndpointWithNothingUnsentAsksNothing() {
         drafts[api] = composing()
@@ -53,9 +62,9 @@ class ForgetKeyDraftTest {
         assertEquals(
             "a trusted key covers one host and port, not another port's sessions",
             listOf(api, web, sibling),
-            ForgetKeyDraft.endpointBatch(api.endpoint, saved),
+            DraftLossPolicy.endpointBatch(api.endpoint, saved),
         )
-        assertEquals(emptyList<HostProfile>(), ForgetKeyDraft.endpointBatch("[unknown.invalid]:22", saved))
+        assertEquals(emptyList<HostProfile>(), DraftLossPolicy.endpointBatch("[unknown.invalid]:22", saved))
     }
 
     @Test fun aFailedAttemptNamesEverySiblingAndKeepsItsOwnSession() {
@@ -63,20 +72,24 @@ class ForgetKeyDraftTest {
         assertEquals(
             "the failing session keeps its draft, so only the siblings end",
             listOf(web, sibling),
-            ForgetKeyDraft.siblingBatch(api, retained),
+            DraftLossPolicy.siblingBatch(api, retained),
         )
-        assertEquals(emptyList<HostProfile>(), ForgetKeyDraft.siblingBatch(anotherPort, listOf(api, web, sibling)))
+        assertEquals(
+            emptyList<HostProfile>(),
+            DraftLossPolicy.siblingBatch(anotherPort, listOf(api, web, sibling)),
+        )
     }
 
     @Test fun aSiblingAccountsDraftAsksForTheWholeBatch() {
         drafts[api] = composing("unfinished")
         drafts[sibling] = composing("ops only")
         val approval = approvalOf(listOf(api, web, sibling))
-        assertEquals(pin, approval.pin)
-        assertEquals(setOf(api, web, sibling), approval.forget.hosts)
-        assertEquals(listOf(api, sibling), approval.forget.drafts.map { it.host })
-        assertEquals(listOf("unfinished", "ops only"), approval.forget.drafts.map { it.draft.note })
-        assertEquals(RetainedLeave.Action.Forget, approval.forget.action)
+        val action = approval.action as DraftLossAction.ForgetKey
+        assertEquals(pin, action.pin)
+        assertEquals(api.endpoint, action.endpoint)
+        assertEquals(setOf(api, web, sibling), action.hosts)
+        assertEquals(listOf(api, sibling), approval.drafts.map { it.host })
+        assertEquals(listOf("unfinished", "ops only"), approval.drafts.map { it.draft.note })
         assertTrue("the batch is these sessions in any order", permits(approval, listOf(sibling, web, api)))
     }
 
@@ -123,7 +136,7 @@ class ForgetKeyDraftTest {
     @Test fun aCleanSiblingThatGainsADraftRefusesTheWholeBatch() {
         drafts[api] = composing("unfinished")
         val approval = approvalOf(listOf(api, sibling))
-        assertEquals(listOf(api), approval.forget.drafts.map { it.host })
+        assertEquals(listOf(api), approval.drafts.map { it.host })
         drafts[sibling] = composing("typed after the approval")
         assertFalse(permits(approval, listOf(api, sibling)))
         drafts.remove(sibling)
@@ -161,7 +174,10 @@ class ForgetKeyDraftTest {
         assertFalse(permits(approval, listOf(api, sibling)))
         val asking = approvalOf(listOf(api, sibling))
         drafts.remove(sibling)
-        assertFalse("a session this phone no longer retains is not the batch that was asked", permits(asking, listOf(api, sibling)))
+        assertFalse(
+            "a session this phone no longer retains is not the batch that was asked",
+            permits(asking, listOf(api, sibling)),
+        )
     }
 
     @Test fun anApprovalAnswersOnlyThePinItWasAskedWith() {

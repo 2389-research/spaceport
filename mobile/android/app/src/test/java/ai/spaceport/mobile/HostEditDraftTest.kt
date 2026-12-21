@@ -29,19 +29,25 @@ class HostEditDraftTest {
     private fun preflight(
         older: Collection<HostProfile> = group.sessions,
         destination: List<HostProfile> = moved(),
-    ): HostEditDraft.Approval? = HostEditDraft.preflight(older, destination, drafts::get)
+    ): DraftLossApproval? =
+        DraftLossPolicy.preflight(DraftLossAction.EditHost(older.toSet(), destination), drafts::get)
 
-    private fun approvalOf(destination: List<HostProfile> = moved()): HostEditDraft.Approval {
+    private fun approvalOf(destination: List<HostProfile> = moved()): DraftLossApproval {
         val approval = preflight(destination = destination)
         assertNotNull("expected an approval to move ${group.account}", approval)
-        return approval as HostEditDraft.Approval
+        return approval as DraftLossApproval
     }
 
     private fun permits(
-        approval: HostEditDraft.Approval,
+        approval: DraftLossApproval,
         older: Collection<HostProfile> = group.sessions,
         destination: List<HostProfile> = moved(),
-    ): Boolean = HostEditDraft.permits(approval, older, destination, drafts::get)
+    ): Boolean =
+        DraftLossPolicy.permits(
+            approval,
+            DraftLossAction.EditHost(older.toSet(), destination),
+            drafts::get,
+        )
 
     @Test fun anEditThatChangesNoDestinationAsksNothing() {
         drafts[api] = composing()
@@ -67,12 +73,12 @@ class HostEditDraftTest {
         drafts[api] = apiDraft
         drafts[web] = webDraft
         val approval = approvalOf()
-        assertEquals(moved(), approval.moved)
-        assertEquals(RetainedLeave.Action.Forget, approval.forget.action)
-        assertEquals(setOf(api, spare, web), approval.forget.hosts)
-        assertEquals(listOf(api, web), approval.forget.drafts.map { it.host })
-        assertSame(apiDraft.owner, approval.forget.drafts.first().draft.owner)
-        assertEquals("unfinished", approval.forget.drafts.first().draft.note)
+        val action = approval.action as DraftLossAction.EditHost
+        assertEquals(moved(), action.moved)
+        assertEquals(setOf(api, spare, web), action.older)
+        assertEquals(listOf(api, web), approval.drafts.map { it.host })
+        assertSame(apiDraft.owner, approval.drafts.first().draft.owner)
+        assertEquals("unfinished", approval.drafts.first().draft.note)
         assertTrue(permits(approval))
     }
 
@@ -80,7 +86,11 @@ class HostEditDraftTest {
         drafts[api] = composing()
         val anotherAccount = moved(hostname = api.hostname, port = api.port, username = "ops")
         val approval = approvalOf(anotherAccount)
-        assertEquals("the address stays, the account moves", "ops", approval.moved.first().username)
+        assertEquals(
+            "the address stays, the account moves",
+            "ops",
+            (approval.action as DraftLossAction.EditHost).moved.first().username,
+        )
         assertTrue(permits(approval, destination = anotherAccount))
     }
 
@@ -140,7 +150,7 @@ class HostEditDraftTest {
     @Test fun aCleanSessionThatGainsADraftRefusesTheEdit() {
         drafts[api] = composing()
         val approval = approvalOf()
-        assertEquals(listOf(api), approval.forget.drafts.map { it.host })
+        assertEquals(listOf(api), approval.drafts.map { it.host })
         drafts[spare] = composing("typed after the approval")
         assertFalse(
             "a draft that appeared since is not covered by this answer",

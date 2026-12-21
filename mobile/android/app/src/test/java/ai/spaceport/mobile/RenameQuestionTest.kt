@@ -18,14 +18,14 @@ class RenameQuestionTest {
             note = text
         }
 
-    private fun approvalOf(): RenameDraft.Approval {
-        val approval = RenameDraft.preflight(api, renamed, drafts::get)
+    private fun approvalOf(): DraftLossApproval {
+        val approval = DraftLossPolicy.preflight(DraftLossAction.Rename(api, renamed), drafts::get)
         assertNotNull("expected an approval to rename api to api-2", approval)
-        return approval as RenameDraft.Approval
+        return approval as DraftLossApproval
     }
 
-    private fun question(destination: String = drafts[api]?.label.orEmpty()): RenameQuestion =
-        RenameQuestion.of(approvalOf(), destination)
+    private fun question(destination: String = drafts[api]?.label.orEmpty()): DraftLossQuestion =
+        DraftLossQuestion.of(approvalOf(), labelOf = { destination })
 
     private fun quote(text: String): String = text.substringAfter("“").substringBefore("”")
 
@@ -87,12 +87,12 @@ class RenameQuestionTest {
         val draft = composing("unfinished")
         drafts[api] = draft
         val approval = approvalOf()
-        val asked = RenameQuestion.of(approval, draft.label)
+        val asked = DraftLossQuestion.of(approval, labelOf = { draft.label })
         draft.note = "unfinished, then ship"
         assertTrue(asked.message.contains("“unfinished”"))
         assertFalse(
             "a changed draft refuses the answer it was asked with",
-            RenameDraft.permits(approval, api, renamed, drafts::get),
+            DraftLossPolicy.permits(approval, DraftLossAction.Rename(api, renamed), drafts::get),
         )
     }
 }

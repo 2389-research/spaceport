@@ -23,20 +23,25 @@ class RetainedEvictionTest {
 
     private fun order(vararg hosts: HostProfile): MutableList<HostProfile> = mutableListOf(*hosts)
 
-    private fun preflight(host: HostProfile, order: Collection<HostProfile>): RetainedEviction.Approval? =
-        RetainedEviction.preflight(host, order, drafts::get)
+    private fun preflight(host: HostProfile, order: Collection<HostProfile>): DraftLossApproval? {
+        val victim = RetainedSessions.evicted(order, host) ?: return null
+        return DraftLossPolicy.preflight(DraftLossAction.Open(host, victim), drafts::get)
+    }
 
-    private fun approvalOf(host: HostProfile, order: Collection<HostProfile>): RetainedEviction.Approval {
+    private fun approvalOf(host: HostProfile, order: Collection<HostProfile>): DraftLossApproval {
         val approval = preflight(host, order)
         assertNotNull("expected an eviction approval for $host", approval)
-        return approval as RetainedEviction.Approval
+        return approval as DraftLossApproval
     }
 
     private fun permits(
-        approval: RetainedEviction.Approval,
+        approval: DraftLossApproval,
         host: HostProfile,
         order: Collection<HostProfile>,
-    ): Boolean = RetainedEviction.permits(approval, host, order, drafts::get)
+    ): Boolean {
+        val victim = RetainedSessions.evicted(order, host) ?: return false
+        return DraftLossPolicy.permits(approval, DraftLossAction.Open(host, victim), drafts::get)
+    }
 
     @Test fun reopeningARetainedHostAsksNothing() {
         drafts[work] = composing("unfinished")
@@ -63,13 +68,15 @@ class RetainedEvictionTest {
         drafts[lab] = composing("later")
         val retained = order(work, lab)
         val approval = approvalOf(spare, retained)
-        assertEquals(spare, approval.opening)
-        assertEquals(work, approval.victim)
-        assertSame(oldest.owner, approval.draft.owner)
-        assertEquals(pane, approval.draft.destination)
-        assertEquals("unfinished", approval.draft.note)
-        assertNull(approval.draft.file)
-        assertNull(approval.draft.png)
+        val action = approval.action as DraftLossAction.Open
+        val entry = approval.drafts.single()
+        assertEquals(spare, action.opening)
+        assertEquals(work, action.victim)
+        assertSame(oldest.owner, entry.draft.owner)
+        assertEquals(pane, entry.draft.destination)
+        assertEquals("unfinished", entry.draft.note)
+        assertNull(entry.draft.file)
+        assertNull(entry.draft.png)
         assertEquals(listOf(work, lab), retained)
         assertEquals("unfinished", oldest.note)
     }
@@ -80,11 +87,10 @@ class RetainedEvictionTest {
         val retained = order(work, lab)
         val first = approvalOf(spare, retained)
         val second = approvalOf(spare, retained)
-        assertEquals(first.opening, second.opening)
-        assertEquals(first.victim, second.victim)
-        assertSame(first.draft.owner, second.draft.owner)
-        assertEquals(first.draft.destination, second.draft.destination)
-        assertEquals(first.draft.note, second.draft.note)
+        assertEquals(first.action, second.action)
+        assertSame(first.drafts.single().draft.owner, second.drafts.single().draft.owner)
+        assertEquals(first.drafts.single().draft.destination, second.drafts.single().draft.destination)
+        assertEquals(first.drafts.single().draft.note, second.drafts.single().draft.note)
         assertEquals(listOf(work, lab), retained)
     }
 
@@ -94,11 +100,14 @@ class RetainedEvictionTest {
         val retained = order(work, lab)
         val forSpare = approvalOf(spare, retained)
         val forOther = approvalOf(other, retained)
-        assertEquals(forSpare.victim, forOther.victim)
-        assertSame(forSpare.draft.owner, forOther.draft.owner)
-        assertEquals(forSpare.draft.note, forOther.draft.note)
-        assertEquals(spare, forSpare.opening)
-        assertEquals(other, forOther.opening)
+        assertEquals(
+            (forSpare.action as DraftLossAction.Open).victim,
+            (forOther.action as DraftLossAction.Open).victim,
+        )
+        assertSame(forSpare.drafts.single().draft.owner, forOther.drafts.single().draft.owner)
+        assertEquals(forSpare.drafts.single().draft.note, forOther.drafts.single().draft.note)
+        assertEquals(spare, (forSpare.action as DraftLossAction.Open).opening)
+        assertEquals(other, (forOther.action as DraftLossAction.Open).opening)
         assertFalse(permits(forSpare, other, retained))
         assertTrue(permits(forSpare, spare, retained))
     }
@@ -146,13 +155,13 @@ class RetainedEvictionTest {
         drafts[lab] = composing("later")
         val retained = order(work, lab)
         val approval = approvalOf(spare, retained)
-        assertEquals(work, approval.victim)
+        assertEquals(work, (approval.action as DraftLossAction.Open).victim)
         // Reopening the oldest retained session moves it to the newest end without evicting.
         retained.remove(work)
         retained.add(work)
         val moved = approvalOf(spare, retained)
-        assertEquals(lab, moved.victim)
-        assertEquals("later", moved.draft.note)
+        assertEquals(lab, (moved.action as DraftLossAction.Open).victim)
+        assertEquals("later", moved.drafts.single().draft.note)
         assertFalse("The approved session is no longer the victim", permits(approval, spare, retained))
         assertTrue(permits(moved, spare, retained))
     }
@@ -163,11 +172,11 @@ class RetainedEvictionTest {
         val retained = order(work, lab)
         val approval = approvalOf(spare, retained)
         val recreated = composing("unfinished")
-        assertNotSame(approval.draft.owner, recreated.owner)
+        assertNotSame(approval.drafts.single().draft.owner, recreated.owner)
         drafts[work] = recreated
         assertFalse(permits(approval, spare, retained))
         val recreatedApproval = approvalOf(spare, retained)
-        assertNotSame(approval.draft.owner, recreatedApproval.draft.owner)
+        assertNotSame(approval.drafts.single().draft.owner, recreatedApproval.drafts.single().draft.owner)
         assertTrue(permits(recreatedApproval, spare, retained))
     }
 
@@ -177,8 +186,8 @@ class RetainedEvictionTest {
         drafts[work] = victim
         drafts[lab] = composing()
         val approval = approvalOf(spare, order(work, lab))
-        assertSame(victim.png, approval.draft.png)
-        assertEquals("", approval.draft.note)
+        assertSame(victim.png, approval.drafts.single().draft.png)
+        assertEquals("", approval.drafts.single().draft.note)
     }
 
     @Test fun replacingTheVictimAttachmentRefusesTheApproval() {
