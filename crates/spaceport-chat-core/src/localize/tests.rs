@@ -101,9 +101,6 @@ fn every_briefing_request_refusal_has_a_message() {
         briefing_request::Error::Answer(AnswerError::MissingField {
             field: "scope".into(),
         }),
-        briefing_request::Error::Expired {
-            expires_at_ms: 1_000,
-        },
         briefing_request::Error::Generation { read: 4, now: 5 },
         briefing_request::Error::Unsupported {
             field: "attachment".into(),
@@ -116,9 +113,6 @@ fn every_briefing_confirmation_refusal_has_a_message() {
     assert_localized(&[
         briefing_confirmation::Error::Action,
         briefing_confirmation::Error::Edited,
-        briefing_confirmation::Error::Expired {
-            expires_at_ms: 1_000,
-        },
         briefing_confirmation::Error::Generation,
         briefing_confirmation::Error::Incarnation,
         briefing_confirmation::Error::Payload,

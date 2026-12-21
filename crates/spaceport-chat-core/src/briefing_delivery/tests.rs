@@ -13,7 +13,6 @@ use spaceport_chat_protocol::{
 };
 use spaceport_client::session_key::{ConnectionGeneration, Location, SessionKey};
 
-mod expiry;
 mod handoff;
 mod outcome;
 mod replay;
@@ -105,15 +104,14 @@ fn unshowable() -> Question {
     }
 }
 
-/// The request the person read: the fixture survey, read in generation 4, with
-/// no deadline.
+/// The request the person read: the fixture survey, read in generation 4.
 fn request() -> BriefingRequest {
-    BriefingRequest::new(survey(), 4, None).expect("the fixture survey fits")
+    BriefingRequest::new(survey(), 4).expect("the fixture survey fits")
 }
 
 /// The request for the form this program cannot show.
 fn unshowable_request() -> BriefingRequest {
-    BriefingRequest::new(unshowable(), 4, None).expect("the unshowable form fits")
+    BriefingRequest::new(unshowable(), 4).expect("the unshowable form fits")
 }
 
 /// The key of the fixture session: pane `pane-1` of boot `boot-1` on `host-1`,
@@ -203,7 +201,6 @@ fn hand(
         session,
         held(request.clone(), answer.clone()),
         target(&key, Some(&request), &answer),
-        10,
     )
 }
 

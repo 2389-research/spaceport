@@ -27,17 +27,16 @@
 //! The session's facts are the caller's, handed once in the moment of the review
 //! ([`Authority`]) and frozen here: the session key, the connection generation
 //! it was read in, the provider identity the person was reading, and the
-//! source's request with the deadline it carries. They are held as the core's
-//! own [`Confirmation`], so the one value the write carries is the one the
-//! person cleared.
+//! source's request. They are held as the core's own [`Confirmation`], so the
+//! one value the write carries is the one the person cleared.
 //!
 //! # One reading, and never a later one
 //!
 //! [`Reviewed::record`] takes the session facts by value and [`Reviewed::clear`]
 //! hands back only what it froze. Nothing here has a setter, a second
-//! constructor or a field that can be replaced, so a session, generation,
-//! provider or deadline read after the person reviewed it cannot take the
-//! reviewed one's place: a write that finds them changed is refused, not
+//! constructor or a field that can be replaced, so a session, generation or
+//! provider read after the person reviewed it cannot take the reviewed one's
+//! place: a write that finds them changed is refused, not
 //! re-authorized. The comparison with the moment of the write is the core's
 //! ([`Confirmation::check`]), and the reading it compares against is the
 //! caller's; this value is never that reading.
@@ -86,12 +85,12 @@
 //! Nothing here writes, queues, retries, replays or schedules anything. It reads
 //! no clock, connection, terminal or store: the form's fields it reads itself
 //! ([`Card::answer`]), and the session, provider and request it holds were read
-//! by the caller in the same moment and are frozen here. The deadline a request
-//! carries, the live session it will be written to, and the check that the
-//! session still waits on this request belong to the core's own confirmation and
-//! its handoff, which is what a write passes this confirmation on to. This value
-//! binds the answer to the one draft in this window that produced it, and to the
-//! one session the person reviewed it in.
+//! by the caller in the same moment and are frozen here. The live session it
+//! will be written to, and the check that the session still waits on this
+//! request belong to the core's own confirmation and its handoff, which is what
+//! a write passes this confirmation on to. This value binds the answer to the
+//! one draft in this window that produced it, and to the one session the person
+//! reviewed it in.
 
 use super::{Card, CardError, Outcome};
 use gpui::App;
@@ -190,7 +189,7 @@ pub(crate) struct Authority<H, T, C, I> {
     pub(crate) key: SessionKey<H, T, C>,
     /// The provider session, stream epoch and process the person reviewed.
     pub(crate) provider: ProviderIdentity<I>,
-    /// The request the source carried, whole, with the deadline it named.
+    /// The request the source carried, whole.
     pub(crate) request: BriefingRequest,
 }
 
@@ -313,13 +312,6 @@ impl<H, T, C, I> Reviewed<H, T, C, I> {
     /// edit counter) and a later draft is never mistaken for it.
     pub(crate) fn stamp(&self) -> Review {
         self.review.clone()
-    }
-
-    /// Whether the request this review names is dead at `now_ms`, so no answer
-    /// of it can go out. The deadline is the one the request carried when the
-    /// person reviewed it, and a request with none never expires on the clock.
-    pub(crate) fn expired(&self, now_ms: u64) -> bool {
-        self.confirmation.expired(now_ms)
     }
 
     /// Whether this review still names `card`: the draft it was read from, in

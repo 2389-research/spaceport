@@ -107,7 +107,7 @@ fn answered() -> Answer {
 
 /// The request the fixture review was made of, in [`generation`].
 fn request() -> BriefingRequest {
-    BriefingRequest::new(survey(), 4, None).expect("the fixture survey fits")
+    BriefingRequest::new(survey(), 4).expect("the fixture survey fits")
 }
 
 /// The snapshot the fixture chat reads: the survey waiting, and the provider
@@ -187,7 +187,6 @@ fn hand(chats: &mut Chats) -> CommandId {
                 payload: &answer,
                 request: Some(&request),
             },
-            10,
         )
         .expect("the session waits on the reviewed question");
     match message {

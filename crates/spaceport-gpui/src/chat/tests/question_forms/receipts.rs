@@ -82,10 +82,9 @@ fn lint_only() -> Answer {
     }
 }
 
-/// The request the fixture review was made of, read in [`GENERATION`], with no
-/// deadline.
+/// The request the fixture review was made of, read in [`GENERATION`].
 fn request() -> BriefingRequest {
-    BriefingRequest::new(two_fields(), GENERATION, None).expect("the fixture request fits")
+    BriefingRequest::new(two_fields(), GENERATION).expect("the fixture request fits")
 }
 
 /// The session facts a review is recorded in: the pane `host-1`/`boot-1`/`p1`
@@ -178,7 +177,7 @@ pub(super) fn hand(
     let stamp = reviewed.stamp();
     let card = draft(forms, 0);
     let answer = lint_only();
-    let message = handoff::answer(answers, session, reviewed, card, live(card, &answer), 10)
+    let message = handoff::answer(answers, session, reviewed, card, live(card, &answer))
         .unwrap_or_else(|refusal| {
             panic!("the session waits on the reviewed question: {refusal:?}")
         });

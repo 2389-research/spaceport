@@ -106,7 +106,6 @@ fn a_reading_projects_every_request_the_transcript_holds() {
     };
     assert_eq!(held.id(), QuestionId(2));
     assert_eq!(held.generation(), 7);
-    assert_eq!(held.expires_at_ms(), None);
     assert_eq!(held.question().message, "Which scope?");
     assert_eq!(held.question().fields[0].label, "Which scope?");
     assert!(held.question().fields[0].required);
@@ -346,7 +345,6 @@ fn a_question_keeps_the_generation_of_the_reading_that_holds_it() {
         panic!("the question still waits: {:?}", pending.requests());
     };
     assert_eq!(held.generation(), 9);
-    assert_eq!(held.expires_at_ms(), None);
 }
 
 #[test]

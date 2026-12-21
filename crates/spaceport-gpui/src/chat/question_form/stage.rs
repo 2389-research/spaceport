@@ -1,5 +1,5 @@
 // ABOUTME: Holds one question's form in the stage it stands in: editing, or the one reviewed answer it may write.
-// ABOUTME: Lets that review go on an edit, a replacement or a deadline, and writes it once with the stamp it was read from.
+// ABOUTME: Lets that review go on an edit or a replacement, and writes it once with the stamp it was read from.
 //! The stage one question's form stands in, between the draft a person edits
 //! and the one write its answer reaches.
 //!
@@ -30,9 +30,8 @@
 //! [`Stage::invalidate`] lets the review go when it no longer names the draft in
 //! hand — an accepted edit or the undo of one, a request the source replaced
 //! under the same id, another conversation epoch, or a draft started again after
-//! the program resolved the request — or when the request's deadline is at or
-//! past `now_ms`. It writes nothing, records nothing, and answers whether it let
-//! go of a review.
+//! the program resolved the request. It writes nothing, records nothing, and
+//! answers whether it let go of a review.
 //!
 //! [`Stage::edit`] is the person's own leave. The review is released and the
 //! draft stays exactly as they left it, editable and unreviewed, so they may
@@ -131,15 +130,13 @@ impl<H, T, C, I> Stage<H, T, C, I> {
     /// Lets the held review go when it is no longer the one this draft may
     /// write, and answers whether it let go of one.
     ///
-    /// `card` is the draft in hand and `now_ms` the caller's time. A review
-    /// that still names the draft, whose request is not yet dead at `now_ms`,
-    /// stays held; one the draft has moved past, or whose deadline is at or
-    /// past the time, is released and the form is editable again. Nothing is
-    /// written or recorded either way.
-    pub(crate) fn invalidate(&mut self, card: &Card, now_ms: u64) -> bool {
+    /// `card` is the draft in hand. A review that still names the draft stays
+    /// held; one the draft has moved past is released and the form is editable
+    /// again. Nothing is written or recorded either way.
+    pub(crate) fn invalidate(&mut self, card: &Card) -> bool {
         let ended = match &self.state {
             State::Editing => false,
-            State::Reviewed(reviewed) => !reviewed.names(card) || reviewed.expired(now_ms),
+            State::Reviewed(reviewed) => !reviewed.names(card),
         };
         if !ended {
             return false;
@@ -175,7 +172,6 @@ impl<H, T, C, I> Stage<H, T, C, I> {
         session: &mut Session,
         card: &Card,
         live: Live<'_, H, T, C, I>,
-        now_ms: u64,
         receipts: &mut Receipts,
     ) -> Result<ClientMessage, Refusal>
     where
@@ -188,8 +184,8 @@ impl<H, T, C, I> Stage<H, T, C, I> {
             return Err(Refusal::Nothing);
         };
         let stamp = reviewed.stamp();
-        let message = handoff::answer(answers, session, *reviewed, card, live, now_ms)
-            .map_err(Refusal::Handoff)?;
+        let message =
+            handoff::answer(answers, session, *reviewed, card, live).map_err(Refusal::Handoff)?;
         // A receipt names the command the session correlated the answer with,
         // so it is kept from the message that came back and never guessed. The
         // session names one command for every answer it recorded, and an

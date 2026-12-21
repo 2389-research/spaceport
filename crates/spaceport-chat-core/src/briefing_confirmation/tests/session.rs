@@ -34,7 +34,7 @@ fn a_restarted_connection_ends_the_confirmation() {
         generation: ConnectionGeneration::new(5),
         ..Live::agreeing()
     };
-    assert_eq!(check(confirmation(), &live, 10), Err(Refusal::Generation));
+    assert_eq!(check(confirmation(), &live), Err(Refusal::Generation));
 }
 
 #[test]
@@ -44,7 +44,7 @@ fn another_connection_is_named_before_another_session() {
         key: session("pane-2", Some("c0ffee")),
         ..Live::agreeing()
     };
-    assert_eq!(check(confirmation(), &live, 10), Err(Refusal::Generation));
+    assert_eq!(check(confirmation(), &live), Err(Refusal::Generation));
 }
 
 #[test]
@@ -54,7 +54,7 @@ fn another_pane_ends_the_confirmation() {
         ..Live::agreeing()
     };
     assert_eq!(
-        check(confirmation(), &live, 10),
+        check(confirmation(), &live),
         Err(Refusal::Session(Match::Stale))
     );
 }
@@ -66,7 +66,7 @@ fn another_host_ends_the_confirmation() {
         ..Live::agreeing()
     };
     assert_eq!(
-        check(confirmation(), &live, 10),
+        check(confirmation(), &live),
         Err(Refusal::Session(Match::Stale))
     );
 }
@@ -78,7 +78,7 @@ fn a_terminal_without_the_conversation_ends_the_confirmation() {
         ..Live::agreeing()
     };
     assert_eq!(
-        check(confirmation(), &live, 10),
+        check(confirmation(), &live),
         Err(Refusal::Session(Match::Terminal))
     );
 }
@@ -89,5 +89,5 @@ fn another_provider_process_ends_the_confirmation() {
         incarnation: Incarnation(10),
         ..Live::agreeing()
     };
-    assert_eq!(check(confirmation(), &live, 10), Err(Refusal::Incarnation));
+    assert_eq!(check(confirmation(), &live), Err(Refusal::Incarnation));
 }

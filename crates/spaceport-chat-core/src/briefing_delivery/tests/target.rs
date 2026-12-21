@@ -39,7 +39,7 @@ fn an_answer_cannot_reach_another_session_with_the_same_question_id() {
     let handoff = Handoff::new();
     let mut other = chat_naming(survey(), Some("beef"));
     let refused = Answers::default()
-        .answer(&mut other, handoff.confirmed(), handoff.target(), 10)
+        .answer(&mut other, handoff.confirmed(), handoff.target())
         .unwrap_err();
     assert!(
         matches!(refused, Refusal::Identity(Match::Stale)),
@@ -56,7 +56,7 @@ fn an_answer_cannot_reach_another_host_or_pane() {
     };
     let mut session = chat(survey());
     let refused = Answers::default()
-        .answer(&mut session, handoff.confirmed(), handoff.target(), 10)
+        .answer(&mut session, handoff.confirmed(), handoff.target())
         .unwrap_err();
     assert!(
         matches!(
@@ -76,7 +76,7 @@ fn an_answer_cannot_reach_a_replacement_conversation_in_the_same_terminal() {
     };
     let mut session = chat(survey());
     let refused = Answers::default()
-        .answer(&mut session, handoff.confirmed(), handoff.target(), 10)
+        .answer(&mut session, handoff.confirmed(), handoff.target())
         .unwrap_err();
     assert!(
         matches!(
@@ -94,7 +94,7 @@ fn a_session_that_names_no_conversation_is_refused() {
         let handoff = Handoff::new();
         let mut other = chat_naming(survey(), session);
         let refused = Answers::default()
-            .answer(&mut other, handoff.confirmed(), handoff.target(), 10)
+            .answer(&mut other, handoff.confirmed(), handoff.target())
             .unwrap_err();
         assert!(matches!(refused, Refusal::Identity(Match::Terminal)));
         assert!(nothing_queued(&mut other));
@@ -127,7 +127,6 @@ fn an_answer_cannot_reach_a_conversation_the_review_did_not_name() {
             &mut session,
             held(request.clone(), answer.clone()),
             target(&key, Some(&request), &answer),
-            10,
         )
         .unwrap_err();
     assert!(
@@ -152,7 +151,7 @@ fn an_answer_cannot_reach_a_session_restarted_after_the_review() {
         handoff.answer.clone(),
     );
     let refused = Answers::default()
-        .answer(&mut session, reviewed, handoff.target(), 10)
+        .answer(&mut session, reviewed, handoff.target())
         .unwrap_err();
     assert!(
         matches!(
@@ -172,7 +171,7 @@ fn a_reconnected_connection_ends_the_review() {
     let mut target = handoff.target();
     target.generation = ConnectionGeneration::new(5);
     let refused = Answers::default()
-        .answer(&mut session, handoff.confirmed(), target, 10)
+        .answer(&mut session, handoff.confirmed(), target)
         .unwrap_err();
     assert!(matches!(
         refused,
@@ -189,29 +188,12 @@ fn a_replacement_question_with_the_same_id_is_refused() {
     });
     let handoff = Handoff::new();
     let refused = Answers::default()
-        .answer(&mut session, handoff.confirmed(), handoff.target(), 10)
+        .answer(&mut session, handoff.confirmed(), handoff.target())
         .unwrap_err();
     assert!(
         matches!(refused, Refusal::Confirmation(ConfirmationRefusal::Edited)),
         "the words the person read are not the words waiting now"
     );
-    assert!(nothing_queued(&mut session));
-}
-
-#[test]
-fn a_deadline_that_moved_ends_the_review() {
-    let handoff = Handoff::new();
-    let live = BriefingRequest::new(survey(), 4, Some(20)).expect("the fixture survey fits");
-    let mut session = chat(survey());
-    let mut target = handoff.target();
-    target.request = Some(&live);
-    let refused = Answers::default()
-        .answer(&mut session, handoff.confirmed(), target, 10)
-        .unwrap_err();
-    assert!(matches!(
-        refused,
-        Refusal::Confirmation(ConfirmationRefusal::Edited)
-    ));
     assert!(nothing_queued(&mut session));
 }
 
@@ -223,7 +205,7 @@ fn another_provider_process_ends_the_review() {
     let mut target = handoff.target();
     target.incarnation = other;
     let refused = Answers::default()
-        .answer(&mut session, handoff.confirmed(), target, 10)
+        .answer(&mut session, handoff.confirmed(), target)
         .unwrap_err();
     assert!(matches!(
         refused,
@@ -240,7 +222,7 @@ fn an_action_the_detail_no_longer_offers_is_refused() {
     let mut target = handoff.target();
     target.action = &OTHER_ACTION;
     let refused = Answers::default()
-        .answer(&mut session, handoff.confirmed(), target, 10)
+        .answer(&mut session, handoff.confirmed(), target)
         .unwrap_err();
     assert!(matches!(
         refused,
@@ -257,7 +239,7 @@ fn a_payload_the_detail_no_longer_holds_is_refused() {
     let mut target = handoff.target();
     target.payload = &other;
     let refused = Answers::default()
-        .answer(&mut session, handoff.confirmed(), target, 10)
+        .answer(&mut session, handoff.confirmed(), target)
         .unwrap_err();
     assert!(matches!(
         refused,
@@ -273,7 +255,7 @@ fn a_request_the_source_no_longer_carries_is_withdrawn() {
     let mut target = handoff.target();
     target.request = None;
     let refused = Answers::default()
-        .answer(&mut session, handoff.confirmed(), target, 10)
+        .answer(&mut session, handoff.confirmed(), target)
         .unwrap_err();
     assert!(matches!(
         refused,

@@ -8,12 +8,8 @@ impl Localize for briefing_request::Error {
     fn localize(&self) -> String {
         match self {
             Self::Answer(_) => fl!("error-chat-briefing-answer"),
-            // Generations and deadlines as exact decimal text, so no placeable
-            // rounds a `u64`.
-            Self::Expired { expires_at_ms } => fl!(
-                "error-chat-briefing-expired",
-                expires = format!("{expires_at_ms}")
-            ),
+            // Generations as exact decimal text, so no placeable rounds a
+            // `u64`.
             Self::Generation { read, now } => fl!(
                 "error-chat-briefing-generation",
                 read = format!("{read}"),
