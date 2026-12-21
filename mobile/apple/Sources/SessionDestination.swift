@@ -35,10 +35,17 @@ enum SessionLanding: Hashable {
 
 /// Where one session visit lands in Home's navigation stack.
 ///
-/// The stack keys the session screen by this value, so the landing and the
-/// Briefing row are part of the destination's identity and an open screen keeps
-/// the landing it was opened with.
+/// The stack keys the session screen by this value, so the visit token, the
+/// landing and the Briefing row are part of the destination's identity and an
+/// open screen keeps the landing it was opened with.
 struct SessionDestination: Hashable {
+    /// A token for this visit to the session.
+    ///
+    /// A route that replaces another carries a new token, so SwiftUI recreates
+    /// the screen with the landing the visit asked for. The route an open keeps
+    /// holds its token and its screen.
+    let visit: UUID
+
     /// The presented session's identity, which the navigation stack keeps as
     /// the presentation it belongs to.
     let presentation: UUID
@@ -51,12 +58,17 @@ struct SessionDestination: Hashable {
 
     /// Whether this open replaces the session route last on the stack.
     ///
-    /// Another session, or the same session with another landing or Briefing
-    /// row, replaces the route so the destination identity changes and the
-    /// screen lands where this visit asked. A repeat of the presentation and
-    /// landing already on the stack keeps the route it has.
+    /// Another session or another landing replaces the route so the destination
+    /// identity changes and the screen lands where this visit asked. A Briefing
+    /// visit also replaces an equal Briefing route: the screen may have moved to
+    /// its terminal since that route was pushed, because the walk rewrites only
+    /// the screen's own landing, so a repeat tap of the visited row must
+    /// recreate the destination to land on the roster again. A terminal open of
+    /// the same presentation and landing keeps the route it has.
     func replaces(_ last: SessionDestination?) -> Bool {
         guard let last else { return true }
-        return last.presentation != presentation || last.landing != landing
+        if last.presentation != presentation || last.landing != landing { return true }
+        if case .briefing = landing { return true }
+        return false
     }
 }

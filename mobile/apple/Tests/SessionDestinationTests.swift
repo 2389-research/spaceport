@@ -8,6 +8,13 @@ final class SessionDestinationTests: XCTestCase {
     private let otherSession = UUID()
     private let seed = BriefingRosterSeed(bootId: "fixture-boot-a", paneId: "fixture-pane-2")
 
+    /// One destination for `session` with a fresh visit token.
+    private func destination(_ landing: SessionLanding, browseSession: Bool = false,
+                             presentation: UUID? = nil) -> SessionDestination {
+        SessionDestination(visit: UUID(), presentation: presentation ?? session,
+                           browseSession: browseSession, landing: landing)
+    }
+
     /// One published reading of one invented session.
     private func observation(pane: String, boot: String = "fixture-boot-a") -> MobileAgentObservation {
         MobileAgentObservation(host: "fixture-host", bootId: boot, paneId: pane, stateChangeSeq: 1,
@@ -21,9 +28,8 @@ final class SessionDestinationTests: XCTestCase {
         // in-session ancestor browser taps an agent row with the Briefing choice
         // on. The Briefing landing differs from the terminal, so the route is
         // replaced and the screen identity (the destination) changes.
-        let terminal = SessionDestination(presentation: session, browseSession: false, landing: .terminal)
-        let briefing = SessionDestination(presentation: session, browseSession: false,
-                                          landing: .briefing(row: seed))
+        let terminal = destination(.terminal)
+        let briefing = destination(.briefing(row: seed))
         XCTAssertTrue(briefing.replaces(terminal),
                       "a Briefing tap on the presented session must replace its terminal route")
         XCTAssertNotEqual(briefing, terminal,
@@ -35,25 +41,43 @@ final class SessionDestinationTests: XCTestCase {
         // The terminal that was replaced is what the existing choice keeps.
         XCTAssertFalse(terminal.replaces(terminal),
                        "the same presentation and terminal landing keep the route they have")
-        let terminalBrowse = SessionDestination(presentation: session, browseSession: true, landing: .terminal)
+        let terminalBrowse = destination(.terminal, browseSession: true)
         XCTAssertFalse(terminalBrowse.replaces(terminal),
                        "reopening the same session's terminal keeps the route it has")
     }
 
+    func testARepeatBriefingTapReplacesAfterTheWalkMovedTheScreenToItsTerminal() {
+        // P2 residual: the walk flipped only the screen's own landing to
+        // `.terminal`, while the pushed route still names the Briefing landing
+        // of the visited row. A repeat tap of that row must recreate the
+        // destination and land on the roster again instead of being treated as
+        // the same route.
+        let pushed = destination(.briefing(row: seed))
+        let repeatTap = destination(.briefing(row: seed))
+        XCTAssertTrue(repeatTap.replaces(pushed),
+                      "a repeat Briefing tap of the same row lands on the roster again")
+        XCTAssertNotEqual(repeatTap.visit, pushed.visit,
+                          "the new route carries a fresh visit token so the screen is recreated")
+        XCTAssertTrue(repeatTap.landing == pushed.landing)
+        // The route the screen left behind still reads Briefing while the
+        // screen shows the terminal; a terminal open of the same presentation
+        // replaces that stale Briefing route to bring the two in step.
+        let terminal = destination(.terminal)
+        XCTAssertTrue(terminal.replaces(pushed))
+        // The terminal route that replaced it keeps its own route on a repeat.
+        XCTAssertFalse(destination(.terminal).replaces(terminal))
+    }
+
     func testAnotherSessionOrAnotherBriefingRowReplacesTheRoute() {
-        let terminal = SessionDestination(presentation: session, browseSession: false, landing: .terminal)
-        let briefing = SessionDestination(presentation: session, browseSession: false,
-                                          landing: .briefing(row: seed))
-        let other = SessionDestination(presentation: otherSession, browseSession: false, landing: .terminal)
+        let terminal = destination(.terminal)
+        let briefing = destination(.briefing(row: seed))
+        let other = destination(.terminal, presentation: otherSession)
         XCTAssertTrue(other.replaces(terminal), "another session replaces the route")
         XCTAssertTrue(other.replaces(briefing), "another session replaces a Briefing route too")
-        let otherRow = SessionDestination(presentation: session, browseSession: false,
-                                          landing: .briefing(row: BriefingRosterSeed(
-                                              bootId: "fixture-boot-a", paneId: "fixture-pane-1")))
+        let otherRow = destination(.briefing(row: BriefingRosterSeed(
+            bootId: "fixture-boot-a", paneId: "fixture-pane-1")))
         XCTAssertTrue(otherRow.replaces(briefing),
                       "another agent row replaces the Briefing destination so the new row is selected")
-        XCTAssertFalse(briefing.replaces(briefing))
-        XCTAssertFalse(otherRow.replaces(otherRow))
         XCTAssertTrue(terminal.replaces(nil), "no session route on the stack opens the destination")
         XCTAssertTrue(briefing.replaces(nil))
     }

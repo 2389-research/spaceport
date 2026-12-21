@@ -2,7 +2,7 @@
 // ABOUTME: Keeps the current session attached while browsing its ancestors.
 import SwiftUI
 
-private enum HomeRoute: Hashable { case settings, host(UUID), session(SessionPresentation, browseSession: Bool, landing: SessionLanding) }
+private enum HomeRoute: Hashable { case settings, host(UUID), session(SessionPresentation, browseSession: Bool, landing: SessionLanding, visit: UUID) }
 
 private enum CatalogSheet: Identifiable {
     case addHost, editHost(SavedHost), session(SavedHost, HostProfile?)
@@ -70,7 +70,7 @@ struct HostList: View {
                 switch route {
                 case .settings: MobileSettings(hosts: catalog.hosts, openHostDetails: { path.append(.host($0)) })
 
-                case let .session(presentation, browseSession, landing):
+                case let .session(presentation, browseSession, landing, visit):
                     if let session = catalog.sessions.first(where: { $0.id == presentation.connection.profile.id }),
                        let host = catalog.hosts.first(where: { $0.id == session.hostID }) {
                         SessionScreen(presentation: presentation, browseSession: browseSession, landing: landing, hostID: host.id,
@@ -95,8 +95,8 @@ struct HostList: View {
                         }) {
                             requestDisconnect(presentation.connection.profile) { path = [] }
                         }
-                        .id(SessionDestination(presentation: presentation.id, browseSession: browseSession,
-                                               landing: landing))
+                        .id(SessionDestination(visit: visit, presentation: presentation.id,
+                                               browseSession: browseSession, landing: landing))
                     }
                 case let .host(id):
                     if let host = catalog.hosts.first(where: { $0.id == id }) {
@@ -551,18 +551,22 @@ struct HostList: View {
     /// reloads the catalog: applying one retires every connection it no longer holds, which would
     /// discard drafts no question named.
     ///
-    /// The route is replaced when another session, another landing or another Briefing row is
-    /// asked for. A Briefing tap on the session already showing its terminal therefore lands on
-    /// the roster, with its screen identity keyed by the landing; the same presentation and
-    /// landing keep the route they have.
+    /// The route is replaced when another session, another landing or any Briefing visit is
+    /// asked for; the new route carries a fresh visit token, so the screen is recreated on the
+    /// landing the visit asked for. A Briefing tap on the session already showing its terminal
+    /// therefore lands on the roster, and a repeat tap of the visited row lands there again even
+    /// after the walk moved the screen to its terminal. A terminal open of the same presentation
+    /// and landing keeps the route it has.
     private func openNow(_ profile: HostProfile, request: SessionOpenRequest) {
         ancestorQuery = ""
         let presentation = sessions.open(profile, agent: request.agent)
-        let destination = SessionDestination(presentation: presentation.id,
+        let visit = UUID()
+        let destination = SessionDestination(visit: visit, presentation: presentation.id,
                                              browseSession: request.browseSession,
                                              landing: request.landing)
         if destination.replaces(path.last?.destination) {
-            path = [.session(presentation, browseSession: request.browseSession, landing: request.landing)]
+            path = [.session(presentation, browseSession: request.browseSession,
+                             landing: request.landing, visit: visit)]
         }
     }
 
@@ -831,10 +835,11 @@ struct HostList: View {
               leaving == nil, requeuedLeaving == nil, hostRemoval == nil, requeuedHostRemoval == nil,
               eviction == nil, refusedEviction == nil else { throw ShortcutFailure.editing }
         let presentation = try sessions.openShortcut(request, in: store.catalog())
-        let destination = SessionDestination(presentation: presentation.id, browseSession: false,
-                                             landing: .terminal)
+        let visit = UUID()
+        let destination = SessionDestination(visit: visit, presentation: presentation.id,
+                                             browseSession: false, landing: .terminal)
         if destination.replaces(path.last?.destination) {
-            path = [.session(presentation, browseSession: false, landing: .terminal)]
+            path = [.session(presentation, browseSession: false, landing: .terminal, visit: visit)]
         }
     }
 
@@ -900,15 +905,15 @@ struct HostList: View {
 
 private extension HomeRoute {
     var presentation: SessionPresentation? {
-        if case let .session(presentation, _, _) = self { return presentation }
+        if case let .session(presentation, _, _, _) = self { return presentation }
         return nil
     }
 
     /// Where this route lands, or `nil` for a route that is not a session.
     var destination: SessionDestination? {
-        guard case let .session(presentation, browseSession, landing) = self else { return nil }
-        return SessionDestination(presentation: presentation.id, browseSession: browseSession,
-                                  landing: landing)
+        guard case let .session(presentation, browseSession, landing, visit) = self else { return nil }
+        return SessionDestination(visit: visit, presentation: presentation.id,
+                                  browseSession: browseSession, landing: landing)
     }
 }
 

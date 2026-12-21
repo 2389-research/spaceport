@@ -31,11 +31,13 @@ shortcut wiring is #762. Terminal stays the exact existing interactive TUI.
 - `mobile/apple/Sources/SessionDestination.swift` (new) holds
   `SessionLanding` (`.terminal` or `.briefing(row: BriefingRosterSeed?)`),
   `BriefingRosterSeed` (the visiting row's daemon boot and pane) and
-  `SessionDestination` (the presented session, whether the screen starts on its
-  ancestors, and the landing). `SessionDestination.replaces(_:)` says when an
-  open replaces the session route last on the stack: another session, another
-  landing or another Briefing row replaces it; the same presentation and
-  landing keep it.
+  `SessionDestination` (a visit token, the presented session, whether the screen
+  starts on its ancestors, and the landing). `SessionDestination.replaces(_:)`
+  says when an open replaces the session route last on the stack: another
+  session or another landing replaces it, and any Briefing visit replaces an
+  equal Briefing route with a fresh visit token so a repeat tap of the visited
+  row recreates the screen after the terminal walk moved it; a terminal open of
+  the same presentation and landing keeps the route it has.
 - `BriefingRosterOffer` and `BriefingRosterScreen.offer(for:in:generation:at:name:)`
   answer what the roster offers the chosen row: no Terminal yet, the verified
   route to the exact live pane, or the reason that row has no Terminal. The
@@ -56,11 +58,14 @@ shortcut wiring is #762. Terminal stays the exact existing interactive TUI.
   the tapped `HomeAgent`'s boot and pane, and no agent focus; with `existing`, it
   still calls `open(row.profile, agent: row.agent)`. Explicit Terminal
   destinations, shortcuts and restored sessions keep `.terminal`.
-  `openNow` replaces the path when `SessionDestination.replaces(path.last?.destination)`
-  is true, and the session screen's `.id` is its `SessionDestination`. A
-  Briefing tap in the in-session ancestor browser on the already-presented
-  session therefore replaces its terminal route and lands on the roster with the
-  visited row selected, instead of closing the browser with nothing shown.
+  `openNow` replaces the path, carrying a fresh visit token, when
+  `SessionDestination.replaces(path.last?.destination)` is true, and the session
+  screen's `.id` is its `SessionDestination`. A Briefing tap in the in-session
+  ancestor browser on the already-presented session therefore replaces its
+  terminal route and lands on the roster with the visited row selected, instead
+  of closing the browser with nothing shown; a repeat tap of the same row after
+  the terminal walk still lands there because a Briefing visit always replaces
+  the route.
 - `SessionScreen` draws `BriefingRosterScreen` when the landing is `briefing`
   and the connection is ready, with the normal back button and a `Briefing`
   title. `openBriefingTerminal(_:)` checks the route again against the
@@ -125,15 +130,19 @@ readings only):
   another boot or for an unlisted pane selects nothing; an unread projection or
   an existing choice keeps the visit as it was.
 
-New `mobile/apple/Tests/SessionDestinationTests.swift` (3 cases):
+New `mobile/apple/Tests/SessionDestinationTests.swift` (4 cases):
 
 - `testABriefingTapOnThePresentedSessionReplacesItsTerminalRoute`: a Briefing
   landing replaces the terminal landing of the same presented session, changes
   the destination identity, carries the seed, and leaves the same presentation
   and terminal landing unchanged.
+- `testARepeatBriefingTapReplacesAfterTheWalkMovedTheScreenToItsTerminal`: a
+  repeat Briefing tap of the same seeded row replaces the equal Briefing route
+  with a fresh visit token so the screen is recreated on the roster; a terminal
+  open replaces the stale Briefing route, and a terminal route keeps itself.
 - `testAnotherSessionOrAnotherBriefingRowReplacesTheRoute`: another session or
-  another Briefing row replaces the route; a repeat keeps it; no session route
-  opens the destination.
+  another Briefing row replaces the route; no session route opens the
+  destination.
 - `testASeedNamesOnlyItsOwnBootAndPane`: a seed matches only its boot and pane,
   not another boot's pane id or a same-named neighbour; `briefingRow` reads only
   Briefing landings.
@@ -198,6 +207,36 @@ files, `just check-file-size`, `just check-sorted`, `just check-conventions`,
 `just format-check`, `just check-spec` and the iOS fixture-script tests. The
 repository app target and hermetic suite still need CI `xcode-27` (local Xcode
 26.0.1 cannot build the app target).
+
+## Delta review (production Swift)
+
+The delta review verified the P1 and both P2 fixes and returned COMMENT with one
+P2 residual of the same no-op family; it is fixed in this round.
+
+- **P2 residual — route and screen landing disagree after Terminal-from-Briefing.**
+  `SessionScreen.openBriefingTerminal` flips only the screen's own `@State`
+  landing to `.terminal`; the pushed route still says `.briefing(row: X)`.
+  Tapping the same row X again in the ancestor browser therefore compared equal
+  in `SessionDestination.replaces` (same presentation and same `.briefing(X)`
+  seed), kept the route, left the screen's landing at `.terminal`, and showed
+  nothing. Fixed by giving each replaced route a `SessionDestination.visit` UUID
+  (also part of the screen's `.id`) and making any Briefing visit replace an
+  equal Briefing route, so a repeat tap of row X creates a new destination,
+  recreates the screen, and lands on the roster with row X seeded again. The
+  walk is not reset and back navigation is untouched: the route is not rewritten
+  while the walk runs; only a later Briefing visit replaces it, and a terminal
+  open of the same presentation and landing still keeps its route (an explicit
+  terminal open over a stale Briefing route replaces it to bring the two in
+  step). Added `testARepeatBriefingTapReplacesAfterTheWalkMovedTheScreenToItsTerminal`;
+  the other destination cases now include the visit token and the replaced-route
+  rule. No visible change, so the mockup stays at version 3.
+
+What ran this round: the minimal `/tmp` harness rerun for the touched tests
+(80 tests, 0 failures, including `SessionDestinationTests` 4/4),
+`xcrun swiftc -parse` on all changed Swift files, and
+`just check-file-size && just check-sorted && just check-conventions && just format-check`.
+`HostList` and `SessionScreen` still need CI `xcode-27` to type-check and run
+the repository suite (local Xcode 26.0.1 cannot build the app target).
 
 ## Native evidence and captures
 
@@ -294,32 +333,32 @@ xcodebuild -project SpaceportMobile.xcodeproj -scheme SpaceportMobile -configura
 ```
 
 ```text
-Test Suite 'BriefingDetailViewTests' passed at 2026-12-20 22:48:04.596.
-	 Executed 11 tests, with 0 failures (0 unexpected) in 0.011 (0.024) seconds
-Test Suite 'BriefingEntryTests' passed at 2026-12-20 22:48:04.631.
-	 Executed 8 tests, with 0 failures (0 unexpected) in 0.033 (0.035) seconds
-Test Suite 'BriefingRosterRowsTests' passed at 2026-12-20 22:48:04.645.
-	 Executed 8 tests, with 0 failures (0 unexpected) in 0.011 (0.014) seconds
-Test Suite 'BriefingRosterScreenTests' passed at 2026-12-20 22:48:04.655.
-	 Executed 8 tests, with 0 failures (0 unexpected) in 0.006 (0.009) seconds
-Test Suite 'BriefingRosterSelectionTests' passed at 2026-12-20 22:48:04.670.
-	 Executed 7 tests, with 0 failures (0 unexpected) in 0.009 (0.015) seconds
-Test Suite 'BriefingRosterTests' passed at 2026-12-20 22:48:04.679.
-	 Executed 3 tests, with 0 failures (0 unexpected) in 0.008 (0.010) seconds
-Test Suite 'BriefingRosterViewTests' passed at 2026-12-20 22:48:04.688.
-	 Executed 8 tests, with 0 failures (0 unexpected) in 0.006 (0.008) seconds
-Test Suite 'BriefingRouteTests' passed at 2026-12-20 22:48:04.709.
-	 Executed 11 tests, with 0 failures (0 unexpected) in 0.009 (0.021) seconds
-Test Suite 'BriefingVisitTests' passed at 2026-12-20 22:48:04.731.
+Test Suite 'BriefingDetailViewTests' passed at 2026-12-20 23:15:55.957.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 0.012 (0.028) seconds
+Test Suite 'BriefingEntryTests' passed at 2026-12-20 23:15:55.995.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.035 (0.038) seconds
+Test Suite 'BriefingRosterRowsTests' passed at 2026-12-20 23:15:56.022.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.017 (0.027) seconds
+Test Suite 'BriefingRosterScreenTests' passed at 2026-12-20 23:15:56.037.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.007 (0.015) seconds
+Test Suite 'BriefingRosterSelectionTests' passed at 2026-12-20 23:15:56.059.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.010 (0.016) seconds
+Test Suite 'BriefingRosterTests' passed at 2026-12-20 23:15:56.069.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.008 (0.009) seconds
+Test Suite 'BriefingRosterViewTests' passed at 2026-12-20 23:15:56.079.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.006 (0.010) seconds
+Test Suite 'BriefingRouteTests' passed at 2026-12-20 23:15:56.100.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 0.015 (0.021) seconds
+Test Suite 'BriefingVisitTests' passed at 2026-12-20 23:15:56.122.
 	 Executed 10 tests, with 0 failures (0 unexpected) in 0.018 (0.022) seconds
-Test Suite 'SessionDestinationTests' passed at 2026-12-20 22:48:04.736.
-	 Executed 3 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
-Test Suite 'SyntheticBriefingRosterFixtureTests' passed at 2026-12-20 22:48:04.816.
-	 Executed 2 tests, with 0 failures (0 unexpected) in 0.080 (0.080) seconds
-Test Suite 'SpaceportMobileTests.xctest' passed at 2026-12-20 22:48:04.817.
-	 Executed 79 tests, with 0 failures (0 unexpected) in 0.194 (0.246) seconds
-Test Suite 'All tests' passed at 2026-12-20 22:48:04.817.
-	 Executed 79 tests, with 0 failures (0 unexpected) in 0.194 (0.247) seconds
+Test Suite 'SessionDestinationTests' passed at 2026-12-20 23:15:56.129.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.005 (0.007) seconds
+Test Suite 'SyntheticBriefingRosterFixtureTests' passed at 2026-12-20 23:15:56.228.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.095 (0.096) seconds
+Test Suite 'SpaceportMobileTests.xctest' passed at 2026-12-20 23:15:56.229.
+	 Executed 80 tests, with 0 failures (0 unexpected) in 0.228 (0.299) seconds
+Test Suite 'All tests' passed at 2026-12-20 23:15:56.229.
+	 Executed 80 tests, with 0 failures (0 unexpected) in 0.228 (0.300) seconds
 ** TEST SUCCEEDED **
 ```
 
@@ -348,7 +387,7 @@ All keep-sorted regions are sorted.
 python3 scripts/test_check_conventions.py
 ............
 ----------------------------------------------------------------------
-Ran 12 tests in 0.017s
+Ran 12 tests in 0.021s
 
 OK
 python3 scripts/check-conventions.py
