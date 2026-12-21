@@ -6,7 +6,6 @@
 //! and tried again, so nothing on the UI thread has to notice or retry it.
 
 mod error;
-mod localize;
 
 pub use error::{Error, Result};
 

@@ -9,7 +9,6 @@
 
 mod config;
 mod error;
-mod localize;
 pub mod music;
 mod playback;
 mod policy;

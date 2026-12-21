@@ -7,7 +7,7 @@
 use super::Layout;
 #[cfg(test)]
 use crate::i18n::fl;
-use crate::{SpaceportWindow, i18n::Localize, window::Flash};
+use crate::{SpaceportWindow, window::Flash};
 use gpui::{prelude::*, *};
 #[cfg(test)]
 use spaceport_browser::Location;
@@ -43,7 +43,7 @@ pub(crate) fn store(cx: &App) -> Option<&Store> {
 /// Explains a rejected opening through the store's shared admission check.
 pub(crate) fn tab_open_failure(cx: &App, capacity: impl Into<SharedString>) -> Flash {
     match store(cx).and_then(|store| store.check_new_tab_id().err()) {
-        Some(error) => Flash::warning(error.localize()),
+        Some(error) => Flash::warning(error.to_string()),
         None => Flash::warning(capacity),
     }
 }

@@ -92,10 +92,6 @@ fn every_own_variant_has_a_message() {
         Error::StalePane,
         Error::StaleTab,
         Error::StaleWorkspace,
-        Error::StateFile(spaceport_state_file::Error::Size {
-            path: path.clone(),
-            limit: 4096,
-        }),
         Error::UnsupportedCommand,
     ];
     errors.extend(
@@ -127,6 +123,10 @@ fn wrapped_errors_show_their_own_message() {
 #[test]
 fn system_and_parser_text_shows_as_it_is() {
     assert_verbatim(&[
+        Error::StateFile(spaceport_state_file::Error::Size {
+            path: PathBuf::from("/private/state"),
+            limit: 4096,
+        }),
         Error::Io(io()),
         Error::Json(json()),
         Error::Toml(toml::from_str::<toml::Table>("=").unwrap_err()),

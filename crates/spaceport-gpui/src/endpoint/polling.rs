@@ -4,7 +4,7 @@
 use super::{Endpoint, LOCAL, Redraw};
 use crate::{
     SpaceportWindow,
-    i18n::{Localize, fl},
+    i18n::fl,
     notification_mutes::{Daemon, Mutes},
     state::{Answer, DialogResponse},
 };
@@ -171,7 +171,7 @@ impl SpaceportWindow {
             crate::storage_warning::warn_storage_failure("Save host selection", &error); // i18n: data
             self.notices.show(
                 crate::notice::Cause::Configuration,
-                fl!("endpoint-save-selection-failed", error = error.localize()),
+                fl!("endpoint-save-selection-failed", error = error.to_string()),
             );
             cx.notify();
         }
@@ -184,7 +184,7 @@ impl SpaceportWindow {
                 Err(error) => {
                     self.notices.show(
                         crate::notice::Cause::Configuration,
-                        fl!("endpoint-catalog-failed", error = error.localize()),
+                        fl!("endpoint-catalog-failed", error = error.to_string()),
                     );
                     cx.notify();
                 }
@@ -307,7 +307,7 @@ impl SpaceportWindow {
         {
             self.notices.show(
                 crate::notice::Cause::Configuration,
-                fl!("endpoint-reload-config-failed", error = error.localize()),
+                fl!("endpoint-reload-config-failed", error = error.to_string()),
             );
         }
     }
@@ -442,7 +442,7 @@ impl SpaceportWindow {
                 {
                     self.notices.show(
                         crate::notice::Cause::Activation,
-                        fl!("endpoint-activate-failed", error = error.localize()),
+                        fl!("endpoint-activate-failed", error = error.to_string()),
                     );
                 }
                 state.invalidate_surface();
