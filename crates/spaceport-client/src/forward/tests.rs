@@ -539,29 +539,43 @@ fn ssh_ending_before_its_direct_forward_is_bound_reports_why() {
 /// on a system port.
 #[test]
 fn a_failed_direct_preferred_port_retries_on_a_system_port() {
-    let dir = scratch("direct-retry");
-    let preferred = unbound_loopback_port();
-    let script = format!(
-        r#"echo "$2" >> "$1/asked"
+    // Another test in this binary can be handed the preferred port as an
+    // ephemeral one between picking it and the forward's own bind, and then the
+    // first attempt never asks for it. The check picks a fresh port and tries
+    // again rather than depending on winning that race.
+    for attempt in 0..5 {
+        let dir = scratch(&format!("direct-retry-{attempt}"));
+        let preferred = unbound_loopback_port();
+        let script = format!(
+            r#"echo "$2" >> "$1/asked"
 if [ -f "$1/attempted" ]; then echo {}; exec sleep 30; fi
 : > "$1/attempted"; exit 255"#,
-        ssh::FORWARD_READY
-    );
-    let forward =
-        PortForward::start_direct_with(Some(preferred), WAIT, direct(&dir, script)).unwrap();
-    let ForwardEvent::Listening { local_port } = next_event(&forward) else {
-        panic!("expected Listening");
-    };
-    assert_ne!(local_port, preferred);
-    let expected = format!("{preferred}\n{local_port}\n");
-    let asked = dir.join("asked");
-    wait_until(
-        || std::fs::read_to_string(&asked).is_ok_and(|text| text == expected),
-        "the retry was never asked for",
-    );
-    assert_eq!(std::fs::read_to_string(&asked).unwrap(), expected);
-    drop(forward);
-    let _ = std::fs::remove_dir_all(dir);
+            ssh::FORWARD_READY
+        );
+        let forward =
+            PortForward::start_direct_with(Some(preferred), WAIT, direct(&dir, script)).unwrap();
+        let ForwardEvent::Listening { local_port } = next_event(&forward) else {
+            panic!("expected Listening");
+        };
+        assert_ne!(local_port, preferred);
+        let asked = dir.join("asked");
+        let landed = format!("{local_port}\n");
+        wait_until(
+            || {
+                std::fs::read_to_string(&asked)
+                    .is_ok_and(|text| text.lines().count() == 2 && text.ends_with(&landed))
+            },
+            "the retry was never asked for",
+        );
+        let text = std::fs::read_to_string(&asked).unwrap();
+        drop(forward);
+        let _ = std::fs::remove_dir_all(dir);
+        if text == format!("{preferred}\n{local_port}\n") {
+            return;
+        }
+        // The preferred port was gone before the first attempt could ask for it.
+    }
+    panic!("the preferred port was taken before every attempt");
 }
 
 /// Once listening, a direct child's exit is reported with its status.
