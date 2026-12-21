@@ -43,7 +43,7 @@ fn check_pane_moves(cx: &mut TestAppContext) {
             assert_eq!(v.menu.page, Some(Page::Pane));
             assert_eq!(
                 v.menu.pane.as_ref().unwrap().error,
-                Some(pane_move::Error::UnsupportedHost.localize())
+                Some(pane_move::Error::UnsupportedHost.to_string())
             );
             v.dismiss_menu(window, cx);
 
@@ -136,7 +136,7 @@ fn check_pane_moves(cx: &mut TestAppContext) {
             assert_eq!(v.menu.pane.as_ref().unwrap().moving, Some(7));
             assert_eq!(
                 v.notices.text(),
-                Some(pane_move::Unchanged::SameTab.localize().as_str())
+                Some(pane_move::Unchanged::SameTab.to_string().as_str())
             );
             v.finish_pane_move(
                 7,
@@ -146,7 +146,10 @@ fn check_pane_moves(cx: &mut TestAppContext) {
             );
             let pane = v.menu.pane.as_ref().unwrap();
             assert!(pane.moving.is_none());
-            assert_eq!(pane.error, Some(pane_move::Unchanged::ZoomedTab.localize()));
+            assert_eq!(
+                pane.error,
+                Some(pane_move::Unchanged::ZoomedTab.to_string())
+            );
             assert_eq!(v.menu.page, Some(Page::MovePane));
             v.menu.pane.as_mut().unwrap().moving = Some(8);
             v.finish_pane_move(8, Ok(()), window, cx);
@@ -373,7 +376,7 @@ fn development_sessions_explain_why_panes_cannot_move(cx: &mut TestAppContext) {
             assert_eq!(v.menu.page, Some(Page::Pane));
             assert_eq!(
                 v.menu.pane.as_ref().unwrap().error,
-                Some(pane_move::Error::DevelopmentSession.localize())
+                Some(pane_move::Error::DevelopmentSession.to_string())
             );
         })
     });

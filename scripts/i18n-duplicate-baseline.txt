@@ -2,26 +2,3 @@
 # (docs/i18n.md, ERR-L10N). This list may only shrink: a file leaves it by deleting
 # the Localize impl and Fluent message that repeat the Display text, or by making the
 # two sentences differ where the user needs different words from the log line.
-6	crates/spaceport-chat-core/src/localize/tests.rs
-6	crates/spaceport-client/src/localize/tests/root.rs
-2	crates/spaceport-client/src/localize/tests/terminal_attach.rs
-1	crates/spaceport-gpui/src/i18n/errors/tests/backdrop.rs
-1	crates/spaceport-gpui/src/i18n/errors/tests/caffeine.rs
-3	crates/spaceport-gpui/src/i18n/errors/tests/clipboard.rs
-1	crates/spaceport-gpui/src/i18n/errors/tests/daemon.rs
-1	crates/spaceport-gpui/src/i18n/errors/tests/endpoint.rs
-1	crates/spaceport-gpui/src/i18n/errors/tests/file_drop.rs
-1	crates/spaceport-gpui/src/i18n/errors/tests/identity.rs
-1	crates/spaceport-gpui/src/i18n/errors/tests/launch_at_login.rs
-1	crates/spaceport-gpui/src/i18n/errors/tests/listening_ports.rs
-1	crates/spaceport-gpui/src/i18n/errors/tests/notification_mutes.rs
-1	crates/spaceport-gpui/src/i18n/errors/tests/overview.rs
-2	crates/spaceport-gpui/src/i18n/errors/tests/pane_move.rs
-1	crates/spaceport-gpui/src/i18n/errors/tests/port_forward.rs
-1	crates/spaceport-gpui/src/i18n/errors/tests/processes.rs
-2	crates/spaceport-gpui/src/i18n/errors/tests/rex_preset.rs
-1	crates/spaceport-gpui/src/i18n/errors/tests/root.rs
-1	crates/spaceport-gpui/src/i18n/errors/tests/wsl_drop.rs
-1	crates/spaceport-gpui/src/integrations/tests/localization.rs
-7	crates/spaceport-remote/src/localize/tests.rs
-5	crates/spaceport-settings/src/localize/tests.rs

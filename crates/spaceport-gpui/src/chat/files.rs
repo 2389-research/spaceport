@@ -1,10 +1,7 @@
 // ABOUTME: Owns pending file operations and their conversation fences.
 // ABOUTME: Attaches completed files only to their original conversation.
 use super::{Target, chats::ChatPane};
-use crate::{
-    SpaceportWindow,
-    i18n::{Localize, fl},
-};
+use crate::{SpaceportWindow, i18n::fl};
 use gpui::{Context, PathPromptOptions, Window};
 use spaceport_chat_protocol::{Cursor, MAX_ATTACHMENTS};
 use std::{
@@ -334,7 +331,7 @@ impl SpaceportWindow {
                 true
             }
             Err(error) => {
-                pane.error = Some(fl!("chat-files-not-attached", error = error.localize()));
+                pane.error = Some(fl!("chat-files-not-attached", error = error.to_string()));
                 self.redraw_terminal(cx);
                 false
             }

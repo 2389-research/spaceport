@@ -3,9 +3,9 @@
 
 use super::core_panes::{DRIVEN, attached, id, tab};
 use crate::{
+    Error,
     controls::Command,
     core_terminals::{self, Hub},
-    i18n::fl,
 };
 
 #[gpui::test]
@@ -30,7 +30,7 @@ fn a_keyboard_split_without_a_runtime_identity_is_refused(cx: &mut gpui::TestApp
             assert!(view.core_pane_command(Command::SplitRight, window, cx));
             assert_eq!(
                 view.flash.as_ref().map(|(flash, _)| flash.text.to_string()),
-                Some(fl!("error-stale-workspace"))
+                Some(Error::StaleWorkspace.to_string())
             );
         });
     });
@@ -89,7 +89,7 @@ fn a_ready_hub_does_not_prove_a_restored_chats_runtime(cx: &mut gpui::TestAppCon
             assert!(view.core_pane_command(Command::SplitRight, window, cx));
             assert_eq!(
                 view.flash.as_ref().map(|(flash, _)| flash.text.to_string()),
-                Some(fl!("error-stale-workspace"))
+                Some(Error::StaleWorkspace.to_string())
             );
         });
     });
@@ -119,7 +119,7 @@ fn a_ready_hub_does_not_prove_a_restored_chats_runtime(cx: &mut gpui::TestAppCon
             assert!(view.core_pane_command(Command::SplitRight, window, cx));
             assert_eq!(
                 view.flash.as_ref().map(|(flash, _)| flash.text.to_string()),
-                Some(fl!("error-stale-workspace"))
+                Some(Error::StaleWorkspace.to_string())
             );
         });
     });

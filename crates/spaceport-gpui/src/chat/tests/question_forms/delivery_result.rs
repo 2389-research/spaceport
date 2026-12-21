@@ -12,7 +12,7 @@ use crate::SpaceportWindow;
 use crate::chat::question_form::Forms;
 use crate::chat::question_form::receipts::Receipts;
 use crate::chat::session::{Refusal, Session};
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use gpui::{
     AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Styled as _,
     TestAppContext, VisualTestContext, Window, div,
@@ -203,7 +203,7 @@ fn a_refused_answer_reads_the_sessions_own_refusal(cx: &mut TestAppContext) {
         "a refusal ends the answer: {node}"
     );
     assert!(
-        describes(node, &Refusal::Remote(Rejection::InvalidAnswer).localize()),
+        describes(node, &Refusal::Remote(Rejection::InvalidAnswer).to_string()),
         "{node}"
     );
     assert!(

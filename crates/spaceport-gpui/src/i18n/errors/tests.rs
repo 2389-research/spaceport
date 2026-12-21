@@ -28,6 +28,4 @@ mod rex_preset;
 mod root;
 mod wsl_drop;
 
-pub(crate) use spaceport_i18n::assertions::{
-    assert_localized, assert_no_wire_words, assert_verbatim,
-};
+pub(crate) use spaceport_i18n::assertions::{assert_no_wire_words, assert_verbatim};

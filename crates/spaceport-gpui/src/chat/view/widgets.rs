@@ -6,7 +6,7 @@ use super::super::{
     chats::ChatInput,
     widgets::{ActionMode, Component, Document, Form, Input, Key, Value, bounded_input},
 };
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use crate::{
     SpaceportWindow,
     config::{Theme, corners},
@@ -368,7 +368,7 @@ impl SpaceportWindow {
         let prompt = match request.document.prompt(prefix, &form.values) {
             Ok(prompt) => prompt,
             Err(error) => {
-                pane.error = Some(error.localize());
+                pane.error = Some(error.to_string());
                 cx.notify();
                 return;
             }

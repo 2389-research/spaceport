@@ -262,7 +262,7 @@ impl SpaceportWindow {
                             crate::storage_warning::warn_storage_failure("File transfer", source);
                             cleanup_failed =
                                 matches!(source, spaceport_client::Error::UploadCleanup { .. });
-                            error = Some(source.localize());
+                            error = Some(source.to_string());
                         }
                     }
                 }
@@ -274,7 +274,7 @@ impl SpaceportWindow {
         let accepted = match &state {
             FileTransfer::Waiting { transfer, text, .. } if cancelled || ready => {
                 if cancelled {
-                    error = Some(spaceport_client::Error::UploadCancelled.localize());
+                    error = Some(spaceport_client::Error::UploadCancelled.to_string());
                     Some(false)
                 } else {
                     let result = self.endpoints[self.selected_endpoint]

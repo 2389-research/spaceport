@@ -10,7 +10,6 @@ mod ports;
 mod tests;
 
 use super::{Watches, in_free_window, in_window, socket, target, window_for};
-use crate::i18n::Localize as _;
 use crate::{
     SpaceportWindow,
     browser::PageOpened,
@@ -146,7 +145,7 @@ fn select(
         // The window's own words, which its status bar shows too.
         Err(crate::Error::Endpoint(
             error @ crate::endpoint::Error::SurfaceSwitchingUnsupported,
-        )) => error.localize(),
+        )) => error.to_string(),
         Err(_) => format!("Spaceport could not switch to {label}"),
     };
     Response::error(ErrorCode::Failed, reason)

@@ -515,7 +515,10 @@ impl SpaceportWindow {
             }
             Target::Pane { terminal, .. } => {
                 let Some(backend) = self.core_terminals.hub.backend().cloned() else {
-                    self.show_flash(Flash::warning(fl!("error-connection-not-ready")), cx);
+                    self.show_flash(
+                        Flash::warning(crate::Error::ConnectionNotReady.to_string()),
+                        cx,
+                    );
                     return;
                 };
                 // The core answers over a socket: never on this thread.

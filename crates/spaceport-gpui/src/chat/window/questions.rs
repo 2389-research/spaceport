@@ -13,8 +13,9 @@ use super::super::{
     identity::{Host, Provider, Session as ProviderSession, incarnation},
 };
 use crate::SpaceportWindow;
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use gpui::{Context, KeyDownEvent, Window};
+use spaceport_chat_core::briefing_confirmation::Error as ConfirmationError;
 use spaceport_chat_core::briefing_pending::{
     Key as PendingKey, Pending, Request as PendingRequest,
 };
@@ -386,7 +387,7 @@ fn review_refusal(refusal: &stage::Refusal) -> String {
     match refusal {
         stage::Refusal::AlreadyReviewed => fl!("chat-question-review-already"),
         stage::Refusal::Nothing => fl!("chat-question-review-nothing"),
-        stage::Refusal::Handoff(handoff::Refusal::Delivery(error)) => error.localize(),
+        stage::Refusal::Handoff(handoff::Refusal::Delivery(error)) => error.to_string(),
         stage::Refusal::Handoff(handoff::Refusal::Reviewed(refusal)) => reviewed_refusal(refusal),
         stage::Refusal::Review(refusal) => reviewed_refusal(refusal),
     }
@@ -396,10 +397,10 @@ fn review_refusal(refusal: &stage::Refusal) -> String {
 fn reviewed_refusal(refusal: &ReviewRefusal) -> String {
     match refusal {
         ReviewRefusal::Answer(_) => fl!("chat-question-error-invalid"),
-        ReviewRefusal::Generation => fl!("error-chat-confirmation-generation"),
+        ReviewRefusal::Generation => ConfirmationError::Generation.to_string(),
         ReviewRefusal::Request | ReviewRefusal::Unreviewed => {
             fl!("chat-question-review-unavailable")
         }
-        ReviewRefusal::Stale => fl!("error-chat-confirmation-edited"),
+        ReviewRefusal::Stale => ConfirmationError::Edited.to_string(),
     }
 }

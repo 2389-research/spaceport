@@ -393,7 +393,7 @@ impl SpaceportWindow {
                     crate::notice::Cause::Input,
                     fl!(
                         "window-find-selection-scroll-failed",
-                        error = error.localize()
+                        error = error.to_string()
                     ),
                 );
                 self.selection_follow.pointer = None;
@@ -482,13 +482,16 @@ impl SpaceportWindow {
                     crate::notice::Cause::Input,
                     fl!(
                         "window-find-selection-not-copied",
-                        error = spaceport_client::Error::ResponseType.localize()
+                        error = spaceport_client::Error::ResponseType.to_string()
                     ),
                 );
             }
             Err(error) => self.notices.show(
                 crate::notice::Cause::Input,
-                fl!("window-find-selection-not-copied", error = error.localize()),
+                fl!(
+                    "window-find-selection-not-copied",
+                    error = error.to_string()
+                ),
             ),
         }
         cx.notify();

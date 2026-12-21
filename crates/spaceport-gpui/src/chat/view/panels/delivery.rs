@@ -20,7 +20,7 @@
 //! - [`Delivery::NotSent`]: no writer took it before the connection ended, so it
 //!   never arrived.
 //! - [`Delivery::Refused`]: the agent refused it, in the session's own words
-//!   ([`Localize::localize`]), because that refusal names which gate failed.
+//!   (its `Display`), because that refusal names which gate failed.
 //!
 //! [`Delivery::Pending`] is no result at all: an answer the agent has not
 //! acknowledged yet draws nothing here, and its form says it waits.
@@ -48,7 +48,7 @@
 use super::super::Hues;
 use crate::chat::question_form::Card;
 use crate::chat::question_form::receipts::Receipts;
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use crate::{SpaceportWindow, config::corners};
 use gpui::{prelude::*, *};
 use spaceport_chat_core::session::Delivery;
@@ -99,7 +99,7 @@ impl SpaceportWindow {
                 "refused",
                 Role::Alert,
                 fl!("chat-question-delivery-refused"),
-                refusal.localize(),
+                refusal.to_string(),
                 hues.red,
             ),
             // A settled command is never pending: an answer the agent has not

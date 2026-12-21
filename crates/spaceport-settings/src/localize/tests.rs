@@ -2,11 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use crate::{BackdropProblem, Error, ThemeParseError, session_identity, ssh_hosts, tab_layout};
-use spaceport_i18n::{
-    Locale, Localize,
-    assertions::{assert_localized, assert_verbatim},
-    set_locale,
-};
+use spaceport_i18n::{Locale, Localize, assertions::assert_verbatim, set_locale};
 use std::path::PathBuf;
 
 fn parse_int() -> std::num::ParseIntError {
@@ -14,8 +10,8 @@ fn parse_int() -> std::num::ParseIntError {
 }
 
 #[test]
-fn every_config_variant_has_a_message() {
-    assert_localized(&[
+fn every_config_variant_shows_its_display() {
+    assert_verbatim(&[
         Error::DeviceTheme {
             device: "ssh-build-box".into(),
             source: Box::new(Error::EmptyTheme),
@@ -118,36 +114,62 @@ fn every_session_identity_value_keeps_its_key_verbatim() {
     );
 }
 
+/// The palette setting names its own limits and table, apart from the
+/// `Display` line that only names the failed value.
 #[test]
-fn every_theme_parse_variant_has_a_message() {
-    assert_localized(&[
-        ThemeParseError::InvalidColor,
-        ThemeParseError::InvalidHex(parse_int()),
-        ThemeParseError::MissingPaletteColor,
-        ThemeParseError::InvalidPaletteIndex(parse_int()),
-        ThemeParseError::PaletteIndexOutOfRange,
-    ]);
+fn project_roots_says_which_setting_and_its_limits() {
+    set_locale(&Locale::FALLBACK);
+    let shown = Error::InvalidProjectRoots.localize();
+    assert_eq!(
+        shown,
+        "palette.project_roots must contain at most 16 nonempty paths of at most 8192 bytes"
+    );
+    assert_ne!(shown, Error::InvalidProjectRoots.to_string());
 }
 
 #[test]
-fn every_ssh_hosts_variant_has_a_message() {
-    assert_localized(&[
-        ssh_hosts::Error::InvalidTarget("-oProxyCommand=x".into()),
-        ssh_hosts::Error::TooMany(256),
-    ]);
+fn every_theme_parse_variant_shows_its_display() {
+    assert_verbatim(
+        &[
+            ThemeParseError::InvalidColor,
+            ThemeParseError::InvalidHex(parse_int()),
+            ThemeParseError::MissingPaletteColor,
+            ThemeParseError::InvalidPaletteIndex(parse_int()),
+            ThemeParseError::PaletteIndexOutOfRange,
+        ]
+        .map(|source| Error::ThemeLine {
+            line: 12,
+            key: "background".into(),
+            source,
+        }),
+    );
 }
 
 #[test]
-fn every_tab_layout_variant_has_a_message() {
-    assert_localized(&[tab_layout::Error::Unknown("ribbons".into())]);
+fn every_ssh_hosts_variant_shows_its_display() {
+    assert_verbatim(
+        &[
+            ssh_hosts::Error::InvalidTarget("-oProxyCommand=x".into()),
+            ssh_hosts::Error::TooMany(256),
+        ]
+        .map(Error::SshHosts),
+    );
 }
 
 #[test]
-fn every_backdrop_problem_has_a_message() {
-    assert_localized(&[
-        BackdropProblem::EmptyImage,
-        BackdropProblem::ImagePathEncoding,
-        BackdropProblem::Opacity,
-        BackdropProblem::RelativeImage,
-    ]);
+fn every_tab_layout_variant_shows_its_display() {
+    assert_verbatim(&[tab_layout::Error::Unknown("ribbons".into())]);
+}
+
+#[test]
+fn every_backdrop_problem_shows_its_display() {
+    assert_verbatim(
+        &[
+            BackdropProblem::EmptyImage,
+            BackdropProblem::ImagePathEncoding,
+            BackdropProblem::Opacity,
+            BackdropProblem::RelativeImage,
+        ]
+        .map(Error::InvalidBackdrop),
+    );
 }

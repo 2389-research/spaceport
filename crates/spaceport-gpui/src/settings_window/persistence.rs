@@ -693,7 +693,7 @@ impl SettingsWindow {
                         {
                             this.status = Some(fl!(
                                 "settings-saved-daemon-unqueued",
-                                error = error.localize()
+                                error = error.to_string()
                             ));
                         }
                     }

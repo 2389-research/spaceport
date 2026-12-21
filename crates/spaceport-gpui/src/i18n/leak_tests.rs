@@ -178,6 +178,12 @@ pub(crate) fn assert_translated(surface: &str, shown: &[String], data: &[String]
             .any(|line| spaceport_i18n::pseudo::is_marked(line)),
         "{surface} drew no translated text"
     );
+    assert_no_leaks(surface, shown, data);
+}
+
+/// Fails unless every line `shown` drew is a translated message or in `data`,
+/// for a state that may draw no translated message of its own.
+pub(crate) fn assert_no_leaks(surface: &str, shown: &[String], data: &[String]) {
     let leaks: Vec<_> = shown
         .iter()
         .map(|line| line.trim())

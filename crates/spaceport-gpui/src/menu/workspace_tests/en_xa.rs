@@ -33,7 +33,7 @@ fn names(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> Vec<Stri
         let menu = &view.menu;
         let fields = [
             menu.input.as_ref().map(|input| input.text.clone()),
-            // Errors keep their English until they are localized.
+            // Errors show their Display.
             menu.error.clone(),
             // The open worktree dialog's key hint.
             Some("ESC".to_owned()),

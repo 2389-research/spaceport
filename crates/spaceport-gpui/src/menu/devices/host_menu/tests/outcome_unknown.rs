@@ -1,7 +1,7 @@
 // ABOUTME: Checks that a saved-device edit whose CLI missed its deadline reads
 // ABOUTME: as an unknown outcome, and that a reported failure keeps its words.
 use super::*;
-use spaceport_i18n::{Locale, Localize, Pseudo};
+use spaceport_i18n::{Locale, Pseudo};
 use spaceport_remote::setup::Error;
 
 /// The error a removal that ran past its deadline leaves.
@@ -18,8 +18,8 @@ fn plain(text: &str) -> String {
     text.replace(['\u{2068}', '\u{2069}'], "")
 }
 
-/// A missed deadline reads in the reader's language, from the message the
-/// error names rather than its own Display text.
+/// A missed deadline says it may still finish, from the error's `Display`
+/// text in every locale.
 #[gpui::test]
 fn a_removal_that_timed_out_says_it_may_still_finish(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(fixture_window);
@@ -34,9 +34,8 @@ fn a_removal_that_timed_out_says_it_may_still_finish(cx: &mut TestAppContext) {
             // The device may be gone or still saved, so nothing pulses and
             // the notice does not call it a failure.
             assert!(view.menu.removing_devices.is_empty());
-            let said = view.notices.text().map(plain);
-            assert_eq!(said, Some(plain(&Error::RemoveTimeout.localize())));
-            assert_ne!(said, Some(Error::RemoveTimeout.to_string()));
+            let expected = Error::RemoveTimeout.to_string();
+            assert_eq!(view.notices.text(), Some(expected.as_str()));
         });
     });
     crate::i18n::show(&Locale::FALLBACK);

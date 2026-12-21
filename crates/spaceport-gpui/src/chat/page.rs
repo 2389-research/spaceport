@@ -6,11 +6,7 @@ mod error;
 
 pub(crate) use error::Error;
 
-use crate::{
-    SpaceportWindow,
-    i18n::{Localize, fl},
-    notifications::safe_text,
-};
+use crate::{SpaceportWindow, i18n::fl, notifications::safe_text};
 use gpui::{AppContext as _, Context, Window};
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
@@ -62,7 +58,7 @@ impl SpaceportWindow {
             let copied = copied.await;
             let _ = this.update_in(cx, |this, window, cx| match copied {
                 Ok(path) => this.open_chat_file(&pane_id, path, window, cx),
-                Err(error) => this.chat_page_failed(&pane_id, error.localize(), cx),
+                Err(error) => this.chat_page_failed(&pane_id, error.to_string(), cx),
             });
         })
         .detach();
@@ -88,7 +84,7 @@ impl SpaceportWindow {
                 cx.open_url(url.as_str());
                 self.show_flash(crate::window::Flash::success(fl!("chat-page-opened")), cx);
             }
-            Err(()) => self.chat_page_failed(pane_id, Error::NotFile.localize(), cx),
+            Err(()) => self.chat_page_failed(pane_id, Error::NotFile.to_string(), cx),
         }
     }
 }

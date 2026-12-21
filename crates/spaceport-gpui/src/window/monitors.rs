@@ -4,10 +4,7 @@
 // i18n: migrated
 
 use super::{Flash, SpaceportWindow};
-use crate::{
-    i18n::{Localize, fl},
-    port_forward::Report,
-};
+use crate::{i18n::fl, port_forward::Report};
 use gpui::{Context, Window};
 
 impl SpaceportWindow {
@@ -98,7 +95,7 @@ impl SpaceportWindow {
                             Flash::warning(fl!(
                                 "listening-ports-open-failed",
                                 port = key.port.to_string(),
-                                error = error.localize()
+                                error = error.to_string()
                             )),
                             cx,
                         );

@@ -1,12 +1,15 @@
 use super::*;
-use crate::window::file_drop::Error;
+use crate::{Error, window::file_drop::Error as FileDropError};
 
 #[test]
-fn every_file_drop_variant_has_a_message() {
-    assert_localized(&[
-        Error::Control,
-        Error::EmptyPath,
-        Error::Encoding,
-        Error::Size,
-    ]);
+fn every_file_drop_variant_shows_its_display() {
+    assert_verbatim(
+        &[
+            FileDropError::Control,
+            FileDropError::EmptyPath,
+            FileDropError::Encoding,
+            FileDropError::Size,
+        ]
+        .map(Error::FileDrop),
+    );
 }

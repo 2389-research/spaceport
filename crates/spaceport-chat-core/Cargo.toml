@@ -36,6 +36,5 @@ unicode-width.workspace           = true
 uuid.workspace                    = true
 
 [dev-dependencies]
-spaceport-i18n   = { features = ["test-support"], workspace = true }
 spaceport-remote = { features = ["test-support"], workspace = true }
 tempfile.workspace = true

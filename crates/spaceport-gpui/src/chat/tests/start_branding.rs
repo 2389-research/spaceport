@@ -1,7 +1,7 @@
 // ABOUTME: Checks chat-startup diagnostics and shipped-helper lookup.
 // ABOUTME: Preserves localized product/helper names and existing helper precedence.
 use super::*;
-use crate::{chat::start, i18n::Localize};
+use crate::chat::start;
 use spaceport_i18n::{Locale, Pseudo};
 
 const HELPER: &str = if cfg!(windows) {
@@ -31,7 +31,7 @@ fn chat_start_failures_name_spaceport() {
 }
 
 #[test]
-fn localized_chat_start_failures_preserve_product_and_helper_names() {
+fn chat_start_failures_preserve_product_and_helper_names() {
     for (error, helper) in [
         (StartError::NotConnected, None),
         (StartError::ProgramMissing, Some(HELPER)),
@@ -43,7 +43,7 @@ fn localized_chat_start_failures_preserve_product_and_helper_names() {
             Pseudo::Bidi.locale(),
         ] {
             crate::i18n::show(&locale);
-            let shown = error.localize();
+            let shown = error.to_string();
             crate::i18n::show(&Locale::FALLBACK);
             assert!(shown.contains("Spaceport"), "{locale:?}: {shown}");
             assert!(!shown.contains("Sheprd"), "{locale:?}: {shown}");

@@ -15,7 +15,7 @@ fn json() -> serde_json::Error {
 }
 
 #[test]
-fn every_own_variant_has_a_message() {
+fn every_own_variant_shows_its_display() {
     let path = PathBuf::from("/tmp/notes.md");
     let mut errors = vec![
         Error::AgentContext {
@@ -102,11 +102,11 @@ fn every_own_variant_has_a_message() {
     );
     #[cfg(target_os = "macos")]
     errors.push(Error::PageStack);
-    assert_localized(&errors);
+    assert_verbatim(&errors);
     assert_no_wire_words(&errors);
 }
 
-/// A message holding another error shows that error's own message.
+/// An error holding another error shows that error's own `Display` text.
 #[test]
 fn wrapped_errors_show_their_own_message() {
     crate::i18n::show(&Pseudo::Accented.locale());

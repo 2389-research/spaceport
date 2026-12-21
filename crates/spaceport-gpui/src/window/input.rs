@@ -6,7 +6,7 @@
 // i18n: migrated
 
 use super::SpaceportWindow;
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use crate::{
     connection::ConnectionBridge,
     terminal::{
@@ -274,7 +274,7 @@ impl SpaceportWindow {
         if let Err(error) = result {
             self.notices.show(
                 crate::notice::Cause::Input,
-                fl!("window-input-wheel-failed", error = error.localize()),
+                fl!("window-input-wheel-failed", error = error.to_string()),
             );
             // The rows asked for never left, so nothing may wait on them.
             self.presentation.scroll.clear();

@@ -4,7 +4,7 @@
 //! A terminal tab comes from the group's "+". Closing a group closes no tab:
 //! its tabs go to the group that takes its room.
 // i18n: migrated
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use crate::{
     SpaceportWindow,
     browser::{GroupId, Pick},
@@ -224,7 +224,7 @@ impl SpaceportWindow {
             // ACP chats turned off in Settings are a choice, not an
             // unsupported capability: the menu stays quiet.
             Err(crate::chat::StartError::Disabled) => {}
-            Err(error) => actions.push(Action::ChatUnavailable(error.localize())),
+            Err(error) => actions.push(Action::ChatUnavailable(error.to_string())),
         }
         if let Some((_, _, listed)) = self
             .selected_core_group()

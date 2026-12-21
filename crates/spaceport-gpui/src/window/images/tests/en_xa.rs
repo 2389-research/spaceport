@@ -1,6 +1,6 @@
 //! The `en-XA` leak test for a discarded image or paste: the status line
 //! and the notice's title and body are whole messages, with the error's own
-//! message inside.
+//! Display inside.
 use super::*;
 use crate::i18n::leak_tests::under_en_xa;
 use spaceport_i18n::pseudo::is_marked;
@@ -20,8 +20,8 @@ fn a_discarded_preparation_says_so_in_messages() {
                 for text in [notice.title.as_str(), body, status] {
                     assert!(is_marked(text), "not a message: {text}");
                 }
-                // The error inside is a message too, not its English Display.
-                assert!(!body.contains(&Error::ImageDecodeLimit.to_string()));
+                // The error inside is its English Display, as the log has it.
+                assert!(body.contains(&Error::ImageDecodeLimit.to_string()));
             });
         }
     });

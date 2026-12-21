@@ -5,7 +5,7 @@
 //! what the system will do at sign-in.
 // i18n: migrated
 use super::{PageState, SettingsWindow, catalog, ui};
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use crate::launch_at_login::{self, State};
 use gpui::{prelude::*, *};
 
@@ -51,7 +51,7 @@ impl SettingsWindow {
                     tracing::warn!(%error, "Could not change launch at login");
                     this.error = Some(fl!(
                         "settings-general-error-launch-at-login",
-                        error = error.localize()
+                        error = error.to_string()
                     ));
                 }
                 match state {
@@ -62,7 +62,7 @@ impl SettingsWindow {
                         if saved.is_ok() {
                             this.error = Some(fl!(
                                 "settings-general-error-launch-at-login",
-                                error = error.localize()
+                                error = error.to_string()
                             ));
                         }
                     }

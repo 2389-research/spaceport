@@ -195,7 +195,7 @@ impl SpaceportWindow {
         {
             self.notices.show(
                 crate::notice::Cause::Input,
-                fl!("window-input-failed", error = error.localize()),
+                fl!("window-input-failed", error = error.to_string()),
             );
             cx.notify();
             return false;
@@ -456,7 +456,7 @@ impl SpaceportWindow {
                         Err(error) => {
                             self.notices.show(
                                 crate::notice::Cause::Transfer,
-                                fl!("window-input-files-failed", error = error.localize()),
+                                fl!("window-input-files-failed", error = error.to_string()),
                             );
                             cx.notify();
                             Delivery::Refused
@@ -579,7 +579,7 @@ impl SpaceportWindow {
             Some(handle) => {
                 match ConnectionBridge::send_input(handle, &target.boot, &target.input, event) {
                     Ok(()) => return Delivery::Queued,
-                    Err(error) => error.localize(),
+                    Err(error) => error.to_string(),
                 }
             }
             None => crate::Error::NotConnected.localize(),

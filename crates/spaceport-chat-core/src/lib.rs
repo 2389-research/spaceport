@@ -24,7 +24,6 @@
 //! state those read.
 
 mod error;
-mod localize;
 
 pub mod briefing_actions;
 pub mod briefing_confirmation;

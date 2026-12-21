@@ -6,7 +6,7 @@
 //! two words a crate below the app cannot read — what an agent notice is about,
 //! and a client error's wording — and the status bar's line.
 // i18n: migrated
-use crate::i18n::{Localize, fl};
+use crate::i18n::fl;
 use std::time::Instant;
 
 #[cfg(test)]
@@ -52,9 +52,9 @@ pub(crate) fn status_text(live: &LiveState, local_error: Option<&str>, now: Inst
 /// from the snapshot the window already holds.
 pub(crate) use crate::notifications::context::describe;
 
-/// A refused command as the person reading it sees it, by the error's variant.
+/// A refused command's error as the person reading it sees it: its `Display`.
 pub(crate) fn localize(error: &spaceport_client::Error) -> String {
-    error.localize()
+    error.to_string()
 }
 
 #[cfg(test)]

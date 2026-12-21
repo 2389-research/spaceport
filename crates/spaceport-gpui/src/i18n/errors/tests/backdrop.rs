@@ -1,24 +1,27 @@
 use super::*;
-use crate::backdrop::Error;
+use crate::{Error, backdrop};
 use std::{io, path::PathBuf};
 
 #[test]
-fn every_backdrop_variant_has_a_message() {
+fn every_backdrop_variant_shows_its_display() {
     let path = || PathBuf::from("/tmp/sky.png");
-    assert_localized(&[
-        Error::Decode {
-            path: path(),
-            source: image::ImageError::IoError(io::Error::other("truncated")),
-        },
-        Error::EmptyImage,
-        Error::ImagePathEncoding,
-        Error::NotAFile { path: path() },
-        Error::Opacity,
-        Error::Read {
-            path: path(),
-            source: io::Error::other("disk on fire"),
-        },
-        Error::RelativeImage,
-        Error::TooLarge { path: path() },
-    ]);
+    assert_verbatim(
+        &[
+            backdrop::Error::Decode {
+                path: path(),
+                source: image::ImageError::IoError(io::Error::other("truncated")),
+            },
+            backdrop::Error::EmptyImage,
+            backdrop::Error::ImagePathEncoding,
+            backdrop::Error::NotAFile { path: path() },
+            backdrop::Error::Opacity,
+            backdrop::Error::Read {
+                path: path(),
+                source: io::Error::other("disk on fire"),
+            },
+            backdrop::Error::RelativeImage,
+            backdrop::Error::TooLarge { path: path() },
+        ]
+        .map(Error::Backdrop),
+    );
 }

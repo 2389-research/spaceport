@@ -289,8 +289,8 @@ pub enum Cutoff {
 /// reading.
 ///
 /// A refusal is a decision, not a fault: the caller asks for a fresh choice
-/// instead of searching another session's facts. Its text belongs to the
-/// client, which localizes it.
+/// instead of searching another session's facts. Its text belongs to
+/// `spaceport-chat-core`, whose search refusal words it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     /// Another connection generation read one of the two keys, so nothing
