@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity(), Pages {
                     when {
                         page == "briefing-detail" && phone.briefing?.detailSelection() != null ->
                             leaveBriefingDetail()
+                        page == "terminal" && canReturnToBriefing() -> returnToBriefing()
                         phone.selected != null -> goHome()
                         phone.pages.isNotEmpty() -> back()
                         else -> finish()
@@ -284,9 +285,13 @@ class MainActivity : ComponentActivity(), Pages {
     private fun openNow(host: HostProfile, agent: AgentRow?, workspaces: Boolean, nextWaiting: Boolean, briefing: BriefingOpened?) {
         rosterRefresh.cancel()
         handler.removeCallbacks(refresh)
+        val opened = briefingOpenResult(phone.briefing, briefing, phone.briefingReturn, host)
+        phone.briefingReturn = opened.pending
+        phone.briefingReturnPending = opened.reused
+        phone.briefingReturnScroll = null
+        phone.briefing = opened.screen
         phone.selected = host
         phone.pending = agent
-        phone.briefing = briefing?.let { BriefingRosterScreen(it) }
         phone.routed = false
         phone.revision = null
         phone.routeError = null
@@ -690,6 +695,10 @@ class MainActivity : ComponentActivity(), Pages {
         val screen = phone.briefing ?: return
         val generation = c.connectionGeneration
         val now = System.currentTimeMillis()
+        if (phone.briefingReturnPending) {
+            phone.briefingReturnPending = false
+            phone.briefingReturnScroll = screen.resume(view, generation, c.draft)?.position
+        }
         val detail = screen.detailSelection()
         if (detail != null) {
             drawBriefingDetail(view, generation, detail, now)
@@ -723,6 +732,19 @@ class MainActivity : ComponentActivity(), Pages {
                 briefingTerminalSpeech(briefingName(selection.key).ifEmpty { UNNAMED_AGENT })
             } ?: BRIEFING_TERMINAL_IDLE_SPEECH
         }
+        applyBriefingScroll()
+    }
+
+    /**
+     * Puts a returning Briefing screen back at the place its person left, once, after its roster or
+     * detail is drawn. The offset is the caller's own and is never recomputed from a row's new place.
+     */
+    private fun applyBriefingScroll() {
+        val target = phone.briefingReturnScroll ?: return
+        phone.briefingReturnScroll = null
+        if (target <= 0) return
+        val scroll = briefingScroll ?: return
+        scroll.post { if (briefingScroll === scroll) scroll.scrollTo(0, target) }
     }
 
     /**
@@ -761,6 +783,7 @@ class MainActivity : ComponentActivity(), Pages {
         val route = BriefingRoute.validate(view, generation, selection)
         val items = briefingDetailItems(view, generation, selection, route, ::briefingName, now, review)
         briefingDetail?.draw(items)
+        applyBriefingScroll()
     }
 
     /** The caller's own name for one roster row, from the projection the terminal reads. */
@@ -796,6 +819,35 @@ class MainActivity : ComponentActivity(), Pages {
     private fun leaveBriefingDetail() {
         val screen = phone.briefing ?: return
         if (screen.backToRoster() == null) return
+        render()
+    }
+
+    /**
+     * Whether Back on the terminal returns to the Briefing visit it was opened from, in place and
+     * without leaving the session, instead of leaving for Home.
+     */
+    private fun canReturnToBriefing(): Boolean {
+        val returning = phone.briefingReturn ?: return false
+        return page == "terminal" && returning.host == phone.selected
+    }
+
+    /**
+     * Returns from the terminal to the Briefing visit it was opened from, without leaving the
+     * session.
+     *
+     * The retained screen and its visit come back in the same connection generation, so
+     * [drawBriefing] restores the chosen row, its open detail, the place it was reading and the
+     * existing sendable draft. A visit whose row no longer resolves, or whose generation changed
+     * while the terminal was open, restores no row and inherits no sendable draft. Nothing is
+     * focused, sent or replayed.
+     */
+    private fun returnToBriefing() {
+        val returning = phone.briefingReturn ?: return
+        if (phone.selected != returning.host) return
+        phone.briefingReturn = null
+        phone.briefing = returning.screen
+        phone.briefingReturnPending = true
+        phone.briefingReturnScroll = null
         render()
     }
 
@@ -854,7 +906,8 @@ class MainActivity : ComponentActivity(), Pages {
         val view = c.view ?: return
         val screen = phone.briefing ?: return
         val position = briefingScroll?.scrollY ?: 0
-        answerBriefingTerminal(host, screen.openTerminal(host, view, c.connectionGeneration, position))
+        val draft = c.draft.destination?.takeIf { !c.draft.isEmpty }
+        answerBriefingTerminal(host, screen.openTerminal(host, view, c.connectionGeneration, position, draft))
     }
 
     /**
@@ -890,17 +943,18 @@ class MainActivity : ComponentActivity(), Pages {
                     val screen = phone.briefing
                     if (host != null && c != null && view != null && screen != null) {
                         val position = briefingScroll?.scrollY ?: 0
+                        val draft = c.draft.destination?.takeIf { !c.draft.isEmpty }
                         val answer =
                             if (page == "briefing-detail") {
                                 briefingDetailShortcut(
                                     press, event.repeatCount > 0, screen, host, view,
-                                    c.connectionGeneration, position,
+                                    c.connectionGeneration, position, draft,
                                 )
                             } else {
                                 val focused = currentFocus?.takeIf { it.parent === briefingRoster }?.tag as? RosterKey
                                 briefingRosterShortcut(
                                     press, event.repeatCount > 0, screen, host, view,
-                                    c.connectionGeneration, focused, position,
+                                    c.connectionGeneration, focused, position, draft,
                                 )
                             }
                         if (answer is BriefingShortcutAnswer.Requested) answerBriefingTerminal(host, answer.choice)

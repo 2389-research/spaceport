@@ -2,6 +2,7 @@
 // ABOUTME: Prepares the roster from the projection in hand, selects by stable key and opens nothing itself.
 package ai.spaceport.mobile
 
+import uniffi.spaceport_mobile.InputTarget
 import uniffi.spaceport_mobile.MobileView
 
 /**
@@ -60,7 +61,7 @@ internal sealed interface BriefingTerminalChoice {
  */
 internal class BriefingRosterScreen(
     /** The Home row this visit opened from, or null when no Home row opened it. */
-    private val opened: BriefingOpened? = null,
+    private var opened: BriefingOpened? = null,
 ) {
     private val visit = BriefingVisit()
 
@@ -96,6 +97,20 @@ internal class BriefingRosterScreen(
 
     /** The row this screen marks in [generation], or null while no row is selected. */
     fun selection(generation: Long): RosterSelection? = visit.selection(generation)
+
+    /**
+     * Re-opens this screen from the Home row a new Briefing entry tapped, keeping its visit for the
+     * return.
+     *
+     * [opened] is selected once the projection names it, as the first open does, only when the
+     * return restores no row: a visit that comes back keeps its own row and detail, and the tapped
+     * Home row never replaces it. A [resume] that restores the visit marks the seed applied, so the
+     * tapped row does not move the restored selection.
+     */
+    fun reopen(opened: BriefingOpened?) {
+        this.opened = opened
+        openedApplied = false
+    }
 
     /**
      * The row this screen's open detail is for, or null while the roster is shown.
@@ -143,16 +158,24 @@ internal class BriefingRosterScreen(
      * generation, an ended connection, another boot, a duplicated session or a pane no tab and
      * workspace places is withheld with its reason, and a request while a visit is in hand
      * changes nothing. A ready route names the exact pane the projection places, and the returned
-     * [BriefingTerminalChoice.Ready] carries the existing walk's own row for it. Nothing is
-     * focused, resized, attached to or sent here.
+     * [BriefingTerminalChoice.Ready] carries the existing walk's own row for it. [draft] is the
+     * unsent draft's destination at this moment, recorded for the return only: no text, attachment
+     * or permission to send travels with the visit. Nothing is focused, resized, attached to or
+     * sent here.
      */
     fun openTerminal(
         host: HostProfile,
         view: MobileView,
         generation: Long,
         position: Int = 0,
+        draft: InputTarget? = null,
     ): BriefingTerminalChoice =
-        answerTerminal(visit.openTerminal(view, generation, position), host, view, generation)
+        answerTerminal(
+            visit.openTerminal(view, generation, position, detail = detail != null, draft = draft),
+            host,
+            view,
+            generation,
+        )
 
     /**
      * The explicit Terminal request for the roster row [key], pressed while this screen's roster
@@ -164,8 +187,9 @@ internal class BriefingRosterScreen(
      * only when its route is ready and the caller is about to enter that terminal: a refused route
      * binds nothing, so the selection as it stood and the roster already drawn still match it and
      * no redraw is needed to keep them in step. A ready answer carries the existing walk's own row
-     * for that exact pane, and a request while a visit is in hand changes nothing. Nothing is
-     * focused, attached or sent here.
+     * for that exact pane, and a request while a visit is in hand changes nothing. [draft] is the
+     * unsent draft's destination at this moment, recorded for the return only. Nothing is focused,
+     * attached or sent here.
      */
     fun openTerminalFor(
         key: RosterKey,
@@ -173,9 +197,65 @@ internal class BriefingRosterScreen(
         view: MobileView,
         generation: Long,
         position: Int = 0,
+        draft: InputTarget? = null,
     ): BriefingTerminalChoice {
         val drawn = drawnIn ?: return BriefingTerminalChoice.Withheld(BriefingRefusal.ABSENT)
-        return answerTerminal(visit.openTerminalFor(view, generation, key, drawn, position), host, view, generation)
+        return answerTerminal(
+            visit.openTerminalFor(
+                view,
+                generation,
+                key,
+                drawn,
+                position,
+                detail = detail?.key == key,
+                draft = draft,
+            ),
+            host,
+            view,
+            generation,
+        )
+    }
+
+    /** Whether a terminal visit is in hand: this screen asked for a terminal and has not returned. */
+    fun awaitingReturn(): Boolean = visit.awaitingReturn()
+
+    /**
+     * Ends the terminal visit this screen left for and answers what the return restores, or null
+     * when no visit was in hand.
+     *
+     * [view] and [generation] are the projection and connection generation the caller holds now,
+     * and [draft] is the retained session's draft store. The row the person left is rebound to the
+     * generation now running through the same selection rule a tap uses, so a key the reading no
+     * longer names — another host, another daemon boot, a session listed twice or one it lists not
+     * at all — restores nothing rather than a same-named neighbour. A restored row keeps the open
+     * detail it was left from and the caller's own place; when nothing restores, the detail closes
+     * and the place is unset. [briefingRestoredDraft] answers the unsent draft's destination only
+     * for the same row, the same draft and the same generation, so a changed generation inherits no
+     * sendable draft.
+     *
+     * The visit is spent when it is read: a second return with no visit in hand answers null.
+     * Nothing is focused, resized, attached to, sent or replayed here.
+     */
+    fun resume(view: MobileView, generation: Long, draft: SessionDraft?): BriefingResumed? {
+        val back = visit.back(view, generation) ?: return null
+        val restored =
+            when (val choice = visit.select(view, generation, back.selection.key, generation)) {
+                is BriefingChoice.Named -> choice.selection
+                is BriefingChoice.Refused, BriefingChoice.AlreadyVisiting -> null
+            }
+        if (restored == null) {
+            detail = null
+            visit.forget()
+            return BriefingResumed(selection = null, detail = null, position = 0, draft = null)
+        }
+        detail = if (back.detail) restored else null
+        openedApplied = true
+        return BriefingResumed(
+            selection = restored,
+            detail = detail,
+            position = back.position,
+            draft = briefingRestoredDraft(back, draft, view.inputTarget),
+        )
     }
 
     /**
@@ -255,3 +335,117 @@ internal fun briefingTerminalRow(
             row.workspace == destination.workspace &&
             row.tab == destination.tab
     }
+
+/**
+ * The Briefing visit a person left for its terminal, kept in memory for their return.
+ *
+ * [host] names the saved session whose visit was left, so an entry for another session never adopts
+ * it; [screen] is the screen the person left, holding the visit in hand and the detail it showed.
+ * Nothing is persisted: a process death loses the return, and a later leave replaces it.
+ */
+internal class BriefingReturning(val host: HostProfile, val screen: BriefingRosterScreen) {
+    /** Nothing here prints a host, session, boot or pane id. */
+    override fun toString(): String = "BriefingReturning(redacted)"
+}
+
+/**
+ * What one open does with the Briefing screen in hand and the return record left by a terminal trip.
+ *
+ * [screen] is the Briefing screen the open shows (null for a terminal open), [reused] says whether
+ * it is the retained returning screen the caller resumes, and [pending] is the record that outlives
+ * this open.
+ */
+internal data class BriefingOpenResult(
+    val screen: BriefingRosterScreen?,
+    val reused: Boolean,
+    val pending: BriefingReturning?,
+)
+
+/**
+ * The Briefing screen and return record after an open of [host].
+ *
+ * [leaving] is the Briefing screen showing before this open, [briefing] is the Home row a Briefing
+ * entry tapped (null for every terminal and other open), and [pending] is the record left by an
+ * earlier Briefing trip. Only two opens keep a record: a Terminal request from a Briefing screen
+ * whose visit is in hand (the visit's own continuation) keeps that screen, and a Briefing entry for
+ * the same host adopts the retained screen and consumes the record. Every other open drops a stale
+ * record, so an explicit Home leave followed by a plain terminal open never makes Back resurrect
+ * the old Briefing visit. A backgrounded RESUME shortcut keeps the record by not opening at all.
+ */
+internal fun briefingOpenResult(
+    leaving: BriefingRosterScreen?,
+    briefing: BriefingOpened?,
+    pending: BriefingReturning?,
+    host: HostProfile,
+): BriefingOpenResult {
+    if (briefing == null) {
+        // A Terminal request from the Briefing screen in hand keeps its visit for the return; any
+        // other open drops a stale record so Back in a later terminal never lands in an old visit.
+        val kept =
+            if (leaving != null && leaving.awaitingReturn()) BriefingReturning(host, leaving)
+            else null
+        return BriefingOpenResult(screen = null, reused = false, pending = kept)
+    }
+    val returning = pending?.takeIf { it.host == host }
+    if (returning == null) {
+        return BriefingOpenResult(screen = BriefingRosterScreen(briefing), reused = false, pending = null)
+    }
+    returning.screen.reopen(briefing)
+    return BriefingOpenResult(screen = returning.screen, reused = true, pending = null)
+}
+
+/**
+ * What a return to a Briefing screen puts back for the row the person left.
+ *
+ * Every part is answered for the projection and generation the return was asked in. [selection]
+ * and [detail] are null when the recorded row no longer stands in this reading and generation;
+ * [position] is then 0 and [draft] null, so nothing of a stale visit is carried to a substitute
+ * row. [draft] is the unsent draft's exact destination only while that same draft still names the
+ * restored row and the live input target; it is a place the text may stay, never permission to send
+ * it by itself. The live send paths keep their own gate: [TerminalSurface.key], [TerminalSurface.text],
+ * [TerminalSurface.hardware] and [TerminalSurface.scroll] refuse unless the destination equals the
+ * surface's coherent target, and [TerminalDraftDialog] enables Send only through [SessionDraft.canSend]
+ * for that same `InputTarget`. Restoring this destination never bypasses those checks, and the draft
+ * text stays in its own [SessionDraft].
+ */
+internal data class BriefingResumed(
+    val selection: RosterSelection?,
+    val detail: RosterSelection?,
+    val position: Int,
+    val draft: InputTarget?,
+) {
+    /** No identifier or draft target is printed by a log line or failure message. */
+    override fun toString(): String =
+        "BriefingResumed(selection=$selection, detail=$detail, position=$position, " +
+            "draft=${if (draft == null) "none" else "redacted"})"
+}
+
+/**
+ * The unsent draft's exact destination when it may stay beside the row [back] restored, or null.
+ *
+ * A draft requires the same visit generation ([back]'s route is ready only when the row was chosen
+ * in the generation now running), the destination recorded when the person left, the same draft
+ * still holding unsent content for it, and the live input target naming that exact connection,
+ * boot, pane, popup and input epoch. Another generation, another boot, a replaced target, a draft
+ * retargeted during the visit, an empty draft and a popup target each answer null. The draft's text
+ * stays in its own [SessionDraft]; this returns a destination only and never authorizes a send.
+ * [BriefingResumed.draft] is that destination answer, cross-linked to the live gate every terminal
+ * key, text, scroll and Compose send still passes: [TerminalSurface] compares the destination to
+ * its coherent `target` by equality, and [TerminalDraftDialog] asks [SessionDraft.canSend] with the
+ * same `InputTarget` before enabling Send.
+ */
+internal fun briefingRestoredDraft(
+    back: BriefingReturn,
+    draft: SessionDraft?,
+    live: InputTarget?,
+): InputTarget? {
+    val ready = back.route as? BriefingRoute.Ready ?: return null
+    val recorded = back.draft ?: return null
+    val key = ready.destination.key
+    if (recorded.popupId != null) return null
+    if (recorded.bootId != key.bootId || recorded.paneId != key.paneId) return null
+    if (draft == null || draft.isEmpty) return null
+    if (live == null || live != recorded) return null
+    if (!draft.canSend(live)) return null
+    return recorded
+}

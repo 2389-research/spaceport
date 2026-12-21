@@ -2,6 +2,7 @@
 // ABOUTME: Reads a row without its terminal, revalidates its pane before entry, and returns the caller's place.
 package ai.spaceport.mobile
 
+import uniffi.spaceport_mobile.InputTarget
 import uniffi.spaceport_mobile.MobileView
 
 /**
@@ -83,22 +84,36 @@ internal sealed interface BriefingTerminal {
 }
 
 /**
- * What a return from a terminal visit leaves in hand: where the row routes now, and the caller's
- * own place in what it was reading.
+ * What a return from a terminal visit leaves in hand: the row the person left, where it routes now,
+ * the caller's own place in what it was reading, whether the detail was open and the unsent draft's
+ * destination.
  *
- * The two stay apart because each can fail while the other holds. [route] is answered against the
- * projection the caller holds at the return, so a pane that ended, was replaced, is listed twice or
- * belongs to another boot or connection comes back refused and the terminal stays shut. [position]
- * is the caller's own place, handed in when it asked for Terminal and kept verbatim: it is never
- * recomputed from [route], so a reading that reordered or retitled its sessions returns the person
- * to where they were reading and not to wherever the row now stands.
+ * [route] is answered against the projection the caller holds at the return, so a pane that ended,
+ * was replaced, is listed twice or belongs to another boot or connection comes back refused and the
+ * terminal stays shut. [position] is the caller's own place, handed in when it asked for Terminal
+ * and kept verbatim: it is never recomputed from [route], so a reading that reordered or retitled
+ * its sessions returns the person to where they were reading and not to wherever the row now
+ * stands. [detail] records that the person left from the row's detail, and [draft] names only the
+ * destination their unsent text belonged to, never its text or permission to send it, so a changed
+ * generation cannot inherit a sendable draft.
  */
 internal data class BriefingReturn(
+    /** The row the person left, by the key it carried and the generation it was chosen in. */
+    val selection: RosterSelection,
     /** The row's route to its pane now, or why this projection gives none. */
     val route: BriefingRoute,
     /** The caller's own place in what it was reading, unchanged from the Terminal request. */
     val position: Int,
-)
+    /** Whether the person left from the row's detail, so the return opens that detail again. */
+    val detail: Boolean = false,
+    /** The unsent draft's destination when the person left, or null when none was kept. */
+    val draft: InputTarget? = null,
+) {
+    /** No identifier, name or draft target is printed by a log line or failure message. */
+    override fun toString(): String =
+        "BriefingReturn(selection=$selection, route=$route, position=$position, detail=$detail, " +
+            "draft=${if (draft == null) "none" else "redacted"})"
+}
 
 /**
  * One Briefing roster row, its detail, and the separate terminal visit the person may open.
@@ -126,8 +141,13 @@ internal class BriefingVisit {
     /** The row the roster marks, which outlives the visit it opened. */
     private var chosen: RosterSelection? = null
 
-    /** The terminal visit in hand: the row it opened for, and where the caller was reading. */
-    private data class InHand(val anchor: BriefingAnchor, val position: Int)
+    /** The terminal visit in hand: the row it opened for, where the caller was reading and what it left. */
+    private data class InHand(
+        val anchor: BriefingAnchor,
+        val position: Int,
+        val detail: Boolean,
+        val draft: InputTarget?,
+    )
 
     /** The visit in hand, or null when the person is on the roster or on a row's detail. */
     private var visiting: InHand? = null
@@ -190,8 +210,11 @@ internal class BriefingVisit {
      * Opens the terminal for the row the person selected, because it asked for Terminal itself.
      *
      * [position] is the caller's own place in what it was reading, kept for the return and never
-     * read here. [view] and [generation] are the projection and connection generation the caller
-     * holds now, so the row is asked for its route again: the answer [select] gave is already old,
+     * read here. [detail] records that the request came from the row's detail, so the return reopens
+     * it, and [draft] is the unsent draft's destination at this moment, kept as a destination only:
+     * no text, attachment or permission to send travels with the visit. [view] and [generation] are
+     * the projection and connection generation the caller holds now, so the row is asked for its
+     * route again: the answer [select] gave is already old,
      * and a pane this projection no longer places must not be entered. A row from an earlier
      * generation, an ended connection, another boot or connection, a session the projection names
      * twice or not at all, a pane no tab and workspace of its own places, and a projection whose
@@ -203,12 +226,18 @@ internal class BriefingVisit {
      * nothing. No projection is kept here, and nothing is focused, resized, attached to, spawned,
      * connected, sent or replayed; the caller navigates through the path it already owns.
      */
-    fun openTerminal(view: MobileView, generation: Long, position: Int): BriefingTerminal {
+    fun openTerminal(
+        view: MobileView,
+        generation: Long,
+        position: Int,
+        detail: Boolean = false,
+        draft: InputTarget? = null,
+    ): BriefingTerminal {
         if (visiting != null) return BriefingTerminal.AlreadyVisiting
         val bound = chosen ?: return BriefingTerminal.NothingChosen
         return when (val route = BriefingRoute.validate(view, generation, bound)) {
             is BriefingRoute.Ready -> {
-                visiting = InHand(route.anchor, position)
+                visiting = InHand(route.anchor, position, detail, draft)
                 BriefingTerminal.Opened(route)
             }
 
@@ -233,18 +262,32 @@ internal class BriefingVisit {
         key: RosterKey,
         drawnIn: Long,
         position: Int,
+        detail: Boolean = false,
+        draft: InputTarget? = null,
     ): BriefingTerminal {
         if (visiting != null) return BriefingTerminal.AlreadyVisiting
         val bound = RosterSelection(key, drawnIn)
         return when (val route = BriefingRoute.validate(view, generation, bound)) {
             is BriefingRoute.Ready -> {
                 chosen = route.anchor.selection
-                visiting = InHand(route.anchor, position)
+                visiting = InHand(route.anchor, position, detail, draft)
                 BriefingTerminal.Opened(route)
             }
 
             is BriefingRoute.Refused -> BriefingTerminal.Refused(route.reason)
         }
+    }
+
+    /** Whether a terminal visit is in hand: the person asked for a terminal and has not returned. */
+    fun awaitingReturn(): Boolean = visiting != null
+
+    /**
+     * Drops the chosen row and any visit in hand, so a return that restores nothing leaves no stale
+     * selection for the next drawing or Terminal request.
+     */
+    fun forget() {
+        chosen = null
+        visiting = null
     }
 
     /**
@@ -259,12 +302,19 @@ internal class BriefingVisit {
      *
      * The place is the caller's own, returned exactly as it was handed to [openTerminal] rather
      * than recomputed from the route, so a reading that reordered or retitled its sessions returns
-     * the person to where they were reading. Nothing is replayed either: no request, draft or
-     * command follows the return.
+     * the person to where they were reading. The open detail and the draft destination come back
+     * unchanged, and the destination is never permission to send: the caller revalidates it before
+     * anything leaves. Nothing is replayed either: no request, draft or command follows the return.
      */
     fun back(view: MobileView, generation: Long): BriefingReturn? {
         val returned = visiting ?: return null
         visiting = null
-        return BriefingReturn(returned.anchor.restore(view, generation), returned.position)
+        return BriefingReturn(
+            selection = returned.anchor.selection,
+            route = returned.anchor.restore(view, generation),
+            position = returned.position,
+            detail = returned.detail,
+            draft = returned.draft,
+        )
     }
 }
