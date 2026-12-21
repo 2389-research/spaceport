@@ -3,7 +3,7 @@
 //! started by hand from the host menu or `spaceport ports forward` stays
 //! `Ended` with its reason until dismissed or restarted; one started by
 //! clicking a listed port's chip keeps its preferred local port and ends when
-//! the port stops being listed. The UI thread only starts and stops forwards
+//! the port stops being listed or its SSH child exits. The UI thread only starts and stops forwards
 //! and takes their reports on later ticks. Nothing reconnects. Ports are named
 //! by the caller, never discovered here.
 
@@ -21,8 +21,9 @@ use crate::{
 use spaceport_client::{ForwardEvent, PortForward};
 use std::num::NonZeroU16;
 
-/// Each forward or listed attempt is a process; a window never runs more than
-/// this many.
+/// A window keeps at most this many live forwards (hand-started or listed);
+/// a reopening listed attempt can briefly hold its old child beside the new
+/// one.
 const LIMIT: usize = 32;
 
 /// Where a forward came from, which decides what shows and what ends it.
@@ -32,7 +33,7 @@ pub(crate) enum Origin {
     /// in those lists and stays ended until dismissed or restarted.
     Manual,
     /// Started by clicking a listed port's chip; ends when the port stops
-    /// being listed at the address it dials.
+    /// being listed at the address it dials or its SSH child exits.
     Listed,
 }
 
@@ -79,6 +80,10 @@ pub(crate) struct Forward {
 
 impl Forward {
     pub fn remote_port(&self) -> NonZeroU16 {
+        debug_assert_ne!(
+            self.key.port, 0,
+            "a forward key always holds a non-zero port"
+        );
         NonZeroU16::new(self.key.port).unwrap_or(NonZeroU16::MIN)
     }
 
@@ -293,6 +298,10 @@ impl PortForwards {
         if blocked {
             return Err(Error::Duplicate(remote_port.get()).into());
         }
+        // One key holds one forward; a listed attempt replaces an ended or
+        // dead hand-started forward of the same key before the cap is read.
+        self.forwards
+            .retain(|forward| forward.key != *key || forward.origin == Origin::Listed);
         if self.running_count() >= LIMIT {
             return Err(Error::Limit(LIMIT).into());
         }
@@ -310,10 +319,6 @@ impl PortForwards {
                     })
                 })
         });
-        // One key holds one forward; a listed attempt replaces an ended or
-        // dead hand-started forward of the same key.
-        self.forwards
-            .retain(|forward| forward.key != *key || forward.origin == Origin::Listed);
         match self.listed_index(key) {
             Some(index) => {
                 let forward = &mut self.forwards[index];

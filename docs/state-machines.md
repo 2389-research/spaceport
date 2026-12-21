@@ -307,18 +307,19 @@ Other-platform execution remains a separate check.
 
 ## Click tunnel ownership — t9fk
 
-[`listening_ports/tunnel.rs`](../crates/spaceport-gpui/src/listening_ports/tunnel.rs) stores Idle, Opening, Open, and Reopening per key.
-`Tunnels::transition` owns every entry, state, and remembered-port write.
-Begin starts one attempt; Finish and Fail accept only that exact Arc identity.
-Close cancels activity while retaining port history; Forget also removes that history.
-Prune drops dead children, and close_all/Drop dispatch Forget for each owned entry.
-Reopening preserves an existing tunnel until its replacement succeeds.
+[`port_forward.rs`](../crates/spaceport-gpui/src/port_forward.rs) owns both hand-started and listed forwards in one `PortForwards` table keyed by target, remote address and port. Each key carries an `Origin` (Manual or Listed) and one `Forward` with its state, remembered local port, live tunnel, connecting attempt and hand-started handle; `listening_ports/tunnel.rs` keeps only the direct SSH child, attempt identity and port picking.
+`PortForwards::begin_listed`, `finish_listed`, `fail_listed`, `close_listed`, `retain_listed` and `close_all_listed` own every listed entry, state and remembered-port write; `insert`, `stop`, `retain_hosts` and `stop_all` own hand-started ones.
+Begin starts one attempt; Finish and Fail accept only that exact `Attempt` identity.
+Close cancels activity while retaining port history; an unlisted key is pruned once it holds neither a live child nor a remembered port.
+Prune drops dead children and unlisted keys, and close_all/Drop cancel attempts and drop listed entries while hand-started rows stay as `Ended`.
+A reopening listed attempt preserves an existing tunnel until its replacement succeeds.
 Stale successes drop and reap their own child without consuming a replacement.
-Open tunnels and pending attempts share the existing capacity bound.
+Live hand-started forwards and pending listed attempts share the one capacity bound.
 
 ### Verification
 
 - [Attempt tests](../crates/spaceport-gpui/src/listening_ports/tests/tunnel_attempts.rs) cover all cancellation paths and both completion orders.
+- [Port forward tests](../crates/spaceport-gpui/src/port_forward/tests.rs) and [forward reuse tests](../crates/spaceport-gpui/src/listening_ports/tests/forward_reuse.rs) cover the shared table, preferred ports, reuse and manual/listed lifecycle.
 - Two stale-completion regressions failed before the correction.
 - Clean listening-port checks passed 45 tests; scoped Clippy and quick checks passed.
 - Independent review checked exact children, retained port preferences, bounds, and cleanup.
