@@ -9,8 +9,8 @@
 //! never mints one, and nothing here holds a window, a socket or a message.
 //!
 //! What stays in `spaceport-gpui` for now: `rex::Monitor` as a window's view of
-//! one record, the input and screen channels, and the executor task that waits
-//! out a backoff, which reads the curve here and decides nothing itself.
+//! one record, the input and screen channels, and the window's executor loop
+//! that awaits its tick and drives the retry supervisor here (`supervisor`).
 //! Supervision without a window is
 //! [#1047](https://github.com/2389-research/spaceport/issues/1047)'s.
 
@@ -24,6 +24,7 @@ pub mod recovery;
 pub mod registry;
 pub mod session;
 pub mod subscription;
+pub mod supervisor;
 pub mod terminal;
 // keep-sorted end
 

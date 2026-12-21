@@ -1,5 +1,5 @@
 // ABOUTME: Wait out a lost Rex device's backoff on the window's executor, and open it again.
-// ABOUTME: Decide nothing here: the runtime's curve says when, this arms the one task that reads it.
+// ABOUTME: The window's adapter over the runtime's supervisor: the clock, the wake signals and the opener.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::Monitor;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -11,13 +11,11 @@ use spaceport_client::SleepClock;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use spaceport_endpoint::NetworkChanges;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+use spaceport_rex_runtime::supervisor::{self, Reading, Step};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use std::time::Instant;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::time::SystemTime;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-use std::time::{Duration, Instant};
-
-/// How often a waiting retry reads the clocks and the schedule.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-const TICK: Duration = Duration::from_millis(250);
 
 /// Arms the one supervisor task for `device`'s next attempt. Called when a
 /// connection ends, whether it carried a roster or failed to open; a device
@@ -36,8 +34,7 @@ pub(crate) fn arm(device: Option<String>, cx: &mut App) {
     let Some(monitor) = Monitor::find_mut(device.as_deref(), cx) else {
         return;
     };
-    let schedule = monitor.session.schedule_mut();
-    if schedule.review().is_some() || !schedule.waiting() || !schedule.take_arm() {
+    if !supervisor::arm(monitor.session.schedule_mut()) {
         return;
     }
     let timer = cx.background_executor().clone();
@@ -46,7 +43,7 @@ pub(crate) fn arm(device: Option<String>, cx: &mut App) {
         let mut clock = SleepClock::now();
         let mut network = spaceport_endpoint::network_changes();
         loop {
-            timer.timer(TICK).await;
+            timer.timer(supervisor::TICK).await;
             if !cx.update(|cx| step(watched.as_deref(), &mut clock, &mut network, cx)) {
                 break;
             }
@@ -84,20 +81,21 @@ fn step(
     let Some(monitor) = Monitor::find_mut(device, cx) else {
         return false;
     };
-    // Nothing is waiting: the attempt this task was armed for began, or a
-    // verified roster ended the epoch. A newer loss sets its own wait, which
-    // this task goes on to keep rather than leaving the device untried.
-    let schedule = monitor.session.schedule_mut();
-    if !schedule.waiting() {
-        return false;
+    // The runtime's supervisor decides whether to keep waiting or to open the
+    // device: this loop only supplies the clock reading and the opener. Nothing
+    // waiting means the attempt this task was armed for began or a verified
+    // roster ended the epoch; a newer loss sets its own wait, which this task
+    // goes on to keep rather than leaving the device untried.
+    let reading = Reading {
+        at: now,
+        slept,
+        moved,
+    };
+    match supervisor::step(monitor.session.schedule_mut(), reading) {
+        Step::Wait => true,
+        Step::Stop => false,
+        Step::Open => reconnect(device, cx),
     }
-    if slept || moved {
-        schedule.recheck(now);
-    }
-    if !schedule.due(now) {
-        return true;
-    }
-    reconnect(device, cx)
 }
 
 /// Opens one device without a gesture behind it. The attempt is refused by the
