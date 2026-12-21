@@ -55,7 +55,7 @@ fn visit(session: Key, offset: u32) -> Visit {
 /// A path that has left `visit` for a terminal, its detail `detail` rows down.
 fn left(visit: Visit, detail: u32) -> VisitPath {
     let mut path = VisitPath::default();
-    path.leave(visit, detail);
+    path.leave(visit, Some(detail));
     path
 }
 
@@ -279,7 +279,7 @@ fn a_later_leave_replaces_the_visit_before_it() {
     let first = pane("laptop", "boot-a", "w1:p1", "codex-1");
     let second = pane("laptop", "boot-a", "w2:p4", "claude-1");
     let mut path = left(visit(first.clone(), 2), 4);
-    path.leave(visit(second.clone(), 9), 1);
+    path.leave(visit(second.clone(), 9), Some(1));
 
     let live = [first, second];
     let returned = path
@@ -314,7 +314,7 @@ fn a_return_rearms_the_path_for_the_context_left_after_it() {
             .with_selection(second.clone())
             .with_anchor(ListAnchor::new(second.clone(), 9))
             .with_draft(second),
-        1,
+        Some(1),
     );
     let returned = path
         .restore(&live, generation(2))
@@ -396,7 +396,7 @@ fn a_reading_above_the_first_row_names_no_row() {
         Reading::default(),
         "a viewport top above the first row is the list at its own start"
     );
-    assert_eq!(reading.detail(), 0);
+    assert_eq!(reading.detail(), None);
 }
 
 #[test]
@@ -413,7 +413,7 @@ fn a_reading_inside_a_row_keeps_the_row_and_pixels_past_its_start() {
         }),
         "the viewport top is inside the first row, 30px past its start"
     );
-    assert_eq!(reading.detail(), 0);
+    assert_eq!(reading.detail(), None);
 }
 
 #[test]
@@ -430,7 +430,7 @@ fn a_reading_past_every_row_holds_the_last_row_at_its_end() {
         }),
         "a viewport top past the rows holds the last row at its end"
     );
-    assert_eq!(reading.detail(), 0);
+    assert_eq!(reading.detail(), None);
 }
 
 #[test]
@@ -439,13 +439,51 @@ fn a_reading_inside_the_detail_keeps_the_detail_pixels_past_its_start() {
     let rows = [row(&first, 100., 40.)];
     let reading = Reading::observe(px(150.), &rows, Some(detail(140., 120.)));
     assert_eq!(reading.row, None, "the detail is past every row");
-    assert_eq!(reading.detail(), 10);
+    assert_eq!(reading.detail(), Some(10));
 
     let past_end = Reading::observe(px(400.), &rows, Some(detail(140., 120.)));
     assert_eq!(
         past_end.detail(),
-        120,
+        Some(120),
         "the detail offset clamps to its height"
+    );
+}
+
+#[test]
+fn a_reading_at_the_detail_start_comes_back_at_the_detail_not_the_list_top() {
+    let key = desktop_pane("p0");
+    let rows = [row(&key, 100., 40.)];
+    let reading = Reading::observe(px(140.), &rows, Some(detail(140., 120.)));
+    assert_eq!(
+        reading.row, None,
+        "the viewport top is at the detail's start"
+    );
+    assert_eq!(
+        reading.detail(),
+        Some(0),
+        "the detail's own start is a place in the detail, not the list's top"
+    );
+
+    let mut path = DesktopReturn::default();
+    path.leave(reading.visit(key.clone(), generation(1)), reading.detail());
+    let returned = path.restore(&[key], generation(1)).expect("the visit left");
+    assert_eq!(
+        returned.detail,
+        Some(0),
+        "a detail offset of zero comes back with its own row"
+    );
+
+    let viewport = Bounds::new(point(px(0.), px(100.)), size(px(800.), px(400.)));
+    assert_eq!(
+        Spot::Detail { past: 0 }.offset_in(
+            point(px(0.), px(-40.)),
+            viewport,
+            &[],
+            Some(detail(260., 500.)),
+            point(px(0.), px(600.)),
+        ),
+        Some(point(px(0.), px(-200.))),
+        "the return puts the detail's start under the viewport's top"
     );
 }
 
@@ -577,7 +615,7 @@ fn a_desktop_return_resolves_its_own_session_after_the_list_moves() {
         DesktopVisit::new(second.clone(), generation(1))
             .with_selection(second.clone())
             .with_anchor(ListAnchor::new(first.clone(), 12)),
-        0,
+        None,
     );
     // The reading now lists the two sessions the other way round.
     let live = [second, first];

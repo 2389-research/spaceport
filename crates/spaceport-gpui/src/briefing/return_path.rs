@@ -74,9 +74,11 @@ impl<H, T, C> Default for ReturnPath<H, T, C> {
 }
 
 impl<H, T, C> ReturnPath<H, T, C> {
-    /// Keeps `visit`, and the whole rows its detail had scrolled past, for the
-    /// person's return. A later leave replaces the one before it.
-    pub(crate) fn leave(&mut self, visit: VisitReturn<H, T, C>, detail: u32) {
+    /// Keeps `visit`, and the whole pixels its detail had scrolled past its
+    /// start while the person was reading inside the detail, for the person's
+    /// return. `None` leaves a person who was reading the roster rows or above
+    /// them. A later leave replaces the one before it.
+    pub(crate) fn leave(&mut self, visit: VisitReturn<H, T, C>, detail: Option<u32>) {
         self.pending = Some(Pending { detail, visit });
     }
 }
@@ -105,7 +107,7 @@ where
         let pending = self.pending.take()?;
         let restored = pending.visit.restore(live, now);
         Some(Returned {
-            detail: restored.selection.map(|_| pending.detail),
+            detail: restored.selection.and(pending.detail),
             restored,
         })
     }
@@ -113,8 +115,10 @@ where
 
 /// One visit waiting for its return, and where its detail was reading.
 struct Pending<H, T, C> {
-    /// Whole rows the detail of the selected row had scrolled past its start.
-    detail: u32,
+    /// Whole pixels the detail of the selected row had scrolled past its start,
+    /// while the viewport top was inside the detail; `None` while the person
+    /// was reading the roster rows or above them.
+    detail: Option<u32>,
     visit: VisitReturn<H, T, C>,
 }
 
@@ -122,9 +126,10 @@ struct Pending<H, T, C> {
 /// list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Returned {
-    /// The whole rows the detail of the returned selection had scrolled past,
-    /// set only while that selection comes back. A caller clamps it to the
-    /// row's own height.
+    /// The whole pixels the detail of the returned selection had scrolled past
+    /// its start, set only while that selection comes back and the visit was
+    /// left reading inside the detail (zero is the detail's own start). A
+    /// caller clamps it to the detail's height.
     pub(crate) detail: Option<u32>,
     /// The client's resolution: the session, the selection, the list's reading
     /// position and the row the unsent text may stay beside, each set only
@@ -140,8 +145,9 @@ pub(crate) struct Reading {
     /// is above the first row or the reading is inside the detail.
     row: Option<RowReading>,
     /// Whole pixels the detail had scrolled past its start, while the viewport
-    /// top is inside the detail; zero otherwise.
-    detail: u32,
+    /// top is inside the detail (zero is the detail's own start); `None` while
+    /// the top is above the rows or reading the rows.
+    detail: Option<u32>,
 }
 
 /// The roster row a scroll viewport's top was in.
@@ -167,7 +173,7 @@ impl Reading {
             && viewport_top >= detail.top()
         {
             return Self {
-                detail: whole(viewport_top - detail.top()).min(whole(detail.size.height)),
+                detail: Some(whole(viewport_top - detail.top()).min(whole(detail.size.height))),
                 row: None,
             };
         }
@@ -181,7 +187,7 @@ impl Reading {
             return Self::default();
         };
         Self {
-            detail: 0,
+            detail: None,
             row: Some(RowReading {
                 key: key.clone(),
                 past: whole(viewport_top - bounds.top()).min(whole(bounds.size.height)),
@@ -189,8 +195,9 @@ impl Reading {
         }
     }
 
-    /// Whole pixels the detail had scrolled past its start, for the leave.
-    pub(crate) fn detail(&self) -> u32 {
+    /// Whole pixels the detail had scrolled past its start, for the leave, or
+    /// `None` while the person was reading the roster rows or above them.
+    pub(crate) fn detail(&self) -> Option<u32> {
         self.detail
     }
 
@@ -213,7 +220,8 @@ pub(crate) enum Spot {
     /// The roster row `key`, with the viewport top `past` whole pixels past its
     /// start.
     Row { key: Key, past: u32 },
-    /// The detail, with the viewport top `past` whole pixels past its start.
+    /// The detail, with the viewport top `past` whole pixels past its start;
+    /// zero is the detail's own start.
     Detail { past: u32 },
 }
 

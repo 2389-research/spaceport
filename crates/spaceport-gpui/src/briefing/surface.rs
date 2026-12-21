@@ -190,15 +190,15 @@ impl BriefingSurface {
         }
     }
 
-    /// The visit this surface's person leaves for its terminal, and the whole
-    /// pixels its detail had scrolled past its start, or `None` while no row is
-    /// chosen.
+    /// The visit this surface's person leaves for its terminal and, while they
+    /// were reading inside the detail, the whole pixels it had scrolled past
+    /// its start; `None` while no row is chosen.
     ///
     /// The reading position comes from the last frame this surface laid out:
     /// its rows, its detail and its scroll viewport. A surface no frame has laid
     /// out yet records the chosen row alone, so a return still puts the row
     /// back.
-    fn leaving(&self, generation: ConnectionGeneration) -> Option<(DesktopVisit, u32)> {
+    fn leaving(&self, generation: ConnectionGeneration) -> Option<(DesktopVisit, Option<u32>)> {
         let selection = self.visit.selection()?;
         let reading = Reading::observe(
             self.scroll.bounds().top(),
@@ -260,13 +260,13 @@ impl BriefingSurface {
 ///
 /// `returned` is the return path's answer and `live` the reading's rows in
 /// order; the row is an index into `live`. A detail offset the visit was left
-/// with says the person was reading inside the detail, so it comes back instead
-/// of the list anchor; a zero offset is the column's start, where the list
-/// anchor is the place to put back.
+/// with says the person was reading inside the detail (zero is the detail's own
+/// start), so it comes back instead of the list anchor; a leave that recorded
+/// no detail offset puts the list anchor back.
 fn restored_reading(returned: Option<&Returned>, live: &[Key]) -> Option<(usize, Option<Spot>)> {
     let returned = returned?;
     let row = returned.restored.selection?;
-    if let Some(past) = returned.detail.filter(|past| *past > 0) {
+    if let Some(past) = returned.detail {
         return Some((row, Some(Spot::Detail { past })));
     }
     let anchor = returned.restored.anchor.and_then(|anchor| {
@@ -348,8 +348,15 @@ impl SpaceportWindow {
             briefing_return.restore(&live, endpoints[index].briefing_attachment().generation());
         if let Some((row, spot)) = restored_reading(returned.as_ref(), &live) {
             let selection = Selection::new(live[row].clone());
-            let _ = surface.visit.choose_row(&mut endpoints[index], selection);
-            surface.restored = spot;
+            // A row this window cannot open keeps its notice and takes no
+            // reading position with it; the visit was not restored.
+            if surface
+                .visit
+                .choose_row(&mut endpoints[index], selection)
+                .is_ok()
+            {
+                surface.restored = spot;
+            }
         } else if let Ok(selection) = clicked {
             let _ = surface.visit.choose_row(&mut endpoints[index], selection);
         }
