@@ -48,6 +48,19 @@ class MessagesTests(unittest.TestCase):
         self.assertEqual(ftl.references, {"menu-quit", "menu-tabs", "menu-long"})
         self.assertEqual((ftl.language, ftl.feature), ("en-US", "menu"))
 
+    def test_continuation_lines_join_the_value_and_the_label_comment_marks_it(self) -> None:
+        ftl = messages(
+            "# i18n: label\n"
+            "menu-quit = Quit\n"
+            "menu-note = First line\n"
+            "    second line\n"
+            "    .title = Title\n"
+        )
+        self.assertEqual(
+            ftl.values, {"menu-quit": "Quit", "menu-note": "First line second line"}
+        )
+        self.assertEqual(ftl.labels, {"menu-quit"})
+
 
 class CheckTests(unittest.TestCase):
     def files(self, *texts: tuple[Path, str]):
@@ -238,5 +251,67 @@ class DuplicatesTests(unittest.TestCase):
         errors = self.errors("1\tcrates/a/src/tests.rs\n", sources)
         self.assertEqual(len(errors), 1)
         self.assertIn("lists 1, the file has 0", errors[0])
+
+
+class DisplayDuplicatesTests(unittest.TestCase):
+    ERROR = Path("crates/a/src/error.rs")
+
+    def test_a_message_matching_a_display_literal_is_reported(self) -> None:
+        ftl = messages("error-connection-not-ready = The connection is not ready. Try again.\n")
+        sources = {
+            self.ERROR: (
+                "#[derive(thiserror::Error)]\n"
+                "pub enum Error {\n"
+                "    #[error(\n"
+                '        "The connection is not ready. Try again."\n'
+                "    )]\n"
+                "    ConnectionNotReady,\n"
+                "}\n"
+            ),
+            Path("crates/a/src/menu.rs"): (
+                'match error { Error::ConnectionNotReady => fl!("error-connection-not-ready") }\n'
+            ),
+        }
+        self.assertEqual(
+            check_i18n.display_duplicates([ftl], sources),
+            [
+                (
+                    f"{EN}:1: error-connection-not-ready repeats the Display text of"
+                    f" {self.ERROR}:4 — show Display unless the person's words differ"
+                    " (docs/i18n.md)"
+                )
+            ],
+        )
+
+    def test_a_message_with_its_own_words_passes(self) -> None:
+        ftl = messages("sidebar-rex-end-gone = That Rex workspace is no longer listed.\n")
+        sources = {
+            self.ERROR: (
+                '    #[error("The Rex workspace is no longer listed on this device.")]\n'
+                "    Gone,\n"
+            ),
+        }
+        self.assertEqual(check_i18n.display_duplicates([ftl], sources), [])
+
+    def test_a_ui_label_marked_i18n_label_is_exempt(self) -> None:
+        sources = {self.ERROR: '#[error("Rex is busy.")]\n'}
+        marked = messages(
+            "# i18n: label — the sidebar's own badge, not the error.\n"
+            "status-rex-busy = Rex is busy.\n"
+        )
+        self.assertEqual(check_i18n.display_duplicates([marked], sources), [])
+        unmarked = messages("status-rex-busy = Rex is busy.\n")
+        self.assertEqual(len(check_i18n.display_duplicates([unmarked], sources)), 1)
+
+    def test_placeables_translations_and_test_displays_are_not_compared(self) -> None:
+        english = messages("error-count = { $count } tabs remain.\nerror-busy = Rex is busy.\n")
+        french = messages(
+            "error-busy = Rex is busy.\n", Path("crates/app/locales/fr/menu.ftl")
+        )
+        sources = {
+            self.ERROR: '#[error("{ $count } tabs remain.")]\n',
+            Path("crates/a/src/tests.rs"): '#[error("Rex is busy.")]\n',
+        }
+        self.assertEqual(check_i18n.display_duplicates([english, french], sources), [])
 if __name__ == "__main__":
     unittest.main()
