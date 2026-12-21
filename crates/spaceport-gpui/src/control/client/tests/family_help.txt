@@ -232,10 +232,12 @@ spaceport host tag ID [TAG...]
 spaceport rex list
     Read the app's last Rex observation without starting or joining Rex.
     Check the state before using the roster. Exits 8 when Rex is disabled.
-spaceport rex agents [QUERY]
+spaceport rex agents [QUERY] [--state STATE] [--target TARGET]
     Every connected device's agents, each device's most urgent first, with the
     device's connection state and last observation. QUERY matches a host,
-    session, block, agent, kind or state. Exits 8 when Rex is disabled.
+    session, block, agent, report, app, owner, kind, reason or state. --state
+    keeps one state: blocked, error, working, done, idle, unknown or no-report.
+    --target keeps one saved device. Exits 8 when Rex is disabled.
 spaceport rex watch [--after INSTANCE:REVISION] [--wait SECONDS]
     Those rows as they change: one line per changed row, starting with the
     cursor to resume after it. The first wake prints every row. --json writes

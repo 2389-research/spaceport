@@ -446,7 +446,18 @@ pub(crate) fn run(invocation: Invocation) -> ExitCode {
         ControlCommand::Host(command) => hosts::host(command, &context),
         ControlCommand::Workspace(command) => workspace::workspace(command, &context),
         ControlCommand::Rex(op) => rex::run(&context, op),
-        ControlCommand::RexAgents(query) => rex::agents(&context, query),
+        ControlCommand::RexAgents {
+            query,
+            state,
+            target,
+        } => rex::agents(
+            &context,
+            crate::rex_filter::Filter {
+                query,
+                state,
+                target,
+            },
+        ),
         ControlCommand::RexWatch { after, wait, jsonl } => {
             rex::watch::run(after, wait, jsonl || context.json, &context)
         }

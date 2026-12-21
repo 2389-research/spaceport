@@ -167,8 +167,35 @@ pub(crate) struct Row {
 }
 
 impl Row {
+    /// What a search names: the row's title, label, program, native IDs, the
+    /// state word it shows and every report's text, app and owner.
     pub(crate) fn matches(&self, query: &str) -> bool {
-        query.is_empty() || self.title.to_lowercase().contains(query)
+        if query.is_empty() {
+            return true;
+        }
+        let query = query.to_lowercase();
+        let has = |text: &str| text.to_lowercase().contains(&query);
+        [
+            Some(self.title.as_str()),
+            Some(self.label.as_str()),
+            Some(self.key.0.as_ref()),
+            Some(self.key.1.as_ref()),
+            self.agent.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .any(has)
+            || self
+                .state
+                .is_some_and(|state| has(fleet::state_word(state, self.reported)))
+            || self.reports.iter().any(|report| report.matches(&query))
+    }
+
+    /// What the terminal says it is doing, and why it holds its state: the
+    /// most urgent report that gives either. A blocked child names itself
+    /// under an idle parent. Never screen text.
+    pub(crate) fn activity(&self) -> Option<String> {
+        fleet::driving(&self.reports).and_then(fleet::Report::activity)
     }
 }
 

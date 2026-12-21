@@ -5,6 +5,7 @@ use crate::sidebar::layout_tests::snapshot;
 
 mod labels;
 mod notes;
+mod rex;
 
 #[test]
 fn find_ignores_case_and_measures_the_original_bytes() {

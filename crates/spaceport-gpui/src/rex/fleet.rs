@@ -5,6 +5,7 @@ use crate::control::Cursor;
 use gpui::App;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use spaceport_rex_client::{Owner, Unknown};
 
 /// Every connected Rex device and the agents its roster names, each device's
 /// most urgent first. A window's own surface and the saved devices it keeps
@@ -17,7 +18,7 @@ pub(crate) struct Fleet {
 
 /// The schema name and version every fleet document declares, so a reader
 /// can tell the shape it knows from one it must refuse.
-pub(crate) const SCHEMA: &str = "rex.fleet.v1";
+pub(crate) const SCHEMA: &str = "rex.fleet.v2";
 
 /// One answer about the fleet: `rex agents` prints the current one, and each
 /// `rex watch` wake carries the one that changed.
@@ -71,6 +72,10 @@ pub(crate) struct Device {
 
 /// One terminal whose creator reports status, which is what makes it an agent.
 /// A block that names no program is listed too: its state still matters.
+///
+/// Its device's `target`, `session_id` and `block_id` together are its stable
+/// server-scoped ID: two hosts that share both IDs stay apart, and no separate
+/// ID field is added to the schema.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub(crate) struct Agent {
     pub(crate) session_id: String,
@@ -105,30 +110,73 @@ pub(crate) struct Report {
     /// Why it holds that state, when it gives a reason.
     pub(crate) reason: Option<String>,
     pub(crate) updated_at: Option<u64>,
+    /// The program the record names, when it names one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) app: Option<String>,
+    /// The process that owns the terminal, when the server names one. It is
+    /// process state and never agent or connection state.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) owner: Option<Owner>,
+    /// A bounded progress reading, when the server sends one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) progress: Option<u8>,
+    /// Fields a newer server sent that this client does not know, bounded.
+    #[serde(default, skip_serializing_if = "Unknown::is_empty")]
+    pub(crate) unknown: Unknown,
+}
+
+pub(crate) use crate::rex_filter::{Filter, StateFilter};
+
+impl StateFilter {
+    /// Whether `agent` stands in the state this filter names. A terminal with
+    /// no report is `no-report`, never `unknown`.
+    pub(crate) fn matches(self, agent: &Agent) -> bool {
+        match self {
+            Self::NoReport => agent.state == State::Unknown && !agent.reported,
+            Self::Unknown => agent.state == State::Unknown && agent.reported,
+            Self::Blocked => agent.state == State::Blocked,
+            Self::Error => agent.state == State::Error,
+            Self::Working => agent.state == State::Working,
+            Self::Done => agent.state == State::Done,
+            Self::Idle => agent.state == State::Idle,
+        }
+    }
 }
 
 impl Fleet {
-    /// Keep the agents a search names, and the devices that still have one.
-    /// A device whose target matches keeps every agent it has: one search
-    /// covers both a host and the work on it.
-    pub(crate) fn retain_matching(&mut self, query: Option<&str>) {
-        let Some(query) = query
+    /// Keep the devices and agents `filter` names. A device whose target
+    /// matches the query keeps every agent it has: one search covers both a
+    /// host and the work on it. A state filter still narrows those agents, and
+    /// drops a device left with none.
+    pub(crate) fn retain(&mut self, filter: &Filter) {
+        if let Some(target) = filter.target.as_deref() {
+            self.devices
+                .retain(|device| device.target.as_deref() == Some(target));
+        }
+        if let Some(query) = filter
+            .query
+            .as_deref()
             .map(str::to_lowercase)
             .filter(|query| !query.is_empty())
-        else {
-            return;
-        };
-        let mut kept = Vec::new();
-        for mut device in std::mem::take(&mut self.devices) {
-            let named = device.target_name().contains(&query);
-            if !named {
-                device.agents.retain(|agent| agent.matches(&query));
+        {
+            let mut kept = Vec::new();
+            for mut device in std::mem::take(&mut self.devices) {
+                let named = device.target_name().contains(&query);
+                if !named {
+                    device.agents.retain(|agent| agent.matches(&query));
+                }
+                if named || !device.agents.is_empty() {
+                    kept.push(device);
+                }
             }
-            if named || !device.agents.is_empty() {
-                kept.push(device);
-            }
+            self.devices = kept;
         }
-        self.devices = kept;
+        if let Some(state) = filter.state {
+            for device in &mut self.devices {
+                device.agents.retain(|agent| state.matches(agent));
+            }
+            self.devices.retain(|device| !device.agents.is_empty());
+        }
     }
 }
 
@@ -156,6 +204,13 @@ impl Agent {
             || self.reports.iter().any(|report| report.matches(query))
     }
 
+    /// What this agent says it is doing, and why it holds its state: the most
+    /// urgent report that gives either. A blocked child names itself under an
+    /// idle parent. Never screen text.
+    pub(crate) fn activity(&self) -> Option<String> {
+        driving(&self.reports).and_then(Report::activity)
+    }
+
     /// A block that reports status is an agent, even when it names no program.
     fn of(row: &Row, observation: &Observation) -> Option<Self> {
         Some(Self {
@@ -181,6 +236,15 @@ impl Agent {
     }
 }
 
+/// The most urgent report that says what an agent is doing or why it holds
+/// its state. A blocked child names itself under an idle parent.
+pub(crate) fn driving(reports: &[Report]) -> Option<&Report> {
+    reports
+        .iter()
+        .filter(|report| report.title.is_some() || report.reason.is_some())
+        .min_by_key(|report| report.state)
+}
+
 impl Report {
     /// The server sends these strings: bound them, and drop control characters.
     pub(crate) fn of(record: &spaceport_rex_client::Record) -> Self {
@@ -194,15 +258,44 @@ impl Report {
                 .and_then(|title| bounded(title, 256)),
             reason: record.msg.as_deref().and_then(|msg| bounded(msg, 256)),
             updated_at: timestamp(&record.updated_at),
+            app: record.app.as_deref().and_then(|app| bounded(app, 128)),
+            owner: record.owner.as_ref().and_then(|owner| {
+                bounded(&owner.name, 128).map(|name| Owner {
+                    name,
+                    pid: owner.pid,
+                })
+            }),
+            progress: record.progress,
+            unknown: record.unknown.clone(),
         }
     }
 
-    fn matches(&self, query: &str) -> bool {
+    /// What this report says is happening: its title, and the reason it
+    /// holds its state when that says more. Never screen text.
+    pub(crate) fn activity(&self) -> Option<String> {
+        let title = self.title.as_deref().filter(|title| !title.is_empty());
+        let reason = self.reason.as_deref().filter(|reason| !reason.is_empty());
+        match (title, reason) {
+            (Some(title), Some(reason)) if title != reason => Some(format!("{title} · {reason}")),
+            (Some(text), _) | (None, Some(text)) => Some(text.to_owned()),
+            (None, None) => None,
+        }
+    }
+
+    pub(crate) fn matches(&self, query: &str) -> bool {
         let has = |text: &str| text.to_lowercase().contains(query);
         has(&self.id)
             || self.kind.as_deref().is_some_and(has)
             || self.title.as_deref().is_some_and(has)
             || self.reason.as_deref().is_some_and(has)
+            || self.app.as_deref().is_some_and(has)
+            || self
+                .owner
+                .as_ref()
+                .is_some_and(|owner| has(&owner.name) || has(&owner.pid.to_string()))
+            || self
+                .progress
+                .is_some_and(|progress| has(&progress.to_string()))
             || has(state_word(self.state, true))
     }
 }
