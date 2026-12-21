@@ -21,6 +21,8 @@ use std::{
 
 mod briefing;
 mod briefing_open;
+#[cfg(feature = "integration-test")]
+mod capture;
 mod catalog;
 mod config_reload;
 mod error;
@@ -941,6 +943,9 @@ impl SpaceportWindow {
     ) -> bool {
         if self.menu.page.is_some() {
             return false;
+        }
+        if self.briefing_surface.take().is_some() {
+            cx.notify();
         }
         if self.select_endpoint(endpoint, cx).is_err() {
             return false;

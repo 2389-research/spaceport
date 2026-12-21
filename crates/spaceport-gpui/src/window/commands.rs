@@ -212,6 +212,9 @@ impl SpaceportWindow {
         if self.menu.page.is_some() {
             return false;
         }
+        if self.briefing_surface.take().is_some() {
+            cx.notify();
+        }
         let navigated = self.dispatch_navigation(target, cx);
         if navigated {
             self.leave_core_group(cx);

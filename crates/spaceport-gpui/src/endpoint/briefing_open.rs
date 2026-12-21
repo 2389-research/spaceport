@@ -11,9 +11,23 @@
 //! attaches to or writes a terminal, sends input or answers a request.
 
 use super::Endpoint;
-use crate::briefing::open::{self, Refusal};
+use crate::briefing::{
+    open::{self, Refusal},
+    selection::Selection,
+};
 
 impl Endpoint {
+    /// The exact pane this endpoint's Briefing reading may open for the session
+    /// `selection` names, or why it opens none.
+    ///
+    /// The selection is resolved by its stable key against this endpoint's own
+    /// reading and the accepted pane then verified against the snapshot this
+    /// endpoint shows, so a delayed click never opens whichever session now
+    /// holds the pane.
+    pub(crate) fn briefing_open_selection(&self, selection: &Selection) -> Result<String, Refusal> {
+        open::selection_to_focus(&self.briefing, self.live().snapshot.as_deref(), selection)
+    }
+
     /// The exact pane this endpoint's Briefing reading may open for `pane`, or
     /// why it opens none.
     ///

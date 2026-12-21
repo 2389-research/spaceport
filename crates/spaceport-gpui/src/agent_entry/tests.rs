@@ -45,9 +45,11 @@ fn a_briefing_selection_opens_the_briefing_once_a_window_draws_one() -> anyhow::
     let config = Config::parse(&choosing(AgentEntry::Briefing))?;
     // A window that draws the Briefing sends the selection there…
     assert!(!opens_pane(&config, AgentVisit::Selection, true));
-    // …and this build draws none, so the selection keeps the pane it opened
-    // before the choice existed.
-    assert!(opens_pane(&config, AgentVisit::Selection, BRIEFING_DRAWN));
+    // …and this build draws the roster, so the selection opens Briefing
+    // instead of the pane the row opened before the choice existed.
+    assert!(!opens_pane(&config, AgentVisit::Selection, BRIEFING_DRAWN));
+    // A build that draws none still keeps the pane as the rollout's fallback.
+    assert!(opens_pane(&config, AgentVisit::Selection, false));
     Ok(())
 }
 

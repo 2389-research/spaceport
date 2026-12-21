@@ -7,6 +7,29 @@ impl Endpoint {
         self.host.never_connect_for_test();
     }
 
+    /// Applies `snapshot` to this endpoint's inbox and polls it, as its event
+    /// reader does, and answers the time the Briefing roster read it at.
+    pub(crate) fn read_snapshot_for_test(
+        &mut self,
+        snapshot: spaceport_client::protocol::ClientShellSnapshot,
+    ) -> Option<u64> {
+        self.never_connect();
+        if let Ok(mut state) = self.connection.inbox.lock() {
+            state.apply(
+                spaceport_client::ClientEvent::Snapshot(Arc::new(snapshot)),
+                crate::state::describe,
+                crate::state::localize,
+            );
+        }
+        self.poll(Instant::now());
+        self.briefing.held().map(|held| held.observed_at_ms())
+    }
+
+    /// The time the Briefing roster read its newest snapshot at.
+    pub(crate) fn briefing_observed_at_for_test(&self) -> Option<u64> {
+        self.briefing.held().map(|held| held.observed_at_ms())
+    }
+
     pub(crate) fn set_retry_at_for_test(&mut self, at: Instant) {
         self.host.set_retry_at_for_test(at);
     }

@@ -2,7 +2,7 @@
 // ABOUTME: Resolves through the client's resolver, so a replaced pane is refused.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 use super::*;
-use crate::briefing::open::{Refusal, pane_to_focus};
+use crate::briefing::open::{Refusal, pane_to_focus, selection_to_focus};
 use spaceport_client::{
     navigation::Missing,
     protocol::{ClientShellPane, ClientShellSnapshot},
@@ -122,5 +122,29 @@ fn a_pane_whose_workspace_left_opens_nothing() {
     assert_eq!(
         pane_to_focus(&roster, Some(&gone), "w1:p1"),
         Err(Refusal::Missing(Missing::Workspace))
+    );
+}
+
+#[test]
+fn a_selected_key_opens_its_own_pane_and_a_stale_key_opens_nothing() {
+    let (roster, snapshot) = reading("boot-v1", &[("w1:p1", AgentStatus::Working, 4)]);
+    let selection = selecting(&roster, "w1:p1");
+    assert_eq!(
+        selection_to_focus(&roster, Some(&snapshot), &selection),
+        Ok("w1:p1".to_owned()),
+        "the selected row's own pane opens"
+    );
+    // The same pane id under another boot is another session, so the old key
+    // never opens the replacement pane that now holds its id.
+    let (restarted, next) = reading("boot-v2", &[("w1:p1", AgentStatus::Idle, 1)]);
+    assert_eq!(
+        selection_to_focus(&restarted, Some(&next), &selection),
+        Err(Refusal::Unlisted),
+        "a stale key opens no pane, however alike the two pane ids look"
+    );
+    assert_eq!(
+        selection_to_focus(&roster, None, &selection),
+        Err(Refusal::Unverified),
+        "a reading with no snapshot cannot verify the place"
     );
 }

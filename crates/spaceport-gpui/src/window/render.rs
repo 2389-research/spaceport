@@ -521,6 +521,16 @@ impl SpaceportWindow {
             window_frame,
             ..
         } = areas;
+        // Briefing covers the body while it is open, with the sidebar still
+        // the agent list it was opened from.
+        if let Some(content) = self.render_briefing_surface(cx) {
+            return Body {
+                content,
+                fill,
+                merged: false,
+                sidebar,
+            };
+        }
         // A focus handle belongs to one element: the terminal when drawn,
         // otherwise the group in use.
         let keyboard = terminal_slot

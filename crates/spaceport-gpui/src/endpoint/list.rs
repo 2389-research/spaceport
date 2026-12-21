@@ -19,16 +19,49 @@
 use super::Endpoint;
 use crate::briefing::{
     list::{Link, List},
-    selection::Selection,
+    selection::{Key, Selection},
 };
-use spaceport_client::{ConnectTarget, briefing_roster::Attachment};
+use spaceport_client::{
+    ConnectTarget, briefing_roster::Attachment, session_key::Place, text::agent_name,
+};
 use std::sync::Arc;
 
-#[allow(
-    dead_code,
-    reason = "2026-12-16: no window draws the roster list yet (#752)"
-)]
 impl Endpoint {
+    /// The session of this endpoint's Briefing reading that Herdr pane `pane`
+    /// names, or why no single row is it.
+    ///
+    /// This is the reading's own resolver, so an entry click selects the row by
+    /// its stable key and never by the place it was drawn at.
+    pub(crate) fn briefing_selection(
+        &self,
+        pane: &str,
+    ) -> Result<Selection, crate::briefing::selection::Refusal> {
+        Selection::of_pane(&self.briefing, pane)
+    }
+
+    /// The caller's own word for the session `key` names, from the snapshot of
+    /// this endpoint's reading, or empty when this reading has none.
+    pub(crate) fn briefing_name(&self, key: &Key) -> String {
+        let Some(Place::Herdr { boot, pane }) = key.location().place() else {
+            return String::new();
+        };
+        if key.location().host() != &self.connection.target {
+            return String::new();
+        }
+        let Some(snapshot) = self.live().latest_snapshot() else {
+            return String::new();
+        };
+        if snapshot.boot_id != *boot {
+            return String::new();
+        }
+        snapshot
+            .agents
+            .iter()
+            .find(|agent| agent.pane_id == *pane)
+            .map(|agent| agent_name(agent).to_owned())
+            .unwrap_or_default()
+    }
+
     /// The host and counted connection start this endpoint's Briefing roster is
     /// pinned to, whether or not a reading has arrived.
     ///
@@ -36,6 +69,10 @@ impl Endpoint {
     /// names the same attachment, so a window can tell an action drawn from the
     /// reading this endpoint holds from one drawn before it retargeted or
     /// counted another connection start.
+    #[allow(
+        dead_code,
+        reason = "2026-12-16: row actions name the attachment beside the detail slice (#758)"
+    )]
     pub(crate) fn briefing_attachment(&self) -> &Attachment<ConnectTarget> {
         self.briefing.attachment()
     }
@@ -48,6 +85,10 @@ impl Endpoint {
     /// This is what a frame names beside the attachment: a row action it hands
     /// back carries both, so a window tells its own endpoint's rows from a
     /// re-created endpoint's indistinguishable ones.
+    #[allow(
+        dead_code,
+        reason = "2026-12-16: row actions name the endpoint identity beside the detail slice (#758)"
+    )]
     pub(crate) fn briefing_identity(&self) -> &Arc<()> {
         &self.briefing_owner
     }
@@ -58,6 +99,10 @@ impl Endpoint {
     /// A prepared detail speaks for one reading, and this is the revision it was
     /// prepared from: a window compares the two and draws the detail only while
     /// the reading in hand is still the one that detail states.
+    #[allow(
+        dead_code,
+        reason = "2026-12-16: a prepared detail speaks for one revision in the detail slice (#758)"
+    )]
     pub(crate) fn briefing_revision(&self) -> Option<u64> {
         self.briefing.held().map(|held| held.revision())
     }

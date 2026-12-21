@@ -34,6 +34,10 @@ struct Isolated {
     gui: Option<Child>,
 }
 
+#[cfg(target_os = "macos")]
+#[path = "live_gui/briefing_surface.rs"]
+mod briefing_surface;
+
 #[path = "live_gui/chat_start.rs"]
 mod chat_start;
 #[path = "live_gui/diagnostics.rs"]
@@ -205,6 +209,21 @@ fn sidebar_routing_environment(
     capture_environment(command, sandbox, "HERDR_TEST_SIDEBAR_ROUTING", baselines)
 }
 
+/// The Briefing surface frame fixture's environment.
+#[cfg(target_os = "macos")]
+fn briefing_surface_environment(
+    command: &mut Command,
+    sandbox: &Sandbox,
+    baselines: Option<std::path::PathBuf>,
+) -> std::path::PathBuf {
+    capture_environment(
+        command,
+        sandbox,
+        "HERDR_TEST_BRIEFING_SURFACE_SHOT",
+        baselines,
+    )
+}
+
 /// The roster frame fixture's environment.
 #[cfg(target_os = "macos")]
 fn roster_shot_environment(
@@ -247,6 +266,21 @@ fn sidebar_capture(
     Capture {
         fixture: "SIDEBAR",
         frame: "sidebar-multi-host.png",
+        root: baselines,
+        socket,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn briefing_surface_capture(
+    command: &mut Command,
+    sandbox: &Sandbox,
+    baselines: Option<std::path::PathBuf>,
+) -> Capture {
+    let socket = briefing_surface_environment(command, sandbox, baselines.clone());
+    Capture {
+        fixture: "BRIEFING SURFACE",
+        frame: "briefing-surface.png",
         root: baselines,
         socket,
     }
@@ -404,6 +438,8 @@ enum Fixture {
     },
     ChatStart,
     #[cfg(target_os = "macos")]
+    BriefingSurfaceShot,
+    #[cfg(target_os = "macos")]
     RosterShot,
     #[cfg(target_os = "macos")]
     RosterDetailShot,
@@ -477,6 +513,8 @@ fn native_fixture(fixture: Fixture) {
         #[cfg(target_os = "macos")]
         Fixture::SidebarRouting => "SIDEBAR routing PASS:",
         #[cfg(target_os = "macos")]
+        Fixture::BriefingSurfaceShot => "BRIEFING SURFACE native PASS:",
+        #[cfg(target_os = "macos")]
         Fixture::RosterShot => "ROSTER native PASS:",
         #[cfg(target_os = "macos")]
         Fixture::RosterDetailShot => "ROSTER DETAIL native PASS:",
@@ -535,6 +573,7 @@ fn fixture_capture_environment(
     let baselines = named_baselines();
     match fixture {
         Fixture::SidebarRouting => Some(sidebar_capture(command, sandbox, baselines)),
+        Fixture::BriefingSurfaceShot => Some(briefing_surface_capture(command, sandbox, baselines)),
         Fixture::RosterShot => Some(roster_capture(command, sandbox, baselines)),
         Fixture::RosterDetailShot => Some(roster_detail_capture(command, sandbox, baselines)),
         _ => None,
@@ -562,7 +601,10 @@ fn run_fixture(fixture: &Fixture) -> Option<(ExitStatus, String)> {
     match fixture {
         Fixture::Preview { light, narrow } => preview_environment(&mut command, *light, *narrow),
         #[cfg(target_os = "macos")]
-        Fixture::SidebarRouting | Fixture::RosterShot | Fixture::RosterDetailShot => {}
+        Fixture::SidebarRouting
+        | Fixture::BriefingSurfaceShot
+        | Fixture::RosterShot
+        | Fixture::RosterDetailShot => {}
         #[cfg(target_os = "macos")]
         Fixture::WindowClose => {
             command.env("HERDR_TEST_WINDOW_CLOSE", "1");
