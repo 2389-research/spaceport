@@ -625,16 +625,21 @@ fn the_blocked_count_ignores_the_sidebar_filters_and_a_dead_socket(cx: &mut Test
     });
 }
 
-/// `[sidebar] ambient_colours` reaches the inks the layer is painted in: the
-/// study's own two hues, in the variant for the theme's own panel, once the
-/// setting asks for them, and the theme's two inks while it does not.
+/// `[sidebar] ambient_colours` and `ambient_colour_studies` reach the inks the
+/// layer is painted in: the study's own two hues, in the variant for the
+/// theme's own panel, once the global setting asks for them or the study's
+/// spelling is listed, and the theme's two inks while neither does.
 #[gpui::test]
 fn a_scene_draws_the_inks_the_setting_asks_for(cx: &mut TestAppContext) {
-    let ink_with = |ambient: Ambient, colours: AmbientColours, cx: &mut TestAppContext| {
+    let ink_with = |ambient: Ambient,
+                    colours: AmbientColours,
+                    studies: Vec<Ambient>,
+                    cx: &mut TestAppContext| {
         let (panel, cx) = cx.add_window_view(move |window, cx| {
             let mut view = fixture_window(window, cx);
             view.config.sidebar_style.ambient = ambient;
             view.config.sidebar_style.ambient_colours = colours;
+            view.config.sidebar_style.ambient_colour_studies = studies;
             view
         });
         cx.simulate_resize(size(px(1000.), px(800.)));
@@ -644,7 +649,7 @@ fn a_scene_draws_the_inks_the_setting_asks_for(cx: &mut TestAppContext) {
 
     // Strata's authored duotone: coral over cream on the handoff's dark panel,
     // which the fixture's default theme is.
-    let (own, theme) = ink_with(Ambient::Strata, AmbientColours::Own, cx);
+    let (own, theme) = ink_with(Ambient::Strata, AmbientColours::Own, Vec::new(), cx);
     assert_eq!(own.accent, 0xff795c, "Strata's own primary ink");
     assert_eq!(own.star, 0xffde8d, "Strata's own muted ink");
     assert_eq!(
@@ -658,7 +663,7 @@ fn a_scene_draws_the_inks_the_setting_asks_for(cx: &mut TestAppContext) {
 
     // The default, and the style the file had before the key existed: the
     // theme's own two inks, whatever the study.
-    let (themed, theme) = ink_with(Ambient::Strata, AmbientColours::Theme, cx);
+    let (themed, theme) = ink_with(Ambient::Strata, AmbientColours::Theme, Vec::new(), cx);
     assert_eq!(
         themed,
         spaceport_sidebar::ambient::Ink::of(&theme),
@@ -666,8 +671,53 @@ fn a_scene_draws_the_inks_the_setting_asks_for(cx: &mut TestAppContext) {
     );
     assert_ne!(themed, own, "the two settings draw differently");
 
+    // A listed study draws its own pair while the global setting is the
+    // theme's, and an unlisted one keeps the theme's inks.
+    let (listed, _) = ink_with(
+        Ambient::Strata,
+        AmbientColours::Theme,
+        vec![Ambient::Strata],
+        cx,
+    );
+    assert_eq!(listed, own, "a listed study draws its own pair");
+    let (unlisted, theme) = ink_with(
+        Ambient::Strata,
+        AmbientColours::Theme,
+        vec![Ambient::Ward],
+        cx,
+    );
+    assert_eq!(
+        unlisted,
+        spaceport_sidebar::ambient::Ink::of(&theme),
+        "an unlisted study draws the theme's inks"
+    );
+
+    // `own` gives every study its own pair, whatever the list holds.
+    let (global_own, theme) = ink_with(
+        Ambient::Fold,
+        AmbientColours::Own,
+        vec![Ambient::Strata],
+        cx,
+    );
+    assert_eq!(
+        global_own,
+        spaceport_sidebar::ambient::Ink::for_scene(
+            &theme,
+            study::scene(Ambient::Fold),
+            AmbientColours::Own,
+        ),
+        "the global setting bows every study to its own pair"
+    );
+    assert_ne!(global_own, spaceport_sidebar::ambient::Ink::of(&theme));
+
     // A scene with no study keeps the theme's inks even with its own colours
-    // asked for: the beacon's red is the fleet's, not an instrument's.
-    let (beacon, theme) = ink_with(Ambient::Beacon, AmbientColours::Own, cx);
+    // asked for: the beacon's red is the fleet's, not an instrument's. Listing
+    // a non-study style is accepted and still draws the theme's inks.
+    let (beacon, theme) = ink_with(
+        Ambient::Beacon,
+        AmbientColours::Own,
+        vec![Ambient::Beacon],
+        cx,
+    );
     assert_eq!(beacon, spaceport_sidebar::ambient::Ink::of(&theme));
 }

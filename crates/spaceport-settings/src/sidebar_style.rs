@@ -5,6 +5,7 @@
 //! activity bar leads it.
 
 use super::Error;
+use super::ambient_colours::{self, AmbientColourStudies};
 use super::fonts::FontSettings;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -697,6 +698,9 @@ pub struct SidebarStyle {
     pub activity_bar: bool,
     /// The ambient animation behind the sidebar rows. Off by default.
     pub ambient: Ambient,
+    /// `ambient_colour_studies`: the studies that always draw their own pair,
+    /// in the order written, whatever `ambient_colours` says for the rest.
+    pub ambient_colour_studies: Vec<Ambient>,
     /// `ambient_colours`: whose colours the ambient scene draws in.
     pub ambient_colours: AmbientColours,
     /// `ambient_ornaments`: whether the ambient scene draws the ornamentals
@@ -709,11 +713,22 @@ pub struct SidebarStyle {
     pub select: SelectMode,
 }
 
+impl SidebarStyle {
+    /// The colours `style` draws in: its own pair when the study is listed in
+    /// `ambient_colour_studies` or `ambient_colours` is [`AmbientColours::Own`],
+    /// and the theme's otherwise. The one place a call site asks whose colours
+    /// a scene draws.
+    pub fn ambient_colours_for(&self, style: Ambient) -> AmbientColours {
+        ambient_colours::colours_for(self.ambient_colours, &self.ambient_colour_studies, style)
+    }
+}
+
 impl Default for SidebarStyle {
     fn default() -> Self {
         Self {
             activity_bar: true,
             ambient: Ambient::default(),
+            ambient_colour_studies: Vec::new(),
             ambient_colours: AmbientColours::default(),
             ambient_ornaments: AmbientOrnaments::default(),
             device_footer: DeviceFooter::default(),
@@ -749,6 +764,7 @@ pub struct SidebarSettings {
     pub(super) select: SelectMode,
     pub(super) device_footer: DeviceFooter,
     pub(super) ambient: Ambient,
+    pub(super) ambient_colour_studies: Vec<String>,
     pub(super) ambient_colours: AmbientColours,
     pub(super) ambient_ornaments: AmbientOrnaments,
     pub(super) hosts: BTreeMap<String, String>,
@@ -774,6 +790,10 @@ impl SidebarSettings {
         Ok(SidebarStyle {
             activity_bar: self.activity_bar.unwrap_or(true),
             ambient: self.ambient,
+            ambient_colour_studies: AmbientColourStudies::parse(
+                self.ambient_colour_studies.iter().cloned(),
+            )?
+            .into_vec(),
             ambient_colours: self.ambient_colours,
             ambient_ornaments: self.ambient_ornaments,
             device_footer: self.device_footer,
@@ -813,6 +833,9 @@ impl<'de> Deserialize<'de> for SidebarSettings {
                         "select" => settings.select = map.next_value()?,
                         "device_footer" => settings.device_footer = map.next_value()?,
                         "ambient" => settings.ambient = map.next_value()?,
+                        "ambient_colour_studies" => {
+                            settings.ambient_colour_studies = map.next_value()?
+                        }
                         "ambient_colours" => settings.ambient_colours = map.next_value()?,
                         "ambient_ornaments" => settings.ambient_ornaments = map.next_value()?,
                         "activity_bar" => settings.activity_bar = Some(map.next_value()?),

@@ -146,6 +146,9 @@ pub struct Values<'a> {
     pub ambient: Ambient,
     /// Whose colours the ambient scene draws in.
     pub ambient_colours: AmbientColours,
+    /// The studies listed in `ambient_colour_studies`, which always draw their
+    /// own pair whatever `ambient_colours` says for the rest.
+    pub ambient_colour_studies: &'a [Ambient],
     /// What the ambient scene draws around its figure.
     pub ambient_ornaments: AmbientOrnaments,
     /// Whether the gallery the ambient control opens is over the page.
@@ -366,10 +369,15 @@ impl<'a> Drawn<'a> {
     /// the gallery, which lists all seventy-seven.
     fn ambient_row(&self, entry: &Entry) -> ui::Row<'a> {
         let on_report = self.on_report.clone();
+        let colours = spaceport_settings::ambient_colours::colours_for(
+            self.values.ambient_colours,
+            self.values.ambient_colour_studies,
+            self.values.ambient,
+        );
         ui::row(self.look, entry).control(ambient::control(
             self.look,
             self.values.ambient,
-            self.values.ambient_colours,
+            colours,
             self.values.ambient_ornaments,
             self.values.ready,
             self.values.ambient_open,

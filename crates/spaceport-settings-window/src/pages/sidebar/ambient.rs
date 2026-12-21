@@ -10,11 +10,14 @@
 //!
 //! Every thumbnail is the style's own first frame, painted by
 //![`spaceport_sidebar::ambient::preview`] in the inks the config asks for: the
-//! window's own two, so a light window gets light previews, or the study's own
-//! colours in the variant for the side of the window's panel. Nothing in the
-//! gallery animates or reads the clock: a preview is composed once per style and
-//! painted again when the panel redraws, which is on a key or a pointer, never
-//! on a tick.
+//! window's own two, so a light window gets light previews, the study's own
+//! colours in the variant for the side of the window's panel, or its own pair
+//! for a study listed in `ambient_colour_studies` while another draws the
+//! window's in the same frame. Each study's tile carries a small toggle at the
+//! top-left of its preview that lists or unlists that study; the check marking
+//! the scene in force stays top-right. Nothing in the gallery animates or reads
+//! the clock: a preview is composed once per style and painted again when the
+//! panel redraws, which is on a key or a pointer, never on a tick.
 //!
 //! The window owns the open picker — the field its query is typed into, what
 //! that query left and where its keys are — as it owns a dropdown. This module
@@ -37,6 +40,7 @@ use crate::look::SettingsLook;
 use crate::ui;
 use gpui::{prelude::*, *};
 use spaceport_i18n::{fl, message};
+use spaceport_settings::ambient_colours::colours_for as effective_colours;
 use spaceport_settings::{Ambient, AmbientColours, AmbientOrnaments, corners};
 use spaceport_sidebar::ambient::{
     self as scene, Ink,
@@ -50,9 +54,11 @@ use std::rc::Rc;
 mod family;
 mod grid;
 mod section;
+mod tile;
 
 pub use self::grid::{columns, tile_width};
 use self::grid::{columns_in, tile_in};
+use self::tile::tile;
 
 /// The selector the row's control keeps, which the app's native checks click.
 const CONTROL: &str = "sidebar-ambient-control";
@@ -61,9 +67,6 @@ const CONTROL: &str = "sidebar-ambient-control";
 /// one behind the rows scaled down rather than stretched across a 2:1 box.
 const THUMB_WIDTH: f32 = 28.;
 const THUMB_HEIGHT: f32 = THUMB_WIDTH / scene::PREVIEW_ASPECT;
-/// The glyph on the disc that marks the scene in force, as the mockup draws it:
-/// dark in either theme, whatever colour the disc takes.
-const CHECK_INK: u32 = 0x0d1a12;
 /// The width the window's nav takes at the start of it, and the panel's own
 /// inset from the page's edges, which the grid's width comes from.
 const NAV: f32 = 184.;
@@ -100,6 +103,7 @@ const POPOVER_CHROME: f32 = 240.;
 /// three that name their own arguments are checked with them.
 #[cfg(test)]
 pub(crate) const MESSAGE_IDS: &[&str] = &[
+    "settings-ambient-colour-studies-locked",
     "settings-ambient-family-engineering",
     "settings-ambient-family-optics",
     "settings-ambient-family-signals",
@@ -118,6 +122,9 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     "settings-ambient-section-nearfield",
     "settings-ambient-section-night-shift",
     "settings-ambient-section-off",
+    "settings-ambient-tile-colours",
+    "settings-ambient-tile-colours-draw",
+    "settings-ambient-tile-colours-locked",
 ];
 
 /// One thing the gallery draws, in the order it draws it: a group's heading, a
@@ -140,6 +147,9 @@ pub enum Report {
     /// The pointer came to a style's tile, which a window that shows the
     /// scene live draws until another is picked or the gallery closes.
     Preview(Ambient),
+    /// A study's tile toggle was pressed: the study joins or leaves
+    /// `ambient_colour_studies`.
+    ToggleColour(Ambient),
 }
 
 /// What a key in the picker asks the window to do.
@@ -381,8 +391,11 @@ pub struct Keys {
 pub struct Values<'a> {
     /// The scene in force, whose tile carries the check.
     pub current: Ambient,
-    /// Whose colours every thumbnail is painted in.
+    /// Whose colours the thumbnails of unlisted studies are painted in.
     pub colours: AmbientColours,
+    /// The studies listed in `ambient_colour_studies`, whose thumbnails draw
+    /// their own pair whatever `colours` says for the rest.
+    pub colour_studies: &'a [Ambient],
     /// What every thumbnail draws around its figure, as the config asks.
     pub ornaments: AmbientOrnaments,
     /// What the gallery lists, in the order it draws it.
@@ -398,6 +411,15 @@ pub struct Values<'a> {
     pub tile_width: f32,
     /// How tall the gallery is drawn.
     pub gallery_height: f32,
+}
+
+impl Values<'_> {
+    /// The colours `ambient`'s thumbnail is painted in: its own pair when the
+    /// study is listed in `colour_studies` or `colours` is `Own`, and the
+    /// theme's pair otherwise.
+    pub fn colours_for(&self, ambient: Ambient) -> AmbientColours {
+        effective_colours(self.colours, self.colour_studies, ambient)
+    }
 }
 
 /// How many tiles the popover `width` pixels wide lays on one row, which its
@@ -487,9 +509,6 @@ pub fn control(
 
 /// The selector the row's thumbnail answers to, which a test measures it by.
 const CONTROL_THUMB: &str = "sidebar-ambient-thumb";
-/// The selector the check on the scene in force answers to.
-const CHECK: &str = "settings-ambient-check";
-
 /// The inks a preview of `ambient` is painted in under `colours`: the look's
 /// own two, or the colours the handoff authored for the study on the side of
 /// the look's panel. The layer behind the sidebar rows resolves them the same
@@ -679,6 +698,17 @@ fn body(
             },
         )
         .child(gallery(look, values, keys, scroll, on_report))
+        .when(values.colours == AmbientColours::Own, |panel| {
+            panel.child(
+                ui::note(look, fl!("settings-ambient-colour-studies-locked"))
+                    .debug_selector(|| "settings-ambient-colour-studies-note".into())
+                    .p(px(6.))
+                    .rounded(px(corners::SMALL))
+                    .border_1()
+                    .border_color(rgb(look.active))
+                    .bg(rgb(look.active).opacity(0.3)),
+            )
+        })
 }
 
 /// What the panel chooses, and the button that closes it without picking.
@@ -796,112 +826,6 @@ fn caption(look: SettingsLook<'_>, family: Family) -> Div {
         .text_size(look.text(9.5))
         .text_color(rgb(look.muted))
         .child(message(family.message(), &[]))
-}
-
-/// One style's tile: its preview over its name, the check while it is the
-/// scene in force, and the ring while the keys are on it.
-fn tile(
-    look: SettingsLook<'_>,
-    style: Ambient,
-    index: usize,
-    width: f32,
-    values: &Values<'_>,
-    on_report: &Rc<OnReport>,
-) -> Stateful<Div> {
-    let current = style == values.current;
-    let selected = index == values.selected;
-    let name: SharedString = message(style.message(), &[]).into();
-    let spelling = style.as_str();
-    // The tile's own group, so the lift a pointer gives the tile brings its
-    // preview and its name up with it.
-    let group: SharedString = format!("settings-ambient-tile-{spelling}").into();
-    let pick = on_report.clone();
-    // A window that draws the scene live shows the tile under the pointer, as
-    // the keys show the one they are on.
-    let preview = on_report.clone();
-    div()
-        .id(group.clone())
-        .debug_selector(move || format!("settings-ambient-tile-{spelling}"))
-        .role(Role::ListBoxOption)
-        .aria_label(name.clone())
-        .aria_selected(selected || current)
-        .when(selected, |tile| tile.aria_active_descendant())
-        .group(group.clone())
-        .relative()
-        .flex()
-        .flex_col()
-        .gap(px(5.))
-        .w(px(width))
-        .p(px(4.))
-        .rounded(px(TILE_CORNER))
-        .border_1()
-        .border_color(match selected {
-            true => rgb(look.primary()),
-            false => rgb(0x000000).opacity(0.),
-        })
-        .when(selected, |tile| tile.shadow(focus::ring(&look)))
-        .cursor_pointer()
-        .hover(|style| {
-            style
-                .bg(rgb(look.active).opacity(0.45))
-                .border_color(rgb(look.active))
-        })
-        .on_click(move |_, window, cx| pick(Report::Pick(style), window, cx))
-        .on_hover(move |hovered, window, cx| {
-            if *hovered {
-                preview(Report::Preview(style), window, cx);
-            }
-        })
-        .child(
-            preview_thumb(
-                style,
-                look,
-                values.colours,
-                values.ornaments,
-                format!("settings-ambient-tile-{spelling}-thumb").into(),
-                current.then(|| look.primary()),
-            )
-            .w_full()
-            .aspect_ratio(scene::PREVIEW_ASPECT)
-            .opacity(0.88)
-            .group_hover(group.clone(), |thumb| thumb.opacity(1.)),
-        )
-        .child(
-            div()
-                .w_full()
-                .min_w_0()
-                .truncate()
-                .text_size(look.text(11.))
-                .line_height(look.text(14.))
-                .text_color(rgb(match current {
-                    true => look.foreground,
-                    false => look.subtext(),
-                }))
-                .when(current, |caption| caption.font_weight(FontWeight::SEMIBOLD))
-                .group_hover(group.clone(), |caption| {
-                    caption.text_color(rgb(look.foreground))
-                })
-                .child(name),
-        )
-        .when(current, |tile| tile.child(check_badge(look)))
-}
-
-/// The disc over a tile's preview that marks the scene in force, which a test
-/// finds by [`CHECK`].
-fn check_badge(look: SettingsLook<'_>) -> impl IntoElement {
-    div()
-        .debug_selector(|| CHECK.into())
-        .absolute()
-        .top(px(8.))
-        .inset_e(px(8.))
-        .size(px(16.))
-        .rounded_full()
-        .bg(rgb(look.primary()))
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_color(rgb(CHECK_INK))
-        .child(svg().path("icons/check.svg").size(px(10.)))
 }
 
 #[cfg(test)]

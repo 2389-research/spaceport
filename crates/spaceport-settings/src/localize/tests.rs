@@ -89,6 +89,18 @@ fn a_message_names_the_settings_file_it_speaks_of() {
     }
 }
 
+/// A `[sidebar]` message names a key and what it may hold, as the loader's
+/// own words do, so it stays as written in every language.
+#[test]
+fn every_ambient_colour_studies_value_keeps_its_key_verbatim() {
+    assert_verbatim(
+        &[crate::ambient_colours::Error::InvalidAmbientColourStudies {
+            study: "\"sparkle\"".into(),
+        }]
+        .map(Error::AmbientColours),
+    );
+}
+
 /// A `[session_identity]` message names a key and what it may hold, as the
 /// loader's own words do, so it stays as written in every language.
 #[test]

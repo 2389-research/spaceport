@@ -75,6 +75,7 @@ impl SettingsWindow {
             agents_placement: page.config.agents_placement,
             ambient: page.config.sidebar_style.ambient,
             ambient_colours: page.config.sidebar_style.ambient_colours,
+            ambient_colour_studies: &page.config.sidebar_style.ambient_colour_studies,
             ambient_ornaments: page.config.sidebar_style.ambient_ornaments,
             ambient_open: self.controls.ambient.is_open(),
             device_footer: page.config.sidebar_style.device_footer,
@@ -161,6 +162,18 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) {
         self.commit_style(cx, |style| style.ambient = ambient);
+    }
+
+    /// Lists or unlists a study in `ambient_colour_studies` and commits the
+    /// draft, so a gallery disc writes only that key.
+    pub(in crate::settings_window) fn toggle_ambient_colour(
+        &mut self,
+        style: Ambient,
+        cx: &mut Context<Self>,
+    ) {
+        self.commit_style(cx, |sidebar| {
+            spaceport_settings::ambient_colours::toggle(&mut sidebar.ambient_colour_studies, style);
+        });
     }
 
     /// Applies one change to the sidebar's style and commits the draft.

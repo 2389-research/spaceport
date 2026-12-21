@@ -9,6 +9,8 @@ impl Localize for Error {
     fn localize(&self) -> String {
         match self {
             // keep-sorted start
+            // A data key and what it may hold, as the loader's own words are.
+            Self::AmbientColours(error) => error.to_string(),
             // The loader's, the parser's and the system's own words.
             Self::ConfigFile { source, .. } => source.to_string(),
             Self::ConfigLoad(error) => error.to_string(),

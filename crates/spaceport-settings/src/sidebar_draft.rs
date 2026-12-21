@@ -20,6 +20,9 @@ pub enum SidebarKey {
     ActivityBar,
     Ambient,
     AmbientColours,
+    /// The whole list at once as the file holds it: a window that toggles one
+    /// study writes the list it has, so the last writer wins.
+    AmbientColourStudies,
     AmbientOrnaments,
     Host(String),
 }
@@ -35,6 +38,7 @@ impl SidebarKey {
         Self::ActivityBar,
         Self::Ambient,
         Self::AmbientColours,
+        Self::AmbientColourStudies,
         Self::AmbientOrnaments,
     ];
 
@@ -51,6 +55,9 @@ impl SidebarKey {
             Self::ActivityBar => to.activity_bar = from.activity_bar,
             Self::Ambient => to.ambient = from.ambient,
             Self::AmbientColours => to.ambient_colours = from.ambient_colours,
+            Self::AmbientColourStudies => {
+                to.ambient_colour_studies = from.ambient_colour_studies.clone()
+            }
             Self::AmbientOrnaments => to.ambient_ornaments = from.ambient_ornaments,
             Self::Host(host) => match from.hosts.get(host) {
                 Some(color) => {
@@ -76,6 +83,9 @@ impl SidebarKey {
             Self::ActivityBar => Preference::SidebarActivityBar(style.activity_bar),
             Self::Ambient => Preference::SidebarAmbient(style.ambient),
             Self::AmbientColours => Preference::SidebarAmbientColours(style.ambient_colours),
+            Self::AmbientColourStudies => {
+                Preference::SidebarAmbientColourStudies(style.ambient_colour_studies.clone())
+            }
             Self::AmbientOrnaments => Preference::SidebarAmbientOrnaments(style.ambient_ornaments),
             Self::Host(host) => Preference::HostColor {
                 host: host.clone(),
@@ -96,6 +106,9 @@ impl SidebarKey {
             Self::ActivityBar => before.activity_bar != after.activity_bar,
             Self::Ambient => before.ambient != after.ambient,
             Self::AmbientColours => before.ambient_colours != after.ambient_colours,
+            Self::AmbientColourStudies => {
+                before.ambient_colour_studies != after.ambient_colour_studies
+            }
             Self::AmbientOrnaments => before.ambient_ornaments != after.ambient_ornaments,
             Self::Host(host) => before.hosts.get(host) != after.hosts.get(host),
         }

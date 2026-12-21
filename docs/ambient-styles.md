@@ -21,6 +21,7 @@ studies in order.
 
 ```text
 crates/spaceport-settings/src/sidebar_style.rs   the enum, its spellings and its messages
+crates/spaceport-settings/src/ambient_colours.rs the ambient_colour_studies list and the one colours rule
 crates/spaceport-sidebar/src/ambient.rs          the layer: loop, inks, floor, the painter
 crates/spaceport-sidebar/src/ambient/study.rs    which scene a style asks for: a study, the beacon, the garden or the weather
 crates/spaceport-sidebar/src/ambient/beacon.rs   the beacon: one lamp, lit only while an agent is blocked
@@ -372,8 +373,10 @@ empty fleet counts nothing at all, so its room is the floor alone.
 ## Scene colours: the theme's, or the study's own
 
 Each scene is drawn in two inks. Which two is the `[sidebar] ambient_colours`
-setting, `"theme"` (the default) or `"own"`; it is the **Scene colours** row
-under Ambient in Settings → Sidebar.
+setting, `"theme"` (the default) or `"own"`, together with the additive
+`[sidebar] ambient_colour_studies` list; the **Scene colours** row under Ambient
+in Settings → Sidebar sets the global, and each study's gallery tile toggles
+whether that study is in the list.
 
 - **`theme`** is what every Spaceport before this setting drew: the theme's
   primary accent for the figure and its muted colour for the marks that frame
@@ -384,6 +387,15 @@ under Ambient in Settings → Sidebar.
   and a light panel's variant of each of its two inks — and they are ported
   unchanged in `crates/spaceport-sidebar/src/ambient/palette.rs`. A study is a
   duotone: cyan over amber, coral over cream, not a rainbow.
+- **`ambient_colour_studies`** lists study spellings, e.g.
+  `["strata", "ward"]`, that always draw their own pair whichever way
+  `ambient_colours` is set. The two combine as a union: a style draws its own
+  pair if `style ∈ ambient_colour_studies || ambient_colours == "own"` (one
+  decision point, `SidebarStyle::ambient_colours_for`). So under
+  `ambient_colours = "theme"` and `ambient_colour_studies = ["strata"]`, Strata
+  draws its own palette while Fold draws the theme ink in the same gallery
+  frame; under `ambient_colours = "own"` every study is its own whatever the
+  list holds.
 
 The side is the panel's, not the desktop's: the layer compares the sidebar's
 own background (`theme.sidebar_background()`) with the two backgrounds the
@@ -404,7 +416,11 @@ takes the rescue, whichever side it is nearer.
 The styles with no study keep the theme's inks whichever way the setting is
 set: `off` draws nothing at all, and the beacon, the garden and the weather keep
 the status inks the rows draw an agent's dot in, because their figures are the
-fleet's state rather than an instrument the handoff drew.
+fleet's state rather than an instrument the handoff drew. Naming one of them in
+`ambient_colour_studies` is accepted and stays inert for the same reason: the
+settings crate keeps every ambient spelling and does not mirror the study table
+(`crates/spaceport-sidebar/src/ambient/study.rs`), so the layer alone decides
+what a study is.
 
 Every ink is composited at the same 0.6 alpha ceiling either way, so the rows
 over the scene keep the contrast they had. Measured across the bundled themes,
@@ -485,9 +501,20 @@ Alien Instruments, Exo Array (with the four Exo families), Duty Cycle, Far
 Reach, Night Shift and Nearfield, the style in force checked; typing filters by
 name, section or family, the arrow keys step the tiles, Enter picks and Escape
 closes (`crates/spaceport-settings-window/src/pages/sidebar/ambient.rs`). Every
-thumbnail is painted in the inks in force, so the gallery shows the colours a
-style would be drawn in before it is picked. **Scene colours**, the row under
-it, switches between the theme's inks and the study's own.
+thumbnail is painted in the inks in force — the theme's pair, or its own pair
+for a study listed in `ambient_colour_studies` or whenever Scene colours is
+**Its own** — so the gallery shows the colours a style would be drawn in before
+it is picked. Each study's tile (73 of them) carries a small 16 px disc at the
+top-left of its preview that lists or unlists that study in
+`ambient_colour_studies`; its accessible name is "<style> · its own colours"
+and it is pressed while the study is listed. The disc is a sibling of the tile's
+list option, so clicking it never picks the style, and the styles with no study
+— Off, Beacon, Garden and Weather — have no disc. **Scene colours**, the row
+under it, keeps its two segments, Theme and Its own, and is the default for
+every study the list does not name. While Scene colours is **Its own**, every
+disc is shown checked and disabled and the gallery notes that the global setting
+owns the answer. The reviewed mockup is
+[spaceport-ambient-per-study-colour](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-per-study-colour/).
 
 **The Ambient Style command.** The catalog's `ambient_style` row — the
 palette's *Ambient Style*, a shortcut bound under `[keybindings] ambient_style`
@@ -500,9 +527,13 @@ screen; it stays shown once the gallery closes. Zen mode's chrome is not the
 gallery's to bring back, so there it opens at the window's start edge. Moving
 through the tiles with the arrow keys, or resting the pointer on one, draws
 that style on the live sidebar at once; Enter or a click keeps it by writing
-only `[sidebar] ambient`. Escape, a click outside the popover, or its close
-button puts back the style that was in force when it opened and writes
-nothing, as closing the Settings gallery does.
+`[sidebar] ambient` and, only when a disc changed the list,
+`ambient_colour_studies` after it (two serial preference writes, not one
+transaction: a failure on the second leaves the style applied and the list as
+the file had it). A disc toggles the previewed list without writing. Escape, a
+click outside the popover, or its close button puts back the style and the list
+that were in force when it opened and writes nothing, as closing the Settings
+gallery does.
 
 **The Cycle Ambient Style command.** The catalog's `cycle_ambient_style` row —
 the palette's *Cycle Ambient Style*, a shortcut bound under
@@ -521,8 +552,9 @@ nothing while it is open.
 ```toml
 [sidebar]
 ambient = "strata"
-ambient_colours = "own"      # "theme" (the default) or "own"
-ambient_ornaments = "none"   # "all" (the default) or "none"
+ambient_colours = "own"                     # "theme" (the default) or "own"
+ambient_colour_studies = ["strata", "ward"] # studies that always draw their own
+ambient_ornaments = "none"                  # "all" (the default) or "none"
 ```
 
 The file is the managed `<config root>/spaceport/config.toml`, with your
@@ -539,6 +571,14 @@ value the loader does not know stops the file from loading: `"Lock"`,
 reports the file. `ambient_colours` takes `"theme"` or `"own"` and refuses
 anything else, `"art"` and `"Own"` included; leave it out and the scene draws
 the theme's inks, exactly as it did before the key existed.
+
+`ambient_colour_studies` is a TOML array of the same lowercase spellings. A
+spelling the loader does not know fails the file with the study it named
+(`Error::AmbientColours(ambient_colours::Error::InvalidAmbientColourStudies)`),
+and a value that is not a list of names is refused too. A spelling written
+twice is listed once, at its first place; a style with no study is accepted and
+inert; an empty list removes the key and never lands in the file, so an
+untouched file reloads unchanged.
 
 `ambient_ornaments` takes `"all"` or `"none"` and refuses anything else;
 **The parts of a frame** above says which shapes each one drops. Each of the three
@@ -601,11 +641,13 @@ so a test can pin the shapes rather than the pixels.
 - A study draws an ordered list of quads, strokes and fills, so the cost is the
   bounded number of shapes the handoff's `counts.json` caps.
 - Every ink comes from the theme — the primary accent and the muted ink — or,
-  under `ambient_colours = "own"`, from the study's own authored pair. The
-  status colour the rows draw a blocked agent in is the theme's either way, and
-  only the blocked beacon's mark uses it. No single shape shows more than 0.6
-  alpha, and a broad field stays well under that, so the rows over the scene
-  keep their contrast.
+  from the study's own authored pair when the study is listed in
+  `ambient_colour_studies` or `ambient_colours = "own"`. The status inks the
+  rows draw agents in are the theme's either way, for every scene: the blocked
+  beacon's lamp, the garden's creatures and the weather's nodes, and the census
+  marks of the fleet-reactive studies all carry their row's own status ink. No
+  single shape shows more than 0.6 alpha, and a broad field stays well under
+  that, so the rows over the scene keep their contrast.
 - Every study is drawn at the control's neutral 0.5, the setting its reference
   frames use. The review app's gesture knobs are not part of Spaceport.
 - While a style is on, the ambient view repaints a frame per tick; the cached
@@ -641,6 +683,7 @@ Mockups:
 - [Night Shift](https://artifacts.folk-fujita.ts.net/p/spaceport-night-shift/)
 - [Night Shift contract](https://artifacts.folk-fujita.ts.net/p/spaceport-night-shift-contract/)
 - [The ambient picker](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-picker/)
+- [The per-study colours](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-per-study-colour/) (slice 3 of the full-colour gallery work, #1253)
 - [The fleet garden](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-fleet-garden/)
 - [The fleet weather](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-fleet-weather/) (the reviewed #1235 design, with the shipped #1246 addendum above it)
 - [The ornaments review](https://artifacts.folk-fujita.ts.net/p/spaceport-fleet-effects/)
@@ -694,8 +737,13 @@ What the checks cover:
   on.
 - `cargo test -p spaceport-settings --lib` parses all seventy-seven spellings,
   checks the default is `off`, and refuses malformed values; it does the same
-  for `ambient_colours`'s and `ambient_ornaments`'s two spellings each, and
-  checks a draft that changes only one of those keys writes only that key.
+  for `ambient_colours`'s and `ambient_ornaments`'s two spellings each, checks
+  a listed study draws its own pair while an unlisted one draws the theme's
+  under both global settings, refuses an unknown study spelling, collapses
+  duplicates, keeps a non-study spelling inert, and round-trips the list
+  through a save and reload (`crates/spaceport-settings/src/tests/ambient.rs`);
+  a draft that changes only one of those keys writes only that key
+  (`crates/spaceport-settings/src/tests/sidebar_draft.rs`).
 - `cargo test -p spaceport-sidebar --lib ambient::tests::ornaments` pins the
   parts: every style's frame opens with the floor and carries a figure, `all`
   keeps every frame exactly as the study drew it, `none` drops every ornamental

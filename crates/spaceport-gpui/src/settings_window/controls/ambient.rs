@@ -107,6 +107,7 @@ impl SettingsWindow {
             ambient::Values {
                 current: self.config.sidebar_style.ambient,
                 colours: self.config.sidebar_style.ambient_colours,
+                colour_studies: &self.config.sidebar_style.ambient_colour_studies,
                 ornaments: self.config.sidebar_style.ambient_ornaments,
                 items: picker.items(),
                 query: &query,
@@ -153,6 +154,7 @@ impl SettingsWindow {
                 self.dismiss_ambient_picker(window, cx);
                 self.set_ambient(style, cx);
             }
+            ambient::Report::ToggleColour(style) => self.toggle_ambient_colour(style, cx),
         }
     }
 

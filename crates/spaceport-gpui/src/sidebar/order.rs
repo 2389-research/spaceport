@@ -57,16 +57,17 @@ impl SpaceportWindow {
         )
     }
 
-    /// The inks the ambient scene draws in: the theme's own two, or, under
-    /// `[sidebar] ambient_colours = "own"`, the colours the handoff authored for
-    /// the study in force on the side of the panel this window's theme paints.
-    /// The blocked beacon keeps the theme's status red either way.
+    /// The inks the ambient scene draws in: the theme's own two, or the
+    /// colours the handoff authored for the study in force when its spelling is
+    /// listed in `ambient_colour_studies` or `[sidebar] ambient_colours =
+    /// "own"`, on the side of the panel this window's theme paints. The
+    /// blocked beacon keeps the theme's status red either way.
     pub(super) fn ambient_ink(&self) -> ambient::Ink {
         let style = &self.config.sidebar_style;
         ambient::Ink::for_scene(
             &self.theme,
             ambient::study::scene(style.ambient),
-            style.ambient_colours,
+            style.ambient_colours_for(style.ambient),
         )
     }
 

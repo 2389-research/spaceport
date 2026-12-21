@@ -10,6 +10,7 @@ use core::prelude::v1::test;
 use spaceport_settings::{AmbientColours, AmbientOrnaments, Theme};
 use std::{cell::RefCell, rc::Rc};
 
+mod colours;
 mod far_reach;
 mod nearfield;
 mod sections;
@@ -20,6 +21,8 @@ type Reports = Rc<RefCell<Vec<Report>>>;
 struct Harness {
     reports: Reports,
     current: Ambient,
+    colour_studies: Vec<Ambient>,
+    colours: AmbientColours,
     items: Vec<Item>,
     query: String,
     selected: usize,
@@ -38,7 +41,8 @@ impl Render for Harness {
         let scroll = ScrollHandle::new();
         let values = Values {
             current: self.current,
-            colours: AmbientColours::default(),
+            colours: self.colours,
+            colour_studies: &self.colour_studies,
             ornaments: AmbientOrnaments::default(),
             items: &self.items,
             query: &self.query,
@@ -111,12 +115,36 @@ fn harness_in<'a>(
     selected: usize,
     theme: Theme,
 ) -> (Reports, &'a mut VisualTestContext) {
+    harness_with(
+        cx,
+        items,
+        query,
+        selected,
+        theme,
+        AmbientColours::default(),
+        Vec::new(),
+    )
+}
+
+/// The same gallery drawn in `theme`, with the global scene colours and the
+/// studies listed in `ambient_colour_studies`.
+fn harness_with<'a>(
+    cx: &'a mut TestAppContext,
+    items: Vec<Item>,
+    query: &str,
+    selected: usize,
+    theme: Theme,
+    colours: AmbientColours,
+    colour_studies: Vec<Ambient>,
+) -> (Reports, &'a mut VisualTestContext) {
     let reports = Reports::default();
     let recorded = reports.clone();
     let query = query.to_owned();
     let (_, cx) = cx.add_window_view(move |_, cx| Harness {
         reports: recorded,
         current: Ambient::Wayfinder,
+        colour_studies,
+        colours,
         items,
         query,
         selected,
@@ -136,6 +164,8 @@ fn popover_harness(cx: &mut TestAppContext) -> (Reports, &mut VisualTestContext)
     let (_, cx) = cx.add_window_view(move |_, cx| Harness {
         reports: recorded,
         current: Ambient::Wayfinder,
+        colour_studies: Vec::new(),
+        colours: AmbientColours::default(),
         items: items(""),
         query: String::new(),
         selected: 0,
@@ -503,6 +533,7 @@ fn the_count_names_what_the_query_left() {
         counted(&Values {
             current: Ambient::Off,
             colours: AmbientColours::default(),
+            colour_studies: &[],
             ornaments: AmbientOrnaments::default(),
             items: &items(query),
             query,
@@ -530,6 +561,7 @@ fn the_count_names_what_the_query_left() {
         no_match(&Values {
             current: Ambient::Off,
             colours: AmbientColours::default(),
+            colour_studies: &[],
             ornaments: AmbientOrnaments::default(),
             items: &items("hlarg"),
             query: "hlarg",
@@ -702,44 +734,23 @@ fn every_id_the_picker_names_is_a_message() {
         spaceport_i18n::takes("settings-ambient-picker-no-match"),
         Some(query)
     );
-}
-
-/// A preview is painted in the inks the config asks for: the study's own duotone
-/// in the variant for the side the window's panel is on, or the window's own two
-/// inks while the setting asks for them, which is what the layer behind the
-/// sidebar's rows draws too.
-#[test]
-fn a_preview_takes_the_inks_the_setting_asks_for() {
-    let dark_theme = Theme::default();
-    let light_theme = Theme {
-        active: 0xe4e1d8,
-        background: 0xf7f6f2,
-        foreground: 0x23211d,
-        muted: 0x8a847a,
-        surface: 0xffffff,
-        ..Theme::default()
-    };
-    for (theme, primary, muted) in [
-        (&dark_theme, 0xff795c, 0xffde8d),
-        (&light_theme, 0xa02e11, 0x705200),
-    ] {
-        let look = SettingsLook::new(theme, BASE_UI_SIZE);
-        let own = preview_ink(look, Ambient::Strata, AmbientColours::Own);
-        assert_eq!(own.accent, primary, "Strata's own primary");
-        assert_eq!(own.star, muted, "Strata's own muted");
-        assert_eq!(
-            preview_ink(look, Ambient::Strata, AmbientColours::Theme),
-            Ink::of(theme),
-            "the theme's inks are the default"
-        );
-        // A style with no study keeps the window's own inks either way.
-        for style in [Ambient::Off, Ambient::Beacon, Ambient::Weather] {
-            assert_eq!(
-                preview_ink(look, style, AmbientColours::Own),
-                Ink::of(theme)
-            );
-        }
-    }
+    let style: &[&str] = &["style"];
+    assert_eq!(
+        spaceport_i18n::takes("settings-ambient-tile-colours"),
+        Some(style)
+    );
+    assert_eq!(
+        spaceport_i18n::takes("settings-ambient-tile-colours-draw"),
+        Some(style)
+    );
+    assert_eq!(
+        spaceport_i18n::takes("settings-ambient-colour-studies-locked"),
+        Some(&[] as &[&str])
+    );
+    assert_eq!(
+        spaceport_i18n::takes("settings-ambient-tile-colours-locked"),
+        Some(&[] as &[&str])
+    );
 }
 
 /// The last frame's accessibility tree, drawn with accessibility on.
@@ -776,6 +787,8 @@ fn the_gallery_names_the_cursor_for_assistive_technology(cx: &mut TestAppContext
     let (view, cx) = cx.add_window_view(move |_, cx| Harness {
         reports: recorded,
         current: cursor,
+        colour_studies: Vec::new(),
+        colours: AmbientColours::default(),
         items: items(""),
         query: String::new(),
         selected: placed(cursor),

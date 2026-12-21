@@ -20,3 +20,7 @@ settings-ambient-family-optics = Optics
 settings-ambient-family-xenobiology = Xenobiology
 settings-ambient-family-signals = Signals
 settings-ambient-family-engineering = Engineering
+settings-ambient-colour-studies-locked = Scene colours is Its own for every study. Turn it back to Theme in Scene colours to pick per study; each toggle is shown checked and disabled while the global setting owns the answer.
+settings-ambient-tile-colours = { $style } · its own colours
+settings-ambient-tile-colours-draw = Draw { $style } in its own pair
+settings-ambient-tile-colours-locked = Scene colours is “Its own” for every study — change it in Scene colours to pick per study
