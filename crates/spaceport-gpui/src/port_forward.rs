@@ -299,12 +299,18 @@ impl PortForwards {
             return Err(Error::Duplicate(remote_port.get()).into());
         }
         // One key holds one forward; a listed attempt replaces an ended or
-        // dead hand-started forward of the same key before the cap is read.
-        self.forwards
-            .retain(|forward| forward.key != *key || forward.origin == Origin::Listed);
-        if self.running_count() >= LIMIT {
+        // dead hand-started forward of the same key, but only once the cap
+        // admits the attempt, so a refused click leaves that row as it was.
+        let replaced = |forward: &Forward| forward.key == *key && forward.origin == Origin::Manual;
+        let live = self
+            .forwards
+            .iter()
+            .filter(|forward| !replaced(forward) && forward.is_live())
+            .count();
+        if live >= LIMIT {
             return Err(Error::Limit(LIMIT).into());
         }
+        self.forwards.retain(|forward| !replaced(forward));
         let remembered = self
             .listed_index(key)
             .and_then(|index| self.forwards[index].remembered);

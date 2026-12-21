@@ -3,8 +3,8 @@
 use super::super::ports::{Connection, Opening, start_open, still_connecting, wait_open};
 use super::*;
 use crate::{
-    listening_ports::{Bind, Key, Link, Owner, Port, Scan, ScriptedTunnel},
-    port_forward::State,
+    listening_ports::{Bind, Key, Link, Owner, Port, Scan, ScriptedTunnel, Tunnel},
+    port_forward::{Origin, State},
 };
 use spaceport_remote::Host;
 use std::num::NonZeroU16;
@@ -260,6 +260,32 @@ fn a_port_a_forward_already_reaches_is_answered_with_its_page(cx: &mut TestAppCo
         other => panic!("expected the forward's page, got {other:?}"),
     }
     assert_eq!(cx.opened_url().as_deref(), Some("http://127.0.0.1:40002/"));
+}
+
+#[gpui::test]
+fn a_port_open_joins_a_listed_tunnel_already_open_for_its_key(cx: &mut TestAppContext) {
+    let (view, cx) = ssh_window(cx);
+    // Port 8080 is not in this workspace's scan; a listed tunnel already
+    // holds its key from another workspace's click.
+    let listed = key(8080);
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            assert!(view.port_forwards.start(&listed, Origin::Listed).is_ok());
+            let attempt = view.port_forwards.attempt_listed(&listed).unwrap();
+            assert_eq!(
+                view.port_forwards
+                    .finish_listed(&listed, &attempt, Tunnel::new(&attempt, 40_018)),
+                Some(40_018)
+            );
+        })
+    });
+    match start(&view, cx, 8080).unwrap() {
+        Opening::Answered(Response::Done { message }) => {
+            assert!(message.contains("Opened port 8080"), "{message}");
+        }
+        other => panic!("expected the listed tunnel's page, got {other:?}"),
+    }
+    assert_eq!(cx.opened_url().as_deref(), Some("http://127.0.0.1:40517/"));
 }
 
 #[gpui::test]

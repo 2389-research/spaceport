@@ -299,23 +299,8 @@ pub(super) fn start_open(
             port.link(listed.origin)
         });
     if let Some(link) = link {
-        return Ok(
-            match view.open_port_link(&place.endpoint, &place.workspace, &link, window, cx) {
-                PortOpen::Opened(how) => Opening::Answered(opened(port, &place, how)),
-                PortOpen::Tunnel(page) => Opening::Waiting {
-                    place,
-                    connection: Connection::Tunnel(page),
-                },
-                PortOpen::Forward(target) => Opening::Waiting {
-                    place,
-                    connection: Connection::Forward {
-                        target,
-                        port: number,
-                    },
-                },
-                PortOpen::Ended => Opening::Answered(unopened(port, &place)),
-            },
-        );
+        let opened = view.open_port_link(&place.endpoint, &place.workspace, &link, window, cx);
+        return Ok(opening(port, place, number, opened));
     }
     if local(view, &place) {
         let url = WebUrl::try_from(format!("http://localhost:{port}/").as_str())
@@ -324,6 +309,15 @@ pub(super) fn start_open(
         return Ok(Opening::Answered(opened(port, &place, how)));
     }
     let target = forwarding_target(view, &place)?.to_owned();
+    let key = Key::manual(&target, number);
+    // A listed tunnel or attempt already holds this key; join it as a click
+    // would rather than failing a hand-started start as a duplicate.
+    if view.port_forwards.is_open_listed(&key) || view.port_forwards.attempt_listed(&key).is_some()
+    {
+        let link = Link::Tunnel(key.clone());
+        let opened = view.open_port_link(&place.endpoint, &place.workspace, &link, window, cx);
+        return Ok(opening(port, place, number, opened));
+    }
     let running = view
         .port_forwards
         .for_host(&target)
@@ -331,10 +325,7 @@ pub(super) fn start_open(
         .is_some_and(|forward| !matches!(forward.state(), State::Ended(_)));
     if !running {
         view.port_forwards
-            .start(
-                &Key::manual(&target, number),
-                crate::port_forward::Origin::Manual,
-            )
+            .start(&key, crate::port_forward::Origin::Manual)
             .map_err(|error| Response::error(ErrorCode::Failed, error.to_string()))?;
         cx.notify();
     }
@@ -345,6 +336,25 @@ pub(super) fn start_open(
             port: number,
         },
     })
+}
+
+/// What a port's opened link leaves the request doing.
+fn opening(port: u16, place: Place, number: NonZeroU16, open: PortOpen) -> Opening {
+    match open {
+        PortOpen::Opened(how) => Opening::Answered(opened(port, &place, how)),
+        PortOpen::Tunnel(page) => Opening::Waiting {
+            place,
+            connection: Connection::Tunnel(page),
+        },
+        PortOpen::Forward(target) => Opening::Waiting {
+            place,
+            connection: Connection::Forward {
+                target,
+                port: number,
+            },
+        },
+        PortOpen::Ended => Opening::Answered(unopened(port, &place)),
+    }
 }
 
 /// Opens the forward's page once it listens: the answer then, or `None`

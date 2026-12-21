@@ -200,6 +200,30 @@ fn hand_started_and_listed_forwards_share_one_bound() {
 }
 
 #[test]
+fn a_refused_listed_start_keeps_the_manual_ended_row() {
+    let mut forwards = PortForwards::default();
+    for remote in 1..=LIMIT as u16 {
+        forwards.fixture("box", remote, State::Starting);
+    }
+    forwards.fixture("box", 9999, State::Ended("ssh exited".into()));
+    let key = Key {
+        target: "box".into(),
+        address: None,
+        port: 9999,
+    };
+    assert!(matches!(
+        forwards.start(&key, Origin::Listed),
+        Err(crate::Error::PortForward(Error::Limit(LIMIT)))
+    ));
+    let ended: Vec<_> = forwards
+        .for_host("box")
+        .filter(|forward| forward.remote_port().get() == 9999)
+        .map(|forward| forward.state().clone())
+        .collect();
+    assert_eq!(ended, [State::Ended("ssh exited".into())]);
+}
+
+#[test]
 fn a_listed_start_replaces_an_ended_hand_started_forward_of_the_same_key() {
     let mut forwards = PortForwards::default();
     forwards.fixture("box", 3000, State::Ended("ssh exited".into()));
