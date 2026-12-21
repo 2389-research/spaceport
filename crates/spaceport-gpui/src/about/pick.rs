@@ -4,9 +4,8 @@
 //! A QA pin may name either list — `SPACEPORT_ABOUT_DEMO` the demo or the
 //! scene, `SPACEPORT_ABOUT_SCENE` a scene by its catalog slug — and both are
 //! read as the reader would type them: trimmed, in any case. The pins are a
-//! development build's, like `SPACEPORT_ABOUT_CLASSIC`: a release build never
-//! consults them, so a stray variable in someone's shell cannot change what
-//! they see.
+//! development build's: a release build never consults them, so a stray variable
+//! in someone's shell cannot change what they see.
 //!
 //! A pin that names neither list is a typo rather than an absence. In a
 //! development build it lands on the catalog's first scene, so a QA run is

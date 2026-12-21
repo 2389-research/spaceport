@@ -18,9 +18,8 @@
 //! renderer 9 — the spec's one wrap, `(picker + 8) % 10`, which
 //! [`Scene::renderer`] carries from the file rather than recomputing.
 //!
-//! The legacy five of [`super::demos`] sit beside this catalog rather than
-//! under it: they are demos of the overlay the box drew before the 1.0 layout,
-//! not scenes of the pool the stage walks.
+//! The five demos of [`super::demos`] sit beside this catalog rather than under
+//! it: they name the box's older picks, not scenes of the pool the stage walks.
 
 use serde::Deserialize;
 

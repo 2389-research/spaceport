@@ -512,10 +512,10 @@ impl Default for AboutSession {
 }
 
 impl AboutSession {
-    /// The session one open of the box starts with: the route the development
-    /// switch asked for, the demo it pinned, and the reference's defaults —
-    /// Vector, the host theme, Full color, lettering on and sound off. Which
-    /// scene the pins start is [`super::pick`]'s, and lands with the live stage.
+    /// The session one open of the box starts with: the document route, the
+    /// demo the pick named, and the reference's defaults — Vector, the host
+    /// theme, Full color, lettering on and sound off. Which scene the pins start
+    /// is [`super::pick`]'s, and lands with the live stage.
     ///
     /// `reduced_motion` is the host's own setting, and a box that opens under it
     /// opens on a composed still: nothing of the scene's clock runs, though the
