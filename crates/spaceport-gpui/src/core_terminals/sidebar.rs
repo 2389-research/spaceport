@@ -59,7 +59,7 @@ impl SpaceportWindow {
                     .child(crate::listening_ports::chips(
                         listed,
                         Place::terminal(&terminal),
-                        &self.tunnels,
+                        &self.port_forwards,
                         theme,
                         small,
                         cx,

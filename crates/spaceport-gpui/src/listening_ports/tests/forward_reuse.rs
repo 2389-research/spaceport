@@ -32,9 +32,9 @@ fn click(
             }
             let endpoint = view.endpoints[0].id.clone();
             view.open_port_link(&endpoint, "w0", &Link::Tunnel(key.clone()), window, cx);
-            let started = view.tunnels.attempt(&key).is_some();
+            let started = view.port_forwards.attempt_listed(&key).is_some();
             // Whatever was started must not outlive the test.
-            view.tunnels.close_all();
+            view.port_forwards.close_all_listed();
             let flash = view.flash.as_ref().map(|(flash, _)| flash.text.to_string());
             (started, flash)
         })
@@ -86,4 +86,76 @@ fn a_port_no_running_forward_reaches_is_still_tunnelled() {
         port: 5173,
     };
     assert_eq!(forwarded(&forwards, &elsewhere), None);
+}
+
+/// A click with no forward for its port starts a listed tunnel in
+/// `PortForwards`, not a hand-started one the host menu would list.
+#[gpui::test]
+fn a_port_click_starts_a_listed_tunnel_in_the_forward_table(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(fixture_window);
+    let key = key(5173, None);
+    let (started, listed_in_menu) = cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            let endpoint = view.endpoints[0].id.clone();
+            view.open_port_link(&endpoint, "w0", &Link::Tunnel(key.clone()), window, cx);
+            let started = view.port_forwards.attempt_listed(&key).is_some();
+            let listed_in_menu = view.port_forwards.for_host(TARGET).next().is_some();
+            // Whatever was started must not outlive the test.
+            view.port_forwards.close_all_listed();
+            (started, listed_in_menu)
+        })
+    });
+    assert!(started, "the click did not start a listed tunnel");
+    assert!(!listed_in_menu, "a listed tunnel showed as hand-started");
+    assert_eq!(cx.opened_url(), None);
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn a_port_click_opens_a_listed_tunnel_without_starting_another(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(fixture_window);
+    let key = key(5173, None);
+    let started = cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.port_forwards
+                .insert_listed(key.clone(), tunnel::Tunnel::around(idle_child(), 41_001));
+            let endpoint = view.endpoints[0].id.clone();
+            view.open_port_link(&endpoint, "w0", &Link::Tunnel(key.clone()), window, cx);
+            let started = view.port_forwards.attempt_listed(&key).is_some();
+            view.port_forwards.close_all_listed();
+            started
+        })
+    });
+    assert_eq!(cx.opened_url().as_deref(), Some("http://127.0.0.1:41001/"));
+    assert!(!started, "a second SSH child was started for the port");
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn a_port_click_waits_on_a_listed_tunnel_that_is_already_opening(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(fixture_window);
+    let key = key(5173, None);
+    let (same, flash) = cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.port_forwards
+                .start(&key, port_forward::Origin::Listed)
+                .unwrap();
+            let opening = view.port_forwards.attempt_listed(&key).unwrap();
+            let endpoint = view.endpoints[0].id.clone();
+            view.open_port_link(&endpoint, "w0", &Link::Tunnel(key.clone()), window, cx);
+            let same = view
+                .port_forwards
+                .attempt_listed(&key)
+                .is_some_and(|now| now.same(&opening));
+            let flash = view.flash.as_ref().map(|(flash, _)| flash.text.to_string());
+            view.port_forwards.close_all_listed();
+            (same, flash)
+        })
+    });
+    assert_eq!(cx.opened_url(), None);
+    assert!(same, "a replacement attempt started over the opening one");
+    assert_eq!(
+        flash.as_deref(),
+        Some("A tunnel to that port is already opening")
+    );
 }

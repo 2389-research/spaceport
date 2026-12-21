@@ -2,6 +2,10 @@
 //! tunnel or forward that was to open it failing, never before.
 use super::super::ports::{Connection, Opening, start_open, still_connecting, wait_open};
 use super::*;
+#[cfg(unix)]
+use crate::listening_ports::Tunnel;
+#[cfg(unix)]
+use crate::port_forward::Origin;
 use crate::{
     listening_ports::{Bind, Key, Link, Owner, Port, Scan, ScriptedTunnel},
     port_forward::State,
@@ -191,7 +195,11 @@ fn a_watch_does_not_report_another_endpoints_page(cx: &mut TestAppContext) {
 fn a_cancelled_attempt_does_not_consume_its_replacements_page(cx: &mut TestAppContext) {
     let (view, cx) = ssh_window(cx);
     let (place, old) = waiting(&view, cx, 5173);
-    cx.update(|_, cx| view.update(cx, |view, _| assert!(view.tunnels.close(&key(5173)))));
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            assert!(view.port_forwards.close_listed(&key(5173)))
+        })
+    });
     let (_, current) = waiting(&view, cx, 5173);
     assert_eq!(
         error_code(&wait(&view, cx, &place, &old).unwrap()),
@@ -256,6 +264,33 @@ fn a_port_a_forward_already_reaches_is_answered_with_its_page(cx: &mut TestAppCo
         other => panic!("expected the forward's page, got {other:?}"),
     }
     assert_eq!(cx.opened_url().as_deref(), Some("http://127.0.0.1:40002/"));
+}
+
+#[cfg(unix)]
+#[gpui::test]
+fn a_port_open_joins_a_listed_tunnel_already_open_for_its_key(cx: &mut TestAppContext) {
+    let (view, cx) = ssh_window(cx);
+    // Port 8080 is not in this workspace's scan; a listed tunnel already
+    // holds its key from another workspace's click.
+    let listed = key(8080);
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            assert!(view.port_forwards.start(&listed, Origin::Listed).is_ok());
+            let attempt = view.port_forwards.attempt_listed(&listed).unwrap();
+            assert_eq!(
+                view.port_forwards
+                    .finish_listed(&listed, &attempt, Tunnel::new(&attempt, 40_018)),
+                Some(40_018)
+            );
+        })
+    });
+    match start(&view, cx, 8080).unwrap() {
+        Opening::Answered(Response::Done { message }) => {
+            assert!(message.contains("Opened port 8080"), "{message}");
+        }
+        other => panic!("expected the listed tunnel's page, got {other:?}"),
+    }
+    assert_eq!(cx.opened_url().as_deref(), Some("http://127.0.0.1:40517/"));
 }
 
 #[gpui::test]

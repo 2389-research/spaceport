@@ -11,7 +11,7 @@ use crate::{
     browser::{PageOpened, WebUrl},
     config::Theme,
     i18n::{Localize, fl},
-    port_forward::{PortForwards, Reuse},
+    port_forward::{Origin, PortForwards, Reuse},
     window::{Flash, SpaceportWindow},
 };
 use gpui::{prelude::*, *};
@@ -127,7 +127,7 @@ impl SpaceportWindow {
                 .child(chips(
                     listed,
                     Place::workspace(endpoint, workspace),
-                    &self.tunnels,
+                    &self.port_forwards,
                     &self.theme,
                     14.,
                     cx,
@@ -180,7 +180,7 @@ impl SpaceportWindow {
     /// Only the callback for this attempt opens pages. A watch reads the
     /// result for its own destination, even if the tunnel has since closed.
     pub(crate) fn waiting_for_page(&self, page: &Rc<PendingPage>) -> bool {
-        self.tunnels.attempt(&page.key).is_some()
+        self.port_forwards.attempt_listed(&page.key).is_some()
             && self
                 .listening_ports
                 .opening
@@ -248,7 +248,7 @@ pub(crate) enum PortOpen {
 pub(crate) fn chips(
     listed: super::Listed<'_>,
     place: Place,
-    tunnels: &super::Tunnels,
+    forwards: &PortForwards,
     theme: &Theme,
     glyph: f32,
     cx: &mut Context<SpaceportWindow>,
@@ -290,7 +290,7 @@ pub(crate) fn chips(
             // Only a workspace's port is reached through a tunnel, so only its
             // chip carries the button that shuts one.
             let close = match &link {
-                Link::Tunnel(key) if tunnels.is_open(key) => Some(close_button(
+                Link::Tunnel(key) if forwards.is_open_listed(key) => Some(close_button(
                     format!("port-close-{place}-{}", key.port).into(),
                     key,
                     glyph,
@@ -355,7 +355,8 @@ pub(crate) fn close_button(
         })
         .on_click(cx.listener(move |this, _, _, cx| {
             cx.stop_propagation();
-            if this.tunnels.close(&key) {
+            if this.port_forwards.close_listed(&key) {
+                this.listening_ports.opening.remove(&key);
                 this.show_flash(
                     Flash::success(fl!(
                         "listening-ports-tunnel-closed",
@@ -418,11 +419,11 @@ impl SpaceportWindow {
         let scripted = cx.try_global::<ScriptedTunnel>().map(|script| script.0);
         #[cfg(test)]
         if let Some(Some(local)) = scripted
-            && self.tunnels.is_open(&key)
+            && self.port_forwards.is_open_listed(&key)
         {
             return self.open_local_port(endpoint, workspace, local, window, cx);
         }
-        if let Some(local) = self.tunnels.local(&key) {
+        if let Some(local) = self.port_forwards.local_listed(&key) {
             return self.open_local_port(endpoint, workspace, local, window, cx);
         }
         match forwarded(&self.port_forwards, &key) {
@@ -435,21 +436,24 @@ impl SpaceportWindow {
             }
             None => {}
         }
-        let Some(preferred) = self.tunnels.begin(&key) else {
-            // The attempt this click found already running opens the page; a
-            // window already opening as many tunnels as it may opens none.
-            self.show_flash(Flash::warning(fl!("listening-ports-tunnel-opening")), cx);
-            return match self.listening_ports.opening.get_mut(&key) {
-                Some(pages) if self.tunnels.attempt(&key).is_some() => {
-                    PortOpen::Tunnel(PendingPage::join(pages, key, endpoint, workspace))
-                }
-                _ => PortOpen::Ended,
-            };
+        let preferred = match self.port_forwards.start(&key, Origin::Listed) {
+            Ok(started) => started.preferred(),
+            Err(_) => {
+                // The attempt this click found already running opens the page;
+                // a window already opening as many tunnels as it may opens none.
+                self.show_flash(Flash::warning(fl!("listening-ports-tunnel-opening")), cx);
+                return match self.listening_ports.opening.get_mut(&key) {
+                    Some(pages) if self.port_forwards.attempt_listed(&key).is_some() => {
+                        PortOpen::Tunnel(PendingPage::join(pages, key, endpoint, workspace))
+                    }
+                    _ => PortOpen::Ended,
+                };
+            }
         };
         let mut pages = Vec::new();
         let waiting = PendingPage::join(&mut pages, key.clone(), endpoint, workspace);
         self.listening_ports.opening.insert(key.clone(), pages);
-        let attempt = self.tunnels.attempt(&key).unwrap_or_default();
+        let attempt = self.port_forwards.attempt_listed(&key).unwrap_or_default();
         let worker_attempt = attempt.clone();
         let task = cx.background_executor().spawn(async move {
             #[cfg(test)]
@@ -495,7 +499,7 @@ impl SpaceportWindow {
         let pages = self.listening_ports.opening.remove(key).unwrap_or_default();
         match result {
             Ok(tunnel) => {
-                let Some(local) = self.tunnels.finish(key.clone(), attempt, tunnel) else {
+                let Some(local) = self.port_forwards.finish_listed(key, attempt, tunnel) else {
                     return;
                 };
                 for page in pages.iter().filter_map(Weak::upgrade) {
@@ -507,7 +511,7 @@ impl SpaceportWindow {
                 }
             }
             Err(error) => {
-                if self.tunnels.fail(key, attempt) {
+                if self.port_forwards.fail_listed(key, attempt) {
                     self.show_flash(
                         Flash::warning(fl!(
                             "listening-ports-open-failed",

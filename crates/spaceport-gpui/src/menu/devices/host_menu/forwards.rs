@@ -3,7 +3,7 @@
 //! themselves live in [`crate::port_forward`].
 use super::HostMenu;
 use crate::i18n::fl;
-use crate::{SpaceportWindow, menu::Page};
+use crate::{SpaceportWindow, menu::Page, port_forward::Origin};
 use gpui::{prelude::*, *};
 use spaceport_menu::host::forwards;
 use std::num::NonZeroU16;
@@ -25,11 +25,14 @@ impl SpaceportWindow {
             return;
         };
         let started = match forwards::port(input.read(cx).text()) {
-            Some(port) => self.port_forwards.start(&target, port),
+            Some(port) => self.port_forwards.start(
+                &crate::listening_ports::Key::manual(&target, port),
+                Origin::Manual,
+            ),
             None => Err(crate::port_forward::Error::Port.into()),
         };
         match started {
-            Ok(()) => {
+            Ok(_) => {
                 host.input = None;
                 host.error = None;
                 host.selected = None;

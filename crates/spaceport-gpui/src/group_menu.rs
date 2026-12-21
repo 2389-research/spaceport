@@ -417,7 +417,7 @@ impl SpaceportWindow {
                     number,
                     link: Link::Tunnel(key),
                     ..
-                } if self.tunnels.is_open(key) => Some(
+                } if self.port_forwards.is_open_listed(key) => Some(
                     crate::listening_ports::close_button(
                         format!("group-menu-close-Port{number}").into(), // i18n: data
                         key,

@@ -254,7 +254,7 @@ impl SpaceportWindow {
                                 &endpoint_id,
                                 &workspace.workspace_id,
                             ),
-                            &self.tunnels,
+                            &self.port_forwards,
                             theme,
                             (font.size * 0.85).round(),
                             cx,

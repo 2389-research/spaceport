@@ -37,9 +37,9 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+pub(crate) use tunnel::Key;
 #[cfg(all(test, unix))]
 pub(crate) use tunnel::Tunnel;
-pub(crate) use tunnel::{Key, Tunnels};
 
 /// Ports open and close at human pace; `lsof` is not free on a busy machine.
 const INTERVAL: Duration = Duration::from_secs(5);
