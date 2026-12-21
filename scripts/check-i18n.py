@@ -266,6 +266,45 @@ def check(files: list[Ftl], sources: dict[Path, str]) -> list[str]:
     return errors
 
 
+DUPLICATES = Path("scripts/i18n-duplicate-baseline.txt")
+
+
+def duplicates(sources: dict[Path, str], baseline: Path = DUPLICATES) -> list[str]:
+    """Files that still pin an error's English Fluent sentence to its Display
+    text (docs/i18n.md, ERR-L10N). The baseline may only shrink: a new
+    `assert_localized` fails, and so does a listed file whose count dropped or
+    that has none left."""
+    listed: dict[Path, int] = {}
+    for line in baseline.read_text(encoding="utf-8").splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        count, path = line.split("\t", 1)
+        listed[Path(path)] = int(count)
+    found: dict[Path, int] = {}
+    for path, text in sources.items():
+        count = sum(
+            1
+            for line in text.splitlines()
+            if "assert_localized(" in line and "fn assert_localized" not in line
+        )
+        if count:
+            found[path] = count
+    errors: list[str] = []
+    for path, count in sorted(found.items()):
+        allowed = listed.get(path, 0)
+        if count > allowed:
+            errors.append(
+                f"{path}: {count} assert_localized call(s), {allowed} allowed — an error's"
+                " sentence comes from Display unless the user's words differ (docs/i18n.md)"
+            )
+    for path, count in sorted(listed.items()):
+        if found.get(path, 0) != count:
+            errors.append(
+                f"{baseline}: {path} lists {count}, the file has {found.get(path, 0)} — shrink the line"
+            )
+    return errors
+
+
 def platform(files: list[Ftl], plist: dict, translations: list[Path], desktop: str) -> list[str]:
     """Where one of the app's languages does not name itself, or the macOS
     bundle, the Windows installer, or the Linux desktop entry names other
@@ -318,6 +357,7 @@ def main() -> int:
         files.append(messages(path, path.read_text(encoding="utf-8")))
     sources = {path: path.read_text(encoding="utf-8") for path in tracked("crates/*.rs")}
     errors.extend(check(files, sources))
+    errors.extend(duplicates(sources))
     translations = sorted(
         {path.parent for path in tracked("assets/macos/*.lproj/*")}
         | set(tracked(f"{INSTALLER}/*.isl"))
