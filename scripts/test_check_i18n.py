@@ -2,6 +2,7 @@
 
 import importlib.util
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -201,5 +202,41 @@ class PlatformTests(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertIn("no Comment[en_US] for en-US", errors[0])
 
+
+class DuplicatesTests(unittest.TestCase):
+    def errors(self, baseline: str, sources: dict[Path, str]) -> list[str]:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "baseline.txt"
+            path.write_text(baseline, encoding="utf-8")
+            return check_i18n.duplicates(sources, path)
+
+    def test_a_listed_count_passes(self) -> None:
+        sources = {Path("crates/a/src/tests.rs"): "assert_localized(&error);\nassert_localized(&other);\n"}
+        self.assertEqual(self.errors("2\tcrates/a/src/tests.rs\n", sources), [])
+
+    def test_a_new_call_is_reported_and_names_the_file(self) -> None:
+        sources = {Path("crates/a/src/tests.rs"): "assert_localized(&error);\n"}
+        errors = self.errors("", sources)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("crates/a/src/tests.rs: 1 assert_localized", errors[0])
+
+    def test_a_count_over_its_line_is_reported(self) -> None:
+        sources = {Path("crates/a/src/tests.rs"): "assert_localized(&one);\nassert_localized(&two);\n"}
+        errors = self.errors("1\tcrates/a/src/tests.rs\n", sources)
+        self.assertEqual(len(errors), 2)
+        self.assertIn("2 assert_localized call(s), 1 allowed", errors[0])
+        self.assertIn("bring the file back to 1", errors[1])
+
+    def test_the_definition_is_not_a_call_and_comments_are_data(self) -> None:
+        sources = {
+            Path("crates/i18n/src/lib.rs"): "pub fn assert_localized(error: &Error) {}\n",
+        }
+        self.assertEqual(self.errors("", sources), [])
+
+    def test_a_stale_line_must_shrink(self) -> None:
+        sources = {Path("crates/a/src/tests.rs"): "// fixed\n"}
+        errors = self.errors("1\tcrates/a/src/tests.rs\n", sources)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("lists 1, the file has 0", errors[0])
 if __name__ == "__main__":
     unittest.main()
