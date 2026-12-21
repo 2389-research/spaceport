@@ -48,8 +48,6 @@
 //! Nothing here offers an action, so a detail is read without the risk of
 //! answering, marking or navigating by drawing it.
 
-#![allow(dead_code, reason = "2026-12-16: no window draws a detail yet (#758)")]
-
 use super::{
     history::Detail,
     list::Link,

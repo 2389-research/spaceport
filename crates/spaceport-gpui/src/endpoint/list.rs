@@ -69,10 +69,6 @@ impl Endpoint {
     /// names the same attachment, so a window can tell an action drawn from the
     /// reading this endpoint holds from one drawn before it retargeted or
     /// counted another connection start.
-    #[allow(
-        dead_code,
-        reason = "2026-12-16: only tests read the attachment until row actions land in the detail slice (#758)"
-    )]
     pub(crate) fn briefing_attachment(&self) -> &Attachment<ConnectTarget> {
         self.briefing.attachment()
     }
@@ -85,10 +81,6 @@ impl Endpoint {
     /// This is what a frame names beside the attachment: a row action it hands
     /// back carries both, so a window tells its own endpoint's rows from a
     /// re-created endpoint's indistinguishable ones.
-    #[allow(
-        dead_code,
-        reason = "2026-12-16: row actions name the endpoint identity beside the detail slice (#758)"
-    )]
     pub(crate) fn briefing_identity(&self) -> &Arc<()> {
         &self.briefing_owner
     }
@@ -99,10 +91,6 @@ impl Endpoint {
     /// A prepared detail speaks for one reading, and this is the revision it was
     /// prepared from: a window compares the two and draws the detail only while
     /// the reading in hand is still the one that detail states.
-    #[allow(
-        dead_code,
-        reason = "2026-12-16: a prepared detail speaks for one revision in the detail slice (#758)"
-    )]
     pub(crate) fn briefing_revision(&self) -> Option<u64> {
         self.briefing.held().map(|held| held.revision())
     }

@@ -314,8 +314,8 @@ impl SpaceportWindow {
     /// A selection is the one visit the saved entry choice answers for. With the
     /// shipped choice, or in a build that draws no Briefing, it opens the pane
     /// the row always opened; with a Briefing choice this build opens the
-    /// roster surface, which keeps the row selected by its stable key and
-    /// offers Terminal as its own target. An explicit Terminal shortcut and a
+    /// roster surface, which keeps the row selected by its stable key, shows
+    /// its detail and offers Terminal as its own target. An explicit Terminal shortcut and a
     /// restored window never come through here, so no choice moves them.
     pub(crate) fn visit_agent(
         &mut self,

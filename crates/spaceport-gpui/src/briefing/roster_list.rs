@@ -373,7 +373,7 @@ pub(crate) fn age_text(age: Age) -> String {
 
 /// Why no row of this reading is the session the person chose. The selection is
 /// stated, never moved to a substitute row.
-fn refusal_text(why: Refusal) -> String {
+pub(crate) fn refusal_text(why: Refusal) -> String {
     match why {
         Refusal::Duplicate => fl!("briefing-chosen-duplicate"),
         Refusal::Empty => fl!("briefing-chosen-empty"),

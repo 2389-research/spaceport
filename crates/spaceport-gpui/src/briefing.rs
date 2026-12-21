@@ -131,10 +131,6 @@ impl Roster {
     /// whether or not a reading has arrived. A frame draws its rows on it and a
     /// row action names it, so a delayed action is told from one the reading in
     /// hand can still serve.
-    #[allow(
-        dead_code,
-        reason = "2026-12-16: no window draws the combined roster and detail yet (#752, #758)"
-    )]
     pub(crate) fn attachment(&self) -> &Attachment<ConnectTarget> {
         &self.attachment
     }
