@@ -2059,7 +2059,6 @@ dependencies = [
  "bincode",
  "serde",
  "serde_json",
- "spaceport-i18n",
  "thiserror 2.0.21",
 ]
 
