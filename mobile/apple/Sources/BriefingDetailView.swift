@@ -19,6 +19,25 @@ enum BriefingDetailTerminal<Anchor> {
     case unavailable(BriefingRouteRefusal)
 }
 
+/// What the detail draws for its row's local review marker.
+///
+/// The marker belongs to the caller's own local review path, not to the
+/// projection: the detail draws the action or the existing marker, and changing
+/// it is the person's deliberate step through the caller's callback. A row with
+/// no local marker to change states nothing here.
+enum BriefingReviewOffer: Equatable {
+    /// No review marker applies to this row now: no row is chosen, the row is
+    /// not current finished work, or the projection no longer verifies it.
+    case none
+
+    /// The row is current finished work and its local marker is not set; the
+    /// detail offers one action that marks this exact row.
+    case mark(BriefingRosterKey)
+
+    /// The row already carries the local review marker.
+    case marked(BriefingRosterKey)
+}
+
 /// The Briefing detail of the one row a visit chose: what the daemon last said
 /// about that session, and the way to its terminal when a verified route names
 /// it.
@@ -33,12 +52,15 @@ enum BriefingDetailTerminal<Anchor> {
 /// caller's own anchor.
 ///
 /// Drawing this reads no connection, clock, store or terminal. Nothing is
-/// focused, resized, attached to, captured or sent input, and no row is marked
-/// reviewed. The Terminal is a separate target, drawn only while `route` — the
-/// outcome the caller asked for this row in the same connection generation —
-/// verifies exactly the row beside it; opening it is the caller's own deliberate
-/// step through the navigation the rest of the app already uses. No screen
-/// presents this detail yet: #759 wires it to the roster's selection.
+/// focused, resized, attached to, captured or sent input, and drawing marks no
+/// row reviewed: the local review marker is only drawn from the caller's own
+/// answer, and the one action that asks to change it is the person's deliberate
+/// step through `markReviewed`. The Terminal is a separate target, drawn only
+/// while `route` — the outcome the caller asked for this row in the same
+/// connection generation — verifies exactly the row beside it; opening it is
+/// the caller's own deliberate step through the navigation the rest of the app
+/// already uses. ``BriefingRosterScreen`` presents this detail for the row its
+/// visit chose.
 struct BriefingDetailView<Anchor>: View {
     /// The prepared row the visit selected, as
     /// ``BriefingVisit/detail(in:generation:at:)`` answers for it.
@@ -54,6 +76,13 @@ struct BriefingDetailView<Anchor>: View {
     /// Receives the verified route when the person deliberately opens this row's
     /// Terminal.
     let openTerminal: (BriefingRoute<Anchor>) -> Void
+
+    /// What the local review marker permits for this row, from the caller's
+    /// own marker path.
+    var review: BriefingReviewOffer = .none
+
+    /// Receives the person's deliberate step to mark this row reviewed.
+    var markReviewed: () -> Void = {}
 
     var body: some View {
         let item = BriefingRosterView.item(for: detail, name: name)
@@ -72,6 +101,22 @@ struct BriefingDetailView<Anchor>: View {
             ForEach(Self.statements(item.status), id: \.self) { statement in
                 Text(verbatim: statement)
                     .font(.subheadline).foregroundStyle(.secondary)
+            }
+            switch review {
+            case .none:
+                EmptyView()
+            case .mark:
+                Button { markReviewed() } label: {
+                    Label(Self.markReviewedText, systemImage: "checkmark.circle")
+                        .frame(minHeight: 44)
+                }
+                .accessibilityLabel(Text(verbatim: Self.reviewSpeech(item)))
+                .accessibilityIdentifier("briefing.detail.markReviewed")
+            case .marked:
+                Label(Self.reviewedText, systemImage: "checkmark.circle.fill")
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .accessibilityLabel(Text(verbatim: Self.reviewedSpeech(item)))
+                    .accessibilityIdentifier("briefing.detail.reviewed")
             }
             if let terminal = Self.terminal(route, for: item) {
                 switch terminal {
@@ -112,6 +157,23 @@ struct BriefingDetailView<Anchor>: View {
     /// route opens rather than only the destination.
     static func terminalSpeech(_ item: BriefingRosterItem) -> String {
         "Terminal, \(item.name)"
+    }
+
+    /// The action's word for marking this row reviewed.
+    static var markReviewedText: String { "Mark reviewed" }
+
+    /// The marker's word once this row is reviewed.
+    static var reviewedText: String { BriefingRosterView.reviewedText }
+
+    /// What a screen reader hears on this row's review action, naming the agent
+    /// it marks rather than only the action.
+    static func reviewSpeech(_ item: BriefingRosterItem) -> String {
+        "\(markReviewedText), \(item.name)"
+    }
+
+    /// What a screen reader hears when this row already carries the marker.
+    static func reviewedSpeech(_ item: BriefingRosterItem) -> String {
+        "\(item.name), \(reviewedText)"
     }
 
     /// The sentences this detail states about the report it draws, in the order

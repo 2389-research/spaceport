@@ -287,4 +287,25 @@ final class BriefingDetailViewTests: XCTestCase {
         let item = try detailItem(visit, in: view, name: name)
         XCTAssertEqual(Detail.terminalSpeech(item), "Terminal, Mira")
     }
+
+    func testTheReviewActionAndMarkerNameTheDrawnAgent() throws {
+        let finished = observation(status: "done")
+        let view = projection(observations: [finished])
+        let visit = tapped(try rosterKey(of: finished), in: view)
+        let item = try detailItem(visit, in: view, name: name)
+        XCTAssertEqual(item.status, .finished)
+        XCTAssertEqual(Detail.markReviewedText, "Mark reviewed")
+        XCTAssertEqual(Detail.reviewedText, "Reviewed")
+        XCTAssertEqual(Detail.reviewSpeech(item), "Mark reviewed, Mira")
+        XCTAssertEqual(Detail.reviewedSpeech(item), "Mira, Reviewed")
+        let key = try rosterKey(of: finished)
+        for hidden in [key.host, Fixture.boot, Fixture.pane.id] {
+            XCTAssertFalse(Detail.reviewSpeech(item).contains(hidden))
+            XCTAssertFalse(Detail.reviewedSpeech(item).contains(hidden))
+        }
+        // Drawing or reading the detail itself writes no marker; the review
+        // offer is asked separately from the caller's own marker path.
+        XCTAssertNil(view.inputTarget)
+        XCTAssertNil(view.focusedPane)
+    }
 }

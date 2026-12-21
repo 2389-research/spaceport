@@ -19,6 +19,8 @@ struct SessionScreen: View {
     private let ancestors: (Binding<HostBrowserScope>, @escaping (HostProfile) -> Void, @escaping () -> Void) -> AnyView
     private let hostDetails: () -> Void
     private let home: () -> Void
+    private let briefingReviewed: (BriefingRosterKey) -> Bool
+    private let markBriefingReviewed: (BriefingRosterKey) -> Void
     private let disconnect: () -> Void
     @State private var revealAgentsID: UUID?
     @State private var sidebarCollapsed = false
@@ -65,13 +67,18 @@ struct SessionScreen: View {
          landing: SessionLanding = .terminal,
          hostID: UUID, hostTitle: String,
          ancestors: @escaping (Binding<HostBrowserScope>, @escaping (HostProfile) -> Void, @escaping () -> Void) -> AnyView,
-         hostDetails: @escaping () -> Void, home: @escaping () -> Void, disconnect: @escaping () -> Void) {
+         hostDetails: @escaping () -> Void, home: @escaping () -> Void,
+         briefingReviewed: @escaping (BriefingRosterKey) -> Bool = { _ in false },
+         markBriefingReviewed: @escaping (BriefingRosterKey) -> Void = { _ in },
+         disconnect: @escaping () -> Void) {
         self.presentation = presentation.id
         self.hostID = hostID
         self.hostTitle = hostTitle
         self.ancestors = ancestors
         self.hostDetails = hostDetails
         self.home = home
+        self.briefingReviewed = briefingReviewed
+        self.markBriefingReviewed = markBriefingReviewed
         self.disconnect = disconnect
         _wantsBrowser = State(initialValue: browseSession)
         _landing = State(initialValue: landing)
@@ -543,7 +550,9 @@ extension SessionScreen {
         BriefingRosterScreen(view: connection.view, generation: connection.generation,
                              location: "\(connection.profile.session) · \(hostTitle)",
                              seed: landing.briefingRow,
-                             openTerminal: openBriefingTerminal)
+                             openTerminal: openBriefingTerminal,
+                             reviewed: briefingReviewed,
+                             markReviewed: markBriefingReviewed)
     }
 
     private func terminalContent(wide: Bool) -> some View {

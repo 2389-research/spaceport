@@ -373,4 +373,189 @@ final class BriefingRosterScreenTests: XCTestCase {
         XCTAssertEqual(BriefingRosterScreen.terminalSpeech(item, location: "   "),
                        "Terminal, Mira")
     }
+
+    func testTheDetailShowsTheChosenRowsEvidenceAndGaps() throws {
+        // Choosing a finished row opens that row's own detail: the latest report
+        // it was read with, its status and age, and the absent history stated as
+        // a gap rather than as a quiet interval.
+        let finished = observation(pane: ScreenFixture.thirdPane.id, status: "done")
+        let waiting = observation(pane: ScreenFixture.firstPane.id, status: "blocked")
+        let view = projection(observations: [finished, waiting])
+        let chosen = visit(choosing: try key(finished), in: view)
+        let detail = try XCTUnwrap(chosen.detail(in: view, generation: generation, at: now))
+        let item = BriefingRosterView.item(for: detail) {
+            BriefingRosterScreen.name(for: $0, in: view)
+        }
+        XCTAssertEqual(item.id, try key(finished))
+        XCTAssertEqual(item.name, "Ellis")
+        XCTAssertEqual(item.status, .finished)
+        XCTAssertEqual(item.age, "1m")
+        XCTAssertNotEqual(item.id, try key(waiting))
+        XCTAssertEqual(BriefingDetailView<BriefingRosterKey?>.statements(item.status),
+                       [BriefingDetailView<BriefingRosterKey?>.currentReadingText, BriefingDetailView<BriefingRosterKey?>.noHistoryText])
+
+        // A retained report keeps its evidence and states its gap beside it,
+        // instead of claiming the connection is still current.
+        let retainedView = projection(observations: [
+            observation(pane: ScreenFixture.thirdPane.id, status: "done", reading: .offline)
+        ], disconnected: true)
+        let retained = try XCTUnwrap(visit(choosing: try key(finished), in: retainedView)
+            .detail(in: retainedView, generation: generation, at: now))
+        XCTAssertEqual(BriefingDetailView<BriefingRosterKey?>.statements(BriefingRosterStatus(retained.observation)),
+                       [BriefingDetailView<BriefingRosterKey?>.retainedReadingText, BriefingDetailView<BriefingRosterKey?>.noHistoryText])
+        XCTAssertNotEqual(BriefingDetailView<BriefingRosterKey?>.currentReadingText,
+                          BriefingDetailView<BriefingRosterKey?>.retainedReadingText)
+    }
+
+    func testMarkingOneRowReviewedLeavesEveryOtherRowsMarkerUnchanged() throws {
+        // The local review marker moves for the one chosen row only. Two rows
+        // share one name, so the marker follows the stable key rather than the
+        // name or the row's place in the list.
+        let first = observation(pane: ScreenFixture.firstPane.id, status: "done")
+        let second = observation(pane: ScreenFixture.secondPane.id, status: "done")
+        let third = observation(pane: ScreenFixture.thirdPane.id, status: "done")
+        let view = projection(observations: [first, second, third])
+        let keys = try [first, second, third].map { try key($0) }
+        var marks: [BriefingRosterKey: AgentMarks] = [:]
+        func reviewed(_ key: BriefingRosterKey) -> Bool { marks[key]?.settled == true }
+        func review(_ chosen: BriefingVisit<BriefingRosterKey?>) -> BriefingReviewOffer {
+            BriefingRosterScreen.reviewOffer(for: chosen, in: view, generation: generation,
+                                             at: now, reviewed: reviewed)
+        }
+        let chosen = visit(choosing: keys[0], in: view)
+        XCTAssertEqual(review(chosen), .mark(keys[0]))
+        let marked = BriefingRosterScreen.markReviewed(review(chosen)) { key in
+            var mark = marks[key] ?? AgentMarks()
+            mark.apply(.settle(true), status: "done")
+            marks[key] = mark
+        }
+        XCTAssertEqual(marked, keys[0])
+        XCTAssertEqual(review(chosen), .marked(keys[0]))
+
+        // Every other row keeps the marker it had, and the roster draws the
+        // marked row's own words only.
+        for other in keys.dropFirst() {
+            XCTAssertNil(marks[other]?.settled, "\(other)")
+            XCTAssertEqual(review(visit(choosing: other, in: view)), .mark(other))
+        }
+        let items = BriefingRosterView.items(in: try rows(view)) {
+            BriefingRosterScreen.name(for: $0, in: view)
+        }
+        XCTAssertEqual(items.map { reviewed($0.id) }, [true, false, false])
+
+        // Re-marking a row that already carries the marker writes nothing.
+        var writes = 0
+        XCTAssertNil(BriefingRosterScreen.markReviewed(.marked(keys[0])) { _ in writes += 1 })
+        XCTAssertEqual(writes, 0)
+    }
+
+    func testReturningFromTheDetailKeepsTheSelectionAndOtherMarkers() throws {
+        let finished = observation(pane: ScreenFixture.thirdPane.id, status: "done")
+        let waiting = observation(pane: ScreenFixture.firstPane.id, status: "blocked")
+        let view = projection(observations: [finished, waiting])
+        var marks: [BriefingRosterKey: AgentMarks] = [:]
+        func reviewed(_ key: BriefingRosterKey) -> Bool { marks[key]?.settled == true }
+        let chosen = visit(choosing: try key(finished), in: view)
+        let review = BriefingRosterScreen.reviewOffer(for: chosen, in: view, generation: generation,
+                                                      at: now, reviewed: reviewed)
+        BriefingRosterScreen.markReviewed(review) { key in
+            var mark = AgentMarks()
+            mark.apply(.settle(true), status: "done")
+            marks[key] = mark
+        }
+
+        // Reading the detail and returning to the roster moves no selection and
+        // no other row's marker; the chosen row's Terminal stays verified.
+        XCTAssertNotNil(chosen.detail(in: view, generation: generation, at: now))
+        XCTAssertEqual(chosen.chosen?.selection.key, try key(finished))
+        guard case let .terminal(route, _) = offer(chosen, in: view) else {
+            return XCTFail("the chosen row's Terminal stays verified after return")
+        }
+        XCTAssertEqual(route.selection.key, try key(finished))
+        XCTAssertEqual(route.pane.pane.id, ScreenFixture.thirdPane.id)
+        XCTAssertNil(marks[try key(waiting)]?.settled)
+
+        // A visit seeded at a row selects it and shows the same marker state
+        // when its detail is opened, without selecting a neighbour.
+        let seed = BriefingRosterSeed(bootId: ScreenFixture.boot,
+                                      paneId: ScreenFixture.thirdPane.id)
+        let seeded = BriefingRosterScreen.seeded(BriefingVisit<BriefingRosterKey?>(), seed: seed,
+                                                 in: view, generation: generation, at: now)
+        XCTAssertEqual(seeded.chosen?.selection.key, try key(finished))
+        XCTAssertEqual(BriefingRosterScreen.reviewOffer(for: seeded, in: view,
+                                                        generation: generation, at: now,
+                                                        reviewed: reviewed), .marked(try key(finished)))
+    }
+
+    func testAnOldOrChangedSelectionOffersNoReviewOrTerminal() throws {
+        let finished = observation(pane: ScreenFixture.thirdPane.id, status: "done")
+        let finishedKey = try key(finished)
+        let view = projection(observations: [finished])
+        let chosen = visit(choosing: finishedKey, in: view)
+        func review(_ other: MobileView?, generation otherGeneration: UUID? = nil) -> BriefingReviewOffer {
+            BriefingRosterScreen.reviewOffer(for: chosen, in: other,
+                                             generation: otherGeneration ?? generation,
+                                             at: now, reviewed: { _ in false })
+        }
+
+        // Another connection, another daemon boot, a retained report, no
+        // projection, a removed row and a duplicated row each offer no local
+        // review action and move no marker.
+        XCTAssertEqual(review(view, generation: UUID()), .none)
+        let rebooted = projection(observations: [
+            observation(pane: ScreenFixture.thirdPane.id, status: "done",
+                        boot: ScreenFixture.rebooted)
+        ], boot: ScreenFixture.rebooted)
+        XCTAssertEqual(review(rebooted), .none)
+        let retained = projection(observations: [
+            observation(pane: ScreenFixture.thirdPane.id, status: "done", reading: .offline)
+        ], disconnected: true)
+        XCTAssertEqual(review(retained), .none)
+        // A marker already on the row stays stated when the report is
+        // retained; it is not moved and no action is offered.
+        XCTAssertEqual(BriefingRosterScreen.reviewOffer(for: chosen, in: retained,
+                                                        generation: generation, at: now,
+                                                        reviewed: { $0 == finishedKey }),
+                       .marked(finishedKey))
+        XCTAssertEqual(review(nil), .none)
+        let removed = projection(observations: [
+            observation(pane: ScreenFixture.firstPane.id, status: "done")
+        ])
+        XCTAssertEqual(review(removed), .none)
+        let duplicated = projection(observations: [finished, finished])
+        XCTAssertEqual(review(duplicated), .none)
+
+        // The Terminal refusal states what changed, and a row that is not
+        // finished work stays readable without offering the review marker.
+        guard case let .unavailable(reason) = offer(chosen, in: retained) else {
+            return XCTFail("a retained report offers no Terminal")
+        }
+        XCTAssertEqual(reason, .offline)
+        let waiting = observation(pane: ScreenFixture.firstPane.id, status: "blocked")
+        let waitingView = projection(observations: [waiting])
+        let waitingVisit = visit(choosing: try key(waiting), in: waitingView)
+        XCTAssertNotNil(waitingVisit.detail(in: waitingView, generation: generation, at: now))
+        XCTAssertEqual(BriefingRosterScreen.reviewOffer(for: waitingVisit, in: waitingView,
+                                                        generation: generation, at: now,
+                                                        reviewed: { _ in false }), .none)
+    }
+
+    func testTheTerminalStillOpensTheChosenRowsExactPane() throws {
+        let finished = observation(pane: ScreenFixture.thirdPane.id, status: "done")
+        let view = projection(observations: [finished])
+        let chosen = visit(choosing: try key(finished), in: view)
+        guard case let .terminal(route, item) = offer(chosen, in: view) else {
+            return XCTFail("the finished row's Terminal opens its verified pane")
+        }
+        XCTAssertEqual(route.pane, GoToPane(workspace: ScreenFixture.workspace,
+                                            tab: ScreenFixture.secondTab,
+                                            pane: ScreenFixture.thirdPane))
+        XCTAssertEqual(route.selection.key, try key(finished))
+        XCTAssertEqual(item.id, try key(finished))
+        XCTAssertEqual(item.status, .finished)
+        // Offering it focused, resized or wrote nothing.
+        XCTAssertNil(view.focusedPane)
+        XCTAssertNil(view.inputTarget)
+        XCTAssertFalse(view.goToPending)
+    }
 }

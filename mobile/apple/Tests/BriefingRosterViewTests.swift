@@ -154,4 +154,21 @@ final class BriefingRosterViewTests: XCTestCase {
         XCTAssertEqual(BriefingRosterView.ambiguousText(1), "One agent is listed twice, so it has no row.")
         XCTAssertEqual(BriefingRosterView.ambiguousText(3), "3 agents are listed twice, so they have no rows.")
     }
+
+    func testAReviewMarkerIsAnnouncedBesideTheRowsOwnWords() throws {
+        let row = try XCTUnwrap(items(projection([observation(pane: "fixture-pane-1",
+                                                             status: "done")]),
+                                      at: now, name: { _ in "Mira" }).first)
+        XCTAssertEqual(row.spoken, "Mira, Finished for review, last seen 1m ago")
+        XCTAssertEqual(row.spoken(reviewed: false), row.spoken)
+        XCTAssertEqual(BriefingRosterView.reviewedText, "Reviewed")
+        XCTAssertEqual(row.spoken(reviewed: true),
+                       "Mira, Finished for review, last seen 1m ago, Reviewed")
+        // The marker names no key part and does not change the row's own words.
+        let key = try XCTUnwrap(BriefingRosterKey(observation(pane: "fixture-pane-1",
+                                                             status: "done")))
+        for hidden in [key.host, key.bootId, key.paneId] {
+            XCTAssertFalse(row.spoken(reviewed: true).contains(hidden))
+        }
+    }
 }

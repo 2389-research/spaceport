@@ -92,6 +92,10 @@ struct HostList: View {
                             homeScope = .allHosts
                             sessions.detach(presentation)
                             path = []
+                        }, briefingReviewed: { key in
+                            briefingReviewed(key, for: presentation.connection.profile)
+                        }, markBriefingReviewed: { key in
+                            markBriefingReviewed(key, for: presentation.connection.profile)
                         }) {
                             requestDisconnect(presentation.connection.profile) { path = [] }
                         }
@@ -883,6 +887,34 @@ struct HostList: View {
         }
     }
 
+    /// The saved agent row a Briefing row's stable key names on `profile`, or
+    /// `nil` when the catalog no longer holds that exact boot and pane.
+    private func briefingAgent(_ key: BriefingRosterKey, on profile: HostProfile,
+                               in catalog: HostCatalog) -> HomeAgent? {
+        catalog.observedAgents.first {
+            $0.profile.id == profile.id && $0.agent.bootId == key.bootId &&
+            $0.agent.paneId == key.paneId
+        }
+    }
+
+    /// Whether one Briefing row already carries the local review marker.
+    private func briefingReviewed(_ key: BriefingRosterKey, for profile: HostProfile) -> Bool {
+        briefingAgent(key, on: profile, in: catalog)?.agent.marks?.settled == true
+    }
+
+    /// Marks exactly one Briefing row reviewed through the existing local
+    /// review marker path, failing closed when the saved row moved on. No
+    /// other row's marker changes and no terminal is written.
+    private func markBriefingReviewed(_ key: BriefingRosterKey, for profile: HostProfile) {
+        do {
+            guard let row = briefingAgent(key, on: profile, in: try store.catalog()) else {
+                throw ProfileError.missingAgent
+            }
+            try store.mark(.settle(true), row: row)
+            reload()
+        } catch { notice = error.localizedDescription }
+    }
+
     private func reload(whileInSession: Bool = false) {
         switch CatalogReload(read: { try store.catalog() }) {
         case let .failed(error):
@@ -892,7 +924,13 @@ struct HostList: View {
             notice = error.localizedDescription
 
         case let .applied(latest):
-            if whileInSession && catalog.hosts == latest.hosts && catalog.profiles == latest.profiles { return }
+            // A status or local review marker change reaches the Briefing screen
+            // without reconciling the retained connections and their drafts.
+            if whileInSession && catalog.hosts == latest.hosts && catalog.profiles == latest.profiles {
+                catalog = latest
+                loadedCatalog = true
+                return
+            }
             catalog = latest
             if case let .host(id) = homeScope, !latest.hosts.contains(where: { $0.id == id }) { homeScope = .allHosts }
             if !catalog.availableTags.contains(where: { $0.lowercased() == hostTag }) { hostTag = "" }
