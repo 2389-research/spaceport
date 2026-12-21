@@ -1,10 +1,13 @@
 // ABOUTME: Check the Rex attention inbox as the Agents view shows it.
 // ABOUTME: Count unread events, settle one from its row, and leave a quiet inbox quiet.
 use super::*;
-use crate::rex::{
-    Health,
-    attention::{Attention, Filter, Inbox},
-    fleet,
+use crate::{
+    i18n::fl,
+    rex::{
+        Health,
+        attention::{Attention, Filter, Inbox},
+        fleet,
+    },
 };
 use spaceport_rex_client::State;
 
@@ -292,7 +295,7 @@ fn clicking_an_inbox_row_opens_its_exact_pane_without_settling_it(cx: &mut gpui:
 }
 
 #[gpui::test]
-fn an_inbox_row_for_a_missing_target_changes_nothing(cx: &mut gpui::TestAppContext) {
+fn an_inbox_row_for_a_missing_target_states_why_and_stays_unsettled(cx: &mut gpui::TestAppContext) {
     let mut inbox = Inbox::default();
     inbox.observe(
         &device_at("gone", &[("a", State::Blocked, "approve migration")]),
@@ -300,13 +303,84 @@ fn an_inbox_row_for_a_missing_target_changes_nothing(cx: &mut gpui::TestAppConte
     );
     let (view, cx) = cx.add_window_view(window_with(inbox, Some("lab")));
     cx.simulate_resize(size(px(1280.), px(780.)));
+    view.update(cx, |view, cx| {
+        view.live.status = crate::state::ConnectionStatus::Connected;
+        cx.notify();
+    });
     cx.update(|window, cx| full_draw(window, cx).clear(cx));
     let before = listed(cx);
     let point = detail_point(cx, "inbox-0");
     cx.simulate_click(point, Modifiers::default());
     cx.run_until_parked();
-    view.read_with(cx, |host, cx| assert!(host.rex_pane_key(cx).is_none()));
-    assert_eq!(listed(cx), before);
+    view.read_with(cx, |host, cx| {
+        assert!(host.rex_pane_key(cx).is_none(), "no pane opens");
+        assert_eq!(
+            host.notices.text(),
+            Some(fl!("sidebar-inbox-open-device").as_str())
+        );
+    });
+    assert_eq!(listed(cx), before, "the event stays unsettled");
+    assert!(cx.debug_bounds("agents-unread").is_some());
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    cx.simulate_accessibility_activation();
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let tree = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .unwrap_or_else(|| panic!("accessibility was activated"));
+    assert!(
+        tree.contains(fl!("sidebar-inbox-open-device").as_str()),
+        "the status bar states the refusal"
+    );
+}
+
+#[gpui::test]
+fn a_stale_pane_refusal_shows_in_the_status_bar_over_a_rex_surface(cx: &mut gpui::TestAppContext) {
+    let mut inbox = Inbox::default();
+    inbox.observe(
+        &device_at("lab", &[("a", State::Blocked, "approve migration")]),
+        NOW,
+    );
+    inbox.observe(
+        &device_at("lab", &[("gone", State::Error, "cargo test")]),
+        NOW + 1,
+    );
+    let (view, cx) = cx.add_window_view(window_with(inbox, Some("lab")));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    view.update(cx, |view, cx| {
+        view.live.status = crate::state::ConnectionStatus::Connected;
+        cx.notify();
+    });
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    // The newest event names a pane the fixture's device no longer lists; the
+    // older one opens its own pane and gives this window its Rex surface.
+    let valid = detail_point(cx, "inbox-1");
+    cx.simulate_click(valid, Modifiers::default());
+    cx.run_until_parked();
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    view.read_with(cx, |host, cx| {
+        assert!(host.rex_pane_key(cx).is_some(), "the valid row opened");
+    });
+    let before = listed(cx);
+    let stale = detail_point(cx, "inbox-0");
+    cx.simulate_click(stale, Modifiers::default());
+    cx.run_until_parked();
+    view.read_with(cx, |host, _| {
+        assert_eq!(
+            host.notices.text(),
+            Some(fl!("sidebar-inbox-open-pane").as_str())
+        );
+    });
+    assert_eq!(listed(cx), before, "the event stays unsettled");
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    cx.simulate_accessibility_activation();
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let tree = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .unwrap_or_else(|| panic!("accessibility was activated"));
+    assert!(
+        tree.contains(fl!("sidebar-inbox-open-pane").as_str()),
+        "the status bar states the refusal over the Rex surface"
+    );
 }
 
 #[gpui::test]

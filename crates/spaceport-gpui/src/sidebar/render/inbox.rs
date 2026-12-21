@@ -12,6 +12,7 @@ use crate::{
     SpaceportWindow,
     direction::Logical,
     i18n::fl,
+    notice::Cause,
     rex::attention::{Attention, Document, Filter, Item},
     sidebar::{label_text, line_height, scaled},
 };
@@ -127,8 +128,10 @@ impl SpaceportWindow {
         // Two lines: what happened beside the actions that settle it, and
         // where it happened indented under it. A narrow panel has no room for
         // all three on one line without one of them crowding the buttons.
-        // Clicking the row selects the exact terminal the event names; the
-        // two actions stop propagation so they settle the event alone.
+        // Clicking the row selects the exact terminal the event names; when
+        // that pane is gone, the status bar says why and the event stays
+        // unsettled. The two actions stop propagation so they settle the
+        // event alone.
         div()
             .id(SharedString::from(format!("inbox-{index}")))
             .debug_selector(move || format!("inbox-{index}"))
@@ -138,7 +141,11 @@ impl SpaceportWindow {
             .hover(move |style| style.bg(rgb(hover)))
             .on_click(cx.listener(move |host, _, window, cx| {
                 cx.stop_propagation();
-                host.select_rex_device_pane(target.as_deref(), &key, window, cx);
+                if !host.select_rex_device_pane(target.as_deref(), &key, window, cx) {
+                    let refusal = OpenRefusal::of(target.as_deref(), &key, cx);
+                    host.notices.show(Cause::Input, refusal.message());
+                    cx.notify();
+                }
             }))
             .px(px(m.content_x))
             .flex_col()
@@ -233,6 +240,37 @@ impl SpaceportWindow {
             .gap(px(scaled(font, 2.)))
             .child(acknowledge)
             .child(snooze)
+    }
+}
+
+/// Why a click on an inbox row opened no terminal: the event is a record of
+/// what the app last read, so the device or pane it names may be gone now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OpenRefusal {
+    /// No device this window holds matches the event's saved target.
+    DeviceMissing,
+    /// The device is held, but its reading no longer lists the event's pane.
+    PaneMissing,
+    /// The window holds the pane but could not open it now.
+    Refused,
+}
+
+impl OpenRefusal {
+    fn of(target: Option<&str>, key: &crate::rex::Key, cx: &App) -> Self {
+        match crate::rex::Monitor::find(target, cx) {
+            None => Self::DeviceMissing,
+            Some(monitor) if !monitor.contains(key) => Self::PaneMissing,
+            Some(_) => Self::Refused,
+        }
+    }
+
+    /// The sentence the status bar shows for this refusal.
+    fn message(self) -> String {
+        match self {
+            Self::DeviceMissing => fl!("sidebar-inbox-open-device"),
+            Self::PaneMissing => fl!("sidebar-inbox-open-pane"),
+            Self::Refused => fl!("sidebar-inbox-open-refused"),
+        }
     }
 }
 

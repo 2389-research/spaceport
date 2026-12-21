@@ -97,6 +97,12 @@ sidebar-inbox-acknowledge = ack
 sidebar-inbox-acknowledge-label = Acknowledge { $event }
 sidebar-inbox-snooze = snooze 1h
 sidebar-inbox-snooze-label = Snooze { $event } for an hour
+# Why an inbox row's click opened no terminal. The event is a record of what
+# the app last read, so a target or pane it names may be gone; the row stays
+# unread either way.
+sidebar-inbox-open-device = The device this event names is not connected, so no terminal opens.
+sidebar-inbox-open-pane = The pane this event names is no longer listed on its device, so no terminal opens.
+sidebar-inbox-open-refused = This window could not open the event's terminal now, so no terminal opens.
 
 # An agent's or workspace's status, as its row's state text shows it.
 # Lowercase in English, matching what the terminal client prints.
