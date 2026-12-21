@@ -133,6 +133,42 @@ fn a_review_after_the_display_was_forgotten_states_nothing_is_on_display(cx: &mu
 }
 
 #[gpui::test]
+fn a_review_after_a_connection_start_states_the_detail_is_not_shown(cx: &mut TestAppContext) {
+    let listing = surface_snapshot(&[("p0", "Mira", Status::Working, 4)]);
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        window_with(AgentEntry::Briefing, listing.clone(), window, cx)
+    });
+    cx.simulate_resize(size(px(900.), px(600.)));
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_accessibility_activation();
+    open_surface(&view, "p0", cx);
+    draw(cx);
+    draw(cx);
+    assert_eq!(unread(&view, cx, "p0"), 1);
+
+    // The endpoint counts another connection start and reads the same daemon
+    // rows. A review asked before the next frame redraws its detail refuses,
+    // and the surface states the detail's own removal rather than a separate
+    // review wording.
+    view.update(cx, |view, _| {
+        view.endpoints[0].live_mut().snapshot = Some(Arc::new(listing));
+        view.endpoints[0].generation += 1;
+        view.endpoints[0].sync_live();
+    });
+    view.update(cx, |view, cx| view.review_briefing_row(cx));
+    draw(cx);
+    draw(cx);
+
+    let tree = notice(cx, "the review refused on a changed connection");
+    named(&tree, &fl!("briefing-detail-detached"));
+    assert_eq!(
+        unread(&view, cx, "p0"),
+        1,
+        "a review on a changed connection marks nothing"
+    );
+}
+
+#[gpui::test]
 fn a_recreated_device_states_the_old_detail_is_not_shown(cx: &mut TestAppContext) {
     let listing = surface_snapshot(&[("p0", "Mira", Status::Working, 4)]);
     let (view, cx) = cx.add_window_view(|window, cx| {
