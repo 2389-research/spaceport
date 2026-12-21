@@ -235,7 +235,7 @@ impl Render for RosterShot {
             .p(px(12.))
             .child(
                 self.roster_list
-                    .render(&list, &look, name, |_, _, _, _| {}, cx),
+                    .render(&list, &look, name, |_, _, _, _| {}, |_, _, _, _| {}, cx),
             )
     }
 }

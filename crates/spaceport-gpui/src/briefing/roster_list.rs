@@ -16,9 +16,11 @@
 //! Space uses it, as the chrome uses any focused control. Either one hands
 //! [`Selection::new`] of that row's session to the caller's own action, and a
 //! plain click hands back the same selection, so the three cannot disagree about
-//! which session was picked. Nothing is opened, focused or sent here: what a
-//! chosen session becomes is the caller's decision, and this component only says
-//! which session it was.
+//! which session was picked. The open-terminal chord
+//! ([`super::keys::OPEN_TERMINAL`]) hands the same selection to the caller's
+//! terminal action instead, without choosing the row. Nothing is opened, focused
+//! or sent here: what a chosen session becomes is the caller's decision, and this
+//! component only says which session it was.
 //!
 //! Only a click with nothing held is the row's own act. A click carrying a chord
 //! belongs to the command that chord names, as a modified key does, so the row
@@ -95,7 +97,9 @@ pub(crate) struct RosterList {
 
 impl RosterList {
     /// Draws `list` for `on_select`, which receives the exact session of the row
-    /// a person clicked with nothing held, or pressed Enter or Space on.
+    /// a person clicked with nothing held, or pressed Enter or Space on, and
+    /// `on_terminal`, which receives it for the one chord that opens its
+    /// terminal ([`super::keys::OPEN_TERMINAL`]).
     ///
     /// `name` is the caller's own word for a session, from facts this component
     /// does not hold: a title, a display name or a fallback the caller words.
@@ -105,6 +109,7 @@ impl RosterList {
         look: &RosterLook<'_>,
         name: impl Fn(&Key) -> String,
         on_select: impl Fn(&mut H, Selection, &mut Window, &mut Context<H>) + Clone + 'static,
+        on_terminal: impl Fn(&mut H, Selection, &mut Window, &mut Context<H>) + Clone + 'static,
         cx: &mut Context<H>,
     ) -> Stateful<Div> {
         let mut section = div()
@@ -164,7 +169,14 @@ impl RosterList {
             .flex_col()
             .gap(px(2.));
         for entry in entries {
-            rows = rows.child(self.row(entry, look, &name, on_select.clone(), cx));
+            rows = rows.child(self.row(
+                entry,
+                look,
+                &name,
+                on_select.clone(),
+                on_terminal.clone(),
+                cx,
+            ));
         }
         if entries.is_empty() {
             // An empty reading is stated only when nothing it listed was left
@@ -200,6 +212,7 @@ impl RosterList {
         look: &RosterLook<'_>,
         name: &impl Fn(&Key) -> String,
         on_select: impl Fn(&mut H, Selection, &mut Window, &mut Context<H>) + Clone + 'static,
+        on_terminal: impl Fn(&mut H, Selection, &mut Window, &mut Context<H>) + Clone + 'static,
         cx: &mut Context<H>,
     ) -> Stateful<Div> {
         let ordinal = self.ordinal_of(entry.key());
@@ -229,6 +242,7 @@ impl RosterList {
             .role(Role::ListItem)
             .aria_label(spoken)
             .aria_selected(chosen)
+            .aria_keyshortcuts(super::keys::OPEN_TERMINAL)
             .tab_index(0)
             .focus_visible(move |style| style.shadow(ring))
             .flex()
@@ -241,13 +255,18 @@ impl RosterList {
             .when(chosen, |row| row.bg(rgb(theme.primary_wash())))
             .hover(move |row| row.bg(rgb(hover_fill(theme, chosen))))
             .on_key_down(cx.listener(move |host, event: &KeyDownEvent, window, cx| {
-                if event.keystroke.modifiers == Modifiers::default()
-                    && matches!(event.keystroke.key.as_str(), "enter" | "space")
-                {
+                let opens = super::keys::opens_terminal(&event.keystroke);
+                let chooses = event.keystroke.modifiers == Modifiers::default()
+                    && matches!(event.keystroke.key.as_str(), "enter" | "space");
+                if opens || chooses {
                     cx.stop_propagation();
                     window.prevent_default();
                     if !event.is_held {
-                        on_select(host, selection.clone(), window, cx);
+                        if opens {
+                            on_terminal(host, selection.clone(), window, cx);
+                        } else {
+                            on_select(host, selection.clone(), window, cx);
+                        }
                     }
                 }
             }))

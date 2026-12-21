@@ -26,6 +26,7 @@ mod open;
 mod roster_detail;
 mod roster_list;
 mod selection;
+mod shortcut;
 mod status;
 mod surface;
 mod visit;

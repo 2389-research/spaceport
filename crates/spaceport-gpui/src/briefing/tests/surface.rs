@@ -5,7 +5,7 @@
 use super::*;
 use crate::{
     NavigationTarget, SpaceportWindow, ago,
-    briefing::history::MAX_SESSIONS,
+    briefing::{history::MAX_SESSIONS, keys::OPEN_TERMINAL},
     sidebar::layout_tests::{fixture_window, full_draw},
     state::ConnectionStatus,
 };
@@ -17,13 +17,13 @@ use spaceport_settings::AgentEntry;
 use std::sync::Arc;
 
 /// The time the surface draws its rows at, after the reading this test took.
-const DRAWN_AFTER_MS: u64 = 90_000;
+pub(super) const DRAWN_AFTER_MS: u64 = 90_000;
 
 /// One snapshot listing `agents` in the daemon's order: a pane, the caller's
 /// name for the session, the status it reported and its own sequence. Each
 /// pane is held in the fixture's workspace and tab, so the verified open checks
 /// the place the way a live snapshot does.
-fn surface_snapshot(agents: &[(&str, &str, Status, u64)]) -> ClientShellSnapshot {
+pub(super) fn surface_snapshot(agents: &[(&str, &str, Status, u64)]) -> ClientShellSnapshot {
     let mut snapshot = crate::sidebar::layout_tests::snapshot(1);
     snapshot.boot_id = "boot-briefing".into();
     snapshot.revision = 7;
@@ -61,7 +61,7 @@ fn surface_snapshot(agents: &[(&str, &str, Status, u64)]) -> ClientShellSnapshot
 
 /// The window one surface test drives: one connected local host whose agents
 /// panel and Briefing roster both hold `listing`.
-fn window_with(
+pub(super) fn window_with(
     entry: AgentEntry,
     listing: ClientShellSnapshot,
     window: &mut Window,
@@ -80,7 +80,7 @@ fn window_with(
 
 /// Opens the roster surface for pane `pane` and pins its clock to the reading
 /// the fixture took, one and a half minutes later.
-fn open_surface(view: &Entity<SpaceportWindow>, pane: &str, cx: &mut VisualTestContext) {
+pub(super) fn open_surface(view: &Entity<SpaceportWindow>, pane: &str, cx: &mut VisualTestContext) {
     let observed = view.read_with(cx, |view, _| {
         view.endpoints[0]
             .briefing_observed_at_for_test()
@@ -95,7 +95,7 @@ fn open_surface(view: &Entity<SpaceportWindow>, pane: &str, cx: &mut VisualTestC
 }
 
 /// Draw one full frame.
-fn draw(cx: &mut VisualTestContext) {
+pub(super) fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| full_draw(window, cx).clear(cx));
 }
 
@@ -106,7 +106,7 @@ fn drawn(cx: &mut VisualTestContext, selector: &'static str, what: &str) -> Boun
 }
 
 /// Whether the accessibility tree marks the node `label` as selected.
-fn selected(tree: &Value, label: &str) -> bool {
+pub(super) fn selected(tree: &Value, label: &str) -> bool {
     named(tree, label)["aria"]["selected"].as_bool() == Some(true)
 }
 
@@ -142,6 +142,19 @@ fn a_selected_duplicate_name_row_opens_its_own_exact_terminal(cx: &mut TestAppCo
         )["aria"]["role"]
             == "Button",
         "the Terminal target names the agent and its device"
+    );
+    assert_eq!(
+        named(
+            &tree,
+            &fl!("briefing-terminal-label", name = "Mira", host = "Local")
+        )["aria"]["keyboard_shortcut"],
+        OPEN_TERMINAL,
+        "the Terminal target announces the chord that opens it"
+    );
+    assert_eq!(
+        named(&tree, &working)["aria"]["keyboard_shortcut"],
+        OPEN_TERMINAL,
+        "every row announces the chord that opens its terminal"
     );
     assert_eq!(
         named(&tree, &fl!("briefing-surface-label", host = "Local"))["aria"]["role"],
@@ -413,7 +426,11 @@ fn a_dialog_keeps_briefing_closed_and_a_blocked_terminal_states_why(cx: &mut Tes
 }
 
 /// How many unread changes this connection still holds for `pane`.
-fn unread(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext, pane: &str) -> usize {
+pub(super) fn unread(
+    view: &Entity<SpaceportWindow>,
+    cx: &mut VisualTestContext,
+    pane: &str,
+) -> usize {
     view.read_with(cx, |view, _| {
         let observed = view.endpoints[0]
             .briefing_observed_at_for_test()
@@ -435,7 +452,7 @@ fn click(cx: &mut VisualTestContext, selector: &'static str, what: &str) {
 
 /// A window with two sessions both named Mira, the first chosen and its detail
 /// drawn.
-fn open_two_mira_surface(
+pub(super) fn open_two_mira_surface(
     cx: &mut TestAppContext,
 ) -> (Entity<SpaceportWindow>, &mut VisualTestContext) {
     let listing = surface_snapshot(&[

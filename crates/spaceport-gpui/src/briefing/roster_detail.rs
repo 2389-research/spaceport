@@ -190,14 +190,16 @@ impl RosterDetail {
     /// Space on, as a [`RowAction`] naming the endpoint instance and the
     /// attachment this frame drew it on; the window applies it to the endpoint
     /// and the visit controller it owns, and states a [`Refusal`] as the fresh
-    /// choice it asks for. `name` is the caller's own word for a session, from
-    /// facts this component does not hold.
+    /// choice it asks for. `on_terminal` receives the same action for the
+    /// shortcut that opens that row's terminal. `name` is the caller's own word
+    /// for a session, from facts this component does not hold.
     pub(crate) fn render<H: 'static>(
         &mut self,
         frame: &RosterFrame<'_>,
         look: &RosterDetailLook<'_>,
         name: impl Fn(&Key) -> String + Clone,
         on_row: impl Fn(&mut H, RowAction, &mut Window, &mut Context<H>) + Clone + 'static,
+        on_terminal: impl Fn(&mut H, RowAction, &mut Window, &mut Context<H>) + Clone + 'static,
         cx: &mut Context<H>,
     ) -> impl IntoElement {
         // The rows and the attachment they were read on come from one endpoint
@@ -218,6 +220,18 @@ impl RosterDetail {
                 let endpoint = Arc::clone(frame.endpoint.briefing_identity());
                 move |host, selection, window, cx| {
                     on_row(
+                        host,
+                        RowAction::new(attachment.clone(), Arc::clone(&endpoint), selection),
+                        window,
+                        cx,
+                    );
+                }
+            },
+            {
+                let attachment = frame.endpoint.briefing_attachment().clone();
+                let endpoint = Arc::clone(frame.endpoint.briefing_identity());
+                move |host, selection, window, cx| {
+                    on_terminal(
                         host,
                         RowAction::new(attachment.clone(), Arc::clone(&endpoint), selection),
                         window,
