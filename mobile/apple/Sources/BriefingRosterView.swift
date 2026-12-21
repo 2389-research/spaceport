@@ -174,6 +174,10 @@ struct BriefingRosterView: View {
                             .accessibilityIdentifier("briefing.roster.row.\(item.id.paneId)")
                         }
                     }
+                    // The rows are the scroll targets, so the roster's own
+                    // `scrollPosition` names one session's stable key rather than
+                    // a row number.
+                    .scrollTargetLayout()
                 }
                 if unidentified > 0 { Self.statement(Self.unidentifiedText(unidentified)) }
                 if ambiguous > 0 { Self.statement(Self.ambiguousText(ambiguous)) }

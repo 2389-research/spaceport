@@ -73,6 +73,9 @@ final class MobileConnection: ObservableObject {
     /// Names this connection as its draft's owner. A recreated connection for the same saved
     /// session gets a different owner, so an old answer cannot reach its identical draft.
     let draftOwner = DraftOwner()
+    /// The Briefing visit this connection left for a Terminal, kept in memory until the person
+    /// returns to Briefing; a new connection or a changed generation keeps nothing.
+    var briefingReturn = BriefingReturnPath()
     @Published var password = ""
     @Published private(set) var phase: Phase = .credentials
     @Published private(set) var view: MobileView?
@@ -855,6 +858,7 @@ final class MobileConnection: ObservableObject {
         // The draft has no other copy, so ending the session takes it. `draftLoss(on: .leave)`
         // names what this discards; `SceneSessions.answer(_:)` asks the person before it runs.
         draft = TerminalDraft()
+        briefingReturn = BriefingReturnPath()
     }
 
     private func closePresentation() {
