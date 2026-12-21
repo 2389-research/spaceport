@@ -258,7 +258,7 @@ impl Render for RosterDetailShot {
             .gap(px(12.))
             .child(
                 self.roster_list
-                    .render(&list, &look, name, |_, _, _, _| {}, cx),
+                    .render(&list, &look, name, |_, _, _, _| {}, |_, _, _, _| {}, cx),
             )
             .child(draw_detail(&self.detail, &detail_look, &named, self.now_ms))
     }

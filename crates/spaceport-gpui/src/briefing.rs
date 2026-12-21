@@ -137,6 +137,7 @@ impl Roster {
 }
 
 pub(crate) mod detail;
+mod keys;
 pub(crate) mod list;
 pub(crate) mod mark;
 pub(crate) mod open;

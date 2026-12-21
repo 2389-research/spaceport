@@ -24,6 +24,11 @@
 //! refuses a key the reading no longer names exactly once, and dispatches the
 //! verified pane through the window's existing navigation
 //! ([`SpaceportWindow::navigate_endpoint`](crate::SpaceportWindow::navigate_endpoint)).
+//! The same target has one shortcut chord
+//! ([`keys::OPEN_TERMINAL`](super::keys::OPEN_TERMINAL)): pressed on a focused
+//! row it chooses that exact row and opens its pane, and pressed from the detail
+//! or anywhere else in the surface it opens the chosen row's pane. A refused
+//! open stays in Briefing and states why, as the Terminal control does.
 //! The detail is the prepared catch-up of that row: what changed since the last
 //! check and every stretch this client cannot account for, drawn by the roster
 //! detail component without asking a daemon or marking anything.
@@ -38,6 +43,7 @@
 //! process.
 
 use super::{
+    keys,
     list::{Chosen, List},
     open::Refusal as OpenRefusal,
     roster_detail::{
@@ -229,27 +235,62 @@ impl SpaceportWindow {
 
     /// Applies the exact row the roster surface handed back to the endpoint and
     /// visit this window owns, stating a refusal instead of acting on a
-    /// substitute.
-    fn apply_briefing_row(&mut self, action: RowAction, cx: &mut Context<Self>) {
+    /// substitute, and answers whether the row is the visit's chosen one now.
+    fn apply_briefing_row(&mut self, action: RowAction, cx: &mut Context<Self>) -> bool {
         let Self {
             briefing_surface,
             endpoints,
             ..
         } = self;
         let Some(surface) = briefing_surface.as_mut() else {
-            return;
+            return false;
         };
         let Some(index) = endpoints
             .iter()
             .position(|each| each.id == surface.endpoint)
         else {
-            return;
+            return false;
         };
-        match action.apply(&mut endpoints[index], &mut surface.visit) {
-            Ok(_) => surface.notice = None,
-            Err(why) => surface.notice = Some(Notice::Row(why)),
-        }
+        let chosen = match action.apply(&mut endpoints[index], &mut surface.visit) {
+            Ok(_) => {
+                surface.notice = None;
+                true
+            }
+            Err(why) => {
+                surface.notice = Some(Notice::Row(why));
+                false
+            }
+        };
         cx.notify();
+        chosen
+    }
+
+    /// Opens the exact terminal of the row `action` names, as the focused row's
+    /// shortcut asks.
+    ///
+    /// The row is applied to this window's one selection owner first, so the
+    /// same row the shortcut was pressed on is the one whose verified pane opens,
+    /// and then the chosen row's open runs through the Terminal control's own
+    /// path. A dialog holding the window, a row this endpoint refuses and an open
+    /// the reading refuses all leave Briefing open with the existing wording and
+    /// queue no focus request.
+    fn open_briefing_row_terminal(
+        &mut self,
+        action: RowAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.menu.page.is_some() {
+            if let Some(surface) = &mut self.briefing_surface {
+                surface.notice = Some(Notice::Blocked);
+            }
+            cx.notify();
+            return;
+        }
+        if !self.apply_briefing_row(action, cx) {
+            return;
+        }
+        self.open_briefing_terminal(window, cx);
     }
 
     /// Marks what the detail on display showed reviewed for the chosen row, and
@@ -362,15 +403,34 @@ impl SpaceportWindow {
         }
     }
 
-    /// The keys the open Briefing surface answers: Escape closes it and Tab
-    /// moves between its controls. Every other key is left to the window's own
-    /// handlers, and the terminal it covers is not drawn to read them.
+    /// The keys the open Briefing surface answers: Escape closes it, Tab moves
+    /// between its controls, and the open-terminal chord opens the chosen row's
+    /// existing terminal from the detail. The chord belongs to the surface only
+    /// while a row is chosen: with no chosen row there is no pane to open, so
+    /// the key falls through instead of being swallowed. Every other key is left
+    /// to the window's own handlers, and the terminal it covers is not drawn to
+    /// read them.
     fn briefing_surface_key(
         &mut self,
         event: &KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if keys::opens_terminal(&event.keystroke) {
+            let chosen = self
+                .briefing_surface
+                .as_ref()
+                .is_some_and(|surface| surface.visit.selection().is_some());
+            if !chosen {
+                return;
+            }
+            if !event.is_held {
+                self.open_briefing_terminal(window, cx);
+            }
+            cx.stop_propagation();
+            window.prevent_default();
+            return;
+        }
         let modifiers = event.keystroke.modifiers;
         match (modifiers, event.keystroke.key.as_str()) {
             (plain, "escape") if plain == Modifiers::default() => {
@@ -447,25 +507,7 @@ impl SpaceportWindow {
             .text_color(rgb(theme.foreground))
             .text_font(&config.ui)
             .text_size(px(config.ui.size))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .px(px(16.))
-                    .py(px(10.))
-                    .border_b_1()
-                    .border_color(rgb(theme.active))
-                    .child(
-                        div()
-                            .text_size(px(config.ui.size + 3.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(fl!("briefing-surface-title")),
-                    )
-                    .child(div().text_color(rgb(theme.muted)).child(host))
-                    .child(div().flex_1())
-                    .child(controls),
-            );
+            .child(briefing_header(theme, &config.ui, host, controls));
         if let Some(why) = notice {
             body = body.child(statement(
                 theme,
@@ -482,7 +524,10 @@ impl SpaceportWindow {
             &look,
             |key| endpoint.briefing_name(key),
             |host: &mut SpaceportWindow, action, _window, cx| {
-                host.apply_briefing_row(action, cx);
+                let _ = host.apply_briefing_row(action, cx);
+            },
+            |host: &mut SpaceportWindow, action, window, cx| {
+                host.open_briefing_row_terminal(action, window, cx);
             },
             cx,
         );
@@ -501,6 +546,29 @@ impl SpaceportWindow {
             .into_any_element(),
         )
     }
+}
+
+/// The surface's title bar: what the surface is, the host it reads, and the
+/// explicit controls for the chosen row.
+fn briefing_header(theme: &Theme, ui: &FontConfig, host: String, controls: Div) -> Stateful<Div> {
+    div()
+        .id("briefing-surface-header")
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .px(px(16.))
+        .py(px(10.))
+        .border_b_1()
+        .border_color(rgb(theme.active))
+        .child(
+            div()
+                .text_size(px(ui.size + 3.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(fl!("briefing-surface-title")),
+        )
+        .child(div().text_color(rgb(theme.muted)).child(host))
+        .child(div().flex_1())
+        .child(controls)
 }
 
 /// The surface's explicit controls: Terminal for a chosen row, **Mark reviewed**
@@ -531,10 +599,12 @@ fn briefing_controls(
                     name = named.clone(),
                     host = host
                 ))
+                .aria_keyshortcuts(keys::OPEN_TERMINAL)
                 .tab_index(0)
                 .focus_visible(move |style| style.shadow(ring.clone()))
                 .flex()
                 .items_center()
+                .gap(px(6.))
                 .px(px(10.))
                 .py(px(5.))
                 .rounded(px(corners::CONTROL))
@@ -544,7 +614,12 @@ fn briefing_controls(
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.open_briefing_terminal(window, cx);
                 }))
-                .child(fl!("briefing-terminal")),
+                .child(fl!("briefing-terminal"))
+                .child(
+                    div()
+                        .text_color(rgb(theme.muted))
+                        .child(keys::OPEN_TERMINAL),
+                ),
         );
         if review {
             let ring = spaceport_widgets::focus::ring(theme);

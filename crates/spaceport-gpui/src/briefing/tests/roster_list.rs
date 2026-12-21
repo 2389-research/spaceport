@@ -21,8 +21,8 @@ use gpui::{
 const DRAWN_AT_MS: u64 = OBSERVED_MS + 90_000;
 
 /// What the drawn list reports, as the caller that owns the action records it.
-struct Harness {
-    chosen: Vec<Key>,
+pub(super) struct Harness {
+    pub(super) chosen: Vec<Key>,
     /// The modifiers of every click the layer above the rows saw, where the
     /// command that owns a chord reads them.
     chords: Vec<Modifiers>,
@@ -32,12 +32,14 @@ struct Harness {
     roster: Roster,
     roster_list: RosterList,
     selection: Option<Selection>,
+    /// The sessions whose open-terminal chord the rows handed back.
+    pub(super) terminal: Vec<Key>,
 }
 
 impl Harness {
     /// A harness drawing `roster`'s list at [`DRAWN_AT_MS`], naming each row
     /// with [`name`].
-    fn new(roster: Roster) -> Self {
+    pub(super) fn new(roster: Roster) -> Self {
         Self {
             chosen: Vec::new(),
             chords: Vec::new(),
@@ -47,6 +49,7 @@ impl Harness {
             roster,
             roster_list: RosterList::default(),
             selection: None,
+            terminal: Vec::new(),
         }
     }
 }
@@ -81,6 +84,9 @@ impl Render for Harness {
                 |harness: &mut Harness, selection, _: &mut Window, _: &mut Context<Harness>| {
                     harness.chosen.push(selection.key().clone());
                 },
+                |harness: &mut Harness, selection, _: &mut Window, _: &mut Context<Harness>| {
+                    harness.terminal.push(selection.key().clone());
+                },
                 cx,
             ))
     }
@@ -88,7 +94,7 @@ impl Render for Harness {
 
 /// One reading listing the two sessions most of these tests draw, in the
 /// daemon's order.
-fn two_agents() -> Roster {
+pub(super) fn two_agents() -> Roster {
     published(
         &local(),
         &listing(
@@ -122,7 +128,7 @@ fn no_name(_: &Key) -> String {
 }
 
 /// The enter and space a row uses, and other presses and chords it refuses.
-fn row_key(source: &'static str, is_held: bool) -> KeyDownEvent {
+pub(super) fn row_key(source: &'static str, is_held: bool) -> KeyDownEvent {
     KeyDownEvent {
         keystroke: Keystroke::parse(source)
             .unwrap_or_else(|error| panic!("{source} is a keystroke: {error}")),
@@ -133,7 +139,7 @@ fn row_key(source: &'static str, is_held: bool) -> KeyDownEvent {
 
 /// A press of one of a row's own keys on the focused row, as the platform
 /// delivers it, answering what the window did with it.
-fn press(cx: &mut VisualTestContext, event: KeyDownEvent) -> gpui::DispatchEventResult {
+pub(super) fn press(cx: &mut VisualTestContext, event: KeyDownEvent) -> gpui::DispatchEventResult {
     cx.update(|window, cx| window.dispatch_event(PlatformInput::KeyDown(event), cx))
 }
 
@@ -338,6 +344,11 @@ fn the_drawn_tree_names_each_row_and_never_reads_out_its_key(cx: &mut TestAppCon
         Some(true),
         "Mira is not the session the person chose"
     );
+    assert_eq!(
+        mira["aria"]["keyboard_shortcut"],
+        keys::OPEN_TERMINAL,
+        "each row announces the chord that opens its terminal"
+    );
     let sol = named(
         &tree,
         &spoken("Sol", &fl!("briefing-attention-waiting"), 90_000),
@@ -388,72 +399,6 @@ fn a_hovered_row_keeps_the_wash_that_marks_it_selected() {
         theme.primary_wash(),
         theme.active,
         "a hover and a selection are two fills, so the choice shows"
-    );
-}
-
-#[gpui::test]
-fn a_held_or_modified_key_never_uses_the_focused_row(cx: &mut TestAppContext) {
-    let roster = two_agents();
-    let first_key = key_of(&roster, "w1:p1");
-    let (view, cx) = cx.add_window_view(|_, _| Harness::new(roster));
-    cx.simulate_resize(size(px(420.), px(360.)));
-    cx.update(|window, _| window.activate_window());
-    draw(cx);
-    draw(cx);
-    cx.update(|window, cx| {
-        window.blur(cx);
-        window.focus_next(cx);
-    });
-    draw(cx);
-
-    // A held key is the platform repeating a press the person is still on. It
-    // belongs to the row, so nothing above the rows sees it, but it selects
-    // nothing while the press it repeats has already been answered.
-    for event in [row_key("enter", true), row_key("space", true)] {
-        let result = press(cx, event);
-        assert!(
-            !result.propagate,
-            "a repeated press is still the focused row's key"
-        );
-        assert!(
-            view.read_with(cx, |harness, _| harness.chosen.is_empty()),
-            "a repeated press selects nothing"
-        );
-    }
-    // A chord is another command's key, so the row neither uses the session nor
-    // takes that command's key or the platform's default away from it.
-    for event in [row_key("shift-enter", false), row_key("alt-space", false)] {
-        let result = press(cx, event);
-        assert!(
-            view.read_with(cx, |harness, _| harness.chosen.is_empty()),
-            "a modified key never uses the row"
-        );
-        assert!(
-            result.propagate,
-            "a chord still reaches the command it belongs to"
-        );
-        assert!(
-            !result.default_prevented,
-            "a chord keeps the platform default it was pressed for"
-        );
-    }
-    // The same row, on a fresh plain press of either of its keys, is used, and
-    // the platform's default for that key is prevented.
-    let result = press(cx, row_key("enter", false));
-    assert!(
-        result.default_prevented,
-        "a row that uses Enter prevents the platform default"
-    );
-    assert!(!result.propagate, "a used row consumes the key");
-    let result = press(cx, row_key("space", false));
-    assert!(
-        result.default_prevented,
-        "a row that uses Space prevents the platform default"
-    );
-    assert_eq!(
-        view.read_with(cx, |harness, _| harness.chosen.clone()),
-        [first_key.clone(), first_key],
-        "both fresh presses select the same row until focus moves"
     );
 }
 

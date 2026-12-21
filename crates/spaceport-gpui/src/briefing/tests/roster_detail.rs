@@ -81,6 +81,7 @@ struct Harness {
     now_ms: u64,
     rows: Vec<RowAction>,
     surface: RosterDetail,
+    terminal: Vec<RowAction>,
 }
 
 impl Harness {
@@ -94,6 +95,7 @@ impl Harness {
             now_ms: DRAWN_AT_MS,
             rows: Vec::new(),
             surface: RosterDetail::default(),
+            terminal: Vec::new(),
         }
     }
 
@@ -143,6 +145,10 @@ impl Render for Harness {
             self.names,
             |harness: &mut Harness, action, _: &mut Window, cx: &mut Context<Harness>| {
                 harness.rows.push(action);
+                cx.notify();
+            },
+            |harness: &mut Harness, action, _: &mut Window, cx: &mut Context<Harness>| {
+                harness.terminal.push(action);
                 cx.notify();
             },
             cx,
