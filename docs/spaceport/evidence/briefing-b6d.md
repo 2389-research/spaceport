@@ -124,7 +124,7 @@ Wired files:
   newer reading and acknowledges the frame's detail; `render_briefing_surface`
   draws the combined roster/detail surface, adds the **Mark reviewed** control
   when a detail is displayed, and states row/review/connection notices.
-- `crates/spaceport-gpui/src/briefing/tests/surface.rs`: six new window tests
+- `crates/spaceport-gpui/src/briefing/tests/surface.rs`: seven new window tests
   and the updated retained-reading assertion (see below).
 - `crates/spaceport-gpui/src/briefing/tests.rs`: added the `announced` helper
   for assertions where both the roster and the detail state the same sentence.
@@ -187,7 +187,7 @@ Diff stat (before this evidence file):
 
 All use synthetic snapshots, an injected clock (`set_briefing_clock_for_test`)
 and no sleeps. Run in the desktop window bin (`briefing::tests::surface::`,
-11 tests total):
+13 tests total: 6 pre-existing + 7 added in this change):
 
 - `the_chosen_rows_detail_shows_its_change_and_no_frame_marks_it`: choosing the
   first of two Mira rows draws its detail (`briefing-detail`, detail aria Group,
@@ -216,8 +216,14 @@ and no sleeps. Run in the desktop window bin (`briefing::tests::surface::`,
   frame shows `working`, a newer revision 8 changes Mira to `blocked` before the
   mark acts; the mark reaches only the displayed fact, leaving 1 unread, and the
   refreshed detail states the new waiting change in `briefing-detail-changes`.
+- `a_marker_the_record_cannot_account_for_says_nothing_was_marked` (review
+  follow-up): a reading drops the chosen session and a later reading re-lists it,
+  replacing its record and marker issuer between the displayed frame and the
+  mark; the review returns `Marked::Refused`, the notice states
+  `briefing-review-refused`, the new record stays unread (1) and no other row's
+  marker moves.
 
-Updated B5D tests: the remaining five surface tests still pin duplicate-name
+Updated B5D tests: the remaining six surface tests still pin duplicate-name
 selection/Terminal, empty device, retained link + Terminal refusal, restarted
 boot stale selection, Escape no-input, and dialog/blocked Terminal; the retained
 test now asserts both the roster and the detail announce the retained sentence.
@@ -230,20 +236,26 @@ base `ca0c94502d`.
 `cargo test --locked -p spaceport-gpui --bin spaceport -- briefing:: endpoint:: agent_entry:: sidebar::layout_tests::agent_entry:: sidebar::rail:: window::`
 
 ```text
-test result: ok. 1347 passed; 0 failed; 0 ignored; 0 measured; 4232 filtered out; finished in 14.67s
+test result: ok. 1348 passed; 0 failed; 0 ignored; 0 measured; 4232 filtered out; finished in 20.77s
+```
+
+`cargo test --locked -p spaceport-gpui --bin spaceport -- briefing::`
+
+```text
+test result: ok. 189 passed; 0 failed; 0 ignored; 0 measured; 5391 filtered out; finished in 0.21s
 ```
 
 `cargo test --locked -p spaceport-gpui --bin spaceport -- sidebar::`
 
 ```text
-test result: ok. 427 passed; 0 failed; 0 ignored; 0 measured; 5152 filtered out; finished in 18.45s
+test result: ok. 427 passed; 0 failed; 0 ignored; 0 measured; 5153 filtered out; finished in 25.31s
 ```
 
 `cargo test --locked -p spaceport-gpui --test cli` (run although the CLI/command
 surface did not change)
 
 ```text
-test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.34s
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.33s
 ```
 
 `just check-spec && just check-file-size && just check-sorted && just check-conventions && just check-i18n && just format-check`
@@ -252,7 +264,7 @@ test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 scripts/check-spec.sh
 ......................................................
 ----------------------------------------------------------------------
-Ran 54 tests in 1.512s
+Ran 54 tests in 1.479s
 
 OK
 {
@@ -276,7 +288,7 @@ OK
   "application_legs_executed": 10,
   "adapter_journey_cells": 5,
   "adapter_journey_cells_qualified": 0,
-  "checked_at_utc": "2026-12-21T09:02:44.451028+00:00"
+  "checked_at_utc": "2026-12-21T09:30:33.130272+00:00"
 }
 bash scripts/check-file-size.sh
 All source files are within 1000 lines.
@@ -291,7 +303,7 @@ All keep-sorted regions are sorted.
 python3 scripts/test_check_conventions.py
 ............
 ----------------------------------------------------------------------
-Ran 12 tests in 0.018s
+Ran 12 tests in 0.019s
 
 OK
 python3 scripts/check-conventions.py
@@ -302,14 +314,14 @@ Ran 19 tests in 0.003s
 
 OK
 python3 scripts/check-i18n.py
-2665 messages in 122 files are valid and used.
+2666 messages in 122 files are valid and used.
 cargo fmt --all -- --check
 ```
 
 `cargo clippy --locked -p spaceport-gpui --all-targets -- -D warnings`
 
 ```text
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 39.39s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 20.49s
 ```
 
 No findings. The test binary's link reports the existing macOS `__eh_frame
@@ -421,6 +433,39 @@ Environment limits, not product defects:
   integration-test route tests compiled and passed).
 - The native capture runs draw a synthetic sandbox window only; no live daemon,
   real host, real terminal input or screen reader was exercised.
+
+## Review follow-up
+
+Both reviewers APPROVE `feat/758-briefing-b6d` with no P0/P1. P2 notes recorded
+and addressed in the follow-up commit:
+
+- **P2 — `Marked::Refused` wording.** `reviewed_text` previously mapped
+  `Marked::Refused` to `briefing-review-unchanged` ("{name} was already reviewed
+  as of what you saw."), which was false: `Refused` means the offered marker was
+  never issued by the record in hand, so nothing was marked. `Marked::Refused`
+  now has its own sentence, `briefing-review-refused` ("The review record for
+  { $name } could not account for what you saw, so nothing was marked."), while
+  `Marked::Unchanged` keeps the already-reviewed wording. The inline comment is
+  updated, and
+  `briefing::tests::surface::a_marker_the_record_cannot_account_for_says_nothing_was_marked`
+  pins the refused wording, the unread new record and unchanged other rows.
+- **P2 — evidence test counts.** The surface total was corrected from 11 to 12
+  before the follow-up test (6 pre-existing + 6 new), and "the remaining five
+  surface tests" was corrected to six. The follow-up test above brings the
+  suite to 13 tests (6 pre-existing + 7 added in this change), as reflected in
+  **New deterministic regression tests**.
+- **P2 — coverage and notes recorded.** Several new refusal wordings have no
+  window-level test — `briefing-choice-stale`, `briefing-choice-elsewhere`,
+  `briefing-choice-refused`, `briefing-review-detached`,
+  `briefing-review-elsewhere`, `briefing-review-undisplayed`,
+  `briefing-review-unprepared`, `briefing-review-status`,
+  `briefing-detail-elsewhere` and `briefing-review-after-gap`; their underlying
+  states are covered at the records/visit layer, and a follow-up `AfterGap`
+  window test would close the largest gap. The `briefing.rs` module doc still
+  promises `return_path` keeps a visit until the person returns, while this slice
+  drops the visit on Escape/Terminal (#764 owns that return record).
+  `--all-features` clippy (Sparkle.framework absent), Windows/Linux checks and
+  full `just ci` remain deferred to CI.
 
 ## Not run
 

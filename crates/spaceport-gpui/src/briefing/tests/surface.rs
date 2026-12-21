@@ -836,3 +836,42 @@ fn a_change_that_arrived_after_the_frame_stays_unread_after_marking(cx: &mut Tes
         "the detail states the change the mark did not read"
     );
 }
+
+#[gpui::test]
+fn a_marker_the_record_cannot_account_for_says_nothing_was_marked(cx: &mut TestAppContext) {
+    let (view, cx) = open_two_mira_surface(cx);
+    assert_eq!(unread(&view, cx, "p0"), 1);
+
+    let mut dropped = surface_snapshot(&[("p1", "Mira", Status::Blocked, 11)]);
+    dropped.revision = 8;
+    let mut relisted = surface_snapshot(&[
+        ("p0", "Mira", Status::Working, 4),
+        ("p1", "Mira", Status::Blocked, 11),
+    ]);
+    relisted.revision = 9;
+    view.update(cx, |view, _| {
+        view.endpoints[0].live_mut().snapshot = Some(Arc::new(dropped));
+        view.endpoints[0].sync_live();
+        view.endpoints[0].live_mut().snapshot = Some(Arc::new(relisted));
+        view.endpoints[0].sync_live();
+    });
+
+    // The record that issued the displayed marker was dropped and replaced, so
+    // the marker is no place in the record now in hand: nothing is marked.
+    view.update(cx, |view, cx| view.review_briefing_row(cx));
+    draw(cx);
+    draw(cx);
+
+    let tree = drawn_tree(cx);
+    named(&tree, &fl!("briefing-review-refused", name = "Mira"));
+    assert_eq!(
+        unread(&view, cx, "p0"),
+        1,
+        "the refused mark leaves the new record's fact unread"
+    );
+    assert_eq!(unread(&view, cx, "p1"), 1, "no other row's marker moved");
+    assert!(
+        cx.debug_bounds("briefing-detail-changes").is_some(),
+        "the fresh record still shows its unread change"
+    );
+}

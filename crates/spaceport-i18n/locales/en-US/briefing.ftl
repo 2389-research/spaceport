@@ -122,6 +122,7 @@ briefing-review-label = Mark { $name } on { $host } reviewed
 briefing-review-done = Marked { $name } reviewed as of what you saw.
 briefing-review-after-gap = Marked { $name } reviewed as of what you saw, though part of that time was not kept.
 briefing-review-unchanged = { $name } was already reviewed as of what you saw.
+briefing-review-refused = The review record for { $name } could not account for what you saw, so nothing was marked.
 
 # Why an explicit review moved no marker.
 briefing-review-detached = The device's connection changed, so nothing was marked reviewed. Choose the agent again.

@@ -658,9 +658,11 @@ fn reviewed_text(outcome: Marked, chosen: Option<&str>) -> String {
     match outcome {
         Marked::Advanced => fl!("briefing-review-done", name = named),
         Marked::AfterGap => fl!("briefing-review-after-gap", name = named),
-        // A boundary this record did not issue is refused before it reaches a
-        // mark, so what remains is a position it already covered.
-        Marked::Unchanged | Marked::Refused => fl!("briefing-review-unchanged", name = named),
+        Marked::Unchanged => fl!("briefing-review-unchanged", name = named),
+        // A position this record did not issue names no place in its stream, so
+        // nothing was marked and the surface does not claim the interval was
+        // already reviewed.
+        Marked::Refused => fl!("briefing-review-refused", name = named),
     }
 }
 
