@@ -109,6 +109,7 @@ fn values() -> Values<'static> {
         agents_placement: AgentsPlacement::Panel,
         ambient: Ambient::Off,
         ambient_colours: AmbientColours::default(),
+        ambient_colour_studies: &[],
         ambient_ornaments: AmbientOrnaments::default(),
         ambient_open: false,
         device_footer: DeviceFooter::Always,

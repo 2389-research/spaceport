@@ -393,6 +393,15 @@ rows! {
             Tail("\n[sidebar]\nambient_colours = \"theme\"\n"),
             |c| c.sidebar_style.ambient_colours == AmbientColours::Theme;
     }
+    SidebarAmbientColourStudies {
+        Preference::SidebarAmbientColourStudies(vec![Ambient::Strata, Ambient::Ward]) =>
+            "[sidebar]\nambient_colour_studies = [\"strata\", \"ward\"]\n",
+            Tail("\n[sidebar]\nambient_colour_studies = [\"strata\", \"ward\"]\n"),
+            |c| c.sidebar_style.ambient_colour_studies == [Ambient::Strata, Ambient::Ward];
+        Preference::SidebarAmbientColourStudies(Vec::new()) =>
+            "[sidebar]\n", Tail("\n[sidebar]\n"),
+            |c| c.sidebar_style.ambient_colour_studies.is_empty();
+    }
     SidebarAmbientOrnaments {
         Preference::SidebarAmbientOrnaments(AmbientOrnaments::All) =>
             "[sidebar]\nambient_ornaments = \"all\"\n",

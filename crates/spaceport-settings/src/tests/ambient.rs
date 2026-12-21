@@ -289,3 +289,190 @@ fn malformed_ambient_ornaments_are_refused() -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+/// A listed study draws its own pair while an unlisted one draws the theme's,
+/// and the global resolves the same way: `ambient_colours = "own"` gives every
+/// style its own pair whatever the list says.
+#[test]
+fn a_listed_study_draws_its_own_while_an_unlisted_one_draws_the_theme() -> anyhow::Result<()> {
+    use crate::AmbientColours;
+    let listed = Config::parse("[sidebar]\nambient_colour_studies = [\"strata\"]")?;
+    let style = &listed.sidebar_style;
+    assert_eq!(
+        style.ambient_colours_for(Ambient::Strata),
+        AmbientColours::Own
+    );
+    assert_eq!(
+        style.ambient_colours_for(Ambient::Fold),
+        AmbientColours::Theme
+    );
+    let own = Config::parse("[sidebar]\nambient_colours = \"own\"")?;
+    for style in Ambient::ALL {
+        assert_eq!(
+            own.sidebar_style.ambient_colours_for(*style),
+            AmbientColours::Own,
+            "{style:?}"
+        );
+    }
+    let own_and_listed = Config::parse(
+        "[sidebar]\nambient_colours = \"own\"\nambient_colour_studies = [\"strata\"]",
+    )?;
+    for style in Ambient::ALL {
+        assert_eq!(
+            own_and_listed.sidebar_style.ambient_colours_for(*style),
+            AmbientColours::Own,
+            "{style:?}"
+        );
+    }
+    Ok(())
+}
+
+/// A config that never names `ambient_colour_studies` draws exactly what it
+/// drew before: the absent key makes every style the theme's, and with
+/// `ambient_colours = "own"` the list stays empty and every style is own.
+#[test]
+fn a_config_without_the_list_draws_exactly_what_it_drew_before() -> anyhow::Result<()> {
+    use crate::AmbientColours;
+    for config in [
+        Config::default(),
+        Config::parse("")?,
+        Config::parse(DEFAULT_CONFIG)?,
+        Config::parse("[sidebar]\nambient = \"strata\"")?,
+    ] {
+        assert!(config.sidebar_style.ambient_colour_studies.is_empty());
+        for style in Ambient::ALL {
+            assert_eq!(
+                config.sidebar_style.ambient_colours_for(*style),
+                AmbientColours::Theme,
+                "{style:?}"
+            );
+        }
+    }
+    let own = Config::parse("[sidebar]\nambient_colours = \"own\"")?;
+    assert!(own.sidebar_style.ambient_colour_studies.is_empty());
+    for style in Ambient::ALL {
+        assert_eq!(
+            own.sidebar_style.ambient_colours_for(*style),
+            AmbientColours::Own,
+            "{style:?}"
+        );
+    }
+    Ok(())
+}
+
+/// A spelling the loader does not know fails the file with the study it named,
+/// and a value that is not a list of names fails it too.
+#[test]
+fn an_unknown_ambient_colour_study_is_refused() -> anyhow::Result<()> {
+    use crate::ambient_colours;
+    let Err(error) = Config::parse("[sidebar]\nambient_colour_studies = [\"strata\", \"sparkle\"]")
+    else {
+        anyhow::bail!("an unknown study was accepted");
+    };
+    assert!(
+        matches!(
+            error,
+            Error::AmbientColours(ambient_colours::Error::InvalidAmbientColourStudies { ref study })
+                if study == "sparkle"
+        ),
+        "{error:?}"
+    );
+    for bad in ["\"strata\"", "[\"Strata\"]", "[3]", "true"] {
+        let parsed = Config::parse(&format!("[sidebar]\nambient_colour_studies = {bad}"));
+        assert!(parsed.is_err(), "{bad} parsed as {parsed:?}");
+    }
+    let empty = Config::parse("[sidebar]\nambient_colour_studies = []")?;
+    assert!(empty.sidebar_style.ambient_colour_studies.is_empty());
+    Ok(())
+}
+
+/// A spelling written twice is listed once, at its first place, and the list
+/// keeps the order the file wrote.
+#[test]
+fn duplicate_study_spellings_collapse() -> anyhow::Result<()> {
+    use crate::{AmbientColourStudies, ambient_colours};
+    let config = Config::parse(
+        "[sidebar]\nambient_colour_studies = [\"strata\", \"ward\", \"strata\", \"fold\"]",
+    )?;
+    assert_eq!(
+        config.sidebar_style.ambient_colour_studies,
+        [Ambient::Strata, Ambient::Ward, Ambient::Fold]
+    );
+    let parsed =
+        AmbientColourStudies::parse(["strata".to_owned(), "ward".to_owned(), "strata".to_owned()])?;
+    assert_eq!(parsed.as_spellings(), ["strata", "ward"]);
+    assert_eq!(
+        parsed.iter().copied().collect::<Vec<_>>(),
+        [Ambient::Strata, Ambient::Ward]
+    );
+    assert!(parsed.contains(Ambient::Strata));
+    assert!(!parsed.contains(Ambient::Fold));
+    let mut studies = parsed.into_vec();
+    ambient_colours::toggle(&mut studies, Ambient::Strata);
+    assert_eq!(studies, [Ambient::Ward]);
+    ambient_colours::toggle(&mut studies, Ambient::Strata);
+    assert_eq!(studies, [Ambient::Ward, Ambient::Strata]);
+    Ok(())
+}
+
+/// A non-study style is accepted in the list and stays inert: every study the
+/// list does not name still draws the theme's pair, and whether a style has a
+/// study is the sidebar layer's to say.
+#[test]
+fn a_style_without_a_study_in_the_list_draws_the_theme_anyway() -> anyhow::Result<()> {
+    use crate::AmbientColours;
+    let config = Config::parse(
+        "[sidebar]\nambient_colour_studies = [\"off\", \"beacon\", \"garden\", \"weather\"]",
+    )?;
+    let style = &config.sidebar_style;
+    assert_eq!(
+        style.ambient_colour_studies,
+        [
+            Ambient::Off,
+            Ambient::Beacon,
+            Ambient::Garden,
+            Ambient::Weather
+        ]
+    );
+    for study in [Ambient::Strata, Ambient::Fold, Ambient::Ward] {
+        assert_eq!(
+            style.ambient_colours_for(study),
+            AmbientColours::Theme,
+            "{study:?}"
+        );
+    }
+    Ok(())
+}
+
+/// The list survives a write and a reload, and an empty list writes no key at
+/// all: the file holds only the table header.
+#[test]
+fn the_list_survives_save_and_reload() -> anyhow::Result<()> {
+    use crate::Preference;
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("local.toml");
+    fs::write(&path, "")?;
+    Config::save_preference_path(
+        Preference::SidebarAmbientColourStudies(vec![Ambient::Strata, Ambient::Ward]),
+        &path,
+    )?;
+    let text = fs::read_to_string(&path)?;
+    assert_eq!(
+        text,
+        "[sidebar]\nambient_colour_studies = [\"strata\", \"ward\"]\n"
+    );
+    assert_eq!(
+        Config::parse(&text)?.sidebar_style.ambient_colour_studies,
+        [Ambient::Strata, Ambient::Ward]
+    );
+    Config::save_preference_path(Preference::SidebarAmbientColourStudies(Vec::new()), &path)?;
+    let text = fs::read_to_string(&path)?;
+    assert_eq!(text, "[sidebar]\n", "an empty list removes the key");
+    assert!(
+        Config::parse(&text)?
+            .sidebar_style
+            .ambient_colour_studies
+            .is_empty()
+    );
+    Ok(())
+}

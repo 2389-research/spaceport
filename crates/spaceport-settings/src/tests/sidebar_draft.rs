@@ -3,7 +3,7 @@
 //! back to the value the file already had.
 
 use crate::sidebar_draft::{SidebarIntent, SidebarTouched, diff_preferences, touched_preferences};
-use crate::{AmbientColours, Config, Preference};
+use crate::{Ambient, AmbientColours, Config, Preference};
 
 /// A saved config and a draft of it that indents rows and colours one host.
 fn saved_and_draft() -> (Config, SidebarIntent) {
@@ -57,6 +57,56 @@ fn a_draft_that_changes_only_the_scene_colours_writes_only_that_key() {
     let mut expected = Config::default();
     expected.sidebar_style.ambient_colours = AmbientColours::Own;
     assert_eq!(decided.sidebar_style, expected.sidebar_style);
+}
+
+/// A draft that changes only the studies that draw their own colours writes
+/// that one key: every other `[sidebar]` key stays as the file has it.
+#[test]
+fn a_draft_that_changes_only_the_colour_studies_writes_only_that_key() {
+    let saved = Config::default();
+    let mut intent = SidebarIntent::of(&saved);
+    intent.style.ambient_colour_studies = vec![Ambient::Strata, Ambient::Ward];
+    intent.touched = SidebarTouched::between(&saved.sidebar_style, &intent.style);
+    assert_eq!(
+        diff_preferences(&saved, &intent),
+        [Preference::SidebarAmbientColourStudies(vec![
+            Ambient::Strata,
+            Ambient::Ward
+        ])]
+    );
+    let mut decided = Config::default();
+    intent.overlay(&mut decided);
+    let mut expected = Config::default();
+    expected.sidebar_style.ambient_colour_studies = vec![Ambient::Strata, Ambient::Ward];
+    assert_eq!(decided.sidebar_style, expected.sidebar_style);
+}
+
+/// A list toggled back to what the file already holds is still touched, so a
+/// quit puts it back, while a commit writes nothing at all.
+#[test]
+fn a_list_toggled_back_to_the_file_s_list_commits_nothing() {
+    let mut saved = Config::default();
+    saved.sidebar_style.ambient_colour_studies = vec![Ambient::Strata];
+    let mut intent = SidebarIntent::of(&saved);
+    intent.style.ambient_colour_studies.clear();
+    intent.touched = SidebarTouched::between(&saved.sidebar_style, &intent.style);
+    intent.style.ambient_colour_studies = vec![Ambient::Strata];
+    assert_eq!(diff_preferences(&saved, &intent), []);
+    assert_eq!(
+        touched_preferences(&intent),
+        [Preference::SidebarAmbientColourStudies(vec![
+            Ambient::Strata
+        ])],
+        "a quit writes the revert, as it does for every touched key"
+    );
+    // An edit that leaves the list as the file has it with a fresh draft
+    // touches nothing and writes nothing.
+    let mut no_op = SidebarIntent::of(&saved);
+    no_op.style.ambient_colour_studies = vec![Ambient::Strata];
+    no_op.touched = SidebarTouched::between(&saved.sidebar_style, &no_op.style);
+    assert_eq!(no_op.touched.keys().next(), None);
+    assert_eq!(diff_preferences(&saved, &no_op), []);
+    assert_eq!(touched_preferences(&no_op), []);
 }
 
 #[test]

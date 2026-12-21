@@ -90,6 +90,10 @@ pub enum Preference {
     SidebarAmbient(Ambient),
     /// `[sidebar] ambient_colours`: whose colours the ambient scene draws in.
     SidebarAmbientColours(AmbientColours),
+    /// `[sidebar] ambient_colour_studies`: the studies that always draw their
+    /// own pair, whatever `ambient_colours` says for the rest. An empty list
+    /// removes the key.
+    SidebarAmbientColourStudies(Vec<Ambient>),
     /// `[sidebar] ambient_ornaments`: whether the ambient scene draws the
     /// ornamentals its instrument adds around the figure.
     SidebarAmbientOrnaments(AmbientOrnaments),
@@ -255,6 +259,15 @@ impl Config {
                 Preference::SidebarAmbientColours(colours) => {
                     (Some("sidebar"), "ambient_colours", Some(spelled(colours)?))
                 }
+                Preference::SidebarAmbientColourStudies(studies) => (
+                    Some("sidebar"),
+                    "ambient_colour_studies",
+                    (!studies.is_empty()).then(|| {
+                        toml_edit::Value::Array(
+                            studies.iter().map(|style| style.as_str()).collect(),
+                        )
+                    }),
+                ),
                 Preference::SidebarAmbientOrnaments(ornaments) => (
                     Some("sidebar"),
                     "ambient_ornaments",

@@ -403,6 +403,15 @@ ambient = "off"
 # theme's red either way.
 ambient_colours = "theme"
 
+# Studies that always draw their own two hues whatever the key above says, as
+# ambient style names: "strata", "ward", and so on. A style draws its own pair
+# when it is listed here or ambient_colours is "own"; a study the list does not
+# name draws the theme's inks. A style with no study ("off", "beacon", "garden",
+# "weather") is accepted and changes nothing. An empty list removes the key, and
+# an unknown spelling fails the file; Settings' ambient gallery toggles each
+# study from the disc on its tile.
+# ambient_colour_studies = ["strata", "ward"]
+
 # What that scene draws around its figure: "all", the edge cues, backlight and
 # readouts the study was drawn with, or "none", the figure on its own floor.
 ambient_ornaments = "all"

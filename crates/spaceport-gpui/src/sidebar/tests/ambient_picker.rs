@@ -192,13 +192,16 @@ fn a_right_to_left_window_opens_the_gallery_on_the_other_side(cx: &mut TestAppCo
 
 /// The whole contract of the gallery: the keys draw the style they step to on
 /// the live sidebar, a dismissal — Escape or a click outside — puts back the
-/// style that was in force and writes nothing at all, and a pick keeps that one
-/// style in `[sidebar] ambient` and nowhere else in the file.
+/// style that was in force and writes nothing at all, and a pick keeps only
+/// what the gallery changed: `[sidebar] ambient`, and nothing else in the file
+/// while no colour disc was pressed.
 ///
 /// Every phase is one test, because they share the window and the file it
 /// writes; the file is this test's own, so no other test's pick can land in it.
 #[gpui::test]
-fn the_gallery_previews_writes_one_key_and_never_saves_on_a_dismissal(cx: &mut TestAppContext) {
+fn the_gallery_previews_writes_only_what_it_changed_and_never_saves_on_a_dismissal(
+    cx: &mut TestAppContext,
+) {
     // Anything else the window resolves stays off the developer's own settings.
     spaceport_client::isolate_config_home_for_tests();
     let (_dir, path, opened) = seed(Ambient::Lock);
@@ -297,6 +300,78 @@ fn the_gallery_previews_writes_one_key_and_never_saves_on_a_dismissal(cx: &mut T
         opened.lines().count(),
         saved.lines().count(),
         "the pick added no key: {saved}"
+    );
+    assert!(
+        saved.contains("activity_bar = true"),
+        "the pick left the rest of the table alone: {saved}"
+    );
+}
+
+/// A colour disc on a study's tile changes only the study list in the preview:
+/// the style stays as it is, nothing is written before a pick, a dismissal
+/// restores both the style and the empty list without writing, and a pick
+/// writes the style first and the list second when a disc changed it.
+#[gpui::test]
+fn a_colour_disc_changes_only_the_list_and_a_pick_writes_both_in_order(cx: &mut TestAppContext) {
+    spaceport_client::isolate_config_home_for_tests();
+    let (_dir, path, opened) = seed(Ambient::Lock);
+    let (view, cx) = gallery_window(Ambient::Lock, cx);
+    view.update(cx, |view, _| view.preference_overrides = Some(path.clone()));
+    let written = || std::fs::read_to_string(&path).expect("the overrides");
+    let studies = |view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext| {
+        view.read_with(cx, |view, _| {
+            view.config.sidebar_style.ambient_colour_studies.clone()
+        })
+    };
+    // A query keeps the tile at the top of the popover, where a click lands.
+    let press = |view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext| {
+        open(view, cx);
+        cx.simulate_input("strata");
+        draw(cx);
+        let before = ambient(view, cx);
+        let disc = cx
+            .debug_bounds("settings-ambient-tile-strata-colours")
+            .expect("Strata's tile carries a colour disc");
+        cx.simulate_click(disc.center(), Default::default());
+        draw(cx);
+        before
+    };
+
+    let previewed = press(&view, cx);
+    assert_eq!(studies(&view, cx), [Ambient::Strata]);
+    assert_eq!(
+        ambient(&view, cx),
+        previewed,
+        "pressing a disc does not change the style"
+    );
+    assert_eq!(written(), opened, "pressing a disc writes nothing");
+    cx.simulate_keystrokes("escape");
+    draw(cx);
+    assert_eq!(studies(&view, cx), [], "Escape puts the empty list back");
+    assert_eq!(ambient(&view, cx), Ambient::Lock);
+    assert_eq!(written(), opened, "a dismissal writes nothing");
+
+    press(&view, cx);
+    cx.simulate_keystrokes("enter");
+    draw(cx);
+    assert_eq!(
+        ambient(&view, cx),
+        Ambient::Strata,
+        "Enter keeps the style the query left"
+    );
+    assert_eq!(
+        studies(&view, cx),
+        [Ambient::Strata],
+        "the pick keeps the list the disc set"
+    );
+    let saved = written();
+    let style_at = saved.find("ambient = \"strata\"").expect("the style key");
+    let list_at = saved
+        .find("ambient_colour_studies = [\"strata\"]")
+        .expect("the list key");
+    assert!(
+        style_at < list_at,
+        "the style is written first and the list after it: {saved}"
     );
     assert!(
         saved.contains("activity_bar = true"),

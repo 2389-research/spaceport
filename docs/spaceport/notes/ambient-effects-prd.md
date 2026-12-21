@@ -31,13 +31,14 @@ An **opt-in ambient scene** painted behind the sidebar's rows. A *study* is a sm
 
 ## 4. Shipped today (main, 2026-12-18)
 
-- **29 styles**: `Off`, `Beacon`, `Garden` (fleet garden), **Alien Instruments** (10), **Exo Array** (16). The three classic scenes (Starfield, Warp, Orbit) were removed in #1234 / v20261218.3.
+- **77 styles**: `Off`, the fleet's `Beacon`, `Garden` and `Weather`, **Alien Instruments** (10), **Exo Array** (16), **Duty Cycle** (7), **Far Reach** (20), **Night Shift** (10) and **Nearfield** (10). The three classic scenes (Starfield, Warp, Orbit) were removed in #1234 / v20261218.3.
 - **Settings picker** with search, sections, live previews (#1217, #1232); **in-place popover** in the main window behind the `ambient_style` command (#1266 / #1242); **`cycle_ambient_style`** (#1270); **`config get/set sidebar.ambient`** (#1293); picker cursor exposed to assistive tech, with the first-key drop fixed (#1297 / #1233).
 - **`[sidebar] ambient_colours = "theme" | "own"`** (#1263) with a 3:1 contrast rescue on panels far from both reference sides (#1269).
+- **Per-study colours** (#1253): `[sidebar] ambient_colour_studies` lists the studies that always draw their own pair, toggled from a colour disc on each study's gallery tile. A style draws its own pair when it is listed or `ambient_colours` is `"own"`; the list is additive, an empty list removes the key, and a study the list does not name draws the theme's pair. Mockup: `/p/spaceport-ambient-per-study-colour/`.
 - **Fleet inputs**: `Fleet` over the connected-host snapshot; five status inks mapped to the same colours the rows draw; blocked beacon (#1261); fleet garden (#1268).
 - **Ambient layer rules already in code**: `stage()` picks the free run the rows leave; 12 px row clearance; scale `sx = w/232`, `sy = min(w/232, room/span)`; strength ramp 56–169 px; 1.13 gain, 0.6 alpha clamp, 0.2212 polygon cap, 0.42 px hairline; 12 s loops quantized from seconds; floor quad at 0.05.
 
-## 5. The three new handoff families — 37 studies, 66 styles total
+## 5. The three new handoff families — 37 studies, 77 styles total today
 
 | Family | Studies | Character | Handoff artifacts |
 |---|---:|---|---|
@@ -45,7 +46,7 @@ An **opt-in ambient scene** painted behind the sidebar's rows. A *study* is a sm
 | **Far Reach** | 20 | Fleet-reactive, four departments: Habitats, Workshop, Commons, Exterior. | `/p/spaceport-far-reach/` · `/p/spaceport-far-reach-contract/` |
 | **Night Shift** | 10 | Fleet-reactive (rainfall, nightline, shoal, dunnage, landfall, muster, brood, dispatch, orchard, galley); supersedes Duty Cycle's dunnage/muster/brood, **config keys kept**, dunnage span 248 → 238. | `/p/spaceport-night-shift/` · `/p/spaceport-night-shift-contract/` |
 
-Total: 29 + 7 + 20 + 10 = **66 styles** (Off + Beacon + Garden + Alien 10 + Exo 16 + Duty Cycle 7 + Far Reach 20 + Night Shift 10).
+Total: 29 + 7 + 20 + 10 = 66 styles for that slice (Off + Beacon + Garden + Alien 10 + Exo 16 + Duty Cycle 7 + Far Reach 20 + Night Shift 10); with Weather and the Nearfield's ten, **77 styles** ship today (Off + 4 fleet scenes + 73 studies).
 Combined review with all 37 on one page, deep links and the sidebar/lane/ornaments controls: **`/p/spaceport-fleet-effects/`** (v7).
 
 **Port contract (both the handoff README and the port tests):** `core.js` is authoritative; ordered draw list in panel pixels; source-over, clip at paint; deterministic 12 s loop; floor quad first; census: priority `blocked, working, idle, done, unknown`, first 40 slots in that order, invariant under record permutation, empty fleet → floor only; Far Reach/Night Shift load `0.74·n_working/N + 0.26·min(1, n_working/12)`, `glow = 0.54 + 0.46·√load`, `sway` crossfade; `U` shallow-gap reclaim; strength 56–169; hairline 0.42; goldens: Duty Cycle 1,536, Far Reach 5,760, Night Shift 2,880 frames; peaks from `counts.json`.
@@ -75,7 +76,7 @@ The real Spaceport sidebar is two flex sections sharing the height by the split 
 - Issues: #1306 (parent), #1302 (parts + filter + pref), #1303 (Alien/Exo), #1304 (DC/FR/NS + handoff `core.js` contract), #1305 (docs).
 
 ### R5 — Picker, variants and names
-Sections in the picker: Off · Fleet (Beacon, Garden) · Alien Instruments (10) · Exo Array (16) · Duty Cycle (7) · Far Reach (20) · Night Shift (10) — 66 styles; `Ambient::ALL` order matches the handoffs' picker order; i18n names (`settings-sidebar-ambient-<config>`), section titles, 30 new palettes (40/80/40 authored values), previews (fleet scenes use a small synthetic mixed fleet in the picker only); config spellings round-trip; unknown refused. (#1276, #1281, #1288)
+Sections in the picker: Off · Fleet (Beacon, Garden, Weather) · Alien Instruments (10) · Exo Array (16) · Duty Cycle (7) · Far Reach (20) · Night Shift (10) · Nearfield (10) — 77 styles; `Ambient::ALL` order matches the handoffs' picker order; i18n names (`settings-sidebar-ambient-<config>`), section titles, 30 new palettes (40/80/40 authored values), previews (fleet scenes use a small synthetic mixed fleet in the picker only); config spellings round-trip; unknown refused. (#1276, #1281, #1288)
 
 ### R6 — Parity harness and cost
 A Rust dump adapter + the handoff `compare.cjs` comparator (exact command order, primitives, inks, fill flags, vertex counts; 0.001 px / 0.00001 alpha); all ported fixtures pass (Duty Cycle 672 — the seven decorative studies; the three superseded watch slots are empty — Far Reach 5,760, Night Shift 2,880); in-tree peak tests against `counts.json`; `ambient_cost` rows for all 37; the ~2 ms per-frame budget (cache fixed geometry first for Far Reach's pelagia, tempest, hotwork, grist, resonance, bunting, stillwater, regatta, buoyancy and Night Shift's shoal, muster, brood, galley). (#1282)
@@ -135,7 +136,8 @@ Determinism (same inputs → same frame, 12 s loops, quantized phase); no names/
 | #1313 | Closed | Withdrawn — the app's largest-free-run rule stands (owner correction) |
 | #1275 | Closed | Superseded by Night Shift |
 | #1249, #1250, #1252 | Closed | cycle command, config bookkeeping, contrast rescue (merged) |
-| #1246, #1247, #1248, #1251, #1253, #1254 | Open | Earlier fleet/switching/colour/garden slices |
+| #1253 | Shipped (branch `feat/1253-per-study-colour`) | Per-study ambient colours from the gallery tile |
+| #1246, #1247, #1248, #1251, #1254 | Open | Earlier fleet/switching/colour/garden slices |
 
 ## 11. Open questions
 
@@ -147,7 +149,7 @@ Determinism (same inputs → same frame, 12 s loops, quantized phase); no names/
 
 ## 12. Acceptance measures
 
-- All 37 new scenes selectable; 66 styles; parity fixtures pass (Duty Cycle 672 of 1,536 ported · Far Reach 5,760 · Night Shift 2,880); `counts.json` peaks hold; `ambient_cost` within the ~2 ms budget.
+- All 37 new scenes selectable; 77 styles; parity fixtures pass (Duty Cycle 672 of 1,536 ported · Far Reach 5,760 · Night Shift 2,880); `counts.json` peaks hold; `ambient_cost` within the ~2 ms budget.
 - Ornaments: every study has a manifest; `none` drops every ornamental part and leaves a non-empty figure; `all` is byte-identical to today.
 - Dynamic: the gap is the largest free run the rows leave — the Workspaces tail when the list is short or collapsed (as in the app), the area below the agents rows when the tree fills its section; never overlapping a row; floor only when the rows fill the panel.
 - Lane: locked lane keeps its height across fleet changes and row scrolling; handle visible, draggable both ways, keyboard-operable, double-click resets; persisted.

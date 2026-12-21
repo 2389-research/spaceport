@@ -487,3 +487,46 @@ fn a_key_the_gallery_does_not_answer_is_applied_to_the_field(cx: &mut TestAppCon
         "the edited query still lists the style it names"
     );
 }
+
+/// A study's colour disc in the Settings gallery commits only
+/// `ambient_colour_studies`: the gallery stays open, the style stays as it was,
+/// and the written file holds the list key and no other new one.
+#[gpui::test]
+fn a_disc_commits_only_the_study_list_in_the_settings_gallery(cx: &mut TestAppContext) {
+    let (view, cx, config) = sidebar(cx);
+    open(cx);
+    cx.simulate_input("strata");
+    draw(cx);
+    let disc = cx
+        .debug_bounds("settings-ambient-tile-strata-colours")
+        .unwrap_or_else(|| panic!("Strata's tile carries a colour disc"));
+    cx.simulate_click(disc.center(), Default::default());
+    cx.run_until_parked();
+    draw(cx);
+    assert!(
+        view.read_with(cx, |view, _| view.controls.ambient.is_open()),
+        "the gallery stays open while its discs are pressed"
+    );
+    assert_eq!(
+        view.read_with(cx, |view, _| view.config.sidebar_style.ambient),
+        Ambient::Off,
+        "a disc does not change the style"
+    );
+    assert_eq!(
+        view.read_with(cx, |view, _| view
+            .config
+            .sidebar_style
+            .ambient_colour_studies
+            .clone()),
+        [Ambient::Strata]
+    );
+    let text = std::fs::read_to_string(config.path().join("config.local.toml")).unwrap();
+    assert!(
+        text.contains("ambient_colour_studies = [\"strata\"]"),
+        "the disc wrote the list key: {text}"
+    );
+    assert!(
+        !text.contains("ambient_colours") && !text.contains("activity_bar"),
+        "the commit wrote no other sidebar key: {text}"
+    );
+}

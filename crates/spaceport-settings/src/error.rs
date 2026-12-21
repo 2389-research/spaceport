@@ -8,6 +8,9 @@ use std::{
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     // keep-sorted start
+    /// A `[sidebar] ambient_colour_studies` value this build cannot read.
+    #[error("{0}")]
+    AmbientColours(#[from] crate::ambient_colours::Error),
     /// A configuration file that could not be read at the URI given.
     #[error("{source}")]
     ConfigFile {

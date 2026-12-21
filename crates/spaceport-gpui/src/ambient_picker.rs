@@ -6,11 +6,12 @@
 //! `ambient_style` command as a popover past the sidebar's end edge, so the
 //! scene being changed stays on screen and a sidebar the collapsed mode took
 //! away entirely is shown again with it. Moving through the tiles draws the
-//! style under the keys or the pointer on the live sidebar at once, a pick
-//! writes `[sidebar] ambient` and nothing else, and every dismissal puts back
-//! the style that was in force when the gallery opened without writing: the
-//! same preview-then-commit the theme picker keeps, and the #1218 rule that
-//! closing a picker never saves.
+//! style under the keys or the pointer on the live sidebar at once; a pick
+//! writes `[sidebar] ambient` first and `ambient_colour_studies` after it only
+//! when a tile's colour disc changed the list, and every dismissal puts back
+//! the style and the list that were in force when the gallery opened without
+//! writing: the same preview-then-commit the theme picker keeps, and the #1218
+//! rule that closing a picker never saves.
 // i18n: migrated
 use crate::{
     SpaceportWindow,
@@ -50,17 +51,25 @@ pub(crate) fn hand_back_to_field(
     cx.stop_propagation();
 }
 
+/// The style and the listed studies in force when the gallery opened, which
+/// its check and colour discs mark and which dismissing it restores.
+#[derive(Clone, Debug, PartialEq)]
+struct Baseline {
+    ambient: Ambient,
+    colour_studies: Vec<Ambient>,
+}
+
 /// The gallery this window has open, with the field that filters it and the
-/// style a dismissal puts back.
+/// style and colour studies a dismissal puts back.
 pub(super) struct AmbientPicker {
     picker: ambient::Picker,
     search: Entity<SearchInput>,
     /// The gallery's own keyboard: the focus the cursor keys are handed to, so
     /// that the tile they are on is announced as the list's active descendant.
     gallery: FocusHandle,
-    /// The style in force when the gallery opened, which its check marks and
-    /// which dismissing it restores.
-    baseline: Ambient,
+    /// The style and studies in force when the gallery opened, which its check
+    /// and discs mark and which dismissing it restores.
+    baseline: Baseline,
     _changed: Subscription,
 }
 
@@ -76,6 +85,10 @@ impl SpaceportWindow {
         self.reveal_sidebar(window, cx);
         self.menu.anchor = ambient_anchor(self, window);
         let current = self.config.sidebar_style.ambient;
+        let baseline = Baseline {
+            ambient: current,
+            colour_studies: self.config.sidebar_style.ambient_colour_studies.clone(),
+        };
         let search = cx.new(SearchInput::new);
         search.update(cx, |input, cx| {
             input.set_placeholder_with(|| fl!("settings-ambient-picker-search"), cx);
@@ -97,7 +110,7 @@ impl SpaceportWindow {
             picker: ambient::Picker::new(current),
             search,
             gallery,
-            baseline: current,
+            baseline,
             _changed: changed,
         });
         window.focus(&focus, cx);
@@ -118,15 +131,22 @@ impl SpaceportWindow {
         cx.notify();
     }
 
-    /// Puts back the style that was in force when the gallery opened, writing
-    /// nothing, and lets go of it. Every dismissal runs this before the menu's
-    /// state goes; a pick takes the gallery first, so its own dismissal keeps
-    /// the style it chose.
+    /// Puts back the style and the listed studies that were in force when the
+    /// gallery opened, writing nothing, and lets go of it. Every dismissal runs
+    /// this before the menu's state goes; a pick takes the gallery first, so
+    /// its own dismissal keeps what it chose.
     pub(super) fn cancel_ambient_preview(&mut self, cx: &mut Context<Self>) {
         let Some(ambient) = self.menu.ambient.take() else {
             return;
         };
-        self.preview_ambient_style(ambient.baseline, cx);
+        let style = &mut self.config.sidebar_style;
+        if style.ambient != ambient.baseline.ambient
+            || style.ambient_colour_studies != ambient.baseline.colour_studies
+        {
+            style.ambient = ambient.baseline.ambient;
+            style.ambient_colour_studies = ambient.baseline.colour_studies;
+            cx.notify();
+        }
     }
 
     /// Draws `style` on the sidebar now, as a preview does.
@@ -144,28 +164,62 @@ impl SpaceportWindow {
         let Some(ambient) = &self.menu.ambient else {
             return;
         };
-        let style = ambient.picker.tile().unwrap_or(ambient.baseline);
+        let style = ambient.picker.tile().unwrap_or(ambient.baseline.ambient);
         self.preview_ambient_style(style, cx);
     }
 
-    /// Keeps `style` in `[sidebar] ambient`, and nothing else, through the
-    /// same preference write every other sidebar choice takes.
-    fn set_ambient_style(&mut self, style: Ambient, cx: &mut Context<Self>) {
+    /// Keeps `style` in `[sidebar] ambient` and, when the gallery changed the
+    /// listed studies, the list in `ambient_colour_studies`: the style is
+    /// written first and the list second, so a second failure leaves the style
+    /// applied and the list as the file had it. The two writes are serial and
+    /// not one transaction.
+    fn set_ambient_pick(&mut self, style: Ambient, baseline: Baseline, cx: &mut Context<Self>) {
+        let studies = self.config.sidebar_style.ambient_colour_studies.clone();
+        let list_changed = studies != baseline.colour_studies;
+        self.preview_ambient_style(style, cx);
         // A test that owns the overrides file writes that one, so the pick it
         // exercises reaches no other test's settings.
         #[cfg(test)]
         if let Some(overrides) = self.preference_overrides() {
-            self.set_ambient_style_with(
-                style,
-                move |style| {
+            self.save_preference(
+                move || {
                     Config::save_preference_path(Preference::SidebarAmbient(style), &overrides)
-                        .map_err(crate::Error::from)
+                        .map_err(crate::Error::from)?;
+                    if list_changed {
+                        Config::save_preference_path(
+                            Preference::SidebarAmbientColourStudies(studies),
+                            &overrides,
+                        )
+                        .map_err(crate::Error::from)?;
+                    }
+                    Ok(())
                 },
                 cx,
             );
             return;
         }
-        self.set_ambient_style_with(style, save_ambient_style, cx);
+        self.save_preference(
+            move || {
+                save_ambient_style(style)?;
+                if list_changed {
+                    Config::save_preference(Preference::SidebarAmbientColourStudies(studies))
+                        .map_err(crate::Error::from)?;
+                }
+                Ok(())
+            },
+            cx,
+        );
+    }
+
+    /// Lists or unlists `style` in the sidebar's ambient colours for the
+    /// preview the gallery draws; a pick writes the list and a dismissal puts
+    /// it back.
+    fn toggle_ambient_colour_study(&mut self, style: Ambient, cx: &mut Context<Self>) {
+        spaceport_settings::ambient_colours::toggle(
+            &mut self.config.sidebar_style.ambient_colour_studies,
+            style,
+        );
+        cx.notify();
     }
 
     /// `save` persists the choice; the cycle command takes the same write, and
@@ -217,11 +271,14 @@ impl SpaceportWindow {
             ambient::Report::Dismiss => self.dismiss_menu(window, cx),
             ambient::Report::Pick(style) => {
                 // Taken before the dismissal, so closing the gallery keeps the
-                // style picked rather than restoring the one it opened on.
-                self.menu.ambient = None;
-                self.set_ambient_style(style, cx);
+                // style and studies picked rather than restoring the ones it
+                // opened on.
+                if let Some(ambient) = self.menu.ambient.take() {
+                    self.set_ambient_pick(style, ambient.baseline, cx);
+                }
                 self.dismiss_menu(window, cx);
             }
+            ambient::Report::ToggleColour(style) => self.toggle_ambient_colour_study(style, cx),
         }
     }
 
@@ -285,8 +342,9 @@ impl SpaceportWindow {
             }
             ambient::Intent::Dismiss => self.dismiss_menu(window, cx),
             ambient::Intent::Pick(style) => {
-                self.menu.ambient = None;
-                self.set_ambient_style(style, cx);
+                if let Some(ambient) = self.menu.ambient.take() {
+                    self.set_ambient_pick(style, ambient.baseline, cx);
+                }
                 self.dismiss_menu(window, cx);
             }
         }
@@ -309,8 +367,9 @@ impl SpaceportWindow {
             ambient::Values {
                 // The check marks the style the file holds, not the one being
                 // previewed: a tile's ring is where the keys are.
-                current: ambient.baseline,
+                current: ambient.baseline.ambient,
                 colours: self.config.sidebar_style.ambient_colours,
+                colour_studies: &self.config.sidebar_style.ambient_colour_studies,
                 ornaments: self.config.sidebar_style.ambient_ornaments,
                 items: ambient.picker.items(),
                 query: &query,
@@ -342,8 +401,9 @@ impl SpaceportWindow {
     }
 }
 
-/// The write a pick and a cycle both take: `[sidebar] ambient` and nothing
-/// else.
+/// The style write a pick and a cycle both take: `[sidebar] ambient` and
+/// nothing else. A pick follows it with `ambient_colour_studies` when the
+/// gallery's discs changed the list.
 fn save_ambient_style(style: Ambient) -> crate::Result<()> {
     Config::save_preference(Preference::SidebarAmbient(style)).map_err(crate::Error::from)
 }
