@@ -225,7 +225,7 @@ class DuplicatesTests(unittest.TestCase):
         errors = self.errors("1\tcrates/a/src/tests.rs\n", sources)
         self.assertEqual(len(errors), 2)
         self.assertIn("2 assert_localized call(s), 1 allowed", errors[0])
-        self.assertIn("shrink the line", errors[1])
+        self.assertIn("bring the file back to 1", errors[1])
 
     def test_the_definition_is_not_a_call_and_comments_are_data(self) -> None:
         sources = {

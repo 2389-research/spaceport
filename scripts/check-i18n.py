@@ -298,9 +298,12 @@ def duplicates(sources: dict[Path, str], baseline: Path = DUPLICATES) -> list[st
                 " sentence comes from Display unless the user's words differ (docs/i18n.md)"
             )
     for path, count in sorted(listed.items()):
-        if found.get(path, 0) != count:
+        have = found.get(path, 0)
+        if have < count:
+            errors.append(f"{baseline}: {path} lists {count}, the file has {have} — shrink the line")
+        elif have > count:
             errors.append(
-                f"{baseline}: {path} lists {count}, the file has {found.get(path, 0)} — shrink the line"
+                f"{baseline}: {path} lists {count}, the file has {have} — bring the file back to {count}"
             )
     return errors
 
