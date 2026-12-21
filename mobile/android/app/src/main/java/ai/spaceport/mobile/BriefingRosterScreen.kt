@@ -1,5 +1,5 @@
-// ABOUTME: Holds one Android Briefing roster screen's state: its drawing, opened row and Terminal request.
-// ABOUTME: Prepares the roster from the projection in hand and selects by stable key; opens nothing itself.
+// ABOUTME: Holds one Android Briefing screen's state: its roster, opened row, detail and Terminal request.
+// ABOUTME: Prepares the roster from the projection in hand, selects by stable key and opens nothing itself.
 package ai.spaceport.mobile
 
 import uniffi.spaceport_mobile.MobileView
@@ -54,12 +54,18 @@ internal sealed interface BriefingTerminalChoice {
  * projection that opened it: a changed daemon boot, a session the projection now lists twice or
  * one it no longer lists marks no row and offers no substitute, so the person chooses again from
  * the list.
+ *
+ * Choosing a row on the roster binds it and opens that row's detail; returning to the roster keeps
+ * the same selection and every review marker as it stood.
  */
 internal class BriefingRosterScreen(
     /** The Home row this visit opened from, or null when no Home row opened it. */
     private val opened: BriefingOpened? = null,
 ) {
     private val visit = BriefingVisit()
+
+    /** The row whose detail this screen shows instead of the roster, or null while on the roster. */
+    private var detail: RosterSelection? = null
 
     /** The connection generation this screen last prepared its roster in, or null before the first. */
     private var drawnIn: Long? = null
@@ -92,16 +98,42 @@ internal class BriefingRosterScreen(
     fun selection(generation: Long): RosterSelection? = visit.selection(generation)
 
     /**
+     * The row this screen's open detail is for, or null while the roster is shown.
+     *
+     * The selection is the one the detail was opened with, even after a reconnect, so the detail
+     * states that the choice no longer matches the reading instead of closing itself or marking
+     * another row in the person's place. Returning leaves the selection in hand.
+     */
+    fun detailSelection(): RosterSelection? = detail
+
+    /**
      * What a tap on the row [key] leaves in hand for [view] in [generation].
      *
      * [key] is the tag of a row the screen prepared: it is compared as the saved connection,
      * daemon boot and pane it is, never as a name, status or place, so two rows named alike stay
      * two sessions. A screen that has prepared no roster has shown no row, so a tap before the
-     * first preparation names no session.
+     * first preparation names no session. A row the projection names exactly once is bound and its
+     * detail opens; a refused tap and a tap while a visit is in hand leave the screen as it was.
      */
     fun tap(view: MobileView, generation: Long, key: RosterKey): BriefingChoice {
         val drawn = drawnIn ?: return BriefingChoice.Refused(BriefingRefusal.ABSENT)
-        return visit.select(view, generation, key, drawn)
+        val choice = visit.select(view, generation, key, drawn)
+        if (choice is BriefingChoice.Named) detail = choice.selection
+        return choice
+    }
+
+    /**
+     * Returns from the open detail to the roster, answering the row it showed, or null when the
+     * roster was already showing.
+     *
+     * Returning reads and writes nothing: the selection the detail was opened for stays the
+     * roster's chosen row by its stable key, and every review marker stays what it was, so the row
+     * a person reviewed is the only marker the detail moved. A second return changes nothing.
+     */
+    fun backToRoster(): RosterSelection? {
+        val closed = detail ?: return null
+        detail = null
+        return closed
     }
 
     /**

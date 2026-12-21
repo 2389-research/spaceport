@@ -39,6 +39,8 @@ internal sealed interface BriefingRosterItem {
         val detail: String,
         /** Whether this is the session the caller selected, and so the row drawn as the person's. */
         val chosen: Boolean,
+        /** Whether the app's review marker stands for this session, so the row states it was reviewed. */
+        val reviewed: Boolean,
         /** Everything the row states, in one phrase for a screen reader. */
         val label: String,
     ) : BriefingRosterItem
@@ -69,26 +71,38 @@ internal const val UNNAMED_AGENT = "Unnamed agent"
  * names nothing is stated as an empty list, and one whose readings could not be shown is stated as
  * what it could not show. A selection this reading refused marks no row, and no nearby row is
  * offered in its place.
+ *
+ * [reviewedOf] is the caller's own per-session review marker, read by [RosterKey]: a row it names
+ * says `Reviewed` beside its status and age, so returning to the roster shows the one row the
+ * person reviewed and every other row's marker as it stood. A marker that is not set adds no word.
  */
 internal fun briefingRosterItems(
     list: BriefingList,
     nameOf: (RosterKey) -> String,
+    reviewedOf: (RosterKey) -> Boolean = { false },
 ): List<BriefingRosterItem> {
     val read = list as? BriefingList.Read ?: return listOf(BriefingRosterItem.Note(WAITING_FOR_READING))
     val sessions = read.rows.map { row ->
         val name = nameOf(row.key).takeIf(String::isNotBlank) ?: UNNAMED_AGENT
         val status = row.status.takeIf(String::isNotBlank)
         val observation = observationOf(row, read.link)
+        val reviewed = reviewedOf(row.key)
         BriefingRosterItem.Session(
             key = row.key,
             name = name,
             status = row.status,
             // The dot's color alone would keep the status from a reader of the words, so the row
             // draws the daemon's own status beside the age as well, as the phone's rows do.
-            detail = listOfNotNull(status, observation).joinToString(" · "),
+            detail = listOfNotNull(status, observation, REVIEWED.takeIf { reviewed }).joinToString(" · "),
             chosen = row.chosen,
-            label = listOfNotNull(name, status, observation, SELECTED.takeIf { row.chosen })
-                .joinToString(", "),
+            reviewed = reviewed,
+            label = listOfNotNull(
+                name,
+                status,
+                observation,
+                REVIEWED.takeIf { reviewed },
+                SELECTED.takeIf { row.chosen },
+            ).joinToString(", "),
         )
     }
     val notes = when {

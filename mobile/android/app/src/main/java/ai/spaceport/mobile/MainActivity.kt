@@ -30,6 +30,7 @@ class MainActivity : ComponentActivity(), Pages {
     private var terminal: TerminalScreen? = null
     private var terminalBar: TextView? = null
     private var briefingRoster: BriefingRosterView? = null
+    private var briefingDetail: BriefingDetailView? = null
     private var briefingScroll: ScrollView? = null
     private var briefingTerminal: Button? = null
     private var homeButton: Button? = null
@@ -111,6 +112,8 @@ class MainActivity : ComponentActivity(), Pages {
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     when {
+                        page == "briefing-detail" && phone.briefing?.detailSelection() != null ->
+                            leaveBriefingDetail()
                         phone.selected != null -> goHome()
                         phone.pages.isNotEmpty() -> back()
                         else -> finish()
@@ -145,7 +148,7 @@ class MainActivity : ComponentActivity(), Pages {
             return
         }
         val resuming = phone.parkedShortcutHost == host && phone.selected == host
-        if (shortcutBlocked() || (!resuming && page !in setOf("home", "terminal", "briefing"))) {
+        if (shortcutBlocked() || (!resuming && page !in setOf("home", "terminal", "briefing", "briefing-detail"))) {
             toast("Finish the current action, then try the shortcut again.")
             return
         }
@@ -329,6 +332,7 @@ class MainActivity : ComponentActivity(), Pages {
         password = null
         homeLayout = null
         briefingRoster = null
+        briefingDetail = null
         briefingScroll = null
         briefingTerminal = null
         page = next
@@ -668,18 +672,27 @@ class MainActivity : ComponentActivity(), Pages {
     }
 
     /**
-     * Draws the Briefing roster of the session in hand from its own projection.
+     * Draws the Briefing roster of the session in hand from its own projection, or the detail of
+     * the row the person chose on it.
      *
      * The rows come from [SessionController.view] and nothing else, asked at this phone's clock
-     * and marked with the row the screen selected by its stable key. Each row is one accessibility
-     * stop that speaks its name, the daemon's status, the observation and the selection; a note
-     * about the list claims nothing about any agent. Nothing here focuses, resizes, attaches to or
-     * sends input to a terminal: the separate Terminal control asks [openBriefingTerminal].
+     * and marked with the row the screen selected by its stable key, with each session's review
+     * marker read from the app's own [AgentCatalog] marks. Each row is one accessibility stop that
+     * speaks its name, the daemon's status, the observation, its review marker and the selection;
+     * a note about the list claims nothing about any agent. Nothing here focuses, resizes, attaches
+     * to or sends input to a terminal: Terminal asks [openBriefingTerminal].
      */
     private fun drawBriefing(c: SessionController, view: MobileView) {
+        val host = phone.selected ?: return
         val screen = phone.briefing ?: return
         val generation = c.connectionGeneration
-        val list = screen.prepare(view, generation, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        val detail = screen.detailSelection()
+        if (detail != null) {
+            drawBriefingDetail(view, generation, detail, now)
+            return
+        }
+        val list = screen.prepare(view, generation, now)
         if (page != "briefing") {
             clear("briefing")
             val bar = ui.line().apply { setPadding(ui.dp(4), ui.dp(8), ui.dp(8), ui.dp(4)) }
@@ -697,7 +710,8 @@ class MainActivity : ComponentActivity(), Pages {
             briefingScroll = scroll
             briefingTerminal = terminal
         }
-        briefingRoster?.draw(list)
+        val reviewed = briefingReviewedKeys(host, view, phone.catalog.marks, phone.catalog.rows(host), now)
+        briefingRoster?.draw(list, reviewed)
         val chosen = screen.selection(generation)
         briefingTerminal?.apply {
             isEnabled = chosen != null
@@ -707,17 +721,56 @@ class MainActivity : ComponentActivity(), Pages {
         }
     }
 
+    /**
+     * Draws the detail of the row a person chose on the Briefing roster.
+     *
+     * The facts, the gap and the Terminal target are [BriefingDetail]'s own items for the selected
+     * key in the projection in hand, with the app's per-session review marker and the one explicit
+     * action that sets or clears it. A selection this reading no longer names states that instead
+     * of showing another row, and the bar's Back control returns to the roster through
+     * [leaveBriefingDetail] with the selection and every other row's marker kept.
+     */
+    private fun drawBriefingDetail(
+        view: MobileView,
+        generation: Long,
+        selection: RosterSelection,
+        now: Long,
+    ) {
+        val host = phone.selected ?: return
+        if (page != "briefing-detail") {
+            clear("briefing-detail")
+            val bar = ui.line().apply { setPadding(ui.dp(4), ui.dp(8), ui.dp(8), ui.dp(4)) }
+            bar.addView(ui.button("Back", ::leaveBriefingDetail))
+            bar.addView(ui.text("Briefing", 20, ui.ink, true).apply { maxLines = 1 }, LinearLayout.LayoutParams(0, -2, 1f))
+            root.addView(bar)
+            val detail = BriefingDetailView(this, ::onBriefingTerminal, ::onBriefingReview)
+            val scroll = ScrollView(this).apply {
+                setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(24))
+                addView(detail)
+            }
+            root.addView(scroll)
+            briefingDetail = detail
+            briefingScroll = scroll
+        }
+        val review =
+            briefingReview(host, view, generation, selection, phone.catalog.marks, phone.catalog.rows(host), now)
+        val route = BriefingRoute.validate(view, generation, selection)
+        val items = briefingDetailItems(view, generation, selection, route, ::briefingName, now, review)
+        briefingDetail?.draw(items)
+    }
+
     /** The caller's own name for one roster row, from the projection the terminal reads. */
     private fun briefingName(key: RosterKey): String =
         active?.view?.let { briefingAgentName(it, key) }.orEmpty()
 
     /**
-     * Binds the row a person tapped on the Briefing roster by the key the row carried.
+     * Binds the row a person tapped on the Briefing roster by the key the row carried and opens
+     * that row's detail.
      *
      * The tap carries that row's own [RosterKey] and nothing else, so two rows named alike stay
      * two sessions and a reordered reading marks the session the person chose rather than the
-     * place it used to hold. A refused tap leaves the selection as it stood, and no tap opens a
-     * terminal: the separate Terminal control is the deliberate request.
+     * place it used to hold. A refused tap leaves the selection and the screen as they stood, and
+     * no tap opens a terminal: the detail's own Terminal target is the deliberate request.
      */
     private fun onBriefingRow(key: RosterKey) {
         val c = active ?: return
@@ -728,6 +781,57 @@ class MainActivity : ComponentActivity(), Pages {
             is BriefingChoice.Refused -> {}
             BriefingChoice.AlreadyVisiting -> {}
         }
+    }
+
+    /**
+     * Returns from the Briefing detail to the roster.
+     *
+     * Only the detail closes: the selection the person opened stays the roster's marked row by its
+     * stable key, and no review marker is read, written or moved by returning.
+     */
+    private fun leaveBriefingDetail() {
+        val screen = phone.briefing ?: return
+        if (screen.backToRoster() == null) return
+        render()
+    }
+
+    /**
+     * Opens the existing terminal for the row the Briefing detail shows.
+     *
+     * The detail's own target carries the selection it was prepared for, so the request is only
+     * answered while that is still this screen's detail; [openBriefingTerminal] then asks the route
+     * again against the projection in hand. The terminal that walk shows stays the ordinary
+     * interactive one, and nothing is focused, attached, replayed or sent here.
+     */
+    private fun onBriefingTerminal(selection: RosterSelection) {
+        val screen = phone.briefing ?: return
+        if (screen.detailSelection() != selection) return
+        openBriefingTerminal()
+    }
+
+    /**
+     * Sets or clears the review marker for the row the Briefing detail shows.
+     *
+     * The marker is the app's own per-session mark, the one the Home list's mark menu writes: the
+     * live projection is observed into the catalog first so the existing mark path names the
+     * sequence the detail just showed, and then [AgentCatalog.mark] writes that one row's marker.
+     * Every other row's marker keeps what it was, and nothing is focused, opened, sent or replayed.
+     */
+    private fun onBriefingReview(item: BriefingDetailItem.Review) {
+        val host = phone.selected ?: return
+        val c = active ?: return
+        val view = c.view ?: return
+        val screen = phone.briefing ?: return
+        val generation = c.connectionGeneration
+        if (screen.detailSelection() != item.selection) return
+        val now = System.currentTimeMillis()
+        val review =
+            briefingReview(host, view, generation, item.selection, phone.catalog.marks, phone.catalog.rows(host), now)
+        if (review !is BriefingReview.Ready) return
+        phone.catalog.observe(host, view)
+        val mark = briefingReviewedMark(phone.catalog.marks, review.row, !item.reviewed, now)
+        if (mark != null) phone.catalog.mark(review.row, mark)
+        render()
     }
 
     /**
