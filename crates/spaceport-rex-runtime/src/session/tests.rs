@@ -5,9 +5,10 @@
     reason = "2026-12-19: fixture setup and assertions must fail on unexpected errors"
 )]
 use super::*;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use crate::registry::{HasSession, Registry};
 use crate::{
     recovery::Disposition,
-    registry::{HasSession, Registry},
     subscription::{Delivered, open},
 };
 use spaceport_control_protocol::protocol::rex::Failure;
@@ -42,7 +43,9 @@ use std::time::{Duration, Instant};
 type Diagnosis = &'static str;
 
 /// The recovery module's `MAX_RETRY_DELAY`, which is private to it: no wait the
-/// curve arms is longer than this many seconds.
+/// curve arms is longer than this many seconds. Only the macOS and Linux cycle
+/// tests read the curve, so the constant goes with them.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 const RETRY_CAP: u64 = 30;
 
 fn lab() -> DeviceKey {
@@ -50,17 +53,22 @@ fn lab() -> DeviceKey {
 }
 
 /// A reading of the record a test drives it with: no clock, no sleep, no timer.
+/// Only the macOS and Linux cycle tests read the curve with it.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn at(second: u64) -> Instant {
     Instant::now() + Duration::from_secs(second)
 }
 
 /// One device's record as a fleet holds it: the connection record and the
-/// address that names it.
+/// address that names it. Only the macOS and Linux quiet-peer test holds a
+/// registry of them.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 struct Held {
     device: DeviceKey,
     session: Session,
 }
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 impl Held {
     fn new(target: &str) -> Self {
         let device = DeviceKey::new(target);
@@ -71,6 +79,7 @@ impl Held {
     }
 }
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 impl HasSession for Held {
     fn session(&self) -> &Session {
         &self.session
