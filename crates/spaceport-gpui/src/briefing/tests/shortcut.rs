@@ -9,7 +9,7 @@ use super::surface::{
 };
 use super::*;
 use crate::{NavigationTarget, briefing::keys::OPEN_TERMINAL};
-use gpui::{TestAppContext, px, size};
+use gpui::{KeyDownEvent, Keystroke, PlatformInput, TestAppContext, VisualTestContext, px, size};
 use spaceport_client::protocol::AgentStatus as Status;
 use spaceport_settings::AgentEntry;
 use std::sync::Arc;
@@ -385,6 +385,114 @@ fn the_shortcut_stays_in_briefing_and_explains_a_missing_or_unverified_pane(
         assert!(
             view.briefing_surface.is_some(),
             "the stale selection stays in Briefing"
+        );
+    });
+}
+
+/// The key-down result the open-terminal chord leaves on the surface.
+fn press_chord(cx: &mut VisualTestContext) -> gpui::DispatchEventResult {
+    let keystroke = Keystroke::parse(OPEN_TERMINAL)
+        .unwrap_or_else(|error| panic!("{OPEN_TERMINAL} is a keystroke: {error}"));
+    let event = KeyDownEvent {
+        keystroke,
+        is_held: false,
+        prefer_character_input: false,
+    };
+    cx.update(|window, cx| window.dispatch_event(PlatformInput::KeyDown(event), cx))
+}
+
+#[gpui::test]
+fn the_chord_falls_through_when_the_surface_has_no_chosen_row(cx: &mut TestAppContext) {
+    let listing = surface_snapshot(&[("p0", "Mira", Status::Working, 4)]);
+    let (view, cx) =
+        cx.add_window_view(|window, cx| window_with(AgentEntry::Briefing, listing, window, cx));
+    cx.simulate_resize(size(px(900.), px(600.)));
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_accessibility_activation();
+    // The visit names a pane this reading does not list, so the surface opens
+    // with no chosen row and offers no Terminal target.
+    open_surface(&view, "p9", cx);
+    draw_surface(cx);
+    draw_surface(cx);
+    assert!(
+        view.read_with(cx, |view, _| view.briefing_surface.is_some()),
+        "the surface opens even when its seed names no row"
+    );
+    assert!(
+        cx.debug_bounds("briefing-terminal").is_none(),
+        "no chosen row draws no Terminal target"
+    );
+
+    let result = press_chord(cx);
+    cx.run_until_parked();
+    draw_surface(cx);
+    assert!(
+        result.propagate,
+        "a chord with no chosen row is not the surface's own key"
+    );
+    assert!(
+        !result.default_prevented,
+        "a chord with no chosen row keeps the platform default it was pressed for"
+    );
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.pending_navigation, None,
+            "no chosen row opens no terminal"
+        );
+        assert!(
+            view.briefing_surface.is_some(),
+            "the surface stays open with no chosen row"
+        );
+    });
+    assert!(
+        cx.debug_bounds("briefing-surface-notice").is_none(),
+        "the chord states no refusal for a row that was never chosen"
+    );
+}
+
+#[gpui::test]
+fn a_dialog_blocks_the_row_chord_before_it_chooses(cx: &mut TestAppContext) {
+    let (view, cx) = open_two_mira_surface(cx);
+    // Five Tabs put the keyboard on the second Mira row without choosing it.
+    for _ in 0..5 {
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+    }
+    draw_surface(cx);
+    // A dialog claims the window's attention before the chord is pressed.
+    view.update(cx, |view, cx| {
+        view.menu.page = Some(crate::menu::Page::Keybinds);
+        cx.notify();
+    });
+    let result = press_chord(cx);
+    cx.run_until_parked();
+    assert!(!result.propagate, "the focused row keeps its chord");
+    view.update(cx, |view, cx| {
+        view.menu.page = None;
+        cx.notify();
+    });
+    draw_surface(cx);
+    draw_surface(cx);
+    let tree = drawn_tree(cx);
+    named(&tree, &fl!("briefing-open-blocked"));
+    let working = spoken("Mira", &fl!("briefing-attention-working"), DRAWN_AFTER_MS);
+    let waiting = spoken("Mira", &fl!("briefing-attention-waiting"), DRAWN_AFTER_MS);
+    assert!(
+        selected(&tree, &working),
+        "the blocked chord leaves the chosen row as it was"
+    );
+    assert!(
+        !selected(&tree, &waiting),
+        "the row the chord was pressed on is not chosen under a dialog"
+    );
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.pending_navigation, None,
+            "a blocked row chord queues nothing"
+        );
+        assert!(
+            view.briefing_surface.is_some(),
+            "the refusal leaves the surface in hand"
         );
     });
 }

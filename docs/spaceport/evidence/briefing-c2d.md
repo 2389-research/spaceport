@@ -139,8 +139,10 @@ New files:
   spelling per platform) and `opens_terminal`, the one predicate shared by the
   surface body and the roster rows.
 - `crates/spaceport-gpui/src/briefing/tests/shortcut.rs`: the shortcut test
-  topic file (row chord, detail chord, header-control chord, refusals); it
-  holds the moved row-key tests and uses `use super::*;`.
+  topic file (row chord, detail chord, header-control chord, refusals,
+  no-selection fall-through, dialog-blocked row chord); it holds the new
+  shortcut tests and the held-key test moved from `roster_list.rs`, and starts
+  `use super::*;`.
 - `docs/spaceport/evidence/briefing-c2d.md`: this evidence record.
 
 Modified files:
@@ -159,7 +161,9 @@ Modified files:
   - `open_briefing_row_terminal` refuses under a dialog, applies the row action
     and then runs `open_briefing_terminal` (existing refusals unchanged).
   - `briefing_surface_key` answers the open-terminal chord from the detail or
-    any surface control that did not consume it; held repeats act on nothing.
+    any surface control that did not consume it, only while a row is chosen;
+    with no chosen row the chord falls through unconsumed, and held repeats act
+    on nothing.
   - `render_briefing_surface` passes the `on_terminal` closure; the title bar is
     extracted to `briefing_header` (unchanged output) so the render function
     stays within the clippy length ceiling.
@@ -168,11 +172,12 @@ Modified files:
   - Module and key-handler docs updated.
 - `crates/spaceport-gpui/src/briefing/tests.rs`: declares `mod shortcut`.
 - `crates/spaceport-gpui/src/briefing/tests/roster_list.rs`: the test harness
-  records the terminal callback's exact sessions (`terminal`); the row-key
-  tests moved to `shortcut.rs`; the a11y test asserts each row announces the
-  chord; the test helpers needed by `shortcut.rs` are `pub(super)`.
+  records the terminal callback's exact sessions (`terminal`); the held-key
+  test (`a_held_or_modified_key_never_uses_the_focused_row`) moved to
+  `shortcut.rs`; the a11y test asserts each row announces the chord; the test
+  helpers needed by `shortcut.rs` are `pub(super)`.
 - `crates/spaceport-gpui/src/briefing/tests/surface.rs`: the a11y test asserts
-  the Terminal control announces the chord; the shortcut tests moved to
+  the Terminal control announces the chord; the new shortcut tests live in
   `shortcut.rs`; the shared surface helpers are `pub(super)`.
 - `crates/spaceport-gpui/src/smoke_roster.rs`,
   `crates/spaceport-gpui/src/smoke_roster_detail.rs`: pass the no-op
@@ -200,7 +205,8 @@ New files not in that diff stat: `briefing/keys.rs` (33 lines),
 ## New deterministic regression tests
 
 All synthetic fixtures, the injected Briefing clock, no sleeps, and no daemon.
-The topic file `briefing/tests/shortcut.rs` adds and moves six window tests;
+The topic file `briefing/tests/shortcut.rs` holds eight window tests: seven new
+shortcut tests and the held-key test moved from `roster_list.rs`.
 `briefing/tests/roster_list.rs` and `briefing/tests/surface.rs` keep their
 existing tests with one added a11y assertion each.
 
@@ -224,13 +230,23 @@ existing tests with one added a11y assertion each.
   daemon restart relists the pane under another boot, the chord states
   `briefing-open-unlisted` beside the roster's `briefing-chosen-missing`,
   queues nothing and keeps the surface (no substitute pane).
-- `the_open_terminal_chord_hands_the_focused_row_to_its_terminal_action`
-  (`roster_list` layer, moved into the shortcut topic): the focused row hands
-  its own stable key to the terminal callback and not the choice callback; a
-  held chord is consumed and opens nothing; Shift-Enter, Alt-Enter and the
-  other platform's primary chord still propagate; plain Enter still chooses.
-- `a_held_or_modified_key_never_uses_the_focused_row` (moved, unchanged
-  behavior): held Enter/Space and other chords never choose the row.
+- `the_open_terminal_chord_hands_the_focused_row_to_its_terminal_action` (new,
+  at the `roster_list` layer): the focused row hands its own stable key to the
+  terminal callback and not the choice callback; a held chord is consumed and
+  opens nothing; Shift-Enter, Alt-Enter and the other platform's primary chord
+  still propagate; plain Enter still chooses.
+- `the_chord_falls_through_when_the_surface_has_no_chosen_row` (review
+  follow-up): a visit whose seed names a pane the reading does not list opens
+  the surface with no chosen row and no Terminal target; dispatching the chord
+  answers `propagate == true` and `default_prevented == false`, queues nothing,
+  keeps the surface open and draws no refusal notice.
+- `a_dialog_blocks_the_row_chord_before_it_chooses` (review follow-up): with
+  the second Mira row focused and a dialog open, the row's chord is consumed,
+  states `briefing-open-blocked`, leaves the first Mira as the chosen row (the
+  guard refuses before applying the row), queues nothing and keeps the surface.
+- `a_held_or_modified_key_never_uses_the_focused_row` (moved from
+  `roster_list.rs`, unchanged behavior): held Enter/Space and other chords
+  never choose the row.
 - The drawn a11y tree now asserts the Terminal control and each roster row
   carry `keyboard_shortcut` equal to `OPEN_TERMINAL`.
 
@@ -248,19 +264,19 @@ base `e2ca0dda82`.
 `cargo test --locked -p spaceport-gpui --bin spaceport -- briefing:: sidebar::layout_tests::agent_entry:: window:: agent_entry::`
 
 ```text
-test result: ok. 1082 passed; 0 failed; 0 ignored; 0 measured; 4503 filtered out; finished in 20.61s
+test result: ok. 1084 passed; 0 failed; 0 ignored; 0 measured; 4503 filtered out; finished in 15.54s
 ```
 
 `cargo test --locked -p spaceport-gpui --bin spaceport -- briefing::`
 
 ```text
-test result: ok. 194 passed; 0 failed; 0 ignored; 0 measured; 5391 filtered out; finished in 0.72s
+test result: ok. 196 passed; 0 failed; 0 ignored; 0 measured; 5391 filtered out; finished in 0.22s
 ```
 
 `cargo test --locked -p spaceport-gpui --bin spaceport -- briefing::tests::shortcut::`
 
 ```text
-test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 5579 filtered out; finished in 0.15s
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 5579 filtered out; finished in 0.13s
 ```
 
 `cargo test --locked -p spaceport-commands -p spaceport-gpui --test cli` (run
@@ -282,7 +298,7 @@ test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 scripts/check-spec.sh
 ......................................................
 ----------------------------------------------------------------------
-Ran 54 tests in 2.233s
+Ran 54 tests in 1.523s
 
 OK
 {
@@ -306,7 +322,7 @@ OK
   "application_legs_executed": 10,
   "adapter_journey_cells": 5,
   "adapter_journey_cells_qualified": 0,
-  "checked_at_utc": "2026-12-21T10:48:25.498527+00:00"
+  "checked_at_utc": "2026-12-21T11:14:53.535482+00:00"
 }
 bash scripts/check-file-size.sh
 All source files are within 1000 lines.
@@ -340,7 +356,7 @@ cargo fmt --all -- --check
 
 ```text
     Checking spaceport-gpui v0.1.0 (/Users/clint/code/spaceport/.worktrees/761-briefing-c2d)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 21.04s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 18.54s
 ```
 
 No findings. (The test binary's link prints the existing macOS `__eh_frame
@@ -448,6 +464,49 @@ Environment/coverage limits, not product defects:
 - No documentation help table lists Briefing's surface-local keys (Escape and
   Tab are not listed either); no table was changed, and no catalog command was
   added, so no command catalog or CLI docs changed.
+
+## Review follow-up
+
+Both reviewers returned on the first commit (`56253d9492`): **core APPROVE**
+with P2s only, and **tests/evidence COMMENT** with P2s only; no P0/P1. This
+follow-up commit addresses the P2s:
+
+- **P2 (both reviewers, shared) — chord swallowed with no chosen selection.**
+  `briefing_surface_key` consumed `cmd/ctrl-enter` unconditionally, including
+  when the open surface held no selection (possible when the visit's seed names
+  a pane the reading does not list); `open_briefing_terminal` then restored the
+  surface with no notice, so the key was silently swallowed. Fixed in the
+  preferred smallest way: the chord falls through unconsumed when
+  `VisitController::selection()` is `None`. Pinned by
+  `the_chord_falls_through_when_the_surface_has_no_chosen_row`.
+- **P2 (tests) — row-path `Blocked` guard untested.** The `menu.page` guard in
+  `open_briefing_row_terminal` had no test. Added
+  `a_dialog_blocks_the_row_chord_before_it_chooses`, which also pins that the
+  guard refuses before applying the row (the previously chosen Mira stays
+  chosen). Note the surface-level dialog block is already covered by the
+  existing `a_dialog_keeps_briefing_closed_and_a_blocked_terminal_states_why`
+  for the Terminal control and by the shared `open_briefing_terminal` path;
+  this new test covers the row-chord dispatch into `open_briefing_row_terminal`.
+- **P2 (evidence) — wording overstated a move.** The evidence now says
+  `the_open_terminal_chord_hands_the_focused_row_to_its_terminal_action` is
+  new at the `roster_list` layer (the `on_terminal` callback is introduced by
+  this branch) and that only `a_held_or_modified_key_never_uses_the_focused_row`
+  moved to `shortcut.rs`.
+- **Caveat retained.** The chord is surface-local like Escape and Tab and not a
+  `[keybindings]` catalog command; a user keymap binding on the same chord wins
+  because action dispatch precedes raw key handling. This is documented in
+  **Decision** and **Limits**.
+- **Native frames.** Not re-captured for this follow-up: the fall-through fix
+  and the row-path guard change no visible pixel (no drawn state changes), so
+  the before/after frames attached to the mockup remain the ones from the
+  first commit.
+- **Follow-up files.** `crates/spaceport-gpui/src/briefing/surface.rs`,
+  `crates/spaceport-gpui/src/briefing/tests/shortcut.rs`, and this evidence
+  file.
+- **Deferred to other lanes / CI.** Live keyboard, VoiceOver/AccessKit
+  announcements and large-text/RTL checks on the shortcut remain human checks.
+  Windows and Linux runs, `--all-features` clippy (`Sparkle.framework` absent),
+  and full `just ci` remain deferred to CI.
 
 ## Not run
 

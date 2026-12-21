@@ -405,9 +405,11 @@ impl SpaceportWindow {
 
     /// The keys the open Briefing surface answers: Escape closes it, Tab moves
     /// between its controls, and the open-terminal chord opens the chosen row's
-    /// existing terminal from the detail. Every other key is left to the
-    /// window's own handlers, and the terminal it covers is not drawn to read
-    /// them.
+    /// existing terminal from the detail. The chord belongs to the surface only
+    /// while a row is chosen: with no chosen row there is no pane to open, so
+    /// the key falls through instead of being swallowed. Every other key is left
+    /// to the window's own handlers, and the terminal it covers is not drawn to
+    /// read them.
     fn briefing_surface_key(
         &mut self,
         event: &KeyDownEvent,
@@ -415,6 +417,13 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) {
         if keys::opens_terminal(&event.keystroke) {
+            let chosen = self
+                .briefing_surface
+                .as_ref()
+                .is_some_and(|surface| surface.visit.selection().is_some());
+            if !chosen {
+                return;
+            }
             if !event.is_held {
                 self.open_briefing_terminal(window, cx);
             }
