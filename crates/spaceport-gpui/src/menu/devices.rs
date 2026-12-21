@@ -11,6 +11,10 @@ mod add_device;
 pub(crate) use add_device::rex::Devices as RexDevices;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(in crate::menu) use add_device::rex::RexDevice;
+/// What a verified connection lands on and who asked for it, for the restore
+/// focus proofs.
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+pub(crate) use add_device::rex::{Keys as RexKeys, Landing as RexLanding};
 pub(super) mod catalog_keys;
 mod core_catalog;
 pub(crate) use add_device::enter;

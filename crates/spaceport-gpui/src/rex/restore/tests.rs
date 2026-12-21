@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use spaceport_control_protocol::protocol::rex::Failure;
 use std::os::unix::fs::PermissionsExt;
 
+mod focus;
 mod forced_exit;
 mod forget;
 mod merge;

@@ -7,18 +7,18 @@ use gpui::{prelude::*, *};
 /// What a verified reconnect lands on: the pane the window showed before it,
 /// the pane the request started from, the layout the last quit saved, and who
 /// asked for the connection.
-pub(super) struct Landing {
+pub(crate) struct Landing {
     /// Who asked for this connection, which decides what the keys do when it
     /// lands.
-    pub(super) keys: Keys,
-    pub(super) resumed: Resume,
-    pub(super) restore: Option<super::Key>,
-    pub(super) shown: Option<super::Key>,
+    pub(crate) keys: Keys,
+    pub(crate) resumed: Resume,
+    pub(crate) restore: Option<super::Key>,
+    pub(crate) shown: Option<super::Key>,
 }
 
 /// Who asked for a connection, and so who it may take the keyboard from.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Keys {
+pub(crate) enum Keys {
     /// A person asked, from a pane or from the picker: the pane the request
     /// started from takes the keys back once it is verified again.
     Person,
@@ -96,7 +96,7 @@ impl SpaceportWindow {
     /// while the request was pending keeps the keys it was given, and the
     /// pane only comes back on screen. An attempt the app made by itself lands
     /// the same quiet way, and never closes a page it did not open.
-    pub(super) fn finish_rex_reconnect(
+    pub(crate) fn finish_rex_reconnect(
         &mut self,
         landing: Landing,
         add: bool,
@@ -135,7 +135,7 @@ impl SpaceportWindow {
     /// the keys move: the user opens the device the way they open any other.
     /// A pane the device no longer has is named as gone, and one whose ID now
     /// belongs to another terminal is not opened in its place.
-    pub(super) fn resume_rex_startup(
+    pub(crate) fn resume_rex_startup(
         &mut self,
         target: &str,
         resumed: Resume,
