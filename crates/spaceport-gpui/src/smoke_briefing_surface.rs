@@ -2,14 +2,15 @@
 // ABOUTME: Uses one synthetic reading and saves the frame a run asks for.
 //! Opt-in native Briefing surface frame, reached only through `--sidebar-test`.
 //!
-//! This is the wired window after #752: the real [`SpaceportWindow`] draws one
-//! layout's Briefing surface across the body, with the sidebar still the agent
-//! list, two agents whose names collide, their observation ages, and the row
-//! the person selected by its stable key. Nothing here connects to a daemon,
-//! starts an observer, SSH or shell, or opens a terminal: every host, pane,
-//! title and time is invented and installed into the endpoint as a polled
-//! synthetic snapshot. The harness that asks for the frame runs it in a
-//! disposable sandbox, so this window reads only that sandbox.
+//! This is the wired window after #752 and #758: the real [`SpaceportWindow`]
+//! draws one layout's Briefing surface across the body, with the sidebar still
+//! the agent list, two agents whose names collide, their observation ages, the
+//! row the person selected by its stable key and that row's prepared detail.
+//! Nothing here connects to a daemon, starts an observer, SSH or shell, or opens
+//! a terminal: every host, pane, title and time is invented and installed into
+//! the endpoint as a polled synthetic snapshot. The harness that asks for the
+//! frame runs it in a disposable sandbox, so this window reads only that
+//! sandbox.
 //!
 //! The capture is fail-closed like the isolated roster frame: the run must name
 //! an absolute directory, and a relative value saves nothing and fails.
@@ -42,7 +43,7 @@ pub(crate) fn start(handle: WindowHandle<SpaceportWindow>, cx: &mut App) {
     cx.spawn(async move |cx| {
         conclude(
             "BRIEFING SURFACE native",
-            "the real window with Briefing open: duplicate names, observation ages and a chosen row",
+            "the real window with Briefing open: duplicate names, observation ages, a chosen row and its detail",
             shoot(handle, cx).await,
         );
     })

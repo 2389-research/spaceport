@@ -42,11 +42,6 @@
 //! carries it and the window applies it to the endpoint and the visit controller
 //! it owns — and nothing here decides what a chosen session becomes.
 
-#![allow(
-    dead_code,
-    reason = "2026-12-16: no window draws the combined roster and detail yet (#752, #758)"
-)]
-
 use super::{
     detail::{self, DetailLook},
     history::Detail,
@@ -115,6 +110,10 @@ impl RowAction {
     }
 
     /// The exact session the row named, whatever the roster holds now.
+    #[allow(
+        dead_code,
+        reason = "2026-12-16: only tests read a handed-back row's selection; the window applies the action whole (#758)"
+    )]
     pub(crate) fn selection(&self) -> &Selection {
         &self.selection
     }
@@ -197,7 +196,7 @@ impl RosterDetail {
         &mut self,
         frame: &RosterFrame<'_>,
         look: &RosterDetailLook<'_>,
-        name: impl Fn(&Key) -> String + Clone + 'static,
+        name: impl Fn(&Key) -> String + Clone,
         on_row: impl Fn(&mut H, RowAction, &mut Window, &mut Context<H>) + Clone + 'static,
         cx: &mut Context<H>,
     ) -> impl IntoElement {

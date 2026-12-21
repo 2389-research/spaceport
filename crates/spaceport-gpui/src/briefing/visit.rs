@@ -76,10 +76,6 @@ use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
 /// One selected session's detail, bound to the reading it was opened in.
-#[allow(
-    dead_code,
-    reason = "2026-12-16: no view opens, displays, marks or reports a detail yet (#752, #758, #825)"
-)]
 pub(crate) struct Visit {
     /// The host and counted connection start the detail was opened in. Every
     /// record this visit may show was read in it.
@@ -99,10 +95,6 @@ pub(crate) struct Visit {
     selection: Selection,
 }
 
-#[allow(
-    dead_code,
-    reason = "2026-12-16: no view opens, displays, marks or reports a detail yet (#752, #758, #825)"
-)]
 impl Visit {
     /// Opens the detail of the session `selection` names in `roster`, keeping
     /// its record through `records` and binding the visit to that reading and to
@@ -221,6 +213,10 @@ impl Visit {
     ///
     /// `records` is read by reference: asking keeps no record, displays no
     /// detail and moves no mark, so a status is never a visit's second act.
+    #[allow(
+        dead_code,
+        reason = "2026-12-16: no window reports one visit's status yet; the status command narrows the endpoint reading (#825)"
+    )]
     pub(crate) fn status(
         &self,
         roster: &Roster,
@@ -302,10 +298,6 @@ impl Visit {
 
 /// The host and connection generation the roster in hand was read in, or `None`
 /// before its first reading.
-#[allow(
-    dead_code,
-    reason = "2026-12-16: no view opens, displays, marks or reports a detail yet (#752, #758, #825)"
-)]
 fn roster_attachment(roster: &Roster) -> Option<&Attachment<ConnectTarget>> {
     roster.held().map(|held| held.attachment())
 }
@@ -315,10 +307,6 @@ fn roster_attachment(roster: &Roster) -> Option<&Attachment<ConnectTarget>> {
 /// A refusal is a decision, not a fault: a caller says what changed and asks for
 /// a fresh choice rather than showing or marking a substitute. Its words belong
 /// to the caller, which localizes them; this module names only the case.
-#[allow(
-    dead_code,
-    reason = "2026-12-16: no view opens, displays, marks or reports a detail yet (#752, #758, #825)"
-)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Refusal {
     /// The reading in hand is not the one this visit was opened in: the roster

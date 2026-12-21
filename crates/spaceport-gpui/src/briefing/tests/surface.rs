@@ -4,7 +4,8 @@
 
 use super::*;
 use crate::{
-    NavigationTarget, SpaceportWindow,
+    NavigationTarget, SpaceportWindow, ago,
+    briefing::history::MAX_SESSIONS,
     sidebar::layout_tests::{fixture_window, full_draw},
     state::ConnectionStatus,
 };
@@ -242,7 +243,11 @@ fn a_retained_reading_states_the_link_is_down_and_refuses_terminal(cx: &mut Test
         "the stopped link is stated beside the rows it kept"
     );
     let tree = drawn_tree(cx);
-    named(&tree, &fl!("briefing-retained"));
+    assert_eq!(
+        announced(&tree, &fl!("briefing-retained")),
+        2,
+        "the roster and the detail both state the retained reading"
+    );
     named(
         &tree,
         &spoken("Mira", &fl!("briefing-attention-working"), DRAWN_AFTER_MS),
@@ -405,4 +410,429 @@ fn a_dialog_keeps_briefing_closed_and_a_blocked_terminal_states_why(cx: &mut Tes
     draw(cx);
     let tree = drawn_tree(cx);
     named(&tree, &fl!("briefing-open-blocked"));
+}
+
+/// How many unread changes this connection still holds for `pane`.
+fn unread(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext, pane: &str) -> usize {
+    view.read_with(cx, |view, _| {
+        let observed = view.endpoints[0]
+            .briefing_observed_at_for_test()
+            .expect("the fixture reading is in hand");
+        view.endpoints[0]
+            .briefing_status(true, pane, observed + DRAWN_AFTER_MS)
+            .expect("the fixture reading names the pane once")
+            .status()
+            .unread()
+    })
+}
+
+/// Click the control at `selector` and let the window process the click.
+fn click(cx: &mut VisualTestContext, selector: &'static str, what: &str) {
+    let bounds = drawn(cx, selector, what);
+    cx.simulate_click(bounds.center(), Modifiers::default());
+    cx.run_until_parked();
+}
+
+/// A window with two sessions both named Mira, the first chosen and its detail
+/// drawn.
+fn open_two_mira_surface(
+    cx: &mut TestAppContext,
+) -> (Entity<SpaceportWindow>, &mut VisualTestContext) {
+    let listing = surface_snapshot(&[
+        ("p0", "Mira", Status::Working, 4),
+        ("p1", "Mira", Status::Blocked, 11),
+    ]);
+    let (view, cx) =
+        cx.add_window_view(|window, cx| window_with(AgentEntry::Briefing, listing, window, cx));
+    cx.simulate_resize(size(px(900.), px(600.)));
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_accessibility_activation();
+    open_surface(&view, "p0", cx);
+    draw(cx);
+    draw(cx);
+    (view, cx)
+}
+
+#[gpui::test]
+fn the_chosen_rows_detail_shows_its_change_and_no_frame_marks_it(cx: &mut TestAppContext) {
+    let (view, cx) = open_two_mira_surface(cx);
+
+    assert!(
+        cx.debug_bounds("briefing-detail").is_some(),
+        "the chosen row's prepared detail is drawn beside the rows"
+    );
+    assert!(
+        cx.debug_bounds("briefing-mark-reviewed").is_some(),
+        "a displayed detail offers the explicit review"
+    );
+    let tree = drawn_tree(cx);
+    assert_eq!(
+        named(
+            &tree,
+            &fl!(
+                "briefing-detail-label",
+                name = "Mira",
+                status = fl!("briefing-attention-working")
+            )
+        )["aria"]["role"],
+        "Group",
+        "the detail names the chosen session and what it asks now"
+    );
+    named(&tree, &fl!("briefing-detail-changes-label"));
+    named(
+        &tree,
+        &fl!(
+            "briefing-detail-change",
+            status = fl!("sidebar-status-working"),
+            reported = fl!("briefing-row-age", age = ago::text(DRAWN_AFTER_MS / 1_000))
+        ),
+    );
+    assert!(cx.debug_bounds("briefing-detail-quiet").is_none());
+    assert!(cx.debug_bounds("briefing-detail-no-record").is_none());
+    assert_eq!(
+        (unread(&view, cx, "p0"), unread(&view, cx, "p1")),
+        (1, 1),
+        "drawing the detail acknowledges display and marks nothing"
+    );
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.pending_navigation, None,
+            "choosing a row opens no terminal"
+        );
+    });
+}
+
+#[gpui::test]
+fn review_moves_one_rows_marker_and_terminal_opens_its_exact_pane(cx: &mut TestAppContext) {
+    let (view, cx) = open_two_mira_surface(cx);
+
+    click(cx, "briefing-mark-reviewed", "the Mark reviewed control");
+    draw(cx);
+    draw(cx);
+    assert_eq!(
+        (unread(&view, cx, "p0"), unread(&view, cx, "p1")),
+        (0, 1),
+        "only the chosen row's marker moved"
+    );
+    assert!(
+        cx.debug_bounds("briefing-detail-quiet").is_some(),
+        "the detail states the interval it just marked reviewed"
+    );
+    let tree = drawn_tree(cx);
+    named(&tree, &fl!("briefing-review-done", name = "Mira"));
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.pending_navigation, None,
+            "marking reviewed opens no terminal"
+        );
+    });
+
+    // Marking the same interval twice is harmless and says so.
+    click(cx, "briefing-mark-reviewed", "the Mark reviewed control");
+    draw(cx);
+    let tree = drawn_tree(cx);
+    named(&tree, &fl!("briefing-review-unchanged", name = "Mira"));
+    assert_eq!(
+        (unread(&view, cx, "p0"), unread(&view, cx, "p1")),
+        (0, 1),
+        "a second mark moves nothing"
+    );
+
+    // Choosing its same-named neighbour keeps both markers and draws that
+    // row's own detail.
+    click(cx, "briefing-roster-row-1", "the second row");
+    draw(cx);
+    draw(cx);
+    assert_eq!(
+        (unread(&view, cx, "p0"), unread(&view, cx, "p1")),
+        (0, 1),
+        "choosing another row moves no marker"
+    );
+    let tree = drawn_tree(cx);
+    named(
+        &tree,
+        &fl!(
+            "briefing-detail-label",
+            name = "Mira",
+            status = fl!("briefing-attention-waiting")
+        ),
+    );
+    named(
+        &tree,
+        &fl!(
+            "briefing-detail-change",
+            status = fl!("sidebar-status-blocked"),
+            reported = fl!("briefing-row-age", age = ago::text(DRAWN_AFTER_MS / 1_000))
+        ),
+    );
+    assert!(
+        cx.debug_bounds("briefing-surface-notice").is_none(),
+        "a fresh choice clears the last notice"
+    );
+
+    // Terminal remains the one separate target: it opens the exact pane of the
+    // chosen row through the existing navigation, not a preview.
+    click(cx, "briefing-terminal", "the Terminal control");
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.pending_navigation,
+            Some(NavigationTarget::Pane("p1".into())),
+            "Terminal opens the selected row's exact pane"
+        );
+        assert!(
+            view.briefing_surface.is_none(),
+            "opening Terminal returns the body to the terminal"
+        );
+    });
+    assert_eq!(
+        (unread(&view, cx, "p0"), unread(&view, cx, "p1")),
+        (0, 1),
+        "opening Terminal moves no marker"
+    );
+}
+
+#[gpui::test]
+fn returning_to_the_terminal_and_reopening_keeps_each_rows_marker(cx: &mut TestAppContext) {
+    let listing = surface_snapshot(&[
+        ("p0", "Mira", Status::Working, 4),
+        ("p1", "Sol", Status::Blocked, 11),
+    ]);
+    let (view, cx) =
+        cx.add_window_view(|window, cx| window_with(AgentEntry::Briefing, listing, window, cx));
+    cx.simulate_resize(size(px(900.), px(600.)));
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_accessibility_activation();
+    open_surface(&view, "p0", cx);
+    draw(cx);
+    draw(cx);
+    click(cx, "briefing-mark-reviewed", "the Mark reviewed control");
+    draw(cx);
+    assert_eq!(
+        (unread(&view, cx, "p0"), unread(&view, cx, "p1")),
+        (0, 1),
+        "Mira's marker moved and Sol's did not"
+    );
+
+    // Returning to the terminal leaves both markers where they were.
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    draw(cx);
+    assert!(cx.debug_bounds("briefing-surface").is_none());
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.pending_navigation, None);
+    });
+    assert_eq!((unread(&view, cx, "p0"), unread(&view, cx, "p1")), (0, 1));
+
+    // Reopening for Sol shows Sol's change and still moves nothing.
+    open_surface(&view, "p1", cx);
+    draw(cx);
+    draw(cx);
+    assert_eq!(
+        (unread(&view, cx, "p0"), unread(&view, cx, "p1")),
+        (0, 1),
+        "returning and opening another row moves no marker"
+    );
+    let tree = drawn_tree(cx);
+    named(
+        &tree,
+        &fl!(
+            "briefing-detail-label",
+            name = "Sol",
+            status = fl!("briefing-attention-waiting")
+        ),
+    );
+    named(
+        &tree,
+        &fl!(
+            "briefing-detail-change",
+            status = fl!("sidebar-status-blocked"),
+            reported = fl!("briefing-row-age", age = ago::text(DRAWN_AFTER_MS / 1_000))
+        ),
+    );
+
+    // Reopening Mira states the quiet interval its own marker left.
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    draw(cx);
+    open_surface(&view, "p0", cx);
+    draw(cx);
+    draw(cx);
+    assert_eq!((unread(&view, cx, "p0"), unread(&view, cx, "p1")), (0, 1));
+    assert!(
+        cx.debug_bounds("briefing-detail-quiet").is_some(),
+        "Mira's detail stays reviewed across the return"
+    );
+    let tree = drawn_tree(cx);
+    named(
+        &tree,
+        &fl!(
+            "briefing-detail-label",
+            name = "Mira",
+            status = fl!("briefing-attention-working")
+        ),
+    );
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.pending_navigation, None,
+            "returning and reopening queues no navigation"
+        );
+    });
+}
+
+#[gpui::test]
+fn a_chosen_session_without_a_kept_record_states_its_gap(cx: &mut TestAppContext) {
+    let panes: Vec<String> = (0..=MAX_SESSIONS)
+        .map(|index| format!("w1:p{index}"))
+        .collect();
+    let entries: Vec<(&str, &str, Status, u64)> = panes
+        .iter()
+        .enumerate()
+        .map(|(index, pane)| (pane.as_str(), "Mira", Status::Working, index as u64 + 1))
+        .collect();
+    let listing = surface_snapshot(&entries);
+    let (view, cx) =
+        cx.add_window_view(|window, cx| window_with(AgentEntry::Briefing, listing, window, cx));
+    cx.simulate_resize(size(px(900.), px(600.)));
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_accessibility_activation();
+    // The ceiling kept the newest sessions' records, so opening the first row
+    // starts a record with no facts to show; the detail states that gap rather
+    // than claiming nothing changed.
+    open_surface(&view, "w1:p0", cx);
+    draw(cx);
+    draw(cx);
+
+    assert!(cx.debug_bounds("briefing-detail").is_some());
+    assert!(
+        cx.debug_bounds("briefing-detail-no-record").is_some(),
+        "a session with no kept history states the gap"
+    );
+    assert!(
+        cx.debug_bounds("briefing-detail-changes").is_none(),
+        "no change is invented for a record that kept nothing"
+    );
+    let tree = drawn_tree(cx);
+    named(&tree, &fl!("briefing-detail-no-record"));
+    assert_eq!(unread(&view, cx, "w1:p0"), 0);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.pending_navigation, None);
+    });
+}
+
+#[gpui::test]
+fn a_connection_start_hides_the_old_detail_and_a_fresh_choice_prepares_the_new_one(
+    cx: &mut TestAppContext,
+) {
+    let listing = surface_snapshot(&[
+        ("p0", "Mira", Status::Working, 4),
+        ("p1", "Mira", Status::Blocked, 11),
+    ]);
+    let fresh = listing.clone();
+    let (view, cx) =
+        cx.add_window_view(|window, cx| window_with(AgentEntry::Briefing, listing, window, cx));
+    cx.simulate_resize(size(px(900.), px(600.)));
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_accessibility_activation();
+    open_surface(&view, "p0", cx);
+    draw(cx);
+    draw(cx);
+    assert!(cx.debug_bounds("briefing-detail").is_some());
+
+    // The endpoint counts another connection start and reads the same daemon
+    // rows. The detail prepared in the connection left is no longer this
+    // reading's answer.
+    view.update(cx, |view, cx| {
+        let endpoint = &mut view.endpoints[0];
+        endpoint.live_mut().snapshot = Some(Arc::new(fresh));
+        endpoint.generation += 1;
+        endpoint.sync_live();
+        cx.notify();
+    });
+    draw(cx);
+    draw(cx);
+
+    assert!(
+        cx.debug_bounds("briefing-detail").is_none(),
+        "the detail of the connection left is not drawn"
+    );
+    assert!(
+        cx.debug_bounds("briefing-mark-reviewed").is_none(),
+        "no mark control is offered for a detail that is not on display"
+    );
+    let tree = drawn_tree(cx);
+    named(&tree, &fl!("briefing-detail-detached"));
+
+    // A fresh row choice on the connection in hand prepares its own detail and
+    // the explicit review marks only that.
+    click(cx, "briefing-roster-row-0", "the first row");
+    draw(cx);
+    draw(cx);
+    assert!(cx.debug_bounds("briefing-detail").is_some());
+    assert!(cx.debug_bounds("briefing-mark-reviewed").is_some());
+    assert!(cx.debug_bounds("briefing-surface-notice").is_none());
+    click(cx, "briefing-mark-reviewed", "the Mark reviewed control");
+    draw(cx);
+    assert_eq!(unread(&view, cx, "p0"), 0);
+}
+
+#[gpui::test]
+fn a_change_that_arrived_after_the_frame_stays_unread_after_marking(cx: &mut TestAppContext) {
+    let listing = surface_snapshot(&[
+        ("p0", "Mira", Status::Working, 4),
+        ("p1", "Sol", Status::Blocked, 11),
+    ]);
+    let (view, cx) =
+        cx.add_window_view(|window, cx| window_with(AgentEntry::Briefing, listing, window, cx));
+    cx.simulate_resize(size(px(900.), px(600.)));
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_accessibility_activation();
+    open_surface(&view, "p0", cx);
+    draw(cx);
+    draw(cx);
+    assert!(
+        cx.debug_bounds("briefing-mark-reviewed").is_some(),
+        "the displayed detail offers the explicit review"
+    );
+    assert_eq!(unread(&view, cx, "p0"), 1);
+
+    // The same connection publishes a newer reading that changes Mira after the
+    // frame the person is reading was drawn, and before they act on it.
+    let mut newer = surface_snapshot(&[
+        ("p0", "Mira", Status::Blocked, 5),
+        ("p1", "Sol", Status::Blocked, 11),
+    ]);
+    newer.revision = 8;
+    view.update(cx, |view, _| {
+        view.endpoints[0].live_mut().snapshot = Some(Arc::new(newer));
+        view.endpoints[0].sync_live();
+    });
+
+    // The explicit mark reaches only the fact the displayed frame showed.
+    view.update(cx, |view, cx| view.review_briefing_row(cx));
+    draw(cx);
+    draw(cx);
+    assert_eq!(
+        unread(&view, cx, "p0"),
+        1,
+        "the change that arrived after the frame stays unread"
+    );
+    assert_eq!(
+        unread(&view, cx, "p1"),
+        1,
+        "and no other row's marker moved"
+    );
+    let tree = drawn_tree(cx);
+    named(&tree, &fl!("briefing-review-done", name = "Mira"));
+    named(
+        &tree,
+        &fl!(
+            "briefing-detail-label",
+            name = "Mira",
+            status = fl!("briefing-attention-waiting")
+        ),
+    );
+    assert!(
+        cx.debug_bounds("briefing-detail-changes").is_some(),
+        "the detail states the change the mark did not read"
+    );
 }

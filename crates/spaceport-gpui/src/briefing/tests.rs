@@ -200,6 +200,18 @@ pub(crate) fn named<'a>(tree: &'a Value, label: &str) -> &'a Value {
     found[0]
 }
 
+/// How many nodes a listener hears as `label`.
+pub(crate) fn announced(tree: &Value, label: &str) -> usize {
+    let wanted = plain(label);
+    nodes(tree)
+        .filter(|node| {
+            node["aria"]["label"]
+                .as_str()
+                .is_some_and(|text| plain(text) == wanted)
+        })
+        .count()
+}
+
 /// The words inside a label: Fluent wraps each placeable in bidi isolates, and
 /// the tree keeps them.
 fn plain(text: &str) -> String {

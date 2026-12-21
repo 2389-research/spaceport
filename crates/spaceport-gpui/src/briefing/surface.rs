@@ -1,67 +1,86 @@
-// ABOUTME: Draws the open Briefing roster across the GPUI window's body.
+// ABOUTME: Draws the open Briefing roster with the chosen row's detail.
 // ABOUTME: Opens it for a chosen agent's stable key and leaves only for its pane.
-//! The Briefing surface one window shows while a person reads the roster:
-//! one endpoint's reading drawn as the rows they choose a session from, with
-//! each row's observation age, and the one explicit step from the chosen row to
-//! its existing terminal.
+//! The Briefing surface one window shows while a person reads the roster: one
+//! endpoint's reading drawn as the rows they choose a session from, with each
+//! row's observation age, the detail prepared for the chosen row, and the one
+//! explicit step from that row to its existing terminal.
 //!
 //! It is opened from an agent row of the sidebar when the saved entry choice
 //! asks for Briefing, and only while this build draws it
 //! ([`BRIEFING_DRAWN`](crate::agent_entry::BRIEFING_DRAWN)). Opening it keeps
 //! the session the person picked by its stable key
 //! ([`Selection::of_pane`](crate::briefing::selection::Selection::of_pane)),
-//! replaces no view and asks no daemon: the sidebar stays the agent list, so
-//! the roster is not repeated as a second permanent list and the window gains
-//! no second home. Escape or the close control returns to the terminal the
-//! surface covered, with no focus request.
+//! opens that session's visit and prepares its detail, replacing no view and
+//! asking no daemon: the sidebar stays the agent list, so the roster is not
+//! repeated as a second permanent list and the window gains no second home.
+//! Escape or the close control returns to the terminal the surface covered, with
+//! no focus request.
 //!
-//! Picking a roster row selects that session by its stable key and nothing
-//! else; it never opens its terminal, so a keyboard user can move among rows
-//! without leaving Briefing. The Terminal control is the one separate target:
-//! it resolves the selected key against the reading in hand
+//! Picking a roster row opens that exact session's visit and prepares its detail
+//! and nothing else; it never opens its terminal, so a keyboard user can move
+//! among rows without leaving Briefing. The Terminal control is the one separate
+//! target: it resolves the selected key against the reading in hand
 //! ([`Endpoint::briefing_open_selection`](crate::endpoint::Endpoint::briefing_open_selection)),
 //! refuses a key the reading no longer names exactly once, and dispatches the
 //! verified pane through the window's existing navigation
 //! ([`SpaceportWindow::navigate_endpoint`](crate::SpaceportWindow::navigate_endpoint)).
-//! Nothing here focuses a pane without that explicit act, writes terminal input,
-//! replays a command, spawns a process or marks anything reviewed; the detail of
-//! a chosen row belongs to the visit slice (#758).
+//! The detail is the prepared catch-up of that row: what changed since the last
+//! check and every stretch this client cannot account for, drawn by the roster
+//! detail component without asking a daemon or marking anything.
+//!
+//! **Mark reviewed** is the one control that advances a review marker. It
+//! acknowledges only the detail on display and marks what that detail showed
+//! ([`VisitController::review`]), so a change that arrived after it stays unread
+//! and no other row's marker moves. Opening, choosing, drawing, closing and
+//! returning touch no marker; a mark made in one session is the record the next
+//! detail of that session reads. Nothing here focuses a pane without the
+//! explicit Terminal act, writes terminal input, replays a command or spawns a
+//! process.
 
 use super::{
     list::{Chosen, List},
     open::Refusal as OpenRefusal,
-    roster_list::{RosterList, RosterLook},
-    selection::Selection,
+    roster_detail::{
+        Refusal as RowRefusal, RosterDetail, RosterDetailLook, RosterFrame, RowAction,
+    },
+    roster_list::refusal_text as selection_refusal_text,
+    visit::Refusal as VisitRefusal,
 };
 use crate::{
     NavigationTarget, SpaceportWindow,
     config::{FontConfig, Theme, corners},
+    endpoint::{Endpoint, visit_controller::VisitController},
     fonts::StyledFont,
     i18n::fl,
 };
 use gpui::{prelude::*, *};
+use spaceport_client::briefing_review::Marked;
 
 /// The Briefing surface one window has open: the endpoint whose roster it
-/// draws, the one row it holds selected, and the list identity its rows keep.
+/// draws, the one visit and selection its controller owns, and the list identity
+/// its rows keep.
 pub(crate) struct BriefingSurface {
     /// The catalog ID of the endpoint whose reading this surface draws.
     endpoint: String,
-    /// The session the person selected, kept by its stable key; `None` until a
-    /// row of this reading is chosen.
-    selection: Option<Selection>,
-    /// The row identity the roster list keeps between frames.
-    roster_list: RosterList,
+    /// The one selection owner: the visit opened for the chosen row and the
+    /// detail prepared from the reading in hand. `None` until the visit opens,
+    /// and the pick stays here even when the reading stops naming its row.
+    visit: VisitController,
+    /// The combined roster and detail surface, with the row identity the list
+    /// keeps between frames.
+    roster: RosterDetail,
     /// What holds the keyboard while Briefing covers the terminal, so the
     /// window's own keys reach this surface and not the hidden pane.
     focus: FocusHandle,
-    /// Why the last Terminal action opened no pane, stated beside the rows.
+    /// What the last act of this surface states beside its rows: a refused
+    /// Terminal, a refused row, a refused review or what a review did.
     notice: Option<Notice>,
     /// The clock a test draws ages at, so no row reads the wall clock.
     #[cfg(test)]
     clock_ms: Option<u64>,
 }
 
-/// Why the open surface states that the chosen row opened no terminal.
+/// What the open surface states beside the chosen row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Notice {
     /// The verified open refused the selected row for the reason it gives.
@@ -69,6 +88,18 @@ enum Notice {
     /// The window could not ask its host to focus the pane now, as while a
     /// dialog owns the window or the host could not be selected.
     Blocked,
+    /// A row action this window applied was refused, so it chose nothing.
+    Row(RowRefusal),
+    /// The explicit review was refused, so no marker moved.
+    Review(VisitRefusal),
+    /// The explicit review returned what it did to the selected session's mark.
+    Reviewed(Marked),
+    /// The visit was opened in a connection the endpoint has since left, so its
+    /// detail is not drawn as this reading's answer.
+    ConnectionChanged,
+    /// The visit was opened in an endpoint instance the catalog has replaced,
+    /// so its detail is not drawn beside this instance's rows.
+    DeviceReplaced,
 }
 
 impl BriefingSurface {
@@ -76,8 +107,8 @@ impl BriefingSurface {
     fn new(endpoint: String, focus: FocusHandle) -> Self {
         Self {
             endpoint,
-            selection: None,
-            roster_list: RosterList::default(),
+            visit: VisitController::default(),
+            roster: RosterDetail::default(),
             focus,
             notice: None,
             #[cfg(test)]
@@ -93,18 +124,42 @@ impl BriefingSurface {
         }
         spaceport_client::agent_idle::now_ms()
     }
+
+    /// Prepares the visit's detail from the reading `endpoint` holds now and
+    /// acknowledges the detail this frame draws as the one on display.
+    ///
+    /// A newer reading prepares its own detail without opening the visit again
+    /// or marking anything; a refused preparation states why the detail of the
+    /// reading before is no longer drawn.
+    fn show_detail(&mut self, endpoint: &Endpoint) {
+        let selected = self.visit.selection().is_some();
+        if selected && self.visit.detail(endpoint).is_none() {
+            match self.visit.refresh(endpoint) {
+                Ok(()) => {}
+                Err(VisitRefusal::Detached) => self.notice = Some(Notice::ConnectionChanged),
+                Err(VisitRefusal::Elsewhere) => self.notice = Some(Notice::DeviceReplaced),
+                Err(_) => {}
+            }
+        }
+        // The detail this frame draws is the one acknowledged as on display, so
+        // an explicit review reaches only what the person saw. Acknowledging is
+        // not marking: the review stays the person's own act.
+        if let Some(detail) = self.visit.detail(endpoint).cloned() {
+            let _ = self.visit.display(endpoint, &detail);
+        }
+    }
 }
 
 impl SpaceportWindow {
     /// Opens the Briefing surface for the agent Herdr pane `pane` of `endpoint`,
-    /// selecting that session by its stable key when this endpoint's reading
-    /// names it.
+    /// selecting that session by its stable key and opening its visit when this
+    /// endpoint's reading names it.
     ///
     /// Opening is a read: the endpoint is neither focused nor reconnected, no
     /// snapshot is taken, no terminal input is written and no navigation is
-    /// queued. A pane the reading does not name exactly once leaves the
-    /// surface with no selection, so the roster states what the reading holds
-    /// instead of choosing a substitute row.
+    /// queued. A pane the reading does not name exactly once leaves the surface
+    /// with no selection, so the roster states what the reading holds instead of
+    /// choosing a substitute row.
     pub(crate) fn open_briefing(
         &mut self,
         endpoint: &str,
@@ -134,21 +189,28 @@ impl SpaceportWindow {
         pane: &str,
         cx: &mut Context<Self>,
     ) -> Option<FocusHandle> {
-        let index = self.endpoints.iter().position(|each| each.id == endpoint)?;
-        let selection = self.endpoints[index].briefing_selection(pane).ok();
-        let reuse = self
-            .briefing_surface
+        let Self {
+            briefing_surface,
+            endpoints,
+            ..
+        } = self;
+        let index = endpoints.iter().position(|each| each.id == endpoint)?;
+        let reuse = briefing_surface
             .as_ref()
             .is_some_and(|surface| surface.endpoint == endpoint);
         if !reuse {
-            self.briefing_surface =
-                Some(BriefingSurface::new(endpoint.to_owned(), cx.focus_handle()));
+            *briefing_surface = Some(BriefingSurface::new(endpoint.to_owned(), cx.focus_handle()));
         }
-        self.briefing_surface.as_mut().map(|surface| {
-            surface.selection = selection;
-            surface.notice = None;
-            surface.focus.clone()
-        })
+        let surface = briefing_surface.as_mut()?;
+        surface.notice = None;
+        // Opening for another row is a fresh visit: the prior visit, its
+        // prepared detail and its display stand only for the row they were
+        // opened on.
+        surface.visit = VisitController::default();
+        if let Ok(selection) = endpoints[index].briefing_selection(pane) {
+            let _ = surface.visit.choose_row(&mut endpoints[index], selection);
+        }
+        Some(surface.focus.clone())
     }
 
     /// Opens the Briefing surface for a native capture fixture, without moving
@@ -165,12 +227,77 @@ impl SpaceportWindow {
         cx.notify();
     }
 
-    /// Keeps `selection` as the one row of the open Briefing surface.
-    fn select_briefing_row(&mut self, selection: Selection) {
-        if let Some(surface) = &mut self.briefing_surface {
-            surface.selection = Some(selection);
-            surface.notice = None;
+    /// Applies the exact row the roster surface handed back to the endpoint and
+    /// visit this window owns, stating a refusal instead of acting on a
+    /// substitute.
+    fn apply_briefing_row(&mut self, action: RowAction, cx: &mut Context<Self>) {
+        let Self {
+            briefing_surface,
+            endpoints,
+            ..
+        } = self;
+        let Some(surface) = briefing_surface.as_mut() else {
+            return;
+        };
+        let Some(index) = endpoints
+            .iter()
+            .position(|each| each.id == surface.endpoint)
+        else {
+            return;
+        };
+        match action.apply(&mut endpoints[index], &mut surface.visit) {
+            Ok(_) => surface.notice = None,
+            Err(why) => surface.notice = Some(Notice::Row(why)),
         }
+        cx.notify();
+    }
+
+    /// Marks what the detail on display showed reviewed for the chosen row, and
+    /// states what that did to its record.
+    ///
+    /// Only the acknowledged detail of this one visit is marked through, so a
+    /// fact that arrived after the frame was drawn stays unread and no other
+    /// row's marker moves. A mark with no displayed detail marks nothing.
+    pub(crate) fn review_briefing_row(&mut self, cx: &mut Context<Self>) {
+        let Self {
+            briefing_surface,
+            endpoints,
+            ..
+        } = self;
+        let Some(surface) = briefing_surface.as_mut() else {
+            return;
+        };
+        let Some(index) = endpoints
+            .iter()
+            .position(|each| each.id == surface.endpoint)
+        else {
+            return;
+        };
+        let endpoint = &mut endpoints[index];
+        // The frame in hand displays one prepared detail; acknowledge exactly
+        // that detail before reviewing, so a reading that arrived since the
+        // frame was drawn leaves its new facts unread. When no detail of the
+        // reading in hand stands, the review's own binding still decides: a
+        // connection or selection that moved refuses, and an unacknowledged
+        // visit states there is nothing on display.
+        let outcome = match surface.visit.detail(endpoint).cloned() {
+            Some(detail) => match surface.visit.display(endpoint, &detail) {
+                Ok(()) => surface.visit.review(endpoint),
+                Err(why) => Err(why),
+            },
+            None => surface.visit.review(endpoint),
+        };
+        match outcome {
+            Ok(outcome) => {
+                // Prepare the interval after the mark, so the frame the person
+                // sees next states what is still unread rather than the facts
+                // they just marked.
+                let _ = surface.visit.refresh(endpoint);
+                surface.notice = Some(Notice::Reviewed(outcome));
+            }
+            Err(why) => surface.notice = Some(Notice::Review(why)),
+        }
+        cx.notify();
     }
 
     /// Closes the Briefing surface and returns the keyboard to the terminal it
@@ -211,11 +338,11 @@ impl SpaceportWindow {
             cx.notify();
             return;
         };
-        let Some(selection) = surface.selection.as_ref() else {
+        let Some(selection) = surface.visit.selection().cloned() else {
             self.briefing_surface = Some(surface);
             return;
         };
-        match self.endpoints[index].briefing_open_selection(selection) {
+        match self.endpoints[index].briefing_open_selection(&selection) {
             Ok(pane) => {
                 let endpoint = surface.endpoint.clone();
                 if self.navigate_endpoint(&endpoint, NavigationTarget::Pane(&pane), cx) {
@@ -291,26 +418,19 @@ impl SpaceportWindow {
         let surface = briefing_surface.as_mut()?;
         let endpoint = endpoints.iter().find(|each| each.id == surface.endpoint)?;
         let now_ms = surface.now_ms();
-        let list = endpoint.briefing_list(surface.selection.as_ref(), now_ms);
+        surface.show_detail(endpoint);
+        let list = surface.visit.list(endpoint, now_ms);
+        let detail_shown = surface.visit.detail(endpoint).is_some();
+        let chosen = chosen_name(&list, endpoint);
         let host = endpoint.label.clone();
-        let look = RosterLook {
+        let notice = surface.notice;
+        let focus = surface.focus.clone();
+        let look = RosterDetailLook {
+            now_ms,
             theme: &*theme,
             ui: &config.ui,
         };
-        let roster = surface.roster_list.render(
-            &list,
-            &look,
-            |key| endpoint.briefing_name(key),
-            |host: &mut SpaceportWindow, selection, _window, cx| {
-                host.select_briefing_row(selection);
-                cx.notify();
-            },
-            cx,
-        );
-        let chosen = chosen_name(&list, endpoint);
-        let notice = surface.notice;
-        let focus = surface.focus.clone();
-        let controls = briefing_controls(theme, &host, chosen, cx);
+        let controls = briefing_controls(theme, &host, chosen.as_deref(), detail_shown, cx);
         let mut body = div()
             .id("briefing-surface")
             .debug_selector(|| "briefing-surface".into())
@@ -347,8 +467,25 @@ impl SpaceportWindow {
                     .child(controls),
             );
         if let Some(why) = notice {
-            body = body.child(statement(theme, &config.ui, why));
+            body = body.child(statement(
+                theme,
+                &config.ui,
+                notice_text(why, chosen.as_deref()),
+            ));
         }
+        let frame = RosterFrame {
+            endpoint,
+            visit: &surface.visit,
+        };
+        let roster = surface.roster.render(
+            &frame,
+            &look,
+            |key| endpoint.briefing_name(key),
+            |host: &mut SpaceportWindow, action, _window, cx| {
+                host.apply_briefing_row(action, cx);
+            },
+            cx,
+        );
         Some(
             body.child(
                 div()
@@ -366,12 +503,14 @@ impl SpaceportWindow {
     }
 }
 
-/// The surface's explicit controls: Terminal for a chosen row and the close
-/// control that returns to the terminal.
+/// The surface's explicit controls: Terminal for a chosen row, **Mark reviewed**
+/// while its detail is on display, and the close control that returns to the
+/// terminal.
 fn briefing_controls(
     theme: &Theme,
     host: &str,
-    chosen: Option<String>,
+    chosen: Option<&str>,
+    review: bool,
     cx: &mut Context<SpaceportWindow>,
 ) -> Div {
     let mut controls = div().flex().items_center().gap(px(8.));
@@ -379,7 +518,7 @@ fn briefing_controls(
         let named = if name.is_empty() {
             fl!("briefing-row-unnamed")
         } else {
-            name
+            name.to_owned()
         };
         let ring = spaceport_widgets::focus::ring(theme);
         controls = controls.child(
@@ -387,7 +526,11 @@ fn briefing_controls(
                 .id("briefing-terminal")
                 .debug_selector(|| "briefing-terminal".into())
                 .role(Role::Button)
-                .aria_label(fl!("briefing-terminal-label", name = named, host = host))
+                .aria_label(fl!(
+                    "briefing-terminal-label",
+                    name = named.clone(),
+                    host = host
+                ))
                 .tab_index(0)
                 .focus_visible(move |style| style.shadow(ring.clone()))
                 .flex()
@@ -403,6 +546,30 @@ fn briefing_controls(
                 }))
                 .child(fl!("briefing-terminal")),
         );
+        if review {
+            let ring = spaceport_widgets::focus::ring(theme);
+            controls = controls.child(
+                div()
+                    .id("briefing-mark-reviewed")
+                    .debug_selector(|| "briefing-mark-reviewed".into())
+                    .role(Role::Button)
+                    .aria_label(fl!("briefing-review-label", name = named, host = host))
+                    .tab_index(0)
+                    .focus_visible(move |style| style.shadow(ring.clone()))
+                    .flex()
+                    .items_center()
+                    .px(px(10.))
+                    .py(px(5.))
+                    .rounded(px(corners::CONTROL))
+                    .bg(rgb(theme.primary_wash()))
+                    .cursor_pointer()
+                    .hover(|button| button.bg(rgb(theme.active)))
+                    .on_click(cx.listener(|this, _, _window, cx| {
+                        this.review_briefing_row(cx);
+                    }))
+                    .child(fl!("briefing-review")),
+            );
+        }
     }
     let ring = spaceport_widgets::focus::ring(theme);
     controls.child(
@@ -428,7 +595,7 @@ fn briefing_controls(
 
 /// The row name of the one chosen entry of `list`, or `None` while no row is
 /// the person's.
-fn chosen_name(list: &List, endpoint: &crate::endpoint::Endpoint) -> Option<String> {
+fn chosen_name(list: &List, endpoint: &Endpoint) -> Option<String> {
     let List::Read {
         chosen: Chosen::Row,
         entries,
@@ -445,22 +612,73 @@ fn chosen_name(list: &List, endpoint: &crate::endpoint::Endpoint) -> Option<Stri
 
 /// Why the selected row opened no terminal, in the list's own words for each
 /// case.
-fn open_refusal_text(why: Notice) -> String {
+fn open_refusal_text(why: OpenRefusal) -> String {
+    match why {
+        OpenRefusal::Unread => fl!("briefing-open-unread"),
+        OpenRefusal::Unlisted => fl!("briefing-open-unlisted"),
+        OpenRefusal::Ambiguous => fl!("briefing-open-ambiguous"),
+        OpenRefusal::Unverified => fl!("briefing-open-unverified"),
+        OpenRefusal::Elsewhere => fl!("briefing-open-elsewhere"),
+        OpenRefusal::Missing(_) => fl!("briefing-open-missing"),
+        OpenRefusal::Context => fl!("briefing-open-context"),
+    }
+}
+
+/// Why a handed-back row chose nothing, in the words of the decision it
+/// answered.
+fn row_refusal_text(why: RowRefusal) -> String {
+    match why {
+        RowRefusal::Elsewhere => fl!("briefing-choice-elsewhere"),
+        RowRefusal::Stale => fl!("briefing-choice-stale"),
+        RowRefusal::Visit(VisitRefusal::Detached) => fl!("briefing-choice-stale"),
+        RowRefusal::Visit(VisitRefusal::Unresolved(why)) => selection_refusal_text(why),
+        RowRefusal::Visit(_) => fl!("briefing-choice-refused"),
+    }
+}
+
+/// Why an explicit review moved no marker.
+fn review_refusal_text(why: VisitRefusal) -> String {
+    match why {
+        VisitRefusal::Detached => fl!("briefing-review-detached"),
+        VisitRefusal::Elsewhere => fl!("briefing-review-elsewhere"),
+        VisitRefusal::Undisplayed => fl!("briefing-review-undisplayed"),
+        VisitRefusal::Unprepared => fl!("briefing-review-unprepared"),
+        VisitRefusal::Status(_) => fl!("briefing-review-status"),
+        VisitRefusal::Unresolved(why) => selection_refusal_text(why),
+    }
+}
+
+/// What a review did to the selected session's marker, naming the agent as the
+/// rows name it.
+fn reviewed_text(outcome: Marked, chosen: Option<&str>) -> String {
+    let named = chosen
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| fl!("briefing-row-unnamed"));
+    match outcome {
+        Marked::Advanced => fl!("briefing-review-done", name = named),
+        Marked::AfterGap => fl!("briefing-review-after-gap", name = named),
+        // A boundary this record did not issue is refused before it reaches a
+        // mark, so what remains is a position it already covered.
+        Marked::Unchanged | Marked::Refused => fl!("briefing-review-unchanged", name = named),
+    }
+}
+
+/// The sentence the surface states beside its rows for `why`.
+fn notice_text(why: Notice, chosen: Option<&str>) -> String {
     match why {
         Notice::Blocked => fl!("briefing-open-blocked"),
-        Notice::Refused(OpenRefusal::Unread) => fl!("briefing-open-unread"),
-        Notice::Refused(OpenRefusal::Unlisted) => fl!("briefing-open-unlisted"),
-        Notice::Refused(OpenRefusal::Ambiguous) => fl!("briefing-open-ambiguous"),
-        Notice::Refused(OpenRefusal::Unverified) => fl!("briefing-open-unverified"),
-        Notice::Refused(OpenRefusal::Elsewhere) => fl!("briefing-open-elsewhere"),
-        Notice::Refused(OpenRefusal::Missing(_)) => fl!("briefing-open-missing"),
-        Notice::Refused(OpenRefusal::Context) => fl!("briefing-open-context"),
+        Notice::Refused(why) => open_refusal_text(why),
+        Notice::Row(why) => row_refusal_text(why),
+        Notice::Review(why) => review_refusal_text(why),
+        Notice::Reviewed(outcome) => reviewed_text(outcome, chosen),
+        Notice::ConnectionChanged => fl!("briefing-detail-detached"),
+        Notice::DeviceReplaced => fl!("briefing-detail-elsewhere"),
     }
 }
 
 /// A sentence the surface states beside its rows.
-fn statement(theme: &Theme, ui: &FontConfig, why: Notice) -> Stateful<Div> {
-    let text = open_refusal_text(why);
+fn statement(theme: &Theme, ui: &FontConfig, text: String) -> Stateful<Div> {
     div()
         .id("briefing-surface-notice")
         .debug_selector(|| "briefing-surface-notice".into())

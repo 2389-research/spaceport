@@ -22,8 +22,8 @@
 //! send anywhere else.
 //!
 //! A Briefing is a surface this window has to draw. This build draws the roster
-//! (#752), so a Briefing choice opens that roster surface instead of the pane;
-//! its detail is still #758. A build that draws none keeps the pane the visit
+//! and the chosen row's detail (#752, #758), so a Briefing choice opens that
+//! surface instead of the pane. A build that draws none keeps the pane the visit
 //! always opened, which is the fallback the rollout asks of a build without the
 //! surface: a visit lands where it always did, and no control promises a place
 //! that is not drawn. [`BRIEFING_DRAWN`] is that fact about this build and
@@ -48,9 +48,9 @@ use spaceport_settings::AgentVisit;
 
 /// Whether this window draws an agent's Briefing.
 ///
-/// The roster is drawn from #752 on, so a Briefing choice opens that surface
-/// where a selection used to open its pane; the detail beside a chosen row is
-/// still #758. A build that draws none keeps the pane the visit always opened.
+/// The roster and chosen row's detail are drawn from #752 and #758 on, so a
+/// Briefing choice opens that surface where a selection used to open its pane.
+/// A build that draws none keeps the pane the visit always opened.
 pub(crate) const BRIEFING_DRAWN: bool = true;
 
 /// Whether the visit `visit` opens the agent's own pane, and so its terminal.

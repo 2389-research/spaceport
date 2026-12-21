@@ -174,8 +174,8 @@ pub(crate) struct SpaceportWindow {
     /// cursor. Kept apart from every pane view's own, which share the painter.
     pub(crate) blink_asked: terminal_painter::BlinkAsked,
     pub(crate) bounds: Bounds<Pixels>,
-    /// The open Briefing roster across the window's body; see
-    /// [`crate::briefing::surface`].
+    /// The open Briefing roster and chosen row's detail across the window's
+    /// body; see [`crate::briefing::surface`].
     pub(crate) briefing_surface: Option<crate::briefing::BriefingSurface>,
     /// Browser tabs this window shows, and its pages for them.
     pub(crate) browser: crate::browser::Browser,
