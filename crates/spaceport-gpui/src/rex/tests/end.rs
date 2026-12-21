@@ -91,3 +91,28 @@ fn a_workspace_that_is_already_gone_opens_no_confirmation(cx: &mut gpui::TestApp
         });
     });
 }
+
+#[gpui::test]
+fn ending_a_gone_workspace_says_it_is_no_longer_listed(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = end_window(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            assert_eq!(
+                view.send_rex_end(Some("-fixture"), "gone", window, cx),
+                Err(workspace::Error::Gone)
+            );
+            assert_eq!(
+                workspace::end_message(&workspace::Error::Gone),
+                fl!("sidebar-rex-end-gone")
+            );
+            assert_ne!(
+                workspace::end_message(&workspace::Error::Gone),
+                workspace::end_message(&workspace::Error::Unverified)
+            );
+            let record = Monitor::current(cx).workspace_receipt();
+            assert_eq!(record.outcome, Outcome::Refused);
+            assert!(record.next.contains("rex list"), "{}", record.next);
+            assert!(Monitor::current(cx).operation().ticket().is_none());
+        });
+    });
+}

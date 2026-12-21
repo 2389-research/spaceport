@@ -35,11 +35,11 @@ mod receipt;
 /// One workspace and its one terminal, as Rex names them.
 pub use crate::terminal::SessionKey as Key;
 
-/// What one New Workspace asks of Rex, recorded before the request leaves: one
-/// workspace holding one default shell. Creation is the only request this
-/// client makes whose loss could bring a second workspace into being; taking
-/// ownership of an attached terminal, typing into it or fitting it changes no
-/// running work.
+/// What one Rex mutation asks of Rex, recorded before the request leaves: a
+/// new workspace holding one default shell, or an existing workspace ended.
+/// Creation is the only request whose loss could bring a second workspace
+/// into being; taking ownership of an attached terminal, typing into it or
+/// fitting it changes no running work.
 ///
 /// It is also what a lost reply is settled against. The reservation the
 /// request runs under is the only key the window has: Rex publishes no

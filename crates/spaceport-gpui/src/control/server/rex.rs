@@ -146,7 +146,7 @@ fn snooze(_id: &str, _seconds: u64, _cx: &mut App) -> Response {
     )
 }
 
-/// What became of the last New Workspace this app asked a device for, and the
+/// What became of the last Rex mutation this app asked a device for, and the
 /// step that follows it. Nothing is sent to a device to answer, and a request
 /// still out is reported as out rather than as the outcome before it.
 #[cfg(any(target_os = "macos", target_os = "linux"))]

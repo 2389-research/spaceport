@@ -140,7 +140,7 @@ write can be reconciled as this request's `Created`, naming the wrong workspace
 and suppressing the "may still be running" caution. With no idempotency key
 this window cannot be closed; it is one roster tick wide.
 
-## What ran
+## What ran — issue #1050
 
 Commands were run in worktree `.worktrees/1050-rex-mutations` on branch
 `feat/1050-rex-mutations`, with no Rex server, daemon, tunnel or window started.
@@ -153,6 +153,24 @@ Commands were run in worktree `.worktrees/1050-rex-mutations` on branch
 - `cargo test --locked -p spaceport-gpui --test cli` — passed.
 - `just check-file-size && just check-conventions && just check-sorted && just format-check` — passed.
 - `cargo clippy --locked -p spaceport-rex-runtime -p spaceport-rex-client -p spaceport-control-protocol -p spaceport-gpui --all-targets -- -D warnings` — passed.
+
+## What ran — issue #1051 slice 1
+
+Commands were run in worktree `.worktrees/1051-rex-end` on branch
+`feat/1051-rex-end`, with no Rex server, daemon, tunnel or window started:
+
+- `cargo test --locked -p spaceport-rex-client --lib` — passed.
+- `cargo test --locked -p spaceport-rex-runtime --lib` — passed.
+- `cargo test --locked -p spaceport-control-protocol` — passed.
+- `cargo test --locked -p spaceport-gpui --bin spaceport -- rex:: sidebar::layout_tests::rex:: control::client::tests:: control::server::tests:: control::server::app::tests::rex_actions:: control::server::app::tests::rex_end:: close_modal::` — passed.
+- `cargo test --locked -p spaceport-gpui --test cli` — passed.
+- `just check-spec && just check-file-size && just check-sorted && just check-conventions && just check-i18n && just format-check` — passed.
+- `cargo clippy --locked -p spaceport-rex-client -p spaceport-rex-runtime -p spaceport-control-protocol -p spaceport-gpui --all-targets -- -D warnings` — passed.
+- `bash -n docs/spaceport/tools/probe-rex-macos.sh` — passed.
+
+This slice did not run `probe-rex-macos.sh --mutations` or a live
+`session.destroy`; both need a disposable Rex binary. Windows compilation is
+left to the CI leg that names it.
 
 ## What stayed `not_run`
 

@@ -23,6 +23,7 @@ sidebar-rex-end-action = End Workspace…
 sidebar-rex-end-pending = Ending a Rex workspace…
 sidebar-rex-end-busy = Rex is busy. Try again after the terminals connect.
 sidebar-rex-end-reconnect = Reconnect the Rex device before ending a workspace.
+sidebar-rex-end-gone = That Rex workspace is no longer listed.
 sidebar-rex-end-applied = Rex ended the workspace.
 sidebar-rex-end-refused = Rex declined to end the workspace.
 sidebar-rex-end-unknown = Couldn’t confirm the workspace ended. Check the Rex workspace list before trying again.

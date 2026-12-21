@@ -17,6 +17,7 @@ use spaceport_rex_runtime::operation::{self, Applied, Error, Intent, Receipt, Ti
 pub(crate) fn message(error: &Error) -> String {
     match error {
         Error::Busy => fl!("sidebar-rex-end-busy"),
+        Error::Gone => fl!("sidebar-rex-end-gone"),
         Error::Pending => fl!("error-rex-workspace-pending"),
         Error::Unverified => fl!("sidebar-rex-end-reconnect"),
     }
@@ -77,25 +78,35 @@ impl Monitor {
     }
 
     /// Record an end of `session_id` on the fleet this device last verified.
-    /// Refuses when the device is not live, the session is already gone, or
-    /// another request is out.
-    fn reserve_end(&mut self, session_id: &str) -> Option<Ticket> {
-        if self.session.health() != Health::Live || !self.holds_session(session_id) {
-            return None;
+    /// Refuses when the device is not live or has no verified identity, when
+    /// the session is already gone, or when another request is out.
+    fn reserve_end(&mut self, session_id: &str) -> Result<Ticket, Error> {
+        if self.session.health() != Health::Live {
+            return Err(Error::Unverified);
         }
-        let pin = self.session.identity()?;
-        let target = self.device.as_ref()?.as_str().to_owned();
+        let Some(observation) = self.observation.as_ref() else {
+            return Err(Error::Unverified);
+        };
+        if !observation
+            .spaces
+            .iter()
+            .any(|space| space.id.as_ref() == session_id)
+        {
+            return Err(Error::Gone);
+        }
+        let pin = self.session.identity().ok_or(Error::Unverified)?;
+        let target = self
+            .device
+            .as_ref()
+            .map(|device| device.as_str().to_owned())
+            .ok_or(Error::Unverified)?;
         let intent = Intent::record_end(
             target,
             pin,
             session_id.into(),
-            self.observation
-                .as_ref()?
-                .spaces
-                .iter()
-                .map(|space| space.id.clone()),
+            observation.spaces.iter().map(|space| space.id.clone()),
         );
-        self.session.begin(intent)
+        self.session.begin(intent).ok_or(Error::Unverified)
     }
 }
 
@@ -150,10 +161,10 @@ impl SpaceportWindow {
                     .as_ref()
                     .map(|device| device.as_str().to_owned());
                 match monitor.reserve_end(session_id) {
-                    Some(ticket) => Ok((device, ticket)),
-                    None => {
-                        monitor.session.refuse(Error::Unverified);
-                        Err(Error::Unverified)
+                    Ok(ticket) => Ok((device, ticket)),
+                    Err(error) => {
+                        monitor.session.refuse(error.clone());
+                        Err(error)
                     }
                 }
             }
@@ -185,7 +196,7 @@ impl SpaceportWindow {
     /// Record what became of the end on the device that asked, then show one
     /// notice. Only the current request's answer is recorded; a replaced
     /// generation or released ticket writes nothing.
-    fn finish_rex_end(
+    pub(super) fn finish_rex_end(
         &mut self,
         device: Option<&str>,
         ticket: &Ticket,

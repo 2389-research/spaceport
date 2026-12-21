@@ -27,6 +27,9 @@ enum Answer {
     Ended,
     /// Answer with the server's refusal of the request.
     Refused,
+    /// Answer that the named session is no longer there, which Rex reports as
+    /// `session_not_found`.
+    NotFound,
     /// Read the request and close the stream without answering it.
     Lost,
     /// Answer with only the first half of the reply, then close the stream.
@@ -120,6 +123,16 @@ fn answer(
                         "id": id,
                         "seq": 0,
                         "error": {"code": "refused", "status": 403}
+                    });
+                    send(peer, &reply)?;
+                    return Ok(true);
+                }
+                Answer::NotFound => {
+                    let reply = json!({
+                        "type": "response",
+                        "id": id,
+                        "seq": 0,
+                        "error": {"code": "session_not_found", "status": 404}
                     });
                     send(peer, &reply)?;
                     return Ok(true);
@@ -259,6 +272,17 @@ fn a_refused_end_names_the_refusal_and_stops() -> Result<()> {
     assert!(
         matches!(result, Err(crate::Error::Control(Error::Denied))),
         "a refusal was not the server's answer"
+    );
+    assert_eq!(served.ends, 1, "{:?}", served.methods);
+    Ok(())
+}
+
+#[test]
+fn a_gone_target_reply_is_unknown_for_a_fresh_roster_settle() -> Result<()> {
+    let (result, served) = attempt(Answer::NotFound, false)?;
+    assert!(
+        matches!(result, Err(crate::Error::Control(Error::EndUnknown(_)))),
+        "a gone target was not left for the roster to settle: {result:?}"
     );
     assert_eq!(served.ends, 1, "{:?}", served.methods);
     Ok(())

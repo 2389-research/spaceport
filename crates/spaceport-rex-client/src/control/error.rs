@@ -4,7 +4,7 @@
 pub enum Error {
     #[error("Rex event backlog reached the local limit")]
     Backlog,
-    #[error("Rex session creation was cancelled before sending")]
+    #[error("Rex request was cancelled before sending")]
     Cancelled,
     #[error("Rex control response did not match the pending request")]
     Correlation,

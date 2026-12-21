@@ -58,6 +58,13 @@ enum CloseTarget {
         tab: TabId,
     },
     /// A Rex workspace, ended on its device only after this confirmation.
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "linux")),
+        allow(
+            dead_code,
+            reason = "2026-12-21: the Rex end action exists only where Rex connects"
+        )
+    )]
     RexSession {
         /// The device that owns the workspace, as the roster names it.
         target: Option<String>,
@@ -251,6 +258,13 @@ impl CloseConfirmation {
 
     /// A confirmation for ending a Rex workspace, named by `label` as Rex
     /// lists it and warned by `interrupts` when agents are busy there.
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "linux")),
+        allow(
+            dead_code,
+            reason = "2026-12-21: the Rex end action exists only where Rex connects"
+        )
+    )]
     pub(super) fn of_rex(
         target: Option<String>,
         session_id: String,
@@ -277,6 +291,13 @@ impl CloseConfirmation {
 
     /// The name the dialog prints for its target.
     #[cfg(test)]
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "linux")),
+        allow(
+            dead_code,
+            reason = "2026-12-21: the Rex end action exists only where Rex connects"
+        )
+    )]
     pub(super) fn label(&self) -> &str {
         &self.label
     }
@@ -284,6 +305,13 @@ impl CloseConfirmation {
     /// Whether the destructive button holds the selection. Cancel is the
     /// default on every confirmation.
     #[cfg(test)]
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "linux")),
+        allow(
+            dead_code,
+            reason = "2026-12-21: the Rex end action exists only where Rex connects"
+        )
+    )]
     pub(super) fn confirm_selected(&self) -> bool {
         self.confirm_selected
     }

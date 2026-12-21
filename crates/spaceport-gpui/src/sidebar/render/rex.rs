@@ -14,10 +14,9 @@ use crate::{
 use gpui::{prelude::*, *};
 use spaceport_client::protocol::AgentStatus;
 use spaceport_rex_client::State;
-use spaceport_sidebar::{
-    metrics::{ARROW_RESERVE, line_height},
-    row::{RowIcon, RowKind, RowTree, row},
-};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use spaceport_sidebar::metrics::{ARROW_RESERVE, line_height};
+use spaceport_sidebar::row::{RowIcon, RowKind, RowTree, row};
 
 pub(in crate::sidebar) fn status(state: Option<State>) -> AgentStatus {
     match state {

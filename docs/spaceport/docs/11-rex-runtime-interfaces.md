@@ -227,8 +227,10 @@ stall another (RX20).
 Creation is the reference implementation (`control::session::create_session`): a fresh connection,
 the verified pin, one submit, and a receipt carrying the session and block IDs. Ending a
 workspace is the first non-create effect (`control::layout::end_session`): the same fresh verified
-connection and one `session.destroy`, with a lost reply read back from a fresh roster. A lost or
-invalid receipt is an unknown outcome, not a refusal and not a success. Reconciliation reads the
+connection and one `session.destroy`, with a lost reply read back from a fresh roster. A
+not-found reply on an end is treated the same way as a lost reply, so a target already gone settles
+as `Applied` from the roster rather than as `Rejected`. A lost or invalid receipt is an unknown
+outcome, not a refusal and not a success. Reconciliation reads the
 roster for the exact target and looks for the intended effect; a matching label is not proof. A
 partial outcome stays visible, and nothing is rolled back automatically.
 

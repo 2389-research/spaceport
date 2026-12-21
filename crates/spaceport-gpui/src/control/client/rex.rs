@@ -165,7 +165,7 @@ pub(super) fn agents(context: &Context, _filter: Filter) -> crate::Result<Output
     }
 }
 
-/// `rex receipt`: what became of the last New Workspace this app asked a
+/// `rex receipt`: what became of the last Rex mutation this app asked a
 /// device for, in the app's words, and the record itself as JSON.
 fn receipt(context: &Context) -> crate::Result<Output> {
     match context.call(Request::Rex, RexOp::Receipt {})? {

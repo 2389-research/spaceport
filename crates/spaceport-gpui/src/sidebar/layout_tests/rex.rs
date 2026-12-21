@@ -672,3 +672,56 @@ fn rex_agent_a11y_names_say_the_report_activity(cx: &mut gpui::TestAppContext) {
         &format!("pi, running tests, {working}, studio, lab")
     );
 }
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
+fn rex_end_row_action_names_its_workspace_and_does_not_select_it(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let mut monitor = crate::rex::Monitor::alongside_herdr();
+        monitor.device = Some("lab".into());
+        monitor.publish(sessions());
+        monitor.register(cx);
+        let mut view = fixture_window(window, cx);
+        view.live.snapshot = Some(Arc::new(snapshot(1)));
+        view
+    });
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    // The first workspace is selected; the second row's action must not move it.
+    let first = cx.debug_bounds("rex-row-0").unwrap();
+    cx.simulate_click(first.center(), Modifiers::default());
+    cx.run_until_parked();
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    view.read_with(cx, |view, cx| assert_eq!(view.rex_space_id(cx), Some("s")));
+    cx.simulate_accessibility_activation();
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let end_label = crate::i18n::fl!("sidebar-rex-end-action");
+    let end_label = end_label.as_ref();
+    let tree = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .unwrap_or_else(|| panic!("accessibility was activated"));
+    let tree: serde_json::Value = serde_json::from_str(&tree).unwrap();
+    let actions = tree["nodes"]
+        .as_object()
+        .unwrap()
+        .values()
+        .filter(|node| {
+            node["aria"]["role"] == "Button" && node["aria"]["label"].as_str() == Some(end_label)
+        })
+        .count();
+    assert!(
+        actions >= 2,
+        "each live workspace row exposes End Workspace…: {tree}"
+    );
+    let action = cx.debug_bounds("rex-end-1").unwrap();
+    cx.simulate_click(action.center(), Modifiers::default());
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.rex_space_id(cx), Some("s"));
+        assert_eq!(view.menu.page, Some(crate::menu::Page::ConfirmClose));
+        assert_eq!(
+            view.menu.close.as_ref().map(|close| close.label()),
+            Some("orchard")
+        );
+    });
+}

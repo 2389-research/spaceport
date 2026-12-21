@@ -32,7 +32,7 @@ serde_json.workspace = true
 integration-test = []
 
 # The stream guard, verified pin and terminal attachment a live connection
-# holds, and the one creation command an operation sends, are all macOS and
+# holds, and the mutation commands an operation sends, are all macOS and
 # Linux only in the client, so the dependencies are
 # declared the same way.
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]

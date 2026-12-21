@@ -1,5 +1,5 @@
 // ABOUTME: End one Rex workspace on a verified connection without replaying a lost request.
-// ABOUTME: Treat a lost or cut reply as unknown and leave the outcome to a fresh roster read.
+// ABOUTME: Treat a lost, cut or not-found reply as unknown and leave the outcome to a fresh roster read.
 use super::{Control, Error, Reply, Result};
 use crate::device::Channel;
 use serde_json::json;
@@ -45,7 +45,10 @@ pub(super) fn submit<S: std::io::Read + std::io::Write>(
     let reply = control
         .call("session.destroy", payload)
         .map_err(|error| match error {
-            crate::Error::Control(Error::Denied | Error::Refused(_) | Error::Moving) => error,
+            // A refusal says the end did not happen. A gone target is settled
+            // from a fresh roster by the caller, like a lost reply, so the
+            // direct reply and reconcile never disagree about the same state.
+            crate::Error::Control(Error::Denied | Error::Refused(_)) => error,
             _ => Error::EndUnknown(Box::new(error)).into(),
         })?;
     // A close failure cannot undo a confirmed end.

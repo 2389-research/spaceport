@@ -10,6 +10,7 @@ use crate::{
 };
 use spaceport_control_protocol::protocol::rex::Failure;
 
+mod end;
 mod outcome;
 mod reconcile;
 mod refusals;

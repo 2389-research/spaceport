@@ -366,7 +366,7 @@ fn a_workspace_that_appeared_without_proof_is_named_for_review() {
 #[test]
 fn every_local_refusal_says_what_to_do_instead() {
     let mut steps = Vec::new();
-    for error in [Error::Busy, Error::Pending, Error::Unverified] {
+    for error in [Error::Busy, Error::Gone, Error::Pending, Error::Unverified] {
         let record = receipt::refused(error);
         assert_eq!(record.outcome, Outcome::Refused);
         assert_eq!(record.session_id, None);
@@ -475,10 +475,9 @@ fn an_end_settles_only_when_its_session_leaves_the_roster() {
         Settled::Unsettled
     ));
     // Gone from a fresh roster: the end is confirmed by the target leaving.
-    assert!(matches!(
-        intent.settle(&roster_with(&[("t", 1)])),
-        Settled::Ended(subject) if subject.as_ref() == "s"
-    ));
+    let gone = intent.settle(&roster_with(&[("t", 1)]));
+    assert!(matches!(&gone, Settled::Ended(subject) if subject.as_ref() == "s"));
+    assert_eq!(gone.answer(), Ok(Applied::Ended("s".into())));
     // Another workspace leaving settles nothing.
     assert!(matches!(
         intent.settle(&roster_with(&[("s", 1)])),

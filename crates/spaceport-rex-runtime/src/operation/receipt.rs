@@ -80,6 +80,9 @@ pub(super) fn refused(error: Error) -> Record {
         // A request that is already out keeps its own receipt, so this reading
         // is what a caller of `refused` would otherwise have to guess.
         Error::Pending => "A request is already out; its own receipt settles when Rex answers.",
+        Error::Gone => {
+            "The workspace is no longer listed; `spaceport rex list` shows what remains."
+        }
         Error::Unverified => "Connect a Rex device in Devices, then ask again.",
     };
     record(Outcome::Refused, None, None, next.into(), None)

@@ -656,12 +656,18 @@ The metadata-only preview refuses focus. If the pane disconnects, choose another
 
 `spaceport rex end SESSION_ID [--target TARGET]` asks the app to end one Rex
 workspace on its device. It writes `session.destroy` once on a fresh verified
-connection; a lost reply is read back from a fresh roster and never sent again.
-If two devices share `SESSION_ID`, name one with `--target TARGET`; without it
-the command refuses rather than guess. A named target or session the app does
-not hold exits 5. The answer is the in-flight receipt naming the operation, its
-effect and target and the session as `subject`; `rex receipt` reports what
-became of it. Every outcome exits 0, and nothing is sent to a device to answer.
+connection; a lost, cut or not-found reply is read back from a fresh roster and
+never sent again. If two devices share `SESSION_ID`, name one with `--target
+TARGET`; without it the command refuses rather than guess. A named target or
+session the app does not hold exits 5. The answer is the in-flight receipt
+naming the operation, its effect and target and the session as `subject`;
+`rex receipt` reports what became of it. A printed receipt exits 0, and reading
+it never contacts a device. A refusal before dispatch exits 1 (failed) or 6
+(busy, a dialog is open). The CLI dispatches the named request directly,
+without the sidebar dialog: as `spaceport tab close` and `spaceport chat
+clear-queue` do, the command names its target and its answer reports the
+operation it recorded, while the sidebar's End Workspace… action always asks
+first.
 
 `spaceport rex receipt` reports what became of the last Rex mutation this app
 asked a device for, and the step that follows it. The outcome is one of

@@ -114,7 +114,7 @@ pub enum RexOp {
         id: String,
         seconds: u64,
     },
-    /// What became of the last New Workspace this app asked a device for: the
+    /// What became of the last Rex mutation this app asked a device for: the
     /// outcome a person read in the window, and the step that follows it.
     /// Nothing is sent to a device to answer.
     Receipt {},

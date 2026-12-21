@@ -270,7 +270,7 @@ spaceport rex end SESSION_ID [--target TARGET]
     when two hosts share it. Prints the in-flight receipt naming the operation,
     effect, target and subject; `rex receipt` reports what became of it.
 spaceport rex receipt
-    What became of the last New Workspace this app asked a device for: created,
+    What became of the last Rex mutation this app asked a device for: created,
     applied, partial, rejected, refused, undispatched, needs_review, in_flight
     or none, the operation it answers (its run-local ID, effect and
     verified-target fingerprint), the workspace it names or the subject it
