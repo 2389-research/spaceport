@@ -16,7 +16,7 @@ A run with Rex on and nothing registered answered three of the five reads with
 | Read | Before | Now |
 | --- | --- | --- |
 | `rex list` | answered from the catalog | unchanged |
-| `rex agents` | `Unsupported` with an empty registry | the empty `rex.fleet.v1` document, exit 0, and one text line "No Rex device is connected" |
+| `rex agents` | `Unsupported` with an empty registry | the empty `rex.fleet.v2` document, exit 0, and one text line "No Rex device is connected" |
 | `rex watch` | `Unsupported` with an empty registry | parks and wakes on the empty fleet; a reader with no cursor is answered by the first wake |
 | `rex receipt` | `Unsupported` with no current device | `spaceport_rex_runtime::operation::Ledger::default().report()` — the runtime's own `receipt::none` |
 | `rex doctor` | answered from the catalog | unchanged |

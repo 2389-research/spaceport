@@ -134,7 +134,7 @@ fn a_run_with_rex_on_and_nothing_connected_answers_every_read(cx: &mut gpui::Tes
 
     // `agents` is the empty fleet document, and nothing else.
     let agents = reply(app.read(RexOp::Agents {}, cx));
-    assert_eq!(agents, json!({"schema": "rex.fleet.v1", "devices": []}));
+    assert_eq!(agents, json!({"schema": "rex.fleet.v2", "devices": []}));
 
     // A watch reader with no cursor is answered by the first wake, even with
     // no device registered, so nothing parks.
@@ -146,7 +146,7 @@ fn a_run_with_rex_on_and_nothing_connected_answers_every_read(cx: &mut gpui::Tes
         },
         cx,
     ));
-    assert_eq!(watch["schema"], "rex.fleet.v1");
+    assert_eq!(watch["schema"], "rex.fleet.v2");
     assert_eq!(watch["devices"], json!([]));
     assert!(
         watch["next"]
