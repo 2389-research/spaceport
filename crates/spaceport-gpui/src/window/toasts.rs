@@ -13,10 +13,26 @@ use std::{sync::TryLockError, task::Poll, time::Instant};
 
 mod badge;
 mod card;
+
+pub(crate) use card::chrome;
+
+use super::flash::Tone;
 pub(crate) mod motion;
 
 use card::Look;
 use motion::{Drawn, Key};
+
+/// The badge a flash wears: its tone's icon on the card's disc with the tone's
+/// accent dot — the same `badge::circle` a toast wears, so a reader's own
+/// feedback and a daemon notice read as one family.
+pub(crate) fn tone_badge(tone: Tone, theme: &crate::config::Theme, accent: u32) -> Div {
+    let path = match tone {
+        Tone::Success => "icons/check.svg",
+        Tone::Warning => "icons/bell.svg",
+        Tone::Hint => "icons/note.svg",
+    };
+    badge::circle(badge::Mark::Icon(path), theme, accent).debug_selector(|| "flash-badge".into())
+}
 
 impl SpaceportWindow {
     pub(crate) fn click_toast(&mut self, source: &ConnectionRef, id: u64, cx: &mut Context<Self>) {
