@@ -1,7 +1,5 @@
-//! Why a palette action or project lookup failed.
-//!
-//! The app words every variant (`crates/spaceport-gpui/src/i18n/errors/palette.rs`);
-//! the text here is what `to_string()` answers before that.
+//! Why a palette action or project lookup failed. Each variant's `Display` text
+//! is the sentence a window shows (docs/i18n.md, Error sentences).
 
 use std::io;
 
