@@ -338,7 +338,7 @@ final class BriefingDetailViewTests: XCTestCase {
         }
     }
 
-    func testTheDetailTerminalShortcutNamesTheHostForDuplicateNames() throws {
+    func testTheDetailTerminalShortcutNamesTheAgentsLocation() throws {
         let view = projection(observations: [observation()])
         let visit = tapped(try rosterKey(of: observation()), in: view)
         let item = try detailItem(visit, in: view, name: name)

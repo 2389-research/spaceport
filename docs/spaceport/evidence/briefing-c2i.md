@@ -109,7 +109,7 @@ host or wall clock is read.
   untouched; a retained report returns `.stay(.offline)` with
   `Terminal needs an active, verified connection.` and calls nothing; an outcome
   that names another row offers no detail shortcut.
-- `testTheDetailTerminalShortcutNamesTheHostForDuplicateNames`: with a location
+- `testTheDetailTerminalShortcutNamesTheAgentsLocation`: with a location
   the detail Terminal announcement is
   `Terminal, Mira, default · laptop · laptop.example`; a blank location and the
   default one-argument call keep `Terminal, Mira`.
@@ -328,6 +328,107 @@ the repository simulator tests cannot build under Xcode 26.0.1 because
 `TerminalHeader.swift` needs the iOS 27.1 SDK, and `SessionScreen.swift`'s
 pre-existing `terminalContent` expression exceeds Xcode 26.0.1's type-check
 budget (same as B4/B5I/B6I).
+
+## Review follow-up
+
+Both reviewers returned **APPROVE** on `feat/762-briefing-c2i` (no P0/P1; P2
+notes only). This round addresses the P2s and records the remaining notes.
+
+- **P2 (production) — duplicate `⌘↩` registration in the regular size class.**
+  On iPad the roster footer Terminal and the detail Terminal are both on screen
+  with the same `.keyboardShortcut(.return, modifiers: .command)`. The intent
+  is now documented in `BriefingTerminalShortcut`'s doc comment: both surfaces
+  deliberately carry the shortcut because both gates derive from the same
+  `visit.route` outcome, so whichever one SwiftUI resolves opens the identical
+  verified pane for the row the person chose. No behaviour changed.
+- **P2 (tests) — test name promised more than its fixture constructs.**
+  Renamed `testTheDetailTerminalShortcutNamesTheHostForDuplicateNames` to
+  `testTheDetailTerminalShortcutNamesTheAgentsLocation`, which is what its
+  single observation on one host checks. The roster's duplicate-name coverage
+  is unchanged.
+- **P2 notes.** Human verification of the interactive mockup is still
+  outstanding (`spaceport-briefing-c2i`, v1; no visible change this round, so
+  the mockup and renders were not republished). Device hardware-keyboard
+  presses, VoiceOver announcements, Dynamic Type and the UI tests remain manual
+  QA, and the repository app-target suite remains with CI `xcode-27`.
+
+What ran this round (from `/Users/clint/code/spaceport/.worktrees/762-briefing-c2i`):
+
+```sh
+xcodebuild -project SpaceportMobile.xcodeproj -scheme SpaceportMobile -configuration Debug \
+  -destination "id=EC1B1A34-81F5-4A58-B485-BCB249C61DCC" CODE_SIGNING_ALLOWED=NO test
+```
+
+(The minimal `/tmp/c2i/harness`; the render fixture was not rerun because no
+production view code changed this round.)
+
+```text
+Test Suite 'BriefingDetailViewTests' passed at 2026-12-21 04:50:58.890.
+	 Executed 14 tests, with 0 failures (0 unexpected) in 0.030 (0.035) seconds
+Test Suite 'BriefingEntryTests' passed at 2026-12-21 04:50:58.928.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.034 (0.037) seconds
+Test Suite 'BriefingRosterRowsTests' passed at 2026-12-21 04:50:58.945.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.011 (0.017) seconds
+Test Suite 'BriefingRosterScreenTests' passed at 2026-12-21 04:50:59.020.
+	 Executed 17 tests, with 0 failures (0 unexpected) in 0.068 (0.074) seconds
+Test Suite 'BriefingRosterSelectionTests' passed at 2026-12-21 04:50:59.037.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 0.014 (0.017) seconds
+Test Suite 'BriefingRosterTests' passed at 2026-12-21 04:50:59.047.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.008 (0.010) seconds
+Test Suite 'BriefingRosterViewTests' passed at 2026-12-21 04:50:59.067.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.013 (0.020) seconds
+Test Suite 'BriefingRouteTests' passed at 2026-12-21 04:50:59.097.
+	 Executed 11 tests, with 0 failures (0 unexpected) in 0.014 (0.030) seconds
+Test Suite 'BriefingVisitTests' passed at 2026-12-21 04:50:59.125.
+	 Executed 10 tests, with 0 failures (0 unexpected) in 0.023 (0.027) seconds
+Test Suite 'SessionDestinationTests' passed at 2026-12-21 04:50:59.135.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.009 (0.010) seconds
+Test Suite 'SyntheticBriefingRosterFixtureTests' passed at 2026-12-21 04:50:59.219.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.082 (0.084) seconds
+Test Suite 'SpaceportMobileTests.xctest' passed at 2026-12-21 04:50:59.219.
+	 Executed 93 tests, with 0 failures (0 unexpected) in 0.307 (0.364) seconds
+Test Suite 'All tests' passed at 2026-12-21 04:50:59.220.
+	 Executed 93 tests, with 0 failures (0 unexpected) in 0.307 (0.365) seconds
+** TEST SUCCEEDED **
+```
+
+`xcrun swiftc -parse` on the changed Swift files (`BriefingTerminalShortcut.swift`,
+`BriefingDetailView.swift`, `BriefingRosterScreen.swift`,
+`BriefingDetailViewTests.swift`, `BriefingRosterScreenTests.swift`): exit 0, no
+diagnostics.
+
+```sh
+just check-file-size && just check-sorted && just check-conventions && just check-i18n && just format-check
+```
+
+```text
+bash scripts/check-file-size.sh
+All source files are within 1000 lines.
+python3 scripts/test_check_sorted.py
+..........
+----------------------------------------------------------------------
+Ran 10 tests in 0.000s
+
+OK
+python3 scripts/check-sorted.py
+All keep-sorted regions are sorted.
+python3 scripts/test_check_conventions.py
+............
+----------------------------------------------------------------------
+Ran 12 tests in 0.026s
+
+OK
+python3 scripts/check-conventions.py
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_check_i18n.py
+...................
+----------------------------------------------------------------------
+Ran 19 tests in 0.003s
+
+OK
+python3 scripts/check-i18n.py
+2666 messages in 122 files are valid and used.
+cargo fmt --all -- --check
+```
 
 ## Not run
 

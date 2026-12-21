@@ -19,10 +19,14 @@ enum BriefingTerminalActivation<Anchor> {
 /// Both surfaces draw the same separate Terminal target and give it the same
 /// hardware-keyboard shortcut, and both hand it to the same activation below,
 /// so the row and the detail open the exact same verified pane through
-/// `SessionScreen.openBriefingTerminal`. Activating never previews, replaces a
-/// session, sends input, replays anything or substitutes the focused pane: a
-/// refused route returns `.stay` with the existing refusal wording so the
-/// person stays in Briefing and reads what changed.
+/// `SessionScreen.openBriefingTerminal`. In the regular size class both
+/// surfaces are on screen and both register the shortcut. That is deliberate:
+/// both gates derive from the same `visit.route` outcome, so whichever one
+/// SwiftUI resolves opens the identical verified pane for the row the person
+/// chose. Activating never previews, replaces a session, sends input, replays
+/// anything or substitutes the focused pane: a refused route returns `.stay`
+/// with the existing refusal wording so the person stays in Briefing and reads
+/// what changed.
 enum BriefingTerminalShortcut {
     /// The shortcut's key: Return, paired with Command so selecting a row
     /// never opens its Terminal.
