@@ -217,6 +217,37 @@ internal class BriefingVisit {
     }
 
     /**
+     * Opens the terminal for one roster row [key] drawn in [drawnIn], because a row shortcut asked
+     * for Terminal itself at [position].
+     *
+     * The row is validated by [BriefingRoute.validate] against [view] in [generation] exactly as a
+     * tap is, and a refused route binds nothing: the row is chosen only when its route is ready and
+     * the caller is about to enter that terminal, so a refusal leaves the selection as it stood and
+     * the roster the caller already drew still matches it. A request while a visit is in hand
+     * changes nothing, and nothing is focused, resized, attached to, spawned, connected, sent or
+     * replayed here.
+     */
+    fun openTerminalFor(
+        view: MobileView,
+        generation: Long,
+        key: RosterKey,
+        drawnIn: Long,
+        position: Int,
+    ): BriefingTerminal {
+        if (visiting != null) return BriefingTerminal.AlreadyVisiting
+        val bound = RosterSelection(key, drawnIn)
+        return when (val route = BriefingRoute.validate(view, generation, bound)) {
+            is BriefingRoute.Ready -> {
+                chosen = route.anchor.selection
+                visiting = InHand(route.anchor, position)
+                BriefingTerminal.Opened(route)
+            }
+
+            is BriefingRoute.Refused -> BriefingTerminal.Refused(route.reason)
+        }
+    }
+
+    /**
      * Ends the visit in hand and answers the row it left and the caller's own place, or null when
      * no visit was in hand.
      *

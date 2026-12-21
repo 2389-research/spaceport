@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.text.InputType
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.widget.*
@@ -679,8 +680,10 @@ class MainActivity : ComponentActivity(), Pages {
      * and marked with the row the screen selected by its stable key, with each session's review
      * marker read from the app's own [AgentCatalog] marks. Each row is one accessibility stop that
      * speaks its name, the daemon's status, the observation, its review marker and the selection;
-     * a note about the list claims nothing about any agent. Nothing here focuses, resizes, attaches
-     * to or sends input to a terminal: Terminal asks [openBriefingTerminal].
+     * a note about the list claims nothing about any agent. The bar's Terminal control names the
+     * selected row's session and shows the hardware keyboard shortcut, and [dispatchKeyEvent]
+     * asks the same request for a focused row. Nothing here focuses, resizes, attaches to or sends
+     * input to a terminal: the Terminal control and the shortcut ask [openBriefingTerminal].
      */
     private fun drawBriefing(c: SessionController, view: MobileView) {
         val host = phone.selected ?: return
@@ -700,6 +703,7 @@ class MainActivity : ComponentActivity(), Pages {
             bar.addView(ui.text("Briefing", 20, ui.ink, true).apply { maxLines = 1 }, LinearLayout.LayoutParams(0, -2, 1f))
             val terminal = ui.button("Terminal") { openBriefingTerminal() }
             bar.addView(terminal)
+            bar.addView(ui.shortcutKeycap(BRIEFING_TERMINAL_SHORTCUT))
             root.addView(bar)
             val roster = BriefingRosterView(this, ::briefingName, ::onBriefingRow).apply {
                 setPadding(ui.dp(14), ui.dp(8), ui.dp(14), ui.dp(24))
@@ -716,8 +720,8 @@ class MainActivity : ComponentActivity(), Pages {
         briefingTerminal?.apply {
             isEnabled = chosen != null
             contentDescription = chosen?.let { selection ->
-                "Open the existing terminal for ${briefingName(selection.key).ifEmpty { UNNAMED_AGENT }}"
-            } ?: "Terminal"
+                briefingTerminalSpeech(briefingName(selection.key).ifEmpty { UNNAMED_AGENT })
+            } ?: BRIEFING_TERMINAL_IDLE_SPEECH
         }
     }
 
@@ -850,12 +854,75 @@ class MainActivity : ComponentActivity(), Pages {
         val view = c.view ?: return
         val screen = phone.briefing ?: return
         val position = briefingScroll?.scrollY ?: 0
-        when (val terminal = screen.openTerminal(host, view, c.connectionGeneration, position)) {
-            is BriefingTerminalChoice.Ready -> open(host, terminal.row)
-            is BriefingTerminalChoice.Withheld -> toast(terminalWithheld(terminal.reason))
+        answerBriefingTerminal(host, screen.openTerminal(host, view, c.connectionGeneration, position))
+    }
+
+    /**
+     * Acts on a Terminal request: a ready answer hands the existing walk its exact row, and a
+     * withheld answer states the existing words while the person stays in Briefing.
+     */
+    private fun answerBriefingTerminal(host: HostProfile, choice: BriefingTerminalChoice) {
+        when (choice) {
+            is BriefingTerminalChoice.Ready -> open(host, choice.row)
+            is BriefingTerminalChoice.Withheld -> toast(terminalWithheld(choice.reason))
             BriefingTerminalChoice.NothingChosen -> {}
             BriefingTerminalChoice.AlreadyVisiting -> {}
         }
+    }
+
+    /**
+     * Answers the Briefing Terminal shortcut before the focused control sees it.
+     *
+     * On the Briefing roster and detail, Control+Enter asks for the selected row's existing
+     * terminal through the same route validation the Terminal controls use: a focused roster
+     * row's own key when a row holds focus, otherwise the selected row. A ready route hands the
+     * exact pane to the existing open walk; a withheld one states why and leaves the person in
+     * Briefing. Every other key, and every key on the terminal, stays with the focused view.
+     */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if ((page == "briefing" || page == "briefing-detail") && phone.briefing != null) {
+            val press = briefingKeypress(event)
+            if (press != null && briefingTerminalShortcut(press)) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && !shortcutBlocked()) {
+                    val host = phone.selected
+                    val c = active
+                    val view = c?.view
+                    val screen = phone.briefing
+                    if (host != null && c != null && view != null && screen != null) {
+                        val position = briefingScroll?.scrollY ?: 0
+                        val answer =
+                            if (page == "briefing-detail") {
+                                briefingDetailShortcut(
+                                    press, event.repeatCount > 0, screen, host, view,
+                                    c.connectionGeneration, position,
+                                )
+                            } else {
+                                val focused = currentFocus?.takeIf { it.parent === briefingRoster }?.tag as? RosterKey
+                                briefingRosterShortcut(
+                                    press, event.repeatCount > 0, screen, host, view,
+                                    c.connectionGeneration, focused, position,
+                                )
+                            }
+                        if (answer is BriefingShortcutAnswer.Requested) answerBriefingTerminal(host, answer.choice)
+                    }
+                }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    /** The pure key press one hardware key event reports, or null for any other action. */
+    private fun briefingKeypress(event: KeyEvent): BriefingKeypress? {
+        if (event.action != KeyEvent.ACTION_DOWN && event.action != KeyEvent.ACTION_UP) return null
+        val enter = event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
+        return BriefingKeypress(
+            enter = enter,
+            ctrl = event.isCtrlPressed,
+            alt = event.isAltPressed,
+            shift = event.isShiftPressed,
+            meta = event.isMetaPressed,
+        )
     }
 
     private fun render() {

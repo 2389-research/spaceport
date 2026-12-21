@@ -389,6 +389,7 @@ On Android, **Settings → Agents → Open agents in Briefing** saves the same c
 It ships off, so a tap on Home opens that agent's terminal as it always has; turned on, the tap opens that session's Briefing roster.
 The roster lists each agent session by its stable key and states each report's age, or that its time is unavailable. Choosing a row opens that session's detail: its latest report, that no change history is held, the **Terminal** target, and — for finished work — the app's own **Mark reviewed** control. Back returns to the same roster row, and no other row's marker moves.
 Its Terminal button opens a selected row only while the projection still places that row's pane, and states why when it does not.
+With a hardware keyboard, Control+Enter on the roster opens the focused row's exact terminal, or the selected row's when no row is focused, and on the detail opens that detail row's terminal through the same route check and refusal; both Terminal controls show a Ctrl+Enter keycap.
 Only a Home agent row reads the choice: a saved session row, Workspaces, the Resume terminal shortcut and the widget go straight to the session.
 Back from a session that would discard unsent text still asks first, including after the screen is recreated.
 
