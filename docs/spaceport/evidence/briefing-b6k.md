@@ -313,7 +313,9 @@ exit=0
 
 (The `origin/main` move `8d8f8b7484..ca0c94502d` changed only Rust GPUI listening-port and
 port-forward files under `crates/` and `docs/state-machines.md`; none overlaps this Android
-change, and the branch is rebased onto it.)
+change, and the branch is rebased onto it. The four repository checks and
+`git diff --check` were run again on the clean, rebased tree with the same `exit=0` and the
+same output above.)
 
 Static checks over the new Kotlin and the mockup script (what was possible without a Kotlin
 compiler):
