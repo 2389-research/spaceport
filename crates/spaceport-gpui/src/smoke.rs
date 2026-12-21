@@ -69,7 +69,6 @@ macro_rules! fixtures {
 
 fixtures! {
     // keep-sorted start
-    about_measure: "smoke_about_measure.rs", Some("HERDR_TEST_ABOUT_MEASURE");
     #[cfg(target_os = "macos")]
     briefing_return: "smoke_briefing_return.rs", Some("HERDR_TEST_BRIEFING_RETURN_SHOT");
     #[cfg(target_os = "macos")]

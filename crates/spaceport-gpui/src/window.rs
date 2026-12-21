@@ -581,8 +581,6 @@ impl SpaceportWindow {
     /// alone, with the box's own keys and reading position kept, and no further
     /// picture asked for until the box opens again.
     pub(crate) fn advance_about(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        #[cfg(feature = "integration-test")]
-        let _measure = crate::about::measure::scope(crate::about::measure::Kind::Advance);
         if self.about.route == crate::about::Route::Document && self.about_frame.read(cx).failed() {
             self.fall_back_to_plain(window, cx);
             return;
