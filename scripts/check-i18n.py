@@ -32,6 +32,12 @@ desktop entry `Comment[tag]` (the plain `Comment` is English); and each
 `assets/macos/<tag>.lproj`, which is optional, installer file, and
 `Comment[tag]` is for one of them.
 
+An English message that repeats an error's `Display` text is a duplicate
+(docs/i18n.md, Error sentences): its text, when the message has no
+placeables, is compared with every `#[error("…")]` Display literal in the
+crates. A UI label that merely coincides with a Display takes the comment
+`# i18n: label` on a line above its message.
+
     python3 scripts/check-i18n.py
 """
 
@@ -46,7 +52,7 @@ from pathlib import Path
 
 FALLBACK = "en-US"
 IDENTIFIER = r"[a-zA-Z][a-zA-Z0-9_-]*"
-MESSAGE = re.compile(rf"^({IDENTIFIER})\s*=")
+MESSAGE = re.compile(rf"^({IDENTIFIER})\s*=(.*)")
 REFERENCE = re.compile(rf"\{{\s*({IDENTIFIER})(?:\.{IDENTIFIER})?\s*\}}")
 LITERAL = re.compile(r"\"([a-z][a-z0-9-]*)\"")
 LOCALIZED_KEY = re.compile(r"^\w+\[([^\]]+)\]=", re.MULTILINE)
@@ -57,6 +63,7 @@ INSTALLER = Path("scripts/release/installer")
 DESKTOP_ENTRY = Path("scripts/release/spaceport.desktop")
 MIGRATED = "// i18n: migrated"
 DATA = "// i18n: data"
+LABEL = "# i18n: label"
 # A capitalized word, or two lowercase words with a space between, outside
 # format placeholders.
 ENGLISH = re.compile(r"\b[A-Z][a-z]+|\b[a-z]{2,} [a-z]{2,}\b")
@@ -105,6 +112,11 @@ class Ftl:
     feature: str
     # ID -> line, in file order.
     messages: dict[str, int] = field(default_factory=dict)
+    # ID -> value with its continuation lines joined, when the message has one.
+    values: dict[str, str] = field(default_factory=dict)
+    # IDs whose comment reads `# i18n: label`: UI wording that only happens to
+    # equal an error's Display text.
+    labels: set[str] = field(default_factory=set)
     references: set[str] = field(default_factory=set)
 
 
@@ -232,17 +244,49 @@ def is_test(path: Path) -> bool:
     )
 
 
+def labelled(lines: list[str], number: int) -> bool:
+    """Whether the comment directly above the line at `number` marks the
+    message as UI wording (docs/i18n.md)."""
+    above = number - 2
+    while above >= 0 and lines[above].startswith("#"):
+        comment = lines[above].strip()
+        if comment == LABEL or comment.startswith(LABEL + " "):
+            return True
+        above -= 1
+    return False
+
+
 def messages(path: Path, text: str) -> Ftl:
-    """The IDs of the file's messages, and the messages its values name.
-    Not a parser: see the module's first paragraphs."""
+    """The IDs and values of the file's messages, and the messages its values
+    name. Not a parser: see the module's first paragraphs."""
     ftl = Ftl(path, path.parent.name, path.stem)
-    for number, line in enumerate(text.splitlines(), start=1):
+    lines = text.splitlines()
+    current: str | None = None
+    parts: list[str] = []
+
+    def finish() -> None:
+        if current is not None:
+            value = " ".join(parts).strip()
+            if value:
+                ftl.values[current] = value
+
+    for number, line in enumerate(lines, start=1):
         if line.startswith("#"):
             continue
         message = MESSAGE.match(line)
         if message:
-            ftl.messages.setdefault(message.group(1), number)
+            finish()
+            current, parts = message.group(1), [message.group(2)]
+            ftl.messages.setdefault(current, number)
+            if labelled(lines, number):
+                ftl.labels.add(current)
+        elif current is not None and line[:1].isspace() and not line.lstrip().startswith("."):
+            parts.append(line.strip())
+        else:
+            finish()
+            current, parts = None, []
         ftl.references.update(REFERENCE.findall(line))
+    finish()
     return ftl
 
 
@@ -269,11 +313,47 @@ def check(files: list[Ftl], sources: dict[Path, str]) -> list[str]:
 DUPLICATES = Path("scripts/i18n-duplicate-baseline.txt")
 
 
+def display_duplicates(files: list[Ftl], sources: dict[Path, str]) -> list[str]:
+    """English messages that repeat an error's `Display` text (docs/i18n.md,
+    Error sentences). The message and the Display are compared as written, so
+    only text without placeables can match; a message marked `# i18n: label`
+    is UI wording that merely coincides and is skipped. A Display only a test
+    declares does not count."""
+    displays: dict[str, tuple[Path, int]] = {}
+    for path, text in sorted(sources.items()):
+        if is_test(path):
+            continue
+        for literal in literals(text):
+            if "#" in literal.around and literal.around[-1] == "error":
+                displays.setdefault(literal.text, (path, literal.line))
+    errors: list[str] = []
+    for ftl in files:
+        if ftl.language != FALLBACK:
+            continue
+        for name, line in ftl.messages.items():
+            value = ftl.values.get(name, "")
+            if not value or "{" in value or "}" in value or name in ftl.labels:
+                continue
+            display = displays.get(value)
+            if display is not None:
+                display_path, display_line = display
+                errors.append(
+                    f"{ftl.path}:{line}: {name} repeats the Display text of"
+                    f" {display_path}:{display_line} — show Display unless the person's"
+                    " words differ (docs/i18n.md)"
+                )
+    return errors
+
+
 def duplicates(sources: dict[Path, str], baseline: Path = DUPLICATES) -> list[str]:
     """Files that still pin an error's English Fluent sentence to its Display
     text (docs/i18n.md, ERR-L10N). The baseline may only shrink: a new
     `assert_localized` fails, and so does a listed file whose count dropped or
-    that has none left."""
+    that has none left.
+
+    Kept after `assert_localized` left the tree: the helper no longer exists,
+    so the baseline is empty, but the check still fails a reintroduced call and
+    keeps the list from growing back."""
     listed: dict[Path, int] = {}
     for line in baseline.read_text(encoding="utf-8").splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
@@ -360,6 +440,7 @@ def main() -> int:
         files.append(messages(path, path.read_text(encoding="utf-8")))
     sources = {path: path.read_text(encoding="utf-8") for path in tracked("crates/*.rs")}
     errors.extend(check(files, sources))
+    errors.extend(display_duplicates(files, sources))
     errors.extend(duplicates(sources))
     translations = sorted(
         {path.parent for path in tracked("assets/macos/*.lproj/*")}

@@ -95,7 +95,7 @@ fn a_full_worker_pool_refuses_without_reserving(cx: &mut gpui::TestAppContext) {
             let Some((flash, _)) = view.flash_shown() else {
                 panic!("missing busy warning")
             };
-            assert_eq!(flash.text.as_ref(), fl!("sidebar-rex-workspace-busy"));
+            assert_eq!(flash.text.as_ref(), Error::Busy.to_string());
         })
     });
     drop(setup);

@@ -113,7 +113,7 @@ impl SpaceportWindow {
         };
         let Some(finished) = cx.global_mut::<RexDevices>().track_input() else {
             Monitor::current_mut(cx).session.refuse(Error::Busy);
-            self.show_flash(Flash::warning(fl!("sidebar-rex-workspace-busy")), cx);
+            self.show_flash(Flash::warning(Error::Busy.to_string()), cx);
             return Err(Error::Busy);
         };
         let ticket = request.ticket.clone();
