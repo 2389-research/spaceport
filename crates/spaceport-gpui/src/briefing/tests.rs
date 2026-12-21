@@ -22,6 +22,7 @@ mod detail;
 mod history;
 mod list;
 mod mark;
+mod notices;
 mod open;
 mod return_path;
 mod roster_detail;
