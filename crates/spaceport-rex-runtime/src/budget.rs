@@ -8,8 +8,8 @@
 //!
 //! | Pool | Per device | Together | Reserved |
 //! | --- | --- | --- | --- |
-//! | Parked streams, kept for the next tab | [`PARKED_PER_DEVICE`] | [`PARKED_STREAMS`] | the rest of the pool |
-//! | Attachments alive at once | two | [`INPUT_WORKERS`] | two, finishing a detach |
+//! | Parked streams, kept for the next tab | [`PARKED_PER_DEVICE`] | [`PARKED_STREAMS`] | [`FOREGROUND_RESERVED`] for the device the user opens |
+//! | Attachments alive at once | two | [`INPUT_WORKERS`] | [`FOREGROUND_ATTACHMENTS`]: the typing stream and one finishing a detach |
 //!
 //! A queued roster is the runtime's: one slot per device, bounded by
 //! `MAX_ROSTER_BYTES` where the observer publishes it and coalesced by
@@ -32,10 +32,23 @@ pub const PARKED_STREAMS: usize = 4;
 /// room.
 pub const PARKED_PER_DEVICE: usize = 2;
 
-/// Attachments that may exist at once: the parked pool, the stream the window
-/// types into, and two that finish detaching off the UI thread after the pool
-/// charged them.
-pub const INPUT_WORKERS: usize = PARKED_STREAMS + 2;
+/// Attachments that exist beside the parked pool and belong to the foreground
+/// window's input: the stream the window types into, and one that finishes
+/// detaching off the UI thread after the pool charged it. Reserved so a full
+/// parked pool never blocks a keystroke.
+pub const FOREGROUND_ATTACHMENTS: usize = 2;
+
+/// Attachments that may exist at once: the parked pool and the
+/// [`FOREGROUND_ATTACHMENTS`] reserved for the foreground window's input.
+pub const INPUT_WORKERS: usize = PARKED_STREAMS + FOREGROUND_ATTACHMENTS;
+
+/// Parked streams the pool keeps for the foreground device: the device the
+/// user is opening is charged only when it holds the pool alone, so when the
+/// pool is full every other device's stream is charged before it and its own
+/// room is never taken. One device at [`PARKED_PER_DEVICE`] plus this
+/// reservation is the whole pool, which is what makes the room always
+/// available to the device the user opens.
+pub const FOREGROUND_RESERVED: usize = PARKED_STREAMS - PARKED_PER_DEVICE;
 
 /// Screen exports that may go unanswered before the samples stop counting as
 /// live. The screens pump asks again every 100 ms, so this is three seconds:
