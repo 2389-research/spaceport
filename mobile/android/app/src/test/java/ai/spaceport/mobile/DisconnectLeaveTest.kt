@@ -20,7 +20,7 @@ class DisconnectLeaveTest {
         }
 
     private fun preflight(host: HostProfile = work): DisconnectStep =
-        DisconnectLeave.preflight(host, drafts::get)
+        DraftLossDisconnect.preflight(host, drafts::get)
 
     private fun question(host: HostProfile = work): DisconnectStep.Ask {
         val step = preflight(host)
@@ -29,7 +29,14 @@ class DisconnectLeaveTest {
     }
 
     private fun answer(asked: DisconnectStep.Ask, host: HostProfile = work): DisconnectStep =
-        DisconnectLeave.answer(asked, host, drafts::get)
+        DraftLossDisconnect.answer(asked, host, drafts::get)
+
+    private fun messageOf(asked: DisconnectStep.Ask): String =
+        DraftLossQuestion.of(
+            asked.approval,
+            labelOf = { asked.label },
+            askedAgain = asked.reasked,
+        ).message
 
     private fun quote(message: String): String = message.substringAfter("“").substringBefore("”")
 
@@ -53,10 +60,12 @@ class DisconnectLeaveTest {
         val draft = composing("unfinished")
         drafts[work] = draft
         val asked = question()
-        assertEquals(RetainedLeave.Action.Disconnect, asked.approval.action)
-        assertEquals(work, asked.approval.host)
-        assertSame(draft.owner, asked.approval.draft.owner)
-        assertEquals("unfinished", asked.approval.draft.note)
+        val action = asked.approval.action as DraftLossAction.Disconnect
+        val entry = asked.approval.drafts.single()
+        assertEquals(work, action.host)
+        assertEquals(work, entry.host)
+        assertSame(draft.owner, entry.draft.owner)
+        assertEquals("unfinished", entry.draft.note)
         assertEquals("work › 1 › shell", asked.label)
         assertFalse(asked.reasked)
         assertEquals("unfinished", draft.note)
@@ -76,7 +85,7 @@ class DisconnectLeaveTest {
         draft.note = "unfinished, then ship"
         val again = reask(asked)
         assertTrue(again.reasked)
-        assertEquals("unfinished, then ship", again.approval.draft.note)
+        assertEquals("unfinished, then ship", again.approval.drafts.single().draft.note)
         assertEquals("unfinished, then ship", draft.note)
         assertTrue(draft.canSend(pane))
         assertSame(DisconnectStep.Disconnect, answer(again))
@@ -89,7 +98,7 @@ class DisconnectLeaveTest {
         draft.retarget(otherPane, "work › 2 › shell")
         val again = reask(asked)
         assertTrue(again.reasked)
-        assertEquals(otherPane, again.approval.draft.destination)
+        assertEquals(otherPane, again.approval.drafts.single().draft.destination)
         assertEquals("work › 2 › shell", again.label)
     }
 
@@ -97,11 +106,11 @@ class DisconnectLeaveTest {
         drafts[work] = composing("unfinished")
         val asked = question()
         val recreated = composing("unfinished")
-        assertNotSame(asked.approval.draft.owner, recreated.owner)
+        assertNotSame(asked.approval.drafts.single().draft.owner, recreated.owner)
         drafts[work] = recreated
         val again = reask(asked)
         assertTrue(again.reasked)
-        assertSame(recreated.owner, again.approval.draft.owner)
+        assertSame(recreated.owner, again.approval.drafts.single().draft.owner)
     }
 
     @Test fun aDraftSentWhileTheQuestionWasOpenInvalidatesTheAnswer() {
@@ -126,12 +135,12 @@ class DisconnectLeaveTest {
         drafts[lab] = composing("lab work")
         val asked = question()
         val forLab = reask(asked, lab)
-        assertEquals(lab, forLab.approval.host)
-        assertEquals("lab work", forLab.approval.draft.note)
-        assertEquals(work, asked.approval.host)
+        assertEquals(lab, (forLab.approval.action as DraftLossAction.Disconnect).host)
+        assertEquals("lab work", forLab.approval.drafts.single().draft.note)
+        assertEquals(work, (asked.approval.action as DraftLossAction.Disconnect).host)
         assertEquals("unfinished", drafts.getValue(work).note)
-        val reasked = DisconnectLeave.message(forLab, lab)
-        assertTrue(reasked.startsWith(DisconnectLeave.REASKED))
+        val reasked = messageOf(forLab)
+        assertTrue(reasked.startsWith(DraftLossQuestion.DISCONNECT_REASKED))
         assertTrue(reasked.contains("“lab work”"))
     }
 
@@ -139,15 +148,18 @@ class DisconnectLeaveTest {
         drafts[work] = composing("unfinished")
         drafts[lab] = composing("lab work")
         val asked = question()
-        val afterSession = DisconnectLeave.message(reask(asked, lab), lab)
+        val afterSession = messageOf(reask(asked, lab))
         drafts.getValue(work).note = "unfinished, then ship"
-        val afterDraft = DisconnectLeave.message(reask(asked), work)
+        val afterDraft = messageOf(reask(asked))
         assertEquals(
             "one wording covers both reasons, so it names neither alone",
             afterSession.substringBefore("\n\n"),
             afterDraft.substringBefore("\n\n"),
         )
-        assertTrue("the wording covers a changed session", DisconnectLeave.REASKED.contains("session"))
+        assertTrue(
+            "the wording covers a changed session",
+            DraftLossQuestion.DISCONNECT_REASKED.contains("session"),
+        )
     }
 
     @Test fun theQuestionNamesTheSessionItsPaneAndTheDraftText() {
@@ -156,20 +168,20 @@ class DisconnectLeaveTest {
             "Disconnecting from test@draft-loss.invalid · work discards 1 unsent draft. " +
                 "Its Herdr session keeps running on the host.\n\n" +
                 "work › 1 › shell\n“unfinished”",
-            DisconnectLeave.message(question(), work),
+            messageOf(question()),
         )
     }
 
     @Test fun theQuestionQuotesAShortDraftWhole() {
         val note = "z".repeat(DraftQuote.LIMIT)
         drafts[work] = composing(note)
-        assertEquals(note, quote(DisconnectLeave.message(question(), work)))
+        assertEquals(note, quote(messageOf(question())))
     }
 
     @Test fun aLongDraftIsQuotedUpToTheLimitAndMarkedAsShortened() {
         val note = "y".repeat(DraftQuote.LIMIT + 40)
         drafts[work] = composing(note)
-        val message = DisconnectLeave.message(question(), work)
+        val message = messageOf(question())
         val quoted = quote(message)
         assertEquals(
             "a shortened quote stops at the limit",
@@ -184,7 +196,7 @@ class DisconnectLeaveTest {
     @Test fun aQuoteOfEmojiStopsWithoutSplittingAPair() {
         val note = "a" + "👍".repeat(DraftQuote.LIMIT)
         drafts[work] = composing(note)
-        val quoted = quote(DisconnectLeave.message(question(), work)).removeSuffix("…")
+        val quoted = quote(messageOf(question())).removeSuffix("…")
         assertEquals(DraftQuote.LIMIT, quoted.codePointCount(0, quoted.length))
         assertFalse("the quote halves no emoji", quoted.last().isHighSurrogate())
         assertTrue(note.startsWith(quoted))
@@ -195,11 +207,11 @@ class DisconnectLeaveTest {
         val draft = composing("$head then ship")
         drafts[work] = draft
         val asked = question()
-        assertFalse(DisconnectLeave.message(asked, work).contains("then ship"))
+        assertFalse(messageOf(asked).contains("then ship"))
         draft.note = "$head then ship it"
         val again = reask(asked)
         assertTrue(again.reasked)
-        assertEquals("$head then ship it", again.approval.draft.note)
+        assertEquals("$head then ship it", again.approval.drafts.single().draft.note)
         assertSame(DisconnectStep.Disconnect, answer(again))
     }
 
@@ -207,11 +219,11 @@ class DisconnectLeaveTest {
         val draft = composing("unfinished")
         drafts[work] = draft
         draft.png = byteArrayOf(1)
-        val screenshot = DisconnectLeave.message(question(), work)
+        val screenshot = messageOf(question())
         assertTrue(screenshot.endsWith("work › 1 › shell\n“unfinished”\nScreenshot attached"))
         draft.png = null
         draft.file = DraftFile("notes.txt", byteArrayOf(2))
-        val file = DisconnectLeave.message(question(), work)
+        val file = messageOf(question())
         assertTrue(file.endsWith("“unfinished”\nnotes.txt attached"))
     }
 
@@ -219,11 +231,11 @@ class DisconnectLeaveTest {
         val draft = composing("unfinished")
         drafts[work] = draft
         val asked = question()
-        val answered = DisconnectLeave.message(asked, work)
-        assertFalse(answered.startsWith(DisconnectLeave.REASKED))
+        val answered = messageOf(asked)
+        assertFalse(answered.startsWith(DraftLossQuestion.DISCONNECT_REASKED))
         draft.note = "unfinished, then ship"
-        val message = DisconnectLeave.message(reask(asked), work)
-        assertTrue(message.startsWith(DisconnectLeave.REASKED))
+        val message = messageOf(reask(asked))
+        assertTrue(message.startsWith(DraftLossQuestion.DISCONNECT_REASKED))
         assertTrue(message.contains("“unfinished, then ship”"))
         assertFalse(message.contains("“unfinished”"))
         assertTrue("the answered question keeps the text it was asked with", answered.contains("“unfinished”"))

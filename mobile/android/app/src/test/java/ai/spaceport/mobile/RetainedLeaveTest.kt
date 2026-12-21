@@ -19,100 +19,93 @@ class RetainedLeaveTest {
             note = text
         }
 
-    private fun preflight(
-        action: RetainedLeave.Action,
-        host: HostProfile,
-    ): RetainedLeave.Approval? = RetainedLeave.preflight(action, host, drafts::get)
+    private fun preflight(action: DraftLossAction): DraftLossApproval? =
+        DraftLossPolicy.preflight(action, drafts::get)
 
-    private fun approvalOf(
-        action: RetainedLeave.Action,
-        host: HostProfile,
-    ): RetainedLeave.Approval {
-        val approval = preflight(action, host)
-        assertNotNull("expected a $action approval for $host", approval)
-        return approval as RetainedLeave.Approval
+    private fun approvalOf(action: DraftLossAction): DraftLossApproval {
+        val approval = preflight(action)
+        assertNotNull("expected an approval for $action", approval)
+        return approval as DraftLossApproval
     }
 
-    private fun permits(
-        approval: RetainedLeave.Approval,
-        action: RetainedLeave.Action,
-        host: HostProfile,
-    ): Boolean = RetainedLeave.permits(approval, action, host, drafts::get)
+    private fun permits(approval: DraftLossApproval, now: DraftLossAction): Boolean =
+        DraftLossPolicy.permits(approval, now, drafts::get)
 
     @Test fun aSessionThisPhoneDoesNotRetainAsksNothing() {
-        assertNull(preflight(RetainedLeave.Action.Forget, work))
-        assertNull(preflight(RetainedLeave.Action.Disconnect, work))
+        assertNull(preflight(DraftLossAction.Remove(work)))
+        assertNull(preflight(DraftLossAction.Disconnect(work)))
     }
 
     @Test fun aCleanRetainedSessionAsksNothingBeforeItGoes() {
         drafts[work] = composing()
-        assertNull(preflight(RetainedLeave.Action.Forget, work))
-        assertNull(preflight(RetainedLeave.Action.Disconnect, work))
+        assertNull(preflight(DraftLossAction.Remove(work)))
+        assertNull(preflight(DraftLossAction.Disconnect(work)))
     }
 
     @Test fun forgettingASessionNamesItsOwnUnsentDraft() {
         val draft = composing("unfinished")
         drafts[work] = draft
-        val approval = approvalOf(RetainedLeave.Action.Forget, work)
-        assertEquals(RetainedLeave.Action.Forget, approval.action)
-        assertEquals(work, approval.host)
-        assertSame(draft.owner, approval.draft.owner)
-        assertEquals(pane, approval.draft.destination)
-        assertEquals("unfinished", approval.draft.note)
-        assertNull(approval.draft.file)
-        assertNull(approval.draft.png)
+        val approval = approvalOf(DraftLossAction.Remove(work))
+        val action = approval.action as DraftLossAction.Remove
+        val entry = approval.drafts.single()
+        assertEquals(work, action.host)
+        assertEquals(work, entry.host)
+        assertSame(draft.owner, entry.draft.owner)
+        assertEquals(pane, entry.draft.destination)
+        assertEquals("unfinished", entry.draft.note)
+        assertNull(entry.draft.file)
+        assertNull(entry.draft.png)
         assertEquals("unfinished", draft.note)
         assertTrue(draft.canSend(pane))
     }
 
     @Test fun askingTwiceReadsTheSameApprovalWithoutChangingAnything() {
         drafts[work] = composing("unfinished")
-        val first = approvalOf(RetainedLeave.Action.Forget, work)
-        val second = approvalOf(RetainedLeave.Action.Forget, work)
+        val first = approvalOf(DraftLossAction.Remove(work))
+        val second = approvalOf(DraftLossAction.Remove(work))
         assertEquals(first.action, second.action)
-        assertEquals(first.host, second.host)
-        assertSame(first.draft.owner, second.draft.owner)
-        assertEquals(first.draft.destination, second.draft.destination)
-        assertEquals(first.draft.note, second.draft.note)
+        assertSame(first.drafts.single().draft.owner, second.drafts.single().draft.owner)
+        assertEquals(first.drafts.single().draft.destination, second.drafts.single().draft.destination)
+        assertEquals(first.drafts.single().draft.note, second.drafts.single().draft.note)
         assertEquals("unfinished", drafts.getValue(work).note)
     }
 
     @Test fun anApprovalAnswersOnlyTheLeaveItWasAskedFor() {
         drafts[work] = composing("unfinished")
-        val forForget = approvalOf(RetainedLeave.Action.Forget, work)
-        val forDisconnect = approvalOf(RetainedLeave.Action.Disconnect, work)
-        assertSame(forForget.draft.owner, forDisconnect.draft.owner)
-        assertEquals(forForget.draft.note, forDisconnect.draft.note)
-        assertTrue(permits(forForget, RetainedLeave.Action.Forget, work))
-        assertFalse(permits(forForget, RetainedLeave.Action.Disconnect, work))
-        assertTrue(permits(forDisconnect, RetainedLeave.Action.Disconnect, work))
-        assertFalse(permits(forDisconnect, RetainedLeave.Action.Forget, work))
+        val forForget = approvalOf(DraftLossAction.Remove(work))
+        val forDisconnect = approvalOf(DraftLossAction.Disconnect(work))
+        assertSame(forForget.drafts.single().draft.owner, forDisconnect.drafts.single().draft.owner)
+        assertEquals(forForget.drafts.single().draft.note, forDisconnect.drafts.single().draft.note)
+        assertTrue(permits(forForget, DraftLossAction.Remove(work)))
+        assertFalse(permits(forForget, DraftLossAction.Disconnect(work)))
+        assertTrue(permits(forDisconnect, DraftLossAction.Disconnect(work)))
+        assertFalse(permits(forDisconnect, DraftLossAction.Remove(work)))
     }
 
     @Test fun anotherSessionsApprovalCannotEndThisOne() {
         drafts[work] = composing("unfinished")
         drafts[lab] = composing("unfinished")
-        val forLab = approvalOf(RetainedLeave.Action.Forget, lab)
-        assertEquals(lab, forLab.host)
-        assertFalse(permits(forLab, RetainedLeave.Action.Forget, work))
-        assertTrue(permits(forLab, RetainedLeave.Action.Forget, lab))
+        val forLab = approvalOf(DraftLossAction.Remove(lab))
+        assertEquals(lab, (forLab.action as DraftLossAction.Remove).host)
+        assertFalse(permits(forLab, DraftLossAction.Remove(work)))
+        assertTrue(permits(forLab, DraftLossAction.Remove(lab)))
         assertEquals("unfinished", drafts.getValue(work).note)
     }
 
     @Test fun anEditedSessionProfileIsADifferentLeave() {
         drafts[work] = composing("unfinished")
-        val approval = approvalOf(RetainedLeave.Action.Forget, work)
+        val approval = approvalOf(DraftLossAction.Remove(work))
         val edited = work.copy(session = "work-renamed")
-        assertFalse(permits(approval, RetainedLeave.Action.Forget, edited))
-        assertTrue(permits(approval, RetainedLeave.Action.Forget, work))
+        assertFalse(permits(approval, DraftLossAction.Remove(edited)))
+        assertTrue(permits(approval, DraftLossAction.Remove(work)))
     }
 
     @Test fun aParkedSessionLeftBehindAsksNothingAndKeepsItsDraft() {
         val parked = composing("parked work")
         drafts[work] = parked
         // Ending another session never asks about, or touches, the draft a parked session keeps.
-        assertNull(preflight(RetainedLeave.Action.Disconnect, lab))
-        assertNull(preflight(RetainedLeave.Action.Forget, lab))
+        assertNull(preflight(DraftLossAction.Disconnect(lab)))
+        assertNull(preflight(DraftLossAction.Remove(lab)))
         assertEquals("parked work", parked.note)
         assertTrue(parked.canSend(pane))
         assertEquals(setOf(work), drafts.keys)
@@ -121,68 +114,68 @@ class RetainedLeaveTest {
     @Test fun editingTheDraftRefusesTheApproval() {
         val draft = composing("unfinished")
         drafts[work] = draft
-        val approval = approvalOf(RetainedLeave.Action.Forget, work)
+        val approval = approvalOf(DraftLossAction.Remove(work))
         draft.note = "unfinished, then ship"
-        assertFalse(permits(approval, RetainedLeave.Action.Forget, work))
+        assertFalse(permits(approval, DraftLossAction.Remove(work)))
         assertEquals("unfinished, then ship", draft.note)
         draft.note = "unfinished"
-        assertTrue("Restoring the text revives the same answer", permits(approval, RetainedLeave.Action.Forget, work))
+        assertTrue("Restoring the text revives the same answer", permits(approval, DraftLossAction.Remove(work)))
     }
 
     @Test fun retargetingTheDraftRefusesTheApproval() {
         val draft = composing("unfinished")
         drafts[work] = draft
-        val approval = approvalOf(RetainedLeave.Action.Disconnect, work)
+        val approval = approvalOf(DraftLossAction.Disconnect(work))
         draft.retarget(otherPane, "work › 2 › shell")
-        assertFalse(permits(approval, RetainedLeave.Action.Disconnect, work))
+        assertFalse(permits(approval, DraftLossAction.Disconnect(work)))
         assertEquals(otherPane, draft.destination)
         draft.retarget(pane, "work › 1 › shell")
-        assertTrue("Returning to the approved pane revives the answer", permits(approval, RetainedLeave.Action.Disconnect, work))
+        assertTrue("Returning to the approved pane revives the answer", permits(approval, DraftLossAction.Disconnect(work)))
     }
 
     @Test fun aScreenshotOnlyDraftAsks() {
         val draft = composing()
         draft.png = byteArrayOf(1)
         drafts[work] = draft
-        val approval = approvalOf(RetainedLeave.Action.Forget, work)
-        assertSame(draft.png, approval.draft.png)
-        assertEquals("", approval.draft.note)
+        val entry = approvalOf(DraftLossAction.Remove(work)).drafts.single()
+        assertSame(draft.png, entry.draft.png)
+        assertEquals("", entry.draft.note)
     }
 
     @Test fun replacingTheAttachmentRefusesTheApproval() {
         val draft = composing("attached")
         draft.file = DraftFile("notes.txt", byteArrayOf(2))
         drafts[work] = draft
-        val approval = approvalOf(RetainedLeave.Action.Forget, work)
+        val approval = approvalOf(DraftLossAction.Remove(work))
         draft.file = DraftFile("notes.txt", byteArrayOf(2))
-        assertFalse(permits(approval, RetainedLeave.Action.Forget, work))
+        assertFalse(permits(approval, DraftLossAction.Remove(work)))
     }
 
     @Test fun aSentOrClearedDraftRefusesTheApproval() {
         val draft = composing("unfinished")
         drafts[work] = draft
-        val approval = approvalOf(RetainedLeave.Action.Forget, work)
+        val approval = approvalOf(DraftLossAction.Remove(work))
         draft.clear()
-        assertNull(preflight(RetainedLeave.Action.Forget, work))
-        assertFalse(permits(approval, RetainedLeave.Action.Forget, work))
+        assertNull(preflight(DraftLossAction.Remove(work)))
+        assertFalse(permits(approval, DraftLossAction.Remove(work)))
     }
 
     @Test fun aClosedSessionRefusesTheApproval() {
         drafts[work] = composing("unfinished")
-        val approval = approvalOf(RetainedLeave.Action.Disconnect, work)
+        val approval = approvalOf(DraftLossAction.Disconnect(work))
         drafts.remove(work)
-        assertFalse(permits(approval, RetainedLeave.Action.Disconnect, work))
+        assertFalse(permits(approval, DraftLossAction.Disconnect(work)))
     }
 
     @Test fun aRecreatedSessionDraftRefusesTheApproval() {
         drafts[work] = composing("unfinished")
-        val approval = approvalOf(RetainedLeave.Action.Forget, work)
+        val approval = approvalOf(DraftLossAction.Remove(work))
         val recreated = composing("unfinished")
-        assertNotSame(approval.draft.owner, recreated.owner)
+        assertNotSame(approval.drafts.single().draft.owner, recreated.owner)
         drafts[work] = recreated
-        assertFalse(permits(approval, RetainedLeave.Action.Forget, work))
-        val recreatedApproval = approvalOf(RetainedLeave.Action.Forget, work)
-        assertNotSame(approval.draft.owner, recreatedApproval.draft.owner)
-        assertTrue(permits(recreatedApproval, RetainedLeave.Action.Forget, work))
+        assertFalse(permits(approval, DraftLossAction.Remove(work)))
+        val recreatedApproval = approvalOf(DraftLossAction.Remove(work))
+        assertNotSame(approval.drafts.single().draft.owner, recreatedApproval.drafts.single().draft.owner)
+        assertTrue(permits(recreatedApproval, DraftLossAction.Remove(work)))
     }
 }
