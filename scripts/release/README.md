@@ -341,8 +341,9 @@ archive, and packages it as `.deb`, `.rpm` and Arch `pkg.tar.zst` through nfpm
 The tag's release is gated the same way the macOS preview is: `preview-request.py`
 re-proves the tag, its commit and main ancestry, `preview-history.py
 --workflow linux-preview.yml` refuses a version any earlier Linux-packages run
-reserved, and `check-ci.py` requires full CI on the exact main commit before any
-build starts. The package name is `spaceport`; every format installs the same
+reserved, and `check-ci.py` requires the release-required CI jobs on the exact
+main commit before any build starts (the parked Windows leg and the PR
+aggregate that includes it do not gate a release). The package name is `spaceport`; every format installs the same
 files under `/usr` — `/usr/bin/spaceport`, `/usr/bin/sheprd-acp` beside it, the
 desktop entry as `ai.2389.spaceport.desktop`, the hicolor icon, and the license
 set under `share/licenses/spaceport/` — with no legacy binary aliases. The
@@ -852,9 +853,11 @@ original actor, or source repository to be the owner. An owner rerun only change
 `github.triggering_actor`; approval does not change the other identities.
 Pushes and manual dispatches name no login either: any collaborator's push or
 dispatch of `main` runs the full CI, and `check-ci.py` accepts whoever ran it.
-The final **Format, lint, and test** gate requires successful platform checks for
-code changes, and the macOS optimized builds on pull requests, and permits
-skipped platform jobs only for confirmed non-code edits.
+The final **Format, lint, and test** gate requires successful platform checks
+(including the parked Windows compile leg) for code changes, and the macOS
+optimized builds on pull requests, and permits skipped platform jobs only for
+confirmed non-code edits. Releases read the release-required Linux/macOS jobs
+directly, so a pending or failed Windows leg neither delays nor rejects them.
 
 Approved fork PRs run with read-only permissions on Blacksmith runners. The `xcode-27` PR job excludes forks. GitHub
 withholds repository secrets from fork `pull_request` runs, including after

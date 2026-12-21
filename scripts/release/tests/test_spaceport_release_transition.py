@@ -56,6 +56,7 @@ class SpaceportReleaseTransition(unittest.TestCase):
         # so the code keeps building, but a release waits for no Windows job.
         self.assertFalse([name for name in CI.REQUIRED_JOBS if "Windows" in name])
         self.assertNotIn("Windows check (windows-2025, all)", CI.REQUIRED_JOBS)
+        self.assertNotIn("Format, lint, and test", CI.REQUIRED_JOBS)
         active = [{"name": name, "status": "completed", "conclusion": "success"}
                   for name in CI.REQUIRED_JOBS]
         self.assertFalse(CI.missing_jobs(active))

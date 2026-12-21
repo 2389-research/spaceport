@@ -3190,9 +3190,10 @@ Windows job gates a release. CI keeps one compile-and-test leg on `windows-2025`
 (x86_64): it lints every target and feature and runs workspace tests with all
 features, including headless UI and CLI tests. The native desktop tests
 (`windows-native`, its release-mode performance budget) and the Windows
-packaging job were dropped with the park; run `just test-gui`, `just
-test-sidebar` and the `scripts/release` packaging scripts on a Windows machine to
-exercise them (see `scripts/release/README.md`). The zip also holds
+packaging job were dropped with the park; run `just test-gui
+C:/path/to/herdr.exe` (the path must name the separately installed daemon),
+`just test-sidebar` and the `scripts/release` packaging scripts on a Windows
+machine to exercise them (see `scripts/release/README.md`). The zip also holds
 `spaceport-launcher.exe` (`crates/spaceport-launcher`), a windowed program
 that starts the console-subsystem `spaceport.exe` from its own directory with
 `CREATE_NO_WINDOW` and exits. The GUI then shows no console window, and console

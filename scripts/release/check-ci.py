@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ABOUTME: Require a complete, successful main-branch CI run for a release commit.
+"""ABOUTME: Require the release-required main-branch CI jobs for a release commit.
 ABOUTME: Select the repository explicitly, and a CI actor only to pin one login.
 """
 import argparse
@@ -8,23 +8,28 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 REPO = "2389-research/spaceport"
 ACTOR = None  # any collaborator may run CI; --actor narrows it to one login
 LOGIN = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?"
 # Job names are the API contract with ci.yml. Missing/renamed jobs fail closed.
 # Windows is parked (#1504, #1508): CI keeps one compile-and-test leg so the
-# code keeps building, but no Windows job gates a release. The macOS release
+# code keeps building, but no Windows job gates a release. The PR aggregate
+# ("Format, lint, and test") includes that parked Windows leg, so releases
+# read the release-required platform jobs directly instead. The macOS release
 # builds run on pull requests only, so main CI does not hold the account's
 # macOS runners. Windows performance remains a separate qualification gap
 # under h8g5.
 REQUIRED_JOBS = frozenset({
-    "Workflow Security", "Commit messages", "Format, lint, and test",
+    "Workflow Security", "Commit messages",
     *(f"Format, lint, and test ({runner}, {features})" for runner in
       ("macos-15", "ubuntu-24.04", "ubuntu-24.04-arm") for features in ("default", "all")),
     *(f"Release ({target})" for target in
       ("x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu")),
 })
+# How long a waiting release gate pauses between job checks.
+POLL_SECONDS = 30
 
 
 class CiError(Exception):
@@ -55,32 +60,51 @@ def missing_jobs(jobs):
     return REQUIRED_JOBS - successful
 
 
+def failed_required_jobs(jobs):
+    """Release-required jobs that finished without success, or were skipped."""
+    return {job["name"] for job in jobs
+            if job["name"] in REQUIRED_JOBS and job["status"] == "completed"
+            and job["conclusion"] != "success"}
+
+
+def jobs_for(run_id, *, repo):
+    pages = api(f"actions/runs/{run_id}/jobs?filter=latest&per_page=100", repo=repo, paginate=True)
+    return [job for page in pages for job in page["jobs"]]
+
+
 def require_ci(sha, wait=False, *, repo=REPO, actor=ACTOR):
-    runs = api(f"actions/workflows/ci.yml/runs?head_sha={sha}&branch=main&per_page=20", repo=repo)
-    candidates = [run for run in runs["workflow_runs"] if eligible(run, sha, actor)]
-    for run in candidates:
-        if run["status"] != "completed" or run["conclusion"] != "success":
-            continue
-        pages = api(f"actions/runs/{run['id']}/jobs?filter=latest&per_page=100", repo=repo, paginate=True)
-        missing = missing_jobs(job for page in pages for job in page["jobs"])
-        if not missing:
-            print(f"Full CI passed: https://github.com/{repo}/actions/runs/{run['id']}")
-            return
-        print(f"CI run {run['id']} lacks successful jobs: {', '.join(sorted(missing))}",
-              file=sys.stderr)
-    if wait:
-        pending = next((run for run in candidates if run["status"] != "completed"), None)
-        if pending:
-            print(f"Waiting for CI: https://github.com/{repo}/actions/runs/{pending['id']}", flush=True)
+    while True:
+        runs = api(f"actions/workflows/ci.yml/runs?head_sha={sha}&branch=main&per_page=20", repo=repo)
+        candidates = [run for run in runs["workflow_runs"] if eligible(run, sha, actor)]
+        if not candidates:
+            raise CiError(f"No CI run for {sha}. Run "
+                          f"`gh workflow run ci.yml --repo {repo} --ref main`, "
+                          "wait for it, then retry the release.")
+        waiting = None
+        for run in candidates:
+            jobs = jobs_for(run["id"], repo=repo)
+            missing = missing_jobs(jobs)
+            if not missing:
+                print(f"Release-required CI passed: https://github.com/{repo}/actions/runs/{run['id']}")
+                return
+            failed = failed_required_jobs(jobs)
+            print(f"CI run {run['id']} lacks successful required jobs: {', '.join(sorted(missing))}",
+                  file=sys.stderr)
+            if failed or run["status"] == "completed":
+                continue
+            waiting = waiting or run
+        if wait and waiting:
+            print(f"Waiting for release-required CI: https://github.com/{repo}/actions/runs/{waiting['id']}",
+                  flush=True)
             # The release's ci-gate job can watch for over an hour on the
             # workflow token's hourly API budget; poll every 30s, not 3s.
-            gh("run", "watch", str(pending["id"]), "--repo", repo, "--exit-status", "--interval", "30",
-               check=False, stdout=subprocess.DEVNULL)
-            # Re-query jobs even when watch succeeds: the run may have skipped them.
-            return require_ci(sha, repo=repo, actor=actor)
-    raise CiError(f"No full successful CI run for {sha}. Run "
-                  f"`gh workflow run ci.yml --repo {repo} --ref main`, "
-                  "wait for it, then retry the release.")
+            # Only release-required jobs decide: a parked Windows leg may still
+            # be running or fail without holding the release.
+            time.sleep(POLL_SECONDS)
+            continue
+        raise CiError(f"No successful release-required CI jobs for {sha}. Run "
+                      f"`gh workflow run ci.yml --repo {repo} --ref main`, "
+                      "wait for it, then retry the release.")
 
 
 def main():
