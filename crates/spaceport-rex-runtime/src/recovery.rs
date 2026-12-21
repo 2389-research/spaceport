@@ -12,8 +12,9 @@ use spaceport_control_protocol::protocol::rex::Failure;
 use std::time::{Duration, Instant};
 
 /// The longest gap between two attempts at one device. Waiting longer than this
-/// would leave a device that came back unattended for minutes.
-const MAX_RETRY_DELAY: Duration = Duration::from_secs(30);
+/// would leave a device that came back unattended for minutes. The cycle tests
+/// read this constant rather than repeating its value.
+pub(crate) const MAX_RETRY_DELAY: Duration = Duration::from_secs(30);
 /// How long the first retry waits, doubled for each attempt since a roster
 /// last verified. An attempt costs a connection and its verification, so the
 /// gap starts under a second and stays under the cap.
