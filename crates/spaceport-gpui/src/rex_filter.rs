@@ -42,7 +42,9 @@ impl StateFilter {
         })
     }
 
-    /// The word this filter is spelled with.
+    /// The word this filter is spelled with. Only the Unix observation
+    /// output prints it; the CLI parses the word on every platform.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
     pub(crate) fn word(self) -> &'static str {
         match self {
             Self::Blocked => "blocked",
