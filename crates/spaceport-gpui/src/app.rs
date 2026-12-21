@@ -101,7 +101,7 @@ fn resolve_startup_keymap(config: &mut Config) -> (Keymap, Option<String>) {
     config.keybinding_overrides.clear();
     (
         crate::config::keymap(config).unwrap_or_default(),
-        Some(fl!("app-load-config-failed", error = error.localize())),
+        Some(fl!("app-load-config-failed", error = error.to_string())),
     )
 }
 

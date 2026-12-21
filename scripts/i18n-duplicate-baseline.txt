@@ -27,7 +27,6 @@
 1	crates/spaceport-gpui/src/i18n/errors/tests/root.rs
 1	crates/spaceport-gpui/src/i18n/errors/tests/wsl_drop.rs
 1	crates/spaceport-gpui/src/integrations/tests/localization.rs
-2	crates/spaceport-keymap/src/localize/tests.rs
 1	crates/spaceport-menu/src/localize/tests.rs
 1	crates/spaceport-palette/src/localize/tests.rs
 1	crates/spaceport-protocol/src/localize/tests.rs
@@ -35,4 +34,3 @@
 5	crates/spaceport-settings/src/localize/tests.rs
 1	crates/spaceport-sound/src/localize/tests.rs
 1	crates/spaceport-state-file/src/localize/tests.rs
-1	crates/spaceport-web-url/src/localize/tests.rs
