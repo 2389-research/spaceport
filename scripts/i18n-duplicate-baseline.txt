@@ -17,7 +17,7 @@
 1	crates/spaceport-gpui/src/i18n/errors/tests/file_drop.rs
 1	crates/spaceport-gpui/src/i18n/errors/tests/identity.rs
 1	crates/spaceport-gpui/src/i18n/errors/tests/launch_at_login.rs
-2	crates/spaceport-gpui/src/i18n/errors/tests/listening_ports.rs
+1	crates/spaceport-gpui/src/i18n/errors/tests/listening_ports.rs
 1	crates/spaceport-gpui/src/i18n/errors/tests/notification_mutes.rs
 1	crates/spaceport-gpui/src/i18n/errors/tests/overview.rs
 2	crates/spaceport-gpui/src/i18n/errors/tests/pane_move.rs
