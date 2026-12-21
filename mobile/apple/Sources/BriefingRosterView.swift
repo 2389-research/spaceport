@@ -107,23 +107,30 @@ struct BriefingRosterItem: Identifiable, Equatable {
         let seen = age.map { "last seen \($0) ago" } ?? "last seen at an unknown time"
         return "\(name), \(status.title), \(seen)"
     }
+
+    /// What a screen reader hears when this row carries the local review
+    /// marker: the row's own words, then whether it has been reviewed.
+    func spoken(reviewed: Bool) -> String {
+        reviewed ? "\(spoken), \(BriefingRosterView.reviewedText)" : spoken
+    }
 }
 
 /// The Briefing roster: the sessions one reading named, in the daemon's order.
 ///
 /// The rows are the prepared state (``BriefingRosterRows``), so drawing this
 /// reads no connection, no clock, no store and no terminal: nothing is focused,
-/// resized, attached to or sent input, and nothing is marked reviewed. The
-/// displayed terminal and its input target stay the separate gates they already
-/// are.
+/// resized, attached to or sent input, and drawing it marks nothing reviewed.
+/// The displayed terminal and its input target stay the separate gates they
+/// already are, and the local review marker is only drawn from the caller's own
+/// `reviewed` answer — a deliberate action elsewhere is what changes it.
 ///
 /// Each row is keyed by the session it names and hands that key to `select`, so
 /// a reading that reorders its sessions draws the same session as the same row,
 /// and a tap names the session of the row it was on rather than whichever
 /// session now holds that place. Nothing here opens what was chosen: what a
 /// selection becomes is the caller's decision. The Briefing roster screen
-/// (#753) draws this list and selects a row by its key; #759 wires that
-/// selection to the row's detail.
+/// (#753) draws this list and selects a row by its key; #759 opens that row's
+/// detail and hosts the review action.
 struct BriefingRosterView: View {
     /// The reading to draw, or the fact that none arrived.
     let rows: BriefingRosterRows
@@ -136,6 +143,9 @@ struct BriefingRosterView: View {
     /// is chosen. Only the row with this key is marked; a reading that moved
     /// the session draws it marked at its new place.
     var selected: BriefingRosterKey? = nil
+    /// Whether the row with this key carries the caller's local review marker.
+    /// The answer is the caller's own; drawing it marks nothing.
+    var reviewed: (BriefingRosterKey) -> Bool = { _ in false }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -154,11 +164,14 @@ struct BriefingRosterView: View {
                     VStack(spacing: 0) {
                         ForEach(Self.items(in: prepared, name: name)) { item in
                             let isSelected = selected == item.id
-                            Button { select(item.id) } label: { row(item, selected: isSelected) }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(Text(verbatim: item.spoken))
-                                .accessibilityAddTraits(isSelected ? .isSelected : [])
-                                .accessibilityIdentifier("briefing.roster.row.\(item.id.paneId)")
+                            let isReviewed = reviewed(item.id)
+                            Button { select(item.id) } label: {
+                                row(item, selected: isSelected, reviewed: isReviewed)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Text(verbatim: item.spoken(reviewed: isReviewed)))
+                            .accessibilityAddTraits(isSelected ? .isSelected : [])
+                            .accessibilityIdentifier("briefing.roster.row.\(item.id.paneId)")
                         }
                     }
                 }
@@ -202,6 +215,9 @@ struct BriefingRosterView: View {
     /// An agent the caller has no name for. Never the pane id the row is keyed by.
     static let unnamedText = "Unnamed agent"
 
+    /// The local review marker a reviewed row shows and announces.
+    static let reviewedText = "Reviewed"
+
     /// Listings the reading could not make a row of, stated rather than hidden.
     static func unidentifiedText(_ count: Int) -> String {
         count == 1
@@ -216,12 +232,18 @@ struct BriefingRosterView: View {
             : "\(count) agents are listed twice, so they have no rows."
     }
 
-    private func row(_ item: BriefingRosterItem, selected: Bool) -> some View {
+    private func row(_ item: BriefingRosterItem, selected: Bool, reviewed: Bool) -> some View {
         HStack(spacing: 10) {
             BriefingStatusDot(status: item.status)
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: item.name).font(.headline)
-                Text(verbatim: item.status.title).font(.footnote).foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Text(verbatim: item.status.title).font(.footnote).foregroundStyle(.secondary)
+                    if reviewed {
+                        Label(Self.reviewedText, systemImage: "checkmark.circle.fill")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             }
             Spacer(minLength: 4)
             if let age = item.age {

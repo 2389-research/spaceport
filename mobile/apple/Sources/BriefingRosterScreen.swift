@@ -38,7 +38,11 @@ enum BriefingRosterOffer {
 /// there are. It is offered only when ``BriefingRosterOffer`` verifies the
 /// exact live pane, and the caller opens it with the navigation the rest of the
 /// app already uses; this screen never opens a preview, a replacement session,
-/// generated input or a replay. The selected row's detail is #759.
+/// generated input or a replay. Choosing a row opens that row's
+/// ``BriefingDetailView`` with the projection's latest report and stated gap;
+/// the detail offers the caller's local review marker path for one finished
+/// row, and returning to the roster keeps the selection and every other row's
+/// marker as they were. This screen never changes a marker itself.
 struct BriefingRosterScreen: View {
     /// The projection of the session this roster shows, or `nil` before one is
     /// read.
@@ -56,9 +60,16 @@ struct BriefingRosterScreen: View {
     /// Receives the verified route when the person deliberately opens the
     /// selected row's Terminal.
     let openTerminal: (BriefingRoute<BriefingRosterKey?>) -> Void
+    /// Whether the row `key` already carries the caller's local review marker.
+    var reviewed: (BriefingRosterKey) -> Bool = { _ in false }
+    /// Receives the one row the person deliberately marks reviewed.
+    var markReviewed: (BriefingRosterKey) -> Void = { _ in }
 
     /// The row the person chose and the place they were in the roster before it.
     @State private var visit = BriefingVisit<BriefingRosterKey?>()
+    /// Whether the compact layout is showing the chosen row's detail.
+    @State private var showsDetail = false
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { _ in
@@ -71,23 +82,93 @@ struct BriefingRosterScreen: View {
         .accessibilityIdentifier("briefing.roster")
     }
 
-    /// The reading and selection drawn together, so the rows, their ages and
-    /// the Terminal offer are answered from one projection and one clock.
+    /// The reading and selection drawn together, so the roster, the chosen
+    /// row's detail and the Terminal offer are answered from one projection and
+    /// one clock.
     private var content: some View {
         let nowMs = now()
         let rows = BriefingRosterRows(view, at: nowMs)
         let name: (BriefingRosterKey) -> String = { Self.name(for: $0, in: view) }
         let offer = Self.offer(for: visit, in: view, generation: generation, at: nowMs, name: name)
-        return VStack(spacing: 0) {
+        let review = Self.reviewOffer(for: visit, in: view, generation: generation, at: nowMs,
+                                      reviewed: reviewed)
+        return Group {
+            if horizontalSizeClass == .regular {
+                HStack(spacing: 0) {
+                    roster(rows: rows, name: name, offer: offer)
+                    Divider()
+                    detail(offer: offer, review: review, at: nowMs, name: name)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+            } else if showsDetail {
+                detail(offer: offer, review: review, at: nowMs, name: name)
+            } else {
+                roster(rows: rows, name: name, offer: offer)
+            }
+        }
+    }
+
+    /// The roster list with its pinned Terminal offer or refusal.
+    private func roster(rows: BriefingRosterRows, name: @escaping (BriefingRosterKey) -> String,
+                        offer: BriefingRosterOffer) -> some View {
+        VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(verbatim: location).font(.footnote).foregroundStyle(.secondary)
                     BriefingRosterView(rows: rows, name: name, select: choose,
-                                       selected: visit.chosen?.selection.key)
+                                       selected: visit.chosen?.selection.key,
+                                       reviewed: reviewed)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 12)
             }
             action(offer)
+        }
+    }
+
+    /// The chosen row's detail, with a visible way back on the compact layout
+    /// where the roster is not beside it.
+    private func detail(offer: BriefingRosterOffer, review: BriefingReviewOffer, at nowMs: UInt64,
+                        name: @escaping (BriefingRosterKey) -> String) -> some View {
+        VStack(spacing: 0) {
+            if horizontalSizeClass != .regular {
+                HStack {
+                    Button { showsDetail = false } label: {
+                        Label("Roster", systemImage: "chevron.backward").frame(minHeight: 44)
+                    }
+                    .accessibilityLabel(Text("Back to roster"))
+                    .accessibilityIdentifier("briefing.detail.back")
+                    Spacer()
+                }
+                .padding(.horizontal, 16).padding(.top, 6)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(verbatim: location).font(.footnote).foregroundStyle(.secondary)
+                    detailBody(offer: offer, review: review, at: nowMs, name: name)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+            }
+        }
+    }
+
+    /// The chosen row's detail when the projection still names it, or the reason
+    /// it cannot be read now.
+    @ViewBuilder private func detailBody(offer: BriefingRosterOffer, review: BriefingReviewOffer,
+                                         at nowMs: UInt64,
+                                         name: @escaping (BriefingRosterKey) -> String) -> some View {
+        if let view, let detail = visit.detail(in: view, generation: generation, at: nowMs) {
+            let outcome = visit.route(in: view, generation: generation) ?? .refused(.noReading)
+            BriefingDetailView(detail: detail, name: name, route: outcome, openTerminal: openTerminal,
+                               review: review,
+                               markReviewed: { _ = Self.markReviewed(review, using: markReviewed) })
+        } else if case let .unavailable(reason) = offer {
+            Text(verbatim: reason.statement)
+                .font(.subheadline).foregroundStyle(.secondary)
+                .accessibilityIdentifier("briefing.detail.unavailable")
+        } else {
+            Text(verbatim: Self.chooseAgentText)
+                .font(.subheadline).foregroundStyle(.secondary)
+                .accessibilityIdentifier("briefing.detail.choose")
         }
     }
 
@@ -122,8 +203,9 @@ struct BriefingRosterScreen: View {
 
     private func choose(_ key: BriefingRosterKey) {
         guard let view else { return }
-        visit.choose(key, in: view, generation: generation, drawnIn: generation,
-                     from: visit.chosen?.selection.key)
+        guard visit.choose(key, in: view, generation: generation, drawnIn: generation,
+                           from: visit.chosen?.selection.key) != nil else { return }
+        showsDetail = true
     }
 
     /// Selects the agent row this visit began at, once the reading in hand
@@ -189,5 +271,45 @@ struct BriefingRosterScreen: View {
     static func terminalSpeech(_ item: BriefingRosterItem, location: String) -> String {
         let place = location.trimmingCharacters(in: .whitespacesAndNewlines)
         return place.isEmpty ? "Terminal, \(item.name)" : "Terminal, \(item.name), \(place)"
+    }
+
+    /// What the detail says when the split layout has no row chosen yet.
+    static let chooseAgentText = "Choose an agent to read its detail."
+
+    /// What the chosen row's detail may do about its local review marker in
+    /// `view` for `generation`, aged at `nowMs`, from the caller's own marker
+    /// path.
+    ///
+    /// Only current finished work is marked reviewed with the local marker, and
+    /// only while the projection in hand still verifies that exact row. Another
+    /// generation, another boot or host, a retained report, a missing or
+    /// duplicated row offers no action and moves no marker; a marker already on
+    /// the row is still stated as `.marked`. A row already carrying the marker
+    /// reports `.marked` rather than offering the action again.
+    static func reviewOffer(for visit: BriefingVisit<BriefingRosterKey?>, in view: MobileView?,
+                            generation: UUID, at nowMs: UInt64,
+                            reviewed: (BriefingRosterKey) -> Bool) -> BriefingReviewOffer {
+        guard let choice = visit.chosen, choice.selection.isIn(generation: generation),
+              let view, view.bootId == choice.selection.key.bootId,
+              view.observations.allSatisfy({ $0.host == choice.selection.key.host }),
+              let row = visit.detail(in: view, generation: generation, at: nowMs) else {
+            return .none
+        }
+        let marked = reviewed(row.key)
+        guard !view.disconnected, view.hostChallenge == nil,
+              BriefingRosterStatus(row.observation) == .finished else {
+            return marked ? .marked(row.key) : .none
+        }
+        return marked ? .marked(row.key) : .mark(row.key)
+    }
+
+    /// Runs `mark` for the exact row `offer` says is ready, and answers the key
+    /// it marked; every other offer marks nothing.
+    @discardableResult
+    static func markReviewed(_ offer: BriefingReviewOffer,
+                             using mark: (BriefingRosterKey) -> Void) -> BriefingRosterKey? {
+        guard case let .mark(key) = offer else { return nil }
+        mark(key)
+        return key
     }
 }

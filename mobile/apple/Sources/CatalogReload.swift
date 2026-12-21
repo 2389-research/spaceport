@@ -26,3 +26,13 @@ enum CatalogReload {
         do { self = .applied(try read()) } catch { self = .failed(error) }
     }
 }
+
+extension CatalogReload {
+    /// Whether `latest` may replace `current` while a session is open without
+    /// reconciling its retained connections and drafts: only the saved status,
+    /// observation time or local review markers changed, while the hosts and
+    /// every saved session profile stay the same.
+    static func adoptsWhileInSession(_ latest: HostCatalog, over current: HostCatalog) -> Bool {
+        current.hosts == latest.hosts && current.profiles == latest.profiles
+    }
+}
