@@ -114,9 +114,11 @@ label, message detail, buttons and accessibility identifiers.
   question; the former "question equals its preflight" check now compares the two
   `DraftLossQuestion` values built by the two entry points. Test prose "preflight" became
   "question".
-- `HostRemovalPreflightTests.swift`: only the entry-point name changed
-  (`sessions.removalQuestion(removing:from:)`) and its prose/locals say "question"; all 15
-  preflight assertions exercise the same batch rules.
+- `HostRemovalPreflightTests.swift`: the entry point is now
+  `sessions.removalQuestion(removing:from:)`, its locals and prose say "question", and the test
+  method names drop "Preflight" (`…AsksNothing`, `…TheQuestionNames…`, `…AfterTheQuestion…`,
+  `…TheDraftTheQuestionNamed`). The class name is unchanged, so the CI allowlist is untouched, and
+  all 15 assertions exercise the same batch rules.
 - `DraftLossTests.swift`, `SyntheticDraftFixtureTests.swift`: only a comment naming the old type.
 
 ## Invariants checked
