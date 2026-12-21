@@ -106,8 +106,10 @@ Modified files:
     place and the draft destination allowed by `briefingRestoredDraft`. A key the reading no longer
     names (another host, another boot, absent or listed twice, no reading) clears the detail, calls
     `visit.forget()` and returns nothing restored; the visit is spent once.
-  - New `BriefingReturning(host, screen)` (memory-only holder), `BriefingResumed` and
-    `briefingRestoredDraft(back, draft, live)`.
+  - New `BriefingReturning(host, screen)` (memory-only holder), `BriefingOpenResult` and
+    `briefingOpenResult(leaving, briefing, pending, host)` (the precise keep/adopt/drop decision for
+    the return record), `BriefingResumed` and `briefingRestoredDraft(back, draft, live)` with the
+    live send-gate cross-links.
 - `mobile/android/app/src/main/java/ai/spaceport/mobile/BriefingShortcut.kt`: both shortcut helpers
   accept a trailing `draft: InputTarget? = null` and pass it to the same Terminal request the
   controls use.
@@ -115,9 +117,10 @@ Modified files:
   return record across activity recreation: `briefingReturn` (the left screen and host),
   `briefingReturnPending` and `briefingReturnScroll`.
 - `mobile/android/app/src/main/java/ai/spaceport/mobile/MainActivity.kt`:
-  - `openNow` stashes the Briefing screen in `phone.briefingReturn` when a Terminal request actually
-    opens (after `draftLoss.showOpen` commits), reuses the matching returning screen for the next
-    Briefing entry (`reopen`), and sets the pending flag for `drawBriefing`.
+  - `openNow` asks `briefingOpenResult(phone.briefing, briefing, phone.briefingReturn, host)` for
+    the screen and return record: the visit's own Terminal continuation keeps its screen, a same-host
+    Briefing entry adopts it (`reopen`) and consumes the record, and every other open drops a stale
+    record; `openNow` then sets the pending flag for `drawBriefing`.
   - `drawBriefing` applies the pending return through `screen.resume(view, generation, c.draft)`
     before drawing, and `applyBriefingScroll` restores the caller's place once after the roster or
     detail is drawn (clamped by the ScrollView; never recomputed from row order).
@@ -131,7 +134,7 @@ Modified files:
 
 New files:
 
-- `mobile/android/app/src/test/java/ai/spaceport/mobile/BriefingReturnTest.kt`: 12 JVM unit tests
+- `mobile/android/app/src/test/java/ai/spaceport/mobile/BriefingReturnTest.kt`: 15 JVM unit tests
   with synthetic projections, `InputTarget` and `SessionDraft` fixtures; no daemon, host, clock,
   Android context or device is read.
 - `docs/spaceport/evidence/briefing-c4k.md`: this evidence file.
@@ -151,7 +154,10 @@ board and claim records, and any other slice's files.
   key when the reading still names the same host, boot and pane, the detail and place restore with
   it, and no sendable draft is inherited. Another session, a changed daemon boot, a key listed twice
   or absent, and a projection with no reading restore nothing and never select a same-named
-  neighbour. A later Briefing leave replaces the one pending record, and a return is answered at most once.
+  neighbour. A later Briefing leave replaces the one pending record, and a return is answered at most
+  once. Any open that is not the visit's own Terminal continuation or a same-host Briefing entry
+  drops a stale record, so a plain terminal open after an explicit Home leave leaves Back going
+  Home; the backgrounded RESUME shortcut keeps the record because it does not open at all.
 - **Selection by stable key.** `BriefingRosterScreen.resume` rebinds the recorded key through the
   existing `BriefingVisit.select` rule, so the selection is the saved connection, daemon boot and
   pane the projection published, never a display name, status, row index or focused pane. Two
@@ -186,7 +192,7 @@ board and claim records, and any other slice's files.
 
 ## Deterministic regression tests added
 
-`mobile/android/app/src/test/java/ai/spaceport/mobile/BriefingReturnTest.kt` (12 JVM unit tests;
+`mobile/android/app/src/test/java/ai/spaceport/mobile/BriefingReturnTest.kt` (15 JVM unit tests;
 synthetic projections and fixtures only):
 
 - `returningRestoresTheChosenDetailAndPlaceByItsStableKey` — the second of two same-named rows opens
@@ -207,6 +213,9 @@ synthetic projections and fixtures only):
   pane, generation 4 and new live target) the row, detail and place return by stable key, the draft
   answers null, the same `SessionDraft` refuses `canSend(later.inputTarget)` and its destination and
   text are unchanged.
+- `aChangedInputEpochAtTheSameGenerationWithholdsTheDraft` — same generation, boot and pane but a
+  new live input epoch (8): the row, detail and place return, the draft answers null,
+  `SessionDraft.canSend(live.inputTarget)` is false and its destination and note are unchanged.
 - `aChangedDaemonBootRestoresNothingAndNeverTheSameNamedNeighbour` — a restarted daemon's reused
   pane ids under another boot restore no row, detail, place or draft; the stale selection is
   forgotten, the roster marks no row and no same-named neighbour is selected.
@@ -221,6 +230,13 @@ synthetic projections and fixtures only):
 - `aReopenedScreenRestoresTheVisitAndLeavesTheNewEntrysSeedForAFailedReturn` — a reused screen
   restores the old visit's own row over a newly tapped Home seed; when the return restores nothing,
   the new entry's tapped row is selected instead and no stale selection remains.
+- `aPlainTerminalOpenAfterHomeDropsTheStaleBriefingReturn` — after an explicit Home leave, a plain
+  terminal open of the same host (`briefing` null, no Briefing screen in hand) drops the stale
+  record so Back goes Home; a Briefing entry for the same host adopts and consumes it; another
+  host's Briefing entry drops it instead.
+- `aTerminalContinuationKeepsItsRecordAndABriefingWithoutAVisitDropsAStaleOne` — a Terminal request
+  from a Briefing screen whose visit is in hand keeps that screen as the record; a Briefing screen
+  with no visit in hand drops an old record.
 - `theReturnRestoresThePlaceWhereverTheNextReadingPutsTheRow` — a reordered reading restores the
   chosen key at its new index with the same 37 px place.
 - `nothingTheReturnAnswersPrintsWhatItNames` — `BriefingReturn`, its route, `BriefingResumed` and
@@ -345,7 +361,7 @@ Kotlin compiler):
     "application_legs_executed": 10,
     "adapter_journey_cells": 5,
     "adapter_journey_cells_qualified": 0,
-    "checked_at_utc": "2026-12-21T12:47:14.168199+00:00"
+    "checked_at_utc": "2026-12-21T13:12:26.730515+00:00"
   }
   exit=0
   ```
@@ -460,10 +476,133 @@ Environment failure, not a product defect:
   host, boot and pane are still listed (needed for the existing Home park/resume entry), but never a
   sendable draft. The shared desktop return record's stricter stale-generation rule is not mirrored
   for the row; the draft acceptance holds for every changed generation, boot and input epoch.
-- A later Briefing leave replaces the one pending return; a return is consumed by the next Back
-  return or Briefing entry for the same host, and nothing is persisted across process death.
+- The one pending return is memory-only: a later Briefing leave replaces it, a return is answered
+  at most once, a same-host Briefing entry adopts it, and any other open (including a plain
+  terminal open after Home) drops it. The backgrounded RESUME shortcut does not call `openNow`, so
+  it keeps the record for its Back return. Nothing is persisted across process death.
 - The mockup's frames are synthetic component drawings at phone and tablet widths, not native device
   captures; the headless Chrome check is a synthetic DOM smoke check.
+
+## Review follow-up
+
+Both reviewers returned on `feat/766-briefing-c4k` at `52ecc07998`: tests/evidence
+**REQUEST-CHANGES** with one P1; production **COMMENT** with P2 notes only. This round fixes the P1
+and the production P2s and records the remaining notes.
+
+- **P1 (tests, fixed) — `BriefingReturnTest.kt` cast a no-reading prepare to `BriefingList.Read`.**
+  The unread fixture has `observedAt = null`, so `BriefingRoster.prepare` returns `BriefingList.Unread`
+  and the cast would throw on the first JVM run. The assertion is now
+  `assertSame(BriefingList.Unread, unreadScreen.prepare(unread, GENERATION, OBSERVED.toLong()))`;
+  the preceding null assertions still pin the restore behavior. The other four
+  `as BriefingList.Read` casts in the file (the changed-boot, gone, twice and ended cases) are
+  on views with `observedAt = OBSERVED` and remain `Read`; checked and unchanged.
+- **P2 (production, fixed) — a stale return record survived an explicit Home leave.** `openNow` now
+  calls the pure `briefingOpenResult(leaving, briefing, pending, host)`: only the visit's own
+  Terminal continuation (`leaving` has its visit in hand) and a Briefing entry for the same host
+  keep/adopt a record; every other open (a plain terminal open after Home, another host's Briefing
+  entry, or leaving a Briefing screen without a visit in hand) drops it. Back from a later plain
+  terminal open of the same host therefore goes Home, not to the old Briefing roster/detail/scroll.
+  The backgrounded RESUME shortcut keeps the record because `launchShortcut` returns without calling
+  `openNow`. New tests `aPlainTerminalOpenAfterHomeDropsTheStaleBriefingReturn` and
+  `aTerminalContinuationKeepsItsRecordAndABriefingWithoutAVisitDropsAStaleOne` pin the rule.
+- **P2 (tests, fixed) — no isolated changed-input-epoch case.** Added
+  `aChangedInputEpochAtTheSameGenerationWithholdsTheDraft`: same generation/boot/pane, live target
+  epoch 8, row/detail/place restore, draft null, `canSend` false, destination/note unchanged.
+- **P2 (evidence, fixed) — record-consumption wording.** The evidence now states the exact rule:
+  a same-host Briefing entry adopts and consumes the record, a plain terminal open or another host's
+  Briefing entry drops it, and the backgrounded RESUME shortcut keeps it by not opening.
+- **P2 (production, addressed by note) — `BriefingResumed.draft` has no production consumer.**
+  Instead of adding unused state, `BriefingResumed` and `briefingRestoredDraft` now cross-link the
+  live send gate: `TerminalSurface.key`/`text`/`hardware`/`scroll` require the destination to equal
+  the surface's coherent `target`, and `TerminalDraftDialog` enables Send only through
+  `SessionDraft.canSend` for that same `InputTarget`; `SessionController.sessionFor` matches the
+  same target. The return answer is a destination, never permission to send; the draft text stays
+  in its own `SessionDraft` and no production state is added for it.
+- **Note recorded without a change — `MainActivity.kt` size.** `MainActivity.kt` is 1,373 lines
+  after this round (1,384 when reviewed, 1,319 at base `5f36246027`). Kotlin is not scanned by
+  `scripts/check-file-size.sh` (`*.rs *.py *.sh *.swift` only), so the file-size check stays green;
+  splitting `MainActivity` by responsibility remains a forward seam, not part of C4K.
+- **Note recorded without a change — Kotlin remains uncompiled here.** No Android SDK and no JDK
+  accepted by Gradle 8.14.8 / AGP; the new helper and tests were checked by delimiter balance,
+  whole-file review and the existing checks below. Human device checks (Back return, Home park
+  entry, scroll clamping, Compose `Send`/`Use selected`, TalkBack, large text, hardware keyboard,
+  fold/tablet, process-death loss) remain for a machine with JDK 17 + Android SDK.
+
+What ran this round (verbatim, from the worktree after the edits):
+
+```text
+$ git diff --check
+exit=0
+
+$ just check-file-size && just check-sorted && just check-conventions && just check-i18n && just format-check
+bash scripts/check-file-size.sh
+All source files are within 1000 lines.
+python3 scripts/test_check_sorted.py
+..........
+----------------------------------------------------------------------
+Ran 10 tests in 0.000s
+
+OK
+python3 scripts/check-sorted.py
+All keep-sorted regions are sorted.
+python3 scripts/test_check_conventions.py
+............
+----------------------------------------------------------------------
+Ran 12 tests in 0.058s
+
+OK
+python3 scripts/check-conventions.py
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/test_check_i18n.py
+...................
+----------------------------------------------------------------------
+Ran 19 tests in 0.005s
+
+OK
+python3 scripts/check-i18n.py
+2558 messages in 116 files are valid and used.
+cargo fmt --all -- --check
+exit=0
+
+$ # delimiter balance over the 6 changed/new .kt files (strings and comments stripped)
+BriefingVisit.kt balanced
+BriefingRosterScreen.kt balanced
+BriefingShortcut.kt balanced
+MainActivity.kt balanced
+RetainedPhone.kt balanced
+BriefingReturnTest.kt balanced
+
+$ node --check /tmp/c4k-script.js
+node-check-exit=0
+
+$ cd docs/spaceport && python3 tools/spec.py check --skip-schema
+{
+  "scope": "Specification-package integrity only; no application conformance",
+  "result": "passed",
+  "counts": {
+    "decisions": 82,
+    "tasks": 23,
+    "acceptance": 87,
+    "gaps": 17,
+    "sources": 16,
+    "capabilities": 16,
+    "removals": 19,
+    "requirements": 28
+  },
+  "strict_json_files": 10,
+  "local_file_links_checked": 663,
+  "schema_validation": "not_run",
+  "schema_examples": 0,
+  "application_scenarios_executed": 10,
+  "application_legs_executed": 10,
+  "adapter_journey_cells": 5,
+  "adapter_journey_cells_qualified": 0,
+  "checked_at_utc": "2026-12-21T13:12:26.730515+00:00"
+}
+spec-exit=0
+```
+
+The mockup HTML was not changed this round, so its headless Chrome self-check was not re-run (the
+published page is still `spaceport-briefing-c4k` version 1).
 
 ## Links
 

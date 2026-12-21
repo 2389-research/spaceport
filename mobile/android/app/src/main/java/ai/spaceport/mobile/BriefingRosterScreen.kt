@@ -349,6 +349,52 @@ internal class BriefingReturning(val host: HostProfile, val screen: BriefingRost
 }
 
 /**
+ * What one open does with the Briefing screen in hand and the return record left by a terminal trip.
+ *
+ * [screen] is the Briefing screen the open shows (null for a terminal open), [reused] says whether
+ * it is the retained returning screen the caller resumes, and [pending] is the record that outlives
+ * this open.
+ */
+internal data class BriefingOpenResult(
+    val screen: BriefingRosterScreen?,
+    val reused: Boolean,
+    val pending: BriefingReturning?,
+)
+
+/**
+ * The Briefing screen and return record after an open of [host].
+ *
+ * [leaving] is the Briefing screen showing before this open, [briefing] is the Home row a Briefing
+ * entry tapped (null for every terminal and other open), and [pending] is the record left by an
+ * earlier Briefing trip. Only two opens keep a record: a Terminal request from a Briefing screen
+ * whose visit is in hand (the visit's own continuation) keeps that screen, and a Briefing entry for
+ * the same host adopts the retained screen and consumes the record. Every other open drops a stale
+ * record, so an explicit Home leave followed by a plain terminal open never makes Back resurrect
+ * the old Briefing visit. A backgrounded RESUME shortcut keeps the record by not opening at all.
+ */
+internal fun briefingOpenResult(
+    leaving: BriefingRosterScreen?,
+    briefing: BriefingOpened?,
+    pending: BriefingReturning?,
+    host: HostProfile,
+): BriefingOpenResult {
+    if (briefing == null) {
+        // A Terminal request from the Briefing screen in hand keeps its visit for the return; any
+        // other open drops a stale record so Back in a later terminal never lands in an old visit.
+        val kept =
+            if (leaving != null && leaving.awaitingReturn()) BriefingReturning(host, leaving)
+            else null
+        return BriefingOpenResult(screen = null, reused = false, pending = kept)
+    }
+    val returning = pending?.takeIf { it.host == host }
+    if (returning == null) {
+        return BriefingOpenResult(screen = BriefingRosterScreen(briefing), reused = false, pending = null)
+    }
+    returning.screen.reopen(briefing)
+    return BriefingOpenResult(screen = returning.screen, reused = true, pending = null)
+}
+
+/**
  * What a return to a Briefing screen puts back for the row the person left.
  *
  * Every part is answered for the projection and generation the return was asked in. [selection]
@@ -356,7 +402,11 @@ internal class BriefingReturning(val host: HostProfile, val screen: BriefingRost
  * [position] is then 0 and [draft] null, so nothing of a stale visit is carried to a substitute
  * row. [draft] is the unsent draft's exact destination only while that same draft still names the
  * restored row and the live input target; it is a place the text may stay, never permission to send
- * it by itself.
+ * it by itself. The live send paths keep their own gate: [TerminalSurface.key], [TerminalSurface.text],
+ * [TerminalSurface.hardware] and [TerminalSurface.scroll] refuse unless the destination equals the
+ * surface's coherent target, and [TerminalDraftDialog] enables Send only through [SessionDraft.canSend]
+ * for that same `InputTarget`. Restoring this destination never bypasses those checks, and the draft
+ * text stays in its own [SessionDraft].
  */
 internal data class BriefingResumed(
     val selection: RosterSelection?,
@@ -379,6 +429,10 @@ internal data class BriefingResumed(
  * boot, pane, popup and input epoch. Another generation, another boot, a replaced target, a draft
  * retargeted during the visit, an empty draft and a popup target each answer null. The draft's text
  * stays in its own [SessionDraft]; this returns a destination only and never authorizes a send.
+ * [BriefingResumed.draft] is that destination answer, cross-linked to the live gate every terminal
+ * key, text, scroll and Compose send still passes: [TerminalSurface] compares the destination to
+ * its coherent `target` by equality, and [TerminalDraftDialog] asks [SessionDraft.canSend] with the
+ * same `InputTarget` before enabling Send.
  */
 internal fun briefingRestoredDraft(
     back: BriefingReturn,

@@ -285,23 +285,13 @@ class MainActivity : ComponentActivity(), Pages {
     private fun openNow(host: HostProfile, agent: AgentRow?, workspaces: Boolean, nextWaiting: Boolean, briefing: BriefingOpened?) {
         rosterRefresh.cancel()
         handler.removeCallbacks(refresh)
-        val leaving = phone.briefing
-        if (briefing == null && leaving != null && leaving.awaitingReturn()) {
-            phone.briefingReturn = BriefingReturning(host, leaving)
-        }
-        val returning =
-            if (briefing != null) phone.briefingReturn?.takeIf { it.host == host } else null
-        if (briefing != null) phone.briefingReturn = null
+        val opened = briefingOpenResult(phone.briefing, briefing, phone.briefingReturn, host)
+        phone.briefingReturn = opened.pending
+        phone.briefingReturnPending = opened.reused
+        phone.briefingReturnScroll = null
+        phone.briefing = opened.screen
         phone.selected = host
         phone.pending = agent
-        phone.briefingReturnPending = returning != null
-        phone.briefingReturnScroll = null
-        phone.briefing =
-            when {
-                briefing == null -> null
-                returning != null -> returning.screen.also { it.reopen(briefing) }
-                else -> BriefingRosterScreen(briefing)
-            }
         phone.routed = false
         phone.revision = null
         phone.routeError = null

@@ -5,6 +5,7 @@ package ai.spaceport.mobile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import uniffi.spaceport_mobile.InputTarget
@@ -375,6 +376,26 @@ class BriefingReturnTest {
     }
 
     @Test
+    fun aChangedInputEpochAtTheSameGenerationWithholdsTheDraft() {
+        val placed = placedTwins()
+        val second = placed.observations[1]
+        val own = target(pane = OTHER_PANE)
+        val draft = draftFor(own)
+        val screen = screenLeftAt(placed, second, 42, own)
+        // Same generation, boot and pane, but the live input target is a new epoch: the row, detail
+        // and place still return, while the draft cannot be sendable for the new target.
+        val live = placed.copy(inputTarget = target(epoch = 8uL))
+        val resumed = requireNotNull(screen.resume(live, GENERATION, draft))
+        assertEquals(RosterSelection(keyOf(second), GENERATION), resumed.selection)
+        assertEquals(resumed.selection, resumed.detail)
+        assertEquals(42, resumed.position)
+        assertNull("a changed input epoch withholds the draft", resumed.draft)
+        assertFalse(draft.canSend(live.inputTarget))
+        assertEquals(own, draft.destination)
+        assertEquals(NOTE, draft.note)
+    }
+
+    @Test
     fun aChangedDaemonBootRestoresNothingAndNeverTheSameNamedNeighbour() {
         val placed = placedTwins()
         val second = placed.observations[1]
@@ -458,7 +479,7 @@ class BriefingReturnTest {
         assertNull(unreadResult.detail)
         assertEquals(0, unreadResult.position)
         assertNull(unreadResult.draft)
-        assertEquals(BriefingChosen.NOTHING, (unreadScreen.prepare(unread, GENERATION, OBSERVED.toLong()) as BriefingList.Read).chosen)
+        assertSame(BriefingList.Unread, unreadScreen.prepare(unread, GENERATION, OBSERVED.toLong()))
     }
 
     @Test
@@ -558,6 +579,56 @@ class BriefingReturnTest {
         val rows = rowsOf(screen.prepare(reordered, GENERATION, OBSERVED.toLong()))
         assertEquals(listOf(keyOf(second), keyOf(first)), rows.map { it.key })
         assertEquals(listOf(true, false), rows.map { it.chosen })
+    }
+
+    @Test
+    fun aPlainTerminalOpenAfterHomeDropsTheStaleBriefingReturn() {
+        val placed = placedTwins()
+        val second = placed.observations[1]
+        val screen = screenLeftAt(placed, second, 60, null)
+        val left = BriefingReturning(PROFILE, screen)
+        // After an explicit Home leave the record outlives the Home screen. A plain terminal open
+        // of the same host (briefing null, no Briefing screen in hand) must drop it, so Back in that
+        // terminal goes Home instead of resurrecting the old Briefing visit.
+        val plain = briefingOpenResult(leaving = null, briefing = null, pending = left, host = PROFILE)
+        assertNull(plain.screen)
+        assertNull(plain.pending)
+        assertFalse(plain.reused)
+        // The existing Briefing entry for the same host adopts the retained screen and consumes it.
+        val adopted = briefingOpenResult(leaving = null, briefing = BriefingOpened(BOOT, PANE), pending = left, host = PROFILE)
+        assertSame(screen, adopted.screen)
+        assertTrue(adopted.reused)
+        assertNull(adopted.pending)
+        // Another host's Briefing entry drops the record rather than adopting this visit.
+        val other = HostProfile("fixture-other.invalid", 22, "pilot", "flight")
+        val elsewhere = briefingOpenResult(leaving = null, briefing = BriefingOpened(BOOT, PANE), pending = left, host = other)
+        assertFalse(elsewhere.reused)
+        assertTrue(elsewhere.screen !== screen)
+        assertNull(elsewhere.pending)
+    }
+
+    @Test
+    fun aTerminalContinuationKeepsItsRecordAndABriefingWithoutAVisitDropsAStaleOne() {
+        val placed = placedTwins()
+        val second = placed.observations[1]
+        val visited = screenLeftAt(placed, second, 61, null)
+        // The visit's own Terminal continuation (the Briefing screen has its visit in hand) keeps
+        // that screen as the record for the return, replacing any older record.
+        val kept = briefingOpenResult(leaving = visited, briefing = null, pending = null, host = PROFILE)
+        assertNull(kept.screen)
+        assertFalse(kept.reused)
+        val record = requireNotNull(kept.pending) { "the visit's own Terminal continuation must keep its record" }
+        assertSame(visited, record.screen)
+        assertEquals(PROFILE, record.host)
+        // A Briefing screen with no visit in hand keeps nothing, so its terminal open drops the old
+        // record instead of adopting it for a Back that never left this visit.
+        val idle = BriefingRosterScreen()
+        idle.prepare(placed, GENERATION, OBSERVED.toLong())
+        val stale = BriefingReturning(PROFILE, visited)
+        val dropped = briefingOpenResult(leaving = idle, briefing = null, pending = stale, host = PROFILE)
+        assertNull(dropped.screen)
+        assertNull(dropped.pending)
+        assertFalse(dropped.reused)
     }
 
     @Test
