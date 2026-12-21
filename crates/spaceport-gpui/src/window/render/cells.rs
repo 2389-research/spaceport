@@ -78,7 +78,6 @@ impl SpaceportWindow {
                                 div().debug_selector(|| "flash".into()).min_w_0(),
                                 &self.theme,
                                 &self.config.ui,
-                                self.config.ui.size,
                             )
                             .items_center()
                             .child(crate::window::toasts::tone_badge(

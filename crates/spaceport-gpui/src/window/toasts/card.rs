@@ -17,14 +17,14 @@ use spaceport_client::protocol::SemanticNotificationKind;
 /// edge over the surface, the window's interface type, and the padding and gap
 /// the leading badge sits inside — so the reader's own feedback reads as the
 /// same kind of notice as the daemon's.
-pub(crate) fn chrome<D: Styled>(card: D, theme: &Theme, ui: &FontConfig, size: f32) -> D {
+pub(crate) fn chrome<D: Styled>(card: D, theme: &Theme, ui: &FontConfig) -> D {
     card.rounded(px(crate::config::corners::PANEL))
         .border_1()
         .border_color(rgb(crate::config::mix(theme.surface, theme.foreground, 14)))
         .bg(rgb(theme.surface))
         .text_color(rgb(theme.foreground))
         .text_font(ui)
-        .text_size(px(size))
+        .text_size(px(ui.size))
         .p(px(10.))
         .flex()
         .gap(px(10.))
@@ -97,7 +97,7 @@ impl SpaceportWindow {
             .flex_none()
             .overflow_hidden()
             .max_h(look.max_height)
-            .map(|card| chrome(card, &self.theme, &self.config.ui, self.config.ui.size))
+            .map(|card| chrome(card, &self.theme, &self.config.ui))
             .child(
                 badge::circle(badge.mark, &self.theme, accent).debug_selector({
                     let endpoint_id = endpoint_id.clone();
