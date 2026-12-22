@@ -31,6 +31,8 @@ pub enum Error {
     Target,
     #[error("replay fixture exceeds the capture limit")]
     TooLarge,
+    #[error("replay fixture frame {0} carries no elapsed time")]
+    Untimed(usize),
     #[error("replay fixture endpoint is not a {0} address")]
     Transport(Transport),
     #[error("replay fixture names no checkpoint {0:?}")]

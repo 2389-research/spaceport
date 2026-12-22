@@ -2,6 +2,8 @@
 // ABOUTME: Verify independent redraws keep colors but cannot carry parser state forward.
 use super::*;
 use std::os::unix::net::UnixStream;
+use std::sync::Arc;
+use std::time::Instant;
 #[cfg(target_os = "macos")]
 mod live;
 
@@ -98,6 +100,7 @@ fn screen_read_checks_order_without_buffering_idle_roster_events() -> Result<()>
         inbox: Default::default(),
         limit: MAX_EXPORT,
         request: 0,
+        now: Arc::new(Instant::now),
     });
     let mut peer = WebSocket::from_raw_socket(b, Role::Server, None);
     for seq in 1..=34 {

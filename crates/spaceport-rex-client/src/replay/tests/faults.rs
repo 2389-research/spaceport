@@ -10,6 +10,12 @@ fn reset(error: &crate::Error) -> bool {
     )
 }
 
+/// The epoch ended on the pending request's own deadline, on the capture's
+/// clock, with no answer to the request it was waiting on.
+fn deadline(error: &crate::Error) -> bool {
+    matches!(error, crate::Error::Disconnected)
+}
+
 #[::std::prelude::v1::test]
 fn a_write_lost_before_it_is_sent_is_never_retried() -> crate::Result<()> {
     let fixture = capture("one-session");
@@ -30,7 +36,7 @@ fn a_write_lost_after_it_is_sent_fences_the_request() -> crate::Result<()> {
     assert_eq!(report.writes, 6);
     assert!(!report.refused);
     assert!(report.published.is_empty());
-    assert!(reset(ended(&report)), "{:?}", report.outcome);
+    assert!(deadline(ended(&report)), "{:?}", report.outcome);
     Ok(())
 }
 
@@ -68,7 +74,9 @@ fn a_half_open_stream_leaves_the_client_waiting_on_nothing() -> crate::Result<()
     let report = replay(&fixture, &Plan::at("status-reply", Fault::HalfOpen))?;
     assert_eq!(report.writes, 2);
     assert_eq!(report.receipts, 0);
-    assert!(reset(ended(&report)), "{:?}", report.outcome);
+    // The stream stayed open and silent: the pending request ended on its own
+    // deadline, on the capture's clock, and nothing was published.
+    assert!(deadline(ended(&report)), "{:?}", report.outcome);
     Ok(())
 }
 
@@ -80,7 +88,7 @@ fn a_late_receipt_is_still_unread_when_the_epoch_ends() -> crate::Result<()> {
     // The capture still holds the receipt the client stopped waiting for.
     assert_eq!(report.receipts, 1);
     assert!(report.published.is_empty());
-    assert!(reset(ended(&report)), "{:?}", report.outcome);
+    assert!(deadline(ended(&report)), "{:?}", report.outcome);
     Ok(())
 }
 

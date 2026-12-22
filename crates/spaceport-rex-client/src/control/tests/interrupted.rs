@@ -50,6 +50,7 @@ fn a_reply_reads_through_an_interrupted_socket_read() -> Result<()> {
             Role::Client,
             None,
         ),
+        now: Arc::new(Instant::now),
     };
     control.inbox.pending = true;
     let reply = json!({"type":"response","id":"1","seq":0,"payload":{}});

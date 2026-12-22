@@ -34,6 +34,11 @@ pub struct Fixture {
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Frame {
+    /// Milliseconds after the previous frame (or after the capture begins, for
+    /// the first) that this frame crossed the wire. A replay reads its clock
+    /// from these, so a capture that omits one cannot carry its own time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after_ms: Option<u64>,
     /// The checkpoint name a replay may inject a fault at, just before this frame.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
@@ -198,6 +203,9 @@ impl Fixture {
                     expected: expectation(frame.direction, first),
                     index,
                 });
+            }
+            if frame.after_ms.is_none() {
+                return Err(Error::Untimed(index));
             }
             if let Some(name) = frame.at.as_deref() {
                 if name.trim().is_empty() || named.contains(&name) {

@@ -40,6 +40,13 @@ fn a_capture_is_versioned_by_format_protocol_and_transport() -> crate::Result<()
 }
 
 #[::std::prelude::v1::test]
+fn a_capture_must_carry_the_elapsed_time_a_replay_reads_its_clock_from() -> crate::Result<()> {
+    let untimed = doctored("epoch-empty", |fixture| fixture.frames[1].after_ms = None);
+    assert!(matches!(untimed, Err(Error::Untimed(1))), "{untimed:?}");
+    Ok(())
+}
+
+#[::std::prelude::v1::test]
 fn a_capture_declares_frame_directions_and_named_checkpoints() -> crate::Result<()> {
     let unnamed = doctored("epoch-empty", |fixture| {
         fixture.frames[3].at = Some("status".to_owned());
