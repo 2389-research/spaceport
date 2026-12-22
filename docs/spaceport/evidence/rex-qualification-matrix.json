@@ -43,17 +43,17 @@
       "transport": "local",
       "platform": "macos",
       "interaction": "attach",
-      "status": "unrun",
+      "status": "passed",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Terminal stream: explicit attach, one ticket, rex.data.terminal.v1 on /api/data, snapshot then live output"
     },
     {
       "transport": "local",
       "platform": "macos",
       "interaction": "first-paint",
-      "status": "unrun",
+      "status": "passed",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Terminal stream: binary welcome, GHOSTSNP v1 snapshot restored and a second marker painted after the pipe released"
     },
     {
       "transport": "local",
@@ -91,9 +91,9 @@
       "transport": "local",
       "platform": "macos",
       "interaction": "external-changes",
-      "status": "unrun",
+      "status": "passed",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Sampled watch and Status event replay: transferred, detached, split and floating terminals followed without joining"
     },
     {
       "transport": "local",
@@ -131,9 +131,9 @@
       "transport": "local",
       "platform": "macos",
       "interaction": "detach",
-      "status": "unrun",
+      "status": "passed",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Terminal stream: the data socket dropped, the control connection stayed, the session reported working with zero members"
     },
     {
       "transport": "local",

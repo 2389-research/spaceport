@@ -2,27 +2,27 @@
 
 **Every cell of `Transport × Platform × Interaction` carries one status and the command that reruns it.** The machine-readable copy is [`rex-qualification-matrix.json`](rex-qualification-matrix.json); a test in `spaceport-rex-client` (`tests::qualification::the_matrix_covers_every_cell_and_never_infers_a_pass`) fails when a cell is missing, a status is unknown, a command is empty, a `passed` cell cites no anchor, or an `unrun`/`unsupported` cell gives no reason.
 
-Statuses are exactly `passed`, `failed`, `unsupported` and `unrun` — never an inferred pass (D81). A `passed` cell cites an evidence anchor or a named `#[ignore]`d test this crate declares. Mobile and rollout are not this matrix's: they stay with [#552](https://github.com/2389-research/spaceport/issues/552) and [#554](https://github.com/2389-research/spaceport/issues/554).
+Statuses are exactly `passed`, `failed`, `unsupported` and `unrun` — never an inferred pass (D81). A `passed` cell cites the anchor that carries its pass (an evidence note and the section that ran it). Mobile and rollout are not this matrix's: they stay with [#552](https://github.com/2389-research/spaceport/issues/552) and [#554](https://github.com/2389-research/spaceport/issues/554).
 
-This slice (#1072 slice 1) writes the matrix and its checker. Slices 2–4 fill the cells: `docs/spaceport/evidence/rex-qualification-matrix.json` is where a run is recorded, never this note.
+What has run so far is R0 on the disposable macOS local socket (`evidence/rex-r0.md`): the four `passed` cells below are the ones its Terminal stream, Sampled watch and Status event replay sections exercised. Every other cell is `unrun` and names its owner (#1053 local, #1068 ssh, #1054 tailscale); slices 3–4 fill them and record each run in the JSON, never here.
 
 ## `local` on `macos`
 
 | Interaction | Status | Anchor or reason |
 | --- | --- | --- |
 | `add` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it) |
-| `attach` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it) |
-| `first-paint` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it) |
+| `attach` | `passed` | evidence/rex-r0.md — Terminal stream: explicit attach, one ticket, rex.data.terminal.v1 on /api/data, snapshot then live output |
+| `first-paint` | `passed` | evidence/rex-r0.md — Terminal stream: binary welcome, GHOSTSNP v1 snapshot restored and a second marker painted after the pipe released |
 | `split-switch` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it) |
 | `ime` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it) |
 | `paste` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it) |
 | `resize` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it) |
-| `external-changes` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it) |
+| `external-changes` | `passed` | evidence/rex-r0.md — Sampled watch and Status event replay: transferred, detached, split and floating terminals followed without joining |
 | `create` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it) |
 | `reconnect` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it) |
 | `quit` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it) |
 | `reopen` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it) |
-| `detach` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it) |
+| `detach` | `passed` | evidence/rex-r0.md — Terminal stream: the data socket dropped, the control connection stayed, the session reported working with zero members |
 
 Rerun one cell: `SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact`
 
