@@ -25,7 +25,9 @@ use crate::briefing::{
     selection::Selection,
     visit::{Refusal, Visit},
 };
-use spaceport_client::{briefing_review::Marked, briefing_status::Status};
+use spaceport_client::briefing_review::Marked;
+#[cfg(test)]
+use spaceport_client::briefing_status::Status;
 use std::rc::Rc;
 
 impl Endpoint {
@@ -69,10 +71,10 @@ impl Endpoint {
     /// same visit the four calls above act on: another endpoint's visit reports
     /// nothing here, and neither does a reading other than the one the visit was
     /// opened in. Asking keeps no record, displays no detail and marks nothing.
-    #[allow(
-        dead_code,
-        reason = "2026-12-16: no window reports one visit's status yet; the status command narrows the endpoint reading (#825)"
-    )]
+    ///
+    /// Only tests ask an endpoint for a visit's status: no window or command
+    /// does yet (#825), so this compiles into the test build alone.
+    #[cfg(test)]
     pub(crate) fn visit_status(
         &self,
         visit: &Visit,
