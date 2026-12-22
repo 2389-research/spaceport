@@ -406,3 +406,62 @@ fn an_inbox_row_with_no_target_opens_the_windows_own_device(cx: &mut gpui::TestA
         assert_eq!(key.1.as_ref(), block);
     });
 }
+
+#[gpui::test]
+fn a_device_that_left_the_fleet_keeps_its_history_and_is_not_unread(cx: &mut gpui::TestAppContext) {
+    let mut inbox = Inbox::default();
+    inbox.observe(
+        &device_at("gone", &[("a", State::Blocked, "approve migration")]),
+        NOW,
+    );
+    inbox.observe(&device_at("lab", &[("b", State::Error, "cargo test")]), NOW);
+    let forgotten = inbox
+        .items()
+        .iter()
+        .find(|item| item.target == "gone")
+        .unwrap()
+        .id
+        .clone();
+    let kept = inbox
+        .items()
+        .iter()
+        .find(|item| item.target == "lab")
+        .unwrap()
+        .id
+        .clone();
+    // A settled event is history, never a row: the inbox lists only unread
+    // events, so the forgotten device's row no longer renders and nothing in
+    // it can be attached; a missing-target unread row's refusal is pinned by
+    // `an_inbox_row_for_a_missing_target_states_why_and_stays_unsettled`.
+    assert!(inbox.acknowledge(&forgotten, NOW + 10));
+    let (view, cx) = cx.add_window_view(window_with(inbox, Some("lab")));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    view.update(cx, |view, cx| {
+        view.live.status = crate::state::ConnectionStatus::Connected;
+        cx.notify();
+    });
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    // Only the device the window still holds is listed as unread.
+    assert_eq!(listed(cx), [kept]);
+    assert!(
+        cx.debug_bounds("agents-unread").is_some(),
+        "the unread badge counts the event the fleet still holds"
+    );
+    // The forgotten device's settled event stays readable in the history.
+    let history = cx.update(|_, cx| {
+        Attention::listing(
+            cx,
+            &Filter {
+                history: true,
+                ..Filter::default()
+            },
+        )
+        .items
+    });
+    assert!(
+        history
+            .iter()
+            .any(|item| item.id == forgotten && item.acknowledged()),
+        "the history keeps the forgotten device's event, settled"
+    );
+}

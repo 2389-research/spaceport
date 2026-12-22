@@ -97,3 +97,54 @@ fn a_new_event_is_saved_at_once_and_a_refresh_at_most_once_an_hour() {
     // An empty inbox is nothing to write.
     assert!(!due(0, 0, NOW + REFRESH_SAVE_SECONDS, NOW));
 }
+
+#[test]
+fn a_forgotten_device_keeps_its_history_and_never_comes_back_unread() {
+    let mut inbox = Inbox::default();
+    inbox.observe(&blocked("lab", NOW), NOW);
+    inbox.observe(&blocked("other", NOW), NOW);
+    let lab = inbox
+        .items()
+        .iter()
+        .find(|item| item.target == "lab")
+        .expect("the lab event is kept")
+        .id
+        .clone();
+    assert_eq!(inbox.unread(NOW), 2);
+    assert!(inbox.acknowledge(&lab, NOW + 10));
+
+    // The device leaves the fleet: every later reading holds only the other
+    // one, which reports the same record it already did.
+    assert_eq!(inbox.observe(&blocked("other", NOW), NOW + 20), 0);
+    let history = inbox.select(
+        &Filter {
+            history: true,
+            ..Filter::default()
+        },
+        NOW + 20,
+    );
+    assert!(
+        history
+            .items
+            .iter()
+            .any(|item| item.id == lab && item.acknowledged()),
+        "the forgotten device's event stays in the history, settled"
+    );
+    assert_eq!(inbox.unread(NOW + 20), 1, "a settled event stays settled");
+
+    // A later refresh of what the fleet still holds does not bring it back.
+    assert_eq!(inbox.observe(&blocked("other", NOW), NOW + 30), 0);
+    assert_eq!(inbox.unread(NOW + 30), 1);
+    assert!(
+        inbox.item(&lab).expect("the kept event").acknowledged(),
+        "no refresh makes a forgotten device's settled event unread again"
+    );
+
+    // The history survives the file too, so a restart reads it the same way.
+    let dir = directory();
+    let path = dir.path().join(store::FILE);
+    spaceport_state_file::write(&path, &store::Saved::of(&inbox)).expect("the inbox is written");
+    let read = store::read(&path).expect("the inbox is read").into_inbox();
+    assert_eq!(read.unread(NOW + 30), 1);
+    assert!(read.item(&lab).expect("the kept event").acknowledged());
+}
