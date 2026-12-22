@@ -21,13 +21,20 @@
     },
     "server": {
       "status": "not_run",
-      "reason": "no Rex server, socket, tunnel or native window was started; every byte measured is a fixture in the test process"
+      "reason": "no external server, network socket, tunnel or native window was started; every byte measured is a fixture in the test process. The key-to-paint cell adds no server process: its server is a thread on the other side of in-process paired UnixStreams carrying tungstenite frames"
     },
     "key_to_paint_added": {
       "commit": "2283843abb717eb7d4470cf5aa10536c393d7c4c",
       "date": "2026-12-22",
       "conditions": "other agents' builds and desktop apps shared the machine (load average 17-20 on 10 cores); the five 2026-12-17 cells re-ran within 4% at p50 while p95 was inflated, so the quiet table stands",
-      "command": "just test-perf-rex"
+      "command": "just test-perf-rex",
+      "transport": "in-process paired UnixStream sockets carrying tungstenite WebSocket frames; no network, TLS or SSH",
+      "loaded_run_p95_us": {
+        "first paint": 749.7,
+        "live paint": 341.9,
+        "reconnect recovery": 16052.9,
+        "note": "the 2026-12-22 three runs were taken under other load (load average 17-20); p50 stayed within 4% of the quiet baseline, p95 was inflated and is not recorded as a baseline"
+      }
     },
     "previous": []
   },

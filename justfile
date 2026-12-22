@@ -123,7 +123,7 @@ test-chat-perf update="10" reconnect="1000" command="200" bytes="65536":
     SPACEPORT_ACP_PERF_SNAPSHOT_BYTES="{{bytes}}" \
     cargo test --locked --release -p spaceport-acp --bins performance -- --nocapture --test-threads=1
 
-# Rex decoder baselines: first paint, live paint, reconnect, roster and pane projection.
+# Rex baselines: first paint, live paint, reconnect, roster, pane projection and key to paint.
 test-perf-rex:
     cargo test --locked --release -p spaceport-rex-client --all-features --lib performance -- --nocapture --test-threads=1
 

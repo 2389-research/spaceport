@@ -35,7 +35,7 @@ fn painted_rows(updates: &[SurfaceUpdate]) -> usize {
         .sum()
 }
 
-#[::std::prelude::v1::test]
+#[test]
 fn key_to_paint_through_the_attachment_is_measured() -> Result<()> {
     let (mut term, mut control, mut data) = connection()?;
     // Shared input is the path a key takes: one membership-checked action per
