@@ -86,9 +86,10 @@ methods and checkpoints). Run the corpus with
 `cargo test --locked -p spaceport-rex-client --lib replay::`.
 
 Adding a refusal means adding its file under `refused/`, naming its reason in the table above,
-and asserting its error variant in `src/replay/tests/refusals.rs`. The command line has no
-`sanitize` verb to redact a capture with: the harness is test-only, and
-`spaceport-gpui`'s `cli::tests::control_commands::rex_has_no_inspect_sanitize_or_replay_verbs`
+asserting its error variant in `src/replay/tests/refusals.rs`, and adding its name and bytes to
+`crates/spaceport-gpui/tests/cli/refused.rs`, which runs the shipped binary against every refused
+fixture. The command line has no `sanitize` verb to redact a capture with: the harness is
+test-only, and `spaceport-gpui`'s `cli::tests::control_commands::rex_has_no_inspect_sanitize_or_replay_verbs`
 pins that.
 
 ## Add a minimized regression
