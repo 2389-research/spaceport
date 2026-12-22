@@ -35,8 +35,22 @@ impl Fault {
         Self::Truncate { bytes: 8 },
     ];
 
+    /// The name a scenario index and an evidence block use for this fault.
+    /// Every drawable fault is named once here, so no second list can drift.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::HalfOpen => "half-open",
+            Self::LateReceipt => "late-receipt",
+            Self::LossAfterWrite => "loss-after-write",
+            Self::LossBeforeWrite => "loss-before-write",
+            Self::Reorder => "reorder",
+            Self::Restart => "restart",
+            Self::Truncate { .. } => "truncate",
+        }
+    }
+
     /// The side of the exchange this fault is defined on.
-    fn direction(self) -> Direction {
+    pub(crate) fn direction(self) -> Direction {
         match self {
             // Losing a write is only observable on the client's side.
             Self::LossAfterWrite | Self::LossBeforeWrite => Direction::Out,

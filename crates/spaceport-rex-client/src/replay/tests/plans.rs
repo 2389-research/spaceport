@@ -49,6 +49,27 @@ fn a_fault_is_rejected_where_the_capture_cannot_carry_it() {
 }
 
 #[::std::prelude::v1::test]
+fn every_drawable_fault_is_named_once() {
+    let names: Vec<&str> = Fault::ALL.iter().copied().map(Fault::name).collect();
+    let mut unique = names.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(
+        unique.len(),
+        names.len(),
+        "two drawable faults share a name"
+    );
+    for name in names {
+        assert!(!name.is_empty(), "a drawable fault has an empty name");
+        assert!(
+            name.chars()
+                .all(|letter| letter.is_ascii_lowercase() || letter == '-'),
+            "{name} is not one lowercase word of dashes"
+        );
+    }
+}
+
+#[::std::prelude::v1::test]
 fn a_clean_plan_injects_nothing() -> crate::Result<()> {
     for fixture in corpus() {
         assert_eq!(Plan::Clean.injection(&fixture)?, None);

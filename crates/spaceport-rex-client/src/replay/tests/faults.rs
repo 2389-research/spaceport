@@ -104,3 +104,56 @@ fn a_server_restart_ends_the_epoch_without_a_reconnect() -> crate::Result<()> {
     assert!(reset(ended(&report)), "{:?}", report.outcome);
     Ok(())
 }
+
+/// Every checkpoint a committed capture names, against every fault the draw list
+/// holds: the capture carries the pair, or refuses it by the fault's own name.
+/// Nothing is skipped in silence, so a capture that loses a capability fails here.
+#[::std::prelude::v1::test]
+fn every_committed_capture_carries_only_the_checkpoint_pairs_it_holds() -> crate::Result<()> {
+    for fixture in corpus() {
+        for name in fixture.checkpoints() {
+            let Some(frame) = fixture.checkpoint(name) else {
+                panic!("{} lists {name} without a frame", fixture.name);
+            };
+            let direction = fixture.frames[frame].direction;
+            for fault in Fault::ALL {
+                let plan = Plan::at(name, fault);
+                let pair = format!("{} at {name} with {}", fixture.name, fault.name());
+                match plan.injection(&fixture) {
+                    // The capture carries this pair: it fires on the checkpoint's own
+                    // frame, on the fault's own side, and replays with no write the
+                    // capture does not hold.
+                    Ok(Some(injection)) => {
+                        assert_eq!(injection.fault, fault, "{pair}");
+                        assert_eq!(injection.frame, frame, "{pair}");
+                        assert_eq!(direction, fault.direction(), "{pair}");
+                        let report = replay(&fixture, &plan)?;
+                        assert_eq!(report.plan, plan, "{pair}");
+                        assert_eq!(report.handshakes, 1, "{pair}");
+                        assert!(
+                            !matches!(report.outcome, Outcome::Write(_)),
+                            "{pair}: {:?}",
+                            report.outcome
+                        );
+                    }
+                    // The capture cannot carry it, so it says so by fault name.
+                    Ok(None) => panic!("{pair}: a named plan injected nothing"),
+                    // Refused, and refused by the fault this plan named.
+                    Err(error) => {
+                        let refused = match &error {
+                            Error::Fault(refused) | Error::Inapplicable(refused) => *refused,
+                            other => panic!("{pair}: refused for another reason: {other}"),
+                        };
+                        assert_eq!(refused, fault, "{pair}: {error}");
+                        // A fault on the wrong side of the exchange is refused for
+                        // that reason; a reorder is refused at the end of one.
+                        if matches!(error, Error::Inapplicable(_)) {
+                            assert_ne!(direction, fault.direction(), "{pair}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}

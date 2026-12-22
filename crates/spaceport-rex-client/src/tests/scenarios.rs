@@ -1,6 +1,7 @@
 // ABOUTME: Check the #1053 failure harness index against the tests it names.
 // ABOUTME: Fail when a scenario loses its command, its proof or its reason.
 use super::*;
+use crate::replay::Fault;
 use serde::Deserialize;
 use std::collections::HashSet;
 
@@ -20,6 +21,9 @@ struct Scenario {
     channel: Channel,
     command: String,
     expect: String,
+    /// The replay faults a scenario proves, by [`Fault::name`].
+    #[serde(default)]
+    faults: Vec<String>,
     id: String,
     kind: Kind,
     #[serde(default)]
@@ -65,6 +69,13 @@ struct Accepted {
 
 fn scenario_index() -> Result<Index> {
     Ok(serde_json::from_str(INDEX)?)
+}
+
+/// The fault an index entry names, or none when the plan cannot draw that name.
+/// The draw list and its own names are the one source, so a scenario cannot
+/// invent a fault no replay plan holds.
+fn drawable(name: &str) -> Option<Fault> {
+    Fault::ALL.into_iter().find(|fault| fault.name() == name)
 }
 
 /// The filter one command hands to libtest, which is the token after `--lib`.
@@ -142,6 +153,80 @@ fn sources() -> String {
     into
 }
 
+/// The checks every entry owes whatever it runs on: one expectation, acceptance
+/// scenarios the graph holds, and an id and command the note carries.
+fn documented(scenario: &Scenario, accepted: &HashSet<&str>) {
+    let id = scenario.id.as_str();
+    assert!(!scenario.expect.is_empty(), "{id} states no expectation");
+    assert!(
+        !scenario.rx.is_empty(),
+        "{id} serves no acceptance scenario"
+    );
+    for rx in &scenario.rx {
+        assert!(
+            accepted.contains(rx.as_str()),
+            "{id} names an acceptance scenario the graph does not hold: {rx}"
+        );
+    }
+    assert!(
+        NOTE.contains(&format!("`{id}`")),
+        "the harness note does not list {id}"
+    );
+    assert!(
+        NOTE.contains(&scenario.command),
+        "the harness note does not carry the command for {id}"
+    );
+}
+
+/// The checks a scenario that runs offline owes: a proof this crate declares and
+/// does not ignore, a command that selects it, and the replay faults it proves.
+fn deterministic(scenario: &Scenario, sources: &str, proven: &mut HashSet<String>) {
+    let id = scenario.id.as_str();
+    assert!(
+        scenario.reason.is_none(),
+        "{id} runs offline and still gives a not_run reason"
+    );
+    for proof in &scenario.proofs {
+        match declared(sources, proof) {
+            Some(false) => {}
+            Some(true) => panic!("{id} cites the ignored live test {proof}"),
+            None => panic!("{id} cites {proof}, which this crate does not declare"),
+        }
+    }
+    assert!(
+        runs(&scenario.command, &scenario.proofs),
+        "the command for {id} selects none of its proofs"
+    );
+    for fault in &scenario.faults {
+        assert!(
+            drawable(fault).is_some(),
+            "{id} names the fault {fault}, which no replay plan draws"
+        );
+        proven.insert(fault.clone());
+    }
+}
+
+/// The checks a scenario that runs elsewhere owes: a reason it did not run here,
+/// and neither a proof nor a replay fault that would claim it did.
+fn elsewhere(scenario: &Scenario) {
+    let id = scenario.id.as_str();
+    assert!(
+        scenario.proofs.is_empty(),
+        "{id} runs elsewhere and still cites proofs"
+    );
+    assert!(
+        scenario.faults.is_empty(),
+        "{id} runs elsewhere and still names a replay fault"
+    );
+    assert!(
+        scenario
+            .reason
+            .as_deref()
+            .is_some_and(|reason| !reason.is_empty()),
+        "{id} gives no reason for not running"
+    );
+}
+
 #[test]
 fn every_scenario_names_one_documented_command() -> Result<()> {
     let index = scenario_index()?;
@@ -155,6 +240,8 @@ fn every_scenario_names_one_documented_command() -> Result<()> {
         .collect();
     let sources = sources();
     let mut ids = HashSet::new();
+    // The faults a deterministic scenario already proves a case for.
+    let mut proven: HashSet<String> = HashSet::new();
     for scenario in &index.scenarios {
         let id = scenario.id.as_str();
         assert!(ids.insert(id), "{id} is listed twice");
@@ -165,63 +252,40 @@ fn every_scenario_names_one_documented_command() -> Result<()> {
                     .all(|letter| letter.is_ascii_lowercase() || letter == '-'),
             "{id} is not one lowercase word of dashes"
         );
-        assert!(!scenario.expect.is_empty(), "{id} states no expectation");
-        assert!(
-            !scenario.rx.is_empty(),
-            "{id} serves no acceptance scenario"
-        );
-        for rx in &scenario.rx {
-            assert!(
-                accepted.contains(rx.as_str()),
-                "{id} names an acceptance scenario the graph does not hold: {rx}"
-            );
-        }
-        assert!(
-            NOTE.contains(&format!("`{id}`")),
-            "the harness note does not list {id}"
-        );
-        assert!(
-            NOTE.contains(&scenario.command),
-            "the harness note does not carry the command for {id}"
-        );
-        if let Kind::Deterministic = scenario.kind {
-            assert!(
-                scenario.reason.is_none(),
-                "{id} runs offline and still gives a not_run reason"
-            );
-            for proof in &scenario.proofs {
-                match declared(&sources, proof) {
-                    Some(false) => {}
-                    Some(true) => panic!("{id} cites the ignored live test {proof}"),
-                    None => panic!("{id} cites {proof}, which this crate does not declare"),
-                }
-            }
-            assert!(
-                runs(&scenario.command, &scenario.proofs),
-                "the command for {id} selects none of its proofs"
-            );
+        documented(scenario, &accepted);
+        if matches!(scenario.kind, Kind::Deterministic) {
+            deterministic(scenario, &sources, &mut proven);
         } else {
-            assert!(
-                scenario.proofs.is_empty(),
-                "{id} runs elsewhere and still cites proofs"
-            );
-            assert!(
-                scenario
-                    .reason
-                    .as_deref()
-                    .is_some_and(|reason| !reason.is_empty()),
-                "{id} gives no reason for not running"
-            );
+            elsewhere(scenario);
         }
         // A decoder measured in this process cannot need a server or a window.
-        if let Channel::InProcess = scenario.channel {
+        if matches!(scenario.channel, Channel::InProcess) {
             assert!(
                 matches!(scenario.kind, Kind::Deterministic),
                 "{id} measures in process and still needs a live run"
             );
         }
     }
+    // A fault a replay can draw without a scenario and a deterministic proof is a
+    // failure mode nothing holds to a capture.
+    for fault in Fault::ALL {
+        assert!(
+            proven.contains(fault.name()),
+            "no deterministic scenario names the fault {} it can draw",
+            fault.name()
+        );
+    }
     Ok(())
+}
+
+#[test]
+fn the_checker_rejects_a_fault_the_plan_cannot_draw() {
+    for fault in Fault::ALL {
+        assert_eq!(drawable(fault.name()), Some(fault));
+    }
+    assert_eq!(drawable("reconnected"), None);
+    assert_eq!(drawable("HalfOpen"), None);
+    assert_eq!(drawable(""), None);
 }
 
 #[test]

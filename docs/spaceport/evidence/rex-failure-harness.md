@@ -1,7 +1,7 @@
 # Rex failure harness — #1053
 
 **Every failure and load scenario #1053 names is listed once, with one command
-to run it. Twenty-six of them are deterministic and run offline in this crate; the
+to run it. Twenty-eight of them are deterministic and run offline in this crate; the
 other nine need a live fixture server, a native window or a physical event, and
 are `not_run` below with the reason and the command that would run them.**
 The deterministic run itself starts no Rex server, socket, tunnel or window, and
@@ -47,6 +47,9 @@ with no transport at all.
 - `control-half-open` · RX16 · control — a stream that stays open and silent
   ends the pending request on its own deadline and publishes nothing.
   `cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_half_open_stream_leaves_the_client_waiting_on_nothing -- --exact`
+- `control-late-receipt` · RX12 · RX16 · control — a receipt that arrives one
+  turn late is still unread when the epoch ends, so nothing is published on it.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_late_receipt_is_still_unread_when_the_epoch_ends -- --exact`
 - `control-truncated-frame` · RX06 · control — a frame cut short ends the
   stream mid-message, so no partial reply reaches a reader.
   `cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_truncated_frame_ends_the_stream_mid_message -- --exact`
@@ -119,6 +122,12 @@ with no transport at all.
   committed capture either converge or end without a stray write, and repeat for
   the same seed.
   `cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::corpus_checks::`
+- `fault-checkpoint-matrix` · RX05 · RX12 · RX16 · control — every checkpoint a
+  committed capture names carries every fault it can hold, replays without a
+  stray write, and refuses the faults it cannot hold by their own name. It names
+  every replay fault, so a fault a plan can draw cannot land without a capture
+  and a proof.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::every_committed_capture_carries_only_the_checkpoint_pairs_it_holds -- --exact`
 - `decoder-load-budgets` · RX20 · in-process — five decode paths print p50 and
   p95 and fail only against a budget that names microseconds.
   `cargo test --locked --release -p spaceport-rex-client --all-features --lib performance -- --nocapture --test-threads=1`
@@ -271,9 +280,14 @@ must not be recorded as Rex evidence.
 3. Give a deterministic scenario at least one `proofs` entry naming a test the
    crate declares and that is not `#[ignore]`d; a scenario without one is
    `live`, `native` or `physical` and carries a `reason` instead.
-4. Run `just test-rex-failures`. The checker test fails if a proof is missing, if
-   a command names no proof, if an id or command is absent from this note, or if
-   a `not_run` scenario lost its reason.
+4. A scenario that proves a replay fault names it in `faults`, using the name
+   `Fault::name` gives a member of `Fault::ALL`. The checker refuses a name no
+   plan draws and fails when a drawable fault has no deterministic scenario
+   behind it, so a new fault needs its capture and its proof in the same change.
+5. Run `just test-rex-failures`. The checker test fails if a proof is missing, if
+   a command names no proof, if an id or command is absent from this note, if a
+   `not_run` scenario lost its reason, or if a drawable replay fault has no
+   scenario.
 
 ## Verification
 
@@ -293,6 +307,12 @@ test time, with no server or socket.
   to a test the crate does not declare fails with `cites …, which this crate
   does not declare`, and `the_checker_rejects_a_command_that_selects_nothing_it_names`
   covers the filter and ignored-test rules without touching the index.
+- The fault gate was proven in the failing direction the same way: a scenario
+  naming a fault no plan draws fails with `which no replay plan draws`, dropping
+  a name from every scenario fails with `no deterministic scenario names the
+  fault …`, and a plan that applies a fault other than the one it was asked for
+  fails the matrix with `replay fault … cannot be injected into a frame of that
+  direction`.
 
 The live and native rows above are the honest gap: this slice built the index,
 the commands, the isolation contract and the offline proofs, and it recorded the

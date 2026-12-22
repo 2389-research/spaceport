@@ -19,7 +19,18 @@
       "kind": "deterministic",
       "command": "cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_half_open_stream_leaves_the_client_waiting_on_nothing -- --exact",
       "proofs": ["replay::tests::faults::a_half_open_stream_leaves_the_client_waiting_on_nothing"],
+      "faults": ["half-open"],
       "expect": "A stream that stays open and silent ends the pending request on its own deadline and publishes nothing."
+    },
+    {
+      "id": "control-late-receipt",
+      "rx": ["RX12", "RX16"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_late_receipt_is_still_unread_when_the_epoch_ends -- --exact",
+      "proofs": ["replay::tests::faults::a_late_receipt_is_still_unread_when_the_epoch_ends"],
+      "faults": ["late-receipt"],
+      "expect": "A receipt that arrives one turn late is still unread when the epoch ends, so nothing is published on it."
     },
     {
       "id": "control-truncated-frame",
@@ -28,6 +39,7 @@
       "kind": "deterministic",
       "command": "cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_truncated_frame_ends_the_stream_mid_message -- --exact",
       "proofs": ["replay::tests::faults::a_truncated_frame_ends_the_stream_mid_message"],
+      "faults": ["truncate"],
       "expect": "A frame cut short ends the stream mid-message: no partial reply reaches a reader."
     },
     {
@@ -37,6 +49,7 @@
       "kind": "deterministic",
       "command": "cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_reordered_reply_is_refused_by_request_correlation -- --exact",
       "proofs": ["replay::tests::faults::a_reordered_reply_is_refused_by_request_correlation"],
+      "faults": ["reorder"],
       "expect": "Two server frames in the other order are refused by request correlation after one handshake."
     },
     {
@@ -82,6 +95,7 @@
       "kind": "deterministic",
       "command": "cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_server_restart_ends_the_epoch_without_a_reconnect -- --exact",
       "proofs": ["replay::tests::faults::a_server_restart_ends_the_epoch_without_a_reconnect"],
+      "faults": ["restart"],
       "expect": "A connection that ends at a restart ends the epoch; no reconnect, replay or duplicate request follows."
     },
     {
@@ -91,6 +105,7 @@
       "kind": "deterministic",
       "command": "cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_write_lost_after_it_is_sent_fences_the_request -- --exact",
       "proofs": ["replay::tests::faults::a_write_lost_after_it_is_sent_fences_the_request"],
+      "faults": ["loss-after-write"],
       "expect": "A write the server accepted and lost fences the request, so no second command is transmitted."
     },
     {
@@ -100,6 +115,7 @@
       "kind": "deterministic",
       "command": "cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_write_lost_before_it_is_sent_is_never_retried -- --exact",
       "proofs": ["replay::tests::faults::a_write_lost_before_it_is_sent_is_never_retried"],
+      "faults": ["loss-before-write"],
       "expect": "A write the transport refused is never retried."
     },
     {
@@ -224,6 +240,24 @@
         "replay::tests::corpus_checks::the_same_seed_replays_to_the_same_outcome"
       ],
       "expect": "Seeded faults over every committed capture either converge or end without a stray write, and repeat for the same seed."
+    },
+    {
+      "id": "fault-checkpoint-matrix",
+      "rx": ["RX05", "RX12", "RX16"],
+      "channel": "control",
+      "kind": "deterministic",
+      "command": "cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::every_committed_capture_carries_only_the_checkpoint_pairs_it_holds -- --exact",
+      "proofs": ["replay::tests::faults::every_committed_capture_carries_only_the_checkpoint_pairs_it_holds"],
+      "faults": [
+        "half-open",
+        "late-receipt",
+        "loss-after-write",
+        "loss-before-write",
+        "reorder",
+        "restart",
+        "truncate"
+      ],
+      "expect": "Every checkpoint a committed capture names carries every fault it can hold, replays without a stray write, and refuses the faults it cannot hold by their own name."
     },
     {
       "id": "decoder-load-budgets",
