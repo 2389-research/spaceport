@@ -12,6 +12,8 @@ mod draining;
 #[cfg(unix)]
 #[path = "cli/presets.rs"]
 mod presets;
+#[path = "cli/refused.rs"]
+mod refused;
 #[cfg(target_os = "macos")]
 #[path = "cli/rex.rs"]
 mod rex;

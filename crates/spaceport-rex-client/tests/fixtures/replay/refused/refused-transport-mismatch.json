@@ -1,0 +1,98 @@
+{
+  "api_revision": 31,
+  "expected": {
+    "sessions": []
+  },
+  "format": 1,
+  "frames": [
+    {
+      "after_ms": 0,
+      "at": "hello",
+      "direction": "out",
+      "text": "{\"type\":\"hello\",\"api_revision\":31,\"api_min_revision\":31,\"client\":{\"kind\":\"cli\",\"name\":\"spaceport-roster\"}}"
+    },
+    {
+      "after_ms": 0,
+      "at": "welcome",
+      "direction": "in",
+      "text": "{\"type\":\"welcome\",\"protocol\":\"rex.control.v1\",\"api_revision\":31,\"limits\":{\"max_message_bytes\":4194304}}"
+    },
+    {
+      "after_ms": 0,
+      "at": "status",
+      "direction": "out",
+      "text": "{\"type\":\"request\",\"id\":\"1\",\"method\":\"server.status\",\"payload\":{}}"
+    },
+    {
+      "after_ms": 0,
+      "at": "status-reply",
+      "direction": "in",
+      "text": "{\"type\":\"response\",\"id\":\"1\",\"seq\":0,\"payload\":{\"api_revision\":31,\"host_id\":\"host\",\"instance_id\":\"instance\",\"listeners\":[{\"admission\":\"peer_credentials\",\"endpoint\":\"unix:///run/user/1000/rex/server.sock\",\"primary\":true,\"transport\":\"unix\"}],\"tailscale\":null}}"
+    },
+    {
+      "after_ms": 0,
+      "at": "version",
+      "direction": "out",
+      "text": "{\"type\":\"request\",\"id\":\"2\",\"method\":\"server.version\",\"payload\":{}}"
+    },
+    {
+      "after_ms": 0,
+      "at": "version-reply",
+      "direction": "in",
+      "text": "{\"type\":\"response\",\"id\":\"2\",\"seq\":0,\"payload\":{\"api_revision\":31,\"rex_version\":\"1.0.1\"}}"
+    },
+    {
+      "after_ms": 0,
+      "at": "whoami",
+      "direction": "out",
+      "text": "{\"type\":\"request\",\"id\":\"3\",\"method\":\"server.whoami\",\"payload\":{}}"
+    },
+    {
+      "after_ms": 0,
+      "at": "whoami-reply",
+      "direction": "in",
+      "text": "{\"type\":\"response\",\"id\":\"3\",\"seq\":0,\"payload\":{\"account\":\"account\",\"principal\":{\"gid\":1000,\"kind\":\"peer\",\"transport\":\"unix\",\"uid\":1000}}}"
+    },
+    {
+      "after_ms": 0,
+      "at": "subscribe",
+      "direction": "out",
+      "text": "{\"type\":\"request\",\"id\":\"4\",\"method\":\"session.attach_all\",\"payload\":{\"event_scope\":\"all\"}}"
+    },
+    {
+      "after_ms": 0,
+      "at": "subscribe-reply",
+      "direction": "in",
+      "text": "{\"type\":\"response\",\"id\":\"4\",\"seq\":0,\"payload\":{\"sessions\":[]}}"
+    },
+    {
+      "after_ms": 0,
+      "at": "list",
+      "direction": "out",
+      "text": "{\"type\":\"request\",\"id\":\"5\",\"method\":\"session.list\",\"payload\":{}}"
+    },
+    {
+      "after_ms": 0,
+      "at": "list-reply",
+      "direction": "in",
+      "text": "{\"type\":\"response\",\"id\":\"5\",\"seq\":0,\"payload\":{\"sessions\":[]}}"
+    }
+  ],
+  "name": "refused-transport-mismatch",
+  "protocol": "rex.control.v1",
+  "target": {
+    "account": "account",
+    "api_revision": 31,
+    "endpoint": "https://rex-node.tailnet.ts.net",
+    "host_id": "host",
+    "instance_id": "instance",
+    "principal": {
+      "gid": 1000,
+      "kind": "peer",
+      "transport": "unix",
+      "uid": 1000
+    },
+    "rex_version": "1.0.1"
+  },
+  "transport": "unix"
+}
