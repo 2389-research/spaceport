@@ -246,3 +246,33 @@ fn the_checker_rejects_a_command_that_selects_nothing_it_names() {
     assert_eq!(declared(plain, "a::local_case"), Some(false));
     assert_eq!(declared(plain, "a::missing"), None);
 }
+
+/// Every fault a seeded plan can draw names the #1053 scenario that proves it,
+/// and that scenario cites at least one proof this crate declares and does not
+/// ignore. A new fault cannot land without a case.
+#[test]
+fn every_fault_names_a_scenario_with_a_non_ignored_proof() -> Result<()> {
+    let index = scenario_index()?;
+    let sources = sources();
+    for fault in replay::Fault::ALL {
+        let id = fault.scenario();
+        let scenario = index
+            .scenarios
+            .iter()
+            .find(|scenario| scenario.id == id)
+            .unwrap_or_else(|| panic!("{fault:?} names {id}, which the index does not hold"));
+        assert!(
+            matches!(scenario.kind, Kind::Deterministic),
+            "{id} proves {fault:?} and runs nowhere this suite can"
+        );
+        assert!(!scenario.proofs.is_empty(), "{id} cites no proof");
+        for proof in &scenario.proofs {
+            match declared(&sources, proof) {
+                Some(false) => {}
+                Some(true) => panic!("{id} cites the ignored live test {proof}"),
+                None => panic!("{id} cites {proof}, which this crate does not declare"),
+            }
+        }
+    }
+    Ok(())
+}

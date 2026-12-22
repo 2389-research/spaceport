@@ -47,6 +47,10 @@ with no transport at all.
 - `control-half-open` · RX16 · control — a stream that stays open and silent
   ends the pending request on its own deadline and publishes nothing.
   `cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_half_open_stream_leaves_the_client_waiting_on_nothing -- --exact`
+- `control-late-receipt` · RX16 · control — a receipt one turn late is still
+  unread when the epoch ends on the request's own deadline, and nothing is
+  published.
+  `cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_late_receipt_is_still_unread_when_the_epoch_ends -- --exact`
 - `control-truncated-frame` · RX06 · control — a frame cut short ends the
   stream mid-message, so no partial reply reaches a reader.
   `cargo test --locked -p spaceport-rex-client --all-features --lib replay::tests::faults::a_truncated_frame_ends_the_stream_mid_message -- --exact`
