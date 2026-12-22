@@ -35,8 +35,24 @@ impl Fault {
         Self::Truncate { bytes: 8 },
     ];
 
+    /// The #1053 scenario that proves this fault, by the id it holds in
+    /// `docs/spaceport/evidence/rex-failure-scenarios.json`: the index test in
+    /// `tests::scenarios` fails when a fault names no scenario, or one whose
+    /// proof is missing or ignored, so a new fault cannot land without a case.
+    pub(crate) fn scenario(self) -> &'static str {
+        match self {
+            Self::HalfOpen => "control-half-open",
+            Self::LateReceipt => "control-late-receipt",
+            Self::LossAfterWrite => "write-lost-after-send",
+            Self::LossBeforeWrite => "write-lost-before-send",
+            Self::Reorder => "control-reordered-reply",
+            Self::Restart => "fixture-restart",
+            Self::Truncate { .. } => "control-truncated-frame",
+        }
+    }
+
     /// The side of the exchange this fault is defined on.
-    fn direction(self) -> Direction {
+    pub(crate) fn direction(self) -> Direction {
         match self {
             // Losing a write is only observable on the client's side.
             Self::LossAfterWrite | Self::LossBeforeWrite => Direction::Out,

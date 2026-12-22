@@ -2,6 +2,8 @@
 // ABOUTME: Prove the client writes each captured request once and publishes once.
 
 use super::*;
+use crate::replay::fixture::Direction;
+use crate::replay::plan::Injection;
 
 #[::std::prelude::v1::test]
 fn every_committed_capture_converges_on_its_own_snapshot() -> crate::Result<()> {
@@ -94,4 +96,64 @@ fn shape(report: &Report) -> (usize, usize, bool, String) {
         Outcome::Write(mismatch) => format!("write: {mismatch:?}"),
     };
     (report.writes, report.receipts, report.refused, outcome)
+}
+
+/// Every named checkpoint of every committed capture, with the faults it carries
+/// and the ones it refuses: a plan the capture cannot support is refused by
+/// name, and a supported one resolves to its own frame. Neither list is written
+/// down here — both come from `Fixture::checkpoints` and `Fault::ALL`.
+#[::std::prelude::v1::test]
+fn a_capture_carries_only_the_faults_it_can_and_refuses_the_rest_by_name() -> crate::Result<()> {
+    for fixture in corpus() {
+        let named = fixture.checkpoints();
+        assert!(!named.is_empty(), "{} names no checkpoint", fixture.name);
+        for checkpoint in &named {
+            let frame = fixture.checkpoint(checkpoint).unwrap_or_else(|| {
+                panic!(
+                    "{}: named checkpoint {checkpoint} does not resolve",
+                    fixture.name
+                )
+            });
+            let direction = fixture.frames[frame].direction;
+            let later_in = fixture.frames[frame + 1..]
+                .iter()
+                .any(|later| later.direction == Direction::In);
+            for fault in Fault::ALL {
+                let plan = Plan::at(checkpoint, fault);
+                let resolved = plan.injection(&fixture);
+                if fault.direction() != direction {
+                    assert!(
+                        matches!(resolved, Err(Error::Inapplicable(that)) if that == fault),
+                        "{}: {checkpoint} / {fault:?} should be inapplicable, got {resolved:?}",
+                        fixture.name
+                    );
+                } else if fault == Fault::Reorder && !later_in {
+                    assert!(
+                        matches!(resolved, Err(Error::Fault(that)) if that == fault),
+                        "{}: {checkpoint} / reorder has no later frame to take, got {resolved:?}",
+                        fixture.name
+                    );
+                } else {
+                    assert_eq!(
+                        resolved?,
+                        Some(Injection { fault, frame }),
+                        "{}: {checkpoint} / {fault:?}",
+                        fixture.name
+                    );
+                }
+            }
+        }
+        // A checkpoint the capture does not name is refused by the name it was given.
+        for fault in Fault::ALL {
+            assert!(
+                matches!(
+                    Plan::at("no-such-checkpoint", fault).injection(&fixture),
+                    Err(Error::Unknown(ref name)) if name == "no-such-checkpoint"
+                ),
+                "{}: a checkpoint the capture does not name was taken",
+                fixture.name
+            );
+        }
+    }
+    Ok(())
 }
