@@ -465,3 +465,10 @@ fn the_targets_the_app_holds_are_those_its_fleet_names() {
         "a window's own surface holds no saved device"
     );
 }
+
+#[test]
+fn the_apps_watch_request_parks_briefly_while_a_device_recovers() {
+    assert_eq!(park_for(300, false), 300, "nothing recovers: the full wait");
+    assert_eq!(park_for(300, true), RESCAN, "a device recovers: one rescan");
+    assert_eq!(park_for(1, true), 1, "a shorter wait is kept");
+}

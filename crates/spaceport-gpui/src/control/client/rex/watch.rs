@@ -207,7 +207,9 @@ fn held(devices: &[Device]) -> BTreeSet<String> {
 }
 
 /// The fleet the watch prints: the app's own rows, then a row for each device
-/// the watch recovers that the app does not hold, ordered by target.
+/// the watch recovers that the app does not hold, ordered by target — the
+/// order the app's own fleet is in, so a recovered device sits where the app
+/// would list it.
 fn merge<'a>(app: &[Device], recovered: impl Iterator<Item = &'a Device>) -> Fleet {
     let mut devices = app.to_vec();
     for row in recovered {

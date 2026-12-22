@@ -1,7 +1,10 @@
 // ABOUTME: Check the windowless watch recovery: an eligible device comes back, a review stops it.
 // ABOUTME: Drive the recovery with a scripted opener and a scripted clock: no server, no sleep.
 #![cfg(any(target_os = "macos", target_os = "linux"))]
-#![allow(clippy::unwrap_used)]
+#![allow(
+    clippy::unwrap_used,
+    reason = "2026-12-21: scripted fixtures and joins must fail on unexpected errors"
+)]
 
 use crate::cli::control::Cursor;
 use crate::control::client::rex::watch::{self, recover};
@@ -41,9 +44,9 @@ struct Script {
 }
 
 impl Opener for Script {
-    fn open(&mut self, _host: &Host) -> Attempt {
+    fn open(&mut self, _host: &Host, _stop: &AtomicBool) -> Option<Attempt> {
         self.opened += 1;
-        match self.attempts.pop_front() {
+        Some(match self.attempts.pop_front() {
             Some(Scripted::Live { first, rest }) => Attempt::Live {
                 epoch: mint(),
                 first: Box::new(first),
@@ -51,7 +54,7 @@ impl Opener for Script {
             },
             Some(Scripted::Failed(failure)) => Attempt::Failed(failure),
             None => panic!("the opener was asked past its scripted attempts"),
-        }
+        })
     }
 }
 

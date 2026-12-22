@@ -123,9 +123,10 @@ pub(crate) enum Attempt {
 }
 
 /// Opens one connection to a saved device, checking the saved identity before
-/// anything is read from it.
+/// anything is read from it. `None` says the caller asked it to stop before
+/// anything was opened.
 pub(crate) trait Opener {
-    fn open(&mut self, host: &Host) -> Attempt;
+    fn open(&mut self, host: &Host, stop: &AtomicBool) -> Option<Attempt>;
 }
 
 /// Waits out a device's armed wait on the runtime's curve. True when the wait
@@ -171,7 +172,10 @@ pub(crate) fn drive(
         }
         recovery.attempting();
         report(recovery.row());
-        let failure = match opener.open(recovery.host()) {
+        let Some(attempt) = opener.open(recovery.host(), stop) else {
+            return;
+        };
+        let failure = match attempt {
             Attempt::Live {
                 epoch,
                 first,
@@ -238,11 +242,14 @@ impl Clock for Ticker {
 pub(crate) struct Live;
 
 impl Opener for Live {
-    fn open(&mut self, host: &Host) -> Attempt {
+    fn open(&mut self, host: &Host, stop: &AtomicBool) -> Option<Attempt> {
+        if stop.load(Ordering::Relaxed) {
+            return None;
+        }
         let owner = Arc::new(());
         let connection = match device::connect_pending(&host.target, Arc::downgrade(&owner)) {
             Ok(connection) => connection,
-            Err(error) => return Attempt::Failed(doctor::failure(&error)),
+            Err(error) => return Some(Attempt::Failed(doctor::failure(&error))),
         };
         let device::Connection {
             guard,
@@ -256,7 +263,7 @@ impl Opener for Live {
         // answered. A changed identity is the user's to settle, and the record
         // is never rewritten here.
         if host.verify(&pin).is_err() {
-            return Attempt::Failed(Failure::ChangedIdentity);
+            return Some(Attempt::Failed(Failure::ChangedIdentity));
         }
         let (epoch, publish, feed) =
             subscription::open::<Observation, Error>(DeviceKey::new(&host.target));
@@ -283,17 +290,19 @@ impl Opener for Live {
                 }
             });
         if observer.is_err() {
-            return Attempt::Failed(Failure::Unreachable);
+            return Some(Attempt::Failed(Failure::Unreachable));
         }
         let first = match feed.first() {
             Some(Delivered::Roster(first)) => first,
-            Some(Delivered::Ended(error)) => return Attempt::Failed(doctor::failure(&error)),
-            None => return Attempt::Failed(Failure::Unreachable),
+            Some(Delivered::Ended(error)) => {
+                return Some(Attempt::Failed(doctor::failure(&error)));
+            }
+            None => return Some(Attempt::Failed(Failure::Unreachable)),
         };
         if guard.activate().is_err() {
-            return Attempt::Failed(Failure::Unreachable);
+            return Some(Attempt::Failed(Failure::Unreachable));
         }
-        Attempt::Live {
+        Some(Attempt::Live {
             epoch,
             first: Box::new(first),
             connection: Box::new(LiveLink {
@@ -301,7 +310,7 @@ impl Opener for Live {
                 _guard: guard,
                 _owner: owner,
             }),
-        }
+        })
     }
 }
 
@@ -453,6 +462,12 @@ impl Recovering {
             match update {
                 Update::Row(row) => {
                     if let Some(target) = row.target.clone() {
+                        // A worker already released for the app's sake may
+                        // still report the row it held: the app's row is the
+                        // one printed for that device now.
+                        if self.released.contains(&target) {
+                            continue;
+                        }
                         self.rows.insert(target, row);
                     }
                 }
@@ -478,7 +493,9 @@ impl Recovering {
 
 impl Drop for Recovering {
     /// Tells every recovery worker to let its device go. A worker lets go at
-    /// its next tick, and the CLI process ends right after this watch does.
+    /// its next check — between attempts, while its connection is drained, or
+    /// after its wait — and a setup already in flight ends at its own deadline
+    /// or when the CLI process exits right after this watch does.
     fn drop(&mut self) {
         for stop in self.workers.values() {
             stop.store(true, Ordering::Relaxed);
