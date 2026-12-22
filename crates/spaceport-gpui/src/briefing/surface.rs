@@ -870,7 +870,6 @@ fn row_refusal_text(why: RowRefusal) -> String {
     match why {
         RowRefusal::Elsewhere => fl!("briefing-choice-elsewhere"),
         RowRefusal::Stale => fl!("briefing-choice-stale"),
-        RowRefusal::Visit(VisitRefusal::Detached) => fl!("briefing-choice-stale"),
         RowRefusal::Visit(VisitRefusal::Unresolved(why)) => selection_refusal_text(why),
         // A row action only opens and prepares its visit, so the other visit
         // refusals (`Elsewhere`, `Undisplayed`, `Unprepared`, `Status`) never
