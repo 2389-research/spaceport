@@ -42,4 +42,4 @@ fi
 
 export PYTHONDONTWRITEBYTECODE=1
 "$python" -m unittest discover -s docs/spaceport/tools -p 'test_*.py'
-"$python" docs/spaceport/tools/spec.py check --skip-schema
+"$python" docs/spaceport/tools/spec.py check
