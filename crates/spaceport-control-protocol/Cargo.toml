@@ -1,5 +1,5 @@
 [package]
-description            = "The control socket between `spaceport <command>` and the running app, and the signed presence record an instance publishes to peers: request and response types, bounds, and the Unix socket or named pipe"
+description            = "The control socket between `spaceport <command>` and the running app: request and response types, bounds, and the Unix socket or named pipe"
 edition.workspace      = true
 license.workspace      = true
 name                   = "spaceport-control-protocol"
@@ -11,9 +11,6 @@ version.workspace      = true
 workspace = true
 
 [dependencies]
-# Ed25519 signing and verification for presence records. rustls already builds
-# aws-lc-rs for the Rex TLS channel, so this adds no crate to the tree.
-aws-lc-rs.workspace    = true
 spaceport-client.workspace = true
 serde.workspace        = true
 serde_json.workspace   = true

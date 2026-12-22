@@ -4,7 +4,6 @@
 //! takes from a [`socket::Server`] on its UI thread.
 
 mod error;
-pub mod presence;
 pub mod protocol;
 pub mod socket;
 

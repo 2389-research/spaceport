@@ -39,7 +39,6 @@ acp                  = { default-features = false, package = "agent-client-proto
 anyhow               = "1"
 # Ed25519 sign and verify for presence records; the provider rustls already
 # builds, so the tree gains no crate and cargo-deny no licence.
-aws-lc-rs            = { default-features = false, features = ["aws-lc-sys"], version = "1" }
 pulldown-cmark       = { default-features = false, features = ["html"], version = "0.13.6" }
 # Native chat math: the engine exposes baseline metrics and bounds before rasterization.
 ratex-layout         = "=0.1.15"

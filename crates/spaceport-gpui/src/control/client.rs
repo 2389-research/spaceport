@@ -11,7 +11,6 @@ mod local;
 mod observe;
 mod rex;
 mod settings;
-mod share;
 mod tabs;
 mod work;
 mod workspace;
@@ -429,7 +428,6 @@ pub(crate) fn run(invocation: Invocation) -> ExitCode {
         ControlCommand::Chat(command) => chat::chat(command, &context),
         ControlCommand::Briefing(op) => briefing::briefing(op, &context),
         ControlCommand::Observe(op) => observe::observe(op, &context),
-        ControlCommand::Share(command) => share::share(command),
         ControlCommand::Notes(command) => work::notes(command, &context),
         ControlCommand::Worktree(command) => work::worktree(command, &context),
         ControlCommand::Host(command) => hosts::host(command, &context),

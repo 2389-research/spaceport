@@ -308,12 +308,6 @@ rows! {
         Preference::RexEnabled(false) =>
             "rex_enabled = false\n", Root("rex_enabled = false\n"), |c| !c.rex_enabled;
     }
-    ShareEnabled {
-        Preference::ShareEnabled(true) =>
-            "share_enabled = true\n", Root("share_enabled = true\n"), |c| c.share_enabled;
-        Preference::ShareEnabled(false) =>
-            "share_enabled = false\n", Root("share_enabled = false\n"), |c| !c.share_enabled;
-    }
     ShowAgentIdleAge {
         Preference::ShowAgentIdleAge(false) =>
             "show_agent_idle_age = false\n", Root("show_agent_idle_age = false\n"),
