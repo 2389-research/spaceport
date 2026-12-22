@@ -589,6 +589,13 @@
       "decision": "Constellation slice 3 (spaceport#1257, card g1257) may add an iroh endpoint behind the slice-2 Directory trait as a presence-only peer transport, with two limits that amend D15 and D56 for this route only. (1) D15 applies: a peer is reached by an explicit iroh ticket / EndpointID (a Tailscale-account claim may ride inside the signed record where present), with no automatic discovery (no signed DNS records, Mainline DHT or mDNS) and no embedded Tailscale login unless separately decided. (2) The local control socket is never exposed to a peer: peers exchange only signed presence records (counts only, 90 s TTL, flag off by default) over the endpoint's QUIC/TLS channel; no control-socket route, forwarding or remote command path rides on it, and D56 stays for runtime connectivity (the presence directory is not a runtime transport or federation service).",
       "status": "active",
       "source": "Owner choice in session 2026-12-21 on spaceport issue #1257 (card g1257)."
+    },
+    {
+      "id": "D85",
+      "title": "SIFT audit cut-or-wire dispositions (2026-12-22)",
+      "decision": "Owner decisions on the 2026-12-20 SIFT audit's remaining calls (#1517): #1555 Briefing desktop views — close as wired (BRIEFING_DRAWN = true), clean up the Dec-16 module-wide dead_code allowances and the smoke_roster* fixtures; #1553/#1554/#1533 Briefing search, actions, evidence and the fixture checkers — wire for R2 (keep the modules); #1557 Presence — build the publisher now; #1547 Ambient bench — proceed as scoped (one bench, remove the two file-wide allowances); #1538 tab-strip skins — keep all seven; #1539 pane-history — local-only toggle, remote hosts read-only; #1543 ACP mirror — Tier 1 only: drop the manual `mirror` subcommand and the `chat.mirrors` key; #1544 Rex preview — map each probe mode to its Add Device test first, then retire; #1545 footer menu — build its rows from catalog commands through the normal dispatcher; #1546 Overview inbox — keep as is; #1517 Q9 — narrow module-wide `#[allow(dead_code)]` as callers land.",
+      "status": "active",
+      "source": "Owner answers in session 2026-12-22 on #1517 and the eleven decision issues."
     }
   ]
 }
