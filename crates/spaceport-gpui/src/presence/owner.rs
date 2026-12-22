@@ -19,7 +19,20 @@ use std::{
 /// An exclusive claim on a state directory's presence record. Dropping it
 /// releases the lock, so the next publisher can take over on its next tick.
 pub(super) struct Owner {
-    _lock: fs::File,
+    pub(super) _lock: fs::File,
+}
+
+impl Drop for Owner {
+    fn drop(&mut self) {
+        // `flock` belongs to the open file description, not to the descriptor:
+        // a duplicate of that description — a child forked by another thread
+        // while the lock was open — keeps the lock held after this descriptor
+        // is closed, and the next publisher would see its own state directory
+        // still locked (one macOS CI run, 2026-12-22, failed `second.tick` for
+        // exactly that). `unlock` releases the description's lock for every
+        // descriptor at once, so the release never waits on another copy.
+        let _ = self._lock.unlock();
+    }
 }
 
 impl Owner {

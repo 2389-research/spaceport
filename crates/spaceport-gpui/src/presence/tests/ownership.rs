@@ -167,3 +167,24 @@ fn a_link_is_not_a_lock_file() {
     );
     assert!(!state.share.exists(), "no record was published");
 }
+
+#[test]
+fn dropping_the_owner_releases_the_lock_while_a_copy_of_the_descriptor_is_open() {
+    use super::super::owner::Owner;
+
+    let state = State::new();
+    let lock_path = state.lock_path();
+    let owner = Owner::acquire(&lock_path).unwrap().unwrap();
+    // A duplicate of the open file description, as a child forked by another
+    // thread while the lock was open would hold. `flock` follows the
+    // description, so closing this side's descriptor alone leaves the lock
+    // held until the copy goes too; the owner's drop must unlock it outright.
+    let copy = owner._lock.try_clone().unwrap();
+    drop(owner);
+
+    assert!(
+        Owner::acquire(&lock_path).unwrap().is_some(),
+        "the lock is free as soon as the owner drops, whatever holds a copy"
+    );
+    drop(copy);
+}
