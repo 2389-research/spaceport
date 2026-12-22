@@ -175,3 +175,68 @@ fn a_saved_device_binding_resolves_without_connecting() {
         "{validated:?}"
     );
 }
+
+#[test]
+fn a_missing_directory_or_agent_is_refused_and_nothing_is_written() {
+    let state = tempfile::Builder::new()
+        .prefix("spcli-presets-local")
+        .tempdir()
+        .unwrap();
+    std::fs::create_dir(state.path().join("home")).unwrap();
+    let file = state.path().join("spaceport/rex-presets.json");
+    // An absolute directory under the temp state dir that no run creates, so
+    // the expectation does not depend on what exists on the machine running it.
+    let nowhere = state.path().join("nowhere/My Project");
+    let directory = nowhere.to_str().unwrap().to_owned();
+    let missing_directory =
+        format!("The project directory {directory} does not exist on this machine");
+    let missing_agent =
+        "No agent spaceport-no-such-agent-1628 is on PATH or at the path given on this machine";
+
+    let added = isolated(
+        &[
+            "rex",
+            "preset",
+            "add",
+            "spaceport",
+            "--device",
+            "Lab",
+            "--directory",
+            &directory,
+            "--agent",
+            "spaceport-no-such-agent-1628",
+        ],
+        state.path(),
+    );
+    assert_eq!(added.status.code(), Some(0), "{added:?}");
+    let saved = std::fs::read(&file).unwrap();
+
+    let shown = isolated(
+        &["rex", "preset", "show", "spaceport", "--json"],
+        state.path(),
+    );
+    assert_eq!(shown.status.code(), Some(0), "{shown:?}");
+    let preview = json(&shown);
+    let problems: Vec<&str> = preview["problems"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|problem| problem.as_str().unwrap())
+        .collect();
+    assert!(problems.contains(&missing_directory.as_str()), "{preview}");
+    assert!(problems.contains(&missing_agent), "{preview}");
+
+    let refused = isolated(&["rex", "preset", "validate", "spaceport"], state.path());
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    let message = String::from_utf8_lossy(&refused.stderr).to_string();
+    assert!(message.contains(&missing_directory), "{refused:?}");
+    assert!(message.contains(missing_agent), "{refused:?}");
+    assert_eq!(
+        std::fs::read(&file).unwrap(),
+        saved,
+        "validate writes nothing"
+    );
+
+    let removed = isolated(&["rex", "preset", "remove", "spaceport"], state.path());
+    assert_eq!(removed.status.code(), Some(0), "{removed:?}");
+}

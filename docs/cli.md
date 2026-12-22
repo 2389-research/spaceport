@@ -393,10 +393,12 @@ file exactly as it was. `list` prints what is saved. `show NAME` resolves the
 binding to the saved device's label and prints each step as supported or not;
 it counts agent arguments rather than quoting them. `validate NAME` exits 1
 with every reason when this client cannot launch the preset now: a stale or
-ambiguous device, an invalid field, or a step Rex revision 31 cannot create (a
-project directory, a started agent, arguments, environment references or a
-split layout). `remove NAME` deletes only that record. No preset command needs
-Spaceport running, and no preset is written to the log.
+ambiguous device, an invalid field, a project directory this machine does not
+hold as a directory, an agent this machine cannot find on `PATH` or at the
+path it names, or a step Rex revision 31 cannot create (a project directory, a
+started agent, arguments, environment references or a split layout).
+`remove NAME` deletes only that record. No preset command needs Spaceport
+running, and no preset is written to the log.
 
 `spaceport rex devices` reads and changes the saved Rex device catalog in
 this machine's private `rex-hosts.json`, without asking the running app. `list`

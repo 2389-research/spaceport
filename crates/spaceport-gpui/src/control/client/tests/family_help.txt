@@ -308,8 +308,9 @@ spaceport rex preset list [--json]
     The saved project presets: name, saved device and layout.
 spaceport rex preset show NAME [--json]
     The destination NAME resolves to, every step it asks for, and which steps
-    this client can create now. A stale device, an ambiguous binding or an
-    unsupported step is reported but does not stop the preview.
+    this client can create now. A stale device, an ambiguous binding, a project
+    directory or agent this machine does not have, or an unsupported step is
+    reported but does not stop the preview.
 spaceport rex preset add NAME --device DEVICE [options]
 spaceport rex preset edit NAME --device DEVICE [options]
     Save a preset, or replace every field of an existing one by the same name.
@@ -326,8 +327,9 @@ spaceport rex preset remove NAME
     Delete only NAME; other presets and their order stay as they are.
 spaceport rex preset validate NAME
     Refuse NAME when it cannot be launched now: a stale or ambiguous device,
-    an invalid field, or a step Rex revision 31 does not create. Exits 1 with
-    every reason.
+    an invalid field, a project directory this machine does not hold as a
+    directory, an agent it cannot find on PATH or at the path given, or a step
+    Rex revision 31 does not create. Exits 1 with every reason.
 No preset command needs Spaceport running, and no command logs a preset.
 spaceport rex devices [list]
     The saved Rex devices this machine keeps, in the order Spaceport opens

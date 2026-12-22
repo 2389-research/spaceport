@@ -5,7 +5,7 @@
 //! here even before Rex can create it, and the preview names the steps this
 //! client supports now.
 
-use super::Problem;
+use super::{Local, Located, Problem};
 use serde::{Deserialize, Serialize, Serializer};
 use spaceport_client::text::unsafe_char;
 
@@ -80,8 +80,9 @@ impl Preset {
 
     /// The destination this preset resolves to, the steps it asks for, and the
     /// reasons today's client cannot run it. Saving keeps every step; preview
-    /// refuses rather than dropping the ones Rex revision 31 lacks.
-    pub(crate) fn preview(&self, devices: &[DeviceRef<'_>]) -> Preview {
+    /// refuses rather than dropping the ones Rex revision 31 lacks, and adds
+    /// what `local` holds at this machine's end of the directory and agent.
+    pub(crate) fn preview(&self, devices: &[DeviceRef<'_>], local: &dyn Local) -> Preview {
         let mut problems = Vec::new();
         let matches: Vec<&DeviceRef<'_>> = devices
             .iter()
@@ -106,19 +107,33 @@ impl Preset {
             name: "workspace",
             supported: true,
         }];
-        if self.directory.is_some() {
+        if let Some(directory) = &self.directory {
             steps.push(PlanStep {
                 name: "directory",
                 supported: false,
             });
             problems.push(Problem::UnsupportedDirectory);
+            match local.directory(directory) {
+                Located::Directory => {}
+                Located::File => problems.push(Problem::DirectoryNotDirectory {
+                    directory: directory.clone(),
+                }),
+                Located::Missing => problems.push(Problem::DirectoryMissing {
+                    directory: directory.clone(),
+                }),
+            }
         }
-        if self.agent.is_some() {
+        if let Some(agent) = &self.agent {
             steps.push(PlanStep {
                 name: "agent",
                 supported: false,
             });
             problems.push(Problem::UnsupportedAgent);
+            if !local.agent(agent) {
+                problems.push(Problem::AgentMissing {
+                    agent: agent.clone(),
+                });
+            }
         }
         if !self.arguments.is_empty() {
             steps.push(PlanStep {
@@ -236,8 +251,8 @@ fn valid_text(text: &str, limit: usize) -> bool {
     !text.is_empty() && text.len() <= limit && !text.chars().any(unsafe_char)
 }
 
-/// A directory Rex could open. Existence is checked on the device, never here:
-/// a preset for another host is still valid from this machine.
+/// A directory Rex could open. Saving checks only its shape: whether this
+/// machine holds it belongs to the preview, which asks `Local`.
 fn valid_directory(directory: &str) -> bool {
     if directory.len() > MAX_DIRECTORY || directory.chars().any(unsafe_char) {
         return false;
