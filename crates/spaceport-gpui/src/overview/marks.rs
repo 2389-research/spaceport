@@ -81,7 +81,6 @@ impl Mark {
             // without one would not be read back.
             && match &self.key {
                 Key::Agent { pane, .. } => !pane.is_empty(),
-                Key::Run { .. } => true,
             }
     }
 
@@ -101,14 +100,13 @@ fn parse(bytes: &[u8]) -> Result<Vec<Mark>, Error> {
     if saved.marks.len() > MAX_MARKS {
         return Err(Error::InvalidMarks);
     }
-    // Old run keys, and agent keys from before a key named its pane, can
-    // still be decoded so they do not invalidate the marks this build keeps.
-    // Those marks are dropped, once.
+    // Agent keys from before a key named its pane can still be decoded so
+    // they do not invalidate the marks this build keeps. Those marks are
+    // dropped, once.
     let marks: Vec<_> = saved
         .marks
         .into_iter()
         .filter(|mark| match &mark.key {
-            Key::Run { .. } => false,
             Key::Agent { pane, .. } => !pane.is_empty(),
         })
         .collect();

@@ -31,8 +31,6 @@ pub(crate) enum Key {
         #[serde(default)]
         pane: String,
     },
-    /// Legacy saved mark shape. No live row uses this key.
-    Run { id: String },
 }
 
 impl Key {
@@ -45,7 +43,6 @@ impl Key {
                 agent,
                 pane,
             } => format!("{endpoint}/{checkout}/{agent}/{pane}"),
-            Self::Run { id } => format!("run/{id}"),
         }
     }
 
@@ -57,7 +54,6 @@ impl Key {
                 agent,
                 pane,
             } => [endpoint, checkout, agent, pane],
-            Self::Run { id } => [id, "", "", ""],
         };
         fields.into_iter()
     }
@@ -70,9 +66,6 @@ pub(crate) enum State {
     Blocked,
     Working,
     Done,
-    /// Marks saved by a build that had a Failed state read as this one, which
-    /// is the state the daemon already reported for them.
-    #[serde(alias = "failed")]
     Idle,
 }
 
