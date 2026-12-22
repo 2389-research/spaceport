@@ -1,7 +1,7 @@
 # Rex failure harness — #1053
 
 **Every failure and load scenario #1053 names is listed once, with one command
-to run it. Twenty-six of them are deterministic and run offline in this crate; the
+to run it. Twenty-seven of them are deterministic and run offline in this crate; the
 other nine need a live fixture server, a native window or a physical event, and
 are `not_run` below with the reason and the command that would run them.**
 The deterministic run itself starts no Rex server, socket, tunnel or window, and
@@ -281,11 +281,11 @@ must not be recorded as Rex evidence.
 
 ## Verification
 
-- `just test-rex-failures` passed 139 tests with 3 ignored live ones in 1.1 s of
+- `just test-rex-failures` passed 146 tests with 3 ignored live ones in 1.2 s of
 test time, with no server or socket.
-- `cargo test --locked -p spaceport-rex-client` passed 223 tests with 6 ignored
+- `cargo test --locked -p spaceport-rex-client` passed 233 tests with 6 ignored
   in the library and 11 tests with 1 ignored in its `rex_fixture` target (its
-  `ssh` target stays ignored); `--all-features --lib` passed the same 223 with 6
+  `ssh` target stays ignored); `--all-features --lib` passed the same 233 with 6
   ignored. The ignored ones are the live fixture tests these scenarios record as
   `not_run`.
 - `cargo clippy --locked -p spaceport-rex-client --all-targets --all-features -- -D warnings`

@@ -39,7 +39,7 @@ impl Fault {
     /// `docs/spaceport/evidence/rex-failure-scenarios.json`: the index test in
     /// `tests::scenarios` fails when a fault names no scenario, or one whose
     /// proof is missing or ignored, so a new fault cannot land without a case.
-    pub fn scenario(self) -> &'static str {
+    pub(crate) fn scenario(self) -> &'static str {
         match self {
             Self::HalfOpen => "control-half-open",
             Self::LateReceipt => "control-late-receipt",
