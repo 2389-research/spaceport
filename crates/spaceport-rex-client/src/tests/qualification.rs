@@ -152,84 +152,97 @@ fn the_matrix_covers_every_cell_and_never_infers_a_pass() -> Result<()> {
 }
 
 #[test]
-fn the_checker_refuses_a_doctored_matrix() -> Result<()> {
-    let whole: Matrix = serde_json::from_str(MATRIX)?;
-    let doctored = |change: &dyn Fn(&mut Matrix)| {
-        let mut matrix: Matrix = serde_json::from_str(MATRIX).unwrap_or_else(|_| unreachable!());
-        change(&mut matrix);
-        check(&matrix)
+fn the_checker_refuses_a_doctored_matrix() {
+    // A one-cell matrix of our own, so doctoring never depends on what status
+    // the committed matrix's own cells carry today.
+    let one = r#"{
+        "format": 1,
+        "transports": ["local"],
+        "platforms": ["macos"],
+        "interactions": ["add"],
+        "cells": [{
+            "transport": "local", "platform": "macos", "interaction": "add",
+            "status": "passed", "command": "cargo test --ignored", "anchor": "evidence/rex-r0.md"
+        }]
+    }"#;
+    let matrix = || -> Matrix {
+        serde_json::from_str(one)
+            .unwrap_or_else(|why| panic!("the one-cell matrix does not parse: {why}"))
     };
+    let doctored = |change: &dyn Fn(&mut Matrix)| {
+        let mut probe = matrix();
+        change(&mut probe);
+        check(&probe)
+    };
+    check(&matrix()).unwrap_or_else(|why| panic!("the one-cell matrix is broken: {why}"));
     // A cell the declared lists call for is missing.
     assert!(
-        doctored(&|matrix| {
-            matrix.cells.pop();
+        doctored(&|probe| {
+            probe.cells.clear();
         })
         .is_err_and(|why| why.contains("missing"))
     );
-    // A status outside the four: the first status in the matrix is replaced,
-    // whatever it says, so the rule is still proven once no cell is `unrun`.
-    let opening = "\"status\": \"";
-    let at = MATRIX
-        .find(opening)
-        .unwrap_or_else(|| panic!("the qualification matrix has no status"));
-    let start = at + opening.len();
-    let end = start
-        + MATRIX[start..]
-            .find('"')
-            .unwrap_or_else(|| panic!("the qualification matrix has an unterminated status"));
-    let unknown = format!("{}probably{}", &MATRIX[..start], &MATRIX[end..]);
-    assert_ne!(unknown, MATRIX, "the doctoring changed nothing");
+    // A status outside the four.
+    let unknown = one.replace("\"passed\"", "\"probably\"");
+    assert_ne!(unknown, one, "the doctoring changed nothing");
     assert!(serde_json::from_str::<Matrix>(&unknown).is_err());
     // An empty command.
     assert!(
-        doctored(&|matrix| {
-            matrix.cells[0].command = String::new();
+        doctored(&|probe| {
+            probe.cells[0].command = String::new();
         })
         .is_err_and(|why| why.contains("no command"))
     );
     // A pass with nothing behind it.
     assert!(
-        doctored(&|matrix| {
-            matrix.cells[0].status = Status::Passed;
-            matrix.cells[0].anchor = None;
+        doctored(&|probe| {
+            probe.cells[0].anchor = None;
         })
         .is_err_and(|why| why.contains("cites no anchor"))
     );
-    // A run state with no reason.
+    // A run state with no reason, and a pass with a reason but no anchor.
     assert!(
-        doctored(&|matrix| {
-            matrix.cells[0].reason = None;
+        doctored(&|probe| {
+            probe.cells[0].status = Status::Unrun;
+            probe.cells[0].anchor = None;
         })
         .is_err_and(|why| why.contains("gives no reason"))
     );
+    // A failure with neither evidence nor defect.
+    assert!(
+        doctored(&|probe| {
+            probe.cells[0].status = Status::Failed;
+            probe.cells[0].anchor = None;
+        })
+        .is_err_and(|why| why.contains("names no evidence"))
+    );
     // A cell outside the declared lists, and one listed twice.
     assert!(
-        doctored(&|matrix| {
-            matrix.cells[0].platform = "windows".to_owned();
+        doctored(&|probe| {
+            probe.cells[0].platform = "windows".to_owned();
         })
         .is_err_and(|why| why.contains("not in the declared list"))
     );
     assert!(
-        doctored(&|matrix| {
-            let twin = matrix.cells[0].clone();
-            matrix.cells.push(twin);
+        doctored(&|probe| {
+            let twin = probe.cells[0].clone();
+            probe.cells.push(twin);
         })
         .is_err_and(|why| why.contains("listed twice"))
     );
     // A reserved topic smuggled in as a cell, and an empty axis.
     assert!(
-        doctored(&|matrix| {
-            matrix.interactions.push("rollout".to_owned());
+        doctored(&|probe| {
+            probe.interactions.push("rollout".to_owned());
         })
         .is_err_and(|why| why.contains("not a cell of this matrix"))
     );
     assert!(
-        doctored(&|matrix| {
-            matrix.transports.clear();
+        doctored(&|probe| {
+            probe.transports.clear();
         })
         .is_err_and(|why| why.contains("declares no transport"))
     );
-    // The whole matrix still passes, so the failures above were the doctoring.
-    check(&whole).unwrap_or_else(|why| panic!("the qualification matrix is broken: {why}"));
-    Ok(())
+    // The matrix the doctoring started from still passes.
+    check(&matrix()).unwrap_or_else(|why| panic!("the one-cell matrix is broken: {why}"));
 }

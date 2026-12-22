@@ -35,9 +35,9 @@
       "transport": "local",
       "platform": "macos",
       "interaction": "add",
-      "status": "unrun",
+      "status": "passed",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Direct and local devices on macOS: the --devices probe on a private Mac socket typed in both panes and reconnected across launches"
     },
     {
       "transport": "local",
@@ -53,15 +53,15 @@
       "interaction": "first-paint",
       "status": "passed",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "anchor": "evidence/rex-r0.md \u2014 Terminal stream: binary welcome, GHOSTSNP v1 snapshot restored and a second marker painted after the pipe released"
+      "anchor": "evidence/rex-r0.md \u2014 Terminal stream: binary welcome and GHOSTSNP v1 snapshot decoded into the emulator, a second marker painted after the pipe released (no native window ran in that mode)"
     },
     {
       "transport": "local",
       "platform": "macos",
       "interaction": "split-switch",
-      "status": "unrun",
+      "status": "passed",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Workspace preview: clicking a workspace changed the tab list, and choosing the split tab restored the prompt on the left"
     },
     {
       "transport": "local",
@@ -69,23 +69,23 @@
       "interaction": "ime",
       "status": "unrun",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "local",
       "platform": "macos",
       "interaction": "paste",
-      "status": "unrun",
+      "status": "passed",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Interactive Mac window: paste inserted text and waited for Enter"
     },
     {
       "transport": "local",
       "platform": "macos",
       "interaction": "resize",
-      "status": "unrun",
+      "status": "passed",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Native Mac terminal and Interactive Mac window: stty size matched 119 \u00d7 33 and 74 \u00d7 24, and 109 to 129 columns when the sidebar hid"
     },
     {
       "transport": "local",
@@ -93,39 +93,39 @@
       "interaction": "external-changes",
       "status": "passed",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "anchor": "evidence/rex-r0.md \u2014 Sampled watch and Status event replay: transferred, detached, split and floating terminals followed without joining"
+      "anchor": "evidence/rex-r0.md \u2014 Native control, Sampled watch and Status event replay: transferred, detached, split and floating terminals followed without joining"
     },
     {
       "transport": "local",
       "platform": "macos",
       "interaction": "create",
-      "status": "unrun",
+      "status": "passed",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Direct and local devices on macOS: the --app probe created a tab, a split and a workspace through another client and the app reported their native IDs"
     },
     {
       "transport": "local",
       "platform": "macos",
       "interaction": "reconnect",
-      "status": "unrun",
+      "status": "passed",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Direct and local devices on macOS: the --devices probe reconnected across launches"
     },
     {
       "transport": "local",
       "platform": "macos",
       "interaction": "quit",
-      "status": "unrun",
+      "status": "passed",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Interactive Mac window: closing the window ended the app process; Rex reported no members and the same live child"
     },
     {
       "transport": "local",
       "platform": "macos",
       "interaction": "reopen",
-      "status": "unrun",
+      "status": "passed",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Interactive Mac window: an explicit relaunch restored the screen with the same PID, tty and unexported variable"
     },
     {
       "transport": "local",
@@ -141,7 +141,7 @@
       "interaction": "add",
       "status": "unrun",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "local",
@@ -149,7 +149,7 @@
       "interaction": "attach",
       "status": "unrun",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "local",
@@ -157,7 +157,7 @@
       "interaction": "first-paint",
       "status": "unrun",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "local",
@@ -165,7 +165,7 @@
       "interaction": "split-switch",
       "status": "unrun",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "local",
@@ -173,7 +173,7 @@
       "interaction": "ime",
       "status": "unrun",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "local",
@@ -181,7 +181,7 @@
       "interaction": "paste",
       "status": "unrun",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "local",
@@ -189,7 +189,7 @@
       "interaction": "resize",
       "status": "unrun",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "local",
@@ -197,7 +197,7 @@
       "interaction": "external-changes",
       "status": "unrun",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "local",
@@ -205,7 +205,7 @@
       "interaction": "create",
       "status": "unrun",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "local",
@@ -213,7 +213,7 @@
       "interaction": "reconnect",
       "status": "unrun",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "local",
@@ -221,7 +221,7 @@
       "interaction": "quit",
       "status": "unrun",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "local",
@@ -229,7 +229,7 @@
       "interaction": "reopen",
       "status": "unrun",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "local",
@@ -237,39 +237,39 @@
       "interaction": "detach",
       "status": "unrun",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "ssh",
       "platform": "macos",
       "interaction": "add",
-      "status": "unrun",
+      "status": "passed",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Saved SSH devices on macOS: selected Rex in Add Device, checked the live terminal grid and disconnected"
     },
     {
       "transport": "ssh",
       "platform": "macos",
       "interaction": "attach",
-      "status": "unrun",
+      "status": "passed",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Saved SSH devices on macOS and Interactive SSH window: a live terminal grid after Add Device, and a reopened app with one member"
     },
     {
       "transport": "ssh",
       "platform": "macos",
       "interaction": "first-paint",
-      "status": "unrun",
+      "status": "passed",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Alternate screens and graphics: the native Mac test checked pixels from a real Linux terminal in the active pane and its inactive split"
     },
     {
       "transport": "ssh",
       "platform": "macos",
       "interaction": "split-switch",
-      "status": "unrun",
+      "status": "passed",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Saved device keyboard input and Switching and reconnecting: a click moved input to the second pane and the unfocused shell kept its result"
     },
     {
       "transport": "ssh",
@@ -277,7 +277,7 @@
       "interaction": "ime",
       "status": "unrun",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "ssh",
@@ -285,63 +285,63 @@
       "interaction": "paste",
       "status": "unrun",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "ssh",
       "platform": "macos",
       "interaction": "resize",
-      "status": "unrun",
+      "status": "passed",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Saved device keyboard input and Interactive SSH window: 59 \u00d7 36 after the split returned to 1280 px; --check-terminal showed the grid after a resize"
     },
     {
       "transport": "ssh",
       "platform": "macos",
       "interaction": "external-changes",
-      "status": "unrun",
+      "status": "passed",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 macOS to Linux over SSH (--exercise): the Mac reader saw a blocked permission request then completion without a leftover permission kind"
     },
     {
       "transport": "ssh",
       "platform": "macos",
       "interaction": "create",
-      "status": "unrun",
+      "status": "passed",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Device switching and links: New Workspace opened a default shell under the second target, one block in the created session"
     },
     {
       "transport": "ssh",
       "platform": "macos",
       "interaction": "reconnect",
-      "status": "unrun",
+      "status": "passed",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Saved SSH devices on macOS: a second app process loaded the saved target and verified another live screen after an explicit reconnect"
     },
     {
       "transport": "ssh",
       "platform": "macos",
       "interaction": "quit",
-      "status": "unrun",
+      "status": "passed",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Interactive SSH window: closing the first app left zero members with the original Bash PID"
     },
     {
       "transport": "ssh",
       "platform": "macos",
       "interaction": "reopen",
-      "status": "unrun",
+      "status": "passed",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Interactive SSH window: reopening the app restored one member"
     },
     {
       "transport": "ssh",
       "platform": "macos",
       "interaction": "detach",
-      "status": "unrun",
+      "status": "passed",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "anchor": "evidence/rex-r0.md \u2014 Saved device keyboard input: after disconnect Rex listed both original clients and no Spaceport client; neither block had an owner"
     },
     {
       "transport": "ssh",
@@ -349,7 +349,7 @@
       "interaction": "add",
       "status": "unrun",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "ssh",
@@ -357,7 +357,7 @@
       "interaction": "attach",
       "status": "unrun",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "ssh",
@@ -365,7 +365,7 @@
       "interaction": "first-paint",
       "status": "unrun",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "ssh",
@@ -373,7 +373,7 @@
       "interaction": "split-switch",
       "status": "unrun",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "ssh",
@@ -381,7 +381,7 @@
       "interaction": "ime",
       "status": "unrun",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "ssh",
@@ -389,7 +389,7 @@
       "interaction": "paste",
       "status": "unrun",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "ssh",
@@ -397,7 +397,7 @@
       "interaction": "resize",
       "status": "unrun",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "ssh",
@@ -405,7 +405,7 @@
       "interaction": "external-changes",
       "status": "unrun",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "ssh",
@@ -413,7 +413,7 @@
       "interaction": "create",
       "status": "unrun",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "ssh",
@@ -421,7 +421,7 @@
       "interaction": "reconnect",
       "status": "unrun",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "ssh",
@@ -429,7 +429,7 @@
       "interaction": "quit",
       "status": "unrun",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "ssh",
@@ -437,7 +437,7 @@
       "interaction": "reopen",
       "status": "unrun",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "ssh",
@@ -445,7 +445,7 @@
       "interaction": "detach",
       "status": "unrun",
       "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
-      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -453,7 +453,7 @@
       "interaction": "add",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -461,7 +461,7 @@
       "interaction": "attach",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -469,7 +469,7 @@
       "interaction": "first-paint",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -477,7 +477,7 @@
       "interaction": "split-switch",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -485,7 +485,7 @@
       "interaction": "ime",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -493,7 +493,7 @@
       "interaction": "paste",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -501,7 +501,7 @@
       "interaction": "resize",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -509,7 +509,7 @@
       "interaction": "external-changes",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -517,7 +517,7 @@
       "interaction": "create",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -525,7 +525,7 @@
       "interaction": "reconnect",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -533,7 +533,7 @@
       "interaction": "quit",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -541,7 +541,7 @@
       "interaction": "reopen",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -549,7 +549,7 @@
       "interaction": "detach",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -557,7 +557,7 @@
       "interaction": "add",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -565,7 +565,7 @@
       "interaction": "attach",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -573,7 +573,7 @@
       "interaction": "first-paint",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -581,7 +581,7 @@
       "interaction": "split-switch",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -589,7 +589,7 @@
       "interaction": "ime",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -597,7 +597,7 @@
       "interaction": "paste",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -605,7 +605,7 @@
       "interaction": "resize",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -613,7 +613,7 @@
       "interaction": "external-changes",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -621,7 +621,7 @@
       "interaction": "create",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -629,7 +629,7 @@
       "interaction": "reconnect",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -637,7 +637,7 @@
       "interaction": "quit",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -645,7 +645,7 @@
       "interaction": "reopen",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "tailscale",
@@ -653,7 +653,7 @@
       "interaction": "detach",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
-      "reason": "no recorded run yet; the cell is owned by #1054 (#1072 slices 2-4 fill it)"
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
     }
   ]
 }
