@@ -114,6 +114,41 @@ fn the_lock_file_is_private_and_holds_no_bytes() {
 
 #[cfg(unix)]
 #[test]
+fn an_existing_loose_lock_file_is_narrowed_to_private() {
+    let state = State::new();
+    fs::create_dir_all(&state.state).unwrap();
+    fs::write(state.lock_path(), b"").unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(state.lock_path(), fs::Permissions::from_mode(0o644)).unwrap();
+    }
+
+    let mut publisher = state.publisher();
+    assert_eq!(
+        publisher.tick(true, counted(1, 0, 0, 1), NOW).unwrap(),
+        Action::Published
+    );
+    assert_eq!(mode(&state.lock_path()), 0o600);
+}
+
+#[test]
+fn a_crashed_writes_staged_file_is_swept_when_the_key_state_loads() {
+    let state = State::new();
+    fs::create_dir_all(&state.state).unwrap();
+    let leftover = state.state.join(".presence-key-leftover");
+    fs::write(&leftover, b"stale key copy").unwrap();
+
+    let mut publisher = state.publisher();
+    assert_eq!(
+        publisher.tick(true, counted(1, 0, 0, 1), NOW).unwrap(),
+        Action::Published
+    );
+    assert!(!leftover.exists(), "the staged leftover is removed");
+    assert!(state.key.exists(), "the key file itself stays");
+}
+
+#[cfg(unix)]
+#[test]
 fn a_link_is_not_a_lock_file() {
     let state = State::new();
     fs::create_dir_all(&state.state).unwrap();

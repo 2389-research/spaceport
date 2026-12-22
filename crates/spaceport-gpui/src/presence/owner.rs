@@ -58,6 +58,17 @@ impl Owner {
             path: path.to_owned(),
             source,
         })?;
+        // The lock is empty, and keeping it private matches the key state it
+        // guards: an existing loose file is narrowed like the key file is.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            lock.set_permissions(fs::Permissions::from_mode(0o600))
+                .map_err(|source| Error::Write {
+                    path: path.to_owned(),
+                    source,
+                })?;
+        }
         match lock.try_lock() {
             Ok(()) => Ok(Some(Self { _lock: lock })),
             Err(TryLockError::WouldBlock) => Ok(None),

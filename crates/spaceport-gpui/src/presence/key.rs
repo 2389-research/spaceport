@@ -22,6 +22,9 @@ use std::{
 pub(super) const KEY_LIMIT: u64 = 1024;
 /// The newest sequence, big-endian, before the private key's bytes.
 const SEQUENCE_BYTES: usize = 8;
+/// What a staged write is named beside the key file. A file with this prefix
+/// is never the key state, and one left behind by a crashed write is swept.
+const STAGED_PREFIX: &str = ".presence-key-";
 
 /// One instance's signing key and the last sequence it signed.
 pub(super) struct State {
@@ -34,6 +37,9 @@ impl State {
     /// no file exists yet. A file that exists is read and never replaced, so
     /// two launches keep one instance.
     pub(super) fn load_or_create(path: &Path) -> Result<Self, Error> {
+        if let Ok(directory) = parent(path) {
+            sweep_staged(directory);
+        }
         match fs::symlink_metadata(path) {
             Ok(metadata) if !metadata.is_file() => Err(Error::NotFile {
                 path: path.to_owned(),
@@ -201,10 +207,13 @@ fn stage_private(
     bytes: &[u8],
     path: &Path,
 ) -> Result<tempfile::NamedTempFile, Error> {
-    let mut staged = tempfile::NamedTempFile::new_in(directory).map_err(|source| Error::Write {
-        path: path.to_owned(),
-        source,
-    })?;
+    let mut staged = tempfile::Builder::new()
+        .prefix(STAGED_PREFIX)
+        .tempfile_in(directory)
+        .map_err(|source| Error::Write {
+            path: path.to_owned(),
+            source,
+        })?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
@@ -224,6 +233,24 @@ fn stage_private(
             source,
         })?;
     Ok(staged)
+}
+
+/// Removes a staged write a crashed process left beside the key file. The
+/// publisher lock is held while the key state loads, so any leftover is not a
+/// write in flight and holds only an obsolete copy of the private key.
+fn sweep_staged(directory: &Path) {
+    let Ok(entries) = fs::read_dir(directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if name.starts_with(STAGED_PREFIX) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// Makes a finished install of the key state file survive a crash: the file's
