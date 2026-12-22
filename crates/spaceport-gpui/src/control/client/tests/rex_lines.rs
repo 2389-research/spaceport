@@ -51,6 +51,23 @@ fn rex_text_names_an_intake_that_is_behind() {
 }
 
 #[test]
+fn rex_list_names_the_transport_a_device_is_reached_over() {
+    let report = json!({
+        "state":"disconnected", "observed_at":null, "roster":null,
+        "devices":[
+            {"target":"https://studio.example.ts.net", "transport":"tailscale", "state":"live", "sessions":1},
+            {"target":"lab", "transport":"ssh", "state":"stale", "sessions":null}
+        ]
+    });
+    let output = rex::output(report.clone()).unwrap();
+    assert_eq!(
+        output.text,
+        "Rex disconnected\nhttps://studio.example.ts.net  live  tailscale  1 session\nlab  stale  ssh"
+    );
+    assert_eq!(output.json, report);
+}
+
+#[test]
 fn rex_device_list_identifies_the_roster_and_other_connections() {
     let report = json!({
         "target": "lab",

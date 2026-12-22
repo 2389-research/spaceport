@@ -426,7 +426,7 @@ impl Devices {
                     .map(|o| o.spaces.len());
                 // The state and every ability come from the one candidate the
                 // doctor reports, so `rex list` and `rex doctor` agree.
-                Some(json!({"label":saved.label,"target":saved.target,"state":candidate.state(),"sessions":sessions,"abilities":candidate.abilities}))
+                Some(json!({"label":saved.label,"target":saved.target,"transport":crate::rex::doctor::transport_of(&saved.target),"state":candidate.state(),"sessions":sessions,"abilities":candidate.abilities}))
             })
             .collect();
         report

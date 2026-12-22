@@ -71,7 +71,8 @@ pub(super) mod watch {
 use super::{Context, Output, exit, unexpected};
 use crate::control::protocol::rex::Receipt as Record;
 use crate::control::protocol::rex::{
-    Ability, DoctorReport, Effect, Failure, Outcome, ProbeResult, RecoveryOutcome, Verdict,
+    Ability, DoctorReport, Effect, Failure, Outcome, ProbeResult, RecoveryOutcome, Transport,
+    Verdict,
 };
 use crate::control::protocol::{Request, Response, RexOp};
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
@@ -95,6 +96,10 @@ struct Device {
     sessions: Option<usize>,
     state: String,
     target: String,
+    /// The channel the device is reached over, when the app names it. A
+    /// direct device answers `tailscale` and no other channel.
+    #[serde(default)]
+    transport: Option<Transport>,
 }
 
 #[derive(Deserialize)]
@@ -384,8 +389,7 @@ fn verdict(verdict: &Verdict) -> &'static str {
     }
 }
 
-fn transport(transport: crate::control::protocol::rex::Transport) -> &'static str {
-    use crate::control::protocol::rex::Transport;
+fn transport(transport: Transport) -> &'static str {
     match transport {
         Transport::Local => "local",
         Transport::Ssh => "ssh",
@@ -520,6 +524,9 @@ pub(super) fn output(json: Value) -> crate::Result<Output> {
             field(&device.target),
             field(&device.state)
         );
+        if let Some(kind) = device.transport {
+            let _ = write!(text, "  {}", transport(kind));
+        }
         if let Some(count) = device.sessions {
             let noun = if count == 1 { "session" } else { "sessions" };
             let _ = write!(text, "  {count} {noun}");
