@@ -5,7 +5,9 @@
 //! copies counts, reads the prepared snapshot and flips a switch; no file or
 //! network operation runs on it.
 use super::{
-    KEY_FILE, PeersView, SHARE_DIR, counts,
+    KEY_FILE, PeersView, SHARE_DIR,
+    cadence::{self, Due, Schedule},
+    counts,
     peers::{self, PeerHistory, PeersPoll, Tick},
     publisher::Publisher,
 };
@@ -22,8 +24,9 @@ use std::{
 };
 
 /// How often the worker looks at the switch and the counts. The publisher
-/// itself bounds how often that becomes a write, and each tick polls the
-/// local directory and any configured peers.
+/// itself bounds how often that becomes a write, the local directory is polled
+/// each tick, and the Local Network probe and configured peers run on the
+/// slower [`Schedule`] cadence.
 const TICK: Duration = Duration::from_secs(1);
 /// How often the counts are read from the windows' snapshots.
 const COUNT_TICK: Duration = Duration::from_secs(1);
@@ -198,31 +201,42 @@ fn parse_peers(texts: &[String]) -> Vec<EndpointAddr> {
 /// One worker's state: the publisher, the local share directory, the bound
 /// peer endpoint and the history the snapshot merge continues from.
 struct Runtime {
+    bind_failed: Option<Vec<String>>,
     bound: Option<BoundPeer>,
     configured: usize,
+    connectivity: LocalNetworkAccess,
     history: PeerHistory,
     instance: InstanceKey,
     last_error: Option<String>,
     local: RecordDirectory,
+    peer_poll: PeersPoll,
     publisher: Publisher,
+    schedule: Schedule,
 }
 
 impl Runtime {
     fn new(root: &Path, key_path: &Path) -> Self {
         Self {
+            bind_failed: None,
             bound: None,
             configured: 0,
+            connectivity: LocalNetworkAccess::Allowed,
             history: PeerHistory::default(),
             instance: InstanceKey::from_bytes([0; 32]),
             last_error: None,
             local: RecordDirectory::in_directory(root),
+            peer_poll: PeersPoll::Unconfigured,
             publisher: Publisher::new(root, key_path),
+            schedule: Schedule::default(),
         }
     }
 
     fn tick(&mut self, desired: &Desired, now: u64) -> PeersView {
         if !desired.enabled {
             self.withdraw();
+            self.schedule.reset();
+            self.connectivity = LocalNetworkAccess::Allowed;
+            self.peer_poll = PeersPoll::Unconfigured;
             let local = Poll::default();
             return peers::snapshot(
                 &mut self.history,
@@ -237,11 +251,20 @@ impl Runtime {
                 },
             );
         }
-        let connectivity = spaceport_client::local_network_access();
-        self.ensure_bound(desired);
+        let due = self.schedule.begin_tick();
+        let connectivity = cadence::connectivity(
+            &mut self.connectivity,
+            due.peers,
+            spaceport_client::local_network_access,
+        );
+        self.ensure_bound(desired, &due);
         self.publish(desired, now);
         let local = self.poll_local(now);
-        let poll = self.poll_peers(connectivity, now);
+        if due.peers {
+            self.peer_poll = self.poll_peers(connectivity, now);
+        } else if self.configured == 0 {
+            self.peer_poll = PeersPoll::Unconfigured;
+        }
         let ticket = self.bound.as_ref().map(|bound| bound.ticket.clone());
         peers::snapshot(
             &mut self.history,
@@ -250,7 +273,7 @@ impl Runtime {
                 instance: self.instance,
                 local: &local,
                 now,
-                peers: poll,
+                peers: self.peer_poll.clone(),
                 sharing: true,
                 ticket,
             },
@@ -259,8 +282,9 @@ impl Runtime {
 
     /// Binds the endpoint for the current peer list, or rebinds it once when
     /// the list changed. An endpoint with zero peers still binds so this
-    /// launch has a ticket to copy.
-    fn ensure_bound(&mut self, desired: &Desired) {
+    /// launch has a ticket to copy. A failed bind waits on the schedule before
+    /// building another runtime.
+    fn ensure_bound(&mut self, desired: &Desired, due: &Due) {
         if self
             .bound
             .as_ref()
@@ -268,13 +292,38 @@ impl Runtime {
         {
             return;
         }
-        self.withdraw_peer();
+        let same_failed_source =
+            self.bound.is_none() && self.bind_failed.as_ref() == Some(&desired.peers);
+        if same_failed_source && !due.bind {
+            return;
+        }
+        if self.bound.is_some() {
+            self.withdraw_peer();
+        }
+        let changed = !same_failed_source;
+        if changed {
+            self.schedule.bind_changed();
+        }
         let endpoints = parse_peers(&desired.peers);
         self.configured = endpoints.len();
         match BoundPeer::bind(desired.peers.clone(), endpoints) {
-            Ok(bound) => self.bound = Some(bound),
+            Ok(bound) => {
+                self.bound = Some(bound);
+                self.bind_failed = None;
+                self.schedule.bind_succeeded();
+                if !due.peers {
+                    self.peer_poll = PeersPoll::Unconfigured;
+                    self.schedule.peer_poll_soon();
+                }
+            }
             Err(error) => {
-                self.note_error(format!("Cannot bind the constellation endpoint: {error}"))
+                self.bind_failed = Some(desired.peers.clone());
+                self.schedule.bind_failed();
+                if changed && !due.peers {
+                    self.peer_poll = PeersPoll::Unconfigured;
+                    self.schedule.peer_poll_soon();
+                }
+                self.note_error(format!("Cannot bind the constellation endpoint: {error}"));
             }
         }
     }
@@ -351,8 +400,10 @@ impl Runtime {
         {
             self.note_error(format!("Cannot withdraw the constellation record: {error}"));
         }
+        self.bind_failed = None;
         self.bound = None;
         self.configured = 0;
+        self.peer_poll = PeersPoll::Unconfigured;
     }
 
     fn note_error(&mut self, message: String) {

@@ -27,6 +27,10 @@ pub(crate) enum PeersPoll {
     Denied,
 }
 
+/// How long a lapsed peer row stays in the snapshot after its last record
+/// expired before it is dropped.
+pub(crate) const LAPSED_RETENTION_SECS: u64 = 300;
+
 /// One worker tick's inputs for the snapshot merge.
 pub(crate) struct Tick<'a> {
     pub connectivity: LocalNetworkAccess,
@@ -97,8 +101,16 @@ pub(crate) fn snapshot(history: &mut PeerHistory, tick: &Tick<'_>) -> PeersView 
     };
     let unreadable = tick.local.unreadable() + answered.map_or(0, Poll::unreadable);
     let mut skipped = tick.local.skipped() + answered.map_or(0, Poll::skipped);
-    let (standing, overflow) =
-        merge_records(tick.local.records(), answered.map(Poll::records), tick.now);
+    // This instance is not its own peer: its own record must never become a
+    // claim row, a lapsed row, or one of the records past the limit.
+    history.seen.remove(&tick.instance);
+    history.lapsed.remove(&tick.instance);
+    let (standing, overflow) = merge_records(
+        tick.local.records(),
+        answered.map(Poll::records),
+        tick.now,
+        tick.instance,
+    );
     skipped += overflow;
     let standing_keys: BTreeSet<InstanceKey> =
         standing.iter().map(|(instance, _)| *instance).collect();
@@ -125,6 +137,9 @@ pub(crate) fn snapshot(history: &mut PeerHistory, tick: &Tick<'_>) -> PeersView 
             history.lapsed.insert(instance, expires_at);
         }
     }
+    history
+        .lapsed
+        .retain(|_, expires_at| tick.now.saturating_sub(*expires_at) <= LAPSED_RETENTION_SECS);
     let lapsed = history
         .lapsed
         .iter()
@@ -153,6 +168,7 @@ fn merge_records(
     local: &[PresenceRecord],
     peer: Option<&[PresenceRecord]>,
     now: u64,
+    own: InstanceKey,
 ) -> (Vec<(InstanceKey, Presence)>, usize) {
     let mut merged: BTreeMap<InstanceKey, Presence> = BTreeMap::new();
     let sources = local
@@ -160,7 +176,7 @@ fn merge_records(
         .chain(peer.into_iter().flat_map(|records| records.iter()));
     for record in sources {
         let presence = *record.presence();
-        if presence.expires_at <= now {
+        if presence.instance == own || presence.expires_at <= now {
             continue;
         }
         match merged.get(&presence.instance) {

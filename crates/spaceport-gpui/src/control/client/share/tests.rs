@@ -231,14 +231,15 @@ fn refused(result: crate::Result<Output>) -> crate::Error {
 }
 
 #[test]
-fn peer_add_stores_a_validated_ticket_and_refuses_a_duplicate_id() {
+fn peer_add_stores_a_validated_ticket_canonically_and_refuses_a_duplicate_id() {
     let (_temp, config, daemon) = config_files();
     let addr = endpoint(4100);
-    let text = ticket(&addr);
-    let added = peer::peer_at(PeerCommand::Add(text.clone()), &config, &daemon).unwrap();
+    let canonical = ticket(&addr);
+    let typed = format!("  {canonical}\n");
+    let added = peer::peer_at(PeerCommand::Add(typed), &config, &daemon).unwrap();
     assert_eq!(added.status, 0);
     assert!(added.text.contains("Added peer"));
-    assert_eq!(saved_peers(&config), vec![text.clone()]);
+    assert_eq!(saved_peers(&config), vec![canonical.clone()]);
 
     // A different address for the same endpoint id is still the same peer.
     let other_address =
@@ -258,7 +259,7 @@ fn peer_add_stores_a_validated_ticket_and_refuses_a_duplicate_id() {
         ),
         "{error:?}"
     );
-    assert_eq!(saved_peers(&config), [text]);
+    assert_eq!(saved_peers(&config), vec![canonical]);
 }
 
 #[test]

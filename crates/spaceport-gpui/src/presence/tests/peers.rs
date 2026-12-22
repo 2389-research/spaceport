@@ -2,6 +2,9 @@
 //! counts, failed peer polls and the local-network answer. Pure: fixed polls
 //! and a fixed clock, no sockets, no files and no sleeps.
 use super::*;
+use crate::presence::cadence::{
+    self, BIND_RETRY_FIRST_TICKS, BIND_RETRY_MAX_TICKS, PEER_POLL_TICKS, Schedule,
+};
 use crate::presence::peers::{self as merge, PeerHistory, PeersPoll, Tick};
 use crate::presence::{ClaimRow, LapsedRow};
 use spaceport_client::LocalNetworkAccess;
@@ -208,6 +211,95 @@ fn records_past_the_limit_are_skipped_in_instance_order() {
 }
 
 #[test]
+fn a_lapsed_row_older_than_the_retention_window_leaves_while_a_fresh_one_stays() {
+    let old = signing();
+    let fresh = signing();
+    let local = poll(
+        vec![
+            record(&old, 1, counted(1, 0, 0, 1), NOW + 90),
+            record(&fresh, 1, counted(1, 0, 0, 1), NOW + 390),
+        ],
+        0,
+        0,
+        0,
+    );
+    let mut history = PeerHistory::default();
+    let first = merge::snapshot(&mut history, &tick(&local, PeersPoll::Unconfigured, NOW));
+    assert_eq!(first.claims.len(), 2);
+
+    let expired = poll(Vec::new(), 0, 2, 0);
+    let later = NOW + 500;
+    let view = merge::snapshot(
+        &mut history,
+        &tick(&expired, PeersPoll::Unconfigured, later),
+    );
+    assert!(view.claims.is_empty());
+    assert_eq!(
+        view.lapsed,
+        [LapsedRow {
+            instance: fresh.instance(),
+            claimed_ago: 110,
+        }]
+    );
+
+    let past_retention = NOW + 390 + merge::LAPSED_RETENTION_SECS + 1;
+    let view = merge::snapshot(
+        &mut history,
+        &tick(&expired, PeersPoll::Unconfigured, past_retention),
+    );
+    assert!(
+        view.lapsed.is_empty(),
+        "a lapsed row older than {}s leaves the snapshot",
+        merge::LAPSED_RETENTION_SECS
+    );
+}
+
+#[test]
+fn this_instance_is_not_a_peer_claim_and_is_not_counted_as_skipped() {
+    let own = signing();
+    let local_records: Vec<PresenceRecord> =
+        std::iter::once(record(&own, 1, counted(1, 0, 0, 1), NOW + 90))
+            .chain((0..MAX_RECORDS - 1).map(|_| {
+                let key = signing();
+                record(&key, 1, counted(1, 0, 0, 1), NOW + 90)
+            }))
+            .collect();
+    let local = poll(local_records, 0, 0, 0);
+    let peer_key = signing();
+    let peer = poll(
+        vec![
+            record(&own, 2, counted(1, 0, 0, 1), NOW + 90),
+            record(&peer_key, 1, counted(2, 0, 0, 2), NOW + 90),
+        ],
+        0,
+        0,
+        0,
+    );
+    let mut history = PeerHistory::default();
+    let view = merge::snapshot(
+        &mut history,
+        &Tick {
+            connectivity: LocalNetworkAccess::Allowed,
+            instance: own.instance(),
+            local: &local,
+            now: NOW,
+            peers: PeersPoll::Answered(peer),
+            sharing: true,
+            ticket: None,
+        },
+    );
+    assert_eq!(view.claims.len(), MAX_RECORDS);
+    assert_eq!(view.skipped, 0, "our own record is not past the limit");
+    assert!(view.claims.iter().all(|row| row.instance != own.instance()));
+    assert!(
+        view.claims
+            .iter()
+            .any(|row| row.instance == peer_key.instance())
+    );
+    assert!(view.lapsed.is_empty());
+}
+
+#[test]
 fn the_newest_sequence_wins_across_local_and_peer_polls() {
     let key = signing();
     let older = poll(
@@ -328,4 +420,116 @@ fn a_bound_ticket_travels_in_the_snapshot_and_leaves_when_sharing_is_off() {
     );
     assert!(!off.sharing);
     assert_eq!(off.ticket, None);
+}
+
+#[test]
+fn peer_work_runs_on_the_slower_cadence_not_every_tick() {
+    let mut schedule = Schedule::default();
+    let mut due = Vec::new();
+    for _ in 0..PEER_POLL_TICKS * 3 {
+        due.push(schedule.begin_tick().peers);
+    }
+    for (tick, peers) in due.iter().enumerate() {
+        assert_eq!(
+            *peers,
+            (tick as u64).is_multiple_of(PEER_POLL_TICKS),
+            "tick {tick}"
+        );
+    }
+    assert_eq!(due.iter().filter(|peers| **peers).count(), 3);
+}
+
+#[test]
+fn a_peer_change_polls_again_on_the_next_tick() {
+    let mut schedule = Schedule::default();
+    assert!(schedule.begin_tick().peers);
+    assert!(!schedule.begin_tick().peers);
+    schedule.peer_poll_soon();
+    assert!(schedule.begin_tick().peers);
+}
+
+#[test]
+fn a_failed_bind_backs_off_and_its_wait_grows_to_a_cap() {
+    let mut schedule = Schedule::default();
+    let mut gaps = Vec::new();
+    let mut last_failure = None;
+    let mut tick = 0u64;
+    while gaps.len() < 8 {
+        let due = schedule.begin_tick();
+        if due.bind {
+            if let Some(last) = last_failure {
+                gaps.push(tick - last);
+            }
+            schedule.bind_failed();
+            last_failure = Some(tick);
+        }
+        tick += 1;
+    }
+    assert_eq!(gaps[0], BIND_RETRY_FIRST_TICKS);
+    assert_eq!(gaps[1], BIND_RETRY_FIRST_TICKS * 2);
+    assert_eq!(gaps[2], BIND_RETRY_FIRST_TICKS * 4);
+    assert_eq!(gaps[3], BIND_RETRY_FIRST_TICKS * 8);
+    assert!(
+        gaps[4..].iter().all(|gap| *gap == BIND_RETRY_MAX_TICKS),
+        "{gaps:?}"
+    );
+}
+
+#[test]
+fn a_changed_peer_list_or_a_success_starts_the_bind_wait_over() {
+    let mut schedule = Schedule::default();
+    assert!(schedule.begin_tick().bind); // tick 0
+    schedule.bind_failed();
+    assert!(!schedule.begin_tick().bind); // tick 1, waiting two ticks
+    assert!(schedule.begin_tick().bind); // tick 2
+    schedule.bind_failed(); // now waiting four ticks, until tick 6
+    assert!(!schedule.begin_tick().bind); // tick 3
+    schedule.bind_changed();
+    assert!(schedule.begin_tick().bind); // tick 4, at once
+
+    schedule.bind_succeeded();
+    schedule.bind_failed();
+    assert!(!schedule.begin_tick().bind); // tick 5, waiting two ticks again
+    assert!(schedule.begin_tick().bind); // tick 6
+}
+
+#[test]
+fn the_local_network_answer_is_cached_between_peer_ticks_and_reprobed_each_time() {
+    let mut cached = LocalNetworkAccess::Allowed;
+    let mut probes = 0u32;
+    assert_eq!(
+        cadence::connectivity(&mut cached, false, || {
+            probes += 1;
+            LocalNetworkAccess::Denied
+        }),
+        LocalNetworkAccess::Allowed,
+        "not due: no probe runs"
+    );
+    assert_eq!(probes, 0);
+    assert_eq!(
+        cadence::connectivity(&mut cached, true, || {
+            probes += 1;
+            LocalNetworkAccess::Denied
+        }),
+        LocalNetworkAccess::Denied
+    );
+    assert_eq!(probes, 1);
+    assert_eq!(
+        cadence::connectivity(&mut cached, false, || {
+            probes += 1;
+            LocalNetworkAccess::Allowed
+        }),
+        LocalNetworkAccess::Denied,
+        "between peer ticks the denied answer is cached"
+    );
+    assert_eq!(probes, 1);
+    assert_eq!(
+        cadence::connectivity(&mut cached, true, || {
+            probes += 1;
+            LocalNetworkAccess::Allowed
+        }),
+        LocalNetworkAccess::Allowed,
+        "a later probe recovers on its own"
+    );
+    assert_eq!(probes, 2);
 }

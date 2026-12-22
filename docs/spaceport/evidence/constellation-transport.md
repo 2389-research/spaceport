@@ -178,22 +178,27 @@ worker and adds the explicit peer-ticket config and CLI. It adds no UI code
   order-preserving.
 - CLI: `spaceport share peer list|add|remove` answer from `share_peers` in
   `config.local.toml` with no app running. Add validates with `parse_ticket`,
-  refuses malformed/missing-address tickets and duplicates by parsed
-  `EndpointId`; remove matches by parsed id, else exact text, and exits 4 when
-  absent; list prints shortened id and addresses, and `--json` answers
-  `{"peers":[{"ticket":..., "id":...}]}`.
+  stores the canonical ticket text, refuses malformed/missing-address tickets
+  and duplicates by parsed `EndpointId`; remove matches by parsed id, else
+  exact text, and exits 4 when absent; list prints shortened id and addresses,
+  and `--json` answers `{"peers":[{"ticket":..., "id":...}]}`.
 - `spaceport-gpui` presence worker: while `share_enabled` is on it binds one
   `PeerDirectory` (`Bind::Any`, `RelayMode::Disabled`, parsed `share_peers`,
   including zero peers so this launch has a ticket), publishes its signed
-  record to both `RecordDirectory` and `PeerDirectory`, polls both each tick,
-  and rebinds on switch or peer-list change on the one worker thread. It calls
-  `spaceport_client::local_network_access()` on that thread: `Denied` reports
-  Denied and skips the peer poll, `Unknown` stays Unknown. A failed peer poll
-  counts every configured peer unreachable and contributes no peer claims.
-  `presence::peers_view(&App) -> Option<PeersView>` exposes the snapshot for
-  the Settings Sharing page; the merge, lapsed rows, counts and ticket text are
-  pure and tested with fixed polls and a fixed clock (no sockets in gpui unit
-  tests). `spaceport-gpui` does not depend on tokio.
+  record to both `RecordDirectory` and `PeerDirectory`, and rebinds on switch
+  or peer-list change on the one worker thread. The local directory is polled
+  every 1 s tick; configured peers and the Local Network probe run on a slower
+  named cadence (5 s) with the last peer poll cached between, and `Denied`
+  reports Denied and skips the peer poll while `Unknown` stays Unknown. A
+  failed bind backs off instead of rebuilding its runtime every tick. A
+  failed peer poll counts every configured peer unreachable and contributes no
+  peer claims. This instance's own record is excluded from claims without
+  counting as skipped, and a lapsed row is kept for 5 minutes after expiry
+  and then dropped. `presence::peers_view(&App) -> Option<PeersView>` exposes
+  the snapshot for a following Settings Sharing page; the merge, lapsed rows,
+  counts, ticket text and cadence are pure and tested with fixed polls,
+  clocks and tick counts (no sockets in gpui unit tests). `spaceport-gpui`
+  does not depend on tokio.
 
 What ran (macOS arm64, rustc 1.100.0):
 
@@ -202,7 +207,7 @@ What ran (macOS arm64, rustc 1.100.0):
 - `cargo test --locked -p spaceport-settings --lib`: 376 tests passed
   (including `share_peers` default, array parse, order and writer round-trip).
 - `cargo test --locked -p spaceport-gpui --bin spaceport -- presence:: share:: cli::`:
-  108 passed.
+  115 passed.
 - `cargo test --locked -p spaceport-gpui --bin spaceport -- control::client::tests::`:
   76 passed (including the updated `family_help.txt`).
 - `cargo clippy --locked -p spaceport-constellation -p spaceport-settings --all-targets -- -D warnings`:

@@ -318,14 +318,14 @@ service, no relay lookup and no control socket on that route: a peer exchanges
 signed presence records only, and a ticket with no address is refused because
 it cannot be dialled. The running app binds its own endpoint while sharing is
 on, publishes its record to configured peers, and lists their claims; a peer it
-cannot reach is counted as unreachable rather than shown as absent. The
-Settings Sharing page draws that same snapshot.
+cannot reach is counted as unreachable rather than shown as absent. A
+following Settings Sharing page will draw that same snapshot.
 
 | Command | What it does |
 | --- | --- |
 | `share list` | Every instance sharing the directory, by its counts: sessions, agents, and those agents by status. Read-only and marked so (no app needed). `--json` answers with `sharing`, `read_only`, `directory`, `peers` (each `instance`, `sessions` and `agents` by status), `refused`, `expired` and `skipped`. Exits 4 with no peer left there and with sharing off, and 1 when the directory cannot be read |
 | `share peer list` | The explicit peer tickets in `share_peers`, each with its shortened endpoint id and addresses. Answered from this process's settings file (no app needed). `--json` answers with `peers`, each a `ticket` and its endpoint `id`. Exits 4 when none is configured |
-| `share peer add TICKET` | Validate `TICKET` with the constellation transport and add it to `share_peers` in `spaceport/config.local.toml`. A malformed or addressless ticket, or one whose endpoint id is already configured, is refused and the file left as it was (no app needed) |
+| `share peer add TICKET` | Validate `TICKET` with the constellation transport and add it to `share_peers` in `spaceport/config.local.toml`. A malformed or addressless ticket, or one whose endpoint id is already configured, is refused (exit 1, `invalid_request`) and the file left as it was (no app needed) |
 | `share peer remove TICKET` | Remove `TICKET` from `share_peers`, matching its parsed endpoint id when it parses and its exact text otherwise. Exits 4 when it is not configured (no app needed) |
 
 ### Rex

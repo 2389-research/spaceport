@@ -202,8 +202,9 @@ spaceport share peer list
 spaceport share peer add TICKET
     Validate TICKET with the constellation transport and add it to
     share_peers in spaceport/config.local.toml. A malformed or addressless
-    ticket, or one whose endpoint id is already configured, is refused and
-    the file left as it was. Spaceport polls it while sharing is on.
+    ticket, or one whose endpoint id is already configured, is refused (exit
+    1, `invalid_request`) and the file left as it was. Spaceport polls it
+    while sharing is on.
 spaceport share peer remove TICKET
     Remove TICKET from share_peers: by its parsed endpoint id when it parses,
     else by its exact text. Exits 4 when it is not configured.

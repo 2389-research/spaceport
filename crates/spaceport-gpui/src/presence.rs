@@ -18,6 +18,7 @@
 //! publisher lock and writes nothing until the first one lets it go.
 
 mod app;
+mod cadence;
 mod counts;
 mod error;
 mod key;

@@ -40,7 +40,7 @@ fn add(path: &Path, daemon: &Path, ticket: &str) -> crate::Result<Output> {
             short_id(&id.to_string())
         )));
     }
-    peers.push(ticket.to_owned());
+    peers.push(spaceport_constellation::ticket_text(&address));
     write(&local, daemon, &peers)?;
     Ok(Output::message(format!(
         "Added peer {} to share_peers in {}; Spaceport polls it while sharing is on",
