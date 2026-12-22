@@ -39,6 +39,25 @@ pub struct Poll {
 }
 
 impl Poll {
+    /// A poll answered from another directory, such as a peer transport:
+    /// `records` are the records it found, one per instance at its newest
+    /// sequence, and the counts are what it could not list — read, stood when
+    /// written and past their window at `now`, or left past [`MAX_RECORDS`].
+    /// The caller keeps those invariants; the records are read, not believed.
+    pub fn new(
+        records: Vec<PresenceRecord>,
+        unreadable: usize,
+        expired: usize,
+        skipped: usize,
+    ) -> Self {
+        Self {
+            records,
+            unreadable,
+            expired,
+            skipped,
+        }
+    }
+
     /// One record per instance, its newest sequence, by instance key. These are
     /// read, not believed: a record from a key the caller has not accepted is
     /// still here.

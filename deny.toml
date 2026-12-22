@@ -80,7 +80,40 @@ exceptions = []
 multiple-versions = "warn"
 wildcards = "deny"
 # The socket workers are blocking threads by design; no async runtime wraps them.
-deny = [{ name = "tokio", reason = "blocking socket workers need no async runtime" }]
+#
+# Exception (D86, amending D84, 2026-12-22): the constellation presence
+# transport (`crates/spaceport-constellation`) puts an iroh 1.7 endpoint behind
+# the Directory trait, and iroh is built on tokio. cargo-deny has no per-subtree
+# exception to an explicit ban: every direct tokio dependent in this graph must
+# be named in `wrappers`, so the list is global by crate name — any of these
+# names anywhere in the graph may depend on tokio, and a workspace crate outside
+# the list that adds tokio is still denied. Keep it tied to the iroh tree: drop
+# a name when the dependency leaves, and add one only when it is a direct tokio
+# parent for the release targets in `cargo tree -i tokio`.
+deny = [{ name = "tokio", reason = "blocking socket workers need no async runtime; exception: the constellation iroh transport (D86)", wrappers = [
+  # keep-sorted start
+  "backon",
+  "h2",
+  "hyper",
+  "hyper-rustls",
+  "hyper-util",
+  "iroh",
+  "iroh-dns",
+  "iroh-relay",
+  "n0-dns-resolver",
+  "n0-future",
+  "netlink-sys",
+  "netwatch",
+  "noq",
+  "reqwest",
+  "spaceport-constellation",
+  "tokio-rustls",
+  "tokio-stream",
+  "tokio-util",
+  "tokio-websockets",
+  "tower",
+  # keep-sorted end
+] }]
 # The workspace pins GPUI to an exact version on purpose.
 allow-wildcard-paths = true
 

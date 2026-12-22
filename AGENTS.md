@@ -194,7 +194,11 @@ A needed `#[allow]` is scoped to one item, dated, and says why.
   in app, window, or entity contexts. Use the existing workers or the
   background executor. Render from prepared state only.
 - Preserve the single in-flight request, bounded queues, FIFO order, bounded
-  write batches, and request correlation. No Tokio (cargo-deny bans it).
+  write batches, and request correlation. No Tokio (cargo-deny bans it), except
+  in `spaceport-constellation`, where the constellation's iroh presence
+  transport (D84/D86) runs on it; the ban's `wrappers` list in `deny.toml` is
+  global by crate name, so add a name there only with a reviewed direct tokio
+  parent.
 - Partial frames must survive read timeouts. Never mix snapshot metadata and
   surface cells across boot IDs or projection revisions.
 - Cancellation never flushes queued work, replays commands, or joins a worker

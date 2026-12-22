@@ -70,12 +70,9 @@ impl HostMenu {
 }
 
 impl SpaceportWindow {
-    #[cfg_attr(
-        target_os = "linux",
-        allow(
-            clippy::cognitive_complexity,
-            reason = "2026-11-27 Linux tracing baseline: complexity 54"
-        )
+    #[allow(
+        clippy::cognitive_complexity,
+        reason = "2026-12-22 tracing baseline: noq-udp's default tracing-log feature (via iroh) enables tracing/log workspace-wide on every target, complexity 54"
     )]
     pub(crate) fn open_host_menu(
         &mut self,
