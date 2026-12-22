@@ -106,6 +106,7 @@ impl State {
         self.share.join(format!("{instance}.presence"))
     }
 
+    #[cfg(unix)]
     fn lock_path(&self) -> PathBuf {
         self.key.with_extension("lock")
     }
