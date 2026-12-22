@@ -47,9 +47,6 @@ pub enum Preference {
     HerdrCoreEnabled(bool),
     /// `rex_enabled`: whether the next app session can use Rex on macOS or Linux.
     RexEnabled(bool),
-    /// `share_enabled`: whether this instance leaves a presence record for
-    /// peers, and lists the ones they leave beside it.
-    ShareEnabled(bool),
     ShowSidebarSearch(bool),
     ShowRepositoryIcons(bool),
     ShowWindowControls(bool),
@@ -189,7 +186,6 @@ impl Config {
                     (None, "herdr_core_enabled", Some(value.into()))
                 }
                 Preference::RexEnabled(value) => (None, "rex_enabled", Some(value.into())),
-                Preference::ShareEnabled(value) => (None, "share_enabled", Some(value.into())),
                 Preference::ShowSidebarSearch(value) => {
                     (None, "show_sidebar_search", Some(value.into()))
                 }

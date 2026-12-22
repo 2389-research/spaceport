@@ -284,32 +284,6 @@ first two as bad arguments (exit 2) before it sends anything. A page that
 matches nothing is still an answer (`total` 0) rather than an error, and
 `--window ID` narrows the walk to that one window.
 
-### Peers
-
-`share` lists the Spaceport instances sharing this machine, read-only and by
-counts alone: each one's sessions, its agents, and those agents by the status
-its daemon reported. It carries no session name, pane, path, command or
-terminal cell, and it changes nothing, focuses nothing and types nothing.
-
-A record is a signed presence claim; a file that is not one record, a record
-whose signature does not match its own bytes, and one whose window has passed
-are counted and left out, so nothing a peer wrote can stand in the list
-without proving it wrote it. Silence at expiry is revocation: a record stands
-for at most 120 seconds, and the answer says how many had lapsed. Nothing here
-opens a socket or starts a process: `share list` reads one directory under
-this instance's state (`~/.local/state/spaceport/share`) and needs no running
-app.
-
-Sharing is off until the flag is set, and while it is off nothing is read at
-all: `spaceport config set share_enabled true`. Each instance leaves its own
-record there when it publishes, so two instances on one machine list each
-other, and one whose sharing is turned off withdraws its record and leaves
-every peer's next list.
-
-| Command | What it does |
-| --- | --- |
-| `share list` | Every instance sharing the directory, by its counts: sessions, agents, and those agents by status. Read-only and marked so (no app needed). `--json` answers with `sharing`, `read_only`, `directory`, `peers` (each `instance`, `sessions` and `agents` by status), `refused`, `expired` and `skipped`. Exits 4 with no peer left there and with sharing off, and 1 when the directory cannot be read |
-
 ### Rex
 
 On macOS or Linux, turn on **Settings → General → Use Rex** and restart Spaceport.
@@ -901,8 +875,8 @@ requests and responses bounded, and refuses rather than acting in another
 session's window. Don't repeat the `herdr` CLI. A destructive or outward
 action opens the app's own dialog, and the user confirms there.
 
-A family this process answers from its own files, as `share` and `processes`
-do, is the exception: it has no protocol request and no `control/server`
+A family this process answers from its own files, as `processes` does, is
+the exception: it has no protocol request and no `control/server`
 handler, so `--window` is accepted and ignored, the doc marks it "no app
 needed", and its tests drive the parsing and the answer directly.
 
