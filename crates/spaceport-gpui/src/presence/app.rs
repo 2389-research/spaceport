@@ -81,10 +81,6 @@ impl Shared {
         self.lock().desired.clone()
     }
 
-    #[allow(
-        dead_code,
-        reason = "2026-12-22: the Settings Sharing page reads this in the next g1257 slice"
-    )]
     fn view(&self) -> Option<PeersView> {
         self.lock().view.clone()
     }
@@ -481,10 +477,6 @@ fn set_settings(cx: &mut App, settings: Settings) {
 }
 
 /// The latest peer-claim snapshot, shared with the Settings Sharing page.
-#[allow(
-    dead_code,
-    reason = "2026-12-22: the Settings Sharing page calls this in the next g1257 slice"
-)]
 pub(super) fn peers_view(cx: &App) -> Option<PeersView> {
     cx.try_global::<Presence>()
         .and_then(|presence| presence.shared.view())
