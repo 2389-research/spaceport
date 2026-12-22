@@ -47,7 +47,7 @@ fn off() -> crate::Result<Output> {
 /// directory under this user's state, never the home directory itself.
 fn directory() -> crate::Result<PathBuf> {
     let state = crate::preferences::state_dir().ok_or(crate::Error::MissingStateRoot)?;
-    Ok(state.join("share"))
+    Ok(state.join(crate::presence::SHARE_DIR))
 }
 
 /// One poll of `root` at `now`, printed as the peers it lists. Counts are the

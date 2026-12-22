@@ -85,6 +85,7 @@ mod pane_move;
 mod panel_resize;
 mod port_forward;
 mod preferences;
+mod presence;
 mod presentation;
 mod processes;
 #[cfg(any(windows, test))]

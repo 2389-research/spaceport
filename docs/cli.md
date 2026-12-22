@@ -300,11 +300,15 @@ opens a socket or starts a process: `share list` reads one directory under
 this instance's state (`~/.local/state/spaceport/share`) and needs no running
 app.
 
-Sharing is off until the flag is set, and while it is off nothing is read at
-all: `spaceport config set share_enabled true`. Each instance leaves its own
-record there when it publishes, so two instances on one machine list each
-other, and one whose sharing is turned off withdraws its record and leaves
-every peer's next list.
+Sharing is off until the flag is set, and while it is off nothing is read or
+written: `spaceport config set share_enabled true`. While sharing is on, the
+running Spaceport app leaves its signed record in that directory and renews it
+before its 90-second window lapses, so two instances on one machine list each
+other. Only one app publishes for a state directory at a time: a second
+window running beside the first waits on a lock and takes the record over when
+the first quits. Turning sharing off or quitting withdraws the record and
+leaves every peer's next list; a record left by an instance that did not
+withdraw lapses at the end of its window.
 
 | Command | What it does |
 | --- | --- |
