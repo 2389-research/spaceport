@@ -154,6 +154,8 @@ pub enum Error {
     #[error(transparent)]
     PortForward(#[from] crate::port_forward::Error),
     #[error(transparent)]
+    Presence(#[from] crate::presence::Error),
+    #[error(transparent)]
     Processes(#[from] crate::processes::Error),
     #[error("XDG_CONFIG_HOME must be an absolute path")]
     RelativeConfigRoot,

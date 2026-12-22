@@ -743,6 +743,8 @@ pub(crate) fn run() -> std::process::ExitCode {
             crate::i18n::install(&language, cx);
             if mode == LaunchMode::Normal {
                 crate::updates::install(cx);
+                let share_enabled = cx.global::<InitialAppearance>().shown.config.share_enabled;
+                crate::presence::install(share_enabled, cx);
             }
             app_icon::install(cx.global::<InitialAppearance>().shown.config.app_icon);
             crate::caffeine::install(cx);
