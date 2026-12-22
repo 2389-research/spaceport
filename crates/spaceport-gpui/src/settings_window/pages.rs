@@ -7,6 +7,7 @@ mod indicators;
 mod language;
 mod notifications;
 mod session_identity;
+pub(super) mod sharing;
 mod sidebar;
 mod status_bar;
 mod tabs;

@@ -26,3 +26,15 @@ fn a_page_s_nav_index_counts_its_group_s_label_before_it() {
     assert_eq!(Section::Theme.nav_item(), 2, "after General and its group");
     assert_eq!(Section::Configuration.nav_item(), Section::ALL.len() + 3);
 }
+
+#[test]
+fn sharing_sits_under_connect_after_integrations() {
+    assert_eq!(Section::Sharing.group(), Some(Group::Connect));
+    let position = |section| {
+        Section::ALL
+            .iter()
+            .position(|candidate| *candidate == section)
+    };
+    assert!(position(Section::Integrations) < position(Section::Sharing));
+    assert!(position(Section::Sharing) < position(Section::Configuration));
+}

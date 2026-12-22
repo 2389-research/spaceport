@@ -85,6 +85,7 @@ fn every_catalog_id_is_unique_and_belongs_to_its_page() {
             Section::Notifications => "notif-",
             Section::StatusBar => "status-",
             Section::Integrations => "integrations-",
+            Section::Sharing => "sharing-",
             Section::Configuration => "config-",
             Section::SessionIdentity => "identity-",
         };

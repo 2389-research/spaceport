@@ -295,6 +295,7 @@ impl SettingsWindow {
             Section::Notifications => self.render_notifications(&page, cx),
             Section::Configuration => self.render_configuration(&page, cx),
             Section::SessionIdentity => self.render_session_identity(window, &page, cx),
+            Section::Sharing => self.render_sharing(window, &page, cx),
             Section::Theme | Section::Integrations => div(),
         };
         div().flex().flex_col().min_w_0().child(content)

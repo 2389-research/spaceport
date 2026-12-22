@@ -16,6 +16,8 @@ mod tabs;
 mod work;
 mod workspace;
 
+pub(crate) use share::add_peer_at;
+
 use super::{
     ErrorCode,
     protocol::{Call, Caller, Request, Response},

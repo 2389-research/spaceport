@@ -17,6 +17,7 @@ pub enum Section {
     Tabs,
     Notifications,
     Integrations,
+    Sharing,
     Configuration,
     SessionIdentity,
 }
@@ -74,6 +75,7 @@ impl Section {
         Self::Tabs,
         Self::Notifications,
         Self::Integrations,
+        Self::Sharing,
         Self::Configuration,
     ];
 
@@ -89,6 +91,7 @@ impl Section {
             Self::Tabs => "settings-section-tabs-and-panes",
             Self::Notifications => "settings-section-notifications",
             Self::Integrations => "settings-section-integrations",
+            Self::Sharing => "settings-section-sharing",
             Self::Configuration => "settings-section-configuration",
             Self::SessionIdentity => "settings-section-session-identity",
         }
@@ -103,6 +106,7 @@ impl Section {
             Self::Fonts => "settings-lead-fonts",
             Self::StatusBar => "settings-lead-status-bar",
             Self::Integrations => "settings-lead-integrations",
+            Self::Sharing => "settings-lead-sharing",
             Self::Configuration => "settings-lead-configuration",
             Self::SessionIdentity => "settings-lead-session-identity",
             Self::General | Self::Tabs | Self::Notifications => return None,
@@ -121,7 +125,7 @@ impl Section {
             | Self::StatusBar
             | Self::SessionIdentity => Some(Group::Appearance),
             Self::Tabs | Self::Notifications => Some(Group::Behaviour),
-            Self::Integrations => Some(Group::Connect),
+            Self::Integrations | Self::Sharing => Some(Group::Connect),
             Self::Configuration => Some(Group::Advanced),
         }
     }
@@ -137,6 +141,7 @@ impl Section {
             Self::Tabs => "icons/tabs.svg",
             Self::Notifications => "icons/bell.svg",
             Self::Integrations => "icons/agent-generic.svg",
+            Self::Sharing => "icons/globe.svg",
             Self::Configuration => "icons/file.svg",
             Self::SessionIdentity => "icons/user.svg",
         }

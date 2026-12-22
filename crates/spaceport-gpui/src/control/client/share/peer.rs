@@ -9,7 +9,7 @@ use crate::cli::control::PeerCommand;
 use crate::config::Config;
 use crate::control::ErrorCode;
 use serde_json::{Value, json};
-use spaceport_constellation::{EndpointId, parse_ticket};
+use spaceport_constellation::{EndpointAddr, EndpointId, parse_ticket};
 use std::path::Path;
 
 pub(super) fn peer(command: PeerCommand) -> crate::Result<Output> {
@@ -26,11 +26,44 @@ pub(super) fn peer_at(command: PeerCommand, path: &Path, daemon: &Path) -> crate
     }
 }
 
-fn add(path: &Path, daemon: &Path, ticket: &str) -> crate::Result<Output> {
-    let address = parse_ticket(ticket).map_err(|error| refused(error.to_string()))?;
+/// Adds `ticket` to `share_peers` in the local overrides at `path`: validated
+/// with the constellation codec, refused when its endpoint id is already
+/// configured, and written in its configured order. Answers the id it added.
+pub(crate) fn add_peer_at(path: &Path, daemon: &Path, ticket: &str) -> crate::Result<EndpointId> {
+    let address = parsed(ticket)?;
     let (_lock, local) = Config::prepare_files(path)?;
-    let mut peers = read_peers(path)?;
+    add_ticket(path, &local, daemon, &address)
+}
+
+fn add(path: &Path, daemon: &Path, ticket: &str) -> crate::Result<Output> {
+    // The ticket is checked before anything is prepared, so a malformed one
+    // leaves the settings files as they were.
+    let address = parsed(ticket)?;
+    let (_lock, local) = Config::prepare_files(path)?;
+    let id = add_ticket(path, &local, daemon, &address)?;
+    Ok(Output::message(format!(
+        "Added peer {} to share_peers in {}; Spaceport polls it while sharing is on",
+        short_id(&id.to_string()),
+        local.display()
+    )))
+}
+
+/// `ticket` as the constellation codec reads it, or why it is refused.
+fn parsed(ticket: &str) -> crate::Result<EndpointAddr> {
+    parse_ticket(ticket).map_err(|error| refused(error.to_string()))
+}
+
+/// The write both the CLI and the Settings window share, with the lock
+/// already held, the ticket parsed, and the local overrides path resolved.
+/// `path` is the settings file whose overrides `read_peers` reads.
+fn add_ticket(
+    path: &Path,
+    local: &Path,
+    daemon: &Path,
+    address: &EndpointAddr,
+) -> crate::Result<EndpointId> {
     let id = address.id;
+    let mut peers = read_peers(path)?;
     if peers
         .iter()
         .any(|text| parse_ticket(text).is_ok_and(|configured| configured.id == id))
@@ -40,13 +73,9 @@ fn add(path: &Path, daemon: &Path, ticket: &str) -> crate::Result<Output> {
             short_id(&id.to_string())
         )));
     }
-    peers.push(spaceport_constellation::ticket_text(&address));
-    write(&local, daemon, &peers)?;
-    Ok(Output::message(format!(
-        "Added peer {} to share_peers in {}; Spaceport polls it while sharing is on",
-        short_id(&id.to_string()),
-        local.display()
-    )))
+    peers.push(spaceport_constellation::ticket_text(address));
+    write(local, daemon, &peers)?;
+    Ok(id)
 }
 
 fn remove(path: &Path, daemon: &Path, ticket: &str) -> crate::Result<Output> {

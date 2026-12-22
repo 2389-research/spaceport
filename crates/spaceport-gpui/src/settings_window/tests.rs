@@ -38,6 +38,7 @@ mod search;
 mod session_identity;
 #[cfg(unix)]
 mod shared_save_queue;
+mod sharing;
 mod sidebar_drafts;
 mod size_fractions;
 mod source_snapshot;
