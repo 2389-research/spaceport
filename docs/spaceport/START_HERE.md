@@ -42,7 +42,7 @@ User decisions outrank implementation convenience. Source establishes what exist
 
 D58 permits Herdr 1 alongside Core and supersedes D55. Preserve the working desktop UX and exact runtime ownership. The Core-specific corrections below still apply to Core routes; they do not require removal of Herdr 1. See [decision reconciliation](docs/07-reconciliation.md).
 
-D81 adds [opt-in Rex qualification](docs/09-rex-contract.md). See [R0 findings](evidence/rex-r0.md) before starting client work. No Rex client has passed acceptance.
+D81 adds [opt-in Rex qualification](docs/09-rex-contract.md). See [R0 findings](evidence/rex-r0.md) before starting client work. No Rex client has passed acceptance; the [qualification matrix](evidence/rex-qualification-matrix.md) records every transport × platform × interaction cell, its status and the command that reruns it.
 
 Native chat's identity, acknowledgement, reconnect and provider-capability contract is [the ACP chat contract](docs/10-acp-chat-contract.md). Its §10 records one open decision: whether composing a prompt while disconnected may still go out on reconnect, which SP-013's wording forbids and the shipped client does. That needs owner sign-off before either side changes.
 
