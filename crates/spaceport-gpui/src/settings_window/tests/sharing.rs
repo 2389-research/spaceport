@@ -41,10 +41,10 @@ fn peers(sharing: bool, ticket: Option<&str>) -> PeersView {
 }
 
 /// A Settings window on the Sharing page, drawing `snapshot`.
-fn settings<'a>(
-    cx: &'a mut TestAppContext,
+fn settings(
+    cx: &mut TestAppContext,
     snapshot: PeersView,
-) -> (Entity<SettingsWindow>, &'a mut VisualTestContext) {
+) -> (Entity<SettingsWindow>, &mut VisualTestContext) {
     let (view, cx) = cx.add_window_view(move |window, cx| {
         let mut view = skill_fixture(window, cx);
         view.section = Section::Sharing;
