@@ -79,31 +79,26 @@ pub fn connect_pending(address: &str, pending: Weak<()>) -> Result<Connection> {
     let opening = Opening::new(pending.clone());
     let deadline = opening.deadline;
     let target = Target::parse(address).ok_or(Error::Untrusted)?;
-    let default;
+    // An SSH alias reaches Rex through its own forward, not a channel here.
+    if let Target::Ssh(host) = target {
+        let pair = ssh::connect_pending(host, pending)?;
+        return Ok(Connection {
+            guard: pair.guard,
+            observer: pair.observer.into(),
+            pin: pair.pin,
+            screens: pair.screens.into(),
+        });
+    }
+    let default = match target {
+        Target::Local(None) => Some(opening.lookup(local::default_path)?),
+        _ => None,
+    };
     let path = match target {
-        Target::Ssh(host) => {
-            let pair = ssh::connect_pending(host, pending)?;
-            return Ok(Connection {
-                guard: pair.guard,
-                observer: pair.observer.into(),
-                pin: pair.pin,
-                screens: pair.screens.into(),
-            });
-        }
-        Target::Local(None) => {
-            default = opening.lookup(local::default_path)?;
-            Some(default.as_path())
-        }
         Target::Local(Some(path)) => Some(path),
-        Target::Tailscale(_) => None,
+        Target::Local(None) => default.as_deref(),
+        _ => None,
     };
-    let open = || -> Result<Channel> {
-        match (path, target) {
-            (Some(path), _) => Ok(local::connect_pending(path, &opening)?.into()),
-            (_, Target::Tailscale(host)) => Channel::tls(host, &opening),
-            _ => Err(Error::Untrusted),
-        }
-    };
+    let open = || open_channel(target, path, &opening, Channel::tls);
     // Only server identity is available until the caller checks its saved record.
     let pin = discover(open()?, address, pending.clone(), deadline)?;
     if let Some(path) = path {
@@ -122,6 +117,28 @@ pub fn connect_pending(address: &str, pending: Weak<()>) -> Result<Connection> {
         screens,
         pin: serde_json::to_vec(&pin)?,
     })
+}
+
+/// The channel one connection over `target` opens: a local socket for a local
+/// address, and the direct TLS stream for a tailnet HTTPS host. An SSH alias
+/// never arrives here, and no other channel exists for any target, so a
+/// host-only endpoint cannot reach a local socket or an SSH forward. `tls` is
+/// the one TLS constructor, so a test can read which channel a target builds
+/// without a socket.
+fn open_channel(
+    target: Target<'_>,
+    path: Option<&Path>,
+    opening: &Opening,
+    tls: impl FnOnce(&str, &Opening) -> Result<Channel>,
+) -> Result<Channel> {
+    match target {
+        Target::Local(local) => {
+            let path = local.or(path).ok_or(Error::Untrusted)?;
+            Ok(local::connect_pending(path, opening)?.into())
+        }
+        Target::Tailscale(host) => tls(host, opening),
+        Target::Ssh(_) => Err(Error::Untrusted),
+    }
 }
 
 /// Restore passive exports only on the observer's exact endpoint and instance.

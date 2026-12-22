@@ -12,6 +12,18 @@ use spaceport_control_protocol::protocol::rex::{
     Ability, Action, RecoveryOutcome, Refusal, Scope, State, Transport, Verdict,
 };
 
+#[test]
+fn a_saved_address_names_the_transport_it_reaches_rex_over() {
+    assert_eq!(transport_of("local://"), Some(Transport::Local));
+    assert_eq!(transport_of("unix:///tmp/rex.sock"), Some(Transport::Local));
+    assert_eq!(transport_of("lab"), Some(Transport::Ssh));
+    assert_eq!(
+        transport_of("https://studio.example.ts.net"),
+        Some(Transport::Tailscale)
+    );
+    assert_eq!(transport_of(""), None);
+}
+
 /// A pin for `Host::new`: this computer's socket, one peer identity.
 fn pin() -> Vec<u8> {
     serde_json::to_vec(&json!({
