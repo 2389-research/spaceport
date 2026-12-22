@@ -130,4 +130,5 @@ Rerun one cell: `SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test 
 
 1. Run the cell's command and record its result against a disposable fixture (never a user's daemon, config or home).
 2. Set `status` to `passed`, `failed`, `unsupported` or `unrun`; a `passed` cell gets an `anchor` (a redacted evidence note or a named ignored test), an `unrun` or `unsupported` cell a `reason`, a `failed` cell a follow-up defect link.
-3. Run `cargo test --locked -p spaceport-rex-client --all-features --lib -- tests::qualification::` — the checker refuses a missing cell, an unknown status, an empty command and a pass with nothing behind it.
+3. Confirm the command actually exercises that interaction — AGENTS.md maps typing to `native_rex_input`, SSH input to `--interactive` or `--check-terminal` — and revise the cell's command when it does not.
+4. Run `cargo test --locked -p spaceport-rex-client --all-features --lib -- tests::qualification::` — the checker refuses a missing cell, an unknown status, an empty command and a pass with nothing behind it.

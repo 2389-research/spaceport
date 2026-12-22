@@ -166,11 +166,20 @@ fn the_checker_refuses_a_doctored_matrix() -> Result<()> {
         })
         .is_err_and(|why| why.contains("missing"))
     );
-    // A status outside the four.
-    let unknown = MATRIX.replace("\"status\": \"unrun\"", "\"status\": \"probably\"");
-    if unknown != MATRIX {
-        assert!(serde_json::from_str::<Matrix>(&unknown).is_err());
-    }
+    // A status outside the four: the first status in the matrix is replaced,
+    // whatever it says, so the rule is still proven once no cell is `unrun`.
+    let opening = "\"status\": \"";
+    let at = MATRIX
+        .find(opening)
+        .unwrap_or_else(|| panic!("the qualification matrix has no status"));
+    let start = at + opening.len();
+    let end = start
+        + MATRIX[start..]
+            .find('"')
+            .unwrap_or_else(|| panic!("the qualification matrix has an unterminated status"));
+    let unknown = format!("{}probably{}", &MATRIX[..start], &MATRIX[end..]);
+    assert_ne!(unknown, MATRIX, "the doctoring changed nothing");
+    assert!(serde_json::from_str::<Matrix>(&unknown).is_err());
     // An empty command.
     assert!(
         doctored(&|matrix| {
