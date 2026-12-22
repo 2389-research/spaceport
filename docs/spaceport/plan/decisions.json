@@ -596,6 +596,13 @@
       "decision": "Owner decisions on the 2026-12-20 SIFT audit's remaining calls (#1517): #1555 Briefing desktop views — close as wired (BRIEFING_DRAWN = true), clean up the Dec-16 module-wide dead_code allowances and the smoke_roster* fixtures; #1553/#1554/#1533 Briefing search, actions, evidence and the fixture checkers — wire for R2 (keep the modules); #1557 Presence — build the publisher now; #1547 Ambient bench — proceed as scoped (one bench, remove the two file-wide allowances); #1538 tab-strip skins — keep all seven; #1539 pane-history — local-only toggle, remote hosts read-only; #1543 ACP mirror — Tier 1 only: drop the manual `mirror` subcommand and the `chat.mirrors` key; #1544 Rex preview — map each probe mode to its Add Device test first, then retire; #1545 footer menu — build its rows from catalog commands through the normal dispatcher; #1546 Overview inbox — keep as is; #1517 Q9 — narrow module-wide `#[allow(dead_code)]` as callers land.",
       "status": "active",
       "source": "Owner answers in session 2026-12-22 on #1517 and the eleven decision issues."
+    },
+    {
+      "id": "D86",
+      "title": "Constellation transport tokio exception — scoped to spaceport-constellation, wrappers are global by crate name",
+      "decision": "Amends D84 for the tokio ban only. The constellation transport crate `spaceport-constellation` may depend on tokio (`rt-multi-thread`, `time`) to drive its iroh 1.7 (`tls-ring`) endpoint behind the control-protocol Directory trait; `crates/spaceport-control-protocol/src/presence` stays runtime-free and no other crate may add tokio. `deny.toml`'s `[bans].deny` tokio entry gains `wrappers`: the direct tokio parents of the iroh tree for the deny.toml release targets plus `spaceport-constellation` (20 names when this landed, verified by `just audit-deps`). Because cargo-deny has no per-subtree exception, `wrappers` is global by crate name: any crate bearing one of those names anywhere in the graph may depend on tokio, while a workspace crate not on the list that adds tokio is still denied. The list is tied to the iroh tree — drop a name when the dependency leaves, add one only when it is a direct tokio parent in `cargo tree -i tokio` for the release targets — and D84's bounds are unchanged: explicit iroh ticket/EndpointID only, no address lookup, presence records only, never the control socket.",
+      "status": "active",
+      "source": "Owner ruling on spaceport issue #1257 (card g1257, 2026-12-22) widening the tokio ban for the constellation transport crate; lands with the transport slice after the iroh spike (docs/spaceport/evidence/constellation-iroh-spike.md §5)."
     }
   ]
 }

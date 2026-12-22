@@ -74,12 +74,9 @@ impl TerminalPainter {
 
     #[allow(clippy::too_many_arguments)]
     #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 299 lines")]
-    #[cfg_attr(
-        target_os = "linux",
-        allow(
-            clippy::cognitive_complexity,
-            reason = "2026-11-27 Linux tracing baseline: complexity 30"
-        )
+    #[allow(
+        clippy::cognitive_complexity,
+        reason = "2026-12-22 tracing baseline: noq-udp's default tracing-log feature (via iroh) enables tracing/log workspace-wide on every target, complexity 30"
     )]
     pub(crate) fn paint_cells(
         &mut self,

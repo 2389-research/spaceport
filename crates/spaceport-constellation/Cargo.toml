@@ -1,0 +1,24 @@
+[package]
+description            = "The constellation's presence-only peer transport: an iroh endpoint behind the control-protocol Directory trait, exchanging signed presence records over explicit-address QUIC/TLS and never the control socket"
+edition.workspace      = true
+license.workspace      = true
+name                   = "spaceport-constellation"
+publish.workspace      = true
+rust-version.workspace = true
+version.workspace      = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The peer transport itself, at the version the spike measured and without its
+# default features (docs/spaceport/evidence/constellation-iroh-spike.md).
+iroh.workspace = true
+spaceport-control-protocol.workspace = true
+# Failures name the transport operation that failed and keep its source.
+thiserror.workspace = true
+# `Directory`'s calls are synchronous: one owned runtime drives the endpoint.
+# This is the one tokio dependent the D84 amendment allows (deny.toml wrappers).
+tokio.workspace = true
+# Incoming connections that fail are logged and the endpoint keeps accepting.
+tracing.workspace = true

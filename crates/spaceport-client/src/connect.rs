@@ -250,12 +250,9 @@ fn spawn_connection<G>(
     let transport_lost = Arc::new(AtomicBool::new(false));
     let worker_transport_lost = transport_lost.clone();
     let epoch = correlation::next_epoch();
-    #[cfg_attr(
-        target_os = "linux",
-        allow(
-            clippy::cognitive_complexity,
-            reason = "2026-11-27 Linux tracing baseline: complexity 38"
-        )
+    #[allow(
+        clippy::cognitive_complexity,
+        reason = "2026-12-22 tracing baseline: noq-udp's default tracing-log feature (via iroh) enables tracing/log workspace-wide on every target, complexity 38"
     )]
     thread::Builder::new()
         .name("herdr-client-io".into())

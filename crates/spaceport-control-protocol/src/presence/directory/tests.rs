@@ -321,3 +321,16 @@ fn a_record_that_leaves_between_listing_and_opening_is_gone_not_unreadable() {
     assert_eq!(poll.unreadable(), 0);
     assert_eq!(poll.expired(), 0);
 }
+
+#[test]
+fn a_peer_failure_names_the_action_and_the_peer_addr() {
+    let error = Error::Peer {
+        action: "poll",
+        peer: "8a1b2c".to_owned(),
+        source: Box::new(io::Error::other("connection lost")),
+    };
+    assert_eq!(
+        error.to_string(),
+        "Could not poll peer 8a1b2c: connection lost"
+    );
+}
