@@ -628,30 +628,44 @@ IDs, so two hosts that share both stay apart;
 changes a line reports.
 
 Every line starts with the cursor to resume after it, written
-`INSTANCE:REVISION`: the app run, and the fleet revision it printed. The
-`--json` line is `{"schema": "rex.change.v2", "cursor", "change", ...}`; an
+`INSTANCE:REVISION`: the watch run, and the fleet revision it printed. The
+`--json` line is `{"schema": "rex.change.v3", "cursor", "change", ...}`; an
 agent line carries the row an `agents` answer would, and a device line its
 `target` (null for the window's own surface), `state`, `sessions` and
-`observed_at`. `--jsonl` is another spelling of `--json` here.
+`observed_at`, and, when a diagnosis stopped the device, `failure` — the same
+word `rex doctor` reports. `--jsonl` is another spelling of `--json` here.
 
 `--after CURSOR` resumes from a cursor an earlier line carried. A cursor this
-app run cannot continue, because the app it came from has since restarted or
-because this run never handed that revision out, does not print a difference
-against rows the reader cannot have: the stream starts with a `resnapshot`
-line and then every row again. Nothing else is dropped. Each wake carries the
-whole fleet, so a reader that printed slowly, or was between wakes while the
-app restarted, still sees every row that differs.
+watch run cannot continue, because another watch printed it or because this
+run never handed that revision out, does not print a difference against rows
+the reader cannot have: the stream starts with a `resnapshot` line and then
+every row again. Nothing else is dropped. Each wake carries the whole fleet,
+so a reader that printed slowly, or was between wakes while the app restarted,
+still sees every row that differs.
+
+The app's fleet is not all `rex watch` reads. A saved device the app does not
+hold, that the user opted into connecting automatically and whose address is
+not waiting for the app's confirmation, is opened by the watch itself, so a
+windowless run recovers it on the same curve: a lost connection is waited out
+and opened again, and a device that answered before keeps its last roster
+while it does. A device whose identity changed, refused this client or speaks
+another version stops on review: its line carries the `failure`, and it is
+never opened again in this run. Nothing is replayed, no transport is changed
+and no saved record is rewritten. The watch hands a device back the moment the
+app holds it, and the app's row is the one printed then. A recovered device is
+never attached, typed into or resized.
 
 `--wait` is how long one request waits for a change: up to 600 seconds, 300 by
 default. The app answers sooner when the fleet changes, and parks at most
-sixteen waiting requests at once, answering the rest `busy` (exit 6). A wake
-the socket could not deliver leaves that reader to resume from the last cursor
-it printed. Watching reads the observation, so it never attaches, types or
-reconnects; a device that is not `live` keeps its last rows, and each line's
-device `state` says which. The stream exits 8 only when Rex is off in this
-run, 3 when the app stops, and 7 when a wake does not arrive in time. A fleet
-with nothing connected is still a fleet: a reader with no cursor is answered by
-the first wake, which carries the empty device list and its cursor.
+sixteen waiting requests at once, answering the rest `busy` (exit 6). While a
+device is recovering, the request parks at most one second at a time, so the
+recovered device's rows print as they change. A wake the socket could not
+deliver ends the stream; a reader that starts it again with the last cursor it
+printed gets a resnapshot and then every row. The stream exits 8 only when Rex
+is off in this run, 3 when the app stops, and 7 when a wake does not arrive in
+time. A fleet with nothing connected is still a
+fleet: a reader with no cursor is answered by the first wake, which carries
+the empty device list and its cursor.
 
 `spaceport rex focus SESSION_ID BLOCK_ID` selects a workspace, tab and pane in the target window.
 Pass both exact IDs from the same entry in the roster. The command never attaches, sends text or retries.

@@ -351,6 +351,18 @@ fn control_commands_list_and_explain_themselves_without_the_app() {
 }
 
 #[test]
+fn rex_watch_documents_itself_and_refuses_a_cursor_it_cannot_read() {
+    let output = cli(&["rex", "--help"]);
+    assert!(output.status.success(), "{output:?}");
+    let usage = String::from_utf8(output.stdout).unwrap();
+    assert!(usage.contains("spaceport rex watch"), "{usage}");
+    // A cursor is INSTANCE:REVISION or a revision, and a wait is at least a
+    // second: both are refused before any app is looked for.
+    usage_error(&["rex", "watch", "--after", "x"], "Invalid --after");
+    usage_error(&["rex", "watch", "--wait", "0"], "Invalid --wait");
+}
+
+#[test]
 fn control_commands_report_a_missing_app_by_status_and_in_json() {
     let parent = if cfg!(unix) {
         std::path::PathBuf::from("/tmp")

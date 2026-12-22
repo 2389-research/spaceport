@@ -24,6 +24,7 @@ fn device(target: &str, agents: Vec<Agent>) -> Device {
     Device {
         target: Some(target.into()),
         state: Health::Live,
+        failure: None,
         observed_at: Some(NOW),
         sessions: 1,
         agents,
