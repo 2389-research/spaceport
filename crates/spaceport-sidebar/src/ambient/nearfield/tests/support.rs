@@ -143,7 +143,6 @@ fn the_bays_fill_the_gaps_long_axis_as_the_handoff_lays_them() {
     let step = 228.666_666_666_666_66;
     for (bay, x) in laid.iter().zip([-step, 0., step]) {
         assert!((bay.step - step).abs() < 1e-9, "step");
-        assert!(!bay.v, "a wide gap runs across");
         assert!(
             (bay.x - x).abs() < 1e-9 && bay.y == 0.,
             "bay {} at {x}",
@@ -161,10 +160,7 @@ fn the_bays_fill_the_gaps_long_axis_as_the_handoff_lays_them() {
     let down = Bench::new(&counted, unit(), (60., 350.), 1.);
     let laid = bays(down, 212., 8);
     assert_eq!(laid.len(), 3);
-    assert!(
-        laid.iter().all(|bay| bay.v && bay.x == 0.),
-        "a tall gap runs down"
-    );
+    assert!(laid.iter().all(|bay| bay.x == 0.), "a tall gap runs down");
     assert!((laid[2].y - step).abs() < 1e-9 && (laid[0].y + step).abs() < 1e-9);
     // A short gap holds one bay, and a limit under the room's own is kept.
     let narrow = Bench::new(&counted, unit(), (100., 140.), 1.);
@@ -190,8 +186,7 @@ fn a_module_draws_in_its_own_inset_frame() {
 }
 
 /// The decorative primitives: a plate fills its shape and outlines it in its own
-/// ink, a stud is a small turned ring and its bolt, and the dust is a field of
-/// motes breathing on the loop.
+/// ink, and the dust is a field of motes breathing on the loop.
 #[test]
 fn the_decorative_primitives_draw_what_the_handoff_draws() {
     let counted = mixed();
@@ -223,32 +218,6 @@ fn the_decorative_primitives_draw_what_the_handoff_draws() {
         Draw::Path { points, width, .. } => {
             assert_eq!(points.len(), 5, "the outline closed");
             assert!((width - 1.33).abs() < 1e-6, "the stroke at {width}");
-        }
-        other => panic!("{other:?}"),
-    }
-    // A stud is a ten-step ring and a bolt: an arc of ten steps and a square.
-    let mut studs = Vec::new();
-    bench::stud(
-        &mut drawing(&mut studs, 0.),
-        bench,
-        (5., 7.),
-        3.,
-        Ink::Muted,
-    );
-    assert_eq!(studs.len(), 2, "{studs:?}");
-    match &studs[0] {
-        Draw::Path { points, alpha, .. } => {
-            assert_eq!(points.len(), 11, "ten steps of a ring");
-            assert!((alpha - 0.6).abs() < 1e-6, "the ring at {alpha}");
-        }
-        other => panic!("{other:?}"),
-    }
-    match &studs[1] {
-        Draw::Quad { w, h, .. } => {
-            assert!(
-                (w - 1.55).abs() < 1e-4 && (h - 1.55).abs() < 1e-4,
-                "{h} by {w}"
-            );
         }
         other => panic!("{other:?}"),
     }

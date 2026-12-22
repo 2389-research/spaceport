@@ -12,11 +12,6 @@
 // `story` and `register` are Ward's; `relay`, `bays` and `modules` are the
 // handoff's helpers for the paired banks and multi-module layouts of Sounder,
 // Cantor, Flashover and Transfer, which slice 3 draws.
-#![allow(
-    dead_code,
-    reason = "2026-12-18: the family's shared helpers land once, for the studies that draw them from slice 2 on"
-)]
-
 use super::{
     REVEALS,
     bench::{Bench, Slice, Stock, clamp, count, ramp, ticks},
@@ -97,8 +92,6 @@ pub(super) struct Bay<'a> {
     pub(super) n: usize,
     /// How much of the gap's major axis the module is given.
     pub(super) step: f64,
-    /// Whether the run goes down the panel rather than across it.
-    pub(super) v: bool,
     /// The module's origin across the bench.
     pub(super) x: f64,
     /// The module's origin down the bench.
@@ -136,7 +129,6 @@ pub(super) fn bays(bench: Bench<'_>, pitch: f64, max: usize) -> Vec<Bay<'_>> {
                 i,
                 n,
                 step,
-                v: vertical,
                 x: if vertical { 0. } else { offset },
                 y: if vertical { offset } else { 0. },
                 c: bench.partition(i, n),
