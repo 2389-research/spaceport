@@ -22,8 +22,9 @@ in the [performance baselines](rex-p1-perf-baselines.md).
 just test-rex-failures
 ```
 
-That is one `cargo test` over the crate's control, attachment, replay, watch and
-performance topics: they all pass, the 3 live ones stay `#[ignore]`d, and the
+That is one `cargo test --locked -p spaceport-rex-client --all-features --lib` over the crate's
+control, attachment, replay, watch and performance topics — the same command each scenario below
+quotes, `--all-features` included: they all pass, the 3 live ones stay `#[ignore]`d, and the
 test run itself takes about a second. It starts no server, no socket, no window
 and reads no clock. It is the check to run after touching the control channel,
 the terminal attachment, a replay fault or the watch loop.
