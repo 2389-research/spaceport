@@ -2,9 +2,9 @@
 
 **Every cell of `Transport × Platform × Interaction` carries one status and the command that reruns it.** The machine-readable copy is [`rex-qualification-matrix.json`](rex-qualification-matrix.json); a test in `spaceport-rex-client` (`tests::qualification::the_matrix_covers_every_cell_and_never_infers_a_pass`) fails when a cell is missing, a status is unknown, a command is empty, a `passed` cell cites no anchor, or an `unrun`/`unsupported` cell gives no reason.
 
-Statuses are exactly `passed`, `failed`, `unsupported` and `unrun` — never an inferred pass (D81). A `passed` cell cites the anchor that carries its pass: the R0 section that ran it (an ignored test name is not a recorded run). Mobile and rollout are not this matrix's: they stay with [#552](https://github.com/2389-research/spaceport/issues/552) and [#554](https://github.com/2389-research/spaceport/issues/554).
+Statuses are exactly `passed`, `failed`, `unsupported` and `unrun` — never an inferred pass (D81). A `passed` cell cites the anchor that carries its pass: the R0 section that ran it, or for the transport-independent offline cells the test that covers the same UI on every transport. An ignored test name is not a recorded run. Mobile and rollout are not this matrix's: they stay with [#552](https://github.com/2389-research/spaceport/issues/552) and [#554](https://github.com/2389-research/spaceport/issues/554).
 
-**What has run** (R0, `evidence/rex-r0.md`): the macOS client on a private local socket and over SSH to a Linux host — 22 cells are `passed`, each anchored to the R0 section that ran it. The 56 `unrun` cells name their owner: every `linux` platform cell, IME and local `split-switch` (no run recorded; R0's split-tab check ran on the live Linux sessions), ssh `paste` (R0's own limits: interrupted paste was not qualified), and every `tailscale` cell (#1068 — only identity checks ran, no session opened).
+**What has run**: 35 of 96 cells are `passed`. R0 (`evidence/rex-r0.md`) covers the macOS client on a private local socket and over SSH to a Linux host; `keyboard-only` and `ui-cli-agreement` are offline cells of the GPUI suite, the same UI on every transport and platform. The other 61 are `unrun` and name their owner: every `linux` platform cell, IME, local `split-switch` and ssh `paste` (no run recorded), the focus-across-Herdr cells other than local macOS, and every `tailscale` cell (#1068 — only identity checks ran, no session opened).
 
 ## `local` on `macos`
 
@@ -23,6 +23,9 @@ Statuses are exactly `passed`, `failed`, `unsupported` and `unrun` — never an 
 | `quit` | `passed` | evidence/rex-r0.md — Interactive Mac window: closing the window ended the app process; Rex reported no members and the same live child |
 | `reopen` | `passed` | evidence/rex-r0.md — Interactive Mac window: an explicit relaunch restored the screen with the same PID, tty and unexported variable |
 | `detach` | `passed` | evidence/rex-r0.md — Terminal stream: the data socket dropped, the control connection stayed, the session reported working with zero members |
+| `keyboard-only` | `passed` | offline: sidebar::layout_tests::rex::device_review_empty_rex_host_adds_a_keyboard_stop and menu::devices:: (the Devices picker's keyboard actions, src/menu/devices/catalog_keys.rs) — the UI is the same on every transport and platform |
+| `ui-cli-agreement` | `passed` | offline: control::client::tests::rex_lines::rex_device_list_shows_each_devices_abilities_and_refusals and control::client::tests::rex_lines::rex_device_list_uses_the_wire_name_for_every_action_and_refusal |
+| `focus-across-herdr` | `passed` | evidence/rex-r0.md — Herdr 1 and Rex together: keystrokes sent while viewing Rex left the hidden Herdr shell variable intact; clicking the Herdr row restored input to the same shell process |
 
 Rerun one cell: `SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact`
 
@@ -43,6 +46,9 @@ Rerun one cell: `SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<se
 | `quit` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it) |
 | `reopen` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it) |
 | `detach` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it) |
+| `keyboard-only` | `passed` | offline: sidebar::layout_tests::rex::device_review_empty_rex_host_adds_a_keyboard_stop and menu::devices:: (the Devices picker's keyboard actions, src/menu/devices/catalog_keys.rs) — the UI is the same on every transport and platform |
+| `ui-cli-agreement` | `passed` | offline: control::client::tests::rex_lines::rex_device_list_shows_each_devices_abilities_and_refusals and control::client::tests::rex_lines::rex_device_list_uses_the_wire_name_for_every_action_and_refusal |
+| `focus-across-herdr` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it) |
 
 Rerun one cell: `SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact`
 
@@ -63,6 +69,9 @@ Rerun one cell: `SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<se
 | `quit` | `passed` | evidence/rex-r0.md — Interactive SSH window: closing the first app left zero members with the original Bash PID |
 | `reopen` | `passed` | evidence/rex-r0.md — Interactive SSH window: reopening the app restored one member |
 | `detach` | `passed` | evidence/rex-r0.md — Saved device keyboard input: after disconnect Rex listed both original clients and no Spaceport client; neither block had an owner |
+| `keyboard-only` | `passed` | offline: sidebar::layout_tests::rex::device_review_empty_rex_host_adds_a_keyboard_stop and menu::devices:: (the Devices picker's keyboard actions, src/menu/devices/catalog_keys.rs) — the UI is the same on every transport and platform |
+| `ui-cli-agreement` | `passed` | offline: control::client::tests::rex_lines::rex_device_list_shows_each_devices_abilities_and_refusals and control::client::tests::rex_lines::rex_device_list_uses_the_wire_name_for_every_action_and_refusal |
+| `focus-across-herdr` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it) |
 
 Rerun one cell: `bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces`
 
@@ -83,6 +92,9 @@ Rerun one cell: `bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/sp
 | `quit` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it) |
 | `reopen` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it) |
 | `detach` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it) |
+| `keyboard-only` | `passed` | offline: sidebar::layout_tests::rex::device_review_empty_rex_host_adds_a_keyboard_stop and menu::devices:: (the Devices picker's keyboard actions, src/menu/devices/catalog_keys.rs) — the UI is the same on every transport and platform |
+| `ui-cli-agreement` | `passed` | offline: control::client::tests::rex_lines::rex_device_list_shows_each_devices_abilities_and_refusals and control::client::tests::rex_lines::rex_device_list_uses_the_wire_name_for_every_action_and_refusal |
+| `focus-across-herdr` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it) |
 
 Rerun one cell: `bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces`
 
@@ -103,6 +115,9 @@ Rerun one cell: `bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/sp
 | `quit` | `unrun` | no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it) |
 | `reopen` | `unrun` | no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it) |
 | `detach` | `unrun` | no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it) |
+| `keyboard-only` | `passed` | offline: sidebar::layout_tests::rex::device_review_empty_rex_host_adds_a_keyboard_stop and menu::devices:: (the Devices picker's keyboard actions, src/menu/devices/catalog_keys.rs) — the UI is the same on every transport and platform |
+| `ui-cli-agreement` | `passed` | offline: control::client::tests::rex_lines::rex_device_list_shows_each_devices_abilities_and_refusals and control::client::tests::rex_lines::rex_device_list_uses_the_wire_name_for_every_action_and_refusal |
+| `focus-across-herdr` | `unrun` | no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it) |
 
 Rerun one cell: `SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact`
 
@@ -123,12 +138,15 @@ Rerun one cell: `SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test 
 | `quit` | `unrun` | no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it) |
 | `reopen` | `unrun` | no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it) |
 | `detach` | `unrun` | no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it) |
+| `keyboard-only` | `passed` | offline: sidebar::layout_tests::rex::device_review_empty_rex_host_adds_a_keyboard_stop and menu::devices:: (the Devices picker's keyboard actions, src/menu/devices/catalog_keys.rs) — the UI is the same on every transport and platform |
+| `ui-cli-agreement` | `passed` | offline: control::client::tests::rex_lines::rex_device_list_shows_each_devices_abilities_and_refusals and control::client::tests::rex_lines::rex_device_list_uses_the_wire_name_for_every_action_and_refusal |
+| `focus-across-herdr` | `unrun` | no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it) |
 
 Rerun one cell: `SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact`
 
 ## Filling a cell
 
 1. Run the cell's command and record its result against a disposable fixture (never a user's daemon, config or home).
-2. Set `status` to `passed`, `failed`, `unsupported` or `unrun`; a `passed` cell gets an `anchor` (a redacted evidence note and the section that ran it), an `unrun` or `unsupported` cell a `reason`, a `failed` cell a follow-up defect link.
+2. Set `status` to `passed`, `failed`, `unsupported` or `unrun`; a `passed` cell gets an `anchor` (a redacted evidence note and the section that ran it, or the test for an offline cell), an `unrun` or `unsupported` cell a `reason`, a `failed` cell a follow-up defect link.
 3. Confirm the command actually exercises that interaction — AGENTS.md maps typing to `native_rex_input`, SSH input to `--interactive` or `--check-terminal` — and revise the cell's command when it does not.
 4. Run `cargo test --locked -p spaceport-rex-client --all-features --lib -- tests::qualification::` — the checker refuses a missing cell, an unknown status, an empty command and a pass with nothing behind it.

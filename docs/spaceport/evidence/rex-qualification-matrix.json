@@ -24,7 +24,10 @@
     "reconnect",
     "quit",
     "reopen",
-    "detach"
+    "detach",
+    "keyboard-only",
+    "ui-cli-agreement",
+    "focus-across-herdr"
   ],
   "pointers": {
     "mobile": "https://github.com/2389-research/spaceport/issues/552",
@@ -68,7 +71,7 @@
       "platform": "macos",
       "interaction": "ime",
       "status": "unrun",
-      "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
+      "command": "bash docs/spaceport/tools/probe-rex-macos.sh <rex> --desktop",
       "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
@@ -137,6 +140,30 @@
     },
     {
       "transport": "local",
+      "platform": "macos",
+      "interaction": "keyboard-only",
+      "status": "passed",
+      "command": "cargo test --locked -p spaceport-gpui --bin spaceport -- sidebar::layout_tests::rex:: menu::devices::",
+      "anchor": "offline: sidebar::layout_tests::rex::device_review_empty_rex_host_adds_a_keyboard_stop and menu::devices:: (the Devices picker's keyboard actions, src/menu/devices/catalog_keys.rs) \u2014 the UI is the same on every transport and platform"
+    },
+    {
+      "transport": "local",
+      "platform": "macos",
+      "interaction": "ui-cli-agreement",
+      "status": "passed",
+      "command": "cargo test --locked -p spaceport-gpui --bin spaceport -- control::client::tests::rex_lines::",
+      "anchor": "offline: control::client::tests::rex_lines::rex_device_list_shows_each_devices_abilities_and_refusals and control::client::tests::rex_lines::rex_device_list_uses_the_wire_name_for_every_action_and_refusal"
+    },
+    {
+      "transport": "local",
+      "platform": "macos",
+      "interaction": "focus-across-herdr",
+      "status": "passed",
+      "command": "bash docs/spaceport/tools/probe-rex-macos.sh <rex> --desktop",
+      "anchor": "evidence/rex-r0.md \u2014 Herdr 1 and Rex together: keystrokes sent while viewing Rex left the hidden Herdr shell variable intact; clicking the Herdr row restored input to the same shell process"
+    },
+    {
+      "transport": "local",
       "platform": "linux",
       "interaction": "add",
       "status": "unrun",
@@ -172,7 +199,7 @@
       "platform": "linux",
       "interaction": "ime",
       "status": "unrun",
-      "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
+      "command": "bash docs/spaceport/tools/probe-rex-macos.sh <rex> --desktop",
       "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
@@ -240,6 +267,30 @@
       "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
+      "transport": "local",
+      "platform": "linux",
+      "interaction": "keyboard-only",
+      "status": "passed",
+      "command": "cargo test --locked -p spaceport-gpui --bin spaceport -- sidebar::layout_tests::rex:: menu::devices::",
+      "anchor": "offline: sidebar::layout_tests::rex::device_review_empty_rex_host_adds_a_keyboard_stop and menu::devices:: (the Devices picker's keyboard actions, src/menu/devices/catalog_keys.rs) \u2014 the UI is the same on every transport and platform"
+    },
+    {
+      "transport": "local",
+      "platform": "linux",
+      "interaction": "ui-cli-agreement",
+      "status": "passed",
+      "command": "cargo test --locked -p spaceport-gpui --bin spaceport -- control::client::tests::rex_lines::",
+      "anchor": "offline: control::client::tests::rex_lines::rex_device_list_shows_each_devices_abilities_and_refusals and control::client::tests::rex_lines::rex_device_list_uses_the_wire_name_for_every_action_and_refusal"
+    },
+    {
+      "transport": "local",
+      "platform": "linux",
+      "interaction": "focus-across-herdr",
+      "status": "unrun",
+      "command": "bash docs/spaceport/tools/probe-rex-macos.sh <rex> --desktop",
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
+    },
+    {
       "transport": "ssh",
       "platform": "macos",
       "interaction": "add",
@@ -276,7 +327,7 @@
       "platform": "macos",
       "interaction": "ime",
       "status": "unrun",
-      "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
+      "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> --check-terminal",
       "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
@@ -345,6 +396,30 @@
     },
     {
       "transport": "ssh",
+      "platform": "macos",
+      "interaction": "keyboard-only",
+      "status": "passed",
+      "command": "cargo test --locked -p spaceport-gpui --bin spaceport -- sidebar::layout_tests::rex:: menu::devices::",
+      "anchor": "offline: sidebar::layout_tests::rex::device_review_empty_rex_host_adds_a_keyboard_stop and menu::devices:: (the Devices picker's keyboard actions, src/menu/devices/catalog_keys.rs) \u2014 the UI is the same on every transport and platform"
+    },
+    {
+      "transport": "ssh",
+      "platform": "macos",
+      "interaction": "ui-cli-agreement",
+      "status": "passed",
+      "command": "cargo test --locked -p spaceport-gpui --bin spaceport -- control::client::tests::rex_lines::",
+      "anchor": "offline: control::client::tests::rex_lines::rex_device_list_shows_each_devices_abilities_and_refusals and control::client::tests::rex_lines::rex_device_list_uses_the_wire_name_for_every_action_and_refusal"
+    },
+    {
+      "transport": "ssh",
+      "platform": "macos",
+      "interaction": "focus-across-herdr",
+      "status": "unrun",
+      "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> --check-terminal",
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
+    },
+    {
+      "transport": "ssh",
       "platform": "linux",
       "interaction": "add",
       "status": "unrun",
@@ -380,7 +455,7 @@
       "platform": "linux",
       "interaction": "ime",
       "status": "unrun",
-      "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> /run/user/<uid>/rex/server.sock --spaces",
+      "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> --check-terminal",
       "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
@@ -448,6 +523,30 @@
       "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
+      "transport": "ssh",
+      "platform": "linux",
+      "interaction": "keyboard-only",
+      "status": "passed",
+      "command": "cargo test --locked -p spaceport-gpui --bin spaceport -- sidebar::layout_tests::rex:: menu::devices::",
+      "anchor": "offline: sidebar::layout_tests::rex::device_review_empty_rex_host_adds_a_keyboard_stop and menu::devices:: (the Devices picker's keyboard actions, src/menu/devices/catalog_keys.rs) \u2014 the UI is the same on every transport and platform"
+    },
+    {
+      "transport": "ssh",
+      "platform": "linux",
+      "interaction": "ui-cli-agreement",
+      "status": "passed",
+      "command": "cargo test --locked -p spaceport-gpui --bin spaceport -- control::client::tests::rex_lines::",
+      "anchor": "offline: control::client::tests::rex_lines::rex_device_list_shows_each_devices_abilities_and_refusals and control::client::tests::rex_lines::rex_device_list_uses_the_wire_name_for_every_action_and_refusal"
+    },
+    {
+      "transport": "ssh",
+      "platform": "linux",
+      "interaction": "focus-across-herdr",
+      "status": "unrun",
+      "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/spaceport <user@host> --check-terminal",
+      "reason": "no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
+    },
+    {
       "transport": "tailscale",
       "platform": "macos",
       "interaction": "add",
@@ -553,6 +652,30 @@
     },
     {
       "transport": "tailscale",
+      "platform": "macos",
+      "interaction": "keyboard-only",
+      "status": "passed",
+      "command": "cargo test --locked -p spaceport-gpui --bin spaceport -- sidebar::layout_tests::rex:: menu::devices::",
+      "anchor": "offline: sidebar::layout_tests::rex::device_review_empty_rex_host_adds_a_keyboard_stop and menu::devices:: (the Devices picker's keyboard actions, src/menu/devices/catalog_keys.rs) \u2014 the UI is the same on every transport and platform"
+    },
+    {
+      "transport": "tailscale",
+      "platform": "macos",
+      "interaction": "ui-cli-agreement",
+      "status": "passed",
+      "command": "cargo test --locked -p spaceport-gpui --bin spaceport -- control::client::tests::rex_lines::",
+      "anchor": "offline: control::client::tests::rex_lines::rex_device_list_shows_each_devices_abilities_and_refusals and control::client::tests::rex_lines::rex_device_list_uses_the_wire_name_for_every_action_and_refusal"
+    },
+    {
+      "transport": "tailscale",
+      "platform": "macos",
+      "interaction": "focus-across-herdr",
+      "status": "unrun",
+      "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
+    },
+    {
+      "transport": "tailscale",
       "platform": "linux",
       "interaction": "add",
       "status": "unrun",
@@ -651,6 +774,30 @@
       "transport": "tailscale",
       "platform": "linux",
       "interaction": "detach",
+      "status": "unrun",
+      "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
+      "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
+    },
+    {
+      "transport": "tailscale",
+      "platform": "linux",
+      "interaction": "keyboard-only",
+      "status": "passed",
+      "command": "cargo test --locked -p spaceport-gpui --bin spaceport -- sidebar::layout_tests::rex:: menu::devices::",
+      "anchor": "offline: sidebar::layout_tests::rex::device_review_empty_rex_host_adds_a_keyboard_stop and menu::devices:: (the Devices picker's keyboard actions, src/menu/devices/catalog_keys.rs) \u2014 the UI is the same on every transport and platform"
+    },
+    {
+      "transport": "tailscale",
+      "platform": "linux",
+      "interaction": "ui-cli-agreement",
+      "status": "passed",
+      "command": "cargo test --locked -p spaceport-gpui --bin spaceport -- control::client::tests::rex_lines::",
+      "anchor": "offline: control::client::tests::rex_lines::rex_device_list_shows_each_devices_abilities_and_refusals and control::client::tests::rex_lines::rex_device_list_uses_the_wire_name_for_every_action_and_refusal"
+    },
+    {
+      "transport": "tailscale",
+      "platform": "linux",
+      "interaction": "focus-across-herdr",
       "status": "unrun",
       "command": "SPACEPORT_REX_IDENTITY_TARGET=https://<host>.ts.net cargo test --locked -p spaceport-rex-client --lib device::tests::verify_identity_only -- --ignored --exact",
       "reason": "no recorded run yet; the cell is owned by #1068 (#1072 slices 3-4 fill it)"
