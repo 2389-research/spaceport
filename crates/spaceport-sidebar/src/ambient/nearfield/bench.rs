@@ -20,11 +20,6 @@
 // The family's shared vocabulary lands here once, ahead of the nine studies that
 // draw it: Ward draws the bench, the status mark, the ticks and the plate, and
 // `inset` arrives with the modules of slice 3.
-#![allow(
-    dead_code,
-    reason = "2026-12-18: the family's shared helpers land once, for the studies that draw them from slice 2 on"
-)]
-
 use super::super::{
     census::{Census, Unit},
     draw::{G, Ink, Part},
@@ -558,15 +553,6 @@ pub(super) fn ray(g: &mut G, bench: Bench, p: &[(f64, f64)], a: f64, width: f64,
     path(g, bench, p, a * 0.09, width * 8., ink);
     path(g, bench, p, a * 0.23, width * 3., ink);
     path(g, bench, p, a, width, ink);
-}
-
-/// A stud `r` across at `at`: a small turned ring and the bolt in its middle,
-/// which is the fitting every machine in the handoff is bolted down with.
-pub(super) fn stud(g: &mut G, bench: Bench, at: (f64, f64), r: f64, ink: Ink) {
-    // A stud is ten segments round, as `core.js` draws it: a turned fitting, not a
-    // bow.
-    arc(g, bench, Arc::ring(at, r).steps(10), 0.54, 1., ink);
-    dot(g, bench, at, 1.55, 0.6, ink);
 }
 
 /// The mark one counted agent is drawn as, `r` out about `at`: a structural
