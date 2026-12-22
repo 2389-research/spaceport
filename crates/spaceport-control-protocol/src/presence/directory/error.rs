@@ -16,7 +16,7 @@ pub enum Error {
     },
     /// A peer directory could not be reached, or its answer could not be read:
     /// a dial, a stream or the answer's deadline failed. The peer is named by
-    /// its transport address, for the message alone.
+    /// its transport name (an EndpointId or address), for the message alone.
     #[error("Could not {action} peer {peer}: {source}")]
     Peer {
         action: &'static str,

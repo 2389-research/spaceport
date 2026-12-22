@@ -118,10 +118,12 @@ spaceport-widgets       = { path = "crates/spaceport-widgets" }
 spaceport-words         = { path = "crates/spaceport-words" }
 interprocess         = "2.4.2"
 # The constellation peer transport (D84): an iroh endpoint behind the Directory
-# trait, with no address lookup. `tls-ring` drops the default
-# `tls-ring-ml-kem`, `portmapper` and `fast-apple-datapath` (a dlopen'd private
-# Apple API); see docs/spaceport/evidence/constellation-iroh-spike.md.
-iroh                 = { default-features = false, features = ["tls-ring"], version = "=1.7.0" }
+# trait, with no address lookup. `tls-aws-lc-rs` shares the workspace's aws-lc-rs
+# rustls provider (enabling `tls-ring` would compile both providers in and make
+# rustls refuse to pick a default) and drops the default `tls-ring-ml-kem`,
+# `portmapper` and `fast-apple-datapath` (a dlopen'd private Apple API); see
+# docs/spaceport/evidence/constellation-iroh-spike.md.
+iroh                 = { default-features = false, features = ["tls-aws-lc-rs"], version = "=1.7.0" }
 # Only `spaceport-constellation` (D84 amendment, deny.toml wrappers) depends on
 # tokio: its Directory calls drive the iroh endpoint on an owned runtime.
 tokio                = { features = ["rt-multi-thread", "time"], version = "1.54" }

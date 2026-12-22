@@ -81,12 +81,22 @@ impl Default for Options {
 /// exchange with the peers the directory was bound with.
 ///
 /// Binding and the trait's calls block: call them off the UI thread and
-/// outside any other async runtime.
+/// outside any other async runtime. Dropping the directory closes the
+/// endpoint on its runtime while it is still alive.
 pub struct PeerDirectory {
     endpoint: Endpoint,
     peers: Vec<EndpointAddr>,
     records: Arc<Mutex<BTreeMap<InstanceKey, PresenceRecord>>>,
     runtime: Runtime,
+}
+
+impl Drop for PeerDirectory {
+    fn drop(&mut self) {
+        // Close with the owned runtime still alive: field order would drop
+        // `endpoint` before `runtime`, and iroh logs an error for an endpoint
+        // dropped without `close`.
+        self.runtime.block_on(self.endpoint.close());
+    }
 }
 
 impl PeerDirectory {
@@ -158,9 +168,11 @@ async fn answer_peers(
     }
 }
 
-/// Answers one peer: reads its request, writes every record this instance
-/// holds (at most [`MAX_RECORDS`]), and holds the connection until the peer
-/// closes after reading the answer.
+/// Answers one peer: reads its request, writes this instance's records up to
+/// [`MAX_RECORDS`] in instance-key order (records past the limit are left out
+/// of the answer rather than failing it, so the poller cannot tell they were
+/// truncated), and holds the connection until the peer closes after reading
+/// the answer.
 async fn answer(
     connection: Connection,
     records: Arc<Mutex<BTreeMap<InstanceKey, PresenceRecord>>>,
@@ -265,6 +277,11 @@ impl Directory for PeerDirectory {
         Ok(())
     }
 
+    /// Polls every configured peer in order. A peer that cannot be dialled,
+    /// times out, or answers past the bound fails the whole poll with
+    /// [`DirectoryError::Peer`], and records already read from earlier peers
+    /// are dropped with it: one dead peer hides the rest rather than being
+    /// silently counted as unreadable.
     fn poll(&self, now: u64) -> std::result::Result<Poll, DirectoryError> {
         let mut unreadable = 0;
         let mut expired = 0;
@@ -299,3 +316,6 @@ impl Directory for PeerDirectory {
         Ok(Poll::new(records, unreadable, expired, skipped))
     }
 }
+
+#[cfg(test)]
+mod tests;

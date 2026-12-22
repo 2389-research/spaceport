@@ -27,7 +27,15 @@ leg.
   records, `MAX_BYTES * MAX_RECORDS` bytes), closes, and applies the local
   directory's rules: signature-invalid chunks and trailing bytes count
   `unreadable`, `expires_at <= now` counts `expired`, one record per instance
-  by newest sequence, and the rest past `MAX_RECORDS` counts `skipped`.
+  by newest sequence, and the rest past `MAX_RECORDS` counts `skipped`. A
+  peer that cannot be dialled, times out, or answers past the bound fails the
+  whole poll with `DirectoryError::Peer` (fail fast; records from earlier
+  peers are dropped with it). The answerer sends at most `MAX_RECORDS` records
+  by instance key and cannot tell the poller that it truncated.
+- Dropping a `PeerDirectory` closes its endpoint on the owned runtime while the
+  runtime is still alive (`Drop`), so a peer sees an orderly close and iroh
+  does not log its ungraceful-drop error. The crate docs say to drop it off
+  the UI thread and off any other async runtime, like the trait's calls.
 - `Bind::Any` (iroh's unspecified IPv4/IPv6 sockets) and `Bind::Loopback`
   (`127.0.0.1` random port) are closed alternatives; `Options::default()`
   disables relays and has no peers.
@@ -47,25 +55,33 @@ for card g1257; no trait signature or existing variant changed):
 ## 2. iroh feature set
 
 ```toml
-iroh = { default-features = false, features = ["tls-ring"], version = "=1.7.0" }
+iroh = { default-features = false, features = ["tls-aws-lc-rs"], version = "=1.7.0" }
 ```
 
-This drops the default `tls-ring-ml-kem`, `portmapper` and
-`fast-apple-datapath` (a `dlopen`'d private Apple API; spike §2): the lock gains
-120 packages (baseline 956 → 1076) and removes none, against 130 with default
-features. `tracing` is a normal workspace dependency; `tokio` is used only by
-this crate (`rt-multi-thread`, `time`).
+`tls-aws-lc-rs` shares the workspace's aws-lc-rs rustls provider. `tls-ring` was
+tried first and broke the workspace: it turns rustls's `ring` feature on beside
+the workspace's `aws_lc_rs`, so rustls had both providers compiled in and
+refused to choose a default (the existing `spaceport-rex-client` TLS test
+panicked in rustls' provider lookup). `cargo tree --workspace -e features -i
+rustls` now lists only `aws_lc_rs`/`aws-lc-rs` (with `std`, `tls12`, `logging`,
+`log` and `prefer-post-quantum`) and no `ring`. Both feature sets drop iroh's
+default `tls-ring-ml-kem`, `portmapper` and `fast-apple-datapath` (a `dlopen`'d
+private Apple API; spike §2): the lock gains 120 packages (baseline 956 → 1076)
+and removes none, against 130 with default features. `tracing` is a normal
+workspace dependency; `tokio` is used only by this crate (`rt-multi-thread`,
+`time`).
 
 ## 3. Tokio exception (D84 amendment D86)
 
 `deny.toml`'s `[bans].deny` tokio entry gained `wrappers`: the direct tokio
-parents of the `tls-ring` tree for the release targets plus
-`spaceport-constellation` (20 names: `backon`, `h2`, `hyper`, `hyper-rustls`,
-`hyper-util`, `iroh`, `iroh-dns`, `iroh-relay`, `n0-dns-resolver`, `n0-future`,
-`netlink-sys`, `netwatch`, `noq`, `reqwest`, `spaceport-constellation`,
-`tokio-rustls`, `tokio-stream`, `tokio-util`, `tokio-websockets`, `tower`).
-`igd-next` and `portmapper` from the spike's list are not in this tree.
-`just audit-deps` reports `bans ok` with no unmatched or unused wrapper.
+parents of the iroh tree for the release targets plus `spaceport-constellation`
+(20 names, unchanged by the `tls-aws-lc-rs` swap: `backon`, `h2`, `hyper`,
+`hyper-rustls`, `hyper-util`, `iroh`, `iroh-dns`, `iroh-relay`,
+`n0-dns-resolver`, `n0-future`, `netlink-sys`, `netwatch`, `noq`, `reqwest`,
+`spaceport-constellation`, `tokio-rustls`, `tokio-stream`, `tokio-util`,
+`tokio-websockets`, `tower`). `igd-next` and `portmapper` from the spike's list
+are not in this tree. `just audit-deps` reports `bans ok` with no unmatched or
+unused wrapper.
 
 The caveat is recorded in `deny.toml`, `AGENTS.md` and decision
 [D86](../plan/decisions.json): `wrappers` is global by crate name, so any crate
@@ -81,31 +97,36 @@ pre-existing functions with Linux-only `cognitive_complexity` allowances now
 cross the 25 ceiling on macOS too (matching the numbers those allowances
 already recorded for Linux). This PR widens each existing item-scoped allow to
 every target, re-dated 2026-12-22 with the cause and the actual number:
-`spaceport-client`'s `connect.rs:262` (38), `ssh/mux/shared.rs:480` (26),
-`surface_images.rs:143` (27), `terminal_attach.rs:322` (26);
-`spaceport-control-protocol/src/socket.rs:138` (26);
-`spaceport-gpui`'s `app.rs:473` (41, recorded as 39 before), `host_menu.rs:80`
-(54), `terminal_painter/frame.rs:84` (30). No new allow was added.
+`spaceport-client`'s `connect.rs:253` (38), `ssh/mux/shared.rs:471` (26),
+`surface_images.rs:136` (27), `terminal_attach.rs:315` (26);
+`spaceport-control-protocol/src/socket.rs:129` (26);
+`spaceport-gpui`'s `app.rs:466` (41, recorded as 39 before), `host_menu.rs:73`
+(54), `terminal_painter/frame.rs:77` (30), each the `#[allow(` line. No new allow
+was added.
 
 ## 5. What ran
 
-- `cargo test --locked -p spaceport-constellation`: 4 wire unit tests and 6
-  `tests/loopback.rs` integration tests passed (0.03 s and 0.10 s). The
-  integration target binds two in-process endpoints on `127.0.0.1` only, relay
-  disabled, dialled by explicit ticket: publish → poll reads the record and the
-  counts alone, `PresenceRecord::open` refuses an unaccepted key
-  (`UnknownInstance`) and accepts it once remembered, withdraw removes it from
-  the next poll, a tampered record is `unreadable` on the wire and refused as
-  `Tampered` by `open`, an expired record counts `expired`, the newest sequence
-  wins, and an `EndpointId` with no address fails `poll` with a
-  `DirectoryError::Peer` that keeps its source. These tests use loopback
-  networking (an integration target).
+- `cargo test --locked -p spaceport-constellation`: 5 unit tests (4 wire, 1
+  directory close path) and 8 `tests/loopback.rs` integration tests passed
+  (0.03 s and 0.12 s). The integration target binds in-process endpoints on
+  `127.0.0.1` only, relay disabled, dialled by explicit ticket: publish → poll
+  reads the record and the counts alone, `PresenceRecord::open` refuses an
+  unaccepted key (`UnknownInstance`) and accepts it once remembered, withdraw
+  removes it from the next poll, a tampered record is `unreadable` on the wire
+  and refused as `Tampered` by `open`, an expired record counts `expired`, the
+  newest sequence wins across two peers in either peer order, an answer stops
+  at `MAX_RECORDS` and records merged past the limit count `skipped`, and an
+  `EndpointId` with no address fails `poll` with a `DirectoryError::Peer` that
+  keeps its source. These tests use loopback networking (an integration
+  target).
 - `cargo test --locked -p spaceport-control-protocol -p spaceport-client`:
-  passed (718 + 3 + 114 + 1 tests).
+  passed (718 + 3 + 114 + 1 tests). `cargo test --locked -p spaceport-rex-client`:
+  passed after the `tls-aws-lc-rs` swap (224 lib + 11 integration, 7 ignored).
 - `cargo clippy --locked -p spaceport-constellation --all-targets -- -D warnings`:
   passed on macOS.
-- `cargo clippy --locked --workspace --all-targets --no-default-features -- -D warnings`
-  and the default-features pass: both passed. The `--all-features` pass was not
+- `cargo clippy --locked --workspace --all-targets -- -D warnings` and
+  `cargo clippy --locked --workspace --all-targets --no-default-features -- -D warnings`:
+  both passed after the `tls-aws-lc-rs` swap. The `--all-features` pass was not
   run: `sparkle-updater`'s build script requires `Sparkle.framework`
   (`SPARKLE_FRAMEWORK_PATH`), which is not downloaded on this host.
 - `cargo test --locked -p spaceport-gpui --bin spaceport -- rex:: terminal_painter:: app::`:
@@ -116,13 +137,14 @@ every target, re-dated 2026-12-22 with the cause and the actual number:
 - Relay path with this feature set: a throwaway probe (not committed) built
   both endpoints with `presets::Minimal`, `clear_address_lookup()`,
   `clear_ip_transports()` and `RelayMode::Default`, waited `online()`, and
-  dialled `EndpointAddr::new(server.id()).with_relay_url(relay)`. On this host:
+  dialled `EndpointAddr::new(server.id()).with_relay_url(relay)`. On this host
+  with `tls-aws-lc-rs`:
 
   ```text
-  online_ms=1191
+  online_ms=1224
   server_relay=https://use1-1.relay.n0.iroh.link./
-  connected_ms=56
-  client_path remote=relay:https://use1-1.relay.n0.iroh.link./ is_relay=true is_ip=false selected=true rtt_ms=51.32
+  connected_ms=51
+  client_path remote=relay:https://use1-1.relay.n0.iroh.link./ is_relay=true is_ip=false selected=true rtt_ms=48.30
   echo_ok=true
   ```
 

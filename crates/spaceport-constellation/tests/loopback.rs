@@ -10,8 +10,8 @@
 
 use spaceport_constellation::{Bind, EndpointAddr, Options, PeerDirectory, RelayMode};
 use spaceport_control_protocol::presence::{
-    Counts, Directory, DirectoryError, Error as PresenceError, KnownInstances, Poll, Presence,
-    PresenceRecord, SigningKey, Tier,
+    Counts, Directory, DirectoryError, Error as PresenceError, KnownInstances, MAX_RECORDS, Poll,
+    Presence, PresenceRecord, SigningKey, Tier,
 };
 
 const NOW: u64 = 1_700_000_000;
@@ -79,8 +79,13 @@ fn poll_at(directory: &PeerDirectory, now: u64) -> Poll {
 fn a_peer_polls_the_published_record_and_reads_the_counts_alone() {
     let server = loopback(Vec::new());
     let ticket = server.ticket();
+    let direct: Vec<_> = ticket.ip_addrs().collect();
     assert!(
-        ticket.ip_addrs().all(|addr| addr.ip().is_loopback()),
+        !direct.is_empty(),
+        "a loopback bind lists an address: {ticket:?}"
+    );
+    assert!(
+        direct.iter().all(|addr| addr.ip().is_loopback()),
         "a loopback bind lists only loopback addresses: {ticket:?}"
     );
 
@@ -186,6 +191,60 @@ fn the_newest_sequence_is_the_one_a_poll_lists() {
     assert_eq!(found.presence().instance, key.instance());
     assert_eq!(found.presence().sequence, 2);
     assert_eq!(found.presence().counts, counts(3, 1, 2));
+}
+
+#[test]
+fn the_newer_sequence_wins_across_two_peers_holding_one_instance() {
+    let key = signing();
+    let older = loopback(Vec::new());
+    let newer = loopback(Vec::new());
+    publish(&older, &record(&key, 1, counts(1, 0, 1)));
+    publish(&newer, &record(&key, 2, counts(3, 1, 2)));
+
+    // Peer order must not decide the answer: an older record arriving second
+    // yields to the newer one already held, and a newer one arriving second
+    // replaces the older one.
+    for peers in [
+        vec![newer.ticket(), older.ticket()],
+        vec![older.ticket(), newer.ticket()],
+    ] {
+        let client = loopback(peers);
+        let poll = poll_at(&client, NOW);
+        assert_eq!(poll.records().len(), 1);
+        let found = &poll.records()[0];
+        assert_eq!(found.presence().instance, key.instance());
+        assert_eq!(found.presence().sequence, 2);
+        assert_eq!(found.presence().counts, counts(3, 1, 2));
+        assert_eq!(poll.unreadable(), 0);
+        assert_eq!(poll.expired(), 0);
+        assert_eq!(poll.skipped(), 0);
+    }
+}
+
+#[test]
+fn an_answer_stops_at_the_record_limit_and_the_rest_count_as_skipped() {
+    let one = loopback(Vec::new());
+    let two = loopback(Vec::new());
+    // One instance more than an answer holds: the answerer sends the first
+    // `MAX_RECORDS` by instance key and leaves the rest out, untold.
+    for sequence in 1..=MAX_RECORDS as u64 + 1 {
+        let key = signing();
+        publish(&one, &record(&key, sequence, counts(1, 0, 1)));
+    }
+    // A second peer holds distinct instances again, so the merged poll passes
+    // `MAX_RECORDS` and lists the first `MAX_RECORDS`, counting the rest
+    // skipped.
+    for sequence in 1..=MAX_RECORDS as u64 {
+        let key = signing();
+        publish(&two, &record(&key, sequence, counts(1, 0, 1)));
+    }
+
+    let client = loopback(vec![one.ticket(), two.ticket()]);
+    let poll = poll_at(&client, NOW);
+    assert_eq!(poll.records().len(), MAX_RECORDS);
+    assert_eq!(poll.skipped(), MAX_RECORDS);
+    assert_eq!(poll.unreadable(), 0);
+    assert_eq!(poll.expired(), 0);
 }
 
 #[test]

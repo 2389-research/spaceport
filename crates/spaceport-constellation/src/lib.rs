@@ -23,7 +23,10 @@
 //!
 //! The trait's calls are synchronous: the endpoint runs on a runtime this
 //! crate owns and the calls block on it. Call them off the UI thread and off
-//! any other async runtime. The integration tests in `tests/` bind two
+//! any other async runtime. Dropping a [`PeerDirectory`] closes its endpoint
+//! on that runtime while it is still alive, so a peer sees an orderly close
+//! instead of iroh's ungraceful-drop error; drop it off the UI thread and off
+//! any other async runtime too. The integration tests in `tests/` bind two
 //! endpoints on loopback and exchange over UDP on this host: they are an
 //! integration target that uses loopback networking.
 
