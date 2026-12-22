@@ -213,7 +213,10 @@ fn save_direct_and_local_devices_alongside_existing_ssh_records() -> anyhow::Res
     // refused by name, and never saved as a direct device.
     let mut wrong = direct.clone();
     wrong["principal"] = json!({"kind":"peer","transport":"unix","uid":501,"gid":20});
-    assert!(Host::new(address, "Studio", &serde_json::to_vec(&wrong)?).is_err());
+    assert!(matches!(
+        Host::new(address, "Studio", &serde_json::to_vec(&wrong)?),
+        Err(Error::Probe(spaceport_rex_client::Error::Untrusted))
+    ));
     Ok(())
 }
 

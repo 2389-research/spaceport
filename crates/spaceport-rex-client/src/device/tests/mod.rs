@@ -107,15 +107,16 @@ fn a_direct_device_builds_only_the_tls_channel() {
 
 #[test]
 fn a_host_only_endpoint_never_builds_a_local_or_ssh_channel() {
-    // A host with a path, another scheme, another domain or an address a
-    // tailnet does not serve is refused, never read as an SSH alias or a
-    // local socket.
+    // A host with a path, another scheme, another domain or a name without a
+    // label before `.ts.net` is refused, never read as an SSH alias or a
+    // local socket. A tailnet name that answered an address off the tailnet
+    // parses as a direct target and is refused at dial time instead
+    // (`opening::direct_transport_rejects_addresses_outside_the_tailnet`).
     for input in [
         "https://studio.example.ts.net/path",
         "http://studio.example.ts.net",
         "https://example.com",
         "https://studio.example.ts.net:443",
-        "https://10.0.0.1.ts.net",
         "https://studio.ts.net",
     ] {
         let target = Target::parse(input);
@@ -124,6 +125,10 @@ fn a_host_only_endpoint_never_builds_a_local_or_ssh_channel() {
             "{input}: {target:?}"
         );
     }
+    assert!(matches!(
+        Target::parse("https://10.0.0.1.ts.net"),
+        Some(Target::Tailscale(_))
+    ));
     // An SSH alias builds no channel here: its one channel is its SSH
     // forward, so a TLS stream is never constructed for it.
     let owner = Arc::new(());
