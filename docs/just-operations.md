@@ -35,6 +35,7 @@ recipe rather than a note.
 | --- | --- |
 | `just test-gpui filter reps` | the `spaceport` bin's tests, filtered; build once, then drive the test binary directly for cheap repetitions. Example: `just test-gpui "endpoint::" 10` |
 | `just test-protocol` | the five small protocol/client crates' suites in one command |
+| `just check-rex-perf` | the release Rex decoder suite against each cell's recorded p95 times 1.5, defaults read from the baselines JSON and `SPACEPORT_REX_PERF_*` overriding one cell; advisory and not in `just ci` — a shared runner reads two to three times the recorded p95 |
 | `just test-rex-failures` | the #1053 Rex failure scenarios that need no server: control, data, watch, replay and decoder load; not part of `just ci`, run it after touching the control channel, the terminal attachment, a replay fault or the watch loop |
 | `just test-release-scripts` | `scripts/release/tests` the way CI invokes it (env, cwd included) |
 | `just check-spec-tools` | the spec package's own `test_spec.py` + `spec.py check` |

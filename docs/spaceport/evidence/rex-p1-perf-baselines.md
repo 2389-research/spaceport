@@ -133,6 +133,26 @@ the 64 measured keys. No server process and no window: the server is a thread on
 the other side of paired `UnixStream`s carrying real `tungstenite` frames, and
 the "paint" ends at the `SurfaceUpdate` list, not at a pixel.
 
+## The gate
+
+```sh
+just check-rex-perf
+```
+
+runs the release decoder suite with every cell's budget defaulted to its
+recorded p95 times 1.5, read from `rex-p1-perf-baselines.json`; a
+`SPACEPORT_REX_PERF_*` variable in the environment still overrides one cell's
+default, so the gate can be pointed at another number, and a deliberately tight
+one fails: `SPACEPORT_REX_PERF_FIRST_PAINT_US=1 just check-rex-perf` fails the
+first-paint cell ("a first paint costs 475.4 us at p95, over the 1.0 us budget").
+On a quiet moment the recorded defaults passed six tests: first paint 733.8,
+live paint 340.4, reconnect recovery 10 086.9, roster 41.5, pane projection 58.2
+and key to paint 105.8 µs. **It is advisory and not in `just ci`:** a shared
+runner reads two to three times these p95 (see *Calibration*), so the gate
+belongs on a quiet machine — one run here taken while other builds shared this
+machine failed first paint at p95 1 650.2 (p50 841.0 against the recorded 480.3)
+and pane projection at 126.6, the loaded-machine case that section describes.
+
 ## What these numbers say
 
 - **A reconnect costs about 13 first paints** (6 486 µs against 480 µs). The

@@ -127,6 +127,16 @@ test-chat-perf update="10" reconnect="1000" command="200" bytes="65536":
 test-perf-rex:
     cargo test --locked --release -p spaceport-rex-client --all-features --lib performance -- --nocapture --test-threads=1
 
+# Rex performance gate: the release decoder suite against each cell's recorded p95
+# times 1.5, read from docs/spaceport/evidence/rex-p1-perf-baselines.json. Set a
+# SPACEPORT_REX_PERF_* variable to compare against your own number. Advisory and
+# not in `just ci`: a shared runner reads two to three times the recorded p95.
+check-rex-perf:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    eval "$(python3 scripts/rex-perf-budgets.py)"
+    cargo test --locked --release -p spaceport-rex-client --all-features --lib performance -- --nocapture --test-threads=1
+
 # The #1053 Rex failure scenarios that need no server: control, data, watch and replay faults.
 test-rex-failures:
     cargo test --locked -p spaceport-rex-client --all-features --lib -- control::tests:: control::attachment::tests:: control::projection::tests:: replay::tests:: tests::watch:: tests::control:: tests::compat:: tests::scenarios:: performance

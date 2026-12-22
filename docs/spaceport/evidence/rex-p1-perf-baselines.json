@@ -262,6 +262,15 @@
         "detected": "SPACEPORT_REX_PERF_KEY_TO_PAINT_US=1 failed: a key to paint costs 88.5 us at p95, over the 1.0 us budget",
         "passed": "SPACEPORT_REX_PERF_KEY_TO_PAINT_US=10000 printed PERF rex PASS key to paint budget_us=10000.0 and passed"
       }
+    },
+    "gate": {
+      "recipe": "just check-rex-perf",
+      "default": "each cell's recorded p95 times 1.5, read by scripts/rex-perf-budgets.py; an explicit SPACEPORT_REX_PERF_* variable overrides one cell",
+      "advisory": true,
+      "wired": "not in just ci: a shared runner reads two to three times the recorded p95 (Calibration)",
+      "passed": "just check-rex-perf passed six tests on the recorded defaults: first paint budget_us=733.8, live paint 340.4, reconnect recovery 10086.9, roster 41.5, pane projection 58.2, key to paint 105.8",
+      "detected": "SPACEPORT_REX_PERF_FIRST_PAINT_US=1 just check-rex-perf failed: a first paint costs 475.4 us at p95, over the 1.0 us budget",
+      "loaded_run": "a run taken while other builds shared this machine failed the defaults (first paint p95 1650.2 with p50 841.0 against the recorded 480.3; pane projection 126.6 against 58.2) - the Calibration's loaded-machine case, not a regression"
     }
   },
   "not_measured": [
