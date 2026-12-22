@@ -32,9 +32,11 @@
 
 mod directory;
 mod error;
+mod ticket;
 mod wire;
 
 pub use directory::{Bind, Options, PeerDirectory};
 pub use error::{Error, Result};
+pub use ticket::{parse_ticket, ticket_text};
 // The types a caller needs to build a peer's ticket and choose its relays.
 pub use iroh::{EndpointAddr, EndpointId, RelayMode};

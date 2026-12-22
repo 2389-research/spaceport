@@ -85,6 +85,7 @@ spaceport-chat-core     = { path = "crates/spaceport-chat-core" }
 spaceport-chat-protocol = { path = "crates/spaceport-chat-protocol" }
 spaceport-client        = { path = "crates/spaceport-client" }
 spaceport-commands      = { path = "crates/spaceport-commands" }
+spaceport-constellation = { path = "crates/spaceport-constellation" }
 spaceport-control-protocol = { path = "crates/spaceport-control-protocol" }
 spaceport-core-client   = { path = "crates/spaceport-core-client" }
 spaceport-diagnostics   = { path = "crates/spaceport-diagnostics" }

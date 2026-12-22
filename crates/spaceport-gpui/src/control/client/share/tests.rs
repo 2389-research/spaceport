@@ -1,8 +1,11 @@
-//! `share`: the rows the surface prints, the counts a peer may show, and the
-//! answers for a refused record, no peer, and the switch off.
+//! `share`: the rows the surface prints, the counts a peer may show, the
+//! answers for a refused record, no peer, and the switch off, and the explicit
+//! peer tickets read and changed in `share_peers`.
 #![allow(clippy::unwrap_used)]
 use super::super::exit;
 use super::*;
+use crate::cli::control::PeerCommand;
+use spaceport_constellation::{EndpointAddr, EndpointId};
 use spaceport_control_protocol::presence::{Presence, PresenceRecord, SigningKey, Tier};
 
 /// The moment the fixtures are issued, and the window they claim.
@@ -192,4 +195,153 @@ fn a_record_whose_window_has_passed_is_not_a_peer() {
     assert_eq!(output.status, exit::NOTHING);
     assert_eq!(output.json["expired"], 1);
     assert_eq!(output.json["peers"], json!([]));
+}
+
+/// One explicit endpoint address on loopback, with a fresh valid endpoint id.
+fn endpoint(port: u16) -> EndpointAddr {
+    let key = SigningKey::generate().unwrap();
+    let id = EndpointId::from_bytes(key.instance().as_bytes()).unwrap();
+    EndpointAddr::new(id).with_ip_addr(([127, 0, 0, 1], port).into())
+}
+
+fn ticket(addr: &EndpointAddr) -> String {
+    spaceport_constellation::ticket_text(addr)
+}
+
+/// The config paths a test owns in a temporary directory.
+fn config_files() -> (tempfile::TempDir, PathBuf, PathBuf) {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("config.toml");
+    let daemon = temp.path().join("absent.toml");
+    (temp, config, daemon)
+}
+
+/// `share_peers` as the local overrides file now reads.
+fn saved_peers(config: &Path) -> Vec<String> {
+    let local = config.with_extension("local.toml");
+    let text = std::fs::read_to_string(local).unwrap();
+    crate::config::Config::parse(&text).unwrap().share_peers
+}
+
+fn refused(result: crate::Result<Output>) -> crate::Error {
+    match result {
+        Ok(_) => panic!("the command was accepted"),
+        Err(error) => error,
+    }
+}
+
+#[test]
+fn peer_add_stores_a_validated_ticket_and_refuses_a_duplicate_id() {
+    let (_temp, config, daemon) = config_files();
+    let addr = endpoint(4100);
+    let text = ticket(&addr);
+    let added = peer::peer_at(PeerCommand::Add(text.clone()), &config, &daemon).unwrap();
+    assert_eq!(added.status, 0);
+    assert!(added.text.contains("Added peer"));
+    assert_eq!(saved_peers(&config), vec![text.clone()]);
+
+    // A different address for the same endpoint id is still the same peer.
+    let other_address =
+        ticket(&EndpointAddr::new(addr.id).with_ip_addr(([127, 0, 0, 1], 4101).into()));
+    let error = refused(peer::peer_at(
+        PeerCommand::Add(other_address),
+        &config,
+        &daemon,
+    ));
+    assert!(
+        matches!(
+            &error,
+            crate::Error::Control(crate::control::Error::Rejected {
+                code: ErrorCode::InvalidRequest,
+                message,
+            }) if message.contains("already configured")
+        ),
+        "{error:?}"
+    );
+    assert_eq!(saved_peers(&config), [text]);
+}
+
+#[test]
+fn peer_add_refuses_malformed_and_addressless_tickets_before_writing() {
+    let (_temp, config, daemon) = config_files();
+    let id = EndpointId::from_bytes(&[0; 32]).unwrap();
+    let addressless = spaceport_constellation::ticket_text(&EndpointAddr::new(id));
+    for text in ["not a ticket".to_owned(), addressless] {
+        let expected = spaceport_constellation::parse_ticket(&text)
+            .unwrap_err()
+            .to_string();
+        let error = refused(peer::peer_at(PeerCommand::Add(text), &config, &daemon));
+        assert_eq!(error.to_string(), expected);
+        assert!(!config.with_extension("local.toml").exists());
+    }
+}
+
+#[test]
+fn peer_list_answers_with_short_ids_addresses_and_json() {
+    let (_temp, config, daemon) = config_files();
+    let empty = peer::peer_at(PeerCommand::List, &config, &daemon).unwrap();
+    assert_eq!(empty.status, exit::NOTHING);
+    assert_eq!(empty.json, json!({ "peers": [] }));
+
+    let one = endpoint(4100);
+    let two = endpoint(4200);
+    let first = ticket(&one);
+    let second = ticket(&two);
+    peer::peer_at(PeerCommand::Add(first.clone()), &config, &daemon).unwrap();
+    peer::peer_at(PeerCommand::Add(second.clone()), &config, &daemon).unwrap();
+
+    let listed = peer::peer_at(PeerCommand::List, &config, &daemon).unwrap();
+    assert_eq!(listed.status, 0);
+    let one_id = one.id.to_string();
+    let two_id = two.id.to_string();
+    assert!(
+        listed
+            .text
+            .contains(&format!("{}…  ip:127.0.0.1:4100", &one_id[..8]))
+    );
+    assert!(
+        listed
+            .text
+            .contains(&format!("{}…  ip:127.0.0.1:4200", &two_id[..8]))
+    );
+    assert_eq!(
+        listed.json,
+        json!({ "peers": [
+            { "ticket": first, "id": one_id },
+            { "ticket": second, "id": two_id },
+        ] })
+    );
+}
+
+#[test]
+fn peer_remove_matches_a_parsed_id_or_the_exact_text_and_exits_4_when_absent() {
+    let (_temp, config, daemon) = config_files();
+    let one = endpoint(4100);
+    let two = endpoint(4200);
+    let first = ticket(&one);
+    let second = ticket(&two);
+    peer::peer_at(PeerCommand::Add(first.clone()), &config, &daemon).unwrap();
+    peer::peer_at(PeerCommand::Add(second.clone()), &config, &daemon).unwrap();
+
+    // A ticket naming the same endpoint id with another address still removes it.
+    let same_id = ticket(&EndpointAddr::new(one.id).with_ip_addr(([127, 0, 0, 2], 4999).into()));
+    let removed = peer::peer_at(PeerCommand::Remove(same_id), &config, &daemon).unwrap();
+    assert_eq!(removed.status, 0);
+    assert_eq!(saved_peers(&config), vec![second.clone()]);
+
+    let absent = peer::peer_at(PeerCommand::Remove(first), &config, &daemon).unwrap();
+    assert_eq!(absent.status, exit::NOTHING);
+    assert!(absent.text.starts_with("No peer "));
+    assert_eq!(saved_peers(&config), [second]);
+}
+
+#[test]
+fn peer_remove_matches_an_unparsed_ticket_by_its_exact_text() {
+    let (_temp, config, daemon) = config_files();
+    let local = config.with_extension("local.toml");
+    std::fs::write(&local, "share_peers = ['junk']\n").unwrap();
+
+    let removed = peer::peer_at(PeerCommand::Remove("junk".into()), &config, &daemon).unwrap();
+    assert_eq!(removed.status, 0);
+    assert!(saved_peers(&config).is_empty());
 }

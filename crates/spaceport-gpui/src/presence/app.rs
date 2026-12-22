@@ -1,62 +1,107 @@
-//! The publisher's runtime wiring: one worker thread owns the signing and the
-//! directory writes, a config watcher keeps the switch current, and a
-//! foreground task hands the worker the counts the windows' snapshots hold.
-//! The UI thread only copies counts and flips a flag; no file operation runs
-//! on it.
-use super::{KEY_FILE, SHARE_DIR, counts, publisher::Publisher};
+//! The publisher's runtime wiring: one worker thread owns the signing, the
+//! local directory writes, the constellation endpoint and both polls, a config
+//! watcher keeps the switch and peer list current, and a foreground task hands
+//! the worker the counts the windows' snapshots hold. The UI thread only
+//! copies counts, reads the prepared snapshot and flips a switch; no file or
+//! network operation runs on it.
+use super::{
+    KEY_FILE, PeersView, SHARE_DIR, counts,
+    peers::{self, PeerHistory, PeersPoll, Tick},
+    publisher::Publisher,
+};
 use crate::{SpaceportWindow, worker_stop::Stop};
 use gpui::{App, Global};
-use spaceport_client::ConnectTarget;
-use spaceport_control_protocol::presence::Counts;
+use spaceport_client::{ConnectTarget, LocalNetworkAccess};
+use spaceport_constellation::{Bind, EndpointAddr, Options, PeerDirectory, RelayMode};
+use spaceport_control_protocol::presence::{Counts, Directory, InstanceKey, Poll, RecordDirectory};
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, PoisonError},
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 /// How often the worker looks at the switch and the counts. The publisher
-/// itself bounds how often that becomes a write.
+/// itself bounds how often that becomes a write, and each tick polls the
+/// local directory and any configured peers.
 const TICK: Duration = Duration::from_secs(1);
 /// How often the counts are read from the windows' snapshots.
 const COUNT_TICK: Duration = Duration::from_secs(1);
 
 /// What the UI thread shares with the publisher worker.
 struct Shared {
-    desired: Mutex<Desired>,
+    state: Mutex<State>,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Debug, Default)]
 struct Desired {
-    enabled: bool,
     counts: Counts,
+    enabled: bool,
+    peers: Vec<String>,
+}
+
+#[derive(Default)]
+struct State {
+    desired: Desired,
+    view: Option<PeersView>,
 }
 
 impl Shared {
-    fn new(enabled: bool) -> Self {
+    fn new(enabled: bool, peers: Vec<String>) -> Self {
         Self {
-            desired: Mutex::new(Desired {
-                enabled,
-                counts: Counts::default(),
+            state: Mutex::new(State {
+                desired: Desired {
+                    counts: Counts::default(),
+                    enabled,
+                    peers,
+                },
+                view: None,
             }),
         }
     }
 
-    fn set_enabled(&self, enabled: bool) {
-        self.lock().enabled = enabled;
+    fn set_settings(&self, settings: Settings) {
+        let mut state = self.lock();
+        state.desired.enabled = settings.enabled;
+        state.desired.peers = settings.peers;
     }
 
     fn set_counts(&self, counts: Counts) {
-        self.lock().counts = counts;
+        self.lock().desired.counts = counts;
     }
 
-    fn snapshot(&self) -> (bool, Counts) {
-        let desired = self.lock();
-        (desired.enabled, desired.counts)
+    fn set_view(&self, view: PeersView) {
+        self.lock().view = Some(view);
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Desired> {
-        self.desired.lock().unwrap_or_else(PoisonError::into_inner)
+    fn desired(&self) -> Desired {
+        self.lock().desired.clone()
+    }
+
+    #[allow(
+        dead_code,
+        reason = "2026-12-22: the Settings Sharing page reads this in the next g1257 slice"
+    )]
+    fn view(&self) -> Option<PeersView> {
+        self.lock().view.clone()
+    }
+
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The part of Spaceport's settings the presence worker follows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Settings {
+    enabled: bool,
+    peers: Vec<String>,
+}
+
+fn settings_of(config: crate::config::Config) -> Settings {
+    Settings {
+        enabled: config.share_enabled,
+        peers: config.share_peers,
     }
 }
 
@@ -110,32 +155,229 @@ impl Drop for Worker {
     }
 }
 
-fn run(shared: &Shared, stop: &Stop, root: &Path, key_path: &Path) {
-    let mut publisher = Publisher::new(root, key_path);
-    let mut last_error: Option<String> = None;
-    loop {
-        let (enabled, counts) = shared.snapshot();
-        match publisher.tick(enabled, counts, now()) {
-            Ok(_) => last_error = None,
+/// The constellation endpoint this worker owns while sharing is on, with the
+/// ticket texts it was bound for so a config edit rebinds it once.
+struct BoundPeer {
+    directory: PeerDirectory,
+    source: Vec<String>,
+    ticket: String,
+}
+
+impl BoundPeer {
+    fn bind(
+        source: Vec<String>,
+        endpoints: Vec<EndpointAddr>,
+    ) -> Result<Self, spaceport_constellation::Error> {
+        let directory = PeerDirectory::bind(Options {
+            bind: Bind::Any,
+            peers: endpoints,
+            relay_mode: RelayMode::Disabled,
+        })?;
+        let ticket = peers::bound_ticket(&directory.ticket());
+        Ok(Self {
+            directory,
+            source,
+            ticket,
+        })
+    }
+}
+
+/// The parseable explicit tickets among `texts`; an invalid ticket is logged
+/// and left out so the others still poll.
+fn parse_peers(texts: &[String]) -> Vec<EndpointAddr> {
+    let mut peers = Vec::new();
+    for text in texts {
+        match spaceport_constellation::parse_ticket(text) {
+            Ok(addr) => peers.push(addr),
+            Err(error) => tracing::warn!(%error, "Ignoring an invalid share_peers ticket"),
+        }
+    }
+    peers
+}
+
+/// One worker's state: the publisher, the local share directory, the bound
+/// peer endpoint and the history the snapshot merge continues from.
+struct Runtime {
+    bound: Option<BoundPeer>,
+    configured: usize,
+    history: PeerHistory,
+    instance: InstanceKey,
+    last_error: Option<String>,
+    local: RecordDirectory,
+    publisher: Publisher,
+}
+
+impl Runtime {
+    fn new(root: &Path, key_path: &Path) -> Self {
+        Self {
+            bound: None,
+            configured: 0,
+            history: PeerHistory::default(),
+            instance: InstanceKey::from_bytes([0; 32]),
+            last_error: None,
+            local: RecordDirectory::in_directory(root),
+            publisher: Publisher::new(root, key_path),
+        }
+    }
+
+    fn tick(&mut self, desired: &Desired, now: u64) -> PeersView {
+        if !desired.enabled {
+            self.withdraw();
+            let local = Poll::default();
+            return peers::snapshot(
+                &mut self.history,
+                &Tick {
+                    connectivity: LocalNetworkAccess::Allowed,
+                    instance: self.instance,
+                    local: &local,
+                    now,
+                    peers: PeersPoll::Unconfigured,
+                    sharing: false,
+                    ticket: None,
+                },
+            );
+        }
+        let connectivity = spaceport_client::local_network_access();
+        self.ensure_bound(desired);
+        self.publish(desired, now);
+        let local = self.poll_local(now);
+        let poll = self.poll_peers(connectivity, now);
+        let ticket = self.bound.as_ref().map(|bound| bound.ticket.clone());
+        peers::snapshot(
+            &mut self.history,
+            &Tick {
+                connectivity,
+                instance: self.instance,
+                local: &local,
+                now,
+                peers: poll,
+                sharing: true,
+                ticket,
+            },
+        )
+    }
+
+    /// Binds the endpoint for the current peer list, or rebinds it once when
+    /// the list changed. An endpoint with zero peers still binds so this
+    /// launch has a ticket to copy.
+    fn ensure_bound(&mut self, desired: &Desired) {
+        if self
+            .bound
+            .as_ref()
+            .is_some_and(|bound| bound.source == desired.peers)
+        {
+            return;
+        }
+        self.withdraw_peer();
+        let endpoints = parse_peers(&desired.peers);
+        self.configured = endpoints.len();
+        match BoundPeer::bind(desired.peers.clone(), endpoints) {
+            Ok(bound) => self.bound = Some(bound),
             Err(error) => {
-                let text = error.to_string();
-                if last_error.as_deref() != Some(text.as_str()) {
-                    tracing::warn!(error = ?error, "Cannot publish the presence record");
-                    last_error = Some(text);
-                }
+                self.note_error(format!("Cannot bind the constellation endpoint: {error}"))
             }
         }
+    }
+
+    fn publish(&mut self, desired: &Desired, now: u64) {
+        match self.publisher.tick(true, desired.counts, now) {
+            Ok(_) => {
+                if let Some(record) = self.publisher.record() {
+                    self.instance = record.presence().instance;
+                    if let Some(bound) = &self.bound
+                        && let Err(error) = bound.directory.publish(&record)
+                    {
+                        self.note_error(format!(
+                            "Cannot publish the constellation record: {error}"
+                        ));
+                    }
+                }
+            }
+            Err(error) => self.note_error(format!("Cannot publish the presence record: {error}")),
+        }
+    }
+
+    fn poll_local(&mut self, now: u64) -> Poll {
+        let polled = self.local.poll(now);
+        match polled {
+            Ok(poll) => poll,
+            Err(error) => {
+                self.note_error(format!("Cannot poll the presence directory: {error}"));
+                Poll::default()
+            }
+        }
+    }
+
+    fn poll_peers(&mut self, connectivity: LocalNetworkAccess, now: u64) -> PeersPoll {
+        if self.configured == 0 {
+            return PeersPoll::Unconfigured;
+        }
+        if !peers::peer_poll_allowed(connectivity) {
+            return PeersPoll::Denied;
+        }
+        let polled = match &self.bound {
+            Some(bound) => bound.directory.poll(now),
+            None => return PeersPoll::Unreachable(self.configured),
+        };
+        if let Err(error) = &polled {
+            self.note_error(format!("Cannot poll constellation peers: {error}"));
+        }
+        peers::peers_poll(polled, self.configured)
+    }
+
+    /// Makes this worker's last record and endpoint say nothing: the local
+    /// record is withdrawn, the peer record is withdrawn, and the endpoint is
+    /// dropped on this worker thread.
+    fn withdraw(&mut self) {
+        let record = self.publisher.record();
+        if let Err(error) = self.publisher.withdraw() {
+            self.note_error(format!("Cannot withdraw the presence record: {error}"));
+        }
+        self.withdraw_peer_record(record);
+    }
+
+    /// Drops the bound endpoint, withdrawing its record first when one stands.
+    fn withdraw_peer(&mut self) {
+        let record = self.publisher.record();
+        self.withdraw_peer_record(record);
+    }
+
+    fn withdraw_peer_record(
+        &mut self,
+        record: Option<spaceport_control_protocol::presence::PresenceRecord>,
+    ) {
+        if let (Some(bound), Some(record)) = (&self.bound, record)
+            && let Err(error) = bound.directory.withdraw(record.presence().instance)
+        {
+            self.note_error(format!("Cannot withdraw the constellation record: {error}"));
+        }
+        self.bound = None;
+        self.configured = 0;
+    }
+
+    fn note_error(&mut self, message: String) {
+        if self.last_error.as_deref() != Some(message.as_str()) {
+            tracing::warn!("{message}");
+            self.last_error = Some(message);
+        }
+    }
+}
+
+fn run(shared: &Shared, stop: &Stop, root: &Path, key_path: &Path) {
+    let mut runtime = Runtime::new(root, key_path);
+    loop {
+        let desired = shared.desired();
+        let view = runtime.tick(&desired, now());
+        shared.set_view(view);
         let due = Instant::now() + TICK;
         if !stop.wait(due) {
             break;
         }
     }
-    if let Err(error) = publisher.withdraw() {
-        tracing::warn!(error = ?error, "Cannot withdraw the presence record");
-    }
+    runtime.withdraw();
 }
 
-/// Unix seconds now: the moment a record is issued at.
+/// Unix seconds now: the moment a record is issued at and a poll is judged at.
 fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -143,14 +385,14 @@ fn now() -> u64 {
 }
 
 /// Starts publishing this instance's presence record while `share_enabled` is
-/// on, follows later edits of the setting, feeds counts from the windows'
-/// snapshots, and withdraws the record on quit.
-pub(crate) fn install(startup: bool, cx: &mut App) {
+/// on, follows later edits of the setting and peer list, feeds counts from the
+/// windows' snapshots, and withdraws the record on quit.
+pub(crate) fn install(share_enabled: bool, share_peers: Vec<String>, cx: &mut App) {
     let Some(state) = crate::preferences::state_dir() else {
         tracing::warn!("Cannot locate the presence state directory");
         return;
     };
-    let shared = Arc::new(Shared::new(startup));
+    let shared = Arc::new(Shared::new(share_enabled, share_peers));
     let worker = Worker::start(
         Arc::clone(&shared),
         state.join(SHARE_DIR),
@@ -160,8 +402,7 @@ pub(crate) fn install(startup: bool, cx: &mut App) {
         shared: Arc::clone(&shared),
         worker,
     });
-    crate::config::watch::follow(cx, "presence", |config| config.share_enabled, set_enabled)
-        .detach();
+    crate::config::watch::follow(cx, "presence", settings_of, set_settings).detach();
     cx.on_app_quit(|cx| {
         let worker = cx.global_mut::<Presence>().worker.take();
         cx.background_executor().spawn(async move {
@@ -182,10 +423,20 @@ pub(crate) fn install(startup: bool, cx: &mut App) {
     .detach();
 }
 
-fn set_enabled(cx: &mut App, enabled: bool) {
+fn set_settings(cx: &mut App, settings: Settings) {
     if let Some(presence) = cx.try_global::<Presence>() {
-        presence.shared.set_enabled(enabled);
+        presence.shared.set_settings(settings);
     }
+}
+
+/// The latest peer-claim snapshot, shared with the Settings Sharing page.
+#[allow(
+    dead_code,
+    reason = "2026-12-22: the Settings Sharing page calls this in the next g1257 slice"
+)]
+pub(super) fn peers_view(cx: &App) -> Option<PeersView> {
+    cx.try_global::<Presence>()
+        .and_then(|presence| presence.shared.view())
 }
 
 /// The counts every main window's connected Herdr 1 hosts hold now, each

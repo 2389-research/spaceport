@@ -32,6 +32,7 @@ spaceport-backend.workspace       = true
 spaceport-browser.workspace       = true
 spaceport-client.workspace        = true
 spaceport-commands.workspace      = true
+spaceport-constellation.workspace = true
 spaceport-control-protocol.workspace = true
 spaceport-core-client.workspace   = true
 spaceport-diagnostics.workspace   = true

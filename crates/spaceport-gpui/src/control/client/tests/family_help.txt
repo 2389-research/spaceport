@@ -194,6 +194,19 @@ spaceport share list
     has passed is counted and left out: silence at expiry is revocation.
     Exits 4 when no peer is left there, and 1 when the directory cannot be
     read.
+spaceport share peer list
+    The explicit peer tickets configured in `share_peers`, each with its
+    shortened endpoint id and addresses. Answers from this process's own
+    settings file; no Spaceport has to run. --json answers with peers, each
+    a ticket and its endpoint id. Exits 4 when none is configured.
+spaceport share peer add TICKET
+    Validate TICKET with the constellation transport and add it to
+    share_peers in spaceport/config.local.toml. A malformed or addressless
+    ticket, or one whose endpoint id is already configured, is refused and
+    the file left as it was. Spaceport polls it while sharing is on.
+spaceport share peer remove TICKET
+    Remove TICKET from share_peers: by its parsed endpoint id when it parses,
+    else by its exact text. Exits 4 when it is not configured.
 
 === notes ===
 spaceport notes [list]

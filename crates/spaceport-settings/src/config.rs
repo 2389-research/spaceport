@@ -123,6 +123,9 @@ pub struct Config {
     /// Whether this instance publishes a presence record for peers, and reads
     /// the records they leave beside it. Off unless the file turns it on.
     pub share_enabled: bool,
+    /// The explicit peer tickets this instance polls while sharing is on,
+    /// each the text of an iroh `EndpointAddr`; none by default.
+    pub share_peers: Vec<String>,
     /// Observed idle durations in the sidebar and on single-agent tabs.
     pub show_agent_idle_age: bool,
     pub show_agents: bool,
@@ -247,6 +250,7 @@ impl Default for Config {
             rex_enabled: false,
             session_identity: SessionIdentity::default(),
             share_enabled: false,
+            share_peers: Vec::new(),
             show_agent_idle_age: true,
             show_agents: true,
             show_agents_header: true,
@@ -327,6 +331,7 @@ struct Settings {
     rex_enabled: bool,
     session_identity: session_identity::SessionIdentitySettings,
     share_enabled: bool,
+    share_peers: Vec<String>,
     show_agent_idle_age: Option<bool>,
     show_agents: Option<bool>,
     show_agents_header: Option<bool>,
@@ -649,6 +654,7 @@ impl Config {
         config.herdr_core_enabled = settings.herdr_core_enabled.unwrap_or(true);
         config.rex_enabled = settings.rex_enabled;
         config.share_enabled = settings.share_enabled;
+        config.share_peers = settings.share_peers;
         for (name, font, settings) in [
             ("sidebar", &mut config.sidebar, settings.sidebar.font),
             ("tabs", &mut config.tabs, settings.tabs),

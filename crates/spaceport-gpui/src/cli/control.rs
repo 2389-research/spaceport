@@ -28,7 +28,7 @@ pub use settings::{
     CaffeineCommand, ConfigCommand, IntegrationsCommand, KeybindsCommand, LanguageCommand,
     SoundCommand, ThemeCommand,
 };
-pub use share::ShareCommand;
+pub use share::{PeerCommand, ShareCommand};
 pub use spaceport_control_protocol::protocol::{
     RexOp,
     app::{AppOp, UiOp, WindowOp},

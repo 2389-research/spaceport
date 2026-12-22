@@ -14,6 +14,8 @@ workspace = true
 # The peer transport itself, at the version the spike measured and without its
 # default features (docs/spaceport/evidence/constellation-iroh-spike.md).
 iroh.workspace = true
+# A peer's explicit ticket travels as compact JSON of its `EndpointAddr`.
+serde_json.workspace = true
 spaceport-control-protocol.workspace = true
 # Failures name the transport operation that failed and keep its source.
 thiserror.workspace = true

@@ -160,3 +160,67 @@ was added.
   no `share_enabled` and no CLI change, and no mockup was made.
 - `--all-features` clippy pass on this host (Sparkle) and a full
   `spaceport-gpui` release build/size measurement were not run here.
+
+## 7. App wiring (g1257 follow-up)
+
+**Date:** 2026-12-22. **Base:** `origin/main` `8f14e37c26`; branch
+`feat/g1257-peers`.
+
+This follow-up wires the merged transport into the running app's presence
+worker and adds the explicit peer-ticket config and CLI. It adds no UI code
+(the Settings Sharing page is the next slice).
+
+- `spaceport-constellation`: `ticket_text` and `parse_ticket` encode an
+  explicit `EndpointAddr` as compact JSON. Malformed text fails with
+  `Error::Ticket` (the serde source kept); a ticket carrying only an endpoint
+  id fails with `Error::TicketEmpty` because it cannot be dialled under D84.
+- `spaceport-settings`: root key `share_peers: Vec<String>`, default empty and
+  order-preserving.
+- CLI: `spaceport share peer list|add|remove` answer from `share_peers` in
+  `config.local.toml` with no app running. Add validates with `parse_ticket`,
+  refuses malformed/missing-address tickets and duplicates by parsed
+  `EndpointId`; remove matches by parsed id, else exact text, and exits 4 when
+  absent; list prints shortened id and addresses, and `--json` answers
+  `{"peers":[{"ticket":..., "id":...}]}`.
+- `spaceport-gpui` presence worker: while `share_enabled` is on it binds one
+  `PeerDirectory` (`Bind::Any`, `RelayMode::Disabled`, parsed `share_peers`,
+  including zero peers so this launch has a ticket), publishes its signed
+  record to both `RecordDirectory` and `PeerDirectory`, polls both each tick,
+  and rebinds on switch or peer-list change on the one worker thread. It calls
+  `spaceport_client::local_network_access()` on that thread: `Denied` reports
+  Denied and skips the peer poll, `Unknown` stays Unknown. A failed peer poll
+  counts every configured peer unreachable and contributes no peer claims.
+  `presence::peers_view(&App) -> Option<PeersView>` exposes the snapshot for
+  the Settings Sharing page; the merge, lapsed rows, counts and ticket text are
+  pure and tested with fixed polls and a fixed clock (no sockets in gpui unit
+  tests). `spaceport-gpui` does not depend on tokio.
+
+What ran (macOS arm64, rustc 1.100.0):
+
+- `cargo test --locked -p spaceport-constellation`: 8 unit tests (3 ticket plus
+  the wire/directory tests) and 8 `tests/loopback.rs` integration tests passed.
+- `cargo test --locked -p spaceport-settings --lib`: 376 tests passed
+  (including `share_peers` default, array parse, order and writer round-trip).
+- `cargo test --locked -p spaceport-gpui --bin spaceport -- presence:: share:: cli::`:
+  108 passed.
+- `cargo test --locked -p spaceport-gpui --bin spaceport -- control::client::tests::`:
+  76 passed (including the updated `family_help.txt`).
+- `cargo clippy --locked -p spaceport-constellation -p spaceport-settings --all-targets -- -D warnings`:
+  passed.
+- `cargo clippy --locked -p spaceport-gpui --bin spaceport -- -D warnings`:
+  passed.
+- `cargo fmt --all -- --check`: passed.
+- `just check-spec check-file-size check-sorted check-conventions check-i18n`:
+  all passed.
+
+Not run and owed:
+
+- **Two-machine / relay / NAT acceptance leg: `not_run`.** No cross-host run
+  or relay-only-across-NATs check was made in this change; the transport
+  remains exercised by `tests/loopback.rs` on one host only. The spike §7
+  risks stand.
+- **Settings Sharing UI: not in this slice.** `peers_view` is exposed and
+  `dead_code`-allowed for the next worker; no mockup or native capture was
+  made here.
+- `just ci` was not run locally; it is deferred to CI. Only the named checks
+  above ran.
