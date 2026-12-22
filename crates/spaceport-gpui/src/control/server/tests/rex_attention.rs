@@ -12,6 +12,7 @@ fn device() -> fleet::Device {
     fleet::Device {
         target: Some("lab".into()),
         state: crate::rex::Health::Live,
+        failure: None,
         observed_at: Some(1_700_000_000),
         sessions: 1,
         agents: vec![fleet::Agent {

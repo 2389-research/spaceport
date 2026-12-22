@@ -24,6 +24,7 @@ fn device_at(target: &str, events: &[(&str, State, &str)]) -> fleet::Device {
     fleet::Device {
         target: (!target.is_empty()).then(|| target.to_owned()),
         state: Health::Live,
+        failure: None,
         observed_at: Some(NOW),
         sessions: 1,
         agents: events

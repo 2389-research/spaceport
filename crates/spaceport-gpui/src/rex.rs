@@ -523,6 +523,12 @@ impl Observation {
             spaces,
         })
     }
+
+    /// Unix seconds this roster was observed at, which is what a fleet row
+    /// dates it by.
+    pub(crate) fn observed_at(&self) -> u64 {
+        self.observed_at
+    }
 }
 
 /// The recovery history keeps its newest [`MAX_RECOVERY`] entries, so a long

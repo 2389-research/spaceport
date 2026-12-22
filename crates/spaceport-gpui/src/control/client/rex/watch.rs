@@ -1,9 +1,12 @@
 //! `rex watch`: every connected device's agents as they change, one line per
-//! changed row, each carrying the cursor to resume after it.
+//! changed row, each carrying the cursor to resume after it. A saved device the
+//! app does not hold is observed by the watch itself and recovered on the
+//! runtime's curve.
 use super::super::{Context, Output, json_line, unexpected};
-use super::{agent_title, field};
+use super::{agent_title, failure_of, field};
 use crate::cli::control::Cursor;
 use crate::control::ErrorCode;
+use crate::control::protocol::rex::Failure;
 use crate::control::protocol::{Request, Response, RexOp};
 use crate::rex::Health;
 use crate::rex::fleet::{
@@ -11,10 +14,46 @@ use crate::rex::fleet::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) mod recover;
+
+/// Windows cannot open a Rex device, so a watch there recovers nothing and
+/// reads only the app's fleet.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+pub(crate) mod recover {
+    use crate::rex::fleet::Device;
+    use std::collections::BTreeSet;
+
+    pub(crate) struct Recovering;
+
+    impl Recovering {
+        pub(crate) fn load() -> Self {
+            Self
+        }
+        pub(crate) fn none() -> Self {
+            Self
+        }
+        pub(crate) fn recovering(&self) -> bool {
+            false
+        }
+        pub(crate) fn reconcile(&mut self, _held: &BTreeSet<String>) {}
+        pub(crate) fn drain(&mut self) {}
+        pub(crate) fn rows(&self) -> std::iter::Empty<&Device> {
+            std::iter::empty()
+        }
+    }
+}
 
 /// The schema every line carries: one row that changed, and the cursor it
-/// resumes after.
-const LINE: &str = "rex.change.v2";
+/// resumes after. `rex.change.v3` added `failure` to a device row.
+const LINE: &str = "rex.change.v3";
+
+/// How long the app's watch request may park while a device is recovering: the
+/// app answers at once when its own fleet changes, and the watch takes the
+/// recovered device's rows between two parks.
+const RESCAN: u64 = 1;
 
 pub(crate) fn run(
     after: Option<Cursor>,
@@ -23,7 +62,8 @@ pub(crate) fn run(
     context: &Context,
 ) -> crate::Result<Output> {
     let mut stdout = std::io::stdout().lock();
-    follow(after, wait, json, &mut stdout, context)
+    let mut recovered = recover::Recovering::load();
+    follow(after, wait, json, &mut stdout, context, &mut recovered)
 }
 
 /// One wake of the app: the fleet it holds now, and where to resume.
@@ -69,43 +109,121 @@ fn follow(
     json: bool,
     out: &mut impl std::io::Write,
     context: &Context,
+    recovered: &mut recover::Recovering,
 ) -> crate::Result<Output> {
+    let instance = instance();
+    let mut revision = 0u64;
+    let mut resume = resume(after, instance, revision);
     let mut after = after;
+    let mut app_after = None;
     let mut seen: Option<Fleet> = None;
     loop {
-        let (document, cursor) = next(after, wait, context)?;
-        let fleet = Fleet {
-            devices: document.devices,
-        };
-        let rows = match document.discontinuity {
-            // Nothing the reader printed continues into this fleet: every row
-            // arrives again, after the line that says so.
-            Some(reason) => {
-                let mut rows = vec![Change::Resnapshot(reason)];
-                rows.extend(changes(None, &fleet));
-                rows
-            }
-            None => changes(seen.as_ref(), &fleet),
-        };
-        for row in &rows {
-            let line = if json {
-                json_line(&row.json(cursor))
-            } else {
-                row.text(cursor)
-            };
-            writeln!(out, "{line}")?;
+        // The app's fleet. While a device is recovering, the request parks
+        // only briefly so the device's rows print as they change.
+        let park = park_for(wait, recovered.recovering());
+        let (document, cursor) = next(app_after, park, context)?;
+        app_after = Some(cursor);
+        recovered.reconcile(&held(&document.devices));
+        recovered.drain();
+        let fleet = merge(&document.devices, recovered.rows());
+        let observed = serde_json::to_string(&fleet).unwrap_or_default();
+        let changed = seen
+            .as_ref()
+            .is_none_or(|last| serde_json::to_string(last).unwrap_or_default() != observed);
+        if changed {
+            revision += 1;
         }
-        out.flush()?;
+        let due = resume.is_some() || after.is_none_or(|cursor| revision > cursor.seq);
+        if due {
+            let cursor = Cursor {
+                instance: Some(instance),
+                seq: revision,
+            };
+            let rows = match resume.take() {
+                // Nothing the reader printed continues into this run: every row
+                // arrives again, after the line that says so.
+                Some(reason) => {
+                    let mut rows = vec![Change::Resnapshot(reason)];
+                    rows.extend(changes(None, &fleet));
+                    rows
+                }
+                None => changes(seen.as_ref(), &fleet),
+            };
+            for row in &rows {
+                let line = if json {
+                    json_line(&row.json(cursor))
+                } else {
+                    row.text(cursor)
+                };
+                writeln!(out, "{line}")?;
+            }
+            out.flush()?;
+        }
         seen = Some(fleet);
-        after = Some(cursor);
+        after = Some(Cursor {
+            instance: Some(instance),
+            seq: revision,
+        });
     }
+}
+
+/// This watch's own run, so a cursor another process printed is told apart:
+/// the process ID with the time it first answered.
+fn instance() -> u64 {
+    static INSTANCE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *INSTANCE.get_or_init(|| {
+        let started = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis() as u64);
+        (u64::from(std::process::id()) << 40) ^ started
+    })
+}
+
+/// Why the cursor a reader named cannot be continued: another watch printed
+/// it, or the revision is ahead of anything this run handed out.
+fn resume(after: Option<Cursor>, instance: u64, revision: u64) -> Option<Discontinuity> {
+    match after {
+        None => None,
+        Some(cursor) if cursor.instance.is_some_and(|theirs| theirs != instance) => {
+            Some(Discontinuity::AppRestarted)
+        }
+        Some(cursor) if cursor.seq > revision => Some(Discontinuity::UnknownRevision),
+        Some(_) => None,
+    }
+}
+
+/// How long the app's watch request may park: the whole wait when nothing is
+/// recovering, and one rescan while a device is.
+fn park_for(wait: u64, recovering: bool) -> u64 {
+    if recovering { wait.min(RESCAN) } else { wait }
+}
+
+/// The targets the app holds now: its fleet names every device it has open.
+fn held(devices: &[Device]) -> BTreeSet<String> {
+    devices
+        .iter()
+        .filter_map(|device| device.target.clone())
+        .collect()
+}
+
+/// The fleet the watch prints: the app's own rows, then a row for each device
+/// the watch recovers that the app does not hold, ordered by target.
+fn merge<'a>(app: &[Device], recovered: impl Iterator<Item = &'a Device>) -> Fleet {
+    let mut devices = app.to_vec();
+    for row in recovered {
+        if row.target.is_some() && !devices.iter().any(|held| held.target == row.target) {
+            devices.push(row.clone());
+        }
+    }
+    devices.sort_by(|left, right| left.target.cmp(&right.target));
+    Fleet { devices }
 }
 
 /// One difference between the fleet a reader printed and the one the app
 /// sent: a row that appeared, changed or went, or a fleet that continues no
 /// earlier one.
 #[derive(Clone, Debug, PartialEq)]
-enum Change {
+pub(crate) enum Change {
     Agent {
         device: Option<String>,
         agent: Agent,
@@ -118,6 +236,7 @@ enum Change {
     Device {
         device: Option<String>,
         state: Health,
+        failure: Option<Failure>,
         sessions: usize,
         observed_at: Option<u64>,
     },
@@ -130,7 +249,7 @@ enum Change {
 /// Every row that differs between what the reader had and what the app sent,
 /// in the order the fleet lists them. A row is named by its device first, so
 /// two hosts that share session and block IDs stay apart.
-fn changes(seen: Option<&Fleet>, fleet: &Fleet) -> Vec<Change> {
+pub(crate) fn changes(seen: Option<&Fleet>, fleet: &Fleet) -> Vec<Change> {
     let Some(seen) = seen else {
         return fleet.devices.iter().flat_map(appeared).collect();
     };
@@ -180,7 +299,9 @@ fn vanished(device: &Device) -> Vec<Change> {
 /// its connection first, then its agents.
 fn device_changes(old: &Device, now: &Device) -> Vec<Change> {
     let mut rows = Vec::new();
-    if (old.state, old.sessions, old.observed_at) != (now.state, now.sessions, now.observed_at) {
+    if (old.state, old.failure, old.sessions, old.observed_at)
+        != (now.state, now.failure, now.sessions, now.observed_at)
+    {
         rows.push(Change::device(now));
     }
     for agent in &now.agents {
@@ -215,6 +336,7 @@ impl Change {
         Self::Device {
             device: device.target.clone(),
             state: device.state,
+            failure: device.failure,
             sessions: device.sessions,
             observed_at: device.observed_at,
         }
@@ -236,13 +358,20 @@ impl Change {
             Self::Device {
                 device,
                 state,
+                failure,
                 sessions,
                 observed_at,
-            } => json!({
-                "schema": LINE, "cursor": cursor, "change": "device",
-                "device": device, "state": state, "sessions": sessions,
-                "observed_at": observed_at,
-            }),
+            } => {
+                let mut line = json!({
+                    "schema": LINE, "cursor": cursor, "change": "device",
+                    "device": device, "state": state, "sessions": sessions,
+                    "observed_at": observed_at,
+                });
+                if let Some(failure) = failure {
+                    line["failure"] = json!(failure);
+                }
+                line
+            }
             Self::DeviceGone { device } => json!({
                 "schema": LINE, "cursor": cursor, "change": "device_gone",
                 "device": device,
@@ -255,7 +384,7 @@ impl Change {
     }
 
     /// The row as one line, starting with the cursor to resume after it.
-    fn text(&self, cursor: Cursor) -> String {
+    pub(crate) fn text(&self, cursor: Cursor) -> String {
         match self {
             Self::Agent { device, agent } => format!(
                 "{cursor}  {}  {}  {}/{}  {}{}",
@@ -275,6 +404,7 @@ impl Change {
             Self::Device {
                 device,
                 state,
+                failure,
                 sessions,
                 observed_at,
             } => {
@@ -284,8 +414,10 @@ impl Change {
                     "sessions"
                 };
                 let at = observed_at.map_or_else(|| "-".into(), |at| at.to_string());
+                let diagnosis = failure
+                    .map_or_else(String::new, |failure| format!("  {}", failure_of(failure)));
                 format!(
-                    "{cursor}  {}  {}  {sessions} {noun}  observed {at}",
+                    "{cursor}  {}  {}{diagnosis}  {sessions} {noun}  observed {at}",
                     device_word(device.as_deref()),
                     connection_word(*state),
                 )

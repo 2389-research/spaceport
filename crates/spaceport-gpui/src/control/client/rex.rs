@@ -405,7 +405,8 @@ fn state(state: crate::control::protocol::rex::State) -> &'static str {
     }
 }
 
-fn failure_of(failure: Failure) -> &'static str {
+/// The word a device row prints for the diagnosis that stopped it.
+pub(super) fn failure_of(failure: Failure) -> &'static str {
     match failure {
         Failure::Unreachable => "unreachable",
         Failure::AuthorizationDenied => "authorization_denied",

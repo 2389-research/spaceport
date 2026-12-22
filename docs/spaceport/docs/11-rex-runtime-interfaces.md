@@ -25,7 +25,7 @@ bug to file and this document is the claim to re-derive.
 | Recorded capture | `replay::fixture::FORMAT` = 1 (test-only harness) | `crates/spaceport-rex-client/src/replay/fixture.rs` |
 | Doctor report | `DOCTOR_SCHEMA` = 2 | `crates/spaceport-control-protocol/src/protocol/rex.rs` |
 | Fleet report | `rex.fleet.v2` | `crates/spaceport-gpui/src/rex/fleet.rs` |
-| Watch change line | `rex.change.v2` | `crates/spaceport-gpui/src/control/client/rex/watch.rs` |
+| Watch change line | `rex.change.v3` | `crates/spaceport-gpui/src/control/client/rex/watch.rs` |
 
 Negotiation is per device, not per app run: one window can observe a device on this build, one
 upgraded first and one still behind, and each answers for itself. A device on another revision,
@@ -366,10 +366,18 @@ Left open, with its owner:
   `supervisor::TICK` on the executor, feeds the clock reading (`SleepClock`, `NetworkChanges`) and
   opens the device through `recover_rex`, and makes no decision of its own. What stays in GPUI
   for now: the terminal worker thread and `Mailbox` (`core_terminals/`) and that executor
-  adapter. Supervision without a window (driving the same loop from a run with no window) is
-  still [#1047](https://github.com/2389-research/spaceport/issues/1047)'s.
+  adapter. Slice 3 of #1047 gave supervision a windowless run: a `spaceport rex watch` process
+  holds a `Session` per eligible saved device the app does not hold (saved, automatic and
+  confirmed, with an address the client can parse) and drives `supervisor::arm` / `step` on its
+  own thread with a real clock (one `TICK`, with the same sleep and network readings) over
+  `spaceport-rex-client`'s verified connection — `control/client/rex/watch/recover.rs`. A
+  review-only end prints the device's `failure` on its change line and stops that device alone;
+  the watch hands a device back the moment the app's fleet holds it, and nothing is replayed.
+  `rex.change.v3` adds that `failure` to a device line, and the watch mints its own cursor
+  (`instance` and revision) instead of the app's `Ticker`.
   Slice 4 of #1046 settled the CLI read path: `rex list`, `agents`, `doctor`, `receipt` and
-  `watch` answer from state the run already holds, with no window and nothing started, and
+  `watch` answer from state the run already holds, with no window and nothing started (except
+  that `watch` recovers a saved device the app does not hold, above), and
   `Unsupported` now means exactly one thing — Rex is off in this run (no saved device catalog and
   an empty fleet registry). A run with Rex on and nothing registered answers instead: the empty
   `rex.fleet.v1` document from `agents`, a `watch` first wake on the empty fleet, the runtime's own

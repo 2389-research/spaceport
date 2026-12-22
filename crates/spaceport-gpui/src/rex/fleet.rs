@@ -5,6 +5,7 @@ use crate::control::Cursor;
 use gpui::App;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use spaceport_control_protocol::protocol::rex::Failure;
 use spaceport_rex_client::{Owner, Unknown};
 
 /// Every connected Rex device and the agents its roster names, each device's
@@ -63,6 +64,11 @@ pub(crate) struct Device {
     pub(crate) target: Option<String>,
     /// How the connection is doing, which says nothing about its agents.
     pub(crate) state: Health,
+    /// The diagnosis that stopped this device, when one did: the one word that
+    /// says a person has to settle it, or the loss the curve is waiting out.
+    /// Absent while the device is connecting or live.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) failure: Option<Failure>,
     /// Unix seconds of that device's last complete observation.
     pub(crate) observed_at: Option<u64>,
     pub(crate) sessions: usize,
@@ -181,6 +187,30 @@ impl Fleet {
 }
 
 impl Device {
+    /// One device's row from its connection record and the roster it holds. A
+    /// device with no roster yet reports its connection and diagnosis alone.
+    pub(crate) fn of(
+        target: Option<String>,
+        state: Health,
+        failure: Option<Failure>,
+        observation: Option<&Observation>,
+    ) -> Self {
+        Self {
+            target,
+            state,
+            failure,
+            observed_at: observation.map(|observation| observation.observed_at()),
+            sessions: observation.map_or(0, |observation| observation.spaces.len()),
+            agents: observation.map_or_else(Vec::new, |observation| {
+                observation
+                    .rows
+                    .iter()
+                    .filter_map(|row| Agent::of(row, observation))
+                    .collect()
+            }),
+        }
+    }
+
     /// The target in lower case, empty when a window's own surface has none.
     fn target_name(&self) -> String {
         self.target.as_deref().unwrap_or_default().to_lowercase()
@@ -370,20 +400,12 @@ impl Document {
 
 impl Monitor {
     pub(crate) fn fleet_device(&self) -> Device {
-        let observation = self.observation.as_ref();
-        Device {
-            target: self.device.as_deref().map(str::to_owned),
-            state: self.session.health(),
-            observed_at: observation.map(|observation| observation.observed_at),
-            sessions: observation.map_or(0, |observation| observation.spaces.len()),
-            agents: observation.map_or_else(Vec::new, |observation| {
-                observation
-                    .rows
-                    .iter()
-                    .filter_map(|row| Agent::of(row, observation))
-                    .collect()
-            }),
-        }
+        Device::of(
+            self.device.as_deref().map(str::to_owned),
+            self.session.health(),
+            self.session.failure(),
+            self.observation.as_ref(),
+        )
     }
 }
 

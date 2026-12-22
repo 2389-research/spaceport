@@ -242,10 +242,14 @@ spaceport rex watch [--after INSTANCE:REVISION] [--wait SECONDS]
     Those rows as they change: one line per changed row, starting with the
     cursor to resume after it. The first wake prints every row. --json writes
     one JSON object per line instead, and --jsonl is the same. --after asks
-    for changes since a cursor a line carried; a cursor this app run cannot
+    for changes since a cursor a line carried; a cursor this watch run cannot
     continue starts the stream with a resnapshot line instead of pretending
-    the rows continue. --wait is how long one request waits for a change
-    (up to 600 seconds, 300 by default). Exits 8 when Rex is disabled.
+    the rows continue. A saved device the app does not hold that connects by
+    itself is opened and kept by the watch, and a lost connection is retried
+    on the runtime's curve; a device whose identity changed stops on review
+    and its line carries the failure. --wait is how long one request waits
+    for a change (up to 600 seconds, 300 by default). Exits 8 when Rex is
+    disabled.
 spaceport rex attention [QUERY] [--target TARGET] [--unread] [--history] [--snoozed]
     The agents that finished, failed or need a decision, including events from
     before this app run. QUERY matches a device, session, block, report, kind,

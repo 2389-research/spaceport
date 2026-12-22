@@ -273,15 +273,25 @@ fn refusal(result: &crate::Result<Output>) -> u8 {
 }
 
 /// Runs the loop against the scripted app, which refuses once it is done.
-fn watch(json: bool, script: Vec<Value>) -> (String, crate::Result<Output>) {
+/// A watch recovers no saved device here: the app's fleet is all it reads.
+fn watch_after(
+    after: Option<Cursor>,
+    json: bool,
+    script: Vec<Value>,
+) -> (String, crate::Result<Output>) {
     SCRIPT.with_borrow_mut(|script_now| *script_now = script);
     let context = Context {
         transport: scripted,
         ..Context::new(false, None)
     };
+    let mut recovered = recover::Recovering::none();
     let mut out = Vec::new();
-    let result = follow(None, 30, json, &mut out, &context);
+    let result = follow(after, 30, json, &mut out, &context, &mut recovered);
     (String::from_utf8(out).unwrap(), result)
+}
+
+fn watch(json: bool, script: Vec<Value>) -> (String, crate::Result<Output>) {
+    watch_after(None, json, script)
 }
 
 #[test]
@@ -314,12 +324,17 @@ fn the_loop_prints_the_rows_of_each_wake_and_stops_with_the_app() {
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
     assert_eq!(lines.len(), 3, "{printed}");
+    let instance = instance();
     assert_eq!(
         lines
             .iter()
             .map(|line| line["cursor"].clone())
             .collect::<Vec<_>>(),
-        [json!("7:1"), json!("7:1"), json!("7:2")]
+        [
+            json!(format!("{instance}:1")),
+            json!(format!("{instance}:1")),
+            json!(format!("{instance}:2")),
+        ]
     );
     assert_eq!(lines[2]["change"], "agent");
     assert_eq!(lines[2]["agent"]["state"], "blocked");
@@ -329,7 +344,15 @@ fn the_loop_prints_the_rows_of_each_wake_and_stops_with_the_app() {
 
 #[test]
 fn a_resumed_stream_that_cannot_continue_reprints_every_row() {
-    let (printed, result) = watch(
+    let instance = instance();
+    // A cursor another watch printed cannot be continued: the reader gets a
+    // resnapshot line and then every row again.
+    let from = Cursor {
+        instance: Some(instance.wrapping_add(1)),
+        seq: 4,
+    };
+    let (printed, result) = watch_after(
+        Some(from),
         false,
         vec![wake(
             vec![device(
@@ -338,16 +361,61 @@ fn a_resumed_stream_that_cannot_continue_reprints_every_row() {
                 vec![agent("s", "a", "blocked")],
             )],
             4,
-            Some("app_restarted"),
+            None,
         )],
+    );
+    let cursor = format!("{instance}:1");
+    assert_eq!(
+        printed.lines().collect::<Vec<_>>(),
+        [
+            format!("{cursor}  resnapshot  app_restarted"),
+            format!("{cursor}  lab  live  1 session  observed 42"),
+            format!("{cursor}  lab  blocked  s/a  pi · a · web"),
+        ]
+    );
+    assert_eq!(refusal(&result), exit::UNSUPPORTED);
+}
+
+#[test]
+fn a_revision_this_watch_never_handed_out_is_not_continued() {
+    let instance = instance();
+    let from = Cursor {
+        instance: Some(instance),
+        seq: 9,
+    };
+    let (printed, result) = watch_after(
+        Some(from),
+        false,
+        vec![wake(vec![device(Some("lab"), "live", vec![])], 9, None)],
     );
     assert_eq!(
         printed.lines().collect::<Vec<_>>(),
         [
-            "7:4  resnapshot  app_restarted",
-            "7:4  lab  live  1 session  observed 42",
-            "7:4  lab  blocked  s/a  pi · a · web",
+            format!("{instance}:1  resnapshot  unknown_revision"),
+            format!("{instance}:1  lab  live  1 session  observed 42"),
         ]
+    );
+    assert_eq!(refusal(&result), exit::UNSUPPORTED);
+}
+
+#[test]
+fn a_cursor_within_this_run_is_continued() {
+    let (printed, result) = watch_after(
+        Some(Cursor {
+            instance: None,
+            seq: 0,
+        }),
+        false,
+        vec![wake(vec![device(Some("lab"), "live", vec![])], 1, None)],
+    );
+    // The cursor is this run's own first revision, so it continues: the first
+    // wake prints the rows there were, with no resnapshot line.
+    assert_eq!(
+        printed.lines().collect::<Vec<_>>(),
+        [format!(
+            "{}:1  lab  live  1 session  observed 42",
+            instance()
+        )]
     );
     assert_eq!(refusal(&result), exit::UNSUPPORTED);
 }
@@ -362,4 +430,38 @@ fn an_app_of_another_version_is_unsupported_not_a_stream() {
         assert_eq!(printed, "");
         assert_eq!(refusal(&result), exit::UNSUPPORTED);
     }
+}
+
+#[test]
+fn the_merged_fleet_keeps_the_apps_row_for_a_device_it_holds() {
+    // The app holds `lab`, so its row is the one printed; a device the watch
+    // recovered that the app does not hold is added beside it.
+    let app = fleet(vec![device(Some("lab"), "stale", vec![])]).devices;
+    let recovered = fleet(vec![
+        device(Some("lab"), "live", vec![]),
+        device(Some("studio"), "live", vec![]),
+    ])
+    .devices;
+    let merged = merge(&app, recovered.iter());
+    assert_eq!(
+        merged
+            .devices
+            .iter()
+            .map(|row| (row.target.as_deref(), row.state))
+            .collect::<Vec<_>>(),
+        [(Some("lab"), Health::Stale), (Some("studio"), Health::Live)]
+    );
+}
+
+#[test]
+fn the_targets_the_app_holds_are_those_its_fleet_names() {
+    let app = fleet(vec![
+        device(Some("lab"), "live", vec![]),
+        device(None, "connecting", vec![]),
+    ]);
+    assert_eq!(
+        held(&app.devices),
+        BTreeSet::from(["lab".to_owned()]),
+        "a window's own surface holds no saved device"
+    );
 }
