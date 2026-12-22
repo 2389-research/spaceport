@@ -7,12 +7,13 @@
 //! inside the projected sphere: the storm is round even in a gap much shallower
 //! than it is wide, and the long axis becomes the satellite track.
 
-use super::bench::{
+use crate::ambient::bench::{
     Arc, Bench, SIGN, TURN, arc, arc_points, count, dust, fill, light, line, path, peak, sample,
     seed, ticks, turn,
 };
 use crate::ambient::draw::{G, Ink, Part};
 use core::f64::consts::PI;
+use spaceport_client::protocol::AgentStatus;
 
 /// The cloud bands the storm is streamed with, either side of its equator.
 const BANDS: i32 = 26;
@@ -71,7 +72,7 @@ pub(super) fn plot(g: &mut G, bench: Bench) {
     buoys(g, bench, vertical, q);
     let marks = bench.marks();
     ticks(g, bench, marks, 3.32, |_, _, t, _| track(t));
-    if bench.blocked() > 0 {
+    if bench.count(AgentStatus::Blocked) > 0 {
         for s in SIGN {
             let buoy = oval(PI * 0.5 + s * 0.079, 100.);
             light(g, bench, buoy, 5., 0.6, Ink::Blocked);

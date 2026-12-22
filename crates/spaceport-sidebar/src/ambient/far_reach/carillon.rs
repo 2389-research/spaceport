@@ -9,9 +9,9 @@
 //! pane, and a blocked agent's mark carries the keyline every Far Reach mark
 //! does.
 
-use super::bench::{
-    Arc, Bay, Bench, SIGN, arc, bays, dot, light, line, path, peak, plate, rect, sample, ticks,
-    turn,
+use super::support::{Bay, bays};
+use crate::ambient::bench::{
+    Arc, Bench, SIGN, arc, dot, light, line, path, peak, plate, rect, sample, ticks, turn,
 };
 use crate::ambient::draw::{G, Ink, Part};
 use core::f64::consts::PI;

@@ -12,9 +12,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::*;
+use crate::ambient::bench::{self, Bench, Stock, count, peak, ramp, seed, turn};
 use crate::ambient::census::{self, Census, Unit};
 use crate::ambient::draw::{Draw, Ink, Part};
-use crate::ambient::nearfield::bench::{self, Bench, Stock, count, peak, ramp, seed, turn};
 use crate::ambient::nearfield::support::{Story, bays, relay, story};
 use crate::ambient::stage;
 

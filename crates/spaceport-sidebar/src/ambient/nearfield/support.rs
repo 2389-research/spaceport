@@ -12,10 +12,8 @@
 // `story` and `register` are Ward's; `relay`, `bays` and `modules` are the
 // handoff's helpers for the paired banks and multi-module layouts of Sounder,
 // Cantor, Flashover and Transfer, which slice 3 draws.
-use super::{
-    REVEALS,
-    bench::{Bench, Slice, Stock, clamp, count, ramp, ticks},
-};
+use super::REVEALS;
+use crate::ambient::bench::{Bench, Slice, Stock, clamp, count, ramp, ticks};
 use crate::ambient::draw::G;
 use spaceport_client::protocol::AgentStatus;
 

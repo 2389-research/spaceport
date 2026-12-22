@@ -7,7 +7,7 @@
 //! contours with a marked stake for each counted agent, and the wind carries the
 //! snow further the harder the fleet works.
 
-use super::bench::{
+use crate::ambient::bench::{
     Bench, count, fill, light, line, path, plate, sample, seed, ticks, turn, under,
 };
 use crate::ambient::draw::{G, Ink, Part};
@@ -144,7 +144,7 @@ fn contours(g: &mut G, bench: Bench, q: f64) {
             let contour = sample(32, |t, _| at(t));
             path(g, bench, &contour, 0.58, 1.27, Ink::Muted);
         });
-        let marks = bench.slice(i, levels);
+        let marks = bench.partition(i, levels);
         ticks(g, bench, marks, 2.55, |g, bench, t, j| {
             let (x, y) = at(t);
             line(g, bench, (x, y + 3.), (x, y - 10.), 0.48, 1., Ink::Primary);

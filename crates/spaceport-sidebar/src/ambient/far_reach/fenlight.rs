@@ -6,9 +6,9 @@
 //! glints, and each bank of reeds stands lower than the one behind it, so the
 //! marsh reads in layers.
 
-use super::bench::{
-    Bench, Cell, count, grid, light, line, mark, path, peak, plate, rect, sample, seed, status_ink,
-    turn,
+use super::support::{Cell, grid};
+use crate::ambient::bench::{
+    Bench, count, light, line, mark, path, peak, plate, rect, sample, seed, status_ink, turn,
 };
 use crate::ambient::draw::{G, Ink, Part};
 use spaceport_client::protocol::AgentStatus;

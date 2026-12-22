@@ -12,9 +12,9 @@
 //! the emitters: one mark per counted agent, blocked first, in the ink its row
 //! draws its dot in, so a blocked bed shows as the row's own stop marks.
 
-use super::{
-    bench::{Bench, SIGN, TURN, count, glint, line, path, ray, sample, ticks, turn},
-    support::{modules, relay, story},
+use super::support::{modules, relay, story};
+use crate::ambient::bench::{
+    Bench, SIGN, TURN, count, glint, line, path, ray, sample, ticks, turn,
 };
 use crate::ambient::draw::{G, Ink};
 

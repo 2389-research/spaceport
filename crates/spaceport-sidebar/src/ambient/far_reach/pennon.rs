@@ -7,7 +7,9 @@
 //! stronger bend down the body and opens its fins, and the fleet's marks fly
 //! beside it along the same spine.
 
-use super::bench::{Bench, SIGN, TURN, count, dust, light, path, plate, sample, ticks, turn};
+use crate::ambient::bench::{
+    Bench, SIGN, TURN, count, dust, light, path, plate, sample, ticks, turn,
+};
 use crate::ambient::draw::{G, Ink};
 
 /// The sections the body is jointed into, fewest and most, whatever the gap's

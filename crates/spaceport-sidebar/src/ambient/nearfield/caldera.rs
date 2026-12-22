@@ -11,9 +11,9 @@
 //! The scale along the receiving edge is the roster's own: one mark per counted
 //! agent, blocked first, in the ink its row draws its dot in.
 
-use super::{
-    bench::{Bench, SIGN, TURN, count, glint, line, path, ramp, sample, seed, ticks, turn},
-    support::story,
+use super::support::story;
+use crate::ambient::bench::{
+    Bench, SIGN, TURN, count, glint, line, path, ramp, sample, seed, ticks, turn,
 };
 use crate::ambient::draw::{G, Ink};
 

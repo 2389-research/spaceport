@@ -1,26 +1,49 @@
-//! The bench a Nearfield study draws on: the handoff's unit space, where one
-//! local unit is the same number of panel pixels on both axes, so a keyway's bow
-//! stays round and a cutter keeps its proportions whatever the panel's shape.
+//! The drawing bench the Nearfield and the Far Reach studies share: the handoff's
+//! unit space, where one local unit is the same number of panel pixels on both
+//! axes, so a keyway's bow stays round and a circle stays circular in a gap
+//! shallower than the span a study is composed for; the status mark every one of
+//! them lays down for a counted agent; and the dressing the handoff draws about a
+//! figure.
+//!
 //! Every draw a study makes is placed through here, and every opacity it passes
-//! is the census's, so the fleet lifts the figure exactly once.
+//! is the census's, so the fleet lifts the figure exactly once. `core.js` maps a
+//! local point through one isotropic scale `U`; the [`Unit`] the census measures
+//! with gives that scale, and a study's own x and y are carried into it by
+//! [`Bench::point`] before the stage lays them out.
 //!
 //! A bench nests: [`Bench::inset`] is the handoff's `inset()`, which lays a bay
 //! out at its own origin and scale inside the one it sits in, so a study that
-//! opens several modules writes each module's geometry once.
+//! opens several modules — or draws one body within another — writes each
+//! frame's geometry once.
 //!
 //! Everything here is measured in `f64` and rounded to the painter's `f32` only
 //! as a shape is pushed, as the handoff's own frames are: a study's angles run
 //! through a whole loop and a cut is placed on a ratio of the room, so rounding
-//! either before its sine would move a mark.
+//! either before its sine would move a mark. The doubles reach further than the
+//! sines: a study's angles run to hundreds of radians by the end of a loop, and a
+//! pennon reads its own tangent off the difference of two phases a thousandth of
+//! the loop apart, which the `f32` a census crosses at would move by a hundredth
+//! of a pixel.
 //!
 //! The marks are the fleet's: one per counted agent, in the ink the rows draw
 //! that state in, and each carries a structural keyline so a single-ink panel
-//! still tells a blocked agent from a working one by shape.
+//! still tells a blocked agent from a working one by shape. The dressing — the
+//! haze behind a figure, the bed it sits on, the marks about it — is tagged with
+//! the part the config can drop, so a panel with ornaments off keeps the figure
+//! and the marks and none of the furniture.
+//!
+//! Each family carried a copy of this vocabulary, and the copies had drifted
+//! apart: one `count` snapped a bound a rounding error off a whole number and the
+//! other did not, one read a mark's status straight out of the census and the
+//! other read it as absent where the census lists nobody, and each named its arc
+//! constructors after the shapes its own studies draw. Here there is one of each:
+//! [`count`] snaps, [`Bench::slot`] answers with the status the census lists at
+//! that place or with none, and [`Arc`] carries every constructor either family
+//! drew with. The Nearfield's `fine` term is a field of [`Bench`] because it is
+//! an opacity like any other; the Far Reach reads none of it and passes the
+//! panel's own detail.
 
-// The family's shared vocabulary lands here once, ahead of the nine studies that
-// draw it: Ward draws the bench, the status mark, the ticks and the plate, and
-// `inset` arrives with the modules of slice 3.
-use super::super::{
+use super::{
     census::{Census, Unit},
     draw::{G, Ink, Part},
     stage,
@@ -31,22 +54,19 @@ use spaceport_client::protocol::AgentStatus;
 /// it, so the loop closes without a seam.
 pub(super) const TURN: f64 = std::f64::consts::TAU;
 
-/// The two directions a figure is drawn to both sides of its centre line in:
-/// `core.js`'s `sign`, the pair every mirrored cut is drawn in.
+/// The two directions a figure is drawn to both sides of its centre line in, left
+/// and right or up and down: `core.js`'s `sign`, the pair every mirrored or
+/// symmetric mark of the handoff is drawn in.
 pub(super) const SIGN: [f64; 2] = [-1., 1.];
 
 /// How many steps an arc is sampled in when a study names none: `core.js`'s own
-/// default, which every ring and rim in the handoff is cut into.
+/// default, which every ring and rim in the handoff is cut into unless it says
+/// otherwise.
 const ARC_STEPS: usize = 36;
 
 /// The steps the halo round a lamp is cut into: `core.js`'s own fourteen, small
 /// enough that the nested fills read as a glow rather than a ring.
 const LIGHT_STEPS: usize = 14;
-
-/// The smallest stud a lamp carries, in the gap's own units: the handoff's own
-/// floor, which its inset frames do not scale, so a lamp in a bay keeps a stud
-/// the panel can see.
-const LAMP_FLOOR: f64 = 1.4;
 
 /// The share of its slow harmonic a sway keeps at no load: the census's own,
 /// read in the doubles a study's geometry is measured in.
@@ -80,7 +100,7 @@ pub(super) struct Bench<'a> {
 impl<'a> Bench<'a> {
     /// The bench a frame is drawn on: `census` counted, laid out in `unit`, in a
     /// gap whose half-width and half-height are `half` local units, with `fine`
-    /// of the panel's detail showing.
+    /// of the panel's own detail showing.
     pub(super) fn new(census: &'a Census, unit: Unit, half: (f64, f64), fine: f64) -> Self {
         Self {
             census,
@@ -93,9 +113,9 @@ impl<'a> Bench<'a> {
     }
 
     /// This bench carried to a frame `at` local units from the gap's middle and
-    /// `scale` times its size: how a study draws one bay in the numbers it was
-    /// drawn to. Only the geometry moves — the marks, the sway and the census
-    /// are the gap's whichever frame a figure sits in.
+    /// `scale` times its size: how a study draws one bay, or one body, in the
+    /// numbers it was drawn to. Only the geometry moves — the marks, the sway
+    /// and the census are the gap's whichever frame a figure sits in.
     pub(super) fn inset(self, at: (f64, f64), scale: f64) -> Self {
         Self { at, scale, ..self }
     }
@@ -125,6 +145,11 @@ impl<'a> Bench<'a> {
     /// loop's angle `q`: [`Census::sway`]'s own reading of the fleet, crossed in
     /// the doubles a study measures its geometry in. `turns` is a whole number of
     /// turns in the loop, so the sway closes with it.
+    ///
+    /// A phase is carried through a sine of a large radius, and a pennon reads
+    /// its own tangent off the difference of two of them a thousandth of the
+    /// loop apart: the `f32` a census crosses at would move a mark there by a
+    /// hundredth of a pixel.
     pub(super) fn sway(self, q: f64, bias: f64, turns: u32) -> f64 {
         let load = self.load();
         SWAY * (1. - load) * (q + bias).sin() + load * (turns as f64 * q + bias).sin()
@@ -138,12 +163,14 @@ impl<'a> Bench<'a> {
     /// The `i`th of `n` modules' marks: `core.js`'s `partition()`, which hands
     /// module `i` of `n` every `n`th mark from `i` on, so the modules' shares are
     /// disjoint and an empty one draws nothing rather than repeating a
-    /// neighbour's agents.
+    /// neighbour's agents. It is how a study that opens several modules gives each
+    /// one a share of the fleet of its own.
     pub(super) fn partition(self, i: usize, n: usize) -> Slice<'a> {
         Slice::part(self.census, i, n)
     }
 
-    /// How many agents the fleet reports in `status`, over the whole fleet.
+    /// How many agents the fleet reports in `status`, over the whole fleet: what
+    /// a study reads to light a warning mark its margins have room for.
     pub(super) fn count(self, status: AgentStatus) -> usize {
         self.census.count(status)
     }
@@ -226,20 +253,21 @@ impl<'a> Slice<'a> {
         self.slots[self.at + j * self.stride]
     }
 
-    /// How many of the share's agents stand in `status`: `core.js`'s `c.n`
-    /// read on a partition, which a module sizes its own machinery from.
+    /// How many of the share's agents stand in `status`: `core.js`'s `c.n` read
+    /// on a partition, which a module sizes its own machinery from and a study
+    /// asks when it lights a warning only for the room its own module holds.
     pub(super) fn count(self, status: AgentStatus) -> usize {
         (0..self.len()).filter(|&j| self.get(j) == status).count()
     }
 }
 
 /// A number in 0..1 for `i` and `j`, hashed from them alone: every launch
-/// scatters the same field, and a test can name a cut's place.
+/// scatters the same field, and a test can name a mark's place.
 ///
 /// The handoff's scatter is `n / 10000` in doubles, so the steps are divided here
 /// rather than carried through the `f32` [`stage::hash()`] hands the other
-/// families: a study lays a cut on the step its own count multiplies, and one
-/// step's width of `f32` noise moves that cut a pixel.
+/// families: a study lays a mark on the step its own count multiplies, and one
+/// step's width of `f32` noise moves that mark a pixel.
 pub(super) fn seed(i: i32, j: i32) -> f64 {
     f64::from(stage::hash_units(i, j)) / 10_000.
 }
@@ -251,7 +279,7 @@ pub(super) fn turn(g: &G) -> f64 {
 }
 
 /// `n` with its fraction dropped, held between `lo` and `hi`: the handoff's
-/// `count`, which every layout derives its station, column and module counts
+/// `count`, which every layout derives its station, column, row and module counts
 /// with.
 ///
 /// A study derives its bound from the gap's own extents, and those carry the
@@ -269,6 +297,24 @@ pub(super) fn count(n: f64, lo: usize, hi: usize) -> usize {
     (snap.floor().max(lo as f64).min(hi as f64)) as usize
 }
 
+/// How many whole numbers lie under `limit`, which is how many times
+/// `core.js`'s `for (j = 0; j < limit; j++)` runs.
+///
+/// A study derives its bound from the gap's own extents, and those carry the
+/// stage's `f32` scales, so a bound the handoff measures as a whole number can
+/// land a millionth above it here. A bound that close to a whole number counts
+/// as that number: the alternative is one extra hairline in a gap whose ratio
+/// happens to make the count exact.
+pub(super) fn under(limit: f64) -> usize {
+    let whole = limit.round();
+    let snap = if (limit - whole).abs() <= limit.abs() * 3e-7 {
+        whole
+    } else {
+        limit
+    };
+    if snap <= 0. { 0 } else { snap.ceil() as usize }
+}
+
 /// `x` held between 0 and 1.
 pub(super) fn clamp(x: f64) -> f64 {
     x.clamp(0., 1.)
@@ -280,8 +326,8 @@ pub(super) fn ramp(a: f64, b: f64, x: f64) -> f64 {
     x * x * (3. - 2. * x)
 }
 
-/// A spike that peaks at 1 where its argument is zero: the kernel a mote's breath
-/// and a spark's flash are both drawn with.
+/// A spike that peaks at 1 where its argument is zero: the kernel a mote's breath,
+/// a spark's flash, a storm band and a firefly's glow are all drawn with.
 pub(super) fn peak(x: f64) -> f64 {
     (0.5 + 0.5 * x.cos()).powi(5)
 }
@@ -311,7 +357,7 @@ pub(super) fn arc_points(
 }
 
 /// A closed shape of `n` sides about `at`, `r` out, turned `angle` radians: a
-/// diamond at four — the handoff's done mark.
+/// diamond at four — the handoff's done mark and a reed's head.
 pub(super) fn polygon(at: (f64, f64), r: f64, n: usize, angle: f64) -> Vec<(f64, f64)> {
     sample(n, |f, _| {
         let turn = angle + TURN * f;
@@ -319,13 +365,13 @@ pub(super) fn polygon(at: (f64, f64), r: f64, n: usize, angle: f64) -> Vec<(f64,
     })
 }
 
-/// The local points `p` drawn as one stroke `width` wide, or as the area they
+/// The local `points` drawn as one stroke `width` wide, or as the area they
 /// enclose when `width` is zero, at the opacity the fleet's load leaves them:
 /// [`G::shaded`]'s draw, reached through the bench's units and the census's glow.
-pub(super) fn path(g: &mut G, bench: Bench, p: &[(f64, f64)], a: f64, width: f64, ink: Ink) {
+pub(super) fn path(g: &mut G, bench: Bench, points: &[(f64, f64)], a: f64, width: f64, ink: Ink) {
     // The handoff drops a shape this faint before it reaches the painter, so a
     // near-zero term costs nothing either way.
-    if a <= 0.001 || p.len() < 2 {
+    if a <= 0.001 || points.len() < 2 {
         return;
     }
     let alpha = if width > 0. {
@@ -333,10 +379,10 @@ pub(super) fn path(g: &mut G, bench: Bench, p: &[(f64, f64)], a: f64, width: f64
     } else {
         bench.census.fill(a as f32, ink)
     };
-    let drawn = p.iter().map(|&at| bench.point(at)).collect::<Vec<_>>();
+    let drawn = points.iter().map(|&at| bench.point(at)).collect::<Vec<_>>();
     // The handoff's floor is on a shape's own opacity, which the guard above
     // already asked; the painter's own floor on the lit alpha would drop a faint
-    // mark the handoff's frame still holds.
+    // mark the handoff's frame still holds (snowpack at the 60 px gap).
     g.shaded(
         &drawn,
         alpha,
@@ -345,17 +391,17 @@ pub(super) fn path(g: &mut G, bench: Bench, p: &[(f64, f64)], a: f64, width: f64
     );
 }
 
-/// The area `p` encloses, at `a`.
-pub(super) fn fill(g: &mut G, bench: Bench, p: &[(f64, f64)], a: f64, ink: Ink) {
-    path(g, bench, p, a, 0., ink);
+/// The area `points` enclose, at `a`.
+pub(super) fn fill(g: &mut G, bench: Bench, points: &[(f64, f64)], a: f64, ink: Ink) {
+    path(g, bench, points, a, 0., ink);
 }
 
-/// The points `p` with the first repeated at the end, so a stroke closes the
-/// shape it traces: `core.js`'s `closed()`.
-pub(super) fn closed(p: &[(f64, f64)]) -> Vec<(f64, f64)> {
-    let mut edge = Vec::with_capacity(p.len() + 1);
-    edge.extend_from_slice(p);
-    if let Some(&first) = p.first() {
+/// `points` with its first point repeated at the end, so a stroke closes the shape
+/// it traces: `core.js`'s `closed()`.
+pub(super) fn closed(points: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    let mut edge = Vec::with_capacity(points.len() + 1);
+    edge.extend_from_slice(points);
+    if let Some(&first) = points.first() {
         edge.push(first);
     }
     edge
@@ -414,7 +460,8 @@ pub(super) fn rect(g: &mut G, bench: Bench, at: (f64, f64), size: (f64, f64), a:
     );
 }
 
-/// A square `r` across centred on `at`: a stud, a bolt, an eye.
+/// A square `r` across centred on `at`: a stud, a bolt, an eye, a return or a
+/// node.
 pub(super) fn dot(g: &mut G, bench: Bench, at: (f64, f64), r: f64, a: f64, ink: Ink) {
     rect(g, bench, (at.0 - r / 2., at.1 - r / 2.), (r, r), a, ink);
 }
@@ -433,8 +480,8 @@ pub(super) struct Arc {
 }
 
 impl Arc {
-    /// The whole ring a bow, a wheel or a rim is drawn round, in the handoff's own
-    /// thirty-six steps.
+    /// The whole ring a bow, a wheel, a body or a rim is drawn round, in the
+    /// handoff's own thirty-six steps.
     pub(super) fn ring(at: (f64, f64), r: f64) -> Self {
         Self {
             at,
@@ -460,8 +507,21 @@ impl Arc {
         }
     }
 
+    /// The part of the ring of `r` about `at` from `start` through `span` radians:
+    /// [`Arc::ring`] and [`Arc::sweep`] in one, for a study that builds a rim
+    /// without drawing the whole ring first.
+    pub(super) fn of(at: (f64, f64), r: f64, start: f64, span: f64) -> Self {
+        Self::ring(at, r).sweep(start, span)
+    }
+
+    /// The same arc squashed `aspect` across, as a projected ring is.
+    pub(super) fn squashed(self, aspect: f64) -> Self {
+        Self { aspect, ..self }
+    }
+
     /// The same arc cut into `steps` segments: a small turned ring is cut coarser
-    /// than a bow, and the handoff says which.
+    /// than a bow and a rim seen at a distance coarser than a lit body, and the
+    /// handoff says which.
     pub(super) fn steps(self, steps: usize) -> Self {
         Self { steps, ..self }
     }
@@ -490,26 +550,31 @@ pub(super) fn arc(g: &mut G, bench: Bench, arc: Arc, a: f64, width: f64, ink: In
     );
 }
 
-/// A body with a structural outline: the area `p` encloses filled at `a`, the
+/// A body with a structural outline: the area `points` enclose filled at `a`, the
 /// outline drawn at `b` in `ink` and, for a status ink, the same outline in the
 /// primary ink underneath, so a pale state against a light panel still reads as a
 /// separate shape.
 pub(super) fn plate(
     g: &mut G,
     bench: Bench,
-    p: &[(f64, f64)],
+    points: &[(f64, f64)],
     a: f64,
     b: f64,
     ink: Ink,
     width: f64,
 ) {
-    fill(g, bench, p, a, ink);
-    let edge = closed(p);
+    fill(g, bench, points, a, ink);
+    let edge = closed(points);
     if ink != Ink::Primary && ink != Ink::Muted {
         path(g, bench, &edge, 0.55, width + 1.23, Ink::Primary);
     }
     path(g, bench, &edge, b, width, ink);
 }
+
+/// The least a lamp's stud is drawn across, in the gap's own units: a lamp at the
+/// back of a bay drawn smaller than the gap keeps its bright eye rather than
+/// shrinking it away.
+const STUD: f64 = 1.4;
 
 /// A lamp `r` across at `at`: four nested fills of falling opacity and a bright
 /// stud, so it reads as a glow rather than a disc. `core.js`'s `light()`.
@@ -524,8 +589,10 @@ pub(super) fn light(g: &mut G, bench: Bench, at: (f64, f64), r: f64, a: f64, ink
         );
     }
     // The handoff's inset scales a lamp's radius before the floor applies, so a
-    // bay's stud is the gap's own floor rather than the bay's share of it.
-    let stud = (LAMP_FLOOR / bench.scale).max(r * 0.25);
+    // bay's stud is the gap's own floor rather than the bay's share of it: a light
+    // is drawn at the size it was composed at however far the frame it sits in was
+    // scaled down.
+    let stud = (STUD / bench.scale).max(r * 0.25);
     dot(g, bench, at, stud, a, ink);
 }
 
@@ -546,13 +613,13 @@ pub(super) fn glint(g: &mut G, bench: Bench, at: (f64, f64), r: f64, e: f64, ink
     path(g, bench, &star, 0.59 * e, 1.72, ink);
 }
 
-/// The stroke `p` drawn three times over — a wide faint halo, a narrow middle
-/// and the bright line itself — so a single chord reads as a beam. `core.js`'s
-/// `ray()`.
-pub(super) fn ray(g: &mut G, bench: Bench, p: &[(f64, f64)], a: f64, width: f64, ink: Ink) {
-    path(g, bench, p, a * 0.09, width * 8., ink);
-    path(g, bench, p, a * 0.23, width * 3., ink);
-    path(g, bench, p, a, width, ink);
+/// The stroke through `points` drawn three times over — a wide faint halo, a
+/// narrow middle and the bright line itself — so a single chord reads as a beam.
+/// `core.js`'s `ray()`.
+pub(super) fn ray(g: &mut G, bench: Bench, points: &[(f64, f64)], a: f64, width: f64, ink: Ink) {
+    path(g, bench, points, a * 0.09, width * 8., ink);
+    path(g, bench, points, a * 0.23, width * 3., ink);
+    path(g, bench, points, a, width, ink);
 }
 
 /// The mark one counted agent is drawn as, `r` out about `at`: a structural
@@ -645,8 +712,8 @@ pub(super) fn status_ink(status: AgentStatus) -> Ink {
 
 /// The mark `loc` places for each of `marks`, `r` out: one per counted agent,
 /// spread evenly along whatever run the frame has room for. `loc` may draw as it
-/// places — a coupling under a mark is part of the figure — so it is handed the
-/// frame it draws in.
+/// places — a coupling or a stake under a mark is part of the figure — so it is
+/// handed the frame it draws in.
 pub(super) fn ticks(
     g: &mut G,
     bench: Bench,

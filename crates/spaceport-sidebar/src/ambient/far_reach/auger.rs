@@ -7,7 +7,7 @@
 //! collar's guard lights in the blocked ink while a job is held, and the fleet's
 //! marks stand down the bore either side of it.
 
-use super::bench::{
+use crate::ambient::bench::{
     Bench, SIGN, TURN, count, dot, fill, light, line, path, plate, rect, sample, seed, ticks, turn,
     under,
 };

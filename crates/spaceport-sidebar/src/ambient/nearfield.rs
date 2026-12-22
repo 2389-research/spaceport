@@ -20,8 +20,8 @@
 //! Each study is ported into its own module beside this one and named in
 //! [`STUDIES`], in the handoff's own order, so a study can be read beside its
 //! original. What all ten share — the bench their figures are laid out on, the
-//! status mark, the reveal, the bays a roomy gap earns — is [`bench`]'s and
-//! [`support`]'s.
+//! status mark, the reveal, the bays a roomy gap earns — is the ambient
+//! [`bench`](crate::ambient::bench)'s and this family's [`support`]'s.
 //!
 //! The handoff marks no ornament groups of its own: every shape a study draws is
 //! the machine. Each study therefore tags its whole figure [`Part::Figure`], so
@@ -35,13 +35,13 @@
 //! families do.
 
 use super::{
+    bench::Bench,
     census::{self, Unit},
     draw::{Draw, Frame, G, Ink, Part},
     fleet::Fleet,
     stage,
 };
 
-mod bench;
 mod caldera;
 mod cantor;
 mod cascade;
@@ -53,8 +53,6 @@ mod sounder;
 mod support;
 mod transfer;
 mod ward;
-
-use bench::Bench;
 
 /// The height each study is composed for, in local pixels, in the handoff's
 /// order — Keel, Sounder, Cantor, Flashover, Transfer, Chit, Pinion, Caldera,

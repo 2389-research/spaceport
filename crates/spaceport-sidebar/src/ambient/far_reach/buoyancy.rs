@@ -6,9 +6,10 @@
 //! lean apart on their bay's own sway, work heats the burner under each bag, and
 //! a blocked crew keeps its ballast suspended below the gondola.
 
-use super::bench::{
-    Arc, Bench, SIGN, Slice, arc, bays, dot, light, line, path, plate, rect, sample, seed, ticks,
-    turn, under,
+use super::support::bays;
+use crate::ambient::bench::{
+    Arc, Bench, SIGN, Slice, arc, dot, light, line, path, plate, rect, sample, seed, ticks, turn,
+    under,
 };
 use crate::ambient::draw::{G, Ink, Part};
 use core::f64::consts::PI;
@@ -183,7 +184,7 @@ fn sway_of(bench: Bench, i: usize, q: f64) -> f64 {
 fn crew(g: &mut G, whole: Bench, bench: Bench, i: usize, bays: usize, marks: Slice<'_>, q: f64) {
     let sway = sway_of(bench, i, q);
     for s in SIGN {
-        let side = whole.slice(i + if s > 0. { bays } else { 0 }, bays * 2);
+        let side = whole.partition(i + if s > 0. { bays } else { 0 }, bays * 2);
         let stay = |t: f64| (s * (55. + 19. * (PI * t).sin()), t * 158. - 87.);
         path(
             g,

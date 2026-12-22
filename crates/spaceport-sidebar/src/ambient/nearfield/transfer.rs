@@ -11,11 +11,9 @@
 //! middle are the roster's own: one per counted agent, blocked first, in the ink
 //! its row draws its dot in, divided between the reservoirs.
 
-use super::{
-    bench::{
-        Bench, SIGN, Stock, TURN, dot, fill, glint, light, line, path, polar, sample, ticks, turn,
-    },
-    support::{Bay, Story, modules, relay, story},
+use super::support::{Bay, Story, modules, relay, story};
+use crate::ambient::bench::{
+    Bench, SIGN, Stock, TURN, dot, fill, glint, light, line, path, polar, sample, ticks, turn,
 };
 use crate::ambient::draw::{G, Ink};
 use spaceport_client::protocol::AgentStatus;

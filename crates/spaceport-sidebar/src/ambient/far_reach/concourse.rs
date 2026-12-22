@@ -7,7 +7,9 @@
 //! panel. Every counted agent is a mark under one bank, and the gates at the head
 //! and foot of a bank light while any agent of that bank is blocked.
 
-use super::bench::{Bench, count, dot, line, path, peak, plate, rect, sample, ticks, turn};
+use crate::ambient::bench::{
+    Bench, count, dot, line, path, peak, plate, rect, sample, ticks, turn,
+};
 use crate::ambient::draw::{G, Ink};
 use spaceport_client::protocol::AgentStatus;
 
@@ -41,7 +43,7 @@ pub(super) fn plot(g: &mut G, bench: Bench) {
                 w,
                 pitch,
             };
-            let marks = bench.slice(deck * cols + col, decks * cols);
+            let marks = bench.partition(deck * cols + col, decks * cols);
             stair(g, bench, bank);
             line(
                 g,

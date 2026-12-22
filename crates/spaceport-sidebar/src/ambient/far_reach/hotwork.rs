@@ -8,9 +8,9 @@
 //! engages the station's retaining clamps in the blocked ink, and the seam
 //! throws more sparks the harder the fleet works.
 
-use super::bench::{
-    Arc, Bench, SIGN, Slice, arc, bays, dot, light, line, path, plate, rect, sample, seed, ticks,
-    turn,
+use super::support::bays;
+use crate::ambient::bench::{
+    Arc, Bench, SIGN, Slice, arc, dot, light, line, path, plate, rect, sample, seed, ticks, turn,
 };
 use crate::ambient::draw::{G, Ink, Part};
 use core::f64::consts::PI;

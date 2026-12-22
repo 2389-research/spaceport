@@ -8,8 +8,9 @@
 //! grain in the air are all the fleet's own load, and a still room draws the
 //! glasses half full and no cascade at all.
 
-use super::bench::{
-    Arc, Bench, SIGN, Slice, arc, bays, dot, fill, light, line, path, sample, seed, ticks, turn,
+use super::support::bays;
+use crate::ambient::bench::{
+    Arc, Bench, SIGN, Slice, arc, dot, fill, light, line, path, sample, seed, ticks, turn,
 };
 use crate::ambient::draw::{G, Ink, Part};
 use core::f64::consts::PI;

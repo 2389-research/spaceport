@@ -8,9 +8,10 @@
 //! with each lamp's rings scaled to the distance between its neighbours rather
 //! than to the panel.
 
-use super::bench::{
-    Arc, Bench, TURN, arc, arc_points, count, grid, light, line, mark, plate, polygon, seed,
-    status_ink, turn,
+use super::support::grid;
+use crate::ambient::bench::{
+    Arc, Bench, TURN, arc, arc_points, count, light, line, mark, plate, polygon, seed, status_ink,
+    turn,
 };
 use crate::ambient::draw::{G, Ink};
 
@@ -81,7 +82,7 @@ pub(super) fn plot(g: &mut G, bench: Bench) {
         }
         // The lamp's float: a hexagon laid flat on the water, so it reads as
         // floating rather than standing in the cistern.
-        let float = polygon(u, v, r, 6, 0.)
+        let float = polygon((u, v), r, 6, 0.)
             .into_iter()
             .map(|(x, y)| (x, v + 0.62 * (y - v)))
             .collect::<Vec<_>>();
