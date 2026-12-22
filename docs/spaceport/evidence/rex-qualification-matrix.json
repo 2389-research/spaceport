@@ -59,9 +59,9 @@
       "transport": "local",
       "platform": "macos",
       "interaction": "split-switch",
-      "status": "passed",
+      "status": "unrun",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "anchor": "evidence/rex-r0.md \u2014 Workspace preview: clicking a workspace changed the tab list, and choosing the split tab restored the prompt on the left"
+      "reason": "no recorded run yet: R0's split-tab check ran on the live Linux (SSH) sessions, not a local one; the cell is owned by #1053 (#1072 slices 3-4 fill it)"
     },
     {
       "transport": "local",
@@ -101,7 +101,7 @@
       "interaction": "create",
       "status": "passed",
       "command": "SPACEPORT_REX_TEST_HOST=local:// SPACEPORT_REX_TEST_SESSION=<session> cargo test --locked -p spaceport-gpui --features integration-test --test live_gui rex_device::native_rex_device -- --ignored --exact",
-      "anchor": "evidence/rex-r0.md \u2014 Direct and local devices on macOS: the --app probe created a tab, a split and a workspace through another client and the app reported their native IDs"
+      "anchor": "evidence/rex-r0.md \u2014 Direct and local devices on macOS and Device switching and links: --devices switched to the Mac and created a workspace there, and the device probe created a workspace on the selected local target and observed an external tab"
     },
     {
       "transport": "local",

@@ -4,7 +4,7 @@
 
 Statuses are exactly `passed`, `failed`, `unsupported` and `unrun` — never an inferred pass (D81). A `passed` cell cites the anchor that carries its pass: the R0 section that ran it (an ignored test name is not a recorded run). Mobile and rollout are not this matrix's: they stay with [#552](https://github.com/2389-research/spaceport/issues/552) and [#554](https://github.com/2389-research/spaceport/issues/554).
 
-**What has run** (R0, `evidence/rex-r0.md`): the macOS client on a private local socket and over SSH to a Linux host — 23 cells are `passed`, each anchored to the R0 section that ran it. The 55 `unrun` cells name their owner: every `linux` platform cell and IME (no run recorded), ssh paste (R0's own limits: interrupted paste was not qualified), and every `tailscale` cell (#1068 — only identity checks ran, no session opened).
+**What has run** (R0, `evidence/rex-r0.md`): the macOS client on a private local socket and over SSH to a Linux host — 22 cells are `passed`, each anchored to the R0 section that ran it. The 56 `unrun` cells name their owner: every `linux` platform cell, IME and local `split-switch` (no run recorded; R0's split-tab check ran on the live Linux sessions), ssh `paste` (R0's own limits: interrupted paste was not qualified), and every `tailscale` cell (#1068 — only identity checks ran, no session opened).
 
 ## `local` on `macos`
 
@@ -13,12 +13,12 @@ Statuses are exactly `passed`, `failed`, `unsupported` and `unrun` — never an 
 | `add` | `passed` | evidence/rex-r0.md — Direct and local devices on macOS: the --devices probe on a private Mac socket typed in both panes and reconnected across launches |
 | `attach` | `passed` | evidence/rex-r0.md — Terminal stream: explicit attach, one ticket, rex.data.terminal.v1 on /api/data, snapshot then live output |
 | `first-paint` | `passed` | evidence/rex-r0.md — Terminal stream: binary welcome and GHOSTSNP v1 snapshot decoded into the emulator, a second marker painted after the pipe released (no native window ran in that mode) |
-| `split-switch` | `passed` | evidence/rex-r0.md — Workspace preview: clicking a workspace changed the tab list, and choosing the split tab restored the prompt on the left |
+| `split-switch` | `unrun` | no recorded run yet: R0's split-tab check ran on the live Linux (SSH) sessions, not a local one; the cell is owned by #1053 (#1072 slices 3-4 fill it) |
 | `ime` | `unrun` | no recorded run yet; the cell is owned by #1053 (#1072 slices 3-4 fill it) |
 | `paste` | `passed` | evidence/rex-r0.md — Interactive Mac window: paste inserted text and waited for Enter |
 | `resize` | `passed` | evidence/rex-r0.md — Native Mac terminal and Interactive Mac window: stty size matched 119 × 33 and 74 × 24, and 109 to 129 columns when the sidebar hid |
 | `external-changes` | `passed` | evidence/rex-r0.md — Native control, Sampled watch and Status event replay: transferred, detached, split and floating terminals followed without joining |
-| `create` | `passed` | evidence/rex-r0.md — Direct and local devices on macOS: the --app probe created a tab, a split and a workspace through another client and the app reported their native IDs |
+| `create` | `passed` | evidence/rex-r0.md — Direct and local devices on macOS and Device switching and links: --devices switched to the Mac and created a workspace there, and the device probe created a workspace on the selected local target and observed an external tab |
 | `reconnect` | `passed` | evidence/rex-r0.md — Direct and local devices on macOS: the --devices probe reconnected across launches |
 | `quit` | `passed` | evidence/rex-r0.md — Interactive Mac window: closing the window ended the app process; Rex reported no members and the same live child |
 | `reopen` | `passed` | evidence/rex-r0.md — Interactive Mac window: an explicit relaunch restored the screen with the same PID, tty and unexported variable |
