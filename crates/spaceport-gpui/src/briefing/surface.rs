@@ -128,7 +128,8 @@ enum Notice {
     Blocked,
     /// A row action this window applied was refused, so it chose nothing.
     Row(RowRefusal),
-    /// The explicit review was refused, so no marker moved.
+    /// The explicit review was refused, so no marker moved: no detail is on
+    /// display to mark, or the reading no longer names the chosen row.
     Review(VisitRefusal),
     /// The explicit review returned what it did to the selected session's mark.
     Reviewed(Marked),
@@ -480,7 +481,16 @@ impl SpaceportWindow {
                 let _ = surface.visit.refresh(endpoint);
                 surface.notice = Some(Notice::Reviewed(outcome));
             }
-            Err(why) => surface.notice = Some(Notice::Review(why)),
+            Err(why) => {
+                surface.notice = Some(match why {
+                    // The next frame's `show_detail` states a changed connection
+                    // or replaced device as the detail's own removal, so the
+                    // review keeps that same notice.
+                    VisitRefusal::Detached => Notice::ConnectionChanged,
+                    VisitRefusal::Elsewhere => Notice::DeviceReplaced,
+                    why => Notice::Review(why),
+                });
+            }
         }
         cx.notify();
     }
@@ -862,19 +872,27 @@ fn row_refusal_text(why: RowRefusal) -> String {
         RowRefusal::Stale => fl!("briefing-choice-stale"),
         RowRefusal::Visit(VisitRefusal::Detached) => fl!("briefing-choice-stale"),
         RowRefusal::Visit(VisitRefusal::Unresolved(why)) => selection_refusal_text(why),
-        RowRefusal::Visit(_) => fl!("briefing-choice-refused"),
+        // A row action only opens and prepares its visit, so the other visit
+        // refusals (`Elsewhere`, `Undisplayed`, `Unprepared`, `Status`) never
+        // answer a row; a changed connection's stale-choice wording is the
+        // frame's own for a row that did not stand.
+        RowRefusal::Visit(_) => fl!("briefing-choice-stale"),
     }
 }
 
 /// Why an explicit review moved no marker.
 fn review_refusal_text(why: VisitRefusal) -> String {
     match why {
-        VisitRefusal::Detached => fl!("briefing-review-detached"),
-        VisitRefusal::Elsewhere => fl!("briefing-review-elsewhere"),
         VisitRefusal::Undisplayed => fl!("briefing-review-undisplayed"),
-        VisitRefusal::Unprepared => fl!("briefing-review-unprepared"),
-        VisitRefusal::Status(_) => fl!("briefing-review-status"),
         VisitRefusal::Unresolved(why) => selection_refusal_text(why),
+        // `review_briefing_row` states a detached connection or replaced device
+        // as the detail's own removal, and a review acknowledges only the
+        // prepared detail without asking a status: `Unprepared` and `Status`
+        // never answer a review and reach no drawn frame.
+        VisitRefusal::Detached
+        | VisitRefusal::Elsewhere
+        | VisitRefusal::Unprepared
+        | VisitRefusal::Status(_) => fl!("briefing-review-undisplayed"),
     }
 }
 

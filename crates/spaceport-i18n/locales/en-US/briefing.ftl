@@ -125,16 +125,11 @@ briefing-review-unchanged = { $name } was already reviewed as of what you saw.
 briefing-review-refused = The review record for { $name } could not account for what you saw, so nothing was marked.
 
 # Why an explicit review moved no marker.
-briefing-review-detached = The device's connection changed, so nothing was marked reviewed. Choose the agent again.
-briefing-review-elsewhere = The agent's device changed, so nothing was marked reviewed. Choose the agent again.
 briefing-review-undisplayed = No detail is on display to mark reviewed.
-briefing-review-unprepared = This detail is not the one on screen any more, so nothing was marked reviewed.
-briefing-review-status = This agent's status could not be read, so nothing was marked reviewed.
 
 # Why a chosen row opened no detail and marked nothing.
 briefing-choice-stale = The device's connection changed before this agent was chosen. Choose the agent again.
 briefing-choice-elsewhere = This agent's device was replaced before it was chosen. Choose the agent again.
-briefing-choice-refused = This agent could not be chosen, so no detail opened. Choose the agent again.
 
 # Why a prepared detail is no longer drawn beside the rows in hand.
 briefing-detail-detached = The device's connection changed, so this agent's detail is not shown. Choose the agent again.
