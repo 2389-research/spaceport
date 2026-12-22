@@ -23,6 +23,12 @@
       "status": "not_run",
       "reason": "no Rex server, socket, tunnel or native window was started; every byte measured is a fixture in the test process"
     },
+    "key_to_paint_added": {
+      "commit": "2283843abb717eb7d4470cf5aa10536c393d7c4c",
+      "date": "2026-12-22",
+      "conditions": "other agents' builds and desktop apps shared the machine (load average 17-20 on 10 cores); the five 2026-12-17 cells re-ran within 4% at p50 while p95 was inflated, so the quiet table stands",
+      "command": "just test-perf-rex"
+    },
     "previous": []
   },
   "fixtures": {
@@ -50,6 +56,14 @@
       "batches": 64,
       "scrolls": true,
       "note": "each batch ends with a newline on the bottom row, so all 64 damaged the whole frame"
+    },
+    "key_to_paint": {
+      "keys": 64,
+      "warm_up_keys": 1,
+      "echo_bytes": 1,
+      "damaged_rows": 77,
+      "transport": "paired UnixStream sockets carrying tungstenite frames in the test process",
+      "ends_at": "the painter's SurfaceUpdate list, not a pixel"
     }
   },
   "cells": [
@@ -184,6 +198,33 @@
           293.1
         ]
       }
+    },
+    {
+      "path": "key to paint",
+      "unit": "us",
+      "samples": 64,
+      "p50": 31.2,
+      "p95": 70.5,
+      "max": 104.7,
+      "p50_range": [
+        31.1,
+        32.8
+      ],
+      "p95_range": [
+        59.3,
+        70.5
+      ],
+      "test_profile": {
+        "p50_range": [
+          60.7,
+          95.3
+        ],
+        "p95_range": [
+          82.3,
+          136.6
+        ]
+      },
+      "conditions": "measured 2026-12-22 under other load (load average 17-20 on 10 cores); p50 stable, p95 scheduler-sensitive"
     }
   ],
   "excluded_runs": [
@@ -204,18 +245,23 @@
       "live paint": "SPACEPORT_REX_PERF_LIVE_PAINT_US",
       "reconnect recovery": "SPACEPORT_REX_PERF_RECOVERY_US",
       "roster decode": "SPACEPORT_REX_PERF_ROSTER_US",
-      "pane projection": "SPACEPORT_REX_PERF_PROJECTION_US"
+      "pane projection": "SPACEPORT_REX_PERF_PROJECTION_US",
+      "key to paint": "SPACEPORT_REX_PERF_KEY_TO_PAINT_US"
     },
     "gate_checked": {
       "detected": "SPACEPORT_REX_PERF_LIVE_PAINT_US=100 failed: a live batch costs 220.7 us at p95, over the 100.0 us budget",
-      "passed": "SPACEPORT_REX_PERF_FIRST_PAINT_US=2000 SPACEPORT_REX_PERF_RECOVERY_US=20000 SPACEPORT_REX_PERF_LIVE_PAINT_US=2000 SPACEPORT_REX_PERF_ROSTER_US=200 SPACEPORT_REX_PERF_PROJECTION_US=400 passed five tests"
+      "passed": "SPACEPORT_REX_PERF_FIRST_PAINT_US=2000 SPACEPORT_REX_PERF_RECOVERY_US=20000 SPACEPORT_REX_PERF_LIVE_PAINT_US=2000 SPACEPORT_REX_PERF_ROSTER_US=200 SPACEPORT_REX_PERF_PROJECTION_US=400 passed five tests",
+      "key_to_paint": {
+        "detected": "SPACEPORT_REX_PERF_KEY_TO_PAINT_US=1 failed: a key to paint costs 88.5 us at p95, over the 1.0 us budget",
+        "passed": "SPACEPORT_REX_PERF_KEY_TO_PAINT_US=10000 printed PERF rex PASS key to paint budget_us=10000.0 and passed"
+      }
     }
   },
   "not_measured": [
     {
-      "cell": "key-to-paint",
+      "cell": "key to pixel",
       "status": "not_run",
-      "reason": "keystroke half is the attachment's socket pair and the pixel half is the GPUI layer"
+      "reason": "needs the native window; the key-to-paint cell ends at the painter's update list, not at a pixel"
     },
     {
       "cell": "first paint to pixel",

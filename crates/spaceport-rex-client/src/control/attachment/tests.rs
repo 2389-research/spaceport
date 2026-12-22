@@ -8,6 +8,7 @@ use tungstenite::protocol::Role;
 mod boundaries;
 mod input;
 mod ownership;
+mod performance;
 mod refusal;
 mod shared;
 
