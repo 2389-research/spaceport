@@ -50,6 +50,7 @@ impl SpaceportWindow {
             .when_some(self.flash_shown(), |terminal, (flash, shown)| {
                 use ClipboardToastPosition::*;
                 let position = self.config.clipboard_toast.position;
+                let accent = flash.accent(&self.theme);
                 // It comes in from the edge it sits by and goes back to it.
                 let edge = px(12. - (1. - shown) * super::super::flash::SLIDE);
                 terminal.child(
@@ -73,32 +74,23 @@ impl SpaceportWindow {
                         .flex()
                         .overflow_hidden()
                         .child(
-                            div()
-                                .debug_selector(|| "flash".into())
-                                .min_w_0()
-                                .flex()
-                                .items_center()
-                                .gap(px(8.))
-                                .px(px(12.))
-                                .py(px(6.))
-                                .rounded(px(crate::config::corners::CONTROL))
-                                .border_1()
-                                .border_color(rgb(flash.accent(&self.theme)))
-                                .bg(rgb(self.theme.surface))
-                                .text_color(rgb(self.theme.foreground))
-                                .child(
-                                    div()
-                                        .size(px(6.))
-                                        .flex_none()
-                                        .rounded_full()
-                                        .bg(rgb(flash.accent(&self.theme))),
-                                )
-                                .child(
-                                    div()
-                                        .min_w_0()
-                                        .whitespace_normal()
-                                        .child(flash.text.clone()),
-                                ),
+                            crate::window::toasts::chrome(
+                                div().debug_selector(|| "flash".into()).min_w_0(),
+                                &self.theme,
+                                &self.config.ui,
+                            )
+                            .items_center()
+                            .child(crate::window::toasts::tone_badge(
+                                flash.tone,
+                                &self.theme,
+                                accent,
+                            ))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .whitespace_normal()
+                                    .child(flash.text.clone()),
+                            ),
                         ),
                 )
             })
