@@ -888,10 +888,11 @@ fn review_refusal_text(why: VisitRefusal) -> String {
         // as the detail's own removal, and a review acknowledges only the
         // prepared detail without asking a status: `Unprepared` and `Status`
         // never answer a review and reach no drawn frame.
-        VisitRefusal::Detached
-        | VisitRefusal::Elsewhere
-        | VisitRefusal::Unprepared
-        | VisitRefusal::Status(_) => fl!("briefing-review-undisplayed"),
+        VisitRefusal::Detached | VisitRefusal::Elsewhere | VisitRefusal::Unprepared => {
+            fl!("briefing-review-undisplayed")
+        }
+        #[cfg(test)]
+        VisitRefusal::Status(_) => fl!("briefing-review-undisplayed"),
     }
 }
 

@@ -62,15 +62,18 @@
 //! marking and reporting are all local: a mark records what a person read, and it
 //! is not an approval of anything that leaves this process.
 
+#[cfg(test)]
+use super::status;
 use super::{
     Roster,
     history::{Detail, Records},
     selection::{self, Row, Selection},
-    status,
 };
+#[cfg(test)]
+use spaceport_client::briefing_status::Status;
 use spaceport_client::{
     ConnectTarget, briefing_attention::Failure, briefing_history::Marker, briefing_review::Marked,
-    briefing_roster::Attachment, briefing_status::Status,
+    briefing_roster::Attachment,
 };
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -213,10 +216,10 @@ impl Visit {
     ///
     /// `records` is read by reference: asking keeps no record, displays no
     /// detail and moves no mark, so a status is never a visit's second act.
-    #[allow(
-        dead_code,
-        reason = "2026-12-16: no window reports one visit's status yet; the status command narrows the endpoint reading (#825)"
-    )]
+    ///
+    /// Only tests report a visit's status: no window or command does yet (#825),
+    /// so this and [`Refusal::Status`] compile into the test build alone.
+    #[cfg(test)]
     pub(crate) fn status(
         &self,
         roster: &Roster,
@@ -333,6 +336,7 @@ pub(crate) enum Refusal {
     /// gives: Briefing is off, the records in hand are another connection's, the
     /// reading names no single row of the session, or it counts a listing it
     /// could not attribute. Nothing is kept, displayed or marked.
+    #[cfg(test)]
     Status(status::Refusal),
     /// The selection resolves no single row of the reading in hand, for the
     /// reason the selection gives. Nothing is kept, shown or marked for a

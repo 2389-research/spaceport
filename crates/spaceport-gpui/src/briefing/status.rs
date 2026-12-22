@@ -137,6 +137,10 @@ pub(crate) fn status_of_pane(
 ///
 /// A caller asks this instead of preparing the answer from the three parts
 /// itself, so the roster and the status command report one reading of a session.
+///
+/// Only tests ask a status by selection: no window or command does yet (#825),
+/// so this compiles into the test build alone.
+#[cfg(test)]
 pub(crate) fn status_of(
     enabled: bool,
     roster: &Roster,

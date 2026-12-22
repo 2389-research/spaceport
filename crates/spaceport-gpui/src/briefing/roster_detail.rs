@@ -110,10 +110,10 @@ impl RowAction {
     }
 
     /// The exact session the row named, whatever the roster holds now.
-    #[allow(
-        dead_code,
-        reason = "2026-12-16: only tests read a handed-back row's selection; the window applies the action whole (#758)"
-    )]
+    ///
+    /// Only tests read a handed-back row's selection: the window applies the
+    /// action whole (#758).
+    #[cfg(test)]
     pub(crate) fn selection(&self) -> &Selection {
         &self.selection
     }
