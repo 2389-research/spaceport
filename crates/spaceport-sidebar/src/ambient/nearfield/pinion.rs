@@ -10,9 +10,9 @@
 //! A blocked pin's own mark says the same thing structurally, so the room reads
 //! the same on a single-ink panel.
 
-use super::{
-    bench::{Bench, SIGN, Stock, bar, count, fill, glint, line, path, ray, sample, turn},
-    support::{register, story},
+use super::support::{register, story};
+use crate::ambient::bench::{
+    Bench, SIGN, Stock, bar, count, fill, glint, line, path, ray, sample, turn,
 };
 use crate::ambient::draw::{G, Ink};
 use spaceport_client::protocol::AgentStatus;

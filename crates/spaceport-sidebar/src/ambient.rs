@@ -27,6 +27,7 @@
 
 pub mod alien;
 pub mod beacon;
+mod bench;
 mod census;
 pub mod draw;
 pub mod duty_cycle;

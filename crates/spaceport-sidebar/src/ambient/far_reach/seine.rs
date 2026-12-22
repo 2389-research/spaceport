@@ -6,7 +6,7 @@
 //! Every agent is a catch in its own cell — a net cannot repeat one to fill an
 //! empty one — and a full shift sends the bubbles up off its belly.
 
-use super::bench::{
+use crate::ambient::bench::{
     Arc, Bench, SIGN, TURN, arc, count, dot, line, mark, path, plate, polygon, sample, seed,
     status_ink, turn,
 };
@@ -146,14 +146,16 @@ fn catch(g: &mut G, bench: Bench, net: Net, marks: usize) {
     );
     let rows = marks.div_ceil(cols);
     for j in 0..marks {
+        let Some(status) = bench.slot(j) else {
+            continue;
+        };
         let u = (j % cols) as f64 + 0.5;
         let t = (j / cols) as f64 + 0.5;
         let (x, y) = net.at(bench, u / cols as f64, 0.12 + 0.81 * t / rows as f64);
-        let status = bench.slot(j);
         plate(
             g,
             bench,
-            &polygon(x, y, 6.4, 5, j as f64),
+            &polygon((x, y), 6.4, 5, j as f64),
             0.2,
             0.54,
             status_ink(status),

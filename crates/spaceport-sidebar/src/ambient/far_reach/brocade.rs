@@ -8,7 +8,7 @@
 //! into a grid as the loom widens. The fleet's marks stand along the top rail,
 //! one per counted agent, and the fell the weave has reached rides on the sway.
 
-use super::bench::{Bench, count, line, path, plate, rect, ticks, turn};
+use crate::ambient::bench::{Bench, count, line, path, plate, rect, ticks, turn};
 use crate::ambient::draw::{G, Ink};
 
 /// The local units the loom is inset from the gap's own edges: the room its

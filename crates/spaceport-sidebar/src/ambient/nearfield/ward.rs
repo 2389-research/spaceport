@@ -11,11 +11,9 @@
 //! The scale along the bottom edge is the roster's own: one mark per counted
 //! agent, blocked first, in the ink its row draws its dot in.
 
-use super::{
-    bench::{
-        self, Arc, Bench, SIGN, Stock, TURN, count, dot, fill, line, path, plate, polar, seed, turn,
-    },
-    support::{register, story},
+use super::support::{register, story};
+use crate::ambient::bench::{
+    self, Arc, Bench, SIGN, Stock, TURN, count, dot, fill, line, path, plate, polar, seed, turn,
 };
 use crate::ambient::draw::{G, Ink};
 use spaceport_client::protocol::AgentStatus;

@@ -11,12 +11,9 @@
 //! The free edge of every face is drawn last, so the letters can pass under the
 //! latch rather than over it.
 
-use super::{
-    bench::{
-        Bench, SIGN, Stock, TURN, closed, count, dot, fill, line, mark, path, plate, ramp, ray,
-        turn,
-    },
-    support::story,
+use super::support::story;
+use crate::ambient::bench::{
+    Bench, SIGN, Stock, TURN, closed, count, dot, fill, line, mark, path, plate, ramp, ray, turn,
 };
 use crate::ambient::draw::{G, Ink};
 use spaceport_client::protocol::AgentStatus;

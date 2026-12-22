@@ -6,7 +6,9 @@
 //! wire it sits on. The wires themselves are added with the population and the
 //! gap's height, and the wing tips keep more air between them on a wide panel.
 
-use super::bench::{Bench, SIGN, count, line, mark, path, plate, sample, seed, status_ink, turn};
+use crate::ambient::bench::{
+    Bench, SIGN, count, line, mark, path, plate, sample, seed, status_ink, turn,
+};
 use crate::ambient::draw::{G, Ink, Part};
 use core::f64::consts::PI;
 use spaceport_client::protocol::AgentStatus;
@@ -83,7 +85,9 @@ fn flock(g: &mut G, bench: Bench, wires: usize) {
     }
     let cols = (marks as f64 / wires as f64).ceil() as usize;
     for j in 0..marks {
-        let status = bench.slot(j);
+        let Some(status) = bench.slot(j) else {
+            continue;
+        };
         let i = j % wires;
         let t = ((j / wires) as f64 + 0.5) / cols as f64;
         let beat_at = j as f64 * 2.4;

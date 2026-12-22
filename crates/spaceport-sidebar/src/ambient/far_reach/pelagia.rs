@@ -11,8 +11,9 @@
 //! follow the long axis, and every jelly keeps a scale of its own and its own
 //! share of the census.
 
-use super::bench::{
-    Arc, Bay, Bench, TURN, arc, bays, dot, dust, fill, light, path, sample, seed, ticks, turn,
+use super::support::{Bay, bays};
+use crate::ambient::bench::{
+    Arc, Bench, TURN, arc, dot, dust, fill, light, path, sample, seed, ticks, turn,
 };
 use crate::ambient::draw::{G, Ink};
 use core::f64::consts::PI;

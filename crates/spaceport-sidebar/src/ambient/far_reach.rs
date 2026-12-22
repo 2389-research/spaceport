@@ -22,6 +22,7 @@
 //! spreads across a wide panel.
 
 use super::{
+    bench::Bench,
     census::{self, Unit},
     draw::{Draw, Frame, G, Ink, Part},
     fleet::Fleet,
@@ -29,7 +30,6 @@ use super::{
 };
 
 mod auger;
-mod bench;
 mod brocade;
 mod bunting;
 mod buoyancy;
@@ -48,6 +48,7 @@ mod seine;
 mod snowpack;
 mod stacks;
 mod stillwater;
+mod support;
 mod tempest;
 
 /// The height each study is composed for, in local pixels, in the handoff's
@@ -61,7 +62,7 @@ const SPANS: [f32; 20] = [
 ];
 
 /// One study: the frame it draws in and the fleet's bench it draws on.
-type Study = fn(&mut G, bench::Bench);
+type Study = fn(&mut G, Bench);
 
 /// The study at each index, in the handoff's order. The five Habitats, Workshop,
 /// Commons and Exterior studies are ported; every one of the twenty draws its
@@ -164,7 +165,10 @@ pub(super) fn frame_retaining_in(
         f64::from(stage.room) / (2. * f64::from(unit.u)),
     );
     {
-        let bench = bench::Bench::new(&census, unit, half);
+        // The Far Reach draws its detail wherever the gap puts it: no study of the
+        // family reads the bench's `fine` term, and the panel's own detail is what
+        // the bench carries for one that does.
+        let bench = Bench::new(&census, unit, half, 1.);
         let mut g = G::new(i, w, seconds, CONTROL, stage, &mut draws);
         if let Some(plot) = STUDIES.get(i).copied().flatten() {
             plot(&mut g, bench);

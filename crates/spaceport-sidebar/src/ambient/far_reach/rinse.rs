@@ -8,7 +8,7 @@
 //! when it is blocked, its retaining clip below; the spray bars sit between the
 //! two runs, and their jets reach further the harder the fleet is washing.
 
-use super::bench::{
+use crate::ambient::bench::{
     Arc, Bench, SIGN, TURN, arc, count, line, mark, path, peak, plate, sample, seed, status_ink,
     turn,
 };

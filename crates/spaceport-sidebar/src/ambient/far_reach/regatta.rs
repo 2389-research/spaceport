@@ -7,7 +7,10 @@
 //! further outward and tugs harder on their leeches, so a busy watch shows in
 //! every seam of the rig at once.
 
-use super::bench::{Bench, SIGN, Slice, bays, dust, light, line, path, plate, sample, ticks, turn};
+use super::support::bays;
+use crate::ambient::bench::{
+    Bench, SIGN, Slice, dust, light, line, path, plate, sample, ticks, turn,
+};
 use crate::ambient::draw::{G, Ink};
 use core::f64::consts::PI;
 

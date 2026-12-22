@@ -8,7 +8,7 @@
 //! empty share keeps its shelf space explicit rather than stretching a
 //! neighbour's volumes to fill it.
 
-use super::bench::{
+use crate::ambient::bench::{
     Bench, SIGN, Slice, count, line, mark, path, plate, polygon, rect, seed, status_ink, turn,
 };
 use crate::ambient::draw::{G, Ink, Part};
@@ -34,7 +34,7 @@ pub(super) fn plot(g: &mut G, bench: Bench) {
     let rows = count(down / 49. + 0.42, 2, 18);
     let pitch = (down * 2. - 16.) / rows as f64;
     for row in 0..rows {
-        let shelf = bench.slice(row, rows);
+        let shelf = bench.partition(row, rows);
         let base = -down + 8. + (row as f64 + 1.) * pitch;
         // A deck's rules: the board the volumes stand on and the shadow under
         // it, running the width of the shelf.
@@ -141,7 +141,7 @@ fn volumes(g: &mut G, bench: Bench, shelf: Slice<'_>, row: i32, base: f64, pitch
         );
         // The title mark: geometric tooling on the spine, on nothing else.
         if width > 20. {
-            let title = polygon(x + lean * 0.52, y - height * 0.5, 8., 4, 0.);
+            let title = polygon((x + lean * 0.52, y - height * 0.5), 8., 4, 0.);
             path(g, bench, &title, 0.39, 0.94, Ink::Muted);
         }
         // A blocked return keeps its twin clasps, one either side of the mark.

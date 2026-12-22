@@ -8,7 +8,7 @@
 //! a single band. Every counted agent is one flag, its own folds cut by its own
 //! phase, and the free clips at each end show how much line is left.
 
-use super::bench::{
+use crate::ambient::bench::{
     Arc, Bench, SIGN, Slice, arc, count, dot, line, mark, path, plate, sample, seed, status_ink,
     turn,
 };
@@ -39,7 +39,7 @@ pub(super) fn plot(g: &mut G, bench: Bench) {
     );
     let dy = 2. * down / rows as f64;
     for row in 0..rows {
-        let flags_on_line = bench.slice(row, rows);
+        let flags_on_line = bench.partition(row, rows);
         // A flag shrinks until its line is full, and the line stops short of the
         // gap's own edges so each drop reads as a run of its own.
         let room = (2. * across - 2. * INSET) / ((flags_on_line.len() as f64).max(1.) + ROOM);

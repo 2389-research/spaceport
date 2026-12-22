@@ -7,7 +7,7 @@
 //! ink. Height adds beds down the gap and width adds pole pieces, surface samples
 //! and the marks standing under them.
 
-use super::bench::{
+use crate::ambient::bench::{
     Bench, TURN, count, dot, fill, line, path, peak, plate, sample, seed, ticks, turn,
 };
 use crate::ambient::draw::{G, Ink, Part};
@@ -110,7 +110,7 @@ pub(super) fn plot(g: &mut G, bench: Bench) {
             2.33,
             Ink::Primary,
         );
-        ticks(g, bench, bench.slice(j, beds), 2.56, |_, _, t, i| {
+        ticks(g, bench, bench.partition(j, beds), 2.56, |_, _, t, i| {
             (across * (1.76 * t - 0.88), y + 24. + (i % 2) as f64 * 9.)
         });
     }

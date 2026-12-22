@@ -5,11 +5,13 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use super::super::tests::shift;
 use super::super::{SPANS, frame};
-use super::*;
-use crate::ambient::census::{self, Census};
+use super::shift;
+use crate::ambient::bench::{Bench, TURN, count, peak, under};
+use crate::ambient::census::{self, Census, Unit};
+use crate::ambient::far_reach::support::{bays, grid};
 use crate::ambient::stage::{self, Stage};
+use spaceport_client::protocol::AgentStatus;
 
 /// The bench a study composed for `span` local pixels draws in, in a stage the
 /// gap's own size and scale give it.
@@ -18,6 +20,7 @@ fn laid(census: &Census, stage: Stage, span: f32, half: (f64, f64)) -> Bench<'_>
         census,
         Unit::new(stage.scale_x, stage.scale_y, span, stage.room),
         half,
+        1.,
     )
 }
 
@@ -78,7 +81,7 @@ fn the_lattice_gives_each_mark_one_place() {
     assert_eq!(places.len(), bench.mark_count());
     for (j, place) in places.iter().enumerate() {
         assert_eq!(place.j, j);
-        assert_eq!(place.slot, bench.slot(j));
+        assert_eq!(Some(place.slot), bench.slot(j));
         // A place sits inside the gap, and its cell is wide and tall enough to
         // hold the mark it carries.
         assert!(place.x.abs() <= bench.across() && place.y.abs() <= bench.down());

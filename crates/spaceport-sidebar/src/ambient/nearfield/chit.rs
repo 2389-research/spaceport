@@ -8,12 +8,10 @@
 //! rides the strip's leading edge. The confetti the reveal throws off is the same
 //! square the punches are cut with.
 
-use super::{
-    bench::{
-        Bench, SIGN, Stock, TURN, count, dot, fill, line, mark, path, plate, polygon, ray, sample,
-        seed, turn,
-    },
-    support::story,
+use super::support::story;
+use crate::ambient::bench::{
+    Bench, SIGN, Stock, TURN, count, dot, fill, line, mark, path, plate, polygon, ray, sample,
+    seed, turn,
 };
 use crate::ambient::draw::{G, Ink};
 use spaceport_client::protocol::AgentStatus;
