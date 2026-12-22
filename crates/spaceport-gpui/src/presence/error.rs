@@ -22,6 +22,12 @@ pub enum Error {
         #[source]
         source: PresenceError,
     },
+    #[error("Could not hold the presence publisher lock at {}: {source}", path.display())]
+    Lock {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
     #[error("The presence key file {} has no parent directory", path.display())]
     NoParent { path: PathBuf },
     #[error("{} is not a regular file", path.display())]

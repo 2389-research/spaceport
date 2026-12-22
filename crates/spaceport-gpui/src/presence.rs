@@ -12,11 +12,16 @@
 //! generates one Ed25519 key the first time and keeps it in a private state
 //! file, publishes a signed claim for the counts it holds, renews it on a
 //! bounded cadence and withdraws it when sharing turns off or the app quits.
+//!
+//! One state directory has one publisher at a time: a second app on the same
+//! state directory (a `--socket` window running beside the first) waits on the
+//! publisher lock and writes nothing until the first one lets it go.
 
 mod app;
 mod counts;
 mod error;
 mod key;
+mod owner;
 mod publisher;
 
 pub(crate) use app::install;

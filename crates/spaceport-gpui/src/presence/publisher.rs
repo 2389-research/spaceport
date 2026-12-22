@@ -6,7 +6,15 @@
 //! directory and the key state file, so a test drives it with a fixed clock
 //! and a temporary state directory. Every call does its file work on the
 //! caller's thread, which the app keeps off the UI thread.
-use super::{Error, key};
+//!
+//! One state directory has one publisher: a tick takes the lock beside the key
+//! state file ([`super::owner::Owner`]) before it touches the key or the
+//! record, a tick that finds the lock held writes nothing, and releasing the
+//! lock (on withdraw or drop) lets the next publisher in. Sequence allocation,
+//! record replacement and withdrawal therefore all belong to one owner at a
+//! time, and a publisher that takes the lock over reads the sequence floor the
+//! last owner persisted before it signs.
+use super::{Error, key, owner::Owner};
 use spaceport_control_protocol::presence::{
     Counts, Directory, InstanceKey, Presence, PresenceRecord, RecordDirectory, Tier,
 };
@@ -48,37 +56,48 @@ struct Published {
 }
 
 impl Published {
-    /// Whether this claim has lapsed, reached its renewal age, or the counts
-    /// moved long enough ago to sign a new one.
+    /// Whether this claim has lapsed, reached its renewal age, the clock has
+    /// moved behind the moment it was issued at, or the counts moved long
+    /// enough ago to sign a new one.
     fn due(self, counts: Counts, now: u64) -> bool {
-        now >= self.expires_at
+        now < self.issued_at
+            || now >= self.expires_at
             || now >= self.issued_at.saturating_add(REFRESH_SECS)
             || (counts != self.counts && now >= self.issued_at.saturating_add(CHANGE_SECS))
     }
 }
 
-/// The publisher one instance runs: it holds its signing state across ticks
-/// and leaves one record in the share directory while sharing is on.
+/// The publisher one instance runs: it holds the state directory's lock and
+/// its signing state across ticks and leaves one record in the share directory
+/// while sharing is on.
 pub(crate) struct Publisher {
     directory: RecordDirectory,
     key_path: PathBuf,
+    lock_path: PathBuf,
+    owner: Option<Owner>,
     key: Option<key::State>,
     published: Option<Published>,
 }
 
 impl Publisher {
     pub(crate) fn new(root: impl Into<PathBuf>, key_path: impl Into<PathBuf>) -> Self {
+        let key_path = key_path.into();
+        let lock_path = key_path.with_extension("lock");
         Self {
             directory: RecordDirectory::in_directory(root),
-            key_path: key_path.into(),
+            key_path,
+            lock_path,
+            owner: None,
             key: None,
             published: None,
         }
     }
 
     /// One step at `now`, the caller's Unix seconds: publishes while sharing
-    /// is on and due, and withdraws the record this run published when sharing
-    /// is off. With sharing off and nothing published, it touches no file.
+    /// is on, this publisher holds the state directory's lock and the claim is
+    /// due, and withdraws the record this run published when sharing is off.
+    /// With sharing off and nothing published, it touches no file; with
+    /// another publisher holding the lock, it writes nothing at all.
     pub(crate) fn tick(
         &mut self,
         enabled: bool,
@@ -87,6 +106,9 @@ impl Publisher {
     ) -> Result<Action, Error> {
         if !enabled {
             return self.withdraw();
+        }
+        if !self.own()? {
+            return Ok(Action::Idle);
         }
         if let Some(published) = self.published
             && !published.due(counts, now)
@@ -130,10 +152,16 @@ impl Publisher {
         Ok(action)
     }
 
-    /// Takes back the record this run published. Idempotent; a record left by
-    /// an earlier run, or a run with sharing off, is not touched.
+    /// Takes back the record this run published and lets the next publisher
+    /// hold the state directory's lock. Idempotent; a record left by an earlier
+    /// run, a run with sharing off, and a record another publisher owns are
+    /// not touched. A failed withdraw keeps the lock so the next tick retries.
     pub(crate) fn withdraw(&mut self) -> Result<Action, Error> {
         let Some(published) = self.published else {
+            // Held the lock without publishing (sharing turned off before the
+            // first claim, or a publish that failed): just let the next
+            // publisher in.
+            self.owner = None;
             return Ok(Action::Idle);
         };
         self.directory
@@ -143,7 +171,24 @@ impl Publisher {
                 source,
             })?;
         self.published = None;
+        self.owner = None;
         Ok(Action::Withdrawn)
+    }
+
+    /// Takes the state directory's lock when this publisher does not already
+    /// hold it; `false` while another publisher holds it. Taking it over costs
+    /// the cached key state, so the persisted sequence floor is read afresh
+    /// under the lock before this publisher signs any claim.
+    fn own(&mut self) -> Result<bool, Error> {
+        if self.owner.is_some() {
+            return Ok(true);
+        }
+        let Some(owner) = Owner::acquire(&self.lock_path)? else {
+            return Ok(false);
+        };
+        self.owner = Some(owner);
+        self.key = None;
+        Ok(true)
     }
 
     fn state(&mut self) -> Result<&mut key::State, Error> {

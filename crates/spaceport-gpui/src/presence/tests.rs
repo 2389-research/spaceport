@@ -15,6 +15,7 @@ use spaceport_control_protocol::presence::{
 use std::{fs, path::PathBuf};
 
 mod key_state;
+mod ownership;
 mod publishing;
 mod snapshot_counts;
 mod window_counts;
@@ -103,6 +104,10 @@ impl State {
 
     fn record_path(&self, instance: InstanceKey) -> PathBuf {
         self.share.join(format!("{instance}.presence"))
+    }
+
+    fn lock_path(&self) -> PathBuf {
+        self.key.with_extension("lock")
     }
 
     fn instance(&self) -> InstanceKey {

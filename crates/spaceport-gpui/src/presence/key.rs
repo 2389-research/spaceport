@@ -4,13 +4,17 @@
 //!
 //! The file is created under a private mode, refused unless it is a regular
 //! file, and loaded bounded. Its bytes are never logged or put in an error.
+//! Every write is staged in a private file and installed whole, and the
+//! directory entry that names it is synced before a sequence is signed with,
+//! so a failed or cut-short write never leaves a sequence a later launch can
+//! reuse. The publisher holds the state directory's lock
+//! ([`super::owner::Owner`]) whenever it reads or writes this file.
 use super::Error;
 use spaceport_control_protocol::presence::SigningKey;
 use std::{
     fs,
     io::{self, Read as _, Write as _},
     path::Path,
-    sync::atomic::{AtomicU64, Ordering},
 };
 
 /// The most one key state file may be. An Ed25519 PKCS#8 document is far
@@ -18,8 +22,6 @@ use std::{
 pub(super) const KEY_LIMIT: u64 = 1024;
 /// The newest sequence, big-endian, before the private key's bytes.
 const SEQUENCE_BYTES: usize = 8;
-
-static NEXT: AtomicU64 = AtomicU64::new(1);
 
 /// One instance's signing key and the last sequence it signed.
 pub(super) struct State {
@@ -69,33 +71,21 @@ impl State {
         })?;
         let state = Self { key, sequence: 0 };
         let bytes = state.bytes(path)?;
-        let mut options = fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        #[cfg(unix)]
-        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        match options.open(path) {
-            Ok(mut file) => {
-                let written = file
-                    .write_all(&bytes)
-                    .and_then(|()| file.sync_all())
-                    .map_err(|source| Error::Write {
-                        path: path.to_owned(),
-                        source,
-                    });
-                if let Err(error) = written {
-                    // This call created the file, so a half-written key does
-                    // not survive to be mistaken for a real one.
-                    let _ = fs::remove_file(path);
-                    return Err(error);
-                }
+        // Written and synced in a private file first, then installed without
+        // replacing anything, so a reader never meets a half-written key: a
+        // launch that loses the install reads the winner's key instead.
+        let staged = stage_private(directory, &bytes, path)?;
+        match staged.persist_noclobber(path) {
+            Ok(_) => {
+                sync_directory(directory)?;
                 Ok(state)
             }
-            // Another launch created the key between the check and this open:
-            // its key is the instance's key.
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Self::read(path),
-            Err(source) => Err(Error::Write {
+            // Another launch installed the key first: its key is the
+            // instance's key.
+            Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => Self::read(path),
+            Err(error) => Err(Error::Write {
                 path: path.to_owned(),
-                source,
+                source: error.error,
             }),
         }
     }
@@ -195,44 +185,62 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<(), Error> {
         }
         _ => {}
     }
-    let temp = directory.join(format!(
-        ".presence-key-{}-{}.tmp",
-        std::process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut file = options.open(&temp).map_err(|source| Error::Write {
-        path: temp.clone(),
+    let staged = stage_private(directory, bytes, path)?;
+    staged.persist(path).map_err(|error| Error::Write {
+        path: path.to_owned(),
+        source: error.error,
+    })?;
+    sync_directory(directory)
+}
+
+/// `bytes` in a fresh private file beside `path`, synced to disk and ready to
+/// be installed under its name. Dropping it removes it, so a failed install
+/// leaves no file behind.
+fn stage_private(
+    directory: &Path,
+    bytes: &[u8],
+    path: &Path,
+) -> Result<tempfile::NamedTempFile, Error> {
+    let mut staged = tempfile::NamedTempFile::new_in(directory).map_err(|source| Error::Write {
+        path: path.to_owned(),
         source,
     })?;
-    let written: Result<(), Error> = (|| {
-        file.write_all(bytes).map_err(|source| Error::Write {
-            path: temp.clone(),
-            source,
-        })?;
-        file.sync_all().map_err(|source| Error::Write {
-            path: temp.clone(),
-            source,
-        })
-    })();
-    drop(file);
-    if let Err(error) = written {
-        let _ = fs::remove_file(&temp);
-        return Err(error);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        staged
+            .as_file()
+            .set_permissions(fs::Permissions::from_mode(0o600))
+            .map_err(|source| Error::Write {
+                path: path.to_owned(),
+                source,
+            })?;
     }
-    if let Err(source) = fs::rename(&temp, path) {
-        let _ = fs::remove_file(&temp);
-        return Err(Error::Write {
+    staged
+        .write_all(bytes)
+        .and_then(|()| staged.as_file().sync_all())
+        .map_err(|source| Error::Write {
             path: path.to_owned(),
             source,
-        });
-    }
-    #[cfg(unix)]
-    if let Ok(directory) = fs::File::open(directory) {
-        let _ = directory.sync_all();
-    }
+        })?;
+    Ok(staged)
+}
+
+/// Makes a finished install of the key state file survive a crash: the file's
+/// bytes are synced before the directory entry that names it is. Windows does
+/// not expose a directory sync through `std::fs`, so a failure there is only
+/// what the file's own sync reported.
+#[cfg(unix)]
+fn sync_directory(directory: &Path) -> Result<(), Error> {
+    fs::File::open(directory)
+        .and_then(|opened| opened.sync_all())
+        .map_err(|source| Error::Write {
+            path: directory.to_owned(),
+            source,
+        })
+}
+
+#[cfg(not(unix))]
+fn sync_directory(_directory: &Path) -> Result<(), Error> {
     Ok(())
 }

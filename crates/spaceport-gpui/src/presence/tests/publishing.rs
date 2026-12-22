@@ -74,6 +74,25 @@ fn changed_counts_are_published_at_a_bounded_cadence() {
 }
 
 #[test]
+fn a_clock_that_steps_back_reissues_the_claim_at_once() {
+    let state = State::new();
+    let mut publisher = state.publisher();
+    let found = counted(1, 0, 0, 1);
+    assert_eq!(publisher.tick(true, found, NOW).unwrap(), Action::Published);
+
+    let rolled_back = NOW - 5;
+    assert_eq!(
+        publisher.tick(true, found, rolled_back).unwrap(),
+        Action::Refreshed,
+        "a clock behind the issued-at moment renews instead of idling"
+    );
+    let record = state.one(rolled_back);
+    assert_eq!(record.presence().sequence, 2);
+    assert_eq!(record.presence().issued_at, rolled_back);
+    assert_eq!(record.presence().expires_at, rolled_back + WINDOW_SECS);
+}
+
+#[test]
 fn withdrawing_removes_the_record_and_keeps_the_private_key() {
     let state = State::new();
     let mut publisher = state.publisher();
