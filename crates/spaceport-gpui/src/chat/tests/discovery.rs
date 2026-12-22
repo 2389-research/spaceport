@@ -50,56 +50,6 @@ fn tokens(value: &str) -> Vec<(String, String)> {
     ]
 }
 
-#[test]
-fn explicit_mirrors_are_bound_to_the_named_host_and_existing_pane() {
-    use crate::config::chat::TranscriptMirror;
-    let snapshot = snapshot(&[("cli", "not-acp"), ("acp", ID)]);
-    let mirrors = vec![
-        TranscriptMirror {
-            pane: "cli".into(),
-            endpoint: ID.into(),
-            host: None,
-        },
-        TranscriptMirror {
-            pane: "absent".into(),
-            endpoint: ID.into(),
-            host: None,
-        },
-        TranscriptMirror {
-            pane: "acp".into(),
-            endpoint: "fedcba9876543210fedcba9876543210".into(),
-            host: None,
-        },
-    ];
-    let route = Route::Local;
-    let targets = discovery::with_mirrors(
-        discovery::targets(&snapshot, Some(&route)),
-        &snapshot,
-        Some(&route),
-        &mirrors,
-        false,
-    );
-    assert_eq!(targets.len(), 2);
-    assert_eq!(targets[0].pane_id, "acp");
-    assert_eq!(targets[0].source, Source::Program(ID.parse().unwrap()));
-    assert_eq!(targets[1].pane_id, "cli");
-    assert!(
-        discovery::with_mirrors(
-            Vec::new(),
-            &snapshot,
-            Some(&Route::Ssh("synthetic-host".into())),
-            &mirrors,
-            false,
-        )
-        .is_empty()
-    );
-    assert!(discovery::with_mirrors(Vec::new(), &snapshot, None, &mirrors, false).is_empty());
-    assert!(
-        discovery::with_mirrors(Vec::new(), &snapshot, Some(&route), &mirrors, true).is_empty(),
-        "a pending/failed live lookup must not show an old static transcript"
-    );
-}
-
 fn snapshot(agents: &[(&str, &str)]) -> ClientShellSnapshot {
     let mut snapshot = crate::sidebar::layout_tests::snapshot(1);
     let template = snapshot.agents[0].clone();

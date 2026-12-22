@@ -15,7 +15,6 @@ config_loader.workspace     = true
 serde.workspace             = true
 serde_ignored.workspace     = true
 serde_json.workspace        = true
-spaceport-chat-protocol.workspace = true
 spaceport-client.workspace  = true
 spaceport-commands.workspace = true
 spaceport-i18n.workspace    = true

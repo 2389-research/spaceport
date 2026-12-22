@@ -43,8 +43,6 @@ pub struct ChatConfig {
     /// Maximum reading-column width in logical pixels; zero uses all available space.
     #[serde(deserialize_with = "deserialize_max_width")]
     pub max_width: u16,
-    /// Explicit transcript sidecars. Never starts or replaces the pane's agent.
-    pub mirrors: Vec<TranscriptMirror>,
     /// Show running Codex/Claude conversations over their existing terminal.
     /// Discovery is opt-in and never starts or resumes an agent.
     pub render_existing: bool,
@@ -58,7 +56,6 @@ impl Default for ChatConfig {
             launcher: ChatLauncher::default(),
             layout: ChatLayoutMode::default(),
             max_width: DEFAULT_MAX_WIDTH,
-            mirrors: Vec::new(),
             render_existing: false,
         }
     }
@@ -78,15 +75,6 @@ pub fn check_max_width(width: u16) -> crate::Result<()> {
     } else {
         Err(super::Error::InvalidChatWidth)
     }
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
-pub struct TranscriptMirror {
-    pub pane: String,
-    pub endpoint: String,
-    /// Omit for a local daemon; otherwise the exact saved SSH target.
-    pub host: Option<String>,
 }
 
 /// Declares each layout once: its variant, the config value that selects
@@ -177,30 +165,6 @@ impl<'de> Deserialize<'de> for ChatLayoutMode {
             .copied()
             .find(|mode| mode.name() == name)
             .ok_or_else(|| serde::de::Error::unknown_variant(&name, Self::NAMES))
-    }
-}
-
-impl ChatConfig {
-    /// Refuses mirrors a chat view cannot follow. The environment is checked
-    /// where a chat is started, against the names the app sets itself.
-    pub fn check(&self) -> crate::Result<()> {
-        if self.mirrors.len() > 16
-            || self.mirrors.iter().any(|mirror| {
-                mirror.pane.is_empty()
-                    || mirror.pane.len() > 256
-                    || mirror
-                        .endpoint
-                        .parse::<spaceport_chat_protocol::EndpointId>()
-                        .is_err()
-                    || mirror
-                        .host
-                        .as_ref()
-                        .is_some_and(|host| host.is_empty() || host.len() > 1024)
-            })
-        {
-            return Err(crate::Error::InvalidChatMirror);
-        }
-        Ok(())
     }
 }
 

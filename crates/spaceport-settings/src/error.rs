@@ -41,8 +41,6 @@ pub enum Error {
     /// A `[backdrop]` value the window cannot paint with.
     #[error("{0}")]
     InvalidBackdrop(#[from] BackdropProblem),
-    #[error("[chat.mirrors] needs at most 16 valid pane and endpoint identifiers")]
-    InvalidChatMirror,
     #[error("chat.max_width must be 0 (full width) or 320–4000 logical pixels")]
     InvalidChatWidth,
     #[error("devices.{0:?} is not a saved device ID")]

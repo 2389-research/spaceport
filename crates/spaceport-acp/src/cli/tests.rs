@@ -3,7 +3,6 @@
 use super::*;
 
 mod connect;
-mod mirror;
 mod transcripts;
 
 fn args(list: &[&str]) -> Vec<OsString> {

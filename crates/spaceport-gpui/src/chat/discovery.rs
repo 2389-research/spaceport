@@ -60,45 +60,6 @@ pub(crate) fn with_existing(
     targets
 }
 
-/// Trusted, explicit sidecars add a view to an existing agent without writing
-/// its lifecycle metadata. ACP's own endpoint always takes precedence.
-pub(crate) fn with_mirrors(
-    mut targets: Vec<Target>,
-    snapshot: &ClientShellSnapshot,
-    route: Option<&Route>,
-    mirrors: &[crate::config::chat::TranscriptMirror],
-    render_existing: bool,
-) -> Vec<Target> {
-    // A static mirror cannot stand in for a failed/pending live lookup: the
-    // pane may already contain a different conversation. Keep its terminal.
-    if render_existing {
-        return targets;
-    }
-    let Some(route) = route else { return targets };
-    extend(&mut targets, mirrors, |mirror| {
-        let matches_host = match (route, mirror.host.as_deref()) {
-            (Route::Local, None) => true,
-            (Route::Ssh(host), Some(expected)) => host == expected,
-            _ => false,
-        };
-        if !matches_host
-            || !snapshot
-                .agents
-                .iter()
-                .any(|agent| agent.pane_id == mirror.pane)
-        {
-            return None;
-        }
-        Some(Target {
-            pane_id: mirror.pane.clone(),
-            route: route.clone(),
-            source: Source::Program(mirror.endpoint.parse().ok()?),
-            surface: Surface::Herdr,
-        })
-    });
-    targets
-}
-
 /// Adds the target `target` makes of each of the first [`MAX_CHATS`]
 /// candidates, until there are [`MAX_CHATS`] targets. A pane keeps the
 /// target it already has, so earlier sources win.

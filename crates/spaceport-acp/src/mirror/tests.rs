@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::session::Attach;
+use crossbeam_channel::bounded;
 use spaceport_chat_protocol::{
     Command, CommandId, Entry, EntryId, EntryKind, PermissionId, Status,
 };
