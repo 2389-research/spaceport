@@ -134,7 +134,8 @@ test-perf-rex:
 check-rex-perf:
     #!/usr/bin/env bash
     set -euo pipefail
-    eval "$(python3 scripts/rex-perf-budgets.py)"
+    budgets="$(python3 scripts/rex-perf-budgets.py)"
+    eval "$budgets"
     cargo test --locked --release -p spaceport-rex-client --all-features --lib performance -- --nocapture --test-threads=1
 
 # The #1053 Rex failure scenarios that need no server: control, data, watch and replay faults.

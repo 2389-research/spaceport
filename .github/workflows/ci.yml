@@ -19,6 +19,9 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# The Rex performance gate (`just check-rex-perf`) is advisory and not wired here:
+# a shared runner reads two to three times the recorded p95
+# (docs/spaceport/evidence/rex-p1-perf-baselines.md).
 # Every rust-cache entry shares the repository's 10 GB budget. With full
 # debug info the entries overflowed it, and GitHub evicted the Windows
 # checks' caches between main runs, so they compiled from scratch. Without
@@ -27,9 +30,6 @@ concurrency:
 env:
   CARGO_PROFILE_DEV_DEBUG: '0'
 
-# The Rex performance gate (`just check-rex-perf`) is advisory and not wired here:
-# a shared runner reads two to three times the recorded p95
-# (docs/spaceport/evidence/rex-p1-perf-baselines.md).
 jobs:
   # Audits the workflows themselves for injection, over-broad permissions,
   # unpinned actions, and credential persistence. Gates the application

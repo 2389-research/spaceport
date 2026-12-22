@@ -23,15 +23,26 @@ MULTIPLIER = 1.5
 
 
 def budgets(baselines: dict) -> list[tuple[str, float]]:
-    cells = {cell["path"]: cell for cell in baselines["cells"]}
+    variables = baselines["budgets"]["variables"]
     out: list[tuple[str, float]] = []
-    for name, variable in baselines["budgets"]["variables"].items():
-        cell = cells.get(name) or next(
-            (cell for path, cell in cells.items() if path.startswith(f"{name} ")), None
+    for cell in baselines["cells"]:
+        path = cell["path"]
+        name = path if path in variables else next(
+            (name for name in variables if path.startswith(f"{name} ")), None
         )
-        if cell is None:
-            raise SystemExit(f"rex-p1-perf-baselines.json names no cell for {name!r}")
-        out.append((variable, round(cell["p95"] * MULTIPLIER, 1)))
+        if name is None:
+            raise SystemExit(
+                f"rex-p1-perf-baselines.json cell {path!r} has no SPACEPORT_REX_PERF_* variable"
+            )
+        out.append((variables[name], round(cell["p95"] * MULTIPLIER, 1)))
+    unused = sorted(set(variables) - {name for name in variables if any(
+        cell["path"] == name or cell["path"].startswith(f"{name} ")
+        for cell in baselines["cells"]
+    )})
+    if unused:
+        raise SystemExit(
+            f"rex-p1-perf-baselines.json names variables with no cell: {', '.join(unused)}"
+        )
     return out
 
 
