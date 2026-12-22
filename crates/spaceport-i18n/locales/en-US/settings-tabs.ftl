@@ -12,8 +12,10 @@ settings-tabs-section-session-restore = Session restore
 
 settings-tabs-position-top = Top
 settings-tabs-position-bottom = Bottom
-# Under each SSH host's scrollback restore switch, which the host names.
+# Each SSH host's row: what that host's own file says about scrollback
+# restore, and the note that the switch is changed on the host.
 settings-tabs-host-loading = Reading host config…
-settings-tabs-host-saving = Saving host config…
 settings-tabs-host-failed = { $error }. Reload configuration to try again.
-settings-tabs-host-ready = Each SSH host keeps its own setting.
+settings-tabs-host-on = On
+settings-tabs-host-off = Off
+settings-tabs-host-note = Each SSH host keeps its own setting; change it on that host.

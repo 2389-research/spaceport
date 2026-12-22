@@ -1,6 +1,6 @@
 //! Tabs & panes: the page's rows are drawn by `spaceport-settings-window`;
 //! this hands it the tab and pane values, each connected SSH host's own
-//! pane-history state, and answers what its controls report.
+//! pane-history read state, and answers what its controls report.
 // i18n: migrated
 use super::{PageState, SettingsWindow, catalog};
 use crate::{
@@ -28,12 +28,8 @@ impl SettingsWindow {
                     WindowHostState::Ready(history) => HostState::Ready {
                         enabled: history.enabled,
                     },
-                    WindowHostState::Saving(history) => HostState::Saving {
-                        enabled: history.enabled,
-                    },
                     WindowHostState::Failed(error) => HostState::Failed(error),
                 },
-                target: &host.target,
             })
             .collect();
         let values = Values {
@@ -60,10 +56,10 @@ impl SettingsWindow {
         })
     }
 
-    /// Answers what one of the Tabs page's controls reported.
+    /// Answers what one of the Tabs page's controls reported. A host's row
+    /// reports nothing: its switch is changed on that host.
     fn answer_tabs(&mut self, report: Report, cx: &mut Context<Self>) {
         match report {
-            Report::Host { enabled, target } => self.save_remote_history(&target, enabled, cx),
             Report::Layout(mode) => self.save_preference(Preference::TabLayout(mode), cx),
             Report::Preference(preference) => self.save_preference(preference, cx),
             Report::Shared(edit) => self.save_shared(edit, cx),

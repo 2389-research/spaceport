@@ -34,7 +34,7 @@ fn general_data(_: &SettingsWindow, _: &App) -> Vec<String> {
     Vec::new()
 }
 
-/// Tabs & panes: each SSH host's name above its scrollback switch.
+/// Tabs & panes: each SSH host's name above what its file says.
 fn tabs_data(view: &SettingsWindow, _: &App) -> Vec<String> {
     view.remote_history
         .hosts()

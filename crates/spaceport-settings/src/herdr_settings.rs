@@ -137,12 +137,6 @@ pub enum Error {
     Remote(#[source] spaceport_client::Error),
     #[error("invalid TOML in the host's Herdr config.toml")]
     RemoteParse(#[source] toml::de::Error),
-    #[error("cannot edit the host's Herdr config.toml")]
-    RemoteEdit(#[source] toml_edit::TomlError),
-    #[error("cannot edit non-table field {0} in the host's Herdr config.toml")]
-    RemoteTable(&'static str),
-    #[error("the host's Herdr config changed; reload before saving")]
-    RemoteConflict,
     #[error("the host's Herdr config is not a regular file; symlink targets are refused")]
     RemoteUnsafePath,
     #[error("the host's Herdr config exceeds the 64 KiB limit for remote edits")]

@@ -3,10 +3,11 @@
 //!
 //! The page draws the values it is handed and reports what a control asks for
 //! through `on_report`; only the window that owns the settings saves them. Each
-//! connected SSH host with a session gets a row of its own for Herdr's
-//! pane-history switch, because every host's daemon reads its own file: the
-//! window keeps those reads and writes, and hands each host's state here as
-//! data.
+//! connected SSH host with a session gets a row of its own showing what its own
+//! file says about Herdr's pane-history switch, because every host's daemon
+//! reads its own file: the window keeps those reads and hands each host's state
+//! here as data. A host's switch is changed on that host, so its row draws no
+//! switch.
 
 use crate::look::SettingsLook;
 use crate::ui;
@@ -32,8 +33,10 @@ const POSITIONS: &[(TabBarPosition, &str)] = &[
 /// What a host's row says about that host's own file.
 const HOST_FAILED: &str = "settings-tabs-host-failed";
 const HOST_LOADING: &str = "settings-tabs-host-loading";
-const HOST_READY: &str = "settings-tabs-host-ready";
-const HOST_SAVING: &str = "settings-tabs-host-saving";
+const HOST_NOTE: &str = "settings-tabs-host-note";
+/// The switch's read value, as each host's file holds it.
+const HOST_OFF: &str = "settings-tabs-host-off";
+const HOST_ON: &str = "settings-tabs-host-on";
 
 /// Every id this module names, so a test can check each is a message.
 #[cfg(test)]
@@ -41,8 +44,9 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
     CLOSING,
     HOST_FAILED,
     HOST_LOADING,
-    HOST_READY,
-    HOST_SAVING,
+    HOST_NOTE,
+    HOST_OFF,
+    HOST_ON,
     LAYOUT,
     PANES,
     SESSION_RESTORE,
@@ -52,9 +56,6 @@ pub(crate) const MESSAGE_IDS: &[&str] = &[
 /// What a control on the Tabs page asks the window to do.
 #[derive(Clone, Debug)]
 pub enum Report {
-    /// A host's pane-history switch was flipped: every session on `target`
-    /// reads that host's file.
-    Host { enabled: bool, target: String },
     /// The tab layout was picked.
     Layout(TabLayoutMode),
     /// Save a preference in Spaceport's own settings file.
@@ -80,30 +81,27 @@ pub struct Host<'a> {
     pub label: &'a str,
     /// What that host's own file says, or why there is nothing to show yet.
     pub state: HostState<'a>,
-    /// The target the window saves the switch against.
-    pub target: &'a str,
 }
 
-/// What a host's row shows beside its switch.
+/// What a host's row shows: the value that host's file holds, or why it has
+/// none yet.
 #[derive(Clone, Copy)]
 pub enum HostState<'a> {
-    /// The read has not come back yet, so the switch waits unchecked.
+    /// The read has not come back yet.
     Loading,
-    /// The host's file said this: flipping the switch writes it.
+    /// The host's file said this.
     Ready { enabled: bool },
-    /// A write is under way: the switch holds the value the host last read.
-    Saving { enabled: bool },
-    /// The read or write failed, in the words the window prepared.
+    /// The read failed, in the words the window prepared.
     Failed(&'a str),
 }
 
 impl HostState<'_> {
-    /// The switch's value, and whether the host's file settles it.
-    fn switch(self) -> (bool, bool) {
+    /// The read value, where the host's file settled it.
+    fn value(self) -> Option<String> {
         match self {
-            Self::Ready { enabled } => (enabled, true),
-            Self::Saving { enabled } => (enabled, false),
-            Self::Loading | Self::Failed(_) => (false, false),
+            Self::Ready { enabled: false } => Some(message(HOST_OFF, &[])),
+            Self::Ready { enabled: true } => Some(message(HOST_ON, &[])),
+            Self::Loading | Self::Failed(_) => None,
         }
     }
 
@@ -111,9 +109,8 @@ impl HostState<'_> {
     fn note(&self) -> String {
         match self {
             Self::Loading => message(HOST_LOADING, &[]),
-            Self::Saving { .. } => message(HOST_SAVING, &[]),
             Self::Failed(error) => message(HOST_FAILED, &[("error", FluentValue::from(*error))]),
-            Self::Ready { .. } => message(HOST_READY, &[]),
+            Self::Ready { .. } => message(HOST_NOTE, &[]),
         }
     }
 }
@@ -137,7 +134,7 @@ pub struct Values<'a> {
     pub herdr: Herdr,
     /// Whether new terminals start in herdr-core.
     pub herdr_2_terminals: bool,
-    /// The connected SSH hosts, each with its own pane-history switch.
+    /// The connected SSH hosts, each with its own pane-history read state.
     pub hosts: &'a [Host<'a>],
     /// The layout tab strips draw their tabs with.
     pub layout: TabLayoutMode,
@@ -349,7 +346,7 @@ impl<'a> Drawn<'a> {
     }
 
     /// A row per connected SSH host, since each host's daemon reads its own
-    /// config file.
+    /// config file and its own switch is changed there.
     fn host_rows(&self) -> Vec<Stateful<Div>> {
         self.values
             .hosts
@@ -359,34 +356,24 @@ impl<'a> Drawn<'a> {
             .collect()
     }
 
-    /// One host: its label, what its file says, and its pane-history switch.
+    /// One host: its label, what its file says, and the note that it is
+    /// changed on the host itself.
     fn host_row(&self, index: usize, host: &Host<'_>) -> Stateful<Div> {
         let look = self.look;
-        let (checked, settled) = host.state.switch();
-        let enabled = self.values.open && settled;
-        let target = host.target.to_owned();
-        let report = self.on_report.clone();
         let id = format!("tabs-pane-history-host-{index}");
-        ui::data_row(look, id.clone(), host.label)
-            .description(host.state.note())
-            .switch(
-                ui::toggle(&look, format!("{id}-toggle"), checked, enabled).when(
-                    enabled,
-                    |toggle| {
-                        toggle.on_click(move |_, window, cx| {
-                            report(
-                                Report::Host {
-                                    enabled: !checked,
-                                    target: target.clone(),
-                                },
-                                window,
-                                cx,
-                            )
-                        })
-                    },
-                ),
-            )
-            .into_element()
+        let row = ui::data_row(look, id.clone(), host.label).description(host.state.note());
+        let row = match host.state.value() {
+            Some(value) => row.control(
+                div()
+                    .debug_selector(move || format!("{id}-value"))
+                    .flex_none()
+                    .text_size(look.text(12.))
+                    .text_color(rgb(look.subtext()))
+                    .child(value),
+            ),
+            None => row,
+        };
+        row.into_element()
     }
 }
 

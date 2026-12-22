@@ -1,8 +1,10 @@
 use super::*;
 use crate::settings_window::remote_history::HostState;
 
+/// A connected SSH host gets a row showing what its own file says, and no
+/// switch: Settings changes that host's file nowhere.
 #[gpui::test]
-fn connected_ssh_hosts_get_their_own_pane_history_rows(cx: &mut TestAppContext) {
+fn connected_ssh_hosts_show_their_read_state_without_a_switch(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(skill_fixture);
     view.update(cx, |view, _| view.section = Section::Tabs);
     cx.simulate_resize(size(px(680.), px(2200.)));
@@ -28,20 +30,50 @@ fn connected_ssh_hosts_get_their_own_pane_history_rows(cx: &mut TestAppContext) 
     });
     cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
     let body = cx.debug_bounds("tabs-pane-history").unwrap();
-    for id in ["tabs-pane-history-host-0", "tabs-pane-history-host-1"] {
+    for (id, note, toggle) in [
+        (
+            "tabs-pane-history-host-0",
+            "tabs-pane-history-host-0-description",
+            "tabs-pane-history-host-0-toggle",
+        ),
+        (
+            "tabs-pane-history-host-1",
+            "tabs-pane-history-host-1-description",
+            "tabs-pane-history-host-1-toggle",
+        ),
+    ] {
         let row = cx.debug_bounds(id).unwrap();
         assert!(
             row.left() >= body.left() && row.right() <= body.right(),
             "{id}"
         );
         assert!(row.top() >= body.bottom(), "{id}");
+        assert!(cx.debug_bounds(note).is_some(), "{id} says its state");
+        // Neither row offers a switch: the setting belongs to the host.
+        assert!(cx.debug_bounds(toggle).is_none(), "{id}");
     }
-    // A host still being read cannot be toggled.
-    let loading = cx.debug_bounds("tabs-pane-history-host-1-toggle").unwrap();
-    cx.simulate_click(loading.center(), Default::default());
+    assert!(
+        cx.debug_bounds("tabs-pane-history-host-0-value").is_some(),
+        "the host whose file says on shows that"
+    );
+    assert!(
+        cx.debug_bounds("tabs-pane-history-host-1-value").is_none(),
+        "a host still being read has no value to show"
+    );
     view.read_with(cx, |view, _| {
         let hosts = view.remote_history.hosts();
         assert!(matches!(hosts[1].state, HostState::Loading));
         assert!(matches!(&hosts[0].state, HostState::Ready(history) if history.enabled));
+    });
+    // Nothing in the row asks Settings to save: the host's row is a reading.
+    let value = cx.debug_bounds("tabs-pane-history-host-0-value").unwrap();
+    cx.simulate_click(value.center(), Default::default());
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.save_completion.is_none());
+        assert!(matches!(
+            &view.remote_history.hosts()[0].state,
+            HostState::Ready(history) if history.enabled
+        ));
     });
 }

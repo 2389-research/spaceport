@@ -16,7 +16,9 @@ fn reload_on_tabs_rereads_a_failed_host(cx: &mut TestAppContext) {
         view.remote_history.read = Arc::new(move |_, _| {
             // The first read fails like an unreachable host; later ones work.
             if counted.fetch_add(1, Ordering::SeqCst) == 0 {
-                return Err(herdr_settings::Error::RemoteConflict.into());
+                return Err(
+                    herdr_settings::Error::Remote(spaceport_client::Error::ScriptTimeout).into(),
+                );
             }
             Ok(RemotePaneHistory::parse_text(Some(
                 "[experimental]\npane_history = true\n".into(),

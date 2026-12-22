@@ -1,8 +1,8 @@
 //! The Tabs page drawn on its own: every row the catalog names is where search
 //! looks for it, the Core opt-in row follows the build, each control reports
 //! what it asks the window to save, an unreadable file disables the rows it
-//! holds, each host reports its own switch, and every id the page names is a
-//! message.
+//! holds, each host shows the state its own file holds and offers no switch,
+//! and every id the page names is a message.
 #![allow(clippy::unwrap_used)]
 use super::*;
 use crate::look::{BASE_UI_SIZE, SettingsLook};
@@ -58,12 +58,8 @@ fn values() -> Values<'static> {
 }
 
 /// One connected host, as the window prepares it for its row.
-fn host(label: &'static str, state: HostState<'static>, target: &'static str) -> Host<'static> {
-    Host {
-        label,
-        state,
-        target,
-    }
+fn host(label: &'static str, state: HostState<'static>) -> Host<'static> {
+    Host { label, state }
 }
 
 /// The page showing `values`, and every report it makes.
@@ -99,6 +95,11 @@ fn click(cx: &mut VisualTestContext, selector: &'static str) {
         .center();
     cx.simulate_click(point, Default::default());
     cx.run_until_parked();
+}
+
+/// Whether a selector built from a table was drawn, and its bounds.
+fn drawn(cx: &mut VisualTestContext, selector: String) -> Option<Bounds<Pixels>> {
+    cx.debug_bounds(Box::leak(selector.into_boxed_str()))
 }
 
 /// A click on a selector built from a table, which gpui can only look up by a
@@ -247,59 +248,43 @@ fn a_row_herdr_owns_says_why_it_is_disabled(cx: &mut TestAppContext) {
     }
 }
 
-/// Each host's row carries the state the window prepared, and only a settled
-/// one reports its switch.
+/// Each host's row shows the state the window prepared, and none of them
+/// offers a switch: the setting is changed on the host itself.
 #[gpui::test]
-fn a_host_reports_the_switch_it_flips(cx: &mut TestAppContext) {
+fn a_host_shows_its_read_state_and_reports_nothing(cx: &mut TestAppContext) {
     let hosts = vec![
-        host("ready", HostState::Ready { enabled: true }, "ready-target"),
-        host("loading", HostState::Loading, "loading-target"),
-        host(
-            "saving",
-            HostState::Saving { enabled: false },
-            "saving-target",
-        ),
-        host("failed", HostState::Failed("ssh refused"), "failed-target"),
+        host("on", HostState::Ready { enabled: true }),
+        host("off", HostState::Ready { enabled: false }),
+        host("loading", HostState::Loading),
+        host("failed", HostState::Failed("ssh refused")),
     ];
     let (reports, cx) = hosted(cx, values(), hosts);
-    for (index, note) in [
-        "tabs-pane-history-host-0-description",
-        "tabs-pane-history-host-1-description",
-        "tabs-pane-history-host-2-description",
-        "tabs-pane-history-host-3-description",
-    ]
-    .iter()
-    .enumerate()
-    {
-        assert!(cx.debug_bounds(note).is_some(), "{index}");
+    for index in 0..4 {
+        let note = format!("tabs-pane-history-host-{index}-description");
+        assert!(
+            drawn(cx, note).is_some(),
+            "host {index} says what its file holds or why it cannot"
+        );
+        // A switch would draw here; the setting belongs to the host.
+        let toggle = format!("tabs-pane-history-host-{index}-toggle");
+        assert!(drawn(cx, toggle).is_none(), "host {index} draws no switch");
     }
-    // The row a host's own file settles flips; the others cannot.
-    click_named(cx, "tabs-pane-history-host-0-toggle".to_owned());
-    let made = reported(&reports);
-    assert!(
-        matches!(
-            made,
-            Some(Report::Host {
-                enabled: false,
-                ref target
-            }) if target == "ready-target"
-        ),
-        "{made:?}"
-    );
-    for index in 1..4 {
-        click_named(cx, format!("tabs-pane-history-host-{index}-toggle"));
-        assert!(reported(&reports).is_none(), "host {index}");
+    // The two settled hosts show the value their own file holds, and
+    // clicking it asks the window for nothing.
+    for index in 0..2 {
+        let value = format!("tabs-pane-history-host-{index}-value");
+        let value = drawn(cx, value)
+            .unwrap_or_else(|| panic!("host {index} shows its read value"))
+            .center();
+        cx.simulate_click(value, Default::default());
+        assert!(reported(&reports).is_none(), "host {index} saved nothing");
     }
 }
 
-/// A page that is closing saves nothing, whichever control is clicked.
+/// A page that is closing saves nothing from the controls it holds open.
 #[gpui::test]
 fn a_closing_page_s_open_gated_controls_report_nothing(cx: &mut TestAppContext) {
-    let hosts = vec![host(
-        "ready",
-        HostState::Ready { enabled: true },
-        "ready-target",
-    )];
+    let hosts = vec![host("on", HostState::Ready { enabled: true })];
     let (reports, cx) = hosted(
         cx,
         Values {
@@ -310,7 +295,11 @@ fn a_closing_page_s_open_gated_controls_report_nothing(cx: &mut TestAppContext) 
     );
     click_named(cx, "tabs-layout-control-1".to_owned());
     assert!(reported(&reports).is_none());
-    click(cx, "tabs-pane-history-host-0-toggle");
+    // A host's row reports nothing, whether the page is closing or not.
+    let value = drawn(cx, "tabs-pane-history-host-0-value".to_owned())
+        .unwrap_or_else(|| panic!("host row shows its read value"))
+        .center();
+    cx.simulate_click(value, Default::default());
     assert!(reported(&reports).is_none());
 }
 

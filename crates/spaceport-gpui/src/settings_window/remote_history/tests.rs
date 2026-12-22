@@ -51,6 +51,7 @@ fn late_results_cannot_overwrite_a_newer_read() -> anyhow::Result<()> {
     let first = remote.sync(connected(&["a"]), false).remove(0);
     let second = remote.sync(connected(&["a"]), true).remove(0);
     assert!(first.cancel.load(Ordering::Acquire));
+    assert_eq!(second.target, "a");
     assert!(!remote.finish("a", first.generation, Ok(history(true)?)));
     assert!(matches!(remote.hosts()[0].state, HostState::Loading));
     assert!(remote.finish("a", second.generation, Ok(history(false)?)));
@@ -62,34 +63,31 @@ fn late_results_cannot_overwrite_a_newer_read() -> anyhow::Result<()> {
 }
 
 #[test]
-fn saves_start_only_from_a_settled_read_and_survive_reload() -> anyhow::Result<()> {
+fn a_reload_rereads_every_kept_host() -> anyhow::Result<()> {
     let mut remote = RemoteHistory::default();
     let load = remote.sync(connected(&["a"]), false).remove(0);
-    assert!(remote.begin_save("a").is_none(), "still loading");
-    assert!(remote.finish("a", load.generation, Ok(history(false)?)));
-
-    let Some((from, save)) = remote.begin_save("a") else {
-        anyhow::bail!("a ready host saves");
-    };
-    assert!(!from.enabled);
-    assert!(remote.begin_save("a").is_none(), "one write at a time");
-    // A reload while the write runs leaves it alone.
-    assert!(remote.sync(connected(&["a"]), true).is_empty());
-    assert!(!save.cancel.load(Ordering::Acquire));
-    assert!(!remote.finish("a", load.generation, Ok(history(false)?)));
-    assert!(remote.finish(
-        "a",
-        save.generation,
-        Err(crate::herdr_settings::Error::RemoteConflict.into())
-    ));
+    assert!(remote.finish("a", load.generation, Ok(history(true)?)));
+    // Without a reload a host already listed is kept as it is.
+    assert!(remote.sync(connected(&["a"]), false).is_empty());
     assert!(matches!(
         &remote.hosts()[0].state,
-        HostState::Failed(text) if text == "the host's Herdr config changed; reload before saving"
+        HostState::Ready(history) if history.enabled
     ));
+    // A reload reads it again, and its earlier answer no longer applies.
+    let reread = remote.sync(connected(&["a"]), true).remove(0);
     assert!(
-        remote.begin_save("a").is_none(),
-        "a failed host reloads first"
+        load.cancel.load(Ordering::Acquire),
+        "the replaced read is cancelled"
     );
-    assert_eq!(remote.sync(connected(&["a"]), true).len(), 1);
+    assert!(
+        !remote.finish("a", load.generation, Ok(history(false)?)),
+        "a late answer cannot replace the newer read"
+    );
+    assert!(matches!(remote.hosts()[0].state, HostState::Loading));
+    assert!(remote.finish("a", reread.generation, Ok(history(false)?)));
+    assert!(matches!(
+        &remote.hosts()[0].state,
+        HostState::Ready(history) if !history.enabled
+    ));
     Ok(())
 }

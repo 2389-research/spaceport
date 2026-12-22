@@ -1,13 +1,14 @@
 // ABOUTME: Implements Settings remote history interactions.
 // ABOUTME: Connects native controls to Settings state and persistence.
 //! Herdr's pane history switch on each connected SSH host. Every host's
-//! daemon reads its own config, so each switch reads and writes that host's
-//! file over SSH on a background worker, independently of local saves.
+//! daemon reads its own config, so each host's row reads that host's file over
+//! SSH on a background worker. The switch itself belongs to the host: Settings
+//! shows what it reads and changes nothing there.
 // i18n: migrated
 
 use super::SettingsWindow;
 use crate::herdr_settings::RemotePaneHistory;
-use gpui::{AsyncApp, Context, WeakEntity};
+use gpui::Context;
 use spaceport_client::{ConnectTarget, ScriptHost, SshLane};
 use std::sync::{
     Arc,
@@ -17,8 +18,6 @@ use std::sync::{
 pub(super) enum HostState {
     Loading,
     Ready(RemotePaneHistory),
-    /// Holds the switch at its last read value until the write reconciles.
-    Saving(RemotePaneHistory),
     /// Display text with the causes, such as the SSH failure, prepared once.
     Failed(String),
 }
@@ -33,7 +32,7 @@ pub(super) struct Host {
 
 impl Drop for Host {
     /// A host that disconnects, is reloaded, or leaves with the window stops
-    /// its SSH command. A write is a single rename, so it lands whole or not.
+    /// its SSH command.
     fn drop(&mut self) {
         self.cancel.store(true, Ordering::Release);
     }
@@ -95,8 +94,7 @@ impl RemoteHistory {
     }
 
     /// Follows `connected` (label, target) pairs in order, one entry per
-    /// target. New hosts start loading; with `reload`, so do all others
-    /// except one mid-save, whose own completion re-reads it.
+    /// target. New hosts start loading; with `reload`, so does every kept one.
     pub fn sync(
         &mut self,
         connected: impl IntoIterator<Item = (String, String)>,
@@ -108,11 +106,14 @@ impl RemoteHistory {
             if self.hosts.iter().any(|host| host.target == target) {
                 continue;
             }
-            let kept = previous
-                .iter()
-                .position(|host| host.target == target)
-                .map(|index| previous.swap_remove(index))
-                .filter(|host| !reload || matches!(host.state, HostState::Saving(_)));
+            let kept = if reload {
+                None
+            } else {
+                previous
+                    .iter()
+                    .position(|host| host.target == target)
+                    .map(|index| previous.swap_remove(index))
+            };
             let host = match kept {
                 Some(mut host) => {
                     host.label = label;
@@ -129,8 +130,8 @@ impl RemoteHistory {
         jobs
     }
 
-    /// Applies a finished read or save. `false` when the host has since gone
-    /// or been read again.
+    /// Applies a finished read. `false` when the host has since gone or been
+    /// read again.
     pub fn finish(
         &mut self,
         target: &str,
@@ -149,21 +150,6 @@ impl RemoteHistory {
             Err(error) => HostState::Failed(describe(&error)),
         };
         true
-    }
-
-    /// Starts a write from a settled read. A host still loading, saving, or
-    /// failed has nothing current to compare against.
-    pub fn begin_save(&mut self, target: &str) -> Option<(RemotePaneHistory, Job)> {
-        let index = self.hosts.iter().position(|host| host.target == target)?;
-        let HostState::Ready(history) = &self.hosts[index].state else {
-            return None;
-        };
-        let history = history.clone();
-        let label = self.hosts[index].label.clone();
-        let (mut host, job) = self.host(target.to_owned(), label);
-        host.state = HostState::Saving(history.clone());
-        self.hosts[index] = host;
-        Some((history, job))
     }
 }
 
@@ -216,51 +202,6 @@ impl SettingsWindow {
         }
         cx.notify();
     }
-
-    pub(super) fn save_remote_history(
-        &mut self,
-        target: &str,
-        enabled: bool,
-        cx: &mut Context<Self>,
-    ) {
-        let Some((history, job)) = self.remote_history.begin_save(target) else {
-            return;
-        };
-        let task = cx.background_executor().spawn(async move {
-            let result = history
-                .save(
-                    ScriptHost::Ssh(&job.target, SshLane::Quick),
-                    enabled,
-                    &job.cancel,
-                )
-                .map_err(crate::Error::from);
-            (job, result)
-        });
-        let source = self.source.clone();
-        cx.spawn(async move |this, cx| {
-            let (job, result) = task.await;
-            // The daemon learns of the edit even when Settings has closed.
-            let status = match &result {
-                Ok(_) => queue_reload(&source, &job.target, cx),
-                Err(_) => None,
-            };
-            let _ = this.update(cx, |this, cx| {
-                if this
-                    .remote_history
-                    .finish(&job.target, job.generation, result)
-                {
-                    if let Some(status) = status
-                        && !this.persistence.saving()
-                    {
-                        this.status = Some(status);
-                    }
-                    cx.notify();
-                }
-            });
-        })
-        .detach();
-        cx.notify();
-    }
 }
 
 /// The error and its causes. A wrapper that displays its source verbatim
@@ -274,40 +215,6 @@ fn describe(error: &(dyn std::error::Error + 'static)) -> String {
         }
     }
     parts.join(": ")
-}
-
-/// Asks every daemon on `target` to reload its config, returning
-/// the first failure to queue that request.
-fn queue_reload(
-    source: &WeakEntity<crate::SpaceportWindow>,
-    target: &str,
-    cx: &mut AsyncApp,
-) -> Option<String> {
-    source
-        .update(cx, |source, _| {
-            // Every session on the host reads the same config file. Only the
-            // shown one reloads now; the others reload when next shown.
-            let mut failure = None;
-            for endpoint in &mut source.endpoints {
-                let ConnectTarget::Ssh { target: host, .. } = &endpoint.connection.target else {
-                    continue;
-                };
-                if host != target {
-                    continue;
-                }
-                if let Err(error) = endpoint.reload_config() {
-                    failure.get_or_insert(error);
-                }
-            }
-            failure.map(|error| {
-                crate::i18n::fl!(
-                    "settings-remote-history-reload-failed",
-                    error = error.to_string()
-                )
-            })
-        })
-        .ok()
-        .flatten()
 }
 
 #[cfg(test)]
