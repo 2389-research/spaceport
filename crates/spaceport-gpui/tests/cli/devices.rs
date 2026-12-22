@@ -1,5 +1,5 @@
 // ABOUTME: Run the compiled CLI's saved-device commands against a private state root.
-// ABOUTME: Prove list, show, rename, automatic, move and forget agree without a running app.
+// ABOUTME: Prove saved-device commands answer and change the catalog without the app.
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 
@@ -252,4 +252,69 @@ fn a_moved_device_cannot_be_switched_on_from_the_command_line() {
             .unwrap()
             .contains(r#""automatic":true"#)
     );
+}
+
+/// A saved device can be kept without being opened: it stays listed, its
+/// automatic connection pauses rather than turning off, and the layout a
+/// restart would have opened leaves with it.
+#[test]
+fn device_commands_keep_a_saved_device_without_opening_it() {
+    let state = root("spcli-devices-disable");
+    let hosts = catalog(state.path());
+
+    let automatic = isolated(&["rex", "devices", "automatic", "Lab", "on"], state.path());
+    assert_eq!(automatic.status.code(), Some(0), "{automatic:?}");
+    let disabled = isolated(&["rex", "devices", "disable", "Lab"], state.path());
+    assert_eq!(disabled.status.code(), Some(0), "{disabled:?}");
+    let saved = std::fs::read_to_string(&hosts).unwrap();
+    assert!(saved.contains(r#""enabled":false"#), "{saved}");
+    // The preference is kept and does not act until the device is enabled.
+    assert!(saved.contains(r#""automatic":true"#), "{saved}");
+    let restore = std::fs::read_to_string(state.path().join("spaceport/rex-restore.json")).unwrap();
+    assert!(!restore.contains(r#""target":"lab""#), "{restore}");
+    assert!(restore.contains(r#""target":"box""#), "{restore}");
+
+    // The listing names the switch, and never claims a paused automatic
+    // connection still opens the device.
+    let listed = isolated(&["rex", "devices", "list"], state.path());
+    let text = String::from_utf8_lossy(&listed.stdout);
+    assert!(
+        text.contains("Lab  lab  disabled  automatic on (paused)"),
+        "{text}"
+    );
+    let rows = json(&isolated(
+        &["rex", "devices", "list", "--json"],
+        state.path(),
+    ));
+    assert_eq!(rows[0]["enabled"], false, "{rows}");
+    assert_eq!(rows[0]["automatic"], true, "{rows}");
+
+    let shown = isolated(&["rex", "devices", "show", "Lab"], state.path());
+    let text = String::from_utf8_lossy(&shown.stdout);
+    assert!(text.contains("enabled  off"), "{text}");
+    assert!(
+        text.contains("automatic  on (paused: the device is disabled)"),
+        "{text}"
+    );
+    let device = json(&isolated(
+        &["rex", "devices", "show", "Lab", "--json"],
+        state.path(),
+    ));
+    assert_eq!(device["enabled"], false, "{device}");
+    // The switch is the client's alone: who the device is stays as it was.
+    assert_eq!(device["account"], "alex", "{device}");
+    assert_eq!(device["host_id"], "machine", "{device}");
+
+    // An enabled device writes the record it always did, and saving back no
+    // layout: only a quit that watched the device live records one.
+    let enabled = isolated(&["rex", "devices", "enable", "Lab"], state.path());
+    assert_eq!(enabled.status.code(), Some(0), "{enabled:?}");
+    let saved = std::fs::read_to_string(&hosts).unwrap();
+    assert!(!saved.contains(r#""enabled""#), "{saved}");
+    let listed = isolated(&["rex", "devices", "list"], state.path());
+    let text = String::from_utf8_lossy(&listed.stdout);
+    assert!(text.contains("Lab  lab  automatic"), "{text}");
+    let shown = isolated(&["rex", "devices", "show", "Box"], state.path());
+    let text = String::from_utf8_lossy(&shown.stdout);
+    assert!(text.contains("enabled  on"), "{text}");
 }

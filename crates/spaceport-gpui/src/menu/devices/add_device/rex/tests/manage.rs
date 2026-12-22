@@ -63,10 +63,12 @@ fn the_manage_row_opens_the_panel_and_escape_returns_to_the_picker(cx: &mut Test
         assert_eq!(manage.target, "lab");
         assert!(!manage.writing && !manage.forgetting());
     });
-    // The panel paints the name, the switch, the order and its two ways out.
+    // The panel paints the name, the enable switch, the automatic switch, the
+    // order and its two ways out.
     cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
     for selector in [
         "rex-device-label",
+        "rex-device-enabled",
         "rex-device-automatic",
         "rex-device-up",
         "rex-device-down",
@@ -359,5 +361,118 @@ fn forgetting_a_retrying_device_cancels_its_retry_and_leaves_nothing_behind(
                 .map(|record| record.devices.clone()),
             Some(vec![saved("office")])
         );
+    });
+}
+
+/// Disabling keeps the device in the list and ends everything else: the
+/// connection, the armed retry and the layout a restart would open. The same
+/// switch brings it back with the record it had.
+#[gpui::test]
+fn disabling_a_device_keeps_it_saved_and_stops_everything_that_opens_it(cx: &mut TestAppContext) {
+    let (view, cx) = picker(&[("lab", "Lab"), ("office", "Office")], cx);
+    cx.update(|_, cx| {
+        // The layout a previous quit saved, held by this run: the device's own
+        // entry and another device's that must stay.
+        cx.global_mut::<Devices>().restore =
+            Some(saved_record(vec![saved("lab"), saved("office")]));
+        // The device is one a launch would open by itself; the switch is what
+        // keeps it out of one.
+        cx.global_mut::<Devices>().hosts[0].automatic = true;
+    });
+    cx.update(|_, cx| {
+        // The device verified a roster and lost its connection; the recovery
+        // curve armed the retry waiting on its schedule.
+        let mut monitor = Monitor::alongside_herdr();
+        monitor.device = Some("lab".into());
+        monitor.publish(crate::rex::tests::sample());
+        monitor.fail(Failure::Unreachable);
+        assert!(monitor.session.schedule().waiting());
+        monitor.register(cx);
+        crate::rex::recovery::arm(Some("lab".into()), cx);
+        assert_eq!(
+            Monitor::find(Some("lab"), cx).map(Monitor::task_count),
+            Some(1),
+            "the fixture did not arm the retry"
+        );
+    });
+    cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
+    let Some(row) = cx.debug_bounds("rex-manage-0") else {
+        panic!("no manage row for the saved device")
+    };
+    cx.simulate_click(row.center(), Modifiers::default());
+    cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
+    let Some(enabled) = cx.debug_bounds("rex-device-enabled") else {
+        panic!("the panel offers no way to disable the device")
+    };
+    cx.simulate_click(enabled.center(), Modifiers::default());
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.menu
+                .rex_device
+                .as_ref()
+                .is_some_and(|manage| manage.writing),
+            "the switch started no write"
+        );
+    });
+    // The catalog job answers with the list it wrote: the device is saved and
+    // switched off.
+    let mut disabled = cx.read(|cx| cx.global::<Devices>().hosts.clone());
+    disabled[0].enabled = false;
+    assert!(cx.update(|_, cx| {
+        cx.global_mut::<Devices>()
+            .answer_catalog_write(Ok(disabled))
+    }));
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        // This is not a removal: the record, the panel and the automatic
+        // preference all stay as they were.
+        assert!(
+            view.menu.rex_device.is_some(),
+            "the panel closed on a switch"
+        );
+        let devices = cx.global::<Devices>();
+        assert_eq!(devices.hosts.len(), 2);
+        assert!(!devices.hosts[0].enabled);
+        assert!(devices.hosts[0].automatic);
+        assert_eq!(devices.error, None, "the switch reported a failure");
+        // Nothing of the device is open any more: its connection ended through
+        // the Disconnect path and the retry task went with it.
+        assert!(Monitor::find(Some("lab"), cx).is_none());
+        assert!(devices.pending.is_none());
+        // The layout this run would restore it from leaves the record too.
+        assert_eq!(
+            devices
+                .restore
+                .as_ref()
+                .map(|record| record.devices.clone()),
+            Some(vec![saved("office")])
+        );
+    });
+    cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
+    assert!(
+        cx.debug_bounds("rex-device-enabled-note").is_some(),
+        "the switch says nothing about what it does"
+    );
+    // The same switch brings it back, and the answer is the record it had.
+    let Some(enabled) = cx.debug_bounds("rex-device-enabled") else {
+        panic!("the switch left the panel")
+    };
+    cx.simulate_click(enabled.center(), Modifiers::default());
+    let mut restored = cx.read(|cx| cx.global::<Devices>().hosts.clone());
+    assert!(!restored[0].enabled, "the fixture was already enabled");
+    restored[0].enabled = true;
+    assert!(cx.update(|_, cx| {
+        cx.global_mut::<Devices>()
+            .answer_catalog_write(Ok(restored))
+    }));
+    cx.run_until_parked();
+    view.read_with(cx, |view, cx| {
+        assert!(view.menu.rex_device.is_some());
+        let devices = cx.global::<Devices>();
+        assert!(devices.hosts[0].enabled);
+        assert!(devices.hosts[0].automatic);
+        // Switching it back on opens nothing by itself: the launch and the
+        // retry curve act on the next start, not on this switch.
+        assert!(Monitor::find(Some("lab"), cx).is_none());
     });
 }

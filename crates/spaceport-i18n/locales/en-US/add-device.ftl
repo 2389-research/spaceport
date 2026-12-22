@@ -83,6 +83,10 @@ add-device-rex-confirm-stale = The device moved again while the question was ope
 # instead of picking one (#1469).
 add-device-rex-confirm-ambiguous = More than one saved device now matches this device's identity. Close this panel and connect the right one from Devices.
 add-device-rex-auto-badge = Automatic
+# A switch: whether Spaceport may open this saved device at all. A disabled
+# device stays in the list and is never connected, retried or restored.
+add-device-rex-enabled = Enabled
+add-device-rex-enabled-note = A disabled device stays in this list, and a launch, a retry and a restart leave it closed until it is enabled again. Its automatic connection is paused rather than turned off. Switching it off ends a connection that is open now; the Rex server and the shells running there keep going.
 # A switch: whether Spaceport opens this device by itself instead of only when
 # asked. The launch's own connect reads it; the choice is saved per device here.
 add-device-rex-automatic = Connect automatically

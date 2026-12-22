@@ -846,6 +846,18 @@ fn rex_device_commands_name_one_saved_device_each() {
         })
     );
     assert_eq!(
+        command(&["rex", "devices", "disable", "Lab"]),
+        ControlCommand::RexDevices(RexDevicesCommand::Disable {
+            device: "Lab".into()
+        })
+    );
+    assert_eq!(
+        command(&["rex", "devices", "enable", "Lab"]),
+        ControlCommand::RexDevices(RexDevicesCommand::Enable {
+            device: "Lab".into()
+        })
+    );
+    assert_eq!(
         command(&["rex", "devices", "readdress", "Lab", "alex@bench"]),
         ControlCommand::RexDevices(RexDevicesCommand::Readdress {
             address: "alex@bench".into(),
@@ -893,6 +905,20 @@ fn rex_device_commands_refuse_what_they_cannot_read() {
             CliError::UnknownCommand {
                 family: "rex devices",
                 command: "remove".into(),
+            },
+        ),
+        (
+            &["rex", "devices", "disable"],
+            CliError::MissingArgument {
+                command: "rex",
+                what: "DEVICE",
+            },
+        ),
+        (
+            &["rex", "devices", "enable"],
+            CliError::MissingArgument {
+                command: "rex",
+                what: "DEVICE",
             },
         ),
         (

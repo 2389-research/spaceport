@@ -13,7 +13,8 @@ mod write;
 /// Which question the panel is asking about the device it was opened for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::menu) enum Step {
-    /// Its name, automatic connection and place in the saved list.
+    /// Its name, whether it is enabled, its automatic connection and place in
+    /// the saved list.
     Manage,
     /// The address it is reached at, which is checked before it is saved.
     Address,
@@ -76,6 +77,10 @@ pub(in crate::menu) enum Change {
     Readdress {
         address: String,
     },
+    /// The saved device was switched off. It stays in the catalog and nothing
+    /// opens it, so a connection it had ends here; switching it back on is an
+    /// `Edit`, because there is nothing left of that connection to stop.
+    Disable,
 }
 
 /// A small control in the panel. It only takes the pointer while `live`, since
@@ -485,8 +490,9 @@ impl SpaceportWindow {
             })
     }
 
-    /// What the panel changes: the name, whether Spaceport connects by itself,
-    /// where the device sits in the saved list, and the way out.
+    /// What the panel changes: the name, whether a launch, a retry or a restart
+    /// may open the device, whether it connects by itself, where the device
+    /// sits in the saved list, and the way out.
     fn rex_device_manage_body(&self, cx: &mut Context<Self>) -> Div {
         let Some(manage) = &self.menu.rex_device else {
             return div();
@@ -511,6 +517,7 @@ impl SpaceportWindow {
                     .child(fl!("host-menu-rename-name"))
                     .child(field),
             )
+            .child(self.rex_device_enabled_switch(cx))
             .child(
                 checkbox_row(
                     theme,
@@ -574,6 +581,46 @@ impl SpaceportWindow {
                     .text_size(muted)
                     .text_color(rgb(theme.muted))
                     .child(fl!("add-device-rex-forget-hint")),
+            )
+    }
+
+    /// The switch that decides whether a launch, a retry or a restart may open
+    /// the device, and the note that says what it does while it is off.
+    fn rex_device_enabled_switch(&self, cx: &mut Context<Self>) -> Div {
+        let Some(manage) = &self.menu.rex_device else {
+            return div();
+        };
+        let theme = &self.theme;
+        let enabled = self.rex_device_saved(cx).is_some_and(|host| host.enabled);
+        let name = fl!("add-device-rex-enabled");
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .child(
+                checkbox_row(
+                    theme,
+                    div()
+                        .id("rex-device-enabled")
+                        .debug_selector(|| "rex-device-enabled".into()),
+                    name.clone(),
+                    enabled,
+                    self.config.ui.size + 2.,
+                    Role::CheckBox,
+                )
+                .when(!manage.writing, |row| {
+                    row.on_click(
+                        cx.listener(|this, _, window, cx| this.toggle_rex_enabled(window, cx)),
+                    )
+                })
+                .child(div().min_w_0().truncate().child(name)),
+            )
+            .child(
+                div()
+                    .debug_selector(|| "rex-device-enabled-note".into())
+                    .text_size(px(self.config.ui.size * 0.85))
+                    .text_color(rgb(theme.muted))
+                    .child(fl!("add-device-rex-enabled-note")),
             )
     }
 

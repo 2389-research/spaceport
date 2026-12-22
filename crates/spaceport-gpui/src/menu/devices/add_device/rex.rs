@@ -937,7 +937,9 @@ impl SpaceportWindow {
                             .gap_1()
                             .min_w_0()
                             .child(div().truncate().child(title.to_owned()))
-                            .when(host.automatic, |line| {
+                            // A disabled device keeps its automatic switch and
+                            // does not act on it, so the row claims nothing.
+                            .when(host.automatic_active(), |line| {
                                 line.child(
                                     div()
                                         .flex_none()

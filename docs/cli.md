@@ -382,17 +382,24 @@ Spaceport running, and no preset is written to the log.
 
 `spaceport rex devices` reads and changes the saved Rex device catalog in
 this machine's private `rex-hosts.json`, without asking the running app. `list`
-prints each saved label, its address and whether it connects by itself, in the
-order Spaceport opens them. `show DEVICE` adds the account and server ID the
-address was verified against and whether the device's next Connect still has to
-be confirmed in the app, so the label, the address and the identity are read
-apart. `rename DEVICE NAME` writes the label only: the address and the
+prints each saved label, its address, whether the device is enabled and whether
+it connects by itself, in the order Spaceport opens them. `show DEVICE` adds the
+account and server ID the address was verified against and whether the device's
+next Connect still has to be confirmed in the app, so the label, the address and
+the identity are read apart. A disabled device is listed as `disabled`, and one
+that also connects by itself as `automatic on (paused)`: the preference is kept
+and does not act until the device is enabled again. `rename DEVICE NAME` writes the label only: the address and the
 verified identity stay as they were, so no rename re-verifies anything, and a
 name another saved device answers to is refused. `forget DEVICE` removes the
 record, its automatic connection and the restore layout a restart would have
-opened; the Rex server and the shells running there keep going. `automatic
-DEVICE on|off` saves whether Spaceport connects the device by itself after a
-restart, and `move DEVICE up|down` changes one device's place. `DEVICE` is a
+opened; the Rex server and the shells running there keep going. `disable
+DEVICE` keeps the record and stops Spaceport opening it: the device stays
+listed, a launch, a retry and a restart leave it closed until it is enabled
+again, its automatic connection is paused rather than turned off, and the
+restore layout a restart would have opened leaves with it. `enable DEVICE` opens it to Spaceport again with the
+record it had. `automatic DEVICE on|off` saves whether Spaceport connects the
+device by itself after a restart, and `move DEVICE up|down` changes one
+device's place. `DEVICE` is a
 saved label or a saved address; a name that answers to one device's label and
 another's address is refused (exit 5) rather than guessed, and so is one the
 catalog does not hold. `readdress DEVICE ADDRESS` changes the device's address:
@@ -416,8 +423,9 @@ lock, and the file is written only after the record validates, so a duplicate
 name, an invalid field or an unreadable catalog leaves the previous
 configuration exactly as it was. A running Spaceport reads the catalog when it
 starts, so a change made here shows up in Devices after a restart; a device
-forgotten here stays connected in a window that already had it until you
-disconnect it there or restart. No device command starts, stops or reconnects
+forgotten or disabled here stays connected in a window that already had it
+until you disconnect it there or restart. Switching a device off in the app's
+own panel ends its connection there, through the same Disconnect path. No device command starts, stops or reconnects
 a server, and none stops a shell.
 
 `rex list` reads the running app's last Rex observation. It never starts Rex,
