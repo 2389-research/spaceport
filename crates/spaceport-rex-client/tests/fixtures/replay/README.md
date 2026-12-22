@@ -28,6 +28,10 @@ Read [`../../README.md`](../../README.md) for what the seven injected faults mea
 
 - `frames` is the whole exchange in wire order, client first. `direction` is `out` for a client
   frame and `in` for a server frame. Each `text` is one WebSocket text message, unparsed.
+- `after_ms` is how long after the previous frame (or after the capture starts, for the first)
+  the frame crossed the wire, in milliseconds. A replay reads its clock from these: the control
+  client compares its request deadlines against that clock and never the process clock. A frame
+  without an `after_ms` cannot carry its own time and the capture is refused (`Untimed`).
 - `at` names the checkpoint a plan may inject a fault at, just before that frame. Names are unique
   and every fault fires at exactly one of them.
 - `target` is the identity the client verified before the exchange. Replay feeds it to the control

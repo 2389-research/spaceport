@@ -32,6 +32,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{Read, Write};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tungstenite::{
     Message, WebSocket,
@@ -41,6 +42,10 @@ use tungstenite::{
 };
 
 pub(crate) const PROTOCOL: &str = "rex.control.v1";
+
+/// How long one request waits for its reply, read against the connection's own
+/// clock: a ping or an event never extends a pending request past it.
+pub(crate) const REQUEST_DEADLINE: Duration = Duration::from_secs(4);
 
 /// Smallest message limit a server may advertise at handshake. A welcome below
 /// it cannot carry one roster scan, so the connection is refused at the
@@ -127,6 +132,9 @@ pub(crate) struct Control<S> {
     limit: usize,
     request: u64,
     socket: WebSocket<S>,
+    /// Where deadlines are read from: the process clock in production, a
+    /// capture's own elapsed time in a replay.
+    now: Arc<dyn Fn() -> Instant + Send + Sync>,
 }
 
 /// Observe a caller-authenticated fixture on a blocking worker. Supply the independently
@@ -150,8 +158,38 @@ pub fn observe_with<S: Read + Write>(
     visibility: impl Fn() -> Visibility,
     mut publish: impl FnMut(Observed<'_>) -> Result<bool>,
 ) -> Result<()> {
-    let mut client = Control::open_at(stream, &Pin::decode(pin)?.endpoint)?;
-    let result = client.run(pin, visibility, &mut publish);
+    observe_reading(
+        stream,
+        pin,
+        visibility,
+        Arc::new(Instant::now),
+        &mut publish,
+    )
+}
+
+/// [`observe_with`] reading every deadline against `now` instead of the
+/// process clock: the replay harness steps a capture's own elapsed time
+/// through it, so a half-open stream ends on its deadline without waiting.
+#[cfg(test)]
+pub(crate) fn observe_with_clock<S: Read + Write>(
+    stream: S,
+    pin: &[u8],
+    visibility: impl Fn() -> Visibility,
+    now: Arc<dyn Fn() -> Instant + Send + Sync>,
+    mut publish: impl FnMut(Observed<'_>) -> Result<bool>,
+) -> Result<()> {
+    observe_reading(stream, pin, visibility, now, &mut publish)
+}
+
+fn observe_reading<S: Read + Write>(
+    stream: S,
+    pin: &[u8],
+    visibility: impl Fn() -> Visibility,
+    now: Arc<dyn Fn() -> Instant + Send + Sync>,
+    publish: &mut impl FnMut(Observed<'_>) -> Result<bool>,
+) -> Result<()> {
+    let mut client = Control::open_reading(stream, &Pin::decode(pin)?.endpoint, now)?;
+    let result = client.run(pin, visibility, publish);
     let closed = client.socket.close(None);
     result?;
     closed.map_err(Error::from)?;
@@ -206,6 +244,14 @@ impl<S: Read + Write> Control<S> {
     }
 
     pub(crate) fn open_at(stream: S, endpoint: &str) -> Result<Self> {
+        Self::open_reading(stream, endpoint, Arc::new(Instant::now))
+    }
+
+    fn open_reading(
+        stream: S,
+        endpoint: &str,
+        now: Arc<dyn Fn() -> Instant + Send + Sync>,
+    ) -> Result<Self> {
         let socket = upgrade(
             stream,
             &websocket_url(endpoint, "control"),
@@ -219,6 +265,7 @@ impl<S: Read + Write> Control<S> {
             limit: MAX_ROSTER_BYTES,
             request: 0,
             socket,
+            now,
         };
         client.send(
             json!({"type":"hello","api_revision":31,"api_min_revision":31,
@@ -260,16 +307,21 @@ impl<S: Read + Write> Control<S> {
 
     fn text_until(&mut self, deadline: Option<Instant>) -> Result<tungstenite::Utf8Bytes> {
         loop {
-            if deadline.is_some_and(|end| Instant::now() >= end) {
+            if deadline.is_some_and(|end| (self.now)() >= end) {
                 return Err(crate::Error::Disconnected);
             }
             let message = match self.socket.read() {
                 Ok(message) => message,
                 // A signal that reaches this thread interrupts the socket read
-                // without ending the stream: read again instead of calling the
-                // connection lost. The deadline above still bounds the wait.
+                // without ending the stream, and a read that timed out before
+                // its deadline has nothing yet: read again instead of calling
+                // the connection lost. The deadline above still bounds the
+                // wait; a read with no deadline is the attempt that ran out of
+                // time.
                 Err(tungstenite::Error::Io(error))
-                    if error.kind() == std::io::ErrorKind::Interrupted =>
+                    if error.kind() == std::io::ErrorKind::Interrupted
+                        || (error.kind() == std::io::ErrorKind::WouldBlock
+                            && deadline.is_some()) =>
                 {
                     continue;
                 }
@@ -295,7 +347,7 @@ impl<S: Read + Write> Control<S> {
         let id = self.request.to_string();
         self.inbox.pending = true;
         self.send(json!({"type":"request","id":id,"method":method,"payload":payload}))?;
-        self.receive_reply(&id, Instant::now() + Duration::from_secs(4))
+        self.receive_reply(&id, (self.now)() + REQUEST_DEADLINE)
     }
 
     fn receive_reply(&mut self, id: &str, deadline: Instant) -> Result<Reply> {
@@ -314,8 +366,9 @@ impl<S: Read + Write> Control<S> {
         publish: &mut impl FnMut(Observed<'_>) -> Result<bool>,
     ) -> Result<()> {
         let roster = self.authenticate(pin)?;
-        let began = Instant::now();
-        let mut now = move || began.elapsed();
+        let clock = Arc::clone(&self.now);
+        let began = clock();
+        let mut now = move || clock().saturating_duration_since(began);
         self.follow_with(roster, publish, &visibility, &mut now)
     }
 
@@ -325,8 +378,9 @@ impl<S: Read + Write> Control<S> {
         roster: Roster,
         publish: &mut impl FnMut(Observed<'_>) -> Result<bool>,
     ) -> Result<()> {
-        let began = Instant::now();
-        let mut now = move || began.elapsed();
+        let clock = Arc::clone(&self.now);
+        let began = clock();
+        let mut now = move || clock().saturating_duration_since(began);
         self.follow_with(roster, publish, &|| Visibility::Shown, &mut now)
     }
 

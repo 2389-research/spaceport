@@ -8,6 +8,8 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io::{self, ErrorKind, Read, Write};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tungstenite::{
     Error as SocketError, Message,
     handshake::derive_accept_key,
@@ -46,6 +48,39 @@ struct Wire {
 
 type Shared = Rc<RefCell<Wire>>;
 
+/// The replay's own clock: where the capture begins, moved on by the elapsed
+/// time each delivered frame names. A control connection reads its deadlines
+/// against it, so a replay never waits on the process clock.
+#[derive(Clone)]
+pub(crate) struct Clock(Arc<Mutex<Instant>>);
+
+impl Clock {
+    pub(crate) fn new() -> Self {
+        Self(Arc::new(Mutex::new(Instant::now())))
+    }
+
+    fn advance(&self, by: Duration) {
+        let mut at = self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *at += by;
+    }
+
+    fn now(&self) -> Instant {
+        *self
+            .0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// The clock a control connection reads its deadlines against.
+    pub(crate) fn reader(&self) -> Arc<dyn Fn() -> Instant + Send + Sync> {
+        let clock = self.clone();
+        Arc::new(move || clock.now())
+    }
+}
+
 /// Serve a capture as the client's stream. Both ends live on the calling thread.
 pub(crate) struct ReplayStream<'a> {
     peer: Peer<'a>,
@@ -57,6 +92,7 @@ impl<'a> ReplayStream<'a> {
     pub(crate) fn connect(
         fixture: &'a Fixture,
         plan: &Plan,
+        clock: Clock,
     ) -> Result<(Self, Rc<RefCell<Journal>>)> {
         let (steps, injection) = steps(fixture, plan)?;
         let wire = Shared::default();
@@ -71,6 +107,7 @@ impl<'a> ReplayStream<'a> {
             stage: Stage::Handshake,
             steps,
             cursor: 0,
+            clock,
         };
         Ok((Self { peer, wire }, journal))
     }
@@ -88,9 +125,13 @@ impl Read for ReplayStream<'_> {
             }
             match self.peer.advance() {
                 Ready::Progress => continue,
-                // A capture with nothing ready is a stream that produced nothing:
-                // the client sees its own timeout instead of a wall-clock wait.
-                Ready::Waiting => return Err(io::Error::from(ErrorKind::WouldBlock)),
+                // A capture with nothing ready has waited out the client's own
+                // deadline: the replay's clock steps past it, so the pending
+                // request ends on time and no test reads a real clock.
+                Ready::Waiting => {
+                    self.peer.wait_out();
+                    return Err(io::Error::from(ErrorKind::WouldBlock));
+                }
                 Ready::Closed => return Ok(0),
             }
         }
@@ -140,6 +181,9 @@ enum Step {
 struct Peer<'a> {
     cursor: usize,
     fixture: &'a Fixture,
+    /// The capture's elapsed time, moved on by each frame it delivers and by a
+    /// stream that has nothing more to give.
+    clock: Clock,
     /// A receipt held for one turn, still unread when the exchange ends.
     held: Option<usize>,
     injection: Option<Injection>,
@@ -256,7 +300,15 @@ impl<'a> Peer<'a> {
     }
 
     fn deliver(&mut self, index: usize) {
+        let after = self.fixture.frames[index].after_ms.unwrap_or(0);
+        self.clock.advance(Duration::from_millis(after));
         self.push(&frame_bytes(&self.fixture.frames[index].text));
+    }
+
+    /// A stream that has nothing ready waits out one request deadline: the
+    /// client's pending request ends on the clock the capture carries.
+    fn wait_out(&mut self) {
+        self.clock.advance(crate::control::REQUEST_DEADLINE);
     }
 
     /// Match one written frame against the capture, and lose a reply after a lost write.

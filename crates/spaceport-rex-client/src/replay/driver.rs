@@ -3,7 +3,7 @@
 
 use super::error::Result;
 use super::fixture::{Fixture, Snapshot};
-use super::peer::{Journal, Mismatch, ReplayStream};
+use super::peer::{Clock, Journal, Mismatch, ReplayStream};
 use super::plan::Plan;
 
 /// What one replay showed, from the client's own publications and the peer's journal.
@@ -49,17 +49,28 @@ pub enum Outcome {
 pub fn replay(fixture: &Fixture, plan: &Plan) -> Result<Report> {
     // A capture that carries a credential or key material is never replayed.
     super::sanitize::check(fixture)?;
-    let (stream, journal) = ReplayStream::connect(fixture, plan)?;
+    // The replay's clock starts where the capture does and moves only by the
+    // time its frames name, so the control connection reads no process clock.
+    let clock = Clock::new();
+    let (stream, journal) = ReplayStream::connect(fixture, plan, clock.clone())?;
     let target = serde_json::to_vec(&fixture.target)?;
     let mut published = Vec::new();
-    let ended = crate::control::observe(stream, &target, |observed| {
-        let settle = matches!(observed, crate::control::Observed::Settled(_));
-        match observed {
-            crate::control::Observed::Refreshing => published.push(None),
-            crate::control::Observed::Settled(roster) => published.push(Some(Snapshot::of(roster))),
-        }
-        Ok(!settle)
-    });
+    let ended = crate::control::observe_with_clock(
+        stream,
+        &target,
+        || crate::control::Visibility::Shown,
+        clock.reader(),
+        |observed| {
+            let settle = matches!(observed, crate::control::Observed::Settled(_));
+            match observed {
+                crate::control::Observed::Refreshing => published.push(None),
+                crate::control::Observed::Settled(roster) => {
+                    published.push(Some(Snapshot::of(roster)));
+                }
+            }
+            Ok(!settle)
+        },
+    );
     let journal = journal.borrow();
     Ok(Report {
         handshakes: journal.handshakes,

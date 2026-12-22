@@ -21,6 +21,7 @@ pub(super) fn paired() -> Result<(Control<UnixStream>, Peer)> {
             limit: MAX_ROSTER_BYTES,
             request: 0,
             socket: WebSocket::from_raw_socket(local, Role::Client, None),
+            now: Arc::new(Instant::now),
         },
         WebSocket::from_raw_socket(remote, Role::Server, None),
     ))

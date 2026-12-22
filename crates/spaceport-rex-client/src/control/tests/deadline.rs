@@ -10,12 +10,16 @@ fn keepalive_cannot_extend_a_pending_request() -> Result<()> {
         let (client, peer) = UnixStream::pair()?;
         client.set_read_timeout(Some(Duration::from_secs(1)))?;
         let mut server = WebSocket::from_raw_socket(peer, Role::Server, None);
+        // The connection reads its deadlines against this clock and never the
+        // process clock: the test says what time it is.
+        let at = Instant::now();
         let mut control = Control {
             idle: 0,
             inbox: Default::default(),
             limit: MAX_ROSTER_BYTES,
             request: 1,
             socket: WebSocket::from_raw_socket(client, Role::Client, None),
+            now: Arc::new(move || at),
         };
         control.inbox.pending = true;
         server
@@ -25,11 +29,10 @@ fn keepalive_cannot_extend_a_pending_request() -> Result<()> {
         server
             .send(Message::text(reply.to_string()))
             .map_err(Error::from)?;
-        let now = Instant::now();
         let deadline = if expired {
-            now
+            at
         } else {
-            now + Duration::from_secs(1)
+            at + Duration::from_secs(1)
         };
         let outcome = control.receive_reply("1", deadline);
         assert_eq!(outcome.is_err(), expired);

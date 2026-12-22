@@ -133,6 +133,7 @@ fn creation_distinguishes_refusal_and_lost_receipt() -> Result<()> {
             limit: MAX_ROSTER_BYTES,
             request: 0,
             socket: WebSocket::from_raw_socket(stream, Role::Client, None),
+            now: Arc::new(Instant::now),
         };
         let outcome = super::super::session::submit(&mut client, json!({}));
         server.join().map_err(|_| Error::Invalid)??;

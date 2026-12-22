@@ -41,6 +41,7 @@ fn connection() -> Result<(Terminal, Socket, Socket)> {
             limit: LIMIT,
             request: 0,
             socket,
+            now: std::sync::Arc::new(Instant::now),
         },
         session: "session:fixture".into(),
         window: None,

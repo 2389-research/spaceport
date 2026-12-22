@@ -14,8 +14,8 @@ fn personal() -> crate::Result<Fixture> {
         "expected": {"sessions": []},
         "format": 1,
         "frames": [
-            {"at": "hello", "direction": "out", "text": "{\"type\":\"hello\"}"},
-            {"at": "welcome", "direction": "in", "text": WELCOME},
+            {"after_ms": 0, "at": "hello", "direction": "out", "text": "{\"type\":\"hello\"}"},
+            {"after_ms": 0, "at": "welcome", "direction": "in", "text": WELCOME},
         ],
         "name": "personal",
         "protocol": "rex.control.v1",
@@ -37,6 +37,7 @@ fn personal() -> crate::Result<Fixture> {
 fn carrying(field: &str, value: &str) -> crate::Result<Fixture> {
     let mut fixture = personal()?;
     fixture.frames.push(Frame {
+        after_ms: Some(0),
         at: None,
         direction: Direction::In,
         text: json!({"seq": 1, "type": "event", "payload": {(field): value}}).to_string(),
