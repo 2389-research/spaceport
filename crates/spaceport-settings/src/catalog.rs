@@ -192,6 +192,7 @@ catalog! {
     NOTIF_SOUND = entry(Section::Notifications, "notif-sound", "settings-notif-sound", "settings-notifications-sound-description");
     NOTIF_VOLUME = entry(Section::Notifications, "notif-volume", "settings-notif-volume", "settings-notif-volume-description");
     INTEGRATIONS_SEARCH = entry(Section::Integrations, "integrations-search", "settings-integrations-search", "settings-integrations-search-description");
+    SHARING_ENABLED = entry(Section::Sharing, "sharing-enabled", "settings-sharing-enabled", "settings-sharing-enabled-description");
     CONFIG_LOCAL = entry(Section::Configuration, "config-local", "settings-config-local", "settings-config-local-description");
     CONFIG_SHARED = entry(Section::Configuration, "config-shared", "settings-config-shared", "settings-config-shared-description");
     CONFIG_RELOAD = entry(Section::Configuration, "config-reload", "settings-config-reload", "settings-config-reload-description");

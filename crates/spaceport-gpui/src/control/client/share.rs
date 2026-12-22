@@ -20,6 +20,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+pub(crate) use peer::add_peer_at;
+
 pub(in crate::control::client) fn share(command: ShareCommand) -> crate::Result<Output> {
     match command {
         ShareCommand::List => {

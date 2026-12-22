@@ -65,10 +65,6 @@ pub(crate) struct LapsedRow {
 }
 
 /// The latest peer snapshot, or `None` before the worker's first tick.
-#[allow(
-    dead_code,
-    reason = "2026-12-22: the Settings Sharing page calls this in the next g1257 slice"
-)]
 pub(crate) fn peers_view(cx: &App) -> Option<PeersView> {
     app::peers_view(cx)
 }

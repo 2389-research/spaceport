@@ -10,7 +10,7 @@ mod server;
 mod targets;
 
 use crate::SpaceportWindow;
-pub(crate) use client::{help, run, send_focus, send_link, status as exit_status};
+pub(crate) use client::{add_peer_at, help, run, send_focus, send_link, status as exit_status};
 use gpui::App;
 use protocol::Caller;
 pub use protocol::ErrorCode;

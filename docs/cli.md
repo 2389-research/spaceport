@@ -318,8 +318,8 @@ service, no relay lookup and no control socket on that route: a peer exchanges
 signed presence records only, and a ticket with no address is refused because
 it cannot be dialled. The running app binds its own endpoint while sharing is
 on, publishes its record to configured peers, and lists their claims; a peer it
-cannot reach is counted as unreachable rather than shown as absent. A
-following Settings Sharing page will draw that same snapshot.
+cannot reach is counted as unreachable rather than shown as absent. The
+Settings Sharing page draws that same snapshot.
 
 | Command | What it does |
 | --- | --- |

@@ -128,6 +128,7 @@ impl SettingsWindow {
                         // This window owns the Dock icon too, and the system's icon
                         // style reaches an alternate only by drawing it again.
                         crate::app_icon::follow_system_style();
+                        this.refresh_sharing(cx);
                         let saved = this.saved_sample.take();
                         if watch.observe(sample, saved, this.load_revision, this.busy()) {
                             this.reload(cx);
@@ -363,6 +364,7 @@ impl SettingsWindow {
                 self.shared = loaded.shared;
                 self.error = loaded.error;
                 self.sync_chat_env_field(cx);
+                self.sync_sharing_field(cx);
                 // The saved volume reaches the shared sound worker now, not when
                 // a main window's watcher next reloads, which waits for its
                 // samples and holds off while that window's theme picker is open.
@@ -556,6 +558,18 @@ impl SettingsWindow {
         );
     }
 
+    /// Settles the draft fields a save was writing: the chat's environment and
+    /// the Sharing page's ticket acknowledge only the text they submitted, and
+    /// a refused ticket keeps its own words beside the field.
+    fn settle_field_drafts(
+        &mut self,
+        saved: &std::result::Result<(), std::sync::Arc<crate::Error>>,
+        cx: &mut Context<Self>,
+    ) {
+        self.finish_chat_env_save(saved.is_ok(), cx);
+        self.finish_sharing_save(saved.as_ref().err().map(|error| error.localize()), cx);
+    }
+
     /// A landed Session identity write stops its retry for good, whatever the
     /// reload read back: a reload that failed already says the saved state is
     /// not shown, and a file another writer changed in between is the file
@@ -648,7 +662,7 @@ impl SettingsWindow {
                 this.settle_session_identity(matches!(kind, Kind::SessionIdentity), saved.is_ok(), &loaded);
                 let sidebar_save = match kind { Kind::Sidebar(intent) => Some(intent), _ => None };
                 let sidebar_saved = this.finish_sidebar_save(sidebar_save, saved.is_ok(), cx);
-                this.finish_chat_env_save(saved.is_ok(), cx);
+                this.settle_field_drafts(&saved, cx);
                 // A later queued success must not hide an earlier refused or failed edit.
                 let earlier_error = this.error.take();
                 if let Some(write) = shared_write { this.persistence.advance_shared(write); }

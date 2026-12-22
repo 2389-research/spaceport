@@ -12,6 +12,7 @@ pub mod indicators;
 pub mod language;
 pub mod notifications;
 pub mod session_identity;
+pub mod sharing;
 pub mod sidebar;
 pub mod status_bar;
 pub mod tabs;

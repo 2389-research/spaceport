@@ -235,6 +235,7 @@ struct SettingsWindow {
     themes: themes::ThemeBrowser,
     controls: controls::Controls,
     chat_env: controls::chat_env::ChatEnvSettings,
+    sharing: pages::sharing::SharingSettings,
     /// The open override dropdown, if any; its list renders inside its button.
     dropdown: Option<ui::Dropdown>,
     /// The number field being typed into, if any.
@@ -359,6 +360,7 @@ impl SettingsWindow {
             themes: themes::ThemeBrowser::new(cx),
             controls: controls::Controls::new(cx),
             chat_env: Default::default(),
+            sharing: Default::default(),
             dropdown: None,
             number_edit: None,
             number_preview: None,
@@ -701,6 +703,9 @@ impl SettingsWindow {
         self.navigation_scroll.scroll_to_item(section.nav_item());
         if section == Section::General {
             self.open_chat_env_settings(cx);
+        }
+        if section == Section::Sharing {
+            self.open_sharing(cx);
         }
         self.body_scroll.set_offset(Point::default());
         window.focus(&self.focus, cx);

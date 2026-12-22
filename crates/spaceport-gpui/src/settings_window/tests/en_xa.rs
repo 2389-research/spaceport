@@ -109,5 +109,6 @@ pages! {
     tabs: Tabs, tabs_data;
     notifications: Notifications, none;
     integrations: Integrations, none;
+    sharing: Sharing, none;
     configuration: Configuration, configuration_data;
 }
