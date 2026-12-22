@@ -8197,6 +8197,7 @@ name = "spaceport-constellation"
 version = "0.1.0"
 dependencies = [
  "iroh",
+ "serde_json",
  "spaceport-control-protocol",
  "thiserror 2.0.21",
  "tokio",
@@ -8315,6 +8316,7 @@ dependencies = [
  "spaceport-chat-protocol",
  "spaceport-client",
  "spaceport-commands",
+ "spaceport-constellation",
  "spaceport-control-protocol",
  "spaceport-core-client",
  "spaceport-diagnostics",

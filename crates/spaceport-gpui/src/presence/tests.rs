@@ -16,6 +16,7 @@ use std::{fs, path::PathBuf};
 
 mod key_state;
 mod ownership;
+mod peers;
 mod publishing;
 mod snapshot_counts;
 mod window_counts;

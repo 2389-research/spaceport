@@ -18,14 +18,60 @@
 //! publisher lock and writes nothing until the first one lets it go.
 
 mod app;
+mod cadence;
 mod counts;
 mod error;
 mod key;
 mod owner;
+mod peers;
 mod publisher;
+
+use gpui::App;
+use spaceport_client::LocalNetworkAccess;
+use spaceport_control_protocol::presence::{Counts, InstanceKey};
 
 pub(crate) use app::install;
 pub(crate) use error::Error;
+
+/// The peer-claim snapshot the Settings Sharing page draws: this instance's
+/// ticket and local-network answer, the claims standing now, and the claims
+/// that lapsed since the last poll.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PeersView {
+    pub sharing: bool,
+    pub instance: InstanceKey,
+    pub ticket: Option<String>,
+    pub connectivity: LocalNetworkAccess,
+    pub claims: Vec<ClaimRow>,
+    pub lapsed: Vec<LapsedRow>,
+    pub unreachable: usize,
+    pub unreadable: usize,
+    pub skipped: usize,
+}
+
+/// One peer's standing claim: its counts and the seconds until it lapses.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ClaimRow {
+    pub instance: InstanceKey,
+    pub counts: Counts,
+    pub renews_in: u64,
+}
+
+/// One peer's claim that lapsed: the seconds since its last record expired.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LapsedRow {
+    pub instance: InstanceKey,
+    pub claimed_ago: u64,
+}
+
+/// The latest peer snapshot, or `None` before the worker's first tick.
+#[allow(
+    dead_code,
+    reason = "2026-12-22: the Settings Sharing page calls this in the next g1257 slice"
+)]
+pub(crate) fn peers_view(cx: &App) -> Option<PeersView> {
+    app::peers_view(cx)
+}
 
 /// The directory under this instance's state where presence records sit:
 /// `share list` reads this same one.

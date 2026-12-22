@@ -68,6 +68,7 @@ mod settings_catalog;
 mod settings_drafts;
 mod settings_sections;
 mod share_flag;
+mod share_peers;
 mod sidebar_draft;
 mod sidebar_scope;
 mod sidebar_search;

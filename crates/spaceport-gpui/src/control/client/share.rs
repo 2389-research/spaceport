@@ -1,9 +1,13 @@
 //! `share`: the peer surface, read-only, answered by this process from the
-//! signed presence records in this instance's own directory.
+//! signed presence records in this instance's own directory, and the explicit
+//! peer tickets configured in `share_peers`.
 //!
 //! Nothing here asks the app, opens a socket or starts a process: a poll reads
-//! one directory, and the answer is counts alone. The record format, the
-//! directory and the switch are elsewhere; this is only what a person sees.
+//! one directory and the ticket commands read and write one settings file, and
+//! the answer is counts alone. The record format, the directory and the switch
+//! are elsewhere; this is only what a person sees.
+mod peer;
+
 use super::Output;
 use crate::cli::control::ShareCommand;
 use crate::control::ErrorCode;
@@ -17,13 +21,17 @@ use std::{
 };
 
 pub(in crate::control::client) fn share(command: ShareCommand) -> crate::Result<Output> {
-    let ShareCommand::List = command;
-    // Off is the shipped state, and off reads nothing at all: not the flag's
-    // directory, and no record in it.
-    if !crate::config::Config::load_startup()?.share_enabled {
-        return off();
+    match command {
+        ShareCommand::List => {
+            // Off is the shipped state, and off reads nothing at all: not the
+            // flag's directory, and no record in it.
+            if !crate::config::Config::load_startup()?.share_enabled {
+                return off();
+            }
+            answer(&directory()?, now())
+        }
+        ShareCommand::Peer(command) => peer::peer(command),
     }
-    answer(&directory()?, now())
 }
 
 /// Unix seconds now: the moment the answer stands at. The directory reads no

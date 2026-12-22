@@ -51,6 +51,13 @@ pub enum Error {
     /// The runtime that drives the endpoint could not start.
     #[error("Could not start the constellation runtime: {0}")]
     Runtime(#[source] std::io::Error),
+    /// A peer ticket was not the JSON address this build dials.
+    #[error("Invalid peer ticket: {0}")]
+    Ticket(#[from] serde_json::Error),
+    /// A peer ticket names an endpoint id but no address to dial: with no
+    /// address lookup installed, that peer cannot be reached (D84).
+    #[error("The peer ticket names an endpoint id with no address to dial")]
+    TicketEmpty,
     /// A peer did not answer inside the poll's deadline.
     #[error("Peer {peer} did not answer within {seconds} seconds")]
     Timeout { peer: String, seconds: u64 },

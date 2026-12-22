@@ -44,8 +44,8 @@ pub(crate) enum Action {
     Withdrawn,
 }
 
-/// What this run last published: enough to know when to renew it and which
-/// record to withdraw.
+/// What this run last published: enough to know when to renew it, which
+/// record to withdraw and what to leave in a peer directory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Published {
     instance: InstanceKey,
@@ -53,6 +53,7 @@ struct Published {
     issued_at: u64,
     expires_at: u64,
     sequence: u64,
+    record: PresenceRecord,
 }
 
 impl Published {
@@ -148,8 +149,15 @@ impl Publisher {
             issued_at: now,
             expires_at,
             sequence,
+            record,
         });
         Ok(action)
+    }
+
+    /// The record this run last published, when one stands. A caller mirrors
+    /// this one record to any other [`Directory`], such as a peer transport.
+    pub(crate) fn record(&self) -> Option<PresenceRecord> {
+        self.published.map(|published| published.record)
     }
 
     /// Takes back the record this run published and lets the next publisher
