@@ -60,13 +60,6 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        Ok(cli::Parsed::Mirror(options)) => match mirror::run(options) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                eprintln!("sheprd-acp: {error:#}");
-                ExitCode::FAILURE
-            }
-        },
         Ok(cli::Parsed::Observe(options)) => match observe::run(options) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {

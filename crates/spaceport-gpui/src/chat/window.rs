@@ -115,17 +115,11 @@ impl SpaceportWindow {
             .snapshot
             .as_deref()
             .map(|snapshot| {
-                discovery::with_mirrors(
-                    discovery::with_existing(
-                        discovery::targets(snapshot, route.as_ref()),
-                        snapshot,
-                        route.as_ref(),
-                        self.chats.existing.bindings(),
-                    ),
+                discovery::with_existing(
+                    discovery::targets(snapshot, route.as_ref()),
                     snapshot,
                     route.as_ref(),
-                    &self.config.chat.mirrors,
-                    self.config.chat.render_existing,
+                    self.chats.existing.bindings(),
                 )
             })
             .unwrap_or_default();

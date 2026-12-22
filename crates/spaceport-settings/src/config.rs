@@ -557,7 +557,6 @@ impl Config {
             unknown_keys,
             ..Self::default()
         };
-        settings.chat.check()?;
         config.chat = settings.chat;
         config.favorite_themes = settings.favorite_themes;
         // A hand-edited list may name a theme twice; it is starred once.

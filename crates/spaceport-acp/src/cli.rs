@@ -28,7 +28,7 @@ pub enum Error {
     MissingEndpoint,
     #[error("`{0}` is not a chat endpoint id")]
     InvalidEndpoint(String),
-    #[error("mirror and observe support only codex and claude transcripts")]
+    #[error("observe supports only codex and claude transcripts")]
     TranscriptAgent,
     #[error("observe needs a Codex/Claude session UUID, positive PID and process start ticks")]
     ObserveIdentity,
@@ -39,8 +39,6 @@ pub(crate) enum Parsed {
     Run(Options),
     /// Carry a client connection to a running chat over stdin and stdout.
     Connect(spaceport_chat_protocol::EndpointId),
-    /// Watch an existing CLI transcript without starting or driving an agent.
-    Mirror(MirrorOptions),
     /// Project one verified running CLI process over standard streams.
     Observe(ObserveOptions),
     /// List the agents installed here, one name per line.
@@ -82,14 +80,6 @@ pub(crate) enum AgentChoice {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct MirrorOptions {
-    pub agent: TranscriptAgent,
-    pub endpoint: Option<spaceport_chat_protocol::EndpointId>,
-    pub pane: Option<String>,
-    pub path: PathBuf,
-}
-
-#[derive(Debug, PartialEq, Eq)]
 pub(crate) struct ObserveOptions {
     pub agent: TranscriptAgent,
     pub pane: Option<String>,
@@ -113,10 +103,6 @@ Usage:
   sheprd-acp observe codex|claude SESSION_ID PID START_TICKS [--pane ID]
                         Render the existing Linux agent over stdin/stdout.
                         Starts no agent; input stays in its original terminal.
-  sheprd-acp mirror codex|claude FILE [--pane ID] [--endpoint ID]
-                        Watch an existing JSONL transcript, read-only; starts
-                        no agent and changes no Herdr pane metadata. Prints
-                        its endpoint ID once ready. Stop with Ctrl+C.
 
 Agents:
   claude     claude itself, or with --acp claude-agent-acp
@@ -177,10 +163,6 @@ pub(crate) fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Parsed, 
                 .parse()
                 .map(Parsed::Connect)
                 .map_err(|_| Error::InvalidEndpoint(id));
-        }
-        Some("mirror") => {
-            args.next();
-            return mirror(args);
         }
         Some("observe") => {
             args.next();
@@ -259,37 +241,12 @@ fn unless_help(args: impl Iterator<Item = OsString>) -> Option<std::vec::IntoIte
     (!help).then(|| args.into_iter())
 }
 
-/// The agent whose native transcript `mirror` or `observe` reads.
+/// The agent whose native transcript `observe` reads.
 fn transcript_agent(name: Option<&OsStr>) -> Result<TranscriptAgent, Error> {
     name.and_then(OsStr::to_str)
         .and_then(|name| name.parse::<Agent>().ok())
         .and_then(|agent| TranscriptAgent::try_from(agent).ok())
         .ok_or(Error::TranscriptAgent)
-}
-
-fn mirror(args: impl Iterator<Item = OsString>) -> Result<Parsed, Error> {
-    let Some(mut args) = unless_help(args) else {
-        return Ok(Parsed::Help);
-    };
-    let agent = transcript_agent(args.next().as_deref())?;
-    let path = args.next().ok_or(Error::MissingValue("mirror FILE"))?;
-    let mut options = MirrorOptions {
-        agent,
-        endpoint: None,
-        pane: None,
-        path: path.into(),
-    };
-    while let Some(arg) = args.next() {
-        match arg.to_str() {
-            Some("--pane") => options.pane = Some(utf8(args.next(), "--pane")?),
-            Some("--endpoint") => {
-                let id = utf8(args.next(), "--endpoint")?;
-                options.endpoint = Some(id.parse().map_err(|_| Error::InvalidEndpoint(id))?);
-            }
-            _ => return Err(Error::UnknownOption(arg)),
-        }
-    }
-    Ok(Parsed::Mirror(options))
 }
 
 fn observe(args: impl Iterator<Item = OsString>) -> Result<Parsed, Error> {

@@ -7322,7 +7322,6 @@ dependencies = [
  "serde_ignored",
  "serde_json",
  "skrifa 0.49.0",
- "spaceport-chat-protocol",
  "spaceport-client",
  "spaceport-commands",
  "spaceport-i18n",

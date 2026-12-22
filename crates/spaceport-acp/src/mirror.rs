@@ -6,59 +6,16 @@ pub(crate) mod transcript;
 
 pub use error::{Error, Result};
 
-use std::{
-    collections::HashMap,
-    io::{self, Write},
-    time::{Duration, Instant},
-};
+use std::{collections::HashMap, time::Duration};
 
-use anyhow::Context as _;
-use crossbeam_channel::{Sender, bounded};
-use spaceport_chat_protocol::{
-    Change, Cursor, EndpointId, Rejection, ServerMessage, Transcript, VERSION,
-};
+use crossbeam_channel::Sender;
+use spaceport_chat_protocol::{Change, Cursor, Rejection, ServerMessage, Transcript, VERSION};
 
-use crate::{
-    cli::MirrorOptions,
-    session::{ConnId, Input},
-};
+use crate::session::{ConnId, Input};
 
 /// How often a watched transcript is checked for changes.
 pub(crate) const POLL: Duration = Duration::from_secs(1);
 const MAX_CLIENTS: usize = 8;
-
-pub(crate) fn run(options: MirrorOptions) -> anyhow::Result<()> {
-    let mut source = transcript::Source::new(options.path, options.agent);
-    let initial = source.read()?.context("the transcript could not be read")?;
-    let mut mirror = Mirror::new(initial, options.pane);
-    let id = options.endpoint.unwrap_or_else(EndpointId::random);
-    let address = spaceport_chat_protocol::endpoint_address(&id)
-        .context("neither XDG_STATE_HOME nor HOME is set")?;
-    let (inputs, receiver) = bounded(128);
-    let _server = crate::attach::Server::listen(&address, inputs)?;
-    // Only connection metadata goes to stdout, never transcript content.
-    println!("{id}");
-    io::stdout().flush()?;
-    let mut next_poll = Instant::now() + POLL;
-    loop {
-        match receiver.recv_timeout(next_poll.saturating_duration_since(Instant::now())) {
-            Ok(Input::Shutdown) | Err(crossbeam_channel::RecvTimeoutError::Disconnected) => break,
-            Ok(input) => mirror.input(input),
-            Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
-        }
-        if Instant::now() >= next_poll {
-            // A CLI that replaces its log by renaming a new file over it
-            // leaves the path briefly missing. The view keeps what it last
-            // showed and the next poll reads whatever file holds the path,
-            // which `update` turns into a fresh snapshot when it was rewritten.
-            if let Ok(Some(next)) = source.read() {
-                mirror.update(next);
-            }
-            next_poll = Instant::now() + POLL;
-        }
-    }
-    Ok(())
-}
 
 pub(crate) struct Mirror {
     clients: HashMap<ConnId, Sender<ServerMessage>>,

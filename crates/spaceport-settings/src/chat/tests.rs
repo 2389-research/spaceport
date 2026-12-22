@@ -103,25 +103,6 @@ fn rendering_existing_agents_is_explicitly_opted_in() {
 }
 
 #[test]
-fn mirrors_accept_only_bounded_explicit_endpoint_ids() {
-    let config = crate::Config::parse(
-        "[[chat.mirrors]]\npane = 'w1:p1'\nendpoint = '0123456789abcdef0123456789abcdef'\n",
-    )
-    .unwrap();
-    assert_eq!(config.chat.mirrors.len(), 1);
-    assert_eq!(config.chat.mirrors[0].host, None);
-    assert!(
-        crate::Config::parse(
-            "[[chat.mirrors]]\npane = 'w1:p1'\nendpoint = '/tmp/arbitrary.sock'\n"
-        )
-        .is_err()
-    );
-    let mut chat = config.chat;
-    chat.mirrors = vec![chat.mirrors[0].clone(); 17];
-    assert!(matches!(chat.check(), Err(crate::Error::InvalidChatMirror)));
-}
-
-#[test]
 fn the_layout_is_read_and_saved_by_name() {
     let config = crate::Config::parse("[chat]\nlayout = \"cards\"\n").unwrap();
     assert_eq!(config.chat.layout, ChatLayoutMode::Cards);

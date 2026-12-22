@@ -121,7 +121,6 @@ and on an SSH host's Herdr. It does not offer:
   cloud, because its chat endpoints are not this user's own;
 - WSL distributions, or a herdr-core terminal of another machine;
 - a herdr-core group with no terminal tab to split;
-- a static `chat.mirrors` pane the runtime does not list as an agent;
 - an observed CLI session whose host is not Linux, or whose process and Herdr
   metadata cannot be verified.
 

@@ -7,7 +7,6 @@ use crate::{
         ChatInput, Chats, Program as Helper, chats, discovery, existing::Binding, link::Dial,
         link::Link,
     },
-    config::chat::TranscriptMirror,
     control::Response,
 };
 use gpui::TestAppContext;
@@ -194,19 +193,6 @@ fn a_session_that_is_not_a_uuid_is_not_observed() {
     let mut binding = binding("a");
     binding.session_id = "not-a-session-uuid".into();
     assert!(discovered(&panes(&[("a", None)]), &[binding]).is_empty());
-}
-
-#[test]
-fn a_mirror_is_a_program_at_its_endpoint() {
-    let mirrors = [TranscriptMirror {
-        pane: "a".into(),
-        endpoint: ENDPOINT.into(),
-        host: None,
-    }];
-    let snapshot = panes(&[("a", None)]);
-    let targets =
-        discovery::with_mirrors(Vec::new(), &snapshot, Some(&Route::Local), &mirrors, false);
-    assert_eq!(targets, [program("a", ENDPOINT, Route::Local)]);
 }
 
 /// The program and arguments of the child `dial` would start.
