@@ -158,13 +158,8 @@ pub fn observe_with<S: Read + Write>(
     visibility: impl Fn() -> Visibility,
     mut publish: impl FnMut(Observed<'_>) -> Result<bool>,
 ) -> Result<()> {
-    observe_reading(
-        stream,
-        pin,
-        visibility,
-        Arc::new(Instant::now),
-        &mut publish,
-    )
+    let client = Control::open_at(stream, &Pin::decode(pin)?.endpoint)?;
+    observe_client(client, pin, visibility, &mut publish)
 }
 
 /// [`observe_with`] reading every deadline against `now` instead of the
@@ -178,17 +173,17 @@ pub(crate) fn observe_with_clock<S: Read + Write>(
     now: Arc<dyn Fn() -> Instant + Send + Sync>,
     mut publish: impl FnMut(Observed<'_>) -> Result<bool>,
 ) -> Result<()> {
-    observe_reading(stream, pin, visibility, now, &mut publish)
+    let client = Control::open_reading(stream, &Pin::decode(pin)?.endpoint, now)?;
+    observe_client(client, pin, visibility, &mut publish)
 }
 
-fn observe_reading<S: Read + Write>(
-    stream: S,
+/// Run one opened connection to its end and close its socket.
+fn observe_client<S: Read + Write>(
+    mut client: Control<S>,
     pin: &[u8],
     visibility: impl Fn() -> Visibility,
-    now: Arc<dyn Fn() -> Instant + Send + Sync>,
     publish: &mut impl FnMut(Observed<'_>) -> Result<bool>,
 ) -> Result<()> {
-    let mut client = Control::open_reading(stream, &Pin::decode(pin)?.endpoint, now)?;
     let result = client.run(pin, visibility, publish);
     let closed = client.socket.close(None);
     result?;

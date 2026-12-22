@@ -13,8 +13,8 @@ Read [`../../README.md`](../../README.md) for what the seven injected faults mea
   "expected": {"sessions": [{"blocks": ["b1"], "revision": 7, "session_id": "s1"}]},
   "format": 1,
   "frames": [
-    {"at": "hello", "direction": "out", "text": "{\"type\":\"hello\", ...}"},
-    {"at": "welcome", "direction": "in", "text": "{\"type\":\"welcome\", ...}"}
+    {"after_ms": 0, "at": "hello", "direction": "out", "text": "{\"type\":\"hello\", ...}"},
+    {"after_ms": 2, "at": "welcome", "direction": "in", "text": "{\"type\":\"welcome\", ...}"}
   ],
   "name": "one-session",
   "protocol": "rex.control.v1",
