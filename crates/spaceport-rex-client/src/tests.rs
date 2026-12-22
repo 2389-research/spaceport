@@ -9,6 +9,7 @@ mod events;
 pub(crate) mod perf;
 mod performance;
 mod pin;
+mod qualification;
 mod roster;
 mod scenarios;
 mod watch;
