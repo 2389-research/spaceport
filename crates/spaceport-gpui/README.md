@@ -421,14 +421,13 @@ treat that file like terminal history. The GUI never writes terminal output to
 disk itself.
 
 Each connected SSH host's daemon reads its own config, so the same card lists
-one switch per host. A switch reads that host's
+one row per host. A row reads that host's
 `${HERDR_CONFIG_PATH:-${XDG_CONFIG_HOME:-~/.config}/herdr/config.toml}`, as
 the SSH login environment resolves it, over the noninteractive connection
-policy. It writes only `[experimental] pane_history`, keeping comments and
-other keys. The edit is renamed into place only if the file still matches
-what was read; otherwise it reports a conflict and asks for a reload. It then
-asks that host's daemons to reload. Symlinked configs and files over 64 KiB
-are refused, and a file the GUI creates is private (`0600`).
+policy, and shows the value it finds plus a note that each host keeps its own
+setting. Spaceport never writes an SSH host's config: that switch is changed
+on the host itself. Symlinked configs, files over 64 KiB, and unreadable TOML
+are reported in the row instead of a value.
 
 ## Configuration
 

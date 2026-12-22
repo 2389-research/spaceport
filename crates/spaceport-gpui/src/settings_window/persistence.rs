@@ -392,7 +392,8 @@ impl SettingsWindow {
     }
 
     /// Re-reads the local files with `load` and, on a page that shows SSH
-    /// hosts, every host's switch, so a failed host gets another try.
+    /// hosts, every host's pane-history state, so a failed host gets another
+    /// try.
     pub(super) fn reload_everything(
         &mut self,
         load: impl FnOnce() -> crate::Result<Loaded> + Send + 'static,
