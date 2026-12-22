@@ -42,6 +42,23 @@ Read [`../../README.md`](../../README.md) for what the seven injected faults mea
   `welcome` frame disagrees with them, or whose `target.endpoint` does not match its `transport`
   (`unix` and `ssh` carry `unix:///…`, `tailscale` carries `https://…`), is refused before replay.
 
+## Refused captures
+
+One file under `refused/` is a capture this build must never replay or sanitize. The accepted
+captures sit at the top level and are loaded as the replay corpus; nothing here reads `refused/`
+as a corpus. `src/replay/tests/refusals.rs` reads every file below and asserts the refusal by
+error variant, never by its wording; `sanitize` yields no capture for any of them.
+
+| File | Why it is refused |
+| --- | --- |
+| `refused/refused-credential-field.json` | a frame carries the credential field `authorization` (`Private::Field`) |
+| `refused/refused-token-prefix.json` | a frame carries an `sk-` token (`Private::Token`) |
+| `refused/refused-key-material.json` | a frame carries PEM private key material (`Private::Key`) |
+| `refused/refused-unknown-format.json` | `format` is `2`, which this build does not read (`Format`) |
+| `refused/refused-wrong-protocol.json` | `protocol` is `rex.control.v2`, not this client's (`Protocol`) |
+| `refused/refused-wrong-api-revision.json` | `target.api_revision` disagrees with the capture's `api_revision` (`Target`) |
+| `refused/refused-transport-mismatch.json` | `transport` is `unix` but `target.endpoint` is an `https://` origin (`Transport`) |
+
 ## Record a capture
 
 Use a disposable server, one client and no other writer. The exchange is the `hello`, the
@@ -67,6 +84,13 @@ A test calls the same three reads directly: `Fixture::decode`, `replay::sanitize
 `Fixture::summary` (with the protocol, API revision, transport, target, frame count, request
 methods and checkpoints). Run the corpus with
 `cargo test --locked -p spaceport-rex-client --lib replay::`.
+
+Adding a refusal means adding its file under `refused/`, naming its reason in the table above,
+asserting its error variant in `src/replay/tests/refusals.rs`, and adding its name and bytes to
+`crates/spaceport-gpui/tests/cli/refused.rs`, which runs the shipped binary against every refused
+fixture. The command line has no `sanitize` verb to redact a capture with: the harness is
+test-only, and `spaceport-gpui`'s `cli::tests::control_commands::rex_has_no_inspect_sanitize_or_replay_verbs`
+pins that.
 
 ## Add a minimized regression
 
