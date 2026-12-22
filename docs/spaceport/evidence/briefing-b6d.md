@@ -454,15 +454,12 @@ and addressed in the follow-up commit:
   surface tests" was corrected to six. The follow-up test above brings the
   suite to 13 tests (6 pre-existing + 7 added in this change), as reflected in
   **New deterministic regression tests**.
-- **P2 — coverage and notes recorded.** Several new refusal wordings have no
-  window-level test — `briefing-choice-stale`, `briefing-choice-elsewhere`,
-  `briefing-review-undisplayed`, `briefing-detail-elsewhere` and
-  `briefing-review-after-gap`; their underlying states are covered at the
-  records/visit layer, and a follow-up `AfterGap` window test would close the
-  largest gap. A later cleanup removed the refusal wordings that never reached
-  a drawn frame; a review refused by a changed connection now states
-  `briefing-detail-detached`, and `briefing-review-undisplayed` stays pinned by
-  `briefing/tests/notices.rs`. The `briefing.rs` module doc still
+- **P2 — coverage and notes recorded.** Those refusal wordings were later
+  pinned at window level in `briefing/tests/notices.rs` (`briefing-review-after-gap`,
+  `briefing-review-undisplayed`, `briefing-detail-elsewhere`, `briefing-choice-stale`,
+  `briefing-choice-elsewhere`), closing the AfterGap gap; a cleanup (#1664) then
+  removed the wordings that never reached a drawn frame, and a review refused by
+  a changed connection now states `briefing-detail-detached`. The `briefing.rs` module doc still
   promises `return_path` keeps a visit until the person returns, while this slice
   drops the visit on Escape/Terminal (#764 owns that return record).
   `--all-features` clippy (Sparkle.framework absent), Windows/Linux checks and

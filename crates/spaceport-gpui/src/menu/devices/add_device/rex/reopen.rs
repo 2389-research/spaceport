@@ -12,8 +12,9 @@ pub(crate) struct Landing {
     /// lands.
     pub(crate) keys: Keys,
     /// The address the connected record moved to, when it was readdressed.
-    /// Its first Connect has no old monitor, so the saved layout that followed
-    /// the device still lands here.
+    /// A manual Connect while the device is not in front has no old monitor, so
+    /// the saved layout that followed the device still lands here (on every
+    /// such Connect, not only the first).
     pub(crate) moved_to: Option<String>,
     pub(crate) resumed: Resume,
     pub(crate) restore: Option<super::Key>,
@@ -119,10 +120,11 @@ impl SpaceportWindow {
         if person && (add || self.menu.page == Some(super::super::Page::Devices)) {
             self.dismiss_menu(window, cx);
         }
-        // A readdressed device's confirmed Connect is its first connection at
-        // the new address, so it has no old monitor: bring it in front and
-        // land the saved layout that moved with the device on screen,
-        // read-only, without taking the keys from what the user is on.
+        // A manual Connect to a readdressed device that is not in front (the
+        // first Connect at the new address, or any later one while the device
+        // sits behind) has no old monitor: bring it in front and land the saved
+        // layout that moved with the device on screen, read-only, without
+        // taking the keys from what the user is on.
         if !visible
             && person
             && !add

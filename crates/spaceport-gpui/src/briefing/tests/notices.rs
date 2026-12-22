@@ -169,6 +169,42 @@ fn a_review_after_a_connection_start_states_the_detail_is_not_shown(cx: &mut Tes
 }
 
 #[gpui::test]
+fn a_review_after_a_recreated_device_states_the_detail_is_not_shown(cx: &mut TestAppContext) {
+    let listing = surface_snapshot(&[("p0", "Mira", Status::Working, 4)]);
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        window_with(AgentEntry::Briefing, listing.clone(), window, cx)
+    });
+    cx.simulate_resize(size(px(900.), px(600.)));
+    cx.update(|window, _| window.activate_window());
+    cx.simulate_accessibility_activation();
+    open_surface(&view, "p0", cx);
+    draw(cx);
+    draw(cx);
+    assert_eq!(unread(&view, cx, "p0"), 1);
+
+    // The device is removed and added again under the same catalog id, reading
+    // the attachment and rows this frame drew. A review asked before the next
+    // frame redraws its detail refuses, and the surface states the detail's own
+    // removal rather than a separate review wording.
+    let recreated = recreated_endpoint(&listing);
+    view.update(cx, |view, cx| {
+        view.endpoints[0] = recreated;
+        cx.notify();
+    });
+    view.update(cx, |view, cx| view.review_briefing_row(cx));
+    draw(cx);
+    draw(cx);
+
+    let tree = notice(cx, "the review refused on a replaced device");
+    named(&tree, &fl!("briefing-detail-elsewhere"));
+    assert_eq!(
+        unread(&view, cx, "p0"),
+        1,
+        "a review on a replaced device marks nothing"
+    );
+}
+
+#[gpui::test]
 fn a_recreated_device_states_the_old_detail_is_not_shown(cx: &mut TestAppContext) {
     let listing = surface_snapshot(&[("p0", "Mira", Status::Working, 4)]);
     let (view, cx) = cx.add_window_view(|window, cx| {
