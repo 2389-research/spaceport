@@ -678,6 +678,7 @@ impl SpaceportWindow {
     ) {
         let add = opening.adds();
         let saved_device = opening.saved.is_some();
+        let moved = opening.saved.as_ref().is_some_and(Host::moved);
         let Opening {
             keys,
             label,
@@ -746,6 +747,7 @@ impl SpaceportWindow {
                             this.finish_rex_reconnect(
                                 Landing {
                                     keys,
+                                    moved_to: moved.then(|| destination.clone()),
                                     resumed,
                                     restore,
                                     shown,
