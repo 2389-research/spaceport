@@ -175,7 +175,7 @@ impl Mailbox {
 
     /// Record what the host refused to resize, and notify only when that
     /// changed: a drag asks for a size many times a second.
-    fn resize_refused(&self, refusal: Option<Refusal>) {
+    pub(crate) fn resize_refused(&self, refusal: Option<Refusal>) {
         let mut screen = self.screen.lock().unwrap_or_else(PoisonError::into_inner);
         if screen.refused == refusal {
             return;

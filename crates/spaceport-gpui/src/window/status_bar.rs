@@ -58,7 +58,9 @@ impl SpaceportWindow {
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         let (status, show_dot) =
             match crate::rex::Monitor::try_current(cx).filter(|m| m.shows(self.window_id)) {
-                Some(m) if !self.notices.is_some_at(now) => (Some(m.pane_status(cx)), false),
+                Some(m) if !self.notices.is_some_at(now) => {
+                    (Some(m.pane_status(self.window_id, cx)), false)
+                }
                 _ => (status, show_dot),
             };
         #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]

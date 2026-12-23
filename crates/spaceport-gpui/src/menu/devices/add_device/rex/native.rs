@@ -11,6 +11,7 @@ mod input;
 type Handle = WindowHandle<SpaceportWindow>;
 
 async fn until(handle: Handle, cx: &mut AsyncApp, ready: impl Fn(&App) -> bool) -> Result<()> {
+    let window = handle.window_id();
     until_checked(handle, cx, |cx| {
         if let Some(monitor) = Monitor::try_current(cx)
             && monitor.stale_device().is_none()
@@ -22,7 +23,7 @@ async fn until(handle: Handle, cx: &mut AsyncApp, ready: impl Fn(&App) -> bool) 
                     Some("error" | "stale")
                 )),
                 "{}",
-                monitor.pane_status(cx)
+                monitor.pane_status(window, cx)
             );
         }
         Ok(ready(cx))

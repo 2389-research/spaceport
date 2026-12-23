@@ -13,6 +13,9 @@ sidebar-rex-input-live = Rex · Shared input active
 # Typing arrived before the terminal could take it: the line stays shut.
 sidebar-rex-input-held = Rex · Input held · Press Ctrl-C to type
 sidebar-rex-input-failed = Rex · Read only · Input stopped. Click to retry.
+# A second window showing the pane the keys are already in: it paints the
+# same stream, and a click there takes them.
+sidebar-rex-input-elsewhere = Rex · Read only · Another window has the keyboard. Click to type here.
 sidebar-rex-workspace-pending = Creating a Rex workspace…
 sidebar-rex-workspace-reconnect = Reconnect the Rex device before creating a workspace.
 sidebar-rex-workspace-missing = Rex created the workspace. Reconnect to refresh the list.

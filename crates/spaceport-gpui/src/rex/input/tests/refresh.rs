@@ -38,13 +38,13 @@ fn a_refresh_keeps_input_on_the_picked_split(cx: &mut gpui::TestAppContext) {
             ended: false,
             _pending: Arc::new(()),
         });
-        assert!(monitor.input.view(&picked).is_some());
-        assert!(monitor.input.view(&focused).is_none());
+        assert!(monitor.input.view(&picked, surface()).is_some());
+        assert!(monitor.input.view(&focused, surface()).is_none());
         // A refresh that still reports both splits leaves input where it was.
         monitor.publish(sample());
         assert_eq!(shown(&monitor), Some(picked.clone()));
-        assert!(monitor.input.view(&picked).is_some());
-        assert!(monitor.input.view(&focused).is_none());
+        assert!(monitor.input.view(&picked, surface()).is_some());
+        assert!(monitor.input.view(&focused, surface()).is_none());
         // The picked block leaves. Nothing may inherit its keyboard.
         let mut roster = crate::rex::tests::spaces::workspace_roster();
         roster.sessions[0]

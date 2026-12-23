@@ -5,6 +5,7 @@ use crate::rex::tests::surface;
 mod bounds;
 mod generation;
 mod held;
+mod ownership;
 mod parking;
 mod refresh;
 mod restore;

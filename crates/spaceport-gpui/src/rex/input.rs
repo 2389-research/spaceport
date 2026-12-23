@@ -160,9 +160,47 @@ impl Input {
             _ => None,
         }
     }
-    pub(super) fn view(&self, key: &Key) -> Option<&Entity<CoreTerminalView>> {
+
+    /// The window a live stream of `key` types from, when one window holds it:
+    /// a device has one attachment per pane, so `(target, session, block)` is
+    /// typed into from exactly one window.
+    pub(super) fn owner(&self, key: &Key) -> Option<gpui::WindowId> {
+        Some(self.stream(key)?.surface)
+    }
+
+    /// The live view of `key`, for the window that types into it. Another
+    /// window showing the same pane gets none: it takes the keys by claiming
+    /// this attachment, never by typing beside it.
+    pub(super) fn view(
+        &self,
+        key: &Key,
+        window: gpui::WindowId,
+    ) -> Option<&Entity<CoreTerminalView>> {
+        let active = self.stream(key)?;
+        (active.surface == window).then_some(&active.view)
+    }
+
+    /// The same stream for a window that does not type into it, so the second
+    /// view of one pane paints what the owner's keys reach and types nothing.
+    pub(super) fn watched(
+        &self,
+        key: &Key,
+        window: gpui::WindowId,
+    ) -> Option<&Entity<CoreTerminalView>> {
+        let active = self.stream(key)?;
+        (active.surface != window).then_some(&active.view)
+    }
+
+    /// The live view of `key`, whichever window types into it, for a reader
+    /// that records the pane rather than drawing it.
+    pub(super) fn streaming(&self, key: &Key) -> Option<&Entity<CoreTerminalView>> {
+        Some(&self.stream(key)?.view)
+    }
+
+    /// The attachment streaming `key`, while it still has a screen to draw.
+    fn stream(&self, key: &Key) -> Option<&Active> {
         match self {
-            Self::Attached(active) if &active.key == key && active.shown() => Some(&active.view),
+            Self::Attached(active) if &active.key == key && active.shown() => Some(active),
             _ => None,
         }
     }
@@ -395,22 +433,22 @@ impl Monitor {
         }
     }
 
-    pub(super) fn input_status(&self, cx: &App) -> Option<String> {
+    pub(super) fn input_status(&self, window: gpui::WindowId, cx: &App) -> Option<String> {
         self.session.pin()?;
         if self.session.health() != Health::Live {
             return None;
         }
-        // The window the keys reach, or the place the app reports when the
-        // attachment failed and no window holds one.
-        let drawn = match self.surface_holder() {
-            Some(surface) => self.drawn(surface)?,
-            None => self.shown()?,
-        };
+        // The pane this window draws decides whose keys it reports.
+        let drawn = self.drawn(window)?;
         if !drawn.pane.supported {
             return None;
         }
         Some(match &self.input {
             Input::Attached(active) if !active.mailbox.stopped() => {
+                // One window types into the pane, and the other says so.
+                if active.surface != window {
+                    return Some(fl!("sidebar-rex-input-elsewhere"));
+                }
                 let view = active.view.read(cx);
                 input_message(view.holds_input(), view.live_frame().is_some())
             }
@@ -584,7 +622,13 @@ pub(crate) fn poll(host: &SpaceportWindow, window: &mut Window, cx: &mut Context
         .drawn(host.window_id)
         .into_iter()
         .flat_map(|drawn| &drawn.tab.panes)
-        .filter_map(|pane| monitor.sibling_view(&pane.key))
+        .filter_map(|pane| {
+            // A parked stream, or the live one another window types into: both
+            // paint here and take no keys, so this window reads their frames.
+            monitor
+                .sibling_view(&pane.key)
+                .or_else(|| monitor.input.watched(&pane.key, host.window_id))
+        })
         .cloned()
         .collect::<Vec<_>>();
     for view in siblings {
@@ -600,6 +644,12 @@ pub(crate) fn poll(host: &SpaceportWindow, window: &mut Window, cx: &mut Context
     let Input::Attached(active) = &monitor.input else {
         return;
     };
+    // Only the window the attachment follows fits it, takes its output and
+    // retires it. Another window drawing the same pane paints its cells; its
+    // own size must not rewrite the shared grid the keys go to.
+    if active.surface != host.window_id {
+        return;
+    }
     if active.mailbox.stopped() {
         if active.ended {
             return;
