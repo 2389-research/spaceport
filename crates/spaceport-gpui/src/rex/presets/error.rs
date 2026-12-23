@@ -35,6 +35,8 @@ pub enum Problem {
     DirectoryMissing { directory: String },
     #[error("The project directory {directory} is not a directory")]
     DirectoryNotDirectory { directory: String },
+    #[error("The project directory {directory} could not be inspected on this machine")]
+    DirectoryUnreadable { directory: String },
     #[error("No agent {agent} is on PATH or at the path given on this machine")]
     AgentMissing { agent: String },
     #[error("Rex revision 31 cannot open a workspace in a project directory yet")]

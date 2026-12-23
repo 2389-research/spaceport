@@ -121,6 +121,9 @@ impl Preset {
                 Located::Missing => problems.push(Problem::DirectoryMissing {
                     directory: directory.clone(),
                 }),
+                Located::Unreadable => problems.push(Problem::DirectoryUnreadable {
+                    directory: directory.clone(),
+                }),
             }
         }
         if let Some(agent) = &self.agent {

@@ -76,3 +76,35 @@ fn a_bare_agent_name_is_found_one_path_entry_at_a_time() -> anyhow::Result<()> {
 fn an_agent_name_on_no_path_entry_is_not_found() {
     assert!(!Machine::here().agent("spaceport-no-such-agent-1628"));
 }
+
+#[test]
+fn a_directory_this_process_cannot_look_into_is_unreadable_not_missing() -> anyhow::Result<()> {
+    let temp = state()?;
+    let closed = temp.path().join("closed");
+    let child = closed.join("project");
+    fs::create_dir_all(&child)?;
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o000))?;
+    let looked = Machine::here().directory(&child.to_string_lossy());
+    // Restore before the temporary directory is removed, whatever the answer.
+    fs::set_permissions(&closed, fs::Permissions::from_mode(0o700))?;
+    assert_eq!(looked, Located::Unreadable);
+    Ok(())
+}
+
+#[test]
+fn an_execute_bit_for_another_class_does_not_make_a_file_runnable() -> anyhow::Result<()> {
+    let temp = state()?;
+    let machine = Machine::here();
+    // Only "everyone else" may run it: its owner (this process's user) may not.
+    let other = temp.path().join("other-only");
+    runnable(&other, 0o001)?;
+    assert!(
+        !machine.agent(&other.to_string_lossy()),
+        "an owner does not run a file whose only execute bit is another class's"
+    );
+    // Only its owner may run it: this process is the owner.
+    let owner = temp.path().join("owner-only");
+    runnable(&owner, 0o100)?;
+    assert!(machine.agent(&owner.to_string_lossy()));
+    Ok(())
+}
