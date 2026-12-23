@@ -334,6 +334,9 @@ impl SpaceportWindow {
                     devices.hosts = saved;
                     devices.error = None;
                 }
+                // A preview resolves the preset's binding against the saved
+                // devices, so the list is read again after a catalog change.
+                self.refresh_rex_presets(cx);
                 let remembered = cx.try_global::<Devices>().and_then(|devices| {
                     devices
                         .hosts

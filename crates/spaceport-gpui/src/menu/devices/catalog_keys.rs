@@ -12,6 +12,13 @@ pub(super) enum Action {
     Rex(String, super::add_device::rex::Action),
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     RexManage(String),
+    /// Opens one saved preset's resolved preview beneath the list.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    RexPreset(String),
+    /// Launches the open preset's one workspace. Only a preview this client
+    /// can create offers it, so the keys never stop on a refused launch.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    RexPresetLaunch(String),
 }
 
 type Row = (Action, Bounds<Pixels>);
@@ -131,6 +138,10 @@ impl SpaceportWindow {
             Action::Rex(target, action) => self.rex_device_action(&target, action, _window, cx),
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             Action::RexManage(target) => self.open_rex_device(&target, _window, cx),
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            Action::RexPreset(name) => self.open_rex_preset(&name, cx),
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            Action::RexPresetLaunch(name) => self.launch_rex_preset_from_panel(&name, _window, cx),
         }
     }
 }

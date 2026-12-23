@@ -155,7 +155,11 @@ impl SpaceportWindow {
             return;
         }
         monitor.session.release();
-        self.show_flash(outcome(preset, result), cx);
+        let flash = outcome(preset, result);
+        // The panel that launched a preset shows the same receipt under its
+        // preview, as the flash does over the terminal.
+        self.report_rex_preset_launch(preset, flash.clone(), cx);
+        self.show_flash(flash, cx);
     }
 }
 

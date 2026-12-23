@@ -101,6 +101,52 @@ add-device-rex-forget-title = Forget device
 add-device-rex-forget-note = Forget { $device } ({ $target })? It leaves this Spaceport: the saved entry, its automatic connection and any reconnect stop, and a view showing it detaches. The Rex server and the shells running there keep going.
 add-device-rex-forget-submit = Forget device
 add-device-rex-forgetting = Forgetting…
+# The saved presets, shown beside the saved devices in Devices. A preset is
+# read-only here: creating or editing one is the CLI's.
+add-device-rex-presets = Presets
+add-device-rex-presets-reading = Reading presets…
+add-device-rex-presets-empty = No presets yet. Add one with `spaceport rex preset add NAME --device DEVICE`.
+add-device-rex-presets-load = Could not read saved Rex presets.
+add-device-rex-presets-schema = These presets were written by another version of Spaceport.
+# One preset row's short count of what it asks for. $count is a number of steps
+# this client cannot create.
+add-device-rex-presets-supported = all steps supported
+add-device-rex-presets-unsupported = { $count } steps unsupported
+add-device-rex-presets-problem = problem: { $problem }
+# A preset row's dim detail: the device it binds, the directory it names, how
+# its panes are laid out and how many steps it asks for.
+add-device-rex-presets-detail = { $device } · { $directory } · { $layout } · { $steps } steps
+add-device-rex-presets-none = (none)
+add-device-rex-presets-layout-single = single
+add-device-rex-presets-layout-columns = columns ×{ $panes }
+add-device-rex-presets-layout-rows = rows ×{ $panes }
+# The resolved preview of the one open preset, under the list: what it would do
+# and where. Arguments stay a count and environment variables stay names.
+add-device-rex-presets-field-device = Device
+add-device-rex-presets-field-directory = Directory
+add-device-rex-presets-field-agent = Agent
+add-device-rex-presets-field-arguments = Arguments
+add-device-rex-presets-field-environment = Environment
+add-device-rex-presets-field-layout = Layout
+add-device-rex-presets-preview-device = { $device } · { $target }
+add-device-rex-presets-preview-unresolved = no saved device
+add-device-rex-presets-preview-arguments = { $count } arguments
+add-device-rex-presets-preview-environment = { $names } · names only
+# The plan's steps, which the preview names as small wire words.
+add-device-rex-presets-step-workspace = Start one default shell
+add-device-rex-presets-step-directory = Open the project directory
+add-device-rex-presets-step-agent = Start the agent in one pane
+add-device-rex-presets-step-arguments = Pass the agent its arguments
+add-device-rex-presets-step-environment = Set the environment names
+add-device-rex-presets-step-layout = Split the workspace into panes
+# An unsupported step and the reason this client cannot create it.
+add-device-rex-presets-step-reason = { $step } — { $reason }
+add-device-rex-presets-launch = Launch
+add-device-rex-presets-launch-note = Runs the same launch as the CLI
+# Launch stays visible and says why it is off: a step this client cannot
+# create, or a binding that resolved to no single saved device.
+add-device-rex-presets-launch-off = Launch is off: { $reason }
+add-device-rex-presets-launch-unresolved = Launch is off: this preset names no single saved device
 add-device-target = SSH target
 add-device-label = Label (optional)
 add-device-session = Remote session (optional)

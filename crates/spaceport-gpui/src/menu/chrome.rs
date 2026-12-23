@@ -38,6 +38,10 @@ impl SpaceportWindow {
         );
         self.menu.page = Some(Page::Menu);
         self.discard_composition(cx);
+        // A preset is read from its own file and resolved against the saved
+        // devices, so the picker reads them again every time it opens.
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        self.refresh_rex_presets(cx);
         window.focus(&self.menu.focus, cx);
         cx.notify();
         true

@@ -23,6 +23,7 @@ mod jobs;
 mod manage;
 #[cfg(all(target_os = "macos", feature = "integration-test"))]
 mod native;
+mod presets;
 mod reopen;
 mod startup;
 #[cfg(test)]
@@ -105,6 +106,13 @@ pub(crate) struct Devices {
     /// follows must not write the empty state shutdown left in its place.
     layout_saved: bool,
     pending: Option<Pending>,
+    /// The saved presets read beside the saved devices, and the preview the
+    /// panel draws for the one opened.
+    presets: presets::Panel,
+    /// The preset reads a test answers itself: nothing in a test reads this
+    /// machine's preset file or checks what its file system holds.
+    #[cfg(test)]
+    reads: Vec<futures_channel::oneshot::Sender<presets::Read>>,
     /// The layout the last quit saved, read once at startup. Each device's
     /// entry is checked against its own verified roster before it is opened.
     restore: Option<restore::Record>,
@@ -315,6 +323,9 @@ impl Devices {
                 }
                 // The catalog is what a launch's automatic devices come from.
                 Self::start_next(cx);
+                // A preset's preview resolves against that catalog, so the
+                // list is read once the saved devices are in.
+                cx.update_global::<Self, _>(|devices, cx| devices.refresh_presets(cx));
             });
         })
         .detach();
@@ -847,6 +858,9 @@ impl SpaceportWindow {
         for (index, host) in saved.iter().enumerate() {
             list = list.children(self.saved_device_rows(index, host, pending, cx));
         }
+        // The presets follow the saved devices in the same row language, and
+        // keep showing what the catalog resolves for them.
+        list = list.child(self.render_rex_presets(cx));
         Some(list)
     }
 
