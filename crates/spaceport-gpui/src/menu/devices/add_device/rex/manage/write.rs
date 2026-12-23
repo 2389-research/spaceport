@@ -515,6 +515,9 @@ impl SpaceportWindow {
             devices.hosts = saved;
             devices.error = None;
         }
+        // The catalog the previews resolve against changed, so a preset bound
+        // to this device reads resolved (or stale) without reopening the picker.
+        self.refresh_rex_presets(cx);
         // The question follows the device, and the device keeps its verified
         // identity through a move and a rename: the address it was asked at
         // may now name nothing or another device, and the name may have
