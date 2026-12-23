@@ -8,7 +8,7 @@
 //! only reports: a budget is asserted when one is given, exactly as the native
 //! benchmark reads `HERDR_PERF_P95_MS`.
 use super::*;
-use crate::tests::perf::{Samples, budget_micros, report_size};
+use crate::tests::perf::{Samples, budget_micros, budget_miss, claim_budget, report_size};
 use std::time::Instant;
 
 /// The restored grid: 200 columns by 50 rows, the pane a full-screen window
@@ -137,25 +137,28 @@ fn first_paint_is_measured() -> Result<()> {
     let visible = frame(0);
     let resize = resize();
     report_size("snapshot frame", visible.len());
-    // One warm-up restore, so no sample pays for a first allocation.
-    assert_eq!(paint(&visible, &resize)?, cells());
+    let p95 = measure_first_paint(&visible, &resize)?;
+    eprintln!("PERF rex first paint grid cols={COLS} rows={ROWS} paints={PAINTS}");
+    claim_budget(
+        "a first paint",
+        "first paint",
+        p95,
+        budget_micros("SPACEPORT_REX_PERF_FIRST_PAINT_US"),
+    );
+    Ok(())
+}
+
+/// One first-paint p95: one warm-up restore, so no sample pays for a first
+/// allocation, then `PAINTS` measured ones.
+fn measure_first_paint(visible: &[u8], resize: &[u8]) -> Result<f64> {
+    assert_eq!(paint(visible, resize)?, cells());
     let mut first = Samples::new("first paint", PAINTS);
     for _ in 0..PAINTS {
         let start = Instant::now();
-        assert_eq!(paint(&visible, &resize)?, cells());
+        assert_eq!(paint(visible, resize)?, cells());
         first.push(start.elapsed());
     }
-    let p95 = first.report();
-    eprintln!("PERF rex first paint grid cols={COLS} rows={ROWS} paints={PAINTS}");
-    let Some(budget) = budget_micros("SPACEPORT_REX_PERF_FIRST_PAINT_US") else {
-        return Ok(());
-    };
-    assert!(
-        p95 <= budget,
-        "a first paint costs {p95:.1} us at p95, over the {budget:.1} us budget"
-    );
-    eprintln!("PERF rex PASS first paint budget_us={budget:.1}");
-    Ok(())
+    Ok(first.report())
 }
 
 /// Recovery: what a reconnect costs when the server sends a whole new snapshot,
@@ -177,14 +180,12 @@ fn reconnect_recovery_is_measured() -> Result<()> {
         "PERF rex reconnect history={HISTORY_ROWS} pages={HISTORY_PAGES} \
          reconnects={RECOVERIES}"
     );
-    let Some(budget) = budget_micros("SPACEPORT_REX_PERF_RECOVERY_US") else {
-        return Ok(());
-    };
-    assert!(
-        p95 <= budget,
-        "a reconnect costs {p95:.1} us at p95, over the {budget:.1} us budget"
+    claim_budget(
+        "a reconnect",
+        "reconnect",
+        p95,
+        budget_micros("SPACEPORT_REX_PERF_RECOVERY_US"),
     );
-    eprintln!("PERF rex PASS reconnect budget_us={budget:.1}");
     Ok(())
 }
 
@@ -231,13 +232,164 @@ fn live_paint_per_batch_is_measured() -> Result<()> {
         "PERF rex live batches={CHUNKS} rows={rows} full={full} bytes={}",
         CHUNK.len()
     );
-    let Some(budget) = budget_micros("SPACEPORT_REX_PERF_LIVE_PAINT_US") else {
-        return Ok(());
+    claim_budget(
+        "a live batch",
+        "live paint",
+        p95,
+        budget_micros("SPACEPORT_REX_PERF_LIVE_PAINT_US"),
+    );
+    Ok(())
+}
+
+/// The brake passes each snapshot record pays in the seeded-slowdown proof,
+/// so the slowed restore's floor is several times the quiet floor in both the
+/// release and the default test profile.
+const BRAKE_PASSES: u32 = 250_000;
+
+/// The fastest of `PAINTS` restores, in microseconds: the floor of one first
+/// paint, which load can only raise. The seeded-slowdown proof compares floors
+/// so a busy machine cannot hide the brake's cost behind a slow phase.
+fn fastest_restore(visible: &[u8], resize: &[u8]) -> Result<f64> {
+    assert_eq!(paint(visible, resize)?, cells());
+    let mut fastest = f64::INFINITY;
+    for _ in 0..PAINTS {
+        let start = Instant::now();
+        assert_eq!(paint(visible, resize)?, cells());
+        fastest = fastest.min(start.elapsed().as_secs_f64() * 1_000_000.0);
+    }
+    Ok(fastest)
+}
+
+/// The proof that a budget cell catches a regression: a decode path that got
+/// slower crosses the calibrated budget (1.5× the quiet floor, the note's rule)
+/// and the cell's own budget check names the cell and the number it crossed.
+#[test]
+fn a_seeded_slowdown_fails_the_first_paint_budget_by_name() -> Result<()> {
+    let visible = frame(0);
+    let resize = resize();
+    let quiet = fastest_restore(&visible, &resize)?;
+    let budget = quiet * 1.5;
+    snapshot::BRAKE.store(BRAKE_PASSES, std::sync::atomic::Ordering::Relaxed);
+    let slowed = fastest_restore(&visible, &resize);
+    snapshot::BRAKE.store(0, std::sync::atomic::Ordering::Relaxed);
+    let slowed = slowed?;
+    let Some(miss) = budget_miss("a first paint", slowed, budget) else {
+        panic!(
+            "the seeded slowdown crossed nothing: quiet {quiet:.1} us, slowed {slowed:.1} us, budget {budget:.1} us"
+        );
     };
     assert!(
-        p95 <= budget,
-        "a live batch costs {p95:.1} us at p95, over the {budget:.1} us budget"
+        miss.starts_with(&format!("a first paint costs {slowed:.1} us")),
+        "the miss does not name the cell and the number it crossed: {miss}"
     );
-    eprintln!("PERF rex PASS live paint budget_us={budget:.1}");
+    assert!(
+        miss.ends_with(&format!("over the {budget:.1} us budget")),
+        "the miss does not name the budget: {miss}"
+    );
+    eprintln!(
+        "PERF rex seeded slowdown quiet_floor_us={quiet:.1} slowed_floor_us={slowed:.1} budget_us={budget:.1}"
+    );
+    Ok(())
+}
+
+/// Restores in the repeated-restore proof: a leak would move a retained bound
+/// across the repetitions, and 16 keeps the proof quick on CI.
+const RESTORES: usize = 16;
+
+/// Scrollback past the restore's bound, in whole `HISTORY_PAGES` pages so the
+/// trim drops whole pages on every restore.
+const OVER_HISTORY: u16 = 12_000;
+
+/// A resource-leak proxy: the reconnect snapshot restored again and again
+/// keeps its retained scrollback at the bound, and a snapshot carrying an
+/// image keeps its image memory at the bound. Every restore builds a fresh
+/// decoder, so what a bounded restore retains can never grow across runs; a
+/// bound that drifted would show here instead of in a soak.
+#[test]
+fn repeated_restores_keep_scrollback_and_image_memory_at_their_bounds() -> Result<()> {
+    let resize = resize();
+    let history_bound = (snapshot::MAX_HISTORY + usize::from(ROWS))
+        .min(spaceport_terminal::MAX_SCROLLBACK_CELLS / usize::from(COLS))
+        - usize::from(ROWS);
+
+    // 1. The reconnect fixture: each restore retains the rows it carried and
+    //    nothing past the scrollback bound, and leaves no image behind.
+    let restored = frame(HISTORY_ROWS);
+    for _ in 0..RESTORES {
+        let mut stream = Stream::new(NONCE)?;
+        stream.feed(&restored)?;
+        stream.feed(&resize)?;
+        let term = stream.emulator().ok_or(Error::Invalid)?;
+        let history = term.scroll_metrics().history;
+        assert_eq!(
+            history,
+            usize::from(HISTORY_ROWS),
+            "a reconnect keeps the scrollback it carried"
+        );
+        assert!(
+            history <= history_bound,
+            "retained scrollback {history} past the {history_bound}-row bound"
+        );
+        assert!(
+            stream.take_graphics().is_none(),
+            "a text-only snapshot leaves no image behind"
+        );
+        stream.finish()?;
+    }
+
+    // 2. Scrollback past the bound is trimmed back to it on every restore, and
+    //    the retained count does not move from one restore to the next.
+    let over = frame(OVER_HISTORY);
+    let mut retained: Option<usize> = None;
+    for _ in 0..RESTORES {
+        let mut stream = Stream::new(NONCE)?;
+        stream.feed(&over)?;
+        stream.feed(&resize)?;
+        let term = stream.emulator().ok_or(Error::Invalid)?;
+        let history = term.scroll_metrics().history;
+        assert!(
+            history <= history_bound,
+            "retained scrollback {history} past the {history_bound}-row bound"
+        );
+        assert!(history > 0, "the trim kept no scrollback at all");
+        assert_eq!(
+            *retained.get_or_insert(history),
+            history,
+            "retained scrollback moved between restores"
+        );
+        stream.finish()?;
+    }
+
+    // 3. A snapshot carrying an image: the image handed to the painter stays
+    //    inside the pixel bound, and nothing is retained after it is taken.
+    let tiles = graphics::tiles();
+    for _ in 0..RESTORES {
+        let mut stream = Stream::new(NONCE)?;
+        stream.feed(&tiles)?;
+        let Some(spaceport_backend::SurfaceUpdate::Graphics {
+            width,
+            height,
+            rgba,
+        }) = stream.take_graphics()
+        else {
+            panic!("the tiles snapshot restored no image");
+        };
+        assert_eq!(
+            rgba.len(),
+            width as usize * height as usize * 4,
+            "the image is not its own pixels"
+        );
+        assert!(
+            rgba.len() <= snapshot::PIXELS,
+            "image {} bytes past the {}-byte pixel bound",
+            rgba.len(),
+            snapshot::PIXELS
+        );
+        assert!(
+            stream.take_graphics().is_none(),
+            "the image is retained after it was taken"
+        );
+        stream.finish()?;
+    }
     Ok(())
 }

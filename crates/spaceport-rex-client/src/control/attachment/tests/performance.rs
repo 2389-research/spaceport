@@ -6,7 +6,7 @@
 //! recorded in the tree; a run asserts one only when
 //! `SPACEPORT_REX_PERF_KEY_TO_PAINT_US` names it.
 use super::*;
-use crate::tests::perf::{Samples, budget_micros};
+use crate::tests::perf::{Samples, budget_micros, claim_budget};
 use spaceport_backend::{ClientPaneInputEvent, SurfaceUpdate};
 use std::time::Instant;
 
@@ -88,13 +88,11 @@ fn key_to_paint_through_the_attachment_is_measured() -> Result<()> {
         "PERF rex key to paint replies={KEYS} bytes={} rows={rows}",
         ECHO.len()
     );
-    let Some(budget) = budget_micros("SPACEPORT_REX_PERF_KEY_TO_PAINT_US") else {
-        return Ok(());
-    };
-    assert!(
-        p95 <= budget,
-        "a key to paint costs {p95:.1} us at p95, over the {budget:.1} us budget"
+    claim_budget(
+        "a key to paint",
+        "key to paint",
+        p95,
+        budget_micros("SPACEPORT_REX_PERF_KEY_TO_PAINT_US"),
     );
-    eprintln!("PERF rex PASS key to paint budget_us={budget:.1}");
     Ok(())
 }

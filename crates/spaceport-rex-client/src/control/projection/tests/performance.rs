@@ -6,7 +6,7 @@
 //! projects every session's view once per settled scan, so this cell is the
 //! per-workspace cost of a roster read that no traffic measure covers.
 use super::*;
-use crate::tests::perf::{Samples, budget_micros, report_size};
+use crate::tests::perf::{Samples, budget_micros, claim_budget, report_size};
 use serde_json::Value;
 use std::time::Instant;
 
@@ -89,13 +89,11 @@ fn pane_projection_is_measured() -> Result<()> {
     }
     let p95 = projection.report();
     eprintln!("PERF rex pane projection panes={PANES} projections={PROJECTIONS}");
-    let Some(budget) = budget_micros("SPACEPORT_REX_PERF_PROJECTION_US") else {
-        return Ok(());
-    };
-    assert!(
-        p95 <= budget,
-        "projecting a session costs {p95:.1} us at p95, over the {budget:.1} us budget"
+    claim_budget(
+        "projecting a session",
+        "pane projection",
+        p95,
+        budget_micros("SPACEPORT_REX_PERF_PROJECTION_US"),
     );
-    eprintln!("PERF rex PASS pane projection budget_us={budget:.1}");
     Ok(())
 }

@@ -4,12 +4,37 @@ use super::{Emulator, Error, Result, Size, grid};
 use std::ops::Range;
 mod graphics;
 pub(super) use graphics::Canvas;
-const PIXELS: usize = 32 * 1024 * 1024;
+pub(super) const PIXELS: usize = 32 * 1024 * 1024;
 
 const MAX_BYTES: usize = 4 * 1024 * 1024;
 const MAX_RECORDS: usize = 4096;
-const MAX_HISTORY: usize = 10_000;
+pub(super) const MAX_HISTORY: usize = 10_000;
 const MAGIC: &[u8; 10] = b"GHOSTSNP\x01\x00";
+
+/// A test-only brake on the snapshot decoder: every record it reads pays this
+/// many extra passes over a value nothing reads back. Zero in every real run,
+/// so no decode pays more than one relaxed load; the seeded-slowdown proof
+/// raises it so a budget cell crosses the number it was given.
+#[cfg(test)]
+pub(super) static BRAKE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// What one record pays to the brake, or nothing in a real build.
+#[cfg(test)]
+fn braked() {
+    let passes = BRAKE.load(std::sync::atomic::Ordering::Relaxed);
+    let mut value = 1_u64;
+    for _ in 0..passes {
+        value = std::hint::black_box(
+            value
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1),
+        );
+    }
+    std::hint::black_box(value);
+}
+
+#[cfg(not(test))]
+fn braked() {}
 
 type Snapshot<'a> = (Emulator, Option<Canvas>, &'a [u8]);
 
@@ -36,6 +61,7 @@ impl Decoder {
             self.offset = 10;
         }
         while self.bytes.len() - self.offset >= 10 {
+            braked();
             let head = &self.bytes[self.offset..][..10];
             let tag = word(head, 0)?;
             let length = number(head, 2)? as usize;

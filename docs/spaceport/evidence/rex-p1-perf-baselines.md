@@ -202,10 +202,31 @@ Both directions were checked on this machine against the release build:
   printed `PERF rex PASS key to paint budget_us=10000.0` and passed.
 
 A slowdown is therefore detected the way a budget miss is: a path that gets
-slower crosses the recorded number and fails by name. A deliberately slowed
-decoder (a seeded fault behind a knob in production code) is not part of this
-slice, and no resource-leak cell exists here: RSS, descriptor and thread counts
-are process measures, and the test process is not the client.
+slower crosses the recorded number and fails by name.
+
+## Proofs: a seeded slowdown and the leak proxy
+
+- **Seeded slowdown** — `a_seeded_slowdown_fails_the_first_paint_budget_by_name`
+  raises a `#[cfg(test)]`-only brake in the snapshot decoder
+  (`surface/snapshot.rs::BRAKE`, zero in every real build: one relaxed load
+  per record), measures the fastest first-paint restore quiet and slowed, and
+  applies the cell's own budget rule (1.5× the quiet floor): the slowed floor
+  crosses the budget and the miss names the cell and the number it crossed.
+  Measured 2026-12-22 on this machine: release quiet floor 595.0 µs, slowed
+  5 102.7 µs against an 892.6 µs budget; test-profile quiet floor 7 097.8 µs,
+  slowed 19 277.5 µs against 10 646.7 µs. A budget miss from the environment
+  was also printed by name: `SPACEPORT_REX_PERF_FIRST_PAINT_US=1` failed with
+  `a first paint costs 609.5 us at p95, over the 1.0 us budget`.
+- **Leak proxy** — `repeated_restores_keep_scrollback_and_image_memory_at_their_bounds`
+  restores the reconnect snapshot 16 times and asserts retained scrollback
+  stays at its bound (the 2 000 rows it carried, never past the
+  `MAX_HISTORY` / cell bound; a 12 000-row snapshot is trimmed back to the
+  bound, with the retained count unchanged from restore to restore), and
+  restores the tiles snapshot 16 times asserting the image handed to the
+  painter is its own pixels and no larger than `PIXELS` (32 MiB), with
+  nothing retained after it is taken. Every restore builds a fresh decoder,
+  so this is the flake-free proxy, not a process measure: RSS, descriptor and
+  thread counts stay `not_run`.
 
 ## Not measured
 
@@ -218,7 +239,7 @@ are process measures, and the test process is not the client.
 | Roster traffic rate, queue depth under load | `not_run` | Needs a live server to sample; the bytes of one reply and its decode cost are recorded instead. |
 | Slow-consumer run, and a quiet peer during a flood ([#1063](https://github.com/2389-research/spaceport/issues/1063)) | `not_run` | Needs two live clients on one server. The client-side bound is pinned by the inbox tests; how the server behaves under a flood is not something this crate can measure alone. |
 | Reconnect against a real server | `not_run` | The socket half is in `tests/live_gui` and the macOS probe; here only the decoder's cost of the new snapshot is measured. |
-| A resource leak under repetition | `not_run` | A leak shows in a process's memory and descriptors over time. The flake-free proxy — retained scrollback staying at its bound across restores — would be trivially true here, because every restore builds a fresh emulator, so it is not claimed. |
+| A resource leak under repetition | `proxy` | A leak shows in a process's memory and descriptors over time, and those process measures stay `not_run`. The flake-free proxy is built: `repeated_restores_keep_scrollback_and_image_memory_at_their_bounds` restores the reconnect snapshot 16 times keeping retained scrollback at its bound, and the tiles snapshot 16 times keeping the image inside `PIXELS` with nothing retained after it is taken. |
 | 100 agents / 10 servers, 72-hour soak, week return ([#1054](https://github.com/2389-research/spaceport/issues/1054)) | `not_run` | Opt-in automation on disposable fixtures with checkpoints and reports. #1071 says no fleet size or duration gates delivery, and none was built. |
 | Live disposable-fixture checks | `not_run` | No Rex binary was run: this slice needs none, and no private data was read, so nothing is redacted here. |
 
@@ -240,7 +261,9 @@ are process measures, and the test process is not the client.
 - `just test-perf-rex` passed 5 tests and printed the release cells above;
   three consecutive runs were used for the ranges. With the key-to-paint cell
   added on 2026-12-22 the suite runs 6 tests; its three runs on the loaded
-  machine are recorded in its subsection.
+  machine are recorded in its subsection. With the two proofs of
+  `#1071` slice 2 the suite runs 8 tests (six cells plus the seeded-slowdown
+  proof and the repeated-restore leak proxy).
 - `cargo test --locked -p spaceport-rex-client --all-features --lib performance --
   --nocapture --test-threads=1` passed 5 tests in 1.7 s on 2026-12-17 and printed
   the test-profile cells (6 tests on 2026-12-22).
@@ -260,5 +283,5 @@ are process measures, and the test process is not the client.
 | --- | --- |
 | Document warmup, repetitions, workload, platform and server version; record p50/p95 first paint, key-to-paint and recovery, roster traffic, CPU, memory, queues, descriptors and workers | **Partly.** Warm-up, repetitions, workload, platform and the absence of a server are pinned above; p50/p95 are recorded for first paint, recovery, live paint, roster traffic, pane projection and key-to-paint. CPU, memory, queues, descriptors and workers are `not_run` with reasons. |
 | Compare idle, busy, slow-consumer and reconnect runs, with a quiet peer during a flood; publish machine-readable results with baseline provenance | **Partly.** Busy and reconnect are measured and compared. Idle, slow-consumer and the flood peer need a live multi-client server. Results are machine-readable ([JSON](rex-p1-perf-baselines.json)) with the commit, machine and toolchain that produced them. |
-| Calibrate tolerances from repeated runs; flag noisy results; prove a seeded slowdown and a resource leak are detected; document baseline updates | **Partly.** Tolerances come from three quiet runs, the noisy run is flagged and excluded, and a budget miss is proven in both directions. A seeded slowdown seam and a leak check are not built; the proxy that would cover a leak is explained and not claimed. |
+| Calibrate tolerances from repeated runs; flag noisy results; prove a seeded slowdown and a resource leak are detected; document baseline updates | **Partly.** Tolerances come from three quiet runs, the noisy run is flagged and excluded, and a budget miss is proven in both directions. A seeded slowdown seam and the leak proxy are built (`a_seeded_slowdown_fails_the_first_paint_budget_by_name`, `repeated_restores_keep_scrollback_and_image_memory_at_their_bounds`); process measures (RSS, descriptors, threads) stay `not_run`. |
 | Opt-in automation for the #1054 fleet, 72-hour and week-return scenarios with checkpoints, cleanup and reports; no fleet size or duration gates delivery | **Not satisfied, by design.** Not built here; #1071 states no fleet size or duration gates delivery. |
