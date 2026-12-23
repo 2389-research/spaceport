@@ -126,6 +126,12 @@ class RuleTests(unittest.TestCase):
         "e295ae1645315bc82f860ee6698bccb3aaf66fcb",
         "1c7208e0203a22cf5df7913377b33002bc4b53ce",
         "a056bde913a1ac966271778005d747fa9102ef36",
+        # Three long subjects from the GitHub squash merges of 2026-12-14
+        # (#680, #689, #690): the squash title is the PR title with both numbers,
+        # and a squash merge runs no commit-msg hook.
+        "ef842db5a6a71661fcfc82f41ffc533f48cbd5bb",
+        "5646f0d4ae3fcb6f9d4d27a9a9ec68cab914c222",
+        "e555380465a42a2839524654f7127ad7ba62fc09",
     }
 
     def test_this_repository_already_obeys_every_rule(self):
