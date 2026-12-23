@@ -249,7 +249,7 @@ fn live(host: &Host, cx: &App) -> Option<Saved> {
     let row = observation.rows.iter().find(|row| &row.key == key)?;
     let scroll = monitor
         .input
-        .view(key)
+        .streaming(key)
         .and_then(|view| view.read(cx).history_offset())
         .and_then(|offset| u32::try_from(offset).ok())
         .unwrap_or(0);

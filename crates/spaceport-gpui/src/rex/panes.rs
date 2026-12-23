@@ -91,9 +91,9 @@ impl Monitor {
         self.screens.health
     }
 
-    pub(crate) fn pane_status(&self, _cx: &App) -> String {
+    pub(crate) fn pane_status(&self, _window: WindowId, _cx: &App) -> String {
         #[cfg(any(target_os = "macos", target_os = "linux"))]
-        if let Some(status) = self.input_status(_cx) {
+        if let Some(status) = self.input_status(_window, _cx) {
             return status;
         }
         format!("{} · {}", fl!("sidebar-rex-title"), self.status())
@@ -111,7 +111,7 @@ impl Monitor {
                 // Reuse streams in the split. A passive CLI selection still
                 // needs an independent export for the selected pane.
                 #[cfg(any(target_os = "macos", target_os = "linux"))]
-                if self.input.view(&pane.key).is_some() || self.sibling_view(&pane.key).is_some() {
+                if self.input.owner(&pane.key).is_some() || self.sibling_view(&pane.key).is_some() {
                     continue;
                 }
                 if pane.supported {
@@ -157,7 +157,7 @@ impl SpaceportWindow {
             .id("rex-terminal")
             .track_focus(&self.focus)
             .role(Role::Terminal)
-            .aria_label(monitor.pane_status(cx))
+            .aria_label(monitor.pane_status(self.window_id, cx))
             .relative()
             .size_full()
             .overflow_hidden()
@@ -191,7 +191,7 @@ impl SpaceportWindow {
 
             let preview = || (false, self.rex_preview(monitor, drawn, pane, cx));
             #[cfg(any(target_os = "macos", target_os = "linux"))]
-            let (interactive, content) = match monitor.input.view(&key) {
+            let (interactive, content) = match monitor.input.view(&key, self.window_id) {
                 Some(view)
                     if view
                         .read(cx)
@@ -288,7 +288,27 @@ impl SpaceportWindow {
         pane: &super::spaces::Pane,
         _cx: &App,
     ) -> AnyElement {
-        let (key, space, tab) = (drawn.key, drawn.space, drawn.tab);
+        // Each slot draws its own pane, not the window's selected one: a split
+        // calls this once per pane with the same `drawn`.
+        let (key, space, tab) = (&pane.key, drawn.space, drawn.tab);
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        if let Some(view) = monitor.input.watched(key, self.window_id)
+            && let Some(screen) = view.read(_cx).live_screen()
+            && let Some(frame) = &screen.frame
+        {
+            // The pane another window types into: this window paints the same
+            // cells to read. It fits nothing, so the shape here never rewrites
+            // the shared grid the keys go to.
+            return self.rex_cells(
+                None,
+                PanePaint {
+                    frame: frame.clone(),
+                    graphics: screen.graphics.clone(),
+                    scroll: screen.scroll,
+                    show_cursor: false,
+                },
+            );
+        }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if let Some(view) = monitor.sibling_view(key)
             && let Some(screen) = view.read(_cx).live_screen()

@@ -359,13 +359,13 @@ async fn type_and_verify(
     let expected = (operand * 7).to_string();
     let session = std::env::var("SPACEPORT_REX_TEST_SESSION")?;
 
-    with_root(handle, cx, |_, window, cx| {
+    with_root(handle, cx, |host, window, cx| {
         draw(window, cx);
         let monitor = Monitor::current(cx);
         ensure!(
             monitor.input_view().is_some(),
             "opening workspace left the terminal in {}",
-            monitor.pane_status(cx)
+            monitor.pane_status(host.read(cx).window_id, cx)
         );
         Ok(())
     })?;

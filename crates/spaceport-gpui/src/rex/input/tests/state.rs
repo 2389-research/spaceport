@@ -121,7 +121,7 @@ fn a_program_that_ended_keeps_its_last_screen_on_view(cx: &mut gpui::TestAppCont
         mailbox.stop();
         poll(&host, window, cx);
         let monitor = Monitor::current(cx);
-        assert!(monitor.input.view(&picked).is_some());
+        assert!(monitor.input.view(&picked, host.window_id).is_some());
         assert!(monitor.input_view().is_some());
         assert_eq!(monitor.input_health(cx), Some(Health::Stale));
         let mut report = serde_json::json!({"selected": {}});
@@ -196,7 +196,7 @@ fn a_stream_that_stopped_without_ending_hands_the_pane_back(cx: &mut gpui::TestA
         mailbox.stop();
         poll(&host, window, cx);
         let monitor = Monitor::current(cx);
-        assert!(monitor.input.view(&picked).is_none());
+        assert!(monitor.input.view(&picked, host.window_id).is_none());
         assert!(monitor.input_view().is_none());
         assert_eq!(monitor.input_health(cx), Some(Health::Error));
         let mut report = serde_json::json!({"selected": {}});
@@ -231,7 +231,7 @@ fn interactive_read_only_reconnecting_and_stale_labels_cover_a_recovery_cycle(
         let (active, view, mailbox) = active_for(&host, &picked, "w1", cx);
         monitor.activate(active);
         assert_eq!(
-            monitor.input_status(cx),
+            monitor.input_status(host.window_id, cx),
             Some(fl!("sidebar-rex-input-start"))
         );
         mailbox.publish_for_test(SurfaceUpdate::Frame(frame()));
@@ -239,7 +239,7 @@ fn interactive_read_only_reconnecting_and_stale_labels_cover_a_recovery_cycle(
             view.poll(cx);
         });
         assert_eq!(
-            monitor.input_status(cx),
+            monitor.input_status(host.window_id, cx),
             Some(fl!("sidebar-rex-input-live"))
         );
         let mut report = serde_json::json!({"selected": {}});
@@ -249,7 +249,7 @@ fn interactive_read_only_reconnecting_and_stale_labels_cover_a_recovery_cycle(
         // A clean read loss leaves the pane read only while it waits to reconnect.
         mailbox.expired_read_for_test();
         assert_eq!(
-            monitor.input_status(cx),
+            monitor.input_status(host.window_id, cx),
             Some(fl!("sidebar-rex-input-failed"))
         );
         let mut report = serde_json::json!({"selected": {}});
@@ -264,14 +264,14 @@ fn interactive_read_only_reconnecting_and_stale_labels_cover_a_recovery_cycle(
         assert_eq!(monitor.status(), fl!("sidebar-rex-stale"));
         assert_eq!(monitor.stale_device(), Some("lab"));
         assert_eq!(
-            monitor.pane_status(cx),
+            monitor.pane_status(host.window_id, cx),
             format!(
                 "{} · {}",
                 fl!("sidebar-rex-title"),
                 fl!("sidebar-rex-stale")
             )
         );
-        assert_eq!(monitor.input_status(cx), None);
+        assert_eq!(monitor.input_status(host.window_id, cx), None);
         // A new verified roster restores the live status; its attachment is
         // reconnecting until the first frame paints.
         monitor.publish(reborn_sample());
@@ -280,7 +280,7 @@ fn interactive_read_only_reconnecting_and_stale_labels_cover_a_recovery_cycle(
         let (active, view, mailbox) = active_for(&host, &picked, "w1", cx);
         monitor.activate(active);
         assert_eq!(
-            monitor.input_status(cx),
+            monitor.input_status(host.window_id, cx),
             Some(fl!("sidebar-rex-input-start"))
         );
         mailbox.publish_for_test(SurfaceUpdate::Frame(frame()));
@@ -288,7 +288,7 @@ fn interactive_read_only_reconnecting_and_stale_labels_cover_a_recovery_cycle(
             view.poll(cx);
         });
         assert_eq!(
-            monitor.input_status(cx),
+            monitor.input_status(host.window_id, cx),
             Some(fl!("sidebar-rex-input-live"))
         );
         assert!(monitor.can_resume_input(cx));
