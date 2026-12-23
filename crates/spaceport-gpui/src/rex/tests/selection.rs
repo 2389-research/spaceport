@@ -275,3 +275,88 @@ fn the_input_attachment_follows_the_window_that_picked_last(cx: &mut TestAppCont
         );
     });
 }
+
+/// A second window clicking the pane it already shows takes the attachment
+/// cleanly: it never focuses the one view another window's keys belong to.
+#[gpui::test]
+fn a_second_window_showing_the_same_pane_takes_a_live_attachment(cx: &mut TestAppContext) {
+    let (first, second) = rex_windows(cx);
+    let mut first_cx = window_cx(cx, 0);
+    let mut second_cx = window_cx(cx, 1);
+    let first_window = first.read_with(&first_cx, |view, _| view.window_id);
+    let pane: Key = ("s".into(), "a".into());
+    // Both windows show the same pane: the second picks it passively, the
+    // first takes the attachment for it.
+    assert!(pick(&second, &pane, &mut second_cx));
+    assert!(first.update_in(&mut first_cx, |view, window, cx| {
+        view.select_rex_device_pane(Some("-fixture"), &pane, window, cx)
+    }));
+    cx.update(|cx| assert_eq!(Monitor::current(cx).surface_holder(), Some(first_window)));
+    // The second window clicks the pane it shows: it becomes the holder with a
+    // live view rather than pointing focus at the first window's stream.
+    // A live stream on the first window's pane, as a connected device holds.
+    first.update_in(&mut first_cx, |view, _window, cx| {
+        Monitor::attach_live_for(cx, view, &pane);
+    });
+    cx.update(|cx| assert!(Monitor::current(cx).input_view().is_some()));
+    // The second window clicks the pane it shows: the first window's live
+    // stream is parked, never released, and the click never focuses it.
+    assert!(second.update_in(&mut second_cx, |view, window, cx| {
+        view.select_rex_device_pane(Some("-fixture"), &pane, window, cx)
+    }));
+    cx.update(|cx| {
+        let monitor = Monitor::current(cx);
+        assert_eq!(
+            monitor.parked.len(),
+            1,
+            "the click released the first window's live stream"
+        );
+        assert_eq!(
+            monitor.drawn(first_window).map(|drawn| drawn.key),
+            Some(&pane)
+        );
+    });
+}
+
+/// Closing one of two windows leaves the other drawing the device, and gives
+/// the stream back when the closing window was the one holding it.
+#[gpui::test]
+fn closing_one_of_two_windows_leaves_the_other_drawing(cx: &mut TestAppContext) {
+    let (first, second) = rex_windows(cx);
+    let mut first_cx = window_cx(cx, 0);
+    let mut second_cx = window_cx(cx, 1);
+    let first_window = first.read_with(&first_cx, |view, _| view.window_id);
+    let second_window = second.read_with(&second_cx, |view, _| view.window_id);
+    let pane: Key = ("s".into(), "a".into());
+    let other: Key = ("t".into(), "d".into());
+    // A passive pick parks an attachment, so the second window picks first
+    // and the first window takes the one stream afterwards.
+    assert!(pick(&second, &other, &mut second_cx));
+    assert!(first.update_in(&mut first_cx, |view, window, cx| {
+        view.select_rex_device_pane(Some("-fixture"), &pane, window, cx)
+    }));
+    cx.update(|cx| assert_eq!(Monitor::current(cx).surface_holder(), Some(first_window)));
+    cx.update(|cx| Monitor::current_mut(cx).release_window(first_window));
+    cx.update(|cx| {
+        let monitor = Monitor::current(cx);
+        assert!(
+            !monitor.shows(first_window),
+            "the closed window still draws the device"
+        );
+        assert!(
+            monitor.shows(second_window),
+            "the open window stopped drawing the device"
+        );
+        assert_eq!(
+            monitor.drawn(second_window).map(|drawn| drawn.key),
+            Some(&other)
+        );
+        assert_eq!(
+            monitor.surface_holder(),
+            None,
+            "the closed window kept the attachment"
+        );
+    });
+    draw(&mut second_cx);
+    assert!(second_cx.debug_bounds("rex-pane-0").is_some());
+}

@@ -418,8 +418,13 @@ impl SpaceportWindow {
             self.focus_rex(window, cx);
             return true;
         }
+        // Only the window already holding the attachment focuses its view: a
+        // second window showing the same pane takes the attachment through
+        // `request_rex_input` below, because `input_view` is the device's one
+        // view and another window's keys must not focus it here.
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if self.rex_pane_key(cx).as_ref() == Some(key)
+            && Monitor::current(cx).surface_holder() == Some(self.window_id)
             && let Some(view) = Monitor::current(cx).input_view().cloned()
         {
             let surface = self.window_id;

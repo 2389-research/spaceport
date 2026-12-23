@@ -221,6 +221,36 @@ fn attached_state(live: bool, held: bool) -> (Health, bool) {
         (Health::Live, held)
     }
 }
+#[cfg(test)]
+impl Monitor {
+    /// A live attachment with no connection behind it, for a test that needs
+    /// a shown stream: the GPUI tests' own streams stop as soon as they spawn.
+    pub(crate) fn attach_live_for(
+        cx: &mut Context<SpaceportWindow>,
+        host: &SpaceportWindow,
+        key: &Key,
+    ) {
+        let Ok(id) = TerminalId::new(key.1.as_ref()) else {
+            return;
+        };
+        let link = worker::Link::for_test();
+        let mailbox = link.mailbox.clone();
+        let view = terminal_view(host, id, link, cx);
+        let active = Active {
+            #[cfg(all(target_os = "macos", feature = "integration-test"))]
+            socket: Arc::default(),
+            key: key.clone(),
+            mailbox,
+            surface: host.window_id,
+            view,
+            window: "w1".into(),
+            ended: false,
+            _pending: Arc::new(()),
+        };
+        Monitor::current_mut(cx).activate(active);
+    }
+}
+
 impl Monitor {
     /// The shared input channel's state, when this device holds one.
     pub(crate) fn input_health(&self, cx: &App) -> Option<Health> {
@@ -449,7 +479,10 @@ impl SpaceportWindow {
             return;
         };
         let monitor = Monitor::current_mut(cx);
-        if let Some(active) = monitor.take_parked(key, &window_id) {
+        if let Some(mut active) = monitor.take_parked(key, &window_id) {
+            // The window picking now holds the resumed stream, whatever window
+            // parked it: the attachment follows this window's place.
+            active.surface = self.window_id;
             active.view.update(cx, |view, cx| view.resume_shared(cx));
             window.focus(&active.view.read(cx).focus_handle().clone(), cx);
             Monitor::current_mut(cx).activate(active);

@@ -106,8 +106,9 @@ pub(crate) struct Monitor {
     pub(crate) session: Session,
     /// The windows drawing this device's surface, each with its own place in
     /// the roster and the one that picked last standing last. A device with
-    /// none draws nothing and types nothing; showing Herdr releases them all
-    /// and leaves the device observant until a window picks it up again.
+    /// none draws nothing and types nothing; showing Herdr releases their
+    /// streams and keeps their places, and the device stays observant until a
+    /// window picks it up again.
     surfaces: Vec<selection::Surface>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     tasks: Vec<gpui::Task<()>>,

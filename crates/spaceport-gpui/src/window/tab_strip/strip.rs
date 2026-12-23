@@ -229,6 +229,7 @@ impl SpaceportWindow {
         }
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if let Some(monitor) = crate::rex::Monitor::try_current(cx)
+            && monitor.shows(self.window_id)
             && let Some(drawn) = monitor.drawn(self.window_id)
         {
             if let Some(index) = drawn.space.tabs.iter().position(|tab| tab.holds(drawn.key)) {
