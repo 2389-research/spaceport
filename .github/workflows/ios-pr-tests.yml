@@ -59,6 +59,8 @@ jobs:
           [[ -n "$udid" ]] || { echo "::error::No available iOS simulator" >&2; exit 1; }
           set -o pipefail
           mkdir -p target
+          # The value is handed to Xcode verbatim: $(inherited) is not a shell expansion.
+          # shellcheck disable=SC2016
           xcodebuild -project mobile/apple/SpaceportMobile.xcodeproj \
             -scheme SpaceportMobile -configuration Debug -destination "id=$udid" \
             'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DEBUG SPACEPORT_ALERT_FIXTURE' \
@@ -114,6 +116,9 @@ jobs:
             --output-path target/ios-fixture-attachments
           PYTHONDONTWRITEBYTECODE=1 python3 scripts/ios-fixture-images.py \
             target/ios-fixture-attachments target/ios-fixture-images
+          # The format string is passed through verbatim: the backticks around the
+          # artifact name are Markdown, not a command substitution.
+          # shellcheck disable=SC2016
           printf '\nThe Home-row, roster, alert and host-removal card PNGs are in the `ios-fixture-images-%s` artifact.\n' \
             "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
       - name: Retain the fixture images
