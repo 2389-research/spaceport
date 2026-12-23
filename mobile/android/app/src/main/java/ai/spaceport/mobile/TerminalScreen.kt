@@ -3,8 +3,12 @@
 package ai.spaceport.mobile
 
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Build
 import android.view.Gravity
 import android.view.View
@@ -29,11 +33,12 @@ internal class TerminalScreen(
 ) : LinearLayout(activity) {
     private val executor = Executors.newFixedThreadPool(2)
     private val preferences = TerminalPreferences(activity)
-    private val surface = TerminalSurface(context, ::route, ::resize, ::claimSize, ::holdMenu, preferences.textSize)
+    private val surface = TerminalSurface(context, ::route, ::resize, ::claimSize, ::holdMenu, ::confirmLink, preferences.textSize)
+    private var linkDialog: AlertDialog? = null
     private val draft = TerminalDraftDialog(activity, connection, executor, ::restoreKeyboard)
     private val history = TerminalHistoryDialog(activity, connection, executor, ::restoreKeyboard)
     fun refreshDraft() = draft.refreshAttachment()
-    val isEditing get() = draft.isShowing || history.isShowing
+    val isEditing get() = draft.isShowing || history.isShowing || linkDialog != null
     private var currentView: MobileView? = null
     private var previousSession: MobileSession? = null
     private var previousSize: GridSize? = null
@@ -94,6 +99,25 @@ internal class TerminalScreen(
         }
     }
 
+    private fun confirmLink(address: String) {
+        if (disposed || isEditing) return
+        linkDialog = AlertDialog.Builder(activity)
+            .setTitle("Open link?")
+            .setMessage(address)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Open") { _, _ ->
+                try {
+                    activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address).normalizeScheme()))
+                } catch (_: ActivityNotFoundException) {
+                    message("No app could open this link")
+                } catch (_: SecurityException) {
+                    message("Opening this link is not allowed")
+                }
+            }
+            .setOnDismissListener { linkDialog = null }
+            .show()
+    }
+
     /** A stationary hold on the terminal offers copying its text or pasting into it. */
     private fun holdMenu(row: Int) {
         val grid = surface.terminal ?: return
@@ -107,7 +131,7 @@ internal class TerminalScreen(
                 if (surface.target == destination) route(destination) { it.sendPaste(destination, pasted, false) }
             })
         }
-        android.app.AlertDialog.Builder(activity)
+        AlertDialog.Builder(activity)
             .setItems(choices.map { it.first }.toTypedArray()) { _, i -> choices[i].second() }
             .show()
     }
@@ -157,6 +181,7 @@ internal class TerminalScreen(
         forward.visibility = if (view?.forwardPane != null) VISIBLE else GONE
         val target = view?.inputTarget?.takeUnless { view.disconnected || view.goToPending }
         compose.isEnabled = target != null
+        if (target != surface.target) linkDialog?.dismiss()
         surface.update(view?.terminal, target)
         history.update(target)
         draft.update(target)
@@ -217,6 +242,7 @@ internal class TerminalScreen(
         disposed = true
         priorIme = null
         history.dispose()
+        linkDialog?.dismiss()
         draft.dispose()
         surface.update(null, null)
         executor.shutdownNow()

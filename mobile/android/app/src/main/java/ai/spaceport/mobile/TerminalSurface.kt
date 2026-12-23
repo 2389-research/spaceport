@@ -32,6 +32,7 @@ internal class TerminalSurface(
     private val onViewport: () -> Unit,
     private val claimSize: () -> Unit,
     private val onHold: (row: Int) -> Unit,
+    private val onLink: (String) -> Unit,
     fontSize: Int,
 ) : View(context) {
     var target: InputTarget? = null
@@ -213,7 +214,12 @@ internal class TerminalSurface(
                 trackpad = null
                 if (gestureTarget == target && !multitouch) {
                     if (pad != null && !pad.moved) cellAt(downX, downY)?.let { (_, row) -> onHold(row) }
-                    else if (pad == null && !dragged) performClick()
+                    else if (pad == null && !dragged) {
+                        val link = if (target != null) cellAt(downX, downY, clamp = false)?.let { (col, row) ->
+                            terminal?.webLinkAt(col, row)
+                        } else null
+                        if (link != null) onLink(link) else performClick()
+                    }
                 }
                 gestureTarget = null
             }
@@ -234,13 +240,14 @@ internal class TerminalSurface(
     }
 
     /** The painted cell under a point, using the same cell size [onDraw] uses. */
-    private fun cellAt(x: Float, y: Float): Pair<Int, Int>? {
+    private fun cellAt(x: Float, y: Float, clamp: Boolean = true): Pair<Int, Int>? {
         val grid = terminal ?: return null
         val columns = grid.width.toInt().coerceAtLeast(1)
         val rows = grid.height.toInt().coerceAtLeast(1)
-        val col = (x / minOf(cellWidth, width.coerceAtLeast(1) / columns.toFloat())).toInt().coerceIn(0, columns - 1)
-        val row = (y / minOf(cellHeight, height.coerceAtLeast(1) / rows.toFloat())).toInt().coerceIn(0, rows - 1)
-        return col to row
+        val col = (x / minOf(cellWidth, width.coerceAtLeast(1) / columns.toFloat())).toInt()
+        val row = (y / minOf(cellHeight, height.coerceAtLeast(1) / rows.toFloat())).toInt()
+        if (!clamp && (x < 0 || y < 0 || col >= columns || row >= rows)) return null
+        return col.coerceIn(0, columns - 1) to row.coerceIn(0, rows - 1)
     }
 
     private fun scroll(destination: InputTarget?, lines: Int, x: Float, y: Float): Boolean {

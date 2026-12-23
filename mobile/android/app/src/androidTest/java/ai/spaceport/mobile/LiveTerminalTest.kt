@@ -2,6 +2,8 @@
 // ABOUTME: Requires a fresh seed-agent-order session because replying completes its Reviewer prompt.
 package ai.spaceport.mobile
 
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
@@ -72,6 +74,7 @@ class LiveTerminalTest : LiveMobileUi() {
                 after("terminal after Find", { instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK) }, { label("New terminal") != null })
                 val before = requireNotNull(selectedPane())
                 after("new terminal", { click("New terminal") }, { selectedPane()?.let { it != before } == true })
+                checkLinkConfirmation(app)
             }
         } finally {
             AgentCatalog(instrumentation.targetContext).forget(profile)
@@ -79,5 +82,33 @@ class LiveTerminalTest : LiveMobileUi() {
             if (existingPin == null) store.forgetPin(profile, pin)
             flushFixturePreferences()
         }
+    }
+
+    private fun checkLinkConfirmation(app: ActivityScenario<MainActivity>) {
+        val address = "https://example.org/docs"
+        after("printed link", {
+            app.onActivity {
+                val terminal = requireNotNull(surface(it.window.decorView))
+                val ime = requireNotNull(terminal.onCreateInputConnection(EditorInfo()))
+                try {
+                    assertTrue(ime.commitText("printf '\\033[2J\\033[Hhttps://example.org/%s\\n' docs", 1))
+                    assertTrue(ime.commitText("\n", 1))
+                } finally {
+                    ime.closeConnection()
+                }
+            }
+        }, { node { it.contentDescription == "Terminal" && it.text?.startsWith(address) == true } != null })
+        after("web link confirmation", {
+            app.onActivity {
+                val terminal = requireNotNull(surface(it.window.decorView))
+                val now = SystemClock.uptimeMillis()
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    val event = MotionEvent.obtain(now, now, action, 5f, 5f, 0)
+                    try { terminal.dispatchTouchEvent(event) } finally { event.recycle() }
+                }
+            }
+        }, { label("Open link?") != null && label(address) != null })
+        assertNotNull(label("Open"))
+        after("return to terminal", { click("Cancel") }, { label("Terminal") != null })
     }
 }

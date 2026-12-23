@@ -4,6 +4,32 @@ import XCTest
 
 extension SessionWorkflowTests {
     @MainActor
+    func testTerminalLinkRequiresConfirmationAndLeavesSelectionAlone() async throws {
+        let app = XCUIApplication()
+        app.launchArguments += ["-terminalToolbarKeys", "shiftLeft,left,ctrl"]
+        let (terminal, _) = try connect(in: app, sessionVariable: "SPACEPORT_TEST_HERDR_SESSION", suffix: "-links")
+        XCTAssertTrue(app.buttons["terminal.key.shiftLeft"].waitForExistence(timeout: 5))
+        app.buttons["terminal.keyboard.toggle"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        let address = "https://example.org/docs"
+        app.typeText("printf '\\033[2J\\033[Hhttps://example.org/%s\\n' docs\n")
+        try await waitForText(address, in: terminal)
+        let link = terminal.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 35, dy: 8))
+        link.doubleTap()
+        XCTAssertTrue(app.menuItems["Copy"].waitForExistence(timeout: 5))
+        link.tap()
+        XCTAssertTrue(app.menuItems["Copy"].waitForNonExistence(timeout: 5))
+        let dialog = app.alerts["Open link?"]
+        XCTAssertFalse(dialog.exists)
+        link.tap()
+        XCTAssertTrue(dialog.staticTexts[address].waitForExistence(timeout: 5))
+        XCTAssertTrue(dialog.buttons["Open"].exists)
+        dialog.buttons["Cancel"].tap()
+        XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(terminal.exists)
+    }
+
+    @MainActor
     func testFindInGhosttyTerminalHistory() async throws {
         let app = XCUIApplication()
         let (terminal, _) = try connect(in: app, sessionVariable: "SPACEPORT_TEST_HERDR_SESSION", suffix: "-find-g")

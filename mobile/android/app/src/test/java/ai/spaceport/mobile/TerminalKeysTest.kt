@@ -6,6 +6,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TerminalKeysTest {
+    @Test fun shiftLeftIsOneSavedKeyAndLeavesLeftAlone() {
+        val layout = TerminalKeys.parse("shiftLeft,left")
+        assertEquals(listOf("⇧←", "←"), layout.keys.map { it.keycap })
+        assertEquals(listOf(KeyAction.Send("Left", 1), KeyAction.Send("Left", 0)), layout.keys.map { it.action })
+        assertEquals(layout, TerminalKeys.parse(layout.encoded))
+    }
+
     @Test fun defaultListMatchesTheOriginalToolbar() {
         assertEquals(
             listOf("Ctrl", "Esc", "Tab", "←", "↑", "↓", "→", "↵"),

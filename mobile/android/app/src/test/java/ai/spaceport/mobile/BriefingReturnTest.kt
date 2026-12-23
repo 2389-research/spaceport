@@ -639,7 +639,7 @@ class BriefingReturnTest {
         val draft = draftFor(own)
         val visit = BriefingVisit()
         assertTrue(visit.select(placed, GENERATION, keyOf(second), GENERATION) is BriefingChoice.Named)
-        opened(visit.openTerminal(placed, GENERATION, 12, detail = true, draft = own))
+        assertTrue(visit.openTerminal(placed, GENERATION, 12, detail = true, draft = own) is BriefingTerminal.Opened)
         val back = requireNotNull(visit.back(placed, GENERATION))
         val screen = screenLeftAt(placed, second, 12, own)
         val resumed = requireNotNull(screen.resume(placed, GENERATION, draft))

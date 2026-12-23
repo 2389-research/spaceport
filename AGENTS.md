@@ -31,6 +31,14 @@ Only explicit disposable test fixtures may launch a test server.
 - End a turn only when the remaining work is genuinely blocked on an external
   event or complete. State the blocker and what was checked.
 
+## Mobile terminal checks
+
+- For mobile toolbar keys and links, run `./mobile/android/gradlew -p mobile/android :app:testDebugUnitTest`.
+  This covers `TerminalKeys.kt` and `TerminalLink.kt`. Run `:app:connectedDebugAndroidTest` with the disposable
+  LiveTerminalTest fixture in `mobile/README.md` for `TerminalScreen.kt` and `TerminalSurface.kt`.
+  On iOS, run TerminalPreferencesTests and GhosttyPaneTests for `TerminalPreferences.swift` and `GhosttyPaneView.swift`.
+  Use the disposable SSH settings in `mobile/README.md` for SessionWorkflowTests.testTerminalLinkRequiresConfirmationAndLeavesSelectionAlone.
+
 ## Machine-checked rules
 
 `just ci` runs these; CI runs them on code pull requests, though the checks job

@@ -5,7 +5,8 @@ import SwiftUI
 import UIKit
 
 @MainActor
-final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, TerminalSurfaceColorChangeDelegate {
+final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, TerminalSurfaceColorChangeDelegate,
+                               TerminalSurfaceHoverLinkDelegate {
     @Published private(set) var reportedAppearance: TerminalAppearance?
 
     func terminalDidChangeColor(_ change: TerminalColorChange) {
@@ -23,7 +24,8 @@ final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, Terminal
         config.withCustom("clipboard-write", "deny")
         config.withCustom("desktop-notifications", "false")
         config.withCustom("image-storage-limit", "0")
-        config.withCustom("link-previews", "false")
+        // Ghostty reports the target under a pointer locally. This does not fetch the URL.
+        config.withCustom("link-previews", "true")
     }
 
     private static let keys: [String: GhosttyTerminal.TerminalKey] = [
@@ -38,6 +40,7 @@ final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, Terminal
     private let session: InMemoryTerminalSession
     private let write: @Sendable (Data) -> Bool
     private weak var nativeView: PhoneGhosttyView?
+    private var hoverLink: String?
 
     init(write: @escaping @Sendable (Data) -> Bool, resize: @escaping @Sendable (Viewport) -> Void,
          textSize: Int? = nil) {
@@ -57,14 +60,40 @@ final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, Terminal
         view.accessibilityLabel = "Terminal display"
         view.accessibilityIdentifier = "terminal.ghostty"
         view.delegate = self
+        view.installLinkTap()
         view.configuration = TerminalSurfaceOptions(backend: .inMemory(session), fontSize: Float(textSize))
         view.controller = Self.controller
         view.inputAccessoryItems = []
     }
 
     func terminalShouldHandleOpenURL(_ url: String, kind: TerminalOpenURLKind) -> Bool {
-        // Consume the request here so an untrusted hyperlink never reaches a system opener.
-        true
+        // Consume even refused requests. Ghostty must never fall through to its own opener.
+        if let destination = Self.webURL(url) { nativeView?.confirmLink(destination) }
+        return true
+    }
+
+    static func webURL(_ text: String) -> URL? {
+        guard text.utf8.count <= 4096, text.utf8.allSatisfy({ (33...126).contains($0) }),
+              let url = URL(string: text, encodingInvalidCharacters: false),
+              let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
+              (0...65535).contains(url.port ?? 0) else { return nil }
+        return url
+    }
+
+    func terminalDidUpdateHoverLink(_ url: String?) {
+        hoverLink = url
+    }
+
+    func webLink(at point: CGPoint) -> URL? {
+        guard let nativeView, !nativeView.hasTerminalSelection, let surface = nativeView.surface else { return nil }
+        // Ghostty reports the real OSC 8 target or printed URL synchronously. Shift
+        // selects local link handling when a terminal program tracks the mouse.
+        let flags: TerminalInputModifiers = surface.isMouseCaptured ? [.super_, .shift] : [.super_]
+        hoverLink = nil
+        surface.sendMousePos(x: point.x, y: point.y, modifiers: flags)
+        defer { surface.sendMousePos(x: -1, y: -1) }
+        return hoverLink.flatMap(Self.webURL)
     }
 
     var visibleText: String? { session.readViewportText() }
@@ -124,6 +153,72 @@ final class PhoneGhosttyView: UITerminalView {
     var updatingModifiers = false
     var keyboardTapped: (() -> Void)?
     var keyboardDismissed: (() -> Void)?
+    private let linkTap = UITapGestureRecognizer()
+    private var tappedLink: URL?
+    private weak var linkDialog: UIAlertController?
+
+    var hasTerminalSelection: Bool {
+        canPerformAction(#selector(UIResponderStandardEditActions.copy(_:)), withSender: nil)
+    }
+
+    fileprivate func installLinkTap() {
+        linkTap.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        linkTap.delegate = self
+        linkTap.addTarget(self, action: #selector(handleLinkTap))
+        // Give word selection priority. Only a confirmed hit takes the single tap
+        // away from Ghostty's keyboard toggle and terminal mouse click.
+        for case let tap as UITapGestureRecognizer in gestureRecognizers ?? [] {
+            if tap.numberOfTapsRequired == 1 { tap.require(toFail: linkTap) }
+            if tap.numberOfTapsRequired == 2 { linkTap.require(toFail: tap) }
+        }
+        addGestureRecognizer(linkTap)
+    }
+
+    override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        guard gesture === linkTap else { return super.gestureRecognizerShouldBegin(gesture) }
+        guard !accessibilityElementsHidden, let pane = delegate as? GhosttyPaneSurface else { return false }
+        tappedLink = pane.webLink(at: gesture.location(in: self))
+        return tappedLink != nil
+    }
+
+    @objc private func handleLinkTap() {
+        if let tappedLink { confirmLink(tappedLink) }
+        tappedLink = nil
+    }
+
+    private var linkPresenter: UIViewController? {
+        guard !accessibilityElementsHidden, let presenter = window?.rootViewController,
+              presenter.presentedViewController == nil else { return nil }
+        return presenter
+    }
+
+    fileprivate func confirmLink(_ url: URL) {
+        guard let presenter = linkPresenter else { return }
+        let dialog = UIAlertController(title: "Open link?", message: url.absoluteString, preferredStyle: .alert)
+        dialog.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        dialog.addAction(UIAlertAction(title: "Open", style: .default) { [weak self] _ in
+            guard let self, window != nil, !accessibilityElementsHidden else { return }
+            UIApplication.shared.open(url) { [weak self] accepted in
+                if !accepted { self?.showLinkFailure() }
+            }
+        })
+        linkDialog = dialog
+        presenter.present(dialog, animated: true)
+    }
+
+    func showLinkFailure() {
+        guard let presenter = linkPresenter else { return }
+        let alert = UIAlertController(title: "Could not open link", message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        linkDialog = alert
+        presenter.present(alert, animated: true)
+    }
+
+    fileprivate func dismissLink() {
+        linkDialog?.dismiss(animated: false)
+        tappedLink = nil
+    }
+
     var wantsKeyboard = false {
         didSet { if wantsKeyboard != oldValue { updateKeyboard() } }
     }
@@ -200,15 +295,14 @@ struct GhosttyPaneView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> PhoneGhosttyView {
         let view = PhoneGhosttyView(frame: .zero)
-        view.agentSwipe.canStart = { [weak view] in
-            view?.canPerformAction(#selector(UIResponderStandardEditActions.copy(_:)), withSender: nil) == false
-        }
+        view.agentSwipe.canStart = { [weak view] in view?.hasTerminalSelection == false }
         view.addGestureRecognizer(view.agentSwipe)
         surface.attach(to: view)
         return view
     }
 
     func updateUIView(_ view: PhoneGhosttyView, context: Context) {
+        if covered { view.dismissLink() }
         view.isAccessibilityElement = !covered
         view.accessibilityElementsHidden = covered
         view.agentSwipe.openAgents = openAgents
@@ -225,6 +319,7 @@ struct GhosttyPaneView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: PhoneGhosttyView, coordinator: ()) {
+        view.dismissLink()
         view.agentSwipe.openAgents = nil
         view.agentSwipe.dragChanged = nil
         view.keyboardTapped = nil

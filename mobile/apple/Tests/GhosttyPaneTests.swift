@@ -6,6 +6,54 @@ import XCTest
 
 @MainActor
 final class GhosttyPaneTests: XCTestCase {
+    func testOnlyTheVisibleTerminalPresentsALateLinkFailure() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let view = PhoneGhosttyView(frame: host.view.bounds)
+        host.view.addSubview(view)
+        view.accessibilityElementsHidden = true
+        view.showLinkFailure()
+        XCTAssertNil(host.presentedViewController)
+        view.accessibilityElementsHidden = false
+        view.showLinkFailure()
+        XCTAssertEqual(host.presentedViewController?.title, "Could not open link")
+    }
+
+    func testTapResolvesPrintedAndLabeledWebLinksOnTheLiveSurface() async throws {
+        let surface = GhosttyPaneSurface(write: { _ in true }, resize: { _ in })
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let host = UIHostingController(rootView: GhosttyPaneView(surface: surface, keyboard: .constant(false), modifiers: .constant(0)))
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        let point = CGPoint(x: 8, y: 6)
+        let url = "https://example.org/docs"
+        for (text, expected) in [("plain", nil), (url, url),
+                                 ("\u{1b}]8;;\(url)\u{7}manual\u{1b}]8;;\u{7}", url),
+                                 ("\u{1b}]8;;file:///tmp/a\u{7}manual\u{1b}]8;;\u{7}", nil)] {
+            let parsed = expectation(description: "Live grid updated")
+            surface.receive(Data("\u{1b}[H\u{1b}[2K\(text)".utf8)) { parsed.fulfill() }
+            await fulfillment(of: [parsed], timeout: 5)
+            XCTAssertEqual(surface.webLink(at: point)?.absoluteString, expected)
+            XCTAssertNil(surface.webLink(at: CGPoint(x: 8, y: 90)))
+        }
+    }
+
+    func testOnlyUnambiguousWebAddressesReachConfirmation() {
+        for text in ["javascript:alert(1)", "file:///tmp/a", "https:///a", "https://me@example.org",
+                     "https://example.org\n", "https://example.org/\u{202E}", "https://example.org:99999"] {
+            XCTAssertNil(GhosttyPaneSurface.webURL(text), text)
+        }
+        let url = "http://localhost:3000/a?q=x#top"
+        XCTAssertEqual(GhosttyPaneSurface.webURL(url)?.absoluteString, url)
+    }
+
     func testWarmSwitchWaitsForQueuedOutputToReachTheGhosttyGrid() async throws {
         let surface = GhosttyPaneSurface(write: { _ in true }, resize: { _ in })
         let parsed = expectation(description: "Incoming screen is readable")
@@ -44,13 +92,17 @@ final class GhosttyPaneTests: XCTestCase {
         XCTAssertEqual(try fontSize(custom), 17)
     }
 
-    func testEveryToolbarKeyIsSendableThroughTheNativeTerminal() throws {
+    func testEveryToolbarKeyIsSendableThroughTheNativeTerminal() async throws {
         // The direct-attach surface is iOS's main input path: a catalog key
         // its vocabulary misses is a dead button in the toolbar. Drive the
         // real send route on a mounted view and require every toolbar key
         // plus a typed character to be accepted.
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let surface = GhosttyPaneSurface(write: { _ in true }, resize: { _ in })
+        let shiftedLeft = expectation(description: "Shift Left reaches the terminal as one modified arrow")
+        let surface = GhosttyPaneSurface(write: { data in
+            if data == Data("\u{1b}[1;2D".utf8) { shiftedLeft.fulfill() }
+            return true
+        }, resize: { _ in })
         let host = UIHostingController(rootView: GhosttyPaneView(surface: surface, keyboard: .constant(false), modifiers: .constant(0)))
         let window = UIWindow(windowScene: scene)
         window.rootViewController = host
@@ -61,7 +113,11 @@ final class GhosttyPaneTests: XCTestCase {
             if let attached = view as? PhoneGhosttyView { return attached }
             return view.subviews.lazy.compactMap { native(in: $0) }.first
         }
-        try XCTUnwrap(native(in: host.view), "the Ghostty view must mount for sendKey to reach a surface")
+        _ = try XCTUnwrap(native(in: host.view), "the Ghostty view must mount for sendKey to reach a surface")
+        if case let .key(name, flags) = TerminalKey.shiftLeft.action {
+            XCTAssertTrue(surface.sendKey(name, modifiers: flags))
+        }
+        await fulfillment(of: [shiftedLeft], timeout: 5)
         let names = ["Esc", "Tab", "Enter", "Backspace", "Delete", "Up", "Down", "Left", "Right",
                      "Home", "End", "PageUp", "PageDown", "Insert"]
             + (1...12).map { "F" + String($0) }
