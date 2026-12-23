@@ -36,18 +36,21 @@ impl Target {
         &mut self.0[index].1
     }
 
+    /// Only the screens worker and the tests read a request apart; Windows
+    /// compiles the type with previews only.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(super) fn groups(&self) -> impl Iterator<Item = &(u64, Vec<Key>)> {
         self.0.iter()
     }
 
     /// A request for the panes drawn at one layout revision.
-    #[cfg(test)]
+    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
     pub(super) fn of(revision: u64, keys: impl IntoIterator<Item = Key>) -> Self {
         Self(vec![(revision, keys.into_iter().collect())])
     }
 
     /// The panes this request asks for at `revision`.
-    #[cfg(test)]
+    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
     pub(super) fn keys(&self, revision: u64) -> Vec<Key> {
         self.0
             .iter()
@@ -176,7 +179,9 @@ impl SpaceportWindow {
                 .child(message)
                 .into_any_element();
         };
-        let (space, tab) = (drawn.space, drawn.tab);
+        let tab = drawn.tab;
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        let space = drawn.space;
         let look = self.core_look();
         let mut grid = div().relative().size_full().overflow_hidden();
         for (index, pane) in tab.panes.iter().enumerate() {
