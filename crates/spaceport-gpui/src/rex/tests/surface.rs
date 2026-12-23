@@ -199,3 +199,67 @@ fn a_second_window_on_the_same_pane_paints_it_and_names_the_owner(cx: &mut TestA
         );
     }
 }
+
+/// A split tab draws each of its own panes: the second slot never paints the
+/// window's selected pane because the same tab happens to hold it.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
+fn a_split_tab_draws_each_of_its_panes_not_the_selected_one(cx: &mut TestAppContext) {
+    let window = cx.add_window(fixture_window);
+    cx.simulate_window_resize(window.into(), gpui::size(gpui::px(1280.), gpui::px(780.)));
+    let key: Key = ("s".into(), "b".into());
+    cx.update(|cx| {
+        cx.set_global(crate::menu::devices::RexDevices::default());
+        let mut monitor = rex_device();
+        let mut sample = workspace_sample();
+        for pane in &mut sample.spaces[0].tabs[1].panes {
+            pane.supported = true;
+        }
+        monitor.publish(sample);
+        monitor.register(cx);
+    });
+    assert!(
+        window
+            .update(cx, |view, window, cx| view
+                .preview_rex_pane(&key, window, cx))
+            .is_ok_and(|shown| shown),
+        "the window could not show the split"
+    );
+    // A frame for the selected pane alone, so its neighbour has none of its own.
+    cx.update(|cx| {
+        let monitor = Monitor::current_mut(cx);
+        let revision = monitor
+            .space(window.window_id())
+            .map_or(0, |space| space.revision);
+        let cell = spaceport_client::protocol::CellData {
+            symbol: "x".into(),
+            fg: 0,
+            bg: 0,
+            modifier: 0,
+            skip: false,
+            hyperlink: None,
+        };
+        let frame = spaceport_backend::FrameData {
+            cells: vec![cell],
+            width: 1,
+            height: 1,
+            cursor: None,
+            hyperlinks: Vec::new(),
+            graphics: Vec::new(),
+        };
+        monitor
+            .screens
+            .frames
+            .insert(key.clone(), (revision, Arc::new(frame)));
+    });
+    let mut window_cx = gpui::VisualTestContext::from_window(window.into(), cx);
+    window_cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    assert!(
+        window_cx.debug_bounds("rex-pane-0").is_some(),
+        "the window drew no split"
+    );
+    assert!(
+        window_cx.debug_bounds("rex-pane-reason").is_some(),
+        "the split's second pane painted the selected pane's cells"
+    );
+}

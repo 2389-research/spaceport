@@ -288,7 +288,9 @@ impl SpaceportWindow {
         pane: &super::spaces::Pane,
         _cx: &App,
     ) -> AnyElement {
-        let (key, space, tab) = (drawn.key, drawn.space, drawn.tab);
+        // Each slot draws its own pane, not the window's selected one: a split
+        // calls this once per pane with the same `drawn`.
+        let (key, space, tab) = (&pane.key, drawn.space, drawn.tab);
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if let Some(view) = monitor.input.watched(key, self.window_id)
             && let Some(screen) = view.read(_cx).live_screen()
