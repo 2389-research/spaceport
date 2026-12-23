@@ -6,10 +6,13 @@
 //! asks this machine what it holds at the directory and the agent, and marks
 //! each step this client can create today. Rex revision 31 creates one default
 //! shell, so a preset that asks for more is saved and refused at the preview
-//! instead of silently launching something smaller.
+//! instead of silently launching something smaller, and a launch sends that one
+//! creation through the operation ledger.
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod error;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod launch;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod local;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -19,6 +22,8 @@ mod store;
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) use error::{Error, Problem};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) use launch::message as launch_message;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) use local::{Local, Located, Machine};
 #[cfg(test)]

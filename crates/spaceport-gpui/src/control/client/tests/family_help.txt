@@ -330,7 +330,18 @@ spaceport rex preset validate NAME
     an invalid field, a project directory this machine does not hold as a
     directory, an agent it cannot find on PATH or at the path given, or a step
     Rex revision 31 does not create. Exits 1 with every reason.
-No preset command needs Spaceport running, and no command logs a preset.
+spaceport rex preset launch NAME [--json]
+    Launch NAME's one workspace on the saved device its binding resolves to.
+    Naming NAME is the confirmation. A preset the preview says this client
+    cannot create is refused before the app is asked, so nothing larger than
+    the one default shell Rex revision 31 creates is ever launched. The
+    creation is written once on a fresh verified connection, and a lost reply
+    is read back from a fresh roster and never sent again; a launch while
+    another request is out is refused with exit 1. Prints the receipt naming
+    the operation, effect, target and workspace, and an unknown or partial
+    outcome says what to check before asking again. Needs Spaceport running.
+Only `rex preset launch` needs Spaceport running, and no command logs a
+preset.
 spaceport rex devices [list]
     The saved Rex devices this machine keeps, in the order Spaceport opens
     them: the label, the address, whether the device is enabled, and whether

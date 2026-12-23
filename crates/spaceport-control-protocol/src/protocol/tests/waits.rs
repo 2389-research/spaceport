@@ -101,6 +101,10 @@ fn reading_a_rex_roster_or_focusing_a_pane_does_not_wait() {
             seconds: 60,
         },
         RexOp::Receipt {},
+        RexOp::LaunchPreset {
+            device: "alex@lab".into(),
+            name: "spaceport".into(),
+        },
     ] {
         assert_eq!(Request::Rex(call(op)).wait_seconds(), 0);
     }

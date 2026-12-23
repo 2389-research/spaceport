@@ -118,6 +118,20 @@ pub enum RexOp {
     /// outcome a person read in the window, and the step that follows it.
     /// Nothing is sent to a device to answer.
     Receipt {},
+    /// Launch the one workspace a saved preset describes, on the device its
+    /// binding resolved to, and report the receipt for that request. That is
+    /// one `session.create`, written once; a lost reply is read back from a
+    /// fresh roster and never replayed. A caller refuses a preset whose
+    /// preview says a step this client cannot create, so nothing larger than
+    /// one default shell is ever asked for.
+    LaunchPreset {
+        /// The saved device the preset's binding resolved to, as `list`
+        /// reports it. A device the app does not hold is refused.
+        device: String,
+        /// The preset this launch names, as `rex preset list` spells it. It
+        /// only names the request for the person reading it.
+        name: String,
+    },
 }
 
 impl RexOp {
@@ -135,7 +149,8 @@ impl RexOp {
             | Self::Attention { .. }
             | Self::Acknowledge { .. }
             | Self::Snooze { .. }
-            | Self::Receipt {} => 0,
+            | Self::Receipt {}
+            | Self::LaunchPreset { .. } => 0,
         }
     }
 }

@@ -1,5 +1,5 @@
 // ABOUTME: Check the preview a person reads before an explicit launch.
-// ABOUTME: Never quote argument text, and name every unsupported step.
+// ABOUTME: Refuse an unsupported preset before the app is asked, and name the device it resolved.
 use super::*;
 use crate::rex::presets::{PlanStep, Problem};
 
@@ -32,6 +32,39 @@ fn preview() -> Preview {
                 supported: false,
             },
         ],
+        target: Some("alex@lab".into()),
+    }
+}
+
+/// The one shell shape Rex revision 31 creates: one workspace, nothing else.
+fn shell() -> Preview {
+    Preview {
+        agent: None,
+        arguments: 0,
+        device: Some("Lab".into()),
+        directory: None,
+        environment: Vec::new(),
+        layout: Layout::Single,
+        name: "spaceport".into(),
+        problems: Vec::new(),
+        steps: vec![PlanStep {
+            name: "workspace",
+            supported: true,
+        }],
+        target: Some("alex@lab".into()),
+    }
+}
+
+/// A context whose transport refuses to carry anything: a request that reached
+/// it would fail the test, so what this returns was refused before dispatch.
+fn offline() -> Context {
+    fn nothing_sent(_request: &Request) -> crate::Result<Response> {
+        panic!("a refused preset must not be sent to the app")
+    }
+    Context {
+        json: false,
+        transport: nothing_sent,
+        window: None,
     }
 }
 
@@ -47,22 +80,15 @@ fn a_preview_names_the_destination_and_every_unsupported_step() {
     assert!(text.contains("arguments (unsupported)"), "{text}");
     assert!(text.contains("problem  "), "{text}");
     assert!(!text.contains("--model"), "argument text stays out");
+    assert!(!text.contains("alex@lab"), "the saved target stays out");
 }
 
 #[test]
 fn a_supported_preview_says_so_and_a_stale_one_names_the_binding() {
-    let mut ready = preview();
-    ready.problems.clear();
-    ready.steps.truncate(1);
-    ready.agent = None;
-    ready.arguments = 0;
-    ready.directory = None;
-    ready.environment.clear();
-    ready.layout = Layout::Single;
-    assert!(text(&ready).contains("Every requested step is supported"));
-
-    let mut stale = ready;
+    assert!(text(&shell()).contains("Every requested step is supported"));
+    let mut stale = shell();
     stale.device = None;
+    stale.target = None;
     stale.problems.push(Problem::StaleDevice {
         device: "Gone".into(),
     });
@@ -95,6 +121,48 @@ fn a_preview_names_every_reason_the_machine_adds() {
     assert!(
         text.contains("problem  No agent claude is on PATH or at the path given on this machine"),
         "{text}"
+    );
+}
+
+#[test]
+fn an_unsupported_preset_is_refused_before_the_app_is_asked() {
+    let refused = launch_preview("spaceport", &preview(), &offline());
+    let Err(crate::Error::Control(crate::control::Error::Rejected { code, message })) = refused
+    else {
+        panic!("an unsupported preset must be refused")
+    };
+    assert_eq!(code, ErrorCode::Failed);
+    assert!(
+        message.starts_with("spaceport cannot launch yet:"),
+        "{message}"
+    );
+    // Every reason is listed, and no argument text is quoted.
+    assert!(message.contains("project directory"), "{message}");
+    assert!(message.contains("split layout"), "{message}");
+    assert!(!message.contains("--model"), "{message}");
+}
+
+#[test]
+fn a_stale_binding_is_refused_even_when_every_step_is_supported() {
+    let mut stale = shell();
+    stale.device = None;
+    stale.target = None;
+    stale.problems.push(Problem::StaleDevice {
+        device: "Gone".into(),
+    });
+    assert!(launch_request("spaceport", &stale).is_err());
+}
+
+#[test]
+fn a_launch_names_the_saved_device_the_binding_resolved_to() {
+    // The app holds a device by its saved target, never by the label a reader
+    // sees, so the request carries that and the name only for the person.
+    assert_eq!(
+        launch_request("spaceport", &shell()).ok(),
+        Some(RexOp::LaunchPreset {
+            device: "alex@lab".into(),
+            name: "spaceport".into(),
+        })
     );
 }
 

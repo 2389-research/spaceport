@@ -83,24 +83,24 @@ impl Preset {
     /// refuses rather than dropping the ones Rex revision 31 lacks, and adds
     /// what `local` holds at this machine's end of the directory and agent.
     pub(crate) fn preview(&self, devices: &[DeviceRef<'_>], local: &dyn Local) -> Preview {
-        let mut problems = Vec::new();
         let matches: Vec<&DeviceRef<'_>> = devices
             .iter()
             .filter(|device| device.label == self.device || device.target == self.device)
             .collect();
-        let device = match matches.as_slice() {
+        let mut problems = Vec::new();
+        let (device, target) = match matches.as_slice() {
             [] => {
                 problems.push(Problem::StaleDevice {
                     device: self.device.clone(),
                 });
-                None
+                (None, None)
             }
-            [one] => Some(one.label.to_owned()),
+            [one] => (Some(one.label.to_owned()), Some(one.target.to_owned())),
             _ => {
                 problems.push(Problem::AmbiguousDevice {
                     device: self.device.clone(),
                 });
-                None
+                (None, None)
             }
         };
         let mut steps = vec![PlanStep {
@@ -169,6 +169,7 @@ impl Preset {
             name: self.name.clone(),
             problems,
             steps,
+            target,
         }
     }
 }
@@ -211,8 +212,10 @@ pub(crate) struct DeviceRef<'a> {
 }
 
 /// What a preset would do, and where. `device` is the saved label once the
-/// binding resolves; the target itself never enters the preview.
-#[derive(Debug, Serialize)]
+/// binding resolves; the target it resolved from stays here for a launch to
+/// name and is never serialized or printed by `Debug`, so no reader prints an
+/// address.
+#[derive(Serialize)]
 pub(crate) struct Preview {
     pub(crate) agent: Option<String>,
     pub(crate) arguments: usize,
@@ -223,11 +226,34 @@ pub(crate) struct Preview {
     pub(crate) name: String,
     pub(crate) problems: Vec<Problem>,
     pub(crate) steps: Vec<PlanStep>,
+    /// The saved target of the one device the binding resolved to, which is
+    /// how the app holds that device. Absent when nothing answered for it, or
+    /// more than one device did.
+    #[serde(skip)]
+    pub(crate) target: Option<String>,
+}
+
+impl std::fmt::Debug for Preview {
+    /// Every field but the saved target: a debug print never shows an address.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Preview")
+            .field("agent", &self.agent)
+            .field("arguments", &self.arguments)
+            .field("device", &self.device)
+            .field("directory", &self.directory)
+            .field("environment", &self.environment)
+            .field("layout", &self.layout)
+            .field("name", &self.name)
+            .field("problems", &self.problems)
+            .field("steps", &self.steps)
+            .finish()
+    }
 }
 
 impl Preview {
-    /// Whether every requested step is one this client could create now. It
-    /// says nothing about a launch: creating from a preset is separate work.
+    /// Whether every requested step is one this client could create now. A
+    /// launch refuses every preview that is not, because Rex revision 31
+    /// creates one default shell and nothing more.
     pub(crate) fn every_step_supported(&self) -> bool {
         self.problems.is_empty()
     }

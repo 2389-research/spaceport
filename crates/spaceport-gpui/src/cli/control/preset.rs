@@ -6,11 +6,22 @@ use super::{Args, CliError};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum PresetCommand {
     List,
-    Show { name: String },
+    Show {
+        name: String,
+    },
     Add(PresetDraft),
     Edit(PresetDraft),
-    Remove { name: String },
-    Validate { name: String },
+    Remove {
+        name: String,
+    },
+    Validate {
+        name: String,
+    },
+    /// Launch the saved preset's one workspace in the running app. The command
+    /// naming NAME is what confirms it: nothing is launched from a preview.
+    Launch {
+        name: String,
+    },
 }
 
 /// One complete preset as the command line spells it. `add` and `edit` both
@@ -56,6 +67,9 @@ pub(super) fn preset(args: &mut Args) -> Result<PresetCommand, CliError> {
             name: args.required_text("NAME")?,
         },
         Some("validate") => PresetCommand::Validate {
+            name: args.required_text("NAME")?,
+        },
+        Some("launch") => PresetCommand::Launch {
             name: args.required_text("NAME")?,
         },
         _ => return Err(super::unknown("rex preset", verb)),

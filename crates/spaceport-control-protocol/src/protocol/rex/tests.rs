@@ -156,6 +156,10 @@ fn only_a_probe_waits() {
             seconds: 60,
         },
         RexOp::Receipt {},
+        RexOp::LaunchPreset {
+            device: "alex@lab".into(),
+            name: "spaceport".into(),
+        },
     ] {
         assert_eq!(Request::Rex(call(op)).wait_seconds(), 0);
     }

@@ -107,6 +107,12 @@ fn a_target_binding_resolves_without_printing_the_target() {
     saved.device = "alex@lab".into();
     let preview = saved.preview(&devices(), &Everywhere);
     assert_eq!(preview.device.as_deref(), Some("Lab"));
+    // A launch names the saved target, which no reader prints.
+    assert_eq!(preview.target.as_deref(), Some("alex@lab"));
+    let Ok(json) = serde_json::to_string(&preview) else {
+        panic!("a preview serializes")
+    };
+    assert!(!json.contains("alex@lab"), "{json}");
     assert!(preview.every_step_supported());
 }
 
@@ -116,6 +122,7 @@ fn a_stale_or_ambiguous_binding_is_rejected() {
     stale.device = "Gone".into();
     let preview = stale.preview(&devices(), &Everywhere);
     assert_eq!(preview.device, None);
+    assert_eq!(preview.target, None);
     assert_eq!(
         preview.problems,
         [Problem::StaleDevice {
@@ -134,6 +141,7 @@ fn a_stale_or_ambiguous_binding_is_rejected() {
         },
     ];
     let preview = preset("spaceport").preview(&crossed, &Everywhere);
+    assert_eq!(preview.target, None, "two devices name no single target");
     assert_eq!(
         preview.problems,
         [Problem::AmbiguousDevice {
