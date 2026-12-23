@@ -217,13 +217,13 @@ fn directory() -> Result<PathBuf, Error> {
 
 /// The record a quit leaves behind: one entry per device that is opted in,
 /// connected and verified. A device the user disconnected, one still
-/// connecting, and one with automatic connection off is absent, so a restart
-/// opens only what was really on screen. Run on the UI thread, which owns this
-/// state; it reads only.
+/// connecting, and one with automatic connection off or the device itself
+/// disabled is absent, so a restart opens only what was really on screen. Run
+/// on the UI thread, which owns this state; it reads only.
 pub(crate) fn capture(cx: &App) -> Record {
     let devices = RexDevices::saved(cx)
         .iter()
-        .filter(|host| host.automatic)
+        .filter(|host| host.automatic_active())
         .filter_map(|host| live(host, cx))
         .collect();
     Record {

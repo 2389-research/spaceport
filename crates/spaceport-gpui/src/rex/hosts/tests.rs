@@ -4,6 +4,7 @@ use super::*;
 use serde_json::{Value, json};
 use std::os::unix::fs::{PermissionsExt, symlink};
 
+mod disable;
 mod forget;
 mod moved;
 mod readdress;

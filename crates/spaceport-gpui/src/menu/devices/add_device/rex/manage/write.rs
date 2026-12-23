@@ -205,6 +205,28 @@ impl SpaceportWindow {
         self.write_rex_device(Mutation::SetAutomatic { on, target }, window, cx);
     }
 
+    /// Switches the device off, or back on. A disabled device keeps its record,
+    /// its automatic preference and the question a readdress left; switching it
+    /// back on restores exactly the device it was.
+    pub(super) fn toggle_rex_enabled(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(target) = self
+            .menu
+            .rex_device
+            .as_ref()
+            .map(|manage| manage.target.clone())
+        else {
+            return;
+        };
+        let Some(on) = cx
+            .try_global::<Devices>()
+            .and_then(|devices| devices.hosts.iter().find(|host| host.target == target))
+            .map(|host| !host.enabled)
+        else {
+            return;
+        };
+        self.write_rex_device(Mutation::SetEnabled { on, target }, window, cx);
+    }
+
     pub(super) fn move_rex_device(
         &mut self,
         up: bool,
@@ -235,6 +257,7 @@ impl SpaceportWindow {
         let change = match mutation {
             Mutation::ConfirmConnect { .. } => Change::Confirm,
             Mutation::Forget { .. } => Change::Forget,
+            Mutation::SetEnabled { on: false, .. } => Change::Disable,
             _ => Change::Edit,
         };
         let write = cx.global_mut::<Devices>().begin_catalog_write();
@@ -302,7 +325,7 @@ impl SpaceportWindow {
         // the address that answered, so the panel follows it there.
         let at = match &change {
             Change::Readdress { address } => address.clone(),
-            Change::Edit | Change::Forget | Change::Confirm => target.to_owned(),
+            Change::Edit | Change::Forget | Change::Confirm | Change::Disable => target.to_owned(),
         };
         match result {
             Ok(saved) => {
@@ -398,6 +421,19 @@ impl SpaceportWindow {
                 if matches!(change, Change::Readdress { .. }) {
                     self.disconnect_rex(target, cx);
                 }
+                if change == Change::Disable {
+                    // The device stays saved and stops being opened: the layout
+                    // this run would restore for it leaves the record, and the
+                    // connection it had ends through the same path a person's
+                    // Disconnect takes, so no observation, screen task or armed
+                    // retry outlives the switch. Its Rex server and the shells
+                    // running there keep going, because the switch is this
+                    // client's own.
+                    if let Some(record) = cx.global_mut::<Devices>().restore.as_mut() {
+                        record.devices.retain(|saved| saved.target != *at);
+                    }
+                    self.disconnect_rex(target, cx);
+                }
                 if change == Change::Confirm {
                     self.rex_confirm_join(target, at, window, cx);
                 }
@@ -414,7 +450,9 @@ impl SpaceportWindow {
                     manage.writing = false;
                     manage.error = Some(match change {
                         Change::Readdress { .. } => address_failure(&error),
-                        Change::Edit | Change::Forget | Change::Confirm => save_failure(&error),
+                        Change::Edit | Change::Forget | Change::Confirm | Change::Disable => {
+                            save_failure(&error)
+                        }
                     });
                 }
                 if open && reread {

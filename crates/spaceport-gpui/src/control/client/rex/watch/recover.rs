@@ -27,10 +27,11 @@ use std::time::{Duration, Instant, SystemTime};
 const POLL: Duration = Duration::from_millis(80);
 
 /// Whether the watch may open `host` by itself: a saved device the user opted
-/// into connecting automatically, whose moved address is not still waiting for
-/// the app's answer. A record is saved only after it verified a roster.
+/// into connecting automatically and has not disabled, whose moved address is
+/// not still waiting for the app's answer. A record is saved only after it
+/// verified a roster.
 pub(crate) fn eligible(host: &Host) -> bool {
-    host.automatic && !host.unconfirmed && Target::parse(&host.target).is_some()
+    host.automatic_active() && !host.unconfirmed && Target::parse(&host.target).is_some()
 }
 
 /// One saved device the watch holds: its connection record, the roster it last

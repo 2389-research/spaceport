@@ -18,6 +18,8 @@ pub(crate) fn run(command: RexDevicesCommand, _context: &Context) -> crate::Resu
         RexDevicesCommand::Rename { device, label } => rename(&device, &label),
         RexDevicesCommand::Forget { device } => forget(&device),
         RexDevicesCommand::Automatic { device, on } => automatic(&device, on),
+        RexDevicesCommand::Disable { device } => set_enabled(&device, false),
+        RexDevicesCommand::Enable { device } => set_enabled(&device, true),
         RexDevicesCommand::Move { device, up } => move_device(&device, up),
         RexDevicesCommand::Readdress { device, address } => readdress(&device, &address),
     }
@@ -28,6 +30,7 @@ pub(crate) fn run(command: RexDevicesCommand, _context: &Context) -> crate::Resu
 #[derive(Serialize)]
 struct Row<'a> {
     automatic: bool,
+    enabled: bool,
     label: &'a str,
     target: &'a str,
     transport: Option<&'static str>,
@@ -37,6 +40,7 @@ impl<'a> Row<'a> {
     fn of(host: &'a Host) -> Self {
         Self {
             automatic: host.automatic,
+            enabled: host.enabled,
             label: &host.label,
             target: &host.target,
             transport: transport_of(&host.target).map(transport),
@@ -50,6 +54,7 @@ impl<'a> Row<'a> {
 struct Device<'a> {
     account: &'a str,
     automatic: bool,
+    enabled: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     gid: Option<u32>,
     host_id: &'a str,
@@ -70,6 +75,7 @@ impl<'a> Device<'a> {
         Self {
             account: host.account(),
             automatic: host.automatic,
+            enabled: host.enabled,
             gid: host.gid(),
             host_id: host.host_id(),
             label: &host.label,
@@ -92,8 +98,17 @@ fn list() -> crate::Result<Output> {
         .iter()
         .map(|row| {
             let mut line = format!("{}  {}", row.label, row.target);
+            if !row.enabled {
+                line.push_str("  disabled");
+            }
             if row.automatic {
-                line.push_str("  automatic");
+                // A disabled device keeps the preference and does not act on
+                // it, so the listing never claims it connects by itself now.
+                line.push_str(if row.enabled {
+                    "  automatic"
+                } else {
+                    "  automatic on (paused)"
+                });
             }
             line
         })
@@ -141,9 +156,42 @@ fn automatic(device: &str, on: bool) -> crate::Result<Output> {
         on,
         target: host.target.clone(),
     })?;
+    Ok(Output::message(match (on, host.enabled) {
+        (true, true) => format!("{} connects automatically", host.label),
+        (true, false) => format!(
+            "{} is set to connect automatically, paused while the device is disabled",
+            host.label
+        ),
+        (false, _) => format!("{} no longer connects automatically", host.label),
+    }))
+}
+
+/// Keeps a saved device without opening it, or lets Spaceport open it again.
+/// The record and the automatic preference stay as they were, so switching it
+/// back on restores the device exactly as it was; the layout a restart would
+/// have opened for it leaves, because nothing may restore a device nothing
+/// opens.
+fn set_enabled(device: &str, on: bool) -> crate::Result<Output> {
+    let host = hosts::resolve(device)?;
+    hosts::update(Mutation::SetEnabled {
+        on,
+        target: host.target.clone(),
+    })?;
     Ok(Output::message(match on {
-        true => format!("{} connects automatically", host.label),
-        false => format!("{} no longer connects automatically", host.label),
+        true => format!(
+            "{} is enabled again: its saved record and automatic connection are as they were, \
+             and a running Spaceport applies this when it next starts (the layout a restart \
+             would have opened left when it was disabled and does not come back)",
+            host.label
+        ),
+        false => format!(
+            "Disabled {} ({}): it stays saved, and a launch, a retry and a restart leave it closed \
+             until it is enabled again. Its automatic connection is paused rather than turned off, \
+             and the layout a restart would have opened left with it. Its Rex server and the shells \
+             running there keep going; switching it off in the app ends a connection that is open \
+             there, and a running Spaceport applies this one when it next starts",
+            host.label, host.target
+        ),
     }))
 }
 
@@ -209,8 +257,16 @@ fn text(device: &Device<'_>) -> String {
         lines.push(format!("transport  {transport}"));
     }
     lines.push(format!(
+        "enabled  {}",
+        if device.enabled { "on" } else { "off" }
+    ));
+    lines.push(format!(
         "automatic  {}",
-        if device.automatic { "on" } else { "off" }
+        match (device.enabled, device.automatic) {
+            (false, true) => "on (paused: the device is disabled)",
+            (true, true) => "on",
+            (_, false) => "off",
+        }
     ));
     if device.unconfirmed {
         lines.push(

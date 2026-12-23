@@ -6,14 +6,15 @@ use gpui::{prelude::*, *};
 
 impl Devices {
     /// Fills the launch's queue from the saved catalog: every device the user
-    /// opted into, in the order the catalog holds them. Called once, as the
-    /// catalog loads, so a device the user forgets during the launch is not
-    /// queued again.
+    /// opted into, in the order the catalog holds them. A disabled device is
+    /// opted in only in name: nothing a launch does opens it. Called once, as
+    /// the catalog loads, so a device the user forgets during the launch is
+    /// not queued again.
     pub(crate) fn queue_startup(&mut self) {
         self.startup = self
             .hosts
             .iter()
-            .filter(|host| host.automatic)
+            .filter(|host| host.automatic_active())
             .map(|host| host.target.clone())
             .collect();
     }
@@ -82,10 +83,10 @@ impl SpaceportWindow {
             // A record the catalog changed after the queue was filled is not
             // something a launch opens: a readdress turned its automatic
             // connection off and left a question only the person can answer,
-            // and a device they switched off is not opted in either. Skipping
-            // it is not a refusal, so it does not keep its place and hold the
-            // devices behind it.
-            if host.unconfirmed || !host.automatic {
+            // and a device they switched off, or switched off automatic for,
+            // is not opted in either. Skipping it is not a refusal, so it does
+            // not keep its place and hold the devices behind it.
+            if host.unconfirmed || !host.automatic_active() {
                 continue;
             }
             let address = host.target.clone();

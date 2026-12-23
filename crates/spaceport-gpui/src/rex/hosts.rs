@@ -72,6 +72,13 @@ pub(crate) struct Host {
     /// confirms it, as it always did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) decision: Option<String>,
+    /// Whether a launch, a retry or a restart may open this saved device. A
+    /// disabled device stays in the list and every one of those leaves it
+    /// closed, and its automatic connection is paused rather than turned off.
+    /// A record saved before this existed reads as enabled, so an upgrade
+    /// disables nothing.
+    #[serde(default = "enabled_by_default", skip_serializing_if = "is_true")]
+    pub(crate) enabled: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     gid: Option<u32>,
     host_id: String,
@@ -107,6 +114,7 @@ impl Host {
             account: pin.account,
             automatic: false,
             decision: None,
+            enabled: true,
             gid: pin.principal.gid,
             host_id: pin.host_id,
             label: device_label(label, target)?,
@@ -142,6 +150,13 @@ impl Host {
         self.user_id.as_deref()
     }
 
+    /// Whether the automatic connection this record holds is in force now. A
+    /// disabled device keeps the preference it was given and pauses it until
+    /// it is switched back on.
+    pub(crate) fn automatic_active(&self) -> bool {
+        self.enabled && self.automatic
+    }
+
     /// Whether this record's address has moved. A readdress writes the
     /// decision its question is about, and confirming only answers the
     /// question, so a record that still carries one is a moved device.
@@ -157,12 +172,14 @@ impl Host {
         Ok(())
     }
 
-    /// The label, launch setting, pending confirmation and the move it is
-    /// about belong to the client. All other fields bind the server.
+    /// The label, launch and enable settings, pending confirmation and the
+    /// move it is about belong to the client. All other fields bind the
+    /// server.
     pub(crate) fn same_device(&self, other: &Self) -> bool {
         let mut observed = other.clone();
         observed.automatic = self.automatic;
         observed.decision.clone_from(&self.decision);
+        observed.enabled = self.enabled;
         observed.label.clone_from(&self.label);
         observed.unconfirmed = self.unconfirmed;
         self == &observed
@@ -188,6 +205,9 @@ impl Host {
         let readdressed = Self {
             automatic: false,
             decision: Some(uuid::Uuid::new_v4().to_string()),
+            // A device switched off stays off: moving its address is not a
+            // reason to start opening it again.
+            enabled: self.enabled,
             label: self.label.clone(),
             unconfirmed: true,
             ..addressed
@@ -244,8 +264,16 @@ impl Host {
     }
 }
 
+fn enabled_by_default() -> bool {
+    true
+}
+
 fn is_false(value: &bool) -> bool {
     !*value
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
 }
 
 /// The saved name a typed label becomes, or why it cannot be one: the same
@@ -333,6 +361,7 @@ fn resolve_in(hosts: &[Host], device: &str) -> Result<Host, Error> {
 /// the person's answer to the question a readdress left: the next Connect
 /// dials without asking again. The answer names the `decision` it was shown,
 /// so a move that lands after the question was drawn is never answered by it.
+/// `SetEnabled` switches one saved record off or back on without removing it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Mutation {
     ConfirmConnect {
@@ -358,6 +387,10 @@ pub(crate) enum Mutation {
         on: bool,
         target: String,
     },
+    SetEnabled {
+        on: bool,
+        target: String,
+    },
 }
 
 impl Mutation {
@@ -369,7 +402,8 @@ impl Mutation {
             | Self::Move { target, .. }
             | Self::Readdress { target, .. }
             | Self::Rename { target, .. }
-            | Self::SetAutomatic { target, .. } => target,
+            | Self::SetAutomatic { target, .. }
+            | Self::SetEnabled { target, .. } => target,
         }
     }
 
@@ -439,6 +473,13 @@ impl Mutation {
                 }
                 hosts[index].automatic = on;
             }
+            // A disabled device keeps its automatic preference and the
+            // question a readdress left; the switch only decides whether
+            // Spaceport may open it at all, so switching it back on restores
+            // exactly the device it was.
+            Self::SetEnabled { on, .. } => {
+                hosts[index].enabled = on;
+            }
         }
         Ok(())
     }
@@ -452,11 +493,12 @@ pub(crate) fn update(mutation: Mutation) -> Result<Vec<Host>, Error> {
 
 /// Run on the background executor, under the catalog's own lock. The addresses
 /// the catalog opens by itself, which are the only ones a saved layout may
-/// name.
+/// name. A disabled device opens nothing, so its automatic preference is not
+/// in force.
 pub(super) fn automatic_targets(dir: &Path) -> Result<Vec<String>, Error> {
     Ok(read_hosts(dir)?
         .into_iter()
-        .filter(|host| host.automatic)
+        .filter(|host| host.automatic_active())
         .map(|host| host.target)
         .collect())
 }
@@ -549,8 +591,11 @@ fn update_in(dir: &Path, mutation: Mutation) -> Result<Vec<Host>, Error> {
     let lock = fs::File::open(dir)?;
     lock.lock()?;
     let mut hosts = read_hosts(dir)?;
-    // The device this change is about, and whether the change removes it.
+    // The device this change is about, and whether the change removes it from
+    // what a restart may open: a forgotten device leaves the catalog, and a
+    // disabled one stays in it and is never opened.
     let forgets = matches!(&mutation, Mutation::Forget { .. });
+    let disables = matches!(&mutation, Mutation::SetEnabled { on: false, .. });
     let forgotten = mutation.target().to_owned();
     // A readdress moves the device's saved layout with it: the layout belongs
     // to the device, not to the address it was saved under.
@@ -565,11 +610,11 @@ fn update_in(dir: &Path, mutation: Mutation) -> Result<Vec<Host>, Error> {
     // previous configuration exactly as it was.
     mutation.apply(&mut hosts)?;
     spaceport_state_file::write(&dir.join(FILE), &hosts)?;
-    if forgets {
-        // The catalog no longer names the device, so the layout a quit left
+    if forgets || disables {
+        // The catalog no longer opens the device, so the layout a quit left
         // for it can open nowhere. The change above already stands and this
         // record is only read back for a saved device, so a layout that cannot
-        // be rewritten is reported rather than undoing a saved forget.
+        // be rewritten is reported rather than undoing a saved change.
         if let Err(error) = super::restore::forget_in(dir, &forgotten) {
             tracing::info!(%error, "Rex restore layout not pruned");
         }

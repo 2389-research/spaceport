@@ -11,6 +11,13 @@ pub(crate) enum RexDevicesCommand {
         device: String,
         on: bool,
     },
+    /// Keep a saved device without opening it, or let it be opened again.
+    Disable {
+        device: String,
+    },
+    Enable {
+        device: String,
+    },
     Forget {
         device: String,
     },
@@ -48,6 +55,12 @@ pub(super) fn devices(args: &mut Args) -> Result<RexDevicesCommand, CliError> {
             label: args.required_text("NAME")?,
         },
         Some("forget") => RexDevicesCommand::Forget {
+            device: args.required_text("DEVICE")?,
+        },
+        Some("disable") => RexDevicesCommand::Disable {
+            device: args.required_text("DEVICE")?,
+        },
+        Some("enable") => RexDevicesCommand::Enable {
             device: args.required_text("DEVICE")?,
         },
         Some("automatic") => {

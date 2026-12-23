@@ -22,11 +22,12 @@ use std::time::SystemTime;
 /// with a task already waiting keeps the one it has.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) fn arm(device: Option<String>, cx: &mut App) {
-    // Only a saved device has an address to open again without its user.
+    // Only a saved device that is not switched off has an address to open
+    // again without its user.
     let saved = device.as_deref().is_some_and(|target| {
         RexDevices::saved(cx)
             .iter()
-            .any(|host| host.target == target)
+            .any(|host| host.target == target && host.enabled)
     });
     if !saved {
         return;
@@ -107,9 +108,11 @@ fn reconnect(device: Option<&str>, cx: &mut App) -> bool {
     let Some(target) = device else {
         return false;
     };
+    // A device the panel switched off is never opened without its user, and
+    // one no longer saved has nothing to open.
     if !RexDevices::saved(cx)
         .iter()
-        .any(|host| host.target == target)
+        .any(|host| host.target == target && host.enabled)
     {
         return false;
     }
