@@ -14,7 +14,7 @@ use super::super::presets::{self as panel, Entry, Panel, ReadError};
 fn devices() -> [DeviceRef<'static>; 1] {
     [DeviceRef {
         label: "Lab",
-        target: "lab",
+        target: "127.0.0.1",
     }]
 }
 
@@ -75,7 +75,9 @@ fn picker(
         crate::bind_keys(cx);
         crate::rex_feature::install(true, cx);
         cx.set_global(Devices::default());
-        let Ok(host) = Host::new("lab", "Lab", &identity()) else {
+        // A loopback SSH target: a saved host the launcher can resolve, whose
+        // dial fails at once instead of waiting on a single-label DNS lookup.
+        let Ok(host) = Host::new("127.0.0.1", "Lab", &identity()) else {
             panic!("invalid fixture identity")
         };
         cx.global_mut::<Devices>().remember(host);
@@ -136,7 +138,7 @@ fn click_launch(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
 /// its own operation ledger, with nothing dialled.
 fn live_device(cx: &mut App) {
     let mut monitor = rex_device();
-    monitor.device = Some("lab".into());
+    monitor.device = Some("127.0.0.1".into());
     monitor.publish(crate::rex::tests::sample());
     monitor.register(cx);
 }
@@ -272,7 +274,7 @@ fn opening_a_preset_draws_the_preview_its_one_function_resolves(cx: &mut TestApp
         Some(fl!(
             "add-device-rex-presets-preview-device",
             device = "Lab",
-            target = fl!("devices-ssh", target = "lab"),
+            target = fl!("devices-ssh", target = "127.0.0.1"),
         ))
     );
     assert_eq!(value("rex-preset-directory"), Some("/home/alex/api".into()));
@@ -323,7 +325,7 @@ fn opening_a_preset_draws_the_preview_its_one_function_resolves(cx: &mut TestApp
         assert_eq!(open.preview.name, "api review");
         assert_eq!(
             open.preview.target.as_deref(),
-            Some("lab"),
+            Some("127.0.0.1"),
             "the resolved target is the saved device's own"
         );
         assert_eq!(open.preview.steps.len(), 5);
@@ -459,7 +461,7 @@ fn an_ambiguous_device_binding_names_its_problem_and_launches_nothing() {
     let crossed = [
         DeviceRef {
             label: "Lab",
-            target: "lab",
+            target: "127.0.0.1",
         },
         DeviceRef {
             label: "Lab",
@@ -550,7 +552,7 @@ fn the_enabled_launch_asks_rex_once_for_the_resolved_device(cx: &mut TestAppCont
         };
         assert_eq!(operation.effect, Effect::CreateWorkspace);
         // The receipt fingerprints the address: it never quotes the device.
-        assert_ne!(operation.target, "lab");
+        assert_ne!(operation.target, "127.0.0.1");
         assert!(Monitor::current(cx).operation().ticket().is_none());
         let Some(notice) = cx.global::<Devices>().presets.notice.clone() else {
             panic!("the panel reported nothing")
@@ -585,7 +587,7 @@ fn a_second_ask_while_the_launch_is_out_keeps_its_record(cx: &mut TestAppContext
         let Some(ticket) = Monitor::current(cx).operation().ticket().cloned() else {
             panic!("the launch is out")
         };
-        assert_eq!(ticket.intent().target(), "lab");
+        assert_eq!(ticket.intent().target(), "127.0.0.1");
         assert_eq!(ticket.intent().effect(), Effect::CreateWorkspace);
         assert_eq!(
             cx.global::<Devices>()

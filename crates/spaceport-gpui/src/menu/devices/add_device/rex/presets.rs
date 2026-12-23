@@ -388,7 +388,7 @@ impl SpaceportWindow {
                     .debug_selector(move || format!("rex-preset-problem-{index}"))
                     .text_size(small)
                     .text_color(warn)
-                    .child(problem.to_string()),
+                    .child(short(problem)),
             );
         }
         for (index, step) in preview.steps.iter().enumerate() {
@@ -637,7 +637,7 @@ pub(super) fn step_text(name: &str, supported: bool, problems: &[Problem]) -> St
             Some(problem) => fl!(
                 "add-device-rex-presets-step-reason",
                 step = label,
-                reason = problem.to_string()
+                reason = short(problem)
             ),
             None => label,
         },
