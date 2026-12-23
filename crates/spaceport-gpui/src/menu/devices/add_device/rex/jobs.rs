@@ -1,5 +1,6 @@
 // ABOUTME: Start the catalog writes and connect attempts a Rex panel asks for.
 // ABOUTME: Order their answers, and let a test answer them itself.
+use super::presets;
 use super::{Devices, Host, hosts};
 use gpui::*;
 
@@ -82,5 +83,42 @@ impl Devices {
         self.writes
             .pop()
             .is_some_and(|write| write.send(saved).is_ok())
+    }
+
+    /// One read of the saved presets on the background executor, whose answer
+    /// the panel applies.
+    #[cfg(not(test))]
+    pub(super) fn start_preset_job(
+        &mut self,
+        job: impl Future<Output = presets::Read> + Send + 'static,
+        cx: &mut App,
+    ) -> Task<presets::Read> {
+        let _ = self;
+        cx.background_spawn(job)
+    }
+
+    /// A test answers every preset read itself: nothing in a test reads this
+    /// machine's preset file or checks what its file system holds.
+    #[cfg(test)]
+    pub(super) fn start_preset_job(
+        &mut self,
+        job: impl Future<Output = presets::Read> + Send + 'static,
+        cx: &mut App,
+    ) -> Task<presets::Read> {
+        drop(job);
+        let (answer, wait) = futures_channel::oneshot::channel();
+        self.reads.push(answer);
+        cx.background_spawn(async move {
+            wait.await
+                .unwrap_or_else(|_| Err(presets::ReadError::Abandoned))
+        })
+    }
+
+    /// Answers the preset read a panel started, as a read of the file would.
+    #[cfg(test)]
+    pub(super) fn answer_preset_read(&mut self, entries: presets::Read) -> bool {
+        self.reads
+            .pop()
+            .is_some_and(|read| read.send(entries).is_ok())
     }
 }

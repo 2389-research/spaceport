@@ -23,7 +23,9 @@ mod jobs;
 mod manage;
 #[cfg(all(target_os = "macos", feature = "integration-test"))]
 mod native;
+mod presets;
 mod reopen;
+mod settle;
 mod startup;
 #[cfg(test)]
 mod tests;
@@ -105,6 +107,13 @@ pub(crate) struct Devices {
     /// follows must not write the empty state shutdown left in its place.
     layout_saved: bool,
     pending: Option<Pending>,
+    /// The saved presets read beside the saved devices, and the preview the
+    /// panel draws for the one opened.
+    presets: presets::Panel,
+    /// The preset reads a test answers itself: nothing in a test reads this
+    /// machine's preset file or checks what its file system holds.
+    #[cfg(test)]
+    reads: Vec<futures_channel::oneshot::Sender<presets::Read>>,
     /// The layout the last quit saved, read once at startup. Each device's
     /// entry is checked against its own verified roster before it is opened.
     restore: Option<restore::Record>,
@@ -315,6 +324,9 @@ impl Devices {
                 }
                 // The catalog is what a launch's automatic devices come from.
                 Self::start_next(cx);
+                // A preset's preview resolves against that catalog, so the
+                // list is read once the saved devices are in.
+                cx.update_global::<Self, _>(|devices, cx| devices.refresh_presets(cx));
             });
         })
         .detach();
@@ -459,29 +471,6 @@ impl Devices {
 /// an address move or a forget does not.
 fn still_saved(devices: &Devices, host: &Host) -> bool {
     devices.hosts.iter().any(|held| held.same_device(host))
-}
-
-/// What a connect's answer becomes once the catalog has had its say: a new
-/// device is remembered and opens; a saved one opens only while the record it
-/// was dialed from is still the catalog's. A record that moved or was
-/// forgotten while the connection ran authorizes nothing, so its answer must
-/// not put the retired address back into the catalog or open it.
-fn settle(
-    devices: &mut Devices,
-    result: Result<Ready, Refusal>,
-    saved: bool,
-) -> Result<Ready, Refusal> {
-    match result {
-        Ok(ready) if !saved || still_saved(devices, &ready.host) => {
-            devices.remember(ready.host.clone());
-            Ok(ready)
-        }
-        Ok(_) => Err(Refusal::new(
-            Failure::ChangedIdentity,
-            fl!("add-device-rex-saved-changed"),
-        )),
-        Err(refusal) => Err(refusal),
-    }
 }
 
 fn can_install(ready: &Ready, reconnecting: bool, cx: &App) -> bool {
@@ -697,18 +686,8 @@ impl SpaceportWindow {
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
-            let outcome = app.update(|cx| {
-                let devices = cx.global_mut::<Devices>();
-                if !devices
-                    .pending
-                    .as_ref()
-                    .is_some_and(|pending| pending.matches(&ticket))
-                {
-                    return None;
-                }
-                devices.pending = None;
-                Some(settle(devices, result, saved_device))
-            });
+            let outcome =
+                app.update(|cx| settle::settle_outcome(cx, &ticket, result, saved_device));
             let Some(result) = outcome else {
                 return;
             };
@@ -847,6 +826,9 @@ impl SpaceportWindow {
         for (index, host) in saved.iter().enumerate() {
             list = list.children(self.saved_device_rows(index, host, pending, cx));
         }
+        // The presets follow the saved devices in the same row language, and
+        // keep showing what the catalog resolves for them.
+        list = list.child(self.render_rex_presets(cx));
         Some(list)
     }
 
