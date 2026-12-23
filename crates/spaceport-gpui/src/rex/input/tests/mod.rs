@@ -10,6 +10,14 @@ mod refresh;
 mod restore;
 mod state;
 
+/// The layout revision the fixture workspace is drawn at.
+fn space_revision(monitor: &Monitor) -> u64 {
+    let Some(space) = monitor.space(surface()) else {
+        panic!("missing selected workspace")
+    };
+    space.revision
+}
+
 #[gpui::test]
 fn exports_skip_only_the_streaming_pane(cx: &mut gpui::TestAppContext) {
     cx.add_window_view(|window, cx| {
@@ -21,7 +29,10 @@ fn exports_skip_only_the_streaming_pane(cx: &mut gpui::TestAppContext) {
         let key: Key = ("s".into(), "b".into());
         let sibling: Key = ("s".into(), "c".into());
         assert!(monitor.select(&key, surface()));
-        let targets = |m: &Monitor| m.screen_target().map(|(_, keys)| keys);
+        let targets = |m: &Monitor| {
+            m.screen_target()
+                .map(|target| target.keys(space_revision(m)))
+        };
         assert_eq!(targets(&monitor), Some(vec![key.clone(), sibling.clone()]));
         let cached = Arc::new(spaceport_backend::FrameData {
             width: 1,
@@ -31,13 +42,12 @@ fn exports_skip_only_the_streaming_pane(cx: &mut gpui::TestAppContext) {
             hyperlinks: Vec::new(),
             graphics: Vec::new(),
         });
-        let Some(space) = monitor.space() else {
-            panic!("missing selected workspace")
-        };
-        let revision = space.revision;
-        monitor.screens.revision = revision;
+        let revision = space_revision(&monitor);
         for k in [&key, &sibling] {
-            monitor.screens.frames.insert(k.clone(), cached.clone());
+            monitor
+                .screens
+                .frames
+                .insert(k.clone(), (revision, cached.clone()));
         }
         let link = worker::Link::for_test();
         let mailbox = link.mailbox.clone();
@@ -48,9 +58,10 @@ fn exports_skip_only_the_streaming_pane(cx: &mut gpui::TestAppContext) {
             #[cfg(all(target_os = "macos", feature = "integration-test"))]
             socket: Arc::default(),
             key: key.clone(),
-            window: "w1".into(),
             mailbox: mailbox.clone(),
+            surface: surface(),
             view: terminal_view(&host, id, link, cx),
+            window: "w1".into(),
             ended: false,
             _pending: Arc::new(()),
         });
@@ -59,12 +70,23 @@ fn exports_skip_only_the_streaming_pane(cx: &mut gpui::TestAppContext) {
             "opening discarded the preview"
         );
         assert!(monitor.preview_target(cx).is_none());
-        monitor.screens.revision = revision + 1;
+        // The roster moves on, so neither held frame is a cell of the layout
+        // it draws any more.
+        let mut newer = crate::rex::tests::spaces::workspace_sample();
+        for pane in &mut newer.spaces[0].tabs[1].panes {
+            pane.supported = true;
+        }
+        newer.spaces[0].revision += 1;
+        monitor.publish(newer);
+        let moved_on = space_revision(&monitor);
         assert_eq!(
             monitor.preview_target(cx),
-            Some((revision, vec![key.clone()]))
+            Some(super::super::panes::Target::of(moved_on, [key.clone()]))
         );
-        assert!(monitor.screen(&key, revision).is_none());
+        // The held frame answers for the layout it was sampled at, and not
+        // for the one the window draws now.
+        assert!(monitor.screen(&key, revision).is_some());
+        assert!(monitor.screen(&key, moved_on).is_none());
         assert_eq!(targets(&monitor), Some(vec![sibling.clone()]));
         assert!(monitor.select(&sibling, surface()));
         assert!(monitor.input_view().is_none());
@@ -109,9 +131,10 @@ fn changing_devices_parks_the_original_stream_and_revokes_workspace_creation(
             #[cfg(all(target_os = "macos", feature = "integration-test"))]
             socket: Arc::default(),
             key: key.clone(),
-            window: "w1".into(),
             mailbox: mailbox.clone(),
+            surface: surface(),
             view,
+            window: "w1".into(),
             ended: false,
             _pending: Arc::new(()),
         });

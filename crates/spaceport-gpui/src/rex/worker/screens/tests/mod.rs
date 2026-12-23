@@ -4,7 +4,10 @@ use super::*;
 
 #[test]
 fn cancelled_batches_stop_before_reading_the_next_pane() {
-    let request = Arc::new((4, vec![("s".into(), "a".into()), ("s".into(), "b".into())]));
+    let request = Arc::new(Target::of(
+        4,
+        [("s".into(), "a".into()), ("s".into(), "b".into())],
+    ));
     let mut selection = Some(request.clone());
     let mut calls = 0;
     let result = collect(&request, |_, _| {
@@ -18,7 +21,10 @@ fn cancelled_batches_stop_before_reading_the_next_pane() {
 
 #[test]
 fn oversize_does_not_mask_a_later_transport_error() {
-    let request = Arc::new((4, vec![("s".into(), "a".into()), ("s".into(), "b".into())]));
+    let request = Arc::new(Target::of(
+        4,
+        [("s".into(), "a".into()), ("s".into(), "b".into())],
+    ));
     let _selection = request.clone();
     let result = collect(&request, |key, _| {
         if key.1.as_ref() == "a" {

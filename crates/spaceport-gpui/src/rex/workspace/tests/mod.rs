@@ -68,23 +68,35 @@ fn shortcut_reports_a_failed_connection_without_falling_back_to_herdr(
 #[test]
 fn only_one_request_can_own_the_active_device() {
     let mut monitor = rex_device();
-    let Some(request) = monitor.reserve_workspace(None) else {
+    let Some(request) = monitor.reserve_workspace(crate::rex::tests::surface(), None) else {
         panic!("expected live device")
     };
     assert_eq!(request.ticket.intent().target(), "-fixture");
-    assert!(monitor.reserve_workspace(None).is_none());
+    assert!(
+        monitor
+            .reserve_workspace(crate::rex::tests::surface(), None)
+            .is_none()
+    );
     monitor.publish(workspace_sample());
     assert!(monitor.select(&("s".into(), "a".into()), crate::rex::tests::surface()));
     assert!(request.ticket.cancelled());
-    let Some(next) = monitor.reserve_workspace(None) else {
+    let Some(next) = monitor.reserve_workspace(crate::rex::tests::surface(), None) else {
         panic!("expected live device")
     };
     monitor.fail(Failure::Unreachable);
     assert!(next.ticket.cancelled());
-    assert!(monitor.reserve_workspace(None).is_none());
+    assert!(
+        monitor
+            .reserve_workspace(crate::rex::tests::surface(), None)
+            .is_none()
+    );
     monitor.publish(workspace_sample());
     monitor.view = View::Herdr;
-    assert!(monitor.reserve_workspace(None).is_none());
+    assert!(
+        monitor
+            .reserve_workspace(crate::rex::tests::surface(), None)
+            .is_none()
+    );
 }
 
 #[gpui::test]
@@ -96,7 +108,9 @@ fn receipt_waits_for_its_terminal_and_cannot_steal_focus(cx: &mut gpui::TestAppC
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            let Some(request) = Monitor::current_mut(cx).reserve_workspace(None) else {
+            let Some(request) =
+                Monitor::current_mut(cx).reserve_workspace(crate::rex::tests::surface(), None)
+            else {
                 panic!("no request")
             };
             let result = Ok(Applied::Created(("t".into(), "d".into())));
@@ -119,7 +133,9 @@ fn receipt_waits_for_its_terminal_and_cannot_steal_focus(cx: &mut gpui::TestAppC
             ));
             assert_eq!(view.rex_space_id(cx), Some("t"));
             assert!(Monitor::current(cx).operation().ticket().is_none());
-            let Some(next) = Monitor::current_mut(cx).reserve_workspace(None) else {
+            let Some(next) =
+                Monitor::current_mut(cx).reserve_workspace(crate::rex::tests::surface(), None)
+            else {
                 panic!("no request")
             };
             let surface = window.window_handle().window_id();
@@ -133,7 +149,9 @@ fn receipt_waits_for_its_terminal_and_cannot_steal_focus(cx: &mut gpui::TestAppC
                 cx
             ));
             assert_eq!(view.rex_space_id(cx), Some("s"));
-            let Some(previous) = Monitor::current_mut(cx).reserve_workspace(None) else {
+            let Some(previous) =
+                Monitor::current_mut(cx).reserve_workspace(crate::rex::tests::surface(), None)
+            else {
                 panic!("no request")
             };
             let mut replacement = rex_device();

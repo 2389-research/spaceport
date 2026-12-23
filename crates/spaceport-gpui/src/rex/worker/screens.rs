@@ -1,13 +1,15 @@
-// ABOUTME: Sample only the selected Rex tab on a separate, authenticated control channel.
+// ABOUTME: Sample the Rex tabs its windows draw on a separate, authenticated control channel.
 // ABOUTME: Discard late replies and keep screen exports out of the roster and CLI.
 use super::*;
-use crate::rex::{Health, Key, panes::Samples};
+use crate::rex::{
+    Health, Key,
+    panes::{Samples, Target},
+};
 use control::Screens;
 use std::sync::Arc;
 #[cfg(test)]
 mod tests;
 
-type Target = (u64, Vec<Key>);
 type Export = Result<(Arc<Target>, Option<Samples>)>;
 
 #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
@@ -36,32 +38,34 @@ fn collect(
     request: &Arc<Target>,
     mut read: impl FnMut(&Key, u64) -> Result<spaceport_backend::FrameData>,
 ) -> Result<Option<Samples>> {
-    let (revision, keys) = request.as_ref();
     let mut cells = 0;
     let mut samples = Samples {
         health: Some(Health::Live),
-        revision: *revision,
         ..Samples::default()
     };
-    for key in keys {
-        // Only the window and worker own this request. A dropped selection cancels the batch.
-        if Arc::strong_count(request) == 1 {
-            return Ok(None);
-        }
-        match read(key, *revision) {
-            Ok(frame) if cells + frame.cells.len() <= spaceport_backend::MAX_CELLS as usize => {
-                cells += frame.cells.len();
-                // The VT export of an image-only terminal contains just spaces.
-                if frame.cells.iter().all(|cell| cell.symbol.trim().is_empty()) {
-                    samples.blank.insert(key.clone());
+    for (revision, keys) in request.groups() {
+        for key in keys {
+            // Only the window and worker own this request. A dropped selection cancels the batch.
+            if Arc::strong_count(request) == 1 {
+                return Ok(None);
+            }
+            match read(key, *revision) {
+                Ok(frame) if cells + frame.cells.len() <= spaceport_backend::MAX_CELLS as usize => {
+                    cells += frame.cells.len();
+                    // The VT export of an image-only terminal contains just spaces.
+                    if frame.cells.iter().all(|cell| cell.symbol.trim().is_empty()) {
+                        samples.blank.insert(key.clone());
+                    }
+                    samples
+                        .frames
+                        .insert(key.clone(), (*revision, Arc::new(frame)));
                 }
-                samples.frames.insert(key.clone(), Arc::new(frame));
+                Ok(_) | Err(Error::Truncated | Error::TooLarge) => {
+                    samples.unavailable.insert(key.clone(), *revision);
+                }
+                Err(Error::Control(control::Error::Moving)) => return Ok(None),
+                Err(error) => return Err(error),
             }
-            Ok(_) | Err(Error::Truncated | Error::TooLarge) => {
-                samples.unavailable.insert(key.clone());
-            }
-            Err(Error::Control(control::Error::Moving)) => return Ok(None),
-            Err(error) => return Err(error),
         }
     }
     Ok(Some(samples))

@@ -106,9 +106,12 @@ pub(super) fn terminal_view(
 
 pub(super) struct Active {
     key: Key,
-    window: Arc<str>,
     mailbox: Arc<worker::Mailbox>,
+    /// The window whose place in the roster this attachment follows, so a
+    /// second window picking a pane never inherits these keys.
+    pub(super) surface: gpui::WindowId,
     pub(crate) view: Entity<CoreTerminalView>,
+    window: Arc<str>,
     /// The stream ended after its program exited. Its worker stops, so the
     /// pane takes no keys, but the last screen stays on view.
     ended: bool,
@@ -149,6 +152,13 @@ impl Input {
 
     pub(super) fn release(&mut self) {
         *self = Self::Off;
+    }
+    /// The window the input attachment follows, when one is open.
+    pub(super) fn surface(&self) -> Option<gpui::WindowId> {
+        match self {
+            Self::Attached(active) => Some(active.surface),
+            _ => None,
+        }
     }
     pub(super) fn view(&self, key: &Key) -> Option<&Entity<CoreTerminalView>> {
         match self {
@@ -211,6 +221,36 @@ fn attached_state(live: bool, held: bool) -> (Health, bool) {
         (Health::Live, held)
     }
 }
+#[cfg(test)]
+impl Monitor {
+    /// A live attachment with no connection behind it, for a test that needs
+    /// a shown stream: the GPUI tests' own streams stop as soon as they spawn.
+    pub(crate) fn attach_live_for(
+        cx: &mut Context<SpaceportWindow>,
+        host: &SpaceportWindow,
+        key: &Key,
+    ) {
+        let Ok(id) = TerminalId::new(key.1.as_ref()) else {
+            return;
+        };
+        let link = worker::Link::for_test();
+        let mailbox = link.mailbox.clone();
+        let view = terminal_view(host, id, link, cx);
+        let active = Active {
+            #[cfg(all(target_os = "macos", feature = "integration-test"))]
+            socket: Arc::default(),
+            key: key.clone(),
+            mailbox,
+            surface: host.window_id,
+            view,
+            window: "w1".into(),
+            ended: false,
+            _pending: Arc::new(()),
+        };
+        Monitor::current_mut(cx).activate(active);
+    }
+}
+
 impl Monitor {
     /// The shared input channel's state, when this device holds one.
     pub(crate) fn input_health(&self, cx: &App) -> Option<Health> {
@@ -266,12 +306,9 @@ impl Monitor {
             && !view.line_interrupted()
             && !view.ended()
             && (view.received_frame() || self.terminal_attempt > 0)
-            && self
-                .space()
-                .and_then(|space| space.tab())
-                .is_some_and(|tab| {
-                    tab.key() == &active.key && tab.id.as_ref() == Some(&active.window)
-                })
+            && self.drawn(active.surface).is_some_and(|drawn| {
+                drawn.key == &active.key && drawn.tab.id.as_ref() == Some(&active.window)
+            })
     }
 
     /// A missed keystroke must never let Return submit the shell's existing prefix.
@@ -320,8 +357,10 @@ impl Monitor {
             .parked
             .iter()
             .find(|a| &a.key == key && !a.mailbox.stopped())?;
-        // An explicit passive selection must show the export reported by the CLI.
-        (self.space()?.key()? != key).then_some(&parked.view)
+        // An explicit passive selection must show the export reported by the
+        // CLI, so a pane a window picked is drawn from that window's stream.
+        let picked = self.drawn_windows().any(|drawn| drawn.key == key);
+        (!picked).then_some(&parked.view)
     }
 
     pub(crate) fn input_view(&self) -> Option<&Entity<CoreTerminalView>> {
@@ -345,12 +384,10 @@ impl Monitor {
                 })
         });
         if let Input::Attached(active) = &self.input
-            && !self.space().is_some_and(|s| {
-                s.tab().is_some_and(|t| {
-                    t.id.as_ref() == Some(&active.window)
-                        && t.key() == &active.key
-                        && t.current().supported
-                })
+            && !self.drawn(active.surface).is_some_and(|drawn| {
+                drawn.tab.id.as_ref() == Some(&active.window)
+                    && drawn.key == &active.key
+                    && drawn.pane.supported
             })
         {
             self.input.release();
@@ -363,9 +400,13 @@ impl Monitor {
         if self.session.health() != Health::Live {
             return None;
         }
-        let space = self.space()?;
-        let tab = space.tab()?;
-        if !tab.current().supported {
+        // The window the keys reach, or the place the app reports when the
+        // attachment failed and no window holds one.
+        let drawn = match self.surface_holder() {
+            Some(surface) => self.drawn(surface)?,
+            None => self.shown()?,
+        };
+        if !drawn.pane.supported {
             return None;
         }
         Some(match &self.input {
@@ -423,13 +464,13 @@ impl SpaceportWindow {
         let Some((pin, target)) = monitor.session.identity().zip(monitor.device.clone()) else {
             return;
         };
-        let Some(space) = monitor.space() else { return };
-        let Some(tab) = space.tab() else { return };
-        let Some(window_id) = tab.id.clone() else {
+        let Some(drawn) = monitor.drawn(self.window_id) else {
             return;
         };
-        if monitor.session.health() != Health::Live || !tab.current().supported || tab.key() != key
-        {
+        let Some(window_id) = drawn.tab.id.clone() else {
+            return;
+        };
+        if monitor.session.health() != Health::Live || !drawn.pane.supported || drawn.key != key {
             return;
         }
         // A terminal opens only under the generation the device holds now, so a
@@ -438,7 +479,10 @@ impl SpaceportWindow {
             return;
         };
         let monitor = Monitor::current_mut(cx);
-        if let Some(active) = monitor.take_parked(key, &window_id) {
+        if let Some(mut active) = monitor.take_parked(key, &window_id) {
+            // The window picking now holds the resumed stream, whatever window
+            // parked it: the attachment follows this window's place.
+            active.surface = self.window_id;
             active.view.update(cx, |view, cx| view.resume_shared(cx));
             window.focus(&active.view.read(cx).focus_handle().clone(), cx);
             Monitor::current_mut(cx).activate(active);
@@ -519,9 +563,10 @@ impl SpaceportWindow {
         window.focus(&view.read(cx).focus_handle().clone(), cx);
         Monitor::current_mut(cx).activate(Active {
             key: key.clone(),
-            window: window_id,
             mailbox,
+            surface: self.window_id,
             view,
+            window: window_id,
             ended: false,
             _pending: pending,
             #[cfg(all(target_os = "macos", feature = "integration-test"))]
@@ -536,11 +581,10 @@ pub(crate) fn poll(host: &SpaceportWindow, window: &mut Window, cx: &mut Context
         return;
     };
     let siblings = monitor
-        .space()
-        .and_then(|s| s.tab())
+        .drawn(host.window_id)
         .into_iter()
-        .flat_map(|tab| &tab.panes)
-        .filter_map(|p| monitor.sibling_view(&p.key))
+        .flat_map(|drawn| &drawn.tab.panes)
+        .filter_map(|pane| monitor.sibling_view(&pane.key))
         .cloned()
         .collect::<Vec<_>>();
     for view in siblings {

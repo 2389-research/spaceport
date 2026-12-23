@@ -144,7 +144,7 @@ pub(super) fn receive_observations(
                     ours = false;
                     return false;
                 };
-                let shown = monitor.visible() && monitor.surface.is_some();
+                let shown = monitor.visible() && monitor.drawn_by_any();
                 let Some(delivered) = delivered else {
                     return shown;
                 };

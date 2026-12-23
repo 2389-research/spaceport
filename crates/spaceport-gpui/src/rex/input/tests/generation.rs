@@ -1,7 +1,6 @@
 // ABOUTME: Check a Rex input request is gated on the generation the device holds.
 // ABOUTME: Spawn no worker for a session that holds no generation.
 use super::*;
-use crate::rex::tests::surface;
 use spaceport_rex_runtime::epoch::Epoch;
 
 /// A window with one live, pinned device whose supported pane `b` is selected,
@@ -37,7 +36,7 @@ fn ready(
         monitor.session.connect(epoch);
     }
     monitor.publish(sample);
-    assert!(monitor.select(&key, surface()));
+    assert!(monitor.select(&key, window.window_handle().window_id()));
     monitor.register(cx);
     (host, key)
 }

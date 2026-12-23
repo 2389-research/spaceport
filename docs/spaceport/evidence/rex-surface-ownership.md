@@ -59,9 +59,15 @@ back.
   cannot show two workspaces of one device at the same time. That needs the
   workspace, tab and pane selection to be window-scoped, which today lives in
   `Monitor::selected` and in each `Space` and `Tab`.
+
+  Lifted by issue #1620's first slice: `Monitor` now holds a place per drawing
+  window (`rex/selection.rs`), and each window resolves its own workspace, tab
+  and pane from it. Two windows draw two workspaces of one device at once; the
+  tests are `rex/tests/selection.rs`.
 - Input and resize ownership transfer when two windows show the same pane is
   therefore not exercised; the slice prevents that state instead of defining
-  it.
+  it. The device still holds one input attachment, which follows the window
+  that picked last.
 - `single_window` in `menu/devices/add_device/rex.rs` still refuses a
   connection request while more than one window is open. The refusal also keeps
   several fixtures from reaching a real socket, so it needs its own change with

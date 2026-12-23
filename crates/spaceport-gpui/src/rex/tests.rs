@@ -23,6 +23,8 @@ mod panes;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod recovery;
 mod retry;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod selection;
 pub(crate) mod spaces;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod surface;

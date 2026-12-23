@@ -31,9 +31,10 @@ fn an_attached_pane_saves_the_history_offset_it_was_scrolled_to(cx: &mut gpui::T
             #[cfg(all(target_os = "macos", feature = "integration-test"))]
             socket: Arc::default(),
             key: key.clone(),
-            window: "w".into(),
             mailbox,
+            surface: surface(),
             view,
+            window: "w".into(),
             _pending: Arc::new(()),
             ended: false,
         });

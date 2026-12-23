@@ -88,7 +88,7 @@ impl Monitor {
             }
         }
         let current = if self.shows(host.window_id) && agents {
-            let key = self.space().and_then(|s| s.key());
+            let key = self.drawn(host.window_id).map(|drawn| drawn.key);
             reports
                 .iter()
                 .zip(&rows[first_rex..])
@@ -96,7 +96,7 @@ impl Monitor {
                 .map(|i| first_rex + i)
         } else {
             let focused = if self.shows(host.window_id) {
-                self.space().map(|s| s.id.as_ref())
+                self.space(host.window_id).map(|s| s.id.as_ref())
             } else {
                 host.live.snapshot.as_ref().and_then(|s| {
                     if agents {

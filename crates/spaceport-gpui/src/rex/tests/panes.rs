@@ -31,17 +31,16 @@ fn a_stalled_screen_export_shows_stale_instead_of_its_last_frame(cx: &mut gpui::
         };
         monitor.publish(spaces::workspace_sample());
         let (revision, key) = {
-            let space = monitor
-                .space()
-                .unwrap_or_else(|| panic!("the fixture has a space"));
-            let tab = space
-                .tab()
-                .unwrap_or_else(|| panic!("the fixture has a tab"));
-            (space.revision, tab.key().clone())
+            let drawn = monitor
+                .drawn(surface())
+                .unwrap_or_else(|| panic!("the fixture draws a pane"));
+            (drawn.space.revision, drawn.key.clone())
         };
         monitor.screens.health = Some(Health::Live);
-        monitor.screens.revision = revision;
-        monitor.screens.frames.insert(key, Arc::new(frame(4, 2)));
+        monitor
+            .screens
+            .frames
+            .insert(key, (revision, Arc::new(frame(4, 2))));
         monitor.register(cx);
         fixture_window(window, cx)
     });

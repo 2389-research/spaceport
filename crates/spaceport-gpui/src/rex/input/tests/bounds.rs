@@ -64,9 +64,10 @@ fn active_for(
             #[cfg(all(target_os = "macos", feature = "integration-test"))]
             socket: Arc::default(),
             key: key.clone(),
-            window: window.into(),
             mailbox: mailbox.clone(),
+            surface: host.window_id,
             view,
+            window: window.into(),
             ended: false,
             _pending: Arc::new(()),
         },
@@ -201,7 +202,7 @@ fn the_input_worker_pool_refuses_a_stream_past_its_bound(cx: &mut gpui::TestAppC
         );
         monitor.session.connect(epoch);
         monitor.publish(sample);
-        assert!(monitor.select(&key, surface()));
+        assert!(monitor.select(&key, window.window_handle().window_id()));
         monitor.register(cx);
         let full: Vec<futures_channel::oneshot::Sender<()>> = std::iter::from_fn(|| {
             cx.global_mut::<crate::menu::devices::RexDevices>()

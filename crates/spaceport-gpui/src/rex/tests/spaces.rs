@@ -39,11 +39,11 @@ fn roster_changes_never_select_a_different_workspace() {
     let mut next = workspace_sample();
     next.spaces.reverse();
     m.publish(next);
-    assert_eq!(m.space().unwrap().label, "FixtureAlpha");
+    assert_eq!(m.space(surface()).unwrap().label, "FixtureAlpha");
     let mut next = workspace_sample();
     next.spaces.retain(|s| s.id.as_ref() != "s");
     m.publish(next);
-    assert!(m.space().is_none());
+    assert!(m.space(surface()).is_none());
     assert!(m.screen_target().is_none());
     assert!(m.select(&("t".into(), "d".into()), surface()));
 }
@@ -162,7 +162,7 @@ fn a_late_screen_cannot_replace_the_selected_tab() {
 fn windows_are_tabs_and_splits_stay_inside_their_window() {
     let mut monitor = Monitor::default();
     monitor.publish(workspace_sample());
-    let space = monitor.space().unwrap();
+    let space = monitor.space(surface()).unwrap();
     assert_eq!(space.label, "FixtureAlpha");
     assert_eq!(space.tabs.len(), 2);
     assert_eq!(space.tabs[1].panes.len(), 2);
@@ -174,7 +174,7 @@ fn windows_are_tabs_and_splits_stay_inside_their_window() {
     let mut next = workspace_sample();
     next.spaces.reverse();
     monitor.publish(next);
-    assert_eq!(monitor.space().unwrap().label, "demo-branch");
+    assert_eq!(monitor.space(surface()).unwrap().label, "demo-branch");
     let previous = monitor
         .observation
         .as_ref()
@@ -183,12 +183,14 @@ fn windows_are_tabs_and_splits_stay_inside_their_window() {
         .iter()
         .find(|s| s.label == "FixtureAlpha")
         .unwrap();
-    assert_eq!(previous.key(), Some(&key));
+    // The split picked in that workspace is the window's own, and it stands
+    // there while the window shows another workspace.
+    assert_eq!(monitor.pane_in_space(surface(), previous), Some(key));
 }
 
 #[gpui::test]
 fn selecting_a_space_replaces_the_local_connection_card(cx: &mut gpui::TestAppContext) {
-    let (_, cx) = cx.add_window_view(|window, cx| {
+    let (host, cx) = cx.add_window_view(|window, cx| {
         let mut m = Monitor::default();
         m.publish(workspace_sample());
         m.register(cx);
@@ -199,17 +201,8 @@ fn selecting_a_space_replaces_the_local_connection_card(cx: &mut gpui::TestAppCo
     let tab = cx.debug_bounds("rex-tab-1").unwrap();
     cx.simulate_click(tab.center(), gpui::Modifiers::default());
     assert!(cx.debug_bounds("rex-pane-1").is_some());
-    cx.update(|_, cx| {
-        assert_eq!(
-            Monitor::current(cx)
-                .space()
-                .unwrap()
-                .key()
-                .unwrap()
-                .1
-                .as_ref(),
-            "b"
-        )
+    host.read_with(cx, |host, cx| {
+        assert_eq!(host.rex_pane_key(cx).unwrap().1.as_ref(), "b")
     });
 }
 
@@ -226,13 +219,13 @@ fn reconnect_never_falls_through_to_another_terminal(cx: &mut gpui::TestAppConte
         host.update(cx, |view, cx| {
             view.restore_rex_pane(None, false, window, cx);
             assert!(Monitor::current(cx).visible());
-            assert!(Monitor::current(cx).space().is_none());
+            assert!(Monitor::current(cx).space(view.window_id).is_none());
             Monitor::show_herdr(cx);
             view.restore_rex_pane(Some(&("s".into(), "gone".into())), true, window, cx);
             Monitor::current_mut(cx).publish(workspace_sample());
             let monitor = Monitor::current(cx);
             assert!(monitor.visible());
-            assert!(monitor.space().is_none());
+            assert!(monitor.space(view.window_id).is_none());
             assert!(monitor.input_view().is_none());
         });
     });
@@ -312,9 +305,12 @@ fn external_tabs_and_splits_follow_their_device_without_taking_focus(
     tick(cx);
     assert!(cx.debug_bounds("rex-tab-1").is_some());
     assert!(cx.debug_bounds("rex-pane-1").is_some());
-    cx.update(|_, cx| {
-        let space = Monitor::current(cx).space().unwrap();
-        assert_eq!(space.key(), Some(&("s".into(), "b".into())));
+    cx.update(|window, cx| {
+        let drawn = Monitor::current(cx).drawn(window.window_handle().window_id());
+        assert_eq!(
+            drawn.map(|drawn| drawn.key.clone()),
+            Some(("s".into(), "b".into()))
+        );
     });
 }
 
@@ -437,17 +433,22 @@ fn a_refresh_keeps_every_tab_on_the_split_it_was_left_on() {
         placement.window_index = usize::from(block.window_id.as_deref() == Some("w0"));
     }
     monitor.publish(Observation::prepare(&roster).unwrap());
-    let space = monitor.space().unwrap();
+    let space = monitor.space(surface()).unwrap();
     assert_eq!(space.tabs.len(), 2);
     assert_eq!(space.tabs[0].id.as_deref(), Some("w1"));
-    assert_eq!(space.tabs[0].key(), &("s".into(), "c".into()));
-    assert_eq!(space.tabs[1].key(), &("s".into(), "a".into()));
-    // The window the user was looking at stays in front.
-    assert_eq!(space.key(), Some(&("s".into(), "a".into())));
+    // Both tabs come back on the split they were left on, and the window the
+    // user was looking at stays in front.
+    assert_eq!(
+        monitor.pane_in_space(surface(), space),
+        Some(("s".into(), "a".into()))
+    );
+    let place = monitor.place(surface()).unwrap();
+    assert_eq!(place.key(&space.tabs[0]), &("s".into(), "c".into()));
+    assert_eq!(place.key(&space.tabs[1]), &("s".into(), "a".into()));
     // Stepping to the reordered tab lands on the picked split, not the focused one.
     assert!(monitor.select(&("s".into(), "c".into()), surface()));
     assert_eq!(
-        monitor.space().unwrap().key(),
+        monitor.drawn(surface()).map(|drawn| drawn.key),
         Some(&("s".into(), "c".into()))
     );
 }
@@ -463,15 +464,15 @@ fn a_removed_block_leaves_its_window_to_the_server_focus() {
         .blocks
         .retain(|block| block.block_id != "c");
     monitor.publish(Observation::prepare(&roster).unwrap());
-    let space = monitor.space().unwrap();
-    // The window that lost the block shows the server's focus, and the window
-    // the user was looking at still holds its own split.
-    assert_eq!(space.tabs[1].key(), &("s".into(), "b".into()));
-    assert_eq!(space.key(), Some(&("s".into(), "a".into())));
-    assert!(monitor.select(&("s".into(), "b".into()), surface()));
+    let space = monitor.space(surface()).unwrap();
+    // The tab that lost its split shows the server's focus, and the tab the
+    // user was looking at still holds its own.
+    let place = monitor.place(surface()).unwrap();
+    assert_eq!(place.key(&space.tabs[0]), &("s".into(), "a".into()));
+    assert_eq!(place.key(&space.tabs[1]), &("s".into(), "b".into()));
     assert_eq!(
-        monitor.space().unwrap().key(),
-        Some(&("s".into(), "b".into()))
+        monitor.pane_in_space(surface(), space),
+        Some(("s".into(), "a".into()))
     );
 }
 
@@ -495,13 +496,16 @@ fn a_moved_block_is_not_picked_up_by_its_new_window() {
         placement.window_label = "Tab 0".into();
     }
     monitor.publish(Observation::prepare(&roster).unwrap());
-    let space = monitor.space().unwrap();
+    let space = monitor.space(surface()).unwrap();
     // The window that lost the split keeps the server's focus, and the window
     // it arrived in does not claim the user picked it there.
     assert_eq!(space.tabs[0].panes.len(), 2);
     assert_eq!(space.tabs[0].key(), &("s".into(), "a".into()));
     assert_eq!(space.tabs[1].key(), &("s".into(), "b".into()));
-    assert_eq!(space.key(), Some(&("s".into(), "a".into())));
+    assert_eq!(
+        monitor.drawn(surface()).map(|drawn| drawn.key),
+        Some(&("s".into(), "a".into()))
+    );
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -532,13 +536,11 @@ fn colliding_native_ids_keep_each_device_split(cx: &mut gpui::TestAppContext) {
             };
             monitor.publish(workspace_sample());
         }
+        // What the picking window would draw if it stepped to `tab`.
         let split = |cx: &App, target: &str, tab: usize| -> Option<Key> {
-            let space = Monitor::find(Some(target), cx)?
-                .observation
-                .as_ref()?
-                .spaces
-                .first()?;
-            Some(space.tabs.get(tab)?.key().clone())
+            let monitor = Monitor::find(Some(target), cx)?;
+            let space = monitor.observation.as_ref()?.spaces.first()?;
+            Some(monitor.place(surface())?.key(space.tabs.get(tab)?).clone())
         };
         // Both hosts name the same split "c", and only the lab picked it.
         assert_eq!(split(cx, "lab", 0), Some(("s".into(), "a".into())));
@@ -552,8 +554,9 @@ fn mouse_and_keyboard_return_to_a_tabs_split_after_a_refresh(cx: &mut gpui::Test
     let (host, cx) = cx.add_window_view(|window, cx| {
         let mut monitor = Monitor::default();
         monitor.publish(workspace_sample());
-        assert!(monitor.select(&("s".into(), "c".into()), surface()));
-        assert!(monitor.select(&("s".into(), "a".into()), surface()));
+        let surface = window.window_handle().window_id();
+        assert!(monitor.select(&("s".into(), "c".into()), surface));
+        assert!(monitor.select(&("s".into(), "a".into()), surface));
         monitor.register(cx);
         crate::sidebar::layout_tests::fixture_window(window, cx)
     });
@@ -561,8 +564,9 @@ fn mouse_and_keyboard_return_to_a_tabs_split_after_a_refresh(cx: &mut gpui::Test
     cx.update(|_, cx| Monitor::current_mut(cx).publish(workspace_sample()));
     let tab = cx.debug_bounds("rex-tab-1").unwrap();
     cx.simulate_click(tab.center(), gpui::Modifiers::default());
-    let selected = |cx: &App| Monitor::current(cx).space().and_then(Space::key).cloned();
-    cx.update(|_, cx| assert_eq!(selected(cx), Some(("s".into(), "c".into()))));
+    host.read_with(cx, |host, cx| {
+        assert_eq!(host.rex_pane_key(cx), Some(("s".into(), "c".into())))
+    });
     cx.update(|window, cx| {
         host.update(cx, |view, cx| {
             assert!(view.step_tab(crate::controls::Command::NextTab, window, cx));

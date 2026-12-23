@@ -68,15 +68,15 @@ pub(super) async fn exercise(
     until(handle, cx, |cx| {
         live(cx, second)
             && Monitor::current(cx)
-                .space()
-                .is_some_and(|s| !before.contains(&s.id))
+                .shown()
+                .is_some_and(|drawn| !before.contains(&drawn.space.id))
     })
     .await
     .context("opening created terminal")?;
     let created = cx.update(|cx| {
         let m = Monitor::current(cx);
-        let workspace = m.space()?;
-        eprintln!("rex_created={} {}", workspace.id, workspace.label);
+        let drawn = m.shown()?;
+        eprintln!("rex_created={} {}", drawn.space.id, drawn.space.label);
         m.input_view().map(Entity::entity_id)
     });
     handle.update(cx, |host, _, _| {
@@ -144,14 +144,17 @@ async fn select_external_tab(handle: Handle, cx: &mut AsyncApp, before: &[Arc<st
             monitor.session.health() == Health::Live,
             "lost the local roster"
         );
-        let Some(space) = monitor.space().filter(|s| !before.contains(&s.id)) else {
+        let Some(drawn) = monitor
+            .shown()
+            .filter(|drawn| !before.contains(&drawn.space.id))
+        else {
             ensure!(
                 live(cx, monitor.device.as_deref().context("missing device")?),
                 "lost the initial shell"
             );
             return Ok(false);
         };
-        ensure!(space.tabs.len() == 1, "unexpected initial tab count");
+        ensure!(drawn.space.tabs.len() == 1, "unexpected initial tab count");
         // Login can exit before attachment or send its last frame to an attached view.
         Ok(monitor.input_health(cx) == Some(Health::Error)
             || monitor.input_view().is_some_and(|v| v.read(cx).ended()))
@@ -166,13 +169,14 @@ async fn select_external_tab(handle: Handle, cx: &mut AsyncApp, before: &[Arc<st
             "lost the local roster"
         );
         Ok(monitor
-            .space()
-            .is_some_and(|s| !before.contains(&s.id) && s.tabs.len() == 2))
+            .shown()
+            .is_some_and(|drawn| !before.contains(&drawn.space.id) && drawn.space.tabs.len() == 2))
     })
     .await
     .context("observing external tab")?;
     let key = handle.update(cx, |view, window, cx| -> Result<_> {
-        let space = Monitor::current(cx).space().context("missing workspace")?;
+        let monitor = Monitor::current(cx);
+        let space = monitor.shown().context("missing workspace")?.space;
         ensure!(
             space
                 .tab()

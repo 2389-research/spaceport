@@ -188,10 +188,8 @@ impl Devices {
                 return Ok(());
             }
             let id = monitor
-                .observation
-                .as_ref()
-                .and_then(|o| o.spaces.first())
-                .and_then(|space| space.key().cloned())
+                .shown()
+                .map(|drawn| drawn.key.clone())
                 .context("missing terminal")?;
             ensure!(
                 view.preview_rex_pane(&id, window, cx),

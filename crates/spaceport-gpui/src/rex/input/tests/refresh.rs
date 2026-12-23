@@ -17,7 +17,7 @@ fn a_refresh_keeps_input_on_the_picked_split(cx: &mut gpui::TestAppContext) {
         };
         let picked: Key = ("s".into(), "c".into());
         let focused: Key = ("s".into(), "b".into());
-        let shown = |monitor: &Monitor| monitor.space().and_then(|space| space.key()).cloned();
+        let shown = |monitor: &Monitor| monitor.drawn(surface()).map(|drawn| drawn.key.clone());
         let mut monitor = Monitor::default();
         monitor.publish(sample());
         assert!(monitor.select(&picked, surface()));
@@ -31,9 +31,10 @@ fn a_refresh_keeps_input_on_the_picked_split(cx: &mut gpui::TestAppContext) {
             #[cfg(all(target_os = "macos", feature = "integration-test"))]
             socket: Arc::default(),
             key: picked.clone(),
-            window: "w1".into(),
             mailbox,
+            surface: surface(),
             view,
+            window: "w1".into(),
             ended: false,
             _pending: Arc::new(()),
         });

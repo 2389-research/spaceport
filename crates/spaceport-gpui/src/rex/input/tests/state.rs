@@ -39,9 +39,10 @@ fn active_for(
             #[cfg(all(target_os = "macos", feature = "integration-test"))]
             socket: Arc::default(),
             key: key.clone(),
-            window: window.into(),
             mailbox: mailbox.clone(),
+            surface: host.window_id,
             view: view.clone(),
+            window: window.into(),
             ended: false,
             _pending: Arc::new(()),
         },
@@ -81,9 +82,10 @@ fn attached_split(
         #[cfg(all(target_os = "macos", feature = "integration-test"))]
         socket: Arc::default(),
         key: picked.clone(),
-        window: "w1".into(),
-        view: terminal_view(host, id, link, cx),
         mailbox: mailbox.clone(),
+        surface: host.window_id,
+        view: terminal_view(host, id, link, cx),
+        window: "w1".into(),
         ended: false,
         _pending: Arc::new(()),
     });

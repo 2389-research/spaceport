@@ -20,9 +20,10 @@ fn a_device_parks_only_its_newest_streams(cx: &mut gpui::TestAppContext) {
                 #[cfg(all(target_os = "macos", feature = "integration-test"))]
                 socket: Arc::default(),
                 key: ("s".into(), block.into()),
-                window: "w1".into(),
                 mailbox: mailbox.clone(),
+                surface: surface(),
                 view,
+                window: "w1".into(),
                 _pending: Arc::new(()),
                 ended: false,
             });

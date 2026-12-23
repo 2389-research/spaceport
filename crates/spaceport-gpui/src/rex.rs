@@ -26,6 +26,9 @@ pub(crate) mod fleet;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod hosts;
 mod navigation;
+mod selection;
+pub(crate) use selection::Drawn;
+use selection::Selection;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod presets;
 pub(crate) mod recovery;
@@ -72,6 +75,10 @@ pub(crate) struct Monitor {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     input: input::Input,
     pub(crate) observation: Option<Observation>,
+    /// Where this device points while no window draws it: the pane a launch
+    /// restored, or the first workspace of its roster. A window starts from
+    /// this place and keeps its own from then on.
+    own: Selection,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     parked: VecDeque<input::Active>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -93,15 +100,16 @@ pub(crate) struct Monitor {
     #[cfg(all(target_os = "macos", feature = "integration-test"))]
     pub(crate) screen_socket: Option<std::os::unix::net::UnixStream>,
     screens: panes::Samples,
-    selected: Option<Arc<str>>,
     /// The connection record the runtime owns: this device's generation,
     /// health, retry place and streams. The window holds the view of it and
     /// never mints a generation or ends a connection of its own.
     pub(crate) session: Session,
-    /// The one window that draws this device's surface. Closing it, or
-    /// showing Herdr in its place, leaves the device observant and shown by
-    /// no window until one picks it up again.
-    surface: Option<gpui::WindowId>,
+    /// The windows drawing this device's surface, each with its own place in
+    /// the roster and the one that picked last standing last. A device with
+    /// none draws nothing and types nothing; showing Herdr releases their
+    /// streams and keeps their places, and the device stays observant until a
+    /// window picks it up again.
+    surfaces: Vec<selection::Surface>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     tasks: Vec<gpui::Task<()>>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -239,17 +247,16 @@ fn observation_report(cx: &App) -> Option<Value> {
         "roster":observation.map(|o|&o.roster)
     });
     if let Some(health) = monitor.screens.health {
-        reply["selected"]=monitor.space().and_then(|s|{
-            let tab=s.tab()?;
-            let key=tab.key();
-            let frame=monitor.screen(key,s.revision);
+        reply["selected"]=monitor.shown().map(|drawn|{
+            let (space,tab,key)=(drawn.space,drawn.tab,drawn.key);
+            let frame=monitor.screen(key,space.revision);
             let state=match (monitor.session.health(),health,frame){
-                (Health::Live,_,_) if !tab.current().supported || monitor.unavailable(key,s.revision)=>Health::Error,
+                (Health::Live,_,_) if !drawn.pane.supported || monitor.unavailable(key,space.revision)=>Health::Error,
                 (Health::Live,Health::Live,None)=>Health::Connecting,
                 (Health::Live,state,_)=>state,
                 (state,_,_)=>state,
             };
-            Some(json!({"session_id":key.0.as_ref(),"window_id":tab.id.as_deref(),"block_id":key.1.as_ref(),"state":state,"read_only":true,"panes":tab.panes.len(),"columns":frame.map(|f|f.width),"rows":frame.map(|f|f.height)}))
+            json!({"session_id":key.0.as_ref(),"window_id":tab.id.as_deref(),"block_id":key.1.as_ref(),"state":state,"read_only":true,"panes":tab.panes.len(),"columns":frame.map(|f|f.width),"rows":frame.map(|f|f.height)})
         }).unwrap_or_default();
     }
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -274,49 +281,11 @@ impl Monitor {
         self.view != View::Herdr
     }
 
-    /// Whether `window` is the one window that draws this device's surface.
-    /// The device keeps its observation and its selection; only the window
-    /// holding the surface paints it, so two windows never share one view.
-    pub(crate) fn shows(&self, window: gpui::WindowId) -> bool {
-        self.visible() && self.surface == Some(window)
-    }
-
-    /// Claims the surface for `window` when no window holds it, which is how a
-    /// window opening after the last one closed brings a device back on screen.
-    pub(crate) fn claim_unheld(&mut self, window: gpui::WindowId) {
-        if self.surface.is_none() {
-            self.take_surface(window);
-        }
-    }
-
-    /// Gives the surface to `window`, and gives the streams of the window it
-    /// came from back to the server: those views belong to that window's
-    /// frames, so they are not reused here.
-    pub(crate) fn take_surface(&mut self, surface: gpui::WindowId) {
-        if self.surface == Some(surface) {
-            return;
-        }
-        self.surface = Some(surface);
-        #[cfg(any(target_os = "macos", target_os = "linux"))]
-        {
-            self.resume_input = false;
-            self.input.release();
-            self.parked.clear();
-        }
-    }
-
-    /// Gives the surface back only if `window` was the one holding it, which
-    /// is what a closing window asks.
-    pub(crate) fn release_window(&mut self, window: gpui::WindowId) {
-        if self.surface == Some(window) {
-            self.release_surface();
-        }
-    }
-
-    /// Ends this window's hold on the surface. Nothing samples or types until
-    /// a window shows the device again; the sessions stay where they are.
-    pub(crate) fn release_surface(&mut self) {
-        self.surface = None;
+    /// Ends what this device holds for its surface: one input attachment and
+    /// the parked views of the window it came from. Nothing types into it
+    /// until a window takes the surface again; the sessions stay where they
+    /// are, and so does the observation.
+    fn release_streams(&mut self) {
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         {
             self.resume_input = false;
@@ -349,7 +318,10 @@ impl Monitor {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn choosing(surface: gpui::WindowId) -> Self {
         Self {
-            surface: Some(surface),
+            surfaces: vec![selection::Surface {
+                selection: None,
+                window: surface,
+            }],
             view: View::Choosing,
             ..Self::default()
         }
@@ -362,18 +334,12 @@ impl Monitor {
     pub(crate) fn samples_screens(&self) -> bool {
         self.screens.health.is_some()
     }
-    pub(crate) fn publish(&mut self, mut observation: Observation) {
+    pub(crate) fn publish(&mut self, observation: Observation) {
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         let reconnected = self.session.health() != Health::Live;
-        if self.observation.is_none() && self.selected.is_none() {
-            self.selected = observation.spaces.first().map(|s| s.id.clone());
-        }
-        if let Some(old) = &self.observation {
-            for space in &mut observation.spaces {
-                if let Some(previous) = old.spaces.iter().find(|s| s.id == space.id) {
-                    space.restore(previous);
-                }
-            }
+        if self.observation.is_none() && self.own.space().is_none() {
+            self.own
+                .start_at(observation.spaces.first().map(|s| s.id.clone()));
         }
         self.session.verified();
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
