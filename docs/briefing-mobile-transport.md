@@ -1,6 +1,8 @@
 # Briefing on mobile: conversation access is blocked
 
-**Decision for [#720](https://github.com/2389-research/spaceport/issues/720): proceed with the roster and the existing interactive terminal. Do not enable native conversation access on Apple or Android.** This is a source review at `f1ad2cc151`, not a live device test. It covers Pi, Claude Code, Codex and every other provider. No phone conversation route meets the conditions below.
+**Decision for [#720](https://github.com/2389-research/spaceport/issues/720): proceed with the roster and the existing interactive terminal. Do not enable native conversation access on Apple or Android** until a mobile conversation route exists. This is a source review at `f1ad2cc151`, not a live device test. It covers Pi, Claude Code, Codex and every other provider. No phone conversation route meets the conditions below.
+
+**Updated 2026-12-22 (#1658):** the operator directed that Briefing is mobile-first ("the idea came from mobile, so it's most important there") and reopened [#720](https://github.com/2389-research/spaceport/issues/720) to decide the mobile conversation transport and trust boundary. The route is undecided, not approved: while it stays open, the roster works as below, native conversation access stays blocked, and [#742](https://github.com/2389-research/spaceport/issues/742) stays blocked until a route meets the five pieces of evidence below. The R2 build order moves ahead of desktop-first; see [#1658](https://github.com/2389-research/spaceport/issues/1658).
 
 A phone can tell you that an agent is waiting. It cannot infer the original question, whether the agent expects an answer, or what that answer would authorize. Use the normal Terminal shortcut. Do not build a second terminal, scrape scrollback or inject generated text.
 
@@ -33,4 +35,4 @@ Reopen only with all five pieces of evidence:
 4. Record provider-by-operation support. Read access is not write access; a working agent does not imply steering support.
 5. Exercise the claims against synthetic peers, including a revoked device and a request replaced during review. A refused action must dispatch nothing.
 
-The all-client R2 decision [#800](https://github.com/2389-research/spaceport/issues/800) stays open unless these checks pass or the owner explicitly reschedules mobile conversation work. No new service or release-scope change is implied.
+The all-client R2 decision [#800](https://github.com/2389-research/spaceport/issues/800) stays open unless these checks pass or the owner explicitly reschedules mobile conversation work — the owner did reschedule it mobile-first on 2026-12-22 ([#1658](https://github.com/2389-research/spaceport/issues/1658)): the mobile route decision (#720) comes first. No new service or release-scope change is implied.

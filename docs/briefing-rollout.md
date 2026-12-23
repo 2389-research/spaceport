@@ -43,7 +43,9 @@ client's normal settings diagnostics. Do not rewrite unrelated settings.
 4. **Gate actions separately.** Disabling steering must leave reading intact.
    An entry preference never authorizes answers, approvals, steering, search
    or new tasks. [Mobile decision #720](https://artifacts.folk-fujita.ts.net/p/spaceport-briefing-mobile-transport/)
-   keeps native conversation operations unavailable. Use the existing TUI.
+   is reopened (operator, 2026-12-22; [#1658](https://github.com/2389-research/spaceport/issues/1658))
+   to decide the mobile conversation route; until a route exists, native
+   conversation operations stay unavailable — use the existing TUI.
 
 ## Evidence for the six native runs (#770–775)
 
