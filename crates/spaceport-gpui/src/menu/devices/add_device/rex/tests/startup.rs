@@ -110,16 +110,27 @@ fn a_device_the_user_already_opened_is_passed_over(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_launch_with_a_second_window_leaves_the_device_to_the_user(cx: &mut TestAppContext) {
+fn a_launch_with_a_second_window_still_opens_its_device(cx: &mut TestAppContext) {
     let (view, cx) = launch(cx, vec![host("lab", true)], None);
-    let _other = cx.add_window(fixture_window);
-    cx.update(|window, cx| {
-        view.update(cx, |view, cx| {
+    let other = cx.add_window(fixture_window);
+    // Read each window's endpoint as the launch will: no window is leased yet.
+    let base: &TestAppContext = cx;
+    base.update(|cx| {
+        view.update(cx, |view, _| {
             view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local;
-            assert!(!view.open_next_rex(window, cx));
-            assert!(cx.global::<Devices>().pending.is_none());
-            assert_eq!(cx.global::<Devices>().startup.len(), 1);
         });
+        assert!(
+            other
+                .update(cx, |view, _, _| {
+                    view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local
+                })
+                .is_ok()
+        );
+        Devices::start_next(cx);
+        assert!(cx.global::<Devices>().pending.is_some());
+        assert!(cx.global::<Devices>().startup.is_empty());
+        // The launch connects without claiming a surface in either window.
+        assert!(Monitor::try_current(cx).is_none());
     });
 }
 

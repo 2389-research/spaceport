@@ -109,9 +109,17 @@ impl Selection {
 }
 
 impl Monitor {
+    /// Whether `window` holds this device's surface, whether or not the
+    /// device is showing it. A window that already holds it keeps it, and a
+    /// device's own retry lands in a holder rather than taking a surface from
+    /// another window.
+    pub(crate) fn holds(&self, window: gpui::WindowId) -> bool {
+        self.surfaces.iter().any(|surface| surface.window == window)
+    }
+
     /// Whether `window` draws this device's surface.
     pub(crate) fn shows(&self, window: gpui::WindowId) -> bool {
-        self.visible() && self.surfaces.iter().any(|s| s.window == window)
+        self.visible() && self.holds(window)
     }
 
     /// Whether any window draws this device, which is what makes its screens

@@ -49,7 +49,9 @@ impl SpaceportWindow {
 
     /// Opens a device the app lost, without a gesture behind it. The device
     /// must still be saved, and the attempt is refused by the same rules a
-    /// person's reconnect follows, so the two can never run at once.
+    /// person's reconnect follows, so the two can never run at once. The
+    /// retry lands in a window holding the device's surface, or in any window
+    /// while none draws it; it never claims a surface in another window.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn recover_rex(
         &mut self,
@@ -60,10 +62,9 @@ impl SpaceportWindow {
         let busy = cx
             .try_global::<Devices>()
             .is_none_or(|devices| devices.pending.is_some());
-        if !self.rex_enabled
-            || self.device_setup_unavailable().is_some()
-            || busy
-            || !super::single_window(cx)
+        let held_elsewhere = Monitor::find(Some(target), cx)
+            .is_some_and(|monitor| monitor.drawn_by_any() && !monitor.holds(self.window_id));
+        if !self.rex_enabled || self.device_setup_unavailable().is_some() || busy || held_elsewhere
         {
             return false;
         }
