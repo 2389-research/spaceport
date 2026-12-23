@@ -109,9 +109,17 @@ impl Selection {
 }
 
 impl Monitor {
+    /// Whether `window` holds this device's surface, whether or not the
+    /// device is showing it. A window that already holds it keeps it, and a
+    /// device's own retry lands in a holder rather than taking a surface from
+    /// another window.
+    pub(crate) fn holds(&self, window: gpui::WindowId) -> bool {
+        self.surfaces.iter().any(|surface| surface.window == window)
+    }
+
     /// Whether `window` draws this device's surface.
     pub(crate) fn shows(&self, window: gpui::WindowId) -> bool {
-        self.visible() && self.surfaces.iter().any(|s| s.window == window)
+        self.visible() && self.holds(window)
     }
 
     /// Whether any window draws this device, which is what makes its screens
@@ -290,6 +298,21 @@ impl Monitor {
             self.release_streams();
         }
         self.place_mut(window);
+    }
+
+    /// Gives `window`'s hold on every device back to the fleet, so a window
+    /// that closed while another device was in front does not leave a dead
+    /// entry on the device it held behind it.
+    pub(crate) fn release_window_everywhere(window: gpui::WindowId, cx: &mut gpui::App) {
+        let targets: Vec<Option<String>> = Self::all(cx)
+            .into_iter()
+            .map(|monitor| monitor.device.as_deref().map(str::to_owned))
+            .collect();
+        for target in targets {
+            if let Some(monitor) = Self::find_mut(target.as_deref(), cx) {
+                monitor.release_window(window);
+            }
+        }
     }
 
     /// Gives the surface back only if `window` was one of the windows holding

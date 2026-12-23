@@ -110,16 +110,76 @@ fn a_device_the_user_already_opened_is_passed_over(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_launch_with_a_second_window_leaves_the_device_to_the_user(cx: &mut TestAppContext) {
+fn a_launch_skips_a_window_filling_a_device_form(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        crate::bind_keys(cx);
+        crate::rex_feature::install(true, cx);
+        let mut devices = Devices::default();
+        devices.remember(host("lab", true));
+        devices.queue_startup();
+        cx.set_global(devices);
+    });
+    let a = cx.add_window(fixture_window);
+    let b = cx.add_window(fixture_window);
+    for handle in [&a, &b] {
+        assert!(
+            handle
+                .update(cx, |view, _, _| {
+                    view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local
+                })
+                .is_ok()
+        );
+    }
+    let first = cx.windows().first().map(|handle| handle.window_id());
+    let (busy, free) = if Some(a.window_id()) == first {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    assert!(
+        busy.update(cx, |view, window, cx| {
+            view.open_device_setup(window, cx);
+            view.menu.device_setup.is_some()
+        })
+        .unwrap_or(false),
+        "the first window did not open its device form"
+    );
+    cx.update(Devices::start_next);
+    cx.update(|cx| {
+        assert!(
+            cx.global::<Devices>().pending.is_some(),
+            "a window holding the device form stalled the launch"
+        );
+        assert!(cx.global::<Devices>().startup.is_empty());
+    });
+    assert!(
+        free.read_with(cx, |view, _| view.menu.device_setup.is_none())
+            .unwrap_or(false)
+    );
+}
+
+#[gpui::test]
+fn a_launch_with_a_second_window_still_opens_its_device(cx: &mut TestAppContext) {
     let (view, cx) = launch(cx, vec![host("lab", true)], None);
-    let _other = cx.add_window(fixture_window);
-    cx.update(|window, cx| {
-        view.update(cx, |view, cx| {
+    let other = cx.add_window(fixture_window);
+    // Read each window's endpoint as the launch will: no window is leased yet.
+    let base: &TestAppContext = cx;
+    base.update(|cx| {
+        view.update(cx, |view, _| {
             view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local;
-            assert!(!view.open_next_rex(window, cx));
-            assert!(cx.global::<Devices>().pending.is_none());
-            assert_eq!(cx.global::<Devices>().startup.len(), 1);
         });
+        assert!(
+            other
+                .update(cx, |view, _, _| {
+                    view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local
+                })
+                .is_ok()
+        );
+        Devices::start_next(cx);
+        assert!(cx.global::<Devices>().pending.is_some());
+        assert!(cx.global::<Devices>().startup.is_empty());
+        // The launch connects without claiming a surface in either window.
+        assert!(Monitor::try_current(cx).is_none());
     });
 }
 

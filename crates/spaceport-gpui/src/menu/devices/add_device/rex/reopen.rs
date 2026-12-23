@@ -19,6 +19,10 @@ pub(crate) struct Landing {
     pub(crate) resumed: Resume,
     pub(crate) restore: Option<super::Key>,
     pub(crate) shown: Option<super::Key>,
+    /// The device this connect verified. The landing claims and selects on
+    /// this device's monitor, never on whichever device a second window put
+    /// in front while the connect ran.
+    pub(crate) target: String,
 }
 
 /// Who asked for a connection, and so who it may take the keyboard from.
@@ -49,7 +53,9 @@ impl SpaceportWindow {
 
     /// Opens a device the app lost, without a gesture behind it. The device
     /// must still be saved, and the attempt is refused by the same rules a
-    /// person's reconnect follows, so the two can never run at once.
+    /// person's reconnect follows, so the two can never run at once. The
+    /// retry lands in a window holding the device's surface, or in any window
+    /// while none draws it; it never claims a surface in another window.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn recover_rex(
         &mut self,
@@ -60,10 +66,9 @@ impl SpaceportWindow {
         let busy = cx
             .try_global::<Devices>()
             .is_none_or(|devices| devices.pending.is_some());
-        if !self.rex_enabled
-            || self.device_setup_unavailable().is_some()
-            || busy
-            || !super::single_window(cx)
+        let held_elsewhere = Monitor::find(Some(target), cx)
+            .is_some_and(|monitor| monitor.drawn_by_any() && !monitor.holds(self.window_id));
+        if !self.rex_enabled || self.device_setup_unavailable().is_some() || busy || held_elsewhere
         {
             return false;
         }
@@ -115,6 +120,7 @@ impl SpaceportWindow {
             resumed,
             restore,
             shown,
+            target,
         } = landing;
         let person = keys == Keys::Person;
         if person && (add || self.menu.page == Some(super::super::Page::Devices)) {
@@ -128,12 +134,12 @@ impl SpaceportWindow {
         if !visible
             && person
             && !add
-            && let Some(target) = moved_to.as_deref()
+            && let Some(moved) = moved_to.as_deref()
         {
             if matches!(&resumed, Resume::Open { .. }) {
-                Monitor::foreground(Some(target), cx);
+                Monitor::foreground(Some(moved), cx);
             }
-            self.resume_rex_layout(resumed, cx);
+            self.resume_rex_layout(Some(&target), resumed, cx);
             return;
         }
         if !visible {
@@ -141,14 +147,14 @@ impl SpaceportWindow {
         }
         if person && self.menu.page.is_none() {
             // Only the pane the request started from takes the keys back.
-            self.restore_rex_pane(shown.as_ref(), restore == shown, window, cx);
+            self.restore_rex_pane(Some(&target), shown.as_ref(), restore == shown, window, cx);
             // A launch that had no pane of its own opens the one the last quit
             // saved, and says so when that pane cannot come back.
             if shown.is_none() && !add {
-                self.resume_rex_layout(resumed, cx);
+                self.resume_rex_layout(Some(&target), resumed, cx);
             }
         } else {
-            self.show_rex_pane(shown.as_ref(), cx);
+            self.show_rex_pane(Some(&target), shown.as_ref(), cx);
         }
     }
 
@@ -216,13 +222,15 @@ impl SpaceportWindow {
     /// the user opens the pane. A pane the device no longer has is named as
     /// gone, and one whose ID now belongs to another terminal is not opened in
     /// its place.
-    fn resume_rex_layout(&mut self, resumed: Resume, cx: &mut Context<Self>) {
+    fn resume_rex_layout(&mut self, target: Option<&str>, resumed: Resume, cx: &mut Context<Self>) {
         match resumed {
             Resume::Open { key, scroll } => {
-                if scroll > 0 {
-                    Monitor::current_mut(cx).hold_restore_scroll(&key, scroll);
+                if scroll > 0
+                    && let Some(monitor) = Monitor::find_mut(target, cx)
+                {
+                    monitor.hold_restore_scroll(&key, scroll);
                 }
-                self.show_rex_pane(Some(&key), cx);
+                self.show_rex_pane(target, Some(&key), cx);
             }
             Resume::None => {}
             Resume::Missing => self.show_flash(Flash::hint(fl!("sidebar-rex-restore-missing")), cx),

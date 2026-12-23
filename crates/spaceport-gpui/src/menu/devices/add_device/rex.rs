@@ -480,14 +480,6 @@ fn can_install(ready: &Ready, reconnecting: bool, cx: &App) -> bool {
     }
 }
 
-fn single_window(cx: &App) -> bool {
-    cx.windows()
-        .iter()
-        .filter(|window| window.downcast::<SpaceportWindow>().is_some())
-        .count()
-        == 1
-}
-
 impl SpaceportWindow {
     pub(super) fn submit_rex_device(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(form) = &self.menu.device_setup else {
@@ -590,14 +582,13 @@ impl SpaceportWindow {
         };
         let add = saved.is_none();
         let connected = Monitor::find(Some(&target), cx);
+        // A request claims its surface when the device lands: a window that
+        // already holds it keeps it, and this window claims its own place
+        // beside it, so another open window never refuses the request.
         let refusal = if devices.pending.is_some() {
             Some(fl!("add-device-rex-busy"))
         } else if connected.is_some_and(|m| add || m.stale_device().is_none()) {
             Some(fl!("add-device-rex-duplicate"))
-        } else if !single_window(cx)
-            || Monitor::find(None, cx).is_some_and(|m| !m.choosing_a_destination())
-        {
-            Some(fl!("add-device-rex-window"))
         } else {
             None
         };
@@ -699,7 +690,7 @@ impl SpaceportWindow {
                     return;
                 }
                 match result {
-                    Ok(ready) if single_window(cx) && can_install(&ready, reconnecting, cx) => {
+                    Ok(ready) if can_install(&ready, reconnecting, cx) => {
                         let shown = this.rex_pane_key(cx);
                         let old = Monitor::find(Some(&destination), cx);
                         let visible = old.is_some_and(Monitor::visible);
@@ -717,7 +708,7 @@ impl SpaceportWindow {
                             .try_global::<Devices>()
                             .map_or(Resume::None, |devices| devices.resume(&destination, cx));
                         if resume {
-                            this.resume_rex_input(shown.as_ref(), window, cx);
+                            this.resume_rex_input(&destination, shown.as_ref(), window, cx);
                         } else if keys == Keys::Startup {
                             // The launch connects and selects; it never claims
                             // a surface or a page someone else holds.
@@ -730,6 +721,7 @@ impl SpaceportWindow {
                                     resumed,
                                     restore,
                                     shown,
+                                    target: destination,
                                 },
                                 add,
                                 visible,
@@ -740,7 +732,7 @@ impl SpaceportWindow {
                     }
                     outcome => {
                         let refusal = outcome.err().unwrap_or_else(|| {
-                            Refusal::new(Failure::Unreachable, fl!("add-device-rex-window"))
+                            Refusal::new(Failure::Unreachable, fl!("add-device-rex-failed"))
                         });
                         if add && let Some(form) = &mut this.menu.device_setup {
                             form.step = Step::Form;

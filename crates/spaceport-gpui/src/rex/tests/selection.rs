@@ -238,7 +238,7 @@ fn a_quit_saves_one_windows_pane_and_reopens_it(cx: &mut TestAppContext) {
         panic!("the recorded pane did not resolve")
     };
     first.update_in(&mut first_cx, |view, window, cx| {
-        view.resume_rex_input(Some(&key), window, cx);
+        view.resume_rex_input("lab", Some(&key), window, cx);
         assert_eq!(view.rex_pane_key(cx), Some(key.clone()));
         assert_eq!(scroll, 0);
     });

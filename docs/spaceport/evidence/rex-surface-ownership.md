@@ -68,10 +68,16 @@ back.
   therefore not exercised; the slice prevents that state instead of defining
   it. The device still holds one input attachment, which follows the window
   that picked last.
-- `single_window` in `menu/devices/add_device/rex.rs` still refuses a
-  connection request while more than one window is open. The refusal also keeps
-  several fixtures from reaching a real socket, so it needs its own change with
-  fixtures that do not depend on it.
+- `single_window` in `menu/devices/add_device/rex.rs` still refused a
+  connection request while more than one window was open. The refusal also kept
+  several fixtures from reaching a real socket, so slice 1 left it for its own
+  change with fixtures that do not depend on it.
+
+  Lifted by g1622 (#1711): the refusal and its `add-device-rex-window` message
+  are gone. Add Device, Reopen, launch-open and automatic retry work with more
+  than one window open; a closed window releases its hold on every device in
+  the fleet, a landing claims the device it connected to rather than the front
+  one, and an automatic retry lands in the window holding the device's surface.
 - No native or live Rex check was added: no mockup or before/after capture
   applies, because the change is which window draws an existing surface rather
   than a new control.

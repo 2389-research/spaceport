@@ -116,16 +116,24 @@ fn reconnect(device: Option<&str>, cx: &mut App) -> bool {
     {
         return false;
     }
-    cx.windows()
+    let windows: Vec<_> = cx
+        .windows()
         .into_iter()
-        .find_map(|handle| handle.downcast::<crate::SpaceportWindow>())
-        .is_some_and(|handle| {
-            // A busy picker or another device opening defers this attempt.
-            // A successful start hands responsibility to the opening task.
-            handle
-                .update(cx, |view, window, cx| !view.recover_rex(target, window, cx))
-                .unwrap_or(false)
-        })
+        .filter_map(|handle| handle.downcast::<crate::SpaceportWindow>())
+        .collect();
+    if windows.is_empty() {
+        return false;
+    }
+    // The window holding this device's surface takes the retry; while no
+    // window holds it, the first window may claim it. A busy picker or another
+    // device opening defers this attempt: no window took it, so the supervisor
+    // keeps its place.
+    let opened = windows.iter().any(|handle| {
+        handle
+            .update(cx, |view, window, cx| view.recover_rex(target, window, cx))
+            .unwrap_or(false)
+    });
+    !opened
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]

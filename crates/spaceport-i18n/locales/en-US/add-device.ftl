@@ -36,7 +36,6 @@ add-device-rex-load = Could not read saved Rex devices.
 add-device-rex-connect = Connect
 add-device-rex-disconnect = Disconnect
 add-device-rex-empty = No saved Rex devices.
-add-device-rex-window = Use a single Spaceport window to connect Rex.
 # A saved device the app opened at launch could not be reached. Its Connect
 # stays in Devices; only a device that verified before retries by itself.
 add-device-rex-startup-failed = Could not open { $device } at startup. Connect it again from Devices.

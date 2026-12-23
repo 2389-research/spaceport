@@ -8,6 +8,8 @@ mod address;
 mod disconnect_destination;
 mod manage;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+mod multi_window;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod presets;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod readdress_confirm;
@@ -183,14 +185,12 @@ fn add_request_survives_local_retry_and_expires_on_detach(cx: &mut TestAppContex
 }
 
 #[gpui::test]
-fn adding_another_target_checks_window_ownership_instead_of_refusing_the_host(
-    cx: &mut TestAppContext,
-) {
+fn a_second_window_lets_the_asking_window_begin_adding_a_target(cx: &mut TestAppContext) {
     cx.update(|cx| {
         crate::rex_feature::install(true, cx);
         cx.set_global(Devices::default());
     });
-    // Two windows prevent SSH setup so this test never reads the real catalog.
+    // The window already open is not the one asking for a device.
     let _other = cx.add_window(fixture_window);
     let (view, cx) = cx.add_window_view(fixture_window);
     view.update_in(cx, |view, window, cx| {
@@ -200,19 +200,30 @@ fn adding_another_target_checks_window_ownership_instead_of_refusing_the_host(
         monitor.publish(crate::rex::tests::sample());
         monitor.register(cx);
         view.open_device_setup(window, cx);
-        for (target, expected) in [
-            ("office", fl!("add-device-rex-window")),
-            ("lab", fl!("add-device-rex-duplicate")),
-        ] {
-            view.join_rex(target.into(), String::new(), None, Keys::Person, window, cx);
-            assert_eq!(
-                view.menu
-                    .device_setup
-                    .as_ref()
-                    .and_then(|form| form.error.as_ref()),
-                Some(&expected)
-            );
-        }
+        // A target already connected here is still refused as a duplicate.
+        assert!(!view.join_rex("lab".into(), String::new(), None, Keys::Person, window, cx));
+        assert_eq!(
+            view.menu
+                .device_setup
+                .as_ref()
+                .and_then(|form| form.error.as_ref()),
+            Some(&fl!("add-device-rex-duplicate"))
+        );
+        // A new target starts in the asking window with the second window open.
+        assert!(view.join_rex(
+            "office".into(),
+            "Office".into(),
+            None,
+            Keys::Person,
+            window,
+            cx
+        ));
+        let Some(form) = view.menu.device_setup.as_ref() else {
+            panic!("the device form closed")
+        };
+        assert_eq!(form.error, None);
+        assert!(matches!(form.step, Step::RexConnecting(_)));
+        assert!(cx.global::<Devices>().pending.is_some());
     });
 }
 
@@ -295,8 +306,6 @@ fn device_review_stale_actions_follow_the_host(cx: &mut TestAppContext) {
             monitor.register(cx);
         }
     });
-    // Keep connection setup inside the window-count refusal path.
-    let _other = cx.add_window(fixture_window);
     let (view, cx) = cx.add_window_view(fixture_window);
     cx.simulate_resize(size(px(390.), px(720.)));
     view.update_in(cx, |view, window, cx| {
@@ -312,12 +321,14 @@ fn device_review_stale_actions_follow_the_host(cx: &mut TestAppContext) {
     // rows: its panel, then its disconnect, then its reconnect.
     cx.simulate_keystrokes("up up up up enter");
     cx.update(|_, cx| {
-        assert_eq!(
-            cx.global::<Devices>().error,
-            Some(fl!("add-device-rex-window"))
-        );
+        // The reconnect row starts a request for the stale device.
+        assert!(cx.global::<Devices>().pending.is_some());
+        assert!(cx.global::<Devices>().error.is_none());
         assert_eq!(Monitor::current(cx).device.as_deref(), Some("lab"));
     });
+    // With that request settled, the row below it disconnects the device.
+    cx.update(|_, cx| cx.global_mut::<Devices>().pending = None);
+    cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
     cx.simulate_keystrokes("down enter");
     cx.update(|_, cx| {
         assert!(Monitor::find(Some("office"), cx).is_none());

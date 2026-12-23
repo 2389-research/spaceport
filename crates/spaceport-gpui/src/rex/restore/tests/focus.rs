@@ -153,6 +153,7 @@ async fn an_app_initiated_reconnect_never_claims_the_keyboard(cx: &mut gpui::Tes
                     resumed: Resume::None,
                     restore: Some(key("b")),
                     shown: Some(key("b")),
+                    target: "lab".into(),
                 },
                 false,
                 true,

@@ -1,6 +1,6 @@
 // ABOUTME: Open the Rex devices a launch opted into, one at a time, at startup.
 // ABOUTME: Use the verified connect path, and never take the surface or the keys from a user.
-use super::{Devices, Keys, Monitor, single_window};
+use super::{Devices, Keys, Monitor};
 use crate::SpaceportWindow;
 use gpui::{prelude::*, *};
 
@@ -19,11 +19,11 @@ impl Devices {
             .collect();
     }
 
-    /// Offers the launch's queue the next device. One Rex surface belongs to
-    /// one window, and a launch whose user is already connecting asked for
-    /// that connection first, so either leaves the queue for the next event
-    /// rather than racing it. Nothing is dropped: a device the launch cannot
-    /// open now stays queued.
+    /// Offers the launch's queue the next device. The launch never claims a
+    /// surface, so any open window may ask for the next device; a launch whose
+    /// user is already connecting asked for that connection first, so either
+    /// leaves the queue for the next event rather than racing it. Nothing is
+    /// dropped: a device the launch cannot open now stays queued.
     pub(crate) fn start_next(cx: &mut App) {
         let queued = cx
             .try_global::<Self>()
@@ -31,17 +31,21 @@ impl Devices {
         if !queued || !crate::rex_feature::enabled(cx) {
             return;
         }
-        let mut windows = cx
+        // A window holding a device form open leaves the launch's queue for
+        // the next window that can ask, so one form never stalls the launch.
+        let windows: Vec<_> = cx
             .windows()
             .into_iter()
-            .filter_map(|handle| handle.downcast::<SpaceportWindow>());
-        let Some(window) = windows.next() else {
-            return;
-        };
-        if windows.next().is_some() {
-            return;
+            .filter_map(|handle| handle.downcast::<SpaceportWindow>())
+            .collect();
+        for window in windows {
+            let asked = window
+                .update(cx, |view, window, cx| view.open_next_rex(window, cx))
+                .unwrap_or(false);
+            if asked {
+                return;
+            }
         }
-        let _ = window.update(cx, |view, window, cx| view.open_next_rex(window, cx));
     }
 }
 
@@ -57,7 +61,6 @@ impl SpaceportWindow {
         if !self.rex_enabled
             || self.device_setup_unavailable().is_some()
             || self.menu.device_setup.is_some()
-            || !single_window(cx)
             || cx
                 .try_global::<Devices>()
                 .is_none_or(|devices| devices.pending.is_some())
