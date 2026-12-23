@@ -213,8 +213,9 @@ pub(crate) struct DeviceRef<'a> {
 
 /// What a preset would do, and where. `device` is the saved label once the
 /// binding resolves; the target it resolved from stays here for a launch to
-/// name and is never serialized, so no reader prints an address.
-#[derive(Debug, Serialize)]
+/// name and is never serialized or printed by `Debug`, so no reader prints an
+/// address.
+#[derive(Serialize)]
 pub(crate) struct Preview {
     pub(crate) agent: Option<String>,
     pub(crate) arguments: usize,
@@ -230,6 +231,23 @@ pub(crate) struct Preview {
     /// more than one device did.
     #[serde(skip)]
     pub(crate) target: Option<String>,
+}
+
+impl std::fmt::Debug for Preview {
+    /// Every field but the saved target: a debug print never shows an address.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Preview")
+            .field("agent", &self.agent)
+            .field("arguments", &self.arguments)
+            .field("device", &self.device)
+            .field("directory", &self.directory)
+            .field("environment", &self.environment)
+            .field("layout", &self.layout)
+            .field("name", &self.name)
+            .field("problems", &self.problems)
+            .field("steps", &self.steps)
+            .finish()
+    }
 }
 
 impl Preview {
