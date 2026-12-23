@@ -291,13 +291,14 @@ extension SessionScreen {
                 terminalSurface(width: width, wide: wide, sidebar: sidebar, expandedWidth: expandedWidth,
                                 column: column, sidebarAnimation: sidebarAnimation, compactOpen: compactOpen)
                     .padding(.bottom, useBottomInset ? min(12, geometry.safeAreaInsets.bottom) : 0)
-                    .ignoresSafeArea(.container, edges: useBottomInset ? .bottom : [])
                     .ignoresSafeArea(.keyboard, edges: keyboardBeforeNavigation == nil ? [] : .bottom)
                     .accessibilityHidden(compactOpen)
                     .allowsHitTesting(!compactOpen)
                     .offset(x: travel)
             }
+            // The swipe boundary must include the toolbar's full bottom margin.
             .clipped()
+            .ignoresSafeArea(.container, edges: useBottomInset ? .bottom : [])
             .onChange(of: connection.generation) { _, _ in browserDrag = 0 }
             .onChange(of: wide) { _, _ in browserDrag = 0 }
             .onChange(of: browser.workspace) { _, workspace in

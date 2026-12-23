@@ -52,6 +52,18 @@ final class SessionLayoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(count, 2 * SessionLayout.keysPerPage(width: 393))
     }
 
+    func testHardwareKeysKeepFullTargetsAndPageBetweenHistoryAndKeyboard() {
+        let keys = TerminalKeyPages.hardware
+        XCTAssertEqual(keys.keys, [.esc, .left, .up, .down, .right, .enter])
+        let width: CGFloat = 375 - 92
+        XCTAssertEqual(SessionLayout.keyRow(width: width, keyCount: keys.keys.count, hardwareKeyboard: true), .paged)
+        XCTAssertEqual(SessionLayout.keysPerPage(width: width, hardwareKeyboard: true), 4)
+        XCTAssertEqual(SessionLayout.keyRow(width: 423 - 92, keyCount: keys.keys.count, hardwareKeyboard: true), .paged)
+        XCTAssertEqual(SessionLayout.keyRow(width: 424 - 92, keyCount: keys.keys.count, hardwareKeyboard: true), .flat)
+        XCTAssertEqual(SessionLayout.keyRow(width: 183, keyCount: keys.keys.count, hardwareKeyboard: true), .compact)
+        XCTAssertEqual(keys.compactMenuKeys, Array(keys.keys.dropFirst()))
+    }
+
     func testHardwareKeyboardCollapsesTheRowToTheKeysHardwareLacks() {
         // A software keyboard stands tall; a hardware keyboard leaves only its
         // thin accessory bar; hidden reports zero and decides nothing.

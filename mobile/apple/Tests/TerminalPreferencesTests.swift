@@ -6,6 +6,21 @@ import XCTest
 
 final class TerminalPreferencesTests: XCTestCase {
     @MainActor
+    func testHardwareToolbarFitsHistoryAndKeyboardOnBothDuoDisplays() {
+        for width: CGFloat in [320, 375, 390, 420, 423, 424, 670] {
+            for history in 0...2 {
+                let toolbar = SessionToolbar(width: width, keyboard: false, hardwareKeyboard: true,
+                                             modifiers: .constant(0), sendKey: { _, _ in }, toggleKeyboard: {},
+                                             back: history > 0 ? {} : nil, forward: history > 1 ? {} : nil)
+                let host = UIHostingController(rootView: toolbar)
+                let size = host.sizeThatFits(in: CGSize(width: width, height: 100))
+                XCTAssertLessThanOrEqual(size.width, width, "Width \(width), history buttons \(history)")
+                XCTAssertEqual(size.height, SessionToolbar.rowHeight)
+            }
+        }
+    }
+
+    @MainActor
     func testToolbarUsesOneRowAtPhoneAndTabletWidths() {
         for width: CGFloat in [208, 320, 375, 669, 951] {
             let sidebar = SessionLayout.sidebarWidth(in: width, regular: width >= 600)

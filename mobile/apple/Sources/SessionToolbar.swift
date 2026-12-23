@@ -31,11 +31,11 @@ struct SessionToolbar: View {
             if keyboard { SessionChrome.keyboard.ignoresSafeArea(edges: .bottom) }
         }
         .overlay(alignment: .top) { if keyboard { Divider() } }
-        .onChange(of: keys) { _, _ in keyPage = 0 }
+        .onChange(of: displayedKeys) { _, _ in keyPage = 0 }
     }
 
-    /// The configured keys in display order, from the saved flat list.
-    private var allKeys: [TerminalKey] { keys.keys }
+    private var displayedKeys: TerminalKeyPages { hardwareKeyboard ? .hardware : keys }
+    private var allKeys: [TerminalKey] { displayedKeys.keys }
 
     /// The row's width with the trail buttons subtracted: what both the
     /// ladder decision and the pager's page sizing measure against.
@@ -48,25 +48,17 @@ struct SessionToolbar: View {
             if let back { trailButton("Previous pane", symbol: "chevron.backward", action: back) }
             if let forward { trailButton("Next pane in history", symbol: "chevron.forward", action: forward) }
             Group {
-                if hardwareKeyboard {
-                    minimalKeyStrip
-                } else {
-                    switch SessionLayout.keyRow(width: keyRowWidth, keyCount: allKeys.count) {
-                    case .compact:
-                        compactKeyStrip
-                    case .paged:
-                        keyStrip
-                    case .shrunk:
-                        HStack(spacing: 0) {
-                            ForEach(Array(allKeys.enumerated()), id: \.offset) { _, key in
-                                keycap(key, shrunk: true).frame(maxWidth: .infinity)
-                            }
-                        }
-                    case .flat:
-                        HStack(spacing: 0) {
-                            ForEach(Array(allKeys.enumerated()), id: \.offset) { _, key in
-                                keycap(key).frame(maxWidth: .infinity)
-                            }
+                let row = SessionLayout.keyRow(width: keyRowWidth, keyCount: allKeys.count,
+                                               hardwareKeyboard: hardwareKeyboard)
+                switch row {
+                case .compact:
+                    compactKeyStrip
+                case .paged:
+                    keyStrip
+                case .flat, .shrunk:
+                    HStack(spacing: 0) {
+                        ForEach(Array(allKeys.enumerated()), id: \.offset) { _, key in
+                            keycap(key, shrunk: row == .shrunk).frame(maxWidth: .infinity)
                         }
                     }
                 }
@@ -91,23 +83,12 @@ struct SessionToolbar: View {
         .terminalCapsule(docked: keyboard, interactive: true)
     }
 
-    /// With a hardware keyboard attached, only the keys the hardware lacks:
-    /// Escape, the arrows and Return, at full size.
-    private var minimalKeyStrip: some View {
-        HStack(spacing: 0) {
-            ForEach(Array([TerminalKey.esc, .left, .up, .down, .right, .enter].enumerated()),
-                    id: \.offset) { _, key in
-                keycap(key).frame(maxWidth: .infinity)
-            }
-        }
-    }
-
     private var compactKeyStrip: some View {
         HStack(spacing: 0) {
             keycap(.esc)
-            if !keys.compactMenuKeys.isEmpty {
+            if !displayedKeys.compactMenuKeys.isEmpty {
                 Menu {
-                    ForEach(keys.compactMenuKeys, id: \.self) { key in
+                    ForEach(displayedKeys.compactMenuKeys, id: \.self) { key in
                         Button { activate(key) } label: {
                             if isArmed(key) { Label(key.title, systemImage: "checkmark") }
                             else { Text(key.title) }
@@ -123,7 +104,7 @@ struct SessionToolbar: View {
     }
 
     private var keyStrip: some View {
-        let perPage = SessionLayout.keysPerPage(width: keyRowWidth)
+        let perPage = SessionLayout.keysPerPage(width: keyRowWidth, hardwareKeyboard: hardwareKeyboard)
         let pages = pages(of: perPage)
         // Clamp against pages shrinking when the width drops or keys are edited.
         let current = min(keyPage, pages.count - 1)
@@ -136,7 +117,7 @@ struct SessionToolbar: View {
             ForEach(Array(pages.enumerated()), id: \.offset) { index, pageKeys in
                 HStack(spacing: 0) {
                     ForEach(Array(pageKeys.enumerated()), id: \.offset) { _, key in
-                        keycap(key, shrunk: true).accessibilityAction(named: "Next key page") {
+                        keycap(key, shrunk: !hardwareKeyboard).accessibilityAction(named: "Next key page") {
                             withAnimation { keyPage = (current + 1) % pages.count }
                         }
                     }
