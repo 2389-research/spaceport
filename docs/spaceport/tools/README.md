@@ -49,6 +49,45 @@ These tools check structural consistency and that each evidence reference names 
 
 Like `check`, this is navigation and presence checking only: it repeats recorded statuses and paths, and never shows that a cited command ran.
 
+## Qualification probes
+
+The shell scripts in this directory are not part of the specification gate and
+run no check above. Each one drives a real Rex endpoint from an isolated Spaceport
+sandbox and leaves its private directory behind for review:
+[`probe-rex-macos.sh`](probe-rex-macos.sh) a disposable local server,
+[`probe-rex-ssh.sh`](probe-rex-ssh.sh) an authorized Linux fixture, and
+[`probe-rex-direct.sh`](probe-rex-direct.sh) one built-in Tailscale HTTPS origin.
+
+`probe-rex-direct.sh` is the direct-transport journey, and it is the vehicle for
+the `direct-https-interactive` scenario in the
+[failure harness index](../evidence/rex-failure-scenarios.json). It takes an
+explicit Spaceport binary and one endpoint:
+
+```sh
+bash docs/spaceport/tools/probe-rex-direct.sh /absolute/path/to/spaceport https://<node>.<tailnet>.ts.net
+```
+
+The endpoint must be a Rex built-in HTTPS origin: the node's complete MagicDNS
+name, port 443, no path and no user part, lowercase after the app's own
+normalization. The script then checks the client's identity rules on both
+channels, and drives Add Device, the saved catalog, the roster, first paint and a
+reconnect through the native window in a private root, with its own `HOME`,
+`XDG_*`, `TMPDIR` and Herdr socket paths so no user configuration, daemon or
+Herdr client is read. It records the transport, the server version, the api
+revision and the abilities this client negotiated in that root's `doctor.json`,
+which quotes no address, account or terminal text. The binary must be built on
+macOS with `--features integration-test`, because the window fixture exists only
+in that build.
+
+`--gate` runs the refusals alone and dials nothing. Each refusal has its own
+exit code, so a report states which happened rather than quoting a message: 2 usage, 3 endpoint, 4 binary, 5 platform, 6 a saved
+device in the sandbox that is not this endpoint, 7 identity, 8 the window
+fixture, and 9 a journey step this build cannot run against a direct endpoint.
+Paste, large output, shared input and create have no such vehicle yet; they are
+named in the run's step table and the run exits 9 for all of them instead of
+reporting them as run. Keep the private root private: it holds the saved device, the window logs
+and the qualification record of whatever this run did.
+
 ## Reproducibility
 
 The pinned requirement records the JSON Schema validator version used to check the package. It is not an application dependency. The standard-library tests include negative fixtures for cycles, duplicate IDs/keys, non-finite JSON, path escape, missing evidence, unresolved completion gates and unsafe outcome claims.

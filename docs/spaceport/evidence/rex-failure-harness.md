@@ -2,7 +2,7 @@
 
 **Every failure and load scenario #1053 names is listed once, with one command
 to run it. Twenty-seven of them are deterministic and run offline in this crate; the
-other nine need a live fixture server, a native window or a physical event, and
+other ten need a live fixture server, a native window or a physical event, and
 are `not_run` below with the reason and the command that would run them.**
 The deterministic run itself starts no Rex server, socket, tunnel or window, and
 reads no personal daemon or configuration. The one live scenario with a built
@@ -178,6 +178,15 @@ that would produce the evidence; the reason says why it did not run here.
   is fresh or explicitly stale, and no queued command replays. Requires an
   actual overnight sleep of the machine.
   `bash docs/spaceport/tools/probe-rex-macos.sh /absolute/path/to/rex --app`
+- `direct-https-interactive` · RX02 · RX08 · RX09 · RX10 · RX12 · RX14 · RX15 ·
+  native — one direct Tailscale origin verifies on both channels and then
+  carries Add Device, the saved device, the roster, first paint and a reconnect
+  in a private sandbox, with the transport, server version, api revision and
+  negotiated abilities recorded. Needs one verified `*.ts.net` Rex endpoint and
+  the native window; the first real run is slice 3. Paste, large output, shared
+  input and create have no vehicle against a direct endpoint yet, so the probe
+  names them and exits 9.
+  `bash docs/spaceport/tools/probe-rex-direct.sh /absolute/path/to/spaceport https://<node>.<tailnet>.ts.net`
 
 An offline result never stands in for one of these. D81 records each Rex
 platform leg separately, so a replay that passes here says nothing about a
@@ -201,6 +210,11 @@ Rust fixture in `crates/test-support/rex.rs`
   except the fixture socket and denying writes outside the root. The Rust fixture
   clears the environment the same way and restricts its socket to its owner, which
   the client requires.
+- The direct probe opens no socket at all and runs no `sandbox-exec`: its
+  transport is one verified Tailscale origin, which is its network egress, so
+  its private root holds the state, the logs and the qualification record, and
+  the signed-in tailnet user decides whether the endpoint answers. It starts no
+  Rex server and reads no address from a user's catalog.
 - SSH with `BatchMode=yes`, `StrictHostKeyChecking=yes` against a private
   `UserKnownHostsFile`, no agent or X11 forwarding, `ControlMaster=no`, no
   configured forwards and no remote command.
@@ -305,3 +319,12 @@ later slice added the private server fixture in `crates/test-support/rex.rs` and
 the two scenarios built on it
 ([fixture scenarios](../tools/rex-fixture.md)); it ran no server either, so
 `fixture-restart-reconcile` stays `not_run` with a built, ignored test behind it.
+
+The direct-transport slice added `direct-https-interactive` and
+[`probe-rex-direct.sh`](../tools/probe-rex-direct.sh). It ran that probe's
+`--gate` only, which dials nothing: the refusals for a non-tailnet origin, a
+relative binary and a bad flag each returned their own code, and the sandbox
+started from a private root with no saved device. No Tailscale endpoint was
+dialed for this slice, so the scenario stays `not_run` with the command above
+behind it, and the paste, large-output, shared-input and create steps have no
+direct-endpoint vehicle yet.

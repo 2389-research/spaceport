@@ -354,6 +354,16 @@
       "proofs": [],
       "reason": "Requires an actual overnight sleep of the machine; no clock is simulated in the client.",
       "expect": "After a sleep, the next observation is fresh or explicitly stale, and no queued command replays."
+    },
+    {
+      "id": "direct-https-interactive",
+      "rx": ["RX02", "RX08", "RX09", "RX10", "RX12", "RX14", "RX15"],
+      "channel": "native",
+      "kind": "live",
+      "command": "bash docs/spaceport/tools/probe-rex-direct.sh /absolute/path/to/spaceport https://<node>.<tailnet>.ts.net",
+      "proofs": [],
+      "reason": "Needs one verified *.ts.net Rex endpoint and the native window, and the first real run is slice 3. Paste, large output, shared input and create still have no vehicle against a direct endpoint, so the probe names them and exits 9.",
+      "expect": "One direct Tailscale origin verifies on both channels and then carries Add Device, the saved device, the roster, first paint and a reconnect in a private sandbox, with the transport, server version, api revision and negotiated abilities recorded."
     }
   ]
 }
