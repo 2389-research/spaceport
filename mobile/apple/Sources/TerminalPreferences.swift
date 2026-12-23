@@ -14,7 +14,7 @@ enum TerminalPreferences {
 
 enum TerminalKey: String, CaseIterable {
     case ctrl, shift, alt, esc, tab, shiftTab, enter, backspace, delete
-    case up, down, left, right, home, end, pageUp, pageDown
+    case up, down, left, shiftLeft, right, home, end, pageUp, pageDown
     case insert, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12
 
     var title: String {
@@ -22,6 +22,7 @@ enum TerminalKey: String, CaseIterable {
         case .ctrl: "Control"
         case .esc: "Escape"
         case .shiftTab: "Shift Tab"
+        case .shiftLeft: "Shift Left Arrow"
         case .up, .down, .left, .right: "\(rawValue.capitalized) Arrow"
         case .pageUp: "Page Up"
         case .pageDown: "Page Down"
@@ -44,6 +45,7 @@ enum TerminalKey: String, CaseIterable {
         case .up: "↑"
         case .down: "↓"
         case .left: "←"
+        case .shiftLeft: "⇧←"
         case .right: "→"
         case .pageUp: "PgUp"
         case .pageDown: "PgDn"
@@ -62,6 +64,7 @@ enum TerminalKey: String, CaseIterable {
         case .ctrl: .arm(2)
         case .alt: .arm(4)
         case .shiftTab: .key("Tab", 1)
+        case .shiftLeft: .key("Left", 1)
         case .pageUp: .key("PageUp", 0)
         case .pageDown: .key("PageDown", 0)
         case .f1, .f2, .f3, .f4, .f5, .f6, .f7, .f8, .f9, .f10, .f11, .f12:

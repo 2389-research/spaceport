@@ -357,6 +357,14 @@ One incoming file can wait on each device. Attach or discard it to make room for
 Closing the composer during an upload cancels delivery and preserves the draft.
 
 Set the terminal text size and choose your toolbar keys in Settings. Swipe the keys for more controls. Drag vertically on the terminal to scroll.
+
+On iOS and Android, open **Settings → Toolbar Keys** and choose **Shift Left Arrow** for a one-tap **⇧←**.
+On iOS, tap a slot to change it. On Android, tap **Add key**. Your existing toolbar stays as saved until you edit it.
+
+Tap a web address or linked text in a live terminal to review its destination.
+Choose **Open** to hand the HTTP or HTTPS address to your device, or **Cancel** to stay in the terminal.
+Check the address before opening. Android treats uninterrupted text across full rows as one address.
+
 Each window keeps its two most recently opened sessions in memory. Browsing Home keeps the current terminal attached.
 On iOS, opening a third session from Home asks before the least recently used one ends with its unsent draft.
 Shortcuts and widgets refuse to open a session if doing so would discard a draft.

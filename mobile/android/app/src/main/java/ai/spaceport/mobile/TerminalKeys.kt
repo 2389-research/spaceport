@@ -20,6 +20,7 @@ internal enum class TerminalKey(val saved: String, val title: String, val keycap
     BACKSPACE("backspace", "Backspace", "⌫", KeyAction.Send("Backspace", 0)),
     DELETE("delete", "Delete", "Del", KeyAction.Send("Delete", 0)),
     LEFT("left", "Left Arrow", "←", KeyAction.Send("Left", 0)),
+    SHIFT_LEFT("shiftLeft", "Shift Left Arrow", "⇧←", KeyAction.Send("Left", 1)),
     UP("up", "Up Arrow", "↑", KeyAction.Send("Up", 0)),
     DOWN("down", "Down Arrow", "↓", KeyAction.Send("Down", 0)),
     RIGHT("right", "Right Arrow", "→", KeyAction.Send("Right", 0)),

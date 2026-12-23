@@ -68,6 +68,13 @@ final class TerminalPreferencesTests: XCTestCase {
         }
     }
 
+    func testShiftLeftIsOneSavedKeyAndLeavesLeftAlone() throws {
+        let layout = try XCTUnwrap(TerminalKeyPages(rawValue: "shiftLeft,left"))
+        XCTAssertEqual(layout.keys.map(\.keycap), ["⇧←", "←"])
+        XCTAssertEqual(layout.keys.map(\.action), [.key("Left", 1), .key("Left", 0)])
+        XCTAssertEqual(TerminalKeyPages(rawValue: layout.rawValue), layout)
+    }
+
     func testCustomKeysSurviveSavingAndDeletingSlots() throws {
         // The model is one flat ordered list; the storage groups it in threes.
         let keys = try XCTUnwrap(TerminalKeyPages(rawValue: "shiftTab,shift,alt|left,pageDown,right"))
