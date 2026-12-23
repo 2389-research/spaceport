@@ -212,7 +212,7 @@ slower crosses the recorded number and fails by name.
   per record), measures the fastest first-paint restore quiet and slowed, and
   applies the cell's own budget rule (1.5× the quiet floor): the slowed floor
   crosses the budget and the miss names the cell and the number it crossed.
-  Measured 2026-12-22 on this machine: release quiet floor 595.0 µs, slowed
+  Measured 2026-12-23 on this machine: release quiet floor 595.0 µs, slowed
   5 102.7 µs against an 892.6 µs budget; test-profile quiet floor 7 097.8 µs,
   slowed 19 277.5 µs against 10 646.7 µs. A budget miss from the environment
   was also printed by name: `SPACEPORT_REX_PERF_FIRST_PAINT_US=1` failed with
