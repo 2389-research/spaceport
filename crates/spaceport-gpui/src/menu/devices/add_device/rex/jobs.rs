@@ -110,7 +110,7 @@ impl Devices {
         self.reads.push(answer);
         cx.background_spawn(async move {
             wait.await
-                .unwrap_or_else(|_| Err(crate::i18n::fl!("add-device-rex-presets-load")))
+                .unwrap_or_else(|_| Err(presets::ReadError::Abandoned))
         })
     }
 

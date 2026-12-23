@@ -8,7 +8,7 @@ use crate::sidebar::layout_tests::fixture_window;
 use spaceport_control_protocol::protocol::rex::{Effect, Outcome};
 use std::prelude::v1::test;
 
-use super::super::presets::{self as panel, Entry, Panel};
+use super::super::presets::{self as panel, Entry, Panel, ReadError};
 
 /// The saved device every fixture preset binds by its label.
 fn devices() -> [DeviceRef<'static>; 1] {
@@ -520,8 +520,8 @@ fn a_refused_read_says_so_instead_of_claiming_an_empty_list(cx: &mut TestAppCont
         view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local;
         view.command(crate::Command::Sessions, window, cx);
     });
-    let message = fl!("add-device-rex-presets-load");
-    assert!(cx.update(|_, cx| { cx.global_mut::<Devices>().answer_preset_read(Err(message)) }));
+    let refused = ReadError::Presets(crate::rex::presets::Error::UnsafePath);
+    assert!(cx.update(|_, cx| { cx.global_mut::<Devices>().answer_preset_read(Err(refused)) }));
     cx.run_until_parked();
     redraw(cx);
     assert!(cx.debug_bounds("rex-presets-error").is_some());

@@ -26,9 +26,21 @@ pub(super) struct Entry {
     pub(super) preview: Preview,
 }
 
-/// What one read of the presets answers: the rows to show, or the words a
-/// failure is shown with.
-pub(super) type Read = Result<Vec<Entry>, String>;
+/// Why one read of the presets could not be shown: the preset file or the
+/// saved catalog, kept whole so the panel words the refusal by variant.
+#[derive(Debug, thiserror::Error)]
+pub(super) enum ReadError {
+    #[error(transparent)]
+    Presets(#[from] presets::Error),
+    /// The read went away before any answer came (a test never answering).
+    #[cfg(test)]
+    #[error("the preset read did not answer")]
+    Abandoned,
+}
+
+/// What one read of the presets answers: the rows to show, or the reason the
+/// read was refused.
+pub(super) type Read = Result<Vec<Entry>, ReadError>;
 
 #[derive(Default)]
 pub(super) struct Panel {
@@ -92,7 +104,7 @@ impl Panel {
                 self.entries = Some(entries);
                 self.error = None;
             }
-            Err(message) => self.error = Some(message),
+            Err(error) => self.error = Some(read_failure(&error)),
         }
     }
 
@@ -109,7 +121,7 @@ impl Panel {
 /// devices. Run on the background executor: it reads the state directory, the
 /// saved catalog and what this machine holds at each directory and agent.
 pub(super) fn read() -> Read {
-    read_entries().map_err(|error| read_failure(&error))
+    read_entries().map_err(ReadError::Presets)
 }
 
 fn read_entries() -> Result<Vec<Entry>, presets::Error> {
@@ -134,11 +146,15 @@ fn read_entries() -> Result<Vec<Entry>, presets::Error> {
 
 /// Why a read of the preset file was refused, in the panel's words. Matched
 /// by variant, never by its message: the log's sentence is not the panel's.
-fn read_failure(error: &presets::Error) -> String {
+fn read_failure(error: &ReadError) -> String {
     match error {
-        presets::Error::Hosts(_) => fl!("add-device-rex-load"),
-        presets::Error::Schema { .. } => fl!("add-device-rex-presets-schema"),
-        _ => fl!("add-device-rex-presets-load"),
+        ReadError::Presets(presets::Error::Hosts(_)) => fl!("add-device-rex-load"),
+        ReadError::Presets(presets::Error::Schema { .. }) => {
+            fl!("add-device-rex-presets-schema")
+        }
+        ReadError::Presets(_) => fl!("add-device-rex-presets-load"),
+        #[cfg(test)]
+        ReadError::Abandoned => fl!("add-device-rex-presets-load"),
     }
 }
 
