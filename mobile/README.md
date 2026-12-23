@@ -360,6 +360,7 @@ Set the terminal text size and choose your toolbar keys in Settings. Swipe the k
 
 On iOS and Android, open **Settings → Toolbar Keys** and choose **Shift Left Arrow** for a one-tap **⇧←**.
 On iOS, tap a slot to change it. On Android, tap **Add key**. Your existing toolbar stays as saved until you edit it.
+Older builds show the default toolbar if your layout contains **⇧←**. Editing it there replaces your saved layout.
 
 Tap a web address or linked text in a live terminal to review its destination.
 Choose **Open** to hand the HTTP or HTTPS address to your device, or **Cancel** to stay in the terminal.

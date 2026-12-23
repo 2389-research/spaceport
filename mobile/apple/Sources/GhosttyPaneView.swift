@@ -186,9 +186,14 @@ final class PhoneGhosttyView: UITerminalView {
         tappedLink = nil
     }
 
-    fileprivate func confirmLink(_ url: URL) {
+    private var linkPresenter: UIViewController? {
         guard !accessibilityElementsHidden, let presenter = window?.rootViewController,
-              presenter.presentedViewController == nil else { return }
+              presenter.presentedViewController == nil else { return nil }
+        return presenter
+    }
+
+    fileprivate func confirmLink(_ url: URL) {
+        guard let presenter = linkPresenter else { return }
         let dialog = UIAlertController(title: "Open link?", message: url.absoluteString, preferredStyle: .alert)
         dialog.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         dialog.addAction(UIAlertAction(title: "Open", style: .default) { [weak self] _ in
@@ -201,10 +206,11 @@ final class PhoneGhosttyView: UITerminalView {
         presenter.present(dialog, animated: true)
     }
 
-    private func showLinkFailure() {
-        guard let presenter = window?.rootViewController, presenter.presentedViewController == nil else { return }
+    func showLinkFailure() {
+        guard let presenter = linkPresenter else { return }
         let alert = UIAlertController(title: "Could not open link", message: nil, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
+        linkDialog = alert
         presenter.present(alert, animated: true)
     }
 

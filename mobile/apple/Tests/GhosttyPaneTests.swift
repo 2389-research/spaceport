@@ -6,6 +6,23 @@ import XCTest
 
 @MainActor
 final class GhosttyPaneTests: XCTestCase {
+    func testOnlyTheVisibleTerminalPresentsALateLinkFailure() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let view = PhoneGhosttyView(frame: host.view.bounds)
+        host.view.addSubview(view)
+        view.accessibilityElementsHidden = true
+        view.showLinkFailure()
+        XCTAssertNil(host.presentedViewController)
+        view.accessibilityElementsHidden = false
+        view.showLinkFailure()
+        XCTAssertEqual(host.presentedViewController?.title, "Could not open link")
+    }
+
     func testTapResolvesPrintedAndLabeledWebLinksOnTheLiveSurface() async throws {
         let surface = GhosttyPaneSurface(write: { _ in true }, resize: { _ in })
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
