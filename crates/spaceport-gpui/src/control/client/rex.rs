@@ -674,16 +674,33 @@ fn agent_title(agent: &Agent) -> String {
     }
 }
 
-/// The attention inbox for a person: one line per event, most recently seen
-/// first, and the same document as JSON to settle one by ID.
+/// The attention inbox for a person: a line for each unreadable stretch, then
+/// one line per event, most recently seen first, and the same document as
+/// JSON to settle one by ID.
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub(super) fn attention_output(json: Value) -> crate::Result<Output> {
+    attention_output_at(json, &chrono::Local::now())
+}
+
+/// `attention_output` at `now`, so a gap's ends read in the caller's own time
+/// and a test can pass a fixed offset.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+pub(super) fn attention_output_at<Tz: chrono::TimeZone>(
+    json: Value,
+    now: &chrono::DateTime<Tz>,
+) -> crate::Result<Output>
+where
+    Tz::Offset: std::fmt::Display,
+{
     let document = AttentionDocument::deserialize(&json).map_err(crate::control::Error::Json)?;
     let mut lines = vec![format!(
         "Rex attention  {}  at {}",
         count(document.unread, "unread"),
         document.now
     )];
+    for gap in &document.gaps {
+        lines.push(gap_line(gap, now));
+    }
     for item in &document.items {
         lines.push(item_line(item));
     }
@@ -693,6 +710,37 @@ pub(super) fn attention_output(json: Value) -> crate::Result<Output> {
         status: 0,
         stderr: String::new(),
     })
+}
+
+/// One unreadable stretch on a line of its own, never an event row anybody
+/// could settle: where and when the span runs, and what it means.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+fn gap_line<Tz: chrono::TimeZone>(
+    gap: &crate::rex::attention::Gap,
+    now: &chrono::DateTime<Tz>,
+) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    format!(
+        "gap {}\u{2013}{} ({}): activity not recoverable",
+        gap_when(gap.from, now),
+        gap_when(gap.to, now),
+        field(&gap.target),
+    )
+}
+
+/// One end of a gap in `now`'s timezone: `09:12` on its day, else `Mon 09:12`.
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+fn gap_when<Tz: chrono::TimeZone>(at: u64, now: &chrono::DateTime<Tz>) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    let end = crate::rex::attention::when::at(at, now);
+    match end.day {
+        Some(day) => format!("{day} {}", end.clock),
+        None => end.clock,
+    }
 }
 
 /// What settling one event answered with: the event as it now stands, and how

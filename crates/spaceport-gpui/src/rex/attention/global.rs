@@ -35,13 +35,13 @@ impl Attention {
         crate::preferences::state_dir().map(|dir| dir.join(FILE))
     }
 
-    /// An inbox holding `items`, kept in no file: the events a window shows
-    /// for a test, without the state directory a launch reads. Gated with
+    /// An inbox holding `inbox`, kept in no file: the events and gaps a window
+    /// shows for a test, without the state directory a launch reads. Gated with
     /// `sidebar::layout_tests::rex_inbox`, the test that draws it.
     #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
-    pub(crate) fn seeded(items: Vec<super::Item>) -> Self {
+    pub(crate) fn seeded(inbox: Inbox) -> Self {
         Self {
-            inbox: Inbox::of(items),
+            inbox,
             ..Self::default()
         }
     }
@@ -97,33 +97,44 @@ impl Attention {
         cx.try_global::<Self>()
     }
 
-    /// Reads one device's agents at this reading, keeping what is new, and
-    /// saves the result when it is worth a write.
-    pub(crate) fn note(cx: &mut App, device: Device) {
+    /// Reads one device's agents at this reading, keeping what is new and
+    /// marking a gap when the device's history could not be read, and saves
+    /// the result when it is worth a write.
+    pub(crate) fn note(cx: &mut App, device: Device, instance: Option<&str>) {
         if !cx.has_global::<Self>() {
             return;
         }
         let at = now();
-        let mut added = 0;
+        let mut changed = 0;
         cx.update_global::<Self, _>(|attention, _| {
-            added = attention.inbox.observe(&device, at);
-            if attention.due(added, at) {
+            let gaps = attention.inbox.gaps().len();
+            let added = match instance {
+                Some(instance) => attention.inbox.observe_instance(&device, instance, at),
+                None => attention.inbox.observe(&device, at),
+            };
+            changed = added + attention.inbox.gaps().len().saturating_sub(gaps);
+            if attention.due(changed, at) {
                 attention.saved_at = at;
                 attention.changed();
             }
         });
-        // An event kept is one no window has drawn yet, and a roster arrives
-        // without one; ask for the frame that shows its count.
-        if added > 0 {
+        // An event kept or a gap marked is one no window has drawn yet, and a
+        // roster arrives without one; ask for the frame that shows it.
+        if changed > 0 {
             cx.refresh_windows();
         }
     }
 
-    /// Whether this reading is worth a write: a new event at once, and what
-    /// was already kept once an hour, so its age survives a restart without
-    /// the file being replaced on every roster.
+    /// Whether this reading is worth a write: a new event or gap at once, and
+    /// what was already kept once an hour, so its age survives a restart
+    /// without the file being replaced on every roster.
     fn due(&self, added: usize, at: u64) -> bool {
-        due(added, self.inbox.items().len(), at, self.saved_at)
+        due(
+            added,
+            self.inbox.items().len() + self.inbox.gaps().len(),
+            at,
+            self.saved_at,
+        )
     }
 
     /// The inbox `filter` names, judged at this reading, or an empty document
@@ -136,6 +147,7 @@ impl Attention {
                 now: at,
                 unread: 0,
                 items: Vec::new(),
+                gaps: Vec::new(),
             },
             |attention| attention.inbox.select(filter, at),
         )

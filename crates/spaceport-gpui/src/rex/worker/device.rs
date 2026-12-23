@@ -114,7 +114,12 @@ impl Ready {
         // The roster this device was verified with is read into the inbox at
         // once, so an agent blocked before it was added is found too.
         let initial = monitor.fleet_device();
-        crate::rex::attention::Attention::note(cx, initial);
+        let instance = monitor
+            .observation
+            .as_ref()
+            .and_then(Observation::instance_id)
+            .map(str::to_owned);
+        crate::rex::attention::Attention::note(cx, initial, instance.as_deref());
         monitor.register(cx);
         self.screens.install(target.clone(), cx);
         receive_observations(self.receive, target, cx);

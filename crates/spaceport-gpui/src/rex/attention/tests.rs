@@ -11,9 +11,11 @@ use crate::rex::Health;
 mod acknowledge;
 mod dedup;
 mod filter;
+mod gap;
 mod persisted;
 mod retention;
 mod snooze;
+mod when;
 
 /// The reading every fixture event happens at, so nothing here waits on a
 /// clock.

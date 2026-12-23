@@ -162,7 +162,12 @@ pub(super) fn receive_observations(
                         // change made while the window shows another device is
                         // still found later.
                         let device = monitor.fleet_device();
-                        crate::rex::attention::Attention::note(cx, device);
+                        let instance = monitor
+                            .observation
+                            .as_ref()
+                            .and_then(Observation::instance_id)
+                            .map(str::to_owned);
+                        crate::rex::attention::Attention::note(cx, device, instance.as_deref());
                     }
                     Delivery::Ended(error) => {
                         #[cfg(feature = "integration-test")]
