@@ -365,7 +365,7 @@ async fn type_and_verify(
         ensure!(
             monitor.input_view().is_some(),
             "opening workspace left the terminal in {}",
-            monitor.pane_status(host.window_id, cx)
+            monitor.pane_status(host.read(cx).window_id, cx)
         );
         Ok(())
     })?;
