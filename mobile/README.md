@@ -310,7 +310,11 @@ The keys are one ordered list of up to 16; the toolbar wraps them to fit the scr
 
 The default toolbar carries twelve keys: Control, Alt, Escape, Tab, Shift+Tab, the four arrows, Return, Backspace and Delete — on a phone, two pages of the most common keys. Choose your own set in Settings: one flat list of slots, swipe a slot to remove it.
 
-With a hardware keyboard attached, the toolbar collapses to the six keys that keyboard lacks — Escape, the four arrows and Return — at full size. Spaceport reads the keyboard frame UIKit reports: a software keyboard stands taller than 100 points, while a hardware keyboard leaves only its thin accessory bar. Detaching the keyboard restores the full row and its pages.
+With a hardware keyboard attached, the toolbar shows Escape, the four arrows and Return at full size.
+On iOS, swipe through these keys if they don’t fit beside the pane history buttons.
+Detaching the keyboard restores your configured keys and pages.
+
+Spaceport reads the keyboard frame UIKit reports: a software keyboard stands taller than 100 points, while a hardware keyboard leaves only its thin accessory bar.
 
 In the compact layout, tap the pane name in the header to open Go To. Tap the waiting agent’s name to jump directly.
 In **Agents**, recent visits break ties between equally strong search matches within a section.
@@ -364,7 +368,8 @@ Older builds show the default toolbar if your layout contains **⇧←**. Editin
 
 Tap a web address or linked text in a live terminal to review its destination.
 Choose **Open** to hand the HTTP or HTTPS address to your device, or **Cancel** to stay in the terminal.
-Check the address before opening. Android treats uninterrupted text across full rows as one address.
+Check the address before opening. Both apps can join a web address across full terminal rows.
+On iOS, the first row must already contain a valid web address. The next row must continue at the left edge.
 
 Each window keeps its two most recently opened sessions in memory. Browsing Home keeps the current terminal attached.
 On iOS, opening a third session from Home asks before the least recently used one ends with its unsent draft.

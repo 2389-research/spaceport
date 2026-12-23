@@ -135,7 +135,8 @@ extension SessionWorkflowTests {
             XCTAssertGreaterThanOrEqual(button.frame.height, 44)
             XCTAssertTrue(button.isHittable)
         }
-        toggle.tap()
+        // The center remains tappable even if the browser clips the bottom of the row.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
         let dockGap = keyboard.frame.minY - toggle.frame.maxY
         print("Duo spacing keyboard=\(keyboard.frame) dockedToggle=\(toggle.frame) gap=\(dockGap)")

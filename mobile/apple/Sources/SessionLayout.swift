@@ -49,13 +49,13 @@ enum SessionLayout {
         return keyboard || userCollapsed ? .rail : .full(full)
     }
 
-    static func keyRow(width: CGFloat, keyCount: Int) -> KeyRow {
+    static func keyRow(width: CGFloat, keyCount: Int, hardwareKeyboard: Bool = false) -> KeyRow {
         // The toggle, horizontal padding and gap take 68 points; trail buttons
         // were already subtracted by the caller. Keycaps shrink before the row
         // pages, so a phone keeps every key visible until shrinking cannot fit.
         let available = width - 68
         if CGFloat(keyCount) * 44 <= available { return .flat }
-        if CGFloat(keyCount) * 36 <= available { return .shrunk }
+        if !hardwareKeyboard, CGFloat(keyCount) * 36 <= available { return .shrunk }
         if available >= pagerWidth { return .paged }
         return .compact
     }
@@ -63,10 +63,10 @@ enum SessionLayout {
     /// The smallest useful pager: three shrunk keys, gaps and padding.
     static let pagerWidth: CGFloat = 116
 
-    /// How many shrunk keycaps one pager page carries at this width. Takes the
-    /// same width `keyRow` takes, so trail buttons are already subtracted.
-    static func keysPerPage(width: CGFloat) -> Int {
-        max(1, Int((width - 68 - 8) / 36))
+    /// The hardware strip keeps full-size keys even when it pages.
+    /// The caller has already reserved the history buttons.
+    static func keysPerPage(width: CGFloat, hardwareKeyboard: Bool = false) -> Int {
+        max(1, Int((width - 68 - 8) / (hardwareKeyboard ? 44 : 36)))
     }
 
     /// Whether a hardware keyboard is attached. A connected keyboard proves it
