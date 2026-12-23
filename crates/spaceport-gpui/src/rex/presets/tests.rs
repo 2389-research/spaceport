@@ -14,6 +14,47 @@ fn preset(name: &str) -> Preset {
     }
 }
 
+/// A machine that holds every directory and finds every agent, for a test that
+/// is not about this machine.
+struct Everywhere;
+
+impl Local for Everywhere {
+    fn directory(&self, _directory: &str) -> Located {
+        Located::Directory
+    }
+
+    fn agent(&self, _agent: &str) -> bool {
+        true
+    }
+}
+
+/// The answers a test chooses: the directories this machine holds and what it
+/// holds there, and the agents it finds. Anything else is missing.
+struct Answers {
+    directories: Vec<(&'static str, Located)>,
+    agents: Vec<&'static str>,
+}
+
+impl Local for Answers {
+    fn directory(&self, directory: &str) -> Located {
+        self.directories
+            .iter()
+            .find(|(path, _)| *path == directory)
+            .map_or(Located::Missing, |(_, located)| *located)
+    }
+
+    fn agent(&self, agent: &str) -> bool {
+        self.agents.contains(&agent)
+    }
+}
+
+fn nowhere() -> Answers {
+    Answers {
+        directories: Vec::new(),
+        agents: Vec::new(),
+    }
+}
+
 fn devices() -> [DeviceRef<'static>; 2] {
     [
         DeviceRef {
@@ -52,7 +93,7 @@ fn a_preset_round_trips_and_keeps_argument_boundaries() -> anyhow::Result<()> {
 
 #[test]
 fn a_shell_preset_resolves_to_one_supported_step() {
-    let preview = preset("spaceport").preview(&devices());
+    let preview = preset("spaceport").preview(&devices(), &Everywhere);
     assert_eq!(preview.device.as_deref(), Some("Lab"));
     assert!(preview.every_step_supported(), "{:?}", preview.problems);
     assert_eq!(preview.steps.len(), 1);
@@ -64,7 +105,7 @@ fn a_shell_preset_resolves_to_one_supported_step() {
 fn a_target_binding_resolves_without_printing_the_target() {
     let mut saved = preset("spaceport");
     saved.device = "alex@lab".into();
-    let preview = saved.preview(&devices());
+    let preview = saved.preview(&devices(), &Everywhere);
     assert_eq!(preview.device.as_deref(), Some("Lab"));
     assert!(preview.every_step_supported());
 }
@@ -73,7 +114,7 @@ fn a_target_binding_resolves_without_printing_the_target() {
 fn a_stale_or_ambiguous_binding_is_rejected() {
     let mut stale = preset("spaceport");
     stale.device = "Gone".into();
-    let preview = stale.preview(&devices());
+    let preview = stale.preview(&devices(), &Everywhere);
     assert_eq!(preview.device, None);
     assert_eq!(
         preview.problems,
@@ -92,7 +133,7 @@ fn a_stale_or_ambiguous_binding_is_rejected() {
             target: "Lab",
         },
     ];
-    let preview = preset("spaceport").preview(&crossed);
+    let preview = preset("spaceport").preview(&crossed, &Everywhere);
     assert_eq!(
         preview.problems,
         [Problem::AmbiguousDevice {
@@ -112,7 +153,7 @@ fn every_step_rex_cannot_create_now_is_named() {
         direction: Direction::Rows,
         panes: 3,
     };
-    let preview = saved.preview(&devices());
+    let preview = saved.preview(&devices(), &Everywhere);
     assert!(!preview.every_step_supported());
     let steps: Vec<&str> = preview.steps.iter().map(|step| step.name).collect();
     assert_eq!(
@@ -139,6 +180,116 @@ fn every_step_rex_cannot_create_now_is_named() {
         ]
     );
     assert_eq!(preview.arguments, 2, "the preview counts, never quotes");
+}
+
+#[test]
+fn a_project_directory_this_machine_lacks_is_named() {
+    let mut saved = preset("spaceport");
+    saved.directory = Some("/srv/spaceport".into());
+    let preview = saved.preview(&devices(), &nowhere());
+    assert_eq!(
+        preview.problems,
+        [
+            Problem::UnsupportedDirectory,
+            Problem::DirectoryMissing {
+                directory: "/srv/spaceport".into()
+            },
+        ]
+    );
+
+    let elsewhere = Answers {
+        directories: vec![("/srv/spaceport", Located::File)],
+        agents: Vec::new(),
+    };
+    let preview = saved.preview(&devices(), &elsewhere);
+    assert_eq!(
+        preview.problems,
+        [
+            Problem::UnsupportedDirectory,
+            Problem::DirectoryNotDirectory {
+                directory: "/srv/spaceport".into()
+            },
+        ]
+    );
+    assert_eq!(
+        Problem::DirectoryMissing {
+            directory: "/srv/spaceport".into()
+        }
+        .to_string(),
+        "The project directory /srv/spaceport does not exist on this machine"
+    );
+
+    let here = Answers {
+        directories: vec![("/srv/spaceport", Located::Directory)],
+        agents: Vec::new(),
+    };
+    assert_eq!(
+        saved.preview(&devices(), &here).problems,
+        [Problem::UnsupportedDirectory]
+    );
+}
+
+#[test]
+fn an_agent_this_machine_cannot_find_is_named() {
+    let mut saved = preset("spaceport");
+    saved.agent = Some("claude".into());
+    assert_eq!(
+        saved.preview(&devices(), &nowhere()).problems,
+        [
+            Problem::UnsupportedAgent,
+            Problem::AgentMissing {
+                agent: "claude".into()
+            },
+        ]
+    );
+
+    let found = Answers {
+        directories: Vec::new(),
+        agents: vec!["claude", "/opt/homebrew/bin/claude"],
+    };
+    assert_eq!(
+        saved.preview(&devices(), &found).problems,
+        [Problem::UnsupportedAgent],
+        "a name on PATH is found"
+    );
+
+    saved.agent = Some("/opt/homebrew/bin/claude".into());
+    assert_eq!(
+        saved.preview(&devices(), &found).problems,
+        [Problem::UnsupportedAgent],
+        "an explicit path is found"
+    );
+}
+
+#[test]
+fn every_reason_a_preset_cannot_launch_now_is_reported_at_once() {
+    let mut saved = preset("spaceport");
+    saved.device = "Gone".into();
+    saved.directory = Some("/srv/spaceport".into());
+    saved.agent = Some("claude".into());
+    saved.layout = Layout::Split {
+        direction: Direction::Columns,
+        panes: 2,
+    };
+    let preview = saved.preview(&devices(), &nowhere());
+    assert_eq!(preview.device, None);
+    assert_eq!(
+        preview.problems,
+        [
+            Problem::StaleDevice {
+                device: "Gone".into()
+            },
+            Problem::UnsupportedDirectory,
+            Problem::DirectoryMissing {
+                directory: "/srv/spaceport".into()
+            },
+            Problem::UnsupportedAgent,
+            Problem::AgentMissing {
+                agent: "claude".into()
+            },
+            Problem::UnsupportedLayout,
+        ]
+    );
 }
 
 fn refused(cases: Vec<(Preset, Problem)>) {

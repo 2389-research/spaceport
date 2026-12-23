@@ -1,7 +1,7 @@
 // ABOUTME: Prove preset changes are private, atomic and refused before any write.
 // ABOUTME: Cover duplicates, a missing preset, a corrupt file and two concurrent adds.
 use super::*;
-use crate::rex::presets::{Layout, Problem};
+use crate::rex::presets::{Layout, Local, Located, Problem};
 use std::os::unix::fs::PermissionsExt;
 
 fn preset(name: &str) -> Preset {
@@ -19,6 +19,19 @@ fn preset(name: &str) -> Preset {
 fn state() -> anyhow::Result<tempfile::TempDir> {
     let temp = tempfile::Builder::new().prefix("rex-presets").tempdir()?;
     Ok(temp)
+}
+
+/// A machine with no project directory and no agent, so a preview names both.
+struct Nowhere;
+
+impl Local for Nowhere {
+    fn directory(&self, _directory: &str) -> Located {
+        Located::Missing
+    }
+
+    fn agent(&self, _agent: &str) -> bool {
+        false
+    }
 }
 
 #[test]
@@ -138,6 +151,45 @@ fn a_corrupt_or_newer_file_is_refused_whole() -> anyhow::Result<()> {
         );
         assert_eq!(fs::read(&path)?, bytes, "a refused file is left whole");
     }
+    Ok(())
+}
+
+#[test]
+fn a_refused_preview_leaves_the_preset_file_as_it_was() -> anyhow::Result<()> {
+    let temp = state()?;
+    let dir = temp.path().join("state");
+    let mut saved = preset("spaceport");
+    saved.directory = Some("/srv/spaceport".into());
+    saved.agent = Some("claude".into());
+    add_in(&dir, saved)?;
+    let before = fs::read(dir.join(FILE))?;
+    let devices = [DeviceRef {
+        label: "Lab",
+        target: "alex@lab",
+    }];
+
+    let preview = resolve_in(&dir, "spaceport", &devices, &Nowhere)?;
+    assert_eq!(
+        preview.problems,
+        [
+            Problem::UnsupportedDirectory,
+            Problem::DirectoryMissing {
+                directory: "/srv/spaceport".into()
+            },
+            Problem::UnsupportedAgent,
+            Problem::AgentMissing {
+                agent: "claude".into()
+            },
+        ]
+    );
+    assert!(!preview.every_step_supported());
+    assert_eq!(fs::read(dir.join(FILE))?, before, "a preview only reads");
+
+    assert!(matches!(
+        resolve_in(&dir, "docs", &devices, &Nowhere),
+        Err(Error::Missing)
+    ));
+    assert_eq!(fs::read(dir.join(FILE))?, before);
     Ok(())
 }
 

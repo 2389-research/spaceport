@@ -4,7 +4,7 @@
 //! agent arguments and environment references. A change validates every record
 //! before the atomic replace, so a bad edit leaves the previous file as it was.
 
-use super::{DeviceRef, Error, MAX_PRESETS, Preset, Preview, SCHEMA};
+use super::{DeviceRef, Error, Local, MAX_PRESETS, Machine, Preset, Preview, SCHEMA};
 use serde::{Deserialize, Serialize};
 use std::{
     fs, io,
@@ -42,11 +42,6 @@ pub(crate) fn load() -> Result<Vec<Preset>, Error> {
 /// The preset named `name` as it would launch: its saved device resolved to
 /// the catalog's label, and each requested step marked supported or not.
 pub(crate) fn resolve(name: &str) -> Result<Preview, Error> {
-    let presets = load()?;
-    let preset = presets
-        .iter()
-        .find(|preset| preset.name == name)
-        .ok_or(Error::Missing)?;
     let hosts = crate::rex::hosts::load()?;
     let devices: Vec<DeviceRef<'_>> = hosts
         .iter()
@@ -55,7 +50,23 @@ pub(crate) fn resolve(name: &str) -> Result<Preview, Error> {
             target: &host.target,
         })
         .collect();
-    Ok(preset.preview(&devices))
+    resolve_in(&directory()?, name, &devices, &Machine::here())
+}
+
+/// The same preview from one private directory and the answers a test gives.
+/// Reading is all it does: no command that previews a preset writes one.
+fn resolve_in(
+    dir: &Path,
+    name: &str,
+    devices: &[DeviceRef<'_>],
+    local: &dyn Local,
+) -> Result<Preview, Error> {
+    let presets = load_from(dir)?;
+    let preset = presets
+        .iter()
+        .find(|preset| preset.name == name)
+        .ok_or(Error::Missing)?;
+    Ok(preset.preview(devices, local))
 }
 
 /// Run on the background executor. Refuses a name another preset already uses.

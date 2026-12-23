@@ -75,6 +75,30 @@ fn a_supported_preview_says_so_and_a_stale_one_names_the_binding() {
 }
 
 #[test]
+fn a_preview_names_every_reason_the_machine_adds() {
+    let mut refused = preview();
+    refused.problems = vec![
+        Problem::DirectoryMissing {
+            directory: "/srv/spaceport".into(),
+        },
+        Problem::AgentMissing {
+            agent: "claude".into(),
+        },
+    ];
+    let text = text(&refused);
+    assert!(
+        text.contains(
+            "problem  The project directory /srv/spaceport does not exist on this machine"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("problem  No agent claude is on PATH or at the path given on this machine"),
+        "{text}"
+    );
+}
+
+#[test]
 fn layout_words_read_the_same_as_the_json() {
     assert_eq!(layout_word(Layout::Single), "single");
     assert_eq!(
