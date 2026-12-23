@@ -146,10 +146,10 @@ impl Monitor {
         fresh: &super::Observation,
         identity: &spaceport_rex_client::control::Pin,
     ) -> bool {
-        let Some(tab) = self.space().and_then(|space| space.tab()) else {
+        let Some(drawn) = self.shown() else {
             return false;
         };
-        let key = tab.key();
+        let (tab, key) = (drawn.tab, drawn.key);
         self.session.pin() == Some(identity)
             && tab.id.is_some()
             && fresh.spaces.iter().any(|space| {

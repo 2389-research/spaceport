@@ -105,7 +105,8 @@ impl Ready {
                 monitor.restore_scroll = old.restore_scroll.take();
             }
             if old.session.pin() == Some(&self.identity) {
-                monitor.selected = old.selected.take();
+                monitor.own = std::mem::take(&mut old.own);
+                monitor.surfaces = std::mem::take(&mut old.surfaces);
                 monitor.observation = old.observation.take();
             }
         }

@@ -109,7 +109,9 @@ fn a_lost_reply_that_could_not_be_settled_asks_for_review(cx: &mut gpui::TestApp
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            let Some(request) = Monitor::current_mut(cx).reserve_workspace(None) else {
+            let Some(request) =
+                Monitor::current_mut(cx).reserve_workspace(crate::rex::tests::surface(), None)
+            else {
                 panic!("no request")
             };
             let lost: Result<Applied, Receipt> = Err(Receipt::NeedsReview);

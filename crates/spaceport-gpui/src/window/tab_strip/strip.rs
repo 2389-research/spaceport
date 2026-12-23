@@ -229,14 +229,10 @@ impl SpaceportWindow {
         }
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if let Some(monitor) = crate::rex::Monitor::try_current(cx)
-            && let Some(space) = monitor.space()
+            && let Some(drawn) = monitor.drawn(self.window_id)
         {
-            if let Some(index) = space
-                .tabs
-                .iter()
-                .position(|tab| Some(tab.key()) == space.key())
-            {
-                let selected = &space.tabs[index];
+            if let Some(index) = drawn.space.tabs.iter().position(|tab| tab.holds(drawn.key)) {
+                let selected = &drawn.space.tabs[index];
                 let width = self.tab_width(
                     &selected.label.clone().into(),
                     TabShape {
@@ -260,9 +256,12 @@ impl SpaceportWindow {
                 }
             }
             let faces = self.tab_context(slot, measured.indicators);
-            entries.extend(space.tabs.iter().enumerate().map(|(index, tab)| {
-                let key = tab.key().clone();
-                let selected = space.key() == Some(&key);
+            entries.extend(drawn.space.tabs.iter().enumerate().map(|(index, tab)| {
+                let key = monitor
+                    .pane_in(self.window_id, tab)
+                    .cloned()
+                    .unwrap_or_else(|| tab.key().clone());
+                let selected = drawn.key == &key;
                 let target = monitor.device.as_deref().map(str::to_owned);
                 let id = format!("rex-{target:?}-{}", tab.id.as_deref().unwrap_or(&key.1));
                 let label = if tab.id.is_none() {

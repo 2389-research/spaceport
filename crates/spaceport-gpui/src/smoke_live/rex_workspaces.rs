@@ -135,7 +135,8 @@ async fn verify(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
     click(handle, cx, true)?;
     until(handle, cx, "Rex screen", |host, cx| {
         let monitor = Monitor::current(cx);
-        monitor.space().is_some_and(|space| {
+        monitor.shown().is_some_and(|drawn| {
+            let space = drawn.space;
             host.rex_pane_key(cx)
                 .and_then(|k| monitor.screen(&k, space.revision))
                 .is_some_and(|frame| has_output(frame, "SPACEPORT-BEFORE 界"))

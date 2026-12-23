@@ -33,7 +33,7 @@ fn roster_with(id: &str, blocks: usize) -> spaceport_rex_client::Roster {
 fn a_request_records_its_device_identity_and_fleet_before_it_is_sent() {
     let mut monitor = rex_device();
     monitor.publish(workspace_sample());
-    let Some(request) = monitor.reserve_workspace(None) else {
+    let Some(request) = monitor.reserve_workspace(crate::rex::tests::surface(), None) else {
         panic!("no request")
     };
     assert_eq!(request.ticket.intent().target(), "-fixture");
@@ -58,5 +58,9 @@ fn a_request_records_its_device_identity_and_fleet_before_it_is_sent() {
 fn a_device_that_has_observed_nothing_records_no_request() {
     let mut monitor = rex_device();
     monitor.observation = None;
-    assert!(monitor.reserve_workspace(None).is_none());
+    assert!(
+        monitor
+            .reserve_workspace(crate::rex::tests::surface(), None)
+            .is_none()
+    );
 }

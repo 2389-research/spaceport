@@ -45,22 +45,32 @@ fn a_second_window_draws_no_part_of_the_surface_the_first_one_holds(cx: &mut Tes
 }
 
 #[gpui::test]
-fn picking_the_device_in_another_window_moves_the_surface_to_it(cx: &mut TestAppContext) {
+fn picking_the_device_in_another_window_leaves_the_first_its_own_workspace(
+    cx: &mut TestAppContext,
+) {
     let (owner, cx) = cx.add_window_view(rex_window);
+    resize(cx);
+    assert!(
+        owner.update_in(cx, |view, window, cx| view.select_rex_device_space(
+            Some("-fixture"),
+            "s",
+            window,
+            cx
+        )),
+        "the first window could not open the device"
+    );
     let (other, cx) = cx.add_window_view(fixture_window);
     resize(cx);
     assert!(shows_rex(&owner, cx) && !shows_rex(&other, cx));
-    let moved = other.update_in(cx, |view, window, cx| {
-        view.select_rex_device_space(Some("-fixture"), "s", window, cx)
+    let picked = other.update_in(cx, |view, window, cx| {
+        view.select_rex_device_space(Some("-fixture"), "t", window, cx)
     });
-    assert!(moved, "the second window could not open the device");
-    assert!(!shows_rex(&owner, cx), "the first window kept the surface");
-    assert!(shows_rex(&other, cx));
-    other.read_with(cx, |view, cx| assert_eq!(view.rex_space_id(cx), Some("s")));
-    owner.read_with(cx, |view, cx| {
-        assert_eq!(view.rex_space_id(cx), None);
-        assert_eq!(view.rex_pane_key(cx), None);
-    });
+    assert!(picked, "the second window could not open the device");
+    // One device, two windows, two places: the first keeps the workspace it
+    // showed instead of handing it to the window that picked next.
+    assert!(shows_rex(&owner, cx) && shows_rex(&other, cx));
+    owner.read_with(cx, |view, cx| assert_eq!(view.rex_space_id(cx), Some("s")));
+    other.read_with(cx, |view, cx| assert_eq!(view.rex_space_id(cx), Some("t")));
 }
 
 #[gpui::test]
@@ -76,7 +86,7 @@ fn a_closed_window_gives_the_device_back_and_keeps_its_sessions(cx: &mut TestApp
     cx.update(|_, cx| {
         let monitor = Monitor::current(cx);
         assert!(
-            monitor.surface.is_none(),
+            monitor.surfaces.is_empty(),
             "the closed window still holds the surface"
         );
         assert!(monitor.observation.is_some(), "the roster went with it");

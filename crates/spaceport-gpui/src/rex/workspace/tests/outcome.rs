@@ -34,7 +34,9 @@ fn a_lost_reply_leaves_the_answer_the_window_showed(cx: &mut gpui::TestAppContex
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            let Some(request) = Monitor::current_mut(cx).reserve_workspace(None) else {
+            let Some(request) =
+                Monitor::current_mut(cx).reserve_workspace(crate::rex::tests::surface(), None)
+            else {
                 panic!("no request")
             };
             // The operation is recorded before dispatch and quoted while the

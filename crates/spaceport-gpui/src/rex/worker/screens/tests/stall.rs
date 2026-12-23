@@ -53,17 +53,11 @@ fn an_unanswered_export_goes_stale_and_a_late_answer_is_live_again(cx: &mut gpui
     let requested = requests
         .try_recv()
         .unwrap_or_else(|_| panic!("the pump sent a request"));
-    let revision = cx.update(|cx| {
-        Monitor::current(cx)
-            .space()
-            .map_or_else(|| panic!("the fixture has a space"), |space| space.revision)
-    });
     results
         .send(Ok((
             requested,
             Some(Samples {
                 health: Some(Health::Live),
-                revision,
                 ..Samples::default()
             }),
         )))

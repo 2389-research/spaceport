@@ -14,9 +14,10 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
     .context("opening the Pixel pane")?;
     let (other, color) = handle.update(cx, |_, _, cx| -> Result<_> {
         let m = Monitor::current(cx);
-        let tab = m.space().and_then(|s| s.tab()).context("missing split")?;
+        let drawn = m.shown().context("missing split")?;
+        let tab = drawn.tab;
         ensure!(
-            tab.panes.len() == 2 && tab.panes[1].key == *tab.key(),
+            tab.panes.len() == 2 && drawn.key == &tab.panes[1].key,
             "select the right pane"
         );
         let g = m
@@ -71,7 +72,8 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
         );
         until(handle, cx, |cx| {
             let m = Monitor::current(cx);
-            m.space().is_some_and(|s| s.id.as_ref() == session)
+            m.shown()
+                .is_some_and(|drawn| drawn.space.id.as_ref() == session)
                 && m.input_view()
                     .is_some_and(|v| v.read(cx).live_frame().is_some())
         })

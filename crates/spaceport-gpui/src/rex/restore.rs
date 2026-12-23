@@ -243,12 +243,8 @@ fn live(host: &Host, cx: &App) -> Option<Saved> {
         return None;
     }
     let observation = monitor.observation.as_ref()?;
-    let space = observation
-        .spaces
-        .iter()
-        .find(|space| Some(&space.id) == monitor.selected.as_ref())?;
-    let tab = space.tab()?;
-    let key = tab.key();
+    let drawn = monitor.shown()?;
+    let (space, tab, key) = (drawn.space, drawn.tab, drawn.key);
     let window = tab.id.as_deref()?;
     let row = observation.rows.iter().find(|row| &row.key == key)?;
     let scroll = monitor

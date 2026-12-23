@@ -15,10 +15,7 @@ pub(super) async fn exercise(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
     let initial = cx.update(|cx| Monitor::current(cx).input_view().map(Entity::entity_id));
     let (target, point) = with_root(handle, cx, |_, window, cx| {
         draw(window, cx);
-        let tab = Monitor::current(cx)
-            .space()
-            .and_then(|s| s.tab())
-            .context("missing tab")?;
+        let tab = Monitor::current(cx).shown().context("missing tab")?.tab;
         ensure!(
             tab.panes.len() == 2 && tab.panes[1].key.1.as_ref() == right,
             "missing right pane"
@@ -183,12 +180,10 @@ async fn check_screen_recovery(handle: Handle, cx: &mut AsyncApp) -> Result<()> 
     until(handle, cx, |cx| {
         let monitor = Monitor::current(cx);
         monitor.screens_health() == Some(crate::rex::Health::Live)
-            && monitor.space().is_some_and(|space| {
-                space.tab().is_some_and(|tab| {
-                    tab.panes.iter().any(|pane| {
-                        &pane.key != tab.key()
-                            && monitor.screen(&pane.key, space.revision).is_some()
-                    })
+            && monitor.shown().is_some_and(|drawn| {
+                drawn.tab.panes.iter().any(|pane| {
+                    pane.key != *drawn.key
+                        && monitor.screen(&pane.key, drawn.space.revision).is_some()
                 })
             })
     })
@@ -211,14 +206,12 @@ async fn check_opening(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
     capture_pane(handle, cx, "opening").await?;
     until(handle, cx, |cx| {
         let monitor = Monitor::current(cx);
-        monitor.space().is_some_and(|space| {
-            space
-                .key()
-                .and_then(|key| monitor.screen(key, space.revision))
-                .is_some()
-        }) || monitor
-            .input_view()
-            .is_some_and(|v| v.read(cx).live_frame().is_some())
+        monitor
+            .shown()
+            .is_some_and(|drawn| monitor.screen(drawn.key, drawn.space.revision).is_some())
+            || monitor
+                .input_view()
+                .is_some_and(|v| v.read(cx).live_frame().is_some())
     })
     .await?;
     eprintln!("rex_first_screen_ms={}", start.elapsed().as_millis());
@@ -331,12 +324,13 @@ async fn drag_history(handle: Handle, cx: &mut AsyncApp) -> Result<()> {
 
 fn split_fits(cx: &App) -> bool {
     let monitor = Monitor::current(cx);
-    let Some(tab) = monitor.space().and_then(|space| space.tab()) else {
+    let Some(drawn) = monitor.shown() else {
         return false;
     };
+    let tab = drawn.tab;
     tab.panes.len() == 2
         && tab.panes.iter().all(|pane| {
-            let view = if &pane.key == tab.key() {
+            let view = if &pane.key == drawn.key {
                 monitor.input_view()
             } else {
                 monitor.sibling_view(&pane.key)

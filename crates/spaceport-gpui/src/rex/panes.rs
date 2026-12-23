@@ -1,6 +1,6 @@
 // ABOUTME: Lay out shared terminals on Spaceport's cell grid within the server's pane rectangles.
 // ABOUTME: Match both native IDs and the layout revision before drawing any cells.
-use super::{Health, Key, Monitor};
+use super::{Drawn, Health, Key, Monitor};
 use crate::core_terminals::PanePaint;
 use crate::{SpaceportWindow, i18n::fl};
 use gpui::{prelude::*, *};
@@ -10,17 +10,59 @@ use std::{collections::HashMap, sync::Arc};
 #[derive(Default)]
 pub(super) struct Samples {
     pub(super) blank: std::collections::HashSet<Key>,
-    pub(super) frames: HashMap<Key, Arc<FrameData>>,
+    /// Each pane's newest frame and the layout revision it was sampled at, so
+    /// a frame taken for an older layout is never drawn over a newer one.
+    pub(super) frames: HashMap<Key, (u64, Arc<FrameData>)>,
     pub(super) health: Option<Health>,
-    pub(super) revision: u64,
-    pub(super) unavailable: std::collections::HashSet<Key>,
+    /// The panes the export could not answer for, and the revision it tried.
+    pub(super) unavailable: HashMap<Key, u64>,
+}
+
+/// One export request: the panes to sample, grouped by the layout revision each
+/// is drawn at. Two windows on one device may show two workspaces, whose
+/// sessions carry their own revisions, so one batch may span revisions.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Target(Vec<(u64, Vec<Key>)>);
+
+impl Target {
+    fn group(&mut self, revision: u64) -> &mut Vec<Key> {
+        let index = match self.0.iter().position(|(at, _)| *at == revision) {
+            Some(index) => index,
+            None => {
+                self.0.push((revision, Vec::new()));
+                self.0.len() - 1
+            }
+        };
+        &mut self.0[index].1
+    }
+
+    pub(super) fn groups(&self) -> impl Iterator<Item = &(u64, Vec<Key>)> {
+        self.0.iter()
+    }
+
+    /// A request for the panes drawn at one layout revision.
+    #[cfg(test)]
+    pub(super) fn of(revision: u64, keys: impl IntoIterator<Item = Key>) -> Self {
+        Self(vec![(revision, keys.into_iter().collect())])
+    }
+
+    /// The panes this request asks for at `revision`.
+    #[cfg(test)]
+    pub(super) fn keys(&self, revision: u64) -> Vec<Key> {
+        self.0
+            .iter()
+            .find(|(at, _)| *at == revision)
+            .map(|(_, keys)| keys.clone())
+            .unwrap_or_default()
+    }
 }
 
 impl Monitor {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    pub(super) fn preview_target(&self, cx: &App) -> Option<(u64, Vec<Key>)> {
-        // The control channel is already connected. Fetch the selected pane
-        // first without waiting for every sibling or opening another SSH pair.
+    pub(super) fn preview_target(&self, cx: &App) -> Option<Target> {
+        // The control channel is already connected. Fetch the pane the window
+        // holds the keyboard in first, without waiting for every sibling or
+        // opening another SSH pair.
         if self.session.health() == Health::Live
             && let Some(view) = self.input_view()
             && view
@@ -28,13 +70,14 @@ impl Monitor {
                 .live_screen()
                 .is_some_and(|screen| screen.frame.is_none())
         {
-            let space = self.space()?;
-            let key = space.key()?;
-            if self.screen(key, space.revision).is_none() && !self.unavailable(key, space.revision)
+            let drawn = self.drawn(self.surface_holder()?)?;
+            let mut target = Target::default();
+            if self.screen(drawn.key, drawn.space.revision).is_none()
+                && !self.unavailable(drawn.key, drawn.space.revision)
             {
-                return Some((space.revision, vec![key.clone()]));
+                target.group(drawn.space.revision).push(drawn.key.clone());
             }
-            return None;
+            return (!target.0.is_empty()).then_some(target);
         }
         self.screen_target()
     }
@@ -53,31 +96,31 @@ impl Monitor {
         format!("{} · {}", fl!("sidebar-rex-title"), self.status())
     }
     #[cfg(any(target_os = "macos", target_os = "linux", test))]
-    pub(super) fn screen_target(&self) -> Option<(u64, Vec<Key>)> {
+    pub(super) fn screen_target(&self) -> Option<Target> {
         // No window draws this device, so no frame is worth exporting for it.
-        if self.session.health() != Health::Live || self.surface.is_none() {
+        if self.session.health() != Health::Live || !self.drawn_by_any() {
             return None;
         }
-        let space = self.space()?;
-        let tab = space.tab()?;
-        let keys: Vec<_> = tab
-            .panes
-            .iter()
-            .filter(|p| {
+        let mut target = Target::default();
+        for drawn in self.drawn_windows() {
+            let keys = target.group(drawn.space.revision);
+            for pane in &drawn.tab.panes {
                 // Reuse streams in the split. A passive CLI selection still
                 // needs an independent export for the selected pane.
                 #[cfg(any(target_os = "macos", target_os = "linux"))]
-                if self.input.view(&p.key).is_some() || self.sibling_view(&p.key).is_some() {
-                    return false;
+                if self.input.view(&pane.key).is_some() || self.sibling_view(&pane.key).is_some() {
+                    continue;
                 }
-                p.supported
-            })
-            .map(|p| p.key.clone())
-            .collect();
-        (!keys.is_empty()).then_some((space.revision, keys))
+                if pane.supported {
+                    keys.push(pane.key.clone());
+                }
+            }
+        }
+        target.0.retain(|(_, keys)| !keys.is_empty());
+        (!target.0.is_empty()).then_some(target)
     }
     pub(super) fn unavailable(&self, key: &Key, revision: u64) -> bool {
-        self.screens.revision == revision && self.screens.unavailable.contains(key)
+        self.screens.unavailable.get(key) == Some(&revision)
     }
     pub(crate) fn status(&self) -> String {
         // With no destination there is no connection state to name, only the
@@ -99,9 +142,8 @@ impl Monitor {
         }
     }
     pub(crate) fn screen(&self, key: &Key, revision: u64) -> Option<&Arc<FrameData>> {
-        (self.screens.revision == revision)
-            .then(|| self.screens.frames.get(key))
-            .flatten()
+        let (at, frame) = self.screens.frames.get(key)?;
+        (*at == revision).then_some(frame)
     }
 }
 
@@ -121,7 +163,7 @@ impl SpaceportWindow {
         if monitor.stale_device().is_some() {
             return body.child(self.rex_recovery(cx)).into_any_element();
         }
-        let Some((space, tab)) = monitor.space().and_then(|s| Some((s, s.tab()?))) else {
+        let Some(drawn) = monitor.drawn(self.window_id) else {
             let message = if monitor.session.health() == Health::Live {
                 fl!("sidebar-rex-empty")
             } else {
@@ -134,14 +176,15 @@ impl SpaceportWindow {
                 .child(message)
                 .into_any_element();
         };
+        let (space, tab) = (drawn.space, drawn.tab);
         let look = self.core_look();
         let mut grid = div().relative().size_full().overflow_hidden();
         for (index, pane) in tab.panes.iter().enumerate() {
             let key = pane.key.clone();
             let target = monitor.device.clone();
-            let selected = tab.key() == &key;
+            let selected = drawn.key == &key;
 
-            let preview = || (false, self.rex_preview(monitor, space, tab, pane, cx));
+            let preview = || (false, self.rex_preview(monitor, drawn, pane, cx));
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             let (interactive, content) = match monitor.input.view(&key) {
                 Some(view)
@@ -236,12 +279,11 @@ impl SpaceportWindow {
     fn rex_preview(
         &self,
         monitor: &Monitor,
-        space: &super::Space,
-        tab: &super::spaces::Tab,
+        drawn: Drawn<'_>,
         pane: &super::spaces::Pane,
         _cx: &App,
     ) -> AnyElement {
-        let key = &pane.key;
+        let (key, space, tab) = (drawn.key, drawn.space, drawn.tab);
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         if let Some(view) = monitor.sibling_view(key)
             && let Some(screen) = view.read(_cx).live_screen()

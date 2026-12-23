@@ -14,7 +14,9 @@ fn search_window(window: &mut Window, cx: &mut Context<SpaceportWindow>) -> Spac
 fn request(cx: &mut gpui::VisualTestContext) -> Request {
     cx.update(|window, cx| {
         let focus = window.focused(cx);
-        let Some(request) = Monitor::current_mut(cx).reserve_workspace(focus) else {
+        let Some(request) =
+            Monitor::current_mut(cx).reserve_workspace(crate::rex::tests::surface(), focus)
+        else {
             panic!("no request")
         };
         request

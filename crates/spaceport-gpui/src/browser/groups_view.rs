@@ -228,11 +228,18 @@ impl SpaceportWindow {
     ) -> bool {
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if self.rex_visible(cx) {
-            let Some(space) = crate::rex::Monitor::current(cx).space() else {
+            let monitor = crate::rex::Monitor::current(cx);
+            let Some(drawn) = monitor.drawn(self.window_id) else {
                 return true;
             };
-            let keys: Vec<_> = space.tabs.iter().map(|t| t.key().clone()).collect();
-            if let Some(key) = stepped(&keys, space.key(), command) {
+            // A step visits each tab on the split this window left there.
+            let keys: Vec<_> = drawn
+                .space
+                .tabs
+                .iter()
+                .filter_map(|tab| monitor.pane_in(self.window_id, tab).cloned())
+                .collect();
+            if let Some(key) = stepped(&keys, Some(drawn.key), command) {
                 self.select_rex_pane(key, window, cx);
             }
             return true;

@@ -25,8 +25,12 @@ struct Request {
 /// A reply opens its terminal only while both still stand there.
 #[derive(Clone)]
 struct Origin {
-    selected: Option<Arc<str>>,
     focus: Option<FocusHandle>,
+    /// The workspace the asking window showed.
+    space: Option<Arc<str>>,
+    /// The window that asked, whose place in the roster the reply must find
+    /// unchanged. Another window picking a pane never stands in for it.
+    surface: gpui::WindowId,
 }
 
 impl Monitor {
@@ -44,7 +48,11 @@ impl Monitor {
         self.operation().report()
     }
 
-    fn reserve_workspace(&mut self, focus: Option<FocusHandle>) -> Option<Request> {
+    fn reserve_workspace(
+        &mut self,
+        surface: gpui::WindowId,
+        focus: Option<FocusHandle>,
+    ) -> Option<Request> {
         if !self.visible() || self.session.health() != Health::Live {
             return None;
         }
@@ -66,8 +74,9 @@ impl Monitor {
         // runtime releases when the request settles or its epoch ends.
         let ticket = self.session.begin(intent)?;
         let origin = Origin {
-            selected: self.selected.clone(),
             focus,
+            space: self.space(surface).map(|space| space.id.clone()),
+            surface,
         };
         Some(Request { origin, ticket })
     }
@@ -81,10 +90,7 @@ impl Origin {
         let Some(monitor) = Monitor::try_current(cx) else {
             return false;
         };
-        let selection = match &self.selected {
-            Some(id) => monitor.selected.as_ref() == Some(id) && monitor.space().is_some(),
-            None => monitor.selected.is_none(),
-        };
+        let selection = monitor.space(self.surface).map(|space| &space.id) == self.space.as_ref();
         selection && window.focused(cx).as_ref() == self.focus.as_ref()
     }
 }
@@ -100,13 +106,14 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> Result<(), Error> {
         let focus = window.focused(cx);
+        let surface = self.window_id;
         if Monitor::current_mut(cx).operation().ticket().is_some() {
             // The request that is out keeps the receipt: this refusal replaces
             // nothing it will not settle itself.
             self.show_flash(Flash::hint(fl!("sidebar-rex-workspace-pending")), cx);
             return Err(Error::Pending);
         }
-        let Some(request) = Monitor::current_mut(cx).reserve_workspace(focus) else {
+        let Some(request) = Monitor::current_mut(cx).reserve_workspace(surface, focus) else {
             Monitor::current_mut(cx).session.refuse(Error::Unverified);
             self.show_flash(Flash::warning(fl!("sidebar-rex-workspace-reconnect")), cx);
             return Err(Error::Unverified);
