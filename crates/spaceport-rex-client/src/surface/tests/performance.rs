@@ -268,11 +268,14 @@ fn a_seeded_slowdown_fails_the_first_paint_budget_by_name() -> Result<()> {
     let visible = frame(0);
     let resize = resize();
     let quiet = fastest_restore(&visible, &resize)?;
-    let budget = quiet * 1.5;
     snapshot::BRAKE.store(BRAKE_PASSES, std::sync::atomic::Ordering::Relaxed);
     let slowed = fastest_restore(&visible, &resize);
     snapshot::BRAKE.store(0, std::sync::atomic::Ordering::Relaxed);
     let slowed = slowed?;
+    // A second quiet floor after the slowed phase, so asymmetric load on one
+    // phase cannot shift the budget away from the party that ran lighter.
+    let quiet = quiet.min(fastest_restore(&visible, &resize)?);
+    let budget = quiet * 1.5;
     let Some(miss) = budget_miss("a first paint", slowed, budget) else {
         panic!(
             "the seeded slowdown crossed nothing: quiet {quiet:.1} us, slowed {slowed:.1} us, budget {budget:.1} us"
@@ -292,8 +295,9 @@ fn a_seeded_slowdown_fails_the_first_paint_budget_by_name() -> Result<()> {
     Ok(())
 }
 
-/// Restores in the repeated-restore proof: a leak would move a retained bound
-/// across the repetitions, and 16 keeps the proof quick on CI.
+/// Restores in the repeated-restore proof. Repetition documents that restores
+/// cannot accumulate by construction (each is a fresh decoder); what the proof
+/// pins is the per-restore bound, and 16 restores keep the proof quick.
 const RESTORES: usize = 16;
 
 /// Scrollback past the restore's bound, in whole `HISTORY_PAGES` pages so the
