@@ -79,14 +79,13 @@ which quotes no address, account or terminal text. The binary must be built on
 macOS with `--features integration-test`, because the window fixture exists only
 in that build.
 
-`--gate` runs the refusals alone and dials nothing. Each refusal and each
-unfinished step has its own exit code, so a report states which happened rather
-than quoting a message: 2 usage, 3 endpoint, 4 binary, 5 platform, 6 a saved
+`--gate` runs the refusals alone and dials nothing. Each refusal has its own
+exit code, so a report states which happened rather than quoting a message: 2 usage, 3 endpoint, 4 binary, 5 platform, 6 a saved
 device in the sandbox that is not this endpoint, 7 identity, 8 the window
 fixture, and 9 a journey step this build cannot run against a direct endpoint.
 Paste, large output, shared input and create have no such vehicle yet; they are
-named in the run's step table and the run exits 9 instead of reporting them as
-run. Keep the private root private: it holds the saved device, the window logs
+named in the run's step table and the run exits 9 for all of them instead of
+reporting them as run. Keep the private root private: it holds the saved device, the window logs
 and the qualification record of whatever this run did.
 
 ## Reproducibility

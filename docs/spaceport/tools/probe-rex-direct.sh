@@ -11,7 +11,8 @@
 # they are named and the run exits 9 instead of reporting them as run.
 #
 # Exit codes, so a caller reads the refusal rather than a message:
-#   0  every stage this build runs passed (or, with --gate, nothing was dialed)
+#   0  --gate only: the refusals passed and nothing was dialed (a full run of this
+#      build ends 9 by construction, because four steps have no vehicle yet)
 #   2  usage, or a required tool is missing
 #   3  the endpoint is not a Rex built-in HTTPS origin
 #   4  the Spaceport binary is not an absolute executable
@@ -87,10 +88,15 @@ if [[ $# == 3 ]]; then
   mode=gate
 fi
 app=$1
-# The address the app saves: lowercase, with no trailing slash. macOS ships
-# bash 3.2, so the case fold goes through tr rather than ${var,,}.
-url=$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')
-url=${url%/}
+# The address the app saves: lowercase, with no trailing slash, and only when
+# it is written `https://` — the app's own `device::address` normalizes nothing
+# else. macOS ships bash 3.2, so the case fold goes through tr rather than
+# ${var,,}.
+url=$2
+if [[ $url == https://* ]]; then
+  url=$(printf '%s' "$url" | tr '[:upper:]' '[:lower:]')
+  url=${url%/}
+fi
 if [[ $app != /* || ! -x $app || ! -f $app ]]; then
   frame 'The first argument must name an absolute Spaceport executable.'
   exit $EXIT_BINARY
@@ -103,7 +109,7 @@ if [[ $(uname) != Darwin ]]; then
   frame 'The window fixture behind Add Device is compiled on macOS only. Run this on macOS.'
   exit $EXIT_PLATFORM
 fi
-if [[ $mode == full ]] && ! command -v cargo >/dev/null; then
+if [[ $mode == full ]] && { ! command -v cargo >/dev/null || ! command -v jq >/dev/null; }; then
   usage
   exit $EXIT_USAGE
 fi

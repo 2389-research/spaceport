@@ -210,11 +210,11 @@ Rust fixture in `crates/test-support/rex.rs`
   except the fixture socket and denying writes outside the root. The Rust fixture
   clears the environment the same way and restricts its socket to its owner, which
   the client requires.
-- The direct probe opens no socket at all: its transport is one verified
-  Tailscale origin, so its private root holds the state, the logs and the
-  qualification record, and the signed-in tailnet user decides whether the
-  endpoint answers. It starts no Rex server and reads no address from a user's
-  catalog.
+- The direct probe opens no socket at all and runs no `sandbox-exec`: its
+  transport is one verified Tailscale origin, which is its network egress, so
+  its private root holds the state, the logs and the qualification record, and
+  the signed-in tailnet user decides whether the endpoint answers. It starts no
+  Rex server and reads no address from a user's catalog.
 - SSH with `BatchMode=yes`, `StrictHostKeyChecking=yes` against a private
   `UserKnownHostsFile`, no agent or X11 forwarding, `ControlMaster=no`, no
   configured forwards and no remote command.
