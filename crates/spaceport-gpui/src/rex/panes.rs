@@ -91,9 +91,9 @@ impl Monitor {
         self.screens.health
     }
 
-    pub(crate) fn pane_status(&self, window: WindowId, _cx: &App) -> String {
+    pub(crate) fn pane_status(&self, _window: WindowId, _cx: &App) -> String {
         #[cfg(any(target_os = "macos", target_os = "linux"))]
-        if let Some(status) = self.input_status(window, _cx) {
+        if let Some(status) = self.input_status(_window, _cx) {
             return status;
         }
         format!("{} · {}", fl!("sidebar-rex-title"), self.status())
