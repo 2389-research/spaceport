@@ -331,8 +331,8 @@
     },
     {
       "cell": "resource leak under repetition",
-      "status": "not_run",
-      "reason": "a leak shows in a process's memory and descriptors over time"
+      "status": "proxy",
+      "reason": "a leak shows in a process's memory and descriptors over time, and those process measures stay not_run; the flake-free proxy is built: repeated_restores_keep_scrollback_and_image_memory_at_their_bounds restores the reconnect snapshot 16 times keeping retained scrollback at its bound, and the tiles snapshot 16 times keeping the image inside PIXELS with nothing retained after it is taken"
     },
     {
       "cell": "100 agents / 10 servers",
@@ -349,5 +349,35 @@
       "status": "not_run",
       "reason": "issue #1054 opt-in automation; not built"
     }
-  ]
+  ],
+  "proofs": {
+    "seeded_slowdown": {
+      "test": "surface::tests::performance::a_seeded_slowdown_fails_the_first_paint_budget_by_name",
+      "knob": "surface/snapshot.rs::BRAKE, #[cfg(test)] only, zero in every real build",
+      "budget_rule": "1.5x the lower of the quiet floors measured before and after the slowed phase",
+      "measured": {
+        "date": "2026-12-23",
+        "release": {
+          "quiet_floor_us": 595.0,
+          "slowed_floor_us": 5102.7,
+          "budget_us": 892.6
+        },
+        "test_profile": {
+          "quiet_floor_us": 7097.8,
+          "slowed_floor_us": 19277.5,
+          "budget_us": 10646.7
+        },
+        "env_detected": "SPACEPORT_REX_PERF_FIRST_PAINT_US=1 failed: a first paint costs 609.5 us at p95, over the 1.0 us budget"
+      },
+      "commit": "10aff5240fba5d8b0c153e973bb1e43b60406949 (origin/main) plus the two proofs, the budget helpers and this note's update"
+    },
+    "leak_proxy": {
+      "test": "surface::tests::performance::repeated_restores_keep_scrollback_and_image_memory_at_their_bounds",
+      "restores": 16,
+      "scrollback": "reconnect snapshot 2000 rows at or under the MAX_HISTORY / cell bound; 12000-row snapshot trimmed to the bound with the count unchanged",
+      "image": "tiles snapshot image is its own pixels, at most PIXELS (32 MiB), nothing retained after take",
+      "limit": "flake-free proxy only; RSS, descriptors and threads stay not_run",
+      "commit": "10aff5240fba5d8b0c153e973bb1e43b60406949 (origin/main) plus the two proofs, the budget helpers and this note's update"
+    }
+  }
 }

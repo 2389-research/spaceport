@@ -58,6 +58,26 @@ pub(crate) fn budget_micros(variable: &str) -> Option<f64> {
     })
 }
 
+/// Why one cell crossed its budget: the cell's own name and the number it
+/// crossed, or `None` when the p95 is inside the budget.
+pub(crate) fn budget_miss(subject: &str, p95: f64, budget: f64) -> Option<String> {
+    (p95 > budget)
+        .then(|| format!("{subject} costs {p95:.1} us at p95, over the {budget:.1} us budget"))
+}
+
+/// One cell's budget check: fails naming the cell and the number it crossed
+/// when the p95 is past its budget, prints the pass line when it is inside,
+/// and claims nothing when the run set no budget.
+pub(crate) fn claim_budget(subject: &str, label: &str, p95: f64, budget: Option<f64>) {
+    let Some(budget) = budget else {
+        return;
+    };
+    if let Some(miss) = budget_miss(subject, p95, budget) {
+        panic!("{miss}");
+    }
+    eprintln!("PERF rex PASS {label} budget_us={budget:.1}");
+}
+
 /// Prints the size of one payload the path carried, which costs no clock.
 pub(crate) fn report_size(label: &str, bytes: usize) {
     eprintln!("PERF rex {label} bytes={bytes}");

@@ -6,7 +6,7 @@
 //! again on every observation epoch and after every moving layout, so its decode
 //! is the traffic cost the observer pays for each settled scan.
 use super::*;
-use crate::tests::perf::{Samples, budget_micros, report_size};
+use crate::tests::perf::{Samples, budget_micros, claim_budget, report_size};
 use serde_json::json;
 use std::time::Instant;
 
@@ -73,13 +73,11 @@ fn roster_decode_is_measured() -> Result<()> {
     }
     let p95 = decode.report();
     eprintln!("PERF rex roster sessions={SESSIONS} blocks={BLOCKS} reads={READS}");
-    let Some(budget) = budget_micros("SPACEPORT_REX_PERF_ROSTER_US") else {
-        return Ok(());
-    };
-    assert!(
-        p95 <= budget,
-        "decoding a roster costs {p95:.1} us at p95, over the {budget:.1} us budget"
+    claim_budget(
+        "decoding a roster",
+        "roster",
+        p95,
+        budget_micros("SPACEPORT_REX_PERF_ROSTER_US"),
     );
-    eprintln!("PERF rex PASS roster budget_us={budget:.1}");
     Ok(())
 }
