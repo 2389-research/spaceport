@@ -36,9 +36,9 @@ impl Attention {
     }
 
     /// An inbox holding `inbox`, kept in no file: the events and gaps a window
-    /// shows for a test, without the state directory a launch reads. Gated with
-    /// `sidebar::layout_tests::rex_inbox`, the test that draws it.
-    #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+    /// shows for a test, without the state directory a launch reads. Used by
+    /// the sidebar's render tests and the control server's listing test.
+    #[cfg(test)]
     pub(crate) fn seeded(inbox: Inbox) -> Self {
         Self {
             inbox,

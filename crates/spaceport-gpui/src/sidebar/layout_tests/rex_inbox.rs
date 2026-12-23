@@ -1,3 +1,4 @@
+#![allow(clippy::expect_used)]
 // ABOUTME: Check the Rex attention inbox as the Agents view shows it.
 // ABOUTME: Count unread events, settle one from its row, and leave a quiet inbox quiet.
 use super::*;
