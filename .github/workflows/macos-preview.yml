@@ -254,7 +254,7 @@ jobs:
           existing=""
           assets=$(gh release view "$TAG" --repo 2389-research/spaceport \
             --json assets --jq '.assets[].name')
-          if printf '%s\n' "$assets" | grep -Fxq 'SHA256SUMS'; then
+          if grep -Fxq 'SHA256SUMS' <<<"$assets"; then
             gh release download "$TAG" --pattern SHA256SUMS --dir "$existing_dir" --clobber \
               --repo 2389-research/spaceport
             existing="$existing_dir/SHA256SUMS"
