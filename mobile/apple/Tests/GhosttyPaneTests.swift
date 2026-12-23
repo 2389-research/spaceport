@@ -13,8 +13,11 @@ final class GhosttyPaneTests: XCTestCase {
 
     func testWrappedLinkStaysInsideThePrintedAddress() {
         let first = "https://example.org/12345678901234567890"
-        func link(_ text: String, row: Int = 1, column: Int = 0) -> String? {
-            GhosttyPaneSurface.wrappedLink(in: text, columns: first.count, row: row, column: column)?.url.absoluteString
+        func link(_ text: String, row: Int = 1, column: Int = 0, width: Int = 40) -> String? {
+            let rows = text.split(separator: "\n", omittingEmptySubsequences: false)
+            return GhosttyPaneSurface.wrappedLink(rows: rows, columns: width, row: row, column: column) { line, _ in
+                (nil, line == 0)
+            }?.absoluteString
         }
         XCTAssertEqual(link("\(first)\n/last. more"), first + "/last")
         XCTAssertNil(link("\(first)\n/last. more", column: 5))
@@ -22,6 +25,7 @@ final class GhosttyPaneTests: XCTestCase {
         XCTAssertNil(link("\(first.dropLast())\n/last"))
         XCTAssertNil(link("\(first)\n /last"))
         XCTAssertNil(link("\(first)\nhttps://other.example/"))
+        XCTAssertNil(link("https://example.org/\nDone", row: 0, width: 20))
         for unrelated in ["Next line", "$ ls", "Error: timed out", "Done"] {
             XCTAssertNil(link("\(first)\n\(unrelated)", row: 0))
             XCTAssertNil(link("\(first)\n\(unrelated)"))
@@ -68,7 +72,15 @@ final class GhosttyPaneTests: XCTestCase {
             XCTAssertEqual(surface.webLink(at: end)?.absoluteString, first + second, separator.debugDescription)
             XCTAssertNil(surface.webLink(at: CGPoint(x: 120, y: 27)))
         }
-        for target in ["https://example.org/actual", "file:///tmp/test"] {
+        for separator in ["", "\r\n"] {
+            let parsed = expectation(description: "Word at the start of the next row")
+            let base = String(first.dropLast()) + "/"
+            surface.receive(Data("\u{1b}[2J\u{1b}[H\(base)\(separator)Done".utf8)) { parsed.fulfill() }
+            await fulfillment(of: [parsed], timeout: 5)
+            XCTAssertEqual(surface.webLink(at: start)?.absoluteString, separator.isEmpty ? base + "Done" : base)
+            XCTAssertEqual(surface.webLink(at: end)?.absoluteString, separator.isEmpty ? base + "Done" : nil)
+        }
+        for target in [first, "https://example.org/actual", "file:///tmp/test"] {
             let parsed = expectation(description: "Explicit link reached the visible grid")
             let label = "\u{1b}]8;;\(target)\u{7}\(first)\u{1b}]8;;\u{7}"
             surface.receive(Data("\u{1b}[2J\u{1b}[H\(label)\r\n\(second)".utf8)) { parsed.fulfill() }
@@ -113,7 +125,8 @@ final class GhosttyPaneTests: XCTestCase {
         host.view.layoutIfNeeded()
         let point = CGPoint(x: 8, y: 6)
         let url = "https://example.org/docs"
-        for (text, expected) in [("plain", nil), (url, url),
+        for (text, expected) in [("plain", nil), (url, url), (url + ".", url),
+                                 ("http://localhost:5173/a?x=1#b", "http://localhost:5173/a?x=1#b"),
                                  ("\u{1b}]8;;\(url)\u{7}manual\u{1b}]8;;\u{7}", url),
                                  ("\u{1b}]8;;file:///tmp/a\u{7}manual\u{1b}]8;;\u{7}", nil)] {
             let parsed = expectation(description: "Live grid updated")
