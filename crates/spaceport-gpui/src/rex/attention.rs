@@ -148,15 +148,19 @@ impl Item {
     /// Whether a file's item is one this inbox can hold, so a damaged or
     /// hand-edited file cannot put control characters on a terminal.
     fn valid(&self) -> bool {
-        let id_ok = |text: &str| !text.is_empty() && bounded(text, MAX_ID_CHARS);
-        let text_ok =
-            |text: &Option<String>| text.as_deref().is_none_or(|t| bounded(t, MAX_TEXT_CHARS));
+        // A value the write path would have sanitized is not one a file may
+        // hold: compare against the sanitized form, so bidi and format
+        // characters the terminal must never see are refused like controls.
+        let id_ok = |text: &str| !text.is_empty() && bound(text, MAX_ID_CHARS) == text;
+        let text_ok = |text: &Option<String>| {
+            text.as_deref()
+                .is_none_or(|t| bound(t, MAX_TEXT_CHARS) == t)
+        };
         id_ok(&self.id)
             && id_ok(&self.session_id)
             && id_ok(&self.block_id)
             && id_ok(&self.report_id)
-            && self.target.chars().count() <= MAX_ID_CHARS
-            && !self.target.chars().any(char::is_control)
+            && bound(&self.target, MAX_ID_CHARS) == self.target
             && text_ok(&self.kind)
             && text_ok(&self.title)
             && text_ok(&self.reason)
@@ -182,7 +186,9 @@ impl Gap {
     /// Whether a file's gap is one this inbox can keep: a verified target it
     /// can name and a span that runs forwards.
     fn valid(&self) -> bool {
-        !self.target.is_empty() && bounded(&self.target, MAX_ID_CHARS) && self.from <= self.to
+        !self.target.is_empty()
+            && bound(&self.target, MAX_ID_CHARS) == self.target
+            && self.from <= self.to
     }
 }
 
@@ -200,11 +206,10 @@ pub(crate) struct Reading {
 impl Reading {
     fn valid(&self) -> bool {
         !self.target.is_empty()
-            && bounded(&self.target, MAX_ID_CHARS)
-            && self
-                .instance
-                .as_deref()
-                .is_none_or(|instance| !instance.is_empty() && bounded(instance, MAX_ID_CHARS))
+            && bound(&self.target, MAX_ID_CHARS) == self.target
+            && self.instance.as_deref().is_none_or(|instance| {
+                !instance.is_empty() && bound(instance, MAX_ID_CHARS) == instance
+            })
     }
 }
 
@@ -658,11 +663,6 @@ fn text(value: &str) -> Option<String> {
 /// reader cannot be told about.
 fn bound(value: &str, limit: usize) -> String {
     safe_text(value, limit)
-}
-
-/// Whether `value` is short enough to keep and free of control characters.
-fn bounded(value: &str, limit: usize) -> bool {
-    value.chars().count() <= limit && !value.chars().any(char::is_control)
 }
 
 #[cfg(test)]

@@ -15,7 +15,7 @@ pub(super) const FILE: &str = "rex-attention.json";
 /// longest, plus the document around them. A larger file is refused whole,
 /// never truncated into records nobody wrote.
 pub(super) const MAX_FILE_BYTES: u64 = (MAX_ITEMS
-    * (5 * MAX_ID_CHARS * 4 + 3 * MAX_TEXT_CHARS * 4 + 128)
+    * (5 * MAX_ID_CHARS * 4 + 3 * MAX_TEXT_CHARS * 4 + 512)
     + MAX_GAPS * (MAX_ID_CHARS * 4 + 64)
     + MAX_READINGS * (2 * MAX_ID_CHARS * 4 + 64)
     + 64) as u64;

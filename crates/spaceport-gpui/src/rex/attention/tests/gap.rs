@@ -205,6 +205,9 @@ fn a_gap_no_reading_could_have_carried_is_refused() {
         // A control character in the target.
         br#"{"schema":"rex.attention.v1","gaps":[{"target":"l\u001bab","from":1,"to":2}]}"#
             .as_slice(),
+        // A bidi control in the target, which the write path strips.
+        br#"{"schema":"rex.attention.v1","gaps":[{"target":"l\u202aab","from":1,"to":2}]}"#
+            .as_slice(),
     ] {
         std::fs::write(&path, broken).expect("a hand-edited file");
         assert!(
