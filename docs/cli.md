@@ -566,7 +566,7 @@ restart. The app records one event per report that is `blocked`, `error` or
 report's own hierarchical ID, its `kind`, `title` and `reason`, the server's
 `observed_at`, and when this app first and last read it. Nothing else is kept:
 no transcript, prompt, cell or credential, and no address. `--json` reports
-`{"schema": "rex.attention.v1", "now", "unread", "items"}`.
+`{"schema": "rex.attention.v1", "now", "unread", "items", "gaps"}`.
 
 A reconnect that reads the same report again names the same event, so it stays
 one row and keeps whatever was settled on it. The same agent failing later
@@ -576,15 +576,34 @@ two events, because each names its own saved `target`. The inbox keeps 200
 events and drops one it has not seen for seven days; over the cap, the oldest
 acknowledged events go first.
 
+The inbox also records a `gap` when a verified device's activity could not be
+read: a reading whose time jumped past the seven-day retention window since
+the last reading that device answered, or a server instance that came back
+new with rows all new to the inbox. A same-instance reconnect inside the
+window and a clock moved backwards record none. A gap is `{ "target", "from",
+"to" }` in Unix seconds: the unreadable span from the last reading the inbox
+used (or the newest event it kept for that device) to the reading that found
+it. A gap is never an event: it has no ID, cannot be acknowledged or snoozed,
+is never counted unread and authorizes nothing. Gaps are kept newest first,
+bounded to 32, and dropped with the same seven-day retention as events; they
+travel in the file's v1 document as defaulted fields, so an existing file
+still loads.
+
 `QUERY` matches a device, session, block, report, kind, title, reason or state,
 and `--target` names one saved device. `--unread` lists only what nobody
 acknowledged, `--snoozed` adds what a snooze still holds back, and `--history`
-lists everything kept, snoozed events included. A listing names each event's
-device, state, `session_id/block_id`, report ID, when the app last saw it, and
-whether it is acknowledged or snoozed. In the Agents view an unread event's
-row opens its exact terminal in one action: clicking the row selects the event's
-device (its own surface when the target is empty) and session and block, while
-acknowledge and snooze stay separate actions that only settle the event.
+lists everything kept, snoozed events included; none of those flags hides a
+gap, and `--target` narrows gaps to that device too. A listing names each
+event's device, state, `session_id/block_id`, report ID, when the app last saw
+it, and whether it is acknowledged or snoozed, and prints a gap on its own
+line, never as an event row: `gap 09:12–18:40 (laptop): activity not
+recoverable`, with a weekday where an end is not on today's date in the
+reader's own time. In the Agents view an unread event's row opens its exact
+terminal in one action: clicking the row selects the event's device (its own
+surface when the target is empty) and session and block, while acknowledge
+and snooze stay separate actions that only settle the event. A gap line sits
+above the inbox rows and has no action; a row whose pane is gone says so in
+the status bar and sends nothing.
 
 An event names the device, session and block IDs `rex focus` takes, so a
 reader jumps to the pane that holds it: `--target` is the event's `target` (an

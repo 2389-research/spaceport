@@ -1,3 +1,4 @@
+#![allow(clippy::expect_used)]
 // ABOUTME: Check the Rex attention inbox as the Agents view shows it.
 // ABOUTME: Count unread events, settle one from its row, and leave a quiet inbox quiet.
 use super::*;
@@ -107,7 +108,7 @@ fn window_with(
             .unwrap(),
         );
         monitor.register(cx);
-        cx.set_global(Attention::seeded(inbox.items().to_vec()));
+        cx.set_global(Attention::seeded(inbox));
         fixture_window(window, cx)
     }
 }
@@ -368,7 +369,7 @@ fn a_stale_pane_refusal_shows_in_the_status_bar_over_a_rex_surface(cx: &mut gpui
     view.read_with(cx, |host, _| {
         assert_eq!(
             host.notices.text(),
-            Some(fl!("sidebar-inbox-open-pane").as_str())
+            Some(fl!("sidebar-inbox-open-pane", device = "lab").as_str())
         );
     });
     assert_eq!(listed(cx), before, "the event stays unsettled");
@@ -379,9 +380,114 @@ fn a_stale_pane_refusal_shows_in_the_status_bar_over_a_rex_surface(cx: &mut gpui
         .update(|window, _| window.debug_a11y_tree_json())
         .unwrap_or_else(|| panic!("accessibility was activated"));
     assert!(
-        tree.contains(fl!("sidebar-inbox-open-pane").as_str()),
+        tree.contains(fl!("sidebar-inbox-open-pane", device = "lab").as_str()),
         "the status bar states the refusal over the Rex surface"
     );
+}
+
+/// One gap's line as the Agents view words it, in the current local day.
+fn gap_words(target: &str, from: u64, to: u64) -> String {
+    let now = chrono::Local::now();
+    let end = |at| {
+        let end = crate::rex::attention::when::at(at, &now);
+        match end.day {
+            Some(day) => fl!(
+                "sidebar-inbox-gap-day",
+                day = crate::rex::attention::when::key(day),
+                time = end.clock
+            ),
+            None => end.clock,
+        }
+    };
+    fl!(
+        "sidebar-inbox-gap-device",
+        from = end(from),
+        to = end(to),
+        device = target
+    )
+    .replace(['\u{2068}', '\u{2069}'], "")
+}
+
+#[gpui::test]
+fn a_gap_line_sits_above_the_inbox_rows_with_no_action_and_no_unread_count(
+    cx: &mut gpui::TestAppContext,
+) {
+    let mut inbox = Inbox::default();
+    inbox.observe_instance(
+        &device_at("laptop", &[("a", State::Blocked, "approve migration")]),
+        "instance-1",
+        NOW,
+    );
+    inbox.observe_instance(
+        &device_at("laptop", &[("b", State::Error, "cargo test")]),
+        "instance-2",
+        NOW + 60,
+    );
+    assert_eq!(inbox.gaps().len(), 1, "the fresh instance marked a gap");
+    let expected = gap_words("laptop", NOW, NOW + 60);
+    let (view, cx) = cx.add_window_view(window_with(inbox, Some("laptop")));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    cx.update(|window, cx| {
+        cx.default_global::<TextProbes>().0.clear();
+        full_draw(window, cx).clear(cx);
+    });
+    let gap = cx
+        .debug_bounds("inbox-gap-0")
+        .expect("the gap line is drawn");
+    assert!(cx.debug_bounds("inbox-gap-1").is_none(), "one line per gap");
+    let heading = cx.debug_bounds("header-inbox").expect("the inbox heading");
+    assert!(
+        gap.top() < heading.top(),
+        "the gap line sits above the inbox rows"
+    );
+    assert!(cx.debug_bounds("inbox-0").is_some());
+    let words = cx.update(|_, cx| {
+        cx.global::<TextProbes>()
+            .0
+            .keys()
+            .map(|word| word.replace(['\u{2068}', '\u{2069}'], ""))
+            .collect::<Vec<_>>()
+    });
+    assert!(words.contains(&expected), "{words:?}");
+    // A gap is never a row anybody can act on: clicking it opens nothing and
+    // says nothing, and the unread count still names only the two events.
+    cx.simulate_click(gap.center(), Modifiers::default());
+    cx.run_until_parked();
+    view.read_with(cx, |host, cx| {
+        assert!(host.rex_pane_key(cx).is_none());
+        assert!(host.notices.text().is_none());
+    });
+    assert!(cx.debug_bounds("agents-unread").is_some());
+    assert_eq!(listed(cx).len(), 2);
+}
+
+#[gpui::test]
+fn a_gap_line_shows_above_the_agent_sections_when_nothing_is_unread(cx: &mut gpui::TestAppContext) {
+    let mut inbox = Inbox::default();
+    let working = device_at("laptop", &[("a", State::Working, "running")]);
+    inbox.observe_instance(&working, "instance-1", NOW);
+    let to = NOW + 8 * 24 * 3_600;
+    inbox.observe_instance(&working, "instance-1", to);
+    assert_eq!(inbox.gaps().len(), 1, "the reading jump marked a gap");
+    assert!(inbox.items().is_empty(), "nothing is unread");
+    let expected = gap_words("laptop", NOW, to);
+    let (_, cx) = cx.add_window_view(window_with(inbox, Some("laptop")));
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    cx.update(|window, cx| {
+        cx.default_global::<TextProbes>().0.clear();
+        full_draw(window, cx).clear(cx);
+    });
+    assert!(cx.debug_bounds("inbox-gap-0").is_some());
+    assert!(cx.debug_bounds("header-inbox").is_none());
+    assert!(cx.debug_bounds("agents-unread").is_none());
+    let words = cx.update(|_, cx| {
+        cx.global::<TextProbes>()
+            .0
+            .keys()
+            .map(|word| word.replace(['\u{2068}', '\u{2069}'], ""))
+            .collect::<Vec<_>>()
+    });
+    assert!(words.contains(&expected), "{words:?}");
 }
 
 #[gpui::test]

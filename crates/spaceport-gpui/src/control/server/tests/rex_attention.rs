@@ -2,7 +2,7 @@
 // ABOUTME: Keep the listing, the two settlements and an unknown event apart.
 use super::*;
 use crate::control::protocol::RexOp;
-use crate::rex::attention::Attention;
+use crate::rex::attention::{Attention, Inbox};
 use crate::rex::fleet;
 use serde_json::Value;
 use spaceport_rex_client::State as RexState;
@@ -108,7 +108,7 @@ fn the_listing_names_the_event_and_settling_it_answers_with_the_event(
     let mut app = App::new();
     cx.update(|cx| {
         cx.set_global(Attention::default());
-        Attention::note(cx, device());
+        Attention::note(cx, device(), None);
     });
     let listing = reply(app.ask(inbox(), cx));
     assert_eq!(listing["schema"], "rex.attention.v1");
@@ -154,7 +154,7 @@ fn a_fresh_instance_leaves_attention_history_and_current_rows_separate(
     let mut app = App::new();
     cx.update(|cx| {
         cx.set_global(Attention::default());
-        Attention::note(cx, device());
+        Attention::note(cx, device(), None);
         // The device answers again as a fresh instance with no reporting
         // terminal: its current fleet has no agents.
         let mut monitor = crate::rex::Monitor::alongside_herdr();
@@ -172,4 +172,35 @@ fn a_fresh_instance_leaves_attention_history_and_current_rows_separate(
     assert_eq!(listing["unread"], 1);
     assert_eq!(listing["items"][0]["block_id"], "a");
     assert_eq!(listing["items"][0]["report_id"], "build/approve");
+}
+
+#[gpui::test]
+fn the_listing_carries_a_gap_apart_from_the_events_and_it_settles_nothing(
+    cx: &mut gpui::TestAppContext,
+) {
+    let mut app = App::new();
+    let at = 1_700_000_000;
+    let mut gapped = Inbox::default();
+    let mut first = device();
+    gapped.observe_instance(&first, "one", at);
+    first.agents[0].block_id = "b".into();
+    first.agents[0].reports[0].id = "build/other".into();
+    gapped.observe_instance(&first, "two", at + 60);
+    assert_eq!(gapped.gaps().len(), 1, "the fresh instance marked a gap");
+    cx.update(|cx| {
+        cx.set_global(Attention::seeded(gapped));
+    });
+    let listing = reply(app.ask(inbox(), cx));
+    assert_eq!(listing["gaps"].as_array().unwrap().len(), 1);
+    assert_eq!(listing["gaps"][0]["target"], "lab");
+    assert_eq!(listing["gaps"][0]["from"], at);
+    assert_eq!(listing["gaps"][0]["to"], at + 60);
+    // A gap is not an event: it has no ID to settle, so no command finds one.
+    assert!(matches!(
+        app.ask(RexOp::Acknowledge { id: "gap".into() }, cx),
+        Response::Error {
+            code: ErrorCode::NotFound,
+            ..
+        }
+    ));
 }

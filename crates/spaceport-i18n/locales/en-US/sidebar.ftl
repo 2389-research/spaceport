@@ -102,8 +102,25 @@ sidebar-inbox-snooze-label = Snooze { $event } for an hour
 # the app last read, so a target or pane it names may be gone; the row stays
 # unread either way.
 sidebar-inbox-open-device = The device this event names is not connected, so no terminal opens.
-sidebar-inbox-open-pane = The pane this event names is no longer listed on its device, so no terminal opens.
+sidebar-inbox-open-pane = Action refused: that agent's pane is no longer open on { $device } — nothing was sent
+sidebar-inbox-open-pane-local = Action refused: that agent's pane is no longer open — nothing was sent
 sidebar-inbox-open-refused = This window could not open the event's terminal now, so no terminal opens.
+# A stretch of a verified device's activity the inbox could not read, drawn
+# above the inbox rows. $from and $to are times in the reader's own timezone,
+# and $device is the device whose activity it was.
+sidebar-inbox-gap = Activity between { $from } and { $to } was not recoverable
+sidebar-inbox-gap-device = Activity between { $from } and { $to } on { $device } was not recoverable
+# A gap's end on another day than the reading: $day is a weekday key and
+# $time the clock, as in "Mon 09:12".
+sidebar-inbox-gap-day = { $day ->
+        [mon] Mon
+        [tue] Tue
+        [wed] Wed
+        [thu] Thu
+        [fri] Fri
+        [sat] Sat
+       *[sun] Sun
+    } { $time }
 
 # An agent's or workspace's status, as its row's state text shows it.
 # Lowercase in English, matching what the terminal client prints.

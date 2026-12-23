@@ -529,6 +529,20 @@ impl Observation {
     pub(crate) fn observed_at(&self) -> u64 {
         self.observed_at
     }
+
+    /// The server instance this roster answered as, when it named one: a
+    /// changed instance is a server restart whose old rows the inbox cannot
+    /// read again.
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "linux")),
+        allow(
+            dead_code,
+            reason = "2026-12-23: only the macOS/Linux Rex worker feeds the attention inbox"
+        )
+    )]
+    pub(crate) fn instance_id(&self) -> Option<&str> {
+        self.roster.get("instance_id").and_then(Value::as_str)
+    }
 }
 
 /// The recovery history keeps its newest [`MAX_RECOVERY`] entries, so a long

@@ -13,7 +13,7 @@ use crate::{
     direction::Logical,
     i18n::fl,
     notice::Cause,
-    rex::attention::{Attention, Document, Filter, Item},
+    rex::attention::{Attention, Document, Filter, Gap, Item, when},
     sidebar::{label_text, line_height, scaled},
 };
 use gpui::{prelude::*, *};
@@ -65,9 +65,10 @@ impl SpaceportWindow {
         )
     }
 
-    /// Appends the inbox to the agents list: its heading with the count, then a
-    /// row per unread event. Returns the rows it appended, which every later
-    /// agent row's position is counted from.
+    /// Appends the inbox to the agents list: one line per unreadable stretch,
+    /// then its heading with the count, then a row per unread event. Returns
+    /// the rows it appended, which every later agent row's position is counted
+    /// from.
     pub(super) fn append_inbox(
         &self,
         mut list: Stateful<Div>,
@@ -75,8 +76,17 @@ impl SpaceportWindow {
         m: &SidebarMeasure<'_>,
         cx: &mut Context<Self>,
     ) -> (Stateful<Div>, usize) {
+        // Gaps lead the section: they sit above the inbox rows, and above the
+        // agent sections when nothing is unread. A gap is never a row with an
+        // action, so it is drawn as a plain line of its own.
+        let mut rows = 0;
+        let now = chrono::Local::now();
+        for (index, gap) in document.gaps.iter().enumerate() {
+            list = list.child(self.inbox_gap(index, gap, &now, m));
+            rows += 1;
+        }
         if document.items.is_empty() {
-            return (list, 0);
+            return (list, rows);
         }
         let heading = header(
             "inbox",
@@ -91,10 +101,35 @@ impl SpaceportWindow {
             count = document.unread.to_string()
         )));
         list = list.child(heading);
+        rows += 1;
         for (index, item) in document.items.iter().enumerate() {
             list = list.child(self.inbox_row(index, item, m, cx));
+            rows += 1;
         }
-        (list, document.items.len() + 1)
+        (list, rows)
+    }
+
+    /// One unreadable stretch of a verified device's activity: one line, with
+    /// no action and nothing to select.
+    fn inbox_gap(
+        &self,
+        index: usize,
+        gap: &Gap,
+        now: &chrono::DateTime<chrono::Local>,
+        m: &SidebarMeasure<'_>,
+    ) -> Stateful<Div> {
+        let font = &self.config.sidebar;
+        let text = gap_text(gap, now);
+        div()
+            .id(SharedString::from(format!("inbox-gap-{index}")))
+            .debug_selector(move || format!("inbox-gap-{index}"))
+            .role(Role::Label)
+            .aria_label(text.clone())
+            .px(px(m.content_x))
+            .py(px(scaled(font, 4.)))
+            .text_size(px(scaled(font, 11.)))
+            .text_color(rgb(self.theme.ink(self.theme.palette[3])))
+            .child(label_text(&text))
     }
 
     /// One unread event: what reported it, where, and the two actions that
@@ -143,7 +178,8 @@ impl SpaceportWindow {
                 cx.stop_propagation();
                 if !host.select_rex_device_pane(target.as_deref(), &key, window, cx) {
                     let refusal = OpenRefusal::of(target.as_deref(), &key, cx);
-                    host.notices.show(Cause::Input, refusal.message());
+                    host.notices
+                        .show(Cause::Input, refusal.message(target.as_deref()));
                     cx.notify();
                 }
             }))
@@ -264,13 +300,47 @@ impl OpenRefusal {
         }
     }
 
-    /// The sentence the status bar shows for this refusal.
-    fn message(self) -> String {
+    /// The sentence the status bar shows for this refusal. A pane that is
+    /// gone names the device it was on when the event names one.
+    fn message(self, target: Option<&str>) -> String {
         match self {
             Self::DeviceMissing => fl!("sidebar-inbox-open-device"),
-            Self::PaneMissing => fl!("sidebar-inbox-open-pane"),
+            Self::PaneMissing => match target.filter(|target| !target.is_empty()) {
+                Some(target) => fl!("sidebar-inbox-open-pane", device = target),
+                None => fl!("sidebar-inbox-open-pane-local"),
+            },
             Self::Refused => fl!("sidebar-inbox-open-refused"),
         }
+    }
+}
+
+/// One gap's line: the span in the reader's own time, and the device whose
+/// activity it covers when the gap has one.
+fn gap_text(gap: &Gap, now: &chrono::DateTime<chrono::Local>) -> String {
+    let from = gap_end(gap.from, now);
+    let to = gap_end(gap.to, now);
+    if gap.target.is_empty() {
+        fl!("sidebar-inbox-gap", from = from, to = to)
+    } else {
+        fl!(
+            "sidebar-inbox-gap-device",
+            from = from,
+            to = to,
+            device = gap.target.as_str()
+        )
+    }
+}
+
+/// One end of a gap: its clock, with the weekday when it is not today.
+fn gap_end(at: u64, now: &chrono::DateTime<chrono::Local>) -> String {
+    let end = when::at(at, now);
+    match end.day {
+        Some(day) => fl!(
+            "sidebar-inbox-gap-day",
+            day = when::key(day),
+            time = end.clock
+        ),
+        None => end.clock,
     }
 }
 

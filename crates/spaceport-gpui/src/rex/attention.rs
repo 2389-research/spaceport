@@ -26,6 +26,7 @@ pub(crate) use error::Error;
 mod global;
 pub(crate) use global::Attention;
 mod store;
+pub(crate) mod when;
 
 /// The schema every saved file and every control reply declares, so a reader
 /// can tell the shape it knows from one it must refuse.
@@ -33,7 +34,11 @@ const SCHEMA: &str = "rex.attention.v1";
 /// The most events the inbox keeps. Behind that, the oldest acknowledged ones
 /// go first, so a device reporting for months cannot grow the file unbounded.
 const MAX_ITEMS: usize = 200;
-/// How long an event stays after the last time the app saw it.
+/// The most unreadable stretches the inbox keeps, newest first.
+const MAX_GAPS: usize = 32;
+/// The most verified devices whose last reading the inbox remembers.
+const MAX_READINGS: usize = 64;
+/// How long an event or a gap stays after the last time the app saw it.
 const RETENTION_SECONDS: u64 = 7 * 24 * 60 * 60;
 /// The longest snooze a caller can ask for, so a mistyped duration cannot hide
 /// an event for a year.
@@ -143,15 +148,19 @@ impl Item {
     /// Whether a file's item is one this inbox can hold, so a damaged or
     /// hand-edited file cannot put control characters on a terminal.
     fn valid(&self) -> bool {
-        let id_ok = |text: &str| !text.is_empty() && bounded(text, MAX_ID_CHARS);
-        let text_ok =
-            |text: &Option<String>| text.as_deref().is_none_or(|t| bounded(t, MAX_TEXT_CHARS));
+        // A value the write path would have sanitized is not one a file may
+        // hold: compare against the sanitized form, so bidi and format
+        // characters the terminal must never see are refused like controls.
+        let id_ok = |text: &str| !text.is_empty() && bound(text, MAX_ID_CHARS) == text;
+        let text_ok = |text: &Option<String>| {
+            text.as_deref()
+                .is_none_or(|t| bound(t, MAX_TEXT_CHARS) == t)
+        };
         id_ok(&self.id)
             && id_ok(&self.session_id)
             && id_ok(&self.block_id)
             && id_ok(&self.report_id)
-            && self.target.chars().count() <= MAX_ID_CHARS
-            && !self.target.chars().any(char::is_control)
+            && bound(&self.target, MAX_ID_CHARS) == self.target
             && text_ok(&self.kind)
             && text_ok(&self.title)
             && text_ok(&self.reason)
@@ -159,19 +168,87 @@ impl Item {
     }
 }
 
-/// Every event the app keeps, in the order it was first read.
+/// One stretch of a verified device's activity the inbox could not read:
+/// the span from the last reading it used to the reading that found it gone.
+/// Never an event: it has no ID, cannot be settled, is never counted unread
+/// and authorizes nothing.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub(crate) struct Gap {
+    /// The verified device whose activity was not readable.
+    pub(crate) target: String,
+    /// Unix seconds the unreadable span starts.
+    pub(crate) from: u64,
+    /// Unix seconds the unreadable span ends: the reading that found it.
+    pub(crate) to: u64,
+}
+
+impl Gap {
+    /// Whether a file's gap is one this inbox can keep: a verified target it
+    /// can name and a span that runs forwards.
+    fn valid(&self) -> bool {
+        !self.target.is_empty()
+            && bound(&self.target, MAX_ID_CHARS) == self.target
+            && self.from <= self.to
+    }
+}
+
+/// The last reading the inbox took of one verified device: when, and the
+/// server instance it answered as when the roster named one. Saved so a later
+/// reading can tell a reconnect from an instance whose history is gone.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub(crate) struct Reading {
+    pub(crate) target: String,
+    pub(crate) at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) instance: Option<String>,
+}
+
+impl Reading {
+    fn valid(&self) -> bool {
+        !self.target.is_empty()
+            && bound(&self.target, MAX_ID_CHARS) == self.target
+            && self.instance.as_deref().is_none_or(|instance| {
+                !instance.is_empty() && bound(instance, MAX_ID_CHARS) == instance
+            })
+    }
+}
+
+/// What one reading reported: how many attended rows it had, and whether
+/// every one of them is new to the events kept for that device.
+#[derive(Clone, Copy)]
+struct Rows {
+    count: usize,
+    all_new: bool,
+}
+
+/// Every event the app keeps, in the order it was first read, beside the
+/// unreadable stretches and the last reading each verified device answered as.
 #[derive(Debug, Default)]
 pub(crate) struct Inbox {
     items: Vec<Item>,
+    gaps: Vec<Gap>,
+    readings: Vec<Reading>,
 }
 
 impl Inbox {
+    #[cfg(test)]
     pub(crate) fn of(items: Vec<Item>) -> Self {
-        Self { items }
+        Self {
+            items,
+            ..Self::default()
+        }
     }
 
     pub(crate) fn items(&self) -> &[Item] {
         &self.items
+    }
+
+    pub(crate) fn gaps(&self) -> &[Gap] {
+        &self.gaps
+    }
+
+    pub(crate) fn readings(&self) -> &[Reading] {
+        &self.readings
     }
 
     pub(crate) fn item(&self, id: &str) -> Option<&Item> {
@@ -179,9 +256,37 @@ impl Inbox {
     }
 
     /// Reads one device's agents at `now`, keeping every event worth finding
-    /// later that is not already kept. Returns how many were new.
+    /// later that is not already kept. The server instance that answered is
+    /// unknown, so no fresh-instance gap can be told. Returns how many were
+    /// new.
     pub(crate) fn observe(&mut self, device: &Device, now: u64) -> usize {
+        self.observe_reading(device, None, now)
+    }
+
+    /// Reads one device's agents at `now` as the server instance `instance`
+    /// answered them, keeping every new event and marking a gap when the
+    /// device's history could not be read. Returns how many events were new.
+    pub(crate) fn observe_instance(&mut self, device: &Device, instance: &str, now: u64) -> usize {
+        self.observe_reading(device, Some(instance), now)
+    }
+
+    fn observe_reading(&mut self, device: &Device, instance: Option<&str>, now: u64) -> usize {
         let target = device.target.as_deref().unwrap_or_default();
+        // Judged before this reading's own events are kept, so a fresh
+        // instance is told apart from a reconnect reading the same rows.
+        let rows = self.rows(target, device);
+        let previous = self
+            .readings
+            .iter()
+            .find(|reading| reading.target == target)
+            .cloned();
+        let from = previous.as_ref().map(|reading| reading.at).or_else(|| {
+            self.items
+                .iter()
+                .filter(|item| item.target == target)
+                .map(|item| item.last_seen)
+                .max()
+        });
         let mut added = 0;
         for agent in &device.agents {
             for report in &agent.reports {
@@ -199,16 +304,147 @@ impl Inbox {
                 added += 1;
             }
         }
+        // A window's own surface has no verified target to name a gap by.
+        if !target.is_empty() {
+            self.note_reading(
+                target,
+                instance,
+                now,
+                rows,
+                from,
+                previous
+                    .as_ref()
+                    .and_then(|reading| reading.instance.clone()),
+            );
+        }
         self.prune(now);
         added
     }
 
+    /// The attended rows `device` reports, and whether every one of them is
+    /// new to the events this inbox already keeps for `target`.
+    fn rows(&self, target: &str, device: &Device) -> Rows {
+        let kept = bound(target, MAX_ID_CHARS);
+        let mut rows = Rows {
+            count: 0,
+            all_new: true,
+        };
+        for agent in &device.agents {
+            for report in &agent.reports {
+                if !attended(report.state) || report.id.is_empty() {
+                    continue;
+                }
+                rows.count += 1;
+                let known = self.items.iter().any(|item| {
+                    item.target == kept
+                        && item.session_id == bound(&agent.session_id, MAX_ID_CHARS)
+                        && item.block_id == bound(&agent.block_id, MAX_ID_CHARS)
+                        && item.report_id == bound(&report.id, MAX_ID_CHARS)
+                });
+                if known {
+                    rows.all_new = false;
+                }
+            }
+        }
+        rows
+    }
+
+    /// Judges this reading of `target` for a gap, then keeps it as the last
+    /// reading. A jump past [`RETENTION_SECONDS`] since the reading (or kept
+    /// event) it starts from is a gap, and so is a changed server instance
+    /// whose rows are all new. A clock moved backwards is neither, and does
+    /// not lower the reading a later one is judged from.
+    fn note_reading(
+        &mut self,
+        target: &str,
+        instance: Option<&str>,
+        now: u64,
+        rows: Rows,
+        from: Option<u64>,
+        last_instance: Option<String>,
+    ) {
+        let Some(from) = from else {
+            self.remember(target, now, instance);
+            return;
+        };
+        if now < from {
+            return;
+        }
+        let jumped = now.saturating_sub(from) > RETENTION_SECONDS;
+        let fresh = instance.is_some_and(|current| {
+            last_instance.as_deref().is_some_and(|last| last != current)
+                && rows.count > 0
+                && rows.all_new
+        });
+        if jumped || fresh {
+            self.mark_gap(target, from, now);
+        }
+        self.remember(target, now, instance);
+    }
+
+    /// Records one unreadable span, newest first, bounded, dropping a span
+    /// already kept.
+    fn mark_gap(&mut self, target: &str, from: u64, to: u64) {
+        let target = bound(target, MAX_ID_CHARS);
+        if self
+            .gaps
+            .iter()
+            .any(|gap| gap.target == target && gap.from == from && gap.to == to)
+        {
+            return;
+        }
+        self.gaps.push(Gap { target, from, to });
+        self.gaps.sort_by(|left, right| {
+            right
+                .to
+                .cmp(&left.to)
+                .then_with(|| right.from.cmp(&left.from))
+                .then_with(|| left.target.cmp(&right.target))
+        });
+        self.gaps.truncate(MAX_GAPS);
+    }
+
+    /// Keeps this reading as `target`'s last one, replacing an earlier one in
+    /// place; over [`MAX_READINGS`], the oldest reading goes.
+    fn remember(&mut self, target: &str, now: u64, instance: Option<&str>) {
+        let instance = instance
+            .map(|instance| bound(instance, MAX_ID_CHARS))
+            .filter(|instance| !instance.is_empty());
+        if let Some(reading) = self
+            .readings
+            .iter_mut()
+            .find(|reading| reading.target == target)
+        {
+            reading.at = now;
+            if instance.is_some() {
+                reading.instance = instance;
+            }
+            return;
+        }
+        self.readings.push(Reading {
+            target: bound(target, MAX_ID_CHARS),
+            at: now,
+            instance,
+        });
+        if self.readings.len() > MAX_READINGS {
+            let oldest = self
+                .readings
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, reading)| reading.at)
+                .map_or(0, |(index, _)| index);
+            self.readings.remove(oldest);
+        }
+    }
+
     /// Drops what retention no longer keeps: the events not seen for
-    /// [`RETENTION_SECONDS`], then the oldest acknowledged ones over
-    /// [`MAX_ITEMS`]. A reading earlier than one already taken prunes nothing.
+    /// [`RETENTION_SECONDS`], the gaps that ended before then, then the oldest
+    /// acknowledged events over [`MAX_ITEMS`]. A reading earlier than one
+    /// already taken prunes nothing.
     pub(crate) fn prune(&mut self, now: u64) {
         let horizon = now.saturating_sub(RETENTION_SECONDS);
         self.items.retain(|item| item.last_seen >= horizon);
+        self.gaps.retain(|gap| gap.to >= horizon);
         while self.items.len() > MAX_ITEMS {
             let oldest_acknowledged = self
                 .items
@@ -301,11 +537,23 @@ impl Inbox {
                 .cmp(&left.last_seen)
                 .then_with(|| left.id.cmp(&right.id))
         });
+        let gaps = self
+            .gaps
+            .iter()
+            .filter(|gap| {
+                filter
+                    .target
+                    .as_deref()
+                    .is_none_or(|target| gap.target == target)
+            })
+            .cloned()
+            .collect();
         Document {
             schema: SCHEMA.into(),
             now,
             unread: self.unread(now),
             items,
+            gaps,
         }
     }
 }
@@ -343,6 +591,10 @@ pub(crate) struct Document {
     pub(crate) unread: usize,
     #[serde(default)]
     pub(crate) items: Vec<Item>,
+    /// The unreadable stretches kept apart from the events: they are never
+    /// events, are never counted unread and settle nothing.
+    #[serde(default)]
+    pub(crate) gaps: Vec<Gap>,
 }
 
 /// What settling an event answers with: the event as it now stands, and the
@@ -411,11 +663,6 @@ fn text(value: &str) -> Option<String> {
 /// reader cannot be told about.
 fn bound(value: &str, limit: usize) -> String {
     safe_text(value, limit)
-}
-
-/// Whether `value` is short enough to keep and free of control characters.
-fn bounded(value: &str, limit: usize) -> bool {
-    value.chars().count() <= limit && !value.chars().any(char::is_control)
 }
 
 #[cfg(test)]

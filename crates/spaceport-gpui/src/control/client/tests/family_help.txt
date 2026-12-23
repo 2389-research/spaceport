@@ -266,12 +266,14 @@ spaceport rex watch [--after INSTANCE:REVISION] [--wait SECONDS]
     disabled.
 spaceport rex attention [QUERY] [--target TARGET] [--unread] [--history] [--snoozed]
     The agents that finished, failed or need a decision, including events from
-    before this app run. QUERY matches a device, session, block, report, kind,
-    title, reason or state. --target names one saved device. --unread lists
-    only what nobody acknowledged, --snoozed adds what a snooze still holds
-    back, and --history lists every event kept, snoozed ones included. Nothing
-    here is authority over the agent: acknowledging or snoozing only changes
-    what this inbox shows. Exits 8 when Rex is off.
+    before this app run. A gap line names a stretch of a verified device's
+    activity the app could not read; a gap is never an event and cannot be
+    settled. QUERY matches a device, session, block, report, kind, title,
+    reason or state. --target names one saved device, gaps included. --unread
+    lists only what nobody acknowledged, --snoozed adds what a snooze still
+    holds back, and --history lists every event kept, snoozed ones included.
+    Nothing here is authority over the agent: acknowledging or snoozing only
+    changes what this inbox shows. Exits 8 when Rex is off.
 spaceport rex acknowledge ID
     Settle one event as read. ID is one `rex attention` printed. Exits 5 when
     nothing keeps that ID.

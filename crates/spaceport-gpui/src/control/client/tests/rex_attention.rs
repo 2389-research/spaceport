@@ -14,7 +14,48 @@ fn listing() -> Value {
          "report_id":"build/approve","state":"blocked","kind":"permission",
          "reason":"waiting\u{1b} for approval","observed_at":1_700_000_000,
          "first_seen":1_700_000_000,"last_seen":1_700_000_060}
-    ]})
+    ],"gaps":[]})
+}
+
+/// A fixed offset, so a gap's times read the same on every machine.
+fn offset(seconds: u64) -> chrono::DateTime<chrono::FixedOffset> {
+    chrono::DateTime::from_timestamp(seconds as i64, 0)
+        .unwrap()
+        .with_timezone(&chrono::FixedOffset::east_opt(2 * 3600).unwrap())
+}
+
+#[test]
+fn attention_prints_a_gap_on_its_own_line_apart_from_the_events() {
+    let document = json!({"schema":"rex.attention.v1","now":1_700_000_900,"unread":1,
+        "items":[{"id":"0123456789abcdef","target":"lab","session_id":"s",
+            "block_id":"a","report_id":"build/approve","state":"blocked",
+            "first_seen":1_700_000_000,"last_seen":1_700_000_060}],
+        "gaps":[{"target":"laptop","from":1_700_000_000,"to":1_700_020_000}]});
+    let output = rex::attention_output_at(document, &offset(1_700_000_900)).unwrap();
+    assert_eq!(
+        output.text,
+        "Rex attention  1 unread  at 1700000900\n\
+         gap 00:13–05:46 (laptop): activity not recoverable\n\
+         lab  blocked  s/a  build/approve  seen 1700000060"
+    );
+    // The JSON keeps the gaps apart from the events, exactly as the app sent
+    // them: no gap is an event and no event is a gap.
+    assert_eq!(output.json["gaps"][0]["target"], "laptop");
+    assert_eq!(output.json["gaps"][0]["from"], 1_700_000_000);
+    assert_eq!(output.json["gaps"][0]["to"], 1_700_020_000);
+    assert_eq!(output.json["items"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn a_gap_on_another_day_names_its_weekday() {
+    let document = json!({"schema":"rex.attention.v1","now":1_700_100_000,"unread":0,
+        "items":[],"gaps":[{"target":"laptop","from":1_700_000_000,"to":1_700_020_000}]});
+    let output = rex::attention_output_at(document, &offset(1_700_100_000)).unwrap();
+    assert_eq!(
+        output.text,
+        "Rex attention  0 unreads  at 1700100000\n\
+         gap Wed 00:13–Wed 05:46 (laptop): activity not recoverable"
+    );
 }
 
 #[test]
