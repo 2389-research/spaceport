@@ -755,6 +755,20 @@ fn rex_preset_commands_keep_each_agent_argument_apart() {
             name: "docs".into()
         })
     );
+    // A launch names one preset, and that name is the whole command.
+    assert_eq!(
+        command(&["rex", "preset", "launch", "docs"]),
+        ControlCommand::RexPreset(PresetCommand::Launch {
+            name: "docs".into()
+        })
+    );
+    assert_eq!(
+        parse(&["rex", "preset", "launch"]).unwrap_err(),
+        CliError::MissingArgument {
+            command: "rex",
+            what: "NAME",
+        }
+    );
 }
 
 #[test]

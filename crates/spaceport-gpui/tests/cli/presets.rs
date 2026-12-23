@@ -26,15 +26,16 @@ fn json(output: &Output) -> serde_json::Value {
     serde_json::from_slice(&output.stdout).expect("a JSON document")
 }
 
-#[test]
-fn preset_commands_save_preview_and_remove_without_the_app() {
+/// A private state root holding one saved preset that asks for a directory, an
+/// agent, its arguments and environment references, none of which Rex revision
+/// 31 creates. No saved device answers to its binding, so it resolves to none.
+fn unsupported_preset() -> (tempfile::TempDir, std::path::PathBuf) {
     let state = tempfile::Builder::new()
         .prefix("spcli-presets")
         .tempdir()
         .unwrap();
     std::fs::create_dir(state.path().join("home")).unwrap();
     let file = state.path().join("spaceport/rex-presets.json");
-
     let added = isolated(
         &[
             "rex",
@@ -57,6 +58,12 @@ fn preset_commands_save_preview_and_remove_without_the_app() {
         state.path(),
     );
     assert_eq!(added.status.code(), Some(0), "{added:?}");
+    (state, file)
+}
+
+#[test]
+fn preset_commands_save_preview_and_remove_without_the_app() {
+    let (state, file) = unsupported_preset();
     let saved = std::fs::read_to_string(&file).unwrap();
     assert!(saved.contains("\"/Users/alex/My Project\""), "{saved}");
     assert!(saved.contains("\"--model\""), "{saved}");
@@ -132,7 +139,29 @@ fn preset_commands_save_preview_and_remove_without_the_app() {
 }
 
 #[test]
-fn a_saved_device_binding_resolves_without_connecting() {
+fn a_launch_refuses_an_unsupported_preset_before_looking_for_the_app() {
+    let (state, file) = unsupported_preset();
+    let launched = isolated(&["rex", "preset", "launch", "spaceport"], state.path());
+    // Exit 1 rather than 3: no window was asked, so nothing reached a device
+    // and nothing was created.
+    assert_eq!(launched.status.code(), Some(1), "{launched:?}");
+    let stderr = String::from_utf8_lossy(&launched.stderr).into_owned();
+    assert!(stderr.contains("spaceport cannot launch yet"), "{stderr}");
+    assert!(stderr.contains("project directory"), "{stderr}");
+    assert!(!stderr.contains("--model"), "argument text stays out");
+    // The refusal changed nothing on disk.
+    assert!(
+        std::fs::read_to_string(&file)
+            .unwrap()
+            .contains("\"spaceport\""),
+        "the preset file is as it was"
+    );
+}
+
+/// A private state root holding one saved device and a shell-only preset bound
+/// to it: the one shape Rex revision 31 creates, on a device that need not be
+/// online for the binding to resolve.
+fn launchable_preset() -> tempfile::TempDir {
     use std::os::unix::fs::PermissionsExt;
 
     let state = tempfile::Builder::new()
@@ -150,13 +179,17 @@ fn a_saved_device_binding_resolves_without_connecting() {
     )
     .unwrap();
     std::fs::set_permissions(&hosts, std::fs::Permissions::from_mode(0o600)).unwrap();
-
     let added = isolated(
         &["rex", "preset", "add", "spaceport", "--device", "Lab"],
         state.path(),
     );
     assert_eq!(added.status.code(), Some(0), "{added:?}");
+    state
+}
 
+#[test]
+fn a_saved_device_binding_resolves_without_connecting() {
+    let state = launchable_preset();
     // Resolution reads the saved catalog only: the device may be offline.
     let shown = isolated(
         &["rex", "preset", "show", "spaceport", "--json"],
@@ -173,5 +206,15 @@ fn a_saved_device_binding_resolves_without_connecting() {
         String::from_utf8_lossy(&validated.stdout)
             .contains("asks only for steps this client supports"),
         "{validated:?}"
+    );
+
+    // The binding resolves and asks only for the single shell Rex revision 31
+    // creates, so this launch reaches for the app instead of refusing, and
+    // exits 3 because nobody is running one.
+    let unlaunched = isolated(&["rex", "preset", "launch", "spaceport"], state.path());
+    assert_eq!(unlaunched.status.code(), Some(3), "{unlaunched:?}");
+    assert!(
+        String::from_utf8_lossy(&unlaunched.stderr).contains("Spaceport is not running"),
+        "{unlaunched:?}"
     );
 }

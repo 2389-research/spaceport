@@ -395,8 +395,26 @@ it counts agent arguments rather than quoting them. `validate NAME` exits 1
 with every reason when this client cannot launch the preset now: a stale or
 ambiguous device, an invalid field, or a step Rex revision 31 cannot create (a
 project directory, a started agent, arguments, environment references or a
-split layout). `remove NAME` deletes only that record. No preset command needs
-Spaceport running, and no preset is written to the log.
+split layout). `remove NAME` deletes only that record. Only `launch` needs
+Spaceport running; every other preset command reads and writes this machine's
+file alone, and no preset is written to the log.
+
+`launch NAME` asks the running app for that preset's one workspace, which is the
+one shape Rex revision 31 creates: a single default shell on the saved device
+the binding resolves to. Naming `NAME` is the confirmation, as naming a tab is
+for `tab close`. The preview decides what is launched: a preset whose preview
+marks a step unsupported, or whose binding is stale or ambiguous, is refused
+with exit 1 before the app is asked, so nothing smaller than what was saved is
+ever started in its place. The request is one `session.create`, written once on
+a fresh verified connection, under the same operation ledger as `run
+new_workspace` and `rex end`: a lost reply is read back from the device's own
+roster and never sent again, and a launch while another request is out is
+refused rather than queued. The command prints the receipt `rex end` prints.
+`created` names the workspace and terminal it made. `partial` names the
+workspace that appeared without proof of the request, and `needs_review` says
+the request may still be running; neither is a reason to launch again, so
+`rex list` comes first. The window shows the same outcome in the words it uses
+for New Workspace, and `rex receipt` reports it afterwards.
 
 `spaceport rex devices` reads and changes the saved Rex device catalog in
 this machine's private `rex-hosts.json`, without asking the running app. `list`

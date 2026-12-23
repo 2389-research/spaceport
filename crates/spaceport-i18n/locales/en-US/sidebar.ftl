@@ -18,6 +18,9 @@ sidebar-rex-workspace-reconnect = Reconnect the Rex device before creating a wor
 sidebar-rex-workspace-missing = Rex created the workspace. Reconnect to refresh the list.
 sidebar-rex-workspace-refused = Rex declined the workspace request.
 sidebar-rex-workspace-unknown = Couldn’t confirm creation. Check the Rex workspace list before trying again.
+# A preset’s one workspace, reported in the window after `rex preset launch`
+# created it.
+sidebar-rex-preset-launched = Rex created the workspace for { $preset }.
 sidebar-rex-end-action = End Workspace…
 sidebar-rex-end-pending = Ending a Rex workspace…
 sidebar-rex-end-reconnect = Reconnect the Rex device before ending a workspace.

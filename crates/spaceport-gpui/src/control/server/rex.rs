@@ -34,6 +34,9 @@ pub(super) fn serve(
         RexOp::End { session_id, target } => {
             incoming.respond(end(&call.caller, session_id, target, cx))
         }
+        RexOp::LaunchPreset { device, name } => {
+            incoming.respond(launch(&call.caller, &device, &name, cx))
+        }
         RexOp::Doctor { device, probe } => explain(device.as_deref(), probe, incoming, watches, cx),
         RexOp::Attention {
             query,
@@ -274,26 +277,55 @@ fn end(caller: &Caller, session_id: String, target: Option<String>, cx: &mut App
     };
     in_free_window(caller, cx, move |host, window, cx| {
         match host.send_rex_end(device.as_deref(), &session_id, window, cx) {
-            Ok(()) => {
-                let Some(receipt) = crate::rex::Monitor::find(device.as_deref(), cx)
-                    .map(crate::rex::Monitor::workspace_receipt)
-                else {
-                    return not_found("No Rex device has that target");
-                };
-                match serde_json::to_value(receipt) {
-                    Ok(reply) => Response::Rex { reply },
-                    Err(error) => {
-                        tracing::warn!(%error, "Rex end receipt");
-                        Response::error(ErrorCode::Failed, "The Rex receipt cannot be reported")
-                    }
-                }
-            }
+            Ok(()) => receipt_of(device.as_deref(), cx, "The Rex receipt cannot be reported"),
             Err(error) => Response::error(
                 ErrorCode::Failed,
                 crate::rex::workspace::end_message(&error),
             ),
         }
     })
+}
+
+/// Launch the one workspace a saved preset describes on the device its binding
+/// resolved to. The caller refused every preset this client cannot create
+/// before asking, so nothing larger than one default shell is asked for here; a
+/// device the app does not hold is refused before anything is sent, and a
+/// dispatch answers with the in-flight receipt that names the operation.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn launch(caller: &Caller, device: &str, preset: &str, cx: &mut App) -> Response {
+    if crate::rex::Monitor::find(Some(device), cx).is_none() {
+        return not_found("No Rex device has that target");
+    }
+    let device = device.to_owned();
+    let preset = preset.to_owned();
+    in_free_window(caller, cx, move |host, window, cx| {
+        match host.launch_rex_preset(Some(&device), &preset, window, cx) {
+            Ok(()) => receipt_of(Some(&device), cx, "The Rex receipt cannot be reported"),
+            Err(error) => Response::error(
+                ErrorCode::Failed,
+                crate::rex::presets::launch_message(&error),
+            ),
+        }
+    })
+}
+
+/// The receipt the named device reports, or a refusal naming a device the app
+/// no longer holds. Both mutations answer with it, so a caller reads the same
+/// record either way.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn receipt_of(device: Option<&str>, cx: &App, failed: &'static str) -> Response {
+    let Some(receipt) =
+        crate::rex::Monitor::find(device, cx).map(crate::rex::Monitor::workspace_receipt)
+    else {
+        return not_found("No Rex device has that target");
+    };
+    match serde_json::to_value(receipt) {
+        Ok(reply) => Response::Rex { reply },
+        Err(error) => {
+            tracing::warn!(%error, reason = failed, "Rex receipt");
+            Response::error(ErrorCode::Failed, failed)
+        }
+    }
 }
 
 /// The device that owns `session_id`, refusing a named target or session that
@@ -332,6 +364,12 @@ fn end_device(
 /// Windows has no Rex surface, so no workspace can be ended.
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn end(_caller: &Caller, _session_id: String, _target: Option<String>, _cx: &mut App) -> Response {
+    Response::error(ErrorCode::Unsupported, "Rex observation is disabled")
+}
+
+/// Windows has no Rex surface, so no preset can be launched.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn launch(_caller: &Caller, _device: &str, _preset: &str, _cx: &mut App) -> Response {
     Response::error(ErrorCode::Unsupported, "Rex observation is disabled")
 }
 

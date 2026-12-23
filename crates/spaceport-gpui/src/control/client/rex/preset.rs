@@ -1,13 +1,17 @@
 // ABOUTME: Read, save and preview named Rex project presets from their file.
-// ABOUTME: Refuse a preset the current client cannot launch, and never print its arguments.
-use super::{Context, Output};
+// ABOUTME: Launch the one shell shape Rex creates, and never print a preset's arguments.
+use super::super::{Context, Output, unexpected};
+use super::receipt_output;
 use crate::{
     cli::control::{PresetCommand, PresetDirection, PresetDraft, PresetLayout},
-    control::ErrorCode,
+    control::{
+        ErrorCode,
+        protocol::{Request, Response, RexOp},
+    },
     rex::presets::{self, Layout, Preset, Preview},
 };
 
-pub(crate) fn run(command: PresetCommand, _context: &Context) -> crate::Result<Output> {
+pub(crate) fn run(command: PresetCommand, context: &Context) -> crate::Result<Output> {
     match command {
         PresetCommand::List => list(),
         PresetCommand::Show { name } => show(&name),
@@ -15,6 +19,7 @@ pub(crate) fn run(command: PresetCommand, _context: &Context) -> crate::Result<O
         PresetCommand::Edit(draft) => save(draft, true),
         PresetCommand::Remove { name } => remove(&name),
         PresetCommand::Validate { name } => validate(&name),
+        PresetCommand::Launch { name } => launch(&name, context),
     }
 }
 
@@ -102,17 +107,62 @@ fn validate(name: &str) -> crate::Result<Output> {
             "{name} asks only for steps this client supports; nothing was launched"
         )));
     }
+    Err(refusal(name, &preview))
+}
+
+/// `rex preset launch`: ask the app for the preset's one workspace and print
+/// the receipt it recorded. The preset is resolved here, in the caller's own
+/// process, so one this client cannot create is refused before the app is
+/// asked and before any device is contacted.
+fn launch(name: &str, context: &Context) -> crate::Result<Output> {
+    let preview = presets::resolve(name)?;
+    launch_preview(name, &preview, context)
+}
+
+/// The dispatch a resolved preview earns. A preview that names a step this
+/// client cannot create never reaches the app, so nothing smaller than what
+/// was saved is ever launched in its place.
+fn launch_preview(name: &str, preview: &Preview, context: &Context) -> crate::Result<Output> {
+    let request = launch_request(name, preview)?;
+    match context.call(Request::Rex, request)? {
+        Response::Rex { reply } => receipt_output(reply),
+        Response::Done { message } => Ok(Output::message(message)),
+        response => Err(unexpected(response)),
+    }
+}
+
+/// The one request a launch sends, or the refusal that stops it: a preset whose
+/// preview names a step this client cannot create, or whose binding resolved to
+/// no single device, is refused here.
+fn launch_request(name: &str, preview: &Preview) -> crate::Result<RexOp> {
+    let Some(device) = preview
+        .target
+        .clone()
+        .filter(|_| preview.every_step_supported())
+    else {
+        return Err(refusal(name, preview));
+    };
+    Ok(RexOp::LaunchPreset {
+        device,
+        name: name.to_owned(),
+    })
+}
+
+/// Why a preset cannot launch now, with every reason listed. The same words
+/// answer `validate` and a `launch` that never left, so a caller reads one list
+/// either way.
+fn refusal(name: &str, preview: &Preview) -> crate::Error {
     let reasons = preview
         .problems
         .iter()
         .map(ToString::to_string)
         .collect::<Vec<_>>()
         .join("\n");
-    Err(crate::control::Error::Rejected {
+    crate::control::Error::Rejected {
         code: ErrorCode::Failed,
         message: format!("{name} cannot launch yet:\n{reasons}"),
     }
-    .into())
+    .into()
 }
 
 /// What a person reads before an explicit launch. Arguments stay a count: the

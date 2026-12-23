@@ -219,3 +219,30 @@ fn rex_focus_refuses_a_named_target_the_app_does_not_hold(cx: &mut gpui::TestApp
         }
     }
 }
+
+// A preset launch names the device its binding resolved to, so a device this
+// run does not hold is refused before anything is sent to Rex.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[gpui::test]
+fn rex_launch_preset_refuses_a_device_the_app_does_not_hold(cx: &mut gpui::TestAppContext) {
+    let address = socket::test_address();
+    let server = socket::Server::bind(&address.path).unwrap();
+    let request = Request::Rex(call(RexOp::LaunchPreset {
+        device: "alex@lab".into(),
+        name: "spaceport".into(),
+    }));
+    let path = address.path.clone();
+    let caller = std::thread::spawn(move || socket::call(&path, &request));
+    let incoming = server.next().unwrap();
+    cx.update(|cx| serve(incoming, &mut State::default(), cx));
+    match caller.join().unwrap().unwrap() {
+        Response::Error {
+            code: ErrorCode::NotFound,
+            message,
+        } => assert!(
+            message.contains("No Rex device has that target"),
+            "{message}"
+        ),
+        response => panic!("unexpected answer {response:?}"),
+    }
+}
