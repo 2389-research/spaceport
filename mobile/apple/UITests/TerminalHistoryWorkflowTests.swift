@@ -27,6 +27,19 @@ extension SessionWorkflowTests {
         dialog.buttons["Cancel"].tap()
         XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
         XCTAssertTrue(terminal.exists)
+
+        // Fill the first row and print a hard line break, as a TUI does when it redraws each row.
+        app.typeText("printf '\\033[2J\\033[Hhttps://example.org/%0*d\\r\\n/%s\\n' $(($(tput cols)-20)) 1 last\n")
+        try await waitForText("/last", in: terminal)
+        let first = try XCTUnwrap((terminal.value as? String)?.split(separator: "\n").first)
+        XCTAssertTrue(first.hasPrefix("https://example.org/"))
+        let continuation = terminal.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 15, dy: 27))
+        for point in [continuation, link] {
+            point.tap()
+            XCTAssertTrue(dialog.staticTexts[String(first) + "/last"].waitForExistence(timeout: 5))
+            dialog.buttons["Cancel"].tap()
+            XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
+        }
     }
 
     @MainActor

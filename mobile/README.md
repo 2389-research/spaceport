@@ -364,7 +364,8 @@ Older builds show the default toolbar if your layout contains **⇧←**. Editin
 
 Tap a web address or linked text in a live terminal to review its destination.
 Choose **Open** to hand the HTTP or HTTPS address to your device, or **Cancel** to stay in the terminal.
-Check the address before opening. Android treats uninterrupted text across full rows as one address.
+Check the address before opening. Both apps can join a web address across full terminal rows.
+On iOS, the first row must already contain a valid web address. The next row must continue at the left edge.
 
 Each window keeps its two most recently opened sessions in memory. Browsing Home keeps the current terminal attached.
 On iOS, opening a third session from Home asks before the least recently used one ends with its unsent draft.

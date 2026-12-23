@@ -6,6 +6,85 @@ import XCTest
 
 @MainActor
 final class GhosttyPaneTests: XCTestCase {
+    private func terminal(in view: UIView) -> PhoneGhosttyView? {
+        if let native = view as? PhoneGhosttyView { return native }
+        return view.subviews.lazy.compactMap { self.terminal(in: $0) }.first
+    }
+
+    func testWrappedLinkStaysInsideThePrintedAddress() {
+        let first = "https://example.org/12345678901234567890"
+        func link(_ text: String, row: Int = 1, column: Int = 0) -> String? {
+            GhosttyPaneSurface.wrappedLink(in: text, columns: first.count, row: row, column: column)?.url.absoluteString
+        }
+        XCTAssertEqual(link("\(first)\n/last. more"), first + "/last")
+        XCTAssertNil(link("\(first)\n/last. more", column: 5))
+        XCTAssertNil(link("\(first)\n/last. more", column: 7))
+        XCTAssertNil(link("\(first.dropLast())\n/last"))
+        XCTAssertNil(link("\(first)\n /last"))
+        XCTAssertNil(link("\(first)\nhttps://other.example/"))
+        for unrelated in ["Next line", "$ ls", "Error: timed out", "Done"] {
+            XCTAssertNil(link("\(first)\n\(unrelated)", row: 0))
+            XCTAssertNil(link("\(first)\n\(unrelated)"))
+        }
+        XCTAssertNil(link("\(first)\nfile:///tmp/test"))
+        let middle = String(repeating: "x", count: first.count)
+        XCTAssertEqual(link("\(first)\n\(middle)\n/last", row: 2), first + middle + "/last")
+        XCTAssertNil(link(first + String(repeating: "\n" + middle, count: 102)))
+    }
+
+    func testPrintedAddressAcrossFullRowsResolvesFromEitherRow() async throws {
+        let (widths, changes) = AsyncStream.makeStream(of: Int.self)
+        defer { changes.finish() }
+        let surface = GhosttyPaneSurface(write: { _ in true }, resize: { changes.yield(Int($0.columns)) })
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let host = UIHostingController(rootView: GhosttyPaneView(surface: surface, keyboard: .constant(false), modifiers: .constant(0)))
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        host.view.layoutIfNeeded()
+        let view = try XCTUnwrap(terminal(in: host.view))
+        let edge = try XCTUnwrap(view.viewportCell(at: CGPoint(x: view.bounds.maxX, y: 6)))
+        // The view lays out before Ghostty's parser leaves its initial grid.
+        let ready = expectation(description: "The parser has the visible width")
+        let resize = Task {
+            for await width in widths where width == edge.column + 1 {
+                ready.fulfill()
+                return
+            }
+        }
+        defer { resize.cancel() }
+        await fulfillment(of: [ready], timeout: 5)
+        let first = "https://example.org/".padding(toLength: edge.column + 1, withPad: "1234567890", startingAt: 0)
+        let second = "/last"
+        let start = CGPoint(x: 8, y: 6)
+        let end = CGPoint(x: 8, y: 27)
+        XCTAssertEqual(view.viewportCell(at: end)?.row, 1)
+        for separator in ["", "\r\n"] {
+            let parsed = expectation(description: "Address reached the visible grid")
+            surface.receive(Data("\u{1b}[2J\u{1b}[H\(first)\(separator)\(second)".utf8)) { parsed.fulfill() }
+            await fulfillment(of: [parsed], timeout: 5)
+            XCTAssertEqual(surface.webLink(at: start)?.absoluteString, first + second, separator.debugDescription)
+            XCTAssertEqual(surface.webLink(at: end)?.absoluteString, first + second, separator.debugDescription)
+            XCTAssertNil(surface.webLink(at: CGPoint(x: 120, y: 27)))
+        }
+        for target in ["https://example.org/actual", "file:///tmp/test"] {
+            let parsed = expectation(description: "Explicit link reached the visible grid")
+            let label = "\u{1b}]8;;\(target)\u{7}\(first)\u{1b}]8;;\u{7}"
+            surface.receive(Data("\u{1b}[2J\u{1b}[H\(label)\r\n\(second)".utf8)) { parsed.fulfill() }
+            await fulfillment(of: [parsed], timeout: 5)
+            XCTAssertEqual(surface.webLink(at: start), GhosttyPaneSurface.webURL(target))
+            XCTAssertNil(surface.webLink(at: end))
+
+            let next = expectation(description: "Separate link on the second row")
+            let separate = "\u{1b}]8;;\(target)\u{7}\(second)\u{1b}]8;;\u{7}"
+            surface.receive(Data("\u{1b}[2J\u{1b}[H\(first)\r\n\(separate)".utf8)) { next.fulfill() }
+            await fulfillment(of: [next], timeout: 5)
+            XCTAssertEqual(surface.webLink(at: start)?.absoluteString, first)
+            XCTAssertEqual(surface.webLink(at: end), GhosttyPaneSurface.webURL(target))
+        }
+    }
+
     func testOnlyTheVisibleTerminalPresentsALateLinkFailure() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -80,10 +159,6 @@ final class GhosttyPaneTests: XCTestCase {
             window.makeKeyAndVisible()
             defer { window.isHidden = true }
             host.view.layoutIfNeeded()
-            func terminal(in view: UIView) -> PhoneGhosttyView? {
-                if let native = view as? PhoneGhosttyView { return native }
-                return view.subviews.lazy.compactMap { terminal(in: $0) }.first
-            }
             return try XCTUnwrap(terminal(in: host.view)?.configuration.fontSize)
         }
         let standard = GhosttyPaneSurface(write: { _ in true }, resize: { _ in })
@@ -109,11 +184,7 @@ final class GhosttyPaneTests: XCTestCase {
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
         host.view.layoutIfNeeded()
-        func native(in view: UIView) -> PhoneGhosttyView? {
-            if let attached = view as? PhoneGhosttyView { return attached }
-            return view.subviews.lazy.compactMap { native(in: $0) }.first
-        }
-        _ = try XCTUnwrap(native(in: host.view), "the Ghostty view must mount for sendKey to reach a surface")
+        _ = try XCTUnwrap(terminal(in: host.view), "the Ghostty view must mount for sendKey to reach a surface")
         if case let .key(name, flags) = TerminalKey.shiftLeft.action {
             XCTAssertTrue(surface.sendKey(name, modifiers: flags))
         }

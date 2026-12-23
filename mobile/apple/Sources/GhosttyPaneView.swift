@@ -6,7 +6,7 @@ import UIKit
 
 @MainActor
 final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, TerminalSurfaceColorChangeDelegate,
-                               TerminalSurfaceHoverLinkDelegate {
+                               TerminalSurfaceHoverLinkDelegate, TerminalSurfaceGridResizeDelegate {
     @Published private(set) var reportedAppearance: TerminalAppearance?
 
     func terminalDidChangeColor(_ change: TerminalColorChange) {
@@ -41,6 +41,11 @@ final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, Terminal
     private let write: @Sendable (Data) -> Bool
     private weak var nativeView: PhoneGhosttyView?
     private var hoverLink: String?
+    private var grid: TerminalGridMetrics?
+
+    func terminalDidResize(_ size: TerminalGridMetrics) {
+        grid = size
+    }
 
     init(write: @escaping @Sendable (Data) -> Bool, resize: @escaping @Sendable (Viewport) -> Void,
          textSize: Int? = nil) {
@@ -72,8 +77,10 @@ final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, Terminal
         return true
     }
 
+    private static let maxAddressBytes = 4096
+
     static func webURL(_ text: String) -> URL? {
-        guard text.utf8.count <= 4096, text.utf8.allSatisfy({ (33...126).contains($0) }),
+        guard text.utf8.count <= maxAddressBytes, text.utf8.allSatisfy({ (33...126).contains($0) }),
               let url = URL(string: text, encodingInvalidCharacters: false),
               let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
               let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
@@ -90,10 +97,77 @@ final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, Terminal
         // Ghostty reports the real OSC 8 target or printed URL synchronously. Shift
         // selects local link handling when a terminal program tracks the mouse.
         let flags: TerminalInputModifiers = surface.isMouseCaptured ? [.super_, .shift] : [.super_]
-        hoverLink = nil
-        surface.sendMousePos(x: point.x, y: point.y, modifiers: flags)
-        defer { surface.sendMousePos(x: -1, y: -1) }
-        return hoverLink.flatMap(Self.webURL)
+        func destination(at point: CGPoint) -> String? {
+            hoverLink = nil
+            surface.sendMousePos(x: point.x, y: point.y, modifiers: flags)
+            defer { surface.sendMousePos(x: -1, y: -1) }
+            return hoverLink
+        }
+        let target = destination(at: point)
+        guard let grid, let cell = nativeView.viewportCell(at: point), let text = visibleText,
+              let link = Self.wrappedLink(in: text, columns: Int(grid.columns), row: cell.row, column: cell.column)
+        else { return target.flatMap(Self.webURL) }
+
+        // Keep explicit destinations on either row. Ghostty may report a bare
+        // path like "/last" for a continuation, or no target at all.
+        let scale = nativeView.window?.screen.nativeScale ?? nativeView.traitCollection.displayScale
+        for (index, fragment) in link.fragments.enumerated() {
+            let row = link.row + index
+            let column = index == 0 ? link.column : 0
+            let start = CGPoint(x: (CGFloat(column) + 0.5) * CGFloat(grid.cellWidthPixels) / scale,
+                                y: (CGFloat(row) + 0.5) * CGFloat(grid.cellHeightPixels) / scale)
+            let actual = row == cell.row ? target : destination(at: start)
+            if actual != fragment && (index == 0 || actual != nil) { return target.flatMap(Self.webURL) }
+        }
+        return link.url
+    }
+
+    struct WrappedLink {
+        let url: URL
+        let fragments: [String]
+        let row: Int
+        let column: Int
+    }
+
+    // Programs that paint rows separately lose Ghostty's soft-wrap marker.
+    // Only join uninterrupted text across the right edge of the visible grid.
+    static func wrappedLink(in text: String, columns: Int, row: Int, column: Int) -> WrappedLink? {
+        let rows = text.split(separator: "\n", omittingEmptySubsequences: false)
+        guard rows.indices.contains(row), (0..<columns).contains(column) else { return nil }
+        var start = row
+        while start > 0, !rows[start].contains("://"),
+              rows[start - 1].count == columns, !rows[start - 1].hasSuffix(" ") {
+            start -= 1
+            if (row - start - 1) * columns >= maxAddressBytes { return nil }
+        }
+        let line = rows[start]
+        guard line.count == columns, line.utf8.allSatisfy({ $0 < 128 }),
+              let match = line.range(of: #"\bhttps?://[^\s<>"']+$"#, options: [.regularExpression, .caseInsensitive])
+        else { return nil }
+        let first = String(line[match])
+        let offset = columns - first.count
+        guard row != start || column >= offset, let prefix = webURL(first) else { return nil }
+        var address = first
+        var fragments = [first]
+        var last = start
+        while last + 1 < rows.count, rows[last].count == columns {
+            let next = rows[last + 1]
+            let part = next.prefix { !$0.isWhitespace && !"<>\"'".contains($0) }
+            guard !part.isEmpty, !part.contains("://"), part.utf8.allSatisfy({ $0 < 128 }) else { break }
+            // Don't turn a prompt or status word on the next line into a URL.
+            let separators = "/?#&="
+            guard part.count == columns || part.contains(where: separators.contains)
+                || address.last.map(separators.contains) == true else { break }
+            guard address.utf8.count + part.utf8.count <= maxAddressBytes else { return nil }
+            last += 1
+            fragments.append(String(part))
+            address += part
+            if part.count != columns { break }
+        }
+        while let end = address.last, ".,;:!?".contains(end) { address.removeLast() }
+        guard last > start, row <= last, (row - start) * columns + column < offset + address.count,
+              let url = webURL(address), url.host == prefix.host, url.port == prefix.port else { return nil }
+        return WrappedLink(url: url, fragments: fragments, row: start, column: offset)
     }
 
     var visibleText: String? { session.readViewportText() }
