@@ -467,15 +467,14 @@ impl SpaceportWindow {
         false
     }
 
-    /// Gives this window's hold on the device's Rex surface back when the
-    /// window goes away, so nothing keeps drawing or typing for it. The
-    /// sessions stay where they are, and another window can pick it up.
+    /// Gives this window's hold on the Rex surfaces back when the window goes
+    /// away, so nothing keeps drawing or typing for it on any device: the one
+    /// in front or one the window held behind it. The sessions stay where they
+    /// are, and another window can pick them up.
     #[cfg(any(target_os = "macos", target_os = "linux", test))]
     pub(crate) fn release_rex_surface(cx: &mut App) -> Subscription {
         cx.on_window_closed(|cx, closed| {
-            if crate::rex::Monitor::present(cx) {
-                crate::rex::Monitor::current_mut(cx).release_window(closed);
-            }
+            crate::rex::Monitor::release_window_everywhere(closed, cx);
         })
     }
 

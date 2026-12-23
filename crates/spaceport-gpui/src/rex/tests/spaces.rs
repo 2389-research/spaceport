@@ -217,11 +217,11 @@ fn reconnect_never_falls_through_to_another_terminal(cx: &mut gpui::TestAppConte
     });
     cx.update(|window, cx| {
         host.update(cx, |view, cx| {
-            view.restore_rex_pane(None, false, window, cx);
+            view.restore_rex_pane(None, None, false, window, cx);
             assert!(Monitor::current(cx).visible());
             assert!(Monitor::current(cx).space(view.window_id).is_none());
             Monitor::show_herdr(cx);
-            view.restore_rex_pane(Some(&("s".into(), "gone".into())), true, window, cx);
+            view.restore_rex_pane(None, Some(&("s".into(), "gone".into())), true, window, cx);
             Monitor::current_mut(cx).publish(workspace_sample());
             let monitor = Monitor::current(cx);
             assert!(monitor.visible());

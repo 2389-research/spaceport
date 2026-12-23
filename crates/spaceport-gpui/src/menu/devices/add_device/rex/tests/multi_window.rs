@@ -68,6 +68,7 @@ fn reopen_connects_in_the_asking_window_with_a_second_window_open(cx: &mut TestA
                 },
                 restore: None,
                 shown: None,
+                target: "lab".into(),
             },
             false,
             true,
@@ -84,6 +85,65 @@ fn reopen_connects_in_the_asking_window_with_a_second_window_open(cx: &mut TestA
             "the asking window took the first window's pane"
         );
         assert!(view.rex_visible(cx));
+    });
+}
+
+/// A verified reconnect lands on the device it connected to, not on whichever
+/// device a second window put in front while the reconnect was in flight.
+#[gpui::test]
+fn a_landing_claims_the_connected_device_not_the_one_in_front(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        crate::bind_keys(cx);
+        crate::rex_feature::install(true, cx);
+        cx.set_global(Devices::with_hosts(vec![host("lab", true)]));
+    });
+    let (asker, cx) = cx.add_window_view(fixture_window);
+    let asker_window = asker.read_with(cx, |view, _| view.window_id);
+    cx.update(|_, cx| {
+        let mut lab = Monitor::alongside_herdr();
+        lab.device = Some("lab".into());
+        lab.publish(roster("studio", "docs"));
+        lab.register(cx);
+        let mut office = Monitor::alongside_herdr();
+        office.device = Some("office".into());
+        office.publish(roster("studio", "docs"));
+        office.register(cx);
+        assert!(Monitor::foreground(Some("office"), cx));
+    });
+    asker.update_in(cx, |view, window, cx| {
+        view.finish_rex_reconnect(
+            Landing {
+                keys: Keys::Person,
+                moved_to: None,
+                resumed: Resume::Open {
+                    key: key("a"),
+                    scroll: 0,
+                },
+                restore: None,
+                shown: None,
+                target: "lab".into(),
+            },
+            false,
+            true,
+            window,
+            cx,
+        );
+    });
+    cx.update(|_, cx| {
+        assert_eq!(Monitor::current(cx).device.as_deref(), Some("office"));
+        let lab = Monitor::find(Some("lab"), cx);
+        assert!(
+            lab.is_some_and(|monitor| monitor.holds(asker_window)),
+            "the landing did not claim the device it connected to"
+        );
+        assert_eq!(
+            lab.and_then(|monitor| monitor.drawn(asker_window).map(|drawn| drawn.key.clone())),
+            Some(key("a"))
+        );
+        assert!(
+            Monitor::find(Some("office"), cx).is_some_and(|monitor| !monitor.holds(asker_window)),
+            "the landing claimed the device in front instead"
+        );
     });
 }
 

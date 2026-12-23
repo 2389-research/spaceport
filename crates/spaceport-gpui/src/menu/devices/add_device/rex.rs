@@ -708,7 +708,7 @@ impl SpaceportWindow {
                             .try_global::<Devices>()
                             .map_or(Resume::None, |devices| devices.resume(&destination, cx));
                         if resume {
-                            this.resume_rex_input(shown.as_ref(), window, cx);
+                            this.resume_rex_input(&destination, shown.as_ref(), window, cx);
                         } else if keys == Keys::Startup {
                             // The launch connects and selects; it never claims
                             // a surface or a page someone else holds.
@@ -721,6 +721,7 @@ impl SpaceportWindow {
                                     resumed,
                                     restore,
                                     shown,
+                                    target: destination,
                                 },
                                 add,
                                 visible,

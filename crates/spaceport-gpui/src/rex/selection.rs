@@ -300,6 +300,21 @@ impl Monitor {
         self.place_mut(window);
     }
 
+    /// Gives `window`'s hold on every device back to the fleet, so a window
+    /// that closed while another device was in front does not leave a dead
+    /// entry on the device it held behind it.
+    pub(crate) fn release_window_everywhere(window: gpui::WindowId, cx: &mut gpui::App) {
+        let targets: Vec<Option<String>> = Self::all(cx)
+            .into_iter()
+            .map(|monitor| monitor.device.as_deref().map(str::to_owned))
+            .collect();
+        for target in targets {
+            if let Some(monitor) = Self::find_mut(target.as_deref(), cx) {
+                monitor.release_window(window);
+            }
+        }
+    }
+
     /// Gives the surface back only if `window` was one of the windows holding
     /// it, which is what a closing window asks.
     pub(crate) fn release_window(&mut self, window: gpui::WindowId) {

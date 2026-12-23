@@ -443,33 +443,44 @@ impl SpaceportWindow {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn resume_rex_input(
         &mut self,
+        target: &str,
         key: Option<&Key>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.restore_rex_pane(key, true, window, cx);
-        Monitor::current_mut(cx).mark_replacement(key);
+        self.restore_rex_pane(Some(target), key, true, window, cx);
+        if let Some(monitor) = Monitor::find_mut(Some(target), cx) {
+            monitor.mark_replacement(key);
+        }
     }
 
+    /// Restores the pane `key` on `target`'s monitor, the device whose
+    /// reconnect is landing, rather than on whichever device a second window
+    /// put in front. `target` is `None` for a device with no saved address.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(crate) fn restore_rex_pane(
         &mut self,
+        target: Option<&str>,
         key: Option<&Key>,
         interactive: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let on_front =
+            Monitor::try_current(cx).is_some_and(|monitor| monitor.device.as_deref() == target);
         let found = key.is_some_and(|key| {
-            if interactive {
+            if interactive && on_front {
                 self.select_rex_pane(key, window, cx)
             } else {
-                self.preview_rex_pane(key, window, cx)
+                self.preview_rex_pane_on(target, key, window, cx)
             }
         });
         if !found {
             // The target disappeared while reconnecting. Leave keyboard focus off all terminals.
             let surface = self.window_id;
-            let monitor = Monitor::current_mut(cx);
+            let Some(monitor) = Monitor::find_mut(target, cx) else {
+                return;
+            };
             monitor.clear(surface);
             monitor.show_rex(surface);
             self.focus_rex(window, cx);
@@ -480,11 +491,18 @@ impl SpaceportWindow {
     /// page the user opened while the request was pending keeps the keys
     /// until it closes.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
-    pub(crate) fn show_rex_pane(&mut self, key: Option<&Key>, cx: &mut Context<Self>) {
+    pub(crate) fn show_rex_pane(
+        &mut self,
+        target: Option<&str>,
+        key: Option<&Key>,
+        cx: &mut Context<Self>,
+    ) {
         let surface = self.window_id;
-        let found = key.is_some_and(|key| Monitor::current_mut(cx).select(key, surface));
+        let Some(monitor) = Monitor::find_mut(target, cx) else {
+            return;
+        };
+        let found = key.is_some_and(|key| monitor.select(key, surface));
         if !found {
-            let monitor = Monitor::current_mut(cx);
             monitor.clear(surface);
             monitor.show_rex(surface);
         }
@@ -498,8 +516,24 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        let target = Monitor::try_current(cx).and_then(|monitor| monitor.device.clone());
+        self.preview_rex_pane_on(target.as_deref(), key, window, cx)
+    }
+
+    /// Selects `key` on `target`'s monitor and shows this window's surface
+    /// without opening an input attachment.
+    fn preview_rex_pane_on(
+        &mut self,
+        target: Option<&str>,
+        key: &Key,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let surface = self.window_id;
-        if !Monitor::current_mut(cx).select(key, surface) {
+        let Some(monitor) = Monitor::find_mut(target, cx) else {
+            return false;
+        };
+        if !monitor.select(key, surface) {
             return false;
         }
         self.focus_rex(window, cx);

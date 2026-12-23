@@ -99,16 +99,7 @@ impl Ready {
             monitor.screen_socket = self.screen_socket;
         }
         if let Some(old) = Monitor::find_mut(target.as_deref(), cx) {
-            monitor.collapsed = old.collapsed;
-            monitor.recovery = std::mem::take(&mut old.recovery);
-            if old.same_pane(&self.initial, &self.identity) {
-                monitor.restore_scroll = old.restore_scroll.take();
-            }
-            if old.session.pin() == Some(&self.identity) {
-                monitor.own = std::mem::take(&mut old.own);
-                monitor.surfaces = std::mem::take(&mut old.surfaces);
-                monitor.observation = old.observation.take();
-            }
+            monitor.inherit(old, &self.initial, &self.identity);
         }
         monitor.session.hold_pin(self.identity.into());
         monitor.publish(self.initial);
@@ -124,5 +115,24 @@ impl Ready {
         monitor.register(cx);
         self.screens.install(target.clone(), cx);
         receive_observations(self.receive, target, cx);
+    }
+}
+
+impl Monitor {
+    /// Carries what the previous record for this device held into a fresh
+    /// connect: its collapsed state and recovery history always, its saved
+    /// scroll only for the same pane, and the device's place, its windows'
+    /// surfaces and its last roster only when the verified pin is the same.
+    pub(super) fn inherit(&mut self, old: &mut Self, fresh: &Observation, identity: &control::Pin) {
+        self.collapsed = old.collapsed;
+        self.recovery = std::mem::take(&mut old.recovery);
+        if old.same_pane(fresh, identity) {
+            self.restore_scroll = old.restore_scroll.take();
+        }
+        if old.session.pin() == Some(identity) {
+            self.own = std::mem::take(&mut old.own);
+            self.surfaces = std::mem::take(&mut old.surfaces);
+            self.observation = old.observation.take();
+        }
     }
 }

@@ -31,14 +31,21 @@ impl Devices {
         if !queued || !crate::rex_feature::enabled(cx) {
             return;
         }
-        let Some(window) = cx
+        // A window holding a device form open leaves the launch's queue for
+        // the next window that can ask, so one form never stalls the launch.
+        let windows: Vec<_> = cx
             .windows()
             .into_iter()
-            .find_map(|handle| handle.downcast::<SpaceportWindow>())
-        else {
-            return;
-        };
-        let _ = window.update(cx, |view, window, cx| view.open_next_rex(window, cx));
+            .filter_map(|handle| handle.downcast::<SpaceportWindow>())
+            .collect();
+        for window in windows {
+            let asked = window
+                .update(cx, |view, window, cx| view.open_next_rex(window, cx))
+                .unwrap_or(false);
+            if asked {
+                return;
+            }
+        }
     }
 }
 

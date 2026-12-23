@@ -1,6 +1,7 @@
 // ABOUTME: Keep the last complete frame when a scan is abandoned for a moving layout.
 // ABOUTME: Never let a refreshing scan stand in for the roster its streams belong to.
 use super::*;
+use crate::rex::Key;
 use spaceport_rex_client::Roster;
 use spaceport_rex_runtime::device::DeviceKey;
 
@@ -18,6 +19,61 @@ fn roster() -> Result<Roster> {
 fn opened() -> (Publisher<Observation, Error>, Feed<Observation, Error>) {
     let (_, publish, feed) = open(DeviceKey::new("local://"));
     (publish, feed)
+}
+
+/// A verified pin for one fixture roster, with a changed instance when asked.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn fixture_pin(roster: &serde_json::Value, instance: Option<&str>) -> control::Pin {
+    let mut value = roster.clone();
+    if let Some(instance) = instance {
+        value["instance_id"] = serde_json::json!(instance);
+    }
+    let Ok(pin) = control::Pin::decode(value.to_string().as_bytes()) else {
+        panic!("the fixture roster is not a verified pin")
+    };
+    pin
+}
+
+/// A reconnect keeps the device's place and its windows' surfaces only when
+/// the verified pin is the same server and account; a different pin inherits
+/// none of them.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn a_reconnect_keeps_surfaces_and_place_only_for_the_same_verified_pin() {
+    let observation = crate::rex::tests::sample();
+    let pin = fixture_pin(&observation.roster, None);
+    let other_pin = fixture_pin(&observation.roster, Some("another-instance"));
+    let surface = crate::rex::tests::surface();
+    let key: Key = ("s".into(), "b".into());
+    let previous = |observation: Observation| {
+        let mut monitor = Monitor::alongside_herdr();
+        monitor.device = Some("lab".into());
+        let pin = fixture_pin(&observation.roster, None);
+        monitor.publish(observation);
+        monitor.accept_input(pin);
+        assert!(monitor.select(&key, surface));
+        monitor
+    };
+    // The same pin carries the place, the window's surface and the roster.
+    let mut old = previous(crate::rex::tests::sample());
+    let mut fresh = Monitor::alongside_herdr();
+    fresh.inherit(&mut old, &observation, &pin);
+    assert!(fresh.holds(surface));
+    assert!(old.surfaces.is_empty());
+    assert_eq!(
+        fresh.held(surface).map(|drawn| drawn.key.clone()),
+        Some(key.clone())
+    );
+    assert!(fresh.observation.is_some() && old.observation.is_none());
+    assert!(fresh.own.space().is_some_and(|space| space.as_ref() == "s"));
+    // A different pin carries neither the place nor the surfaces nor the roster.
+    let mut old = previous(crate::rex::tests::sample());
+    let mut fresh = Monitor::alongside_herdr();
+    fresh.inherit(&mut old, &observation, &other_pin);
+    assert!(!fresh.holds(surface));
+    assert!(old.holds(surface));
+    assert!(fresh.observation.is_none() && old.observation.is_some());
+    assert!(fresh.own.space().is_none());
 }
 
 #[test]
