@@ -27,6 +27,7 @@ struct Reading {
     at_ms: u64,
     boot: String,
     revision: u64,
+    session: u64,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -38,6 +39,7 @@ struct Spells {
 }
 
 struct Store {
+    next_session: u64,
     saved: Saved,
     writer: Option<Writer<Saved>>,
 }
@@ -49,6 +51,7 @@ pub(super) struct Session {
     history: Rc<RefCell<Store>>,
     last: RefCell<Option<Weak<ClientShellSnapshot>>>,
     scope: String,
+    session: u64,
 }
 
 // Frame each field independently so different splits cannot alias one another.
@@ -66,10 +69,18 @@ fn key(fields: &[&[u8]]) -> String {
 }
 
 impl History {
-    pub(crate) fn load() -> Option<Self> {
-        Some(Self::at(
-            crate::preferences::state_dir()?.join("agent-idle-v1.json"),
-        ))
+    pub(crate) fn load(target: &ConnectTarget) -> Option<Self> {
+        Self::for_launch(&crate::preferences::state_dir()?, target)
+    }
+
+    pub(super) fn for_launch(dir: &std::path::Path, target: &ConnectTarget) -> Option<Self> {
+        // Explicit targets can run alongside the normal app with the same state directory.
+        let name = if matches!(target, ConnectTarget::Local) {
+            "agent-idle-v1.json".to_owned()
+        } else {
+            format!("agent-idle-v1-{}.json", Self::scope(target)?)
+        };
+        Some(Self::at(dir.join(name)))
     }
 
     pub(super) fn at(path: PathBuf) -> Self {
@@ -93,7 +104,11 @@ impl History {
                 tracing::warn!(%error, "Cannot start idle history writer");
             })
             .ok();
-        Self(Rc::new(RefCell::new(Store { saved, writer })))
+        Self(Rc::new(RefCell::new(Store {
+            next_session: 0,
+            saved,
+            writer,
+        })))
     }
 
     pub(crate) fn install(self, cx: &mut gpui::App) {
@@ -116,8 +131,8 @@ impl History {
         }
     }
 
-    pub(super) fn session(&self, target: &ConnectTarget) -> Option<Session> {
-        let scope = match target {
+    fn scope(target: &ConnectTarget) -> Option<String> {
+        Some(match target {
             ConnectTarget::Ssh { target, session } => {
                 key(&[b"ssh", target.as_bytes(), session.as_bytes()])
             }
@@ -128,11 +143,18 @@ impl History {
                 b"socket",
                 target.socket_path().ok()?.as_os_str().as_encoded_bytes(),
             ]),
-        };
+        })
+    }
+
+    pub(super) fn session(&self, target: &ConnectTarget) -> Option<Session> {
+        let scope = Self::scope(target)?;
+        let mut store = self.0.borrow_mut();
+        store.next_session += 1;
         Some(Session {
             history: self.0.clone(),
             last: RefCell::default(),
             scope,
+            session: store.next_session,
         })
     }
 }
@@ -157,7 +179,12 @@ impl Session {
         *last = Some(Arc::downgrade(snapshot));
         let mut store = self.history.borrow_mut();
         let spells = store.saved.entry(self.scope.clone()).or_default();
-        let mut changed = spells.observe(snapshot, &mut state.idle_tracker, confirmed_ms);
+        let mut changed = spells.observe(
+            snapshot,
+            &mut state.idle_tracker,
+            confirmed_ms,
+            self.session,
+        );
         if store.saved.len() > MAX_TARGETS
             && let Some(oldest) = store
                 .saved
@@ -180,12 +207,14 @@ impl Spells {
         snapshot: &ClientShellSnapshot,
         tracker: &mut spaceport_client::agent_idle::IdleTracker,
         at_ms: u64,
+        session: u64,
     ) -> bool {
         let stale = self.latest.as_ref().is_some_and(|last| {
             if last.boot == snapshot.boot_id {
                 (snapshot.revision, at_ms) < (last.revision, last.at_ms)
             } else {
-                at_ms < last.at_ms
+                // A retired connection may drain queued frames long after a restart.
+                session < last.session
             }
         });
         let mut rows = BTreeMap::new();
@@ -224,6 +253,10 @@ impl Spells {
             at_ms,
             boot: snapshot.boot_id.clone(),
             revision: snapshot.revision,
+            session: self
+                .latest
+                .as_ref()
+                .map_or(session, |last| last.session.max(session)),
         });
         if self.rows == rows
             && (rows.is_empty() || at_ms.saturating_sub(self.confirmed_ms) < 3_600_000)

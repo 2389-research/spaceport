@@ -119,7 +119,10 @@ internal class AgentCatalog(context: Context) {
         val ids = retained.mapTo(mutableSetOf()) { it.key }
         marks.keys.removeAll { it.host == host && it !in ids }
         for (row in retained) marks[row.key]?.let {
-            if (previous[row.key]?.identity != row.identity) {
+            val priorType = previous[row.key]?.identity
+            // A missing artwork key cannot rule out the same custom agent. Keep its mark only.
+            val learnedCustomType = priorType == null && row.identity?.matches(brandIdentity) == false
+            if (priorType != row.identity && !learnedCustomType) {
                 marks.remove(row.key)
                 return@let
             }

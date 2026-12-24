@@ -121,7 +121,7 @@ internal object AgentBoard {
                 pane.idleFirstObservedMs,
                 pane.idleOnsetObserved,
                 at,
-                pane.agentIdentity,
+                pane.agentIdentity?.ifEmpty { null },
             )
         }
     }

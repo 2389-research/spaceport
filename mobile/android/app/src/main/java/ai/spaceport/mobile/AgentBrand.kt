@@ -5,7 +5,7 @@ package ai.spaceport.mobile
 import android.content.Context
 import android.graphics.drawable.Drawable
 
-private val brandIdentity = Regex("[a-z0-9-]{1,32}")
+internal val brandIdentity = Regex("[a-z0-9-]{1,32}")
 
 internal fun agentBrand(context: Context, identity: String?): Drawable? {
     if (identity == null || !identity.matches(brandIdentity)) return null

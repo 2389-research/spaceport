@@ -59,6 +59,27 @@ class AgentBoardTest {
         }
     }
 
+    @Test
+    fun learningACustomTypePreservesAPinButDoesNotProveIdleContinuity() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val catalog = AgentCatalog(context)
+        val saved = agent("Scout", "idle").copy(firstIdle = 1_000u)
+        val typed = saved.copy(identity = "custom_pi", firstIdle = 21_601_000u, seenAt = 21_601_000L)
+        catalog.forget(host)
+        try {
+            catalog.observe(host, listOf(saved), saved.seenAt)
+            catalog.mark(saved, AgentMark(pinned = true))
+            val reopened = AgentCatalog(context)
+            reopened.observe(host, listOf(typed), typed.seenAt)
+            assertEquals(true, reopened.marks[typed.key]?.pinned)
+            assertEquals(typed.firstIdle, reopened.rows(host).single().firstIdle)
+            reopened.observe(host, listOf(typed.copy(identity = "custom_codex")), typed.seenAt)
+            assertNull(reopened.marks[typed.key])
+        } finally {
+            catalog.forget(host)
+        }
+    }
+
     private val host = HostProfile("test.invalid", 22, "tester", "main")
 
     private fun agent(id: String, status: String, seq: ULong = 1u) =
@@ -120,6 +141,8 @@ class AgentBoardTest {
             val live = AgentCatalog(context).liveRows(host, reconnect).single()
             assertEquals(AgentSection.OLD, AgentBoard.section(live, null, 0))
             assertTrue(live.witnessed)
+            val unnamed = reconnect.copy(panes = listOf(reconnect.panes.single().copy(agentIdentity = "")))
+            assertTrue(AgentCatalog(context).liveRows(host, unnamed).single().witnessed)
             val restarted = catalog.liveRows(host, reconnect.copy(bootId = "next")).single()
             assertEquals(AgentSection.IDLE, AgentBoard.section(restarted, null, 0))
             assertEquals(AgentSection.HOURS, AgentBoard.section(refreshed, null, 7_200_000))

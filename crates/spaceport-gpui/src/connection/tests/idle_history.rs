@@ -254,3 +254,60 @@ fn history_limits_do_not_hide_live_agents() {
     assert_eq!(live.agent_idle(&overflow).unwrap().first_observed_ms, 30);
     history.finish();
 }
+
+#[test]
+fn queued_snapshots_from_a_retired_boot_cannot_replace_a_new_daemon() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("idle.json");
+    let target = ConnectTarget::Socket(dir.path().join("private.sock"));
+    let (history, old) = launch(&path, target.clone());
+    deliver(&old, snapshot(1, AgentStatus::Idle), 10);
+    let mut current = ConnectionBridge::new(target.clone());
+    current.history = history.session(&target);
+    let mut restarted = (*snapshot(1, AgentStatus::Idle)).clone();
+    restarted.boot_id = "restart".into();
+    let restarted = Arc::new(restarted);
+    let expected = deliver(&current, restarted.clone(), 20)
+        .agent_idle("p0")
+        .unwrap();
+    assert_eq!(expected.first_observed_ms, 20);
+    deliver(&old, snapshot(2, AgentStatus::Idle), 30);
+    history.finish();
+
+    let (history, reader) = launch(&path, target);
+    assert_eq!(
+        deliver(&reader, restarted, 40).agent_idle("p0"),
+        Some(expected)
+    );
+    history.finish();
+}
+
+#[test]
+fn explicit_socket_launches_do_not_overwrite_each_others_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let connect = |target: ConnectTarget| {
+        let history = idle::History::for_launch(dir.path(), &target).unwrap();
+        let mut bridge = ConnectionBridge::new(target);
+        bridge.history = history.session(&bridge.target);
+        (history, bridge)
+    };
+    let target = ConnectTarget::Socket(dir.path().join("private.sock"));
+    let (normal, first) = connect(ConnectTarget::Local);
+    let (explicit, other) = connect(target.clone());
+    let snap = snapshot(2, AgentStatus::Idle);
+    deliver(&first, snap.clone(), 10);
+    normal.finish();
+    deliver(&other, snap.clone(), 20);
+    explicit.finish();
+    for (host, start) in [(ConnectTarget::Local, 10), (target, 20)] {
+        let (history, reader) = connect(host);
+        assert_eq!(
+            deliver(&reader, snap.clone(), 30)
+                .agent_idle("p0")
+                .unwrap()
+                .first_observed_ms,
+            start
+        );
+        history.finish();
+    }
+}

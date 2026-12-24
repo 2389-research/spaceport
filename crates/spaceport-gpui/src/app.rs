@@ -652,7 +652,7 @@ pub(crate) fn run() -> std::process::ExitCode {
     };
     // Only normal launches share idle evidence between connections.
     let idle_history = (mode == LaunchMode::Normal)
-        .then(crate::connection::idle::History::load)
+        .then(|| crate::connection::idle::History::load(&target))
         .flatten();
     // Nor with which workspaces and tabs the user muted.
     let notification_mutes = if mode == LaunchMode::Normal {

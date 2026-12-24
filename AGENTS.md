@@ -46,7 +46,7 @@ Only explicit disposable test fixtures may launch a test server.
 ## Agent status checks
 
 - `cargo test --locked -p spaceport-client --lib agent_idle` covers idle timing in `crates/spaceport-client/src/agent_idle.rs`.
-  With an explicit Herdr test binary, `just test-live` includes `daemon_completion_status_live` for reported state changes.
+  With an explicit Herdr test binary, `just test-live "$HERDR_TEST_BINARY"` includes `daemon_completion_status_live` for reported state changes.
 - Run `cargo test --locked -p spaceport-gpui --features integration-test --bin spaceport -- connection::tests::idle_history sidebar::layout_tests::idle_age`.
   This checks desktop restarts, identity, clock changes and saved observations in `src/connection/idle.rs`.
   On macOS, set `HERDR_TEST_BINARY` to an explicit Herdr executable and `HERDR_TEST_TMPDIR=/tmp`.
