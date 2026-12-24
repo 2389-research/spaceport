@@ -167,7 +167,6 @@ fn panel_sized<K>(
             !matches!(
                 page,
                 Page::Keybinds
-                    | Page::Themes
                     | Page::DeviceTheme
                     | Page::Palette
                     | Page::AddDevice
@@ -190,10 +189,7 @@ fn panel_sized<K>(
             },
         )
         .when(
-            matches!(
-                page,
-                Page::Keybinds | Page::Themes | Page::DeviceTheme | Page::Palette
-            ),
+            matches!(page, Page::Keybinds | Page::DeviceTheme | Page::Palette),
             |panel| {
                 panel
                     .flex()

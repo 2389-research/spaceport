@@ -367,7 +367,7 @@ impl SettingsWindow {
                 self.sync_sharing_field(cx);
                 // The saved volume reaches the shared sound worker now, not when
                 // a main window's watcher next reloads, which waits for its
-                // samples and holds off while that window's theme picker is open.
+                // samples.
                 if let Some(source) = self.source.upgrade() {
                     source.read(cx).sound.set_volume(self.config.sound.volume);
                 }
@@ -694,7 +694,7 @@ impl SettingsWindow {
                 }
                 let _ = this.source.update(cx, |source, _| {
                     // The source's guarded file watcher owns applying changes.
-                    // Direct loads here can overwrite its active picker preview.
+                    // Direct loads here could overwrite a pending Settings draft.
                     if shared && saved.is_ok() {
                         // Use the existing connection, without stealing its response
                         // lane. While another device is shown the reload waits for

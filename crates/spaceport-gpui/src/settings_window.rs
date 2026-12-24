@@ -104,14 +104,70 @@ pub(crate) fn commit_edits_before_quit(cx: &mut App) {
 
 pub(crate) fn open(source: WeakEntity<SpaceportWindow>, cx: &mut App) {
     cx.defer(move |cx| {
-        open_with(source, cx, |view, window, cx| {
-            view.initialize_theme_browser(window, cx);
-            view.initialize_controls(cx);
-            #[cfg(any(windows, target_os = "macos"))]
-            view.refresh_launch_at_login(None, cx);
-            view.reload(cx);
-            view.watch_config(cx);
-        })
+        open_with(
+            source,
+            cx,
+            |view, window, cx| {
+                view.initialize_theme_browser(window, cx);
+                view.initialize_controls(cx);
+                #[cfg(any(windows, target_os = "macos"))]
+                view.refresh_launch_at_login(None, cx);
+                view.reload(cx);
+                view.watch_config(cx);
+            },
+            None,
+        )
+    });
+}
+
+/// Opens Settings on its Theme page with the theme search focused: the entry
+/// the theme command lands on, and the one the menu theme picker's duties move
+/// to. A window already open switches to the page and refocuses the search
+/// instead of opening a second one.
+pub(crate) fn open_theme(source: WeakEntity<SpaceportWindow>, cx: &mut App) {
+    cx.defer(move |cx| {
+        let state = cx.default_global::<SettingsWindowHandle>();
+        let switch = state
+            .model
+            .as_ref()
+            .and_then(WeakEntity::upgrade)
+            .is_some()
+            .then(|| {
+                let source = source.clone();
+                state.window.as_ref().cloned().map(|handle| {
+                    move |cx: &mut App| {
+                        // A handle left by a window that closed under a
+                        // detached save cannot be switched; opening again is
+                        // then the honest answer, as the plain entry does.
+                        handle
+                            .update(cx, |view, window, cx| {
+                                view.retarget_source(source.clone(), cx);
+                                if view.section != Section::Theme {
+                                    view.select_section(Section::Theme, window, cx);
+                                }
+                                view.focus_theme_search(window, cx);
+                                window.activate_window();
+                            })
+                            .is_ok()
+                    }
+                })
+            });
+        if switch.flatten().is_some_and(|switched| switched(cx)) {
+            return;
+        }
+        open_with(
+            source,
+            cx,
+            |view, window, cx| {
+                view.initialize_theme_browser(window, cx);
+                view.initialize_controls(cx);
+                #[cfg(any(windows, target_os = "macos"))]
+                view.refresh_launch_at_login(None, cx);
+                view.reload(cx);
+                view.watch_config(cx);
+            },
+            Some(|view: &SettingsWindow, cx: &App| view.themes.search.read(cx).focus.clone()),
+        );
     });
 }
 
@@ -143,6 +199,8 @@ fn open_with(
     source: WeakEntity<SpaceportWindow>,
     cx: &mut App,
     initialize: impl FnOnce(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>) + 'static,
+    // The focus the entry asked to keep over the window root, when it asks.
+    initial_focus: Option<fn(&SettingsWindow, &App) -> FocusHandle>,
 ) {
     let (opening, existing) = {
         let state = cx.default_global::<SettingsWindowHandle>();
@@ -193,7 +251,10 @@ fn open_with(
                 .unwrap_or(true)
         });
         let focus = model.read(cx).focus.clone();
-        window.focus(&focus, cx);
+        // An entry that asked for it keeps one focus inside the window over
+        // the root; every other open takes the root, as it always has.
+        let inside = initial_focus.map(|wanted| wanted(model.read(cx), cx));
+        window.focus(inside.as_ref().unwrap_or(&focus), cx);
         cx.default_global::<SettingsWindowHandle>().model = Some(model.downgrade());
         model
     });
@@ -296,7 +357,6 @@ struct SettingsWindow {
     layout_io: Option<layouts::LayoutIo>,
     remote_history: remote_history::RemoteHistory,
     theme_loading: bool,
-    theme_waiting: bool,
     theme_light: bool,
     theme_load_failed: bool,
     theme_cache: std::collections::VecDeque<(String, Theme)>,
@@ -401,7 +461,6 @@ impl SettingsWindow {
             layout_io: None,
             remote_history: Default::default(),
             theme_loading: false,
-            theme_waiting: false,
             theme_light: false,
             theme_load_failed: false,
             theme_cache: Default::default(),
@@ -513,8 +572,7 @@ impl SettingsWindow {
     }
 
     fn publish_appearance(&self, cx: &mut Context<Self>) {
-        // An in-flight load/save will publish its validated result. In
-        // particular, initial source chrome may still be a picker preview.
+        // An in-flight load/save will publish its validated result.
         if self.busy() {
             return;
         }
@@ -522,9 +580,8 @@ impl SettingsWindow {
         let keys_changed = previous.is_none_or(|previous| previous.keymap != self.keymap);
         let menus_changed = previous
             .is_some_and(|previous| crate::menus::changed(&previous.shown.config, &self.config));
-        // Future windows inherit an explicit Settings draft, but not the source
-        // window's cancellable hover preview. Logs follow live appearance.
-        let previewing = self.source_window.theme_page_open;
+        // Future windows inherit an explicit Settings draft. Logs follow live
+        // appearance.
         let mut appearance = crate::app::InitialAppearance {
             error: None,
             keymap: self.keymap.clone(),
@@ -538,9 +595,7 @@ impl SettingsWindow {
             drafts.apply_theme_draft(&mut appearance.shown.config, &mut appearance.shown.theme);
         }
         cx.set_global(appearance);
-        if !previewing {
-            crate::log_window::set_appearance(&self.config, &self.theme, cx);
-        }
+        crate::log_window::set_appearance(&self.config, &self.theme, cx);
         if keys_changed {
             crate::actions::rebind_keys(cx);
         } else if menus_changed {

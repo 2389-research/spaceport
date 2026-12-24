@@ -1,4 +1,4 @@
-//! The edits Settings and the theme picker make before anything is written:
+//! The edits Settings makes before anything is written:
 //! the theme being previewed, the layout chosen, the sidebar's live spacing.
 //!
 //! Each draft carries a revision, so a load that started before a choice was

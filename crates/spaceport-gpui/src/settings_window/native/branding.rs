@@ -13,12 +13,17 @@ pub(crate) async fn capture(
     ensure!(root.is_absolute(), "Fonts capture root must be absolute");
     let weak = source.update(cx, |_, _, cx| cx.entity().downgrade())?;
     cx.update(|cx| {
-        open_with(weak, cx, |view, _, cx| {
-            view.section = Section::Fonts;
-            view.initialize_controls(cx);
-            view.controls
-                .set_active_face(crate::config::FontFace::Sidebar);
-        });
+        open_with(
+            weak,
+            cx,
+            |view, _, cx| {
+                view.section = Section::Fonts;
+                view.initialize_controls(cx);
+                view.controls
+                    .set_active_face(crate::config::FontFace::Sidebar);
+            },
+            None,
+        );
     });
     let settings = open_settings(source, cx)
         .await

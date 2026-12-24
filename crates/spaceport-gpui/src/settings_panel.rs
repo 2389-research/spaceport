@@ -69,8 +69,6 @@ impl SpaceportWindow {
         // The side shown decides: a pair may follow Herdr in one appearance.
         let light = crate::app::light_appearance(cx);
         if ThemeName::follows_herdr(&self.config.theme, light)
-            && self.menu.page != Some(crate::menu::Page::Themes)
-            && !self.theme_save_in_flight()
             && let Some(shared) = &self.settings.shared
         {
             match shared.theme(light) {
@@ -105,13 +103,9 @@ impl SpaceportWindow {
     /// Reads the configured theme again, for the system appearance. Theme
     /// files are read on the background executor; a result is dropped when
     /// the theme or appearance changed while it loaded. Returns `false`
-    /// without reading while the picker or Settings owns the theme.
+    /// without reading while Settings owns the theme.
     pub(crate) fn reload_theme(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.menu.page == Some(crate::menu::Page::Themes)
-            || self.theme_save_in_flight()
-            // Settings applies its own draft to every window.
-            || crate::settings_window::theme_pending(cx)
-        {
+        if crate::settings_window::theme_pending(cx) {
             return false;
         }
         let light = crate::app::light_appearance(cx);
@@ -146,8 +140,6 @@ impl SpaceportWindow {
                 if config.theme != this.config.theme
                     || config.contrast != this.config.contrast
                     || light != crate::app::light_appearance(cx)
-                    || this.menu.page == Some(crate::menu::Page::Themes)
-                    || this.theme_save_in_flight()
                     || crate::settings_window::theme_pending(cx)
                 {
                     return;

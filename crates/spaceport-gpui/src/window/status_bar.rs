@@ -10,6 +10,7 @@ use crate::i18n::{Localize, fl};
 use crate::{
     APP_VERSION,
     config::status_bar::{AwakeScope, Button},
+    controls::Command,
     state::ConnectionStatus,
 };
 use gpui::{prelude::*, *};
@@ -152,7 +153,7 @@ impl SpaceportWindow {
                         items.theme,
                     )
                     .on_click(cx.listener(|this, _, window, cx| {
-                        this.open_theme_picker(window, cx);
+                        this.command(Command::Themes, window, cx);
                     })),
                 )
             })

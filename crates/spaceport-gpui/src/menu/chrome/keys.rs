@@ -155,10 +155,6 @@ impl SpaceportWindow {
             self.close_confirmation_key(event, window, cx);
             return;
         }
-        if self.menu.page == Some(Page::Themes) {
-            self.theme_picker_key(event, window, cx);
-            return;
-        }
         if self.menu.page == Some(Page::Keybinds)
             && (self
                 .menu

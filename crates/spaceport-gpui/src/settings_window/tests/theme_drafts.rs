@@ -360,13 +360,13 @@ fn accepted_close_survives_source_close_and_reactivation_and_fences_late_theme_r
 }
 
 #[gpui::test]
-fn theme_selection_cancels_main_picker_and_preserves_focus(cx: &mut TestAppContext) {
+fn theme_selection_reaches_the_main_window_and_keeps_its_menu(cx: &mut TestAppContext) {
     let source = cx.add_window(crate::sidebar::layout_tests::fixture_window);
     let writes = Arc::new(Mutex::new(Vec::new()));
     cx.update(|cx| {
         let weak = source
             .update(cx, |view, window, cx| {
-                view.open_theme_picker(window, cx);
+                view.open_menu(window, cx);
                 cx.weak_entity()
             })
             .unwrap();
@@ -384,7 +384,7 @@ fn theme_selection_cancels_main_picker_and_preserves_focus(cx: &mut TestAppConte
             .unwrap();
         source
             .update(cx, |view, window, cx| {
-                assert!(view.menu.page.is_none());
+                assert_eq!(view.menu.page, Some(crate::menu::Page::Menu));
                 assert_eq!(view.theme, Theme::builtin("Nord").unwrap());
                 view.dismiss_menu(window, cx);
                 assert_eq!(view.theme, Theme::builtin("Nord").unwrap());
@@ -392,4 +392,64 @@ fn theme_selection_cancels_main_picker_and_preserves_focus(cx: &mut TestAppConte
             .unwrap();
     });
     cx.run_until_parked();
+}
+
+/// A main window's theme reload waits while a Settings theme draft is pending,
+/// and a system appearance change reports its new side at once instead.
+#[gpui::test]
+fn reload_theme_waits_while_a_settings_theme_draft_is_pending(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let drafts = drafts::drafts_mut(cx);
+        drafts.begin_theme();
+        drafts.preview_theme("Nord".into(), Theme::builtin("Nord").unwrap());
+        crate::sidebar::layout_tests::fixture_window(window, cx)
+    });
+    view.update(cx, |view, cx| {
+        assert!(theme_pending(cx));
+        assert!(!view.reload_theme(cx));
+        view.theme_light = false;
+        view.apply_system_theme(cx);
+        assert!(view.theme_light);
+    });
+}
+
+/// The theme command's entry opens Settings on its Theme page with the theme
+/// search holding the keyboard — on a window that is already open on another
+/// section it switches the section and refocuses the search instead of
+/// opening a second window.
+#[gpui::test]
+fn the_theme_entry_opens_the_theme_page_with_its_search_focused(cx: &mut TestAppContext) {
+    let source = cx.add_window(crate::sidebar::layout_tests::fixture_window);
+    let weak = cx.update(|cx| source.update(cx, |_, _, cx| cx.weak_entity()).unwrap());
+    cx.update(|cx| open_theme(weak.clone(), cx));
+    cx.run_until_parked();
+    let settings = cx.update(|cx| cx.global::<SettingsWindowHandle>().window.unwrap());
+    settings
+        .update(cx, |view, window, cx| {
+            assert_eq!(view.section, Section::Theme, "a fresh open lands on Theme");
+            let search = view.themes.search.read(cx).focus.clone();
+            assert!(
+                search.is_focused(window),
+                "the theme search holds the keyboard the command opened with"
+            );
+        })
+        .unwrap();
+
+    // Move the window to another section, then run the entry again: the same
+    // window comes back to Theme and the search takes the keyboard again.
+    settings
+        .update(cx, |view, window, cx| {
+            view.select_section(Section::General, window, cx);
+        })
+        .unwrap();
+    cx.update(|cx| open_theme(weak, cx));
+    cx.run_until_parked();
+    assert_eq!(cx.windows().len(), 2, "no second Settings window");
+    settings
+        .update(cx, |view, window, cx| {
+            assert_eq!(view.section, Section::Theme, "the open section came back");
+            let search = view.themes.search.read(cx).focus.clone();
+            assert!(search.is_focused(window), "the search took the keys again");
+        })
+        .unwrap();
 }

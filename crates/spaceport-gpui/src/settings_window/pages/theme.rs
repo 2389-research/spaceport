@@ -98,7 +98,11 @@ impl SettingsWindow {
 
     /// Returns the keys to the theme browser's search field after a pick, so
     /// typing keeps searching.
-    fn focus_theme_search(&self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::settings_window) fn focus_theme_search(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let focus = self.themes.search.read(cx).focus.clone();
         window.focus(&focus, cx);
     }

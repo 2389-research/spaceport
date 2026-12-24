@@ -269,7 +269,7 @@ fn failed_config_load_keeps_the_current_window_settings(cx: &mut gpui::TestAppCo
 
 #[gpui::test]
 #[allow(clippy::unwrap_used)]
-fn config_load_is_coherent_bounded_and_cancellable(cx: &mut gpui::TestAppContext) {
+fn config_load_is_coherent_and_bounded(cx: &mut gpui::TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
     view.update(cx, |view, cx| {
         view.load_gui_config_with(
@@ -296,37 +296,15 @@ fn config_load_is_coherent_bounded_and_cancellable(cx: &mut gpui::TestAppContext
         view.load_gui_config_with(|| Err(crate::config::Error::EmptyTheme.into()), cx);
     });
     cx.run_until_parked();
-    cx.update(|window, cx| {
-        view.update(cx, |view, cx| {
-            assert_eq!(view.config.theme, "Nord");
-            assert_eq!(view.theme, view.config.theme(false).unwrap());
-            assert_eq!(view.config_load_revision, 2);
-            assert!(
-                view.notices
-                    .text()
-                    .unwrap()
-                    .contains("theme must not be empty")
-            );
-            view.load_gui_config_with(
-                || {
-                    Ok((
-                        crate::config::Config::default(),
-                        Keymap::default(),
-                        Default::default(),
-                    ))
-                },
-                cx,
-            );
-            view.open_theme_picker(window, cx);
-            assert!(view.config_load.is_none());
-        });
-    });
-    cx.run_until_parked();
-    view.update(cx, |view, _| {
+    view.read_with(cx, |view, _| {
         assert_eq!(view.config.theme, "Nord");
-        assert_eq!(
-            view.config_load_revision, 2,
-            "cancelled loads are not acknowledged"
+        assert_eq!(view.theme, view.config.theme(false).unwrap());
+        assert_eq!(view.config_load_revision, 2);
+        assert!(
+            view.notices
+                .text()
+                .unwrap()
+                .contains("theme must not be empty")
         );
     });
 }

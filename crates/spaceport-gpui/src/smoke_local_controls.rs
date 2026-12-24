@@ -74,7 +74,6 @@ pub(super) async fn verify(handle: WindowHandle<SpaceportWindow>, cx: &mut Async
         }
         for (command, expected) in [
             (Command::Keybinds, Page::Keybinds),
-            (Command::Themes, Page::Themes),
             (Command::About, Page::About),
         ] {
             with_root(handle, cx, |view, window, cx| -> Result<()> {
@@ -99,6 +98,7 @@ pub(super) async fn verify(handle: WindowHandle<SpaceportWindow>, cx: &mut Async
             })?;
         }
     }
+    verify_theme_opens_settings(handle, cx).await?;
     about::verify(handle, cx).await?;
     #[cfg(target_os = "macos")]
     crate::settings_window::capture_branding(handle, cx).await?;
@@ -109,6 +109,33 @@ pub(super) async fn verify(handle: WindowHandle<SpaceportWindow>, cx: &mut Async
         .await
     {
         bail!("native local-controls diagnostics did not flush");
+    }
+    Ok(())
+}
+
+/// The theme command leaves the popup shell: it opens Settings rather than a
+/// menu page, so the window count grows and no page holds this window.
+async fn verify_theme_opens_settings(
+    handle: WindowHandle<SpaceportWindow>,
+    cx: &mut AsyncApp,
+) -> Result<()> {
+    let before = cx.update(|cx| cx.windows().len());
+    with_root(handle, cx, |view, window, cx| -> Result<()> {
+        view.update(cx, |view, cx| view.command(Command::Themes, window, cx));
+        draw(window, cx);
+        if view.read(cx).menu.page.is_some() {
+            bail!("theme command opened a menu page");
+        }
+        Ok(())
+    })?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    while cx.update(|cx| cx.windows().len()) == before {
+        if std::time::Instant::now() >= deadline {
+            bail!("theme command did not open Settings");
+        }
+        cx.background_executor()
+            .timer(Duration::from_millis(10))
+            .await;
     }
     Ok(())
 }

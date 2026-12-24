@@ -311,9 +311,6 @@ pub(crate) struct SpaceportWindow {
     pub(crate) pending_images: Vec<images::PendingImage>,
     pub(crate) pending_input: pending_input::PendingInput,
     pub(crate) pending_navigation: Option<OwnedNavigationTarget>,
-    /// The latest preference click a theme save held back, written once that
-    /// save is reconciled.
-    pub(crate) pending_preference: Option<Box<dyn FnOnce() -> crate::Result<()> + Send>>,
     pub(crate) pending_releases: Vec<endpoint::Release>,
     pub(crate) pending_resize: Option<(ConnectOptions, std::time::Instant)>,
     pub(crate) pending_toast: Option<u64>,

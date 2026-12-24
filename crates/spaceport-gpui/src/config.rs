@@ -48,8 +48,8 @@ pub use spaceport_settings::Feature;
 #[cfg(test)]
 pub use spaceport_settings::AgentToken;
 pub use spaceport_settings::{
-    FOLLOW_HERDR, Layer, SshConfig, Theme, Worktrees, backdrop, chat, corners, favorite_themes,
-    font_weight, home, mix, parse_value, preferences, status_bar, tab_layout, view_settings_path,
+    FOLLOW_HERDR, Layer, SshConfig, Theme, Worktrees, backdrop, chat, corners, font_weight, home,
+    mix, parse_value, preferences, status_bar, tab_layout, view_settings_path,
 };
 
 /// Pads `element`, so the bounds its children are laid out in exclude the
