@@ -296,6 +296,7 @@ impl SpaceportWindow {
         );
         polled.changed = polled.changed.max(updated);
         if endpoint.may_dial() && Instant::now() >= endpoint.retry_at() {
+            endpoint.connection.remember_idle(cx);
             endpoint.connect(self.options, index == 0 && self.selected_endpoint == 0);
             polled.selected_changed |= index == self.selected_endpoint;
             polled.changed = Redraw::Window;

@@ -13,6 +13,52 @@ import uniffi.spaceport_mobile.MobileWorkspace
 
 @RunWith(AndroidJUnit4::class)
 class AgentBoardTest {
+    @Test
+    fun reconnectKeepsOnlyTheSameAgentAndSequence() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val catalog = AgentCatalog(context)
+        val first = agent("Scout", "idle").copy(firstIdle = 1_000u, identity = "pi")
+        val later = first.copy(firstIdle = 21_601_000u, seenAt = 21_601_000L)
+        catalog.forget(host)
+        try {
+            catalog.observe(host, listOf(first), first.seenAt)
+            catalog.observe(host, listOf(later), later.seenAt)
+            val cached = AgentCatalog(context).rows(host).single()
+            assertEquals(AgentSection.OLD, AgentBoard.section(cached, null, 0))
+            val replacement = later.copy(identity = "codex", seenAt = 21_602_000L)
+            catalog.observe(host, listOf(replacement), replacement.seenAt)
+            val replaced = AgentCatalog(context).rows(host).single()
+            assertEquals(AgentSection.IDLE, AgentBoard.section(replaced, null, 0))
+            val done = replaced.copy(status = "done")
+            catalog.observe(host, listOf(done), done.seenAt)
+            catalog.mark(done, AgentMark(settled = true))
+            assertTrue(catalog.marks[done.key]?.settled == true)
+            val other = done.copy(identity = "pi")
+            catalog.observe(host, listOf(other), other.seenAt)
+            assertNull(catalog.marks[other.key])
+            catalog.mark(done, AgentMark(settled = true))
+            assertNull(catalog.marks[other.key])
+        } finally {
+            catalog.forget(host)
+        }
+    }
+
+    @Test
+    fun differentCustomIdentitiesCannotShareAnAge() {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val catalog = AgentCatalog(context)
+        val first = agent("Scout", "idle").copy(firstIdle = 1_000u, identity = "custom_pi")
+        val next = first.copy(firstIdle = 21_601_000u, seenAt = 21_601_000L, identity = "custom_codex")
+        catalog.forget(host)
+        try {
+            catalog.observe(host, listOf(first), first.seenAt)
+            AgentCatalog(context).observe(host, listOf(next), next.seenAt)
+            assertEquals(next.firstIdle, AgentCatalog(context).rows(host).single().firstIdle)
+        } finally {
+            catalog.forget(host)
+        }
+    }
+
     private val host = HostProfile("test.invalid", 22, "tester", "main")
 
     private fun agent(id: String, status: String, seq: ULong = 1u) =
@@ -67,6 +113,15 @@ class AgentBoardTest {
             assertEquals(AgentSection.RECENT, AgentBoard.section(row, null, 7_200_000))
             catalog.observe(host, view.copy(rosterObservedAtMs = 3_601_001u))
             val refreshed = AgentCatalog(context).rows(host).single()
+            val reconnect = view.copy(
+                rosterObservedAtMs = 21_601_000u,
+                panes = listOf(view.panes.single().copy(idleFirstObservedMs = 21_601_000u, idleOnsetObserved = false)),
+            )
+            val live = AgentCatalog(context).liveRows(host, reconnect).single()
+            assertEquals(AgentSection.OLD, AgentBoard.section(live, null, 0))
+            assertTrue(live.witnessed)
+            val restarted = catalog.liveRows(host, reconnect.copy(bootId = "next")).single()
+            assertEquals(AgentSection.IDLE, AgentBoard.section(restarted, null, 0))
             assertEquals(AgentSection.HOURS, AgentBoard.section(refreshed, null, 7_200_000))
             catalog.observe(host, view.copy(panes = emptyList(), rosterObservedAtMs = 3_601_002u))
             assertTrue(AgentCatalog(context).rows(host).isEmpty())
@@ -79,6 +134,7 @@ class AgentBoardTest {
     fun idleStartAfterTheLastObservationHasUnknownAge() {
         val agent = agent("Scout", "idle").copy(firstIdle = 600_001u, witnessed = true)
         assertEquals(AgentSection.IDLE, AgentBoard.section(agent, null, 800_000))
+        assertEquals(AgentSection.IDLE, AgentBoard.section(agent.copy(firstIdle = 0u), null, 800_000))
     }
 
     @Test

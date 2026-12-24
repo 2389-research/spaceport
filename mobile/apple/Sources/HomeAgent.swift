@@ -11,7 +11,7 @@ enum HomeAgentSection: Int, CaseIterable {
         case "working": self = .working
         case "done": self = .finished
         case "idle":
-            guard let confirmedAtMs, let firstIdleMs, confirmedAtMs >= firstIdleMs else {
+            guard let confirmedAtMs, let firstIdleMs, firstIdleMs > 0, confirmedAtMs >= firstIdleMs else {
                 self = .idle
                 return
             }

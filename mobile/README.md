@@ -14,6 +14,10 @@ Home keeps matching agents under their status headings as you type. The session 
 Idle agents fall into three time groups. The cutoffs are one hour and five hours.
 An agent stays under **Idle** while its age is unknown. **Quiet** collects long-idle agents.
 The last confirmed observation sets the idle age, so cached rows keep their age until the next update.
+Home and the live picker reuse an idle age after reconnecting only when the same session confirms it.
+The daemon boot, pane, agent name, agent type and nonzero state sequence must match.
+A fresh transition takes precedence over a saved age. A plus after an age means the agent was already idle when observed.
+Herdr supplies the activity state. Time alone never moves a **Working** agent to **Idle**.
 
 ## Build and run on Android
 

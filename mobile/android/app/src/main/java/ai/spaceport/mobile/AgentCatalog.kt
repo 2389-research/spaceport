@@ -5,7 +5,9 @@ package ai.spaceport.mobile
 import android.content.Context
 import androidx.core.content.edit
 import org.json.JSONArray
+import uniffi.spaceport_mobile.IdleSample
 import uniffi.spaceport_mobile.MobileView
+import uniffi.spaceport_mobile.useSavedIdle
 
 internal class AgentCatalog(context: Context) {
     private val app = context.applicationContext
@@ -64,6 +66,21 @@ internal class AgentCatalog(context: Context) {
         }
     }
 
+    private fun AgentRow.sample() =
+        IdleSample(identity, status, seq, firstIdle, witnessed, seenAt?.coerceAtLeast(0)?.toULong() ?: 0uL)
+
+    private fun AgentRow.restoringIdle(previous: Map<AgentId, AgentRow>): AgentRow {
+        if (status != "idle" && status != "done") return this
+        val saved = previous[key] ?: return this
+        if (!useSavedIdle(saved.sample(), sample())) return this
+        return copy(firstIdle = saved.firstIdle, witnessed = saved.witnessed)
+    }
+
+    fun liveRows(host: HostProfile, view: MobileView): List<AgentRow> {
+        val previous = rows(host).associateBy { it.key }
+        return AgentBoard.rows(host, view).map { it.restoringIdle(previous) }
+    }
+
     fun observe(host: HostProfile, view: MobileView) {
         val at = view.observedAt ?: return
         observe(host, AgentBoard.rows(host, view), at)
@@ -83,30 +100,15 @@ internal class AgentCatalog(context: Context) {
                     }
                 }
                 .map { row ->
-                    val old = previous[row.key]
-                    var next =
-                        row.copy(
-                            seenAt = at,
-                            identity = row.identity?.takeIf { it.matches(brandIdentity) },
-                            title = row.title?.take(256),
-                            spaceLabel = row.spaceLabel.take(256),
-                            tabLabel = row.tabLabel.take(256),
-                            paneLabel = row.paneLabel.take(256),
-                        )
-                    if (
-                        old != null &&
-                            row.status in listOf("idle", "done") &&
-                            old.status in listOf("idle", "done") &&
-                            row.seq != null &&
-                            row.seq != 0uL &&
-                            row.seq == old.seq &&
-                            old.firstIdle != null &&
-                            (!row.witnessed || old.witnessed) &&
-                            (row.firstIdle == null || old.firstIdle < row.firstIdle)
-                    ) {
-                        next = next.copy(firstIdle = old.firstIdle, witnessed = old.witnessed)
-                    }
-                    next
+                    row.copy(
+                        seenAt = at,
+                        // The projection bounds agent types to 256 bytes. Artwork has a narrower namespace.
+                        identity = row.identity?.takeIf { it.isNotEmpty() && it.toByteArray().size <= 256 },
+                        title = row.title?.take(256),
+                        spaceLabel = row.spaceLabel.take(256),
+                        tabLabel = row.tabLabel.take(256),
+                        paneLabel = row.paneLabel.take(256),
+                    ).restoringIdle(previous)
                 }
                 .sortedBy {
                     if (it.status == "blocked") 0 else if (it.status == "working") 1 else 2
@@ -117,6 +119,10 @@ internal class AgentCatalog(context: Context) {
         val ids = retained.mapTo(mutableSetOf()) { it.key }
         marks.keys.removeAll { it.host == host && it !in ids }
         for (row in retained) marks[row.key]?.let {
+            if (previous[row.key]?.identity != row.identity) {
+                marks.remove(row.key)
+                return@let
+            }
             var next = it.current(row.status, at ?: 0L)
             if (next.settled && previous[row.key]?.seq != row.seq) next = next.copy(settled = false)
             if (next == AgentMark()) marks.remove(row.key) else marks[row.key] = next
@@ -128,6 +134,7 @@ internal class AgentCatalog(context: Context) {
 
     fun mark(row: AgentRow, value: AgentMark) {
         val current = rows(row.host).firstOrNull { it.key == row.key } ?: return
+        if (current.identity != row.identity) return
         if (value.settled && (current.status != "done" || current.seq != row.seq)) return
         if (value == AgentMark()) marks.remove(row.key) else marks[row.key] = value
         save(row.host, observedAt(row.host))

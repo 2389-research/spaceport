@@ -295,6 +295,7 @@ impl SpaceportWindow {
                 None if !endpoint_serving => {}
                 None => {
                     let mut connection = ConnectionBridge::new(target.clone()).named(&endpoint);
+                    connection.remember_idle(cx);
                     connection.reconnect(self.options, false, true, Start::Never);
                     terminals.parked.push(Parked {
                         group: *group,

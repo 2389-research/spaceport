@@ -1,5 +1,6 @@
 // ABOUTME: Bridges ordered connection events into bounded UI mailboxes.
 // ABOUTME: Keeps reader notifications scoped to their test and connection owners.
+pub(crate) mod idle;
 mod reader;
 
 use crate::{
@@ -97,6 +98,7 @@ pub(crate) struct ConnectionBridge {
     pub target: ConnectTarget,
     // The last age evidence delivered to the UI survives a reset when the reader owns the old lock.
     idle_target: ConnectTarget,
+    history: Option<idle::Session>,
     delivered_idle: std::cell::RefCell<spaceport_client::agent_idle::IdleTracker>,
     /// The endpoint this bridge connects, as the log names this connection's
     /// records; [`Self::named`] sets it, and a trade keeps the other side's.
@@ -211,6 +213,7 @@ impl ConnectionBridge {
         let state = LiveState::default();
         Self {
             idle_target: target.clone(),
+            history: None,
             delivered_idle: Default::default(),
             target,
             endpoint: None,
@@ -230,6 +233,12 @@ impl ConnectionBridge {
     pub fn named(mut self, endpoint: &str) -> Self {
         self.endpoint = Some(endpoint.to_owned());
         self
+    }
+
+    pub(crate) fn remember_idle(&mut self, cx: &gpui::App) {
+        self.history = cx
+            .try_global::<idle::History>()
+            .and_then(|history| history.session(&self.target));
     }
 
     fn reset(&mut self, status: ConnectionStatus, active: bool) {
@@ -465,6 +474,9 @@ impl ConnectionBridge {
             return None;
         }
         state.dirty = false;
+        if let Some(history) = &self.history {
+            history.observe(&mut state);
+        }
         // Deliver the single response once rather than cloning a potentially large
         // checkout list into every subsequent surface update.
         let response = state

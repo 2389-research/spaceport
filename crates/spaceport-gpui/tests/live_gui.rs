@@ -47,6 +47,10 @@ mod chat_start;
 #[path = "live_gui/diagnostics.rs"]
 mod diagnostics;
 
+#[cfg(target_os = "macos")]
+#[path = "live_gui/idle_history.rs"]
+mod idle_history;
+
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[path = "live_gui/shutdown.rs"]
 mod shutdown;

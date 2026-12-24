@@ -73,6 +73,42 @@ class AgentListSearchTest : LiveMobileUi() {
         }
     }
 
+    @Test fun pickerRestoresOnlyTheUnchangedIdlePaneAfterReconnect() {
+        val context = instrumentation.targetContext
+        val catalog = AgentCatalog(context)
+        val old = view.panes[1]
+        val current = old.copy(idleFirstObservedMs = 21_601_000u, idleOnsetObserved = false)
+        val reconnected = view.copy(panes = listOf(current), rosterObservedAtMs = 21_601_000u)
+        catalog.observe(host, view)
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { app ->
+                lateinit var picker: AgentPicker
+                lateinit var session: SessionController
+                try {
+                    after("the saved idle group", {
+                        app.onActivity { activity ->
+                            session = SessionController(activity)
+                            picker = AgentPicker(activity, session, host, PanePreviews(), AgentCatalog(activity)) {}
+                            picker.show()
+                            picker.update(reconnected)
+                        }
+                    }, { label("Idle · 5+ hours") != null && label("Agent B") != null })
+                    after("the replacement agent", {
+                        app.onActivity {
+                            picker.update(reconnected.copy(panes = listOf(current.copy(agentIdentity = "codex"))))
+                        }
+                    }, { label("Idle") != null && label("Idle · 5+ hours") == null })
+                    assertNotNull(label("Agent B"))
+                } finally {
+                    app.onActivity { picker.dismiss(); session.close() }
+                }
+            }
+        } finally {
+            catalog.forget(host)
+            flushFixturePreferences()
+        }
+    }
+
     @Test fun pickerKeepsHeadingsAndShellDestinationsWhenSearching() {
         ActivityScenario.launch(MainActivity::class.java).use { app ->
             lateinit var picker: AgentPicker
@@ -81,7 +117,7 @@ class AgentListSearchTest : LiveMobileUi() {
                 after("scoped picker", {
                     app.onActivity { activity ->
                         connection = SessionController(activity)
-                        picker = AgentPicker(activity, connection, host, PanePreviews()) {}
+                        picker = AgentPicker(activity, connection, host, PanePreviews(), AgentCatalog(activity)) {}
                         picker.show()
                         picker.update(view)
                     }

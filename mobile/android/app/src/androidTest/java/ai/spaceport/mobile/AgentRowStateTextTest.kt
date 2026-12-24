@@ -198,7 +198,7 @@ class AgentRowStateTextTest : LiveMobileUi() {
         inPicker { update ->
             update(fixtureView("", listOf(named, noAgent)))
             // The Agents list hides panes without an agent; a search reaches one under Other panes.
-            settled { input("fixture") }
+            after("the matching shell", { input("fixture") }, { label("fixture-pane-2") != null })
             val ghost = shownRow("Fixture Ghost")
             assertTrue("An empty status invents no word: ${strings(ghost)}", strings(ghost).none { it.statesAWord() })
             assertTrue("The row still names its place: ${strings(ghost)}", strings(ghost).any { it.namesItsPlace() })
@@ -219,7 +219,7 @@ class AgentRowStateTextTest : LiveMobileUi() {
             update(view)
             val space = shownRow("Fixture Workspace")
             assertTrue("A workspace row says no agent state: ${strings(space)}", strings(space).none { it.statesAWord() })
-            settled { click("Fixture Workspace") }
+            after("the workspace panes", { click("Fixture Workspace") }, { label("fixture-pane-2") != null })
             val row = shownRow("fixture-pane-2")
             assertTrue("A pane with no agent says no state: ${strings(row)}", strings(row).none { it.statesAWord() })
             assertTrue("The row still names its place: ${strings(row)}", strings(row).any { it.namesItsPlace() })
@@ -296,13 +296,18 @@ class AgentRowStateTextTest : LiveMobileUi() {
                 after("the session picker", {
                     app.onActivity { activity ->
                         val session = SessionController(activity)
-                        val open = AgentPicker(activity, session, host, PanePreviews()) {}
+                        val open = AgentPicker(activity, session, host, PanePreviews(), AgentCatalog(activity)) {}
                         connection = session
                         picker = open
                         open.show(workspaces)
                     }
                 }, { label("This session") != null })
-                body { view -> settled { app.onActivity { picker?.update(view) } } }
+                body { view ->
+                    // Main-thread idle can precede the accessibility tree update.
+                    val title = if (workspaces) view.workspaces.first().label
+                        else view.panes.firstOrNull()?.agentName ?: "No agents in this session"
+                    after("the picker row", { app.onActivity { picker?.update(view) } }, { label(title) != null })
+                }
             } finally {
                 picker?.let { open -> app.onActivity { open.dismiss() } }
                 connection?.close()
@@ -336,7 +341,9 @@ class AgentRowStateTextTest : LiveMobileUi() {
      */
     private fun pickerList(): AccessibilityNodeInfo {
         val lists = accessibility {
-            it.className?.toString() == ScrollView::class.java.name && it.isVisibleToUser
+            // Android can wrap the dialog's Done button in its own scroll view.
+            it.className?.toString() == ScrollView::class.java.name && it.isVisibleToUser &&
+                it.viewIdResourceName != "android:id/buttonPanel"
         }
         assertEquals("The picker must draw exactly one list: $lists", 1, lists.size)
         return lists.first()

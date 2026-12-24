@@ -461,6 +461,7 @@ fn daemon_completion_status_live() {
     let boot = initial.boot_id.clone();
     let pane = initial.focused_pane_id.clone().unwrap();
     let mut previous_sequence = None;
+    let mut idle = spaceport_client::agent_idle::IdleTracker::default();
     for (seq, wire_status) in [(1, "working"), (2, "blocked"), (3, "idle")] {
         // Agent hooks use the JSON API, not the shell's UI-only command allowlist.
         let mut api = UnixStream::connect(daemon.sandbox.dir.join("a.sock")).unwrap();
@@ -506,6 +507,12 @@ fn daemon_completion_status_live() {
             .find(|agent| agent.pane_id == pane)
             .unwrap();
         previous_sequence = Some(agent.state_change_seq);
+        idle.observe(snapshot, spaceport_client::agent_idle::now_ms());
+        if wire_status == "idle" {
+            assert!(idle.get(&pane).unwrap().onset_observed);
+        } else {
+            assert!(idle.get(&pane).is_none());
+        }
         // No client-side rewrite: the workspace row carries the daemon's own
         // aggregate, so every client of this daemon shows the same dot.
         assert_eq!(snapshot.workspaces[0].agent_status, agent.agent_status);

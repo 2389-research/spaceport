@@ -640,6 +640,7 @@ impl SpaceportWindow {
         }
         self.version_notice_shown = false;
         self.endpoints[index].enter(Transition::ResetAttempts);
+        self.endpoints[index].connection.remember_idle(cx);
         self.endpoints[index].connect(self.options, index == 0);
         self.reset_after_retry(cx);
     }

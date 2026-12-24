@@ -14,7 +14,7 @@ pub use controller::{
     pane_tools::{MobilePaneAction, MobilePaneActions},
 };
 pub use history::{HistoryCursor, HistoryMatch, HistorySearch};
-pub use idle::{IdleAgeGroup, idle_age_group};
+pub use idle::{IdleAgeGroup, IdleSample, idle_age_group, use_saved_idle};
 pub use projection::{
     HostChallenge, InputTarget, MobileAgentObservation, MobileCell, MobileCoverage, MobilePane,
     MobilePaneMap, MobilePaneRect, MobileReading, MobileScroll, MobileTab, MobileTerminal,

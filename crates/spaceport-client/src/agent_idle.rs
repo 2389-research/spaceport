@@ -15,7 +15,7 @@ pub enum IdleAgeGroup {
     Unplaced,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub struct IdleObservation {
     pub first_observed_ms: u64,
     pub onset_observed: bool,
@@ -24,7 +24,10 @@ pub struct IdleObservation {
 impl IdleObservation {
     /// Use the last confirmation for cached rows and the current time for live ones.
     pub fn group(self, confirmed_at_ms: u64) -> IdleAgeGroup {
-        match confirmed_at_ms.saturating_sub(self.first_observed_ms) {
+        if self.first_observed_ms == 0 || confirmed_at_ms < self.first_observed_ms {
+            return IdleAgeGroup::Unplaced;
+        }
+        match confirmed_at_ms - self.first_observed_ms {
             18_000_000.. => IdleAgeGroup::FiveHoursOrMore,
             3_600_000.. => IdleAgeGroup::OneToFiveHours,
             _ if self.onset_observed => IdleAgeGroup::Recent,
@@ -97,6 +100,13 @@ impl IdleTracker {
         if self.revision.is_some_and(|last| last > snapshot.revision) {
             return;
         }
+        // A missing wall clock cannot establish an age or a witnessed transition.
+        if now_ms == 0 {
+            self.agents = Arc::default();
+            self.revision = Some(snapshot.revision);
+            self.continuous = false;
+            return;
+        }
         if self.revision == Some(snapshot.revision) && self.continuous {
             return;
         }
@@ -124,6 +134,26 @@ impl IdleTracker {
     /// Preserve unchanged sequence evidence while ruling out a witnessed transition across the gap.
     pub fn interrupt(&mut self) {
         self.continuous = false;
+    }
+
+    /// Extend a matching live spell after the caller verifies the saved daemon and agent identity.
+    pub fn restore(&mut self, pane_id: &str, saved: IdleObservation, confirmed_ms: u64) {
+        let Some(agent) = self.agents.get(pane_id) else {
+            return;
+        };
+        let Some(current) = agent.idle else { return };
+        if agent.sequence == 0
+            || current.onset_observed
+            || saved.first_observed_ms == 0
+            || saved.first_observed_ms > confirmed_ms
+            || saved.first_observed_ms > current.first_observed_ms
+            || saved == current
+        {
+            return;
+        }
+        if let Some(agent) = Arc::make_mut(&mut self.agents).get_mut(pane_id) {
+            agent.idle = Some(saved);
+        }
     }
 
     pub fn get(&self, pane_id: &str) -> Option<IdleObservation> {
