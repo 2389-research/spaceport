@@ -391,20 +391,25 @@ final class MobileConnection: ObservableObject {
         }
         if view?.bootId != update.bootId { panePreviews = PanePreviewCache() }
         let previous = view
-        view = update
-        if !update.bootId.isEmpty {
+        if update.bootId.isEmpty {
+            view = update
+        } else {
             stage = .connected
             if let date = update.rosterObservationDate {
                 observedRoster = date
                 AgentLiveActivity.shared.observe(update, previous: previous, at: date, from: presentationID)
             }
             reconnectFrame = nil
-            if let arrival, !locate(arrival, in: update) { return }
+            if let arrival {
+                view = update
+                guard locate(arrival, in: update) else { return }
+            }
             if phase != .ready { lastRosterSave = nil }
             phase = .ready
             if let status = update.changedAgentStatus(since: lastRosterSave) {
                 saveObservation(status, view: update)
             }
+            view = lastRosterSave?.restoringIdle(in: update) ?? update
             syncDirectPane()
             if changedPane, let target = update.focusedPaneTarget { panePreviews.visit(target.paneId, boot: target.bootId) }
             if appliedViewport != viewport { resize(viewport) }
@@ -658,8 +663,8 @@ final class MobileConnection: ObservableObject {
 
     private func saveObservation(_ snapshot: SessionStatusSnapshot, view: MobileView) {
         do {
-            let saved = try ProfileStore().recordSeen(profile: profile, snapshot: snapshot)
-            lastRosterSave = RosterSaveAttempt(view, accepted: saved)
+            let saved = try ProfileStore().saveRoster(profile: profile, snapshot: snapshot)
+            lastRosterSave = RosterSaveAttempt(view, accepted: saved != nil, saved: saved)
         } catch { message = error.localizedDescription }
     }
 

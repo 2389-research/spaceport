@@ -121,7 +121,7 @@ internal object AgentBoard {
                 pane.idleFirstObservedMs,
                 pane.idleOnsetObserved,
                 at,
-                pane.agentIdentity,
+                pane.agentIdentity?.ifEmpty { null },
             )
         }
     }
@@ -135,7 +135,7 @@ internal object AgentBoard {
             "working" -> AgentSection.WORKING
             "done" -> if (current?.settled == true) AgentSection.QUIET else AgentSection.FINISHED
             "idle" ->
-                if (row.firstIdle == null || row.seenAt == null || row.seenAt < 0 || row.firstIdle > row.seenAt.toULong())
+                if (row.firstIdle == null || row.firstIdle == 0uL || row.seenAt == null || row.seenAt < 0 || row.firstIdle > row.seenAt.toULong())
                     AgentSection.IDLE
                 else if (row.seenAt.toULong() - row.firstIdle >= 86_400_000uL)
                     AgentSection.QUIET

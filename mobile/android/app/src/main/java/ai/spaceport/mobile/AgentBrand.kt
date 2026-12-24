@@ -8,5 +8,6 @@ import android.graphics.drawable.Drawable
 internal val brandIdentity = Regex("[a-z0-9-]{1,32}")
 
 internal fun agentBrand(context: Context, identity: String?): Drawable? {
+    if (identity == null || !identity.matches(brandIdentity)) return null
     return agentBrandResources[identity]?.let(context::getDrawable)
 }

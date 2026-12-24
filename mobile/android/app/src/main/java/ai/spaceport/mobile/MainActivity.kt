@@ -1180,7 +1180,7 @@ class MainActivity : ComponentActivity(), Pages {
         val c = active ?: return
         terminal?.suspendKeyboardForPicker()
         picker =
-            AgentPicker(this, c, host, phone.previews.getValue(host)) {
+            AgentPicker(this, c, host, phone.previews.getValue(host), phone.catalog) {
                 picker = null
                 terminal?.restoreKeyboard()
             }

@@ -41,8 +41,11 @@ Click a status heading in Priority to fold or expand that group.
 Priority lists agents waiting for you first, followed by working agents, done agents, and idle agents
 grouped by approximate time (under an hour, one to five hours, and five hours or more).
 Under an Idle heading, each row shows its elapsed idle time when known.
-An agent already idle when Spaceport connects starts at the end in Herdr sequence order.
-The app can show a lower bound once it has observed an hour of the same idle spell.
+Spaceport remembers idle times locally across launches. It saves timestamps, whether it saw the transition, and hashed identifiers.
+On reconnect, Herdr must confirm the same daemon, pane, agent and nonzero state-change sequence.
+If the agent worked while Spaceport was closed, the old timer no longer applies.
+Without matching history, an already idle agent starts at the end in Herdr sequence order.
+The app can show a lower bound after observing an hour of the same idle spell.
 After 24 hours of observed idle time, an agent moves into **Quiet**, which starts folded.
 Choose 24 hours, 48 hours, or 7 days under **Settings → Sidebar → Move idle agents to Quiet**.
 Working agents and agents waiting for you return to their status group automatically.

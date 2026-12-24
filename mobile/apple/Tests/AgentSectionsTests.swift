@@ -7,6 +7,77 @@ import XCTest
 
 @MainActor
 final class AgentSectionsTests: XCTestCase {
+    func testHomeAndLiveRowsOnlyRestoreTheSameAgent() throws {
+        let suite = "spaceport.mobile.idle.\(UUID())"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let profile = try HostProfile.make(hostname: "host", port: "22", username: "sample", session: "main")
+        let store = ProfileStore(defaults: defaults)
+        try store.save(profile)
+        func observe(_ kind: String, _ seq: UInt64, _ hour: UInt64, _ status: String = "idle") throws -> (HomeAgentSection, HomeAgentSection) {
+            let ms: UInt64 = 1_750_000_000_000 + hour * 3_600_000
+            var pane = MobilePane(stateChangeSeq: seq, agentName: "Scout", id: "p", tabId: "t", label: "Scout", status: status)
+            pane.agentIdentity = kind
+            pane.idleFirstObservedMs = status == "idle" ? ms : nil
+            pane.idleOnsetObserved = false
+            var view = MobileView(version: 1, bootId: "boot",
+                                  workspaces: [MobileWorkspace(id: "w", label: "space", status: status)],
+                                  tabs: [MobileTab(id: "t", workspaceId: "w", label: "main", status: status)],
+                                  panes: [pane], paneMap: nil, focusedWorkspace: "w", focusedTab: "t",
+                                  focusedPane: "p", terminal: nil, inputTarget: nil, error: nil,
+                                  disconnected: false, hostChallenge: nil, goToPending: false, goToArrival: nil)
+            view.rosterObservedAtMs = ms
+            let saved = SessionStatusSnapshot(view: view, seenAt: try XCTUnwrap(view.rosterObservationDate))
+            let merged = try XCTUnwrap(store.saveRoster(profile: profile, snapshot: saved))
+            let attempt = RosterSaveAttempt(view, accepted: true, saved: merged)
+            view.version += 1
+            let restored = attempt.restoringIdle(in: view)
+            XCTAssertEqual(restored.version, view.version)
+            view.panes[0].status = "blocked"
+            XCTAssertEqual(attempt.restoringIdle(in: view), view)
+            let home = try XCTUnwrap(store.catalog().observedAgents.first)
+            let live = try XCTUnwrap(AgentRail.groups(in: restored).first)
+            XCTAssertEqual(home.section, live.kind)
+            return (home.section, live.kind)
+        }
+        XCTAssertEqual(try observe("pi", 4, 0).0, .idle)
+        let six = try observe("pi", 4, 6)
+        XCTAssertEqual(six.0, .oldIdle)
+        XCTAssertEqual(six.1, .oldIdle)
+        XCTAssertEqual(try observe("codex", 4, 7).0, .idle)
+        XCTAssertEqual(try observe("codex", 5, 8).0, .idle)
+        XCTAssertEqual(try observe("codex", 6, 9, "working").0, .working)
+        XCTAssertEqual(try observe("codex", 7, 10, "done").0, .finished)
+        let finished = try XCTUnwrap(store.catalog().observedAgents.first)
+        try store.mark(.settle(true), row: finished)
+        _ = try observe("pi", 7, 11, "done")
+        XCTAssertEqual(try store.catalog().observedAgents.first?.displaySection(at: .now), .finished)
+        XCTAssertThrowsError(try store.mark(.settle(true), row: finished))
+    }
+
+    func testRestoredAgeCrossesBandsInsideTheSaveInterval() throws {
+        for boundary: UInt64 in [3_600_000, 18_000_000, 86_400_000] {
+            let start: UInt64 = 100_000
+            let before = start + boundary - 10_000
+            let pane = MobilePane(stateChangeSeq: 3, agentName: "Scout", id: "p", tabId: "t",
+                                  label: "Scout", status: "idle", idleFirstObservedMs: before)
+            var view = MobileView(version: 1, bootId: "boot", workspaces: [], tabs: [], panes: [pane],
+                                  paneMap: nil, focusedWorkspace: nil, focusedTab: nil, focusedPane: nil,
+                                  terminal: nil, inputTarget: nil, error: nil, disconnected: false,
+                                  hostChallenge: nil, goToPending: false, goToArrival: nil, rosterObservedAtMs: before)
+            let saved = SeenAgent(bootId: "boot", workspaceId: "w", tabId: "t", paneId: "p", name: "Scout",
+                              status: "idle", location: "Lab", stateChangeSeq: 3,
+                              changeObservedAt: Date(timeIntervalSince1970: 100), idleOnsetObserved: false)
+            let snapshot = SessionStatusSnapshot(seenAt: try XCTUnwrap(view.rosterObservationDate),
+                                                blocked: 0, working: 0, hasIdle: true, location: [], agents: [saved])
+            let attempt = RosterSaveAttempt(view, accepted: true, saved: snapshot)
+            view.rosterObservedAtMs = before + 9_999
+            XCTAssertNil(view.changedAgentStatus(since: attempt))
+            view.rosterObservedAtMs = before + 10_000
+            XCTAssertNotNil(view.changedAgentStatus(since: attempt))
+        }
+    }
+
     func testOnlyActiveAgentDotsPulseWhenMotionIsEnabled() {
         XCTAssertEqual(PaneActivity.working.pulse(reduceMotion: false, scene: .active), .working)
         XCTAssertEqual(PaneActivity.blocked.pulse(reduceMotion: false, scene: .active), .waiting)

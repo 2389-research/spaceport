@@ -152,6 +152,14 @@ struct SeenAgent: Hashable, Codable {
 
     var marks: AgentMarks?
 
+    func idleSample(at confirmed: Date) -> IdleSample {
+        // Legacy catalogs recorded a sort date without any onset evidence.
+        let first = idleOnsetObserved == nil ? confirmed : changeObservedAt
+        return IdleSample(identity: agentIdentity, status: status, sequence: stateChangeSeq,
+                          firstMs: first.map(HomeAgent.milliseconds), witnessed: idleOnsetObserved == true,
+                          confirmedMs: HomeAgent.milliseconds(confirmed))
+    }
+
     var locationLabels: (workspace: String, tab: String) {
         let separator = " › "
         let bytes = location.utf8
@@ -391,7 +399,8 @@ struct ProfileStore {
               catalog.profile(catalog.sessions[session]) == row.profile,
               var snapshot = catalog.sessions[session].lastStatus, var rows = snapshot.agents,
               let i = rows.firstIndex(where: {
-                  $0.bootId == row.agent.bootId && $0.paneId == row.agent.paneId && $0.name == row.agent.name
+                  $0.bootId == row.agent.bootId && $0.paneId == row.agent.paneId && $0.name == row.agent.name &&
+                      $0.agentIdentity == row.agent.agentIdentity
               }) else { throw ProfileError.missingAgent }
         switch action {
         case .settle, .snooze:
@@ -424,16 +433,21 @@ struct ProfileStore {
 
     @discardableResult
     func recordSeen(profile: HostProfile, snapshot: SessionStatusSnapshot, source: ObservationSource = .terminal) throws -> Bool {
+        try saveRoster(profile: profile, snapshot: snapshot, source: source) != nil
+    }
+
+    func saveRoster(profile: HostProfile, snapshot: SessionStatusSnapshot,
+                    source: ObservationSource = .terminal) throws -> SessionStatusSnapshot? {
         var catalog = try catalog()
         guard let index = catalog.sessions.firstIndex(where: { $0.id == profile.id }),
               let saved = catalog.profile(catalog.sessions[index]),
-              saved.address == profile.address, saved.session == profile.session else { return false }
+              saved.address == profile.address, saved.session == profile.session else { return nil }
         let session = catalog.sessions[index]
         switch source {
         case .home(let previouslySeen):
-            guard saved.login == profile.login, session.lastStatus?.seenAt == previouslySeen else { return false }
+            guard saved.login == profile.login, session.lastStatus?.seenAt == previouslySeen else { return nil }
         case .observer:
-            guard saved.login == profile.login else { return false }
+            guard saved.login == profile.login else { return nil }
         case .terminal:
             if snapshot.seenAt > (session.lastOpened ?? .distantPast) {
                 catalog.sessions[index].lastOpened = snapshot.seenAt
@@ -441,32 +455,26 @@ struct ProfileStore {
         }
         if snapshot.seenAt < (session.lastStatus?.seenAt ?? session.lastOpened ?? .distantPast) {
             if catalog.sessions[index].lastOpened != session.lastOpened { try write(catalog) }
-            return false
+            return nil
         }
         var snapshot = snapshot
         if let previous = catalog.sessions[index].lastStatus, let rows = snapshot.agents {
             let oldRows = Dictionary((previous.agents ?? []).map { ($0.paneId, $0) }, uniquingKeysWith: { first, _ in first })
             snapshot.agents = rows.map { current in
                 var current = current
-                guard let old = oldRows[current.paneId], old.bootId == current.bootId, old.name == current.name
+                guard let old = oldRows[current.paneId], old.bootId == current.bootId,
+                      old.name == current.name, old.agentIdentity == current.agentIdentity
                 else { return current }
                 current.marks = old.marks?.observed(status: current.status, at: snapshot.seenAt)
                 if old.stateChangeSeq != current.stateChangeSeq, current.marks?.settled == true {
                     current.marks?.settled = nil
                     if current.marks?.hasMark == false { current.marks = nil }
                 }
-                if let seq = old.stateChangeSeq, seq > 0, seq == current.stateChangeSeq,
-                   PaneActivity(old.status) == .idle, PaneActivity(current.status) == .idle {
-                    // A matching daemon sequence confirms the streak across a detached session.
-                    // Build 8 did not record whether its first observation witnessed a transition.
-                    let oldStart = old.idleOnsetObserved == nil ? previous.seenAt : old.changeObservedAt ?? previous.seenAt
-                    let newStart = current.changeObservedAt ?? snapshot.seenAt
-                    let oldWitnessed = old.idleOnsetObserved == true
-                    let newWitnessed = current.idleOnsetObserved == true
-                    if (oldWitnessed && !newWitnessed) || (oldWitnessed == newWitnessed && oldStart <= newStart) {
-                        current.changeObservedAt = oldStart
-                        current.idleOnsetObserved = oldWitnessed
-                    }
+                if PaneActivity(current.status) == .idle,
+                   useSavedIdle(saved: old.idleSample(at: previous.seenAt),
+                                current: current.idleSample(at: snapshot.seenAt)) {
+                    current.changeObservedAt = old.idleOnsetObserved == nil ? previous.seenAt : old.changeObservedAt
+                    current.idleOnsetObserved = old.idleOnsetObserved == true
                 }
                 return current
             }
@@ -474,10 +482,10 @@ struct ProfileStore {
         if let rows = snapshot.agents {
             snapshot.agents = SeenAgent.cache(rows)
         }
-        guard catalog.sessions[index].lastOpened != session.lastOpened || session.lastStatus != snapshot else { return true }
+        guard catalog.sessions[index].lastOpened != session.lastOpened || session.lastStatus != snapshot else { return snapshot }
         catalog.sessions[index].lastStatus = snapshot
         try write(catalog)
-        return true
+        return snapshot
     }
 
     func remove(_ profile: HostProfile) throws {

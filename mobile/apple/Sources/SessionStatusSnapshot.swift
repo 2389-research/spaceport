@@ -10,7 +10,23 @@ struct RosterSaveAttempt {
     private let tabs: [MobileTab]
     private let workspaces: [MobileWorkspace]
 
-    init(_ view: MobileView, accepted: Bool) {
+    private let restoredPanes: [MobilePane]?
+
+    init(_ view: MobileView, accepted: Bool, saved: SessionStatusSnapshot? = nil) {
+        // Cache the corrected rows once. Terminal frames often reuse the same roster.
+        restoredPanes = saved?.agents.map { rows in
+            let byID = Dictionary(rows.map { ($0.paneId, $0) }, uniquingKeysWith: { first, _ in first })
+            return view.panes.map { pane in
+                guard let saved = byID[pane.id], let witnessed = saved.idleOnsetObserved,
+                      saved.bootId == view.bootId, saved.name == pane.agentName,
+                      saved.agentIdentity == pane.agentIdentity, saved.stateChangeSeq == pane.stateChangeSeq,
+                      saved.status == pane.status, let first = saved.changeObservedAt else { return pane }
+                var pane = pane
+                pane.idleFirstObservedMs = HomeAgent.milliseconds(first)
+                pane.idleOnsetObserved = witnessed
+                return pane
+            }
+        }
         self.accepted = accepted
         observedAt = view.rosterObservedAtMs
         boot = view.bootId
@@ -19,10 +35,28 @@ struct RosterSaveAttempt {
         workspaces = view.workspaces
     }
 
+    func restoringIdle(in view: MobileView) -> MobileView {
+        guard let restoredPanes, matches(view) else { return view }
+        var result = view
+        result.panes = restoredPanes
+        return result
+    }
+
     func matches(_ view: MobileView) -> Bool {
         if let current = view.rosterObservedAtMs, let observedAt {
-            if accepted && current >= observedAt && current - observedAt >= 60_000 { return false }
+            if current < observedAt { return false }
+            if accepted && current - observedAt >= 60_000 { return false }
             if !accepted && current != observedAt { return false }
+            // A confirmation can cross an idle band before the next periodic save.
+            if current > observedAt {
+                for pane in restoredPanes ?? panes where pane.status == "idle" {
+                    func section(at time: UInt64) -> HomeAgentSection {
+                        HomeAgentSection(status: pane.status, firstIdleMs: pane.idleFirstObservedMs,
+                                         onsetObserved: pane.idleOnsetObserved, confirmedAtMs: time)
+                    }
+                    if section(at: observedAt) != section(at: current) { return false }
+                }
+            }
         }
         return boot == view.bootId && panes == view.panes &&
             tabs.elementsEqual(view.tabs) {

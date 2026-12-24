@@ -100,7 +100,7 @@ fn idle_groups_use_the_last_confirmation_and_exclude_unplaced_recent_agents() {
             first_observed_ms: start,
             onset_observed,
         };
-        assert_eq!(observed.group(start - 1), young);
+        assert_eq!(observed.group(start - 1), IdleAgeGroup::Unplaced);
         assert_eq!(observed.group(start + hour - 1), young);
         assert_eq!(observed.group(start + hour), IdleAgeGroup::OneToFiveHours);
         assert_eq!(
@@ -112,4 +112,72 @@ fn idle_groups_use_the_last_confirmation_and_exclude_unplaced_recent_agents() {
             IdleAgeGroup::FiveHoursOrMore
         );
     }
+}
+
+#[test]
+fn a_bad_clock_cannot_date_an_idle_spell() {
+    let mut tracker = IdleTracker::default();
+    let mut s = fixture();
+    report(&mut tracker, &mut s, AgentStatus::Working, 3, 70);
+    report(&mut tracker, &mut s, AgentStatus::Idle, 4, 0);
+    assert_eq!(tracker.get("w1:p1"), None);
+    report(&mut tracker, &mut s, AgentStatus::Idle, 4, 90_000_000);
+    let age = tracker.get("w1:p1").unwrap();
+    assert_eq!(age.first_observed_ms, 90_000_000);
+    assert!(!age.onset_observed);
+}
+
+#[test]
+fn reconnects_need_a_sequence_and_new_work_always_ends_the_streak() {
+    let mut tracker = IdleTracker::default();
+    let mut s = fixture();
+    for seq in [0, 42] {
+        report(&mut tracker, &mut s, AgentStatus::Idle, seq, 100);
+        tracker.interrupt();
+        tracker.observe(&s, 20_000_100);
+        let expected = if seq == 0 {
+            IdleAgeGroup::Unplaced
+        } else {
+            IdleAgeGroup::FiveHoursOrMore
+        };
+        assert_eq!(tracker.get("w1:p1").unwrap().group(20_000_100), expected);
+        for status in [
+            AgentStatus::Working,
+            AgentStatus::Blocked,
+            AgentStatus::Unknown,
+        ] {
+            report(&mut tracker, &mut s, status, seq, 20_000_200);
+            assert!(tracker.get("w1:p1").is_none());
+            report(&mut tracker, &mut s, AgentStatus::Idle, seq, 20_000_300);
+            let age = tracker.get("w1:p1").unwrap();
+            assert_eq!(age.first_observed_ms, 20_000_300);
+            assert_eq!(age.onset_observed, status != AgentStatus::Unknown);
+        }
+        tracker = IdleTracker::default();
+    }
+}
+
+#[test]
+fn history_only_extends_a_live_unwitnessed_spell() {
+    let mut tracker = IdleTracker::default();
+    let mut snapshot = fixture();
+    let saved = IdleObservation {
+        first_observed_ms: 12,
+        onset_observed: true,
+    };
+    let pane = "w1:p1";
+    tracker.restore(pane, saved, 18);
+    assert_eq!(tracker.get(pane), None);
+    report(&mut tracker, &mut snapshot, AgentStatus::Idle, 0, 30);
+    tracker.restore(pane, saved, 18);
+    assert_eq!(tracker.get(pane).unwrap().first_observed_ms, 30);
+    report(&mut tracker, &mut snapshot, AgentStatus::Idle, 2, 40);
+    tracker.restore(pane, saved, 11);
+    assert_eq!(tracker.get(pane).unwrap().first_observed_ms, 40);
+    tracker.restore(pane, saved, 18);
+    assert_eq!(tracker.get(pane), Some(saved));
+    report(&mut tracker, &mut snapshot, AgentStatus::Working, 3, 50);
+    report(&mut tracker, &mut snapshot, AgentStatus::Idle, 4, 60);
+    tracker.restore(pane, saved, 18);
+    assert_eq!(tracker.get(pane).unwrap().first_observed_ms, 60);
 }

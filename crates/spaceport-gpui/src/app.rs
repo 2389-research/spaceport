@@ -650,6 +650,10 @@ pub(crate) fn run() -> std::process::ExitCode {
     } else {
         crate::overview::Marks::default()
     };
+    // Only normal launches share idle evidence between connections.
+    let idle_history = (mode == LaunchMode::Normal)
+        .then(|| crate::connection::idle::History::load(&target))
+        .flatten();
     // Nor with which workspaces and tabs the user muted.
     let notification_mutes = if mode == LaunchMode::Normal {
         crate::notification_mutes::Mutes::load()
@@ -688,6 +692,9 @@ pub(crate) fn run() -> std::process::ExitCode {
             worktree_notes.install(cx);
             chat_drafts.install(cx);
             overview_marks.install(cx);
+            if let Some(history) = idle_history {
+                history.install(cx);
+            }
             notification_mutes.install(cx);
             palette_frecency.install(cx);
             agent_skill.install_global(cx);

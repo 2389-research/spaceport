@@ -15,6 +15,7 @@ internal class AgentPicker(
     private val connection: SessionController,
     private val host: HostProfile,
     private val previews: PanePreviews,
+    private val catalog: AgentCatalog,
     private val finished: () -> Unit,
 ) {
     private val ui = PhoneUi(activity)
@@ -115,7 +116,7 @@ internal class AgentPicker(
                 old.bootId == view.bootId
         )
             return
-        rows = AgentBoard.rows(host, view)
+        rows = catalog.liveRows(host, view)
         draw()
     }
 
