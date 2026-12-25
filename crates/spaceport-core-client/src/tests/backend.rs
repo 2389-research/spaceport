@@ -470,3 +470,51 @@ fn the_view_is_told_which_key_events_the_program_asks_for() {
         .unwrap();
     assert_eq!(typed.payload, b"\x1b[97;1:3u");
 }
+
+/// Herdr-core reports a program's other records beside its own status, in a
+/// listing and in each status event.
+#[test]
+fn the_most_urgent_child_record_is_kept_beside_the_programs_own_status() {
+    let info = |records: Value| {
+        let mut record = terminal("t1");
+        record["status"] = json!({"state": "idle"});
+        record["records"] = records;
+        crate::backend::info(&serde_json::from_value(record).unwrap()).unwrap()
+    };
+    assert_eq!(info(json!({})).child_agents, None);
+    for (states, expected) in [
+        (&["idle"][..], AgentStatus::Idle),
+        (&["idle", "new-word"], AgentStatus::Unknown),
+        (&["new-word", "done"], AgentStatus::Done),
+        (&["done", "working", "idle"], AgentStatus::Working),
+        (&["working", "error"], AgentStatus::Blocked),
+    ] {
+        let records = states
+            .iter()
+            .enumerate()
+            .map(|(id, state)| (id.to_string(), json!({"state": state})))
+            .collect::<serde_json::Map<_, _>>();
+        let info = info(records.into());
+        assert_eq!(info.agent, AgentStatus::Idle, "its own word stays");
+        assert_eq!(info.child_agents, Some(expected), "{states:?}");
+    }
+}
+
+#[test]
+fn a_status_event_replaces_the_child_records_and_an_end_clears_them() {
+    let mut record: crate::wire::Terminal = serde_json::from_value(terminal("t1")).unwrap();
+    let mut apply = |kind: &str, data: Value| {
+        let Ok(Some(crate::event::Notice::Event(event))) =
+            crate::event::parse(&event(1, kind, "t1", data))
+        else {
+            panic!("not an event")
+        };
+        crate::backend::update(&mut record, event.change);
+        crate::backend::info(&record).unwrap().child_agents
+    };
+    let working = json!({"status": {"state": "idle"}, "records": {"a": {"state": "working"}}});
+    assert_eq!(apply("status", working.clone()), Some(AgentStatus::Working));
+    assert_eq!(apply("status", json!({"status": {"state": "idle"}})), None);
+    assert_eq!(apply("status", working), Some(AgentStatus::Working));
+    assert_eq!(apply("finished", json!({"reason": "exited"})), None);
+}

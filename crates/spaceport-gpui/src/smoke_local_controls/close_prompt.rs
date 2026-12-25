@@ -25,7 +25,7 @@ pub(super) async fn verify(
     agent.agent_status = AgentStatus::Working;
     let snapshot = Arc::new(snapshot);
     let before = with_root(handle, cx, |view, window, cx| {
-        let before = view.update(cx, |view, cx| {
+        let before = view.update(cx, |view, _| {
             let (width, height) = (
                 (view.bounds.size.width / px(view.cell_width)) as u16,
                 (view.bounds.size.height / px(view.config.terminal.line_height())) as u16,

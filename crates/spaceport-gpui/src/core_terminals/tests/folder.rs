@@ -30,6 +30,7 @@ fn id(name: &str) -> TerminalId {
 fn info(name: &str, cwd: &str) -> TerminalInfo {
     TerminalInfo {
         agent: AgentStatus::Unknown,
+        child_agents: None,
         cwd: Some(Path::new(cwd).to_path_buf()),
         foreground: None,
         id: id(name),

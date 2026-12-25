@@ -13,6 +13,7 @@ const SHELL: &str = "herdr-ui";
 fn listed(address: &str, name: Option<&str>) -> TerminalInfo {
     TerminalInfo {
         agent: AgentStatus::Idle,
+        child_agents: None,
         cwd: None,
         foreground: None,
         id: TerminalId::new(address).unwrap(),

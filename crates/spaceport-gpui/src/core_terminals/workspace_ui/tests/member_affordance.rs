@@ -25,6 +25,7 @@ fn never_join(_: Start) -> Result<CoreBackend, HubError> {
 fn info(id: &str) -> TerminalInfo {
     TerminalInfo {
         agent: AgentStatus::Unknown,
+        child_agents: None,
         cwd: None,
         foreground: None,
         id: TerminalId::new(id).unwrap(),

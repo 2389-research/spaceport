@@ -125,6 +125,9 @@ a hook or widen an allowance to get past one.
   for the real Settings window and restart boundary in `src/settings_window/native/core_opt_in.rs`.
   The same run clicks explicit links in `src/smoke_local_controls/links.rs` and checks which ask first.
   Run `cargo test --locked -p spaceport-gpui --bin spaceport -- links` for the comparison in `src/terminal/links/disguise.rs`.
+  It also captures the close question from `src/smoke_local_controls/close_prompt.rs`.
+  Run `cargo test --locked -p spaceport-gpui --bin spaceport -- close_modal:: tab_close_ask` for when closing asks in `src/close_modal/risk.rs`.
+  Run `cargo test --locked -p spaceport-core-client --lib backend` for the child records it reads from herdr-core.
   Set `SPACEPORT_REX_TEST_HOST` only for the next two checks on a verified Linux fixture.
   Run `cargo test --locked -p spaceport-rex-client --test ssh -- --ignored`
   for the two SSH channels in `crates/spaceport-rex-client/src/ssh/`.

@@ -716,15 +716,27 @@ written to disk, so a reload or a restart returns to the configured size. While
 a browser tab is focused, the same commands zoom its page instead (see
 [Browser Tabs](#browser-tabs)).
 
-A tab asks before closing only while one of its agents is working or blocked
-on a prompt; tabs whose agents are idle or done, or that have none, close at
-once. Set top-level `confirm_close_tab = false` to never ask for tabs
-(including their running processes), `confirm_close_pane = false` to close
-panes without asking, and `show_agents = false` to hide the Agents
-section and give Workspaces the full sidebar height. All three default to `true`.
-The pane dialog's **Do not ask again** checkbox (click it or press Space) saves
-`confirm_close_pane = false` to `spaceport/config.local.toml` once the close is
-sent. Saved edits apply automatically. The
+**Settings > Tabs & panes > Closing** chooses when a close asks: **When busy**,
+**Always** or **Never**. `confirm_close_tab` holds the choice for Herdr tabs and
+starts at `"when-busy"`. `confirm_close_pane` holds it for panes and for whole
+herdr-core tabs, and starts at `"always"`. The third value is `"never"`.
+Ending a Rex workspace always asks.
+
+For a Herdr tab, busy means one of its agents is working or waiting on you. For
+a pane it also means an agent whose result is unread or whose status is unknown.
+Herdr does not report other programs, so a build or an editor in a Herdr pane
+does not count. In a herdr-core pane a running program counts, and so does a
+pane Spaceport cannot tell about. One busy pane makes its whole herdr-core tab ask.
+
+Files from earlier versions keep working. `false` means never. `true` means
+always for panes and when busy for tabs. An earlier Spaceport does not read
+the new names, so change them back to `true` or `false` before you downgrade.
+
+While panes always ask, the dialog has a checkbox, **From now on, ask only when a
+pane is busy** (click it or press Space). It saves `confirm_close_pane =
+"when-busy"` to `spaceport/config.local.toml` once the close is sent.
+Set `show_agents = false` to hide the Agents section and give Workspaces the
+full sidebar height. It defaults to `true`. Saved edits apply automatically. The
 **Show agents** control in **Settings > Sidebar** saves
 `show_agents` immediately, independently of the layout draft saved on close.
 **Settings > Sidebar > Show idle age** shows how long an agent has been idle
@@ -2747,7 +2759,7 @@ it), so the app's own F6, F11, and tab keys carry its Ctrl prefix.
   Actions retain the clicked tab/workspace and reject stale connections or targets.
   Rename selects the current label in a native IME-aware field, with inline errors;
   Close uses the existing cancel-by-default confirmation when an agent in the
-  tab is working or blocked, unless `confirm_close_tab = false`. Escape or an outside left/right click dismisses
+  tab is working or blocked, as `confirm_close_tab` chooses. Escape or an outside left/right click dismisses
   the menu without sending terminal input.
 - Click workspace, tab, agent, or a visible split pane to focus through the API.
 - Right-click a visible pane, including an inactive split, for Rename, Split
@@ -2828,11 +2840,10 @@ it), so the app's own F6, F11, and tab keys carry its Ctrl prefix.
   configured editor, through `pane.edit_scrollback`. It is offered only by
   daemons that advertise the method.
 - Cmd-W closes the focused pane and Cmd-Shift-W closes the focused tab only after
-  a confirmation dialog (a tab asks only while an agent in it is working or
-  blocked, and never with `confirm_close_tab = false`; a pane never asks with
-  `confirm_close_pane = false`). **Cancel is selected by default**: Enter alone cancels;
+  a confirmation dialog, as **Settings > Tabs & panes > Closing** chooses.
+  **Cancel is selected by default**: Enter alone cancels;
   Tab then Enter selects and confirms Close. In the pane dialog, Space toggles
-  **Do not ask again**. Closing can terminate running
+  its checkbox. Closing can terminate running
   processes, unlike quitting the GUI, which only detaches.
 - Double-tap Shift or press Cmd-Shift-P to open the unified **Command Palette**:
   workspaces on connected hosts, agents and terminal panes, native GUI actions,

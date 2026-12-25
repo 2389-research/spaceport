@@ -224,13 +224,14 @@ impl CoreChanges {
 
 /// Applies one event to its record, as herdr-core's API documents it;
 /// false when nothing the app shows changed.
-fn update(record: &mut Terminal, change: TerminalChange) -> bool {
+pub(crate) fn update(record: &mut Terminal, change: TerminalChange) -> bool {
     match change {
         TerminalChange::Finished(ended) => {
             record.state = TerminalState::Finished;
             record.exit_code = ended.exit_code;
             record.reason = ended.reason;
             record.foreground = None;
+            record.records.clear();
             record.status = None;
         }
         TerminalChange::Foreground(foreground) => record.foreground = foreground,
@@ -243,7 +244,9 @@ fn update(record: &mut Terminal, change: TerminalChange) -> bool {
             record.foreground = None;
         }
         TerminalChange::Size { cols, rows } => (record.cols, record.rows) = (cols, rows),
-        TerminalChange::Status { status, .. } => record.status = status,
+        TerminalChange::Status {
+            records, status, ..
+        } => (record.records, record.status) = (records, status),
         TerminalChange::Title(title) => record.title = title,
         TerminalChange::Turn { .. } | TerminalChange::Unknown(_) => return false,
         TerminalChange::Created(_) | TerminalChange::Removed | TerminalChange::Restarted(_) => {
@@ -263,6 +266,7 @@ pub(crate) fn info(terminal: &Terminal) -> Result<TerminalInfo> {
         .map(PathBuf::from);
     Ok(TerminalInfo {
         agent: terminal.status.as_ref().map_or(AgentStatus::Unknown, agent),
+        child_agents: terminal.records.values().map(agent).max_by_key(urgency),
         cwd,
         foreground: terminal
             .foreground
@@ -303,6 +307,18 @@ fn agent(status: &Status) -> AgentStatus {
         StatusState::Idle => AgentStatus::Idle,
         StatusState::Working => AgentStatus::Working,
         StatusState::Other => AgentStatus::Unknown,
+    }
+}
+
+/// Ranks a child's status by what closing its terminal would lose. A word
+/// newer than this client could mean work, so it outranks idle.
+fn urgency(status: &AgentStatus) -> u8 {
+    match status {
+        AgentStatus::Idle => 0,
+        AgentStatus::Unknown => 1,
+        AgentStatus::Done => 2,
+        AgentStatus::Working => 3,
+        AgentStatus::Blocked => 4,
     }
 }
 

@@ -31,6 +31,12 @@ const POSITIONS: &[(TabBarPosition, &str)] = &[
     (TabBarPosition::Top, "settings-tabs-position-top"),
     (TabBarPosition::Bottom, "settings-tabs-position-bottom"),
 ];
+/// Each answer to when closing asks, with the message naming it.
+const CLOSE_PROMPTS: [(ClosePrompt, &str); 3] = [
+    (ClosePrompt::WhenBusy, "settings-tabs-confirm-when-busy"),
+    (ClosePrompt::Always, "settings-tabs-confirm-always"),
+    (ClosePrompt::Never, "settings-tabs-confirm-never"),
+];
 /// What a host's row says about that host's own file.
 const HOST_FAILED: &str = "settings-tabs-host-failed";
 const HOST_LOADING: &str = "settings-tabs-host-loading";
@@ -277,33 +283,31 @@ impl<'a> Drawn<'a> {
     /// What asks before a tab or a pane closes.
     fn closing_section(&self) -> Div {
         let look = self.look;
-        let values = self.values;
+        let choices = CLOSE_PROMPTS.map(|(prompt, id)| (prompt, message(id, &[])));
+        let control = |id, selected, edit: fn(ClosePrompt) -> Preference| {
+            ui::segmented(
+                look,
+                id,
+                &choices,
+                Some(selected),
+                true,
+                pick(self.on_report, move |prompt| {
+                    Report::Preference(edit(prompt))
+                }),
+            )
+        };
         div()
             .child(ui::section(look, &message(CLOSING, &[]), None))
-            .child(
-                ui::row(look, &catalog::TABS_CONFIRM_TAB).switch(preference_switch(
-                    look,
-                    "tabs-confirm-tab-toggle",
-                    values.confirm_close_tab != ClosePrompt::Never,
-                    Preference::ConfirmCloseTab(match values.confirm_close_tab {
-                        ClosePrompt::Never => ClosePrompt::WhenBusy,
-                        _ => ClosePrompt::Never,
-                    }),
-                    self.on_report,
-                )),
-            )
-            .child(
-                ui::row(look, &catalog::TABS_CONFIRM_PANE).switch(preference_switch(
-                    look,
-                    "tabs-confirm-pane-toggle",
-                    values.confirm_close_pane != ClosePrompt::Never,
-                    Preference::ConfirmClosePane(match values.confirm_close_pane {
-                        ClosePrompt::Never => ClosePrompt::Always,
-                        _ => ClosePrompt::Never,
-                    }),
-                    self.on_report,
-                )),
-            )
+            .child(ui::row(look, &catalog::TABS_CONFIRM_TAB).control(control(
+                "tabs-confirm-tab-control",
+                self.values.confirm_close_tab,
+                Preference::ConfirmCloseTab,
+            )))
+            .child(ui::row(look, &catalog::TABS_CONFIRM_PANE).control(control(
+                "tabs-confirm-pane-control",
+                self.values.confirm_close_pane,
+                Preference::ConfirmClosePane,
+            )))
     }
 
     /// Whether the pointer picks a pane within a split tab.

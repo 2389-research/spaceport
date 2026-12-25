@@ -4,7 +4,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ClosePrompt {
-    /// Only while closing would interrupt an agent.
+    /// Only while closing could lose work: an agent mid-task, and for a pane
+    /// also an unread result, a running program or a status nobody knows.
     WhenBusy,
     Always,
     Never,

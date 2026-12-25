@@ -58,6 +58,7 @@ pub enum TerminalChange {
         rows: u16,
     },
     Status {
+        records: BTreeMap<String, Status>,
         reported: bool,
         status: Option<Status>,
     },
@@ -126,6 +127,8 @@ struct MissedParams {
 
 #[derive(Deserialize)]
 struct StatusData {
+    #[serde(default)]
+    records: BTreeMap<String, Status>,
     #[serde(default)]
     reported: bool,
     #[serde(default)]
@@ -213,8 +216,16 @@ fn event(raw: RawEvent) -> Result<Event> {
             TerminalChange::Size { cols, rows }
         }
         "status" => {
-            let StatusData { reported, status } = serde_json::from_value(data)?;
-            TerminalChange::Status { reported, status }
+            let StatusData {
+                records,
+                reported,
+                status,
+            } = serde_json::from_value(data)?;
+            TerminalChange::Status {
+                records,
+                reported,
+                status,
+            }
         }
         "title" => TerminalChange::Title(serde_json::from_value::<TitleData>(data)?.title),
         "turn" => {

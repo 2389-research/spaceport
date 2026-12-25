@@ -277,6 +277,7 @@ fn an_unscoped_split_with_a_fresh_matching_owner_reaches_that_core(cx: &mut Test
     let at = TerminalId::new("t1").unwrap();
     let info = TerminalInfo {
         agent: spaceport_client::protocol::AgentStatus::Unknown,
+        child_agents: None,
         cwd: None,
         foreground: None,
         id: at.clone(),

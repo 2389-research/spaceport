@@ -28,6 +28,7 @@ fn id(name: &str) -> TerminalId {
 fn info(name: &str, agent: AgentStatus, endpoint: Option<&str>) -> TerminalInfo {
     TerminalInfo {
         agent,
+        child_agents: None,
         cwd: None,
         foreground: None,
         id: id(name),

@@ -531,6 +531,7 @@ fn core_terminal(address: &str, title: Option<&str>) -> Terminal {
         parent: None,
         pid: None,
         reason: None,
+        records: Default::default(),
         rows: 24,
         state: TerminalState::Live,
         status: None,

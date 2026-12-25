@@ -5,6 +5,7 @@ use spaceport_client::protocol::AgentStatus;
 fn info(name: &str) -> TerminalInfo {
     TerminalInfo {
         agent: AgentStatus::Unknown,
+        child_agents: None,
         cwd: None,
         foreground: None,
         id: TerminalId::new(name).unwrap(),

@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
 use core::prelude::v1::test;
+use spaceport_client::protocol::AgentStatus;
 use std::sync::Arc;
 
 mod core_pane;

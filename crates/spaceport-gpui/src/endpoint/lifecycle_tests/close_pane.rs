@@ -3,7 +3,7 @@ use crate::config::ClosePrompt;
 use crate::config::preferences::Preference;
 
 #[gpui::test]
-fn do_not_ask_again_persists_only_with_a_sent_pane_close(cx: &mut gpui::TestAppContext) {
+fn only_when_busy_persists_only_with_a_sent_pane_close(cx: &mut gpui::TestAppContext) {
     let (fixture, cx) = cx.add_window_view(|window, cx| {
         Fixture(cx.new(|cx| crate::sidebar::layout_tests::fixture_window(window, cx)))
     });
@@ -14,7 +14,7 @@ fn do_not_ask_again_persists_only_with_a_sent_pane_close(cx: &mut gpui::TestAppC
         prefer_character_input: false,
     };
     for (ticks, expected) in [
-        (1, Some(Preference::ConfirmClosePane(ClosePrompt::Never))),
+        (1, Some(Preference::ConfirmClosePane(ClosePrompt::WhenBusy))),
         (2, None),
         (0, None),
     ] {

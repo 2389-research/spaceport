@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use spaceport_backend::TerminalId;
 use spaceport_client::{
     Method,
-    protocol::{AgentStatus, ClientShellPane, ClientShellSnapshot, ClientShellTab},
+    protocol::{ClientShellPane, ClientShellSnapshot, ClientShellTab},
 };
 use spaceport_sidebar::agents::PANE_CAPTION_LIMIT;
 use spaceport_widgets::controls::checkbox_row;
@@ -26,8 +26,9 @@ pub(super) struct CloseConfirmation {
     /// What confirming closes.
     target: CloseTarget,
     label: String,
-    /// The agents closing it would interrupt, as the dialog names them.
-    interrupts: Option<String>,
+    /// The busy agents a Rex end would interrupt, as the dialog names them.
+    /// Every other target reads its own from what the window holds now.
+    rex_agents: Option<String>,
     /// How many panes a herdr-core tab's close ends, which its note states;
     /// none for a target that closes one pane or a Herdr tab.
     ends_panes: Option<usize>,
@@ -36,8 +37,9 @@ pub(super) struct CloseConfirmation {
     /// the close removes, which passes them to what the removal leaves;
     /// cancelling hands them back to whatever held them, a chat included.
     confirming: bool,
-    /// Pane closes only: confirming also saves `confirm_close_pane` as never.
-    do_not_ask_again: bool,
+    /// Pane closes only: confirming also saves `confirm_close_pane` as when
+    /// busy.
+    only_when_busy: bool,
     error: Option<String>,
 }
 
@@ -123,14 +125,14 @@ impl CloseConfirmation {
             ..herdr
         };
         let label = pane_name(snapshot, pane);
-        let close = Self::of_herdr(snapshot, herdr, label);
+        let close = Self::of_herdr(herdr, label);
         close.request(snapshot).ok()?;
         Some(close)
     }
 
     pub(super) fn capture_tab(snapshot: &ClientShellSnapshot, id: &str) -> Option<Self> {
         let (tab, herdr) = HerdrClose::of_tab(snapshot, id)?;
-        Some(Self::of_herdr(snapshot, herdr, tab.label.clone()))
+        Some(Self::of_herdr(herdr, tab.label.clone()))
     }
 
     fn capture(command: Command, snapshot: &ClientShellSnapshot) -> Option<Self> {
@@ -161,12 +163,11 @@ impl CloseConfirmation {
         let label = pane
             .map(|pane| pane_name(snapshot, pane))
             .unwrap_or_else(|| tab.label.clone());
-        Some(Self::of_herdr(snapshot, herdr, label))
+        Some(Self::of_herdr(herdr, label))
     }
 
     /// The herdr-core pane `terminal` of `tab`, or none when that tab no
-    /// longer holds it. A pane whose program works or waits on the user names
-    /// it, as a Herdr pane's dialog does.
+    /// longer holds it.
     fn capture_core(
         window: &SpaceportWindow,
         tab: TabId,
@@ -177,17 +178,12 @@ impl CloseConfirmation {
         if !panes.contains(terminal) {
             return None;
         }
-        let (label, status) = window.core_pane_label(PaneOwner::Tab(tab), terminal, cx);
+        let (label, _) = window.core_pane_label(PaneOwner::Tab(tab), terminal, cx);
         // The pane's name is herdr-core and terminal text, as a Herdr pane's
         // label is, so it takes the same bound.
         let label = caption(Some(&label)).unwrap_or_else(|| terminal.to_string());
-        let interrupts = match status {
-            AgentStatus::Working => Some(fl!("close-modal-agent-working", agent = label.clone())),
-            AgentStatus::Blocked => Some(fl!("close-modal-agent-waiting", agent = label.clone())),
-            _ => None,
-        };
         Some(Self {
-            interrupts,
+            rex_agents: None,
             label,
             target: CloseTarget::Core {
                 owner: cx
@@ -200,16 +196,15 @@ impl CloseConfirmation {
             ends_panes: None,
             confirm_selected: false,
             confirming: false,
-            do_not_ask_again: false,
+            only_when_busy: false,
             error: None,
         })
     }
 
     /// The herdr-core tab `tab`, or none when it drives no terminal: a mirror
     /// only watches, so closing it ends nothing to ask about. Its name is the
-    /// one its strip draws, and the panes it ends are named as a pane's dialog
-    /// names the one it closes.
-    fn capture_core_tab(window: &SpaceportWindow, tab: TabId, cx: &App) -> Option<Self> {
+    /// one its strip draws.
+    fn capture_core_tab(tab: TabId, cx: &App) -> Option<Self> {
         let (panes, observe) = core_terminals::layout(tab, cx)?;
         if observe {
             return None;
@@ -217,48 +212,34 @@ impl CloseConfirmation {
         let held = cx.try_global::<Store>()?.get(tab)?;
         let label = caption(Some(&crate::browser::drawn_label(held)))
             .unwrap_or_else(|| fl!("close-modal-untitled-pane"));
-        let busy: Vec<(String, AgentStatus)> = panes
-            .terminals()
-            .into_iter()
-            .map(|terminal| window.core_pane_label(PaneOwner::Tab(tab), terminal, cx))
-            .filter(|(_, status)| matches!(status, AgentStatus::Working | AgentStatus::Blocked))
-            .collect();
-        let interrupts = match busy.as_slice() {
-            [] => None,
-            [(name, status)] => Some(match status {
-                AgentStatus::Blocked => fl!("close-modal-agent-waiting", agent = name.clone()),
-                _ => fl!("close-modal-agent-working", agent = name.clone()),
-            }),
-            names => Some(fl!("close-modal-agents-busy", count = names.len())),
-        };
         Some(Self {
-            interrupts,
+            rex_agents: None,
             label,
             target: CloseTarget::CoreTab { tab },
             ends_panes: Some(panes.len()),
             confirm_selected: false,
             confirming: false,
-            do_not_ask_again: false,
+            only_when_busy: false,
             error: None,
         })
     }
 
     /// A confirmation for `herdr`, named by `label` as its dialog prints it.
-    fn of_herdr(snapshot: &ClientShellSnapshot, herdr: HerdrClose, label: String) -> Self {
+    fn of_herdr(herdr: HerdrClose, label: String) -> Self {
         Self {
-            interrupts: herdr.interrupted(snapshot),
+            rex_agents: None,
             label,
             target: CloseTarget::Herdr(herdr),
             ends_panes: None,
             confirm_selected: false,
             confirming: false,
-            do_not_ask_again: false,
+            only_when_busy: false,
             error: None,
         }
     }
 
     /// A confirmation for ending a Rex workspace, named by `label` as Rex
-    /// lists it and warned by `interrupts` when agents are busy there.
+    /// lists it and warned by `rex_agents` when agents are busy there.
     #[cfg_attr(
         not(any(target_os = "macos", target_os = "linux")),
         allow(
@@ -270,16 +251,16 @@ impl CloseConfirmation {
         target: Option<String>,
         session_id: String,
         label: String,
-        interrupts: Option<String>,
+        rex_agents: Option<String>,
     ) -> Self {
         Self {
-            interrupts,
+            rex_agents,
             label,
             target: CloseTarget::RexSession { target, session_id },
             ends_panes: None,
             confirm_selected: false,
             confirming: false,
-            do_not_ask_again: false,
+            only_when_busy: false,
             error: None,
         }
     }
@@ -425,36 +406,6 @@ impl HerdrClose {
         Some((tab, close))
     }
 
-    /// Names the agents in this pane or tab that are working or waiting on
-    /// the user, so the dialog says what closing it stops; none when nothing
-    /// is in flight.
-    fn interrupted(&self, snapshot: &ClientShellSnapshot) -> Option<String> {
-        let busy: Vec<_> = snapshot
-            .agents
-            .iter()
-            .filter(|agent| {
-                agent.tab_id == self.tab
-                    && self.pane.as_ref().is_none_or(|pane| agent.pane_id == *pane)
-                    && matches!(
-                        agent.agent_status,
-                        AgentStatus::Working | AgentStatus::Blocked
-                    )
-            })
-            .collect();
-        match busy.as_slice() {
-            [] => None,
-            [agent] => {
-                let name = crate::sidebar::agent_name(agent);
-                Some(if agent.agent_status == AgentStatus::Blocked {
-                    fl!("close-modal-agent-waiting", agent = name)
-                } else {
-                    fl!("close-modal-agent-working", agent = name)
-                })
-            }
-            agents => Some(fl!("close-modal-agents-busy", count = agents.len())),
-        }
-    }
-
     fn request(&self, snapshot: &ClientShellSnapshot) -> Result<(Method, Value)> {
         if snapshot.boot_id != self.boot
             || !snapshot
@@ -526,7 +477,7 @@ impl SpaceportWindow {
     /// since closing it ends each pane's terminal. A mirror only watches, so it
     /// asks nothing, and a page or a Herdr tab closes as it always has.
     pub(crate) fn close_tab(&mut self, id: TabId, window: &mut Window, cx: &mut Context<Self>) {
-        match CloseConfirmation::capture_core_tab(self, id, cx) {
+        match CloseConfirmation::capture_core_tab(id, cx) {
             Some(close) => self.show_close(Some(close), window, cx),
             None => self.close_browser_tab(id, window, cx),
         }
@@ -579,11 +530,11 @@ impl SpaceportWindow {
         }
     }
 
-    /// Whether the open dialog offers "Do not ask again": only for a pane, and
-    /// only while pane closes still ask. A refused immediate close falls back
-    /// to the dialog with the option already off, so there is nothing to save.
-    fn offers_do_not_ask_again(&self) -> bool {
-        self.config.confirm_close_pane != ClosePrompt::Never
+    /// Whether the open dialog offers to ask only when busy: only for a pane,
+    /// and only while every pane close asks. Under any other choice there is
+    /// nothing to save.
+    fn offers_only_when_busy(&self) -> bool {
+        self.config.confirm_close_pane == ClosePrompt::Always
             && self
                 .menu
                 .close
@@ -591,7 +542,7 @@ impl SpaceportWindow {
                 .is_some_and(CloseConfirmation::closes_pane)
     }
 
-    /// Sends the close, returning the preference "Do not ask again" asks to
+    /// Sends the close, returning the preference its checkbox asks to
     /// persist once the close actually went out. A refusal persists nothing,
     /// and neither does a Core pane whose terminal no Core was told to end:
     /// the next close still asks before anything is stirred up.
@@ -600,11 +551,11 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Preference> {
-        let (target, stop_asking) = self
+        let (target, only_when_busy) = self
             .menu
             .close
             .as_ref()
-            .map(|close| (close.target.clone(), close.do_not_ask_again))?;
+            .map(|close| (close.target.clone(), close.only_when_busy))?;
         let sent = match &target {
             CloseTarget::Herdr(herdr) => self.send_herdr_close(herdr, cx),
             CloseTarget::Core {
@@ -645,7 +596,8 @@ impl SpaceportWindow {
                 if self.menu.close.is_some() {
                     self.dismiss_menu(window, cx);
                 }
-                (sent && stop_asking).then_some(Preference::ConfirmClosePane(ClosePrompt::Never))
+                (sent && only_when_busy)
+                    .then_some(Preference::ConfirmClosePane(ClosePrompt::WhenBusy))
             }
             Err(error) => {
                 if let Some(close) = &mut self.menu.close {
@@ -758,7 +710,7 @@ impl SpaceportWindow {
                 }
                 cx.notify();
             }
-            "space" => self.toggle_do_not_ask_again(cx),
+            "space" => self.toggle_only_when_busy(cx),
             "enter" => {
                 if self
                     .menu
@@ -775,12 +727,12 @@ impl SpaceportWindow {
         }
     }
 
-    fn toggle_do_not_ask_again(&mut self, cx: &mut Context<Self>) {
-        if !self.offers_do_not_ask_again() {
+    fn toggle_only_when_busy(&mut self, cx: &mut Context<Self>) {
+        if !self.offers_only_when_busy() {
             return;
         }
         if let Some(close) = &mut self.menu.close {
-            close.do_not_ask_again = !close.do_not_ask_again;
+            close.only_when_busy = !close.only_when_busy;
             cx.notify();
         }
     }
@@ -822,34 +774,34 @@ impl SpaceportWindow {
                     .child(title),
             )
             .child(div().child(close.label.clone()))
-            .when_some(close.interrupts.clone(), |panel, interrupts| {
+            .when_some(self.close_warning(close, cx), |panel, warning| {
                 panel.child(
                     div()
                         .debug_selector(|| "close-interrupts".into())
                         .text_color(crate::menu::danger(theme))
-                        .child(interrupts),
+                        .child(warning),
                 )
             })
             .child(div().text_color(rgb(theme.subtext())).child(note))
             .when_some(close.error.clone(), |panel, error| {
                 panel.child(div().bg(rgb(theme.active)).p(px(8.)).child(error))
             })
-            .when(self.offers_do_not_ask_again(), |panel| {
-                let do_not_ask = fl!("close-modal-do-not-ask");
+            .when(self.offers_only_when_busy(), |panel| {
+                let only_when_busy = fl!("close-modal-only-when-busy");
                 panel.child(
                     checkbox_row(
                         theme,
                         div()
-                            .id("close-do-not-ask")
-                            .debug_selector(|| "close-do-not-ask".into()),
-                        do_not_ask.clone(),
-                        close.do_not_ask_again,
+                            .id("close-only-when-busy")
+                            .debug_selector(|| "close-only-when-busy".into()),
+                        only_when_busy.clone(),
+                        close.only_when_busy,
                         self.config.ui.size + 2.,
                         Role::CheckBox,
                     )
                     .text_color(rgb(theme.muted))
-                    .child(do_not_ask)
-                    .on_click(cx.listener(|this, _, _, cx| this.toggle_do_not_ask_again(cx))),
+                    .child(only_when_busy)
+                    .on_click(cx.listener(|this, _, _, cx| this.toggle_only_when_busy(cx))),
                 )
             })
             .child(
