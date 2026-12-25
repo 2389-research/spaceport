@@ -37,7 +37,10 @@ Only explicit disposable test fixtures may launch a test server.
   This covers `TerminalKeys.kt` and `TerminalLink.kt`. Run `:app:connectedDebugAndroidTest` with the disposable
   LiveTerminalTest fixture in `mobile/README.md` for `TerminalScreen.kt` and `TerminalSurface.kt`.
   On iOS, run TerminalPreferencesTests and GhosttyPaneTests for `TerminalPreferences.swift` and `GhosttyPaneView.swift`.
+  GhosttyPaneTests and TerminalSnapshotTests check Open Link beside Copy in `TerminalLinkMenu.swift` and
+  the live and popup menus in `GhosttyPaneView.swift`, `TerminalGestures.swift` and `SessionScreen.swift`.
   Use the disposable SSH settings in `mobile/README.md` for SessionWorkflowTests.testTerminalLinkRequiresConfirmationAndLeavesSelectionAlone.
+  This checks confirmation after selection and taps on both rows of full-width and early line breaks.
 - On iOS, run SessionLayoutTests and TerminalPreferencesTests for key paging and toolbar widths in
   `SessionLayout.swift`, `SessionToolbar.swift` and `TerminalPreferences.swift`.
   These suites also cover split panes and large text in `TerminalHeader.swift`.
@@ -120,6 +123,8 @@ a hook or widen an allowance to get past one.
   on macOS and Linux for Add Device, the saved catalog, cancellation, window ownership and Settings.
   On macOS, run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui native_local_controls -- --ignored`
   for the real Settings window and restart boundary in `src/settings_window/native/core_opt_in.rs`.
+  The same run clicks explicit links in `src/smoke_local_controls/links.rs` and checks which ask first.
+  Run `cargo test --locked -p spaceport-gpui --bin spaceport -- links` for the comparison in `src/terminal/links/disguise.rs`.
   Set `SPACEPORT_REX_TEST_HOST` only for the next two checks on a verified Linux fixture.
   Run `cargo test --locked -p spaceport-rex-client --test ssh -- --ignored`
   for the two SSH channels in `crates/spaceport-rex-client/src/ssh/`.
@@ -154,6 +159,9 @@ a hook or widen an allowance to get past one.
   Run `cargo test --locked -p spaceport-rex-client --lib` for snapshot, graphics and control tests.
   This also checks setup cancellation in `device/opening.rs`, `device/attach.rs` and `local.rs`.
   Session tests cover lost receipts in `control/session.rs` and keepalives in `control/mod.rs`.
+  Set `SPACEPORT_REX_TEST_BINARY` to an explicit Rex executable and run
+  `cargo test --locked -p spaceport-rex-client --test rex_fixture -- --ignored` for `control/layout.rs`.
+  This ends one disposable workspace on a private server and checks that a second keeps running.
   Use `core_terminals::` in the GPUI suite for resize retries, pixel motion and ordered input.
   The socket tests in `control/attachment/tests/` exercise consecutive frames and clicks during output.
   The snapshot tests cover bounded history in `surface/snapshot.rs` and pending wrap in `spaceport-terminal/src/emulator.rs`.

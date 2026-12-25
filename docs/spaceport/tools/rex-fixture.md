@@ -144,3 +144,16 @@ shape that would produce the evidence; none runs here.
   a live server instead of a scripted one.
 - The fixture as the parent of the SSH probe's local target, so one command covers
   both transports with the same isolation contract.
+
+## `fixture-end-workspace` — live
+
+```sh
+SPACEPORT_REX_TEST_BINARY=/absolute/path/to/rex \
+  cargo test --locked -p spaceport-rex-client --test rex_fixture -- \
+  --exact --ignored ending_one_workspace_leaves_the_other_running --nocapture
+```
+
+Creates two sessions on one fixture and ends the first through
+`control::end_session`. The reply must confirm the end, and a fresh roster must
+list only the second session with its one block. This covers the attach that Rex
+requires before `session.destroy` in `control/layout.rs`.

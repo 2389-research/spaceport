@@ -20,7 +20,13 @@ struct TerminalDisplay: View {
 
     var visibleText: String { terminal.visibleText }
 
-    func word(at point: CGPoint, in size: CGSize) -> (text: String, rect: CGRect)? {
+    struct Word {
+        let text: String
+        let rect: CGRect
+        let link: URL?
+    }
+
+    func word(at point: CGPoint, in size: CGSize) -> Word? {
         let columns = Int(terminal.width)
         let rows = Int(terminal.height)
         guard columns > 0, rows > 0, point.x >= 0, point.y >= 0 else { return nil }
@@ -43,8 +49,20 @@ struct TerminalDisplay: View {
         while left > start && belongs(left - 1) { left -= 1 }
         while right < end && belongs(right) { right += 1 }
         let text = terminal.text(in: left..<right)
-        return (text, CGRect(x: CGFloat(left - start) * cell.width, y: CGFloat(row) * cell.height,
-                             width: CGFloat(right - left) * cell.width, height: cell.height))
+        let rect = CGRect(x: CGFloat(left - start) * cell.width, y: CGFloat(row) * cell.height,
+                          width: CGFloat(right - left) * cell.width, height: cell.height)
+        // Copy stays local to the highlight. Resolve the destination across printed rows.
+        var link = GhosttyPaneSurface.selectedWebURL(text)
+        if left == start || link != nil {
+            let lines = terminal.textRows.map { $0[...] }
+            if let wrapped = GhosttyPaneSurface.wrappedLink(rows: lines, columns: columns, row: row, column: column) {
+                link = wrapped
+            } else if row + 1 < lines.count, lines[row].hasSuffix(text),
+                      GhosttyPaneSurface.canWrap(lines[row], into: lines[row + 1], columns: columns) {
+                link = nil
+            }
+        }
+        return Word(text: text, rect: rect, link: link)
     }
 }
 

@@ -5,6 +5,8 @@ use super::*;
 use spaceport_client::protocol::*;
 use std::{ops::Range, sync::Arc};
 
+mod disguise;
+
 fn frame(text: &str, width: u16, height: u16) -> FrameData {
     let mut symbols = text.chars();
     FrameData {

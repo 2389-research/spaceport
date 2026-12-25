@@ -9,7 +9,7 @@ struct TerminalGestures: UIViewRepresentable {
     var browserDrag: ((CGFloat) -> Void)?
     let scroll: (CGPoint, CGSize) -> Void
     let arrow: (String) -> Void
-    let actions: (CGPoint) -> (menu: UIMenu, selection: CGRect?)
+    let actions: (CGPoint) -> (items: [UIMenuElement], selection: TerminalDisplay.Word?)
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -39,11 +39,16 @@ struct TerminalGestures: UIViewRepresentable {
 
     func updateUIView(_ uiView: UIView, context: Context) { context.coordinator.callbacks = self }
 
+    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        coordinator.links.dismiss()
+    }
+
     @MainActor
     final class Coordinator: NSObject, @MainActor UIEditMenuInteractionDelegate {
         var callbacks: TerminalGestures
         weak var editMenu: UIEditMenuInteraction?
         private var menu: UIMenu?
+        let links = TerminalLinkMenu()
         private let highlight = CALayer()
         private var trackpad: TerminalTrackpad?
         private var holdCallbacks: TerminalGestures?
@@ -84,13 +89,13 @@ struct TerminalGestures: UIViewRepresentable {
                 guard let holdCallbacks else { return }
                 trackpad?.move(to: point).forEach(holdCallbacks.arrow)
                 if recognizer.state == .ended {
-                    if trackpad?.moved == false {
+                    if trackpad?.moved == false, let view = recognizer.view {
                         let choices = holdCallbacks.actions(point)
-                        menu = choices.menu
+                        menu = UIMenu(children: links.items(choices.items, url: choices.selection?.link, in: view))
                         if let selection = choices.selection {
-                            highlight.frame = selection
+                            highlight.frame = selection.rect
                             highlight.backgroundColor = UIColor.systemPink.withAlphaComponent(0.32).cgColor
-                            recognizer.view?.layer.addSublayer(highlight)
+                            view.layer.addSublayer(highlight)
                         }
                         editMenu?.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: point))
                     }

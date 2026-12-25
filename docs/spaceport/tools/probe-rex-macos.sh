@@ -114,7 +114,7 @@ probe api describe com.superlogical.terminal.program_status --json >status-schem
 if [[ ${2:-} == --mutations ]]; then
   mkdir mutations
   probe api list --json >mutations/api-list.json
-  for method in session.new_split session.set_label session.close_window session.destroy \
+  for method in session.attach session.create client.undo_close session.new_split session.set_label session.close_window session.destroy \
     session.transfer_window session.detach_block session.move_block session.float_block \
     session.focus_block client.set_label com.superlogical.terminal.program_status; do
     probe api describe "$method" --json >"mutations/$method.json" 2>"mutations/$method.err" || true

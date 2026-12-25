@@ -1919,6 +1919,11 @@ its dashes turn solid once its target is verified:
 
 - **A web or `mailto:` address** opens: web addresses in your default browser,
   and mail links in the application registered for them.
+- **A web address whose text names another site** first shows the text, the
+  site and the whole address, and asks. So does text that promises `https` for
+  an `http` address, except on this computer. Enter and Escape both cancel.
+  Only text that reads as an address is compared: a label such as `docs` or
+  `README.md` opens as usual.
 - **An address with any other scheme** first shows the whole address and asks
   whether to open it, because terminal output is untrusted and such an address
   starts another application.
