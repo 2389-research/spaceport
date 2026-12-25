@@ -6,8 +6,8 @@ import UIKit
 final class TerminalLinkMenu: NSObject, UITextViewDelegate {
     private weak var dialog: UIAlertController?
 
-    func items(_ actions: [UIMenuElement], selection: String?, in view: UIView) -> [UIMenuElement] {
-        guard let selection, let url = GhosttyPaneSurface.selectedWebURL(selection) else { return actions }
+    func items(_ actions: [UIMenuElement], url: URL?, in view: UIView) -> [UIMenuElement] {
+        guard let url else { return actions }
         let open = UIAction(title: "Open Link", image: UIImage(systemName: "safari")) { [weak self, weak view] _ in
             guard let view else { return }
             self?.confirm(url, from: view)
@@ -36,7 +36,8 @@ final class TerminalLinkMenu: NSObject, UITextViewDelegate {
     func textView(_ textView: UITextView, editMenuForTextIn range: NSRange,
                   suggestedActions: [UIMenuElement]) -> UIMenu? {
         guard let selection = Range(range, in: textView.text) else { return nil }
-        let actions = items(suggestedActions, selection: String(textView.text[selection]), in: textView)
+        let url = GhosttyPaneSurface.selectedWebURL(String(textView.text[selection]))
+        let actions = items(suggestedActions, url: url, in: textView)
         return UIMenu(children: actions)
     }
 

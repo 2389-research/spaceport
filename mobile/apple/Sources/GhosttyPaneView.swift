@@ -171,19 +171,24 @@ final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, Terminal
         return line.hasSuffix("=") && (line.contains("?") || line.contains("&")) && !part.isEmpty
     }
 
+    private static func linkToken(_ line: Substring) -> Substring {
+        line.prefix { !$0.isWhitespace && !"<>\"'".contains($0) }
+    }
+
     // A TUI can wrap inside a column narrower than the terminal. A bare path on
     // the next line could be unrelated, so require query syntax at an early break.
-    private static func canWrap(_ line: Substring, into next: Substring, columns: Int) -> Bool {
+    static func canWrap(_ line: Substring, into next: Substring, columns: Int) -> Bool {
+        let token = linkToken(next)
+        guard let first = token.first else { return false }
         if line.count == columns { return true }
-        guard line.count < columns, let first = next.first else { return false }
-        let token = next.prefix { !$0.isWhitespace }
+        guard line.count < columns else { return false }
         if continuesQuery(line, with: token) { return true }
         return "/?&".contains(first) && (first == "&" || token.contains("?")) && token.contains("=")
     }
 
     // Programs that paint rows separately lose Ghostty's soft-wrap marker.
     static func wrappedLink(rows: [Substring], columns: Int, row: Int, column: Int,
-                            inspect: (Int, Int) -> (explicit: String?, detected: Bool)) -> URL? {
+                            inspect: ((Int, Int) -> (explicit: String?, detected: Bool))? = nil) -> URL? {
         guard rows.indices.contains(row), (0..<columns).contains(column) else { return nil }
         var start = row
         var distance = 0
@@ -201,17 +206,17 @@ final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, Terminal
         let offset = line.count - first.count
         let index = distance + column - offset
         guard index >= 0, column < rows[row].count, let prefix = webURL(first) else { return nil }
-        let origin = inspect(start, offset)
-        guard origin.explicit == nil, origin.detected else { return nil }
+        // Snapshot cells contain only printed text. Live panes must also match Ghostty's link hit.
+        if let origin = inspect?(start, offset), origin.explicit != nil || !origin.detected { return nil }
         var address = first
         var last = start
         while last + 1 < rows.count, canWrap(rows[last], into: rows[last + 1], columns: columns) {
             let next = rows[last + 1]
-            let part = next.prefix { !$0.isWhitespace && !"<>\"'".contains($0) }
+            let part = linkToken(next)
             guard !part.isEmpty else { break }
-            let continuation = inspect(last + 1, 0)
-            guard continuation.explicit == nil,
-                  isContinuation(part, after: rows[last], detected: continuation.detected || part.count == columns) else { break }
+            let continuation = inspect?(last + 1, 0)
+            guard continuation?.explicit == nil,
+                  isContinuation(part, after: rows[last], detected: continuation?.detected == true || part.count == columns) else { break }
             guard address.utf8.count + part.utf8.count <= maxAddressBytes else { return nil }
             last += 1
             address += part
@@ -313,7 +318,7 @@ final class PhoneGhosttyView: UITerminalView {
     }
 
     override func touchSelectionMenuItems(for context: TerminalTouchSelectionMenuContext) -> [UIMenuElement] {
-        links.items(super.touchSelectionMenuItems(for: context), selection: context.selectedText, in: self)
+        links.items(super.touchSelectionMenuItems(for: context), url: GhosttyPaneSurface.selectedWebURL(context.selectedText), in: self)
     }
 
     fileprivate func confirmLink(_ url: URL) {

@@ -51,12 +51,14 @@ extension SessionWorkflowTests {
         }
 
         // A TUI may redraw an address using the width from before a resize.
-        let prefix = "https://example.org/aaaaaaaaaaaaa"
-        app.typeText("printf '\\033[2J\\033[H\(prefix)\\r\\n/docs?section=%s\\n' 3\n")
+        app.typeText("printf '\\033[2J\\033[Hhttps://example.org/%0*d\\r\\n/docs?section=%s\\n' $(($(tput cols)-21)) 1 3\n")
         try await waitForText("/docs?section=3", in: terminal)
+        let prefix = try XCTUnwrap((terminal.value as? String)?.split(separator: "\n").first)
+        XCTAssertTrue(prefix.hasPrefix("https://example.org/"))
+        XCTAssertEqual(prefix.count, first.count - 1)
         for point in [link, continuation] {
             point.tap()
-            XCTAssertTrue(dialog.staticTexts[prefix + "/docs?section=3"].waitForExistence(timeout: 5))
+            XCTAssertTrue(dialog.staticTexts[String(prefix) + "/docs?section=3"].waitForExistence(timeout: 5))
             dialog.buttons["Cancel"].tap()
             XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
         }

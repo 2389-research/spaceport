@@ -59,6 +59,10 @@ final class GhosttyPaneTests: XCTestCase {
         XCTAssertEqual(link(path, row: 1, column: path.count - 1), first + path)
         XCTAssertNil(link(path, row: 0, column: first.count))
         XCTAssertNil(link(path, row: 1, column: path.count))
+        for delimiter in "<>\"'" {
+            XCTAssertNil(link("/tmp/log\(delimiter)status?x=1", row: 0, column: 1))
+            XCTAssertEqual(link(path + String(delimiter), row: 1, column: 1), first + path)
+        }
         for suffix in ["Done", "//other.test/docs?section=3", "/tmp/log", " /docs?section=3", "https://other.test/path?q=1", "status=ok"] {
             XCTAssertNil(link(suffix, row: 0, column: 1))
             XCTAssertNil(link(suffix, row: 1, column: 1))
