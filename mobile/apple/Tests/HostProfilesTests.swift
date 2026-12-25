@@ -262,13 +262,14 @@ final class HostProfilesTests: XCTestCase {
             let date = Date(timeIntervalSince1970: second)
             let row = SeenAgent(bootId: "boot-" + profile.hostname, workspaceId: "w", tabId: "t", paneId: "p",
                                 name: profile.hostname, status: "idle", location: "w › t",
-                                stateChangeSeq: seq, changeObservedAt: date)
+                                stateChangeSeq: seq, changeObservedAt: date, idleOnsetObserved: false)
             try store.recordSeen(profile: profile, snapshot: SessionStatusSnapshot(
                 seenAt: date, blocked: 0, working: 0, hasIdle: true, location: [], agents: [row]))
         }
         let a = try target("alpha"), b = try target("beta")
         try observe(a, seq: 900, at: 10)
         try observe(b, seq: 2, at: 20)
+        try observe(b, seq: 2, at: 30)
         try observe(a, seq: 900, at: 30)
         XCTAssertEqual(try store.catalog().observedAgents.map(\.agent.name), ["beta", "alpha"])
         try observe(a, seq: 903, at: 40)
