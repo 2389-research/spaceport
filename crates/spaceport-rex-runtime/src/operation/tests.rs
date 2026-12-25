@@ -174,14 +174,18 @@ fn a_failed_repeat_cannot_claim_another_clients_only_shell() {
     let mut replies = [Err(Receipt::NeedsReview), Err(Receipt::Rejected)].into_iter();
     let result = create_within(
         intent.key.as_deref(),
-        &|| false,
-        |_, _| replies.next().unwrap(),
+        || || false,
+        |_, expired| {
+            assert!(!expired());
+            replies.next().unwrap()
+        },
         || match intent.settle(&after).answer()? {
             Applied::Created(key) => Ok(key),
             Applied::Ended(_) => unreachable!(),
         },
     );
     assert_eq!(result, Err(Receipt::Unconfirmed("theirs".into())));
+    assert!(replies.next().is_none());
 }
 
 #[test]
@@ -659,7 +663,7 @@ fn run_creation(
     let intent = recorded(&[]);
     let result = create_within(
         intent.key.as_deref(),
-        &|| late,
+        || || late,
         |key, expired| {
             assert!(key.is_some() && key == intent.key.as_deref());
             if expired() {
@@ -758,8 +762,9 @@ fn unqualified_builds_get_one_unkeyed_attempt() {
     let mut attempts = Vec::new();
     let result = create_within(
         intent.key.as_deref(),
-        &|| false,
-        |key, _| {
+        || || false,
+        |key, expired| {
+            assert!(!expired());
             attempts.push(key.map(str::to_owned));
             Err(Receipt::NeedsReview)
         },
@@ -793,7 +798,7 @@ fn a_repeat_that_expires_while_it_connects_is_not_sent() {
     let mut sent = 0;
     let result = create_within(
         Some("key"),
-        &expired,
+        || expired,
         |_, expired| {
             if expired() {
                 return Err(Receipt::Undispatched);
@@ -804,4 +809,32 @@ fn a_repeat_that_expires_while_it_connects_is_not_sent() {
         || Err(Receipt::NeedsReview),
     );
     assert_eq!((result, sent), (Err(Receipt::NeedsReview), 1));
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn initial_setup_does_not_spend_the_retry_window() {
+    let elapsed = std::cell::Cell::new(Duration::ZERO);
+    let mut first = true;
+    let result = create_within(
+        Some("key"),
+        || {
+            let sent = elapsed.get();
+            let clock = &elapsed;
+            move || clock.get() - sent >= REPEAT_WITHIN
+        },
+        |_, expired| {
+            if first {
+                first = false;
+                elapsed.set(REPEAT_WITHIN);
+                assert!(!expired());
+                Err(Receipt::NeedsReview)
+            } else {
+                assert!(!expired());
+                Ok(created())
+            }
+        },
+        || Err(Receipt::NeedsReview),
+    );
+    assert_eq!(result, Ok(created()));
 }

@@ -514,7 +514,7 @@ const REPEAT_WITHIN: Duration = Duration::from_secs(15);
 pub fn create(intent: &Intent, reservation: &Weak<()>) -> Result<Key, Receipt> {
     create_within(
         intent.key.as_deref(),
-        &RepeatWindow::open().closed(),
+        || RepeatWindow::open().closed(),
         |key, expired| ask_creation(intent, key, reservation, expired),
         || match reconcile(intent, reservation)? {
             Applied::Created(key) => Ok(key),
@@ -564,16 +564,25 @@ impl RepeatWindow {
 /// it sends. Whatever a repeat answers other than a workspace, the first
 /// request may still have run, so `read_back` settles it.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-fn create_within(
+fn create_within<F: Fn() -> bool>(
     key: Option<&str>,
-    expired: &dyn Fn() -> bool,
+    open: impl Fn() -> F,
     mut ask: impl FnMut(Option<&str>, &dyn Fn() -> bool) -> Result<Key, Receipt>,
     read_back: impl FnOnce() -> Result<Key, Receipt>,
 ) -> Result<Key, Receipt> {
-    match ask(key, &|| false) {
+    // The client calls this after authentication, immediately before submit.
+    // A slow first connection must leave the full retry window available.
+    let window = std::cell::OnceCell::new();
+    match ask(key, &|| {
+        window.get_or_init(&open);
+        false
+    }) {
         Err(Receipt::NeedsReview) => {}
         answered => return answered,
     }
+    let Some(expired) = window.get() else {
+        return read_back();
+    };
     if key.is_none() || expired() {
         return read_back();
     }
