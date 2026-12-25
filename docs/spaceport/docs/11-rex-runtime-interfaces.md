@@ -20,7 +20,7 @@ bug to file and this document is the claim to re-derive.
 | Control protocol | `rex.control.v1` | `crates/spaceport-rex-client/src/control/mod.rs` |
 | Terminal data protocol | `rex.data.terminal.v1` | `crates/spaceport-rex-client/src/control/attachment.rs` |
 | API revision | `31`, agreed in the handshake | `API_REVISION` in `crates/spaceport-rex-client/src/lib.rs`; `Control::open_reading` |
-| Server version | any; `1.0.1` and `1.1.0-preview.4` are checked | `TESTED_SERVER_VERSIONS` in `crates/spaceport-control-protocol/src/protocol/rex.rs` |
+| Server version | any text of 1 to 128 bytes with no control characters; `1.0.1` and `1.1.0-preview.4` are checked | `TESTED_SERVER_VERSIONS` in `crates/spaceport-control-protocol/src/protocol/rex.rs` |
 | Terminal snapshot | Ghostty snapshot v1, primary screen | `crates/spaceport-rex-client/src/surface/snapshot.rs` |
 | Recorded capture | `replay::fixture::FORMAT` = 1 (test-only harness) | `crates/spaceport-rex-client/src/replay/fixture.rs` |
 | Doctor report | `DOCTOR_SCHEMA` = 2 | `crates/spaceport-control-protocol/src/protocol/rex.rs` |
