@@ -476,6 +476,8 @@ pub(crate) struct AboutSession {
     /// The level About's music plays at, as a percent of its own level: the
     /// reader's own, local to the box, and never saved.
     pub(crate) volume: u8,
+    /// Worktree builds show the branch and optional pull request in the credits.
+    pub(super) worktree: bool,
 }
 
 impl Default for AboutSession {
@@ -507,6 +509,7 @@ impl Default for AboutSession {
             stopped: None,
             style: Style::default(),
             volume: START_VOLUME,
+            worktree: env!("HERDR_BUILD_WORKTREE") == "1",
         }
     }
 }
