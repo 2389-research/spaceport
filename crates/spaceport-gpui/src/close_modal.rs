@@ -800,7 +800,7 @@ impl SpaceportWindow {
                         Role::CheckBox,
                     )
                     .text_color(rgb(theme.muted))
-                    .child(only_when_busy)
+                    .child(div().flex_1().min_w_0().child(only_when_busy))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_only_when_busy(cx))),
                 )
             })

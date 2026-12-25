@@ -30,7 +30,8 @@ close-modal-tab-note = This terminates every pane and running process in this ta
 close-modal-rex-session-title = End workspace?
 close-modal-rex-session-note = This ends the workspace and every terminal and running process in it on the Rex server. Closing this window or switching away only hides it. This cannot be undone.
 close-modal-rex-session-confirm = End workspace
-close-modal-only-when-busy = From now on, ask only when a pane is busy
+# Herdr 1 reports agents but no other program, so nothing else can count as busy there.
+close-modal-only-when-busy = From now on, ask only when a pane is busy. In Herdr 1 only agents count, so a build or an editor closes without asking.
 close-modal-cancel = Cancel
 close-modal-close-pane = Close pane
 close-modal-close-tab = Close tab
