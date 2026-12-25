@@ -28,7 +28,8 @@ class AgentBoardTest {
             val replacement = later.copy(identity = "codex", seenAt = 21_602_000L)
             catalog.observe(host, listOf(replacement), replacement.seenAt)
             val replaced = AgentCatalog(context).rows(host).single()
-            assertEquals(AgentSection.IDLE, AgentBoard.section(replaced, null, 0))
+            assertEquals(AgentSection.RECENT, AgentBoard.section(replaced, null, 0))
+            assertEquals(replacement.firstIdle, replaced.firstIdle)
             val done = replaced.copy(status = "done")
             catalog.observe(host, listOf(done), done.seenAt)
             catalog.mark(done, AgentMark(settled = true))
@@ -144,13 +145,20 @@ class AgentBoardTest {
             val unnamed = reconnect.copy(panes = listOf(reconnect.panes.single().copy(agentIdentity = "")))
             assertTrue(AgentCatalog(context).liveRows(host, unnamed).single().witnessed)
             val restarted = catalog.liveRows(host, reconnect.copy(bootId = "next")).single()
-            assertEquals(AgentSection.IDLE, AgentBoard.section(restarted, null, 0))
+            assertEquals(AgentSection.RECENT, AgentBoard.section(restarted, null, 0))
             assertEquals(AgentSection.HOURS, AgentBoard.section(refreshed, null, 7_200_000))
             catalog.observe(host, view.copy(panes = emptyList(), rosterObservedAtMs = 3_601_002u))
             assertTrue(AgentCatalog(context).rows(host).isEmpty())
         } finally {
             catalog.forget(host)
         }
+    }
+
+    @Test
+    fun firstSeenIdleUsesTheMinimumConfirmedTime() {
+        val row = agent("Scout", "idle").copy(firstIdle = 1_000uL, seenAt = 2_208_978L, witnessed = false)
+        assertEquals(AgentSection.RECENT, AgentBoard.section(row, null, 0))
+        assertEquals(AgentSection.IDLE, AgentBoard.section(row.copy(firstIdle = null), null, 0))
     }
 
     @Test

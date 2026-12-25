@@ -4,16 +4,9 @@ use super::*;
 
 #[test]
 fn invalid_interactive_request_fails_before_opening_a_window() {
-    warm_up();
     let root = std::env::temp_dir().join(format!("rex-launch-{}", std::process::id()));
     assert!(!root.exists());
-    let mut command = Command::new(env!("CARGO_BIN_EXE_spaceport"));
-    command.env_clear();
-    // The all-feature CLI needs the pinned Sparkle framework before it can parse arguments.
-    if let Some(framework) = std::env::var_os("DYLD_FRAMEWORK_PATH") {
-        command.env("DYLD_FRAMEWORK_PATH", framework);
-    }
-    let child = command
+    let child = isolated_cli()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", &root)
         .env("CFFIXED_USER_HOME", &root)

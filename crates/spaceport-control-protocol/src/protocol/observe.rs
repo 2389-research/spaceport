@@ -24,7 +24,10 @@
 mod error;
 pub use error::Error;
 use serde::{Deserialize, Serialize};
-use spaceport_client::protocol::AgentStatus;
+use spaceport_client::{
+    agent_idle::{AgentChange, IdleObservation},
+    protocol::AgentStatus,
+};
 
 /// The most rows one answer carries, however many a caller asks for.
 pub const MAX_PAGE: usize = 64;
@@ -55,13 +58,22 @@ pub enum ObserveOp {
     },
     /// One row, by the `target` an earlier page issued.
     Show { target: Target },
+    /// Sidebar classification evidence without daemon strings or session labels.
+    Agents {
+        #[serde(default)]
+        offset: usize,
+        #[serde(default = "page")]
+        limit: usize,
+        #[serde(default)]
+        status: Option<AgentStatus>,
+    },
 }
 
 impl ObserveOp {
     /// The offset this request asks from.
     pub fn offset(&self) -> usize {
         match self {
-            Self::Sessions { offset, .. } => *offset,
+            Self::Sessions { offset, .. } | Self::Agents { offset, .. } => *offset,
             Self::Show { .. } => 0,
         }
     }
@@ -69,7 +81,7 @@ impl ObserveOp {
     /// The most rows this request accepts, clamped to [`MAX_PAGE`].
     pub fn limit(&self) -> usize {
         match self {
-            Self::Sessions { limit, .. } => (*limit).min(MAX_PAGE),
+            Self::Sessions { limit, .. } | Self::Agents { limit, .. } => (*limit).min(MAX_PAGE),
             Self::Show { .. } => 1,
         }
     }
@@ -77,7 +89,7 @@ impl ObserveOp {
     /// The daemon status a page keeps, and nothing when it keeps every row.
     pub fn status(&self) -> Option<AgentStatus> {
         match self {
-            Self::Sessions { status, .. } => *status,
+            Self::Sessions { status, .. } | Self::Agents { status, .. } => *status,
             Self::Show { .. } => None,
         }
     }
@@ -86,7 +98,7 @@ impl ObserveOp {
     /// before the app walks anything.
     pub fn validated(&self) -> Result<(), Error> {
         match self {
-            Self::Sessions { offset, limit, .. } => {
+            Self::Sessions { offset, limit, .. } | Self::Agents { offset, limit, .. } => {
                 if *offset > MAX_OFFSET {
                     return Err(Error::Offset);
                 }
@@ -214,9 +226,30 @@ pub enum Unread {
     NoHost,
 }
 
+/// A row of the Agents panel before section folding. Times are Unix milliseconds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Agent {
+    pub target: Target,
+    pub window: u64,
+    pub revision: u64,
+    pub status: AgentStatus,
+    pub sequence: u64,
+    pub section: String,
+    pub change: Option<AgentChange>,
+    pub osc7501: Option<spaceport_backend::program::Evidence>,
+    pub idle: Option<IdleObservation>,
+    pub confirmed_ms: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "reply", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Reply {
+    Agents {
+        agents: Vec<Agent>,
+        total: usize,
+        next: Option<usize>,
+    },
     Sessions {
         sessions: Vec<Session>,
         /// Every row the filter matched, in every window, before paging.

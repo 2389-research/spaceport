@@ -11,6 +11,9 @@ use std::{
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
+#[path = "idle_history/osc7501.rs"]
+mod osc7501;
+
 fn focused_pane(sandbox: &Sandbox) -> String {
     let client = connect(
         ConnectTarget::Socket(sandbox.socket()),
@@ -109,20 +112,52 @@ fn native_idle_history() {
     report(&test.sandbox, &pane, 1, "working");
     launch(&mut test);
     assert!(age(&mut test, &pane, 4).is_null());
+    let working = diagnostics(&test);
+    assert_eq!(working["status"], "working");
     report(&test.sandbox, &pane, 2, "idle");
     let first = age(&mut test, &pane, 0);
     assert_eq!(first["lower_bound"], false);
+    let agent = diagnostics(&test);
+    let previous = &agent["change"]["previous"];
+    assert_eq!(previous["across_gap"], false);
+    assert!(agent["sequence"].as_u64().unwrap() > working["sequence"].as_u64().unwrap());
+    // Herdr can mark the completion seen between the age and diagnostics reads.
+    match (previous["status"].as_str(), agent["status"].as_str()) {
+        (Some("working"), Some("idle" | "done")) => {
+            assert_eq!(previous["sequence"], working["sequence"]);
+        }
+        (Some("done"), Some("idle")) => assert_eq!(previous["sequence"], agent["sequence"]),
+        _ => panic!("unexpected completion transition: {agent}"),
+    }
+    assert_eq!(agent["idle"]["onset_observed"], true);
+    assert_eq!(agent["change"]["idle_restored"], false);
     quit(&mut test);
 
     launch(&mut test);
     let restored = age(&mut test, &pane, 0);
     assert_eq!(restored["lower_bound"], false);
+    let restored_agent = diagnostics(&test);
+    assert_eq!(restored_agent["change"]["idle_restored"], true);
+    assert_eq!(restored_agent["idle"], agent["idle"]);
+    assert_ne!(restored_agent["target"], agent["target"]);
     assert!(restored["seconds"].as_u64().unwrap() >= first["seconds"].as_u64().unwrap());
     quit(&mut test);
 
     report(&test.sandbox, &pane, 3, "working");
     report(&test.sandbox, &pane, 4, "idle");
     launch(&mut test);
-    assert!(age(&mut test, &pane, 4).is_null());
+    let rediscovered = age(&mut test, &pane, 0);
+    assert_eq!(rediscovered["lower_bound"], true);
+    let changed = diagnostics(&test);
+    assert_eq!(changed["change"]["idle_restored"], false);
+    assert_eq!(changed["idle"]["onset_observed"], false);
+    assert_ne!(changed["sequence"], agent["sequence"]);
     quit(&mut test);
+}
+
+fn diagnostics(test: &Isolated) -> Value {
+    let (code, page) = cli(&test.sandbox, &["observe", "agents"]);
+    assert_eq!(code, Some(0), "{page}");
+    assert_eq!(page["total"], 1);
+    page["agents"][0].clone()
 }

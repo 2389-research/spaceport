@@ -71,15 +71,47 @@ final class TerminalPreferencesTests: XCTestCase {
 
     @MainActor
     func testOpenTerminalHeaderFitsOneControlRow() {
-        let header = TerminalHeader(view: nil, location: "A long session name on the open display",
-                                    address: SSHAddress(hostname: "example.test", port: 22, username: "pilot"),
-                                    folded: false, composing: false, navigate: {}, select: { _ in },
-                                    find: {}, home: {}, newTerminal: {}, compose: {})
-        let host = UIHostingController(rootView: header)
         for width: CGFloat in [320, 590] {
+            let header = TerminalHeader(view: nil, width: width, location: "A long session name on the open display",
+                                        address: SSHAddress(hostname: "example.test", port: 22, username: "pilot"),
+                                        folded: false, composing: false, navigate: {}, select: { _ in },
+                                        find: {}, home: {}, newTerminal: {}, compose: {})
+            let host = UIHostingController(rootView: header)
             let size = host.sizeThatFits(in: CGSize(width: width, height: 120))
             XCTAssertEqual(size.height, 44, accuracy: 0.5)
             XCTAssertLessThanOrEqual(size.width, width)
+        }
+    }
+
+    @MainActor
+    func testSessionHeaderFitsWithSplitPanesAndAWaitingAgent() {
+        let panes = ["Search", "API", "Docs"].enumerated().map { index, name in
+            MobilePane(stateChangeSeq: nil, agentName: "Agent for \(name)", id: name, tabId: "t",
+                       label: name, status: index == 1 ? "blocked" : "working")
+        }
+        let map = MobilePaneMap(columns: 90, rows: 30, panes: panes.enumerated().map { index, pane in
+            MobilePaneRect(id: pane.id, x: UInt16(30 * index), y: 0, width: 30, height: 30)
+        })
+        let view = MobileView(version: 1, bootId: "boot", workspaces: [.init(id: "w", label: "Atlas", status: "working")],
+                              tabs: [.init(id: "t", workspaceId: "w", label: "Client", status: "working")],
+                              panes: panes, paneMap: map, focusedWorkspace: "w", focusedTab: "t", focusedPane: "Search",
+                              terminal: nil, inputTarget: nil, error: nil, disconnected: false, hostChallenge: nil,
+                              goToPending: false, goToArrival: nil)
+        for (width, folded) in [(CGFloat(320), false), (371, false), (420, false), (370, true), (390, true)] {
+            let header = TerminalHeader(view: view, width: width, location: "Atlas",
+                                        address: SSHAddress(hostname: "example.test", port: 22, username: "pilot"),
+                                        folded: folded, composing: false, navigate: {}, select: { _ in },
+                                        find: {}, home: {}, newTerminal: {}, compose: {})
+            for textSize in [DynamicTypeSize.large, .accessibility2] {
+                let host = UIHostingController(rootView: header.dynamicTypeSize(textSize))
+                let size = host.sizeThatFits(in: CGSize(width: width, height: 160))
+                XCTAssertLessThanOrEqual(size.width, width, "\(width) pt, \(textSize)")
+                if textSize == .large {
+                    XCTAssertEqual(size.height, folded ? 50 : 44, accuracy: 0.5)
+                } else {
+                    XCTAssertGreaterThanOrEqual(size.height, 88, "Give the location and actions their own rows")
+                }
+            }
         }
     }
 
@@ -199,5 +231,36 @@ final class TerminalPreferencesTests: XCTestCase {
         XCTAssertEqual(large.cell.height * 2, CGFloat(largeGrid.cellHeight))
         XCTAssertEqual(large.fittedCell(in: size, columns: 80, rows: 40), CGSize(width: 4, height: 8.5))
         XCTAssertEqual(TerminalMetrics(textSize: -100).pointSize, CGFloat(TerminalPreferences.textRange.lowerBound))
+    }
+}
+
+extension TerminalPreferencesTests {
+    @MainActor
+    func testTerminalStudyDockFitsOneRowAndKeepsBothDirectionsOfHistory() {
+        for width: CGFloat in [320, 370, 390, 669, 1280] {
+            let dock = TerminalDock(header: TerminalHeader(view: nil, width: width, location: "main",
+                address: SSHAddress(hostname: "atlas.local", port: 22, username: "demo"),
+                folded: width < 620, composing: false, navigate: {}, select: { _ in }, find: {}, home: {},
+                newTerminal: {}, compose: {}), keyboard: false, hardware: false, showKeys: .constant(false),
+                page: .constant(0), toggleKeyboard: {}, back: {}, forward: {})
+            let host = UIHostingController(rootView: dock)
+            let size = host.sizeThatFits(in: CGSize(width: width, height: 200))
+            XCTAssertLessThanOrEqual(size.width, width)
+            XCTAssertEqual(size.height, 54)
+        }
+    }
+}
+
+extension TerminalPreferencesTests {
+    @MainActor
+    func testDockedToolbarFitsPhoneAndDuoWithAnArmedModifier() {
+        for width: CGFloat in [320, 370, 390, 669, 1280] {
+            let toolbar = SessionToolbar(width: width, keyboard: true, modifiers: .constant(2),
+                                         sendKey: { _, _ in }, toggleKeyboard: {}, dockPage: .constant(1))
+            let host = UIHostingController(rootView: toolbar)
+            let size = host.sizeThatFits(in: CGSize(width: width, height: 200))
+            XCTAssertLessThanOrEqual(size.width, width)
+            XCTAssertEqual(size.height, SessionToolbar.rowHeight)
+        }
     }
 }

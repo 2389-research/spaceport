@@ -157,7 +157,7 @@ impl SpaceportWindow {
         self.panel_agents_at(spaceport_client::agent_idle::now_ms())
     }
 
-    pub(super) fn panel_agents_at(&self, now: u64) -> Vec<(usize, &ClientShellAgent)> {
+    pub(crate) fn panel_agents_at(&self, now: u64) -> Vec<(usize, &ClientShellAgent)> {
         panel_agents(
             self.listed_hosts()
                 .filter(|(_, endpoint, _)| endpoint.enabled())

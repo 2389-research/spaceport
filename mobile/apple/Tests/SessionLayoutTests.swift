@@ -4,6 +4,15 @@ import XCTest
 @testable import SpaceportMobile
 
 final class SessionLayoutTests: XCTestCase {
+    func testPaneStripReservesTheSessionTitleAndActions() {
+        let sizes: [(CGFloat, Int)] = [(320, 1), (371, 1), (420, 2), (670, 3)]
+        for (width, visible) in sizes {
+            XCTAssertEqual(SessionLayout.paneStripWidth(width: width, panes: 4, verticalToolbar: false), CGFloat(visible * 44))
+        }
+        XCTAssertEqual(SessionLayout.paneStripWidth(width: 420, panes: 3, verticalToolbar: true), 132)
+        XCTAssertEqual(SessionLayout.paneStripWidth(width: 670, panes: 2, verticalToolbar: false), 88)
+    }
+
     func testOnlyOffersSidebarWhenBothColumnsFitInARegularWindow() {
         XCTAssertNil(SessionLayout.sidebarWidth(in: 390, regular: false))
         XCTAssertNil(SessionLayout.sidebarWidth(in: 700, regular: false))
@@ -47,9 +56,28 @@ final class SessionLayoutTests: XCTestCase {
         XCTAssertEqual(SessionLayout.keyRow(width: 393, keyCount: count), .paged)
         XCTAssertEqual(SessionLayout.keyRow(width: 375, keyCount: count), .paged)
         XCTAssertEqual(SessionLayout.keyRow(width: 393 - 92, keyCount: count), .paged)
-        // The widest phone wraps the default into exactly two pages: 8 then 4.
+        // The default fits in two pages, even when the arrow group starts a fresh page.
         XCTAssertEqual(SessionLayout.keysPerPage(width: 393), 8)
         XCTAssertLessThanOrEqual(count, 2 * SessionLayout.keysPerPage(width: 393))
+    }
+
+    func testPhoneKeepsTheArrowClusterTogetherWithoutAddingASwipe() throws {
+        let keys = TerminalKeyPages.standard.keys
+        for width: CGFloat in [370, 390, 420] {
+            let capacity = SessionLayout.keysPerPage(width: width)
+            let pages = SessionLayout.keyPages(keys, capacity: capacity)
+            XCTAssertEqual(pages.count, 2)
+            XCTAssertTrue(pages.contains { $0.contains(.left) && $0.contains(.right) })
+        }
+        let custom = try XCTUnwrap(TerminalKeyPages(rawValue: "esc,tab,left|up,down,right|enter,esc"))
+        for ordered in [keys, custom.keys, TerminalKeyPages.hardware.keys] {
+            for capacity in 1...16 {
+                let pages = SessionLayout.keyPages(ordered, capacity: capacity)
+                XCTAssertEqual(pages.flatMap { $0 }, ordered)
+                XCTAssertEqual(pages.count, (ordered.count + capacity - 1) / capacity)
+                XCTAssertTrue(pages.allSatisfy { !$0.isEmpty && $0.count <= capacity })
+            }
+        }
     }
 
     func testHardwareKeysKeepFullTargetsAndPageBetweenHistoryAndKeyboard() {
@@ -172,5 +200,63 @@ final class SessionLayoutTests: XCTestCase {
         XCTAssertNil(waiting.pane)
         update(["otherBoot": 10], boot: "b")
         XCTAssertNil(waiting.pane)
+    }
+}
+
+extension SessionLayoutTests {
+    func testReadingLeavesTheWholeTerminalWidthForOutput() {
+        for width: CGFloat in [370, 390, 669, 1280] {
+            let layout = TerminalDockLayout(width: width, keyboard: false, hardware: false, showKeys: false)
+            XCTAssertFalse(layout.keysVisible)
+            XCTAssertEqual(layout.neighborSlots, width < 620 ? 0 : (width == 669 ? 2 : 3))
+        }
+        for state in [(true, false, false), (false, true, false), (false, false, true)] {
+            let layout = TerminalDockLayout(width: 390, keyboard: state.0, hardware: state.1, showKeys: state.2)
+            XCTAssertTrue(layout.keysVisible)
+        }
+    }
+
+    func testPinnedKeysAndSwipePagesKeepTheirFullTargets() throws {
+        let keys = TerminalKeyPages.terminalStudy.keys
+        for width: CGFloat in [370, 390, 669, 1280] {
+            let deck = TerminalKeyDeck(width: width, keys: keys)
+            XCTAssertEqual(deck.pinned, [.ctrl, .alt, .shift])
+            XCTAssertEqual(deck.pages.flatMap { $0 }, Array(keys.dropFirst(3)))
+            if width < 600 {
+                XCTAssertEqual(deck.pages, [[.esc, .tab, .shiftTab, .shiftLeft],
+                                            [.left, .up, .down, .right], [.enter, .backspace, .delete]])
+            } else {
+                XCTAssertEqual(deck.pages.count, 1)
+            }
+            for page in deck.pages {
+                XCTAssertLessThanOrEqual(CGFloat(deck.pinned.count + page.count + 1) * 44, width)
+            }
+        }
+        let custom = try XCTUnwrap(TerminalKeyPages(rawValue: "esc,ctrl,tab|shift,left,alt|left,delete"))
+        for order in [keys, custom.keys, TerminalKeyPages.hardware.keys, [.ctrl], [.alt, .shift, .ctrl]] {
+            for width: CGFloat in [180, 208, 320, 370, 390, 669] {
+                let deck = TerminalKeyDeck(width: width, keys: order)
+                XCTAssertEqual(deck.pinned + deck.pages.flatMap { $0 }, order)
+                XCTAssertFalse(deck.pages.isEmpty)
+                XCTAssertTrue(deck.pages.allSatisfy { !$0.isEmpty })
+            }
+        }
+    }
+}
+
+extension SessionLayoutTests {
+    func testFoldedDuoUsesBottomInsetWithoutCoveringKeyboard() {
+        // The folded Duo has a vertical toolbar even at compact widths.
+        func bottom(_ vertical: Bool, _ inset: CGFloat, keyboard: Bool = false, composing: Bool = false) -> CGFloat? {
+            SessionLayout.bottomClearance(wide: false, verticalToolbar: vertical, keyboard: keyboard,
+                                          composing: composing, safeArea: inset)
+        }
+        XCTAssertEqual(bottom(true, 34), 8)
+        XCTAssertEqual(bottom(true, 4), 4)
+        XCTAssertNil(bottom(false, 34))
+        XCTAssertNil(bottom(true, 310, keyboard: true))
+        XCTAssertNil(bottom(true, 310, composing: true))
+        XCTAssertEqual(SessionLayout.bottomClearance(wide: true, verticalToolbar: false, keyboard: false,
+                                                     composing: false, safeArea: 34), 12)
     }
 }

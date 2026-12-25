@@ -22,6 +22,8 @@ final class SessionWorkflowTests: XCTestCase {
             rows.allElementsBoundByIndex.map { $0.label.components(separatedBy: ", ").first ?? "" }
         }
         XCTAssertEqual(names(in: live), liveOrder)
+        XCTAssertTrue(app.staticTexts["Waiting for you"].exists)
+        XCTAssertTrue(app.staticTexts["Working"].exists)
         let liveReviewer = live.matching(NSPredicate(format: "label BEGINSWITH %@", "Reviewer")).firstMatch
         XCTAssertTrue((liveReviewer.value as? String)?.hasPrefix("Review · Review the launch checklist") == true)
         attachScreen("Live agent order", in: app)
@@ -784,6 +786,12 @@ extension SessionWorkflowTests {
             let addHost = app.buttons["home.empty.addHost"]
             XCTAssertTrue(addHost.exists)
             guard addHost.exists else { return }
+            XCTAssertFalse(app.staticTexts["browser.allHosts"].exists)
+            let requirements = app.staticTexts["Connect over SSH to a host with a POSIX shell and Herdr installed."]
+            XCTAssertTrue(requirements.exists)
+            if app.frame.width <= 430 {
+                XCTAssertGreaterThan(requirements.frame.height, 25, "The connection requirements need more than one line.")
+            }
             attachScreen("iPhone welcome", in: app)
             addHost.tap()
             XCTAssertTrue(app.textFields["Address"].waitForExistence(timeout: 5))

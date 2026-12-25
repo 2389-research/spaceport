@@ -14,6 +14,8 @@ use crate::{
 use gpui::{Entity, TestAppContext};
 use spaceport_client::ConnectTarget;
 
+mod agents;
+
 /// The page this test asks for, from its first row.
 fn asking() -> ObserveOp {
     ObserveOp::Sessions {
@@ -47,6 +49,9 @@ fn showing(cx: &mut TestAppContext, endpoints: Vec<Endpoint>) -> Entity<Spacepor
         view.update(cx, |view, _| {
             view.endpoints = endpoints;
             view.selected_endpoint = 0;
+            if let Some(selected) = view.endpoints.first() {
+                view.live = selected.live().clone();
+            }
         });
     });
     view
@@ -466,6 +471,7 @@ fn a_target_from_before_a_daemon_restart_names_no_row(cx: &mut TestAppContext) {
                 &mut view.endpoints[0],
                 snapshot("boot-v2", &[("w0:p1", "w0", "t0")], &[]),
             );
+            view.live = view.endpoints[0].live().clone();
         });
     });
 

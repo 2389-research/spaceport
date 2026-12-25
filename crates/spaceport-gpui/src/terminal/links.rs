@@ -14,11 +14,13 @@ use super::{
 use spaceport_client::protocol::{CellData, FrameData, PaneSurfaceFrame};
 use std::ops::Range;
 
+mod disguise;
 mod external;
 mod path;
 mod wrap;
 pub(crate) use path::{escape_into, escaped_len};
 
+pub(crate) use disguise::{DisguisedLink, Promise};
 pub(crate) use external::ExternalUrl;
 
 pub(super) const MAX_ROW_BYTES: usize = 32768;
@@ -213,6 +215,19 @@ pub(crate) fn pane_link_at(
     })
 }
 
+/// The web link under a point, in a pane or a popup, when its text promises
+/// something its address does not keep.
+pub(crate) fn disguised_link_at(
+    surface: &PaneSurfaceFrame,
+    x: f32,
+    y: f32,
+    cell_width: f32,
+    cell_height: f32,
+) -> Option<DisguisedLink> {
+    let hit = hit(surface, x, y, cell_width, cell_height)?;
+    disguise::disguise_in(hit.frame, hit.column, hit.row, hit.columns, hit.rows)
+}
+
 fn located(
     surface: &PaneSurfaceFrame,
     x: f32,
@@ -220,6 +235,29 @@ fn located(
     cell_width: f32,
     cell_height: f32,
 ) -> Option<(Option<String>, RowLink)> {
+    let hit = hit(surface, x, y, cell_width, cell_height)?;
+    let link = frame_link(hit.frame, hit.column, hit.row, hit.columns, hit.rows)?;
+    Some((hit.pane_id, link))
+}
+
+/// The cell under a point, and the pane or popup that bounds its links.
+struct Hit<'a> {
+    frame: &'a FrameData,
+    column: u16,
+    row: u16,
+    columns: Range<u16>,
+    rows: Range<u16>,
+    /// The pane, or none for a popup.
+    pane_id: Option<String>,
+}
+
+fn hit(
+    surface: &PaneSurfaceFrame,
+    x: f32,
+    y: f32,
+    cell_width: f32,
+    cell_height: f32,
+) -> Option<Hit<'_>> {
     // Share popup isolation, pane bounds, and invalid-geometry handling with input.
     let target = wheel_target(surface, x, y, cell_width, cell_height)?;
     let (frame, x, y, columns, rows, pane_id) = match target.target {
@@ -253,8 +291,14 @@ fn located(
         }
     };
     let (column, row) = CellMetrics::new(cell_width, cell_height).cell_at(x, y);
-    let link = frame_link(frame, column, row, columns, rows)?;
-    Some((pane_id, link))
+    Some(Hit {
+        frame,
+        column,
+        row,
+        columns,
+        rows,
+        pane_id,
+    })
 }
 
 /// Whether an explicit hyperlink covers the pane cell under a point, whatever

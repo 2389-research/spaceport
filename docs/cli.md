@@ -284,6 +284,67 @@ first two as bad arguments (exit 2) before it sends anything. A page that
 matches nothing is still an answer (`total` 0) rather than an error, and
 `--window ID` narrows the walk to that one window.
 
+### Debugging agent groups
+
+Run `spaceport observe agents --json` when a row changes groups unexpectedly.
+Use `--status done` to isolate completions. The command reads each window's
+Agents panel in order, before folds and custom row formatting hide rows.
+Use `--window ID` to narrow it. The same page limits apply. Follow `next` with `--offset N`.
+Each page reads fresh state, so rows can move between reads.
+
+Compare `status` and `sequence` from Herdr with the priority group in `section`.
+The command reports that group even when the panel hides headings.
+Each row includes the window, snapshot revision and opaque session target.
+The output omits host names, pane IDs, titles and terminal content.
+To identify a row locally, use `spaceport observe show TARGET`. That
+separate command includes session labels. Keep those out of shared diagnostics.
+
+- `change.observed_ms` dates the first sighting or last status or sequence change.
+  `change.previous` holds the preceding status and sequence for the same agent.
+  A null previous report means this run has no earlier report for that agent.
+  If `across_gap` is true, Spaceport missed part of the interval.
+  A null `change` means the tracker lacks evidence.
+- `agents-done` reflects Herdr's report. An idle-to-done change with the same
+  sequence does not establish that the agent did more work.
+- Desktop groups idle rows by the time Spaceport has observed them idle.
+  The first hour uses `agents-recent`, then `agents-hours` until five hours,
+  then `agents-long-idle`. The configured Quiet threshold takes precedence.
+  Only missing or invalid times fall back to `agents-idle`.
+  Subtract `idle.first_observed_ms` from `confirmed_ms` for the observed duration.
+  If `idle.onset_observed` is false, this gives a lower bound, even in the first hour.
+  The sidebar marks that estimate with `≥`. The `ui agent-idle` command returns `lower_bound: true`.
+  Discard negative durations. Offline rows freeze at their last snapshot.
+  `change.idle_restored` marks timing recovered from matching history.
+
+All timestamps use Unix milliseconds. Spaceport keeps one previous report
+per tracked agent in memory. This command writes no log.
+
+### Comparing agent reports with Herdr
+
+In a fresh Herdr 1 pane on macOS or Linux, launch a program with
+`spaceport osc7501 -- codex` or `spaceport osc7501 -- claude`.
+Use the Spaceport executable on the machine running the program.
+The launcher gives the program a private terminal and forwards input, output and size changes.
+It answers the [OSC 7501 capability query](https://www.superlogical.com/rex/docs/build/program-status) with a fixed reply.
+It cannot attach to programs already running.
+
+Compare `osc7501.state` with Herdr's `status` in `spaceport observe agents --json`.
+Herdr still controls the sidebar. The launcher can obscure foreground process detection for programs without hooks.
+If Herdr lists no agent, run `spaceport osc7501 --pane ID --json` in another pane on the same daemon.
+Use the original pane's `HERDR_PANE_ID`. The lookup uses `HERDR_SOCKET_PATH` and needs no GUI.
+
+The launcher publishes only `state`, `kind`, `progress`, `observed_ms` and the previous distinct state
+in the temporary `spaceport_osc7501` pane token. Other clients of that daemon can read it.
+The timestamp comes from the program's host. Repeated identical reports keep the same timestamp.
+The most urgent record wins, including children. Rapid changes can coalesce.
+Spaceport does not send program messages, titles or record IDs as metadata.
+Closing the launcher clears its token. After an abrupt stop, the token expires within 45 seconds.
+A null report means no usable evidence. A program can report any state.
+
+To decode a byte stream locally, pipe it into `spaceport osc7501 --json`.
+This writes one JSON line per change and `null` when the last record clears.
+It sends no replies and contacts no daemon. These commands run outside the window control socket.
+
 ### Peers
 
 `share` lists the Spaceport instances sharing this machine, read-only and by
@@ -915,7 +976,7 @@ One JSON request line, one JSON response line, then the socket closes. Every
 request but `status` is `{"method", "caller", "op"}`, where `caller` carries
 the pane, workspace, daemon socket, and window, and `op` is tagged with
 `"op"`. `status` carries those caller fields beside `"method": "status"`
-instead, with no `op`. It reports the protocol version, currently 54.
+instead, with no `op`. It reports the protocol version, currently 56.
 Requests and responses are bounded to 256 KiB. A request that waits says for
 how long (at most 600 seconds), and the app answers at most a few requests at
 a time.

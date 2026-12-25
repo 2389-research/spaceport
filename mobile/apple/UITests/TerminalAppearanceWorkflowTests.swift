@@ -67,6 +67,7 @@ extension SessionWorkflowTests {
         let toggle = app.buttons["terminal.keyboard.toggle"]
         control.tap()
         XCTAssertTrue(control.isSelected)
+        XCTAssertEqual(toggle.value as? String, "Control")
         XCTAssertGreaterThanOrEqual(try keycapContrast(control), 4.5)
         attachScreen("\(appearance) floating toolbar portrait", in: app)
 
@@ -79,6 +80,7 @@ extension SessionWorkflowTests {
         }
         alt.tap()
         XCTAssertTrue(alt.isSelected)
+        XCTAssertEqual(toggle.value as? String, "Control, Alt")
         toggle.tap()
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))

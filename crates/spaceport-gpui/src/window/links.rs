@@ -18,7 +18,8 @@ use crate::terminal::PaneLink;
 use crate::{
     browser::WebUrl,
     links::{LinkCell, LinkInbox, ResolvedLink},
-    terminal::{ExternalUrl, RowLink, RowTarget},
+    menu::LinkQuestion,
+    terminal::{DisguisedLink, ExternalUrl, RowLink, RowTarget},
 };
 use gpui::{Context, Modifiers, Pixels, Point, Task, Window};
 use std::{
@@ -91,6 +92,8 @@ pub(crate) enum PressedTarget {
     /// A web address the row-local detector validated, which the click opens
     /// in the browser.
     Web(WebUrl),
+    /// A web address whose text names another one, which the click asks about.
+    Disguised(DisguisedLink),
     /// A local file, which the click opens in the system's application once
     /// the check off the UI thread finds it.
     File(FileLink),
@@ -123,6 +126,7 @@ impl PressedTarget {
     fn click(self) -> Option<ClickTarget> {
         match self {
             Self::Web(url) => Some(ClickTarget::Web(url)),
+            Self::Disguised(link) => Some(ClickTarget::Disguised(link)),
             Self::File(link) => Some(ClickTarget::File(link)),
             Self::Unopened(RowTarget::External(url)) => Some(ClickTarget::External(url)),
             Self::Unopened(RowTarget::OtherHost(host)) => {
@@ -248,7 +252,9 @@ impl SpaceportWindow {
                 file.explicit
                     || matches!(&self.links.checked, Some((checked, Some(true))) if checked == file)
             }
-            PressedTarget::Web(_) | PressedTarget::Unopened(_) => true,
+            PressedTarget::Web(_) | PressedTarget::Disguised(_) | PressedTarget::Unopened(_) => {
+                true
+            }
         }
     }
 
@@ -419,6 +425,9 @@ impl SpaceportWindow {
     /// row-local detector validated there, or else the link it reads.
     fn press_target(&self, position: Point<Pixels>) -> Option<PressedTarget> {
         if let Some(url) = self.terminal_link_at(position) {
+            if let Some(link) = self.disguised_link_at(position) {
+                return Some(PressedTarget::Disguised(link));
+            }
             return WebUrl::try_from(url.as_str()).ok().map(PressedTarget::Web);
         }
         let link = self.local_link_at(position)?;
@@ -450,7 +459,8 @@ impl SpaceportWindow {
     }
 
     /// Opens what a click on a link points at. Terminal output is untrusted,
-    /// so a web address opens in the browser, a file only once the check off
+    /// so a web address opens in the browser unless its text names another
+    /// one, which asks first, a file only once the check off
     /// the UI thread finds it, and another scheme asks first unless it is one
     /// that opens without asking.
     fn open_link(
@@ -463,7 +473,12 @@ impl SpaceportWindow {
             Some(ClickTarget::Web(url)) => cx.open_url(url.as_str()),
             Some(ClickTarget::File(link)) => self.open_file_link(link, cx),
             Some(ClickTarget::External(url)) if url.trusted() => cx.open_url(url.as_str()),
-            Some(ClickTarget::External(url)) => self.ask_to_open_link(url, window, cx),
+            Some(ClickTarget::External(url)) => {
+                self.ask_to_open_link(LinkQuestion::External(url), window, cx)
+            }
+            Some(ClickTarget::Disguised(link)) => {
+                self.ask_to_open_link(LinkQuestion::Disguised(link), window, cx)
+            }
             Some(ClickTarget::Unopened(error)) => {
                 self.show_flash(super::flash::Flash::warning(error.to_string()), cx)
             }
@@ -476,6 +491,9 @@ impl SpaceportWindow {
 /// it.
 enum ClickTarget {
     Web(WebUrl),
+    /// A web address whose text names another one: opened after the user
+    /// confirms it.
+    Disguised(DisguisedLink),
     /// An address with another scheme: opened at once when the scheme is
     /// trusted, and after the user confirms it otherwise.
     External(ExternalUrl),

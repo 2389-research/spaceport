@@ -12,11 +12,13 @@ From a terminal, open the browser to search the current session. Matching shell 
 
 Home keeps matching agents under their status headings as you type. The session browser groups matching agents above workspaces.
 Idle agents fall into three time groups. The cutoffs are one hour and five hours.
-An agent stays under **Idle** while its age is unknown. **Quiet** collects long-idle agents.
+If Spaceport first sees an agent already idle, it groups the agent by the minimum confirmed time.
+After 36 minutes, both clients show **Idle · under 1 hour**. On iOS, **36m+** means at least 36 minutes.
+Plain **Idle** holds agents without a usable observation time. **Quiet** collects long-idle agents.
 The last confirmed observation sets the idle age, so cached rows keep their age until the next update.
 Home and the live picker reuse an idle age after reconnecting only when the same session confirms it.
 The daemon boot, pane, agent name, agent type and nonzero state sequence must match.
-A fresh transition takes precedence over a saved age. A plus after an age means the agent was already idle when observed.
+A fresh transition takes precedence over a saved age.
 Herdr supplies the activity state. Time alone never moves a **Working** agent to **Idle**.
 
 ## Build and run on Android
@@ -228,6 +230,15 @@ A reconnect reads as an initial connect or a transport error when nothing can na
 A sleep is told from the phone's two clocks: the monotonic one stops while the phone is suspended and the wall clock does not, so the same comparison the desktop app uses names it without a platform API.
 The timeline names no host, user, key or password.
 
+While connected, iOS includes a JSON summary of up to 64 agents from the current roster.
+It includes the total count, focus, Herdr status, sequence, last observed change and idle timing.
+These times cover only the current connection. The list can show an older saved age after reconnecting.
+The summary omits names, pane IDs, messages and terminal text.
+
+To compare reports, run `spaceport osc7501 -- codex` in a Herdr pane on the host.
+Copy diagnostics on iOS and compare `status` with `osc7501.state` on the focused row.
+If the pane has no valid program report, `osc7501` is null. Herdr always controls the list.
+
 Debug builds also include a [loopback HTTP service preview](test-support/loopback-preview/README.md).
 
 ## Terminal rendering on iOS
@@ -371,9 +382,13 @@ On iOS, tap a slot to change it. On Android, tap **Add key**. Your existing tool
 Older builds show the default toolbar if your layout contains **⇧←**. Editing it there replaces your saved layout.
 
 Tap a web address or linked text in a live terminal to review its destination.
+On iOS, you can also select a single HTTP or HTTPS address and choose **Open Link** beside **Copy**.
+Spaceport shows the selected address for confirmation.
 Choose **Open** to hand the HTTP or HTTPS address to your device, or **Cancel** to stay in the terminal.
 Check the address before opening. Both apps can join a web address across full terminal rows.
 On iOS, the first row must already contain a valid web address. The next row must continue at the left edge.
+If a TUI breaks a link before the right edge, iOS also recognizes query continuations such as `/docs?section=3`.
+If a tap finds only the first part, select the entire address across both lines and check the preview.
 
 Each window keeps its two most recently opened sessions in memory. Browsing Home keeps the current terminal attached.
 On iOS, opening a third session from Home asks before the least recently used one ends with its unsent draft.

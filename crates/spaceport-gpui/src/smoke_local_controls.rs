@@ -7,6 +7,9 @@ use anyhow::{Result, bail};
 use gpui::*;
 use std::time::Duration;
 
+#[path = "smoke_local_controls/links.rs"]
+mod links;
+
 /// Entry: the local actions, their popup isolation, and the About box.
 pub(crate) fn start(handle: WindowHandle<SpaceportWindow>, cx: &mut App) {
     cx.spawn(async move |cx| {
@@ -127,6 +130,9 @@ async fn capture_frame(
     let path = root.join(format!("{theme}-{width:.0}.png"));
     cx.background_spawn(async move { pixels.save(&path) })
         .await?;
+    if std::env::var_os("SPACEPORT_REX_PREVIEW").is_none() {
+        links::verify(handle, cx, &root, &format!("{theme}-{width:.0}")).await?;
+    }
     if width != 800. && width != 360. && std::env::var_os("SPACEPORT_REX_PREVIEW").is_none() {
         let target = handle.update(cx, |view, window, cx| {
             // Exercise the normal local catalog in this daemon-free fixture only.

@@ -101,6 +101,15 @@ fn idle_groups_use_the_last_confirmation_and_exclude_unplaced_recent_agents() {
             onset_observed,
         };
         assert_eq!(observed.group(start - 1), IdleAgeGroup::Unplaced);
+        for (time, group) in [
+            (start - 1, IdleAgeGroup::Unplaced),
+            (start, IdleAgeGroup::Recent),
+            (start + hour - 1, IdleAgeGroup::Recent),
+            (start + hour, IdleAgeGroup::OneToFiveHours),
+            (start + 5 * hour, IdleAgeGroup::FiveHoursOrMore),
+        ] {
+            assert_eq!(observed.minimum_group(time), group);
+        }
         assert_eq!(observed.group(start + hour - 1), young);
         assert_eq!(observed.group(start + hour), IdleAgeGroup::OneToFiveHours);
         assert_eq!(
@@ -116,6 +125,11 @@ fn idle_groups_use_the_last_confirmation_and_exclude_unplaced_recent_agents() {
 
 #[test]
 fn a_bad_clock_cannot_date_an_idle_spell() {
+    let undated = IdleObservation {
+        first_observed_ms: 0,
+        onset_observed: false,
+    };
+    assert_eq!(undated.minimum_group(90_000_000), IdleAgeGroup::Unplaced);
     let mut tracker = IdleTracker::default();
     let mut s = fixture();
     report(&mut tracker, &mut s, AgentStatus::Working, 3, 70);
@@ -176,8 +190,37 @@ fn history_only_extends_a_live_unwitnessed_spell() {
     assert_eq!(tracker.get(pane).unwrap().first_observed_ms, 40);
     tracker.restore(pane, saved, 18);
     assert_eq!(tracker.get(pane), Some(saved));
+    assert!(tracker.change(pane).unwrap().idle_restored);
     report(&mut tracker, &mut snapshot, AgentStatus::Working, 3, 50);
     report(&mut tracker, &mut snapshot, AgentStatus::Idle, 4, 60);
     tracker.restore(pane, saved, 18);
     assert_eq!(tracker.get(pane).unwrap().first_observed_ms, 60);
+    assert!(!tracker.change(pane).unwrap().idle_restored);
+}
+
+#[test]
+fn diagnostics_keep_the_previous_report_only_for_the_same_agent() {
+    let mut tracker = IdleTracker::default();
+    let mut s = fixture();
+    let pane = "w1:p1";
+    report(&mut tracker, &mut s, AgentStatus::Idle, 7, 100);
+    assert!(tracker.change(pane).unwrap().previous.is_none());
+    report(&mut tracker, &mut s, AgentStatus::Done, 7, 120);
+    report(&mut tracker, &mut s, AgentStatus::Done, 7, 130);
+    let change = tracker.change(pane).unwrap();
+    assert_eq!(change.observed_ms, 120);
+    let previous = change.previous.unwrap();
+    assert_eq!(previous.status, AgentStatus::Idle);
+    assert_eq!(previous.sequence, 7);
+    assert!(!previous.across_gap);
+
+    tracker.interrupt();
+    report(&mut tracker, &mut s, AgentStatus::Done, 9, 150);
+    let previous = tracker.change(pane).unwrap().previous.unwrap();
+    assert!(previous.across_gap);
+    assert_eq!(previous.status, AgentStatus::Done);
+    assert_eq!(previous.sequence, 7);
+    s.agents[0].agent = Some("replacement".into());
+    report(&mut tracker, &mut s, AgentStatus::Done, 9, 160);
+    assert!(tracker.change(pane).unwrap().previous.is_none());
 }

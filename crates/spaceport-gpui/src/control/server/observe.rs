@@ -1,10 +1,10 @@
 // ABOUTME: Answers the observe family from the snapshots the app's windows hold.
 // ABOUTME: Walks every window's hosts, pages the rows, and fences each target.
-//! `observe sessions` and `observe show`: what this app has read of the Herdr 1
+//! Sessions, individual targets and agent diagnostics from the Herdr 1
 //! sessions its connected hosts list, as one bounded read-only answer.
 //!
 //! The reading is each window's own snapshot
-//! ([`Endpoint::live`](crate::endpoint::Endpoint::live)), so an answer states
+//! ([`SpaceportWindow::live_of`]), so an answer states
 //! the labels the window draws and the status its daemon reported, and never a
 //! prompt, a terminal cell, a path or a draft. Every window is read, not just
 //! the frontmost one, because a person's sessions are wherever their windows
@@ -44,7 +44,7 @@ use crate::{
     SpaceportWindow,
     control::protocol::{
         Call, Caller, ErrorCode, Response,
-        observe::{Coverage, Host, ObserveOp, Reply, Session, Target, Unread},
+        observe::{Agent, Coverage, Host, ObserveOp, Reply, Session, Target, Unread},
     },
     endpoint::Endpoint,
 };
@@ -70,6 +70,9 @@ pub(super) fn serve(
 /// What `op` asks of the windows `caller` reaches, or why nothing was read.
 fn answer(caller: &Caller, op: &ObserveOp, cx: &mut App) -> Response {
     let windows = reached(caller, cx);
+    if matches!(op, ObserveOp::Agents { .. }) {
+        return agents(windows, op, cx);
+    }
     let mut listings = Vec::with_capacity(windows.len());
     for handle in windows {
         let window = handle.window_id().as_u64();
@@ -83,9 +86,70 @@ fn answer(caller: &Caller, op: &ObserveOp, cx: &mut App) -> Response {
         .iter()
         .flat_map(|listing| sessions(listing, op.status()))
         .collect();
-    match op {
-        ObserveOp::Sessions { offset, .. } => page(rows, coverage, *offset, op.limit()),
-        ObserveOp::Show { target } => show(rows, target),
+    if let ObserveOp::Show { target } = op {
+        show(rows, target)
+    } else {
+        page(rows, coverage, op.offset(), op.limit())
+    }
+}
+
+/// Read the same live state and clock as the sidebar, including folded rows.
+fn agents(windows: Vec<WindowHandle<SpaceportWindow>>, op: &ObserveOp, cx: &mut App) -> Response {
+    let now = spaceport_client::agent_idle::now_ms();
+    let mut agents = Vec::new();
+    let mut total = 0;
+    for handle in windows {
+        let window = handle.window_id().as_u64();
+        let read = handle.read_with(cx, |view, _| {
+            for (index, agent) in view.panel_agents_at(now) {
+                if op
+                    .status()
+                    .is_some_and(|status| status != agent.agent_status)
+                {
+                    continue;
+                }
+                total += 1;
+                if total <= op.offset() || agents.len() >= op.limit() {
+                    continue;
+                }
+                let live = view.live_of(index);
+                let Some(snapshot) = &live.snapshot else {
+                    continue;
+                };
+                let pane = &agent.pane_id;
+                let section =
+                    crate::sidebar::AgentSection::of(live, agent, now, view.config.quiet_after);
+                agents.push(Agent {
+                    target: target(
+                        super::instance(),
+                        window,
+                        &view.endpoints[index].id,
+                        &snapshot.boot_id,
+                        pane,
+                    ),
+                    window,
+                    revision: snapshot.revision,
+                    status: agent.agent_status,
+                    sequence: agent.state_change_seq,
+                    section: section.heading().0.to_owned(),
+                    change: live.idle_tracker.change(pane),
+                    osc7501: spaceport_backend::program::Evidence::from_tokens(&agent.tokens),
+                    idle: live.agent_idle(pane),
+                    confirmed_ms: live.agent_confirmed_at(now),
+                });
+            }
+        });
+        if read.is_err() {
+            return Response::error(ErrorCode::NoWindow, "The window closed");
+        }
+    }
+    let read = op.offset() + agents.len();
+    Response::Observe {
+        reply: Reply::Agents {
+            agents,
+            total,
+            next: (read < total).then_some(read),
+        },
     }
 }
 
@@ -144,18 +208,19 @@ fn listing(view: &SpaceportWindow, window: u64) -> Listing {
             unread: Some(Unread::NoHost),
         }]
     } else {
-        view.endpoints.iter().map(host).collect()
+        view.hosts()
+            .map(|(_, endpoint, live)| host(endpoint, live))
+            .collect()
     };
     Listing { window, hosts }
 }
 
 /// What one endpoint's snapshot lists.
-fn host(endpoint: &Endpoint) -> Listed {
+fn host(endpoint: &Endpoint, live: &crate::state::LiveState) -> Listed {
     let host = Some(Host {
         id: endpoint.id.clone(),
         label: endpoint.label.clone(),
     });
-    let live = endpoint.live();
     let unread = if !endpoint.enabled() {
         Some(Unread::Disabled)
     } else {

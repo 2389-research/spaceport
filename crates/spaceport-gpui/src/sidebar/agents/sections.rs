@@ -19,7 +19,7 @@ pub(crate) enum Section {
 }
 
 impl Section {
-    pub(in crate::sidebar) fn of(
+    pub(crate) fn of(
         live: &LiveState,
         agent: &ClientShellAgent,
         now: u64,
@@ -38,14 +38,14 @@ impl Section {
                 {
                     Self::Quiet
                 }
-                Some(idle) => Self::Idle(idle.group(now)),
+                Some(idle) => Self::Idle(idle.minimum_group(now)),
                 None => Self::Idle(IdleAgeGroup::Unplaced),
             },
             AgentStatus::Unknown => Self::Other,
         }
     }
 
-    pub(in crate::sidebar) fn heading(self) -> (&'static str, String) {
+    pub(crate) fn heading(self) -> (&'static str, String) {
         match self {
             Self::Waiting => ("agents-waiting", fl!("sidebar-agents-waiting")),
             Self::Working => ("agents-working", fl!("sidebar-agents-working")),
@@ -109,7 +109,7 @@ impl SpaceportWindow {
 }
 
 pub(in crate::sidebar) fn age_label(idle: IdleObservation, now: u64) -> Option<String> {
-    if idle.group(now) == IdleAgeGroup::Unplaced {
+    if idle.minimum_group(now) == IdleAgeGroup::Unplaced {
         return None;
     }
     let minutes = now.saturating_sub(idle.first_observed_ms) / 60_000;

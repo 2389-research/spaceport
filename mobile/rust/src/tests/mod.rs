@@ -277,6 +277,8 @@ mod direct_terminal;
 
 mod briefing_roster;
 mod cell_fields;
+#[cfg(unix)]
+mod diagnostic_agents;
 mod key_names;
 mod last_screen;
 mod liveness;
@@ -284,5 +286,12 @@ mod new_terminal;
 mod pane_tools;
 mod reconnect;
 mod roster_observation;
+#[cfg(unix)]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "2026-12-25: the shared Unix test sandbox launches an explicit disposable Herdr binary"
+)]
+#[path = "../../../../crates/test-support/sandbox.rs"]
+mod sandbox;
 mod sleep;
 mod workspace_creation;
