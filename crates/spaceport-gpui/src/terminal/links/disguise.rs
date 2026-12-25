@@ -151,7 +151,11 @@ impl<'a> LinkArea<'a> {
                 .collect(),
             first: blank(0..start),
             last: blank(end..cells.len()),
-            full: end == cells.len(),
+            // Linked blanks after the text do not wrap it.
+            full: (start..cells.len())
+                .rev()
+                .find(|&i| !continuing[i])
+                .is_some_and(|i| i < end && !shown(&cells[i]).trim().is_empty()),
         })
     }
 

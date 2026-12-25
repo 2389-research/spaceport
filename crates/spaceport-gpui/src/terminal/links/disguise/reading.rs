@@ -193,6 +193,10 @@ impl<'a> Link<'a> {
                 .iter()
                 .any(|address| address.reading == Reading::Agrees)
         };
+        // One site named on row after row.
+        if (first..last + 1).all(agrees) {
+            return true;
+        }
         let labels = |mut rows: Range<usize>| rows.all(|index| plain_label(text(index)));
         (agrees(last) && labels(first..last))
             || (agrees(first)
@@ -247,30 +251,37 @@ fn addresses(text: &str, url: &WebUrl) -> Vec<Address> {
             })
         })
         .collect();
-    if let Some(word) = alone.filter(|word| schemes(&text[word.clone()]).next().is_none()) {
-        let sites = bare_sites(&text[word.clone()], url);
-        found.extend(
-            sites
-                .into_iter()
-                .filter_map(|at| address(text, word.start + at, "", word.end, url)),
-        );
+    if let Some(word) = alone {
+        // Another address may follow in the path, which ends where it does.
+        let before = schemes(&text[word.clone()])
+            .next()
+            .map_or(word.end, |(at, _)| word.start + at);
+        let sites = bare_sites(&text[word.start..before], url);
+        found.extend(sites.into_iter().filter_map(|at| {
+            address(text, word.start + at, "", before, url).map(|site| Address {
+                end: word.end,
+                ..site
+            })
+        }));
     }
     found
 }
 
 /// Where each site without a scheme starts in `word`, before any path.
 fn bare_sites(word: &str, url: &WebUrl) -> Vec<usize> {
-    let name = raw_authority(word);
+    // A browser skips slashes before a host.
+    let lead = word.len() - word.trim_start_matches(['/', '\\']).len();
+    let name = raw_authority(&word[lead..]);
     let start = name.find(char::is_alphanumeric).unwrap_or(name.len());
     if same_site(&name[start..], url) {
-        return vec![start];
+        return vec![lead + start];
     }
     // A name and a host is a mail address.
     if name.contains('@') {
         return Vec::new();
     }
     let mut sites = Vec::new();
-    let mut start = 0;
+    let mut start = lead;
     for part in name.split_inclusive(|c: char| !in_host(c) || c == ':') {
         let lead = part.find(char::is_alphanumeric).unwrap_or(part.len());
         if names_site(authority(&part[lead..])) {
@@ -295,7 +306,9 @@ fn address(
     url: &WebUrl,
 ) -> Option<Address> {
     let rest = text.get(start + scheme.len()..end)?;
-    let host = start + scheme.len()..start + scheme.len() + host_text(rest, url).len();
+    let from = end - rest.trim_start_matches(['/', '\\']).len();
+    let rest = &text[from..end];
+    let host = from..from + host_text(rest, url).len();
     (!raw_authority(rest).is_empty()).then(|| Address {
         start,
         scheme,
