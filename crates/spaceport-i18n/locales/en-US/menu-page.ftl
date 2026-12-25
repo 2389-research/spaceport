@@ -34,6 +34,7 @@ menu-page-rename-pane = Rename pane
 menu-page-rename-tab = Rename tab
 menu-page-tab = Tab
 menu-page-tab-or-pane = Tab or pane
+menu-page-tab-panes = Tab panes
 menu-page-rename-tab-or-pane = Rename tab or pane
 menu-page-themes = Themes
 menu-page-version-mismatch = Version mismatch

@@ -10,7 +10,6 @@ fn name<T>(result: &Result<T>) -> &'static str {
         Ok(_) => "a complete read",
         Err(Error::Incompatible(_)) => "an unsupported revision",
         Err(Error::MissingMethod(_)) => "a missing method",
-        Err(Error::Version) => "another server version",
         Err(_) => "another error",
     }
 }
@@ -64,9 +63,9 @@ fn an_advertised_catalog_that_lacks_a_method_names_that_method() {
 
 #[test]
 fn a_revision_this_client_does_not_speak_is_refused_with_its_number() {
-    // An older server, a newer one and another build all fail before any read
-    // is trusted, and each keeps the value the server sent.
-    for revision in [29, 30, 32] {
+    // An older server fails before any read is trusted, and keeps the value it
+    // sent. A newer one is settled by the handshake, not by its own number.
+    for revision in [0, 29, 30] {
         let mut value = roster::sample();
         value["api_revision"] = json!(revision);
         match Roster::decode(value.to_string().as_bytes()) {
@@ -74,12 +73,6 @@ fn a_revision_this_client_does_not_speak_is_refused_with_its_number() {
             other => panic!("revision {revision} read as {}", name(&other)),
         }
     }
-    let mut other = roster::sample();
-    other["rex_version"] = json!("1.1.0");
-    assert!(matches!(
-        Roster::decode(other.to_string().as_bytes()),
-        Err(Error::Version)
-    ));
 }
 
 #[test]
@@ -111,13 +104,16 @@ fn two_builds_side_by_side_each_decode_on_their_own_revision() {
 #[test]
 fn an_upgrade_and_a_downgrade_are_refused_or_accepted_by_revision() {
     // The same device before and after a rolling upgrade: revision 30 is
-    // refused, revision 31 with the expected server version is read, and a
-    // revision 31 build with another server version is refused by name.
+    // refused, and any build from revision 31 on is read, whatever its version.
     for (revision, version, expected) in [
         (30, "1.0.0", "an unsupported revision"),
         (30, "1.0.1", "an unsupported revision"),
-        (31, "1.0.0", "another server version"),
-        (31, "1.1.0", "another server version"),
+        (31, "1.0.0", "a complete read"),
+        (69, "1.1.0-preview.4", "a complete read"),
+        (69, "", "another error"),
+        (69, "1.1.0\n", "another error"),
+        (69, &"1".repeat(128), "a complete read"),
+        (69, &"1".repeat(129), "another error"),
         (31, "1.0.1", "a complete read"),
     ] {
         let mut value = roster::sample();

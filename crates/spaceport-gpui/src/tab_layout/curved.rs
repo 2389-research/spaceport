@@ -68,6 +68,7 @@ impl TabLayout for Curved {
         cx: &TabContext<'_>,
     ) -> Stateful<Div> {
         let TabFace {
+            card: _,
             label,
             mark,
             zoomed,

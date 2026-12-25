@@ -25,7 +25,7 @@ mod occupied;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 mod rex;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
-pub(super) use rex::status as rex_status;
+pub(crate) use rex::{state_text as rex_state_text, status as rex_status};
 mod rows;
 mod settle;
 

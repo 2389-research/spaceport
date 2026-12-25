@@ -527,6 +527,16 @@ impl SpaceportWindow {
         Run::Done
     }
 
+    pub(super) fn command_show_tab_panes(
+        &mut self,
+        _command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Run {
+        self.show_tab_panes(window, cx);
+        Run::Done
+    }
+
     pub(super) fn command_rename_pane(
         &mut self,
         _command: Command,

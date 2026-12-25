@@ -19,7 +19,7 @@ fn device(id: &str) -> Device {
         state: State::Stale,
         failure: Some(Failure::StaleRoster),
         api_revision: Some(EXPECTED_API_REVISION),
-        rex_version: Some(EXPECTED_SERVER_VERSION.into()),
+        rex_version: Some(TESTED_SERVER_VERSIONS[0].into()),
         capability_gaps: Vec::new(),
         abilities: Vec::new(),
         last_verified: Some(LastVerified {

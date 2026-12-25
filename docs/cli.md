@@ -468,11 +468,12 @@ the binding resolves to. Naming `NAME` is the confirmation, as naming a tab is
 for `tab close`. The preview decides what is launched: a preset whose preview
 marks a step unsupported, or whose binding is stale or ambiguous, is refused
 with exit 1 before the app is asked, so nothing smaller than what was saved is
-ever started in its place. The request is one `session.create`, written once on
+ever started in its place. The request is one `session.create` on
 a fresh verified connection, under the same operation ledger as `run
-new_workspace` and `rex end`: a lost reply is read back from the device's own
-roster and never sent again, and a launch while another request is out is
-refused rather than queued. The command prints the receipt `rex end` prints.
+new_workspace` and `rex end`. On Rex 1.0.1 and 1.1.0-preview.4, the app may retry a lost
+creation once with the same key. Other builds get one request without a key.
+Without a receipt, the app checks the roster and leaves any candidate for review.
+A launch while another request is out is refused. The command prints the receipt `rex end` prints.
 `created` names the workspace and terminal it made. `partial` names the
 workspace that appeared without proof of the request, and `needs_review` says
 the request may still be running; neither is a reason to launch again, so
@@ -703,17 +704,23 @@ its `transport` (`local`, `ssh` or `tailscale`), its `state` and `failure`.
 
 The six failures stay apart: `unreachable` (the transport never reached a
 server), `authorization_denied` (the server answered and refused this caller),
-`changed_identity` (the server, account or instance is not the one saved for
-it), `incompatible_api` (another api revision, server version or method set),
+`changed_identity` (the saved host, account or login differs, its peer is not
+trusted, or the instance changed within a connection), `incompatible_api` (the server cannot serve API 31 or
+lacks a required method),
 `stale_roster` (the connection ended with an earlier roster standing, so panes
 show the last verified state) and `terminal_only` (the roster is live and the
 screen or input channel failed, so the pane is what is stale). A device also
-reports its `api_revision` and `rex_version` (this client speaks 31 and
-`1.0.1`), its `capability_gaps` (`roster`, `screens`, `input`), the
-`last_verified` roster time and its `age_seconds`, its `latency_ms` (a probe's
+reports its `api_revision` and `rex_version` (the newest revision that server
+speaks, which may be above the 31 this client uses; the text output marks a
+version nobody has checked as `untested`), its `capability_gaps` (`roster`,
+`screens`, `input`), the `last_verified` roster time and its `age_seconds`, its `latency_ms` (a probe's
 whole opening, absent without one), each channel's `state`, and at most eight
 `recovery` records, newest last. `next_steps` are the app's own sentences, and
 they name a device by report ID only.
+
+The report shows release numbers like `1.2.0` and previews like `1.1.0-preview.4`.
+It replaces other version text with `redacted` in both JSON and plain text.
+This keeps paths, account names and build metadata out of shared reports.
 
 Each device also carries `abilities`: one entry for every action, in the same
 order for every device, and a `refusal` naming the proof that action lacks
@@ -774,8 +781,8 @@ hold, that the user opted into connecting automatically and whose address is
 not waiting for the app's confirmation, is opened by the watch itself, so a
 windowless run recovers it on the same curve: a lost connection is waited out
 and opened again, and a device that answered before keeps its last roster
-while it does. A device whose identity changed, refused this client or speaks
-another version stops on review: its line carries the `failure`, and it is
+while it does. A device whose identity changed, refused this client or cannot
+serve API 31 stops on review: its line carries the `failure`, and it is
 never opened again in this run. Nothing is replayed, no transport is changed
 and no saved record is rewritten. The watch hands a device back the moment the
 app holds it, and the app's row is the one printed then. A recovered device is

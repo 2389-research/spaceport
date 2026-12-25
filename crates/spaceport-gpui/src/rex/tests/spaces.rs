@@ -136,7 +136,7 @@ pub(in crate::rex) fn workspace_roster() -> spaceport_rex_client::Roster {
     roster
 }
 
-pub(in crate::rex) fn workspace_sample() -> Observation {
+pub(crate) fn workspace_sample() -> Observation {
     Observation::prepare(&workspace_roster()).unwrap()
 }
 

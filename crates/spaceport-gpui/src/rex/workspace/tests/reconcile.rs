@@ -1,5 +1,5 @@
 // ABOUTME: Record the fleet a New Workspace is judged against, before it is sent.
-// ABOUTME: Settle a lost reply only on one new workspace, never on a name or a count.
+// ABOUTME: Keep a single new workspace unconfirmed when its receipt is missing.
 use super::*;
 use crate::rex::tests::spaces::{rex_device, workspace_roster, workspace_sample};
 use spaceport_rex_runtime::operation::Settled;
@@ -50,7 +50,7 @@ fn a_request_records_its_device_identity_and_fleet_before_it_is_sent() {
     ));
     assert!(matches!(
         request.ticket.intent().settle(&roster_with("u", 1)),
-        Settled::Created(key) if key.0.as_ref() == "u" && key.1.as_ref() == "a"
+        Settled::Unconfirmed(id) if id.as_ref() == "u"
     ));
 }
 

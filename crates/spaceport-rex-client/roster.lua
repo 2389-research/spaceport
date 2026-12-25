@@ -22,8 +22,7 @@ local function identify()
     local identity = rex.call("server.whoami")
     local peer = identity.principal
     local listener = primary_listener(server.listeners)
-    assert(server.api_revision == 31 and version.api_revision == server.api_revision
-        and version.rex_version == "1.0.1", "unsupported Rex server")
+    assert(server.api_revision >= 31 and version.api_revision == server.api_revision, "unsupported Rex server")
     assert(listener
         and listener.transport == "unix" and listener.admission == "peer_credentials"
         and peer and peer.kind == "peer" and peer.transport == "unix", "expected a local Rex peer")

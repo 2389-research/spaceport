@@ -795,6 +795,7 @@ pub(crate) fn fixture_window(
         workspace_drag: None,
         device_drag: None,
         device_order: Vec::new(),
+        tab_cards: Default::default(),
         tab_drag: None,
         sidebar_split: None,
         sidebar_split_modified: false,

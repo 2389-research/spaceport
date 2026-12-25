@@ -396,3 +396,27 @@ fn key(typed: &'static str) -> gpui::KeyDownEvent {
         prefer_character_input: false,
     }
 }
+
+#[gpui::test]
+fn tab_cards_ignore_hidden_herdr_panes_after_a_move(cx: &mut TestAppContext) {
+    let (first, mut first_cx) = rex_windows(cx);
+    first.update_in(&mut first_cx, |view, _, _| {
+        view.live.snapshot = Some(Arc::new(
+            serde_json::from_str(include_str!(
+                "../../../../spaceport-protocol/tests/fixtures/endpoint-snapshot-v1.json"
+            ))
+            .unwrap(),
+        ));
+    });
+    assert!(pick(&first, &picked(), &mut first_cx));
+    let (second, mut second_cx) = move_to_new_window(&first, &mut first_cx, cx);
+    first.update_in(&mut first_cx, |view, window, cx| {
+        assert!(view.rex_moved(cx).is_some());
+        view.command(crate::controls::Command::ShowTabPanes, window, cx);
+        assert!(view.menu.page.is_none(), "the source opened hidden panes");
+    });
+    second.update_in(&mut second_cx, |view, window, cx| {
+        view.command(crate::controls::Command::ShowTabPanes, window, cx);
+        assert_eq!(view.menu.page, Some(crate::menu::Page::TabPanes));
+    });
+}

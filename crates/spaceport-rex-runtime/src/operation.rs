@@ -1,5 +1,5 @@
 // ABOUTME: Keep one device's operation ledger: the request it follows and the receipt it reported.
-// ABOUTME: Read a lost reply back from the fleet, and never replay a write whose outcome is unknown.
+// ABOUTME: Retry only keyed creations and never select a workspace from a roster guess.
 //!
 //! One device asks Rex for one workspace at a time. [`Intent`] is what the
 //! request asks for and the fleet it will be judged against, recorded from the
@@ -9,9 +9,10 @@
 //!
 //! The pending operation dies with its epoch (contract §5: no operation record
 //! survives one), while the last reported receipt stands: it reports what a
-//! person read, and the CLI quotes it. A write whose outcome is unknown is
-//! never replayed: [`reconcile`] reads the same verified device's own roster
-//! and looks for the effect its intent recorded.
+//! person read, and the CLI quotes it. An end whose outcome is unknown is
+//! never replayed, and only a keyed creation may be retried once.
+//! Then [`reconcile`] reads the same verified device's own roster and looks for
+//! the effect its intent recorded.
 
 use crate::{
     epoch::Epoch,
@@ -19,6 +20,8 @@ use crate::{
 };
 use spaceport_control_protocol::protocol::rex::{Effect, Operation, Receipt as Record};
 use spaceport_rex_client::{Roster, control::Pin};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use std::time::{Duration, Instant, SystemTime};
 use std::{
     collections::BTreeSet,
     fmt,
@@ -43,9 +46,11 @@ pub use crate::terminal::SessionKey as Key;
 /// fitting it changes no running work.
 ///
 /// It is also what a lost reply is settled against. The reservation the
-/// request runs under is the only key the window has: Rex publishes no
-/// idempotency token, so no key is stored or reused and no request is ever
-/// replayed. A reply that never arrived is read back from the fleet instead.
+/// request runs under is the only key the window has. A qualified creation carries a
+/// retry key of its own: Rex answers a repeat of that key with the first
+/// receipt, so one lost creation may be asked again before the fleet is read
+/// back. The key is never saved, reported or used for an end, which Rex gives
+/// no key.
 ///
 /// The intent holds the exact verified target, the operation identity and the
 /// intended effect, recorded before dispatch. A receipt quotes the identity
@@ -62,6 +67,9 @@ pub struct Intent {
     pin: Arc<Pin>,
     /// What the request asked Rex to change.
     effect: Effect,
+    /// Only servers with verified duplicate suppression get a retry key.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    key: Option<String>,
     /// The workspace an end or a move targets. Absent for a creation, which
     /// has no subject before Rex answers.
     subject: Option<Arc<str>>,
@@ -110,9 +118,6 @@ impl fmt::Display for OperationId {
 /// What one authoritative roster, read after a lost reply, says about the
 /// request.
 pub enum Settled {
-    /// Exactly one session appeared that the fleet did not hold before, and it
-    /// holds one terminal to open.
-    Created(Key),
     /// Exactly one session appeared, and what it holds does not prove it is
     /// this creation. The work is real and named, so a person reviews that
     /// workspace instead of asking Rex for a second one.
@@ -148,7 +153,6 @@ impl Settled {
     #[cfg(any(target_os = "macos", target_os = "linux", test))]
     fn answer(self) -> Result<Applied, Receipt> {
         match self {
-            Self::Created(key) => Ok(Applied::Created(key)),
             Self::Ended(subject) => Ok(Applied::Ended(subject)),
             Self::Moved(to) => Ok(Applied::Moved(to)),
             Self::DestinationGone => Err(Receipt::DestinationGone),
@@ -162,12 +166,19 @@ impl Intent {
     /// Record the effect and the fleet it will be judged against, taken from
     /// the last verified observation before anything is sent.
     pub fn record(target: String, pin: Arc<Pin>, sessions: impl Iterator<Item = Arc<str>>) -> Self {
+        // Negotiating API 31 alone does not prove support for retry keys.
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        let key = KEYED_BUILDS
+            .contains(&pin.rex_version.as_str())
+            .then(|| uuid::Uuid::new_v4().to_string());
         Self {
             id: OperationId::next(),
             target,
             pin,
             // Creation is the effect this constructor records.
             effect: Effect::CreateWorkspace,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            key,
             subject: None,
             transfer: None,
             baseline: sessions.collect(),
@@ -187,6 +198,8 @@ impl Intent {
             target,
             pin,
             effect: Effect::EndWorkspace,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            key: None,
             subject: Some(session_id),
             transfer: None,
             baseline: sessions.collect(),
@@ -209,6 +222,8 @@ impl Intent {
             target,
             pin,
             effect: Effect::TransferWindow,
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            key: None,
             subject: Some(session_id),
             transfer: Some(Transfer {
                 window: window_id,
@@ -304,7 +319,7 @@ impl Intent {
         }
     }
 
-    /// A creation is only ever one workspace that is not in the baseline.
+    /// Even one new shell may belong to another client. Name it only for review.
     fn settle_creation(&self, roster: &Roster) -> Settled {
         let mut added = roster
             .sessions
@@ -317,18 +332,7 @@ impl Intent {
         if added.next().is_some() {
             return Settled::Unsettled;
         }
-        let session_id: Arc<str> = session.session_id.as_str().into();
-        let mut live = session
-            .blocks
-            .iter()
-            .filter(|block| block.status.is_some() && block.window_id.is_some());
-        let Some(block) = live.next() else {
-            return Settled::Unconfirmed(session_id);
-        };
-        if live.next().is_some() {
-            return Settled::Unconfirmed(session_id);
-        }
-        Settled::Created((session_id, block.block_id.as_str().into()))
+        Settled::Unconfirmed(session.session_id.as_str().into())
     }
 
     /// A move is confirmed only by the destination workspace holding the tab
@@ -577,9 +581,9 @@ impl Session {
     }
 }
 
-/// Ask Rex for the effect `intent` recorded, exactly once, under
-/// `reservation`. A reply names what it created or refuses the request; a
-/// reply lost after the request left is read back instead, never sent again.
+/// Ask Rex for the effect `intent` recorded, under `reservation`. A reply names
+/// what it changed or refuses the request. A lost reply is read back instead.
+/// Only a creation is asked for again first, once, with its own retry key.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn apply(intent: &Intent, reservation: &Weak<()>) -> Result<Applied, Receipt> {
     match intent.effect() {
@@ -589,27 +593,118 @@ pub fn apply(intent: &Intent, reservation: &Weak<()>) -> Result<Applied, Receipt
     }
 }
 
-/// Ask Rex for a workspace exactly once, under `reservation`. A reply names
-/// what it created or refuses the request; a reply lost after the request left
-/// is read back instead, never sent again.
+/// How long after the first request a lost creation may still be asked again.
+/// Rex keeps a key for "a short time" and names no number. Version 1.0.1 was
+/// seen to keep one far longer than this (`evidence/rex-p1-mutation-reconciliation.md`).
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+const REPEAT_WITHIN: Duration = Duration::from_secs(15);
+
+/// Ask Rex for one workspace under `reservation`. A reply names what it created
+/// or refuses the request. A lost reply is asked for once more with the same
+/// key, then read back from the fleet.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn create(intent: &Intent, reservation: &Weak<()>) -> Result<Key, Receipt> {
+    create_within(
+        intent.key.as_deref(),
+        || RepeatWindow::open().closed(),
+        |key, expired| ask_creation(intent, key, reservation, expired),
+        || match reconcile(intent, reservation)? {
+            Applied::Created(key) => Ok(key),
+            Applied::Ended(_) | Applied::Moved(_) => Err(Receipt::NeedsReview),
+        },
+    )
+}
+
+/// The builds that passed the concurrent and lost-reply fixtures in
+/// `spaceport-rex-client/tests/rex_fixture.rs`. Run them before adding one.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+const KEYED_BUILDS: [&str; 2] = ["1.0.1", "1.1.0-preview.4"];
+
+/// The time in which a repeat may still be sent, by both clocks. The one behind
+/// `Instant` stops while the machine sleeps, and Rex goes on forgetting keys.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+struct RepeatWindow {
+    began: Instant,
+    wall: SystemTime,
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+impl RepeatWindow {
+    fn open() -> Self {
+        Self {
+            began: Instant::now(),
+            wall: SystemTime::now(),
+        }
+    }
+
+    /// Whether it has closed, asked again on every call.
+    fn closed(self) -> impl Fn() -> bool {
+        move || self.closed_at(Instant::now(), SystemTime::now())
+    }
+
+    /// A wall clock set back proves nothing about the time that passed.
+    fn closed_at(&self, now: Instant, wall: SystemTime) -> bool {
+        now.saturating_duration_since(self.began) >= REPEAT_WITHIN
+            || wall
+                .duration_since(self.wall)
+                .map_or(true, |passed| passed >= REPEAT_WITHIN)
+    }
+}
+
+/// Run `ask` with `key`, and once more with the same one when its reply was
+/// lost and the repeat has not `expired`. `ask` checks that last, just before
+/// it sends. Whatever a repeat answers other than a workspace, the first
+/// request may still have run, so `read_back` settles it.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn create_within<F: Fn() -> bool>(
+    key: Option<&str>,
+    open: impl Fn() -> F,
+    mut ask: impl FnMut(Option<&str>, &dyn Fn() -> bool) -> Result<Key, Receipt>,
+    read_back: impl FnOnce() -> Result<Key, Receipt>,
+) -> Result<Key, Receipt> {
+    // The client calls this after authentication, immediately before submit.
+    // A slow first connection must leave the full retry window available.
+    let window = std::cell::OnceCell::new();
+    match ask(key, &|| {
+        window.get_or_init(&open);
+        false
+    }) {
+        Err(Receipt::NeedsReview) => {}
+        answered => return answered,
+    }
+    let Some(expired) = window.get() else {
+        return read_back();
+    };
+    if key.is_none() || expired() {
+        return read_back();
+    }
+    ask(key, expired).or_else(|_| read_back())
+}
+
+/// Send one creation on a fresh connection to the exact server the intent was
+/// recorded against. [`Receipt::NeedsReview`] says the reply was lost.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn ask_creation(
+    intent: &Intent,
+    key: Option<&str>,
+    reservation: &Weak<()>,
+    expired: &dyn Fn() -> bool,
+) -> Result<Key, Receipt> {
     // Leave the connection under its setup deadline, and give its streams back
     // before any read that follows: dropping the selection cancels them.
-    let created = {
-        let connection =
-            spaceport_rex_client::device::connect_pending(&intent.target, reservation.clone())
-                .map_err(|_| Receipt::Undispatched)?;
-        if Pin::decode(&connection.pin).map_err(|_| Receipt::Undispatched)? != *intent.pin {
-            return Err(Receipt::Undispatched);
-        }
-        spaceport_rex_client::control::create_session(
-            connection.observer,
-            &connection.pin,
-            None,
-            || reservation.strong_count() == 0,
-        )
-    };
+    let connection =
+        spaceport_rex_client::device::connect_pending(&intent.target, reservation.clone())
+            .map_err(|_| Receipt::Undispatched)?;
+    if Pin::decode(&connection.pin).map_err(|_| Receipt::Undispatched)? != *intent.pin {
+        return Err(Receipt::Undispatched);
+    }
+    let created = spaceport_rex_client::control::create_session(
+        connection.observer,
+        &connection.pin,
+        None,
+        key,
+        || reservation.strong_count() == 0 || expired(),
+    );
     match created {
         Ok(created) => Ok((created.session_id.into(), created.block_id.into())),
         Err(spaceport_rex_client::Error::Control(
@@ -619,10 +714,7 @@ pub fn create(intent: &Intent, reservation: &Weak<()>) -> Result<Key, Receipt> {
         )) => Err(Receipt::Rejected),
         Err(spaceport_rex_client::Error::Control(
             spaceport_rex_client::control::Error::CreationUnknown(_),
-        )) => match reconcile(intent, reservation)? {
-            Applied::Created(key) => Ok(key),
-            Applied::Ended(_) | Applied::Moved(_) => Err(Receipt::NeedsReview),
-        },
+        )) => Err(Receipt::NeedsReview),
         Err(_) => Err(Receipt::Undispatched),
     }
 }
@@ -715,7 +807,7 @@ pub fn transfer(intent: &Intent, reservation: &Weak<()>) -> Result<Arc<str>, Rec
 
 /// Read the same verified device once more, on a fresh connection, because the
 /// reply to a request that may have run never arrived. The read is Rex's own
-/// roster, so a workspace it confirms is the one it changed.
+/// roster. A new session is a candidate only, even if it holds one terminal.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn reconcile(intent: &Intent, reservation: &Weak<()>) -> Result<Applied, Receipt> {
     let connection =

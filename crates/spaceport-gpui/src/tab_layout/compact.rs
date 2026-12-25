@@ -65,6 +65,7 @@ impl TabLayout for Compact {
         cx: &TabContext<'_>,
     ) -> Stateful<Div> {
         let TabFace {
+            card,
             label,
             mark,
             zoomed,
@@ -128,7 +129,7 @@ impl TabLayout for Compact {
             .flex_none()
             .flex()
             .cursor_pointer()
-            .when(!state.selected, |tab| {
+            .when(!state.selected && !card, |tab| {
                 tab.tooltip(move |_, cx| {
                     cx.new(|_| crate::menu::SettingsHint {
                         text: tooltip.clone(),

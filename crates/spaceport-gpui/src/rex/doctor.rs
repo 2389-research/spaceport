@@ -81,7 +81,7 @@ impl Doctor {
                         result: Some(ProbeResult::Ok),
                     };
                     device.api_revision = Some(*api_revision);
-                    device.rex_version = Some(rex_version.clone());
+                    device.rex_version = Some(reported_version(rex_version));
                     device.sessions = Some(*sessions);
                     device.blocks = Some(*blocks);
                     device.latency_ms = Some(*milliseconds);
@@ -128,6 +128,22 @@ impl Doctor {
         report.verdict = verdict(&report.devices);
         report.next_steps = next_steps(&report.devices);
         report
+    }
+}
+
+/// The peer can send arbitrary text. Only release and preview numbers belong
+/// in a shareable report. Keep the original version on the verified connection.
+fn reported_version(version: &str) -> String {
+    let numeric = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    let release = match version.split_once("-preview.") {
+        Some((release, preview)) if numeric(preview) => release,
+        _ => version,
+    };
+    let mut parts = release.split('.');
+    if parts.clone().count() == 3 && parts.all(numeric) {
+        version.into()
+    } else {
+        "redacted".into()
     }
 }
 
@@ -220,7 +236,7 @@ impl Candidate<'_> {
             state: roster,
             failure,
             api_revision: observed.map(|o| o.facts.api_revision),
-            rex_version: observed.map(|o| o.facts.rex_version.clone()),
+            rex_version: observed.map(|o| reported_version(&o.facts.rex_version)),
             capability_gaps: gaps,
             abilities: self.abilities.clone(),
             last_verified: observed.map(|o| LastVerified {
@@ -357,7 +373,10 @@ pub(crate) fn transport_of(target: &str) -> Option<Transport> {
 pub(crate) fn failure(error: &Error) -> Failure {
     match error {
         Error::Ssh(spaceport_rex_client::ssh::Error::InvalidPin(cause))
-            if matches!(cause.as_ref(), Error::Version | Error::Incompatible(_)) =>
+            if matches!(
+                cause.as_ref(),
+                Error::NoSharedRevision | Error::Incompatible(_)
+            ) =>
         {
             Failure::IncompatibleApi
         }
@@ -367,7 +386,7 @@ pub(crate) fn failure(error: &Error) -> Failure {
             spaceport_rex_client::ssh::Error::Identity
             | spaceport_rex_client::ssh::Error::InvalidPin(_),
         ) => Failure::ChangedIdentity,
-        Error::Incompatible(_) | Error::Version | Error::MissingMethod(_) => {
+        Error::Incompatible(_) | Error::NoSharedRevision | Error::MissingMethod(_) => {
             Failure::IncompatibleApi
         }
         // The server answered and does not serve a method this client asked
@@ -471,7 +490,7 @@ fn next_steps(devices: &[Device]) -> Vec<String> {
                 "{id}: the server or account is not the one saved for it; confirm it, then add the device again in Devices."
             )),
             Some(Failure::IncompatibleApi) => steps.push(format!(
-                "{id}: update Rex there or this Spaceport; the api revision or server version differs."
+                "{id}: update Rex there or this Spaceport; they share no API revision, or that Rex lacks a method this app needs."
             )),
             Some(Failure::StaleRoster) => steps.push(format!(
                 "{id}: reconnect it in Devices; its panes show the last verified state until then."

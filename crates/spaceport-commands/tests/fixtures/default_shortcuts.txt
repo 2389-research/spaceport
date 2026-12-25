@@ -295,6 +295,9 @@ settings windows: ctrl-shift-, ctrl-<
 show_session_identity linux: -
 show_session_identity macos: -
 show_session_identity windows: -
+show_tab_panes linux: -
+show_tab_panes macos: -
+show_tab_panes windows: -
 split_down linux: ctrl-alt-shift-d
 split_down macos: cmd-shift-d
 split_down windows: ctrl-alt-shift-d

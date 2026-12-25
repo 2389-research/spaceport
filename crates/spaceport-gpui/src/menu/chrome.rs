@@ -31,6 +31,7 @@ impl SpaceportWindow {
             self.close_about_frame(window, cx);
         }
         self.menu.reset();
+        self.tab_cards.close();
         self.apply_shared_theme(cx);
         self.menu.endpoint_target = (
             self.selection_epoch,
@@ -83,6 +84,7 @@ impl SpaceportWindow {
             self.menu.appear.state.keep(page, kept);
         }
         self.menu.reset();
+        self.tab_cards.close();
         self.apply_shared_theme(cx);
         window.focus(return_focus.as_ref().unwrap_or(&self.focus), cx);
         cx.notify();

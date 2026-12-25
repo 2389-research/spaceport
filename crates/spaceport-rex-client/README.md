@@ -1,6 +1,6 @@
 # Read or watch a Rex roster
 
-This diagnostic reads Rex 1.0.1 session and program metadata at API revision 31.
+This diagnostic reads Rex session and program metadata at API revision 31.
 Rust can read the control WebSocket directly. A separate mode checks samples from the official CLI.
 The opt-in desktop preview uses the control reader. Mobile clients do not use this crate.
 A server of another build is negotiated one device at a time; see [Keep working across Rex builds](#keep-working-across-rex-builds).
@@ -33,8 +33,9 @@ Spaceport keeps up to four recent, idle terminal connections, including the sele
 If a write is pending, Spaceport drops the connection on departure. It never replays keys.
 Disconnecting releases the attachments and leaves the shells running.
 If the transport drops, Spaceport opens an unchanged device again by itself and keeps the last
-verified screen until a fresh one arrives. A device whose account, server or version changed needs
-**Reconnect** in the workspace, which verifies the host again. Neither path replays a keystroke.
+verified screen until a fresh one arrives. Compatible upgrades follow the same rule.
+A changed identity, denied access or incompatible API requires **Reconnect** in the workspace.
+After a server restart, select a terminal again before typing. Neither path replays a keystroke.
 
 Passive text exports omit images. Click an image-only pane once to load its terminal stream.
 The decoder supports full-screen RGBA snapshots and direct RGBA tile updates on the alternate grid.
@@ -366,8 +367,8 @@ Each device is negotiated on its own and answers for itself.
 
 | What this client needs | Value | On another value |
 | --- | --- | --- |
-| API revision | `31` | the device is refused as `incompatible_api` before any read is trusted |
-| Server version | `1.0.1` | the same refusal |
+| API revision | `31`, agreed in the handshake. A newer server may keep serving it | the device is refused as `incompatible_api` before any read is trusted. A sample taken through Rex's own CLI has no handshake with this client, so it proves only that the server speaks 31 or later |
+| Server version | 1 to 128 bytes, including a non-whitespace character and no control characters | `rex doctor` reports `changed_identity` for invalid text. The version number alone never causes a refusal. `rex doctor` marks a version nobody has checked as `untested` |
 | Control protocol | `rex.control.v1` | the connection closes before the handshake completes |
 | Methods | the calls in `src/api.rs` and the terminal's `program_status` | `--check-api` names the one a catalog lacks, and a server answering `method_not_found` is `incompatible_api`, not an unreachable device |
 | A field this client does not know | any | ignored, so a server that adds one keeps every read it already had |

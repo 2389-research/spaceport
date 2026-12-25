@@ -11,7 +11,9 @@ use crate::notification_mutes::Silenced;
 use crate::sidebar::Indicators;
 use crate::tab_layout::{Lead, Probe, TabContext, TabFace, TabLabel, TabShape};
 use crate::titlebar::Ends;
-use crate::window::SpaceportWindow;
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+use crate::window::tab_card::rex::RexTab;
+use crate::window::{SpaceportWindow, tab_card::CardTab};
 use gpui::{prelude::*, *};
 use spaceport_client::protocol::ClientShellSnapshot;
 use std::collections::{HashMap, HashSet};
@@ -207,6 +209,7 @@ impl SpaceportWindow {
         for leaving in &leaving {
             places.insert(leaving.index.min(places.len()), None);
         }
+        let spots = self.tab_cards.spots.clone();
         let scroll = self.strip_scroll(slot.id);
         let drag = self.strip_drag(slot.id, &places, &scroll, measured.now);
         if drag.as_ref().is_some_and(|drag| drag.moving) {
@@ -215,6 +218,7 @@ impl SpaceportWindow {
         let mut entries: Vec<AnyElement> = built
             .into_iter()
             .map(|(tab_pick, tab)| {
+                let tab = spots.tab(tab, (&tab_pick).into(), slot.id);
                 let selected = measured.pick.as_ref() == Some(&tab_pick);
                 let tab = match &body_placer {
                     Some(placer) if selected => tab.child(placer.target()),
@@ -267,6 +271,7 @@ impl SpaceportWindow {
                 let clicked = key.clone();
                 let target = monitor.device.as_deref().map(str::to_owned);
                 let id = format!("rex-{target:?}-{}", tab.id.as_deref().unwrap_or(&key.1));
+                let card = CardTab::Rex(RexTab::new(target.as_deref(), tab));
                 let label = if tab.id.is_none() {
                     format!("{} · {}", tab.label, fl!("sidebar-rex-detached"))
                 } else {
@@ -281,6 +286,7 @@ impl SpaceportWindow {
                         .aria_selected(selected),
                 );
                 let face = TabFace {
+                    card: self.replaces_tooltip(&card, cx),
                     label: TabLabel::Plain(label.into()),
                     mark: crate::tab_layout::Mark::Herdr {
                         status: spaceport_client::protocol::AgentStatus::Unknown,
@@ -291,10 +297,12 @@ impl SpaceportWindow {
                     probe: Probe::Herdr(id),
                     close: None,
                 };
-                layout
-                    .tab(base, face, self.tab_state(selected, slot.id), &faces)
-                    // The tab names itself and the workspace it belongs to,
-                    // which are what the menu's two rows move.
+                let tab = layout.tab(base, face, self.tab_state(selected, slot.id), &faces);
+                faces
+                    .spots
+                    .tab(tab, card, slot.id)
+                    // Every tab of the workspace names the workspace, which
+                    // is what the menu's two rows move.
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, event: &MouseDownEvent, window, cx| {
@@ -440,6 +448,7 @@ impl SpaceportWindow {
                 .aria_selected(selected)
                 .map(|control| faces.stop(control));
             let face = TabFace {
+                card: self.replaces_tooltip(&CardTab::Herdr(id.clone()), cx),
                 label: label.clone(),
                 mark: herdr_mark(snapshot, tab),
                 zoomed: tab.zoomed,

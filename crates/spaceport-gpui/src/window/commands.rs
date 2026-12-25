@@ -408,6 +408,8 @@ impl SpaceportWindow {
         if self.menu.page.is_some() {
             return Ok(());
         }
+        // A shortcut never reaches the key listener that typing does.
+        self.dismiss_tab_card(cx);
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         if self.rex_visible(cx) {
             match crate::rex::route(command) {
