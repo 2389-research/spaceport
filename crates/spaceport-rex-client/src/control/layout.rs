@@ -37,14 +37,15 @@ pub fn end_session(
         return Err(Error::Cancelled.into());
     }
     let target = json!({"session_id": session_id});
-    attach(&mut control, session_id, &target)?;
-    let ended = if cancelled() {
-        Err(Error::Cancelled.into())
-    } else {
+    let ended = attach(&mut control, session_id, &target).and_then(|()| {
+        if cancelled() {
+            return Err(Error::Cancelled.into());
+        }
         submit(&mut control, target.clone())
-    };
+    });
     if ended.is_err() {
-        // A dropped SSH pipe can leave a lost client in the session. Nothing is
+        // A dropped SSH pipe can leave a lost client in the session, and an
+        // attach with an invalid reply may still have joined it. Nothing is
         // sent after a lost reply: the pending request refuses the call.
         let _ = control.call("session.detach", target);
     }
