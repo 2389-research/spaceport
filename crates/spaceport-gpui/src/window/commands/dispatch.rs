@@ -200,6 +200,10 @@ const ROWS: &[Row] = &[
         run: SpaceportWindow::command_quit,
     },
     Row {
+        takes: |command| matches!(command, Command::ShowTabPanes),
+        run: SpaceportWindow::command_show_tab_panes,
+    },
+    Row {
         takes: |command| matches!(command, Command::RenameTab),
         run: SpaceportWindow::command_rename_tab,
     },

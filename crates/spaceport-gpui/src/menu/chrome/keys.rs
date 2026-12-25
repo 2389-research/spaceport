@@ -88,6 +88,10 @@ impl SpaceportWindow {
             self.tab_menu_key(event, window, cx);
             return;
         }
+        if self.menu.page == Some(Page::TabPanes) {
+            self.tab_panes_key(event, window, cx);
+            return;
+        }
         if self.menu.page == Some(Page::Group) {
             self.group_menu_key(event, window, cx);
             return;

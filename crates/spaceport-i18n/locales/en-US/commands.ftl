@@ -75,6 +75,7 @@ commands-reveal-covered-text = Reveal Covered Text
 commands-sessions = Sessions
 commands-settings = Settings
 commands-show-session-identity = Show Session Identity
+commands-show-tab-panes = Show Tab Panes
 commands-split-down = Split Down
 commands-split-editor = Split Editor
 commands-split-right = Split Right

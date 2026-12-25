@@ -56,6 +56,13 @@ Only explicit disposable test fixtures may launch a test server.
 - On iOS, `AgentSectionsTests` covers saved and live ages in `HostProfiles.swift` and `SessionStatusSnapshot.swift`.
   Android’s `AgentBoardTest` and `AgentListSearchTest` cover `AgentCatalog.kt`, `AgentBoard.kt` and `AgentPicker.kt`.
 
+## Tab card checks
+
+- Run `cargo test --locked -p spaceport-gpui --bin spaceport -- tab_card` for `src/window/tab_card.rs` and `src/window/tab_card/`.
+  This covers the rows, the resting pointer, the keyboard list and a peer that must hear nothing until a row is chosen.
+  On macOS, the `native_local_controls` live test rests a pointer on two tabs in `src/smoke_local_controls/tab_card.rs`.
+  Set `HERDR_TEST_LOCAL_CONTROLS_CAPTURE` to a private absolute directory to capture the open cards.
+
 ## Machine-checked rules
 
 `just ci` runs these; CI runs them on code pull requests, though the checks job

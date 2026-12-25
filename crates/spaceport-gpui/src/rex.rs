@@ -35,7 +35,7 @@ pub(crate) mod recovery;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod restore;
 mod spaces;
-pub(crate) use spaces::Space;
+pub(crate) use spaces::{Space, Tab};
 mod panes;
 use std::{collections::VecDeque, sync::Arc};
 

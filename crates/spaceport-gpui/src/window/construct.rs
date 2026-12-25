@@ -242,6 +242,7 @@ impl SpaceportWindow {
             status_bar_visible,
             strip_navigation_fits: true,
             surface_signal,
+            tab_cards: Default::default(),
             tab_drag: None,
             terminal_mouse: None,
             theme: startup.theme,

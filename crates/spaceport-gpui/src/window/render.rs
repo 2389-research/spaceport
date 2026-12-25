@@ -101,6 +101,7 @@ impl Render for SpaceportWindow {
     /// the first step changes anything; the rest read what it left.
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.tick_frame(window, cx);
+        self.tab_cards.spots.clear();
         let (paint, areas) = self.prepare_frame(window, cx);
         let terminal = self.terminal_area(paint, window, cx);
         let body = self.render_body(areas, terminal, window, cx);
@@ -637,6 +638,9 @@ impl SpaceportWindow {
         let zen = self.zen_layout();
         let root = div()
             .capture_key_down(cx.listener(Self::application_menu_shortcut))
+            // Typing closes a hovering card and still reaches its pane. This is
+            // first, as the chrome keeps some keys to itself.
+            .capture_key_down(cx.listener(|this, _, _, cx| this.dismiss_tab_card(cx)))
             .capture_key_down(cx.listener(Self::chrome_focus_key))
             // The badge's one key: Escape dismisses its tooltip before the pane
             // reads it, and every other key is the pane's.
@@ -646,7 +650,10 @@ impl SpaceportWindow {
             // stops the event on its way past.
             .capture_key_up(cx.listener(Self::identity_key_up))
             .on_modifiers_changed(cx.listener(Self::double_shift_modifiers))
-            .capture_any_mouse_down(cx.listener(|this, _, _, _| this.shift_taps.cancel()))
+            .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, cx| {
+                this.shift_taps.cancel();
+                this.tab_card_pointer(event.position, cx);
+            }))
             // Shift-taps are cancelled wherever the pointer goes in the
             // window, which an element of its own sees before any row does.
             .child({
@@ -656,10 +663,12 @@ impl SpaceportWindow {
                     move |bounds, _, _| menu_bounds.set(bounds),
                     move |_, _, window, _| {
                         let scroll_entity = entity.clone();
-                        window.on_mouse_event(move |_: &ScrollEvent, phase, _, cx| {
+                        window.on_mouse_event(move |event: &ScrollEvent, phase, _, cx| {
                             if phase == DispatchPhase::Capture {
-                                let _ =
-                                    scroll_entity.update(cx, |this, _| this.shift_taps.cancel());
+                                let _ = scroll_entity.update(cx, |this, cx| {
+                                    this.shift_taps.cancel();
+                                    this.tab_card_pointer(event.position, cx);
+                                });
                             }
                         });
                         let entity = entity.clone();
@@ -823,6 +832,7 @@ impl SpaceportWindow {
         // At the window's foot in every layout: under the traffic lights
         // it would hide them, and one place is easier to find.
         .when(!zen, |root| root.children(self.render_worktree_banner()))
+        .children(self.render_tab_card(window, cx))
         .children(self.render_tab_ghost(cx))
         .children(self.render_toasts(window, cx))
         .children(self.render_file_transfer(window, cx))

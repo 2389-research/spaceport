@@ -467,6 +467,7 @@ fn keybind_section(command: Command) -> usize {
         | Command::MoveTabPrevious
         | Command::MoveTabNext
         | Command::RenameTab
+        | Command::ShowTabPanes
         | Command::SwapLeft
         | Command::SwapRight
         | Command::SwapUp

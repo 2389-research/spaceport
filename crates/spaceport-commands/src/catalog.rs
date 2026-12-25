@@ -184,6 +184,8 @@ catalog! {
     MoveTabPrevious, "move_tab_previous", "commands-move-tab-previous", mac: [], linux: [];
     MoveTabNext, "move_tab_next", "commands-move-tab-next", mac: [], linux: [];
     RenameTab, "rename_tab", "commands-rename-tab", mac: [], linux: [];
+    /// Lists the panes of the tab in use, as resting the pointer on it does.
+    ShowTabPanes, "show_tab_panes", "commands-show-tab-panes", mac: [], linux: [];
     FocusLeft, "focus_left", "commands-focus-left",
         mac: ["cmd-alt-left"], linux: ["ctrl-alt-shift-left"];
     FocusRight, "focus_right", "commands-focus-right",

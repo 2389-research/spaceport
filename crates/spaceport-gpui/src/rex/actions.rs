@@ -143,6 +143,7 @@ pub(crate) fn route(command: Command) -> Route {
         | HideSessionIdentity
         | ShowSessionIdentity
         | RevealCoveredText
-        | PeekSessionIdentity => Route::Local,
+        | PeekSessionIdentity
+        | ShowTabPanes => Route::Local,
     }
 }

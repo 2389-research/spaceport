@@ -54,6 +54,7 @@ mod server_keys;
 mod sound;
 mod status_bar;
 pub(crate) mod system_notifications;
+pub(crate) mod tab_card;
 mod tab_drag;
 #[cfg(target_os = "macos")]
 mod tab_float;
@@ -408,6 +409,8 @@ pub(crate) struct SpaceportWindow {
     /// Notified in place of this view by a surface-only update, which redraws
     /// the window while the cached sidebar keeps its layout.
     pub(crate) surface_signal: Entity<SurfaceSignal>,
+    /// The card over the tab the pointer rests on; see `window::tab_card`.
+    pub(crate) tab_cards: tab_card::TabCards,
     /// A press on a tab that may lift it for reordering.
     pub(crate) tab_drag: Option<tab_drag::TabDrag>,
     pub(crate) terminal_mouse: Option<mouse::Gesture>,
@@ -803,6 +806,7 @@ impl SpaceportWindow {
         );
         self.poll_device_setup(window, cx);
         self.poll_hover_menu(std::time::Instant::now(), window, cx);
+        self.poll_tab_card(std::time::Instant::now(), window, cx);
         let now = std::time::Instant::now();
         let notices_expired = self.expire_status_notices(now);
         if self.tick_flash(now) || notices_expired {
