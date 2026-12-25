@@ -6,6 +6,47 @@ import XCTest
 
 final class AgentPickerTests: XCTestCase {
     @MainActor
+    func testRowShowsTheAgentOnceWithAndWithoutATerminalTitle() {
+        let row = AgentSelectorLabel(name: "Scout", terminalTitle: nil, workspace: "Atlas", tab: "Client",
+                                     font: .body, paneTitle: "Search")
+        XCTAssertEqual(String(row.heading.characters), "Search · Scout")
+        XCTAssertEqual(String(row.context.characters), "Atlas › Client")
+        var titled = AgentSelectorLabel(name: "Scout", terminalTitle: "Index the project", workspace: "Atlas",
+                                        tab: "Client", font: .body, paneTitle: "Search")
+        XCTAssertEqual(String(titled.context.characters), "Atlas › Client · Scout")
+        titled.paneTitle = "Scout"
+        XCTAssertEqual(String(titled.context.characters), "Atlas › Client")
+    }
+
+    @MainActor
+    func testLargeSidebarTextCanWrapInsteadOfClippingTheAgentName() {
+        let row = GoToPane(workspace: .init(id: "w", label: "Atlas", status: "blocked"),
+                           tab: .init(id: "t", workspaceId: "w", label: "Client", status: "blocked"),
+                           pane: .init(stateChangeSeq: nil, agentName: "Orbit", id: "p", tabId: "t", label: "API", status: "blocked"))
+        func height(_ width: CGFloat) -> CGFloat {
+            let label = GoToPaneRow(row: row, address: SSHAddress(hostname: "example.test", port: 22, username: "pilot"),
+                                    here: false, sidebar: true, searching: false, age: "now")
+            let host = UIHostingController(rootView: label.dynamicTypeSize(.accessibility2))
+            return host.sizeThatFits(in: CGSize(width: width, height: 600)).height
+        }
+        // At 232 pt both the heading and the path need to wrap.
+        XCTAssertGreaterThan(height(232), height(640) + 50)
+    }
+
+    @MainActor
+    func testRailDistinguishesAgentsWithTheSameMarkAndName() {
+        let rows = ["Scout", "Orbit", "Scout"].enumerated().map { index, name in
+            GoToPane(workspace: .init(id: "w", label: "Atlas", status: "working"),
+                     tab: .init(id: "t", workspaceId: "w", label: "Client", status: "working"),
+                     pane: .init(stateChangeSeq: nil, agentName: name, id: String(index), tabId: "t",
+                                 label: ["Search", "API", "Docs"][index], status: index == 2 ? "idle" : "working",
+                                 agentIdentity: "codex"))
+        }
+        let captions = AgentRail.captions(in: AgentRail.groups(rows))
+        XCTAssertEqual(captions, ["0": "Search", "1": "Orbit", "2": "Docs"])
+    }
+
+    @MainActor
     func testSidebarSummaryUsesTheNonemptyRosterGroups() {
         let workspace = MobileWorkspace(id: "w", label: "Mission", status: "idle")
         let tab = MobileTab(id: "t", workspaceId: "w", label: "1", status: "idle")
@@ -157,5 +198,32 @@ final class AgentPickerTests: XCTestCase {
         XCTAssertNil(cache.lastSeen(pane: "c", boot: "new"))
         let long = try XCTUnwrap(PanePreviewCache.excerpt(String(repeating: "🚀", count: 10_000)))
         XCTAssertLessThanOrEqual(long.utf8.count, 4096)
+    }
+}
+
+extension AgentPickerTests {
+    func testBrowserFocusSurvivesOnlyWithinTheAttachedSessionAndBoot() throws {
+        let sessionID = UUID()
+        var view = MobileView(version: 1, bootId: "boot", workspaces: [.init(id: "w", label: "Atlas", status: "idle")],
+                              tabs: [.init(id: "t", workspaceId: "w", label: "Client", status: "idle")],
+                              panes: [.init(stateChangeSeq: nil, agentName: "Scout", id: "4", tabId: "t",
+                                            label: "4", status: "idle", agentIdentity: "claude")], paneMap: nil,
+                              focusedWorkspace: "w", focusedTab: "t", focusedPane: "4", terminal: nil, inputTarget: nil,
+                              error: nil, disconnected: false, hostChallenge: nil, goToPending: false, goToArrival: nil)
+        let saved = try XCTUnwrap(SessionStatusSnapshot(view: view).agents?.first)
+        let here = HomeAgent.ID(sessionID: sessionID, bootId: saved.bootId, paneId: saved.paneId)
+        XCTAssertEqual(HomeAgent.ID.focused(in: view, sessionID: sessionID), here)
+        XCTAssertNotEqual(HomeAgent.ID.focused(in: view, sessionID: UUID()), here)
+        XCTAssertNil(HomeAgent.ID.focused(in: nil, sessionID: sessionID))
+        view.bootId = "restarted"
+        XCTAssertNotEqual(HomeAgent.ID.focused(in: view, sessionID: sessionID), here)
+        view.disconnected = true
+        XCTAssertNil(HomeAgent.ID.focused(in: view, sessionID: sessionID))
+        view.disconnected = false
+        view.focusedWorkspace = "other"
+        XCTAssertNil(HomeAgent.ID.focused(in: view, sessionID: sessionID))
+        view.focusedWorkspace = "w"
+        view.focusedPane = "removed"
+        XCTAssertNil(HomeAgent.ID.focused(in: view, sessionID: sessionID))
     }
 }

@@ -30,6 +30,13 @@ enum SessionLayout {
         case compact
     }
     enum BrowserPlacement { case compact, sidebar }
+    /// A nil inset leaves keyboard avoidance and the phone home indicator to SwiftUI.
+    static func bottomClearance(wide: Bool, verticalToolbar: Bool, keyboard: Bool,
+                                composing: Bool, safeArea: CGFloat) -> CGFloat? {
+        guard (wide || verticalToolbar) && !keyboard && !composing else { return nil }
+        return min(verticalToolbar ? 8 : 12, safeArea)
+    }
+
     static let composerWidth: CGFloat = 360
 
     static func sidebarWidth(in width: CGFloat, regular: Bool) -> CGFloat? {
@@ -47,6 +54,14 @@ enum SessionLayout {
     static func sidebar(width: CGFloat, regular: Bool, keyboard: Bool, composing: Bool, userCollapsed: Bool) -> Sidebar {
         guard !composing, let full = sidebarWidth(in: width, regular: regular) else { return .hidden }
         return keyboard || userCollapsed ? .rail : .full(full)
+    }
+
+    static func paneStripWidth(width: CGFloat, panes: Int, verticalToolbar: Bool) -> CGFloat {
+        // Leave 120 points for the title, 16 for margins and 4 for gaps around the strip.
+        // Each inline action occupies a 44-point target and a 2-point gap.
+        let available = width - 140 - (verticalToolbar ? 0 : 4 * 46)
+        let visible = min(panes, 3, max(1, Int(available / 44)))
+        return CGFloat(visible * 44)
     }
 
     static func keyRow(width: CGFloat, keyCount: Int, hardwareKeyboard: Bool = false) -> KeyRow {
@@ -67,6 +82,25 @@ enum SessionLayout {
     /// The caller has already reserved the history buttons.
     static func keysPerPage(width: CGFloat, hardwareKeyboard: Bool = false) -> Int {
         max(1, Int((width - 68 - 8) / (hardwareKeyboard ? 44 : 36)))
+    }
+
+    /// Move a split arrow cluster to the next page only when the same number of swipes still suffices.
+    static func keyPages(_ keys: [TerminalKey], capacity: Int) -> [[TerminalKey]] {
+        let limit = max(1, capacity)
+        let arrows: Set<TerminalKey> = [.left, .up, .down, .right]
+        var pages: [[TerminalKey]] = []
+        var start = 0
+        while start < keys.count {
+            var end = min(start + limit, keys.count)
+            if end < keys.count, arrows.contains(keys[end]), arrows.contains(keys[end - 1]) {
+                let cluster = keys[start..<end].lastIndex { !arrows.contains($0) }.map { $0 + 1 } ?? start
+                let remainingPages = (keys.count - end + limit - 1) / limit
+                if cluster > start, keys.count - cluster <= remainingPages * limit { end = cluster }
+            }
+            pages.append(Array(keys[start..<end]))
+            start = end
+        }
+        return pages
     }
 
     /// Whether a hardware keyboard is attached. A connected keyboard proves it
@@ -100,4 +134,44 @@ struct WaitingInterrupt {
     }
 
     mutating func dismiss() { pane = nil }
+}
+
+/// The study is built explicitly. Ordinary Debug and release builds keep their existing layout.
+extension SessionLayout {
+    static var usesTerminalDock: Bool {
+        #if SPACEPORT_TERMINAL_STUDY
+        true
+        #else
+        false
+        #endif
+    }
+}
+
+struct TerminalDockLayout {
+    let keysVisible: Bool
+    let neighborSlots: Int
+
+    init(width: CGFloat, keyboard: Bool, hardware: Bool, showKeys: Bool) {
+        keysVisible = keyboard || hardware || showKeys
+        // Reserve the destination, history and actions before offering neighboring panes.
+        neighborSlots = width < 620 ? 0 : min(3, Int((width - 470) / 96))
+    }
+}
+
+/// Keep leading modifiers still. Saved key order, repeated keys and the hardware strip stay intact.
+struct TerminalKeyDeck {
+    let pinned: [TerminalKey]
+    let pages: [[TerminalKey]]
+
+    init(width: CGFloat, keys: [TerminalKey]) {
+        // The row has four points on each edge and one fixed keyboard button.
+        let slots = max(1, Int((width - 8) / 44) - 1)
+        let prefix = keys.prefix { key in
+            if case .arm = key.action { return true }
+            return false
+        }
+        let count = min(prefix.count, 3, slots - 1, max(0, keys.count - 1))
+        pinned = Array(keys.prefix(count))
+        pages = SessionLayout.keyPages(Array(keys.dropFirst(count)), capacity: slots - count)
+    }
 }

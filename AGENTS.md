@@ -40,8 +40,23 @@ Only explicit disposable test fixtures may launch a test server.
   Use the disposable SSH settings in `mobile/README.md` for SessionWorkflowTests.testTerminalLinkRequiresConfirmationAndLeavesSelectionAlone.
 - On iOS, run SessionLayoutTests and TerminalPreferencesTests for key paging and toolbar widths in
   `SessionLayout.swift`, `SessionToolbar.swift` and `TerminalPreferences.swift`.
+  These suites also cover split panes and large text in `TerminalHeader.swift`.
+  Run AgentPickerTests for `AgentSelectorLabel.swift`, `AgentRail.swift` and `GoToPaneRow.swift`.
+  AgentPickerTests also checks saved selections in `HomeAgent.swift` against the live session and boot.
+  With the study build and disposable Duo fixture, run SessionWorkflowTests.testBrowserKeepsScoutSelectedAcrossScopes.
+  It checks row width, selection and search across `GoToSheet.swift`, `HostList.swift` and `HomeSessionRows.swift`.
+  Use SessionWorkflowTests.testFloatingToolbarKeepsArmedKeysWhenDocked for the modifier readout in `SessionToolbar.swift`.
+  Use SessionWorkflowTests.testDuoShowsAgentTitleAndSessionCounts for the sidebar in `GoToSheet.swift`.
+  With the disposable SSH fixture, run SessionWorkflowTests.testAgentOrderInLiveSessionAndSavedHome.
+  This checks status headings in `GoToSheet.swift` and `HomeSessionRows.swift`.
+  Run SessionWorkflowTests.testHomeSetupAndInlinePhoneKeySettings on a fresh simulator for `HostList.swift` and `WelcomeCover.swift`.
   Run `just test-ios-duo SIMULATOR_UDID` on an unfolded Duo with the disposable SSH fixture.
   It checks the bottom edge and keyboard transition in `SessionScreen.swift` through DuoWorkflowTests.
+  For the terminal study, build the SpaceportMobile scheme with `SPACEPORT_TERMINAL_STUDY` in Swift active compilation conditions.
+  On the same fixture, run `SessionWorkflowTests/testTerminalDockKeepsModifiersAcrossPages` with the software keyboard enabled.
+  It checks pane navigation in `TerminalHeader.swift` and pinned modifiers in `SessionToolbar.swift` on a fresh install.
+  On the folded Duo, run `SessionWorkflowTests/testFoldedDuoActionsStayBesideTheContent` with the same build and fixture.
+  It checks the bottom inset in `SessionScreen.swift` and side actions in `TerminalHeader.swift`, `BrowserBreadcrumbs.swift`, `HostList.swift` and `GoToSheet.swift`.
 
 ## Agent status checks
 
