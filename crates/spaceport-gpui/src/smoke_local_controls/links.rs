@@ -27,7 +27,7 @@ const LINES: [(&str, &str, &str); 6] = [
     ("Editor:  ", "main.rs", "zed://file/tmp/main.rs"),
 ];
 
-fn surface(snapshot: &ClientShellSnapshot, width: u16, height: u16) -> PaneSurfaceFrame {
+pub(super) fn surface(snapshot: &ClientShellSnapshot, width: u16, height: u16) -> PaneSurfaceFrame {
     let blank = CellData {
         symbol: " ".into(),
         fg: 0,
