@@ -34,3 +34,15 @@ fn saved_addresses_are_validated_when_read() {
     assert!(serde_json::from_str::<WebUrl>(r#""https://a.test/""#).is_ok());
     assert!(serde_json::from_str::<WebUrl>(r#""file:///etc/passwd""#).is_err());
 }
+
+#[test]
+fn the_host_is_found_behind_a_user_name() {
+    for (address, host) in [
+        ("https://github.com@example.net:8443/a", "example.net"),
+        ("https://[::1]:3000/", "[::1]"),
+        ("http://bücher.de/", "xn--bcher-kva.de"),
+    ] {
+        let url = WebUrl::try_from(address).unwrap();
+        assert_eq!(&url.as_str()[url.host_range()], host);
+    }
+}

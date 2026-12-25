@@ -69,8 +69,8 @@ pub(crate) struct MenuState {
     pub(super) unfold_from: f32,
     /// The sessions still closing under the device that folded them.
     pub(super) folding: Option<super::devices::picker::Folding>,
-    /// The address the open-link question is about.
-    pub(super) open_link: Option<crate::terminal::ExternalUrl>,
+    /// The link the open-link question is about.
+    pub(super) open_link: Option<super::LinkQuestion>,
     pub(super) devices_scroll: ScrollHandle,
     pub(super) catalog_keys: super::devices::catalog_keys::Keys,
     /// The picker line to scroll into view once the list has been laid out:

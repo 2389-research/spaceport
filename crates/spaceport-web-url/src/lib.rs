@@ -23,6 +23,11 @@ impl WebUrl {
     pub fn host(&self) -> &str {
         self.0.host_str().unwrap_or_default()
     }
+
+    /// Where the host is in `as_str`. A user name before it can look like one.
+    pub fn host_range(&self) -> std::ops::Range<usize> {
+        self.0[..url::Position::BeforeHost].len()..self.0[..url::Position::AfterHost].len()
+    }
 }
 
 impl TryFrom<&str> for WebUrl {

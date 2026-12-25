@@ -204,6 +204,21 @@ impl SpaceportWindow {
         )
     }
 
+    /// The web link at `position` when its text names another address.
+    pub(crate) fn disguised_link_at(
+        &self,
+        position: Point<Pixels>,
+    ) -> Option<crate::terminal::DisguisedLink> {
+        let (x, y) = self.drawn_position(position)?;
+        crate::terminal::disguised_link_at(
+            self.live.surface.as_deref()?,
+            x,
+            y,
+            self.cell_width,
+            self.config.terminal.line_height(),
+        )
+    }
+
     /// Herdr's shared `ui.mouse_scroll_lines`, its default until the shared
     /// config loads.
     fn mouse_scroll_lines(&self) -> std::num::NonZeroU16 {
