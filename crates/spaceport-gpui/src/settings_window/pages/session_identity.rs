@@ -57,6 +57,7 @@ impl SettingsWindow {
                 project: &self.config.sidebar,
                 text_size: self.config.ui.size,
                 theme: &self.theme,
+                opaque: false,
                 tint: identity.tint,
             };
             Some(Preview {
@@ -267,6 +268,6 @@ fn preview_badge(mut placement: Placement, ink: &Ink<'_>, selector: &'static str
         .w(px(width))
         .h(px(height))
         .debug_selector(move || selector.into())
-        .child(paint::badge(&placement, ink))
+        .child(paint::badge(&placement, None, &[], ink))
         .into_any_element()
 }

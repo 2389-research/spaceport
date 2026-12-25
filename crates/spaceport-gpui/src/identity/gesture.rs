@@ -6,9 +6,13 @@
 //!
 //! - A **primary press** on the plate toggles the size on release inside the
 //!   same visible shape and owner. A press that leaves the plate, moves past
-//!   [`SLOP`] or comes back on another owner asks for nothing, and a click that
-//!   asks for nothing is still the badge's, never the pane's: the caller
-//!   consumes it.
+//!   [`SLOP`], comes back on another owner, or finds a different rung measured
+//!   under it asks for nothing, and a click that asks for nothing is still the
+//!   badge's, never the pane's: the caller consumes it. The shape a press was
+//!   made in is the shape it is judged against, so a corner whose plate is
+//!   travelling (MT-01) shrinks or grows around the pointer without swallowing
+//!   the reader's second toggle, while a resize that remeasures the rung under
+//!   the press still cancels its click.
 //! - **Peek** is a hold from key-down to key-up. A key repeat finds the hold
 //!   already on and changes nothing, and blur, a dialog, a destination change
 //!   and a close all [stand the hold down](Control::stand_down).
@@ -52,19 +56,25 @@ pub(crate) struct Press {
     /// Whether the pointer has left the plate or moved past [`SLOP`]: a drag,
     /// which asks for nothing.
     dragged: bool,
+    /// The rung the ladder had measured when the press landed: a resize or a
+    /// change of destination measures another, and the release asks for nothing.
+    ladder: Rect,
     /// The owner the plate named when it was pressed.
     owner: Owner,
-    /// The plate that was drawn when it was pressed: the same visible shape the
-    /// release has to land in.
+    /// The plate that was drawn when it was pressed: the shape the release has
+    /// to land in.
     plate: Rect,
 }
 
 impl Press {
-    /// Whether releasing on `plate` under `owner` activates: the release lands
-    /// in the same visible shape, on the same owner, with no drag between.
-    fn activates(&self, hit: Option<(Rect, Owner)>) -> bool {
+    /// Whether releasing at `at` over `hit` activates: the release lands in the
+    /// shape the press was made in, on the same owner, over the rung the ladder
+    /// measured then, with no drag between.
+    fn activates(&self, hit: Option<Owner>, ladder: Option<Rect>, at: (f32, f32)) -> bool {
         !self.dragged
-            && hit.is_some_and(|(plate, owner)| plate == self.plate && owner == self.owner)
+            && covers(self.plate, at)
+            && ladder == Some(self.ladder)
+            && hit.is_some_and(|owner| owner == self.owner)
     }
 
     /// Follows the pointer: leaving the plate or moving past the slop makes the
@@ -266,11 +276,13 @@ impl Control {
         self.peek
     }
 
-    /// A primary press on `plate`, under `owner`, at `at`.
-    pub(crate) fn press(&mut self, plate: Rect, owner: Owner, at: (f32, f32)) {
+    /// A primary press on `plate`, the shape the badge draws, over the rung
+    /// `ladder` the corner measured, under `owner`, at `at`.
+    pub(crate) fn press(&mut self, plate: Rect, ladder: Rect, owner: Owner, at: (f32, f32)) {
         self.press = Some(Press {
             at,
             dragged: false,
+            ladder,
             owner,
             plate,
         });
@@ -301,14 +313,21 @@ impl Control {
         true
     }
 
-    /// The pointer released over `hit`. Answers whether the release lands in the
-    /// same visible shape and owner, which is the one case that toggles; every
-    /// other release drops the press and asks for nothing.
-    pub(crate) fn released(&mut self, hit: Option<(Rect, Owner)>) -> bool {
+    /// The pointer released at `at` over `hit`, the owner of the plate on
+    /// screen, and `ladder`, the rung the corner measures now. Answers whether
+    /// the release lands in the shape the press was made in and on the same
+    /// owner, which is the one case that toggles; every other release drops the
+    /// press and asks for nothing.
+    pub(crate) fn released(
+        &mut self,
+        hit: Option<Owner>,
+        ladder: Option<Rect>,
+        at: (f32, f32),
+    ) -> bool {
         let Some(press) = self.press.take() else {
             return false;
         };
-        let activates = press.activates(hit);
+        let activates = press.activates(hit, ladder, at);
         if activates {
             // An activation dismisses the tooltip it was read from.
             self.dismiss_tip();
