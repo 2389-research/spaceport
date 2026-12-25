@@ -40,7 +40,7 @@ pub(crate) enum Promise {
 }
 
 /// What the text of a link says about where it goes.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Reading {
     Agrees,
     Breaks(Promise),
@@ -62,52 +62,186 @@ fn read(text: &str, url: &WebUrl) -> Reading {
     if text.contains(['\u{202d}', '\u{202e}']) {
         return Reading::Breaks(Promise::Site);
     }
-    let mut words = text.split_whitespace().map(|word| {
-        word.trim_start_matches(['<', '(', '[', '"', '\''])
-            .trim_end_matches(['>', ')', ']', '"', '\'', ',', ';', ':', '!', '?'])
-    });
+    let text = text.replace(unseen, "");
     // A sentence may mention a site in passing; an address with a scheme, or
     // a site standing alone, is what the link says it opens.
-    let alone = text.split_whitespace().nth(1).is_none();
-    words
-        .find_map(|word| match read_word(word, alone, url) {
-            Reading::Label => None,
-            reading => Some(reading),
-        })
-        .unwrap_or(Reading::Label)
+    let mut words = text
+        .split_whitespace()
+        .filter(|word| word.contains(char::is_alphanumeric));
+    let alone = words.next().filter(|_| words.next().is_none());
+    // Every address counts, so one that agrees cannot vouch for another.
+    let mut reading = Reading::Label;
+    for word in text.split_whitespace() {
+        match read_word(word, alone == Some(word), url) {
+            Reading::Label => {}
+            Reading::Agrees => reading = Reading::Agrees,
+            broken => return broken,
+        }
+    }
+    reading
 }
 
 fn read_word(word: &str, alone: bool, url: &WebUrl) -> Reading {
-    let scheme = ["https://", "http://"].into_iter().find(|scheme| {
-        word.get(..scheme.len())
-            .is_some_and(|start| start.eq_ignore_ascii_case(scheme))
-    });
-    let rest = &word[scheme.map_or(0, str::len)..];
-    // Shortened text still names the site when the cut is after it.
-    let rest = rest
-        .find(['…'])
-        .into_iter()
-        .chain(rest.find("..."))
-        .min()
-        .map_or(rest, |cut| &rest[..cut]);
-    if rest.is_empty() || (scheme.is_none() && !(alone && names_site(rest))) {
+    let mut reading = Reading::Label;
+    // Punctuation or a label may touch an address, so it starts anywhere.
+    for (index, (scheme, rest)) in schemes(word).enumerate() {
+        match read_address(scheme, rest, url) {
+            Reading::Label => {}
+            Reading::Agrees => reading = Reading::Agrees,
+            // An address may carry another one in its path or query.
+            _ if index > 0 && carries(url, &format!("{scheme}{}", authority(rest))) => {}
+            broken => return broken,
+        }
+    }
+    let bare = word.trim_start_matches(|c: char| !c.is_alphanumeric());
+    if alone && schemes(word).next().is_none() && names_site(authority(bare)) {
+        return read_address("", bare, url);
+    }
+    reading
+}
+
+/// Every address in `word` that has a scheme, as the scheme and what follows.
+fn schemes(word: &str) -> impl Iterator<Item = (&'static str, &str)> {
+    word.char_indices().filter_map(|(start, _)| {
+        let word = &word[start..];
+        ["https://", "http://"].into_iter().find_map(|scheme| {
+            word.get(..scheme.len())
+                .filter(|start| start.eq_ignore_ascii_case(scheme))
+                .map(|_| (scheme, &word[scheme.len()..]))
+        })
+    })
+}
+
+/// Compares the site that `rest` starts with, after `scheme`, to the link's.
+fn read_address(scheme: &str, rest: &str, url: &WebUrl) -> Reading {
+    let name = authority(rest);
+    if name.is_empty() {
         return Reading::Label;
     }
-    let Ok(said) = WebUrl::try_from(format!("{}{rest}", scheme.unwrap_or("https://"))) else {
+    let assumed = if scheme.is_empty() {
+        "https://"
+    } else {
+        scheme
+    };
+    let Ok(said) = WebUrl::try_from(format!("{assumed}{name}")) else {
         return Reading::Breaks(Promise::Site);
     };
     if site(said.host()) != site(url.host()) {
-        // Text cut inside the host promises nothing yet. One that already reads
-        // as a whole site does: `github.com` is not `github.com.example.net`.
-        if url.host().starts_with(said.host()) && !names_site(said.host()) {
-            return Reading::Label;
-        }
-        return Reading::Breaks(Promise::Site);
+        return match cut_inside_host(said.host(), &rest[name.len()..], url.host()) {
+            true => Reading::Label,
+            false => Reading::Breaks(Promise::Site),
+        };
     }
-    if scheme == Some("https://") && url.as_str().starts_with("http://") && !loopback(url.host()) {
+    if scheme == "https://" && url.as_str().starts_with("http://") && !loopback(url.host()) {
         return Reading::Breaks(Promise::Secure);
     }
     Reading::Agrees
+}
+
+/// Whether the text stops partway through `host`, and so promises nothing yet.
+/// `said` with a path after it is whole, and so is one that reads as a site:
+/// `bank.es` is not a short `bank.es.example.net`.
+fn cut_inside_host(said: &str, after: &str, host: &str) -> bool {
+    let Some(missing) = host.strip_prefix(said) else {
+        return false;
+    };
+    let marked = after.starts_with('…') || after.starts_with("...");
+    if !said.contains('.') {
+        return after.is_empty() || marked;
+    }
+    marked && !missing.starts_with('.') && !names_site(said)
+}
+
+/// The host at the start of an address, with any name and port, and without
+/// the punctuation around the address or the mark of shortened text.
+fn authority(rest: &str) -> &str {
+    let end = rest.find(['/', '?', '#', '\\', '…']).unwrap_or(rest.len());
+    let end = rest.find("...").map_or(end, |cut| cut.min(end));
+    let name = &rest[..end];
+    // A user name may hold punctuation, and the host comes after it.
+    let name = if name.contains('@') {
+        name
+    } else {
+        name.split(CLOSING).next().unwrap_or(name)
+    };
+    let name = match name.starts_with('[') {
+        true => name,
+        false => name.split(']').next().unwrap_or(name),
+    };
+    name.trim_end_matches(['.', ':'])
+}
+
+/// Punctuation that ends an address and is never part of a host.
+const CLOSING: [char; 30] = [
+    '`', '|', '"', '\'', '“', '”', '‘', '’', '«', '»', '<', '>', '(', ')', '{', '}', '*', ',', ';',
+    '!', '（', '）', '，', '；', '：', '！', '」', '』', '】', '│',
+];
+
+/// Whether a reader cannot see that `c` is there.
+fn unseen(c: char) -> bool {
+    matches!(
+        c,
+        '\u{ad}'
+            | '\u{61c}'
+            | '\u{180e}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{202a}'..='\u{202c}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{feff}'
+    )
+}
+
+/// Whether `url` itself holds `text`.
+fn carries(url: &WebUrl, text: &str) -> bool {
+    let text = text.replace(unseen, "").to_lowercase();
+    let text = text.trim_matches(|c: char| c.is_whitespace() || c == '…' || CLOSING.contains(&c));
+    url.as_str().to_lowercase().contains(text)
+}
+
+/// Reads the rows of a link both as one wrapped text and each on its own:
+/// neighbouring rows may be one address, or a label beside another link.
+fn read_rows(rows: &[String], url: &WebUrl) -> Reading {
+    let whole = read(&rows.concat(), url);
+    let each: Vec<_> = rows.iter().map(|row| read(row, url)).collect();
+    // The rest of a wrapped address may look like a site of its own.
+    let broken = rows.iter().zip(&each).find_map(|(row, reading)| {
+        let wrapped = whole == Reading::Agrees && carries(url, row);
+        (matches!(reading, Reading::Breaks(_)) && !wrapped).then_some(*reading)
+    });
+    if let Some(broken) = broken {
+        return broken;
+    }
+    // A label above an address garbles it when they are joined. The address
+    // still says where it goes, unless the row below could extend its host.
+    let clear = each.iter().enumerate().any(|(index, reading)| {
+        let below = rows.get(index + 1).zip(each.get(index + 1));
+        *reading == Reading::Agrees
+            && below.is_none_or(|(row, reading)| {
+                *reading == Reading::Agrees || !row.contains(['.', '@'])
+            })
+    });
+    match whole {
+        Reading::Breaks(_) if clear => Reading::Label,
+        whole => whole,
+    }
+}
+
+/// The rows as the question shows them: a wrapped address joined, and a label
+/// apart from the address below it.
+fn shown_rows(rows: &[String], url: &WebUrl) -> String {
+    let mut text = String::new();
+    for (index, row) in rows.iter().enumerate() {
+        let above = index.checked_sub(1).and_then(|above| rows.get(above));
+        let apart = above.is_some_and(|above| {
+            schemes(row).next().is_some()
+                || (read(above, url) == Reading::Label && read(row, url) != Reading::Label)
+        });
+        if apart {
+            text.push(' ');
+        }
+        text.push_str(row);
+    }
+    text
 }
 
 /// Whether text without a scheme starts with a site's name.
@@ -152,17 +286,13 @@ pub(super) fn disguise_in(
     let start = usize::from(link.columns.start - area.columns.start);
     let piece = area.piece(row, start)?;
     let text = area.text(row, &piece);
-    let Reading::Breaks(broken) = read(&text, &url) else {
+    let Reading::Breaks(broken) = read_rows(&text, &url) else {
         return None;
     };
-    // Links to one place on neighbouring rows read as one text, though each
-    // of them says where it goes.
-    if read(&piece.text, &url) == Reading::Agrees {
-        return None;
-    }
+    let shown = shown_rows(&text, &url);
     Some(DisguisedLink {
         url,
-        text: safe_text(&text, MAX_SHOWN_TEXT).trim().to_owned(),
+        text: safe_text(&shown, MAX_SHOWN_TEXT).trim().to_owned(),
         broken,
     })
 }
@@ -257,17 +387,17 @@ impl<'a> LinkArea<'a> {
         self.piece(row, at?)
     }
 
-    /// The whole text of the link `piece` of `row` belongs to. A terminal
+    /// The rows of text of the link `piece` of `row` belongs to. A terminal
     /// wraps at the edge and a program may indent what follows, so a link goes
     /// on where one row's last text and the next row's first are both its own.
-    fn text(&self, row: u16, piece: &Piece) -> String {
-        let mut text = piece.text.trim_end().to_owned();
+    fn text(&self, row: u16, piece: &Piece) -> Vec<String> {
+        let mut text = vec![piece.text.trim().to_owned()];
         let (mut above, mut first) = (row, piece.first);
         while first && row - above < MAX_WRAPPED_ROWS {
             let Some(next) = above.checked_sub(1).and_then(|row| self.edge(row, true)) else {
                 break;
             };
-            text.insert_str(0, next.text.trim_end());
+            text.insert(0, next.text.trim().to_owned());
             above -= 1;
             first = next.first;
         }
@@ -276,7 +406,7 @@ impl<'a> LinkArea<'a> {
             let Some(next) = below.checked_add(1).and_then(|row| self.edge(row, false)) else {
                 break;
             };
-            text.push_str(next.text.trim());
+            text.push(next.text.trim().to_owned());
             below += 1;
             last = next.last;
         }
