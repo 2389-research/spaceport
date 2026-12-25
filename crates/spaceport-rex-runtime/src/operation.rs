@@ -36,7 +36,8 @@ mod receipt;
 pub use crate::terminal::SessionKey as Key;
 
 /// What one Rex mutation asks of Rex, recorded before the request leaves: a
-/// new workspace holding one default shell, or an existing workspace ended.
+/// new workspace holding one default shell, an existing workspace ended, or a
+/// tab moved into another workspace on the same device.
 /// Creation is the only request whose loss could bring a second workspace
 /// into being; taking ownership of an attached terminal, typing into it or
 /// fitting it changes no running work.
@@ -61,13 +62,24 @@ pub struct Intent {
     pin: Arc<Pin>,
     /// What the request asked Rex to change.
     effect: Effect,
-    /// The workspace an end targets. Absent for a creation, which has no
-    /// subject before Rex answers.
+    /// The workspace an end or a move targets. Absent for a creation, which
+    /// has no subject before Rex answers.
     subject: Option<Arc<str>>,
+    /// What a move takes, and where. Absent for every other effect.
+    transfer: Option<Transfer>,
     /// The sessions the fleet held before dispatch. A creation is only ever a
     /// session that is not in this set: a label, a count, or a plausible name
     /// proves nothing.
     baseline: BTreeSet<Arc<str>>,
+}
+
+/// One tab and the workspace asked to take it, as the request was recorded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Transfer {
+    /// The tab's own Rex window ID inside the subject workspace.
+    pub window: Arc<str>,
+    /// The workspace asked to take the tab, on the same device.
+    pub to: Arc<str>,
 }
 
 /// The identity of one request this app run recorded, minted before the
@@ -108,17 +120,25 @@ pub enum Settled {
     /// The workspace an end targeted is gone from the roster, so the end is
     /// confirmed.
     Ended(Arc<str>),
+    /// The destination workspace holds the tab the move named, so the move is
+    /// confirmed. Naming the workspace is enough: the tab keeps its ID.
+    Moved(Arc<str>),
+    /// The destination workspace left the roster, so nothing can be read
+    /// about the move and a person reviews the list instead.
+    DestinationGone,
     /// The roster cannot settle the question, so the window asks the user to
     /// look before asking Rex again.
     Unsettled,
 }
 
-/// What a confirmed request did to the fleet: a creation it named, or an end
-/// that removed the workspace it targeted.
+/// What a confirmed request did to the fleet: a creation it named, an end
+/// that removed the workspace it targeted, or a move whose destination now
+/// holds the tab.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Applied {
     Created(Key),
     Ended(Arc<str>),
+    Moved(Arc<str>),
 }
 
 impl Settled {
@@ -130,6 +150,8 @@ impl Settled {
         match self {
             Self::Created(key) => Ok(Applied::Created(key)),
             Self::Ended(subject) => Ok(Applied::Ended(subject)),
+            Self::Moved(to) => Ok(Applied::Moved(to)),
+            Self::DestinationGone => Err(Receipt::DestinationGone),
             Self::Unconfirmed(session) => Err(Receipt::Unconfirmed(session)),
             Self::Unsettled => Err(Receipt::NeedsReview),
         }
@@ -147,6 +169,7 @@ impl Intent {
             // Creation is the effect this constructor records.
             effect: Effect::CreateWorkspace,
             subject: None,
+            transfer: None,
             baseline: sessions.collect(),
         }
     }
@@ -165,6 +188,32 @@ impl Intent {
             pin,
             effect: Effect::EndWorkspace,
             subject: Some(session_id),
+            transfer: None,
+            baseline: sessions.collect(),
+        }
+    }
+
+    /// Record a move of `window_id` out of `session_id` into `to_session_id`,
+    /// and the fleet it will be judged against, taken from the last verified
+    /// observation before anything is sent.
+    pub fn record_transfer(
+        target: String,
+        pin: Arc<Pin>,
+        session_id: Arc<str>,
+        window_id: Arc<str>,
+        to_session_id: Arc<str>,
+        sessions: impl Iterator<Item = Arc<str>>,
+    ) -> Self {
+        Self {
+            id: OperationId::next(),
+            target,
+            pin,
+            effect: Effect::TransferWindow,
+            subject: Some(session_id),
+            transfer: Some(Transfer {
+                window: window_id,
+                to: to_session_id,
+            }),
             baseline: sessions.collect(),
         }
     }
@@ -180,9 +229,15 @@ impl Intent {
         self.effect
     }
 
-    /// The workspace an end targets, or none for a creation.
+    /// The workspace an end or a move targets, or none for a creation.
     pub fn subject(&self) -> Option<&str> {
         self.subject.as_deref()
+    }
+
+    /// The tab a move takes and the workspace asked to take it, or none for
+    /// every other effect.
+    pub fn transfer(&self) -> Option<&Transfer> {
+        self.transfer.as_ref()
     }
 
     /// The device address the request was recorded against.
@@ -238,12 +293,14 @@ impl Intent {
 
     /// Settle a lost reply from one roster Rex's own catalog answered. The
     /// effect decides the rule: a creation needs exactly one new workspace by
-    /// ID, while an end needs its target workspace gone. Anything absent or
-    /// ambiguous settles nothing.
+    /// ID, an end needs its target workspace gone, and a move needs the
+    /// destination to hold the tab it named. Anything absent or ambiguous
+    /// settles nothing.
     pub fn settle(&self, roster: &Roster) -> Settled {
         match self.effect {
             Effect::CreateWorkspace => self.settle_creation(roster),
             Effect::EndWorkspace => self.settle_end(roster),
+            Effect::TransferWindow => self.settle_transfer(roster),
         }
     }
 
@@ -272,6 +329,32 @@ impl Intent {
             return Settled::Unconfirmed(session_id);
         }
         Settled::Created((session_id, block.block_id.as_str().into()))
+    }
+
+    /// A move is confirmed only by the destination workspace holding the tab
+    /// it named. The tab keeps its Rex window ID, so finding that ID there is
+    /// what proves the move; the tab still sitting in its old workspace, and a
+    /// destination the roster no longer lists, prove nothing either way except
+    /// that a person has to look.
+    fn settle_transfer(&self, roster: &Roster) -> Settled {
+        let Some(transfer) = self.transfer.as_ref() else {
+            return Settled::Unsettled;
+        };
+        let Some(destination) = roster
+            .sessions
+            .iter()
+            .find(|session| session.session_id == transfer.to.as_ref())
+        else {
+            return Settled::DestinationGone;
+        };
+        let holds_tab = destination
+            .blocks
+            .iter()
+            .any(|block| block.window_id.as_deref() == Some(transfer.window.as_ref()));
+        if holds_tab {
+            return Settled::Moved(transfer.to.clone());
+        }
+        Settled::Unsettled
     }
 
     /// An end is confirmed only by its target workspace leaving the roster.
@@ -317,6 +400,9 @@ pub enum Receipt {
     /// Rex may have applied it. The reply was lost and one roster read could
     /// not settle it, so the user reviews the list before asking again.
     NeedsReview,
+    /// The reply was lost and the workspace the move named is gone from the
+    /// roster, so no read can name what it holds now.
+    DestinationGone,
     /// One workspace the fleet did not hold appeared, and nothing proves it is
     /// this request's. The user opens that workspace before asking again.
     Unconfirmed(Arc<str>),
@@ -499,6 +585,7 @@ pub fn apply(intent: &Intent, reservation: &Weak<()>) -> Result<Applied, Receipt
     match intent.effect() {
         Effect::CreateWorkspace => create(intent, reservation).map(Applied::Created),
         Effect::EndWorkspace => end(intent, reservation).map(Applied::Ended),
+        Effect::TransferWindow => transfer(intent, reservation).map(Applied::Moved),
     }
 }
 
@@ -534,7 +621,7 @@ pub fn create(intent: &Intent, reservation: &Weak<()>) -> Result<Key, Receipt> {
             spaceport_rex_client::control::Error::CreationUnknown(_),
         )) => match reconcile(intent, reservation)? {
             Applied::Created(key) => Ok(key),
-            Applied::Ended(_) => Err(Receipt::NeedsReview),
+            Applied::Ended(_) | Applied::Moved(_) => Err(Receipt::NeedsReview),
         },
         Err(_) => Err(Receipt::Undispatched),
     }
@@ -575,7 +662,52 @@ pub fn end(intent: &Intent, reservation: &Weak<()>) -> Result<Arc<str>, Receipt>
             spaceport_rex_client::control::Error::EndUnknown(_),
         )) => match reconcile(intent, reservation)? {
             Applied::Ended(subject) => Ok(subject),
-            Applied::Created(_) => Err(Receipt::NeedsReview),
+            Applied::Created(_) | Applied::Moved(_) => Err(Receipt::NeedsReview),
+        },
+        Err(_) => Err(Receipt::Undispatched),
+    }
+}
+
+/// Move the tab `intent` names into the workspace it names, exactly once,
+/// under `reservation`. A lost reply is read back from a fresh roster instead,
+/// never sent again: the same tab moved twice would ask Rex for work it has
+/// already done.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub fn transfer(intent: &Intent, reservation: &Weak<()>) -> Result<Arc<str>, Receipt> {
+    let (Some(subject), Some(transfer)) = (intent.subject.clone(), intent.transfer()) else {
+        return Err(Receipt::Undispatched);
+    };
+    let moved = {
+        let connection =
+            spaceport_rex_client::device::connect_pending(&intent.target, reservation.clone())
+                .map_err(|_| Receipt::Undispatched)?;
+        if Pin::decode(&connection.pin).map_err(|_| Receipt::Undispatched)? != *intent.pin {
+            return Err(Receipt::Undispatched);
+        }
+        spaceport_rex_client::control::transfer_window(
+            connection.observer,
+            &connection.pin,
+            &subject,
+            &transfer.window,
+            &transfer.to,
+            || reservation.strong_count() == 0,
+        )
+    };
+    match moved {
+        Ok(()) => Ok(transfer.to.clone()),
+        Err(spaceport_rex_client::Error::Control(
+            spaceport_rex_client::control::Error::Denied
+            | spaceport_rex_client::control::Error::Refused(_)
+            // `transfer_window` maps every reply except Denied and Refused,
+            // including a gone workspace or tab, to `TransferUnknown`, so this
+            // arm stays only as the conservative rejection if that changes.
+            | spaceport_rex_client::control::Error::Moving,
+        )) => Err(Receipt::Rejected),
+        Err(spaceport_rex_client::Error::Control(
+            spaceport_rex_client::control::Error::TransferUnknown(_),
+        )) => match reconcile(intent, reservation)? {
+            Applied::Moved(to) => Ok(to),
+            Applied::Created(_) | Applied::Ended(_) => Err(Receipt::NeedsReview),
         },
         Err(_) => Err(Receipt::Undispatched),
     }

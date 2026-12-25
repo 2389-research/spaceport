@@ -121,7 +121,7 @@ pub(super) fn run(context: &Context, op: RexOp) -> crate::Result<Output> {
     if let RexOp::Receipt {} = op {
         return receipt(context);
     }
-    if matches!(&op, RexOp::End { .. }) {
+    if matches!(&op, RexOp::End { .. } | RexOp::MoveTab { .. }) {
         return end(context, op);
     }
     // The attention inbox answers with its own document, and settling an
@@ -243,6 +243,7 @@ fn effect(effect: Effect) -> &'static str {
     match effect {
         Effect::CreateWorkspace => "create_workspace",
         Effect::EndWorkspace => "end_workspace",
+        Effect::TransferWindow => "transfer_window",
     }
 }
 

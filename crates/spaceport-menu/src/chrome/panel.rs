@@ -89,6 +89,7 @@ fn panel_sized<K>(
                     | Page::CoreWorkspaceActions
                     | Page::RenameTab
                     | Page::RexTab
+                    | Page::RexMoveTab
                     | Page::MoveTab
                     | Page::Group
                     | Page::Pane
@@ -130,7 +131,10 @@ fn panel_sized<K>(
                     } else if page == Page::PaneProcesses {
                         // Name, command, pid, CPU and memory columns.
                         560.
-                    } else if matches!(page, Page::MovePane | Page::MoveTab | Page::MoveCorePane) {
+                    } else if matches!(
+                        page,
+                        Page::MovePane | Page::MoveTab | Page::MoveCorePane | Page::RexMoveTab
+                    ) {
                         240.
                     } else {
                         360.

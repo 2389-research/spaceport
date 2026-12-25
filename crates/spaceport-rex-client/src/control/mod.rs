@@ -9,7 +9,7 @@ mod inbox;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod layout;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-pub use layout::end_session;
+pub use layout::{end_session, transfer_window};
 mod projection;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod screens;

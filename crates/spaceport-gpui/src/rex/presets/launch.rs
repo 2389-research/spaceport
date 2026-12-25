@@ -23,9 +23,11 @@ use spaceport_rex_runtime::operation::{self, Applied, Error, Intent, Receipt, Ti
 pub(crate) fn message(error: &Error) -> String {
     match error {
         Error::Busy | Error::Pending => error.to_string(),
-        // A launch has no workspace to be gone, so this arm is the same
-        // connection refusal as an unverified one.
-        Error::Gone | Error::Unverified => fl!("sidebar-rex-workspace-reconnect"),
+        // A launch has no workspace or tab to be gone, so these arms are the
+        // same connection refusal as an unverified one.
+        Error::Gone | Error::NoDestination | Error::TabGone | Error::Unverified => {
+            fl!("sidebar-rex-workspace-reconnect")
+        }
     }
 }
 
@@ -37,7 +39,8 @@ fn outcome(preset: &str, result: &Result<Applied, Receipt>) -> Flash {
         Ok(Applied::Created(_)) => {
             Flash::success(fl!("sidebar-rex-preset-launched", preset = preset))
         }
-        Ok(Applied::Ended(_)) | Err(Receipt::NeedsReview | Receipt::Unconfirmed(_)) => {
+        Ok(Applied::Ended(_) | Applied::Moved(_))
+        | Err(Receipt::NeedsReview | Receipt::Unconfirmed(_) | Receipt::DestinationGone) => {
             Flash::warning(fl!("sidebar-rex-workspace-unknown"))
         }
         Err(Receipt::Undispatched) => Flash::warning(fl!("sidebar-rex-workspace-reconnect")),

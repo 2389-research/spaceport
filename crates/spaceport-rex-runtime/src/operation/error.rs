@@ -14,12 +14,19 @@ pub enum Error {
     /// The workspace this mutation targets is no longer in the device’s roster.
     #[error("The Rex workspace is no longer listed on this device.")]
     Gone,
+    /// The workspace a move asked for is no longer in the device’s roster.
+    #[error("The destination Rex workspace is no longer listed on this device.")]
+    NoDestination,
     /// A request is already in flight for this device, waiting on Rex’s
     /// answer or on the read that settles a lost reply.
     #[error(
         "A Rex workspace request is already in flight. Wait for Rex’s answer before asking again."
     )]
     Pending,
+    /// The tab this mutation targets is no longer in its workspace: another
+    /// client moved it away.
+    #[error("The Rex tab is no longer in that workspace on this device.")]
+    TabGone,
     /// The selected device is stale, unverified, or has no device selected.
     #[error("Reconnect the Rex device before changing a workspace.")]
     Unverified,

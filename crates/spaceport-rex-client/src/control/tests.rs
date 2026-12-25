@@ -14,3 +14,4 @@ mod settle;
 mod support;
 #[cfg(target_os = "macos")]
 mod terminal;
+mod transfer;

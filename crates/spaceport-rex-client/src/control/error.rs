@@ -30,6 +30,9 @@ pub enum Error {
     Sequence,
     #[error("Rex control stream failed, last observation is stale")]
     Socket(#[source] Box<tungstenite::Error>),
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[error("Rex tab move was not confirmed")]
+    TransferUnknown(#[source] Box<crate::Error>),
     #[error("Rex does not serve a method this client asked for")]
     Unsupported,
 }

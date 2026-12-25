@@ -294,19 +294,30 @@ fn closing_the_torn_window_hands_the_workspace_back(cx: &mut TestAppContext) {
 }
 
 /// The torn window's tab menu offers the way back, and the source window's
-/// offers the way out: one row, named for what that window can do, which
-/// Return runs.
+/// offers the way out: the workspace row follows the tab's own move, and
+/// Return runs the row the keys are on.
 #[gpui::test]
 fn the_tab_menu_names_the_move_each_window_can_make(cx: &mut TestAppContext) {
     let (first, mut first_cx) = rex_windows(cx);
     assert!(pick(&first, &picked(), &mut first_cx));
     first.update_in(&mut first_cx, |view, window, cx| {
-        view.open_rex_tab_menu(gpui::point(gpui::px(40.), gpui::px(40.)), window, cx);
+        view.open_rex_tab_menu(
+            &picked(),
+            gpui::point(gpui::px(40.), gpui::px(40.)),
+            window,
+            cx,
+        );
         assert_eq!(view.menu.page, Some(crate::menu::Page::RexTab));
-        assert_eq!(view.rex_tab_action(cx), Action::MoveToNewWindow);
+        assert_eq!(view.rex_tab_action(cx), Action::WorkspaceToNewWindow);
+        assert_eq!(
+            view.rex_tab_actions(cx),
+            [Action::TabToWorkspace, Action::WorkspaceToNewWindow]
+        );
     });
     draw(&mut first_cx);
+    // The tab's move is first, and the workspace's own move follows it.
     assert!(first_cx.debug_bounds("rex-tab-menu-0").is_some());
+    assert!(first_cx.debug_bounds("rex-tab-menu-1").is_some());
     // Escape closes it and leaves the workspace where it is.
     first.update_in(&mut first_cx, |view, window, cx| {
         view.rex_tab_menu_key(&key("escape"), window, cx);
@@ -314,14 +325,24 @@ fn the_tab_menu_names_the_move_each_window_can_make(cx: &mut TestAppContext) {
     });
     let (second, mut second_cx) = move_to_new_window(&first, &mut first_cx, cx);
     second.update_in(&mut second_cx, |view, window, cx| {
-        view.open_rex_tab_menu(gpui::point(gpui::px(40.), gpui::px(40.)), window, cx);
+        view.open_rex_tab_menu(
+            &picked(),
+            gpui::point(gpui::px(40.), gpui::px(40.)),
+            window,
+            cx,
+        );
         assert_eq!(view.menu.page, Some(crate::menu::Page::RexTab));
-        assert_eq!(view.rex_tab_action(cx), Action::MoveToOriginalWindow);
+        assert_eq!(view.rex_tab_action(cx), Action::WorkspaceToOriginalWindow);
     });
     draw(&mut second_cx);
-    assert!(second_cx.debug_bounds("rex-tab-menu-label-0").is_some());
-    // Its one row gives the workspace back, and the window holding it closes.
+    assert!(second_cx.debug_bounds("rex-tab-menu-label-1").is_some());
+    // Its second row gives the workspace back, and the window holding it
+    // closes.
     second.update_in(&mut second_cx, |view, window, cx| {
+        // The first Down names the tab's own move and the second the
+        // workspace's, which Return then runs.
+        view.rex_tab_menu_key(&key("down"), window, cx);
+        view.rex_tab_menu_key(&key("down"), window, cx);
         view.rex_tab_menu_key(&key("enter"), window, cx);
     });
     first_cx.run_until_parked();

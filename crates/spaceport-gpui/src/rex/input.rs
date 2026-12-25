@@ -267,9 +267,9 @@ impl Monitor {
         cx: &mut Context<SpaceportWindow>,
         host: &SpaceportWindow,
         key: &Key,
-    ) {
+    ) -> Arc<worker::Mailbox> {
         let Ok(id) = TerminalId::new(key.1.as_ref()) else {
-            return;
+            panic!("a test key is a terminal ID");
         };
         let link = worker::Link::for_test();
         let mailbox = link.mailbox.clone();
@@ -278,7 +278,7 @@ impl Monitor {
             #[cfg(all(target_os = "macos", feature = "integration-test"))]
             socket: Arc::default(),
             key: key.clone(),
-            mailbox,
+            mailbox: mailbox.clone(),
             surface: host.window_id,
             view,
             window: "w1".into(),
@@ -286,6 +286,7 @@ impl Monitor {
             _pending: Arc::new(()),
         };
         Monitor::current_mut(cx).activate(active);
+        mailbox
     }
 }
 
@@ -325,6 +326,18 @@ impl Monitor {
         }
         let offset = u32::try_from(active.view.read(cx).history_offset()?).ok()?;
         (offset > 0).then(|| (active.key.clone(), offset))
+    }
+
+    /// Give up the stream under a pane whose tab is moving, without reading
+    /// its end as the program's: the tab is in another workspace now, and the
+    /// destination's own stream is the one that types.
+    pub(super) fn release_moved_input(&mut self) {
+        let moved = matches!(&self.input, Input::Attached(active) if self.moving(&active.key));
+        if !moved {
+            return;
+        }
+        self.input.release();
+        self.park_siblings();
     }
 
     pub(super) fn mark_replacement(&mut self, key: Option<&Key>) {
@@ -407,6 +420,15 @@ impl Monitor {
             _ => None,
         }
     }
+
+    /// The pane this device holds a stream for, whichever window types into
+    /// it, so a frame that paints says which stream now types.
+    fn streaming_key(&self) -> Option<Key> {
+        match &self.input {
+            Input::Attached(active) => Some(active.key.clone()),
+            _ => None,
+        }
+    }
     pub(super) fn check_input(&mut self) {
         // Never reuse a worker after the block moved or left the session.
         self.parked.retain(|active| {
@@ -450,6 +472,12 @@ impl Monitor {
                     return Some(fl!("sidebar-rex-input-elsewhere"));
                 }
                 let view = active.view.read(cx);
+                // A pane whose tab moved is reopened through the destination:
+                // until that stream paints its first frame, no key reaches
+                // the shell, and the pane says so instead of "connecting".
+                if !view.received_frame() && self.reopening(&active.key) {
+                    return Some(fl!("sidebar-rex-input-reopening"));
+                }
                 input_message(view.holds_input(), view.live_frame().is_some())
             }
             Input::Off => return None,
@@ -654,6 +682,17 @@ pub(crate) fn poll(host: &SpaceportWindow, window: &mut Window, cx: &mut Context
         if active.ended {
             return;
         }
+        // The tab moved to another workspace: this stream ended with it, so
+        // the pane is released rather than retried or reported as an exit.
+        let moved = active.key.clone();
+        if monitor.moving(&moved) {
+            let monitor = Monitor::current_mut(cx);
+            monitor.moved_away(&moved);
+            monitor.input.release();
+            monitor.park_siblings();
+            cx.notify();
+            return;
+        }
         if let Some((lost, jitter)) = active.mailbox.read_loss()
             && monitor.can_resume_input(cx)
         {
@@ -734,9 +773,15 @@ pub(crate) fn poll_frame(cx: &mut Context<SpaceportWindow>) {
     let starting = view.read(cx).live_frame().is_none();
     if view.update(cx, |view, cx| view.poll(cx)) && starting {
         let live = view.read(cx).live_frame().is_some();
+        let attached = Monitor::try_current(cx).and_then(|monitor| monitor.streaming_key());
         let monitor = Monitor::current_mut(cx);
         if live {
             monitor.terminal_attempt = 0;
+            // A reopened stream painted, so the pane types through it: it is
+            // no longer a stream waiting for its first frame.
+            if let Some(key) = attached {
+                monitor.reopened(&key);
+            }
         }
         if let Input::Attached(active) = &monitor.input {
             if live

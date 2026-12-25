@@ -815,6 +815,24 @@ clear-queue` do, the command names its target and its answer reports the
 operation it recorded, while the sidebar's End Workspace… action always asks
 first.
 
+`spaceport rex move-tab SESSION_ID WINDOW_ID TO_SESSION_ID [--target TARGET]`
+asks the app to move one Rex tab to another workspace on the same device. It
+writes `session.transfer_window` once on a fresh verified connection, naming
+the workspace the tab is in, the tab's own Rex window ID from that workspace,
+and the workspace asked to take it; a lost, cut or not-found reply is read back
+from a fresh roster and never sent again, because a second request would move a
+tab that has already moved. A tab can only move between workspaces of one
+device. Its panes keep their block IDs, the workspace it leaves stays listed
+even when it is left empty, and a program running there keeps the workspace ID
+it started with. If two devices share those IDs, name one with `--target
+TARGET`; without it the command refuses rather than guess. A named target,
+workspace, tab or destination the app does not hold exits 5, and a refusal
+before dispatch exits 1 (failed) or 6 (busy, a dialog is open). The answer is
+the in-flight receipt naming the operation, its effect (`transfer_window`) and
+target, with the workspace the tab left as `subject`; `rex receipt` reports
+what became of it. Like `rex end`, the command names its target, so it
+dispatches without the sidebar's menu.
+
 `spaceport rex receipt` reports what became of the last Rex mutation this app
 asked a device for, and the step that follows it. The outcome is one of
 `created`, `applied`, `partial`, `rejected`, `refused`, `undispatched`,
@@ -822,13 +840,16 @@ asked a device for, and the step that follows it. The outcome is one of
 "outcome": ..., "session_id": ..., "block_id": ..., "subject": ...,
 "next": ..., "operation": {"id": ..., "target": ..., "effect": ...}}`.
 `operation` names the request the receipt answers, recorded before dispatch: a
-run-local ID, the effect it asked for (`create_workspace` or `end_workspace`)
+run-local ID, the effect it asked for (`create_workspace`, `end_workspace` or
+`transfer_window`)
 and an opaque fingerprint of the verified target, never the address, account or
 label. It is absent when this app run asked for nothing or refused before
 recording a request. Only a confirmed creation or a workspace that appeared
 without proof of the request carries `session_id`; only a creation carries
 `block_id`. An end names the session it targeted as `subject`, and `applied`
-means that session left a fresh roster. `partial` names a workspace the app did
+means that session left a fresh roster; a move names the workspace the tab left,
+and `applied` means a fresh roster lists that tab in the destination workspace
+by the same window ID. `partial` names a workspace the app did
 not list before the request, which nothing proves came from it, and
 `needs_review` says a lost reply may still be running: read `rex list` before
 asking again. Every outcome exits 0, because the receipt is what the app

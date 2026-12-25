@@ -47,6 +47,19 @@ fn recorded_end(sessions: &[&str], subject: &str) -> Intent {
     )
 }
 
+/// A move intent taking `window` out of `subject` into `to`, recorded against
+/// `sessions`.
+fn recorded_transfer(sessions: &[&str], subject: &str, window: &str, to: &str) -> Intent {
+    Intent::record_transfer(
+        "-fixture".into(),
+        pin(),
+        subject.into(),
+        window.into(),
+        to.into(),
+        sessions.iter().map(|id| Arc::from(*id)),
+    )
+}
+
 /// One roster JSON answer: `sessions` each hold their number of terminals.
 fn fixture(sessions: &[(&str, usize)]) -> serde_json::Value {
     let sessions: Vec<serde_json::Value> = sessions
@@ -88,6 +101,25 @@ fn fixture(sessions: &[(&str, usize)]) -> serde_json::Value {
 /// The roster built from `fixture(sessions)`.
 fn roster_with(sessions: &[(&str, usize)]) -> Roster {
     let Ok(roster) = Roster::decode(fixture(sessions).to_string().as_bytes()) else {
+        panic!("the fixture roster decodes");
+    };
+    roster
+}
+
+/// The roster `fixture((id, 1))` builds for each entry, with every session's
+/// one terminal in the window `windows` names beside it. A move is read from
+/// these window IDs alone.
+fn windowed(windows: &[(&str, &str)]) -> Roster {
+    let mut value = fixture(&windows.iter().map(|(id, _)| (*id, 1)).collect::<Vec<_>>());
+    for (session, (_, window)) in value["sessions"]
+        .as_array_mut()
+        .expect("the fixture lists sessions")
+        .iter_mut()
+        .zip(windows)
+    {
+        session["blocks"][0]["window_id"] = serde_json::json!(window);
+    }
+    let Ok(roster) = Roster::decode(value.to_string().as_bytes()) else {
         panic!("the fixture roster decodes");
     };
     roster
@@ -512,7 +544,7 @@ fn an_end_that_leaves_the_session_is_needs_review() {
 
 #[test]
 fn every_effect_keeps_one_operation_identity() {
-    let cases: [(Intent, Result<Applied, Receipt>, Outcome); 3] = [
+    let cases: [(Intent, Result<Applied, Receipt>, Outcome); 5] = [
         (
             recorded(&["s"]),
             Ok(Applied::Created(created())),
@@ -526,6 +558,16 @@ fn every_effect_keeps_one_operation_identity() {
         (
             recorded_end(&["s"], "s"),
             Err(Receipt::NeedsReview),
+            Outcome::NeedsReview,
+        ),
+        (
+            recorded_transfer(&["s", "t"], "s", "w1", "t"),
+            Ok(Applied::Moved("t".into())),
+            Outcome::Applied,
+        ),
+        (
+            recorded_transfer(&["s", "t"], "s", "w1", "t"),
+            Err(Receipt::DestinationGone),
             Outcome::NeedsReview,
         ),
     ];
@@ -561,6 +603,73 @@ fn an_applied_end_names_its_subject_and_not_a_workspace() {
     );
     assert!(record.next.contains("rex list"), "{}", record.next);
     assert!(!record.next.contains("focus"), "{}", record.next);
+}
+
+#[test]
+fn a_move_settles_only_when_the_destination_holds_the_tab() {
+    let intent = recorded_transfer(&["s", "t"], "s", "w1", "t");
+    // The tab is still in its own workspace: one read cannot settle it.
+    assert!(matches!(
+        intent.settle(&windowed(&[("s", "w1"), ("t", "w0")])),
+        Settled::Unsettled
+    ));
+    // The destination holds the tab's window ID, so the move is confirmed.
+    let moved = intent.settle(&windowed(&[("s", "w0"), ("t", "w1")]));
+    assert!(matches!(&moved, Settled::Moved(to) if to.as_ref() == "t"));
+    assert_eq!(moved.answer(), Ok(Applied::Moved("t".into())));
+    // A destination the roster no longer lists cannot be read at all.
+    let gone = intent.settle(&windowed(&[("s", "w1")]));
+    assert!(matches!(gone, Settled::DestinationGone));
+    assert_eq!(gone.answer(), Err(Receipt::DestinationGone));
+}
+
+#[test]
+fn an_applied_move_names_the_workspace_it_left_and_the_effect_it_asked_for() {
+    let intent = recorded_transfer(&["s", "t"], "s", "w1", "t");
+    let record = receipt::of(&intent, &Ok(Applied::Moved("t".into())));
+    assert_eq!(record.outcome, Outcome::Applied);
+    assert_eq!(record.subject.as_deref(), Some("s"));
+    assert_eq!(record.session_id, None);
+    assert_eq!(record.block_id, None);
+    assert_eq!(
+        record.operation.as_ref().map(|operation| operation.effect),
+        Some(Effect::TransferWindow)
+    );
+    // The step names the destination, and nothing is resent.
+    assert!(record.next.contains("t on Rex"), "{}", record.next);
+    assert!(record.next.contains("rex list"), "{}", record.next);
+}
+
+#[test]
+fn a_destination_that_left_the_roster_is_reviewed_not_reported_as_a_move() {
+    let intent = recorded_transfer(&["s", "t"], "s", "w1", "t");
+    let record = receipt::of(&intent, &Err(Receipt::DestinationGone));
+    assert_eq!(record.outcome, Outcome::NeedsReview);
+    assert_eq!(record.subject.as_deref(), Some("s"));
+    assert!(
+        record.next.contains("destination workspace left the list"),
+        "{}",
+        record.next
+    );
+    // In flight, the move names the source and the operation it recorded.
+    let (mut session, _first) = live();
+    let Some(ticket) = session.begin(intent) else {
+        panic!("a live device holds one request")
+    };
+    let record = session.report();
+    assert_eq!(record.outcome, Outcome::InFlight);
+    assert_eq!(record.subject.as_deref(), Some("s"));
+    assert_eq!(
+        record.operation.as_ref().map(|operation| operation.effect),
+        Some(Effect::TransferWindow)
+    );
+    assert_eq!(
+        ticket.intent().transfer(),
+        Some(&Transfer {
+            window: "w1".into(),
+            to: "t".into(),
+        })
+    );
 }
 
 #[test]

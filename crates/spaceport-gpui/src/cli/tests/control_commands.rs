@@ -499,7 +499,7 @@ fn rex_doctor_names_one_device_or_the_fleet_and_probes_only_when_asked() {
     assert_eq!(
         parse(&["rex"]).unwrap_err(),
         CliError::InvalidValue(
-            "list|agents|watch|attention|acknowledge|snooze|focus|receipt|end|doctor|preset|devices"
+            "list|agents|watch|attention|acknowledge|snooze|focus|receipt|move-tab|end|doctor|preset|devices"
         )
     );
 }
@@ -533,6 +533,43 @@ fn rex_end_asks_for_one_session_and_an_optional_target() {
         parse(&["rex", "end", "s1", "--target"]).unwrap_err(),
         CliError::MissingValue("--target")
     );
+}
+
+#[test]
+fn rex_move_tab_takes_the_workspace_the_tab_and_its_destination() {
+    assert_eq!(
+        command(&["rex", "move-tab", "s1", "w1", "s2"]),
+        ControlCommand::Rex(RexOp::MoveTab {
+            session_id: "s1".into(),
+            window_id: "w1".into(),
+            to_session_id: "s2".into(),
+            target: None,
+        })
+    );
+    // The target is a flag, so it is read before the three IDs and never
+    // mistaken for one of them.
+    assert_eq!(
+        command(&["rex", "move-tab", "s1", "w1", "s2", "--target", "lab"]),
+        ControlCommand::Rex(RexOp::MoveTab {
+            session_id: "s1".into(),
+            window_id: "w1".into(),
+            to_session_id: "s2".into(),
+            target: Some("lab".into()),
+        })
+    );
+    for (argv, what) in [
+        (vec!["rex", "move-tab"], "SESSION_ID"),
+        (vec!["rex", "move-tab", "s1"], "WINDOW_ID"),
+        (vec!["rex", "move-tab", "s1", "w1"], "TO_SESSION_ID"),
+    ] {
+        assert_eq!(
+            parse(&argv).unwrap_err(),
+            CliError::MissingArgument {
+                command: "rex",
+                what,
+            }
+        );
+    }
 }
 
 #[test]

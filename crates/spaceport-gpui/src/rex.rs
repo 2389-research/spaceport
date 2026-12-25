@@ -38,9 +38,11 @@ mod spaces;
 pub(crate) use spaces::Space;
 mod panes;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
-mod tab_menu;
+pub(crate) mod tab_menu;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 mod tear_off;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) mod transfer;
 use std::{collections::VecDeque, sync::Arc};
 
 #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
@@ -70,6 +72,16 @@ enum View {
     Choosing,
 }
 
+/// A workspace whose only tab moved to another workspace on the same device.
+/// Rex keeps the workspace, so the window drawing it says what became of the
+/// tab rather than showing a device with nothing on it.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) struct Emptied {
+    pub(crate) from: Arc<str>,
+    /// The workspace the tab moved to, which the state names.
+    pub(crate) to: String,
+}
+
 #[derive(Default)]
 pub(crate) struct Monitor {
     pub(crate) collapsed: bool,
@@ -83,6 +95,18 @@ pub(crate) struct Monitor {
     /// them: only which window draws them changes.
     #[cfg(any(target_os = "macos", target_os = "linux", test))]
     moved: Vec<tear_off::Moved>,
+    /// The workspaces a tab moved out of, newest last and bounded: each one
+    /// stays listed and empty until a tab arrives there.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    emptied: Vec<Emptied>,
+    /// The panes whose tab is being moved to another workspace. Their streams
+    /// end because the tab left, never because the program did.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    moving: Vec<Key>,
+    /// The blocks a move took, whose stream is reopened through the
+    /// destination: no key reaches the shell until that stream paints.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    reopening: Vec<Arc<str>>,
     pub(crate) observation: Option<Observation>,
     /// Where this device points while no window draws it: the pane a launch
     /// restored, or the first workspace of its roster. A window starts from
@@ -357,7 +381,12 @@ impl Monitor {
         }
         self.observation = Some(observation);
         #[cfg(any(target_os = "macos", target_os = "linux"))]
-        self.check_input();
+        {
+            // A workspace a fresh roster names with tabs in it is no longer
+            // the workspace a tab moved out of.
+            self.forget_filled();
+            self.check_input();
+        }
     }
 
     /// Records that the app is opening this device again, which is the first

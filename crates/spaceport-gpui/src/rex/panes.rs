@@ -167,6 +167,13 @@ impl SpaceportWindow {
             return body.child(self.rex_recovery(cx)).into_any_element();
         }
         let Some(drawn) = monitor.drawn(self.window_id) else {
+            // A workspace its only tab moved out of is still listed by Rex:
+            // the state says what became of the tab rather than that the
+            // device has no terminals at all.
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            if let Some(emptied) = monitor.emptied_space(self.window_id) {
+                return self.rex_emptied(body, emptied);
+            }
             let message = if monitor.session.health() == Health::Live {
                 fl!("sidebar-rex-empty")
             } else {
@@ -238,6 +245,24 @@ impl SpaceportWindow {
         }
         crate::config::pad(body, look.padding)
             .child(grid)
+            .into_any_element()
+    }
+
+    /// The body of a workspace its only tab moved out of: Rex still lists it,
+    /// so the state says what became of the tab.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn rex_emptied(&self, body: Stateful<Div>, note: String) -> AnyElement {
+        body.flex()
+            .justify_center()
+            .items_center()
+            .child(
+                div()
+                    .debug_selector(|| "rex-emptied".into())
+                    .max_w(px(420.))
+                    .text_center()
+                    .text_color(rgb(self.theme.muted))
+                    .child(note),
+            )
             .into_any_element()
     }
 

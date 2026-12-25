@@ -263,6 +263,8 @@ impl SpaceportWindow {
                     .cloned()
                     .unwrap_or_else(|| tab.key().clone());
                 let selected = drawn.key == &key;
+                // The tab this click is on, which the menu names after it.
+                let clicked = key.clone();
                 let target = monitor.device.as_deref().map(str::to_owned);
                 let id = format!("rex-{target:?}-{}", tab.id.as_deref().unwrap_or(&key.1));
                 let label = if tab.id.is_none() {
@@ -291,13 +293,13 @@ impl SpaceportWindow {
                 };
                 layout
                     .tab(base, face, self.tab_state(selected, slot.id), &faces)
-                    // Every tab of the workspace names the workspace, which
-                    // is what the menu's one row moves.
+                    // The tab names itself and the workspace it belongs to,
+                    // which are what the menu's two rows move.
                     .on_mouse_down(
                         MouseButton::Right,
-                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                        cx.listener(move |this, event: &MouseDownEvent, window, cx| {
                             cx.stop_propagation();
-                            this.open_rex_tab_menu(event.position, window, cx);
+                            this.open_rex_tab_menu(&clicked, event.position, window, cx);
                             this.menu.opening_right_click =
                                 this.menu.page == Some(crate::menu::Page::RexTab);
                         }),

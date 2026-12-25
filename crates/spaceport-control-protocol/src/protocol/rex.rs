@@ -72,6 +72,23 @@ pub enum RexOp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         target: Option<String>,
     },
+    /// Move one tab to another workspace on the same device and report the
+    /// receipt for that request. That is one `session.transfer_window`,
+    /// written once; a lost reply is read back from a fresh roster and never
+    /// replayed. Both workspaces are on the device the request names, because
+    /// a tab cannot cross devices.
+    MoveTab {
+        /// The workspace the tab is in now, and its ID in Rex.
+        session_id: String,
+        /// The tab's own Rex window ID, from the same workspace.
+        window_id: String,
+        /// The workspace asked to take the tab, on the same device.
+        to_session_id: String,
+        /// The device that owns both workspaces, as `list` reports it. Absent,
+        /// one device must own them.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<String>,
+    },
     /// Explain one device, or the fleet when `device` is absent: its
     /// transport, version, capability gaps, last verified update and channel
     /// health, from state the window already holds. `probe` adds one bounded
@@ -145,6 +162,7 @@ impl RexOp {
             | Self::Agents {}
             | Self::Focus { .. }
             | Self::End { .. }
+            | Self::MoveTab { .. }
             | Self::Doctor { probe: false, .. }
             | Self::Attention { .. }
             | Self::Acknowledge { .. }
@@ -447,6 +465,9 @@ pub enum Effect {
     CreateWorkspace,
     /// End one existing workspace and everything running in it.
     EndWorkspace,
+    /// Move one tab, with the blocks it holds, into another workspace on the
+    /// same device. Nothing is created or ended: both workspaces stay.
+    TransferWindow,
 }
 
 /// One mutation's operation, recorded before dispatch: the window's own word

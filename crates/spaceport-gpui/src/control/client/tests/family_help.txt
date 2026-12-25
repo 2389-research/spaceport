@@ -287,6 +287,18 @@ spaceport rex snooze ID SECONDS
 spaceport rex focus SESSION_ID BLOCK_ID [--target TARGET]
     Select an existing pane locally in the Rex workspace preview. TARGET names
     the device that owns both IDs, for hosts that share them.
+spaceport rex move-tab SESSION_ID WINDOW_ID TO_SESSION_ID [--target TARGET]
+    Ask the app to move one Rex tab to another workspace on the same device.
+    SESSION_ID is the workspace the tab is in now, WINDOW_ID is the tab's own
+    Rex window ID from that workspace, and TO_SESSION_ID is the workspace asked
+    to take it; both workspaces are on one device. The tab keeps its block IDs,
+    the workspace it leaves stays listed even when it is left empty, and a
+    running program keeps the workspace ID it started with. The move is written
+    once on a fresh verified connection; a lost reply is read back from a fresh
+    roster and never sent again. TARGET names the device that owns both
+    workspaces when two hosts share their IDs. Prints the in-flight receipt
+    naming the operation, effect, target and subject; `rex receipt` reports
+    what became of it. Exits 5 when the app holds no such workspace or tab.
 spaceport rex end SESSION_ID [--target TARGET]
     Ask the app to end one Rex workspace on its device. The request is written
     once on a fresh verified connection; a lost reply is read back from a fresh

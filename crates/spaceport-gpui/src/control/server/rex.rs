@@ -34,6 +34,19 @@ pub(super) fn serve(
         RexOp::End { session_id, target } => {
             incoming.respond(end(&call.caller, session_id, target, cx))
         }
+        RexOp::MoveTab {
+            session_id,
+            window_id,
+            to_session_id,
+            target,
+        } => incoming.respond(move_tab(
+            &call.caller,
+            &session_id,
+            &window_id,
+            &to_session_id,
+            target,
+            cx,
+        )),
         RexOp::LaunchPreset { device, name } => {
             incoming.respond(launch(&call.caller, &device, &name, cx))
         }
@@ -284,6 +297,60 @@ fn end(caller: &Caller, session_id: String, target: Option<String>, cx: &mut App
             ),
         }
     })
+}
+
+/// Move one Rex tab to another workspace on the same device, after checking
+/// that the device still lists both the tab and the destination. A dispatch
+/// answers with the in-flight receipt that names the operation it recorded.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn move_tab(
+    caller: &Caller,
+    session_id: &str,
+    window_id: &str,
+    to_session_id: &str,
+    target: Option<String>,
+    cx: &mut App,
+) -> Response {
+    let device = match end_device(target.as_deref(), session_id, cx) {
+        Ok(device) => device,
+        Err(response) => return response,
+    };
+    let destination = crate::rex::Monitor::find(device.as_deref(), cx)
+        .is_some_and(|monitor| monitor.holds_session(to_session_id));
+    if !destination {
+        return not_found("No Rex workspace has that destination session");
+    }
+    let session_id = session_id.to_owned();
+    let window_id = window_id.to_owned();
+    let to_session_id = to_session_id.to_owned();
+    in_free_window(caller, cx, move |host, window, cx| {
+        match host.move_rex_tab(
+            device.as_deref(),
+            &session_id,
+            &window_id,
+            &to_session_id,
+            window,
+            cx,
+        ) {
+            Ok(()) => receipt_of(device.as_deref(), cx, "The Rex receipt cannot be reported"),
+            // The refusal's own sentence names what the app could not find: a
+            // command names IDs, so it has no tab label to put in it.
+            Err(error) => Response::error(ErrorCode::Failed, error.to_string()),
+        }
+    })
+}
+
+/// Windows has no Rex surface, so no tab can be moved.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn move_tab(
+    _caller: &Caller,
+    _session_id: &str,
+    _window_id: &str,
+    _to_session_id: &str,
+    _target: Option<String>,
+    _cx: &mut App,
+) -> Response {
+    Response::error(ErrorCode::Unsupported, "Rex observation is disabled")
 }
 
 /// Launch the one workspace a saved preset describes on the device its binding

@@ -175,6 +175,11 @@ impl SpaceportWindow {
             {
                 panel = panel.child(self.render_rex_tab_menu(cx));
             }
+        } else if page == Page::RexMoveTab {
+            #[cfg(any(target_os = "macos", target_os = "linux", test))]
+            {
+                panel = panel.child(self.render_rex_move_picker(cx));
+            }
         } else if matches!(page, Page::Tab | Page::RenameTab) {
             panel = panel.child(self.render_tab_menu(cx));
         } else if page == Page::Group {
@@ -245,6 +250,7 @@ impl SpaceportWindow {
                 | Page::RenameDevice
                 | Page::RenamePane
                 | Page::RenameTab
+                | Page::RexMoveTab
                 | Page::RexTab
                 | Page::Tab
                 | Page::Themes
