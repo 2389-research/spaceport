@@ -400,6 +400,8 @@ impl SpaceportWindow {
         if self.rex_visible(cx) {
             return self.shown_rex_tab(cx).map(CardTab::Rex);
         }
+        #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
+        let _ = cx;
         self.active_group()
             .and_then(|group| self.group_pick(group))
             .as_ref()
