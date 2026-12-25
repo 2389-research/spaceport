@@ -86,6 +86,9 @@ struct TerminalKeyPages: RawRepresentable, Equatable {
     static let standard = Self(keys: [.ctrl, .alt, .esc, .tab, .shiftTab,
                                       .left, .up, .down, .right, .enter,
                                       .backspace, .delete])
+    static let terminalStudy = Self(keys: [.ctrl, .alt, .shift, .esc, .tab, .shiftTab, .shiftLeft,
+                                          .left, .up, .down, .right, .enter, .backspace, .delete])
+    static var initial: Self { SessionLayout.usesTerminalDock ? .terminalStudy : .standard }
     static let hardware = Self(keys: [.esc, .left, .up, .down, .right, .enter])
     private init(pages: [[TerminalKey]]) { self.pages = pages }
     private init(keys: [TerminalKey]) { self.pages = Self.group(keys) }

@@ -51,6 +51,14 @@ struct HomeAgent: Identifiable {
         let sessionID: UUID
         let bootId: String
         let paneId: String
+
+        static func focused(in view: MobileView?, sessionID: UUID) -> Self? {
+            guard let view, !view.disconnected, let paneID = view.focusedPane,
+                  view.tabs.contains(where: { $0.id == view.focusedTab && $0.workspaceId == view.focusedWorkspace }),
+                  let pane = view.panes.first(where: { $0.id == paneID && $0.tabId == view.focusedTab }),
+                  pane.agentName != nil else { return nil }
+            return Self(sessionID: sessionID, bootId: view.bootId, paneId: paneID)
+        }
     }
     let host: SavedHost
     let profile: HostProfile

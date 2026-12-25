@@ -256,3 +256,95 @@ extension SessionWorkflowTests {
         XCTAssertFalse((surface.value as? String ?? "").contains(draft))
     }
 }
+
+#if SPACEPORT_TERMINAL_STUDY
+extension SessionWorkflowTests {
+    @MainActor
+    func testBrowserKeepsScoutSelectedAcrossScopes() async throws {
+        let app = XCUIApplication()
+        _ = try connect(in: app, sessionVariable: "SPACEPORT_TEST_DUO_SESSION")
+        let destination = app.buttons["session.navigation"]
+        let live = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@",
+                                                    "goTo.agent.", "Scout")).firstMatch
+        destination.tap()
+        XCTAssertTrue(live.waitForExistence(timeout: 5))
+        live.tap()
+        try await waitForText("Scout", in: destination)
+        destination.tap()
+        XCTAssertTrue(live.waitForExistence(timeout: 5))
+        XCTAssertTrue(live.isSelected)
+        let width = live.frame.width
+        let saved = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@ AND selected == YES",
+                                                     "home.agent.", "Scout,")).firstMatch
+        for scope in ["browser.host", "browser.allHosts"] {
+            app.buttons[scope].tap()
+            XCTAssertTrue(app.staticTexts[scope].waitForExistence(timeout: 5))
+            XCTAssertTrue(saved.waitForExistence(timeout: 5))
+            XCTAssertEqual(saved.frame.width, width, accuracy: 1)
+            XCTAssertTrue(app.textFields["browser.search"].exists)
+        }
+        app.buttons["browser.terminal"].tap()
+        try await waitForText("Scout", in: destination)
+    }
+
+    @MainActor
+    func testFoldedDuoActionsStayBesideTheContent() throws {
+        let app = XCUIApplication()
+        let (surface, _) = try connect(in: app, sessionVariable: "SPACEPORT_TEST_DUO_SESSION")
+        let destination = app.buttons["session.navigation"]
+        XCTAssertTrue(destination.waitForExistence(timeout: 5))
+        let boundary = surface.frame.maxX
+        func assertSide(_ button: XCUIElement) {
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            XCTAssertGreaterThanOrEqual(button.frame.minX, boundary - 1)
+            XCTAssertTrue(button.isHittable)
+        }
+        XCTAssertLessThanOrEqual(app.frame.maxY - destination.frame.maxY, 12)
+        XCTAssertLessThanOrEqual(destination.frame.maxY, app.frame.maxY)
+        for id in ["session.header.home", "session.header.newTerminal", "session.compose",
+                   "session.actions", "terminal.keyboard.toggle"] {
+            assertSide(app.buttons[id])
+        }
+        destination.tap()
+        let resume = app.buttons["browser.terminal"]
+        assertSide(resume)
+        assertSide(app.buttons["session.find"])
+        XCTAssertFalse(app.buttons["session.compose"].exists)
+        app.buttons["browser.allHosts"].tap()
+        assertSide(app.buttons["Settings"])
+        assertSide(app.buttons["Filter Home"])
+        assertSide(resume)
+        resume.tap()
+        XCTAssertTrue(destination.waitForExistence(timeout: 5))
+        XCTAssertFalse(resume.exists)
+    }
+
+    @MainActor
+    func testTerminalDockKeepsModifiersAcrossPages() throws {
+        let app = XCUIApplication()
+        let (terminal, _) = try connect(in: app, sessionVariable: "SPACEPORT_TEST_DUO_SESSION")
+        let destination = app.buttons["session.navigation"]
+        let control = app.buttons["terminal.key.ctrl"]
+        XCTAssertTrue(destination.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(destination.frame.minY, terminal.frame.maxY - 1)
+        XCTAssertFalse(control.exists)
+
+        app.buttons["terminal.keyboard.toggle"].tap()
+        XCTAssertTrue(control.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["terminal.key.shiftLeft"].isHittable)
+        control.tap()
+        let origin = control.frame.minX
+        let next = app.buttons["terminal.keys.next"]
+        if next.exists {
+            next.tap()
+            XCTAssertTrue(app.buttons["terminal.key.left"].waitForExistence(timeout: 5))
+            XCTAssertEqual(control.frame.minX, origin, accuracy: 1)
+        }
+        XCTAssertTrue(control.isSelected)
+        app.buttons["terminal.keys.hide"].tap()
+        XCTAssertTrue(control.waitForNonExistence(timeout: 5))
+        destination.tap()
+        XCTAssertTrue(app.buttons["browser.terminal"].waitForExistence(timeout: 5))
+    }
+}
+#endif
