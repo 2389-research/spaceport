@@ -24,6 +24,16 @@ When enabled, Briefing is the usual entry for an agent visit. An explicit termin
 
 [Desktop](https://artifacts.folk-fujita.ts.net/p/spaceport-briefing/#Desktop/question) · [Mobile comparison](https://artifacts.folk-fujita.ts.net/p/spaceport-briefing/#compare/list) · [Duo study](https://artifacts.folk-fujita.ts.net/p/spaceport-briefing/#Duo/survey). These studies use synthetic data. The desktop app is standalone GPUI. Android captures are offscreen Views. The Apple studies use SwiftUI in simulators. None proves a live handoff or real message delivery.
 
+## Desktop proposal · Workspace Briefing
+
+[Try the workspace tab](https://artifacts.folk-fujita.ts.net/p/spaceport-workspace-briefing/) · [Prototype source](../design/workspace-briefing/) · [All briefings discussion](https://github.com/2389-research/spaceport/issues/1655)
+
+This study explores a different desktop entry point. Each workspace gets an optional first tab for unanswered questions and recent changes. Overview still spans workspaces. Selecting an agent in the sidebar goes straight to its terminal. Briefing starts no process and leaves terminal numbers alone.
+
+Choose **Compare** to see the native macOS roster beside the proposal. Open the preview build question, switch workspaces, then come back. Each workspace remembers its last tab. Marking an update reviewed leaves the question open.
+
+The study uses sample reports and simulated terminals. It sends no replies and runs no model. The existing entry preference and mobile flows remain unchanged.
+
 ## What each state permits
 
 | Observation | Show | Offer only when supported |
