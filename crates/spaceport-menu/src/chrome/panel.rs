@@ -88,6 +88,7 @@ fn panel_sized<K>(
                     | Page::MoveCorePane
                     | Page::CoreWorkspaceActions
                     | Page::RenameTab
+                    | Page::RexTab
                     | Page::MoveTab
                     | Page::Group
                     | Page::Pane
@@ -106,7 +107,12 @@ fn panel_sized<K>(
                 let forwards = page == Page::Host && hosts.host_forwards;
                 if matches!(
                     page,
-                    Page::Tab | Page::CoreMenu | Page::Pane | Page::Group | Page::Host
+                    Page::Tab
+                        | Page::CoreMenu
+                        | Page::Pane
+                        | Page::Group
+                        | Page::Host
+                        | Page::RexTab
                 ) && !forwards
                 {
                     let least = if page == Page::Group { 240. } else { 180. };

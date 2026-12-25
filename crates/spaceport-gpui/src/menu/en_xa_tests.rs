@@ -177,6 +177,7 @@ fn every_page_title_is_a_message_under_en_xa() {
             Page::RenameDevice,
             Page::RenamePane,
             Page::RenameTab,
+            Page::RexTab,
             Page::Tab,
             Page::Themes,
             Page::Update,

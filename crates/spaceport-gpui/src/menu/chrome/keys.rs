@@ -81,6 +81,11 @@ impl SpaceportWindow {
             self.core_menu_key(event, window, cx);
             return;
         }
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
+        if self.menu.page == Some(Page::RexTab) {
+            self.rex_tab_menu_key(event, window, cx);
+            return;
+        }
         if matches!(
             self.menu.page,
             Some(Page::Tab | Page::RenameTab | Page::MoveTab)

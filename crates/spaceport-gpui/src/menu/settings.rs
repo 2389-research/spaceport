@@ -481,7 +481,8 @@ fn keybind_section(command: Command) -> usize {
         | Command::MovePane
         | Command::RenameWorkspace
         | Command::MoveWorkspaceUp
-        | Command::MoveWorkspaceDown => 0,
+        | Command::MoveWorkspaceDown
+        | Command::MoveWorkspaceToNewWindow => 0,
         Command::NextTab
         | Command::PreviousTab
         | Command::FocusLeft

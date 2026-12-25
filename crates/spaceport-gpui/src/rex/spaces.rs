@@ -195,7 +195,9 @@ impl Monitor {
             .as_ref()
             .is_some_and(|o| o.rows.iter().any(|row| &row.key == key))
     }
-    fn show_rex(&mut self, surface: gpui::WindowId) {
+    /// Gives `surface` this device's view and its place in the roster, as a
+    /// window that takes a workspace from another window does.
+    pub(super) fn show_rex(&mut self, surface: gpui::WindowId) {
         if matches!(self.view, View::Herdr | View::Choosing) {
             self.view = View::Rex;
         }
@@ -540,7 +542,7 @@ impl SpaceportWindow {
         true
     }
 
-    fn focus_rex(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn focus_rex(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.pending_navigation = None;
         self.pending_toast = None;
         self.clear_pending_input();

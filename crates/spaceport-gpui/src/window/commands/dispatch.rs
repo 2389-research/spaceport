@@ -224,6 +224,12 @@ const ROWS: &[Row] = &[
         },
         run: SpaceportWindow::command_move_workspace,
     },
+    // The workspace moves between this app's windows, so no daemon is asked
+    // for it; a window that draws no Rex workspace has nothing to move.
+    Row {
+        takes: |command| matches!(command, Command::MoveWorkspaceToNewWindow),
+        run: SpaceportWindow::command_move_workspace_to_new_window,
+    },
     // As Herdr's binding does: the daemon rereads its file, and this
     // client its own, which holds the daemon's `[keys]` too.
     Row {
