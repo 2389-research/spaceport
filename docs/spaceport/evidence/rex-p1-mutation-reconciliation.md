@@ -65,12 +65,35 @@ Interactive mockup: [spaceport-rex-end-workspace](https://artifacts.folk-fujita.
   [the layout request note](rex-layout-requests.md) for the proven payloads and the
   payloads that stay unknown until that capture runs.
 
+## Issue #1713 — an end needs an attached client
+
+Recorded on 24 December 2026 on macOS arm64 against Rex 1.0.1 (`fd6318a2`), in
+the disposable fixture from `crates/test-support/rex.rs`.
+
+- **Before.** `end_session` sent `session.destroy` from a connection that never
+  attached. Rex answered `conflict`, the client reported `EndUnknown`, and both
+  fixture workspaces stayed in the roster. End Workspace never worked live.
+- **After.** The same connection sends `session.attach` first. The target left
+  the roster and the second workspace kept its terminal.
+- **When attaching fails.** No `session.destroy` is sent. A refusal is
+  `Rejected`, a lost connection is `Undispatched`, and a target already gone is
+  settled from a fresh roster.
+- **When the end is cancelled or refused after attaching.** The client sends
+  `session.detach`. After a lost reply it sends nothing more.
+- **Limit.** A `conflict` after a successful attach still settles from the roster
+  as `NeedsReview`, because the client reads `conflict` and `not_found` as one
+  error.
+
+Proof: `ending_one_workspace_leaves_the_other_running` in
+`crates/spaceport-rex-client/tests/rex_fixture.rs`. The fake server in
+`control/tests/layout.rs` now refuses an end from an unattached client too.
+
 ## Effects and settle rules
 
 | Effect | Wire request | Confirmed settle rule | Anything else |
 | --- | --- | --- | --- |
 | `CreateWorkspace` | `session.create` with the default shell | exactly one session by ID that was not in the baseline, holding one live terminal | two new sessions = `Unsettled`; one new without one terminal = `Partial`; absent = `Unsettled` |
-| `EndWorkspace` | `session.destroy` with `session_id` | target session absent from a fresh roster = `Applied` | target still listed or roster unreadable = `NeedsReview`; a non-create effect never produces `Partial` |
+| `EndWorkspace` | `session.attach`, then `session.destroy`, both with `session_id` | target session absent from a fresh roster = `Applied` | target still listed or roster unreadable = `NeedsReview`; a non-create effect never produces `Partial` |
 
 Every effect keeps one operation identity from the in-flight receipt to the
 resolved receipt, and a pending operation still dies with its epoch. The required

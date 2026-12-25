@@ -144,3 +144,32 @@ fn restarting_the_fixture_reconciles_the_sessions_it_holds() {
         "two connections must agree on the roster after the restart"
     );
 }
+
+#[test]
+#[ignore = "requires SPACEPORT_REX_TEST_BINARY naming a disposable rex server"]
+fn ending_one_workspace_leaves_the_other_running() {
+    let pending = Arc::new(());
+    let mut fixture = RexFixture::new();
+    fixture.start();
+    eprintln!("{}", fixture.scenario().line());
+
+    let (_, pin) = observe(&fixture, &pending);
+    let ended = create(&fixture, &pin);
+    let kept = create(&fixture, &pin);
+    let outcome = control::end_session(
+        local::connect(&fixture.socket()).unwrap(),
+        &pin,
+        &ended.session_id,
+        || false,
+    );
+    let (sessions, _) = observe(&fixture, &pending);
+    assert!(
+        outcome.is_ok(),
+        "the end was not confirmed: {outcome:?}; the server still lists {sessions:?}"
+    );
+    assert_eq!(
+        sessions,
+        vec![(kept.session_id, vec![kept.block_id])],
+        "only the ended workspace may leave the roster"
+    );
+}
