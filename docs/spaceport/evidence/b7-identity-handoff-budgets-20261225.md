@@ -71,13 +71,15 @@ instant is handed to the model, so these are assertions, not timings.
 | The process's 32 MiB | `identity::tests::cache::the_process_ceiling_sheds_the_window_that_has_gone_longest` | four windows at 7 MiB, a fifth charged: the least recently used window gives its entry, then the next; the total stays inside 32 MiB |
 | Least recently used out | `identity::tests::cache::the_least_recently_used_entry_of_a_window_goes_first` | the third entry sheds the first; after a use of the second, the next charge sheds the third |
 | Both pools counted | `identity::tests::cache::an_entry_past_a_ceiling_on_its_own_is_never_held` | 9 MiB across CPU and GPU is not held by one window; 4 + 4 MiB is held exactly at the ceiling; a single entry past the ceiling empties nothing for itself |
-| The budget in a window | `sign.rs` charges every built path through `cache::Budget` on the painting window's token; `cargo test --locked -p spaceport-gpui --bin spaceport -- identity:: motion::` | 313 passed, 0 failed |
+| The budget in a window | `sign.rs` charges every built path through `cache::Budget` on the painting window's token | every painted badge goes through it; no test can see the charge, because the paths are the painter's |
+| QA's Slow Animations reaches the travel | by construction: `identity.now` is `motion::now()`, which advances a tenth as fast while the switch is on, and the reduced cadence's wait is `motion::duration(50 ms)` | the shape and the cadence are both stretched; no test drives the process-wide switch |
 
 Commands run, all `--locked`:
 
 ```
-cargo test -p spaceport-gpui --bin spaceport -- identity:: motion:: window::tests::identity
-cargo test -p spaceport-gpui --bin spaceport -- settings_window::tests::session_identity   # 12 passed
+cargo test -p spaceport-gpui --bin spaceport -- identity:: motion:: window::tests::identity  # 313 passed
+cargo test -p spaceport-gpui --bin spaceport -- settings_window::tests::session_identity     # 12 passed
+cargo test -p spaceport-gpui --bin spaceport                                               # 5,885 passed, 17 ignored
 cargo clippy -p spaceport-gpui --bin spaceport --all-targets -- -D warnings                 # clean
 cargo fmt --all --check                                                                    # clean
 just check-file-size check-sorted check-conventions                                          # clean
