@@ -638,6 +638,8 @@ pub(crate) fn fixture_window(
     SpaceportWindow {
         _terminal_focus: terminal_focus,
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
+        _rex_give_back: SpaceportWindow::give_back_moved_rex(window_id, cx),
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
         _rex_surface: SpaceportWindow::release_rex_surface(cx),
         about: Default::default(),
         about_frame: cx.new(|_| crate::about::FrameView::new()),

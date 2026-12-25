@@ -37,6 +37,10 @@ pub(crate) mod restore;
 mod spaces;
 pub(crate) use spaces::{Space, Tab};
 mod panes;
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+mod tab_menu;
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+mod tear_off;
 use std::{collections::VecDeque, sync::Arc};
 
 #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
@@ -74,6 +78,11 @@ pub(crate) struct Monitor {
     pub(crate) device: Option<DeviceKey>,
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     input: input::Input,
+    /// The workspaces windows gave to other windows, each naming the window
+    /// that gave it away and the one that took it. The device keeps observing
+    /// them: only which window draws them changes.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    moved: Vec<tear_off::Moved>,
     pub(crate) observation: Option<Observation>,
     /// Where this device points while no window draws it: the pane a launch
     /// restored, or the first workspace of its roster. A window starts from

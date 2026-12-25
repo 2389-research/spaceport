@@ -16,6 +16,7 @@ menu-page-new-workspace = New workspace
 menu-page-worktree-note = Worktree note
 menu-page-forward-port = Forward port
 menu-page-tab-actions = Tab actions
+menu-page-rex-tab = Rex tab
 menu-page-device = Device
 menu-page-keyboard-shortcuts = Keyboard shortcuts
 menu-page-end-processes = End processes

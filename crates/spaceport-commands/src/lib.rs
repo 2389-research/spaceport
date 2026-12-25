@@ -235,6 +235,7 @@ pub fn request(command: Command, snapshot: &ClientShellSnapshot) -> Option<(Meth
         | Command::RenameWorkspace
         | Command::MoveWorkspaceUp
         | Command::MoveWorkspaceDown
+        | Command::MoveWorkspaceToNewWindow
         | Command::PreviousAgent
         | Command::NextAgent
         | Command::AgentNumber(_)

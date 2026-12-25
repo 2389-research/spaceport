@@ -410,7 +410,7 @@ impl SpaceportWindow {
     /// The tab the group in use shows.
     fn shown_card_tab(&self, cx: &App) -> Option<CardTab> {
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
-        if self.rex_visible(cx) {
+        if self.rex_strip(cx) {
             return self.shown_rex_tab(cx).map(CardTab::Rex);
         }
         #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]

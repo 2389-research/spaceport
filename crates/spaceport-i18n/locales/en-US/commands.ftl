@@ -42,6 +42,7 @@ commands-move-tab-next = Move Tab Right
 commands-move-tab-previous = Move Tab Left
 commands-move-workspace-down = Move Workspace Down
 commands-move-workspace-up = Move Workspace Up
+commands-move-workspace-to-new-window = Move Workspace to New Window
 commands-new-core-terminal = New Herdr 2 Terminal
 commands-mirror-core-pane = Mirror Herdr 2 Pane
 commands-new-tab = New Tab

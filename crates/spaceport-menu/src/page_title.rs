@@ -17,6 +17,7 @@ pub fn role(page: Page) -> Role {
         | Page::Host
         | Page::Menu
         | Page::Pane
+        | Page::RexTab
         | Page::Tab
         | Page::TabPanes
         | Page::CoreWorkspaceActions
@@ -69,6 +70,7 @@ pub fn name(page: Page) -> SharedString {
         Page::RenameCore => fl!("menu-page-rename-tab-or-pane"),
         Page::RenamePane => fl!("menu-page-rename-pane"),
         Page::RenameTab => fl!("menu-page-rename-tab"),
+        Page::RexTab => fl!("menu-page-rex-tab"),
         Page::Tab => fl!("menu-page-tab"),
         Page::TabPanes => fl!("menu-page-tab-panes"),
         Page::Themes => fl!("menu-page-themes"),

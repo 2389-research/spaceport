@@ -44,7 +44,7 @@ impl SpaceportWindow {
     /// What the strip lists before it draws: the tabs in their places, the
     /// chosen one's breadth, and the row it remembers for the next frame.
     fn strip_measure(&mut self, slot: Slot, window: &Window, cx: &App) -> StripMeasure {
-        let pick = self.group_pick(slot.id).filter(|_| !self.rex_visible(cx));
+        let pick = self.group_pick(slot.id).filter(|_| !self.rex_strip(cx));
         let indicators = Indicators::new(
             self.settings.shared.as_ref(),
             self.config.status_icons,
@@ -187,7 +187,7 @@ impl SpaceportWindow {
             .tab_body(slot, measured.pick.as_ref(), self.strip_side(), window)
             .unzip();
         let faces = self.tab_context(slot, measured.indicators);
-        let rex = self.rex_visible(cx);
+        let rex = self.rex_strip(cx);
         let (built, mut places, mut leaving) = if rex {
             (Vec::new(), Vec::new(), Vec::new())
         } else {
@@ -299,6 +299,17 @@ impl SpaceportWindow {
                 faces
                     .spots
                     .tab(tab, card, slot.id)
+                    // Every tab of the workspace names the workspace, which
+                    // is what the menu's one row moves.
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.open_rex_tab_menu(event.position, window, cx);
+                            this.menu.opening_right_click =
+                                this.menu.page == Some(crate::menu::Page::RexTab);
+                        }),
+                    )
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.select_rex_device_pane(target.as_deref(), &key, window, cx);
                     }))
@@ -485,7 +496,7 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> Div {
         let layout = self.tab_layout();
-        let rex = self.rex_visible(cx);
+        let rex = self.rex_strip(cx);
         div()
             .flex()
             .flex_none()

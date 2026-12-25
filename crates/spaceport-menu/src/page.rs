@@ -61,6 +61,9 @@ pub enum Page {
     RenameDevice,
     RenamePane,
     RenameTab,
+    /// A Rex tab's right-click menu, which moves its workspace between
+    /// windows.
+    RexTab,
     Tab,
     /// The panes of the tab in use, to go to one from the keyboard.
     TabPanes,
@@ -116,6 +119,7 @@ impl Page {
                 | Self::Group
                 | Self::Pane
                 | Self::RenamePane
+                | Self::RexTab
                 | Self::MovePane
                 | Self::MoveCorePane
                 | Self::PaneProcesses

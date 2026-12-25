@@ -121,6 +121,9 @@ pub(crate) struct SpaceportWindow {
     pub(crate) _notification_mutes: Subscription,
     pub(crate) _poll: Task<()>,
     pub(crate) _prefix_interceptor: Subscription,
+    /// Hands back the workspace a closed window held for this one.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    pub(crate) _rex_give_back: Subscription,
     /// Gives a closed window's Rex surface back to its device.
     #[cfg(any(target_os = "macos", target_os = "linux", test))]
     pub(crate) _rex_surface: Subscription,
@@ -468,6 +471,19 @@ impl SpaceportWindow {
             .is_some_and(|monitor| monitor.shows(self.window_id));
         #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
         false
+    }
+
+    /// Whether this window's one group is Rex's alone: the device surface it
+    /// draws, or the state of the workspace it gave to another window. The
+    /// strip lists no Herdr tabs either way, and the body is the Rex one.
+    pub(crate) fn rex_strip(&self, cx: &App) -> bool {
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
+        return self.rex_visible(cx) || self.rex_moved(cx).is_some();
+        #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
+        {
+            let _ = cx;
+            false
+        }
     }
 
     /// Gives this window's hold on the Rex surfaces back when the window goes

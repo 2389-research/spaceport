@@ -585,6 +585,21 @@ impl SpaceportWindow {
         }
     }
 
+    /// Moves the workspace this window draws into a window of its own, as the
+    /// Rex tab's menu row does. The device keeps observing it either way.
+    pub(super) fn command_move_workspace_to_new_window(
+        &mut self,
+        _command: Command,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Run {
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
+        self.move_rex_workspace_to_new_window(window, cx);
+        #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
+        let _ = (window, cx);
+        Run::Done
+    }
+
     pub(super) fn command_reload_config(
         &mut self,
         _command: Command,

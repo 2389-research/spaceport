@@ -193,6 +193,9 @@ move_tab_previous windows: -
 move_workspace_down linux: -
 move_workspace_down macos: -
 move_workspace_down windows: -
+move_workspace_to_new_window linux: -
+move_workspace_to_new_window macos: -
+move_workspace_to_new_window windows: -
 move_workspace_up linux: -
 move_workspace_up macos: -
 move_workspace_up windows: -

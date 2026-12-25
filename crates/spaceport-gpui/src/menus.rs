@@ -400,6 +400,12 @@ pub(crate) fn menus(config: &Config) -> Vec<Menu> {
                     },
                 ),
                 MenuItem::action(
+                    fl!("menus-move-workspace-to-new-window"),
+                    MenuCommand {
+                        command: Command::MoveWorkspaceToNewWindow,
+                    },
+                ),
+                MenuItem::action(
                     fl!("menus-cycle-through-windows"),
                     MenuCommand {
                         command: Command::CycleWindows,

@@ -94,6 +94,8 @@ impl SpaceportWindow {
             _poll: effects.poll,
             _prefix_interceptor: effects.prefix_interceptor,
             #[cfg(any(target_os = "macos", target_os = "linux", test))]
+            _rex_give_back: effects.rex_give_back,
+            #[cfg(any(target_os = "macos", target_os = "linux", test))]
             _rex_surface: effects.rex_surface,
             _sidebar_invalidation: effects.sidebar_invalidation,
             _terminal_focus: effects.terminal_focus,
@@ -358,6 +360,12 @@ impl SpaceportWindow {
             cx.notify();
         });
         let window_closed = Self::give_back_torn_tabs(cx);
+        // A window that goes away hands back the workspace it was given. It is
+        // registered before the release below, because the offset the workspace
+        // was scrolled to lives in the stream that release drops: a window
+        // closing returns its workspace at the row it was left on.
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
+        let rex_give_back = Self::give_back_moved_rex(window.window_handle().window_id(), cx);
         // A window that goes away gives the device's surface back, so nothing
         // keeps sampling or typing for frames it no longer draws.
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
@@ -374,6 +382,8 @@ impl SpaceportWindow {
             notification_mutes,
             poll,
             prefix_interceptor,
+            #[cfg(any(target_os = "macos", target_os = "linux", test))]
+            rex_give_back,
             #[cfg(any(target_os = "macos", target_os = "linux", test))]
             rex_surface,
             sidebar_invalidation,
@@ -508,6 +518,9 @@ struct Effects {
     notification_mutes: Subscription,
     poll: Task<()>,
     prefix_interceptor: Subscription,
+    /// Hands a workspace back when the window it was moved to closes.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    rex_give_back: Subscription,
     /// Gives a closed window's Rex surface back to the device.
     #[cfg(any(target_os = "macos", target_os = "linux", test))]
     rex_surface: Subscription,

@@ -58,6 +58,7 @@ menus-reconnect = Reconnect
 menus-window = Window
 menus-minimize = Minimize
 menus-new-window = New Window
+menus-move-workspace-to-new-window = Move Workspace to New Window
 menus-cycle-through-windows = Cycle Through Windows
 menus-close-window = Close Window
 menus-logs = Logs

@@ -63,6 +63,16 @@ sidebar-rex-no-report = No report
 sidebar-rex-unknown = Unknown
 sidebar-rex-unsupported = Unsupported
 sidebar-rex-detached = Detached
+# The workspace this window gave to another window: it draws no terminal until
+# one of the two windows takes the workspace back.
+sidebar-rex-moved = Rex · open in another window
+sidebar-rex-moved-body = { $workspace } is open in another window. Type there, or bring it back here.
+sidebar-rex-moved-back = Bring It Back Here
+# The torn-off window's tab menu: back to the window the workspace left.
+sidebar-rex-move-back = Move to Original Window
+# Under that row, for the rows a strip's menu offers a Herdr tab and a Rex one
+# has no verified request for.
+sidebar-rex-tab-note = The strip's other rows change Rex's layout, which this client has verified no request for.
 # What a screen reader calls each list.
 sidebar-label = Sidebar
 sidebar-workspaces-label = Workspaces
