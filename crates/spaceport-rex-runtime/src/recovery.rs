@@ -23,13 +23,10 @@ const BASE_RETRY_DELAY: Duration = Duration::from_millis(500);
 /// Whether opening the same device again can work without a person.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Disposition {
-    /// Nothing about the device's identity, its answer to this client or the
-    /// version it speaks is in question, so the app tries again by itself.
+    /// A transport failure allows a fresh identity and API check.
     Retry,
-    /// The device is not the one saved for it, refused this client, or speaks
-    /// another version. Trying again would change nothing, and changing trust
-    /// or a transport is the user's decision, so the app keeps the last
-    /// verified state and offers the connect it always has.
+    /// A changed identity, denied access or incompatible API requires review.
+    /// A compatible server upgrade alone does not change trust.
     Review,
 }
 

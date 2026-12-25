@@ -22,7 +22,9 @@ Use bounded workers with one request in flight, correlated replies and partial f
 Return typed failures for missing methods, incompatible builds, denied access, lost connections and malformed replies.
 Keep event handling off UI threads. Bound frames, handoff buffers and write batches.
 On loss or overflow, invalidate the epoch and input immediately. Then follow the [recovery rule](11-rex-runtime-interfaces.md#8-recovery-and-reconnect):
-the app opens an unchanged device again by itself, and only a person reconnects one whose identity, authorization or version changed.
+the app retries a previously verified device after transport loss, including after a compatible upgrade.
+Verify the saved identity, authorization and API 31 handshake again.
+A different build or higher advertised maximum alone does not require manual reconnect.
 Leave the standalone probes and explicit watches under caller control.
 Stop on changed trust, denied access, incompatible replies or ambiguous SSH login failure.
 For a restarted instance, verify the saved host and account again. Require a fresh selection before typing.
@@ -121,7 +123,8 @@ Stop input on selection change or loss. Keep up to four recent streams while the
 Release a stream with pending input or resize on departure. Detach before closing a healthy connection.
 Consume events in order on each channel. Only complete roster projections can replace an earlier pending display update.
 If a passive export fails, clear its cells and keep healthy terminal streams available.
-If a device's identity, authorization or version changed, require **Reconnect**. Recheck the host and native IDs. Never switch to another terminal on failure.
+If identity changes, authorization fails or the API is incompatible, require **Reconnect**.
+Recheck the host and native IDs. Never switch to another terminal on failure.
 A transport loss on an unchanged device follows the [recovery rule](11-rex-runtime-interfaces.md#8-recovery-and-reconnect) instead.
 
 Allow 4 MiB for text and 32 MiB for graphics records per snapshot.

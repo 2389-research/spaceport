@@ -67,7 +67,7 @@ fi
 verify_login() {
   jq -es --arg target "unix://$remote" --arg account "$login" --arg uid "$login_uid" --arg gid "$login_gid" '
     length==1 and (.[0] | .endpoint==$target and .principal.kind=="peer" and
-      .principal.transport=="unix" and .api_revision==31 and .rex_version=="1.0.1" and
+      .principal.transport=="unix" and .api_revision>=31 and
       .account==$account and .principal.uid==($uid|tonumber) and .principal.gid==($gid|tonumber))' >/dev/null
 }
 
