@@ -341,6 +341,7 @@ class BriefingDetailScreenTest {
             requireNotNull(screen.openTerminal(PROFILE, placed, GENERATION, position = 7) as? BriefingTerminalChoice.Ready) {
                 "the placed row must route to its pane"
             }
+        terminal.beginVisit()
         assertEquals(keyOf(second), terminal.route.destination.key)
         assertEquals(OTHER_PANE, terminal.route.destination.pane)
         assertEquals(OTHER_TAB, terminal.route.destination.tab)
