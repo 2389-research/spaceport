@@ -66,6 +66,11 @@ impl SpaceportWindow {
     }
 
     pub(crate) fn apply_shared_theme(&mut self, cx: &mut Context<Self>) {
+        // Settings previews its theme draft on every window; the saved shared
+        // settings would put the old palette back over that preview.
+        if crate::settings_window::theme_pending(cx) {
+            return;
+        }
         // The side shown decides: a pair may follow Herdr in one appearance.
         let light = crate::app::light_appearance(cx);
         if ThemeName::follows_herdr(&self.config.theme, light)

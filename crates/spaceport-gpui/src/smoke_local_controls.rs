@@ -114,12 +114,14 @@ pub(super) async fn verify(handle: WindowHandle<SpaceportWindow>, cx: &mut Async
 }
 
 /// The theme command leaves the popup shell: it opens Settings rather than a
-/// menu page, so the window count grows and no page holds this window.
+/// menu page, so the window count grows and no page holds this window. The
+/// Settings window it opened is closed again so the Fonts capture after this
+/// gets its own window initialised to the Fonts specimen.
 async fn verify_theme_opens_settings(
     handle: WindowHandle<SpaceportWindow>,
     cx: &mut AsyncApp,
 ) -> Result<()> {
-    let before = cx.update(|cx| cx.windows().len());
+    let before: Vec<_> = cx.update(|cx| cx.windows());
     with_root(handle, cx, |view, window, cx| -> Result<()> {
         view.update(cx, |view, cx| view.command(Command::Themes, window, cx));
         draw(window, cx);
@@ -129,14 +131,22 @@ async fn verify_theme_opens_settings(
         Ok(())
     })?;
     let deadline = std::time::Instant::now() + Duration::from_secs(2);
-    while cx.update(|cx| cx.windows().len()) == before {
+    let opened = loop {
+        if let Some(opened) = cx
+            .update(|cx| cx.windows())
+            .into_iter()
+            .find(|window| !before.contains(window))
+        {
+            break opened;
+        }
         if std::time::Instant::now() >= deadline {
             bail!("theme command did not open Settings");
         }
         cx.background_executor()
             .timer(Duration::from_millis(10))
             .await;
-    }
+    };
+    opened.update(cx, |_, window, _| window.remove_window())?;
     Ok(())
 }
 

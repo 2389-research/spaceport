@@ -453,3 +453,86 @@ fn the_theme_entry_opens_the_theme_page_with_its_search_focused(cx: &mut TestApp
         })
         .unwrap();
 }
+
+/// A navigation search over the Theme page hides the grid under its results;
+/// the theme entry clears it, and the command run inside Settings takes the
+/// same page and the search's keys.
+#[gpui::test]
+fn the_theme_entry_clears_a_navigation_search_and_answers_inside_settings(cx: &mut TestAppContext) {
+    let source = cx.add_window(crate::sidebar::layout_tests::fixture_window);
+    let weak = cx.update(|cx| source.update(cx, |_, _, cx| cx.weak_entity()).unwrap());
+    cx.update(|cx| open_theme(weak.clone(), cx));
+    cx.run_until_parked();
+    let settings = cx.update(|cx| cx.global::<SettingsWindowHandle>().window.unwrap());
+    settings
+        .update(cx, |view, _window, cx| {
+            view.set_search_query("colour", cx);
+            assert!(
+                view.search_results.is_some(),
+                "the navigation search shows results over the page"
+            );
+            assert_eq!(view.section, Section::Theme, "the section stays Theme");
+        })
+        .unwrap();
+    cx.update(|cx| open_theme(weak, cx));
+    cx.run_until_parked();
+    settings
+        .update(cx, |view, window, cx| {
+            assert!(
+                view.search_results.is_none(),
+                "the theme entry clears the navigation search"
+            );
+            let search = view.themes.search.read(cx).focus.clone();
+            assert!(
+                search.is_focused(window),
+                "the grid search shows and takes the keys"
+            );
+        })
+        .unwrap();
+
+    // The Themes command run inside the Settings window is the same entry.
+    settings
+        .update(cx, |view, window, cx| {
+            view.select_section(Section::General, window, cx);
+            view.run_command(crate::controls::Command::Themes, window, cx);
+            assert_eq!(
+                view.section,
+                Section::Theme,
+                "the command switched to Theme"
+            );
+            let search = view.themes.search.read(cx).focus.clone();
+            assert!(
+                search.is_focused(window),
+                "the command focused the grid search"
+            );
+        })
+        .unwrap();
+}
+
+/// The saved shared settings do not put the previous palette back over a
+/// theme draft Settings has not written yet; once the draft is gone the shared
+/// theme applies again.
+#[gpui::test]
+fn shared_theme_waits_while_a_settings_theme_draft_is_pending(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
+    let shared = herdr_settings::Settings::parse_text("[theme]\nname = 'nord'").unwrap();
+    let expected = shared.theme(false).unwrap();
+    view.update(cx, |view, cx| {
+        view.config.theme = "Follow Herdr".into();
+        view.settings.shared = Some(shared);
+        view.theme = Theme::builtin("Dracula").unwrap();
+        let drafts = drafts::drafts_mut(cx);
+        drafts.begin_theme();
+        drafts.preview_theme("Dracula".into(), Theme::builtin("Dracula").unwrap());
+        assert!(theme_pending(cx));
+        view.apply_shared_theme(cx);
+        assert_eq!(
+            view.theme,
+            Theme::builtin("Dracula").unwrap(),
+            "the draft preview stays while the draft is pending"
+        );
+        drafts::drafts_mut(cx).clear_theme();
+        view.apply_shared_theme(cx);
+        assert_eq!(view.theme, expected, "the shared theme applies once clear");
+    });
+}

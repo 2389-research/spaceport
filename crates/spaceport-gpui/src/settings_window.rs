@@ -142,10 +142,7 @@ pub(crate) fn open_theme(source: WeakEntity<SpaceportWindow>, cx: &mut App) {
                         handle
                             .update(cx, |view, window, cx| {
                                 view.retarget_source(source.clone(), cx);
-                                if view.section != Section::Theme {
-                                    view.select_section(Section::Theme, window, cx);
-                                }
-                                view.focus_theme_search(window, cx);
+                                show_theme_search(view, window, cx);
                                 window.activate_window();
                             })
                             .is_ok()
@@ -166,9 +163,24 @@ pub(crate) fn open_theme(source: WeakEntity<SpaceportWindow>, cx: &mut App) {
                 view.reload(cx);
                 view.watch_config(cx);
             },
-            Some(|view: &SettingsWindow, cx: &App| view.themes.search.read(cx).focus.clone()),
+            Some(show_theme_search),
         );
     });
+}
+
+/// Puts the Theme page in front and the grid search's keys with it, on a
+/// fresh model whose page defaults there and on a retained one that may sit
+/// on another page. A navigation search hides the page under its results, so
+/// a Theme already selected still clears it before the grid shows.
+fn show_theme_search(
+    view: &mut SettingsWindow,
+    window: &mut Window,
+    cx: &mut Context<SettingsWindow>,
+) {
+    if view.section != Section::Theme || view.search_results.is_some() {
+        view.select_section(Section::Theme, window, cx);
+    }
+    view.focus_theme_search(window, cx);
 }
 
 /// The size of the box the window's root is drawn in, across and down: the
@@ -199,8 +211,9 @@ fn open_with(
     source: WeakEntity<SpaceportWindow>,
     cx: &mut App,
     initialize: impl FnOnce(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>) + 'static,
-    // The focus the entry asked to keep over the window root, when it asks.
-    initial_focus: Option<fn(&SettingsWindow, &App) -> FocusHandle>,
+    // What an entry asks for once the window holds the model, fresh or
+    // retained: the theme entry selects its page and takes the search's keys.
+    entry: Option<fn(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>)>,
 ) {
     let (opening, existing) = {
         let state = cx.default_global::<SettingsWindowHandle>();
@@ -251,10 +264,12 @@ fn open_with(
                 .unwrap_or(true)
         });
         let focus = model.read(cx).focus.clone();
-        // An entry that asked for it keeps one focus inside the window over
-        // the root; every other open takes the root, as it always has.
-        let inside = initial_focus.map(|wanted| wanted(model.read(cx), cx));
-        window.focus(inside.as_ref().unwrap_or(&focus), cx);
+        window.focus(&focus, cx);
+        // An entry runs after the root has the keys, so the page it selects
+        // and the focus it takes win over the root.
+        if let Some(entry) = entry {
+            model.update(cx, |view, cx| entry(view, window, cx));
+        }
         cx.default_global::<SettingsWindowHandle>().model = Some(model.downgrade());
         model
     });
@@ -793,6 +808,7 @@ impl SettingsWindow {
             crate::controls::Command::CloseWindow => self.close(window, cx),
             command if crate::window::run_window_command(command, window, cx) => {}
             crate::controls::Command::Settings => window.activate_window(),
+            crate::controls::Command::Themes => show_theme_search(self, window, cx),
             crate::controls::Command::NewWindow => {
                 if let Some(target) = self.additional_window_target(cx) {
                     crate::app::open_additional_window(target, cx);
