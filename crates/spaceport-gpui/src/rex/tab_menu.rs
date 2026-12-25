@@ -337,7 +337,7 @@ impl SpaceportWindow {
             let Some(target) = self.menu.rex_tab.as_ref().map(|tab| tab.target.clone()) else {
                 return;
             };
-            let _ = self.send_rex_move(&target, &to, window, cx);
+            dispatch_move(self, &target, &to, window, cx);
             return;
         }
         let selected = walked(destinations.len(), self.selected_rex_row(), key)
@@ -479,7 +479,7 @@ impl SpaceportWindow {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         let target = this.menu.rex_tab.as_ref().map(|tab| tab.target.clone());
                         if let Some(target) = target {
-                            let _ = this.send_rex_move(&target, &to, window, cx);
+                            dispatch_move(this, &target, &to, window, cx);
                         }
                     }))
                 },
@@ -500,6 +500,30 @@ impl SpaceportWindow {
 
 /// The row `key` walks to from `selected` among `count` rows, wrapping at
 /// either end as the window's other menus do.
+/// Sends the move the picker names. The runtime that carries it runs on macOS
+/// and Linux only, so a build without it never dispatches and never fails.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn dispatch_move(
+    this: &mut SpaceportWindow,
+    target: &Target,
+    to: &Arc<str>,
+    window: &mut Window,
+    cx: &mut Context<SpaceportWindow>,
+) {
+    let _ = this.send_rex_move(target, to, window, cx);
+}
+
+/// Windows holds no Rex runtime, so the picker moves nothing there.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn dispatch_move(
+    _this: &mut SpaceportWindow,
+    _target: &Target,
+    _to: &Arc<str>,
+    _window: &mut Window,
+    _cx: &mut Context<SpaceportWindow>,
+) {
+}
+
 fn walked(count: usize, selected: Option<usize>, key: &str) -> Option<usize> {
     if count == 0 {
         return None;
