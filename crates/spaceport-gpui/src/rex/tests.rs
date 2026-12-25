@@ -28,6 +28,8 @@ mod selection;
 pub(crate) mod spaces;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod surface;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod tear_off;
 use serde_json::json;
 
 #[gpui::test]

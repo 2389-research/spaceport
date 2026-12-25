@@ -168,6 +168,13 @@ impl SpaceportWindow {
             panel = panel.child(self.render_host_menu(cx));
         } else if page == Page::MoveTab {
             panel = self.render_tab_move_picker(panel, cx);
+        } else if page == Page::RexTab {
+            // A Rex tab's menu is Rex's own; the runtime it draws runs on
+            // macOS and Linux alone.
+            #[cfg(any(target_os = "macos", target_os = "linux", test))]
+            {
+                panel = panel.child(self.render_rex_tab_menu(cx));
+            }
         } else if matches!(page, Page::Tab | Page::RenameTab) {
             panel = panel.child(self.render_tab_menu(cx));
         } else if page == Page::Group {
@@ -238,6 +245,7 @@ impl SpaceportWindow {
                 | Page::RenameDevice
                 | Page::RenamePane
                 | Page::RenameTab
+                | Page::RexTab
                 | Page::Tab
                 | Page::Themes
                 | Page::VersionMismatch

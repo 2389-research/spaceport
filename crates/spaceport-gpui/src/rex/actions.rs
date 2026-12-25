@@ -106,7 +106,11 @@ pub(crate) fn route(command: Command) -> Route {
         | CycleWindows => Route::Refused(Elsewhere),
         // Sidebar steps, chrome, palettes, dialogs and quitting answer in this
         // window, whichever runtime fills it.
-        PreviousWorkspace
+        //
+        // Moving the workspace between this app's windows is one of them: the
+        // device keeps observing it, and Rex is asked nothing.
+        MoveWorkspaceToNewWindow
+        | PreviousWorkspace
         | NextWorkspace
         | WorkspaceNumber(_)
         | PreviousTab

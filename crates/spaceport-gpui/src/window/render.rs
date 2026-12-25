@@ -303,7 +303,9 @@ impl SpaceportWindow {
         self.ensure_layout();
         self.forget_gone_strips();
         let mut slots = self.drawn_group_slots();
-        let rex = self.rex_visible(cx);
+        // One group is Rex's alone: the surface this window draws, or the
+        // state of the workspace it gave another window.
+        let rex = self.rex_strip(cx);
         if rex {
             slots.truncate(1);
         }
@@ -495,6 +497,10 @@ impl SpaceportWindow {
             return self
                 .with_terminal_flash(div().relative().size_full().child(self.rex_body(_cx)))
                 .into_any_element();
+        }
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
+        if self.rex_moved(_cx).is_some() {
+            return self.rex_moved_body(_cx).into_any_element();
         }
         // No Herdr 1 is installed: herdr-core's shell stands in.
         self.core_fallback_view()

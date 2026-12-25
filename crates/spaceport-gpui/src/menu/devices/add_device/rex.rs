@@ -289,13 +289,16 @@ impl Devices {
         };
         (title, origin, detail)
     }
+    /// Whether a request this run is still making owns the window, so no other
+    /// window opens over the device it will land in. A device already open
+    /// reserves nothing: every window holds its own place in its roster, and a
+    /// workspace can be moved between them.
     pub(crate) fn reserves_window(cx: &App) -> bool {
-        Monitor::present(cx)
-            || match cx.try_global::<Self>().and_then(|d| d.pending.as_ref()) {
-                Some(Pending::Add(ticket)) => ticket.strong_count() > 0,
-                Some(Pending::Reconnect(_)) => true,
-                None => false,
-            }
+        match cx.try_global::<Self>().and_then(|d| d.pending.as_ref()) {
+            Some(Pending::Add(ticket)) => ticket.strong_count() > 0,
+            Some(Pending::Reconnect(_)) => true,
+            None => false,
+        }
     }
 
     pub(crate) fn install(cx: &mut App) {
