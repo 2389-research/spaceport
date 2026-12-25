@@ -36,7 +36,8 @@ pub const MAX_ROSTER_BYTES: usize = 1024 * 1024;
 /// The one control API revision this client speaks. The handshake asks for exactly
 /// this one, and a server that no longer serves it refuses the connection.
 const API_REVISION: u32 = 31;
-const MAX_RECORDS: usize = 256;
+pub use spaceport_backend::program::State;
+use spaceport_backend::program::{MAX_RECORDS, valid_record_id};
 const TERMINAL: &str = "com.superlogical.terminal";
 
 #[derive(Deserialize, PartialEq, Serialize)]
@@ -181,19 +182,6 @@ pub struct Record {
     pub updated_at: String,
 }
 
-/// Most urgent first. Keep each child for attribution.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum State {
-    Blocked,
-    Error,
-    Working,
-    Done,
-    Idle,
-    #[serde(other)]
-    Unknown,
-}
-
 impl Roster {
     /// Reject the whole observation on ambiguity. This read grants no authority to act.
     pub fn decode(bytes: &[u8]) -> Result<Self> {
@@ -320,19 +308,6 @@ impl Record {
     fn valid(&self) -> bool {
         valid_record_id(&self.id) && !self.updated_at.is_empty()
     }
-}
-
-// OSC 7501 allows an unnamed root and up to eight nonempty ASCII segments.
-fn valid_record_id(id: &str) -> bool {
-    id.is_empty()
-        || (id.len() <= 128
-            && id.split('/').count() <= 8
-            && id.split('/').all(|part| {
-                (1..=32).contains(&part.len())
-                    && part
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"_.+-".contains(&b))
-            }))
 }
 
 /// Built-in Rex HTTPS uses the node's complete MagicDNS name on port 443.

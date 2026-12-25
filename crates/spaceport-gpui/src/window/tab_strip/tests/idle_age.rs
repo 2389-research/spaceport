@@ -22,6 +22,8 @@ fn single_agent_age_follows_the_display_title_without_renaming_the_tab(cx: &mut 
             Some("a session title much longer than any tab should be".into());
         view.live.status = ConnectionStatus::Disconnected;
         view.live.idle_tracker.observe(&listing, 1000);
+        view.live.last_agent_snapshot_ms = 1000 + 36 * 60_000;
+        assert_eq!(label(view, &listing), "tab 1 · ≥36m");
         view.live.last_agent_snapshot_ms = 1000 + 3 * 86_400_000;
         assert_eq!(label(view, &listing), "tab 1 · ≥3d");
         view.config.tab_labels.agent_title = true;

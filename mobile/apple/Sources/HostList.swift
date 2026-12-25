@@ -18,6 +18,7 @@ private enum CatalogSheet: Identifiable {
 
 struct HostList: View {
     @AppStorage(TerminalAppearance.preference) private var terminalMode = TerminalAppearance.dark
+    @Environment(\.usesSideActions) private var side
     @StateObject private var appearance = WindowTerminalAppearance()
     private let store = ProfileStore()
     @StateObject private var sessions = SceneSessions()
@@ -32,6 +33,7 @@ struct HostList: View {
     @AppStorage("home.hostTag") private var hostTag = ""
     @State private var homeScope = HostBrowserScope.allHosts
     @State private var homeQuery = ""
+    @FocusState private var searchFocused: Bool
     @State private var ancestorQuery = ""
     @State private var browsingAncestors = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -62,10 +64,16 @@ struct HostList: View {
 
     private var navigation: some View {
         NavigationStack(path: $path) {
-            browser(scope: $homeScope, query: $homeQuery) { profile in
-                open(profile, browseSession: true)
+            Group {
+                if loadedCatalog && catalog.hosts.isEmpty {
+                    WelcomeCover(addHost: { sheet = .addHost }, settings: { path.append(.settings) })
+                } else {
+                    browser(scope: $homeScope, query: $homeQuery) { profile in
+                        open(profile, browseSession: true)
+                    }
+                }
             }
-            .toolbar(.hidden, for: .navigationBar)
+            .toolbar(side && !catalog.hosts.isEmpty ? .visible : .hidden, for: .navigationBar)
             .navigationDestination(for: HomeRoute.self) { route in
                 switch route {
                 case .settings: MobileSettings(hosts: catalog.hosts, openHostDetails: { path.append(.host($0)) })
@@ -75,7 +83,10 @@ struct HostList: View {
                        let host = catalog.hosts.first(where: { $0.id == session.hostID }) {
                         SessionScreen(presentation: presentation, browseSession: browseSession, landing: landing, hostID: host.id,
                                       hostTitle: host.listHeading(in: catalog.hosts), ancestors: { scope, select, terminal in
-                            AnyView(browser(scope: scope, query: $ancestorQuery, terminal: terminal) { profile in
+                            let connection = presentation.connection
+                            let liveView = connection.phase == .ready ? connection.view : nil
+                            let focus = HomeAgent.ID.focused(in: liveView, sessionID: connection.profile.id)
+                            return AnyView(browser(scope: scope, query: $ancestorQuery, terminal: terminal, focused: focus) { profile in
                                 if profile == presentation.connection.profile { select(profile) }
                                 else { open(profile, browseSession: true) }
                             }.onAppear {
@@ -317,7 +328,7 @@ struct HostList: View {
     }
 
     private func browser(scope: Binding<HostBrowserScope>, query: Binding<String>, terminal: (() -> Void)? = nil,
-                         select: @escaping (HostProfile) -> Void) -> some View {
+                         focused: HomeAgent.ID? = nil, select: @escaping (HostProfile) -> Void) -> some View {
         let allHosts = scope.wrappedValue == .allHosts
         let scoped = scope.wrappedValue.catalog(in: allHosts ? catalog.filtered(by: hostTag) : catalog)
         let host = allHosts ? nil : scoped.hosts.first
@@ -329,15 +340,18 @@ struct HostList: View {
             scope.wrappedValue = destination
         }
         return VStack(spacing: 0) {
-            HStack {
-                if allHosts {
-                    Text("Spaceport").font(.headline)
-                } else {
+            BrowserActions(spacing: 8, returnToTerminal: terminal) {
+                if allHosts && !side {
+                    ViewThatFits(in: .horizontal) {
+                        Text("Spaceport").textCase(.uppercase).font(.headline.weight(.heavy)).fontWidth(.expanded).fixedSize()
+                        Text("Spaceport").font(.headline).lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                } else if !allHosts {
                     Button { go(.allHosts) } label: {
                         Image(systemName: "chevron.backward").frame(width: 44, height: 44)
                     }.accessibilityLabel("Back").accessibilityIdentifier("browser.back")
                 }
-                Spacer()
+                if !side { Spacer() }
                 if let refreshing = refreshing ?? scoped.profiles.first(where: observers.connecting.contains) {
                     ProgressView().controlSize(.small)
                         .accessibilityLabel("Refreshing agents in \(refreshing.session)")
@@ -347,23 +361,21 @@ struct HostList: View {
                 Button("Settings", systemImage: "gearshape") { path.append(.settings) }
                     .labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
                     .accessibilityIdentifier("Settings")
-                if let terminal {
-                    Button("Return to terminal", systemImage: "terminal", action: terminal)
-                        .font(.subheadline.weight(.medium)).frame(minHeight: 44)
-                        .accessibilityIdentifier("browser.terminal")
-                }
-            }.padding(.horizontal)
+            }.tint(SessionChrome.focus).padding(.horizontal)
             ZStack {
-                VStack(alignment: .leading, spacing: 6) {
-                    BrowserBreadcrumbs(items: breadcrumbs(host: host, go: go))
-                    Text(scopeSummary(host: host, catalog: scoped)).font(.subheadline).foregroundStyle(.secondary)
+                VStack(spacing: 0) {
+                    BrowserHeading(items: breadcrumbs(host: host, go: go)) {
+                        Text(scopeSummary(host: host, catalog: scoped))
+                    }
                     if !catalog.hosts.isEmpty {
-                        HomeBrowserSearch(prompt: host.map { "Search " + $0.title } ?? "Search all hosts", query: query)
+                        BrowserSearch(prompt: host.map { "Search " + $0.title } ?? "Search all hosts",
+                                      query: query, focused: $searchFocused)
                     }
                     List {
                         if !catalog.hosts.isEmpty && (!searching || !agents.isEmpty) {
                             HomeAgentsSection(agents: agents, reviewOnly: reviewOnly, searching: searching,
-                                              showHost: allHosts, now: markClock, mark: { row, action in
+                                              showHost: scoped.hosts.count > 1, showSession: scoped.sessions.count > 1,
+                                              focused: focused, now: markClock, mark: { row, action in
                                 do { try store.mark(action, row: row); reload() }
                                 catch { notice = error.localizedDescription }
                             }) { row in
@@ -375,6 +387,7 @@ struct HostList: View {
                             Section {
                                 ForEach(groups) { group in
                                     hostRow(group, go: go)
+                                        .listRowBackground(Color.clear)
                                     if searching {
                                         ForEach(group.matches) { session in
                                             sessionRow(session, on: group.host, select: select, terminal: terminal)
@@ -397,20 +410,18 @@ struct HostList: View {
                             }
                         }
                         if searching && groups.isEmpty && agents.isEmpty {
-                            ContentUnavailableView.search(text: query.wrappedValue)
+                            ContentUnavailableView.search(text: query.wrappedValue).listRowBackground(Color.clear)
                         }
-                    }.listStyle(.insetGrouped).textCase(nil)
-                    .padding(.horizontal, -16)
-                    .overlay {
-                        if loadedCatalog && catalog.hosts.isEmpty { WelcomeCover { sheet = .addHost } }
-                    }
+                    }.listStyle(.plain).textCase(nil)
+                    .scrollContentBackground(.hidden)
                 }
-                .padding(.horizontal, 16)
                 .id(scope.wrappedValue)
                 .transition(reduceMotion ? .identity : .move(edge: allHosts ? .leading : .trailing))
             }.clipped()
         }
-        .background(Color(uiColor: .systemGroupedBackground))
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .background(SessionChrome.sidebar.ignoresSafeArea())
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: scope.wrappedValue)
         .onChange(of: scope.wrappedValue) { query.wrappedValue = "" }
         .onChange(of: catalog.hosts.map(\.id)) {
@@ -459,6 +470,7 @@ struct HostList: View {
             Text(title).font(.headline).foregroundStyle(.primary)
             Spacer()
             Button(action, systemImage: "plus", action: perform)
+                .tint(SessionChrome.focus)
                 .frame(minHeight: 44).accessibilityLabel(label ?? action).accessibilityIdentifier(id)
         }
     }
@@ -483,7 +495,7 @@ struct HostList: View {
             .accessibilityHint("Browse saved sessions on this host")
             Button { path.append(.host(group.id)) } label: {
                 Image(systemName: "info.circle").frame(width: 44, height: 44)
-            }.buttonStyle(.borderless).accessibilityLabel("Host details for \(title)")
+            }.buttonStyle(.borderless).tint(SessionChrome.focus).accessibilityLabel("Host details for \(title)")
         }
     }
 
@@ -499,6 +511,7 @@ struct HostList: View {
         .accessibilityLabel("\(title), \(session.name)")
         .accessibilityValue(accessibilityStatus(session, profile: profile))
         .accessibilityIdentifier("home.session." + session.id.uuidString)
+        .listRowBackground(Color.clear)
         .accessibilityHint("Browse agents and workspaces in this session")
         .contextMenu {
             Button("Resume Terminal", systemImage: "terminal") { terminal?(); open(profile) }

@@ -23,19 +23,46 @@ struct HomeHostGroup: Identifiable {
     var id: UUID { host.id }
 }
 
-struct HomeBrowserSearch: View {
+struct BrowserHeading<Detail: View>: View {
+    let items: [BrowserBreadcrumbs.Item]
+    @ViewBuilder let detail: Detail
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            BrowserBreadcrumbs(items: items).tint(SessionChrome.focus)
+            detail.font(.caption).foregroundStyle(SessionChrome.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 14)
+    }
+}
+
+struct BrowserSearch: View {
     let prompt: String
     @Binding var query: String
-    @FocusState private var focused: Bool
+    @FocusState.Binding var focused: Bool
+    var sidebar = false
+    var prepareFocus: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField(prompt, text: $query)
+            TextField(prompt, text: $query, prompt: Text(verbatim: prompt).foregroundColor(SessionChrome.secondary))
                 .focused($focused).font(.subheadline)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.search)
-                .accessibilityIdentifier("browser.search")
-            if focused || !query.isEmpty {
+                .accessibilityLabel(Text(verbatim: prompt))
+                .accessibilityIdentifier(sidebar ? "session.sidebar.search" : "browser.search")
+                .overlay {
+                    // Record the terminal target before UIKit transfers first responder.
+                    if let prepareFocus, !focused {
+                        Button {
+                            prepareFocus()
+                            focused = true
+                        } label: { Color.clear.contentShape(Rectangle()) }
+                        .buttonStyle(.plain).accessibilityLabel(Text(verbatim: prompt))
+                    }
+                }
+            if focused || query.contains(where: { !$0.isWhitespace }) {
                 Button {
                     query = ""
                     focused = false
@@ -44,8 +71,9 @@ struct HomeBrowserSearch: View {
                 }.accessibilityLabel("Cancel search").accessibilityIdentifier("browser.clearSearch")
             }
         }
-        .padding(.leading, 9).frame(height: 38)
+        .padding(.leading, 9).frame(minHeight: 44)
         .background(SessionChrome.field, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 10).padding(.vertical, 3)
     }
 }
 
@@ -81,11 +109,38 @@ private extension SessionStatusSnapshot {
     }
 }
 
+struct AgentSectionHeader: View {
+    let section: HomeAgentSection
+    let count: Int
+
+    private var color: Color {
+        switch section {
+        case .waiting: PaneActivity.blocked.sessionTextColor
+        case .working: PaneActivity.working.sessionTextColor
+        default: SessionChrome.secondary
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(section.title)
+            Text(count.formatted()).monospacedDigit().foregroundStyle(SessionChrome.secondary)
+        }
+        .font(.subheadline.weight(.semibold)).foregroundStyle(color).textCase(nil)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(section.title))
+        .accessibilityValue(Text(count.formatted()))
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
 struct HomeAgentsSection: View {
     let agents: [HomeAgent]
     let reviewOnly: Bool
     let searching: Bool
     let showHost: Bool
+    let showSession: Bool
+    let focused: HomeAgent.ID?
     let now: Date
     let mark: (HomeAgent, AgentMarkAction) -> Void
     let open: (HomeAgent) -> Void
@@ -120,7 +175,7 @@ struct HomeAgentsSection: View {
         if agents.isEmpty {
             Section {
                 Text(emptyMessage)
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(.secondary).listRowBackground(Color.clear)
             }
         }
         ForEach(sections, id: \.self) { section in
@@ -145,27 +200,18 @@ struct HomeAgentsSection: View {
                     let label = AgentSelectorLabel(name: row.agent.name, terminalTitle: row.agent.terminalTitle,
                                                    workspace: path.workspace, tab: path.tab,
                                                    host: showHost ? row.host.title : "",
-                                                   session: row.profile.session,
-                                                   detail: detail, font: .headline, paneTitle: row.agent.paneTitle, address: row.profile.address)
+                                                   session: showSession ? row.profile.session : "",
+                                                   detail: detail, font: BrowserAgentRow.titleFont, paneTitle: row.agent.paneTitle, address: row.profile.address)
                     let spokenLabel = [row.agent.name, row.profile.hostname, row.profile.session, row.agent.location, detail]
                         .filter { !$0.isEmpty }.joined(separator: ", ")
+                    let here = focused == row.id
                     Button { open(row) } label: {
-                        HStack(spacing: 10) {
-                            AgentRowBadge(identity: row.agent.agentIdentity, activity: activity,
-                                          background: Color(uiColor: .secondarySystemGroupedBackground),
-                                          statusColor: activity?.color ?? .secondary)
-                            label
-                            Spacer(minLength: 4)
-                            if section == .snoozed, let wake = row.agent.marks?.snoozeUntil {
-                                Text(wake, style: .relative).font(.footnote).foregroundStyle(.secondary)
-                            } else if let age = row.ageLabel {
-                                Text(age).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                            }
-                            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                        }
-                        .padding(.vertical, 3).contentShape(Rectangle())
+                        BrowserAgentRow(label: label, identity: row.agent.agentIdentity, activity: activity,
+                                        here: here, age: row.ageLabel,
+                                        wake: section == .snoozed ? row.agent.marks?.snoozeUntil : nil)
                     }
                     .buttonStyle(.plain)
+                    .browserAgentInsets()
                     .accessibilityLabel(Text(verbatim: spokenLabel))
                     .accessibilityValue(Text("\(String(label.heading.characters)), \(spokenStatus), last seen \(row.seenAt, format: .relative(presentation: .named))"))
                     .accessibilityIdentifier("home.agent.\(row.profile.id).\(row.agent.bootId).\(row.agent.paneId)")
@@ -176,18 +222,23 @@ struct HomeAgentsSection: View {
                     Button { showQuiet.toggle() } label: {
                         Label("Quiet (\(bySection[section]?.count ?? 0))", systemImage: showQuiet ? "chevron.down" : "chevron.right")
                     }.accessibilityValue(showQuiet ? "Expanded" : "Collapsed")
-                } else { Text(section.title) }
-            } footer: {
-                if section == sections.last, let first = agents.first, let latest = agents.map(\.seenAt).max() {
-                    if accountCount > 1 {
-                        Text("From \(accountCount) SSH accounts · Latest observation \(latest, format: .relative(presentation: .named))")
-                    } else if multipleSessions {
-                        Text("From agents on \(first.host.title) · Latest observation \(latest, format: .relative(presentation: .named))")
-                    } else {
-                        Text("From agents on \(first.host.title) · Last seen \(latest, format: .relative(presentation: .named))")
-                    }
+                } else {
+                    AgentSectionHeader(section: section, count: bySection[section]?.count ?? 0)
                 }
             }
+        }
+        if let first = agents.first, let latest = agents.map(\.seenAt).max() {
+            Group {
+                if accountCount > 1 {
+                    Text("From \(accountCount) SSH accounts · Latest observation \(latest, format: .relative(presentation: .named))")
+                } else if multipleSessions {
+                    Text("From agents on \(first.host.title) · Latest observation \(latest, format: .relative(presentation: .named))")
+                } else {
+                    Text("From agents on \(first.host.title) · Last seen \(latest, format: .relative(presentation: .named))")
+                }
+            }
+            .font(.caption).foregroundStyle(SessionChrome.secondary)
+            .listRowBackground(Color.clear).listRowSeparator(.hidden)
         }
     }
 }

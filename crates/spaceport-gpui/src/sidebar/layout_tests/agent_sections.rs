@@ -1,10 +1,10 @@
 // ABOUTME: Checks the desktop Agents panel headings and keyboard ordering together.
-// ABOUTME: Exercises timed groups and daemon-local sequence ordering for undated rows.
+// ABOUTME: Orders witnessed transitions and first sightings by observed idle time.
 use super::*;
 use crate::preferences::AgentSort;
 
 #[gpui::test]
-fn priority_sections_show_attention_then_timed_and_undated_idle(cx: &mut gpui::TestAppContext) {
+fn priority_sections_order_first_seen_idle_with_other_recent_rows(cx: &mut gpui::TestAppContext) {
     let (fixture, cx) = cx.add_window_view(|window, cx| {
         let view = cx.new(|cx| {
             let mut view = fixture_window(window, cx);
@@ -63,10 +63,10 @@ fn priority_sections_show_attention_then_timed_and_undated_idle(cx: &mut gpui::T
         "header-agents-recent",
         "header-agents-hours",
         "header-agents-long-idle",
-        "header-agents-idle",
     ] {
         assert!(cx.debug_bounds(selector).is_some(), "missing {selector}");
     }
+    assert!(cx.debug_bounds("header-agents-idle").is_none());
     cx.update(|_, cx| {
         let panes: Vec<_> = fixture
             .read(cx)
@@ -79,7 +79,7 @@ fn priority_sections_show_attention_then_timed_and_undated_idle(cx: &mut gpui::T
         assert_eq!(
             panes,
             [
-                "wait", "work", "late", "recent", "middle", "oldest", "early"
+                "wait", "work", "late", "early", "recent", "middle", "oldest"
             ]
         );
     });

@@ -477,6 +477,9 @@ pub(crate) fn run() -> std::process::ExitCode {
         return std::process::ExitCode::FAILURE;
     }
     let mut args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.first().is_some_and(|arg| arg == "osc7501") {
+        return crate::osc7501::run(&args[1..]);
+    }
     #[cfg(target_os = "macos")]
     if let Some(exit) = crate::window::run_clipboard_helper(&args) {
         return exit;

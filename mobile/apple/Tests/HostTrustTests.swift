@@ -20,6 +20,7 @@ final class HostTrustTests: XCTestCase {
         XCTAssertTrue(report.contains("Last failure: SSH host verification"))
         XCTAssertTrue(report.contains("Last roster observation: unknown"))
         XCTAssertTrue(report.contains("Last negotiated capabilities: unavailable"))
+        XCTAssertFalse(report.contains("Agent observations"))
         XCTAssertFalse(report.contains("private-"))
     }
 

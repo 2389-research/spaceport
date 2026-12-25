@@ -22,6 +22,8 @@ for what only Spaceport shows or keeps.
 | To | Run |
 | --- | --- |
 | Read the idle age Spaceport observed for this pane | `spaceport ui agent-idle --json` |
+| Diagnose unexpected Done or Idle groups without session labels | `spaceport observe agents --json` |
+| Compare native agent status with Herdr on a fresh diagnostic pane | Launch `spaceport osc7501 -- codex` or `-- claude` there. Read `spaceport osc7501 --pane ID --json` from another pane on that daemon. |
 | List the sessions Spaceport has read across every window and connected host, read-only, and name which agents are waiting on a person | `spaceport observe sessions --status blocked --json` |
 | Keep a note on this worktree (repository and branch) | `spaceport notes set waiting on CI` |
 | Silence this worktree's notifications | `spaceport worktree mute` |

@@ -1,6 +1,7 @@
 // ABOUTME: Projects authoritative Herdr snapshots and terminal cells for a phone.
 // ABOUTME: Binds input to a connection, daemon boot, focused pane and popup.
 mod creation;
+mod diagnostics;
 mod go_to;
 use creation::Creation;
 pub(crate) use creation::FocusAction;

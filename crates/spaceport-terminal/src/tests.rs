@@ -12,6 +12,7 @@ mod damage;
 mod events;
 mod fragmentation;
 mod links;
+mod program;
 mod scroll;
 mod size;
 mod style;

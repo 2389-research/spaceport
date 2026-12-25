@@ -40,20 +40,57 @@ Only explicit disposable test fixtures may launch a test server.
   Use the disposable SSH settings in `mobile/README.md` for SessionWorkflowTests.testTerminalLinkRequiresConfirmationAndLeavesSelectionAlone.
 - On iOS, run SessionLayoutTests and TerminalPreferencesTests for key paging and toolbar widths in
   `SessionLayout.swift`, `SessionToolbar.swift` and `TerminalPreferences.swift`.
+  These suites also cover split panes and large text in `TerminalHeader.swift`.
+  Run AgentPickerTests for `AgentSelectorLabel.swift`, `AgentRail.swift` and `GoToPaneRow.swift`.
+  AgentPickerTests also checks saved selections in `HomeAgent.swift` against the live session and boot.
+  With the study build and disposable Duo fixture, run SessionWorkflowTests.testBrowserKeepsScoutSelectedAcrossScopes.
+  It checks row width, selection and search across `GoToSheet.swift`, `HostList.swift` and `HomeSessionRows.swift`.
+  Use SessionWorkflowTests.testFloatingToolbarKeepsArmedKeysWhenDocked for the modifier readout in `SessionToolbar.swift`.
+  Use SessionWorkflowTests.testDuoShowsAgentTitleAndSessionCounts for the sidebar in `GoToSheet.swift`.
+  With the disposable SSH fixture, run SessionWorkflowTests.testAgentOrderInLiveSessionAndSavedHome.
+  This checks status headings in `GoToSheet.swift` and `HomeSessionRows.swift`.
+  Run SessionWorkflowTests.testHomeSetupAndInlinePhoneKeySettings on a fresh simulator for `HostList.swift` and `WelcomeCover.swift`.
   Run `just test-ios-duo SIMULATOR_UDID` on an unfolded Duo with the disposable SSH fixture.
   It checks the bottom edge and keyboard transition in `SessionScreen.swift` through DuoWorkflowTests.
+  For the terminal study, build the SpaceportMobile scheme with `SPACEPORT_TERMINAL_STUDY` in Swift active compilation conditions.
+  On the same fixture, run `SessionWorkflowTests/testTerminalDockKeepsModifiersAcrossPages` with the software keyboard enabled.
+  It checks pane navigation in `TerminalHeader.swift` and pinned modifiers in `SessionToolbar.swift` on a fresh install.
+  On the folded Duo, run `SessionWorkflowTests/testFoldedDuoActionsStayBesideTheContent` with the same build and fixture.
+  It checks the bottom inset in `SessionScreen.swift` and side actions in `TerminalHeader.swift`, `BrowserBreadcrumbs.swift`, `HostList.swift` and `GoToSheet.swift`.
 
 ## Agent status checks
 
+- Run `cargo test --locked -p spaceport-terminal -p spaceport-backend -p spaceport-rex-client --lib`.
+  This checks OSC 7501 parsing in `scan.rs` and `program.rs`, and the shared Rex record rules.
+  Run `cargo test --locked -p spaceport-gpui --features integration-test --test cli osc7501` for CLI decoding and launcher exit.
+  This covers cancellation after hangup in `osc7501/pty.rs` and blocked stderr in `osc7501/publisher.rs`.
+  On macOS set `HERDR_TEST_BINARY` and `HERDR_TEST_TMPDIR=/tmp` as below.
+  Run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui idle_history::osc7501::native_program_status -- --ignored --exact`.
+  This checks `src/osc7501/`, the terminal reply, pane metadata, redaction, agent diagnostics and cleanup.
+
+- Run `cargo test --locked -p spaceport-control-protocol` for agent diagnostics in `protocol/observe.rs`.
+  Run `cargo test --locked -p spaceport-gpui --features integration-test --bin spaceport -- ::observe:: ::family_help::`.
+  This covers `cli/control/observe.rs`, both `control/*/observe.rs` modules and the sidebar's section order.
+  The native idle history check below also verifies `observe agents` across launches.
 - `cargo test --locked -p spaceport-client --lib agent_idle` covers idle timing in `crates/spaceport-client/src/agent_idle.rs`.
   With an explicit Herdr test binary, `just test-live "$HERDR_TEST_BINARY"` includes `daemon_completion_status_live` for reported state changes.
 - Run `cargo test --locked -p spaceport-gpui --features integration-test --bin spaceport -- connection::tests::idle_history sidebar::layout_tests::idle_age`.
   This checks desktop restarts, identity, clock changes and saved observations in `src/connection/idle.rs`.
+  Include `agent_sections quiet_agents agent_idle window::tab_strip::tests::idle_age` as extra test filters.
+  These cover `sidebar/agents/sections.rs`, tab labels and `control/server/app/agent_idle.rs`.
+  Set `HERDR_TEST_BASELINE_CAPTURE` to a private absolute directory for `HERDR_TEST_TMPDIR=/tmp just test-sidebar-routing` on macOS.
+  This captures both sidebar widths in `src/smoke_hosts/baseline.rs`.
   On macOS, set `HERDR_TEST_BINARY` to an explicit Herdr executable and `HERDR_TEST_TMPDIR=/tmp`.
   Run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui idle_history::native_idle_history -- --ignored --exact`.
   This checks the normal startup path and CLI across three launches in `tests/live_gui/idle_history.rs`.
 - In `mobile/rust`, `cargo test --locked --lib tests::idle_evidence` covers `src/idle.rs` and `src/projection.rs`.
+  It also checks redaction and limits in `src/projection/diagnostics.rs`.
+  Set `HERDR_TEST_BINARY` and `HERDR_TEST_TMPDIR` as above.
+  Run `cargo test --locked --lib tests::diagnostic_agents::compare_live_agent_reports -- --ignored --exact`.
+  This checks the mobile controller and the shared codec in `spaceport-backend/src/program.rs` against a disposable Herdr daemon.
 - On iOS, `AgentSectionsTests` covers saved and live ages in `HostProfiles.swift` and `SessionStatusSnapshot.swift`.
+  Run `GoToTests` and `AgentPickerTests` for search and section placement.
+  Run `HostTrustTests` for failed connection reports in `MobileConnection.swift`.
   Android’s `AgentBoardTest` and `AgentListSearchTest` cover `AgentCatalog.kt`, `AgentBoard.kt` and `AgentPicker.kt`.
 
 ## Machine-checked rules

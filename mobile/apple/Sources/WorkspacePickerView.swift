@@ -57,15 +57,15 @@ struct WorkspacePickerView: View {
                 Button { inspect(item) } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "folder").font(.subheadline)
-                            .foregroundStyle(here ? Color.accentColor : .secondary)
+                            .foregroundStyle(here ? SessionChrome.focus : SessionChrome.secondary)
                             .frame(width: 32, height: 32)
                             .background(SessionChrome.field, in: .rect(cornerRadius: 8))
                         VStack(alignment: .leading, spacing: 3) {
                             Text(verbatim: item.label).font(.body.weight(.medium)).lineLimit(2)
-                            Text(verbatim: summary).font(.caption).foregroundStyle(.secondary)
+                            Text(verbatim: summary).font(.caption).foregroundStyle(SessionChrome.secondary)
                         }
                         Spacer(minLength: 3)
-                        if here { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor) }
+                        if here { Image(systemName: "checkmark.circle.fill").foregroundStyle(SessionChrome.focus) }
                         Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     }
                     .frame(minHeight: 44).contentShape(Rectangle())
@@ -204,22 +204,30 @@ struct WorkspacePickerView: View {
             .compactMap { $0 }.joined(separator: " · ")
         let here = row.isFocused(in: view)
         return Button { choose(row) } label: {
-            HStack(spacing: 6) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: name).font(.body.weight(.medium)).lineLimit(2)
-                    if !detail.isEmpty { Text(verbatim: detail).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+            if row.pane.agentName != nil {
+                let activity = PaneActivity(row.pane.status)
+                BrowserAgentRow(label: row.browserLabel(address: profile.address), identity: row.pane.agentIdentity,
+                                activity: activity, here: here, age: nil, showStatus: true)
+                    .accessibilityLabel(Text(verbatim: detail.isEmpty ? name : "\(name), \(detail)"))
+                    .accessibilityValue(Text(verbatim: activity?.title ?? ""))
+            } else {
+                HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(verbatim: name).font(.body.weight(.medium)).lineLimit(2)
+                        if !detail.isEmpty { Text(verbatim: detail).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                    }
+                    Spacer(minLength: 2)
+                    if let activity = PaneActivity(row.pane.status) {
+                        activity.sessionDot
+                        Text(activity.title).font(.caption).foregroundStyle(activity.sessionTextColor)
+                    }
+                    if here { Image(systemName: "checkmark").font(.caption.weight(.bold)) }
                 }
-                Spacer(minLength: 2)
-                if let activity = PaneActivity(row.pane.status) {
-                    activity.sessionDot
-                    Text(activity.title).font(.caption).foregroundStyle(activity.sessionTextColor)
-                }
-                if here { Image(systemName: "checkmark").font(.caption.weight(.bold)) }
+                .browserSelection(here)
             }
-            .frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(here ? .isSelected : [])
+        .browserAgentInsets()
         .accessibilityIdentifier("goTo.pane.\(row.id)")
         .modifier(menu(row))
     }
