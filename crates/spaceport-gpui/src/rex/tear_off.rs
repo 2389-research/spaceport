@@ -17,9 +17,6 @@ use gpui::{prelude::*, *};
 /// one that gave it away draws the moved state until one of them takes it
 /// back, and the one that took it holds the keys.
 pub(crate) struct Moved {
-    /// The device whose roster the workspace belongs to, so a record whose
-    /// device left the front still names it.
-    pub(super) device: Option<spaceport_rex_runtime::device::DeviceKey>,
     /// The window that gave the workspace away.
     pub(super) from: WindowId,
     /// The workspace's own label, which the moved state names.
@@ -42,10 +39,11 @@ impl Monitor {
 
     /// The handoff a window that just opened is for: the one no window has
     /// taken yet.
-    fn pending(&self, device: Option<&str>) -> Option<usize> {
-        self.moved
-            .iter()
-            .position(|moved| moved.to.is_none() && moved.device.as_deref() == device)
+    /// One monitor holds one device's records, so a waiting handoff is the
+    /// one no window has taken yet.
+    #[cfg(any(target_os = "macos", target_os = "linux", not(test)))]
+    fn pending(&self) -> Option<usize> {
+        self.moved.iter().position(|moved| moved.to.is_none())
     }
 
     /// Forgets what `window` gave away, which no window can hand back any
@@ -140,15 +138,14 @@ impl SpaceportWindow {
         let surface = self.window_id;
         let handed = Monitor::try_current(cx).and_then(|monitor| {
             let drawn = monitor.drawn(surface)?;
-            Some((monitor.device.clone(), drawn.space.label.clone()))
+            Some(drawn.space.label.clone())
         });
-        let Some((device, label)) = handed else {
+        let Some(label) = handed else {
             return;
         };
         carry_history(cx);
         let monitor = Monitor::current_mut(cx);
         monitor.moved.push(Moved {
-            device,
             from: surface,
             label,
             to: None,
@@ -187,13 +184,13 @@ impl SpaceportWindow {
     /// Takes the workspace the window that just opened is for. The window that
     /// gave it away holds no surface, so this claim is the only view of the
     /// pane, and the place it draws is the one that window held.
+    #[cfg(any(target_os = "macos", target_os = "linux", not(test)))]
     pub(crate) fn arrive_moved_rex(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let surface = self.window_id;
         let Some(monitor) = Monitor::try_current(cx) else {
             return false;
         };
-        let device = monitor.device.clone();
-        let Some(index) = monitor.pending(device.as_deref()) else {
+        let Some(index) = monitor.pending() else {
             return false;
         };
         Monitor::current_mut(cx).moved[index].to = Some(surface);
