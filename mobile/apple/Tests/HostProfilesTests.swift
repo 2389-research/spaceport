@@ -101,6 +101,14 @@ final class HostProfilesTests: XCTestCase {
         }
     }
 
+    func testAddressRejectsURLSchemesInTheAccount() throws {
+        XCTAssertThrowsError(try SSHAddress.parse("ssh://demo@atlas.invalid:2222")) { error in
+            XCTAssertEqual(error as? ProfileError, .invalidAddress)
+        }
+        XCTAssertEqual(try SSHAddress.parse("demo@atlas.invalid:2222"),
+                       SSHAddress(hostname: "atlas.invalid", port: 2222, username: "demo"))
+    }
+
     func testLastSeenSurvivesRelaunchAndNeverMovesToChangedDestination() throws {
         let suite = "spaceport.mobile.tests.\(UUID())"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

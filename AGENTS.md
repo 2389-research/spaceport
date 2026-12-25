@@ -94,6 +94,7 @@ Only explicit disposable test fixtures may launch a test server.
 - On iOS, `AgentSectionsTests` covers saved and live ages in `HostProfiles.swift` and `SessionStatusSnapshot.swift`.
   Run `GoToTests` and `AgentPickerTests` for search and section placement.
   Run `HostTrustTests` for failed connection reports in `MobileConnection.swift`.
+  Run `HostProfilesTests` for SSH address parsing in `HostProfiles.swift`.
   Android’s `AgentBoardTest` and `AgentListSearchTest` cover `AgentCatalog.kt`, `AgentBoard.kt` and `AgentPicker.kt`.
 
 ## Machine-checked rules
