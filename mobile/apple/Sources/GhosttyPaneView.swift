@@ -140,45 +140,91 @@ final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, Terminal
         return address
     }
 
+    static func selectedWebURL(_ selection: String) -> URL? {
+        let text = selection.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Bound the raw selection before splitting. The joined URL still has the normal byte limit.
+        guard text.utf8.count <= maxAddressBytes * 2 else { return nil }
+        let lines = text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
+        guard let first = lines.first, let origin = webURL(String(first)) else { return nil }
+        guard lines.count > 1 else { return origin }
+        for (previous, part) in zip(lines, lines.dropFirst()) {
+            guard isContinuation(part, after: previous) else { return nil }
+        }
+        return continuedURL(lines.joined(), origin: origin)
+    }
+
+    private static func continuedURL(_ address: String, origin: URL) -> URL? {
+        guard let url = webURL(address), url.host == origin.host, url.port == origin.port else { return nil }
+        return url
+    }
+
+    private static func isContinuation(_ part: Substring, after line: Substring, detected: Bool = false) -> Bool {
+        guard !part.isEmpty, !part.hasPrefix("//"), !part.contains("://"),
+              part.utf8.allSatisfy({ (33...126).contains($0) }) else { return false }
+        // A bare key=value on its own line can be terminal status output.
+        return detected || part.contains(where: "/?#&".contains) || part.hasPrefix("=")
+            || continuesQuery(line, with: part)
+    }
+
+    private static func continuesQuery(_ line: Substring, with part: Substring) -> Bool {
+        if line.hasSuffix("?") || line.hasSuffix("&") { return part.contains("=") }
+        return line.hasSuffix("=") && (line.contains("?") || line.contains("&")) && !part.isEmpty
+    }
+
+    private static func linkToken(_ line: Substring) -> Substring {
+        line.prefix { !$0.isWhitespace && !"<>\"'".contains($0) }
+    }
+
+    // A TUI can wrap inside a column narrower than the terminal. A bare path on
+    // the next line could be unrelated, so require query syntax at an early break.
+    static func canWrap(_ line: Substring, into next: Substring, columns: Int) -> Bool {
+        let token = linkToken(next)
+        guard let first = token.first else { return false }
+        if line.count == columns { return true }
+        guard line.count < columns else { return false }
+        if continuesQuery(line, with: token) { return true }
+        return "/?&".contains(first) && (first == "&" || token.contains("?")) && token.contains("=")
+    }
+
     // Programs that paint rows separately lose Ghostty's soft-wrap marker.
-    // Only join uninterrupted text across the right edge of the visible grid.
     static func wrappedLink(rows: [Substring], columns: Int, row: Int, column: Int,
-                            inspect: (Int, Int) -> (explicit: String?, detected: Bool)) -> URL? {
+                            inspect: ((Int, Int) -> (explicit: String?, detected: Bool))? = nil) -> URL? {
         guard rows.indices.contains(row), (0..<columns).contains(column) else { return nil }
         var start = row
+        var distance = 0
         while start > 0, !rows[start].contains("://"),
-              rows[start - 1].count == columns, !rows[start - 1].hasSuffix(" ") {
+              !rows[start - 1].hasSuffix(" "), canWrap(rows[start - 1], into: rows[start], columns: columns) {
             start -= 1
-            if (row - start - 1) * columns >= maxAddressBytes { return nil }
+            distance += rows[start].utf8.count
+            if distance > maxAddressBytes { return nil }
         }
         let line = rows[start]
-        guard line.count == columns, line.utf8.allSatisfy({ $0 < 128 }),
+        guard line.count <= columns, line.utf8.allSatisfy({ $0 < 128 }),
               let match = line.range(of: #"\bhttps?://[^\s<>"']+$"#, options: [.regularExpression, .caseInsensitive])
         else { return nil }
         let first = String(line[match])
-        let offset = columns - first.count
-        guard row != start || column >= offset, let prefix = webURL(first) else { return nil }
-        let origin = inspect(start, offset)
-        guard origin.explicit == nil, origin.detected else { return nil }
+        let offset = line.count - first.count
+        let index = distance + column - offset
+        guard index >= 0, column < rows[row].count, let prefix = webURL(first) else { return nil }
+        // Snapshot cells contain only printed text. Live panes must also match Ghostty's link hit.
+        if let origin = inspect?(start, offset), origin.explicit != nil || !origin.detected { return nil }
         var address = first
         var last = start
-        while last + 1 < rows.count, rows[last].count == columns {
+        while last + 1 < rows.count, canWrap(rows[last], into: rows[last + 1], columns: columns) {
             let next = rows[last + 1]
-            let part = next.prefix { !$0.isWhitespace && !"<>\"'".contains($0) }
-            guard !part.isEmpty, !part.contains("://"), part.utf8.allSatisfy({ $0 < 128 }) else { break }
-            // Don't turn a prompt or status word on the next line into a URL.
-            let continuation = inspect(last + 1, 0)
-            guard continuation.explicit == nil,
-                  continuation.detected || part.count == columns || part.contains(where: "/?#&=".contains) else { break }
+            let part = linkToken(next)
+            guard !part.isEmpty else { break }
+            let continuation = inspect?(last + 1, 0)
+            guard continuation?.explicit == nil,
+                  isContinuation(part, after: rows[last], detected: continuation?.detected == true || part.count == columns) else { break }
             guard address.utf8.count + part.utf8.count <= maxAddressBytes else { return nil }
             last += 1
             address += part
-            if part.count != columns { break }
+            if part.count != next.count { break }
         }
         address = trimAddress(address)
-        guard last > start, row <= last, (row - start) * columns + column < offset + address.count,
-              let url = webURL(address), url.host == prefix.host, url.port == prefix.port else { return nil }
-        return url
+        guard last > start, row <= last, index < address.count else { return nil }
+        return continuedURL(address, origin: prefix)
     }
 
     var visibleText: String? { session.readViewportText() }
@@ -240,7 +286,7 @@ final class PhoneGhosttyView: UITerminalView {
     var keyboardDismissed: (() -> Void)?
     private let linkTap = UITapGestureRecognizer()
     private var tappedLink: URL?
-    private weak var linkDialog: UIAlertController?
+    let links = TerminalLinkMenu()
 
     var hasTerminalSelection: Bool {
         canPerformAction(#selector(UIResponderStandardEditActions.copy(_:)), withSender: nil)
@@ -271,36 +317,16 @@ final class PhoneGhosttyView: UITerminalView {
         tappedLink = nil
     }
 
-    private var linkPresenter: UIViewController? {
-        guard !accessibilityElementsHidden, let presenter = window?.rootViewController,
-              presenter.presentedViewController == nil else { return nil }
-        return presenter
+    override func touchSelectionMenuItems(for context: TerminalTouchSelectionMenuContext) -> [UIMenuElement] {
+        links.items(super.touchSelectionMenuItems(for: context), url: GhosttyPaneSurface.selectedWebURL(context.selectedText), in: self)
     }
 
     fileprivate func confirmLink(_ url: URL) {
-        guard let presenter = linkPresenter else { return }
-        let dialog = UIAlertController(title: "Open link?", message: url.absoluteString, preferredStyle: .alert)
-        dialog.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        dialog.addAction(UIAlertAction(title: "Open", style: .default) { [weak self] _ in
-            guard let self, window != nil, !accessibilityElementsHidden else { return }
-            UIApplication.shared.open(url) { [weak self] accepted in
-                if !accepted { self?.showLinkFailure() }
-            }
-        })
-        linkDialog = dialog
-        presenter.present(dialog, animated: true)
-    }
-
-    func showLinkFailure() {
-        guard let presenter = linkPresenter else { return }
-        let alert = UIAlertController(title: "Could not open link", message: nil, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "OK", style: .default))
-        linkDialog = alert
-        presenter.present(alert, animated: true)
+        links.confirm(url, from: self)
     }
 
     fileprivate func dismissLink() {
-        linkDialog?.dismiss(animated: false)
+        links.dismiss()
         tappedLink = nil
     }
 

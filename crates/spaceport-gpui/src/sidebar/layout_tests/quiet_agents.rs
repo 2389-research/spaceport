@@ -82,7 +82,7 @@ fn quiet_respects_each_threshold_and_live_status() {
         );
         assert_eq!(
             AgentSection::of(&live, agent, start, after),
-            AgentSection::Idle(spaceport_client::agent_idle::IdleAgeGroup::Unplaced)
+            AgentSection::Idle(spaceport_client::agent_idle::IdleAgeGroup::Recent)
         );
     }
     let agent = &mut listing.agents[0];

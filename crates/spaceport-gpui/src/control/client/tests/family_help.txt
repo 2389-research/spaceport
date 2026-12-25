@@ -176,6 +176,10 @@ spaceport observe sessions [--status STATUS] [--limit N] [--offset N]
     read.
     STATUS keeps only rows whose daemon reported it: idle, working, blocked,
     done or unknown.
+spaceport observe agents [--status STATUS] [--limit N] [--offset N]
+    See the latest status or sequence change, group and idle evidence.
+    Includes folded groups. Omits host names, titles and pane IDs.
+    Use --json for timestamps, snapshot revisions and restored idle history.
 spaceport observe show TARGET
     One session, by the target a page printed. A target is this app run's own
     word for one row, so one from an earlier run, another window or before a

@@ -6,7 +6,7 @@ mod tests;
 use super::{Context, Output, unexpected};
 use crate::control::protocol::{
     Request, Response,
-    observe::{Coverage, ObserveOp, Reply, Session, Unread},
+    observe::{Agent, Coverage, ObserveOp, Reply, Session, Unread},
 };
 use std::fmt::Write as _;
 
@@ -14,6 +14,14 @@ use std::fmt::Write as _;
 pub(super) fn observe(op: ObserveOp, context: &Context) -> crate::Result<Output> {
     match context.call(Request::Observe, op)? {
         Response::Observe { reply } => match reply {
+            Reply::Agents {
+                agents,
+                total,
+                next,
+            } => Output::data(
+                agent_page(&agents, next),
+                &serde_json::json!({"agents":agents, "total":total, "next":next}),
+            ),
             Reply::Sessions {
                 sessions,
                 total,
@@ -34,6 +42,57 @@ pub(super) fn observe(op: ObserveOp, context: &Context) -> crate::Result<Output>
         },
         response => Err(unexpected(response)),
     }
+}
+
+fn agent_page(agents: &[Agent], next: Option<usize>) -> String {
+    let mut text = String::new();
+    for agent in agents {
+        let _ = write!(text, "{}  ", agent.target.as_str());
+        match agent.change {
+            None => text.push_str("no history -> "),
+            Some(change) => match change.previous {
+                None => text.push_str("first seen -> "),
+                Some(previous) => {
+                    let gap = if previous.across_gap { " (gap)" } else { "" };
+                    let _ = write!(
+                        text,
+                        "{} #{}{gap} -> ",
+                        previous.status.as_str(),
+                        previous.sequence
+                    );
+                }
+            },
+        }
+        let _ = write!(
+            text,
+            "{} #{}  {}",
+            agent.status.as_str(),
+            agent.sequence,
+            agent.section
+        );
+        if let Some(report) = agent.osc7501 {
+            let _ = write!(text, "  OSC 7501 {:?}", report.state);
+        }
+        if let Some(idle) = agent.idle {
+            let bound = if idle.onset_observed { "" } else { ">=" };
+            if let Some(ms) = agent.confirmed_ms.checked_sub(idle.first_observed_ms) {
+                let _ = write!(text, "  {bound}{}s", ms / 1000);
+            } else {
+                text.push_str("  clock moved back");
+            }
+            if agent.change.is_some_and(|change| change.idle_restored) {
+                text.push_str(" restored");
+            }
+        }
+        text.push('\n');
+    }
+    if agents.is_empty() {
+        text.push_str("No matching agents on this page\n");
+    }
+    if let Some(next) = next {
+        let _ = writeln!(text, "More agents with --offset {next}");
+    }
+    text
 }
 
 /// One page: its rows, what it did not reach, and the hosts it could not read.

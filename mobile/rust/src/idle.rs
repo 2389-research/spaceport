@@ -21,7 +21,7 @@ pub fn idle_age_group(
             first_observed_ms,
             onset_observed,
         }
-        .group(confirmed_at_ms)
+        .minimum_group(confirmed_at_ms)
     })
 }
 

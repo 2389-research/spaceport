@@ -12,6 +12,8 @@ use std::ffi::OsString;
 pub(crate) fn help_text() -> String {
     let mut text = crate::control::help::usage(None);
     let launch = [
+        crate::osc7501::USAGE,
+        "",
         "spaceport [--socket CLIENT_SOCKET]",
         "Connects to Local and saved SSH hosts; never installs remote software.",
         "Starts the local Herdr daemon if needed; never stops it.",

@@ -268,7 +268,7 @@ fn roster_detail_environment(
 }
 
 /// The capture a daemon-free fixture route must produce: the Core socket it
-/// leaves unbound, the directory the run named, and the one frame saved there.
+/// leaves unbound, the directory the run named, and the primary frame saved there.
 /// A builder is handed that directory instead of reading the environment, so a
 /// test can hold a route to a directory it names itself.
 #[cfg(target_os = "macos")]
@@ -714,7 +714,7 @@ fn run_fixture(fixture: &Fixture) -> Option<(ExitStatus, String)> {
         );
     }
     // A daemon-free route proves it by leaving the sandbox's own sockets unbound
-    // and, when the run asked for a frame, writing the one frame its fixture
+    // and, when the run asked for captures, writing the frames its fixture
     // paints under the directory the caller named.
     #[cfg(target_os = "macos")]
     if let Some(capture) = capture.filter(|_| status.success()) {
@@ -737,17 +737,15 @@ fn assert_capture(sandbox: &Sandbox, capture: &Capture, log: &str) {
         capture.fixture
     );
     if let Some(root) = capture.root.as_deref() {
-        let expected = root.join(capture.frame);
-        assert_eq!(
-            saved_frames(log, capture.fixture),
-            [expected.as_path()],
-            "{log}"
-        );
-        assert!(
-            expected.is_file(),
-            "missing native frame {}",
-            expected.display()
-        );
+        let mut expected = vec![root.join(capture.frame)];
+        if capture.fixture == "SIDEBAR" {
+            expected
+                .extend([1280, 390].map(|width| root.join(format!("sidebar-idle-{width}.png"))));
+        }
+        assert_eq!(saved_frames(log, capture.fixture), expected, "{log}");
+        for path in expected {
+            assert!(path.is_file(), "missing native frame {}", path.display());
+        }
     }
 }
 

@@ -17,9 +17,18 @@ extension SessionWorkflowTests {
         let link = terminal.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 35, dy: 8))
         link.doubleTap()
         XCTAssertTrue(app.menuItems["Copy"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.menuItems["Open Link"].exists)
+        app.menuItems["Open Link"].tap()
+        let dialog = app.alerts["Open link?"]
+        XCTAssertTrue(dialog.staticTexts[address].waitForExistence(timeout: 5))
+        dialog.buttons["Cancel"].tap()
+        XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(terminal.exists)
+        // Reselect the address to exercise the separate single-tap dismissal path.
+        link.doubleTap()
+        XCTAssertTrue(app.menuItems["Copy"].waitForExistence(timeout: 5))
         link.tap()
         XCTAssertTrue(app.menuItems["Copy"].waitForNonExistence(timeout: 5))
-        let dialog = app.alerts["Open link?"]
         XCTAssertFalse(dialog.exists)
         link.tap()
         XCTAssertTrue(dialog.staticTexts[address].waitForExistence(timeout: 5))
@@ -37,6 +46,19 @@ extension SessionWorkflowTests {
         for point in [continuation, link] {
             point.tap()
             XCTAssertTrue(dialog.staticTexts[String(first) + "/last"].waitForExistence(timeout: 5))
+            dialog.buttons["Cancel"].tap()
+            XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
+        }
+
+        // A TUI may redraw an address using the width from before a resize.
+        app.typeText("printf '\\033[2J\\033[Hhttps://example.org/%0*d\\r\\n/docs?section=%s\\n' $(($(tput cols)-21)) 1 3\n")
+        try await waitForText("/docs?section=3", in: terminal)
+        let prefix = try XCTUnwrap((terminal.value as? String)?.split(separator: "\n").first)
+        XCTAssertTrue(prefix.hasPrefix("https://example.org/"))
+        XCTAssertEqual(prefix.count, first.count - 1)
+        for point in [link, continuation] {
+            point.tap()
+            XCTAssertTrue(dialog.staticTexts[String(prefix) + "/docs?section=3"].waitForExistence(timeout: 5))
             dialog.buttons["Cancel"].tap()
             XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
         }

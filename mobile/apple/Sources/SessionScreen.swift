@@ -32,6 +32,8 @@ struct SessionScreen: View {
     @State private var sidebarRequest: GoToSheet.Jump?
     @State private var shortcutLayout: UUID?
     @State private var keyboard = false
+    @State private var showTerminalKeys = false
+    @State private var dockPage = 0
     @State private var hardwareKeyboard = false
     @State private var keyboardFrameHeight: CGFloat = 0
     @StateObject private var keyboardHandoff = PaneKeyboardHandoff()
@@ -104,7 +106,7 @@ struct SessionScreen: View {
                          : (showsTerminal ? (verticalToolbar ? "" : connection.profile.session) : "Connect"))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(showsTerminal && !showsBriefing)
-        .toolbar(showsTerminal && !showsBriefing && (!verticalToolbar || composing || compactBrowserOpen)
+        .toolbar(showsTerminal && !showsBriefing && (!verticalToolbar || composing || (compactBrowserOpen && !SessionLayout.usesTerminalDock))
                  ? .hidden : .visible, for: .navigationBar)
         .sheet(isPresented: $selectedText.presented) {
             NavigationStack {
@@ -263,7 +265,7 @@ extension SessionScreen {
     private var terminal: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
-            let regular = horizontalSizeClass == .regular && verticalSizeClass != .compact
+            let regular = !SessionLayout.usesTerminalDock && horizontalSizeClass == .regular && verticalSizeClass != .compact
             let expandedWidth = SessionLayout.sidebarWidth(in: width, regular: regular)
             let wide = expandedWidth != nil
             let sidebar = SessionLayout.sidebar(width: width, regular: regular,
@@ -271,16 +273,26 @@ extension SessionScreen {
                                                composing: composing, userCollapsed: sidebarCollapsed)
             let sidebarAnimation = sidebar.transitionAnimation(reduceMotion: reduceMotion)
             let column = composing && wide ? SessionLayout.composerWidth : sidebar.width
-            let useBottomInset = wide && !keyboard && !composing
+            let drawer = SessionLayout.usesTerminalDock && width >= 620
+            let bottom = SessionLayout.bottomClearance(wide: wide || drawer,
+                verticalToolbar: verticalToolbar && SessionLayout.usesTerminalDock, keyboard: keyboard,
+                composing: composing, safeArea: geometry.safeAreaInsets.bottom)
             let compactOpen = compactBrowserOpen
+            let browserWidth = drawer ? min(370, width * 0.5) : width
             let travel = BrowserSwipe.offset(open: compactOpen,
-                                             drag: reduceMotion ? 0 : browserDrag + returnDrag, width: width)
+                                             drag: reduceMotion ? 0 : browserDrag + returnDrag, width: browserWidth)
             ZStack(alignment: .leading) {
                 if compactOpen || (!wide && browserDrag > 0) {
+                    if drawer {
+                        Color.black.opacity(0.4 * travel / browserWidth)
+                            .onTapGesture { if !browserBusy { closeCompactBrowser() } }
+                            .zIndex(1)
+                    }
                     sessionBrowser(sidebar: nil)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(width: browserWidth).frame(maxHeight: .infinity)
                         .background(SessionChrome.sidebar)
-                        .offset(x: (travel - width) * 0.37)
+                        .offset(x: (travel - browserWidth) * (drawer ? 1 : 0.37))
+                        .zIndex(drawer ? 2 : 0)
                         .transition(reduceMotion ? .identity : .offset(x: -width * 0.37))
                         .accessibilityHidden(!compactOpen)
                         .allowsHitTesting(compactOpen)
@@ -290,15 +302,15 @@ extension SessionScreen {
                 }
                 terminalSurface(width: width, wide: wide, sidebar: sidebar, expandedWidth: expandedWidth,
                                 column: column, sidebarAnimation: sidebarAnimation, compactOpen: compactOpen)
-                    .padding(.bottom, useBottomInset ? min(12, geometry.safeAreaInsets.bottom) : 0)
+                    .padding(.bottom, bottom ?? 0)
                     .ignoresSafeArea(.keyboard, edges: keyboardBeforeNavigation == nil ? [] : .bottom)
                     .accessibilityHidden(compactOpen)
                     .allowsHitTesting(!compactOpen)
-                    .offset(x: travel)
+                    .offset(x: drawer ? 0 : travel)
             }
             // The swipe boundary must include the toolbar's full bottom margin.
             .clipped()
-            .ignoresSafeArea(.container, edges: useBottomInset ? .bottom : [])
+            .ignoresSafeArea(.container, edges: bottom != nil ? .bottom : [])
             .onChange(of: connection.generation) { _, _ in browserDrag = 0 }
             .onChange(of: wide) { _, _ in browserDrag = 0 }
             .onChange(of: browser.workspace) { _, workspace in
@@ -342,6 +354,7 @@ extension SessionScreen {
             if active {
                 wantsBrowser = false
             } else {
+                if SessionLayout.usesTerminalDock { modifiers = 0 }
                 keyboardHandoff.cancel()
                 expandedWhileTyping = false
                 interrupt.dismiss()
@@ -352,7 +365,10 @@ extension SessionScreen {
 
     private func terminalSurface(width: CGFloat, wide: Bool, sidebar: SessionLayout.Sidebar, expandedWidth: CGFloat?,
                                  column: CGFloat, sidebarAnimation: Animation?, compactOpen: Bool) -> some View {
-        ZStack(alignment: .bottomLeading) {
+        let docked = SessionLayout.usesTerminalDock
+        let keysVisible = !composing && (!docked || TerminalDockLayout(width: width, keyboard: keyboard,
+            hardware: hardwareKeyboard, showKeys: showTerminalKeys).keysVisible)
+        return ZStack(alignment: .bottomLeading) {
             HStack(spacing: 0) {
                 if (!compactOpen && sidebar != .hidden) || sidebarRequest != nil {
                     sessionBrowser(sidebar: .init(expand: expandSidebar,
@@ -368,22 +384,23 @@ extension SessionScreen {
                 }
                 if composing && wide { Color.clear.frame(width: column) }
                 if column > 0 { Divider() }
-                terminalContent(wide: wide)
-                    .padding(.bottom, composing ? 0 : SessionToolbar.rowHeight)
+                terminalContent(width: width - column - (column > 0 ? 1 : 0), wide: wide)
+                    .padding(.bottom, keysVisible ? SessionToolbar.rowHeight : 0)
                     .background(TerminalDisplay.background.ignoresSafeArea(edges: .bottom))
                     .disabled(composing)
             }
             .animation(sidebarAnimation, value: sidebar == .rail)
             .overlay(alignment: .bottomTrailing) {
-                if !composing {
+                if keysVisible {
                     let inset = keyboard || column == 0 ? 0 : column + 1
                     SessionToolbar(width: width - inset, keyboard: keyboard, hardwareKeyboard: hardwareKeyboard, modifiers: $modifiers, sendKey: { key, flags in
                         guard sidebarRequest == nil, connection.acceptsInput(from: presentation) else { return }
                         guard let target = connection.view?.inputTarget else { connection.inputUnavailable(); return }
                         send(.key(key, flags), target: target)
                     }, toggleKeyboard: {
-                        if keyboard { keyboard = false } else { showKeyboard() }
-                    }, back: historyAction(forward: false), forward: historyAction(forward: true))
+                        toggleTerminalKeyboard()
+                    }, back: docked ? nil : historyAction(forward: false), forward: docked ? nil : historyAction(forward: true),
+                    dockPage: docked ? $dockPage : nil)
                     .animation(sidebarAnimation) { toolbar in
                         toolbar.frame(width: width - inset)
                     }
@@ -575,7 +592,7 @@ extension SessionScreen {
                              })
     }
 
-    private func terminalContent(wide: Bool) -> some View {
+    private func terminalContent(width: CGFloat, wide: Bool) -> some View {
         VStack(spacing: 0) {
             let view = connection.view
             let generation = connection.generation
@@ -583,7 +600,7 @@ extension SessionScreen {
                 guard connection.acceptsInput(from: presentation), generation == connection.generation, !composing else { return }
                 if wide { revealAgents() } else { openSessionBrowser() }
             }
-            TerminalHeader(view: view, location: connection.draftDestination?.name ?? connection.profile.session,
+            let header = TerminalHeader(view: view, width: width, location: connection.draftDestination?.name ?? connection.profile.session,
                            address: connection.profile.address, folded: !wide, composing: composing, navigate: openAgents,
                            select: { select($0, in: view, generation: generation) }, find: {
                 guard generation == connection.generation, let target = view?.focusedPaneTarget,
@@ -598,8 +615,10 @@ extension SessionScreen {
                 wantsBrowser = false
                 connection.createTab(workspace: workspace, sourceTab: tab, boot: view.bootId, from: presentation)
             }, compose: openComposer)
-            .disabled(connection.phase != .ready)
-            .modifier(TerminalChromeVisibility(covered: compactBrowserOpen && returnDrag == 0))
+            if !SessionLayout.usesTerminalDock {
+                header.disabled(connection.phase != .ready)
+                    .modifier(TerminalChromeVisibility(covered: compactBrowserOpen && returnDrag == 0))
+            }
             if keyboard, let row = interruptRow {
                 HStack {
                     VStack(alignment: .leading) {
@@ -660,6 +679,7 @@ extension SessionScreen {
                                 }, arrow: arrow, actions: { point in
                                     let word = display.word(at: point, in: proxy.size)
                                     let copy = UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc"),
+                                                        identifier: UIAction.Identifier("terminal.copy"),
                                                         attributes: word == nil ? .disabled : []) { _ in
                                         if let word { UIPasteboard.general.string = word.text }
                                     }
@@ -669,7 +689,7 @@ extension SessionScreen {
                                     let all = UIAction(title: "Select All", image: UIImage(systemName: "selection.pin.in.out")) { _ in
                                         selectedText = display.visibleText
                                     }
-                                    return (UIMenu(children: [copy, paste, all]), word?.rect)
+                                    return ([copy, paste, all], word)
                                 })
                                 // Retire the gesture along with its pane, including during a projection gap.
                                 .id(target)
@@ -718,8 +738,19 @@ extension SessionScreen {
                     .background(TerminalDisplay.background)
                     .accessibilityHidden(!keyboard || connection.phase != .ready)
             }
+            if SessionLayout.usesTerminalDock && !composing {
+                TerminalDock(header: header, keyboard: keyboard, hardware: hardwareKeyboard,
+                             showKeys: $showTerminalKeys, page: $dockPage, toggleKeyboard: toggleTerminalKeyboard,
+                             browsing: compactBrowserOpen,
+                             back: historyAction(forward: false), forward: historyAction(forward: true))
+                    .disabled(connection.phase != .ready || sidebarRequest != nil)
+                    .modifier(TerminalChromeVisibility(covered: compactBrowserOpen && returnDrag == 0))
+            }
         }
         .background(TerminalDisplay.background.ignoresSafeArea())
+        .onChange(of: showTerminalKeys) { _, visible in
+            if !visible { modifiers = 0; dockPage = 0 }
+        }
         .onChange(of: connection.editorTarget) { _, _ in modifiers = 0 }
     }
 
@@ -883,6 +914,10 @@ extension SessionScreen {
         keyboard = true
     }
 
+    private func toggleTerminalKeyboard() {
+        if keyboard { keyboard = false } else { showKeyboard() }
+    }
+
     private func showKeyboard() {
         guard sidebarRequest == nil, connection.acceptsInput(from: presentation) else { return }
         guard connection.editorTarget != nil else { connection.inputUnavailable(); return }
@@ -932,8 +967,10 @@ private struct TerminalChromeVisibility: ViewModifier {
 
 private struct SelectableTerminalText: UIViewRepresentable {
     let text: String
+    func makeCoordinator() -> TerminalLinkMenu { TerminalLinkMenu() }
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
+        view.delegate = context.coordinator
         view.isEditable = false
         view.isSelectable = true
         view.font = .monospacedSystemFont(ofSize: 15, weight: .regular)

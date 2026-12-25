@@ -55,6 +55,10 @@ struct AgentSelectorLabel: View {
         return result + text
     }
 
+    var context: AttributedString {
+        subtitle(includingName: isAgent && title != nil && name != (paneTitle ?? tab))
+    }
+
     func subtitle(includingName: Bool) -> AttributedString {
         var result = AttributedString()
         func append(_ text: String, color: Color, separator: String = " · ") {
@@ -77,24 +81,16 @@ struct AgentSelectorLabel: View {
         return result
     }
 
-    private static let directoryColor = ink(light: 0x166353, dark: 0x9DDAC9)
-    private static let tabColor = ink(light: 0x805100, dark: 0xF3CB82)
-    private static let hostColor = ink(light: 0x944261, dark: 0xF4B0C3)
-    private static let sessionColor = ink(light: 0x345D91, dark: 0xA5C8FF)
-    private static let agentColor = ink(light: 0x67418D, dark: 0xD6B8F6)
-
-    private static func ink(light: UInt32, dark: UInt32) -> Color {
-        Color(uiColor: UIColor { traits in
-            let rgb = traits.userInterfaceStyle == .dark ? dark : light
-            return UIColor(red: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
-                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
-        })
-    }
+    private static let directoryColor = SessionChrome.ink(light: 0x166353, dark: 0x9DDAC9)
+    private static let tabColor = SessionChrome.ink(light: 0x805100, dark: 0xF3CB82)
+    private static let hostColor = SessionChrome.ink(light: 0x944261, dark: 0xF4B0C3)
+    private static let sessionColor = SessionChrome.ink(light: 0x345D91, dark: 0xA5C8FF)
+    private static let agentColor = SessionChrome.ink(light: 0x67418D, dark: 0xD6B8F6)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(heading).font(font).lineLimit(2)
-            Text(subtitle(includingName: title != nil))
+            Text(context)
                 .font(.footnote)
         }
     }

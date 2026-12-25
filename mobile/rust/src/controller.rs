@@ -278,6 +278,11 @@ impl MobileSession {
         lock(&self.projection).diagnostic_capabilities.clone()
     }
 
+    /// Redacted comparison of the live roster and host-reported OSC 7501 evidence.
+    pub fn diagnostic_agents(&self) -> Option<String> {
+        lock(&self.projection).diagnostic_agents()
+    }
+
     /// A boot snapshot must have arrived before stream loss can authorize mobile recovery.
     pub fn transport_lost(&self) -> bool {
         self.handle.transport_lost() && lock(&self.projection).snapshot.is_some()

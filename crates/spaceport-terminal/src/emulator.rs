@@ -162,9 +162,13 @@ impl Emulator {
             ..
         } = self;
         let mut handler = Handler(term, &mut self.sgr_pixels);
-        scanner.feed(bytes, |run| processor.advance(&mut handler, run));
+        scanner.feed(bytes, |run| processor.advance(&mut handler, run), |_, _| {});
         self.damage.fed = true;
         self.drain_events();
+    }
+
+    pub fn programs(&self) -> &crate::program::Programs {
+        &self.scanner.programs
     }
 
     /// Whether a synchronized update is holding back output.

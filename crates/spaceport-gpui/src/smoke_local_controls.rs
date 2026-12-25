@@ -9,6 +9,8 @@ use std::time::Duration;
 
 #[path = "smoke_local_controls/tab_card.rs"]
 mod tab_card;
+#[path = "smoke_local_controls/links.rs"]
+mod links;
 
 /// Entry: the local actions, their popup isolation, and the About box.
 pub(crate) fn start(handle: WindowHandle<SpaceportWindow>, cx: &mut App) {
@@ -132,6 +134,7 @@ async fn capture_frame(
         .await?;
     if std::env::var_os("SPACEPORT_REX_PREVIEW").is_none() {
         tab_card::verify(handle, cx, &root, &format!("{theme}-{width:.0}")).await?;
+        links::verify(handle, cx, &root, &format!("{theme}-{width:.0}")).await?;
     }
     if width != 800. && width != 360. && std::env::var_os("SPACEPORT_REX_PREVIEW").is_none() {
         let target = handle.update(cx, |view, window, cx| {

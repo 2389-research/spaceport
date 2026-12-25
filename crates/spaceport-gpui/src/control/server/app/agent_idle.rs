@@ -40,7 +40,7 @@ pub(super) fn read(view: &SpaceportWindow, caller: &Caller, pane: Option<&str>) 
     let confirmed = live.agent_confirmed_at(now_ms());
     let age = live
         .agent_idle(pane)
-        .filter(|idle| idle.group(confirmed) != IdleAgeGroup::Unplaced)
+        .filter(|idle| idle.minimum_group(confirmed) != IdleAgeGroup::Unplaced)
         .map(|idle| AgentIdleAge {
             seconds: confirmed.saturating_sub(idle.first_observed_ms) / 1000,
             lower_bound: !idle.onset_observed,

@@ -22,6 +22,7 @@ struct GoToBrowserState {
 }
 
 struct GoToSheet: View {
+    @Environment(\.usesSideActions) private var side
     enum Purpose { case navigation, draftRecipient }
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
@@ -230,7 +231,7 @@ extension GoToSheet {
     private var sessionBrowser: some View {
         let detailPicker = browser.workspace == nil ? nil : workspacePicker
         return VStack(spacing: 0) {
-            HStack(spacing: 6) {
+            BrowserActions(spacing: 6, returnToTerminal: returnToTerminal) {
                 Button {
                     if browser.workspace != nil { backToSession() } else { browseHost?() }
                 } label: {
@@ -246,26 +247,20 @@ extension GoToSheet {
                 .disabled(request != nil || connection.view?.inputTarget == nil || connection.view?.inputTarget?.popupId != nil)
                 .accessibilityLabel("Find in Terminal")
                 .accessibilityIdentifier("session.find")
-                Spacer(minLength: 0)
-                Button(action: { returnToTerminal?() }) {
-                    ViewThatFits(in: .horizontal) {
-                        Label("Return to terminal", systemImage: "terminal").fixedSize()
-                        Text("Return to terminal")
-                    }
-                    .font(.subheadline.weight(.medium)).frame(minHeight: 44)
-                }
-                .accessibilityLabel("Return to terminal")
-                .accessibilityIdentifier("browser.terminal")
-            }.padding(.trailing, 10)
+                if !side { Spacer(minLength: 0) }
+            }
+            .tint(SessionChrome.focus).padding(.trailing, 10)
             VStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 3) {
-                    BrowserBreadcrumbs(items: breadcrumbs)
+                BrowserHeading(items: breadcrumbs) {
                     if let detail = browser.workspace {
                         counts(for: detail, in: detailPicker)
                     } else if connection.phase == .ready {
-                        Text("Session · Connected").font(.caption).foregroundStyle(.secondary)
+                        ViewThatFits(in: .horizontal) {
+                            Text("Session · Connected").fixedSize()
+                            Text("Connected")
+                        }
                     }
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14)
+                }
                 sidebarSearch
                 choices(workspaces: detailPicker).listStyle(.plain).scrollContentBackground(.hidden)
                 if sidebar == nil, let picker = detailPicker {
@@ -284,36 +279,16 @@ extension GoToSheet {
     }
 
     private var sidebarSearch: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(SessionChrome.secondary)
-            TextField(searchPrompt, text: $browser.query)
-                .focused($searching).font(.subheadline)
-                .autocorrectionDisabled().textInputAutocapitalization(.never)
-                .accessibilityLabel(Text(verbatim: searchPrompt)).accessibilityIdentifier(sidebar == nil ? "browser.search" : "session.sidebar.search")
-                .submitLabel(.search)
-                .overlay {
-                    // Capture the terminal target before UIKit transfers first responder to search.
-                    if let sidebar, sidebar.keyboard.wrappedValue, !searching {
-                        Button {
-                            searchReturnTarget = connection.view?.focusedPaneTarget
-                            sidebar.keyboard.wrappedValue = false
-                            searching = true
-                        } label: { Color.clear.contentShape(Rectangle()) }
-                        .buttonStyle(.plain).accessibilityLabel(Text(verbatim: searchPrompt))
-                    }
-                }
-            if searching || isSearching {
-                Button {
-                    browser.query = ""
-                    searching = false
-                } label: {
-                    Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
-                }.accessibilityLabel("Cancel search").accessibilityIdentifier("browser.clearSearch")
-            }
+        BrowserSearch(prompt: searchPrompt, query: $browser.query, focused: $searching,
+                      sidebar: sidebar != nil, prepareFocus: captureKeyboard)
+    }
+
+    private var captureKeyboard: (() -> Void)? {
+        guard let sidebar, sidebar.keyboard.wrappedValue else { return nil }
+        return {
+            searchReturnTarget = connection.view?.focusedPaneTarget
+            sidebar.keyboard.wrappedValue = false
         }
-        .padding(.leading, 9).frame(height: 38)
-        .background(SessionChrome.field, in: RoundedRectangle(cornerRadius: 10))
-        .padding(.horizontal, 10).padding(.vertical, 3)
     }
 
     private func sidebarFooter(_ sidebar: Sidebar, sections: [AgentRail.Section], workspaces: WorkspacePicker?) -> some View {
@@ -487,6 +462,7 @@ extension GoToSheet {
                 if let workspaces, purpose == .draftRecipient || browser.workspace != nil ||
                     !isSearching || !workspaces.workspaces(matching: browser.query).isEmpty {
                     workspaceRows(view, token: token, workspaces: workspaces)
+                        .listRowBackground(purpose == .navigation ? Color.clear : nil)
                 }
             }
             if let disconnect, purpose == .navigation, !isSearching, browser.workspace == nil {
@@ -501,6 +477,7 @@ extension GoToSheet {
                         if connection.presentationID == presentation { disconnect() }
                     }.accessibilityIdentifier("session.disconnect")
                 }
+                .listRowBackground(Color.clear)
             }
         }
     }
@@ -540,29 +517,15 @@ extension GoToSheet {
     private var isSearching: Bool { browser.query.contains { !$0.isWhitespace } }
 
     @ViewBuilder private func agentGroups(_ view: MobileView, token: UUID, sections: [AgentRail.Section]) -> some View {
-        if purpose == .navigation {
-            Section("Agents") {
-                if sections.isEmpty {
-                    Text("No agents in this session.").foregroundStyle(.secondary)
-                }
-                ForEach(sections) { section in
-                    ForEach(section.rows) { row in destinationRow(row, in: view, token: token) }
-                }
+        ForEach(sections) { section in
+            Section {
+                ForEach(section.rows) { row in destinationRow(row, in: view, token: token) }
+            } header: {
+                AgentSectionHeader(section: section.kind, count: section.rows.count)
             }
-        } else {
-            ForEach(sections) { section in
-                Section {
-                    ForEach(section.rows) { row in destinationRow(row, in: view, token: token) }
-                } header: {
-                    HStack(spacing: 6) {
-                        Text(section.kind.title)
-                        Text(section.rows.count.formatted()).monospacedDigit().foregroundStyle(SessionChrome.secondary)
-                    }.font(.caption.weight(.semibold)).textCase(nil)
-                        .foregroundStyle(section.rows.first.flatMap { PaneActivity($0.pane.status) }?.sessionTextColor ?? SessionChrome.secondary)
-                        .accessibilityElement(children: .combine)
-                }
-            }
-            if sections.isEmpty && !isSearching { Text("No agents in this session.").foregroundStyle(.secondary).listRowBackground(Color.clear) }
+        }
+        if sections.isEmpty && !isSearching {
+            Text("No agents in this session.").foregroundStyle(.secondary).listRowBackground(Color.clear)
         }
     }
 
@@ -575,9 +538,7 @@ extension GoToSheet {
                 .equatable()
         }
         .buttonStyle(.plain)
-        .listRowBackground(sidebar == nil ? nil : Color.clear)
-        .listRowSeparator(sidebar == nil ? .automatic : .hidden)
-        .listRowInsets(sidebar == nil ? nil : EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8))
+        .browserAgentInsets(navigation: purpose == .navigation)
         .modifier(paneMenu(row, in: view, token: token))
     }
 

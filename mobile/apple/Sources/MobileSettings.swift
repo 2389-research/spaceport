@@ -8,7 +8,7 @@ struct MobileSettings: View {
     @ObservedObject private var agentActivity = AgentLiveActivity.shared
     @AppStorage(TerminalAppearance.preference) private var appearance = TerminalAppearance.dark
     @AppStorage(TerminalPreferences.textSize) private var savedTextSize: Int?
-    @AppStorage(TerminalPreferences.toolbarKeys) private var keys = TerminalKeyPages.standard
+    @AppStorage(TerminalPreferences.toolbarKeys) private var keys = TerminalKeyPages.initial
     @AppStorage(TerminalPreferences.composeReturn) private var pressReturn = TerminalPreferences.defaultComposeReturn
 
     // The one Briefing entry choice, stored the way every other setting is, so the

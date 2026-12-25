@@ -40,12 +40,12 @@ final class AgentSectionsTests: XCTestCase {
             XCTAssertEqual(home.section, live.kind)
             return (home.section, live.kind)
         }
-        XCTAssertEqual(try observe("pi", 4, 0).0, .idle)
+        XCTAssertEqual(try observe("pi", 4, 0).0, .recentIdle)
         let six = try observe("pi", 4, 6)
         XCTAssertEqual(six.0, .oldIdle)
         XCTAssertEqual(six.1, .oldIdle)
-        XCTAssertEqual(try observe("codex", 4, 7).0, .idle)
-        XCTAssertEqual(try observe("codex", 5, 8).0, .idle)
+        XCTAssertEqual(try observe("codex", 4, 7).0, .recentIdle)
+        XCTAssertEqual(try observe("codex", 5, 8).0, .recentIdle)
         XCTAssertEqual(try observe("codex", 6, 9, "working").0, .working)
         XCTAssertEqual(try observe("codex", 7, 10, "done").0, .finished)
         let finished = try XCTUnwrap(store.catalog().observedAgents.first)
@@ -142,7 +142,7 @@ final class AgentSectionsTests: XCTestCase {
                        ["Wait", "Work", "New", "Old"])
     }
 
-    func testAgeBandsFreezeAtTheSnapshotAndPlaceFirstSightingsLast() throws {
+    func testAgeBandsFreezeAtTheSnapshotAndShowMinimumTimes() throws {
         let now: TimeInterval = 90_000
         func idle(_ name: String, seconds: TimeInterval, witnessed: Bool) -> SeenAgent {
             var agent = row(name, "idle", seq: 5)
@@ -154,14 +154,15 @@ final class AgentSectionsTests: XCTestCase {
             idle("Five", seconds: 18_000, witnessed: false),
             idle("New", seconds: 59, witnessed: true),
             idle("Hour", seconds: 3_600, witnessed: true),
-            idle("Unplaced", seconds: 3_599, witnessed: false),
+            idle("Minimum", seconds: 2_208, witnessed: false),
+            row("Unplaced", "idle", seq: 3),
             idle("Recent", seconds: 3_599, witnessed: true),
             row("Unknown", "unknown", seq: 2)
         ]
         let rows = try catalog(input, seenAt: now).observedAgents
-        XCTAssertEqual(rows.map(\.agent.name), ["New", "Recent", "Hour", "Five", "Unplaced", "Unknown"])
-        XCTAssertEqual(rows.map(\.section), [.recentIdle, .recentIdle, .idleHours, .oldIdle, .idle, .other])
-        XCTAssertEqual(rows.map(\.ageLabel), ["<1m", "59m", "1h", "5h+", nil, nil])
+        XCTAssertEqual(rows.map(\.agent.name), ["New", "Minimum", "Recent", "Hour", "Five", "Unplaced", "Unknown"])
+        XCTAssertEqual(rows.map(\.section), [.recentIdle, .recentIdle, .recentIdle, .idleHours, .oldIdle, .idle, .other])
+        XCTAssertEqual(rows.map(\.ageLabel), ["<1m", "36m+", "59m", "1h", "5h+", nil, nil])
     }
 
     func testQuietUsesObservedDayAndFinishedWorkCanBeSettled() throws {
@@ -202,7 +203,7 @@ final class AgentSectionsTests: XCTestCase {
         XCTAssertEqual(try saved().section, .idleHours)
         XCTAssertEqual(try saved().ageLabel, "2h+")
         try observe("idle", seq: 8, at: 8_300)
-        XCTAssertEqual(try saved().section, .idle)
-        XCTAssertNil(try saved().ageLabel)
+        XCTAssertEqual(try saved().section, .recentIdle)
+        XCTAssertEqual(try saved().ageLabel, "<1m+")
     }
 }

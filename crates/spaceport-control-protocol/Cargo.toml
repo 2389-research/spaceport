@@ -14,6 +14,7 @@ workspace = true
 # Ed25519 signing and verification for presence records. rustls already builds
 # aws-lc-rs for the Rex TLS channel, so this adds no crate to the tree.
 aws-lc-rs.workspace    = true
+spaceport-backend.workspace = true
 spaceport-client.workspace = true
 serde.workspace        = true
 serde_json.workspace   = true

@@ -4,15 +4,26 @@ import SwiftUI
 
 enum SessionChrome {
     static let terminal = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.055, alpha: 1) : UIColor(white: 0.97, alpha: 1) })
-    static let sidebar = Color(uiColor: .secondarySystemBackground)
+    static let sidebar = ink(light: 0xEFF4F9, dark: 0x151F2C)
+    static let surface = ink(light: 0xFFFFFF, dark: 0x213043)
     static let field = Color(uiColor: .tertiarySystemFill)
-    static let selected = Color(uiColor: .systemFill)
-    static let keyboard = Color(uiColor: .secondarySystemBackground)
-    static let secondary = Color.secondary
+    static let selected = ink(light: 0xD2E8F7, dark: 0x243E54)
+    static let focus = ink(light: 0x075982, dark: 0x92DBFF)
+    static let key = ink(light: 0xFFFFFF, dark: 0x304055)
+    static let keyboard = sidebar
+    static let secondary = ink(light: 0x485E70, dark: 0xBBCADD)
     static let waiting = Color.accentColor
     static let working = PaneActivity.working.color
     static let idle = Color(uiColor: .systemGray)
     static let waitingBackground = Color.accentColor.opacity(0.14)
+
+    static func ink(light: UInt32, dark: UInt32) -> Color {
+        Color(uiColor: UIColor { traits in
+            let rgb = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        })
+    }
 }
 
 extension PaneActivity {
@@ -25,7 +36,7 @@ extension PaneActivity {
     }
 
     var sessionTextColor: Color {
-        self == .idle ? .secondary : textColor
+        self == .idle ? SessionChrome.secondary : textColor
     }
 
     var sessionDot: some View {
@@ -76,7 +87,20 @@ struct AgentRail: View {
         }.joined(separator: " · ")
     }
 
+    static func captions(in sections: [Section]) -> [String: String] {
+        let rows = sections.flatMap(\.rows)
+        let names = Dictionary(grouping: rows) { $0.pane.agentName ?? $0.pane.label }
+        var captions: [String: String] = [:]
+        for (name, matches) in names {
+            for row in matches {
+                captions[row.id] = matches.count == 1 ? name : row.pane.displayPaneTitle ?? row.tab.label
+            }
+        }
+        return captions
+    }
+
     var body: some View {
+        let captions = Self.captions(in: sections)
         VStack(spacing: 0) {
             Button(action: expand) {
                 Image(systemName: "sidebar.leading").frame(width: 44, height: 44)
@@ -84,7 +108,7 @@ struct AgentRail: View {
             .accessibilityLabel("Expand agents sidebar")
             .accessibilityIdentifier("session.rail.expand")
             Divider().padding(.horizontal, 8)
-            rows(content: agentButton)
+            rows { row in agentButton(row, caption: captions[row.id] ?? row.pane.label) }
         }
         .buttonStyle(.plain)
         .background(SessionChrome.sidebar)
@@ -105,29 +129,35 @@ struct AgentRail: View {
         }
     }
 
-    private func agentButton(_ row: GoToPane) -> some View {
+    private func agentButton(_ row: GoToPane, caption: String) -> some View {
         let name = row.pane.agentName ?? row.pane.label
         let activity = PaneActivity(row.pane.status)
         let selected = row.id == focused
         let shape = RoundedRectangle(cornerRadius: 12)
         return Button { select(row) } label: {
-            AgentBadge(identity: row.pane.agentIdentity, fallbackName: name)
-                .frame(width: 21, height: 21)
-                .frame(width: 44, height: 44)
-                .background(selected ? SessionChrome.selected : .clear, in: shape)
-                .overlay {
-                    if selected { shape.strokeBorder(activity?.sessionColor ?? SessionChrome.secondary) }
+            VStack(spacing: 4) {
+                AgentBadge(identity: row.pane.agentIdentity, fallbackName: name)
+                    .frame(width: 20, height: 20)
+                Text(verbatim: caption).font(.caption2.weight(.semibold))
+                    .foregroundStyle(selected ? SessionChrome.focus : SessionChrome.secondary)
+                    .lineLimit(1).truncationMode(.middle)
+            }
+            .padding(.vertical, 7)
+            .frame(width: 56)
+            .background(selected ? SessionChrome.selected : .clear, in: shape)
+            .overlay {
+                if selected { shape.strokeBorder(SessionChrome.focus, lineWidth: 1.5) }
+            }
+            .overlay(alignment: .topTrailing) {
+                if let activity {
+                    activity.sessionDot.padding(2)
+                        .background(SessionChrome.sidebar, in: Circle()).padding(3)
                 }
-                .overlay(alignment: .topTrailing) {
-                    if let activity {
-                        activity.sessionDot.padding(2)
-                            .background(SessionChrome.sidebar, in: Circle()).padding(3)
-                    }
-                }
-                .contentShape(Rectangle())
+            }
+            .contentShape(Rectangle())
         }
         .accessibilityLabel(Text(verbatim: [name, activity?.title].compactMap { $0 }.joined(separator: ", ")))
-        .accessibilityValue(Text(verbatim: row.location))
+        .accessibilityValue(Text(verbatim: [row.location, row.pane.displayPaneTitle].compactMap { $0 }.joined(separator: " › ")))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("session.rail.agent.\(row.id)")
     }

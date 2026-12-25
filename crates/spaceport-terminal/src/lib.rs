@@ -11,6 +11,7 @@ mod handler;
 pub mod input;
 mod listener;
 mod modes;
+pub mod program;
 mod scan;
 
 pub use damage::Damage;
