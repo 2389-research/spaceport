@@ -34,6 +34,8 @@ enum Answer {
     Lost,
     /// Answer with only the first half of the reply, then close the stream.
     Truncated,
+    /// Read the request, then close the stream as a policy refusal.
+    Dropped,
     /// Answer the attach that must come first with the server's refusal.
     AttachRefused,
     /// Answer the attach that must come first as a session no longer there.
@@ -166,6 +168,14 @@ fn answer(
             }
             match behavior {
                 Answer::Lost => return Ok(false),
+                Answer::Dropped => {
+                    let frame = tungstenite::protocol::CloseFrame {
+                        code: tungstenite::protocol::frame::coding::CloseCode::Policy,
+                        reason: Default::default(),
+                    };
+                    peer.close(Some(frame)).map_err(Error::from)?;
+                    return Ok(false);
+                }
                 Answer::Refused => {
                     let reply = json!({
                         "type": "response",
@@ -305,6 +315,18 @@ fn a_lost_end_reply_is_unknown_and_never_resent() -> Result<()> {
     );
     assert_eq!(served.ends, 1, "{:?}", served.methods);
     assert_eq!(served.creates, 0, "{:?}", served.methods);
+    Ok(())
+}
+
+#[test]
+fn a_connection_refused_after_the_end_was_sent_is_an_unknown_outcome() -> Result<()> {
+    // Rex closed the connection without answering, so the end may have run.
+    let (result, served) = attempt(Answer::Dropped, false)?;
+    assert!(
+        matches!(result, Err(crate::Error::Control(Error::EndUnknown(_)))),
+        "a close is not an answer to the request: {result:?}"
+    );
+    assert_eq!(served.ends, 1, "{:?}", served.methods);
     Ok(())
 }
 

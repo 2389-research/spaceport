@@ -78,14 +78,15 @@ fn submit<S: std::io::Read + std::io::Write>(
     control: &mut Control<S>,
     payload: serde_json::Value,
 ) -> Result<()> {
-    let reply = control
-        .call("session.destroy", payload)
-        .map_err(|error| match error {
-            // A refusal says the end did not happen. A gone target is settled
-            // from a fresh roster by the caller, like a lost reply, so the
-            // direct reply and reconcile never disagree about the same state.
-            crate::Error::Control(Error::Denied | Error::Refused(_)) => error,
-            _ => Error::EndUnknown(Box::new(error)).into(),
-        })?;
+    let reply = control.call("session.destroy", payload);
+    // A request still pending has no answer, whatever closed the connection.
+    let unanswered = control.inbox.pending;
+    let reply = reply.map_err(|error| match error {
+        // A refusal says the end did not happen. A gone target is settled
+        // from a fresh roster by the caller, like a lost reply, so the
+        // direct reply and reconcile never disagree about the same state.
+        crate::Error::Control(Error::Denied | Error::Refused(_)) if !unanswered => error,
+        _ => Error::EndUnknown(Box::new(error)).into(),
+    })?;
     reply.ended_session()
 }

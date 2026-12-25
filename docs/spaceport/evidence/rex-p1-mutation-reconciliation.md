@@ -80,9 +80,11 @@ the disposable fixture from `crates/test-support/rex.rs`.
   settled from a fresh roster.
 - **When the end is cancelled or refused after attaching.** The client sends
   `session.detach`. After a lost reply it sends nothing more.
-- **Limit.** A `conflict` after a successful attach still settles from the roster
-  as `NeedsReview`, because the client reads `conflict` and `not_found` as one
-  error.
+- **Limit.** A `conflict` reply to the attach or the end settles from the
+  roster as `NeedsReview`, because the client reads `conflict` and `not_found`
+  as one error. Rex 1.0.1 was not seen to send one to an attached client.
+- **When Rex closes the connection after the end was sent.** The outcome is
+  unknown, even for a policy close, because no reply answered the request.
 
 Proof: `ending_one_workspace_leaves_the_other_running` in
 `crates/spaceport-rex-client/tests/rex_fixture.rs`. The fake server in
