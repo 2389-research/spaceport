@@ -76,6 +76,11 @@ as a known open risk: if the installed revision 31 schema turns out to take no
 payload and select the session another way, `--mutations` will show it and the
 payload is the one line to change (`crates/spaceport-rex-client/src/control/layout.rs`).
 
+**Settled on 24 December 2026 (#1713).** The `--mutations` capture ran against Rex
+1.0.1 (`fd6318a2`), and `session.destroy` takes `session_id` in the payload.
+The payload was right, but the call also needs an attached client. See
+[the reconciliation note](rex-p1-mutation-reconciliation.md#issue-1713--an-end-needs-an-attached-client).
+
 ### CLI confirmation precedent
 
 `control/server/tabs.rs` (`close_in_window`) closes a tab at once from the

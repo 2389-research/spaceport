@@ -230,7 +230,9 @@ stall another (RX20).
 Creation is the reference implementation (`control::session::create_session`): a fresh connection,
 the verified pin, one submit, and a receipt carrying the session and block IDs. Ending a
 workspace is the first non-create effect (`control::layout::end_session`): the same fresh verified
-connection and one `session.destroy`, with a lost reply read back from a fresh roster. A
+connection, one `session.attach` and one `session.destroy`, with a lost reply read back from a fresh
+roster. Rex answers `conflict` to an end from a client that never attached. A failed attach sends no
+end. Cancellation is checked before the attach and again before the end. A
 not-found reply on an end is treated the same way as a lost reply, so a target already gone settles
 as `Applied` from the roster rather than as `Rejected`. A lost or invalid receipt is an unknown
 outcome, not a refusal and not a success. Reconciliation reads the

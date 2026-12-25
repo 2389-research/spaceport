@@ -34,11 +34,23 @@ enum Answer {
     Lost,
     /// Answer with only the first half of the reply, then close the stream.
     Truncated,
+    /// Read the request, then close the stream as a policy refusal.
+    Dropped,
+    /// Answer the attach that must come first with the server's refusal.
+    AttachRefused,
+    /// Answer the attach that must come first as a session no longer there.
+    AttachGone,
+    /// Read the attach that must come first and close without answering it.
+    AttachLost,
+    /// Answer the attach that must come first for another session.
+    AttachOther,
 }
 
 /// What the fake server read from the client.
 #[derive(Default)]
 struct Served {
+    /// Whether this connection is attached, which Rex requires before an end.
+    attached: bool,
     /// `session.destroy` requests the server received, whether or not it
     /// answered them.
     ends: usize,
@@ -90,6 +102,39 @@ fn send(peer: &mut WebSocket<UnixStream>, reply: &Value) -> Result<()> {
     Ok(())
 }
 
+/// One correlated error, as Rex answers a request it did not run.
+fn failure(id: &str, code: &str, status: u16) -> Value {
+    json!({"type": "response", "id": id, "seq": 0, "error": {"code": code, "status": status}})
+}
+
+/// Answer the attach that must precede an end, or stop without answering it.
+fn attach(
+    peer: &mut WebSocket<UnixStream>,
+    id: &str,
+    payload: &Value,
+    behavior: Answer,
+    served: &mut Served,
+) -> Result<bool> {
+    let session = match behavior {
+        Answer::AttachLost => return Ok(false),
+        Answer::AttachRefused => {
+            send(peer, &failure(id, "refused", 403))?;
+            return Ok(true);
+        }
+        Answer::AttachGone => {
+            send(peer, &failure(id, "session_not_found", 404))?;
+            return Ok(true);
+        }
+        Answer::AttachOther => json!("session:other"),
+        _ => payload["session_id"].clone(),
+    };
+    served.attached = true;
+    let body = json!({"client_id": "client", "view": {"session_id": session}});
+    let reply = json!({"type": "response", "id": id, "seq": 0, "payload": body});
+    send(peer, &reply)?;
+    Ok(true)
+}
+
 /// Answer one request frame, or stop when the client closes or the behavior
 /// has no answer for this method.
 fn answer(
@@ -110,13 +155,27 @@ fn answer(
             served.creates += 1;
             return Ok(false);
         }
+        "session.attach" => return attach(peer, id, payload, behavior, served),
+        "session.detach" => served.attached = false,
         "session.destroy" => {
             served.ends += 1;
+            if !served.attached {
+                send(peer, &failure(id, "conflict", 409))?;
+                return Ok(true);
+            }
             if let Some(subject) = payload["session_id"].as_str() {
                 served.subjects.push(subject.to_owned());
             }
             match behavior {
                 Answer::Lost => return Ok(false),
+                Answer::Dropped => {
+                    let frame = tungstenite::protocol::CloseFrame {
+                        code: tungstenite::protocol::frame::coding::CloseCode::Policy,
+                        reason: Default::default(),
+                    };
+                    peer.close(Some(frame)).map_err(Error::from)?;
+                    return Ok(false);
+                }
                 Answer::Refused => {
                     let reply = json!({
                         "type": "response",
@@ -137,7 +196,11 @@ fn answer(
                     send(peer, &reply)?;
                     return Ok(true);
                 }
-                Answer::Ended => {}
+                Answer::Ended
+                | Answer::AttachRefused
+                | Answer::AttachGone
+                | Answer::AttachLost
+                | Answer::AttachOther => {}
                 Answer::Truncated => {
                     let reply = json!({
                         "type": "response",
@@ -256,6 +319,18 @@ fn a_lost_end_reply_is_unknown_and_never_resent() -> Result<()> {
 }
 
 #[test]
+fn a_connection_refused_after_the_end_was_sent_is_an_unknown_outcome() -> Result<()> {
+    // Rex closed the connection without answering, so the end may have run.
+    let (result, served) = attempt(Answer::Dropped, false)?;
+    assert!(
+        matches!(result, Err(crate::Error::Control(Error::EndUnknown(_)))),
+        "a close is not an answer to the request: {result:?}"
+    );
+    assert_eq!(served.ends, 1, "{:?}", served.methods);
+    Ok(())
+}
+
+#[test]
 fn a_truncated_end_reply_is_an_unknown_outcome() -> Result<()> {
     let (result, served) = attempt(Answer::Truncated, false)?;
     assert!(
@@ -274,6 +349,7 @@ fn a_refused_end_names_the_refusal_and_stops() -> Result<()> {
         "a refusal was not the server's answer"
     );
     assert_eq!(served.ends, 1, "{:?}", served.methods);
+    assert!(!served.attached, "the client stayed attached");
     Ok(())
 }
 
@@ -313,5 +389,58 @@ fn an_end_refuses_an_empty_or_control_session_id_before_opening_control() -> Res
             Err(crate::Error::Control(Error::Invalid))
         ));
     }
+    Ok(())
+}
+
+#[test]
+fn an_attach_that_did_not_happen_sends_no_end() -> Result<()> {
+    for behavior in [
+        Answer::AttachRefused,
+        Answer::AttachLost,
+        Answer::AttachOther,
+    ] {
+        let (result, served) = attempt(behavior, false)?;
+        assert!(
+            !matches!(
+                result,
+                Ok(()) | Err(crate::Error::Control(Error::EndUnknown(_)))
+            ),
+            "{behavior:?} left the outcome in doubt: {result:?}"
+        );
+        assert_eq!(served.ends, 0, "{behavior:?}: {:?}", served.methods);
+        assert!(!served.attached, "{behavior:?} stayed attached");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_target_gone_before_the_attach_is_left_for_the_roster_to_settle() -> Result<()> {
+    let (result, served) = attempt(Answer::AttachGone, false)?;
+    assert!(
+        matches!(result, Err(crate::Error::Control(Error::EndUnknown(_)))),
+        "a gone target was not left for the roster to settle: {result:?}"
+    );
+    assert_eq!(served.ends, 0, "{:?}", served.methods);
+    Ok(())
+}
+
+#[test]
+fn an_end_cancelled_while_attaching_leaves_without_ending() -> Result<()> {
+    let (client, server) = UnixStream::pair()?;
+    let handle: JoinHandle<Result<Served>> =
+        std::thread::spawn(move || serve(server, Answer::Ended));
+    let checks = std::cell::Cell::new(0);
+    // The first check passes, and the person cancels while the attach is out.
+    let result = end_session(client, &pin(), "session:fixture", || {
+        checks.set(checks.get() + 1);
+        checks.get() > 1
+    });
+    let served = handle.join().map_err(|_| Error::Invalid)??;
+    assert!(
+        matches!(result, Err(crate::Error::Control(Error::Cancelled))),
+        "a cancelled end was not refused before sending: {result:?}"
+    );
+    assert_eq!(served.ends, 0, "{:?}", served.methods);
+    assert!(!served.attached, "the client stayed attached");
     Ok(())
 }
