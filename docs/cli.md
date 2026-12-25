@@ -407,10 +407,11 @@ the binding resolves to. Naming `NAME` is the confirmation, as naming a tab is
 for `tab close`. The preview decides what is launched: a preset whose preview
 marks a step unsupported, or whose binding is stale or ambiguous, is refused
 with exit 1 before the app is asked, so nothing smaller than what was saved is
-ever started in its place. The request is one `session.create`, written once on
+ever started in its place. The request is one `session.create` on
 a fresh verified connection, under the same operation ledger as `run
-new_workspace` and `rex end`: a lost reply is read back from the device's own
-roster and never sent again, and a launch while another request is out is
+new_workspace` and `rex end`. If its reply is lost, the app repeats it once
+with the same retry key, which Rex answers without creating a second workspace,
+then reads the device's own roster. A launch while another request is out is
 refused rather than queued. The command prints the receipt `rex end` prints.
 `created` names the workspace and terminal it made. `partial` names the
 workspace that appeared without proof of the request, and `needs_review` says

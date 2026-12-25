@@ -39,14 +39,17 @@ impl Reply {
 }
 
 /// Use a fresh stream on a blocking worker. Check cancellation after verifying the peer.
-/// A lost or invalid receipt leaves the outcome unknown. Never replay the request.
+/// A lost or invalid receipt leaves the outcome unknown. Rex answers a repeat of the same
+/// `key` and payload with the first receipt, so only the owner of the key may ask again.
 pub fn create_session(
     stream: impl Into<Channel>,
     pin: &[u8],
     label: Option<&str>,
+    key: &str,
     cancelled: impl FnOnce() -> bool,
 ) -> Result<CreatedSession> {
     let mut payload = json!({
+        "idempotency_key": key,
         "initial_windows": [{"layout": {"block": {"flavor": "com.superlogical.terminal.shell"}}}]
     });
     if let Some(label) = label {
@@ -71,12 +74,15 @@ pub(super) fn submit<S: std::io::Read + std::io::Write>(
     control: &mut Control<S>,
     payload: serde_json::Value,
 ) -> Result<CreatedSession> {
-    let reply = control
-        .call("session.create", payload)
-        .map_err(|error| match error {
-            crate::Error::Control(Error::Denied | Error::Refused(_) | Error::Moving) => error,
-            _ => Error::CreationUnknown(Box::new(error)).into(),
-        })?;
+    let reply = control.call("session.create", payload);
+    // A request still pending has no answer, whatever closed the connection.
+    let unanswered = control.inbox.pending;
+    let reply = reply.map_err(|error| match error {
+        crate::Error::Control(Error::Denied | Error::Refused(_) | Error::Moving) if !unanswered => {
+            error
+        }
+        _ => Error::CreationUnknown(Box::new(error)).into(),
+    })?;
     // A close failure cannot undo a confirmed creation.
     let _ = control.socket.close(None);
     reply

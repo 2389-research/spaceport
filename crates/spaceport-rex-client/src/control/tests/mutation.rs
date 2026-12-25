@@ -31,6 +31,8 @@ enum Answer {
     Lost,
     /// Answer with only the first half of the reply, then close the stream.
     Truncated,
+    /// Read the request, then close the stream as a policy refusal.
+    Dropped,
 }
 
 /// What the fake server does besides the handshake and identity exchange.
@@ -48,6 +50,8 @@ struct Served {
     /// `session.create` requests the server received, whether or not it
     /// answered them.
     creates: usize,
+    /// The retry key each `session.create` payload carried.
+    keys: Vec<Value>,
     /// Every request method the client wrote, in order.
     methods: Vec<String>,
 }
@@ -97,6 +101,7 @@ fn answer(
     peer: &mut WebSocket<UnixStream>,
     method: &str,
     id: &str,
+    request: &Value,
     behavior: Behavior,
     served: &mut Served,
 ) -> Result<bool> {
@@ -107,12 +112,21 @@ fn answer(
     }
     let payload = if method == "session.create" {
         served.creates += 1;
+        served.keys.push(request["idempotency_key"].clone());
         let Behavior::Create(answer) = behavior else {
             // A reconcile read has no business writing a creation.
             return Ok(false);
         };
         match answer {
             Answer::Lost => return Ok(false),
+            Answer::Dropped => {
+                let frame = tungstenite::protocol::CloseFrame {
+                    code: tungstenite::protocol::frame::coding::CloseCode::Policy,
+                    reason: Default::default(),
+                };
+                peer.close(Some(frame)).map_err(Error::from)?;
+                return Ok(false);
+            }
             Answer::Refused => {
                 let reply = json!({
                     "type": "response",
@@ -192,7 +206,14 @@ fn serve(stream: UnixStream, behavior: Behavior) -> Result<Served> {
         };
         let method = request["method"].as_str().unwrap_or_default().to_owned();
         served.methods.push(method.clone());
-        if !answer(&mut peer, &method, id, behavior, &mut served)? {
+        if !answer(
+            &mut peer,
+            &method,
+            id,
+            &request["payload"],
+            behavior,
+            &mut served,
+        )? {
             break;
         }
     }
@@ -206,7 +227,7 @@ fn attempt(
 ) -> Result<(std::result::Result<CreatedSession, crate::Error>, Served)> {
     let (client, server) = UnixStream::pair()?;
     let handle: JoinHandle<Result<Served>> = std::thread::spawn(move || serve(server, behavior));
-    let result = create_session(client, &pin(), None, || cancelled);
+    let result = create_session(client, &pin(), None, "key", || cancelled);
     let served = handle.join().map_err(|_| Error::Invalid)??;
     Ok((result, served))
 }
@@ -231,6 +252,21 @@ fn a_refused_create_names_the_refusal_and_stops() -> Result<()> {
     assert!(
         matches!(result, Err(crate::Error::Control(Error::Denied))),
         "a refusal was not the server's answer"
+    );
+    assert_eq!(served.creates, 1, "{:?}", served.methods);
+    Ok(())
+}
+
+#[test]
+fn a_connection_refused_after_the_create_was_sent_is_an_unknown_outcome() -> Result<()> {
+    // Rex closed the connection without answering, so the creation may have run.
+    let (result, served) = attempt(Behavior::Create(Answer::Dropped), false)?;
+    assert!(
+        matches!(
+            result,
+            Err(crate::Error::Control(Error::CreationUnknown(_)))
+        ),
+        "a close is not an answer to the request"
     );
     assert_eq!(served.creates, 1, "{:?}", served.methods);
     Ok(())
@@ -273,7 +309,7 @@ fn a_create_for_another_identity_writes_nothing() -> Result<()> {
     // Another server than the saved record was verified against.
     let saved = String::from_utf8(pin()).map_err(|_| Error::Invalid)?;
     let other = saved.replace("\"account\":\"account\"", "\"account\":\"other\"");
-    let result = create_session(client, other.as_bytes(), None, || false);
+    let result = create_session(client, other.as_bytes(), None, "key", || false);
     let served = handle.join().map_err(|_| Error::Invalid)??;
     assert!(
         matches!(result, Err(crate::Error::Identity)),
@@ -322,6 +358,7 @@ fn a_confirmed_create_names_its_workspace_and_terminal_once() -> Result<()> {
     };
     assert_eq!(created.session_id, "s9");
     assert_eq!(created.block_id, "b9");
+    assert_eq!(served.keys, ["key"]);
     assert_eq!(served.creates, 1, "{:?}", served.methods);
     Ok(())
 }

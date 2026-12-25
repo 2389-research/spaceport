@@ -87,7 +87,9 @@ Keep each connected target's observer and terminal streams separate. Include the
 Adding a host preserves the current selection. Disconnecting the selected host never transfers keyboard input to another host.
 On a selected Rex device, **New Workspace** requests one session with a default shell.
 On a selected Rex workspace, the sidebar row's **End Workspace…** action asks separately before `session.destroy`.
-Check the instance and principal on a separate connection before sending the request. Never retry a missing receipt.
+Check the instance and principal on a separate connection before sending the request.
+Send a new `idempotency_key` with each creation. If its receipt is lost, repeat it once with the same key and server instance.
+After 15 seconds, or if the repeat fails, read the roster instead. Never retry a missing receipt for any other request.
 Rex ends a session only for a client attached to it. Join that session on the same verified connection first.
 If joining fails, send no `session.destroy`. If the request is cancelled or refused after joining, leave the session.
 Follow the receipt only while the original device and selection remain active. Wait for a matching placed terminal.

@@ -7,6 +7,8 @@
 use super::*;
 use crate::{device::DeviceKey, epoch::Epoch, subscription::open};
 use spaceport_control_protocol::protocol::rex::{Effect, Failure, Outcome, RECEIPT_SCHEMA};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use std::time::Duration;
 
 /// A workspace and its one terminal, as a creation's receipt names them.
 fn created() -> Key {
@@ -175,8 +177,7 @@ fn one_new_workspace_with_one_terminal_settles_a_lost_reply() {
 
 #[test]
 fn a_fleet_without_a_new_workspace_settles_nothing() {
-    // The request may still be running, and Rex has no idempotency token, so
-    // absence never becomes a refusal.
+    // The request may still be running, so absence never becomes a refusal.
     let intent = recorded(&["s", "t"]);
     assert!(matches!(
         intent.settle(&roster_with(&[("s", 1), ("t", 1)])),
@@ -636,4 +637,87 @@ fn a_restart_holds_no_pending_operation_and_no_key_to_reuse() {
     let record = restarted.report();
     assert_eq!(record.outcome, Outcome::None);
     assert_eq!(record.operation, None);
+}
+
+/// Run one creation whose asks answer `replies` in turn, and count the asks and
+/// the roster reads. `late` says the repeat is out of time.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn run_creation(
+    replies: Vec<Result<Key, Receipt>>,
+    late: bool,
+) -> (Result<Key, Receipt>, usize, usize) {
+    let mut replies = replies.into_iter();
+    let (mut asks, mut reads) = (0, 0);
+    let limit = if late { Duration::ZERO } else { Duration::MAX };
+    let result = create_within(
+        limit,
+        |expired| {
+            if expired() {
+                return Err(Receipt::Undispatched);
+            }
+            asks += 1;
+            replies.next().unwrap()
+        },
+        || {
+            reads += 1;
+            Err(Receipt::NeedsReview)
+        },
+    );
+    (result, asks, reads)
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn a_lost_creation_is_asked_again_once_with_the_same_key() {
+    let lost = || Err(Receipt::NeedsReview);
+    assert_eq!(
+        run_creation(vec![lost(), Ok(created())], false),
+        (Ok(created()), 2, 0),
+        "the repeat names the workspace the first request made"
+    );
+    assert_eq!(
+        run_creation(vec![lost(), lost()], false),
+        (lost(), 2, 1),
+        "a second loss is read back, never asked a third time"
+    );
+    // The first request may still have run, so only the roster can answer.
+    for refused in [Receipt::Rejected, Receipt::Undispatched] {
+        assert_eq!(
+            run_creation(vec![lost(), Err(refused)], false),
+            (lost(), 2, 1)
+        );
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn a_late_or_answered_creation_is_not_asked_again() {
+    assert_eq!(
+        run_creation(vec![Err(Receipt::NeedsReview)], true),
+        (Err(Receipt::NeedsReview), 1, 1),
+        "Rex may have forgotten the key, so a late repeat could create a second workspace"
+    );
+    assert_eq!(
+        run_creation(vec![Ok(created())], false),
+        (Ok(created()), 1, 0)
+    );
+    for answer in [Receipt::Rejected, Receipt::Undispatched] {
+        assert_eq!(
+            run_creation(vec![Err(answer.clone())], false),
+            (Err(answer), 1, 0)
+        );
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn every_request_has_its_own_key_and_no_receipt_shows_it() {
+    let (first, second) = (recorded(&[]), recorded(&[]));
+    assert_ne!(first.key, second.key);
+    let key = first.key.to_string();
+    let (mut session, _) = live();
+    let ticket = session.begin(first).unwrap();
+    assert!(!wire(&session.report()).to_string().contains(&key));
+    assert!(session.settle(&ticket, &Ok(Applied::Created(created()))));
+    assert!(!wire(&session.report()).to_string().contains(&key));
 }

@@ -33,10 +33,8 @@ request, and keep a tracked receipt.
 - **CLI.** `spaceport rex receipt` prints `operation  ID  effect  target
   FINGERPRINT` above the workspace and keeps the same JSON, now carrying
   `operation`. `docs/cli.md` and the help snapshot match.
-- **Idempotency.** Rex guarantees no idempotency key. The client stores none,
-  reuses none and does not send a key. `operation::create` sends one
-  `session.create`; `operation::reconcile` only reads one roster on a fresh
-  verified connection.
+- **Idempotency.** This change sent no key and never repeated a creation, because
+  it assumed Rex had none. Issue #1714 below corrects that.
 
 ## Issue #1051 slice 1 — end a Rex workspace
 
@@ -90,11 +88,28 @@ Proof: `ending_one_workspace_leaves_the_other_running` in
 `crates/spaceport-rex-client/tests/rex_fixture.rs`. The fake server in
 `control/tests/layout.rs` now refuses an end from an unattached client too.
 
+## Issue #1714 — repeat a lost creation with its key
+
+Recorded on 24 December 2026 on macOS arm64 against Rex 1.0.1 (`fd6318a2`), in
+the disposable fixture. The captured `session.create` schema has
+`idempotency_key`. Without it, both live tests below fail.
+
+| Question | Result | Proof in `tests/rex_fixture.rs` |
+| --- | --- | --- |
+| Repeat after a lost receipt, with another client's workspace created in between | the first workspace, and nothing created | `repeating_a_key_after_a_lost_receipt_names_the_first_workspace` |
+| Four requests with one key at the same time | one workspace, named by all four replies | `one_key_sent_twice_at_once_creates_one_workspace` |
+| How long a key lasts | at least 240 seconds, the longest age tried | one manual run, not a test |
+| Repeat after a server restart | not sent: the instance in the verified pin changes | `restarting_the_fixture_reconciles_the_sessions_it_holds` and the pin check in `operation::ask_creation` |
+
+`operation::create` repeats a lost creation once, within `REPEAT_WITHIN` (15
+seconds) of the first request. It checks the limit just before sending. If the
+repeat gives no workspace, the roster read below still decides.
+
 ## Effects and settle rules
 
 | Effect | Wire request | Confirmed settle rule | Anything else |
 | --- | --- | --- | --- |
-| `CreateWorkspace` | `session.create` with the default shell | exactly one session by ID that was not in the baseline, holding one live terminal | two new sessions = `Unsettled`; one new without one terminal = `Partial`; absent = `Unsettled` |
+| `CreateWorkspace` | `session.create` with the default shell and a retry key, repeated at most once | exactly one session by ID that was not in the baseline, holding one live terminal | two new sessions = `Unsettled`; one new without one terminal = `Partial`; absent = `Unsettled` |
 | `EndWorkspace` | `session.attach`, then `session.destroy`, both with `session_id` | target session absent from a fresh roster = `Applied` | target still listed or roster unreadable = `NeedsReview`; a non-create effect never produces `Partial` |
 
 Every effect keeps one operation identity from the in-flight receipt to the
@@ -152,18 +167,18 @@ design to decide:
    a new session that cannot be proved is `Partial`; absent or ambiguous is
    `NeedsReview`. Never resend the write. Clear the record after reporting.
 4. An unreadable or malformed record is ignored and cleared, so a restart never
-   blocks a device. It is never a retry token, because Rex guarantees no
-   idempotency key.
+   blocks a device. It is never a retry token: #1714 keeps the retry key
+   in memory only.
 
 Until that is approved, restart during uncertainty stays `not_run` for a live
 proof.
 
-**Residual risk (no idempotency token).** `Intent::record` takes the baseline
+**Residual risk (roster read).** `Intent::record` takes the baseline
 from the monitor's last observed roster, so the baseline is only as fresh as
 that roster tick. A workspace another client creates between that tick and the
 write can be reconciled as this request's `Created`, naming the wrong workspace
-and suppressing the "may still be running" caution. With no idempotency key
-this window cannot be closed; it is one roster tick wide.
+and suppressing the "may still be running" caution. Since #1714 this
+needs the repeat to fail as well as the first receipt.
 
 ## What ran — issue #1050
 

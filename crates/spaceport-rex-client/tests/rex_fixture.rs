@@ -8,11 +8,14 @@ mod rex;
 
 use rex::RexFixture;
 use spaceport_rex_client::{
-    Roster,
+    Error, Roster,
     control::{self, Observed, create_session},
     device, local,
 };
 use std::{
+    io::{Read, Write},
+    net::Shutdown,
+    os::unix::net::UnixStream,
     sync::{Arc, mpsc},
     time::Duration,
 };
@@ -58,11 +61,12 @@ fn observe(fixture: &RexFixture, pending: &Arc<()>) -> (Sessions, Vec<u8>) {
     )
 }
 
-fn create(fixture: &RexFixture, pin: &[u8]) -> control::CreatedSession {
+fn create(fixture: &RexFixture, pin: &[u8], key: &str) -> control::CreatedSession {
     create_session(
         local::connect(&fixture.socket()).unwrap(),
         pin,
         Some("fixture"),
+        key,
         || false,
     )
     .unwrap()
@@ -81,7 +85,7 @@ fn restarting_the_fixture_reconciles_the_sessions_it_holds() {
     // adds one session with one block.
     let (sessions, pin) = observe(&fixture, &pending);
     assert!(sessions.is_empty(), "a fresh fixture listed {sessions:?}");
-    let created = create(&fixture, &pin);
+    let created = create(&fixture, &pin, "created");
     let (sessions, _) = observe(&fixture, &pending);
     assert_eq!(
         sessions,
@@ -92,6 +96,7 @@ fn restarting_the_fixture_reconciles_the_sessions_it_holds() {
     // Hold one observation open, then cut the server under it.
     let connection = device::connect_pending(&fixture.address(), Arc::downgrade(&pending)).unwrap();
     let pin = connection.pin.clone();
+    let before_restart = pin.clone();
     let (published, first) = mpsc::channel();
     let observer = std::thread::spawn(move || {
         let mut frames = 0;
@@ -118,7 +123,12 @@ fn restarting_the_fixture_reconciles_the_sessions_it_holds() {
     // The fixture starts each server with `--restore=false`, so the restart
     // serves an empty root: nothing the client held is replayed or duplicated.
     fixture.restart();
-    let (after, pin) = observe(&fixture, &pending);
+    let (after, restarted) = observe(&fixture, &pending);
+    assert_ne!(
+        restarted, before_restart,
+        "a restart must change the verified identity, so no request is repeated across it"
+    );
+    let pin = restarted;
     eprintln!("sessions_after_restart={}", after.len());
     assert!(
         after.is_empty(),
@@ -127,7 +137,7 @@ fn restarting_the_fixture_reconciles_the_sessions_it_holds() {
 
     // Reconcile: one creation request against the restarted server yields
     // exactly one new session, and a second connection agrees with the first.
-    let again = create(&fixture, &pin);
+    let again = create(&fixture, &pin, "again");
     assert_ne!(
         again.session_id, created.session_id,
         "the restarted server must mint a new session"
@@ -154,8 +164,8 @@ fn ending_one_workspace_leaves_the_other_running() {
     eprintln!("{}", fixture.scenario().line());
 
     let (_, pin) = observe(&fixture, &pending);
-    let ended = create(&fixture, &pin);
-    let kept = create(&fixture, &pin);
+    let ended = create(&fixture, &pin, "ended");
+    let kept = create(&fixture, &pin, "kept");
     let outcome = control::end_session(
         local::connect(&fixture.socket()).unwrap(),
         &pin,
@@ -172,4 +182,108 @@ fn ending_one_workspace_leaves_the_other_running() {
         vec![(kept.session_id, vec![kept.block_id])],
         "only the ended workspace may leave the roster"
     );
+}
+
+/// Ask for a workspace through a relay that cuts the connection when the
+/// server's receipt arrives, so the server acted and the client never learns.
+fn create_with_lost_receipt(fixture: &RexFixture, pin: &[u8], key: &str) {
+    let (client, relay) = UnixStream::pair().unwrap();
+    let server = UnixStream::connect(fixture.socket()).unwrap();
+    let (mut requests, mut forward) = (relay.try_clone().unwrap(), server.try_clone().unwrap());
+    let upstream = std::thread::spawn(move || {
+        let _ = std::io::copy(&mut requests, &mut forward);
+    });
+    let downstream = std::thread::spawn(move || {
+        let (mut replies, mut back) = (server, relay);
+        let mut chunk = [0; 65536];
+        let mut acted = false;
+        while let Ok(read @ 1..) = replies.read(&mut chunk) {
+            acted = chunk[..read]
+                .windows(b"initial_windows".len())
+                .any(|word| word == b"initial_windows");
+            if acted || back.write_all(&chunk[..read]).is_err() {
+                break;
+            }
+        }
+        let _ = back.shutdown(Shutdown::Both);
+        let _ = replies.shutdown(Shutdown::Both);
+        acted
+    });
+    let outcome = create_session(client, pin, Some("fixture"), key, || false);
+    assert!(
+        matches!(
+            outcome,
+            Err(Error::Control(control::Error::CreationUnknown(_)))
+        ),
+        "a cut receipt must leave the creation unknown"
+    );
+    assert!(
+        downstream.join().unwrap(),
+        "the server never answered the creation"
+    );
+    upstream.join().unwrap();
+}
+
+#[test]
+#[ignore = "requires SPACEPORT_REX_TEST_BINARY naming a disposable rex server"]
+fn repeating_a_key_after_a_lost_receipt_names_the_first_workspace() {
+    let pending = Arc::new(());
+    let mut fixture = RexFixture::new();
+    fixture.start();
+    eprintln!("{}", fixture.scenario().line());
+
+    let (_, pin) = observe(&fixture, &pending);
+    create_with_lost_receipt(&fixture, &pin, "ours");
+    let (before, _) = observe(&fixture, &pending);
+    let [ours] = before.as_slice() else {
+        panic!("the lost receipt must leave one workspace, not {before:?}")
+    };
+    // Another client's workspace appears before the repeat.
+    let theirs = create(&fixture, &pin, "theirs");
+    let repeated = create(&fixture, &pin, "ours");
+    assert_eq!(&(repeated.session_id, vec![repeated.block_id]), ours);
+    let (after, _) = observe(&fixture, &pending);
+    assert_eq!(
+        after,
+        vec![ours.clone(), (theirs.session_id, vec![theirs.block_id])],
+        "the repeat must create nothing"
+    );
+}
+
+#[test]
+#[ignore = "requires SPACEPORT_REX_TEST_BINARY naming a disposable rex server"]
+fn one_key_sent_twice_at_once_creates_one_workspace() {
+    let pending = Arc::new(());
+    let mut fixture = RexFixture::new();
+    fixture.start();
+    let (_, pin) = observe(&fixture, &pending);
+    let socket = fixture.socket();
+    let start = std::sync::Barrier::new(4);
+    let named: Vec<_> = std::thread::scope(|scope| {
+        let asks: Vec<_> = (0..4)
+            .map(|_| {
+                scope.spawn(|| {
+                    // The last check before the request leaves lines them up.
+                    create_session(
+                        local::connect(&socket).unwrap(),
+                        &pin,
+                        Some("fixture"),
+                        "same",
+                        || {
+                            start.wait();
+                            false
+                        },
+                    )
+                    .unwrap()
+                    .session_id
+                })
+            })
+            .collect();
+        asks.into_iter().map(|ask| ask.join().unwrap()).collect()
+    });
+    let (sessions, _) = observe(&fixture, &pending);
+    let [(only, _)] = sessions.as_slice() else {
+        panic!("one key made {sessions:?}")
+    };
+    assert_eq!(named, vec![only.clone(); 4], "every reply names it");
 }

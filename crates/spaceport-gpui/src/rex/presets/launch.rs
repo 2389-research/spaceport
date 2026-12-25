@@ -5,7 +5,8 @@
 //! the preset's binding resolved to, recorded as an intent before it is sent
 //! and reported as a receipt after. The caller refuses every preset whose
 //! preview names another step, so nothing larger reaches this module, and a
-//! lost reply is read back from the device's own roster instead of sent again.
+//! lost reply is asked for once more with the same retry key, then read back
+//! from the device's own roster.
 
 use crate::{
     SpaceportWindow,
@@ -75,8 +76,8 @@ impl Monitor {
 
 impl SpaceportWindow {
     /// Ask Rex for the one workspace `preset` describes on `target`'s device,
-    /// exactly once. The request is recorded before it is sent, so a lost
-    /// reply is settled from the roster rather than asked for again, and a
+    /// under one retry key. The request is recorded before it is sent, so a
+    /// reply lost twice is settled from the roster, and a
     /// second launch is refused while this one is out.
     pub(crate) fn launch_rex_preset(
         &mut self,
