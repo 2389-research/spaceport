@@ -113,7 +113,7 @@ fn windowed(windows: &[(&str, &str)]) -> Roster {
     let mut value = fixture(&windows.iter().map(|(id, _)| (*id, 1)).collect::<Vec<_>>());
     for (session, (_, window)) in value["sessions"]
         .as_array_mut()
-        .expect("the fixture lists sessions")
+        .unwrap_or_else(|| panic!("the fixture lists sessions"))
         .iter_mut()
         .zip(windows)
     {
