@@ -72,12 +72,17 @@ impl Monitor {
 /// The history offset the window holding the surface was scrolled to, which
 /// the window taking it reopens at. Read before the surface is released: that
 /// release drops the parked stream the offset would have come back with.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn carry_history(cx: &mut Context<SpaceportWindow>) {
     let scroll = Monitor::try_current(cx).and_then(|monitor| monitor.recovery_scroll(cx));
     if let Some(scroll) = scroll {
         Monitor::current_mut(cx).restore_scroll = Some(scroll);
     }
 }
+
+/// Windows holds no Rex stream, so there is no history offset to carry.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn carry_history(_cx: &mut Context<SpaceportWindow>) {}
 
 /// Closes the window `id` from whichever window asked, which is how the
 /// workspace coming back stops the window that held it.
