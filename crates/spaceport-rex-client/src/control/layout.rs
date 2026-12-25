@@ -1,4 +1,4 @@
-// ABOUTME: End one Rex workspace on a verified connection without replaying a lost request.
+// ABOUTME: Attach to one Rex workspace on a verified connection, then end it without replaying a lost request.
 // ABOUTME: Treat a lost, cut or not-found reply as unknown and leave the outcome to a fresh roster read.
 use super::{Control, Error, Reply, Result};
 use crate::device::Channel;
@@ -13,19 +13,20 @@ impl Reply {
     }
 }
 
-/// Use a fresh stream on a blocking worker. Check cancellation after verifying
-/// the peer. A lost or invalid reply leaves the outcome unknown. Never replay
-/// the request.
+/// Use a fresh stream on a blocking worker. Rex ends a session only for a
+/// client attached to it, so join it first. Other clients see that client, so
+/// check cancellation before joining and again before ending. A failed attach
+/// ends nothing. A lost or invalid reply to the end leaves the outcome unknown.
+/// Never replay the request.
 pub fn end_session(
     stream: impl Into<Channel>,
     pin: &[u8],
     session_id: &str,
-    cancelled: impl FnOnce() -> bool,
+    cancelled: impl Fn() -> bool,
 ) -> Result<()> {
     if !crate::valid_id(session_id) {
         return Err(Error::Invalid.into());
     }
-    let payload = json!({"session_id": session_id});
     let stream = stream.into();
     let timeout = Some(Duration::from_secs(4));
     stream.set_read_timeout(timeout)?;
@@ -35,23 +36,58 @@ pub fn end_session(
     if cancelled() {
         return Err(Error::Cancelled.into());
     }
-    submit(&mut control, payload)
+    let target = json!({"session_id": session_id});
+    let ended = attach(&mut control, session_id, &target).and_then(|()| {
+        if cancelled() {
+            return Err(Error::Cancelled.into());
+        }
+        submit(&mut control, target.clone())
+    });
+    if ended.is_err() {
+        // A dropped SSH pipe can leave a lost client in the session, and an
+        // attach with an invalid reply may still have joined it. Nothing is
+        // sent after a lost reply: the pending request refuses the call.
+        let _ = control.call("session.detach", target);
+    }
+    // A close failure cannot undo a confirmed end.
+    let _ = control.socket.close(None);
+    ended
 }
 
-pub(super) fn submit<S: std::io::Read + std::io::Write>(
+fn attach<S: std::io::Read + std::io::Write>(
+    control: &mut Control<S>,
+    session_id: &str,
+    target: &serde_json::Value,
+) -> Result<()> {
+    let reply = control
+        .call("session.attach", target.clone())
+        .map_err(|error| match error {
+            // The target may already be gone, which a fresh roster settles.
+            crate::Error::Control(Error::Moving) => Error::EndUnknown(Box::new(error)).into(),
+            _ => error,
+        })?;
+    let attached: serde_json::Value = reply.decode()?;
+    if attached["view"]["session_id"] != session_id {
+        return Err(crate::Error::Identity);
+    }
+    // The end needs only event order, not what the session reports meanwhile.
+    control.inbox.discard_observations();
+    Ok(())
+}
+
+fn submit<S: std::io::Read + std::io::Write>(
     control: &mut Control<S>,
     payload: serde_json::Value,
 ) -> Result<()> {
-    let reply = control
-        .call("session.destroy", payload)
-        .map_err(|error| match error {
-            // A refusal says the end did not happen. A gone target is settled
-            // from a fresh roster by the caller, like a lost reply, so the
-            // direct reply and reconcile never disagree about the same state.
-            crate::Error::Control(Error::Denied | Error::Refused(_)) => error,
-            _ => Error::EndUnknown(Box::new(error)).into(),
-        })?;
-    // A close failure cannot undo a confirmed end.
-    let _ = control.socket.close(None);
+    let reply = control.call("session.destroy", payload);
+    // A request still pending has no answer, whatever closed the connection.
+    let unanswered = control.inbox.pending;
+    let reply = reply.map_err(|error| match error {
+        // A refusal says the end did not happen. A gone target is settled
+        // from a fresh roster by the caller, like a lost reply, so the
+        // direct reply and reconcile never disagree about the same state.
+        crate::Error::Control(Error::Denied | Error::Refused(_)) if !unanswered => error,
+        _ => Error::EndUnknown(Box::new(error)).into(),
+    })?;
     reply.ended_session()
 }
