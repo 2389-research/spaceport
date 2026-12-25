@@ -10,6 +10,32 @@ final class TerminalSnapshotTests: XCTestCase {
         MobileCell(symbol: text, fg: fg, bg: bg, modifier: flags, skip: skip)
     }
 
+    @MainActor
+    func testPopupWordAndTextSheetOfferTheSameLinkAction() throws {
+        let address = "https://example.org/docs"
+        let row = address + " done"
+        let terminal = MobileTerminal(width: UInt16(row.count), height: 1, cells: row.map { cell(String($0)) },
+                                      cursorX: nil, cursorY: nil)
+        let display = TerminalDisplay(terminal: terminal, metrics: TerminalMetrics(textSize: 13))
+        let word = try XCTUnwrap(display.word(at: CGPoint(x: 3, y: 1), in: CGSize(width: 390, height: 80)))
+        let links = TerminalLinkMenu()
+        let textView = UITextView()
+        textView.text = "📎 " + row
+        let copy = UICommand(title: "Copy", action: #selector(UIResponderStandardEditActions.copy(_:)))
+        let paste = UICommand(title: "Paste", action: #selector(UIResponderStandardEditActions.paste(_:)))
+        let popup = links.items([copy, paste], selection: word.text, in: textView)
+        XCTAssertEqual(popup.map(\.title), ["Copy", "Open Link", "Paste"])
+        let edit = UIMenu(title: "", options: .displayInline, children: [copy, paste])
+        let range = (textView.text as NSString).range(of: address)
+        let sheet = links.textView(textView, editMenuForTextIn: range, suggestedActions: [edit])
+        let commands = try XCTUnwrap(sheet?.children.first as? UIMenu)
+        XCTAssertEqual(commands.children.map(\.title), popup.map(\.title))
+        XCTAssertEqual(sheet?.children.count, 1)
+        let mixed = links.textView(textView, editMenuForTextIn: NSRange(location: 0, length: textView.text.utf16.count),
+                                   suggestedActions: [copy, paste])
+        XCTAssertFalse(mixed?.children.contains { $0.title == "Open Link" } == true)
+    }
+
     func testPopupReplayOnlyInterpretsLocalStylesAndPositions() {
         let cursor = "\u{1b}[2;1H\u{1b}[?25h"
         let unsafe = ["\u{1b}]52;c;AAAA\u{7}", "\u{9b}2J", "\n", "\u{202e}", "abc"]

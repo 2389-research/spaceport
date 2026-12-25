@@ -11,6 +11,103 @@ final class GhosttyPaneTests: XCTestCase {
         return view.subviews.lazy.compactMap { self.terminal(in: $0) }.first
     }
 
+    func testSelectingAHardWrappedAddressConfirmsTheWholeSelection() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let view = PhoneGhosttyView(frame: host.view.bounds)
+        host.view.addSubview(view)
+        let first = "https://example.org/aaaaaaaaaaaaa"
+        func open(_ text: String) -> UIAction? {
+            let items = view.touchSelectionMenuItems(for: .init(sourcePoint: .zero, selectedText: text))
+            return items.first { $0.title == "Open Link" } as? UIAction
+        }
+        for suffix in ["Done", "status=ok", " /docs?section=3", "/docs more", "https://other.test", "file:///tmp/docs",
+                       "\n/docs", "//other.test/docs?section=3", "/docs\nDone", "/docs\nhttps://other.test"] {
+            XCTAssertNil(open(first + "\n" + suffix), suffix)
+        }
+        XCTAssertNil(open("https://example.org\n.evil.test/path"))
+        XCTAssertNil(open("https://example.org\n:8080/path"))
+        XCTAssertNotNil(open(first + "\n/last"))
+        XCTAssertNotNil(open(first + "\n/docs?section=3\n&page=2"))
+        XCTAssertNotNil(open(first + "?\nsection=3"))
+        XCTAssertNotNil(open(first + "?section=\n3"))
+        let action = try XCTUnwrap(open(first + "\r\n/docs?section=3"))
+        UIButton(primaryAction: action).sendActions(for: .touchUpInside)
+        let dialog = try XCTUnwrap(host.presentedViewController as? UIAlertController)
+        XCTAssertEqual(dialog.message, first + "/docs?section=3")
+    }
+
+    func testTapAcrossAnEarlyLineBreakRequiresAWebContinuation() {
+        let first = "https://example.org/aaaaaaaaaaaaa"
+        func link(_ suffix: String, row: Int, column: Int) -> String? {
+            let rows = [first[...], suffix[...]]
+            return GhosttyPaneSurface.wrappedLink(rows: rows, columns: 40, row: row, column: column) { line, _ in
+                (nil, line == 0)
+            }?.absoluteString
+        }
+        let path = "/docs?section=3"
+        let query = [first + "?", "section=3"].map { $0[...] }
+        let resolved = GhosttyPaneSurface.wrappedLink(rows: query, columns: 40, row: 1, column: 1) { row, _ in
+            (nil, row == 0)
+        }
+        XCTAssertEqual(resolved?.absoluteString, first + "?section=3")
+        XCTAssertEqual(link(path, row: 0, column: 0), first + path)
+        XCTAssertEqual(link(path, row: 1, column: path.count - 1), first + path)
+        XCTAssertNil(link(path, row: 0, column: first.count))
+        XCTAssertNil(link(path, row: 1, column: path.count))
+        for suffix in ["Done", "//other.test/docs?section=3", "/tmp/log", " /docs?section=3", "https://other.test/path?q=1", "status=ok"] {
+            XCTAssertNil(link(suffix, row: 0, column: 1))
+            XCTAssertNil(link(suffix, row: 1, column: 1))
+        }
+    }
+
+    func testSelectionOffersOpenLinkBesideCopyOnlyForOneWebAddress() throws {
+        let view = PhoneGhosttyView(frame: .zero)
+        let system = UIMenu(title: "System", children: [])
+        func items(_ selection: String) -> [UIMenuElement] {
+            view.touchSelectionMenuItems(for: .init(sourcePoint: .zero, selectedText: selection, systemMenuItems: [system]))
+        }
+        let ordinary = items("ordinary text").map(\.title)
+        XCTAssertEqual(ordinary.first, "Copy")
+        XCTAssertEqual(ordinary.last, "System")
+        for text in ["https://example.org/docs", "  http://localhost:3000/a?q=x#top  ", "HTTPS://example.org"] {
+            XCTAssertEqual(items(text).map(\.title), ["Copy", "Open Link"] + ordinary.dropFirst(), text)
+        }
+        for text in ["", "example.org", "file:///tmp/a", "javascript:alert(1)", "https://user@example.org",
+                     "see https://example.org", "https://a.test\nhttps://b.test", "https://a.test https://b.test",
+                     "https://example.org/" + String(repeating: "x", count: 4096)] {
+            XCTAssertEqual(items(text).map(\.title), ordinary)
+        }
+        XCTAssertFalse(view.touchMenuItems(for: .init(sourcePoint: .zero)).contains { $0.title == "Open Link" })
+    }
+
+    func testSelectionConfirmsTheCapturedAddressAndIgnoresCoveredPanes() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let view = PhoneGhosttyView(frame: host.view.bounds)
+        host.view.addSubview(view)
+        let address = "https://example.org/path?q=a%20b#top"
+        let menu = view.touchSelectionMenuItems(for: .init(sourcePoint: .zero, selectedText: "  " + address + " "))
+        let action = try XCTUnwrap(menu.first { $0.title == "Open Link" } as? UIAction)
+        let button = UIButton(primaryAction: action)
+        view.accessibilityElementsHidden = true
+        button.sendActions(for: .touchUpInside)
+        XCTAssertNil(host.presentedViewController)
+        view.accessibilityElementsHidden = false
+        button.sendActions(for: .touchUpInside)
+        let alert = try XCTUnwrap(host.presentedViewController as? UIAlertController)
+        XCTAssertEqual(alert.message, address)
+        XCTAssertEqual(alert.actions.compactMap(\.title), ["Cancel", "Open"])
+    }
+
     func testWrappedLinkStaysInsideThePrintedAddress() {
         let first = "https://example.org/12345678901234567890"
         func link(_ text: String, row: Int = 1, column: Int = 0, width: Int = 40) -> String? {
@@ -72,6 +169,15 @@ final class GhosttyPaneTests: XCTestCase {
             XCTAssertEqual(surface.webLink(at: end)?.absoluteString, first + second, separator.debugDescription)
             XCTAssertNil(surface.webLink(at: CGPoint(x: 120, y: 27)))
         }
+        // The TUI can wrap at a narrower width than the current terminal.
+        let narrow = "https://example.org/aaaaaaaaaaaaa"
+        let query = "/docs?section=3"
+        let printed = expectation(description: "Early hard line break reached the grid")
+        surface.receive(Data("\u{1b}[2J\u{1b}[H\(narrow)\r\n\(query)".utf8)) { printed.fulfill() }
+        await fulfillment(of: [printed], timeout: 5)
+        for point in [start, end] {
+            XCTAssertEqual(surface.webLink(at: point)?.absoluteString, narrow + query)
+        }
         for separator in ["", "\r\n"] {
             let parsed = expectation(description: "Word at the start of the next row")
             let base = String(first.dropLast()) + "/"
@@ -107,10 +213,10 @@ final class GhosttyPaneTests: XCTestCase {
         let view = PhoneGhosttyView(frame: host.view.bounds)
         host.view.addSubview(view)
         view.accessibilityElementsHidden = true
-        view.showLinkFailure()
+        view.links.showFailure(from: view)
         XCTAssertNil(host.presentedViewController)
         view.accessibilityElementsHidden = false
-        view.showLinkFailure()
+        view.links.showFailure(from: view)
         XCTAssertEqual(host.presentedViewController?.title, "Could not open link")
     }
 

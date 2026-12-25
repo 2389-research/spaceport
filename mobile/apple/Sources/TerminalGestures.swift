@@ -9,7 +9,7 @@ struct TerminalGestures: UIViewRepresentable {
     var browserDrag: ((CGFloat) -> Void)?
     let scroll: (CGPoint, CGSize) -> Void
     let arrow: (String) -> Void
-    let actions: (CGPoint) -> (menu: UIMenu, selection: CGRect?)
+    let actions: (CGPoint) -> (items: [UIMenuElement], selection: (text: String, rect: CGRect)?)
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -44,6 +44,7 @@ struct TerminalGestures: UIViewRepresentable {
         var callbacks: TerminalGestures
         weak var editMenu: UIEditMenuInteraction?
         private var menu: UIMenu?
+        private let links = TerminalLinkMenu()
         private let highlight = CALayer()
         private var trackpad: TerminalTrackpad?
         private var holdCallbacks: TerminalGestures?
@@ -84,13 +85,13 @@ struct TerminalGestures: UIViewRepresentable {
                 guard let holdCallbacks else { return }
                 trackpad?.move(to: point).forEach(holdCallbacks.arrow)
                 if recognizer.state == .ended {
-                    if trackpad?.moved == false {
+                    if trackpad?.moved == false, let view = recognizer.view {
                         let choices = holdCallbacks.actions(point)
-                        menu = choices.menu
+                        menu = UIMenu(children: links.items(choices.items, selection: choices.selection?.text, in: view))
                         if let selection = choices.selection {
-                            highlight.frame = selection
+                            highlight.frame = selection.rect
                             highlight.backgroundColor = UIColor.systemPink.withAlphaComponent(0.32).cgColor
-                            recognizer.view?.layer.addSublayer(highlight)
+                            view.layer.addSublayer(highlight)
                         }
                         editMenu?.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: point))
                     }
