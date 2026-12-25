@@ -125,10 +125,50 @@ fn opening_an_external_link_asks_only_in_messages_under_en_xa() {
         cx.update(|window, cx| {
             view.update(cx, |view, cx| {
                 let url = crate::terminal::ExternalUrl::try_from(url).unwrap();
-                view.ask_to_open_link(url, window, cx);
+                view.ask_to_open_link(crate::menu::LinkQuestion::External(url), window, cx);
             })
         });
         draw(cx);
         assert_translated("Open link", &recorder.take(), &[url.into()]);
     });
+}
+
+/// Asks about a link to `target`. Each caller is its own test, for a text
+/// cache that no earlier question filled.
+fn disguised_link_leaks(broken: crate::terminal::Promise, target: &'static str) {
+    under_en_xa("disguised link en-XA leak", move |cx, recorder| {
+        let (view, cx) = window(cx);
+        recorder.take();
+        let url = crate::browser::WebUrl::try_from(target).unwrap();
+        let data = [
+            "https://github.com".into(),
+            url.host().into(),
+            target.into(),
+        ];
+        let link = crate::terminal::DisguisedLink {
+            url,
+            text: "https://github.com".into(),
+            broken,
+        };
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.ask_to_open_link(crate::menu::LinkQuestion::Disguised(link), window, cx);
+            })
+        });
+        draw(cx);
+        assert_translated("Disguised link", &recorder.take(), &data);
+    });
+}
+
+#[test]
+fn a_link_to_another_site_asks_only_in_messages_under_en_xa() {
+    disguised_link_leaks(
+        crate::terminal::Promise::Site,
+        "https://xn--gthub-n4a.com/login",
+    );
+}
+
+#[test]
+fn an_insecure_link_asks_only_in_messages_under_en_xa() {
+    disguised_link_leaks(crate::terminal::Promise::Secure, "http://example.com/login");
 }

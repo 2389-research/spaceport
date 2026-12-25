@@ -11,6 +11,7 @@ pub(crate) mod labels;
 pub(crate) mod moves;
 mod mute;
 mod open_link;
+pub(crate) use open_link::LinkQuestion;
 mod page;
 pub(crate) mod rename;
 mod sessions;
