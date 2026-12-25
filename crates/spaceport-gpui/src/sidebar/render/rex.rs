@@ -18,13 +18,30 @@ use spaceport_rex_client::State;
 use spaceport_sidebar::metrics::{ARROW_RESERVE, line_height};
 use spaceport_sidebar::row::{RowIcon, RowKind, RowTree, row};
 
-pub(in crate::sidebar) fn status(state: Option<State>) -> AgentStatus {
+pub(crate) fn status(state: Option<State>) -> AgentStatus {
     match state {
         Some(State::Working) => AgentStatus::Working,
         Some(State::Blocked | State::Error) => AgentStatus::Blocked,
         Some(State::Done) => AgentStatus::Done,
         Some(State::Idle) => AgentStatus::Idle,
         Some(State::Unknown) | None => AgentStatus::Unknown,
+    }
+}
+
+/// A Rex terminal's state in words, as its row shows it.
+pub(crate) fn state_text(row: &Row) -> String {
+    if row.detached {
+        return fl!("sidebar-rex-detached");
+    }
+    match row.state {
+        Some(State::Blocked) => fl!("sidebar-rex-blocked"),
+        Some(State::Working) => fl!("sidebar-rex-working"),
+        Some(State::Error) => fl!("sidebar-rex-error"),
+        Some(State::Done) => fl!("sidebar-rex-done"),
+        Some(State::Idle) => fl!("sidebar-rex-idle"),
+        Some(State::Unknown) if !row.reported => fl!("sidebar-rex-no-report"),
+        Some(State::Unknown) => fl!("sidebar-rex-unknown"),
+        None => fl!("sidebar-rex-unsupported"),
     }
 }
 
@@ -301,16 +318,7 @@ impl SpaceportWindow {
         m: &SidebarMeasure<'_>,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
-        let state = match row.state {
-            Some(State::Blocked) => fl!("sidebar-rex-blocked"),
-            Some(State::Working) => fl!("sidebar-rex-working"),
-            Some(State::Error) => fl!("sidebar-rex-error"),
-            Some(State::Done) => fl!("sidebar-rex-done"),
-            Some(State::Idle) => fl!("sidebar-rex-idle"),
-            Some(State::Unknown) if !row.reported => fl!("sidebar-rex-no-report"),
-            Some(State::Unknown) => fl!("sidebar-rex-unknown"),
-            None => fl!("sidebar-rex-unsupported"),
-        };
+        let state = state_text(row);
         let key = row.key.clone();
         let name = row.agent.as_deref().unwrap_or(&row.title);
         // The report that says what the terminal is doing, when it says
@@ -320,11 +328,6 @@ impl SpaceportWindow {
         let selected =
             monitor.shows(self.window_id) && self.rex_pane_key(cx).as_ref() == Some(&key);
         let id = format!("rex-agent-{target:?}-{key:?}");
-        let state = if row.detached {
-            fl!("sidebar-rex-detached")
-        } else {
-            state
-        };
         let place = (!m.nested_agents).then_some((space.label.as_str(), None));
         // A row announces the same parts it paints: the name, the report
         // activity as the pane, its state, where it runs and its host.

@@ -4,6 +4,7 @@
 //! its toolbar where the terminal would be.
 
 use super::{store, tab_label};
+use crate::window::tab_card::CardTab;
 use crate::{
     SpaceportWindow,
     browser::{Location, Pick, Slot, Tab, TabId},
@@ -48,6 +49,7 @@ impl SpaceportWindow {
                     .id(SharedString::from(format!("browser-tab-{id}")))
                     .debug_selector(move || slot.selector(&format!("browser-tab-{id}")));
                 let face = TabFace {
+                    card: self.replaces_tooltip(&CardTab::Page(id), cx),
                     label: tab_label(&super::super::drawn_label(&tab)).into(),
                     mark,
                     zoomed: false,

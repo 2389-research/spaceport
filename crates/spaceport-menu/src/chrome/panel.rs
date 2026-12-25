@@ -83,6 +83,7 @@ fn panel_sized<K>(
             matches!(
                 page,
                 Page::Tab
+                    | Page::TabPanes
                     | Page::CoreMenu
                     | Page::RenameCore
                     | Page::MoveCorePane

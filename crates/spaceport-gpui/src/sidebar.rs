@@ -38,11 +38,13 @@ pub(crate) mod layout_tests;
 #[cfg(all(feature = "integration-test", target_os = "macos"))]
 pub(crate) mod native_tests;
 
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+pub(crate) use render::{rex_state_text, rex_status};
 pub(crate) use {
     activity::{Activity, ActivityPanel},
     agents::sections::Section as AgentSection,
     agents::{Indicators, agent_name, pane_name, state_label, status_indicator, status_text},
-    metrics::{HOST_ARROW_WIDTH, STATUS_WIDTH},
+    metrics::{HOST_ARROW_WIDTH, HOVER_MENU_DELAY, HOVER_MENU_SLOP, STATUS_WIDTH},
     paint::label_text,
     rail::SidebarMode,
     render::NestedReveal,

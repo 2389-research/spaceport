@@ -20,6 +20,7 @@ pub(crate) mod panes;
 mod pills;
 mod underline;
 
+use crate::window::tab_card::Spots;
 use crate::{
     backdrop::Fill,
     browser::{Slot, TabId},
@@ -227,6 +228,8 @@ impl RenderOnce for TabLabel {
 
 /// What one tab shows. The strip owns what closing it does.
 pub(crate) struct TabFace {
+    /// Resting on the tab opens a card that names it, so it needs no tooltip.
+    pub(crate) card: bool,
     pub(crate) label: TabLabel,
     pub(crate) mark: Mark,
     /// Herdr's zoom: one pane fills the tab, the rest are hidden behind it.
@@ -257,6 +260,8 @@ pub(crate) struct TabContext<'a> {
     /// Whether the tab strip takes Tab focus, which decides whether its
     /// controls are stops and draw the keyboard ring.
     pub(crate) ring: bool,
+    /// Where the strips draw, for the pointer to be read against.
+    pub(crate) spots: Spots,
 }
 
 impl TabContext<'_> {
@@ -542,6 +547,7 @@ fn close_button(
             .size(px(12.))
             .text_color(rgb(text)),
     )
+    .map(|button| cx.spots.close(button))
     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
     .on_click(move |event, window, cx| {
         cx.stop_propagation();

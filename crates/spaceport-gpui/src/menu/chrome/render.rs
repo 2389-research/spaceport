@@ -39,7 +39,7 @@ impl SpaceportWindow {
                 }
             }))
         });
-        let panel = self.menu_page_body(page, &layer, panel, cx);
+        let panel = self.menu_page_body(page, &layer, panel, window, cx);
         #[cfg(any(windows, test, feature = "integration-test"))]
         let panel = self.menu_panel_cover(&layer, panel);
         let panel = self.menu_panel_shield(&layer, panel);
@@ -129,6 +129,7 @@ impl SpaceportWindow {
         page: Page,
         layer: &Layer,
         panel: Stateful<Div>,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let mut panel = panel;
@@ -177,6 +178,8 @@ impl SpaceportWindow {
             }
         } else if matches!(page, Page::Tab | Page::RenameTab) {
             panel = panel.child(self.render_tab_menu(cx));
+        } else if page == Page::TabPanes {
+            panel = panel.child(self.render_tab_panes(window, cx));
         } else if page == Page::Group {
             panel = self.render_group_menu(panel, cx);
         } else if page == Page::MovePane {
@@ -247,6 +250,7 @@ impl SpaceportWindow {
                 | Page::RenameTab
                 | Page::RexTab
                 | Page::Tab
+                | Page::TabPanes
                 | Page::Themes
                 | Page::VersionMismatch
                 | Page::Workspace => {}

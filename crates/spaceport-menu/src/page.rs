@@ -65,6 +65,8 @@ pub enum Page {
     /// windows.
     RexTab,
     Tab,
+    /// The panes of the tab in use, to go to one from the keyboard.
+    TabPanes,
     Themes,
     Update,
     /// A daemon refused the handshake until one side is updated.
@@ -111,6 +113,7 @@ impl Page {
                 | Self::CoreMenu
                 | Self::RenameCore
                 | Self::Tab
+                | Self::TabPanes
                 | Self::RenameTab
                 | Self::MoveTab
                 | Self::Group
