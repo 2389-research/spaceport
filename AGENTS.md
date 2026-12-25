@@ -100,6 +100,7 @@ Only explicit disposable test fixtures may launch a test server.
 
 - Run `cargo test --locked -p spaceport-gpui --bin spaceport -- tab_card` for `src/window/tab_card.rs` and `src/window/tab_card/`.
   This covers the rows, the resting pointer, the keyboard list and a peer that must hear nothing until a row is chosen.
+  It also checks Compact scrolling and Rex window IDs shared by two sessions in `tab_card/rex.rs`.
   On macOS, the `native_local_controls` live test rests a pointer on two tabs in `src/smoke_local_controls/tab_card.rs`.
   Set `HERDR_TEST_LOCAL_CONTROLS_CAPTURE` to a private absolute directory to capture the open cards.
 

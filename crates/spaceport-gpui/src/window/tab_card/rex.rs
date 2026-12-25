@@ -25,7 +25,7 @@ pub(crate) struct RexTab {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Place {
     Detached(Key),
-    Window(Arc<str>),
+    Window { session: Arc<str>, id: Arc<str> },
 }
 
 impl RexTab {
@@ -33,7 +33,10 @@ impl RexTab {
         Self {
             device: device.map(str::to_owned),
             place: match &tab.id {
-                Some(id) => Place::Window(id.clone()),
+                Some(id) => Place::Window {
+                    session: tab.key().0.clone(),
+                    id: id.clone(),
+                },
                 None => Place::Detached(tab.key().clone()),
             },
         }
@@ -42,7 +45,7 @@ impl RexTab {
     fn is(&self, tab: &Tab) -> bool {
         match &self.place {
             Place::Detached(key) => tab.id.is_none() && tab.holds(key),
-            Place::Window(id) => tab.id.as_ref() == Some(id),
+            Place::Window { session, id } => &tab.key().0 == session && tab.id.as_ref() == Some(id),
         }
     }
 

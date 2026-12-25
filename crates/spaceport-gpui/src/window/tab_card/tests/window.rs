@@ -262,10 +262,9 @@ fn the_command_lists_the_shown_tabs_panes_for_the_keyboard(cx: &mut TestAppConte
 fn compact_drops_the_tooltip_only_where_a_card_opens(cx: &mut TestAppContext) {
     let (view, cx) = strip(cx, TabLayoutMode::Compact);
     view.read_with(cx, |view, cx| {
-        let group = view.active_group().unwrap();
         for (id, card) in [("pair", true), ("lone", false)] {
             let tab = CardTab::Herdr(id.into());
-            assert_eq!(view.replaces_tooltip(&tab, group, cx), card, "{id}");
+            assert_eq!(view.replaces_tooltip(&tab, cx), card, "{id}");
         }
     });
 }
@@ -427,4 +426,60 @@ fn a_command_closes_the_card(cx: &mut TestAppContext) {
         view.command(Command::FocusLeft, window, cx);
     });
     assert_eq!(shown(&view, cx), None);
+}
+
+#[gpui::test]
+fn the_default_layout_keeps_a_cards_scroll_position(cx: &mut TestAppContext) {
+    check_scroll_after_redraw(cx, TabLayoutMode::default());
+}
+
+#[gpui::test]
+fn compact_keeps_a_cards_scroll_position(cx: &mut TestAppContext) {
+    check_scroll_after_redraw(cx, TabLayoutMode::Compact);
+}
+
+fn check_scroll_after_redraw(cx: &mut TestAppContext, layout: TabLayoutMode) {
+    let (view, cx) = strip(cx, layout);
+    crowd(&view, cx);
+    let tab = middle(cx, "tab-pair");
+    rest_on(&view, cx, tab);
+    assert_eq!(shown(&view, cx), herdr("pair"));
+    view.update(cx, |view, cx| {
+        view.tab_cards.scroll.set_offset(point(px(0.), px(-150.)));
+        cx.notify();
+    });
+    draw(cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.tab_cards.scroll.offset().y,
+            px(-150.),
+            "the card lost its scroll position on redraw"
+        );
+    });
+}
+
+/// A press that began anywhere else, such as a selection in a herdr-core or
+/// Rex pane or a sidebar being resized, only passes over the tabs.
+#[gpui::test]
+fn a_held_button_opens_no_card_and_neither_does_letting_go(cx: &mut TestAppContext) {
+    let (view, cx) = strip(cx, TabLayoutMode::default());
+    let tab = middle(cx, "tab-pair");
+    let elsewhere = point(px(900.), px(600.));
+    for button in [MouseButton::Left, MouseButton::Right] {
+        cx.simulate_mouse_move(elsewhere, None, Modifiers::default());
+        poll(&view, cx, 0);
+        cx.simulate_mouse_down(elsewhere, button, Modifiers::default());
+        // Whatever took the press keeps it to itself.
+        view.update(cx, |view, _| view.terminal_mouse = None);
+        cx.simulate_mouse_move(tab, Some(button), Modifiers::default());
+        poll(&view, cx, 0);
+        poll(&view, cx, 5_000);
+        assert_eq!(shown(&view, cx), None, "{button:?} held");
+        cx.simulate_mouse_up(tab, button, Modifiers::default());
+        poll(&view, cx, 10_000);
+        poll(&view, cx, 20_000);
+        assert_eq!(shown(&view, cx), None, "{button:?} released");
+    }
+    rest_on(&view, cx, tab);
+    assert_eq!(shown(&view, cx), herdr("pair"), "a new rest opens it");
 }

@@ -155,6 +155,8 @@ pub(crate) struct OpenCard {
 pub(crate) struct TabCards {
     /// Where the open card was drawn.
     bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// A button pressed off the card is still down, whatever took the press.
+    held: bool,
     open: Option<OpenCard>,
     rest: Rest,
     /// The rows of the open card, which scroll under its title.
@@ -177,13 +179,8 @@ impl TabCards {
 impl SpaceportWindow {
     /// Whether resting on `tab` names it, so a layout that draws only its
     /// icon needs no tooltip as well.
-    pub(crate) fn replaces_tooltip(&self, tab: &CardTab, group: GroupId, cx: &App) -> bool {
-        let spot = Spot {
-            bounds: Bounds::default(),
-            group,
-            tab: tab.clone(),
-        };
-        self.config.tab_layout == TabLayoutMode::Compact && self.card_for(spot, cx).is_some()
+    pub(crate) fn replaces_tooltip(&self, tab: &CardTab, cx: &App) -> bool {
+        self.config.tab_layout == TabLayoutMode::Compact && self.hover_contents(tab, cx).is_some()
     }
 
     /// Reads the pointer against the tabs, from the window's own tick.
@@ -199,16 +196,18 @@ impl SpaceportWindow {
             return;
         }
         // A drag that began elsewhere, such as a selection, only passes over.
-        let dragging = self.tab_drag.is_some()
+        let at = window.mouse_position();
+        let dragging = self.tab_cards.held
+            || self.tab_drag.is_some()
             || self.terminal_mouse.is_some()
             || self.scrollbar_drag.is_some()
             || self.split_drag.is_some()
             || cx.has_active_drag();
         if !self.active || dragging {
+            self.tab_cards.rest.pass(at);
             self.dismiss_tab_card(cx);
             return;
         }
-        let at = window.mouse_position();
         let over = self.tab_cards.spots.at(at);
         let inside = self.tab_card_holds(at);
         let act = self.tab_cards.rest.step(Reading {
@@ -245,6 +244,15 @@ impl SpaceportWindow {
         }
     }
 
+    pub(super) fn tab_card_press(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
+        self.tab_cards.held = !self.tab_card_holds(at);
+        self.tab_card_pointer(at, cx);
+    }
+
+    pub(super) fn tab_card_release(&mut self) {
+        self.tab_cards.held = false;
+    }
+
     /// A press or a scroll outside the card ends it; one inside is the card's.
     pub(super) fn tab_card_pointer(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
         if !self.tab_card_holds(at) {
@@ -275,8 +283,13 @@ impl SpaceportWindow {
 
     /// The card for a tab, unless the tab already says all it would.
     fn card_for(&self, spot: Spot, cx: &App) -> Option<OpenCard> {
-        let contents = self.tab_panes(&spot.tab, cx)?;
-        rows::worth_showing(&contents.rows, &contents.title).then(|| self.card_over(spot, contents))
+        let contents = self.hover_contents(&spot.tab, cx)?;
+        Some(self.card_over(spot, contents))
+    }
+
+    fn hover_contents(&self, tab: &CardTab, cx: &App) -> Option<Contents> {
+        self.tab_panes(tab, cx)
+            .filter(|contents| rows::worth_showing(&contents.rows, &contents.title))
     }
 
     fn card_over(&self, spot: Spot, contents: Contents) -> OpenCard {
@@ -317,7 +330,7 @@ impl SpaceportWindow {
                     })
                     .collect();
                 Some(Contents {
-                    lost: false,
+                    lost: crate::core_terminals::machine_catalog_stale(cx),
                     rows: rows::ordered(rows),
                     title: crate::browser::drawn_label(tab),
                 })

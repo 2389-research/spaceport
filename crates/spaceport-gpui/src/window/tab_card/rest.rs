@@ -136,6 +136,12 @@ impl Rest {
         }
     }
 
+    /// Follows a pointer that is dragging something, so letting go over a tab
+    /// is not a move onto it.
+    pub(super) fn pass(&mut self, at: Point<Pixels>) {
+        self.last = Some(at);
+    }
+
     /// Ends the claim, and holds the tab quiet until the pointer leaves it: a
     /// key or a press already said what the user is doing.
     pub(super) fn silence(&mut self) {

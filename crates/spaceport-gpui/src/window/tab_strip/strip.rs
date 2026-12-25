@@ -284,7 +284,7 @@ impl SpaceportWindow {
                         .aria_selected(selected),
                 );
                 let face = TabFace {
-                    card: self.replaces_tooltip(&card, slot.id, cx),
+                    card: self.replaces_tooltip(&card, cx),
                     label: TabLabel::Plain(label.into()),
                     mark: crate::tab_layout::Mark::Herdr {
                         status: spaceport_client::protocol::AgentStatus::Unknown,
@@ -435,7 +435,7 @@ impl SpaceportWindow {
                 .aria_selected(selected)
                 .map(|control| faces.stop(control));
             let face = TabFace {
-                card: self.replaces_tooltip(&CardTab::Herdr(id.clone()), slot.id, cx),
+                card: self.replaces_tooltip(&CardTab::Herdr(id.clone()), cx),
                 label: label.clone(),
                 mark: herdr_mark(snapshot, tab),
                 zoomed: tab.zoomed,

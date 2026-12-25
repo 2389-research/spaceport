@@ -96,3 +96,28 @@ fn a_rex_card_outlives_the_pane_its_tab_showed(cx: &mut TestAppContext) {
         assert_eq!(rows(view), after);
     });
 }
+
+#[gpui::test]
+fn a_window_id_only_names_a_tab_in_its_own_session(cx: &mut TestAppContext) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        cx.set_global(crate::menu::devices::RexDevices::default());
+        let mut monitor = Monitor::alongside_herdr();
+        monitor.device = Some("lab".into());
+        monitor.publish(crate::rex::tests::spaces::workspace_sample());
+        monitor.register(cx);
+        fixture_window(window, cx)
+    });
+    view.update_in(cx, |view, window, cx| {
+        let observation = Monitor::current(cx).observation.as_ref().unwrap();
+        let first = &observation.spaces[0].tabs[0];
+        let second = &observation.spaces[1].tabs[0];
+        assert_eq!(first.id, second.id);
+        let expected = second.key().clone();
+        assert!(view.select_rex_device_pane(Some("lab"), &expected, window, cx));
+        assert_eq!(view.rex_pane_key(cx), Some(expected.clone()));
+        view.command(Command::ShowTabPanes, window, cx);
+        assert_eq!(view.menu.page, Some(Page::TabPanes));
+        view.open_card_row(0, window, cx);
+        assert_eq!(view.rex_pane_key(cx), Some(expected));
+    });
+}

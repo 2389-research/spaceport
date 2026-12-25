@@ -652,8 +652,9 @@ impl SpaceportWindow {
             .on_modifiers_changed(cx.listener(Self::double_shift_modifiers))
             .capture_any_mouse_down(cx.listener(|this, event: &MouseDownEvent, _, cx| {
                 this.shift_taps.cancel();
-                this.tab_card_pointer(event.position, cx);
+                this.tab_card_press(event.position, cx);
             }))
+            .capture_any_mouse_up(cx.listener(|this, _, _, _| this.tab_card_release()))
             // Shift-taps are cancelled wherever the pointer goes in the
             // window, which an element of its own sees before any row does.
             .child({
