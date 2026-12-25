@@ -125,6 +125,12 @@ impl SpaceportWindow {
         if !self.rex_visible(cx) {
             return;
         }
+        // The separate desktop-preview terminal keeps its own stream, so that
+        // window has no roster surface to hand over.
+        #[cfg(all(target_os = "macos", feature = "rex-terminal-preview"))]
+        if self.rex_terminal.is_some() {
+            return;
+        }
         // A window opened for a Core group holds no Herdr endpoint of its own,
         // so there is no connection to open beside it and the workspace stays
         // where it is.
@@ -369,6 +375,11 @@ impl SpaceportWindow {
                 div()
                     .id("rex-moved-back")
                     .debug_selector(|| "rex-moved-back".into())
+                    // Reachable by Tab: the one control in this state takes
+                    // the keyboard as well as the pointer.
+                    .role(Role::Button)
+                    .aria_label(button.clone())
+                    .tab_index(0)
                     .mt(px(4.))
                     .px(px(10.))
                     .py(px(5.))
