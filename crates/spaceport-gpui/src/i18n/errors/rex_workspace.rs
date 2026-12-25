@@ -12,7 +12,10 @@ use crate::{i18n::fl, rex::workspace::Error};
 pub(crate) fn message(error: &Error) -> String {
     match error {
         Error::Busy => error.to_string(),
-        Error::Gone => fl!("sidebar-rex-end-gone"),
+        // New Workspace and an end both name a workspace, and both treat a tab
+        // they never hold as the same connection refusal: neither asks Rex
+        // about a tab.
+        Error::Gone | Error::NoDestination | Error::TabGone => fl!("sidebar-rex-end-gone"),
         Error::Pending => error.to_string(),
         Error::Unverified => fl!("sidebar-rex-workspace-reconnect"),
     }
