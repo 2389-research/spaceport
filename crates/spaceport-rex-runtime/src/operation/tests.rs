@@ -167,12 +167,21 @@ fn a_lost_creation_is_read_back_to_needs_review_without_a_replay() {
 }
 
 #[test]
-fn one_new_workspace_with_one_terminal_settles_a_lost_reply() {
-    let intent = recorded(&["s", "t"]);
-    let Settled::Created(key) = intent.settle(&roster_with(&[("s", 1), ("t", 1), ("u", 1)])) else {
-        panic!("one new workspace was not taken as the creation")
-    };
-    assert_eq!(key, ("u".into(), "b0".into()));
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn a_failed_repeat_cannot_claim_another_clients_only_shell() {
+    let intent = recorded(&["existing"]);
+    let after = roster_with(&[("existing", 1), ("theirs", 1)]);
+    let mut replies = [Err(Receipt::NeedsReview), Err(Receipt::Rejected)].into_iter();
+    let result = create_within(
+        intent.key.as_deref(),
+        &|| false,
+        |_, _| replies.next().unwrap(),
+        || match intent.settle(&after).answer()? {
+            Applied::Created(key) => Ok(key),
+            Applied::Ended(_) => unreachable!(),
+        },
+    );
+    assert_eq!(result, Err(Receipt::Unconfirmed("theirs".into())));
 }
 
 #[test]
@@ -567,7 +576,7 @@ fn an_applied_end_names_its_subject_and_not_a_workspace() {
 #[test]
 fn every_lost_reply_outcome_keeps_the_same_operation_identity() {
     let cases: [(&[(&str, usize)], Outcome); 3] = [
-        (&[("s", 1), ("t", 1), ("u", 1)], Outcome::Created),
+        (&[("s", 1), ("t", 1), ("u", 1)], Outcome::Partial),
         (&[("s", 1), ("t", 1), ("u", 2)], Outcome::Partial),
         (&[("s", 1), ("t", 1)], Outcome::NeedsReview),
     ];
@@ -605,15 +614,14 @@ fn a_matching_label_is_not_proof_of_the_creation() {
     let mut old = roster_with(&[("s", 1)]);
     old.sessions[0].label = "New Workspace".into();
     assert!(matches!(intent.settle(&old), Settled::Unsettled));
-    // A new workspace settles by the identity the fleet did not hold, not by
-    // its label: the same label confirms it, and another one changes nothing.
+    // A matching label cannot prove who created the only new workspace.
     for label in ["New Workspace", "anything else"] {
         let mut roster = roster_with(&[("s", 1), ("u", 1)]);
         roster.sessions[0].label = "New Workspace".into();
         roster.sessions[1].label = label.into();
         assert!(matches!(
             intent.settle(&roster),
-            Settled::Created(key) if key.0.as_ref() == "u"
+            Settled::Unconfirmed(id) if id.as_ref() == "u"
         ));
     }
 }
@@ -648,10 +656,12 @@ fn run_creation(
 ) -> (Result<Key, Receipt>, usize, usize) {
     let mut replies = replies.into_iter();
     let (mut asks, mut reads) = (0, 0);
-    let limit = if late { Duration::ZERO } else { Duration::MAX };
+    let intent = recorded(&[]);
     let result = create_within(
-        limit,
-        |expired| {
+        intent.key.as_deref(),
+        &|| late,
+        |key, expired| {
+            assert!(key.is_some() && key == intent.key.as_deref());
             if expired() {
                 return Err(Receipt::Undispatched);
             }
@@ -714,10 +724,67 @@ fn a_late_or_answered_creation_is_not_asked_again() {
 fn every_request_has_its_own_key_and_no_receipt_shows_it() {
     let (first, second) = (recorded(&[]), recorded(&[]));
     assert_ne!(first.key, second.key);
-    let key = first.key.to_string();
+    let key = first.key.clone().unwrap();
     let (mut session, _) = live();
     let ticket = session.begin(first).unwrap();
     assert!(!wire(&session.report()).to_string().contains(&key));
     assert!(session.settle(&ticket, &Ok(Applied::Created(created()))));
     assert!(!wire(&session.report()).to_string().contains(&key));
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn unqualified_builds_get_one_unkeyed_attempt() {
+    let mut other = pin();
+    Arc::get_mut(&mut other).unwrap().rex_version = "unverified".into();
+    let intent = Intent::record("-fixture".into(), other, std::iter::empty());
+    let mut attempts = Vec::new();
+    let result = create_within(
+        intent.key.as_deref(),
+        &|| false,
+        |key, _| {
+            attempts.push(key.map(str::to_owned));
+            Err(Receipt::NeedsReview)
+        },
+        || Err(Receipt::Unconfirmed("candidate".into())),
+    );
+    assert_eq!(attempts, [None]);
+    assert_eq!(result, Err(Receipt::Unconfirmed("candidate".into())));
+    assert!(recorded_end(&["s"], "s").key.is_none());
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn a_repeat_is_late_by_either_clock() {
+    let window = RepeatWindow::open();
+    let (began, wall) = (window.began, window.wall);
+    let second = Duration::from_secs(1);
+    let short = REPEAT_WITHIN - second;
+    assert!(!window.closed_at(began + short, wall + short));
+    assert!(window.closed_at(began + REPEAT_WITHIN, wall + REPEAT_WITHIN));
+    // The machine slept: only the wall clock went on.
+    assert!(window.closed_at(began + second, wall + Duration::from_secs(600)));
+    // The wall clock was set back, so it cannot tell.
+    assert!(window.closed_at(began + second, wall - second));
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn a_repeat_that_expires_while_it_connects_is_not_sent() {
+    let checks = std::cell::Cell::new(0);
+    let expired = || checks.replace(checks.get() + 1) > 0;
+    let mut sent = 0;
+    let result = create_within(
+        Some("key"),
+        &expired,
+        |_, expired| {
+            if expired() {
+                return Err(Receipt::Undispatched);
+            }
+            sent += 1;
+            Err(Receipt::NeedsReview)
+        },
+        || Err(Receipt::NeedsReview),
+    );
+    assert_eq!((result, sent), (Err(Receipt::NeedsReview), 1));
 }

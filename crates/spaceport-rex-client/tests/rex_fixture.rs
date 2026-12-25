@@ -66,7 +66,7 @@ fn create(fixture: &RexFixture, pin: &[u8], key: &str) -> control::CreatedSessio
         local::connect(&fixture.socket()).unwrap(),
         pin,
         Some("fixture"),
-        key,
+        Some(key),
         || false,
     )
     .unwrap()
@@ -209,7 +209,7 @@ fn create_with_lost_receipt(fixture: &RexFixture, pin: &[u8], key: &str) {
         let _ = replies.shutdown(Shutdown::Both);
         acted
     });
-    let outcome = create_session(client, pin, Some("fixture"), key, || false);
+    let outcome = create_session(client, pin, Some("fixture"), Some(key), || false);
     assert!(
         matches!(
             outcome,
@@ -258,20 +258,23 @@ fn one_key_sent_twice_at_once_creates_one_workspace() {
     fixture.start();
     let (_, pin) = observe(&fixture, &pending);
     let socket = fixture.socket();
-    let start = std::sync::Barrier::new(4);
+    let (ready, arrivals) = mpsc::channel();
     let named: Vec<_> = std::thread::scope(|scope| {
         let asks: Vec<_> = (0..4)
             .map(|_| {
-                scope.spawn(|| {
+                let (socket, pin, ready) = (&socket, &pin, ready.clone());
+                scope.spawn(move || {
                     // The last check before the request leaves lines them up.
                     create_session(
-                        local::connect(&socket).unwrap(),
-                        &pin,
+                        local::connect(socket).unwrap(),
+                        pin,
                         Some("fixture"),
-                        "same",
+                        Some("same"),
                         || {
-                            start.wait();
-                            false
+                            let (start, wait) = mpsc::channel();
+                            let sent = ready.send(start);
+                            drop(ready);
+                            sent.is_err() || wait.recv_timeout(Duration::from_secs(15)).is_err()
                         },
                     )
                     .unwrap()
@@ -279,6 +282,11 @@ fn one_key_sent_twice_at_once_creates_one_workspace() {
                 })
             })
             .collect();
+        drop(ready);
+        assert!(
+            release_when_ready(asks.len(), arrivals),
+            "a worker failed before creation"
+        );
         asks.into_iter().map(|ask| ask.join().unwrap()).collect()
     });
     let (sessions, _) = observe(&fixture, &pending);
@@ -286,4 +294,26 @@ fn one_key_sent_twice_at_once_creates_one_workspace() {
         panic!("one key made {sessions:?}")
     };
     assert_eq!(named, vec![only.clone(); 4], "every reply names it");
+}
+
+/// If a worker fails during setup, drop the start signals so its peers cancel.
+fn release_when_ready(count: usize, arrivals: mpsc::Receiver<mpsc::Sender<()>>) -> bool {
+    let mut waiting = Vec::with_capacity(count);
+    for _ in 0..count {
+        let Ok(start) = arrivals.recv_timeout(Duration::from_secs(15)) else {
+            return false;
+        };
+        waiting.push(start);
+    }
+    waiting.into_iter().all(|start| start.send(()).is_ok())
+}
+
+#[test]
+fn a_failed_worker_cancels_the_others_before_creation() {
+    let (ready, arrivals) = mpsc::channel();
+    let (start, wait) = mpsc::channel();
+    ready.send(start).unwrap();
+    drop(ready);
+    assert!(!release_when_ready(2, arrivals));
+    assert_eq!(wait.try_recv(), Err(mpsc::TryRecvError::Disconnected));
 }

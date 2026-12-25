@@ -32,7 +32,7 @@ fn reject_invalid_labels_before_opening_control() -> Result<()> {
         let (stream, peer) = UnixStream::pair()?;
         drop(peer);
         assert!(matches!(
-            create_session(stream, b"", Some(&label), "key", || false),
+            create_session(stream, b"", Some(&label), Some("key"), || false),
             Err(crate::Error::Control(Error::Invalid))
         ));
     }
@@ -75,18 +75,24 @@ fn creates_only_the_requested_shells() -> Result<()> {
             connect()?,
             stale.to_string().as_bytes(),
             None,
-            "key",
+            Some("key"),
             || false
         ),
         Err(crate::Error::Identity)
     ));
     assert!(matches!(
-        create_session(connect()?, &pin, None, "key", || true),
+        create_session(connect()?, &pin, None, Some("key"), || true),
         Err(crate::Error::Control(Error::Cancelled))
     ));
     let name = "é".repeat(128);
     for (count, label) in [None, Some(name.as_str())].into_iter().enumerate() {
-        let created = create_session(connect()?, &pin, label, &format!("key {count}"), || false)?;
+        let created = create_session(
+            connect()?,
+            &pin,
+            label,
+            Some(&format!("key {count}")),
+            || false,
+        )?;
         observer.refresh(&mut roster, false)?;
         assert_eq!(roster.sessions.len(), count + 1);
         let session = roster

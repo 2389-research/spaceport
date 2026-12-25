@@ -470,10 +470,10 @@ marks a step unsupported, or whose binding is stale or ambiguous, is refused
 with exit 1 before the app is asked, so nothing smaller than what was saved is
 ever started in its place. The request is one `session.create` on
 a fresh verified connection, under the same operation ledger as `run
-new_workspace` and `rex end`. If its reply is lost, the app repeats it once
-with the same retry key, which Rex answers without creating a second workspace,
-then reads the device's own roster. A launch while another request is out is
-refused rather than queued. The command prints the receipt `rex end` prints.
+new_workspace` and `rex end`. On Rex 1.0.1 reporting API 31, the app may retry a lost
+creation once with the same key. Other builds get one request without a key.
+Without a receipt, the app checks the roster and leaves any candidate for review.
+A launch while another request is out is refused. The command prints the receipt `rex end` prints.
 `created` names the workspace and terminal it made. `partial` names the
 workspace that appeared without proof of the request, and `needs_review` says
 the request may still be running; neither is a reason to launch again, so

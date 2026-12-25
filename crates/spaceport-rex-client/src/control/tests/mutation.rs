@@ -112,7 +112,9 @@ fn answer(
     }
     let payload = if method == "session.create" {
         served.creates += 1;
-        served.keys.push(request["idempotency_key"].clone());
+        if let Some(key) = request.get("idempotency_key") {
+            served.keys.push(key.clone());
+        }
         let Behavior::Create(answer) = behavior else {
             // A reconcile read has no business writing a creation.
             return Ok(false);
@@ -227,7 +229,7 @@ fn attempt(
 ) -> Result<(std::result::Result<CreatedSession, crate::Error>, Served)> {
     let (client, server) = UnixStream::pair()?;
     let handle: JoinHandle<Result<Served>> = std::thread::spawn(move || serve(server, behavior));
-    let result = create_session(client, &pin(), None, "key", || cancelled);
+    let result = create_session(client, &pin(), None, Some("key"), || cancelled);
     let served = handle.join().map_err(|_| Error::Invalid)??;
     Ok((result, served))
 }
@@ -309,7 +311,7 @@ fn a_create_for_another_identity_writes_nothing() -> Result<()> {
     // Another server than the saved record was verified against.
     let saved = String::from_utf8(pin()).map_err(|_| Error::Invalid)?;
     let other = saved.replace("\"account\":\"account\"", "\"account\":\"other\"");
-    let result = create_session(client, other.as_bytes(), None, "key", || false);
+    let result = create_session(client, other.as_bytes(), None, Some("key"), || false);
     let served = handle.join().map_err(|_| Error::Invalid)??;
     assert!(
         matches!(result, Err(crate::Error::Identity)),
@@ -360,5 +362,17 @@ fn a_confirmed_create_names_its_workspace_and_terminal_once() -> Result<()> {
     assert_eq!(created.block_id, "b9");
     assert_eq!(served.keys, ["key"]);
     assert_eq!(served.creates, 1, "{:?}", served.methods);
+    Ok(())
+}
+
+#[test]
+fn an_unkeyed_create_omits_the_field() -> Result<()> {
+    let (client, server) = UnixStream::pair()?;
+    let handle = std::thread::spawn(move || serve(server, Behavior::Create(Answer::Created)));
+    let created = create_session(client, &pin(), None, None, || false)?;
+    let served = handle.join().map_err(|_| Error::Invalid)??;
+    assert_eq!(created.session_id, "s9");
+    assert_eq!(served.creates, 1);
+    assert!(served.keys.is_empty());
     Ok(())
 }

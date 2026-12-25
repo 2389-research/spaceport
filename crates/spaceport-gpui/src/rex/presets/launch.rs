@@ -4,9 +4,8 @@
 //! the request New Workspace already makes: one `session.create` on the device
 //! the preset's binding resolved to, recorded as an intent before it is sent
 //! and reported as a receipt after. The caller refuses every preset whose
-//! preview names another step, so nothing larger reaches this module, and a
-//! lost reply is asked for once more with the same retry key, then read back
-//! from the device's own roster.
+//! preview names another step, so nothing larger reaches this module.
+//! Only a receipt proves which workspace the launch created.
 
 use crate::{
     SpaceportWindow,
@@ -75,10 +74,8 @@ impl Monitor {
 }
 
 impl SpaceportWindow {
-    /// Ask Rex for the one workspace `preset` describes on `target`'s device,
-    /// under one retry key. The request is recorded before it is sent, so a
-    /// reply lost twice is settled from the roster, and a
-    /// second launch is refused while this one is out.
+    /// Record the launch before dispatch. Refuse a second launch until this
+    /// one finishes. Only a server with verified retry support gets a key.
     pub(crate) fn launch_rex_preset(
         &mut self,
         target: Option<&str>,

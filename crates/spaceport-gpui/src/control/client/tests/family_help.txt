@@ -341,10 +341,10 @@ spaceport rex preset launch NAME [--json]
     Naming NAME is the confirmation. A preset the preview says this client
     cannot create is refused before the app is asked, so nothing larger than
     the one default shell Rex revision 31 creates is ever launched. The
-    creation is written on a fresh verified connection. A lost reply is asked
-    for once more with the same retry key, which creates nothing new, and then
-    read back from a fresh roster; a launch while
-    another request is out is refused with exit 1. Prints the receipt naming
+    app retries a lost creation once only on servers with verified retry
+    support. Without a receipt, the app checks the roster and leaves any
+    new workspace for review. A launch while another request is out is
+    refused with exit 1. Prints the receipt naming
     the operation, effect, target and workspace, and an unknown or partial
     outcome says what to check before asking again. Needs Spaceport running.
 Only `rex preset launch` needs Spaceport running, and no command logs a

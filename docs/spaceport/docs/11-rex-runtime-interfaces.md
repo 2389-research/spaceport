@@ -228,7 +228,7 @@ stall another (RX20).
 | Unknown | the write was accepted and the reply was lost | `control::Error::CreationUnknown` or `EndUnknown`: reconcile before another attempt |
 
 Creation is the reference implementation (`control::session::create_session`): a fresh connection,
-the verified pin, one submit with a retry key, and a receipt carrying the session and block IDs. Ending a
+the verified pin, one submit with an optional retry key, and a receipt carrying the session and block IDs. Ending a
 workspace is the first non-create effect (`control::layout::end_session`): the same fresh verified
 connection, one `session.attach` and one `session.destroy`, with a lost reply read back from a fresh
 roster. Rex answers `conflict` to an end from a client that never attached. A failed attach sends no
@@ -243,17 +243,18 @@ Every receipt answers one operation, recorded in `operation::Intent` before disp
 identity (`opN`, never reused while the run lasts), the intended effect (`Effect::CreateWorkspace`
 or `Effect::EndWorkspace`) and an opaque fingerprint of the verified target (the saved address and
 verified identity hashed, never spelled out). `Operation::apply` dispatches by the recorded effect.
-The settle rule is part of the effect: a creation is one workspace that left the baseline by ID,
-while an end settles only when its target session is absent from a fresh roster. Anything absent
-or ambiguous is `NeedsReview`; the creation rule is never reused for a non-create effect.
+Only a creation receipt confirms the session and block. A single new session in the roster is `Partial`.
+No candidate or multiple candidates mean `NeedsReview`. Never follow a candidate automatically.
+An end settles only when its target session is absent from a fresh roster.
 `Receipt.operation` and `Receipt.subject` are optional and additive on the wire (`RECEIPT_SCHEMA`
 3; a schema-2 record still decodes); a local refusal and a run that asked for nothing carry none.
 An end names its target session as `subject` with `Outcome::Applied`, while only a creation or one
-workspace that appeared without proof carries `session_id`. Each intent also holds a
-random retry key, sent as `idempotency_key` on `session.create`. `operation::create` repeats a lost
-creation once with that key, on the same verified instance and within `REPEAT_WITHIN`. Rex answers
-with the first receipt and creates nothing. Any other answer to the repeat is read back from the
-roster. `session.destroy` has no key, so `end` never resends. The operation identity labels a
+workspace that appeared without proof carries `session_id`. Only a creation on a qualified build
+(Rex 1.0.1 reporting API 31) gets a random `idempotency_key` before dispatch.
+After a lost receipt, `operation::create` may repeat that request once with the same key.
+It checks the full pin and `REPEAT_WITHIN` again before sending.
+Other builds get one request without a key. Without a confirmed receipt, read the roster.
+`session.destroy` has no key, so `end` never resends. The operation identity labels a
 request and is never the key. A
 pending operation ends with its epoch and the last receipt stands. Nothing persists a pending
 operation across an app restart; the gap and the smallest safe design are in
