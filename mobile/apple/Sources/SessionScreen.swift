@@ -679,6 +679,7 @@ extension SessionScreen {
                                 }, arrow: arrow, actions: { point in
                                     let word = display.word(at: point, in: proxy.size)
                                     let copy = UIAction(title: "Copy", image: UIImage(systemName: "doc.on.doc"),
+                                                        identifier: UIAction.Identifier("terminal.copy"),
                                                         attributes: word == nil ? .disabled : []) { _ in
                                         if let word { UIPasteboard.general.string = word.text }
                                     }
@@ -688,7 +689,7 @@ extension SessionScreen {
                                     let all = UIAction(title: "Select All", image: UIImage(systemName: "selection.pin.in.out")) { _ in
                                         selectedText = display.visibleText
                                     }
-                                    return (UIMenu(children: [copy, paste, all]), word?.rect)
+                                    return ([copy, paste, all], word)
                                 })
                                 // Retire the gesture along with its pane, including during a projection gap.
                                 .id(target)
@@ -966,8 +967,10 @@ private struct TerminalChromeVisibility: ViewModifier {
 
 private struct SelectableTerminalText: UIViewRepresentable {
     let text: String
+    func makeCoordinator() -> TerminalLinkMenu { TerminalLinkMenu() }
     func makeUIView(context: Context) -> UITextView {
         let view = UITextView()
+        view.delegate = context.coordinator
         view.isEditable = false
         view.isSelectable = true
         view.font = .monospacedSystemFont(ofSize: 15, weight: .regular)

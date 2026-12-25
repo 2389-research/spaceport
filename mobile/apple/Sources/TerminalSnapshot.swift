@@ -42,8 +42,12 @@ extension MobileTerminal {
     }
 
     var visibleText: String {
+        textRows.joined(separator: "\n").trimmingCharacters(in: .newlines)
+    }
+
+    var textRows: [String] {
         let width = Int(self.width)
-        guard width > 0 else { return "" }
+        guard width > 0 else { return [] }
         var rows = [String]()
         let count = min(cells.count, width * Int(height))
         for start in stride(from: 0, to: count, by: width) {
@@ -51,7 +55,7 @@ extension MobileTerminal {
             let end = line.lastIndex { !$0.isWhitespace }.map { line.index(after: $0) } ?? line.startIndex
             rows.append(String(line[..<end]))
         }
-        return rows.joined(separator: "\n").trimmingCharacters(in: .newlines)
+        return rows
     }
 
     func replay(columns: Int, rows: Int) -> Data {

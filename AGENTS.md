@@ -37,7 +37,10 @@ Only explicit disposable test fixtures may launch a test server.
   This covers `TerminalKeys.kt` and `TerminalLink.kt`. Run `:app:connectedDebugAndroidTest` with the disposable
   LiveTerminalTest fixture in `mobile/README.md` for `TerminalScreen.kt` and `TerminalSurface.kt`.
   On iOS, run TerminalPreferencesTests and GhosttyPaneTests for `TerminalPreferences.swift` and `GhosttyPaneView.swift`.
+  GhosttyPaneTests and TerminalSnapshotTests check Open Link beside Copy in `TerminalLinkMenu.swift` and
+  the live and popup menus in `GhosttyPaneView.swift`, `TerminalGestures.swift` and `SessionScreen.swift`.
   Use the disposable SSH settings in `mobile/README.md` for SessionWorkflowTests.testTerminalLinkRequiresConfirmationAndLeavesSelectionAlone.
+  This checks confirmation after selection and taps on both rows of full-width and early line breaks.
 - On iOS, run SessionLayoutTests and TerminalPreferencesTests for key paging and toolbar widths in
   `SessionLayout.swift`, `SessionToolbar.swift` and `TerminalPreferences.swift`.
   These suites also cover split panes and large text in `TerminalHeader.swift`.

@@ -10,6 +10,81 @@ final class TerminalSnapshotTests: XCTestCase {
         MobileCell(symbol: text, fg: fg, bg: bg, modifier: flags, skip: skip)
     }
 
+    @MainActor
+    func testPopupWordAndTextSheetOfferTheSameLinkAction() throws {
+        let address = "https://example.org/docs"
+        let row = address + " done"
+        let terminal = MobileTerminal(width: UInt16(row.count), height: 1, cells: row.map { cell(String($0)) },
+                                      cursorX: nil, cursorY: nil)
+        let display = TerminalDisplay(terminal: terminal, metrics: TerminalMetrics(textSize: 13))
+        let word = try XCTUnwrap(display.word(at: CGPoint(x: 3, y: 1), in: CGSize(width: 390, height: 80)))
+        let links = TerminalLinkMenu()
+        let textView = UITextView()
+        textView.text = "📎 " + row
+        let copy = UICommand(title: "Copy", action: #selector(UIResponderStandardEditActions.copy(_:)))
+        let paste = UICommand(title: "Paste", action: #selector(UIResponderStandardEditActions.paste(_:)))
+        let popup = links.items([copy, paste], url: word.link, in: textView)
+        XCTAssertEqual(popup.map(\.title), ["Copy", "Open Link", "Paste"])
+        let edit = UIMenu(title: "", options: .displayInline, children: [copy, paste])
+        let range = (textView.text as NSString).range(of: address)
+        let sheet = links.textView(textView, editMenuForTextIn: range, suggestedActions: [edit])
+        let commands = try XCTUnwrap(sheet?.children.first as? UIMenu)
+        XCTAssertEqual(commands.children.map(\.title), popup.map(\.title))
+        XCTAssertEqual(sheet?.children.count, 1)
+        let mixed = links.textView(textView, editMenuForTextIn: NSRange(location: 0, length: textView.text.utf16.count),
+                                   suggestedActions: [copy, paste])
+        XCTAssertFalse(mixed?.children.contains { $0.title == "Open Link" } == true)
+    }
+
+    @MainActor
+    func testPopupResolvesTheWholeLinkFromEitherRow() throws {
+        let prefix = "https://example.org/12345678901234567890"
+        let size = CGSize(width: 390, height: 80)
+        for (first, last) in [(prefix, "/last"), (String(prefix.dropLast(7)), "/docs?section=3")] {
+            let rows = [first, last].map { $0.padding(toLength: 40, withPad: " ", startingAt: 0) }
+            let terminal = MobileTerminal(width: 40, height: 2, cells: rows.joined().map { cell(String($0)) },
+                                          cursorX: nil, cursorY: nil)
+            let display = TerminalDisplay(terminal: terminal, metrics: TerminalMetrics(textSize: 13))
+            for (row, text) in [first, last].enumerated() {
+                let point = CGPoint(x: 3, y: row * 17 + 1)
+                let word = try XCTUnwrap(display.word(at: point, in: size))
+                XCTAssertEqual(word.text, text)
+                XCTAssertEqual(word.link?.absoluteString, first + last)
+            }
+        }
+    }
+
+    @MainActor
+    func testAmbiguousPopupWrapKeepsCopyWithoutOpeningAPartialAddress() throws {
+        let first = "https://example.org"
+        let terminal = MobileTerminal(width: UInt16(first.count), height: 2,
+                                      cells: (first + ".other.test/path").map { cell(String($0)) },
+                                      cursorX: nil, cursorY: nil)
+        let display = TerminalDisplay(terminal: terminal, metrics: TerminalMetrics(textSize: 13))
+        let word = try XCTUnwrap(display.word(at: CGPoint(x: 3, y: 1), in: CGSize(width: 390, height: 80)))
+        XCTAssertEqual(word.text, first)
+        XCTAssertNil(word.link)
+    }
+
+    @MainActor
+    func testPopupDropsLinkConfirmationWhenItsTargetGoesAway() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let gestures = TerminalGestures(tap: {}, openAgents: {}, scroll: { _, _ in }, arrow: { _ in },
+                                        actions: { _ in ([], nil) })
+        let coordinator = gestures.makeCoordinator()
+        let url = try XCTUnwrap(URL(string: "https://example.org/"))
+        UIView.performWithoutAnimation { coordinator.links.confirm(url, from: host.view) }
+        XCTAssertEqual((host.presentedViewController as? UIAlertController)?.message, url.absoluteString)
+        TerminalGestures.dismantleUIView(host.view, coordinator: coordinator)
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "presentedViewController == nil"), object: host)
+        await fulfillment(of: [dismissed], timeout: 3)
+    }
+
     func testPopupReplayOnlyInterpretsLocalStylesAndPositions() {
         let cursor = "\u{1b}[2;1H\u{1b}[?25h"
         let unsafe = ["\u{1b}]52;c;AAAA\u{7}", "\u{9b}2J", "\n", "\u{202e}", "abc"]
