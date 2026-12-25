@@ -88,7 +88,7 @@ Adding a host preserves the current selection. Disconnecting the selected host n
 On a selected Rex device, **New Workspace** requests one session with a default shell.
 On a selected Rex workspace, the sidebar row's **End Workspace…** action asks separately before `session.destroy`.
 Check the instance and principal on a separate connection before sending the request.
-Only Rex 1.0.1 reporting API 31 has passed the creation retry tests.
+Only Rex 1.0.1 and 1.1.0-preview.4 have passed the creation retry tests.
 On that build, send a fresh `idempotency_key` with each creation.
 If the receipt is lost, repeat once on the same verified instance within 15 seconds, using the same key.
 On other builds, omit the key and send once. Never retry an end.

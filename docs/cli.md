@@ -470,7 +470,7 @@ marks a step unsupported, or whose binding is stale or ambiguous, is refused
 with exit 1 before the app is asked, so nothing smaller than what was saved is
 ever started in its place. The request is one `session.create` on
 a fresh verified connection, under the same operation ledger as `run
-new_workspace` and `rex end`. On Rex 1.0.1 reporting API 31, the app may retry a lost
+new_workspace` and `rex end`. On Rex 1.0.1 and 1.1.0-preview.4, the app may retry a lost
 creation once with the same key. Other builds get one request without a key.
 Without a receipt, the app checks the roster and leaves any candidate for review.
 A launch while another request is out is refused. The command prints the receipt `rex end` prints.

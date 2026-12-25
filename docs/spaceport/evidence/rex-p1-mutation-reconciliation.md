@@ -96,7 +96,7 @@ the disposable fixture. The captured `session.create` schema has
 | How long a key lasts | at least 240 seconds, the longest age tried | one manual run, not a test |
 | Repeat after a server restart | not sent: the instance in the verified pin changes | `restarting_the_fixture_reconciles_the_sessions_it_holds` and the pin check in `operation::ask_creation` |
 
-Only Rex 1.0.1 reporting API 31 gets a retry key. Other builds get one unkeyed request.
+Only Rex 1.0.1 and 1.1.0-preview.4 get a retry key. Other builds get one unkeyed request.
 `operation::create` repeats a lost keyed creation once, within `REPEAT_WITHIN` (15
 seconds) of the first request. It checks the limit just before sending. If the
 repeat gives no workspace, the roster read below still decides.

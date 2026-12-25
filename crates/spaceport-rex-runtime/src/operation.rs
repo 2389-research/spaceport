@@ -144,10 +144,10 @@ impl Intent {
     /// Record the effect and the fleet it will be judged against, taken from
     /// the last verified observation before anything is sent.
     pub fn record(target: String, pin: Arc<Pin>, sessions: impl Iterator<Item = Arc<str>>) -> Self {
-        // Only this build has passed the concurrent and lost-reply fixtures.
         // Negotiating API 31 alone does not prove support for retry keys.
         #[cfg(any(target_os = "macos", target_os = "linux"))]
-        let key = (pin.api_revision == 31 && pin.rex_version == "1.0.1")
+        let key = KEYED_BUILDS
+            .contains(&pin.rex_version.as_str())
             .then(|| uuid::Uuid::new_v4().to_string());
         Self {
             id: OperationId::next(),
@@ -522,6 +522,11 @@ pub fn create(intent: &Intent, reservation: &Weak<()>) -> Result<Key, Receipt> {
         },
     )
 }
+
+/// The builds that passed the concurrent and lost-reply fixtures in
+/// `spaceport-rex-client/tests/rex_fixture.rs`. Run them before adding one.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+const KEYED_BUILDS: [&str; 2] = ["1.0.1", "1.1.0-preview.4"];
 
 /// The time in which a repeat may still be sent, by both clocks. The one behind
 /// `Instant` stops while the machine sleeps, and Rex goes on forgetting keys.

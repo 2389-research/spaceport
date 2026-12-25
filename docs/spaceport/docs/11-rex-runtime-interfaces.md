@@ -250,7 +250,7 @@ An end settles only when its target session is absent from a fresh roster.
 3; a schema-2 record still decodes); a local refusal and a run that asked for nothing carry none.
 An end names its target session as `subject` with `Outcome::Applied`, while only a creation or one
 workspace that appeared without proof carries `session_id`. Only a creation on a qualified build
-(Rex 1.0.1 reporting API 31) gets a random `idempotency_key` before dispatch.
+(Rex 1.0.1 or 1.1.0-preview.4) gets a random `idempotency_key` before dispatch.
 After a lost receipt, `operation::create` may repeat that request once with the same key.
 It checks the full pin and `REPEAT_WITHIN` again before sending.
 Other builds get one request without a key. Without a confirmed receipt, read the roster.

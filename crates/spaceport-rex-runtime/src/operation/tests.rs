@@ -734,6 +734,23 @@ fn every_request_has_its_own_key_and_no_receipt_shows_it() {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
+fn only_builds_that_passed_the_fixtures_get_a_key() {
+    for (version, keyed) in [
+        ("1.0.1", true),
+        ("1.1.0-preview.4", true),
+        ("1.1.0-preview.5", false),
+        ("1.0.10", false),
+        ("", false),
+    ] {
+        let mut build = pin();
+        Arc::get_mut(&mut build).unwrap().rex_version = version.into();
+        let intent = Intent::record("-fixture".into(), build, std::iter::empty());
+        assert_eq!(intent.key.is_some(), keyed, "{version}");
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
 fn unqualified_builds_get_one_unkeyed_attempt() {
     let mut other = pin();
     Arc::get_mut(&mut other).unwrap().rex_version = "unverified".into();
