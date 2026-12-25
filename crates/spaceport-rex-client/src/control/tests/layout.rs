@@ -349,6 +349,7 @@ fn a_refused_end_names_the_refusal_and_stops() -> Result<()> {
         "a refusal was not the server's answer"
     );
     assert_eq!(served.ends, 1, "{:?}", served.methods);
+    assert!(!served.attached, "the client stayed attached");
     Ok(())
 }
 
@@ -407,6 +408,7 @@ fn an_attach_that_did_not_happen_sends_no_end() -> Result<()> {
             "{behavior:?} left the outcome in doubt: {result:?}"
         );
         assert_eq!(served.ends, 0, "{behavior:?}: {:?}", served.methods);
+        assert!(!served.attached, "{behavior:?} stayed attached");
     }
     Ok(())
 }
