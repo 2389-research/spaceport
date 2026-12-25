@@ -61,7 +61,13 @@ pub enum Page {
     RenameDevice,
     RenamePane,
     RenameTab,
+    /// Where a Rex tab can move: the device's other workspaces.
+    RexMoveTab,
+    /// A Rex tab's right-click menu, which moves its tab and its workspace.
+    RexTab,
     Tab,
+    /// The panes of the tab in use, to go to one from the keyboard.
+    TabPanes,
     Themes,
     Update,
     /// A daemon refused the handshake until one side is updated.
@@ -108,11 +114,14 @@ impl Page {
                 | Self::CoreMenu
                 | Self::RenameCore
                 | Self::Tab
+                | Self::TabPanes
                 | Self::RenameTab
                 | Self::MoveTab
                 | Self::Group
                 | Self::Pane
                 | Self::RenamePane
+                | Self::RexTab
+                | Self::RexMoveTab
                 | Self::MovePane
                 | Self::MoveCorePane
                 | Self::PaneProcesses

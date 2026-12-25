@@ -96,6 +96,15 @@ Only explicit disposable test fixtures may launch a test server.
   Run `HostTrustTests` for failed connection reports in `MobileConnection.swift`.
   Android’s `AgentBoardTest` and `AgentListSearchTest` cover `AgentCatalog.kt`, `AgentBoard.kt` and `AgentPicker.kt`.
 
+## Tab card checks
+
+- Run `cargo test --locked -p spaceport-gpui --bin spaceport -- tab_card` for `src/window/tab_card.rs` and `src/window/tab_card/`.
+  This covers the rows, the resting pointer, the keyboard list and a peer that must hear nothing until a row is chosen.
+  It also checks Compact scrolling and Rex window IDs shared by two sessions in `tab_card/rex.rs`.
+  The `tab_cards_ignore_hidden_herdr_panes_after_a_move` test covers both windows in `src/rex/tests/tear_off.rs`.
+  On macOS, the `native_local_controls` live test rests a pointer on two tabs in `src/smoke_local_controls/tab_card.rs`.
+  Set `HERDR_TEST_LOCAL_CONTROLS_CAPTURE` to a private absolute directory to capture the open cards.
+
 ## Machine-checked rules
 
 `just ci` runs these; CI runs them on code pull requests, though the checks job
@@ -165,6 +174,9 @@ a hook or widen an allowance to get past one.
   Set `SPACEPORT_REX_TEST_BINARY` to an explicit Rex executable and run
   `cargo test --locked -p spaceport-rex-client --test rex_fixture -- --ignored` for `control/layout.rs`.
   This ends one disposable workspace on a private server and checks that a second keeps running.
+  Run `cargo test --locked -p spaceport-rex-runtime --lib operation::` for retry eligibility and partial receipts in `src/operation.rs`.
+  Run `cargo test --locked -p spaceport-rex-client --test rex_fixture` for cancellation during concurrent setup in `tests/rex_fixture.rs`.
+  The ignored fixture also cuts a creation receipt and checks that repeating the key in `control/session.rs` creates nothing.
   Use `core_terminals::` in the GPUI suite for resize retries, pixel motion and ordered input.
   The socket tests in `control/attachment/tests/` exercise consecutive frames and clicks during output.
   The snapshot tests cover bounded history in `surface/snapshot.rs` and pending wrap in `spaceport-terminal/src/emulator.rs`.
@@ -189,7 +201,10 @@ a hook or widen an allowance to get past one.
   The macOS terminal probe also checks `control/session.rs` on its own empty server.
 - Run `cargo test --locked -p spaceport-control-protocol` for the Rex request and response.
   Run `cargo test --locked -p spaceport-gpui --bin spaceport -- rex:: sidebar::layout_tests:: control::client::tests:: control::server::tests::`
-  for the observer, sidebar and control commands. Run `cargo test --locked -p spaceport-gpui --test cli` for the executable.
+  for the observer, sidebar and control commands.
+  The `rex::hosts::tests::` cases check compatible upgrades and identity changes in `src/rex/hosts.rs`.
+  The `rex::doctor::tests::` cases check version redaction for live devices and probes in `src/rex/doctor.rs`.
+  Run `cargo test --locked -p spaceport-gpui --test cli` for the executable.
   From `docs/spaceport`, run `bash tools/test-rex-app.sh` to check the launcher's stream handoff.
   Build the GPUI debug binary with `--features integration-test` before running `probe-rex-macos.sh` with `--app`.
   That mode checks native captures, passive status, external workspaces, tabs, splits, selection and quit with an isolated real server.

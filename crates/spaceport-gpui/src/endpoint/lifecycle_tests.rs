@@ -73,6 +73,7 @@ mod sounds;
 mod split_drag;
 mod split_equalize;
 mod staged_release;
+mod tab_card;
 mod temporary_drop;
 mod toast_handoff;
 mod toast_navigation;

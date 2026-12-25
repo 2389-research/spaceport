@@ -83,11 +83,14 @@ fn panel_sized<K>(
             matches!(
                 page,
                 Page::Tab
+                    | Page::TabPanes
                     | Page::CoreMenu
                     | Page::RenameCore
                     | Page::MoveCorePane
                     | Page::CoreWorkspaceActions
                     | Page::RenameTab
+                    | Page::RexTab
+                    | Page::RexMoveTab
                     | Page::MoveTab
                     | Page::Group
                     | Page::Pane
@@ -106,7 +109,12 @@ fn panel_sized<K>(
                 let forwards = page == Page::Host && hosts.host_forwards;
                 if matches!(
                     page,
-                    Page::Tab | Page::CoreMenu | Page::Pane | Page::Group | Page::Host
+                    Page::Tab
+                        | Page::CoreMenu
+                        | Page::Pane
+                        | Page::Group
+                        | Page::Host
+                        | Page::RexTab
                 ) && !forwards
                 {
                     let least = if page == Page::Group { 240. } else { 180. };
@@ -124,7 +132,10 @@ fn panel_sized<K>(
                     } else if page == Page::PaneProcesses {
                         // Name, command, pid, CPU and memory columns.
                         560.
-                    } else if matches!(page, Page::MovePane | Page::MoveTab | Page::MoveCorePane) {
+                    } else if matches!(
+                        page,
+                        Page::MovePane | Page::MoveTab | Page::MoveCorePane | Page::RexMoveTab
+                    ) {
                         240.
                     } else {
                         360.

@@ -47,6 +47,7 @@ impl SpaceportWindow {
             indicators,
             fill: self.fill(),
             slot,
+            spots: self.tab_cards.spots.clone(),
             ring: self.chrome_region == Some(crate::window::chrome_focus::Region::TitleBar),
         }
     }
@@ -543,7 +544,7 @@ impl SpaceportWindow {
         let strip = crate::worktree_identity::place_rule(strip, rule, bottom);
         // Zen mode draws the one group in use across the whole row, at once
         // even while it is still opening.
-        let zen = self.zen_layout() || self.rex_visible(cx);
+        let zen = self.zen_layout() || self.rex_strip(cx);
         let share = (!zen && (self.is_split() || !self.folding_groups().is_empty()))
             .then(|| self.group_share(slot.id));
         let opened = self.group_opened(slot.id).filter(|_| !zen);

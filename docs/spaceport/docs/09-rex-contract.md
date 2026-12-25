@@ -22,14 +22,16 @@ Use bounded workers with one request in flight, correlated replies and partial f
 Return typed failures for missing methods, incompatible builds, denied access, lost connections and malformed replies.
 Keep event handling off UI threads. Bound frames, handoff buffers and write batches.
 On loss or overflow, invalidate the epoch and input immediately. Then follow the [recovery rule](11-rex-runtime-interfaces.md#8-recovery-and-reconnect):
-the app opens an unchanged device again by itself, and only a person reconnects one whose identity, authorization or version changed.
+the app retries a previously verified device after transport loss, including after a compatible upgrade.
+Verify the saved identity, authorization and API 31 handshake again.
+A different build or higher advertised maximum alone does not require manual reconnect.
 Leave the standalone probes and explicit watches under caller control.
 Stop on changed trust, denied access, incompatible replies or ambiguous SSH login failure.
 For a restarted instance, verify the saved host and account again. Require a fresh selection before typing.
 Only restore typing on the same instance, session, window and block after a fresh frame.
 Keep newer focus. If typing or paste crosses a gap, prevent Return from submitting an incomplete line.
 Recover a passive export independently. Never let it authorize terminal input.
-Reverify identity and capabilities before replacing the entire projection. Never replay input or retry uncertain mutations.
+Reverify identity and capabilities before replacing the entire projection. Never replay input or unkeyed mutations.
 
 ## Observation
 
@@ -87,7 +89,12 @@ Keep each connected target's observer and terminal streams separate. Include the
 Adding a host preserves the current selection. Disconnecting the selected host never transfers keyboard input to another host.
 On a selected Rex device, **New Workspace** requests one session with a default shell.
 On a selected Rex workspace, the sidebar row's **End Workspace…** action asks separately before `session.destroy`.
-Check the instance and principal on a separate connection before sending the request. Never retry a missing receipt.
+Check the instance and principal on a separate connection before sending the request.
+Only Rex 1.0.1 and 1.1.0-preview.4 have passed the creation retry tests.
+On those builds, send a fresh `idempotency_key` with each creation.
+If the receipt is lost, repeat once on the same verified instance within 15 seconds, using the same key.
+On other builds, omit the key and send once. Never retry an end.
+Without a receipt, read the roster. Name a single new workspace for review only. Never select it automatically.
 Rex ends a session only for a client attached to it. Join that session on the same verified connection first.
 If joining fails, send no `session.destroy`. If the request is cancelled or refused after joining, leave the session.
 Follow the receipt only while the original device and selection remain active. Wait for a matching placed terminal.
@@ -116,7 +123,8 @@ Stop input on selection change or loss. Keep up to four recent streams while the
 Release a stream with pending input or resize on departure. Detach before closing a healthy connection.
 Consume events in order on each channel. Only complete roster projections can replace an earlier pending display update.
 If a passive export fails, clear its cells and keep healthy terminal streams available.
-If a device's identity, authorization or version changed, require **Reconnect**. Recheck the host and native IDs. Never switch to another terminal on failure.
+If identity changes, authorization fails or the API is incompatible, require **Reconnect**.
+Recheck the host and native IDs. Never switch to another terminal on failure.
 A transport loss on an unchanged device follows the [recovery rule](11-rex-runtime-interfaces.md#8-recovery-and-reconnect) instead.
 
 Allow 4 MiB for text and 32 MiB for graphics records per snapshot.

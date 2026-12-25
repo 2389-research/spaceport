@@ -49,18 +49,38 @@ fn a_click_inside_the_plate_folds_the_badge_and_a_click_outside_asks_for_nothing
     let owner = shown();
     // A press and its release in the same visible shape and on the same owner
     // is the one activation a click has.
-    control.press(PLATE, owner.clone(), middle());
+    control.press(PLATE, PLATE, owner.clone(), middle());
     assert!(control.pressed(), "the press is in hand");
     assert!(
         control.covered(false),
         "a press takes the badge's pixels and hit testing off the frame"
     );
-    assert!(control.released(Some((PLATE, owner.clone()))));
+    assert!(control.released(Some(owner.clone()), Some(PLATE), middle()));
     assert!(!control.pressed());
     // A release outside the plate the press was made on is a cancelled press.
-    control.press(PLATE, owner.clone(), middle());
-    assert!(!control.released(None));
-    assert!(!control.released(Some((PLATE, owner))), "the press is gone");
+    control.press(PLATE, PLATE, owner.clone(), middle());
+    assert!(!control.released(None, Some(PLATE), middle()));
+    assert!(
+        !control.released(Some(owner), Some(PLATE), middle()),
+        "the press is gone"
+    );
+}
+
+#[test]
+fn a_travel_that_shrinks_the_plate_around_the_pointer_still_activates() {
+    let mut control = control();
+    let owner = shown();
+    // MT-01: the shape is folding under the press, so the plate drawn at release
+    // is not the one the press was made in. The rung the corner measured did not
+    // change, and the pointer is still inside the shape it pressed, so the
+    // reader's second toggle lands.
+    control.press(PLATE, PLATE, owner.clone(), middle());
+    assert!(control.released(Some(owner), Some(PLATE), middle()));
+    // A release the travel has carried outside the shape that was pressed asks
+    // for nothing, even over the same rung and owner.
+    control.press(PLATE, PLATE, shown(), middle());
+    let away = (PLATE.right + 1., PLATE.bottom + 1.);
+    assert!(!control.released(Some(shown()), Some(PLATE), away));
 }
 
 #[test]
@@ -68,21 +88,21 @@ fn a_press_that_drags_past_the_slop_or_onto_another_owner_activates_nothing() {
     let mut control = control();
     let owner = shown();
     // One pixel past the platform's slop, still inside the plate: a drag.
-    control.press(PLATE, owner.clone(), middle());
+    control.press(PLATE, PLATE, owner.clone(), middle());
     control.moved((middle().0 + SLOP + 1., middle().1));
     assert!(
-        !control.released(Some((PLATE, owner.clone()))),
+        !control.released(Some(owner.clone()), Some(PLATE), middle()),
         "a drag is not a click"
     );
-    // A press whose own shape is gone, as one made on another size is: the
-    // release lands in the plate drawn now, but not in the one pressed.
-    control.press(PLATE, owner.clone(), middle());
+    // A rung remeasured under the press, as a resize makes: the release lands
+    // in the plate drawn now, but over a shape the reader never pressed.
+    control.press(PLATE, PLATE, owner.clone(), middle());
     let folded = Rect::new(PLATE.left, PLATE.top, 148., 32.);
-    assert!(!control.released(Some((folded, owner.clone()))));
+    assert!(!control.released(Some(owner.clone()), Some(folded), middle()));
     // The owner changed between the press and its release: nothing is asked of
     // a destination the reader pressed and left.
-    control.press(PLATE, owner, middle());
-    assert!(!control.released(Some((PLATE, fixtures::owner(FIRST + 1)))));
+    control.press(PLATE, PLATE, owner, middle());
+    assert!(!control.released(Some(fixtures::owner(FIRST + 1)), Some(PLATE), middle()));
 }
 
 #[test]

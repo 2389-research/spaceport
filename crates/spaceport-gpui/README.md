@@ -2096,6 +2096,20 @@ page, and blank browser tabs are discarded; retained native tabs keep their IDs.
 Explicit terminal links and service URLs open in the system browser. Files use
 the existing system file handler.
 
+## Tab cards
+
+Rest the pointer on a tab to list its panes. Each row shows the program, its
+status, its last message and its folder. A blocked or failed pane comes first.
+Click a row to go to that pane. Rex reports no folder, so its rows show none.
+
+The card opens without taking the keyboard, and typing closes it. A tab with
+one plain shell opens no card. A pane that closes while the card is open keeps
+its row, marked closed. Opening a card sends nothing to the server.
+
+Run **Show Tab Panes** (`show_tab_panes`) to open the same list from the
+keyboard. It has no default shortcut. Use the arrow keys and Enter to choose a
+pane, or Esc to go back to the terminal.
+
 ## Agent skill
 
 Agents only use what they know about, so the app offers, once, to install a

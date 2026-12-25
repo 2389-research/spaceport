@@ -173,6 +173,13 @@ catalog! {
     /// Moves the selected workspace one row down its sidebar list.
     MoveWorkspaceDown, "move_workspace_down", "commands-move-workspace-down",
         mac: [], linux: [];
+    /// Moves the workspace this window shows into a window of its own, which
+    /// draws it; this window keeps the device's list and offers to take it
+    /// back.
+    // Unbound: the gesture is the Rex tab's menu row, and a chord would take a
+    // key from the terminal, as IN-01 asks of every new one.
+    MoveWorkspaceToNewWindow, "move_workspace_to_new_window",
+        "commands-move-workspace-to-new-window", mac: [], linux: [];
     Tab, "new_tab", "commands-new-tab", mac: ["cmd-t"], linux: ["ctrl-shift-t"];
     SplitRight, "split_right", "commands-split-right", mac: ["cmd-d"], linux: ["ctrl-shift-d"];
     SplitDown, "split_down", "commands-split-down",
@@ -184,6 +191,8 @@ catalog! {
     MoveTabPrevious, "move_tab_previous", "commands-move-tab-previous", mac: [], linux: [];
     MoveTabNext, "move_tab_next", "commands-move-tab-next", mac: [], linux: [];
     RenameTab, "rename_tab", "commands-rename-tab", mac: [], linux: [];
+    /// Lists the panes of the tab in use, as resting the pointer on it does.
+    ShowTabPanes, "show_tab_panes", "commands-show-tab-panes", mac: [], linux: [];
     FocusLeft, "focus_left", "commands-focus-left",
         mac: ["cmd-alt-left"], linux: ["ctrl-alt-shift-left"];
     FocusRight, "focus_right", "commands-focus-right",

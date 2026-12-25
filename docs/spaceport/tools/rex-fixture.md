@@ -157,3 +157,16 @@ Creates two sessions on one fixture and ends the first through
 `control::end_session`. The reply must confirm the end, and a fresh roster must
 list only the second session with its one block. This covers the attach that Rex
 requires before `session.destroy` in `control/layout.rs`.
+
+## `fixture-create-key` — live
+
+```sh
+SPACEPORT_REX_TEST_BINARY=/absolute/path/to/rex \
+  cargo test --locked -p spaceport-rex-client --test rex_fixture -- --ignored key --nocapture
+```
+
+Cuts the connection when the receipt for a creation arrives, creates a second
+workspace from another client, then repeats the first key. The repeat must name
+the first workspace and create nothing. A second test sends one key from four
+connections at once and expects one workspace. This covers the key in
+`control/session.rs`.

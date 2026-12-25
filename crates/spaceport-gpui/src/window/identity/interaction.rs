@@ -8,9 +8,11 @@
 //! - A **left press** on the plate is consumed before the terminal sees it, and
 //!   takes the plate's pixels and hit testing off the frame while it is in hand:
 //!   a reader who starts under the badge gets Peek first. The press remembers
-//!   the plate and the owner, so a release in the same shape asks for the fold
-//!   and a release anywhere else, on another destination or after a drag past
-//!   the slop, asks for nothing. Every release is still the badge's.
+//!   the shape it was made in, the rung the corner measured then and the owner,
+//!   so a release inside that shape asks for the fold and a release anywhere
+//!   else, on another destination, over a rung that was remeasured under it, or
+//!   after a drag past the slop, asks for nothing. Every release is still the
+//!   badge's.
 //! - **Motion** while a press is in hand follows it, and motion with no button
 //!   down starts, holds or ends the tooltip's dwell over the plate.
 //! - A **selection drag** that started outside the badge keeps selecting through
@@ -38,15 +40,13 @@ impl SpaceportWindow {
         gesture::covers(shown.rect, at).then(|| (shown.rect, shown.display.commit.owner.clone()))
     }
 
-    /// The plate the corner holds now, under the owner it names now: the
-    /// shape and owner a release in hand has to match. A pane resize or a
-    /// change of destination while the button is down moved or replaced the
-    /// plate, so the release asks for nothing (PRD §06).
-    fn identity_held(&self, position: Point<Pixels>) -> Option<(Rect, Owner)> {
-        let current = self.identity.current.as_ref()?;
+    /// The owner of the plate the corner last drew, which is the shape the
+    /// release in hand lands on: the press itself takes the badge off the frame,
+    /// so the last drawn plate is the one under the pointer (PRD §06).
+    fn identity_held(&self, position: Point<Pixels>) -> Option<Owner> {
+        let plate = self.identity.plate.as_ref()?;
         let at = self.identity_point(position);
-        gesture::covers(current.rect, at)
-            .then(|| (current.rect, current.display.commit.owner.clone()))
+        gesture::covers(plate.rect, at).then(|| plate.display.commit.owner.clone())
     }
 
     /// `position` in the cells box's own coordinates, which the measure step's
@@ -72,9 +72,12 @@ impl SpaceportWindow {
         let Some((plate, owner)) = self.identity_hit(event.position) else {
             return false;
         };
+        let Some(ladder) = self.identity.current.as_ref().map(|current| current.rect) else {
+            return false;
+        };
         self.identity
             .control
-            .press(plate, owner, self.identity_point(event.position));
+            .press(plate, ladder, owner, self.identity_point(event.position));
         cx.notify();
         true
     }
@@ -109,7 +112,12 @@ impl SpaceportWindow {
             return false;
         }
         let hit = self.identity_held(event.position);
-        if self.identity.control.released(hit) {
+        let ladder = self.identity.current.as_ref().map(|current| current.rect);
+        if self
+            .identity
+            .control
+            .released(hit, ladder, self.identity_point(event.position))
+        {
             self.toggle_identity_size(cx);
         }
         cx.notify();

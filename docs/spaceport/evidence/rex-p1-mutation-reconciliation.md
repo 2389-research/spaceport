@@ -33,10 +33,8 @@ request, and keep a tracked receipt.
 - **CLI.** `spaceport rex receipt` prints `operation  ID  effect  target
   FINGERPRINT` above the workspace and keeps the same JSON, now carrying
   `operation`. `docs/cli.md` and the help snapshot match.
-- **Idempotency.** Rex guarantees no idempotency key. The client stores none,
-  reuses none and does not send a key. `operation::create` sends one
-  `session.create`; `operation::reconcile` only reads one roster on a fresh
-  verified connection.
+- **Idempotency.** This change sent no key and never repeated a creation, because
+  it assumed Rex had none. Issue #1714 below corrects that.
 
 ## Issue #1051 slice 1 — end a Rex workspace
 
@@ -45,15 +43,10 @@ Interactive mockup: [spaceport-rex-end-workspace](https://artifacts.folk-fujita.
 - **Effect-aware ledger.** `Effect` now has `EndWorkspace`, `Outcome` has `Applied`,
   and `Receipt.subject` names the session an end targeted. `RECEIPT_SCHEMA` is 3;
   the added fields are optional, so a schema-2 record still decodes.
-- **One dispatcher.** `operation::apply` matches the recorded effect: a creation
-  calls the one `session.create`, an end calls the one `session.destroy`. Both use
-  the same fresh verified connection, saved pin, cancellation check and bounded
-  timeout; a lost or cut reply becomes `CreationUnknown` or `EndUnknown` and is
-  settled against a fresh roster, never resent.
-- **Non-create settle rule.** `Intent::settle` matches the effect. A creation is one
-  new workspace by ID; an end is confirmed only when its target session is absent
-  from a fresh roster. Anything absent or ambiguous is `NeedsReview`; the creation
-  rule is not reused for an end.
+- **One dispatcher.** `operation::apply` checks the verified pin and cancellation before each write.
+  Only a keyed creation can be repeated, as described under #1714.
+- **Reconciliation.** A roster can confirm an end when its target disappears.
+  A single new workspace remains unconfirmed until Rex identifies it in a creation receipt.
 - **UI and CLI.** The sidebar Rex workspace row offers **End Workspace…**, which
   always opens a confirmation with Cancel as the default and a destructive label;
   cancelling asks Rex nothing. `spaceport rex end SESSION_ID [--target TARGET]`
@@ -90,11 +83,29 @@ Proof: `ending_one_workspace_leaves_the_other_running` in
 `crates/spaceport-rex-client/tests/rex_fixture.rs`. The fake server in
 `control/tests/layout.rs` now refuses an end from an unattached client too.
 
+## Issue #1714 — repeat a lost creation with its key
+
+Recorded on 24 December 2026 on macOS arm64 against Rex 1.0.1 (`fd6318a2`), in
+the disposable fixture. The captured `session.create` schema has
+`idempotency_key`. Without it, both live tests below fail.
+
+| Question | Result | Proof in `tests/rex_fixture.rs` |
+| --- | --- | --- |
+| Repeat after a lost receipt, with another client's workspace created in between | the first workspace, and nothing created | `repeating_a_key_after_a_lost_receipt_names_the_first_workspace` |
+| Four requests with one key at the same time | one workspace, named by all four replies | `one_key_sent_twice_at_once_creates_one_workspace` |
+| How long a key lasts | at least 240 seconds, the longest age tried | one manual run, not a test |
+| Repeat after a server restart | not sent: the instance in the verified pin changes | `restarting_the_fixture_reconciles_the_sessions_it_holds` and the pin check in `operation::ask_creation` |
+
+Only Rex 1.0.1 and 1.1.0-preview.4 get a retry key. Other builds get one unkeyed request.
+`operation::create` repeats a lost keyed creation once, within `REPEAT_WITHIN` (15
+seconds) of the first request. It checks the limit just before sending. If the
+repeat gives no workspace, the roster read below still decides.
+
 ## Effects and settle rules
 
 | Effect | Wire request | Confirmed settle rule | Anything else |
 | --- | --- | --- | --- |
-| `CreateWorkspace` | `session.create` with the default shell | exactly one session by ID that was not in the baseline, holding one live terminal | two new sessions = `Unsettled`; one new without one terminal = `Partial`; absent = `Unsettled` |
+| `CreateWorkspace` | `session.create` with a default shell and an optional retry key | only a receipt names the created session and block | one new session = `Partial`, zero or multiple = `NeedsReview` |
 | `EndWorkspace` | `session.attach`, then `session.destroy`, both with `session_id` | target session absent from a fresh roster = `Applied` | target still listed or roster unreadable = `NeedsReview`; a non-create effect never produces `Partial` |
 
 Every effect keeps one operation identity from the in-flight receipt to the
@@ -112,7 +123,7 @@ ledger. No row reads a clock, a personal daemon or a real server.
 | --- | --- | --- | --- | --- |
 | Drop before send (cancelled after verification) | fake Rex on a paired stream | 0 `session.create` written | `Cancelled` → `Undispatched`; a cancelled dispatch records no receipt (the slot was released before it settled), while a local validation refusal names no operation | `spaceport-rex-client` `control::tests::mutation::a_cancelled_create_writes_no_session_request` |
 | Drop before send (another identity) | fake Rex answers as another account | 0 `session.create` written | `Identity` → `Undispatched` | `control::tests::mutation::a_create_for_another_identity_writes_nothing` |
-| Duplicate after lost reply | fake Rex drops the reply, new connection reads one roster | 1 + 0 `session.create`, never a second | `CreationUnknown` → reconcile reads one roster → `Created` / `Partial` / `NeedsReview` | `control::tests::mutation::a_lost_reply_and_its_reconcile_write_at_most_one_create`; runtime `operation::tests::every_lost_reply_outcome_keeps_the_same_operation_identity` |
+| Duplicate after lost reply | fake Rex drops the reply, new connection reads one roster | 1 + 0 `session.create`, never a second | `CreationUnknown` → reconcile reads one roster → `Partial` / `NeedsReview` | `control::tests::mutation::a_lost_reply_and_its_reconcile_write_at_most_one_create`; runtime `operation::tests::every_lost_reply_outcome_keeps_the_same_operation_identity` |
 | Drop after server execution, before receipt | fake Rex reads the create and closes | 1 `session.create` | `CreationUnknown`; same operation identity on the settled receipt | `control::tests::mutation::a_lost_create_reply_is_unknown_and_never_resent`; runtime `operation::tests::a_request_that_never_left_is_undispatched_and_keeps_its_operation` |
 | Truncated reply | fake Rex sends the first half of the reply JSON, then closes | 1 `session.create` | `CreationUnknown`, never a creation | `control::tests::mutation::a_truncated_create_reply_is_an_unknown_outcome` |
 | Server refusal | fake Rex answers `refused` 403 | 1 `session.create`, no retry | `Denied` → `Rejected` | `control::tests::mutation::a_refused_create_names_the_refusal_and_stops` |
@@ -148,22 +159,18 @@ design to decide:
 2. Read back only after a fresh verified roster for the same saved target and
    identity. If the identity differs (server restart, account change), the
    record is cleared without settling anything.
-3. Settle with the existing `Intent::settle` rules: one new session confirms it;
-   a new session that cannot be proved is `Partial`; absent or ambiguous is
+3. Settle with the existing `Intent::settle` rules: one new session is `Partial`. An absent or ambiguous candidate is
    `NeedsReview`. Never resend the write. Clear the record after reporting.
 4. An unreadable or malformed record is ignored and cleared, so a restart never
-   blocks a device. It is never a retry token, because Rex guarantees no
-   idempotency key.
+   blocks a device. It is never a retry token: #1714 keeps the retry key
+   in memory only.
 
 Until that is approved, restart during uncertainty stays `not_run` for a live
 proof.
 
-**Residual risk (no idempotency token).** `Intent::record` takes the baseline
-from the monitor's last observed roster, so the baseline is only as fresh as
-that roster tick. A workspace another client creates between that tick and the
-write can be reconciled as this request's `Created`, naming the wrong workspace
-and suppressing the "may still be running" caution. With no idempotency key
-this window cannot be closed; it is one roster tick wide.
+**A roster cannot prove ownership.** Another client can create the only new shell between observations.
+After a lost receipt and a refused retry, the app reports `Partial` without a block ID.
+It keeps the selection unchanged. See `a_failed_repeat_cannot_claim_another_clients_only_shell`.
 
 ## What ran — issue #1050
 

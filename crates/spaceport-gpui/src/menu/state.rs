@@ -106,6 +106,10 @@ pub(crate) struct MenuState {
     pub(crate) palette_resume: Option<crate::palette::Resume>,
     pub(crate) close: Option<crate::close_modal::CloseConfirmation>,
     pub(crate) tab: Option<crate::tab_menu::TabMenu>,
+    /// A Rex tab's own right-click menu: the tab it names and where its keys
+    /// stand, on the menu or on its workspace picker.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    pub(crate) rex_tab: Option<crate::rex::tab_menu::TabMenu>,
     /// A herdr-core tab's or pane's right-click menu.
     pub(crate) core: Option<crate::core_terminals::menu::CoreMenu>,
     pub(crate) group: Option<crate::group_menu::GroupMenu>,
@@ -170,6 +174,8 @@ impl MenuState {
             removing_devices: Default::default(),
             version_notice: None,
             tab: None,
+            #[cfg(any(target_os = "macos", target_os = "linux", test))]
+            rex_tab: None,
             core: None,
             group: None,
             host: None,
@@ -210,6 +216,10 @@ impl MenuState {
         self.usage_scroll.set_offset(Point::default());
         self.opening_right_click = false;
         self.tab = None;
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
+        {
+            self.rex_tab = None;
+        }
         self.core = None;
         self.group = None;
         self.host = None;

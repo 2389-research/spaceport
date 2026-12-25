@@ -85,6 +85,13 @@ fn run(view: &Entity<SpaceportWindow>, command: Command, cx: &mut VisualTestCont
     draw(cx);
 }
 
+/// The motion clock moved on by `step`, as a later frame of the window reads it.
+fn advance(view: &Entity<SpaceportWindow>, step: std::time::Duration, cx: &mut VisualTestContext) {
+    let now = view.read_with(cx, |view, _| view.identity_now()) + step;
+    cx.update(|_, cx| view.update(cx, |view, _| view.identity_advance_to(now)));
+    draw(cx);
+}
+
 /// Replaces the frame the window shows, as a resize of the daemon's grid does.
 fn reframe(view: &Entity<SpaceportWindow>, cols: u16, rows: u16, cx: &mut VisualTestContext) {
     view.update(cx, |view, _| {
@@ -144,9 +151,12 @@ fn the_switch_off_paints_nothing(cx: &mut TestAppContext) {
 fn a_narrow_pane_folds_to_the_tab_and_keeps_it(cx: &mut TestAppContext) {
     let (view, cx) = window(100, 30, cx);
     assert!(cx.debug_bounds("identity-full").is_some());
-    // A pane that no longer holds the plate takes the tab at once, and the tab
-    // is measured rather than assumed.
+    // A pane that no longer holds the plate folds to the tab, and the tab is
+    // measured rather than assumed.
     reframe(&view, 30, 8, cx);
+    // MT-01: the fold travels to the tab over its own 155 ms, so the shape the
+    // frame draws is read once the travel is over.
+    advance(&view, crate::identity::handoff::FOLD, cx);
     // The rung wrapper spans the cells box; the plate it holds is the tab.
     assert!(
         cx.debug_bounds("identity-tab").is_some(),

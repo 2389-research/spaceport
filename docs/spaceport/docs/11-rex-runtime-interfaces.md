@@ -19,8 +19,8 @@ bug to file and this document is the claim to re-derive.
 | --- | --- | --- |
 | Control protocol | `rex.control.v1` | `crates/spaceport-rex-client/src/control/mod.rs` |
 | Terminal data protocol | `rex.data.terminal.v1` | `crates/spaceport-rex-client/src/control/attachment.rs` |
-| API revision | `31` | `Principal::validate` in `crates/spaceport-rex-client/src/lib.rs` |
-| Server version | `1.0.1` | the same check |
+| API revision | `31`, agreed in the handshake | `API_REVISION` in `crates/spaceport-rex-client/src/lib.rs`; `Control::open_reading` |
+| Server version | any text of 1 to 128 bytes with no control characters; `1.0.1` and `1.1.0-preview.4` are checked | `TESTED_SERVER_VERSIONS` in `crates/spaceport-control-protocol/src/protocol/rex.rs` |
 | Terminal snapshot | Ghostty snapshot v1, primary screen | `crates/spaceport-rex-client/src/surface/snapshot.rs` |
 | Recorded capture | `replay::fixture::FORMAT` = 1 (test-only harness) | `crates/spaceport-rex-client/src/replay/fixture.rs` |
 | Doctor report | `DOCTOR_SCHEMA` = 2 | `crates/spaceport-control-protocol/src/protocol/rex.rs` |
@@ -28,8 +28,10 @@ bug to file and this document is the claim to re-derive.
 | Watch change line | `rex.change.v3` | `crates/spaceport-gpui/src/control/client/rex/watch.rs` |
 
 Negotiation is per device, not per app run: one window can observe a device on this build, one
-upgraded first and one still behind, and each answers for itself. A device on another revision,
-version or method set is `incompatible_api` for that device alone.
+upgraded first and one still behind, and each answers for itself. A device that does not serve
+revision 31, or lacks a method, is `incompatible_api` for that device alone. A newer server
+may advertise a higher maximum. If the handshake agrees on 31, a build change alone allows automatic recovery.
+Verify the saved identity again and require a fresh selection on a different instance. See [the version matrix](../evidence/rex-version-matrix.md#newer-servers--1715).
 
 ## 2. One owner per responsibility
 
@@ -66,7 +68,7 @@ what lets `spaceport rex` answer without starting a window.
 | Agent | composite of device `target`, `session_id` and `block_id` | the fleet report (`rex.fleet.v2`) | while the server reports the terminal | a routing key without its device, or a replacement for a report's hierarchical `id` |
 | View revision | `Session::revision` | the server | one session view | standing in for the connection sequence |
 | Observation time | `Observation::observed_at`, unix seconds | the runtime | one published roster | proving liveness |
-| Operation receipt | local, paired with the device and generation | the runtime: `operation::Ledger` | one mutation, to its resolution; a pending operation ends with its epoch while the last reported receipt stands | an idempotency key: Rex guarantees none |
+| Operation receipt | local, paired with the device and generation | the runtime: `operation::Ledger` | one mutation, to its resolution; a pending operation ends with its epoch while the last reported receipt stands | a saved retry key: a creation's key lives with its pending operation and is never reported |
 
 Rules that follow from the table:
 
@@ -96,8 +98,8 @@ buttons on the same values. Three rules:
   allowed because of it.
 - One proof never substitutes for another: a roster is not proof that a key reaches a shell, so
   `input`, `resize` and `history` answer `no_attachment` on a device that can only be read.
-- A missing method or another revision is `incompatible_api` for that device, not a partly working
-  device with a smaller action list.
+- A missing method, or a server that does not serve our revision, is `incompatible_api` for that
+  device, not a partly working device with a smaller action list.
 
 ## 5. Errors
 
@@ -110,7 +112,7 @@ variants:
 | --- | --- | --- |
 | `ChangedIdentity` | `Error::Untrusted`, `Error::Identity` | keeps the last verified state and asks the user to connect again |
 | `AuthorizationDenied` | `control::Error::Denied`, `Refused(401 \| 403)` | the same |
-| `IncompatibleApi` | `Incompatible`, `Version`, `MissingMethod`, `Unsupported` | the same |
+| `IncompatibleApi` | `Incompatible`, `NoSharedRevision`, `MissingMethod`, `Unsupported` | the same |
 | `Unreachable` | every other error | a first attempt that verified nothing waits for the user; one that follows a roster is the retry below |
 | `StaleRoster` | a loss after a roster stood | keeps the cells, retries on the recovery rule |
 | `TerminalOnly` | the screen or input channel, not the roster | keeps the device, repairs the pane |
@@ -228,7 +230,7 @@ stall another (RX20).
 | Unknown | the write was accepted and the reply was lost | `control::Error::CreationUnknown` or `EndUnknown`: reconcile before another attempt |
 
 Creation is the reference implementation (`control::session::create_session`): a fresh connection,
-the verified pin, one submit, and a receipt carrying the session and block IDs. Ending a
+the verified pin, one submit with an optional retry key, and a receipt carrying the session and block IDs. Ending a
 workspace is the first non-create effect (`control::layout::end_session`): the same fresh verified
 connection, one `session.attach` and one `session.destroy`, with a lost reply read back from a fresh
 roster. Rex answers `conflict` to an end from a client that never attached. A failed attach sends no
@@ -243,15 +245,19 @@ Every receipt answers one operation, recorded in `operation::Intent` before disp
 identity (`opN`, never reused while the run lasts), the intended effect (`Effect::CreateWorkspace`
 or `Effect::EndWorkspace`) and an opaque fingerprint of the verified target (the saved address and
 verified identity hashed, never spelled out). `Operation::apply` dispatches by the recorded effect.
-The settle rule is part of the effect: a creation is one workspace that left the baseline by ID,
-while an end settles only when its target session is absent from a fresh roster. Anything absent
-or ambiguous is `NeedsReview`; the creation rule is never reused for a non-create effect.
+Only a creation receipt confirms the session and block. A single new session in the roster is `Partial`.
+No candidate or multiple candidates mean `NeedsReview`. Never follow a candidate automatically.
+An end settles only when its target session is absent from a fresh roster.
 `Receipt.operation` and `Receipt.subject` are optional and additive on the wire (`RECEIPT_SCHEMA`
 3; a schema-2 record still decodes); a local refusal and a run that asked for nothing carry none.
 An end names its target session as `subject` with `Outcome::Applied`, while only a creation or one
-workspace that appeared without proof carries `session_id`. Rex guarantees no idempotency key, so
-none is stored or reused: `operation::apply`, `create`, `end` and `reconcile` never resend a
-mutation, and the operation identity labels a request without ever acting as a retry token. A
+workspace that appeared without proof carries `session_id`. Only a creation on a qualified build
+(Rex 1.0.1 or 1.1.0-preview.4) gets a random `idempotency_key` before dispatch.
+After a lost receipt, `operation::create` may repeat that request once with the same key.
+It checks the full pin and `REPEAT_WITHIN` again before sending.
+Other builds get one request without a key. Without a confirmed receipt, read the roster.
+`session.destroy` has no key, so `end` never resends. The operation identity labels a
+request and is never the key. A
 pending operation ends with its epoch and the last receipt stands. Nothing persists a pending
 operation across an app restart; the gap and the smallest safe design are in
 [the mutation note](../evidence/rex-p1-mutation-reconciliation.md).
@@ -320,19 +326,16 @@ address, account, path or a session label.
 
 1. `local://` verifies instance `i1` and publishes a roster. Generation 1 is live; keys go to
    session `S`, block `B`.
-2. The socket is replaced by a newer server instance `i2`, so the control stream ends. The epoch
-   ends as `StaleRoster`: the panes keep their last verified cells, the input attachment is
-   released, and no key is queued.
-3. The app retries alone. The identity check answers `i2`, the saved record refuses it, and the
-   diagnosis is `ChangedIdentity`, which is review: no further attempt, and the picker offers
-   Reconnect.
+2. A different host takes over the socket and serves instance `i2`. The control stream ends.
+   The epoch ends as `StaleRoster`. The panes keep their last verified cells and release input.
+3. The app retries once and finds a different host ID. That mismatch triggers `ChangedIdentity`.
+   The app stops retrying and offers Reconnect. A new instance ID alone would pass this check.
 4. A data frame or a receipt from generation 1 arrives late. It carries `(local://, 1)`, the
    runtime's current generation for that device is 2 or none, so it is dropped before it touches a
    cell, a selection or an operation record. A late reply also cannot be matched to the new
    connection's pending request, because correlation is per connection.
-5. If the user reconnects and accepts `i2`, generation 3 starts with a fresh roster. Selection is
-   restored only after the native IDs match, and nothing typed, pasted or submitted under
-   generation 1 is replayed.
+5. If the saved host returns and the user reconnects, generation 3 starts with a fresh roster.
+   A new instance needs a fresh selection. The app never replays input or requests from generation 1.
 
 ## 13. Settled here, and what stays open
 

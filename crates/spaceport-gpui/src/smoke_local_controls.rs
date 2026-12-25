@@ -9,6 +9,8 @@ use std::time::Duration;
 
 #[path = "smoke_local_controls/close_prompt.rs"]
 mod close_prompt;
+#[path = "smoke_local_controls/tab_card.rs"]
+mod tab_card;
 #[path = "smoke_local_controls/links.rs"]
 mod links;
 
@@ -134,6 +136,7 @@ async fn capture_frame(
         .await?;
     if std::env::var_os("SPACEPORT_REX_PREVIEW").is_none() {
         let name = format!("{theme}-{width:.0}");
+        tab_card::verify(handle, cx, &root, &name).await?;
         links::verify(handle, cx, &root, &name).await?;
         close_prompt::verify(handle, cx, &root, &name).await?;
     }

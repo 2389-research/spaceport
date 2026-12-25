@@ -9,7 +9,7 @@ mod inbox;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod layout;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-pub use layout::end_session;
+pub use layout::{end_session, transfer_window};
 mod projection;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod screens;
@@ -22,7 +22,7 @@ pub use session::{CreatedSession, create_session};
 #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
 mod tests;
 
-use crate::{MAX_ROSTER_BYTES, Object, Result, Roster, watch::History};
+use crate::{API_REVISION, MAX_ROSTER_BYTES, Object, Result, Roster, watch::History};
 pub use error::Error;
 use inbox::Reply;
 pub(crate) use inbox::{Inbox, Outcome};
@@ -263,7 +263,7 @@ impl<S: Read + Write> Control<S> {
             now,
         };
         client.send(
-            json!({"type":"hello","api_revision":31,"api_min_revision":31,
+            json!({"type":"hello","api_revision":API_REVISION,"api_min_revision":API_REVISION,
             "client":{"kind":"cli","name":"spaceport-roster"}}),
         )?;
         let Object(welcome): Object<Welcome> = serde_json::from_str(&client.text()?)?;
@@ -273,7 +273,7 @@ impl<S: Read + Write> Control<S> {
         {
             return Err(Error::Handshake.into());
         }
-        if welcome.api_revision != 31 {
+        if welcome.api_revision != API_REVISION {
             return Err(crate::Error::Incompatible(welcome.api_revision));
         }
         client.limit = MAX_ROSTER_BYTES.min(welcome.limits.0.max_message_bytes);
@@ -567,11 +567,17 @@ fn moving_backoff(moves: usize) -> Duration {
 }
 fn closed(frame: Option<tungstenite::protocol::CloseFrame>) -> crate::Error {
     use tungstenite::protocol::frame::coding::CloseCode;
+    // Rex closes a hello it cannot serve with the policy code it also uses for
+    // refused access. Only the reason it sends tells them apart.
+    let no_shared_revision = frame
+        .as_ref()
+        .is_some_and(|frame| frame.reason.starts_with("no common API revision"));
     match frame.map(|frame| frame.code) {
         None
         | Some(CloseCode::Normal | CloseCode::Away | CloseCode::Restart | CloseCode::Again) => {
             crate::Error::Disconnected
         }
+        Some(CloseCode::Policy) if no_shared_revision => crate::Error::NoSharedRevision,
         Some(CloseCode::Policy) => Error::Denied.into(),
         Some(_) => Error::Invalid.into(),
     }

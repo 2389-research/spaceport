@@ -18,7 +18,9 @@ use spaceport_rex_runtime::operation::{self, Applied, Error, Intent, Receipt, Ti
 pub(crate) fn message(error: &Error) -> String {
     match error {
         Error::Busy => error.to_string(),
-        Error::Gone => fl!("sidebar-rex-end-gone"),
+        // An end targets a workspace and nothing else, so a tab or a
+        // destination it never names reads as the same gone workspace.
+        Error::Gone | Error::NoDestination | Error::TabGone => fl!("sidebar-rex-end-gone"),
         Error::Pending => error.to_string(),
         Error::Unverified => fl!("sidebar-rex-end-reconnect"),
     }
@@ -213,7 +215,10 @@ impl SpaceportWindow {
         monitor.session.release();
         let flash = match result {
             Ok(Applied::Ended(_)) => Flash::success(fl!("sidebar-rex-end-applied")),
-            Ok(Applied::Created(_)) | Err(Receipt::NeedsReview | Receipt::Unconfirmed(_)) => {
+            // An end settles as an end: any other answer this window can only
+            // read is an outcome it cannot confirm.
+            Ok(Applied::Created(_) | Applied::Moved(_))
+            | Err(Receipt::NeedsReview | Receipt::Unconfirmed(_) | Receipt::DestinationGone) => {
                 Flash::warning(fl!("sidebar-rex-end-unknown"))
             }
             Err(Receipt::Undispatched) => Flash::warning(fl!("sidebar-rex-end-reconnect")),

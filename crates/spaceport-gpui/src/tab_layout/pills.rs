@@ -61,6 +61,7 @@ impl TabLayout for Pills {
         cx: &TabContext<'_>,
     ) -> Stateful<Div> {
         let TabFace {
+            card: _,
             label,
             mark,
             zoomed,

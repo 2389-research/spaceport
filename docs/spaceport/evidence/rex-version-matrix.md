@@ -1,7 +1,7 @@
 # Rex version matrix — mixed builds and rolling upgrades · #1061
 
 **One window can hold Rex devices on different builds, and each device answers
-for itself.** A device whose revision, server version or method set differs is
+for itself.** A device that does not serve our revision, or lacks a method, is
 refused alone as `incompatible_api`, a field a newer build adds does not drop a
 roster, and no capability is ever inferred from an advertisement or a snapshot.
 No real Rex server was available for this slice, so the live mixed-version run
@@ -14,13 +14,44 @@ Part of [#1037](https://github.com/2389-research/spaceport/issues/1037) · Strea
 · failure harness [index](rex-failure-scenarios.json) · R0 findings
 [rex-r0.md](rex-r0.md).
 
+## Newer servers · #1715
+
+Recorded on 24 December 2026 on macOS arm64. This section replaces the exact
+server version and reported revision rules in the rest of this note.
+
+Rex 1.1.0-preview.4 (`7d21151e`) reports API revision 69. It also still serves
+revision 31. Its handshake answers our hello with `api_revision: 31` and
+`api_server_revision: 69`. When no revision is shared, it closes with "no common
+API revision: server speaks 0 to 69". Rex 1.0.1 (`fd6318a2`) says "0 to 31".
+
+So the handshake decides compatibility:
+
+- The client asks for exactly revision 31. The welcome must agree on 31.
+- `server.status` reports the newest revision a server speaks. Below 31 is
+  refused. Above 31 is not.
+- The server version is information. The doctor marks one outside
+  `TESTED_SERVER_VERSIONS` as `untested`.
+- "No common API revision" is `Error::NoSharedRevision`, which is
+  `incompatible_api`. Before, it read as refused access.
+- Method, identity and snapshot format checks are unchanged.
+- A saved device holds the host and account, not the version. An upgrade in place
+  still matches it. Requests already out are not repeated, because the instance
+  in the verified pin changes.
+
+| Check, on 1.0.1 and on 1.1.0-preview.4 | Result |
+| --- | --- |
+| `probe-rex-macos.sh` (roster, identity, layout moves, restart) | passed on both |
+| `probe-rex-macos.sh --startup` | passed on both |
+| `probe-rex-macos.sh --terminal` (history, cells, modes, replies, create) | passed on both |
+| Native window, SSH and Tailscale against 1.1.0-preview.4 | **not_run** |
+
 ## Pinned inputs
 
 | Input | Value | Where |
 | --- | --- | --- |
 | Base | `origin/main` at `ff837f8865`, branch `feat/1061-rex-capabilities` | this slice |
 | API revision | `31` | `EXPECTED_API_REVISION` in `crates/spaceport-control-protocol/src/protocol/rex.rs`; `Principal::validate` in `crates/spaceport-rex-client/src/lib.rs`; `Control::open_at` hello in `crates/spaceport-rex-client/src/control/mod.rs` |
-| Server version | `1.0.1` | `EXPECTED_SERVER_VERSION` in `protocol/rex.rs`; `Principal::validate` |
+| Server version | `1.0.1` until #1715 | `TESTED_SERVER_VERSIONS` in `protocol/rex.rs` |
 | Control protocol | `rex.control.v1` | `PROTOCOL` in `crates/spaceport-rex-client/src/control/mod.rs` |
 | Terminal data protocol | `rex.data.terminal.v1` | `crates/spaceport-rex-client/src/control/attachment.rs` |
 | Roster fixture | `evidence/rex-revision-31.json` | every compat and roster fixture |
@@ -33,8 +64,8 @@ apply, the first one the boundary reaches ends the read.
 
 | Difference a device answers with | Refused as | Symbol | Effect on the device |
 | --- | --- | --- | --- |
-| `api_revision` other than 31 on a roster or pin | `Error::Incompatible(reported)` | `Principal::validate`, `crates/spaceport-rex-client/src/lib.rs` | the read fails whole; no session or block is kept |
-| `rex_version` other than 1.0.1 | `Error::Version` | `Principal::validate` | the same |
+| `api_revision` below 31 on a roster or pin | `Error::Incompatible(reported)` | `Principal::validate`, `crates/spaceport-rex-client/src/lib.rs` | the read fails whole; no session or block is kept |
+| `rex_version` other than 1.0.1 | not refused since #1715 | `Principal::validate` | none; the doctor may say `untested` |
 | control handshake `welcome.api_revision != 31`, or hello echoed on another revision | `Error::Incompatible` | `Control::open_at`, `control/mod.rs` | the connection ends before a request is sent |
 | `server.version` and `server.status` disagree on the revision | `Error::Identity` | `control/projection.rs` (`Pin` verification) | the pin is not trusted |
 | saved record differs from the verified pin | `Error::Identity` via `Host::verify` | `crates/spaceport-gpui/src/rex/hosts.rs` | the device stops for the user; nothing is rewritten |
@@ -54,7 +85,7 @@ mapping from those errors to the diagnosis a report carries:
 | Diagnosis | Comes from |
 | --- | --- |
 | `ChangedIdentity` | `Error::Untrusted`, `Error::Identity`, SSH identity or pin refusal |
-| `IncompatibleApi` | `Error::Incompatible`, `Error::Version`, `Error::MissingMethod`, `control::Error::Unsupported`, SSH pin wrapping a version or revision error |
+| `IncompatibleApi` | `Error::Incompatible`, `Error::NoSharedRevision`, `Error::MissingMethod`, `control::Error::Unsupported`, SSH pin wrapping a revision error |
 | `AuthorizationDenied` | `control::Error::Denied`, `Refused(401 \| 403)` |
 | `Unreachable` | every other error |
 | `StaleRoster` | a loss after a roster stood; the last verified state stays |
@@ -89,7 +120,7 @@ encodes are:
 ### The "where safe" reading of §4
 
 `docs/11-rex-runtime-interfaces.md` §4 settles the policy for this slice: a
-missing method, another api revision or another server version refuses **that
+missing method, or a server that does not serve our revision, refuses **that
 device** as `Failure::IncompatibleApi`; it is not turned into a partly working
 device with a smaller action list, and no per-action subset compatibility is
 invented. "Where safe" means the differences that cannot change a read's
@@ -109,7 +140,7 @@ available for this slice.
 
 | Action | Proof required (`doctor::abilities`) | Local unix (fixture) | Local unix (live, R0) | SSH forward (fixture) | SSH forward (live, R0) | Tailscale HTTPS | Mixed revisions (this slice) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Observe roster | standing verified roster | verified: control/replay/compat tests | verified: Mac probe, `--devices`, `--app` | verified: `ssh::tests`, `tests::watch`, control tests | verified: Mac→Linux probe | identity only (`rex-r0.md` "Direct and local devices"); roster **not_run** | revision 31 read; revision 30/32 refused `incompatible_api`; unknown fields kept |
+| Observe roster | standing verified roster | verified: control/replay/compat tests | verified: Mac probe, `--devices`, `--app` | verified: `ssh::tests`, `tests::watch`, control tests | verified: Mac→Linux probe | identity only (`rex-r0.md` "Direct and local devices"); roster **not_run** | revision 31 read; revision 30 refused `incompatible_api`; a newer server that still serves 31 is read (#1715); unknown fields kept |
 | Read screens | fresh screen sample | verified: surface/replay tests, picker panel tests | verified: Mac sidebar preview, `--devices` | verified: `probe-rex-ssh.sh --spaces` in R0 | verified: `--spaces` | **not_run** | roster without sample answers `no_sample` |
 | Send input | live input attachment | verified: attachment/input tests | verified: `--devices`, `--terminal` | verified: attachment tests | verified: `--check-terminal` | **not_run** | never granted from a snapshot: `no_attachment` |
 | Resize | live input attachment | verified: attachment resize tests | verified: `--desktop`, `--check-terminal` | verified: attachment tests | verified: `--check-terminal` (3 resize calls) | **not_run** | same refusal as input |

@@ -4,8 +4,8 @@
 //! the request New Workspace already makes: one `session.create` on the device
 //! the preset's binding resolved to, recorded as an intent before it is sent
 //! and reported as a receipt after. The caller refuses every preset whose
-//! preview names another step, so nothing larger reaches this module, and a
-//! lost reply is read back from the device's own roster instead of sent again.
+//! preview names another step, so nothing larger reaches this module.
+//! Only a receipt proves which workspace the launch created.
 
 use crate::{
     SpaceportWindow,
@@ -23,9 +23,11 @@ use spaceport_rex_runtime::operation::{self, Applied, Error, Intent, Receipt, Ti
 pub(crate) fn message(error: &Error) -> String {
     match error {
         Error::Busy | Error::Pending => error.to_string(),
-        // A launch has no workspace to be gone, so this arm is the same
-        // connection refusal as an unverified one.
-        Error::Gone | Error::Unverified => fl!("sidebar-rex-workspace-reconnect"),
+        // A launch has no workspace or tab to be gone, so these arms are the
+        // same connection refusal as an unverified one.
+        Error::Gone | Error::NoDestination | Error::TabGone | Error::Unverified => {
+            fl!("sidebar-rex-workspace-reconnect")
+        }
     }
 }
 
@@ -37,7 +39,8 @@ fn outcome(preset: &str, result: &Result<Applied, Receipt>) -> Flash {
         Ok(Applied::Created(_)) => {
             Flash::success(fl!("sidebar-rex-preset-launched", preset = preset))
         }
-        Ok(Applied::Ended(_)) | Err(Receipt::NeedsReview | Receipt::Unconfirmed(_)) => {
+        Ok(Applied::Ended(_) | Applied::Moved(_))
+        | Err(Receipt::NeedsReview | Receipt::Unconfirmed(_) | Receipt::DestinationGone) => {
             Flash::warning(fl!("sidebar-rex-workspace-unknown"))
         }
         Err(Receipt::Undispatched) => Flash::warning(fl!("sidebar-rex-workspace-reconnect")),
@@ -74,10 +77,8 @@ impl Monitor {
 }
 
 impl SpaceportWindow {
-    /// Ask Rex for the one workspace `preset` describes on `target`'s device,
-    /// exactly once. The request is recorded before it is sent, so a lost
-    /// reply is settled from the roster rather than asked for again, and a
-    /// second launch is refused while this one is out.
+    /// Record the launch before dispatch. Refuse a second launch until this
+    /// one finishes. Only a server with verified retry support gets a key.
     pub(crate) fn launch_rex_preset(
         &mut self,
         target: Option<&str>,

@@ -31,13 +31,13 @@
 //! retirement.
 
 use gpui::{prelude::*, *};
-use spaceport_client::protocol::{
-    ClientShellSnapshot, PaneSurfaceFrame, PaneSurfacePane, SurfaceRect,
-};
+use spaceport_client::protocol::{ClientShellSnapshot, PaneSurfaceFrame, PaneSurfacePane};
 use spaceport_settings::{Motion, StartingSize};
 
 mod actions;
 mod elision;
+mod geometry;
+mod handoff;
 mod interaction;
 #[cfg(test)]
 mod tests;
@@ -45,35 +45,24 @@ mod tooltip;
 mod wording;
 
 use super::SpaceportWindow;
-use super::find::{BAR_BUTTON, BAR_INSET, BAR_PADDING, BAR_WIDTH};
 use crate::i18n::fl;
 use crate::identity::{
     allocator::{Allocator, Owner},
     collision::Suffixes,
+    degrade::Governor,
     display::{Density, Role},
     fit::{self, Fit},
     gesture,
+    handoff::Handoff,
     label::{self, Label, Source, Words},
-    measure::{self, Placement, Rect},
+    measure::{Placement, Rect},
     owner,
     paint::{self, Ink},
     state::{self, Claim, Commit, Connection, Corner, FrameProof, Shown, Signals},
 };
 use crate::terminal::{CellMetrics, Selection};
 use crate::terminal_painter::Highlight;
-
-/// The widest the recovery card is laid out, and how far it stands off the
-/// frame's edges (`window/reconnecting.rs`'s own `MAX_WIDTH`).
-const CARD_WIDTH: f32 = 420.;
-const CARD_INSET: f32 = 16.;
-
-/// The find bar's own padding and border, and inside it the framed search
-/// field's: 4 px and 1 px at each level around one line of interface text
-/// (`window/find.rs`).
-const FIND_BAR_CHROME: f32 = 20.;
-
-/// The find bar's one-pixel border on each side (`window/find.rs`).
-const FIND_BAR_BORDER: f32 = 1.;
+use geometry::{box_of, card_column, corner_band, overlaps};
 
 /// What this window holds of the identity layer: the slots and suffixes it
 /// accepted, the owner the corner last committed, the fold it draws and the
@@ -103,14 +92,27 @@ pub(crate) struct Identity {
     explain: bool,
     /// The rung drawn last frame and how long a larger one has fitted (LY-02).
     fit: Fit,
+    /// The travel between the two densities MT-01's handoff is drawing, while
+    /// one is.
+    handoff: Option<Handoff>,
+    /// What the corner's own frames have cost, and what it has shed for it
+    /// (MT-02).
+    load: Governor,
     /// The motion clock this frame reads, set once a frame so that a reveal, the
     /// tooltip's dwell and the badge itself agree on one instant.
     now: std::time::Instant,
+    /// The plate the corner last drew, which a travel starts from and a change
+    /// of destination ends (MT-01): a press in hand or Peek blanks the frame,
+    /// not what the corner had shown.
+    plate: Option<Placement>,
     /// The plate the last frame drew, when it drew one: what the pointer presses
     /// and the tooltip describes.
     shown: Option<Placement>,
     /// The suffixes this window allocated its labels (ID-02).
     suffixes: Suffixes,
+    /// Whether a frame of a travelling handoff is already asked for on the
+    /// executor, at the reduced cadence (MT-02).
+    waiting: bool,
 }
 
 impl Default for Identity {
@@ -126,9 +128,13 @@ impl Default for Identity {
             drawn: None,
             explain: false,
             fit: Fit::default(),
+            handoff: None,
+            load: Governor::default(),
             now: crate::motion::now(),
+            plate: None,
             shown: None,
             suffixes: Suffixes::new(),
+            waiting: false,
         }
     }
 }
@@ -147,6 +153,9 @@ impl SpaceportWindow {
         self.identity.current = None;
         let drawn = self.draw_identity(surface, window, cx);
         self.identity.shown = drawn.as_ref().map(|(placement, _)| placement.clone());
+        if let Some((placement, _)) = &drawn {
+            self.identity.plate = Some(placement.clone());
+        }
         drawn.map(|(_, badge)| badge)
     }
 
@@ -168,11 +177,13 @@ impl SpaceportWindow {
         // Off is the shipped state, and it short-circuits before anything is
         // measured, as the model's own claim does (PRD PF-01).
         if !self.config.session_identity.enabled || self.zen_layout() {
+            self.identity.rest();
             return None;
         }
         let surface = surface?;
         let Some(pane) = self.identity_pane(surface) else {
             self.identity.control.stand_down();
+            self.identity.rest();
             return None;
         };
         let corner = self.corner(Some(surface));
@@ -180,6 +191,7 @@ impl SpaceportWindow {
         // the one that left stand down, while the explicit fold stays (ID-04).
         let Some(mut commit) = self.prepare_identity(pane) else {
             self.identity.control.stand_down();
+            self.identity.rest();
             return None;
         };
         let reduced_motion = self.identity_reduce_motion(cx);
@@ -189,6 +201,7 @@ impl SpaceportWindow {
         let Shown::Committed(_) = claim.shown else {
             self.identity.animates = false;
             self.identity.control.stand_down();
+            self.identity.rest();
             return None;
         };
         self.identity.animates = claim.animates;
@@ -227,12 +240,32 @@ impl SpaceportWindow {
         if decision.restoring {
             window.request_animation_frame();
         }
-        let placement = decision.placement?;
-        self.identity.current = Some(placement.clone());
+        // Nothing the corner can draw fits this frame, so nothing travels: the
+        // travel ends where the badge went (MT-01).
+        let Some(placement) = decision.placement else {
+            self.identity.rest();
+            return None;
+        };
         // Hide, Peek, the timed reveal, a press in hand and a selection drag
         // through the corner all take the badge's pixels and hit testing off
-        // the frame without changing what the ladder decided (PRD §06).
-        if self.identity.control.covered(self.selection_dragging()) {
+        // the frame without changing what the ladder decided (PRD §06). A badge
+        // nothing is looking at asks for no frames of its own: a covered corner
+        // that still travels a little is never asked to move.
+        let covered = self.identity.control.covered(self.selection_dragging());
+        // MT-01: the plate the corner draws is the one the ladder measured,
+        // unless the handoff is taking it to that one from the size before.
+        let drawn = self.step_identity_handoff(
+            &placement,
+            self.active && !reduced_motion,
+            !covered,
+            window,
+            cx,
+        );
+        // The rung a release in hand is measured against, which a resize
+        // remeasures and a travel does not: the travel cuts the same plate's
+        // shape, so a press made during one still lands (PRD §06, MT-01).
+        self.identity.current = Some(placement.clone());
+        if covered {
             return None;
         }
         let ink = Ink {
@@ -241,6 +274,7 @@ impl SpaceportWindow {
             project: &self.config.sidebar,
             text_size: self.config.ui.size,
             theme: &self.theme,
+            opaque: drawn.level.opaque(),
             tint: self.config.session_identity.tint,
         };
         let status = wording::focused_status(self);
@@ -255,7 +289,7 @@ impl SpaceportWindow {
                 this.toggle_identity_size(cx);
             }
         });
-        let badge = paint::badge(&placement, &ink)
+        let badge = paint::badge(&drawn.copy, Some(drawn.clip), &drawn.trail, &ink)
             .role(gpui::Role::Button)
             .aria_label(label)
             .aria_expanded(expanded)
@@ -264,7 +298,7 @@ impl SpaceportWindow {
             self.chrome_stop_ring(crate::window::chrome_focus::Region::Identity, badge, ring);
         let tooltip = self.identity_tooltip(&placement, self.identity.now);
         Some((
-            placement,
+            drawn.plate(),
             div()
                 .debug_selector(move || selector.into())
                 .absolute()
@@ -278,6 +312,41 @@ impl SpaceportWindow {
     #[cfg(test)]
     pub(crate) fn identity_animates(&self) -> bool {
         self.identity.animates
+    }
+
+    /// Whether the corner's travel is still moving this frame (MT-01).
+    #[cfg(test)]
+    pub(crate) fn identity_moving(&self) -> bool {
+        self.identity
+            .handoff
+            .as_ref()
+            .is_some_and(|travel| travel.moving(self.identity.now))
+    }
+
+    /// The identity the badge is drawing: the words a reader sees on the frame,
+    /// which a tab and a plate both carry.
+    #[cfg(test)]
+    pub(crate) fn identity_drawn_label(&self) -> Option<(String, Owner)> {
+        self.identity.shown.as_ref().map(|plate| {
+            (
+                plate.display.commit.label.headline.clone(),
+                plate.display.commit.owner.clone(),
+            )
+        })
+    }
+
+    /// What the corner's own frames have cost, and what it has shed for it
+    /// (MT-02).
+    #[cfg(test)]
+    pub(crate) fn identity_level(&self) -> crate::identity::degrade::Level {
+        self.identity.load.level()
+    }
+
+    /// Poses the level MT-02's order reaches, which a test that must observe one
+    /// rung reads rather than timing a forced heavy run frame by frame.
+    #[cfg(test)]
+    pub(crate) fn identity_pose_level(&mut self, level: crate::identity::degrade::Level) {
+        self.identity.load.pose(level);
     }
 
     /// The rung the badge's fold asks the ladder for: this window's own state,
@@ -773,31 +842,6 @@ impl SpaceportWindow {
         }
         obstacles
     }
-
-    /// The box the find bar draws over its searched pane: the plate at the
-    /// pane's upper right, `BAR_INSET` in from its edges, `BAR_WIDTH` wide or as
-    /// narrow as the pane lets it flex, and one line of interface text inside
-    /// its padding and border (`window/find.rs`). The plate clips its children
-    /// and the count elides, so this box is the whole painted extent.
-    fn find_bar_box(&self, surface: &PaneSurfaceFrame, metrics: CellMetrics) -> Option<Rect> {
-        let bar = self.find.as_ref()?;
-        let pane = surface
-            .panes
-            .iter()
-            .find(|pane| pane.pane_id == bar.pane_id())?;
-        let width =
-            (f32::from(pane.rect.width) * metrics.width - 2. * BAR_INSET).clamp(0., BAR_WIDTH);
-        let height = (self.config.ui.line_height() + FIND_BAR_CHROME)
-            .max(BAR_BUTTON + 2. * BAR_PADDING + 2. * FIND_BAR_BORDER);
-        Some(Rect::new(
-            f32::from(pane.rect.x.saturating_add(pane.rect.width)) * metrics.width
-                - BAR_INSET
-                - width,
-            f32::from(pane.rect.y) * metrics.height + BAR_INSET,
-            width,
-            height,
-        ))
-    }
 }
 
 /// The commit for `owner` from the labels the window already read, allocating
@@ -821,45 +865,6 @@ fn commit_from(
     })
 }
 
-/// The box the badge could occupy in `pane` at its largest rung, insets
-/// included: what LY-03 and LY-01 subtract a surface from only when the corner
-/// would draw over it.
-fn corner_band(inner: SurfaceRect, metrics: CellMetrics) -> Rect {
-    let plate = Density::Expanded.metrics();
-    Rect::new(
-        f32::from(inner.x.saturating_add(inner.width)) * metrics.width
-            - plate.width
-            - measure::INSET,
-        f32::from(inner.y) * metrics.height,
-        plate.width + measure::INSET,
-        plate.height + measure::INSET,
-    )
-}
-
-/// The column the recovery card stands in. It is centred in the frame and its
-/// height depends on words this window cannot measure before the card lays out,
-/// so the corner treats the whole column as taken.
-fn card_column(surface: &PaneSurfaceFrame, metrics: CellMetrics) -> Rect {
-    let width = f32::from(surface.frame.width) * metrics.width;
-    let column = CARD_WIDTH + 2. * CARD_INSET;
-    Rect::new(
-        (width - column) / 2.,
-        0.,
-        column,
-        f32::from(surface.frame.height) * metrics.height,
-    )
-}
-
-/// `bounds` as the corner's own rectangle.
-fn box_of(bounds: Bounds<Pixels>) -> Rect {
-    Rect::new(
-        f32::from(bounds.origin.x),
-        f32::from(bounds.origin.y),
-        f32::from(bounds.size.width),
-        f32::from(bounds.size.height),
-    )
-}
-
 /// The pixels one tinted cell of the frame covers, as the corner's rectangle:
 /// columns run across in cell widths, then the row down in cell heights.
 pub(super) fn hit_box(hit: &Highlight, metrics: CellMetrics) -> Rect {
@@ -870,14 +875,6 @@ pub(super) fn hit_box(hit: &Highlight, metrics: CellMetrics) -> Rect {
         f32::from(columns) * metrics.width,
         metrics.height,
     )
-}
-
-/// Whether the two rectangles share any area at all.
-fn overlaps(left: Rect, right: Rect) -> bool {
-    left.left < right.right
-        && right.left < left.right
-        && left.top < right.bottom
-        && right.top < left.bottom
 }
 
 /// The debug selector the rung drawn is read back by: a test asks which rung the

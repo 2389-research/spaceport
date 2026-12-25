@@ -19,10 +19,12 @@ use serde::{Deserialize, Serialize};
 
 /// Bumped when a reported field changes shape or meaning.
 pub const DOCTOR_SCHEMA: u32 = 2;
-/// The api revision and server version this client speaks; a device reporting
-/// anything else is incompatible, whatever else it answers.
+/// The api revision this client speaks. A newer server that still serves it
+/// works, whatever its own newest revision and version are.
 pub const EXPECTED_API_REVISION: u32 = 31;
-pub const EXPECTED_SERVER_VERSION: &str = "1.0.1";
+/// The server versions checked against a real server. Any other one that agrees
+/// on the revision still connects, and the doctor says it is untested.
+pub const TESTED_SERVER_VERSIONS: &[&str] = &["1.0.1", "1.1.0-preview.4"];
 /// How long a doctor may take when it probes, and so how long its request
 /// waits before it answers with what it has.
 pub const DOCTOR_PROBE_WAIT_SECONDS: u64 = 25;
@@ -69,6 +71,23 @@ pub enum RexOp {
         session_id: String,
         /// The device that owns the workspace, as `list` reports it. Absent,
         /// one device must own it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<String>,
+    },
+    /// Move one tab to another workspace on the same device and report the
+    /// receipt for that request. That is one `session.transfer_window`,
+    /// written once; a lost reply is read back from a fresh roster and never
+    /// replayed. Both workspaces are on the device the request names, because
+    /// a tab cannot cross devices.
+    MoveTab {
+        /// The workspace the tab is in now, and its ID in Rex.
+        session_id: String,
+        /// The tab's own Rex window ID, from the same workspace.
+        window_id: String,
+        /// The workspace asked to take the tab, on the same device.
+        to_session_id: String,
+        /// The device that owns both workspaces, as `list` reports it. Absent,
+        /// one device must own them.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         target: Option<String>,
     },
@@ -145,6 +164,7 @@ impl RexOp {
             | Self::Agents {}
             | Self::Focus { .. }
             | Self::End { .. }
+            | Self::MoveTab { .. }
             | Self::Doctor { probe: false, .. }
             | Self::Attention { .. }
             | Self::Acknowledge { .. }
@@ -191,7 +211,8 @@ pub enum Failure {
     /// The server is not the account, host or instance the saved device
     /// recorded, or its peer is not the local or tailnet identity required.
     ChangedIdentity,
-    /// The server speaks another api revision, server version or method set.
+    /// The server does not serve this client's api revision, or lacks a method
+    /// it needs.
     IncompatibleApi,
     /// The connection ended with an earlier roster standing, so what a pane
     /// shows is the last verified state and not the server's.
@@ -229,8 +250,8 @@ pub enum State {
     Disconnected,
 }
 
-/// What this client needs and the device does not provide now. A missing
-/// api revision or server version is a [`Failure::IncompatibleApi`] instead:
+/// What this client needs and the device does not provide now. A server
+/// without the api revision is a [`Failure::IncompatibleApi`] instead:
 /// without them no roster is verified at all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -447,6 +468,9 @@ pub enum Effect {
     CreateWorkspace,
     /// End one existing workspace and everything running in it.
     EndWorkspace,
+    /// Move one tab, with the blocks it holds, into another workspace on the
+    /// same device. Nothing is created or ended: both workspaces stay.
+    TransferWindow,
 }
 
 /// One mutation's operation, recorded before dispatch: the window's own word

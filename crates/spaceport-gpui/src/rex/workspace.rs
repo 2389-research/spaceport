@@ -200,7 +200,7 @@ impl SpaceportWindow {
             Ok(_) => fl!("sidebar-rex-workspace-missing"),
             Err(Receipt::Undispatched) => fl!("sidebar-rex-workspace-reconnect"),
             Err(Receipt::Rejected) => fl!("sidebar-rex-workspace-refused"),
-            Err(Receipt::NeedsReview | Receipt::Unconfirmed(_)) => {
+            Err(Receipt::NeedsReview | Receipt::Unconfirmed(_) | Receipt::DestinationGone) => {
                 fl!("sidebar-rex-workspace-unknown")
             }
         };

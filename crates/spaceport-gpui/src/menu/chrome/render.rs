@@ -39,7 +39,7 @@ impl SpaceportWindow {
                 }
             }))
         });
-        let panel = self.menu_page_body(page, &layer, panel, cx);
+        let panel = self.menu_page_body(page, &layer, panel, window, cx);
         #[cfg(any(windows, test, feature = "integration-test"))]
         let panel = self.menu_panel_cover(&layer, panel);
         let panel = self.menu_panel_shield(&layer, panel);
@@ -129,6 +129,7 @@ impl SpaceportWindow {
         page: Page,
         layer: &Layer,
         panel: Stateful<Div>,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let mut panel = panel;
@@ -168,8 +169,22 @@ impl SpaceportWindow {
             panel = panel.child(self.render_host_menu(cx));
         } else if page == Page::MoveTab {
             panel = self.render_tab_move_picker(panel, cx);
+        } else if page == Page::RexTab {
+            // A Rex tab's menu is Rex's own; the runtime it draws runs on
+            // macOS and Linux alone.
+            #[cfg(any(target_os = "macos", target_os = "linux", test))]
+            {
+                panel = panel.child(self.render_rex_tab_menu(cx));
+            }
+        } else if page == Page::RexMoveTab {
+            #[cfg(any(target_os = "macos", target_os = "linux", test))]
+            {
+                panel = panel.child(self.render_rex_move_picker(cx));
+            }
         } else if matches!(page, Page::Tab | Page::RenameTab) {
             panel = panel.child(self.render_tab_menu(cx));
+        } else if page == Page::TabPanes {
+            panel = panel.child(self.render_tab_panes(window, cx));
         } else if page == Page::Group {
             panel = self.render_group_menu(panel, cx);
         } else if page == Page::MovePane {
@@ -238,7 +253,10 @@ impl SpaceportWindow {
                 | Page::RenameDevice
                 | Page::RenamePane
                 | Page::RenameTab
+                | Page::RexMoveTab
+                | Page::RexTab
                 | Page::Tab
+                | Page::TabPanes
                 | Page::Themes
                 | Page::VersionMismatch
                 | Page::Workspace => {}

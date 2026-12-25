@@ -220,6 +220,7 @@ pub fn request(command: Command, snapshot: &ClientShellSnapshot) -> Option<(Meth
         // These need state beyond the snapshot, such as the sidebar's order
         // or a dialog, so the window runs them.
         | Command::RenameTab
+        | Command::ShowTabPanes
         | Command::ReopenClosedTab
         | Command::LastPane
         | Command::Back
@@ -234,6 +235,7 @@ pub fn request(command: Command, snapshot: &ClientShellSnapshot) -> Option<(Meth
         | Command::RenameWorkspace
         | Command::MoveWorkspaceUp
         | Command::MoveWorkspaceDown
+        | Command::MoveWorkspaceToNewWindow
         | Command::PreviousAgent
         | Command::NextAgent
         | Command::AgentNumber(_)

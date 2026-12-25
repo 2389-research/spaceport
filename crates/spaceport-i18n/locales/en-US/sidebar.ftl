@@ -16,6 +16,9 @@ sidebar-rex-input-failed = Rex · Read only · Input stopped. Click to retry.
 # A second window showing the pane the keys are already in: it paints the
 # same stream, and a click there takes them.
 sidebar-rex-input-elsewhere = Rex · Read only · Another window has the keyboard. Click to type here.
+# The pane's tab moved to another workspace and its stream was reopened there:
+# nothing typed reaches the shell until that stream paints its first frame.
+sidebar-rex-input-reopening = Rex · Reopening the stream
 sidebar-rex-workspace-pending = Creating a Rex workspace…
 sidebar-rex-workspace-reconnect = Reconnect the Rex device before creating a workspace.
 sidebar-rex-workspace-missing = Rex created the workspace. Reconnect to refresh the list.
@@ -48,6 +51,9 @@ sidebar-rex-denied = Access denied
 sidebar-rex-failed = Connection failed
 sidebar-rex-connecting = Connecting…
 sidebar-rex-empty = No terminals
+# The workspace left behind by its only tab moving away: Rex keeps it, and
+# nothing was closed to empty it.
+sidebar-rex-space-emptied = This workspace is empty. Its only tab moved to { $other }. The workspace still exists and is not ended — nothing was closed.
 # The Rex surface after its device was disconnected, until the user picks
 # where the keyboard should go.
 sidebar-rex-choose = Select a device or Herdr to type
@@ -63,6 +69,16 @@ sidebar-rex-no-report = No report
 sidebar-rex-unknown = Unknown
 sidebar-rex-unsupported = Unsupported
 sidebar-rex-detached = Detached
+# The workspace this window gave to another window: it draws no terminal until
+# one of the two windows takes the workspace back.
+sidebar-rex-moved = Rex · open in another window
+sidebar-rex-moved-body = { $workspace } is open in another window. Type there, or bring it back here.
+sidebar-rex-moved-back = Bring It Back Here
+# The torn-off window's tab menu: back to the window the workspace left.
+sidebar-rex-move-back = Move to Original Window
+# Under that row, for the rows a strip's menu offers a Herdr tab and a Rex one
+# has no verified request for.
+sidebar-rex-tab-note = The strip's other rows change Rex's layout, which this client has verified no request for.
 # What a screen reader calls each list.
 sidebar-label = Sidebar
 sidebar-workspaces-label = Workspaces

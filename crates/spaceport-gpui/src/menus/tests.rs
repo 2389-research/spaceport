@@ -399,6 +399,7 @@ fn hide_and_minimize_are_macos_only() {
         action_names(window),
         [
             "New Window",
+            "Move Workspace to New Window",
             "Cycle Through Windows",
             "Close Window",
             "Logs"

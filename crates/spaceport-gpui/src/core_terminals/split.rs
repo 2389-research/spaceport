@@ -10,7 +10,7 @@ use crate::{
     tab_layout::panes::{PaneChrome, PaneContext, PaneFace},
 };
 use gpui::{prelude::*, *};
-use spaceport_backend::TerminalId;
+use spaceport_backend::{TerminalId, TerminalInfo};
 use spaceport_client::protocol::AgentStatus;
 use spaceport_panes::{Axis, Node, Share};
 
@@ -324,6 +324,18 @@ impl SpaceportWindow {
             false => info.map_or(AgentStatus::Unknown, |info| info.agent),
         };
         (title, status)
+    }
+
+    /// What the window knows of one of a tab's panes: herdr-core's report,
+    /// and the title and status its chrome shows.
+    pub(crate) fn core_pane_facts<'a>(
+        &'a self,
+        tab: TabId,
+        terminal: &TerminalId,
+        cx: &App,
+    ) -> (Option<&'a TerminalInfo>, String, AgentStatus) {
+        let (title, status) = self.core_pane_label(PaneOwner::Tab(tab), terminal, cx);
+        (self.core_terminals.infos.get(terminal), title, status)
     }
 
     /// The status dots as the window's tabs and sidebar draw them.

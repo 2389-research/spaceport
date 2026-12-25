@@ -547,6 +547,8 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) {
         if !self.config.focus_follows_mouse
+            // The way from a tab to its card crosses the panes beneath it.
+            || self.tab_cards.is_open()
             || self.rex_visible(cx)
             || !window.is_window_active()
             || !self.focus.is_focused(window)

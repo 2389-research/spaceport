@@ -19,7 +19,7 @@ fn device(id: &str) -> Device {
         state: State::Stale,
         failure: Some(Failure::StaleRoster),
         api_revision: Some(EXPECTED_API_REVISION),
-        rex_version: Some(EXPECTED_SERVER_VERSION.into()),
+        rex_version: Some(TESTED_SERVER_VERSIONS[0].into()),
         capability_gaps: Vec::new(),
         abilities: Vec::new(),
         last_verified: Some(LastVerified {
@@ -141,6 +141,12 @@ fn only_a_probe_waits() {
         },
         RexOp::End {
             session_id: "s".into(),
+            target: None,
+        },
+        RexOp::MoveTab {
+            session_id: "s".into(),
+            window_id: "w".into(),
+            to_session_id: "t".into(),
             target: None,
         },
         RexOp::Attention {
@@ -431,5 +437,40 @@ fn a_receipt_carries_the_operation_it_answers_and_reads_an_older_record() {
     assert_eq!(
         serde_json::to_string(&end_operation).unwrap(),
         r#"{"id":"op2","target":"0123456789abcdef","effect":"end_workspace"}"#
+    );
+    let move_operation = Operation {
+        id: "op3".into(),
+        target: "0123456789abcdef".into(),
+        effect: Effect::TransferWindow,
+    };
+    assert_eq!(
+        serde_json::to_string(&move_operation).unwrap(),
+        r#"{"id":"op3","target":"0123456789abcdef","effect":"transfer_window"}"#
+    );
+}
+
+#[test]
+fn a_move_tab_request_names_both_workspaces_and_the_tab() {
+    assert_eq!(
+        serde_json::to_string(&Request::Rex(call(RexOp::MoveTab {
+            session_id: "s1".into(),
+            window_id: "w1".into(),
+            to_session_id: "s2".into(),
+            target: Some("lab".into()),
+        })))
+        .unwrap(),
+        r#"{"method":"rex","caller":{"pane_id":null,"workspace_id":null,"daemon_socket":null},"op":{"op":"move_tab","session_id":"s1","window_id":"w1","to_session_id":"s2","target":"lab"}}"#
+    );
+    // A caller that names no device leaves the field out, so one device must
+    // own both workspaces.
+    assert_eq!(
+        serde_json::to_string(&Request::Rex(call(RexOp::MoveTab {
+            session_id: "s1".into(),
+            window_id: "w1".into(),
+            to_session_id: "s2".into(),
+            target: None,
+        })))
+        .unwrap(),
+        r#"{"method":"rex","caller":{"pane_id":null,"workspace_id":null,"daemon_socket":null},"op":{"op":"move_tab","session_id":"s1","window_id":"w1","to_session_id":"s2"}}"#
     );
 }

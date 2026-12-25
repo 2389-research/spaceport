@@ -54,6 +54,7 @@ mod server_keys;
 mod sound;
 mod status_bar;
 pub(crate) mod system_notifications;
+pub(crate) mod tab_card;
 mod tab_drag;
 #[cfg(target_os = "macos")]
 mod tab_float;
@@ -120,6 +121,9 @@ pub(crate) struct SpaceportWindow {
     pub(crate) _notification_mutes: Subscription,
     pub(crate) _poll: Task<()>,
     pub(crate) _prefix_interceptor: Subscription,
+    /// Hands back the workspace a closed window held for this one.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    pub(crate) _rex_give_back: Subscription,
     /// Gives a closed window's Rex surface back to its device.
     #[cfg(any(target_os = "macos", target_os = "linux", test))]
     pub(crate) _rex_surface: Subscription,
@@ -408,6 +412,8 @@ pub(crate) struct SpaceportWindow {
     /// Notified in place of this view by a surface-only update, which redraws
     /// the window while the cached sidebar keeps its layout.
     pub(crate) surface_signal: Entity<SurfaceSignal>,
+    /// The card over the tab the pointer rests on; see `window::tab_card`.
+    pub(crate) tab_cards: tab_card::TabCards,
     /// A press on a tab that may lift it for reordering.
     pub(crate) tab_drag: Option<tab_drag::TabDrag>,
     pub(crate) terminal_mouse: Option<mouse::Gesture>,
@@ -465,6 +471,19 @@ impl SpaceportWindow {
             .is_some_and(|monitor| monitor.shows(self.window_id));
         #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
         false
+    }
+
+    /// Whether this window's one group is Rex's alone: the device surface it
+    /// draws, or the state of the workspace it gave to another window. The
+    /// strip lists no Herdr tabs either way, and the body is the Rex one.
+    pub(crate) fn rex_strip(&self, cx: &App) -> bool {
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
+        return self.rex_visible(cx) || self.rex_moved(cx).is_some();
+        #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
+        {
+            let _ = cx;
+            false
+        }
     }
 
     /// Gives this window's hold on the Rex surfaces back when the window goes
@@ -803,6 +822,7 @@ impl SpaceportWindow {
         );
         self.poll_device_setup(window, cx);
         self.poll_hover_menu(std::time::Instant::now(), window, cx);
+        self.poll_tab_card(std::time::Instant::now(), window, cx);
         let now = std::time::Instant::now();
         let notices_expired = self.expire_status_notices(now);
         if self.tick_flash(now) || notices_expired {

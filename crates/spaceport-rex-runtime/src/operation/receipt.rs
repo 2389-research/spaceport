@@ -27,6 +27,13 @@ pub(super) fn of(intent: &Intent, result: &Result<Applied, Receipt>) -> Record {
             "The workspace ended on Rex; `spaceport rex list` no longer lists it.".into(),
             operation,
         ),
+        Ok(Applied::Moved(to)) => record(
+            Outcome::Applied,
+            None,
+            subject,
+            format!("The tab is in {to} on Rex; `spaceport rex list` names it there."),
+            operation,
+        ),
         Err(Receipt::Undispatched) => record(
             Outcome::Undispatched,
             None,
@@ -37,6 +44,9 @@ pub(super) fn of(intent: &Intent, result: &Result<Applied, Receipt>) -> Record {
                 }
                 Effect::EndWorkspace => {
                     "Nothing was ended. Reconnect the device in Devices, then ask again."
+                }
+                Effect::TransferWindow => {
+                    "Nothing moved. Reconnect the device in Devices, then ask again."
                 }
             }
             .into(),
@@ -54,6 +64,14 @@ pub(super) fn of(intent: &Intent, result: &Result<Applied, Receipt>) -> Record {
             None,
             subject,
             "Read `spaceport rex list` before asking again; the request may still be running."
+                .into(),
+            operation,
+        ),
+        Err(Receipt::DestinationGone) => record(
+            Outcome::NeedsReview,
+            None,
+            subject,
+            "The destination workspace left the list; read `spaceport rex list` before asking again."
                 .into(),
             operation,
         ),
@@ -83,6 +101,10 @@ pub(super) fn refused(error: Error) -> Record {
         Error::Gone => {
             "The workspace is no longer listed; `spaceport rex list` shows what remains."
         }
+        Error::NoDestination => {
+            "The destination workspace is no longer listed; `spaceport rex list` shows what remains."
+        }
+        Error::TabGone => "The tab is no longer there; `spaceport rex list` shows where it is now.",
         Error::Unverified => "Connect a Rex device in Devices, then ask again.",
     };
     record(Outcome::Refused, None, None, next.into(), None)
@@ -98,6 +120,9 @@ pub(super) fn in_flight(intent: &Intent) -> Record {
         }
         Effect::EndWorkspace => {
             "Wait for Rex to answer; `spaceport rex list` stops naming the workspace once it ends."
+        }
+        Effect::TransferWindow => {
+            "Wait for Rex to answer; `spaceport rex list` names the tab in its new workspace once it moves."
         }
     };
     record(
@@ -115,7 +140,7 @@ pub(super) fn none() -> Record {
         Outcome::None,
         None,
         None,
-        "Ask for a New Workspace or end a workspace in the Rex window; this receipt says what became of it."
+        "Ask for a New Workspace, end a workspace or move a tab in the Rex window; this receipt says what became of it."
             .into(),
         None,
     )
