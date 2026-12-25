@@ -12,8 +12,8 @@ fn require_a_supported_unambiguous_peer() {
     let peer = decode(&identity).unwrap();
     assert_eq!(peer.principal.uid, Some(501));
     for (path, invalid) in [
-        ("/api_revision", json!(32)),
-        ("/rex_version", json!("2")),
+        ("/api_revision", json!(30)),
+        ("/rex_version", json!("")),
         ("/account", json!("")),
         ("/host_id", json!("\n")),
         ("/instance_id", json!(" ")),

@@ -19,8 +19,8 @@ bug to file and this document is the claim to re-derive.
 | --- | --- | --- |
 | Control protocol | `rex.control.v1` | `crates/spaceport-rex-client/src/control/mod.rs` |
 | Terminal data protocol | `rex.data.terminal.v1` | `crates/spaceport-rex-client/src/control/attachment.rs` |
-| API revision | `31` | `Principal::validate` in `crates/spaceport-rex-client/src/lib.rs` |
-| Server version | `1.0.1` | the same check |
+| API revision | `31`, agreed in the handshake | `API_REVISION` in `crates/spaceport-rex-client/src/lib.rs`; `Control::open_reading` |
+| Server version | any; `1.0.1` and `1.1.0-preview.4` are checked | `TESTED_SERVER_VERSIONS` in `crates/spaceport-control-protocol/src/protocol/rex.rs` |
 | Terminal snapshot | Ghostty snapshot v1, primary screen | `crates/spaceport-rex-client/src/surface/snapshot.rs` |
 | Recorded capture | `replay::fixture::FORMAT` = 1 (test-only harness) | `crates/spaceport-rex-client/src/replay/fixture.rs` |
 | Doctor report | `DOCTOR_SCHEMA` = 2 | `crates/spaceport-control-protocol/src/protocol/rex.rs` |
@@ -28,8 +28,10 @@ bug to file and this document is the claim to re-derive.
 | Watch change line | `rex.change.v3` | `crates/spaceport-gpui/src/control/client/rex/watch.rs` |
 
 Negotiation is per device, not per app run: one window can observe a device on this build, one
-upgraded first and one still behind, and each answers for itself. A device on another revision,
-version or method set is `incompatible_api` for that device alone.
+upgraded first and one still behind, and each answers for itself. A device that does not serve
+revision 31, or lacks a method, is `incompatible_api` for that device alone. A newer server
+reports its own newest revision and still serves ours, so neither that number nor its version
+refuses it. See [the version matrix](../evidence/rex-version-matrix.md#newer-servers--1715).
 
 ## 2. One owner per responsibility
 
@@ -96,8 +98,8 @@ buttons on the same values. Three rules:
   allowed because of it.
 - One proof never substitutes for another: a roster is not proof that a key reaches a shell, so
   `input`, `resize` and `history` answer `no_attachment` on a device that can only be read.
-- A missing method or another revision is `incompatible_api` for that device, not a partly working
-  device with a smaller action list.
+- A missing method, or a server that does not serve our revision, is `incompatible_api` for that
+  device, not a partly working device with a smaller action list.
 
 ## 5. Errors
 
@@ -110,7 +112,7 @@ variants:
 | --- | --- | --- |
 | `ChangedIdentity` | `Error::Untrusted`, `Error::Identity` | keeps the last verified state and asks the user to connect again |
 | `AuthorizationDenied` | `control::Error::Denied`, `Refused(401 \| 403)` | the same |
-| `IncompatibleApi` | `Incompatible`, `Version`, `MissingMethod`, `Unsupported` | the same |
+| `IncompatibleApi` | `Incompatible`, `NoSharedRevision`, `MissingMethod`, `Unsupported` | the same |
 | `Unreachable` | every other error | a first attempt that verified nothing waits for the user; one that follows a roster is the retry below |
 | `StaleRoster` | a loss after a roster stood | keeps the cells, retries on the recovery rule |
 | `TerminalOnly` | the screen or input channel, not the roster | keeps the device, repairs the pane |

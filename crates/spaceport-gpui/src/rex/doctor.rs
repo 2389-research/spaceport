@@ -357,7 +357,10 @@ pub(crate) fn transport_of(target: &str) -> Option<Transport> {
 pub(crate) fn failure(error: &Error) -> Failure {
     match error {
         Error::Ssh(spaceport_rex_client::ssh::Error::InvalidPin(cause))
-            if matches!(cause.as_ref(), Error::Version | Error::Incompatible(_)) =>
+            if matches!(
+                cause.as_ref(),
+                Error::NoSharedRevision | Error::Incompatible(_)
+            ) =>
         {
             Failure::IncompatibleApi
         }
@@ -367,7 +370,7 @@ pub(crate) fn failure(error: &Error) -> Failure {
             spaceport_rex_client::ssh::Error::Identity
             | spaceport_rex_client::ssh::Error::InvalidPin(_),
         ) => Failure::ChangedIdentity,
-        Error::Incompatible(_) | Error::Version | Error::MissingMethod(_) => {
+        Error::Incompatible(_) | Error::NoSharedRevision | Error::MissingMethod(_) => {
             Failure::IncompatibleApi
         }
         // The server answered and does not serve a method this client asked
@@ -471,7 +474,7 @@ fn next_steps(devices: &[Device]) -> Vec<String> {
                 "{id}: the server or account is not the one saved for it; confirm it, then add the device again in Devices."
             )),
             Some(Failure::IncompatibleApi) => steps.push(format!(
-                "{id}: update Rex there or this Spaceport; the api revision or server version differs."
+                "{id}: update Rex there or this Spaceport; they share no API revision, or that Rex lacks a method this app needs."
             )),
             Some(Failure::StaleRoster) => steps.push(format!(
                 "{id}: reconnect it in Devices; its panes show the last verified state until then."

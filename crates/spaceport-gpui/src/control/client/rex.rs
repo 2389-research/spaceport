@@ -71,8 +71,8 @@ pub(super) mod watch {
 use super::{Context, Output, exit, unexpected};
 use crate::control::protocol::rex::Receipt as Record;
 use crate::control::protocol::rex::{
-    Ability, DoctorReport, Effect, Failure, Outcome, ProbeResult, RecoveryOutcome, Transport,
-    Verdict,
+    Ability, DoctorReport, Effect, Failure, Outcome, ProbeResult, RecoveryOutcome,
+    TESTED_SERVER_VERSIONS, Transport, Verdict,
 };
 use crate::control::protocol::{Request, Response, RexOp};
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
@@ -281,6 +281,9 @@ pub(super) fn doctor(report: &DoctorReport) -> crate::Result<Output> {
         );
         if let (Some(version), Some(revision)) = (&device.rex_version, device.api_revision) {
             let _ = write!(text, "\n  version {}  api {revision}", field(version));
+            if !TESTED_SERVER_VERSIONS.contains(&version.as_str()) {
+                text.push_str("  untested");
+            }
         }
         if let Some(verified) = device.last_verified {
             let _ = write!(text, "\n  updated {} ago", age(verified.age_seconds));

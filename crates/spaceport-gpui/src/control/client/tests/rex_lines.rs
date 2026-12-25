@@ -94,7 +94,7 @@ fn doctor_device(id: &str, state: wire::State) -> wire::Device {
         state,
         failure: None,
         api_revision: Some(wire::EXPECTED_API_REVISION),
-        rex_version: Some(wire::EXPECTED_SERVER_VERSION.into()),
+        rex_version: Some(wire::TESTED_SERVER_VERSIONS[0].into()),
         capability_gaps: Vec::new(),
         abilities: Vec::new(),
         last_verified: Some(wire::LastVerified {
@@ -349,4 +349,26 @@ fn a_device_entry_tolerates_fields_from_another_app_build() {
         "Rex live  observed 1\nlab  disconnected\n  refused  input: no_roster"
     );
     assert_eq!(output.json, report);
+}
+
+#[test]
+fn rex_doctor_marks_a_server_version_nobody_checked() {
+    let mut device = doctor_device("d1", wire::State::Live);
+    device.api_revision = Some(80);
+    device.rex_version = Some("1.2.0".into());
+    let report = doctor_report(wire::Verdict::Healthy, vec![device]);
+    let output = rex::doctor(&report).unwrap();
+    assert!(
+        output
+            .text
+            .contains("\n  version 1.2.0  api 80  untested\n"),
+        "{}",
+        output.text
+    );
+    for version in wire::TESTED_SERVER_VERSIONS {
+        let mut device = doctor_device("d1", wire::State::Live);
+        device.rex_version = Some((*version).into());
+        let report = doctor_report(wire::Verdict::Healthy, vec![device]);
+        assert!(!rex::doctor(&report).unwrap().text.contains("untested"));
+    }
 }

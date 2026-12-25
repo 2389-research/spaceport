@@ -479,7 +479,7 @@ fn every_failure_has_one_class() {
         (Error::Incompatible(30), Failure::IncompatibleApi),
         (
             Error::Ssh(spaceport_rex_client::ssh::Error::InvalidPin(Box::new(
-                Error::Version,
+                Error::NoSharedRevision,
             ))),
             Failure::IncompatibleApi,
         ),
@@ -489,7 +489,7 @@ fn every_failure_has_one_class() {
             ))),
             Failure::IncompatibleApi,
         ),
-        (Error::Version, Failure::IncompatibleApi),
+        (Error::NoSharedRevision, Failure::IncompatibleApi),
         (
             Error::MissingMethod("session.list"),
             Failure::IncompatibleApi,

@@ -643,13 +643,15 @@ its `transport` (`local`, `ssh` or `tailscale`), its `state` and `failure`.
 The six failures stay apart: `unreachable` (the transport never reached a
 server), `authorization_denied` (the server answered and refused this caller),
 `changed_identity` (the server, account or instance is not the one saved for
-it), `incompatible_api` (another api revision, server version or method set),
+it), `incompatible_api` (the server does not serve api revision 31, or lacks a
+method this app needs),
 `stale_roster` (the connection ended with an earlier roster standing, so panes
 show the last verified state) and `terminal_only` (the roster is live and the
 screen or input channel failed, so the pane is what is stale). A device also
-reports its `api_revision` and `rex_version` (this client speaks 31 and
-`1.0.1`), its `capability_gaps` (`roster`, `screens`, `input`), the
-`last_verified` roster time and its `age_seconds`, its `latency_ms` (a probe's
+reports its `api_revision` and `rex_version` (the newest revision that server
+speaks, which may be above the 31 this client uses; the text output marks a
+version nobody has checked as `untested`), its `capability_gaps` (`roster`,
+`screens`, `input`), the `last_verified` roster time and its `age_seconds`, its `latency_ms` (a probe's
 whole opening, absent without one), each channel's `state`, and at most eight
 `recovery` records, newest last. `next_steps` are the app's own sentences, and
 they name a device by report ID only.

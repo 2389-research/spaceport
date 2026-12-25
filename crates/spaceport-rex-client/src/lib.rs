@@ -33,6 +33,9 @@ pub use watch::watch;
 
 /// Limit one diagnostic read, independently of the server's event buffering.
 pub const MAX_ROSTER_BYTES: usize = 1024 * 1024;
+/// The one control API revision this client speaks. The handshake asks for exactly
+/// this one, and a server that no longer serves it refuses the connection.
+const API_REVISION: u32 = 31;
 const MAX_RECORDS: usize = 256;
 const TERMINAL: &str = "com.superlogical.terminal";
 
@@ -232,11 +235,12 @@ impl Principal {
         instance: &str,
         version: &str,
     ) -> Result<()> {
-        if revision != 31 {
+        // This is the newest revision the server speaks, so a higher one is not
+        // a refusal. The control handshake agrees on ours exactly. A roster
+        // sampled through Rex's own CLI has no such handshake, so there this
+        // proves only the lower bound. The version only names the build.
+        if revision < API_REVISION {
             return Err(Error::Incompatible(revision));
-        }
-        if version != "1.0.1" {
-            return Err(Error::Version);
         }
         let trusted = match (self.kind.as_str(), self.transport.as_str()) {
             ("peer", "unix") => {
@@ -256,7 +260,7 @@ impl Principal {
         if !trusted || self.tags.as_ref().is_some_and(|tags| !tags.is_empty()) {
             return Err(Error::Untrusted);
         }
-        if !valid_id(account) || !valid_id(host) || !valid_id(instance) {
+        if ![account, host, instance, version].into_iter().all(valid_id) {
             return Err(Error::Identity);
         }
         Ok(())

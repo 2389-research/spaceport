@@ -721,7 +721,7 @@ jq -n --arg session "$(jq -er .session_id new.json)" --arg second "$(jq -er .ses
   --slurpfile version version.json --slurpfile roster snapshot.json --slurpfile events events.ndjson \
   --slurpfile before before.json --slurpfile after after.json --slurpfile lua lua.json \
   -f "$tools/rex-fixture.jq" >fixture.json
-jq -e '.results["server.version"].api_revision == 31 and .lua_empty.records == {} and
+jq -e '.results["server.version"].api_revision >= 31 and .lua_empty.records == {} and
   any(.events[]; .payload.event.payload.name=="program_status_removed" and .payload.event.payload.payload.reason=="prompt")' fixture.json
 # Replay only this terminal's capture. Compare settled states without merging streams by time.
 jq -c '.events[]' fixture.json | "$reader" --trace-status session:fixture block:fixture >trace.ndjson

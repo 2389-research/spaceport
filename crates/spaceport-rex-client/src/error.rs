@@ -14,12 +14,14 @@ pub enum Error {
     HistoryFull,
     #[error("ambiguous or missing Rex identity")]
     Identity,
-    #[error("unsupported Rex API revision {0}")]
+    #[error("Rex speaks API revision {0}, but Spaceport needs 31")]
     Incompatible(u32),
     #[error("malformed Rex observation")]
     Malformed(#[from] serde_json::Error),
     #[error("missing Rex method {0}")]
     MissingMethod(&'static str),
+    #[error("this Rex server does not speak API revision 31")]
+    NoSharedRevision,
     #[cfg(test)]
     #[error(transparent)]
     Replay(#[from] crate::replay::Error),
@@ -41,8 +43,6 @@ pub enum Error {
     Truncated,
     #[error("expected an authenticated Rex peer")]
     Untrusted,
-    #[error("expected Rex server version 1.0.1")]
-    Version,
 }
 
 impl Error {
