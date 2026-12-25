@@ -48,7 +48,19 @@
 //!   box into the mark's box without stretching. Data and plain geometry: no
 //!   file is read, because the painter runs on the UI thread.
 //! - [`sign`] builds the path those contours draw for GPUI, filled by the
-//!   even-odd rule that keeps a hole a hole, and caches it per sign and box.
+//!   even-odd rule that keeps a hole a hole, and caches it per window, sign and
+//!   box inside [`cache`]'s ceilings.
+//! - [`cache`] is MT-02's artwork memory: 8 MiB for one window and 32 MiB for
+//!   the process, counting the CPU buffer and the GPU allocation of what is
+//!   held, least recently used out.
+//! - [`handoff`] is MT-01's density travel: the plate between the tab and the
+//!   full shape over 195 ms out and 155 ms back on `(0.16, 1, 0.3, 1)`, whose
+//!   copy swaps once at 48 ms so no frame shows two identities or none. A value
+//!   over the measurement and the caller's instant.
+//! - [`degrade`] is MT-02's order under load: the trail behind the moving edge,
+//!   then the cadence it asks for, then the decorative motion, and last the
+//!   session's material for the theme's own opaque surface — while the plate,
+//!   its words and the pointer's press stay exactly where they were.
 //! - [`palette`] is §15's colour: the 20 session dyes, Callsign's ground and its
 //!   two inks, and the colour modes that re-derive them from the design's own
 //!   tonal values, so a session never differs by hue alone.
@@ -76,7 +88,12 @@
     reason = "2026-12-21: B3 allocates the focused pane's slot; saving, restoring and retiring the map is the session store's (#1372)"
 )]
 pub(crate) mod allocator;
+/// MT-02's ceilings on the artwork cache: one window, then the process.
+pub(crate) mod cache;
 pub(crate) mod collision;
+/// MT-02's degradation order and the load it answers, read by the window that
+/// draws the corner (#1379).
+pub(crate) mod degrade;
 pub(crate) mod display;
 pub mod error;
 /// LY-01's ladder, LY-02's restore window and LY-03's yield, read by the window
@@ -85,6 +102,9 @@ pub(crate) mod fit;
 /// B4's gestures over the corner: the click that folds it, Peek, Hide, the
 /// timed reveal and the tooltip's dwell (#1376).
 pub(crate) mod gesture;
+/// MT-01's density handoff between the expanded plate and the folded tab
+/// (#1379).
+pub(crate) mod handoff;
 #[allow(
     dead_code,
     reason = "2026-12-21: B3 hashes the owners it allocates; the detail seed is read by the treatment permutation (#1374)"

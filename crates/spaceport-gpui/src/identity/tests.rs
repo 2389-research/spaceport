@@ -2,13 +2,16 @@
 use super::*;
 
 mod accessibility;
+mod cache;
 mod callsign;
 mod collisions;
 mod colours;
+mod degrade;
 mod displays;
 mod fit;
 mod fixtures;
 mod gesture;
+mod handoff;
 mod harness;
 mod hashing;
 mod labels;

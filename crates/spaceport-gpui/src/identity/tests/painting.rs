@@ -30,12 +30,13 @@ impl Render for Badge {
             project: &config.sidebar,
             text_size: TEXT_SIZE,
             theme: &theme,
+            opaque: false,
             tint: Tint::Theme,
         };
         div()
             .relative()
             .size_full()
-            .child(paint::badge(&self.placement, &ink))
+            .child(paint::badge(&self.placement, None, &[], &ink))
     }
 }
 

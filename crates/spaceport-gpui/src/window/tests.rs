@@ -26,6 +26,7 @@ mod herdr_missing;
 mod identity;
 mod identity_accessibility;
 mod identity_gestures;
+mod identity_handoff;
 mod identity_notes;
 mod layout_save_flash;
 mod legacy_terminal_fallback;

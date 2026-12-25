@@ -13,8 +13,10 @@
 //! chooses none of them. It reads the colour mode, the tint and the theme's
 //! accent to ask for the material, draws it with opaque quads (gpui 0.3 has no
 //! backdrop blur, so VS-06's opaque substitute *is* Callsign's plate treatment)
-//! and moves nothing: the reveal, the fold handoff and the working bars are
-//! later slices', and the folded tab keeps its silhouette with no pulse.
+//! and is handed the shape MT-01's handoff has cut the plate to, so the travel
+//! moves a clip rather than the list: the words keep the plate's own geometry
+//! and the folded tab keeps its silhouette with no pulse. The working bars are a
+//! later slice's.
 //!
 //! A workspace that holds every slot has no accepted slot, so it has no sign and
 //! no dye: the plate falls back to the theme's own surface and edge, which is
@@ -22,7 +24,7 @@
 
 use gpui::{
     AnyElement, Bounds, BoxShadow, Div, FontWeight, Pixels, Stateful, canvas, div, point,
-    prelude::*, px, rgb,
+    prelude::*, px, rgb, rgba,
 };
 use spaceport_settings::contrast::ink as contrast_ink;
 use spaceport_settings::{ColorMode, FontConfig, Theme, Tint};
@@ -36,6 +38,10 @@ use super::sign;
 /// The width of the contour VS-05 puts on a pale field's mark, in logical
 /// pixels: one hairline, the same in every colour mode.
 const OUTLINE: f32 = 1.;
+
+/// How strong each of the trail's bands is, nearest first, as the alpha byte of
+/// the plate's own edge colour: a smear of the edge, never a second picture.
+const FADE: [u32; 4] = [0x4a, 0x30, 0x1c, 0x0e];
 
 /// What the painter takes from the window: how the session's material is
 /// coloured, the two faces the display list's parts are drawn in, the size every
@@ -53,17 +59,33 @@ pub(crate) struct Ink<'a> {
     /// The theme the text takes its colours from, and the accent a theme tint
     /// means.
     pub(crate) theme: &'a Theme,
+    /// Whether the plate takes the theme's own opaque surface instead of the
+    /// session's material: MT-02's last step, when the corner cannot afford the
+    /// dye it would have to composite.
+    pub(crate) opaque: bool,
     /// Where a tinted treatment's hue comes from.
     pub(crate) tint: Tint,
 }
 
-/// The badge, drawn inside the rectangle the measure step returned. It is the
-/// one stateful control AX-01 exposes to the accessibility tree; the window
-/// gives it its action and its place in the chrome's keyboard stops.
-pub(crate) fn badge(placement: &Placement, ink: &Ink<'_>) -> Stateful<Div> {
+/// The badge, drawn in the box MT-01's handoff cuts the plate to, or in the
+/// rectangle the measure step returned when nothing is travelling. It is the one
+/// stateful control AX-01 exposes to the accessibility tree; the window gives it
+/// its action and its place in the chrome's keyboard stops.
+pub(crate) fn badge(
+    placement: &Placement,
+    clip: Option<Rect>,
+    trail: &[Rect],
+    ink: &Ink<'_>,
+) -> Stateful<Div> {
     let display = &placement.display;
     let metrics = display.density.metrics();
     let rect = placement.rect;
+    // The box the plate is cut to. The handoff grows and folds the shape around
+    // the anchor both plates share, so the words keep the plate's own geometry
+    // and are pinned to that anchor: a growing plate reveals the plate around
+    // them instead of stretching them, and a shrinking one loses them from the
+    // left, where the folded tab's initials never are.
+    let plate = clip.unwrap_or(rect);
     let reading = reading(placement, ink);
     let ground = reading.ground;
     let edge = reading.edge;
@@ -101,23 +123,65 @@ pub(crate) fn badge(placement: &Placement, ink: &Ink<'_>) -> Stateful<Div> {
     } else {
         contents.child(mark).child(column)
     };
-    div()
-        .id("identity-badge")
-        .debug_selector(|| "identity-badge".into())
+    let words = div()
         .absolute()
-        .left(px(rect.left))
-        .top(px(rect.top))
+        .left(px(rect.left - plate.left))
+        .top(px(rect.top - plate.top))
         .w(px(rect.width()))
         .h(px(rect.height()))
         .flex()
         .items_center()
+        .px(px(metrics.inset))
+        .child(contents);
+    div()
+        .id("identity-badge")
+        .debug_selector(|| "identity-badge".into())
+        .absolute()
+        .left(px(plate.left))
+        .top(px(plate.top))
+        .w(px(plate.width()))
+        .h(px(plate.height()))
         .overflow_hidden()
         .rounded(px(metrics.corners))
         .border_1()
         .border_color(rgb(edge))
         .bg(rgb(ground))
-        .px(px(metrics.inset))
-        .child(contents)
+        .children(smeared(trail, plate, edge))
+        .child(words)
+}
+
+/// The moving edge's trail (MT-02's first decoration): the shape's leading edges
+/// at the instants just past, drawn faintly inside the plate, nearest first. A
+/// sample the plate no longer covers — a fold's larger shape — draws nothing.
+fn smeared(trail: &[Rect], plate: Rect, edge: u32) -> Vec<AnyElement> {
+    let mut marks = Vec::new();
+    for (age, sample) in trail.iter().enumerate() {
+        let left = sample.left - plate.left;
+        let top = sample.top - plate.top;
+        let bottom = sample.bottom - plate.top;
+        let right = sample.right - plate.left;
+        let spread = FADE.get(age).copied().unwrap_or(0);
+        if spread == 0 || left < 0. || top < 0. || right > plate.width() || bottom > plate.height()
+        {
+            continue;
+        }
+        marks.push(band(left, top, 0., bottom - top, edge, spread));
+        marks.push(band(left, bottom - 1., right - left, 1., edge, spread));
+    }
+    marks
+}
+
+/// One band of the trail: a rectangle `x` and `y` into the plate, `width` by
+/// `height`, in `edge` at `alpha`.
+fn band(x: f32, y: f32, width: f32, height: f32, edge: u32, alpha: u32) -> AnyElement {
+    div()
+        .absolute()
+        .left(px(x))
+        .top(px(y))
+        .w(px(width))
+        .h(px(height))
+        .bg(rgba((edge << 8) | alpha))
+        .into_any_element()
 }
 
 /// The final colours the badge paints with for `placement`, after AX-02's
@@ -130,6 +194,12 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// The session's material for the accepted slot, or `None` when the workspace
 /// holds every slot and the badge keeps the theme's own plate.
 fn wash(placement: &Placement, ink: &Ink<'_>) -> Option<Wash> {
+    // MT-02's last step: the session's material goes and the theme's own opaque
+    // plate stands in, which is the same substitute VS-06 states for a blur the
+    // window cannot draw.
+    if ink.opaque {
+        return None;
+    }
     let slot = placement.display.commit.slot?;
     let field = Field::of(crate::caption::dark(ink.theme));
     Wash::of(
@@ -188,12 +258,13 @@ pub(crate) fn mark(size: f32, corners: f32, accent: Mark) -> Div {
                 canvas(
                     |_, _, _| (),
                     move |bounds, _, window, _| {
+                        let painter = window.window_handle().window_id().as_u64();
                         let mask = mask_at(bounds, accent.mask);
-                        if let Some(path) = sign::filled(sign, mask) {
+                        if let Some(path) = sign::filled(painter, sign, mask) {
                             window.paint_path(path, rgb(accent.dye));
                         }
                         if accent.outlined
-                            && let Some(path) = sign::outlined(sign, mask, OUTLINE)
+                            && let Some(path) = sign::outlined(painter, sign, mask, OUTLINE)
                         {
                             window.paint_path(path, rgb(accent.contour));
                         }
