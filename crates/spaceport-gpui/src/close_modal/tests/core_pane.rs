@@ -124,7 +124,7 @@ fn cmd_w_on_a_core_pane_asks_before_closing_it(cx: &mut TestAppContext) {
     let (view, cx, tab) = core_window(cx, split(&["t1", "t2"]), false);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            assert!(view.config.confirm_close_pane);
+            assert_eq!(view.config.confirm_close_pane, ClosePrompt::Always);
             // The command Cmd-W runs, with the pane in use holding the keys.
             view.command(Command::ClosePane, window, cx);
             let close = asking(view, tab, &id("t1"));
@@ -279,7 +279,7 @@ fn without_the_preference_a_core_pane_closes_at_once(cx: &mut TestAppContext) {
     let (view, cx, tab) = core_window(cx, split(&["t1", "t2"]), false);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.config.confirm_close_pane = false;
+            view.config.confirm_close_pane = ClosePrompt::Never;
             view.command(Command::ClosePane, window, cx);
             assert!(view.menu.page.is_none(), "no dialog without the preference");
         })
@@ -305,7 +305,11 @@ fn do_not_ask_again_is_offered_and_moves_nothing_until_the_close_goes(cx: &mut T
             view.close_confirmation_key(&key("space"), window, cx);
             assert!(view.menu.close.as_ref().unwrap().do_not_ask_again);
             assert_eq!(view.menu.page, Some(Page::ConfirmClose));
-            assert!(view.config.confirm_close_pane, "nothing saved mid-dialog");
+            assert_eq!(
+                view.config.confirm_close_pane,
+                ClosePrompt::Always,
+                "nothing saved mid-dialog"
+            );
         })
     });
     assert_eq!(panes_of(cx, tab), [id("t1"), id("t2")]);
@@ -387,7 +391,7 @@ fn do_not_ask_again_is_saved_when_the_tab_close_queues_the_end(cx: &mut TestAppC
             // proved, retrying until the Core takes it.
             assert_eq!(
                 view.send_close(window, cx),
-                Some(Preference::ConfirmClosePane(false))
+                Some(Preference::ConfirmClosePane(ClosePrompt::Never))
             );
         })
     });

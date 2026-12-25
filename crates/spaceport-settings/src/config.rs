@@ -14,11 +14,11 @@ use crate::keys::{Binding, PaneKeys};
 use crate::notifications::{ClipboardToastSettings, NotificationSettings as SavedNotifications};
 use crate::{
     Accent, AgentEntry, AgentSkillConfig, AgentsPlacement, AppIcon, Backdrop, BellConfig,
-    ClipboardToast, Error, Features, FontConfig, FontSettings, Layout, NotificationConfig,
-    OptionAsAlt, Padding, Result, SessionIdentity, SidebarLayout, SidebarStyle, SoundConfig,
-    SshConfig, StatusBar, StatusIcons, TabLabels, TabLayoutMode, ThemeName, Weight, Worktrees, Zen,
-    chat, daemon, devices, font_weight, fonts, palette, session_identity, sidebar_style,
-    status_icons, worktrees, zen,
+    ClipboardToast, ClosePrompt, Error, Features, FontConfig, FontSettings, Layout,
+    NotificationConfig, OptionAsAlt, Padding, Result, SessionIdentity, SidebarLayout, SidebarStyle,
+    SoundConfig, SshConfig, StatusBar, StatusIcons, TabLabels, TabLayoutMode, ThemeName, Weight,
+    Worktrees, Zen, chat, close_prompt::SavedPrompt, daemon, devices, font_weight, fonts, palette,
+    session_identity, sidebar_style, status_icons, worktrees, zen,
 };
 use daemon::{Daemon, daemon_settings};
 use devices::{DeviceSettings, MAX_DEVICES};
@@ -69,8 +69,8 @@ pub struct Config {
     /// override from the Herdr value it shadows.
     pub clipboard_overrides: ClipboardToastSettings,
     pub clipboard_toast: ClipboardToast,
-    pub confirm_close_pane: bool,
-    pub confirm_close_tab: bool,
+    pub confirm_close_pane: ClosePrompt,
+    pub confirm_close_tab: ClosePrompt,
     /// How far the app's own marks and labels stand off its chrome.
     pub contrast: Contrast,
     /// Per saved device, by catalog profile ID.
@@ -224,8 +224,8 @@ impl Default for Config {
             chat: chat::ChatConfig::default(),
             clipboard_overrides: ClipboardToastSettings::default(),
             clipboard_toast: ClipboardToast::default(),
-            confirm_close_pane: true,
-            confirm_close_tab: true,
+            confirm_close_pane: ClosePrompt::Always,
+            confirm_close_tab: ClosePrompt::WhenBusy,
             contrast: Contrast::default(),
             devices: BTreeMap::new(),
             edge_rail: false,
@@ -309,8 +309,8 @@ struct Settings {
     bell: BellConfig,
     chat: chat::ChatConfig,
     clipboard_toast: ClipboardToastSettings,
-    confirm_close_pane: Option<bool>,
-    confirm_close_tab: Option<bool>,
+    confirm_close_pane: Option<SavedPrompt>,
+    confirm_close_tab: Option<SavedPrompt>,
     contrast: Contrast,
     devices: BTreeMap<String, DeviceSettings>,
     edge_rail: Option<bool>,
@@ -605,8 +605,16 @@ impl Config {
             config.theme = theme;
         }
         // keep-sorted start
-        config.confirm_close_pane = settings.confirm_close_pane.unwrap_or(true);
-        config.confirm_close_tab = settings.confirm_close_tab.unwrap_or(true);
+        config.confirm_close_pane = settings
+            .confirm_close_pane
+            .map_or(ClosePrompt::Always, |saved| {
+                saved.resolve(ClosePrompt::Always)
+            });
+        config.confirm_close_tab = settings
+            .confirm_close_tab
+            .map_or(ClosePrompt::WhenBusy, |saved| {
+                saved.resolve(ClosePrompt::WhenBusy)
+            });
         config.focus_follows_mouse = settings.focus_follows_mouse.unwrap_or(true);
         config.show_agent_idle_age = settings.show_agent_idle_age.unwrap_or(true);
         config.show_agents = settings.show_agents.unwrap_or(true);

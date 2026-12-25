@@ -22,7 +22,7 @@ fn disabled_pane_confirmation_closes_at_once_and_keeps_connection_checks(cx: &mu
     let (view, cx) = fixture(cx);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.config.confirm_close_pane = false;
+            view.config.confirm_close_pane = ClosePrompt::Never;
             view.open_close_confirmation(Command::ClosePane, window, cx);
             // The disconnected fixture attempts the close at once and refuses it.
             assert!(view.menu.close.as_ref().unwrap().error.is_some());
@@ -89,7 +89,7 @@ fn do_not_ask_again_is_a_pane_only_checkbox_and_a_refused_close_saves_nothing(
             assert_eq!(view.menu.page, Some(Page::ConfirmClose));
             assert_eq!(view.send_close(window, cx), None);
             assert!(view.menu.close.as_ref().unwrap().error.is_some());
-            assert!(view.config.confirm_close_pane);
+            assert_eq!(view.config.confirm_close_pane, ClosePrompt::Always);
             view.dismiss_menu(window, cx);
         })
     });
@@ -107,7 +107,7 @@ fn refused_immediate_pane_close_does_not_offer_do_not_ask_again(cx: &mut TestApp
     };
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.config.confirm_close_pane = false;
+            view.config.confirm_close_pane = ClosePrompt::Never;
             view.open_close_confirmation(Command::ClosePane, window, cx);
             // The refusal falls back to the dialog, whose option is already off.
             assert!(view.menu.close.as_ref().unwrap().error.is_some());

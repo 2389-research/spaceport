@@ -13,6 +13,7 @@ use crate::look::SettingsLook;
 use crate::ui;
 use gpui::{prelude::*, *};
 use spaceport_i18n::{FluentValue, message};
+use spaceport_settings::ClosePrompt;
 use spaceport_settings::TabLayoutMode;
 use spaceport_settings::catalog;
 use spaceport_settings::herdr_settings::{Edit as SharedEdit, TabBarPosition};
@@ -121,9 +122,9 @@ pub struct Values<'a> {
     /// Whether a tab without a name of its own shows its agent's title.
     pub agent_title: bool,
     /// Whether closing a pane asks first.
-    pub confirm_close_pane: bool,
+    pub confirm_close_pane: ClosePrompt,
     /// Whether closing a tab asks first.
-    pub confirm_close_tab: bool,
+    pub confirm_close_tab: ClosePrompt,
     /// Whether this build shows herdr-core features, so the Core row is drawn.
     pub core: bool,
     /// Whether the pointer picks the active pane within a split tab.
@@ -283,8 +284,11 @@ impl<'a> Drawn<'a> {
                 ui::row(look, &catalog::TABS_CONFIRM_TAB).switch(preference_switch(
                     look,
                     "tabs-confirm-tab-toggle",
-                    values.confirm_close_tab,
-                    Preference::ConfirmCloseTab(!values.confirm_close_tab),
+                    values.confirm_close_tab != ClosePrompt::Never,
+                    Preference::ConfirmCloseTab(match values.confirm_close_tab {
+                        ClosePrompt::Never => ClosePrompt::WhenBusy,
+                        _ => ClosePrompt::Never,
+                    }),
                     self.on_report,
                 )),
             )
@@ -292,8 +296,11 @@ impl<'a> Drawn<'a> {
                 ui::row(look, &catalog::TABS_CONFIRM_PANE).switch(preference_switch(
                     look,
                     "tabs-confirm-pane-toggle",
-                    values.confirm_close_pane,
-                    Preference::ConfirmClosePane(!values.confirm_close_pane),
+                    values.confirm_close_pane != ClosePrompt::Never,
+                    Preference::ConfirmClosePane(match values.confirm_close_pane {
+                        ClosePrompt::Never => ClosePrompt::Always,
+                        _ => ClosePrompt::Never,
+                    }),
                     self.on_report,
                 )),
             )

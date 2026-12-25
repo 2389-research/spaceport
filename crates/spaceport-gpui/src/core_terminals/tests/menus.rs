@@ -1,6 +1,7 @@
 // ABOUTME: Checks the herdr-core tab and pane menus: their rows and their arms.
 // ABOUTME: Drives the window's own menu state against the app's store.
 
+use crate::config::ClosePrompt;
 use crate::{
     SpaceportWindow,
     browser::{Location, Scope, Store, TabId, drawn_label},
@@ -256,7 +257,7 @@ fn without_the_preference_a_menu_close_takes_the_pane_out_at_once(cx: &mut TestA
     let (window, tab) = window_with(cx, panes, false);
     window
         .update(cx, |view, window, cx| {
-            view.config.confirm_close_pane = false;
+            view.config.confirm_close_pane = ClosePrompt::Never;
             let target = Target::Pane {
                 tab,
                 terminal: id("t2"),

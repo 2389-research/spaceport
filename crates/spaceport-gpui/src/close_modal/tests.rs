@@ -9,13 +9,14 @@ mod interrupts;
 mod labels;
 mod pane_name;
 mod pane_option;
+mod risk;
 mod roles;
 
 #[gpui::test]
 fn skipping_tab_confirmation_keeps_connection_checks_and_pane_prompt(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = crate::sidebar::layout_tests::fixture_window(window, cx);
-        view.config.confirm_close_tab = false;
+        view.config.confirm_close_tab = ClosePrompt::Never;
         view.live.snapshot = Some(Arc::new(
             serde_json::from_str(include_str!(
                 "../../../spaceport-protocol/tests/fixtures/endpoint-snapshot-v1.json"
@@ -38,7 +39,7 @@ fn skipping_tab_confirmation_keeps_connection_checks_and_pane_prompt(cx: &mut Te
             view.open_close_confirmation(Command::ClosePane, window, cx);
             assert!(view.menu.close.as_ref().unwrap().error.is_none());
             view.dismiss_menu(window, cx);
-            view.config.confirm_close_tab = true;
+            view.config.confirm_close_tab = ClosePrompt::WhenBusy;
             view.open_tab_close(&id, window, cx);
             assert!(view.menu.close.as_ref().unwrap().error.is_none());
         })
@@ -167,7 +168,7 @@ fn only_a_working_or_blocked_agent_holds_a_tab_close() -> anyhow::Result<()> {
         snapshot.tabs[0].agent_status = tab;
         snapshot.agents[0].agent_status = agent;
         assert_eq!(
-            close.interrupts_agent(&snapshot),
+            close.herdr().unwrap().at_risk(&snapshot),
             expected,
             "{tab:?} {agent:?}"
         );
@@ -175,9 +176,9 @@ fn only_a_working_or_blocked_agent_holds_a_tab_close() -> anyhow::Result<()> {
     // A working agent in another tab does not hold this one.
     snapshot.agents[0].agent_status = Working;
     snapshot.agents[0].tab_id = "w1:t2".into();
-    assert!(!close.interrupts_agent(&snapshot));
+    assert!(!close.herdr().unwrap().at_risk(&snapshot));
     snapshot.agents.clear();
-    assert!(!close.interrupts_agent(&snapshot));
+    assert!(!close.herdr().unwrap().at_risk(&snapshot));
     Ok(())
 }
 
@@ -196,7 +197,7 @@ fn idle_tab_closes_without_asking_but_panes_still_ask(cx: &mut TestAppContext) {
     });
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            assert!(view.config.confirm_close_tab);
+            assert_eq!(view.config.confirm_close_tab, ClosePrompt::WhenBusy);
             view.open_tab_close("w1:t1", window, cx);
             // The disconnected fixture attempts the close at once and refuses it.
             assert!(view.menu.close.as_ref().unwrap().error.is_some());

@@ -24,8 +24,8 @@ pub(crate) mod watch;
 // unused in a plain build.
 pub use spaceport_settings::{
     AgentEntry, AgentLayout, AgentsPlacement, Axis, Backdrop, BellConfig, ChatLauncher,
-    ChatLayoutMode, ClipboardToast, ClipboardToastPosition, Config, Error, FONT_SIZE_RANGE,
-    FONT_SIZE_STEP, FontConfig, FontFace, KeybindingSource, LayoutMode, Material,
+    ChatLayoutMode, ClipboardToast, ClipboardToastPosition, ClosePrompt, Config, Error,
+    FONT_SIZE_RANGE, FONT_SIZE_STEP, FontConfig, FontFace, KeybindingSource, LayoutMode, Material,
     NotificationConfig, NotificationDelivery, OptionAsAlt, OptionKeys, Padding, Side, SkillInstall,
     SoundConfig, SpaceLayout, StatusIcons, TabLayoutMode, ThemeName, Weight, ZenWidth,
 };

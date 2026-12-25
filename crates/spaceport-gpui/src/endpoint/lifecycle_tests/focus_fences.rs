@@ -1,6 +1,7 @@
 // ABOUTME: Checks focus fences behavior with isolated application fixtures.
 // ABOUTME: Makes Core opt-in explicit while preserving retained behavior checks.
 use super::*;
+use crate::config::ClosePrompt;
 
 #[gpui::test]
 fn first_focus_claims_geometry_without_a_window_resize(cx: &mut gpui::TestAppContext) {
@@ -158,8 +159,16 @@ fn every_focus_changing_command_fences_immediate_input_until_ack_and_surface(
                 view.live
                     .activation
                     .transition(crate::state::activation::Transition::Reset(None));
-                view.config.confirm_close_tab = confirm_close;
-                view.config.confirm_close_pane = confirm_close;
+                view.config.confirm_close_tab = if confirm_close {
+                    ClosePrompt::WhenBusy
+                } else {
+                    ClosePrompt::Never
+                };
+                view.config.confirm_close_pane = if confirm_close {
+                    ClosePrompt::Always
+                } else {
+                    ClosePrompt::Never
+                };
                 assert!(view.input_ready());
                 if let Some(id) = explicit_tab {
                     let snapshot = Arc::make_mut(view.live.snapshot.as_mut().unwrap());

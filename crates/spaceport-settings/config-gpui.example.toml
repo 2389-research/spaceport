@@ -55,11 +55,11 @@ accent = "theme"
 # output, names, and what the daemon reports never change with it.
 language = "system"
 
-# Ask before closing a tab (closing terminates its terminal processes).
-confirm_close_tab = true
-# Ask before closing a pane, independently of tabs. The dialog's "Do not ask
-# again" checkbox sets this to false in config.local.toml.
-confirm_close_pane = true
+# Ask before closing a tab (closing terminates its terminal processes):
+# "when-busy" (only while an agent is working or blocked), "always" or "never".
+confirm_close_tab = "when-busy"
+# Ask before closing a pane, or a herdr-core tab: the same three choices.
+confirm_close_pane = "always"
 # Show the Agents section below Spaces in the sidebar.
 show_agents = true
 # Show the Agents title row, with the sort toggle on its right. Hidden, the

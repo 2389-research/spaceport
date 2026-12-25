@@ -1,4 +1,5 @@
 use super::*;
+use crate::config::ClosePrompt;
 
 #[gpui::test]
 fn dialog_response_survives_initial_surface_activation(cx: &mut gpui::TestAppContext) {
@@ -150,7 +151,7 @@ fn unconfirmed_tab_close_rejects_invalid_targets_and_unready_input(cx: &mut gpui
             view.live
                 .activation
                 .transition(crate::state::activation::Transition::Reset(None));
-            view.config.confirm_close_tab = false;
+            view.config.confirm_close_tab = ClosePrompt::Never;
             assert!(view.input_ready());
             let ready = view.live.clone();
             let tab = ready

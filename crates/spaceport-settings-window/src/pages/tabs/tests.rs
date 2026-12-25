@@ -39,8 +39,8 @@ impl Render for Harness {
 fn values() -> Values<'static> {
     Values {
         agent_title: true,
-        confirm_close_pane: true,
-        confirm_close_tab: true,
+        confirm_close_pane: ClosePrompt::Always,
+        confirm_close_tab: ClosePrompt::WhenBusy,
         core: true,
         focus_follows_mouse: false,
         gate: None,
@@ -173,11 +173,11 @@ fn each_switch_reports_the_preference_flipping_it_saves(cx: &mut TestAppContext)
         ("tabs-herdr-2-toggle", Preference::Herdr2Terminals(true)),
         (
             "tabs-confirm-tab-toggle",
-            Preference::ConfirmCloseTab(false),
+            Preference::ConfirmCloseTab(ClosePrompt::Never),
         ),
         (
             "tabs-confirm-pane-toggle",
-            Preference::ConfirmClosePane(false),
+            Preference::ConfirmClosePane(ClosePrompt::Never),
         ),
         (
             "tabs-focus-follows-mouse-toggle",

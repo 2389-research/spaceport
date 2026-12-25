@@ -119,12 +119,12 @@ mod tests {
             (
                 Section::Tabs,
                 "tabs-confirm-tab-toggle",
-                Preference::ConfirmCloseTab(false),
+                Preference::ConfirmCloseTab(crate::config::ClosePrompt::Never),
             ),
             (
                 Section::Tabs,
                 "tabs-confirm-pane-toggle",
-                Preference::ConfirmClosePane(false),
+                Preference::ConfirmClosePane(crate::config::ClosePrompt::Never),
             ),
             (
                 Section::General,

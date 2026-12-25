@@ -1,6 +1,7 @@
 // ABOUTME: Verifies Settings pages behaviour behavior.
 // ABOUTME: Exercises UI state and persistence with isolated fixtures.
 use super::*;
+use crate::config::ClosePrompt;
 use crate::config::preferences::Preference;
 use crate::herdr_settings::TabBarPosition;
 use crate::settings_window::inputs::NumberField;
@@ -62,12 +63,12 @@ fn behaviour_pages_route_every_row_to_its_preference(cx: &mut TestAppContext) {
         (
             Section::Tabs,
             "tabs-confirm-tab-toggle",
-            Preference::ConfirmCloseTab(false),
+            Preference::ConfirmCloseTab(ClosePrompt::Never),
         ),
         (
             Section::Tabs,
             "tabs-confirm-pane-toggle",
-            Preference::ConfirmClosePane(false),
+            Preference::ConfirmClosePane(ClosePrompt::Never),
         ),
         (
             Section::Notifications,

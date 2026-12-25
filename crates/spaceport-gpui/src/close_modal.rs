@@ -3,7 +3,7 @@ use crate::i18n::fl;
 use crate::{
     Error, Result, SpaceportWindow,
     browser::{Pick, Store, TabId},
-    config::{Config, preferences::Preference},
+    config::{ClosePrompt, Config, preferences::Preference},
     controls::{self, Command},
     core_terminals::{self, panes::PaneOwner},
     menu::Page,
@@ -18,6 +18,7 @@ use spaceport_client::{
 use spaceport_sidebar::agents::PANE_CAPTION_LIMIT;
 use spaceport_widgets::controls::checkbox_row;
 
+mod risk;
 mod sequence;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,7 +36,7 @@ pub(super) struct CloseConfirmation {
     /// the close removes, which passes them to what the removal leaves;
     /// cancelling hands them back to whatever held them, a chat included.
     confirming: bool,
-    /// Pane closes only: confirming also saves `confirm_close_pane = false`.
+    /// Pane closes only: confirming also saves `confirm_close_pane` as never.
     do_not_ask_again: bool,
     error: Option<String>,
 }
@@ -405,15 +406,6 @@ impl CloseConfirmation {
             None => Err(Error::StaleCloseTarget),
         }
     }
-
-    /// Whether closing this target could interrupt an agent mid-task: one
-    /// working, or blocked on a prompt. Idle, done, and unknown agents, and
-    /// tabs without any, have nothing in flight to lose. Pane closes ask
-    /// unless `confirm_close_pane` is off, so this only matters for tabs.
-    fn interrupts_agent(&self, snapshot: &ClientShellSnapshot) -> bool {
-        self.herdr()
-            .is_some_and(|herdr| herdr.interrupts_agent(snapshot))
-    }
 }
 
 impl HerdrClose {
@@ -461,23 +453,6 @@ impl HerdrClose {
             }
             agents => Some(fl!("close-modal-agents-busy", count = agents.len())),
         }
-    }
-
-    /// Whether closing this tab could interrupt an agent mid-task: one
-    /// working, or blocked on a prompt. Idle, done, and unknown agents, and
-    /// tabs without any, have nothing in flight to lose.
-    fn interrupts_agent(&self, snapshot: &ClientShellSnapshot) -> bool {
-        let busy = |status| matches!(status, AgentStatus::Working | AgentStatus::Blocked);
-        // The tab's aggregate status may rank a finished agent above a
-        // working one, so each agent in the tab is checked as well.
-        snapshot
-            .tabs
-            .iter()
-            .any(|tab| tab.tab_id == self.tab && busy(tab.agent_status))
-            || snapshot
-                .agents
-                .iter()
-                .any(|agent| agent.tab_id == self.tab && busy(agent.agent_status))
     }
 
     fn request(&self, snapshot: &ClientShellSnapshot) -> Result<(Method, Value)> {
@@ -582,21 +557,7 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // A close that ends terminals asks as a pane's does, once for whatever
-        // goes; only a Herdr tab, whose panes the daemon owns, asks by whether
-        // an agent is mid-task. A Rex end always asks: it destroys remote work.
-        let immediate = if matches!(close.target, CloseTarget::RexSession { .. }) {
-            false
-        } else if close.closes_pane() || close.closes_core_tab() {
-            !self.config.confirm_close_pane
-        } else {
-            !self.config.confirm_close_tab
-                || !self
-                    .live
-                    .snapshot
-                    .as_ref()
-                    .is_some_and(|snapshot| close.interrupts_agent(snapshot))
-        };
+        let immediate = !self.close_asks(&close, cx);
         self.menu.close = Some(close);
         self.menu.page = Some(Page::ConfirmClose);
         if immediate {
@@ -622,7 +583,7 @@ impl SpaceportWindow {
     /// only while pane closes still ask. A refused immediate close falls back
     /// to the dialog with the option already off, so there is nothing to save.
     fn offers_do_not_ask_again(&self) -> bool {
-        self.config.confirm_close_pane
+        self.config.confirm_close_pane != ClosePrompt::Never
             && self
                 .menu
                 .close
@@ -684,7 +645,7 @@ impl SpaceportWindow {
                 if self.menu.close.is_some() {
                     self.dismiss_menu(window, cx);
                 }
-                (sent && stop_asking).then_some(Preference::ConfirmClosePane(false))
+                (sent && stop_asking).then_some(Preference::ConfirmClosePane(ClosePrompt::Never))
             }
             Err(error) => {
                 if let Some(close) = &mut self.menu.close {
