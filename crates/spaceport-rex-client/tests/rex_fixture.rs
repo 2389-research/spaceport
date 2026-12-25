@@ -184,6 +184,31 @@ fn ending_one_workspace_leaves_the_other_running() {
     );
 }
 
+/// Whether `chunk` completes a creation receipt. A read can end inside the
+/// marker, so `seen` carries the end of the last one.
+fn holds_receipt(seen: &mut Vec<u8>, chunk: &[u8]) -> bool {
+    const MARKER: &[u8] = b"initial_windows";
+    seen.extend_from_slice(chunk);
+    let found = seen.windows(MARKER.len()).any(|word| word == MARKER);
+    seen.drain(..seen.len().saturating_sub(MARKER.len() - 1));
+    found
+}
+
+#[test]
+fn a_receipt_split_between_reads_is_found_once() {
+    let receipt = br#"{"initial_windows":[]}"#;
+    for cut in 0..=receipt.len() {
+        let mut seen = Vec::new();
+        let found = [&receipt[..cut], &receipt[cut..]].map(|part| holds_receipt(&mut seen, part));
+        assert_eq!(
+            found.iter().filter(|found| **found).count(),
+            1,
+            "cut at {cut}"
+        );
+    }
+    assert!(!holds_receipt(&mut Vec::new(), b"initial_window"));
+}
+
 /// Ask for a workspace through a relay that cuts the connection when the
 /// server's receipt arrives, so the server acted and the client never learns.
 fn create_with_lost_receipt(fixture: &RexFixture, pin: &[u8], key: &str) {
@@ -196,11 +221,9 @@ fn create_with_lost_receipt(fixture: &RexFixture, pin: &[u8], key: &str) {
     let downstream = std::thread::spawn(move || {
         let (mut replies, mut back) = (server, relay);
         let mut chunk = [0; 65536];
-        let mut acted = false;
+        let (mut acted, mut seen) = (false, Vec::new());
         while let Ok(read @ 1..) = replies.read(&mut chunk) {
-            acted = chunk[..read]
-                .windows(b"initial_windows".len())
-                .any(|word| word == b"initial_windows");
+            acted = holds_receipt(&mut seen, &chunk[..read]);
             if acted || back.write_all(&chunk[..read]).is_err() {
                 break;
             }
