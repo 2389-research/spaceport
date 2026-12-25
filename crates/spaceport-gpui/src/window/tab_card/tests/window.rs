@@ -483,3 +483,16 @@ fn a_held_button_opens_no_card_and_neither_does_letting_go(cx: &mut TestAppConte
     rest_on(&view, cx, tab);
     assert_eq!(shown(&view, cx), herdr("pair"), "a new rest opens it");
 }
+
+/// A release outside the window may never arrive, so a move with no button
+/// down ends the press as well.
+#[gpui::test]
+fn a_lost_release_does_not_keep_cards_shut(cx: &mut TestAppContext) {
+    let (view, cx) = strip(cx, TabLayoutMode::default());
+    let tab = middle(cx, "tab-pair");
+    let elsewhere = point(px(900.), px(600.));
+    cx.simulate_mouse_down(elsewhere, MouseButton::Left, Modifiers::default());
+    view.update(cx, |view, _| view.terminal_mouse = None);
+    rest_on(&view, cx, tab);
+    assert_eq!(shown(&view, cx), herdr("pair"));
+}

@@ -673,9 +673,15 @@ impl SpaceportWindow {
                             }
                         });
                         let entity = entity.clone();
-                        window.on_mouse_event(move |_: &MouseMoveEvent, phase, _, cx| {
+                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
                             if phase == DispatchPhase::Capture {
-                                let _ = entity.update(cx, |this, _| this.shift_taps.cancel());
+                                let _ = entity.update(cx, |this, _| {
+                                    this.shift_taps.cancel();
+                                    // A release outside the window may never arrive.
+                                    if event.pressed_button.is_none() {
+                                        this.tab_card_release();
+                                    }
+                                });
                             }
                         });
                     },
