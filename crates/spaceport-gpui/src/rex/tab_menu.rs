@@ -14,14 +14,19 @@ use std::sync::Arc;
 /// clicked, every pane the tab holds, and the tab's own Rex window ID.
 #[derive(Clone)]
 pub(crate) struct Target {
-    /// The pane the click landed on, which names the tab it belongs to.
+    /// The pane the click landed on, which names the tab it belongs to. Read
+    /// by the move alone, which runs on macOS and Linux.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(super) key: Key,
-    /// Every pane of that tab, whose streams end with it.
+    /// Every pane of that tab, whose streams end with it. Read by the move
+    /// alone.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(super) panes: Vec<Key>,
     /// The tab's Rex window ID, which a move names. Absent for a block Rex
     /// holds outside any window: that tab has nowhere to move to.
     pub(super) window: Option<Arc<str>>,
-    /// The tab's own label, which the sentences about it name.
+    /// The tab's own label, which the move's sentences name.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(super) label: String,
     /// The workspace the tab is in now, and its label.
     pub(super) space: Arc<str>,
@@ -104,6 +109,7 @@ impl Monitor {
 
     /// The tab a command names by its workspace and Rex window IDs, or nothing
     /// when this device no longer lists it.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub(super) fn move_target(&self, session_id: &str, window_id: &str) -> Option<Target> {
         let space = self
             .observation
@@ -120,10 +126,15 @@ impl Monitor {
     }
 
     fn target_of(space: &Space, tab: &Tab, key: &Key) -> Target {
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+        let _ = key;
         Target {
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             key: key.clone(),
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             panes: tab.panes.iter().map(|pane| pane.key.clone()).collect(),
             window: tab.id.clone(),
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
             label: tab.label.clone(),
             space: space.id.clone(),
             space_label: space.label.clone(),
