@@ -46,7 +46,7 @@ impl Publisher {
                     }
                     let report = *shared.lock().unwrap_or_else(PoisonError::into_inner);
                     if target.send(report).is_err() {
-                        eprintln!("Spaceport could not publish OSC 7501 evidence");
+                        super::pty::warn(b"Spaceport could not publish OSC 7501 evidence\n");
                         return target.send(None);
                     }
                     published = report.is_some();
@@ -70,7 +70,9 @@ impl Publisher {
         drop(self.wake);
         self.worker.thread().unpark();
         if !matches!(self.worker.join(), Ok(Ok(()))) {
-            eprintln!("Spaceport could not clear OSC 7501 evidence. It expires within 45 seconds.");
+            super::pty::warn(
+                b"Spaceport could not clear OSC 7501 evidence. It expires within 45 seconds.\n",
+            );
         }
     }
 }

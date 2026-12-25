@@ -22,7 +22,7 @@ use std::{
     },
     process::Child,
     sync::{
-        Arc,
+        Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
 };
@@ -35,8 +35,28 @@ pub(super) fn child(program: &OsStr, args: &[OsString]) -> Result<u8, Error> {
 
 struct Restore(Termios, OFlags);
 
+// With 2>&1 the two streams share flags. Never restore blocking mode during a warning.
+static OUTPUT_FLAGS: Mutex<()> = Mutex::new(());
+
+pub(super) fn warn(message: &[u8]) {
+    let _guard = OUTPUT_FLAGS.lock().unwrap_or_else(PoisonError::into_inner);
+    let stderr = io::stderr();
+    let Ok(flags) = fcntl_getfl(&stderr) else {
+        return;
+    };
+    let blocking = !flags.contains(OFlags::NONBLOCK);
+    if blocking && fcntl_setfl(&stderr, flags | OFlags::NONBLOCK).is_err() {
+        return;
+    }
+    let _ = write(&stderr, message);
+    if blocking {
+        let _ = fcntl_setfl(&stderr, flags);
+    }
+}
+
 impl Drop for Restore {
     fn drop(&mut self) {
+        let _guard = OUTPUT_FLAGS.lock().unwrap_or_else(PoisonError::into_inner);
         let _ = fcntl_setfl(io::stdout(), self.1);
         let _ = tcsetattr(io::stdin(), OptionalActions::Now, &self.0);
     }
@@ -61,7 +81,7 @@ pub(super) fn launch(program: &OsStr, args: &[OsString]) -> Result<u8, Error> {
     let publisher = Publisher::start()?;
     let result = (|| {
         let flags = fcntl_getfl(io::stdout())?;
-        let _restore = Restore(saved, flags);
+        let restore = Restore(saved, flags);
         tcsetattr(io::stdin(), OptionalActions::Now, &raw)?;
         fcntl_setfl(io::stdout(), flags | OFlags::NONBLOCK)?;
         let mut child = new_command(std::env::current_exe()?)
@@ -74,6 +94,9 @@ pub(super) fn launch(program: &OsStr, args: &[OsString]) -> Result<u8, Error> {
             .spawn()?;
         let result = relay(&pair.controller, &mut child, &publisher, &stop, &resize);
         drop(pair.controller);
+        drop(restore);
+        // A program can close its PTY before exiting. Keep handling termination signals.
+        let result = result.and_then(|()| wait_after_hangup(&mut child, &stop));
         if result.is_err() || stop.load(Ordering::Relaxed) {
             let _ = child.kill();
         }
@@ -85,6 +108,13 @@ pub(super) fn launch(program: &OsStr, args: &[OsString]) -> Result<u8, Error> {
     })();
     publisher.close();
     result
+}
+
+fn wait_after_hangup(child: &mut Child, stop: &AtomicBool) -> Result<(), Error> {
+    while !stop.load(Ordering::Relaxed) && child.try_wait()?.is_none() {
+        std::thread::park_timeout(std::time::Duration::from_millis(100));
+    }
+    Ok(())
 }
 
 fn flush(fd: impl std::os::fd::AsFd, queue: &mut Vec<u8>) -> Result<(), Error> {

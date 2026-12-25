@@ -48,6 +48,7 @@ Only explicit disposable test fixtures may launch a test server.
 - Run `cargo test --locked -p spaceport-terminal -p spaceport-backend -p spaceport-rex-client --lib`.
   This checks OSC 7501 parsing in `scan.rs` and `program.rs`, and the shared Rex record rules.
   Run `cargo test --locked -p spaceport-gpui --features integration-test --test cli osc7501` for CLI decoding and launcher exit.
+  This covers cancellation after hangup in `osc7501/pty.rs` and blocked stderr in `osc7501/publisher.rs`.
   On macOS set `HERDR_TEST_BINARY` and `HERDR_TEST_TMPDIR=/tmp` as below.
   Run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui idle_history::osc7501::native_program_status -- --ignored --exact`.
   This checks `src/osc7501/`, the terminal reply, pane metadata, redaction, agent diagnostics and cleanup.
