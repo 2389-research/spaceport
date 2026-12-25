@@ -22,7 +22,7 @@ pub struct IdleObservation {
 }
 
 impl IdleObservation {
-    /// Mobile reserves the recent group for witnessed starts.
+    /// Use only witnessed starts for the recent group when an exact age is needed.
     pub fn group(self, confirmed_at_ms: u64) -> IdleAgeGroup {
         match self.minimum_group(confirmed_at_ms) {
             IdleAgeGroup::Recent if !self.onset_observed => IdleAgeGroup::Unplaced,

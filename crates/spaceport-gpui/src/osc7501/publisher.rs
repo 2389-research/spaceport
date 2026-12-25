@@ -1,7 +1,8 @@
 // ABOUTME: Publishes redacted OSC 7501 evidence as temporary Herdr pane metadata.
 // ABOUTME: Coalesces rapid updates and expires evidence if the launcher disappears.
-use super::{Error, Evidence, TOKEN, Token};
+use super::{Error, Evidence};
 use serde_json::{Value, json};
+use spaceport_backend::program::TOKEN;
 use std::{
     io::{BufRead, BufReader, Write},
     os::unix::net::UnixStream,
@@ -84,10 +85,7 @@ struct Target {
 
 impl Target {
     fn send(&self, report: Option<Evidence>) -> Result<(), Error> {
-        let token = report
-            .map(|r| -> Token { (r.state, r.kind, r.progress, r.observed_ms, r.previous) })
-            .map(|fields| serde_json::to_string(&fields))
-            .transpose()?;
+        let token = report.map(Evidence::to_token).transpose()?;
         let request = json!({
             "id": TOKEN, "method": "pane.report_metadata",
             "params": {"pane_id": self.pane, "source": TOKEN, "ttl_ms": 45000,
@@ -155,7 +153,7 @@ pub(super) fn show(pane: &std::ffi::OsStr) -> Result<(), Error> {
     }
     let status: spaceport_backend::AgentStatus =
         serde_json::from_value(row["agent_status"].clone())?;
-    let report = row["tokens"][TOKEN].as_str().and_then(super::from_token);
+    let report = row["tokens"][TOKEN].as_str().and_then(Evidence::from_token);
     println!("{}", json!({"status":status, "osc7501":report}));
     Ok(())
 }

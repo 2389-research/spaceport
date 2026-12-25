@@ -163,7 +163,10 @@ internal object AgentBoard {
             .mapValues { (section, agents) ->
                 val sorted = agents.sortedWith(
                     compareByDescending<AgentRow> {
-                        if (section == AgentSection.IDLE) it.seenAt else it.firstIdle?.toLong() ?: it.seenAt
+                        // First sightings can arrive out of order. Keep Herdr's sequence within a scan.
+                        if (section == AgentSection.IDLE || (section == AgentSection.RECENT && !it.witnessed))
+                            it.seenAt
+                        else it.firstIdle?.toLong() ?: it.seenAt
                     }.thenBy { it.host.hostname }
                         .thenBy { it.host.port }
                         .thenBy { it.host.username }

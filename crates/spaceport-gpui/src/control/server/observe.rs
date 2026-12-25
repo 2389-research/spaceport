@@ -133,7 +133,7 @@ fn agents(windows: Vec<WindowHandle<SpaceportWindow>>, op: &ObserveOp, cx: &mut 
                     sequence: agent.state_change_seq,
                     section: section.heading().0.to_owned(),
                     change: live.idle_tracker.change(pane),
-                    osc7501: crate::osc7501::evidence(&agent.tokens),
+                    osc7501: spaceport_backend::program::Evidence::from_tokens(&agent.tokens),
                     idle: live.agent_idle(pane),
                     confirmed_ms: live.agent_confirmed_at(now),
                 });

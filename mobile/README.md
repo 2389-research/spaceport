@@ -12,11 +12,13 @@ From a terminal, open the browser to search the current session. Matching shell 
 
 Home keeps matching agents under their status headings as you type. The session browser groups matching agents above workspaces.
 Idle agents fall into three time groups. The cutoffs are one hour and five hours.
-An agent stays under **Idle** while its age is unknown. **Quiet** collects long-idle agents.
+If Spaceport first sees an agent already idle, it groups the agent by the minimum confirmed time.
+After 36 minutes, both clients show **Idle · under 1 hour**. On iOS, **36m+** means at least 36 minutes.
+Plain **Idle** holds agents without a usable observation time. **Quiet** collects long-idle agents.
 The last confirmed observation sets the idle age, so cached rows keep their age until the next update.
 Home and the live picker reuse an idle age after reconnecting only when the same session confirms it.
 The daemon boot, pane, agent name, agent type and nonzero state sequence must match.
-A fresh transition takes precedence over a saved age. A plus after an age means the agent was already idle when observed.
+A fresh transition takes precedence over a saved age.
 Herdr supplies the activity state. Time alone never moves a **Working** agent to **Idle**.
 
 ## Build and run on Android
@@ -227,6 +229,15 @@ It ends with a reconnect timeline of the most recent attempts: why each one star
 A reconnect reads as an initial connect or a transport error when nothing can name it better, and as a foreground return, a phone that slept, a network change or a keepalive that went unanswered when the link itself said so.
 A sleep is told from the phone's two clocks: the monotonic one stops while the phone is suspended and the wall clock does not, so the same comparison the desktop app uses names it without a platform API.
 The timeline names no host, user, key or password.
+
+While connected, iOS includes a JSON summary of up to 64 agents from the current roster.
+It includes the total count, focus, Herdr status, sequence, last observed change and idle timing.
+These times cover only the current connection. The list can show an older saved age after reconnecting.
+The summary omits names, pane IDs, messages and terminal text.
+
+To compare reports, run `spaceport osc7501 -- codex` in a Herdr pane on the host.
+Copy diagnostics on iOS and compare `status` with `osc7501.state` on the focused row.
+If the pane has no valid program report, `osc7501` is null. Herdr always controls the list.
 
 Debug builds also include a [loopback HTTP service preview](test-support/loopback-preview/README.md).
 

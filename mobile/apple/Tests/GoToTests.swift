@@ -47,7 +47,7 @@ final class GoToTests: XCTestCase {
                               tabs: [.init(id: "t", workspaceId: "w", label: "Launch", status: "")],
                               panes: [idle("Quiet", elapsed: 24 * hour, witnessed: false),
                                       idle("New", elapsed: hour - 1, witnessed: true),
-                                      idle("Unknown", elapsed: hour - 1, witnessed: false),
+                                      idle("Minimum", elapsed: 2_208_000, witnessed: false),
                                       idle("Hour", elapsed: hour, witnessed: false),
                                       idle("Five", elapsed: 5 * hour, witnessed: true)],
                               paneMap: nil, focusedWorkspace: nil, focusedTab: nil, focusedPane: nil,
@@ -55,8 +55,9 @@ final class GoToTests: XCTestCase {
                               hostChallenge: nil, goToPending: false, goToArrival: nil)
         view.rosterObservedAtMs = confirmed
         let sections = AgentRail.groups(in: view)
-        XCTAssertEqual(sections.map(\.kind), [.recentIdle, .idleHours, .oldIdle, .idle, .quiet])
-        XCTAssertEqual(sections.flatMap(\.rows).map(\.id), ["New", "Hour", "Five", "Unknown", "Quiet"])
+        XCTAssertEqual(sections.map(\.kind), [.recentIdle, .idleHours, .oldIdle, .quiet])
+        XCTAssertEqual(sections.flatMap(\.rows).map(\.id), ["New", "Minimum", "Hour", "Five", "Quiet"])
+        XCTAssertEqual(sections.first?.rows.last?.sidebarAge(confirmedAtMs: confirmed), "36m+")
         view.rosterObservedAtMs = nil
         XCTAssertEqual(AgentRail.groups(in: view).map(\.kind), [.idle])
     }

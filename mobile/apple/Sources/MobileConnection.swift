@@ -59,6 +59,9 @@ final class MobileConnection: ObservableObject {
         var lines = ["Spaceport iOS build " + build, "Stage: " + connectionStage.rawValue,
                      "Last failure: " + (lastFailure?.rawValue ?? "none"),
                      "Last negotiated capabilities: " + caps, "Last roster observation: " + observed]
+        if phase == .ready, let agents = session?.diagnosticAgents() {
+            lines.append("Agent observations (current connection only): " + agents)
+        }
         let timeline = diagnosticReconnectTimeline()
         if !timeline.isEmpty { lines.append(timeline) }
         return lines.joined(separator: "\n")
