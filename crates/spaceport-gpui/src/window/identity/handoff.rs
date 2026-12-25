@@ -20,10 +20,10 @@
 //!   destination**, so nothing moves where the reader or the OS asked it not to.
 //! - **The corner asks for its own frames, at the cadence the level allows.**
 //!   At the full cadence that is the next frame; at the reduced one it is a
-//!   frame on the executor after that interval, so the travel is drawn twenty
-//!   times a second rather than at whatever the display offers. A frame that
-//!   arrives late skips the ticks it missed, because the shape is a function of
-//!   the clock.
+//!   frame on the executor after that interval (through `motion::duration`, so
+//!   Slow Animations stretches it), so the travel is drawn twenty times a second
+//!   rather than at whatever the display offers. A frame that arrives late skips
+//!   the ticks it missed, because the shape is a function of the clock.
 
 use gpui::{Context, Window};
 
@@ -119,7 +119,9 @@ impl SpaceportWindow {
 
     /// Asks for the corner's next frame, at the cadence `level` allows: the next
     /// frame at the full cadence, and a frame on the executor after the reduced
-    /// interval once the cadence is reduced.
+    /// interval once the cadence is reduced, through `motion::duration` so the
+    /// window's Slow Animations switch stretches that wait as it stretches every
+    /// other motion.
     fn ask_for_frame(&mut self, level: Level, window: &Window, cx: &mut Context<Self>) {
         if level.interval() == FRAMES {
             window.request_animation_frame();
@@ -131,7 +133,10 @@ impl SpaceportWindow {
             return;
         }
         self.identity.waiting = true;
-        let delay = level.interval();
+        // The wait is stretched with everything else: QA's Slow Animations must
+        // reach the cadence too, or a slowed travel would draw ten frames for
+        // every one the reduced cadence asks for.
+        let delay = crate::motion::duration(level.interval());
         cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(delay).await;
             let _ = this.update(cx, |this, cx| {
