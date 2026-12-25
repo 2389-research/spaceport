@@ -131,3 +131,17 @@ fn the_family_is_listed_and_has_its_own_help() {
         "`observe` is a family `spaceport --help` lists"
     );
 }
+
+#[test]
+fn agent_diagnostics_accept_a_filtered_page() {
+    let op = page(&[
+        "observe", "agents", "--status", "done", "--offset", "2", "--limit", "1", "--json",
+    ]);
+    assert_eq!(
+        serde_json::to_value(op).unwrap(),
+        serde_json::json!({
+            "op":"agents","status":"done","offset":2,"limit":1
+        })
+    );
+    assert!(parse(&["observe", "agents", "--limit", "0"]).is_err());
+}

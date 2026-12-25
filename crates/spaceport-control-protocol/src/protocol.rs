@@ -68,7 +68,9 @@ use serde::{Deserialize, Serialize};
 /// 53: added the read-only `rex receipt` request and its reply.
 /// 54: added the read-only `observe sessions` request and its reply, and the
 /// `observe show` request beside it.
-pub const PROTOCOL_VERSION: u32 = 54;
+/// 55: added read-only agent classification diagnostics.
+/// 56: include redacted OSC 7501 evidence with agent diagnostics.
+pub const PROTOCOL_VERSION: u32 = 56;
 
 /// Bounds a request and a response alike.
 pub const MAX_MESSAGE: usize = 256 * 1024;

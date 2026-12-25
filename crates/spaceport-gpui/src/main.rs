@@ -78,6 +78,7 @@ mod network_quality;
 mod notice;
 mod notification_mutes;
 mod notifications;
+mod osc7501;
 mod overview;
 mod palette;
 mod pane_menu;

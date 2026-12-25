@@ -22,16 +22,23 @@ pub struct IdleObservation {
 }
 
 impl IdleObservation {
-    /// Use the last confirmation for cached rows and the current time for live ones.
+    /// Mobile reserves the recent group for witnessed starts.
     pub fn group(self, confirmed_at_ms: u64) -> IdleAgeGroup {
+        match self.minimum_group(confirmed_at_ms) {
+            IdleAgeGroup::Recent if !self.onset_observed => IdleAgeGroup::Unplaced,
+            group => group,
+        }
+    }
+
+    /// Group by time observed idle. Use the last confirmation for cached rows.
+    pub fn minimum_group(self, confirmed_at_ms: u64) -> IdleAgeGroup {
         if self.first_observed_ms == 0 || confirmed_at_ms < self.first_observed_ms {
             return IdleAgeGroup::Unplaced;
         }
         match confirmed_at_ms - self.first_observed_ms {
             18_000_000.. => IdleAgeGroup::FiveHoursOrMore,
             3_600_000.. => IdleAgeGroup::OneToFiveHours,
-            _ if self.onset_observed => IdleAgeGroup::Recent,
-            _ => IdleAgeGroup::Unplaced,
+            _ => IdleAgeGroup::Recent,
         }
     }
 }
@@ -43,8 +50,24 @@ pub fn now_ms() -> u64 {
     u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
 }
 
+/// The last status or sequence change observed for this agent in this run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub struct AgentChange {
+    pub observed_ms: u64,
+    pub previous: Option<PreviousReport>,
+    pub idle_restored: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub struct PreviousReport {
+    pub status: AgentStatus,
+    pub sequence: u64,
+    pub across_gap: bool,
+}
+
 #[derive(Clone, Debug)]
 struct Agent {
+    change: AgentChange,
     name: String,
     kind: Option<String>,
     status: AgentStatus,
@@ -57,13 +80,24 @@ impl Agent {
     fn observe(&mut self, next: &ClientShellAgent, revision: u64, now_ms: u64, continuous: bool) {
         let name = crate::text::agent_name(next);
         let same_agent = self.name == name && self.kind == next.agent;
+        if !same_agent || self.status != next.agent_status || self.sequence != next.state_change_seq
+        {
+            self.change.observed_ms = now_ms;
+            self.change.previous = same_agent.then_some(PreviousReport {
+                status: self.status,
+                sequence: self.sequence,
+                across_gap: !continuous,
+            });
+        }
         if !matches!(next.agent_status, AgentStatus::Idle | AgentStatus::Done) {
             self.idle = None;
+            self.change.idle_restored = false;
         } else if !same_agent
             || self.idle.is_none()
             || self.sequence != next.state_change_seq
             || (!continuous && next.state_change_seq == 0)
         {
+            self.change.idle_restored = false;
             self.idle = Some(IdleObservation {
                 first_observed_ms: now_ms,
                 onset_observed: continuous
@@ -116,6 +150,11 @@ impl IdleTracker {
                 previous
             } else {
                 agents.entry(next.pane_id.clone()).or_insert_with(|| Agent {
+                    change: AgentChange {
+                        observed_ms: now_ms,
+                        previous: None,
+                        idle_restored: false,
+                    },
                     name: String::new(),
                     kind: None,
                     status: AgentStatus::Unknown,
@@ -153,11 +192,16 @@ impl IdleTracker {
         }
         if let Some(agent) = Arc::make_mut(&mut self.agents).get_mut(pane_id) {
             agent.idle = Some(saved);
+            agent.change.idle_restored = true;
         }
     }
 
     pub fn get(&self, pane_id: &str) -> Option<IdleObservation> {
         self.agents.get(pane_id)?.idle
+    }
+
+    pub fn change(&self, pane_id: &str) -> Option<AgentChange> {
+        Some(self.agents.get(pane_id)?.change)
     }
 }
 

@@ -44,6 +44,7 @@ pub(crate) fn start(handle: WindowHandle<SpaceportWindow>, cx: &mut App) {
                 Ok(())
             })?;
             checks(handle, Focus::Unchanged, cx).await?;
+            baseline::idle(handle, cx).await?;
             cx.update(check_probes)?;
             Ok::<_, anyhow::Error>(())
         }

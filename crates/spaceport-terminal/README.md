@@ -11,6 +11,10 @@ give the same frame however they are split across `Emulator::feed` calls.
 It never answers terminal queries (herdr-core does), writes to the
 clipboard, or opens hyperlinks.
 
+`Emulator::programs()` exposes the current OSC 7501 records through their app and attention state.
+`program::Tracker` observes the same changes on a stream without constructing a grid.
+Only the opt-in PTY launcher answers capability queries. The emulator never writes to a terminal.
+
 Full-screen clears keep Alacritty's normal history behavior.
 Clearing default cells with no history adds no synthetic row.
 Later height growth keeps the initial prompt in place.

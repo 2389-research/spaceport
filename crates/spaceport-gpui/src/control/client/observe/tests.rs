@@ -5,6 +5,22 @@ use super::*;
 use crate::control::protocol::observe::{Coverage, Host, Session, Target, Unread};
 use spaceport_client::protocol::AgentStatus;
 
+#[test]
+fn agent_text_distinguishes_a_gap_from_a_live_completion() {
+    let row: Agent = serde_json::from_value(serde_json::json!({
+        "target":"ff","window":3,"revision":4,"status":"done","section":"agents-done",
+        "sequence":8,"confirmed_ms":3000,"idle":{"first_observed_ms":1000,"onset_observed":false},
+        "change":{"previous":{"status":"idle","sequence":8,"across_gap":true},
+                  "observed_ms":2000,"idle_restored":true}
+    }))
+    .unwrap();
+    let text = agent_page(&[row], Some(1));
+    assert!(text.contains("idle #8 (gap) -> done #8"), "{text}");
+    assert!(text.contains("agents-done"), "{text}");
+    assert!(text.contains(">=2s restored"), "{text}");
+    assert!(text.contains("--offset 1"), "{text}");
+}
+
 /// One row of a page, in the `spaceport` workspace's `build` tab.
 fn session() -> Session {
     Session {

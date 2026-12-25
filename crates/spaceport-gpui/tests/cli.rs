@@ -9,6 +9,8 @@ mod clipboard;
 mod devices;
 #[path = "cli/draining.rs"]
 mod draining;
+#[path = "cli/osc7501.rs"]
+mod osc7501;
 #[cfg(unix)]
 #[path = "cli/presets.rs"]
 mod presets;

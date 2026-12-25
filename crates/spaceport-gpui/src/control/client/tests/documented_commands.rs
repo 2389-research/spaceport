@@ -71,9 +71,17 @@ fn every_skill_command_line_parses() {
         if matches!(word, "--help" | "COMMAND") {
             continue;
         }
+        let rest = words.map(|word| OsString::from(sample(word)));
+        // The launcher owns stdin and child arguments before the control parser starts.
+        if word == "osc7501" {
+            assert!(
+                crate::osc7501::parse(&rest.collect::<Vec<_>>()).is_some(),
+                "`{line}`"
+            );
+            continue;
+        }
         let family = OsString::from(word);
         assert!(is_family(&family), "`{line}` starts with no family");
-        let rest = words.map(|word| OsString::from(sample(word)));
         if let Err(error) = parse(family, rest) {
             panic!("`{line}` does not parse: {error}");
         }
