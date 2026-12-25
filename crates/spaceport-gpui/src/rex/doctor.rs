@@ -81,7 +81,7 @@ impl Doctor {
                         result: Some(ProbeResult::Ok),
                     };
                     device.api_revision = Some(*api_revision);
-                    device.rex_version = Some(rex_version.clone());
+                    device.rex_version = Some(reported_version(rex_version));
                     device.sessions = Some(*sessions);
                     device.blocks = Some(*blocks);
                     device.latency_ms = Some(*milliseconds);
@@ -128,6 +128,22 @@ impl Doctor {
         report.verdict = verdict(&report.devices);
         report.next_steps = next_steps(&report.devices);
         report
+    }
+}
+
+/// The peer can send arbitrary text. Only release and preview numbers belong
+/// in a shareable report. Keep the original version on the verified connection.
+fn reported_version(version: &str) -> String {
+    let numeric = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    let release = match version.split_once("-preview.") {
+        Some((release, preview)) if numeric(preview) => release,
+        _ => version,
+    };
+    let mut parts = release.split('.');
+    if parts.clone().count() == 3 && parts.all(numeric) {
+        version.into()
+    } else {
+        "redacted".into()
     }
 }
 
@@ -220,7 +236,7 @@ impl Candidate<'_> {
             state: roster,
             failure,
             api_revision: observed.map(|o| o.facts.api_revision),
-            rex_version: observed.map(|o| o.facts.rex_version.clone()),
+            rex_version: observed.map(|o| reported_version(&o.facts.rex_version)),
             capability_gaps: gaps,
             abilities: self.abilities.clone(),
             last_verified: observed.map(|o| LastVerified {

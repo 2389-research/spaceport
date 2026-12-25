@@ -717,6 +717,10 @@ whole opening, absent without one), each channel's `state`, and at most eight
 `recovery` records, newest last. `next_steps` are the app's own sentences, and
 they name a device by report ID only.
 
+The report shows release numbers like `1.2.0` and previews like `1.1.0-preview.4`.
+It replaces other version text with `redacted` in both JSON and plain text.
+This keeps paths, account names and build metadata out of shared reports.
+
 Each device also carries `abilities`: one entry for every action, in the same
 order for every device, and a `refusal` naming the proof that action lacks
 now. `observe` reads the roster, `screens` a pane's screen, `input` typing in

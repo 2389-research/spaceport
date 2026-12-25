@@ -188,6 +188,7 @@ a hook or widen an allowance to get past one.
   Run `cargo test --locked -p spaceport-gpui --bin spaceport -- rex:: sidebar::layout_tests:: control::client::tests:: control::server::tests::`
   for the observer, sidebar and control commands.
   The `rex::hosts::tests::` cases check compatible upgrades and identity changes in `src/rex/hosts.rs`.
+  The `rex::doctor::tests::` cases check version redaction for live devices and probes in `src/rex/doctor.rs`.
   Run `cargo test --locked -p spaceport-gpui --test cli` for the executable.
   From `docs/spaceport`, run `bash tools/test-rex-app.sh` to check the launcher's stream handoff.
   Build the GPUI debug binary with `--features integration-test` before running `probe-rex-macos.sh` with `--app`.

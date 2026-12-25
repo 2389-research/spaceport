@@ -153,7 +153,9 @@ fn a_report_names_no_address_path_account_or_terminal_text(cx: &mut gpui::TestAp
         device: Some(target.into()),
         ..Monitor::default()
     };
-    monitor.publish(sample());
+    let mut observation = sample();
+    observation.facts.rex_version = target.into();
+    monitor.publish(observation);
     let doctor = doctor_at(
         cx,
         vec![saved(target, "/Users/clint/private")],
@@ -181,6 +183,7 @@ fn a_report_names_no_address_path_account_or_terminal_text(cx: &mut gpui::TestAp
     // The saved label was a path, so the device is named by its run-local ID.
     assert_eq!(report.devices[0].label, None);
     assert_eq!(report.devices[0].id, "d1");
+    assert_eq!(report.devices[0].rex_version.as_deref(), Some("redacted"));
 }
 
 #[gpui::test]
@@ -597,4 +600,32 @@ fn a_build_mismatch_names_itself_and_withdraws_what_it_never_proved(cx: &mut gpu
         refusal(standing, Action::Input),
         Some(Refusal::NoAttachment)
     );
+}
+
+#[gpui::test]
+fn a_probe_reports_only_release_and_preview_numbers(cx: &mut gpui::TestAppContext) {
+    let target = "unix:///run/user/501/rex.sock";
+    for (version, shown) in [
+        ("1.2.0", "1.2.0"),
+        ("1.1.0-preview.4", "1.1.0-preview.4"),
+        ("private-account", "redacted"),
+        ("1.2.0-preview.private", "redacted"),
+        ("192.0.2.1", "redacted"),
+        ("1.2.0+private-host", "redacted"),
+    ] {
+        let mut doctor = doctor_at(cx, vec![saved(target, "Lab")], Vec::new(), 100);
+        doctor.record(
+            0,
+            ProbeOutcome::Ok {
+                api_revision: 31,
+                rex_version: version.into(),
+                sessions: 1,
+                blocks: 1,
+                milliseconds: 1,
+            },
+        );
+        let report = doctor.finish();
+        assert_eq!(report.devices[0].rex_version.as_deref(), Some(shown));
+        assert_eq!(report.devices[0].api_revision, Some(31));
+    }
 }
