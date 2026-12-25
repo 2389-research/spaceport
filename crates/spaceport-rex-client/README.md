@@ -368,7 +368,7 @@ Each device is negotiated on its own and answers for itself.
 | What this client needs | Value | On another value |
 | --- | --- | --- |
 | API revision | `31`, agreed in the handshake. A newer server may keep serving it | the device is refused as `incompatible_api` before any read is trusted. A sample taken through Rex's own CLI has no handshake with this client, so it proves only that the server speaks 31 or later |
-| Server version | any text of 1 to 128 bytes with no control characters | an empty, longer or unprintable value fails the identity check. No version is refused for its number. `rex doctor` marks a version nobody has checked as `untested` |
+| Server version | 1 to 128 bytes, including a non-whitespace character and no control characters | `rex doctor` reports `changed_identity` for invalid text. The version number alone never causes a refusal. `rex doctor` marks a version nobody has checked as `untested` |
 | Control protocol | `rex.control.v1` | the connection closes before the handshake completes |
 | Methods | the calls in `src/api.rs` and the terminal's `program_status` | `--check-api` names the one a catalog lacks, and a server answering `method_not_found` is `incompatible_api`, not an unreachable device |
 | A field this client does not know | any | ignored, so a server that adds one keeps every read it already had |
