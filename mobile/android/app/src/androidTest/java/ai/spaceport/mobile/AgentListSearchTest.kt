@@ -97,7 +97,7 @@ class AgentListSearchTest : LiveMobileUi() {
                         app.onActivity {
                             picker.update(reconnected.copy(panes = listOf(current.copy(agentIdentity = "codex"))))
                         }
-                    }, { label("Idle") != null && label("Idle · 5+ hours") == null })
+                    }, { label("Idle · under 1 hour") != null && label("Idle · 5+ hours") == null })
                     assertNotNull(label("Agent B"))
                 } finally {
                     app.onActivity { picker.dismiss(); session.close() }

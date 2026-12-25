@@ -84,7 +84,13 @@ Only explicit disposable test fixtures may launch a test server.
   Run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui idle_history::native_idle_history -- --ignored --exact`.
   This checks the normal startup path and CLI across three launches in `tests/live_gui/idle_history.rs`.
 - In `mobile/rust`, `cargo test --locked --lib tests::idle_evidence` covers `src/idle.rs` and `src/projection.rs`.
+  It also checks redaction and limits in `src/projection/diagnostics.rs`.
+  Set `HERDR_TEST_BINARY` and `HERDR_TEST_TMPDIR` as above.
+  Run `cargo test --locked --lib tests::diagnostic_agents::compare_live_agent_reports -- --ignored --exact`.
+  This checks the mobile controller and the shared codec in `spaceport-backend/src/program.rs` against a disposable Herdr daemon.
 - On iOS, `AgentSectionsTests` covers saved and live ages in `HostProfiles.swift` and `SessionStatusSnapshot.swift`.
+  Run `GoToTests` and `AgentPickerTests` for search and section placement.
+  Run `HostTrustTests` for failed connection reports in `MobileConnection.swift`.
   Android’s `AgentBoardTest` and `AgentListSearchTest` cover `AgentCatalog.kt`, `AgentBoard.kt` and `AgentPicker.kt`.
 
 ## Machine-checked rules

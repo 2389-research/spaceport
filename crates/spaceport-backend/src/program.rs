@@ -43,6 +43,51 @@ pub struct Evidence {
     pub previous: Option<State>,
 }
 
+// Herdr caps metadata values at 80 characters. The tuple fits even at u64::MAX.
+type Token = (State, Option<Kind>, Option<u8>, u64, Option<State>);
+
+impl Evidence {
+    pub fn to_token(self) -> serde_json::Result<String> {
+        let fields: Token = (
+            self.state,
+            self.kind,
+            self.progress,
+            self.observed_ms,
+            self.previous,
+        );
+        serde_json::to_string(&fields)
+    }
+
+    pub fn from_tokens(tokens: &[(String, String)]) -> Option<Evidence> {
+        let (_, value) = tokens.iter().find(|(key, _)| key == TOKEN)?;
+        Self::from_token(value)
+    }
+
+    pub fn from_token(value: &str) -> Option<Evidence> {
+        if value.len() > 80 {
+            return None;
+        }
+        let (state, kind, progress, observed_ms, previous): Token =
+            serde_json::from_str(value).ok()?;
+        if state == State::Unknown
+            || previous == Some(State::Unknown)
+            || observed_ms == 0
+            || kind.is_some() && state != State::Blocked
+            || progress
+                .is_some_and(|n| n > 100 || !matches!(state, State::Working | State::Blocked))
+        {
+            return None;
+        }
+        Some(Evidence {
+            state,
+            kind,
+            progress,
+            observed_ms,
+            previous,
+        })
+    }
+}
+
 // OSC 7501 allows an unnamed root and up to eight nonempty ASCII segments.
 pub fn valid_record_id(id: &str) -> bool {
     id.is_empty()
