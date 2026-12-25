@@ -38,7 +38,13 @@ fn restart_accepts_a_fresh_instance_only_for_the_same_remote_identity() -> anyho
     let mut next = probe();
     next["instance_id"] = json!("after-restart");
     hosts[0].verify(&serde_json::to_vec(&next)?)?;
+    // A compatible upgrade can change the build and advertised maximum.
+    // The control handshake still negotiates revision 31 on every connection.
+    next["rex_version"] = json!("1.1.0-preview.4");
+    next["api_revision"] = json!(69);
+    hosts[0].verify(&serde_json::to_vec(&next)?)?;
     for (pointer, value) in [
+        ("/api_revision", json!(30)),
         ("/host_id", json!("other")),
         ("/account", json!("pat")),
         ("/principal/uid", json!(1001)),

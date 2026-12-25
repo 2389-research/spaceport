@@ -30,8 +30,8 @@ bug to file and this document is the claim to re-derive.
 Negotiation is per device, not per app run: one window can observe a device on this build, one
 upgraded first and one still behind, and each answers for itself. A device that does not serve
 revision 31, or lacks a method, is `incompatible_api` for that device alone. A newer server
-reports its own newest revision and still serves ours, so neither that number nor its version
-refuses it. See [the version matrix](../evidence/rex-version-matrix.md#newer-servers--1715).
+may advertise a higher maximum. If the handshake agrees on 31, a build change alone allows automatic recovery.
+Verify the saved identity again and require a fresh selection on a different instance. See [the version matrix](../evidence/rex-version-matrix.md#newer-servers--1715).
 
 ## 2. One owner per responsibility
 
@@ -320,19 +320,16 @@ address, account, path or a session label.
 
 1. `local://` verifies instance `i1` and publishes a roster. Generation 1 is live; keys go to
    session `S`, block `B`.
-2. The socket is replaced by a newer server instance `i2`, so the control stream ends. The epoch
-   ends as `StaleRoster`: the panes keep their last verified cells, the input attachment is
-   released, and no key is queued.
-3. The app retries alone. The identity check answers `i2`, the saved record refuses it, and the
-   diagnosis is `ChangedIdentity`, which is review: no further attempt, and the picker offers
-   Reconnect.
+2. A different host takes over the socket and serves instance `i2`. The control stream ends.
+   The epoch ends as `StaleRoster`. The panes keep their last verified cells and release input.
+3. The app retries once and finds a different host ID. That mismatch triggers `ChangedIdentity`.
+   The app stops retrying and offers Reconnect. A new instance ID alone would pass this check.
 4. A data frame or a receipt from generation 1 arrives late. It carries `(local://, 1)`, the
    runtime's current generation for that device is 2 or none, so it is dropped before it touches a
    cell, a selection or an operation record. A late reply also cannot be matched to the new
    connection's pending request, because correlation is per connection.
-5. If the user reconnects and accepts `i2`, generation 3 starts with a fresh roster. Selection is
-   restored only after the native IDs match, and nothing typed, pasted or submitted under
-   generation 1 is replayed.
+5. If the saved host returns and the user reconnects, generation 3 starts with a fresh roster.
+   A new instance needs a fresh selection. The app never replays input or requests from generation 1.
 
 ## 13. Settled here, and what stays open
 

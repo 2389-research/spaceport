@@ -36,6 +36,8 @@ pub const MAX_ROSTER_BYTES: usize = 1024 * 1024;
 /// The one control API revision this client speaks. The handshake asks for exactly
 /// this one, and a server that no longer serves it refuses the connection.
 const API_REVISION: u32 = 31;
+/// Limit the version a server names itself by, since reports repeat it.
+const MAX_VERSION_BYTES: usize = 128;
 pub use spaceport_backend::program::State;
 use spaceport_backend::program::{MAX_RECORDS, valid_record_id};
 const TERMINAL: &str = "com.superlogical.terminal";
@@ -248,7 +250,9 @@ impl Principal {
         if !trusted || self.tags.as_ref().is_some_and(|tags| !tags.is_empty()) {
             return Err(Error::Untrusted);
         }
-        if ![account, host, instance, version].into_iter().all(valid_id) {
+        if ![account, host, instance, version].into_iter().all(valid_id)
+            || version.len() > MAX_VERSION_BYTES
+        {
             return Err(Error::Identity);
         }
         Ok(())

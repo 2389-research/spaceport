@@ -112,6 +112,8 @@ fn an_upgrade_and_a_downgrade_are_refused_or_accepted_by_revision() {
         (69, "1.1.0-preview.4", "a complete read"),
         (69, "", "another error"),
         (69, "1.1.0\n", "another error"),
+        (69, &"1".repeat(128), "a complete read"),
+        (69, &"1".repeat(129), "another error"),
         (31, "1.0.1", "a complete read"),
     ] {
         let mut value = roster::sample();

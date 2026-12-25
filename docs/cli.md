@@ -703,9 +703,9 @@ its `transport` (`local`, `ssh` or `tailscale`), its `state` and `failure`.
 
 The six failures stay apart: `unreachable` (the transport never reached a
 server), `authorization_denied` (the server answered and refused this caller),
-`changed_identity` (the server, account or instance is not the one saved for
-it), `incompatible_api` (the server does not serve api revision 31, or lacks a
-method this app needs),
+`changed_identity` (the saved host, account or login differs, its peer is not
+trusted, or the instance changed within a connection), `incompatible_api` (the server cannot serve API 31 or
+lacks a required method),
 `stale_roster` (the connection ended with an earlier roster standing, so panes
 show the last verified state) and `terminal_only` (the roster is live and the
 screen or input channel failed, so the pane is what is stale). A device also
@@ -776,8 +776,8 @@ hold, that the user opted into connecting automatically and whose address is
 not waiting for the app's confirmation, is opened by the watch itself, so a
 windowless run recovers it on the same curve: a lost connection is waited out
 and opened again, and a device that answered before keeps its last roster
-while it does. A device whose identity changed, refused this client or speaks
-another version stops on review: its line carries the `failure`, and it is
+while it does. A device whose identity changed, refused this client or cannot
+serve API 31 stops on review: its line carries the `failure`, and it is
 never opened again in this run. Nothing is replayed, no transport is changed
 and no saved record is rewritten. The watch hands a device back the moment the
 app holds it, and the app's row is the one printed then. A recovered device is

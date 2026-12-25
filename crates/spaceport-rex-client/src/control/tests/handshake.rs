@@ -60,10 +60,13 @@ fn a_newer_server_that_agrees_on_this_revision_opens() {
     for server in [31, 69] {
         assert!(open(welcome(31, server)).is_ok(), "server {server}");
     }
-    assert!(matches!(
-        open(welcome(30, 30)),
-        Err(crate::Error::Incompatible(30))
-    ));
+    // An answer other than the one revision asked for is no agreement.
+    for agreed in [30, 32] {
+        assert!(matches!(
+            open(welcome(agreed, 69)),
+            Err(crate::Error::Incompatible(revision)) if revision == agreed
+        ));
+    }
 }
 
 #[test]

@@ -33,8 +33,9 @@ Spaceport keeps up to four recent, idle terminal connections, including the sele
 If a write is pending, Spaceport drops the connection on departure. It never replays keys.
 Disconnecting releases the attachments and leaves the shells running.
 If the transport drops, Spaceport opens an unchanged device again by itself and keeps the last
-verified screen until a fresh one arrives. A device whose account, server or version changed needs
-**Reconnect** in the workspace, which verifies the host again. Neither path replays a keystroke.
+verified screen until a fresh one arrives. Compatible upgrades follow the same rule.
+A changed identity, denied access or incompatible API requires **Reconnect** in the workspace.
+After a server restart, select a terminal again before typing. Neither path replays a keystroke.
 
 Passive text exports omit images. Click an image-only pane once to load its terminal stream.
 The decoder supports full-screen RGBA snapshots and direct RGBA tile updates on the alternate grid.
