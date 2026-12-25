@@ -48,6 +48,18 @@ fn cli(args: &[&str]) -> Output {
     cli_in(args, None)
 }
 
+fn isolated_cli() -> Command {
+    warm_up();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_spaceport"));
+    command.env_clear();
+    // The all-feature CLI needs the pinned Sparkle framework before it can parse arguments.
+    #[cfg(target_os = "macos")]
+    if let Some(framework) = std::env::var_os("DYLD_FRAMEWORK_PATH") {
+        command.env("DYLD_FRAMEWORK_PATH", framework);
+    }
+    command
+}
+
 /// Runs with `state` as the only state directory, and without the variables
 /// a Herdr pane would set, so no running app or daemon is ever reached.
 fn cli_in(args: &[&str], state: Option<&std::path::Path>) -> Output {

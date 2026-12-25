@@ -5,10 +5,8 @@ use super::*;
 #[test]
 fn reports_redact_text_preserve_transitions_and_ignore_replays() {
     use std::io::Write;
-    warm_up();
     let args = ["osc7501", "--json"];
-    let mut child = Command::new(env!("CARGO_BIN_EXE_spaceport"))
-        .env_clear()
+    let mut child = isolated_cli()
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -41,11 +39,10 @@ fn launcher_refuses_missing_command() {
 #[cfg(unix)]
 #[test]
 fn stalled_outer_terminal_does_not_keep_an_exited_program_alive() {
-    warm_up();
     let outer = rustix_openpty::openpty(None, None).unwrap();
     let home = tempfile::tempdir().unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_spaceport"))
-        .env_clear().env("HOME", home.path()).current_dir(home.path())
+    let mut child = isolated_cli()
+        .env("HOME", home.path()).current_dir(home.path())
         .env("HERDR_SOCKET_PATH", home.path().join("unused.sock"))
         .env("HERDR_PANE_ID", "w1:p1")
         .args(["osc7501","--","/bin/sh","-c",
