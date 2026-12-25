@@ -133,6 +133,8 @@ pub enum Error {
     #[error(transparent)]
     NotificationMutes(#[from] crate::notification_mutes::Error),
     #[error(transparent)]
+    Osc7501(#[from] crate::osc7501::Error),
+    #[error(transparent)]
     Overview(#[from] crate::overview::Error),
     #[cfg(target_os = "macos")]
     #[error("The window has no view to place a page beneath")]

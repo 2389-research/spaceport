@@ -16,6 +16,7 @@ const PARAM_CAP: u32 = 100_000;
 
 #[derive(Debug, Default)]
 pub(crate) struct Scanner {
+    pub(crate) programs: crate::program::Programs,
     state: State,
     win32_input: bool,
     /// The held OSC string, from its `]` on; vte has seen only its ESC.
@@ -61,7 +62,12 @@ impl Scanner {
 
     /// Passes `bytes` on to `forward` in order, minus held or dropped OSC
     /// strings, which it passes on whole once they end.
-    pub(crate) fn feed(&mut self, bytes: &[u8], mut forward: impl FnMut(&[u8])) {
+    pub(crate) fn feed(
+        &mut self,
+        bytes: &[u8],
+        mut forward: impl FnMut(&[u8]),
+        mut report: impl FnMut(&crate::program::Programs, bool),
+    ) {
         let mut run = 0;
         let mut index = 0;
         while index < bytes.len() {
@@ -72,10 +78,20 @@ impl Scanner {
                         self.state = State::Escape;
                     }
                 }
-                State::Escape => self.escape(byte, bytes, &mut run, index, &mut forward),
+                State::Escape => {
+                    if byte == b'c' {
+                        self.programs.reset();
+                        report(&self.programs, false);
+                    }
+                    self.escape(byte, bytes, &mut run, index, &mut forward);
+                }
                 State::Csi(mut csi) => self.state = csi_byte(&mut csi, byte, &mut self.win32_input),
                 State::Osc => match byte {
                     BEL | CAN | SUB => {
+                        if byte == BEL {
+                            let query = self.programs.observe(&self.osc, 2);
+                            report(&self.programs, query);
+                        }
                         self.osc.push(byte);
                         forward(&self.osc);
                         self.end_osc(&mut run, index + 1);
@@ -91,6 +107,10 @@ impl Scanner {
                     _ => self.osc.push(byte),
                 },
                 State::OscEscape => {
+                    if byte == b'\\' {
+                        let query = self.programs.observe(&self.osc, 3);
+                        report(&self.programs, query);
+                    }
                     self.osc.push(ESC);
                     if byte == b'\\' {
                         self.osc.push(byte);

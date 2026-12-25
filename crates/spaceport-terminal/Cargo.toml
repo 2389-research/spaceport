@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 alacritty_terminal.workspace = true
+base64.workspace            = true
 spaceport-backend.workspace   = true
 spaceport-protocol.workspace  = true
 thiserror.workspace          = true

@@ -56,6 +56,7 @@ spaceport-settings-window.workspace = true
 spaceport-sidebar.workspace      = true
 spaceport-sound.workspace         = true
 spaceport-state-file.workspace    = true
+spaceport-terminal.workspace      = true
 spaceport-textfield.workspace     = true
 spaceport-truncate.workspace      = true
 spaceport-widgets.workspace      = true
@@ -143,6 +144,9 @@ integration-test = [
 
 [target.'cfg(unix)'.dependencies]
 rustix.workspace = true
+rustix-openpty.workspace = true
+signal-hook.workspace = true
+socket2.workspace = true
 
 # `windows-sys` sets the window attributes and reads the
 # system settings GPUI leaves to the app, and opens avatar cache entries without following reparse points. It also

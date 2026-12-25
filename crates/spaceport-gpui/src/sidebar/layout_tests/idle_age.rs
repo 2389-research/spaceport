@@ -7,12 +7,12 @@ const HOUR: u64 = 3_600_000;
 const DAY: u64 = 24 * HOUR;
 
 #[test]
-fn compact_age_floors_each_unit_and_never_guesses_a_recent_onset() {
+fn compact_age_marks_unwitnessed_starts_as_lower_bounds() {
     for (elapsed, exact, lower_bound) in [
-        (0, "0m", None),
-        (59_999, "0m", None),
-        (60_000, "1m", None),
-        (HOUR - 1, "59m", None),
+        (0, "0m", Some("≥0m")),
+        (59_999, "0m", Some("≥0m")),
+        (60_000, "1m", Some("≥1m")),
+        (HOUR - 1, "59m", Some("≥59m")),
         (HOUR, "1h", Some("≥1h")),
         (DAY - 1, "23h", Some("≥23h")),
         (DAY, "1d", Some("≥1d")),
@@ -28,6 +28,47 @@ fn compact_age_floors_each_unit_and_never_guesses_a_recent_onset() {
             assert_eq!(label.as_deref(), expected, "{elapsed}ms, {idle:?}");
         }
     }
+}
+
+#[test]
+fn restored_idle_rows_use_the_minimum_observed_duration() {
+    use super::super::{AgentSection, agents::sections::age_label};
+    use spaceport_client::agent_idle::IdleAgeGroup;
+
+    let now = 1_798_139_914_106;
+    let mut listing = snapshot(1);
+    let agent = &mut listing.agents[0];
+    agent.agent_status = AgentStatus::Idle;
+    agent.state_change_seq = 5539;
+    let mut live = LiveState {
+        status: ConnectionStatus::Connected,
+        ..LiveState::default()
+    };
+    let agent = &listing.agents[0];
+    let group = |live: &LiveState, time| AgentSection::of(live, agent, time, Default::default());
+    let undated = AgentSection::Idle(IdleAgeGroup::Unplaced);
+    assert_eq!(group(&live, now), undated);
+    live.idle_tracker.observe(&listing, 1_798_139_262_181);
+    let saved = IdleObservation {
+        first_observed_ms: 1_798_137_706_128,
+        onset_observed: false,
+    };
+    live.idle_tracker.restore(&agent.pane_id, saved, now);
+    let idle = live.agent_idle(&agent.pane_id).unwrap();
+    assert_eq!(idle, saved);
+    assert_eq!(group(&live, now), AgentSection::Idle(IdleAgeGroup::Recent));
+    assert_eq!(
+        age_label(idle, now)
+            .unwrap()
+            .replace(['\u{2068}', '\u{2069}'], ""),
+        "≥36m"
+    );
+    assert_eq!(
+        group(&live, idle.first_observed_ms + HOUR),
+        AgentSection::Idle(IdleAgeGroup::OneToFiveHours)
+    );
+    assert_eq!(group(&live, idle.first_observed_ms - 1), undated);
+    assert!(age_label(idle, idle.first_observed_ms - 1).is_none());
 }
 
 #[gpui::test]

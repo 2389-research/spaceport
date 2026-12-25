@@ -177,3 +177,18 @@ fn round_trip(reply: &Reply) {
     let text = serde_json::to_string(&response).unwrap();
     assert_eq!(serde_json::from_str::<Response>(&text).unwrap(), response);
 }
+
+#[test]
+fn agent_diagnostics_use_the_same_page_bounds_as_sessions() {
+    let parse = |limit| {
+        serde_json::from_value::<ObserveOp>(
+            serde_json::json!({"op":"agents","limit":limit,"offset":2,"status":"done"}),
+        )
+        .unwrap()
+    };
+    let op = parse(MAX_PAGE + 1);
+    assert_eq!(op.limit(), MAX_PAGE);
+    assert_eq!(op.offset(), 2);
+    assert_eq!(op.status(), Some(AgentStatus::Done));
+    assert!(parse(0).validated().is_err());
+}
