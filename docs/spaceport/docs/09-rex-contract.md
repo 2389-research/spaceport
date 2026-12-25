@@ -29,7 +29,7 @@ For a restarted instance, verify the saved host and account again. Require a fre
 Only restore typing on the same instance, session, window and block after a fresh frame.
 Keep newer focus. If typing or paste crosses a gap, prevent Return from submitting an incomplete line.
 Recover a passive export independently. Never let it authorize terminal input.
-Reverify identity and capabilities before replacing the entire projection. Never replay input or retry uncertain mutations.
+Reverify identity and capabilities before replacing the entire projection. Never replay input or unkeyed mutations.
 
 ## Observation
 
@@ -87,7 +87,12 @@ Keep each connected target's observer and terminal streams separate. Include the
 Adding a host preserves the current selection. Disconnecting the selected host never transfers keyboard input to another host.
 On a selected Rex device, **New Workspace** requests one session with a default shell.
 On a selected Rex workspace, the sidebar row's **End Workspace…** action asks separately before `session.destroy`.
-Check the instance and principal on a separate connection before sending the request. Never retry a missing receipt.
+Check the instance and principal on a separate connection before sending the request.
+Only Rex 1.0.1 and 1.1.0-preview.4 have passed the creation retry tests.
+On those builds, send a fresh `idempotency_key` with each creation.
+If the receipt is lost, repeat once on the same verified instance within 15 seconds, using the same key.
+On other builds, omit the key and send once. Never retry an end.
+Without a receipt, read the roster. Name a single new workspace for review only. Never select it automatically.
 Rex ends a session only for a client attached to it. Join that session on the same verified connection first.
 If joining fails, send no `session.destroy`. If the request is cancelled or refused after joining, leave the session.
 Follow the receipt only while the original device and selection remain active. Wait for a matching placed terminal.

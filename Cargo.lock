@@ -8554,6 +8554,7 @@ dependencies = [
  "spaceport-endpoint",
  "spaceport-rex-client",
  "thiserror 2.0.21",
+ "uuid",
 ]
 
 [[package]]

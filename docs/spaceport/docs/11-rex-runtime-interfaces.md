@@ -66,7 +66,7 @@ what lets `spaceport rex` answer without starting a window.
 | Agent | composite of device `target`, `session_id` and `block_id` | the fleet report (`rex.fleet.v2`) | while the server reports the terminal | a routing key without its device, or a replacement for a report's hierarchical `id` |
 | View revision | `Session::revision` | the server | one session view | standing in for the connection sequence |
 | Observation time | `Observation::observed_at`, unix seconds | the runtime | one published roster | proving liveness |
-| Operation receipt | local, paired with the device and generation | the runtime: `operation::Ledger` | one mutation, to its resolution; a pending operation ends with its epoch while the last reported receipt stands | an idempotency key: Rex guarantees none |
+| Operation receipt | local, paired with the device and generation | the runtime: `operation::Ledger` | one mutation, to its resolution; a pending operation ends with its epoch while the last reported receipt stands | a saved retry key: a creation's key lives with its pending operation and is never reported |
 
 Rules that follow from the table:
 
@@ -228,7 +228,7 @@ stall another (RX20).
 | Unknown | the write was accepted and the reply was lost | `control::Error::CreationUnknown` or `EndUnknown`: reconcile before another attempt |
 
 Creation is the reference implementation (`control::session::create_session`): a fresh connection,
-the verified pin, one submit, and a receipt carrying the session and block IDs. Ending a
+the verified pin, one submit with an optional retry key, and a receipt carrying the session and block IDs. Ending a
 workspace is the first non-create effect (`control::layout::end_session`): the same fresh verified
 connection, one `session.attach` and one `session.destroy`, with a lost reply read back from a fresh
 roster. Rex answers `conflict` to an end from a client that never attached. A failed attach sends no
@@ -243,15 +243,19 @@ Every receipt answers one operation, recorded in `operation::Intent` before disp
 identity (`opN`, never reused while the run lasts), the intended effect (`Effect::CreateWorkspace`
 or `Effect::EndWorkspace`) and an opaque fingerprint of the verified target (the saved address and
 verified identity hashed, never spelled out). `Operation::apply` dispatches by the recorded effect.
-The settle rule is part of the effect: a creation is one workspace that left the baseline by ID,
-while an end settles only when its target session is absent from a fresh roster. Anything absent
-or ambiguous is `NeedsReview`; the creation rule is never reused for a non-create effect.
+Only a creation receipt confirms the session and block. A single new session in the roster is `Partial`.
+No candidate or multiple candidates mean `NeedsReview`. Never follow a candidate automatically.
+An end settles only when its target session is absent from a fresh roster.
 `Receipt.operation` and `Receipt.subject` are optional and additive on the wire (`RECEIPT_SCHEMA`
 3; a schema-2 record still decodes); a local refusal and a run that asked for nothing carry none.
 An end names its target session as `subject` with `Outcome::Applied`, while only a creation or one
-workspace that appeared without proof carries `session_id`. Rex guarantees no idempotency key, so
-none is stored or reused: `operation::apply`, `create`, `end` and `reconcile` never resend a
-mutation, and the operation identity labels a request without ever acting as a retry token. A
+workspace that appeared without proof carries `session_id`. Only a creation on a qualified build
+(Rex 1.0.1 or 1.1.0-preview.4) gets a random `idempotency_key` before dispatch.
+After a lost receipt, `operation::create` may repeat that request once with the same key.
+It checks the full pin and `REPEAT_WITHIN` again before sending.
+Other builds get one request without a key. Without a confirmed receipt, read the roster.
+`session.destroy` has no key, so `end` never resends. The operation identity labels a
+request and is never the key. A
 pending operation ends with its epoch and the last receipt stands. Nothing persists a pending
 operation across an app restart; the gap and the smallest safe design are in
 [the mutation note](../evidence/rex-p1-mutation-reconciliation.md).

@@ -162,6 +162,9 @@ a hook or widen an allowance to get past one.
   Set `SPACEPORT_REX_TEST_BINARY` to an explicit Rex executable and run
   `cargo test --locked -p spaceport-rex-client --test rex_fixture -- --ignored` for `control/layout.rs`.
   This ends one disposable workspace on a private server and checks that a second keeps running.
+  Run `cargo test --locked -p spaceport-rex-runtime --lib operation::` for retry eligibility and partial receipts in `src/operation.rs`.
+  Run `cargo test --locked -p spaceport-rex-client --test rex_fixture` for cancellation during concurrent setup in `tests/rex_fixture.rs`.
+  The ignored fixture also cuts a creation receipt and checks that repeating the key in `control/session.rs` creates nothing.
   Use `core_terminals::` in the GPUI suite for resize retries, pixel motion and ordered input.
   The socket tests in `control/attachment/tests/` exercise consecutive frames and clicks during output.
   The snapshot tests cover bounded history in `surface/snapshot.rs` and pending wrap in `spaceport-terminal/src/emulator.rs`.
