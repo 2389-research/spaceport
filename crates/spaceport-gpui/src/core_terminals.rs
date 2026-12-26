@@ -171,6 +171,20 @@ pub(crate) fn machine_catalog_fresh(cx: &App) -> bool {
         .is_some_and(|observation| observation.projection().fresh())
 }
 
+/// What the Core that owns `tab`'s pane `terminal` reports of it now, at the
+/// address closing that pane ends. None without a fresh observation of that
+/// Core, since another Core or machine can list the same local ID.
+pub(crate) fn owned_terminal<'a>(
+    tab: TabId,
+    terminal: &TerminalId,
+    cx: &'a App,
+) -> Option<&'a TerminalInfo> {
+    let (core, address) = cx.try_global::<Store>()?.terminal_end(tab, terminal)?;
+    cx.try_global::<observation::Observation>()?
+        .projection()
+        .listed(core, address.as_str())
+}
+
 pub(crate) fn machine_catalog_stale(cx: &App) -> bool {
     cx.try_global::<observation::Observation>()
         .is_some_and(|observation| observation.projection().stale())

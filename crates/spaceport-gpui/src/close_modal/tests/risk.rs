@@ -48,11 +48,9 @@ fn a_core_pane_asks_unless_it_is_known_to_wait() {
     for (status, asks) in STATUSES.into_iter().zip(asks) {
         // The shell is its own foreground job, so nothing else runs.
         let info = terminal(status, Some(7), Some(7));
-        assert_eq!(core_risk(Some(&info), false), asks, "{status:?}");
-        let stale = core_risk(Some(&info), true);
-        assert_eq!(stale, Some(CoreRisk::Unclear), "{status:?} is out of date");
+        assert_eq!(core_risk(Some(&info)), asks, "{status:?}");
     }
-    let unknown = |pid, job| core_risk(Some(&terminal(AgentStatus::Unknown, pid, job)), false);
+    let unknown = |pid, job| core_risk(Some(&terminal(AgentStatus::Unknown, pid, job)));
     assert_eq!(
         unknown(Some(7), Some(8)),
         Some(CoreRisk::Program("-zsh".into())),
@@ -60,10 +58,10 @@ fn a_core_pane_asks_unless_it_is_known_to_wait() {
     );
     assert_eq!(unknown(Some(7), None), Some(CoreRisk::Unclear));
     assert_eq!(unknown(None, None), Some(CoreRisk::Unclear));
-    assert_eq!(core_risk(None, false), Some(CoreRisk::Unclear));
+    assert_eq!(core_risk(None), Some(CoreRisk::Unclear));
     let mut lost = terminal(AgentStatus::Working, None, None);
     lost.state = RunState::Lost;
-    assert_eq!(core_risk(Some(&lost), false), None, "nothing runs in it");
+    assert_eq!(core_risk(Some(&lost)), None, "nothing runs in it");
 }
 
 /// A terminal started for one command is its own foreground job, as a shell at
@@ -74,7 +72,7 @@ fn a_program_that_is_the_terminals_own_process_still_asks() {
         let mut info = terminal(AgentStatus::Unknown, Some(7), Some(7));
         let job = info.foreground.as_mut().unwrap();
         job.argv = argv.iter().map(ToString::to_string).collect();
-        core_risk(Some(&info), false)
+        core_risk(Some(&info))
     };
     for shell in [
         &["-zsh"][..],
@@ -112,7 +110,7 @@ fn an_idle_core_program_asks_while_something_it_reports_on_is_not_finished() {
     ]) {
         let mut info = terminal(AgentStatus::Idle, Some(7), Some(8));
         info.child_agents = Some(child);
-        assert_eq!(core_risk(Some(&info), false), asks, "{child:?}");
+        assert_eq!(core_risk(Some(&info)), asks, "{child:?}");
     }
 }
 

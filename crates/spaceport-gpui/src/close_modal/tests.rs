@@ -4,6 +4,8 @@ use core::prelude::v1::test;
 use spaceport_client::protocol::AgentStatus;
 use std::sync::Arc;
 
+#[cfg(unix)]
+mod core_owner;
 mod core_pane;
 mod en_xa;
 mod interrupts;

@@ -30,8 +30,8 @@ pub(super) enum CoreRisk {
 /// What closing one herdr-core terminal could lose, or none when it is known
 /// to wait. Without a known agent, its foreground job tells a waiting shell
 /// from a running program.
-pub(super) fn core_risk(info: Option<&TerminalInfo>, stale: bool) -> Option<CoreRisk> {
-    let Some(info) = info.filter(|_| !stale) else {
+pub(super) fn core_risk(info: Option<&TerminalInfo>) -> Option<CoreRisk> {
+    let Some(info) = info else {
         return Some(CoreRisk::Unclear);
     };
     if info.state != RunState::Running {
@@ -224,7 +224,7 @@ impl SpaceportWindow {
         }
     }
 
-    fn close_at_risk(&self, target: &CloseTarget, cx: &App) -> bool {
+    pub(super) fn close_at_risk(&self, target: &CloseTarget, cx: &App) -> bool {
         match target {
             CloseTarget::Herdr(herdr) => self
                 .live
@@ -241,9 +241,8 @@ impl SpaceportWindow {
     /// The herdr-core panes `target` closes that could lose work, each by its
     /// name, or none when their tab is gone.
     fn core_risks(&self, target: &CloseTarget, cx: &App) -> Option<Vec<(String, CoreRisk)>> {
-        let stale = core_terminals::machine_catalog_stale(cx);
         let risk = |tab: TabId, terminal: &TerminalId| {
-            let risk = core_risk(self.core_terminal_info(terminal), stale)?;
+            let risk = core_risk(core_terminals::owned_terminal(tab, terminal, cx))?;
             let (label, _) = self.core_pane_label(PaneOwner::Tab(tab), terminal, cx);
             let label = caption(Some(&label)).unwrap_or_else(|| terminal.to_string());
             Some((label, risk))
