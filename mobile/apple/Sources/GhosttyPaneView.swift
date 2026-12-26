@@ -348,6 +348,9 @@ final class PhoneGhosttyView: UITerminalView {
     }
 
     override func resignFirstResponder() -> Bool {
+        // A dictation session cannot outlive first responder, and UIKit does
+        // not promise a result callback when it ends this way.
+        isDictating = false
         let result = super.resignFirstResponder()
         if result && wantsKeyboard {
             DispatchQueue.main.async { [weak self] in
@@ -393,6 +396,102 @@ final class PhoneGhosttyView: UITerminalView {
         shiftArmed = false
         _ = sendKey(key)
         didSpendShift?()
+    }
+
+    /// True while UIKit is dictating into this pane.
+    private(set) var isDictating = false
+
+    private lazy var dictationGate = DictationInputGate(view: self)
+
+    override var inputDelegate: (any UITextInputDelegate)? {
+        get { dictationGate.isForwarding ? dictationGate : nil }
+        set { dictationGate.install(newValue) }
+    }
+
+    // libghostty notifies its input delegate around every insert and reloads the
+    // input views when the grid changes. Dictation reads both as an outside
+    // change and stops listening, so hold them back until it is over.
+    override func reloadInputViews() {
+        guard !isDictating else { return }
+        super.reloadInputViews()
+    }
+
+    @objc var insertDictationResultPlaceholder: Any {
+        isDictating = true
+        return NSObject()
+    }
+
+    @objc func frame(forDictationResultPlaceholder placeholder: Any) -> CGRect {
+        // UIKit draws its listening placeholder over the cell the caret sits in.
+        caretRect(for: selectedTextRange?.start ?? beginningOfDocument)
+    }
+
+    @objc func removeDictationResultPlaceholder(_ placeholder: Any, willInsertResult: Bool) {
+        // A pending result keeps its own write quiet instead, and a failed
+        // recognition ends the session here.
+        isDictating = false
+    }
+
+    @objc func insertDictationResult(_ dictationResult: [UIDictationPhrase]) {
+        let text = PhoneGhosttyView.dictatedText(dictationResult)
+        guard !text.isEmpty else { return }
+        // UIKit often removes its placeholder before the last phrase arrives, so
+        // keep the gate closed for the write itself. A dictated phrase is not a
+        // typed key: it never spends an armed shift.
+        let wasDictating = isDictating
+        isDictating = true
+        super.insertText(text)
+        isDictating = wasDictating
+    }
+
+    @objc func dictationRecordingDidEnd() {
+        isDictating = false
+    }
+
+    @objc func dictationRecognitionFailed() {
+        isDictating = false
+    }
+
+    /// The words UIKit recognized, in the order they were spoken.
+    static func dictatedText(_ phrases: [UIDictationPhrase]) -> String {
+        phrases.map(\.text).joined()
+    }
+}
+
+@MainActor
+final class DictationInputGate: NSObject, UITextInputDelegate {
+    // UIKit keeps its own delegate alive; the view keeps this gate alive.
+    private weak var target: (any UITextInputDelegate)?
+    private weak var view: PhoneGhosttyView?
+
+    init(view: PhoneGhosttyView) {
+        self.view = view
+        super.init()
+    }
+
+    /// True once UIKit has installed a delegate to forward to.
+    var isForwarding: Bool { target != nil }
+
+    func install(_ delegate: (any UITextInputDelegate)?) {
+        target = delegate
+    }
+
+    func selectionWillChange(_ textInput: (any UITextInput)?) { forward { $0.selectionWillChange(textInput) } }
+
+    func selectionDidChange(_ textInput: (any UITextInput)?) { forward { $0.selectionDidChange(textInput) } }
+
+    @available(iOS 18.4, *)
+    func conversationContext(_ context: UIConversationContext?, didChange textInput: (any UITextInput)?) {
+        forward { $0.conversationContext(context, didChange: textInput) }
+    }
+
+    func textWillChange(_ textInput: (any UITextInput)?) { forward { $0.textWillChange(textInput) } }
+
+    func textDidChange(_ textInput: (any UITextInput)?) { forward { $0.textDidChange(textInput) } }
+
+    private func forward(_ notify: (any UITextInputDelegate) -> Void) {
+        guard let view, !view.isDictating, let delegate = target else { return }
+        notify(delegate)
     }
 }
 

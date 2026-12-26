@@ -37,7 +37,7 @@ struct SSHAddress: Codable, Hashable {
         }
         let username = parts[0]
         guard !username.isEmpty, !host.isEmpty, host.utf8.count <= 255, username.utf8.count <= 255,
-              !host.contains(where: { "/[]".contains($0) }),
+              !username.contains("://"), !host.contains(where: { "/[]".contains($0) }),
               ![host, username].contains(where: { $0.unicodeScalars.contains(where: { CharacterSet.whitespacesAndNewlines.union(.controlCharacters).contains($0) }) })
         else { throw ProfileError.invalidAddress }
         guard !port.isEmpty, port.utf8.allSatisfy({ (48...57).contains($0) }),

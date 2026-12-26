@@ -319,6 +319,10 @@ spaceport rex doctor [--device DEVICE] [--probe]
     Explain one device, or every saved one, from the state the app holds.
     DEVICE is a device ID (d1), a saved label, or its saved address.
     --probe adds one bounded read of each device that is not connected now.
+    A device the app read a workspace's resume records for also prints what
+    Rex expects of each terminal there: expected to resume, will return as a
+    shell, or unknown, with the plain-words reason. Resume is a hint Rex may
+    ignore, and the saved command and paths never reach this output.
     Exits 1 when any device failed, 0 otherwise, 4 with nothing to explain,
     5 for an unknown DEVICE, 7 when a probe could not be answered in time,
     8 when Rex is off. A probe that runs out answers with what it read.

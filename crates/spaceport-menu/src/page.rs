@@ -51,6 +51,9 @@ pub enum Page {
     OpenLink,
     Palette,
     Pane,
+    /// What Rex expects to resume for each terminal of one workspace, which
+    /// the pane details page words from the report `rex doctor` reads.
+    PaneDetails,
     /// The processes under the pane menu's pane.
     PaneProcesses,
     RemoveDevice,
@@ -124,6 +127,7 @@ impl Page {
                 | Self::RexMoveTab
                 | Self::MovePane
                 | Self::MoveCorePane
+                | Self::PaneDetails
                 | Self::PaneProcesses
                 | Self::KillProcesses
                 | Self::Host

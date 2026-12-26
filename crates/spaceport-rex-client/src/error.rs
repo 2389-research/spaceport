@@ -28,6 +28,8 @@ pub enum Error {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[error(transparent)]
     Ssh(#[from] crate::ssh::Error),
+    #[error("inconsistent Rex resume record")]
+    Resume,
     #[error("Rex session view revision went backwards")]
     StaleView,
     #[error("inconsistent Rex status records")]

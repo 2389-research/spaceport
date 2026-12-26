@@ -115,6 +115,10 @@ pub(crate) struct MenuState {
     pub(crate) group: Option<crate::group_menu::GroupMenu>,
     pub(crate) host: Option<super::devices::HostMenu>,
     pub(crate) pane: Option<crate::pane_menu::PaneMenu>,
+    /// The pane details page: the workspace its rows list, and the row the
+    /// keys are on.
+    #[cfg(any(target_os = "macos", target_os = "linux", test))]
+    pub(crate) pane_details: Option<crate::pane_menu::PaneDetails>,
     /// The process page, drained and drawn for whichever menu opened it: the
     /// pane menu's Herdr pane, or a herdr-core pane's menu.
     pub(crate) processes: Option<crate::pane_menu::PaneProcesses>,
@@ -180,6 +184,8 @@ impl MenuState {
             group: None,
             host: None,
             pane: None,
+            #[cfg(any(target_os = "macos", target_os = "linux", test))]
+            pane_details: None,
             processes: None,
         }
     }
@@ -224,6 +230,10 @@ impl MenuState {
         self.group = None;
         self.host = None;
         self.pane = None;
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
+        {
+            self.pane_details = None;
+        }
         self.processes = None;
         self.page = None;
         if let Some(palette) = self.palette.take() {

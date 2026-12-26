@@ -54,6 +54,19 @@ fn open_document(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
     });
 }
 
+/// The release fit limit excludes the branch and PR rows of the test runner's worktree.
+fn draw_release(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
+    cx.simulate_resize(size(px(505.), px(627.)));
+    open_document(view, cx);
+    view.update(cx, |view, cx| {
+        view.config.ui.size = 12.;
+        view.about.worktree = false;
+        cx.notify();
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(cx.debug_bounds("about-build").is_none());
+}
+
 /// A score for a test to answer a decode with: a tenth of a second of one level,
 /// so the box has a loop to play without decoding a module.
 fn score() -> spaceport_sound::tracker::Loop {

@@ -5,7 +5,10 @@
 //! by a saved label or a run-local ID, never by its address, and reports only
 //! counts, version numbers, states and durations. It therefore carries no
 //! credential, endpoint, path, account, session label, prompt or terminal
-//! cell, so a caller that pastes one cannot quote any of them.
+//! cell, so a caller that pastes one cannot quote any of them. Its one resume
+//! section is the exception a person asked for: it names the workspace and the
+//! program of each terminal, and still never a command, a reported command or
+//! a path, which the parser drops before anything reads them.
 //!
 //! Its probe is optional and bounded: it opens the device, verifies the saved
 //! identity, reads one complete roster and closes. It never starts a daemon,
@@ -17,8 +20,11 @@
 //! and a live roster is not proof that a key reaches a shell.
 use serde::{Deserialize, Serialize};
 
-/// Bumped when a reported field changes shape or meaning.
-pub const DOCTOR_SCHEMA: u32 = 2;
+use spaceport_backend::resume;
+
+/// Bumped when a reported field changes shape or meaning. Schema 3 adds the
+/// optional `resume` report, which an older reader drops.
+pub const DOCTOR_SCHEMA: u32 = 3;
 /// The api revision this client speaks. A newer server that still serves it
 /// works, whatever its own newest revision and version are.
 pub const EXPECTED_API_REVISION: u32 = 31;
@@ -414,6 +420,11 @@ pub struct Device {
     pub sessions: Option<usize>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocks: Option<usize>,
+    /// What Rex says about the selected workspace's terminals, when this app
+    /// holds a read for the device. The pane details page words this same
+    /// report, so the two surfaces cannot disagree.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume: Option<resume::Report>,
 }
 
 /// The doctor's answer: one device or the fleet, its verdict, and what to do

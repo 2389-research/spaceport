@@ -85,6 +85,7 @@ jobs:
             -only-testing:SpaceportMobileTests/DisconnectConfirmationTests \
             -only-testing:SpaceportMobileTests/DraftLossTests \
             -only-testing:SpaceportMobileTests/EvictionQuestionTests \
+            -only-testing:SpaceportMobileTests/GhosttyDictationTests \
             -only-testing:SpaceportMobileTests/HostRemovalPreflightTests \
             -only-testing:SpaceportMobileTests/HostRemovalQuestionTests \
             -only-testing:SpaceportMobileTests/RemovalQuestionTests \

@@ -96,6 +96,7 @@ fn panel_sized<K>(
                     | Page::Pane
                     | Page::RenamePane
                     | Page::MovePane
+                    | Page::PaneDetails
                     | Page::PaneProcesses
                     | Page::KillProcesses
                     | Page::Host

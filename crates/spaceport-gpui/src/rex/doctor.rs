@@ -262,6 +262,9 @@ impl Candidate<'_> {
                 .unwrap_or_default(),
             sessions: observed.map(|o| o.facts.sessions),
             blocks: observed.map(|o| o.facts.blocks),
+            // The read answers for one workspace of one connection, so a report
+            // the window no longer holds leaves nothing behind here.
+            resume: monitor.and_then(|m| m.resume.clone()),
         }
     }
 }
@@ -503,6 +506,10 @@ fn next_steps(devices: &[Device]) -> Vec<String> {
             )),
             None => {}
         }
+    }
+    if devices.iter().any(|device| device.resume.is_some()) {
+        // Rex calls resume a hint, so the doctor says what it is worth once.
+        steps.push("resume is a hint — check the panes after a restart".into());
     }
     steps
 }
