@@ -134,19 +134,8 @@ jobs:
             fi
             break
           done
-          # xcodebuild can fail a run on a test that timed out (its allowance) and
-          # still pass the whole suite when it retries it inside the same run; the
-          # log's last Selected-tests verdict is the truth then (seen on #1701: the
-          # AlertCaptureTests UI test timed out once, its rerun and the rest passed).
-          if [ "$status" -ne 0 ]; then
-            verdict=$(grep "Test Suite 'Selected tests'" target/ios-unit-tests.log | tail -1 || true)
-            case "$verdict" in
-              *" passed at "*)
-                echo "xcodebuild exited ${status}; its last Selected tests verdict passed, accepting the suite"
-                status=0
-                ;;
-            esac
-          fi
+          # Each test bundle prints its own Selected tests verdict. Only the
+          # xcodebuild exit status covers both the unit and UI test bundles.
           if [ "$status" -ne 0 ]; then
             # Report source locations without publishing assertion values or the bundle.
             python3 -B scripts/ios-failure-lines.py target/ios-unit-tests.log || true

@@ -33,6 +33,9 @@ Only explicit disposable test fixtures may launch a test server.
 
 ## Mobile terminal checks
 
+- Run `python3 scripts/test_ios_failure_lines.py` for the simulator verdict in
+  `.github/workflows/ios-pr-tests.yml` and failure locations in `scripts/ios-failure-lines.py`.
+  Run VibesAgentStatusTests for the idle age bands in `mobile/apple/Sources/HomeAgent.swift`.
 - For mobile toolbar keys and links, run `./mobile/android/gradlew -p mobile/android :app:testDebugUnitTest`.
   This covers `TerminalKeys.kt` and `TerminalLink.kt`. Run `:app:connectedDebugAndroidTest` with the disposable
   LiveTerminalTest fixture in `mobile/README.md` for `TerminalScreen.kt` and `TerminalSurface.kt`.
