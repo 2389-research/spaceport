@@ -183,6 +183,7 @@ pub(crate) struct SpaceportWindow {
     /// The open Briefing roster and chosen row's detail across the window's
     /// body; see [`crate::briefing::surface`].
     pub(crate) briefing_surface: Option<crate::briefing::BriefingSurface>,
+    pub(crate) briefing_tabs: Vec<crate::briefing::BriefingSurface>,
     /// Browser tabs this window shows, and its pages for them.
     pub(crate) browser: crate::browser::Browser,
     pub(crate) catalog: endpoint::Catalog,

@@ -30,7 +30,7 @@ mod roster_list;
 mod selection;
 mod shortcut;
 mod status;
-mod surface;
+pub(in crate::briefing) mod surface;
 mod visit;
 
 /// The time every test reads at, so the clock in a row is the test's own.
@@ -452,3 +452,4 @@ fn an_agent_without_a_place_is_counted_not_listed() {
         "a roster never claims every listed session when it shows fewer"
     );
 }
+mod workspace;

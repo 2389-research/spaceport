@@ -137,6 +137,7 @@ integration-test = [
   "dep:foreign-types",
   "dep:objc",
   "spaceport-live/test-support",
+  "spaceport-keymap/test-support",
   "rex-terminal-preview",
   "spaceport-settings-window/integration-test",
   "spaceport-rex-runtime/integration-test",
@@ -188,6 +189,10 @@ oo7.workspace          = true
 
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
 spaceport-rex-client.workspace = true
+
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+async-process.workspace = true
+futures-lite.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 sparkle-updater = { optional = true, workspace = true }

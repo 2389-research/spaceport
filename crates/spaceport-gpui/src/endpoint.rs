@@ -941,11 +941,11 @@ impl SpaceportWindow {
         if self.menu.page.is_some() {
             return false;
         }
-        if self.briefing_surface.take().is_some() {
-            cx.notify();
-        }
         if self.select_endpoint(endpoint, cx).is_err() {
             return false;
+        }
+        if self.leave_briefing_for(&target) {
+            cx.notify();
         }
         self.pending_toast = None;
         self.pending_navigation = None;

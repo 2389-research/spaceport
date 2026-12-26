@@ -101,7 +101,11 @@ pub(crate) struct RowAction {
 }
 
 impl RowAction {
-    fn new(attachment: Attachment<ConnectTarget>, endpoint: Arc<()>, selection: Selection) -> Self {
+    pub(super) fn new(
+        attachment: Attachment<ConnectTarget>,
+        endpoint: Arc<()>,
+        selection: Selection,
+    ) -> Self {
         Self {
             attachment,
             endpoint,
@@ -111,9 +115,7 @@ impl RowAction {
 
     /// The exact session the row named, whatever the roster holds now.
     ///
-    /// Only tests read a handed-back row's selection: the window applies the
-    /// action whole (#758).
-    #[cfg(test)]
+    /// A workspace checks membership before applying the action whole.
     pub(crate) fn selection(&self) -> &Selection {
         &self.selection
     }

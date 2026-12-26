@@ -25,6 +25,65 @@ Restart with each value, a missing setting and an invalid value. Missing is
 normal. On an invalid or unreadable value, use existing navigation and the
 client's normal settings diagnostics. Do not rewrite unrelated settings.
 
+## Desktop workspace tab
+
+Run `spaceport config set agent_entry workspace` to pin Briefing before the numbered tabs in Herdr 1 workspaces.
+Selecting an agent still opens its own terminal. Use `spaceport config set agent_entry existing` to hide the tab.
+The separate `briefing` choice keeps the agent visit described below.
+
+Open the tab to see reported tasks, pending decisions and unread changes in this workspace.
+Select a task to read the observed changes. Use Terminal to visit its existing pane.
+Mark reviewed advances only the selected record. A waiting agent stays visible until its status changes.
+
+[Compare the desktop designs](https://artifacts.folk-fujita.ts.net/p/spaceport-workspace-briefing/).
+The native tab uses observed metadata. It never sends a reply.
+
+### On-device workspace summary
+
+In a local Apple silicon debug build, open Briefing and choose **Review context**.
+Build with the macOS 26 SDK or newer. The model requires macOS 26 or later and Apple Intelligence.
+[Compare the preview and result](https://artifacts.folk-fujita.ts.net/p/spaceport-briefing-context/).
+
+Check the text before selecting **Summarize on this Mac**. Each confirmation permits one local run.
+The preview includes up to eight tasks and 8 KiB of text from this workspace.
+It shows task titles, reported state, available progress, unread changes and Git branch information.
+
+**Review context** reads up to 24 visible rows per agent, including background tabs in this workspace.
+Spaceport uses the existing Herdr 1 command on the local or SSH host.
+It skips panes scrolled away from the bottom and never asks for scrollback.
+The preview labels each terminal excerpt with its tab and pane.
+Each excerpt keeps up to three lines and 480 bytes. Terminal text may include commands, drafts or private details.
+Check the preview before you continue. Choose **Cancel** to discard it. Review again for fresh output.
+
+Terminal excerpts work with ACP off. A verified, attached chat takes precedence when available.
+That preview can include the latest submitted prompt, its latest reply, two questions and the first permission title.
+Spaceport opens no chats for Briefing. The optional [chat reader](rich-chat.md) only applies to chat transcripts.
+
+After summarizing, use **Needs you** to open a waiting agent, a pending question or a permission request.
+**Suggested next steps** flags reported failures and likely blockers or questions in reviewed text.
+Spaceport checks a few English phrases. It may miss an issue or flag an old failure.
+Choose **Open Tab** or press Command-Enter on a focused action to visit its original pane.
+Spaceport checks the session again. It never types, approves a request or marks a task reviewed on your behalf.
+
+**Worth knowing** shows a short paragraph from Apple Intelligence based on reviewed terminal excerpts or replies and their task titles.
+It leads with a blocker, decision or change and connects related results.
+Spaceport keeps pane labels, prompts, Git details and unread counts out of the model input.
+**Can leave alone** counts working sessions in this review with no reported request or suggested check.
+Generated prose can misattribute results. Check the source before acting on a claim.
+
+When only named tasks are available, Apple Intelligence selects a reviewed task and status verbatim.
+Agent names and counts alone do not start a summary.
+**Since last checked** stays factual. Summarizing never marks anything reviewed.
+
+Offline, incomplete, empty or unknown reports offer no generation.
+If generation fails, the report remains available. There is no cloud fallback.
+Cancel stops a run. Hide, leaving the tab or a change to the reviewed context clears the result.
+Spaceport stores no generated history.
+
+On Apple silicon, `just bundle debug` uses jq to find this build's Swift helper.
+The app runs the helper inside its bundle, even after moving the app to another Mac.
+An unbundled Cargo build uses its own build directory. Preview and production builds omit the study.
+
 ## Resolve a visit
 
 1. **Check the destination first.** Reject a stale host, boot, generation,

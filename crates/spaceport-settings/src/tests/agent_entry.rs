@@ -92,3 +92,11 @@ fn the_settings_writer_keeps_the_rest_of_the_file() -> anyhow::Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn workspace_briefing_keeps_agent_clicks_direct() -> anyhow::Result<()> {
+    let entry = Config::parse("agent_entry = 'workspace'")?.agent_entry;
+    assert_eq!(entry.name(), "workspace");
+    assert!(!entry.opens_briefing(AgentVisit::Selection));
+    Ok(())
+}

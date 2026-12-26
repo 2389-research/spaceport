@@ -166,6 +166,20 @@ fn past(through: &str) -> String {
 }
 
 #[gpui::test]
+fn workspace_mode_uses_the_same_cli_review_boundary(cx: &mut TestAppContext) {
+    let (pane, through, report) = status(asked(
+        cx,
+        &[("w1:p1", AgentStatus::Blocked, 4)],
+        AgentEntry::Workspace,
+        asking("w1:p1"),
+    ));
+    assert_eq!(pane, "w1:p1");
+    assert_eq!(report.label, "waiting");
+    assert_eq!(report.unread, 1);
+    assert!(through.contains(':'));
+}
+
+#[gpui::test]
 fn a_status_reports_the_windows_reading_of_the_pane(cx: &mut TestAppContext) {
     let (pane, through, status) = status(asked(
         cx,

@@ -120,6 +120,7 @@ impl SpaceportWindow {
             bounds: Bounds::default(),
             briefing_return: Default::default(),
             briefing_surface: None,
+            briefing_tabs: Vec::new(),
             browser,
             catalog: launched.catalog,
             cell_width: 9.,

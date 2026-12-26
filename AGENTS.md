@@ -61,6 +61,33 @@ Only explicit disposable test fixtures may launch a test server.
   On the folded Duo, run `SessionWorkflowTests/testFoldedDuoActionsStayBesideTheContent` with the same build and fixture.
   It checks the bottom inset in `SessionScreen.swift` and side actions in `TerminalHeader.swift`, `BrowserBreadcrumbs.swift`, `HostList.swift` and `GoToSheet.swift`.
 
+## Workspace Briefing checks
+
+- Run `cargo test --locked -p spaceport-acp -p spaceport-chat-core` for the observer CLI and process checks.
+  On macOS build `cargo build --locked -p spaceport-acp`. Set `HERDR_TEST_BINARY` and `HERDR_TEST_TMPDIR` as below.
+  Run `SPACEPORT_TEST_ACP_BINARY="$PWD/target/debug/sheprd-acp" cargo test --locked -p spaceport-chat-core --lib existing::tests::macos::observes -- --ignored`.
+  This checks `existing.rs`, `program.rs` and `observe/identity.rs` against disposable Herdr panes and both transcript formats.
+
+- Run `cargo test --locked -p spaceport-settings --lib agent_entry` for `src/agent_entry.rs` and config round trips.
+- Run `cargo test --locked -p spaceport-gpui --features integration-test --bin spaceport -- briefing:: sidebar::rail::tests:: window::tab_strip:: browser::groups_view:: agent_entry::`.
+  This covers the workspace report, tab navigation, pane checks, review, direct agent visits and workspace restoration.
+- On Apple silicon, set `HERDR_TEST_BINARY` to an explicit Herdr executable and `HERDR_TEST_TMPDIR=/tmp`.
+  Run `cargo test --locked -p spaceport-gpui --features integration-test --bin spaceport -- briefing::surface::workspace:: --include-ignored`.
+  This checks visible terminal reads on disposable tabs in `workspace/terminal.rs` and review consent in `workspace/model.rs`.
+  It also checks suggestions, stale sessions, duplicate names and focused shortcuts in `workspace/actions.rs`.
+- On macOS set `HERDR_TEST_TMPDIR=/tmp` and `HERDR_TEST_BASELINE_CAPTURE` to a private absolute directory.
+  Run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui briefing_surface::native_briefing_surface_frame -- --ignored --exact`.
+  This captures both views in `src/smoke_briefing_surface.rs` without a daemon.
+  On Apple silicon with Apple Intelligence available, add `HERDR_TEST_BRIEFING_MODEL=1` to that command.
+  This runs `BriefingModel.swift` and `src/briefing/surface/workspace/model.rs` on a synthetic chat.
+  Check that the generated paragraph reports passing smoke checks and an untested updater.
+  The GPUI tests check transcript binding, filtering and invalidation in `src/briefing/surface/workspace/context.rs`.
+  Compare the question and reply in `workspace-context.png` and `workspace-summary.png`.
+  The Briefing suite also checks helper lookup after moving the app in `workspace/model/tests.rs`.
+  Run `just bundle debug` on Apple silicon and verify `Contents/MacOS/briefing-model` inside the signed debug app.
+- With an explicit `HERDR_TEST_BINARY`, run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui idle_history::native_workspace_briefing -- --ignored --exact`.
+  This checks workspace mode through the CLI against a disposable daemon in `tests/live_gui/idle_history.rs`.
+
 ## Agent status checks
 
 - Run `cargo test --locked -p spaceport-terminal -p spaceport-backend -p spaceport-rex-client --lib`.

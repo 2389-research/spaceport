@@ -208,7 +208,7 @@ focuses the exact pane the window's own reading names.
 holds, so neither asks a daemon, and a pane id names a session only inside one
 daemon boot on one host, so the window's own reading supplies the host and the
 boot. `briefing status` exits 8 (`unsupported`) while Briefing is off
-(`spaceport config set agent_entry briefing` turns it on), 5 (`not_found`) when
+(`spaceport config set agent_entry briefing` or `spaceport config set agent_entry workspace` turns it on), 5 (`not_found`) when
 the window has not read the host it shows yet or its reading lists no such
 session, and 1 (`ambiguous`) when the reading lists the pane twice, because two
 readings of one session identify no single one of them. `--json` answers with

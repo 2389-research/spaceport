@@ -261,7 +261,12 @@ impl SpaceportWindow {
                 .flatten()
                 .map(|tab| Pick::Herdr(tab.to_owned()))
         });
-        let Some(target) = stepped(&tabs, current.as_ref(), command).cloned() else {
+        let next = match (self.workspace_briefing_open(), command) {
+            (true, Command::NextTab) => tabs.first(),
+            (true, Command::PreviousTab) => tabs.last(),
+            _ => stepped(&tabs, current.as_ref(), command),
+        };
+        let Some(target) = next.cloned() else {
             return true;
         };
         match target {
@@ -400,6 +405,7 @@ impl SpaceportWindow {
             return;
         };
         layout.choose(group, Pick::Herdr(tab.to_owned()));
+        self.leave_briefing_tab();
         self.bring_group_tab(group, window, cx);
         cx.notify();
     }
@@ -523,6 +529,7 @@ impl SpaceportWindow {
         let layout = self.layout_for((tab.scope.clone(), tab.workspace_id.clone()));
         let group = group.unwrap_or_else(|| layout.owner(&Pick::Page(id)));
         layout.choose(group, Pick::Page(id));
+        self.leave_briefing_tab();
         // A page chosen in the primary group replaces its pending terminal
         // choice. Pages in other groups leave that navigation alone.
         if self.primary_group() == Some(group) {

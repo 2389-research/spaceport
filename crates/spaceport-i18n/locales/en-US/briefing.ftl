@@ -134,3 +134,49 @@ briefing-choice-elsewhere = This agent's device was replaced before it was chose
 # Why a prepared detail is no longer drawn beside the rows in hand.
 briefing-detail-detached = The device's connection changed, so this agent's detail is not shown. Choose the agent again.
 briefing-detail-elsewhere = The agent's device was replaced, so this agent's detail is not shown. Choose the agent again.
+
+# The workspace tab uses only events the desktop observed.
+briefing-workspace-heading = Workspace briefing
+briefing-workspace-summary = { $waiting } waiting · { $working } working · { $finished } finished
+briefing-workspace-empty = No agents in this workspace.
+briefing-workspace-partial = Some agents could not be matched to a workspace.
+briefing-workspace-waiting = Waiting or failed
+briefing-workspace-done = Completed
+briefing-workspace-busy = In progress
+briefing-workspace-other = Other sessions
+briefing-workspace-changes = { $count ->
+    [one] 1 unread change
+   *[other] { $count } unread changes
+}
+briefing-workspace-tab = Tab { $number }
+
+briefing-ai-failures = { $count } failed
+briefing-ai-idle = { $count } idle
+briefing-ai-start = Summarize on this Mac
+briefing-ai-review = Review context
+briefing-ai-input = Review reads up to 24 visible rows per agent in this workspace, including background tabs. No scrollback.
+briefing-ai-reading = Reading visible terminal text…
+briefing-ai-terminal-failed = Couldn’t read the terminal. The report is still available.
+briefing-ai-check = Check for private details. Apple Intelligence will summarize excerpts and task titles once on this Mac.
+briefing-ai-running = Summarizing on this Mac…
+briefing-ai-cancel = Cancel
+briefing-ai-hide = Hide
+briefing-ai-result = Apple Intelligence · { $text }
+briefing-ai-no-excerpt = No readable terminal text, verified replies or task titles yet.
+briefing-ai-unavailable = Apple Intelligence is unavailable on this Mac.
+briefing-ai-failed = Couldn’t summarize. The report is still available.
+
+briefing-action-waiting = Respond to the waiting agent · { $text }
+briefing-action-investigate = Check the blocker · { $text }
+briefing-action-review = Review this · { $text }
+briefing-action-suggested = Suggested next steps
+briefing-action-worth = Worth knowing
+briefing-action-quiet = Can leave alone
+briefing-action-open = Open Tab { $tab } · { $pane } →
+briefing-action-uninterrupted = { $count ->
+    [one] 1 agent working with no reported request.
+   *[other] { $count } agents working with no reported request.
+}
+briefing-action-needed = Needs you
+briefing-action-decide = Decide · { $text }
+briefing-action-permission = Review permission · { $text }

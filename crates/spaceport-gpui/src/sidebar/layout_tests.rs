@@ -653,6 +653,7 @@ pub(crate) fn fixture_window(
         blink_asked: Default::default(),
         briefing_return: Default::default(),
         briefing_surface: None,
+        briefing_tabs: Vec::new(),
         daemon_text: Default::default(),
         #[cfg(feature = "integration-test")]
         navigations: Default::default(),

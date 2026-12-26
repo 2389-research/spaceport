@@ -27,6 +27,16 @@ use spaceport_client::{
 use std::sync::Arc;
 
 impl Endpoint {
+    /// Join task captions to the reading only at its exact boot and revision.
+    pub(crate) fn briefing_snapshot(
+        &self,
+    ) -> Option<&spaceport_client::protocol::ClientShellSnapshot> {
+        let held = self.briefing.held()?;
+        let snapshot = self.live().latest_snapshot()?;
+        (snapshot.boot_id == held.boot() && snapshot.revision == held.revision())
+            .then_some(snapshot)
+    }
+
     /// The session of this endpoint's Briefing reading that Herdr pane `pane`
     /// names, or why no single row is it.
     ///

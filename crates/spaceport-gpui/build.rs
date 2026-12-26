@@ -17,6 +17,7 @@ enum BuildError {
     InvalidPrNumber,
     InvalidProduction,
     MissingManifestDir,
+    BriefingModel(std::io::Error),
     PrNumberEncoding(std::env::VarError),
     WindowsResource(std::io::Error),
 }
@@ -24,6 +25,7 @@ enum BuildError {
 impl std::fmt::Display for BuildError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::BriefingModel(_) => f.write_str("could not build the on-device Briefing helper"),
             Self::MissingManifestDir => f.write_str("CARGO_MANIFEST_DIR is not set"),
             Self::ConflictingChannels => f.write_str(
                 "SPACEPORT_MACOS_PREVIEW_VERSION and SPACEPORT_PRODUCTION_VERSION are mutually exclusive",
@@ -45,7 +47,7 @@ impl std::error::Error for BuildError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::PrNumberEncoding(error) => Some(error),
-            Self::WindowsResource(error) => Some(error),
+            Self::BriefingModel(error) | Self::WindowsResource(error) => Some(error),
             Self::MissingManifestDir
             | Self::ConflictingChannels
             | Self::InvalidPrNumber
@@ -118,6 +120,18 @@ fn main() -> Result<(), BuildError> {
     let manifest = std::path::PathBuf::from(
         std::env::var_os("CARGO_MANIFEST_DIR").ok_or(BuildError::MissingManifestDir)?,
     );
+    println!("cargo:rustc-check-cfg=cfg(briefing_model)");
+    // Keep the model study local to development builds. Signed releases must
+    // never resolve a companion in the developer's Cargo output directory.
+    if target == "macos"
+        && std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("aarch64")
+        && profile == "debug"
+        && preview.is_none()
+        && production.is_none()
+        && manifest.join("BriefingModel.swift").is_file()
+    {
+        build_briefing_model().map_err(BuildError::BriefingModel)?;
+    }
     let identity = build_identity::detect(&manifest);
     windows_resource::embed(&manifest, identity.worktree).map_err(BuildError::WindowsResource)?;
     for path in &identity.watched {
@@ -146,5 +160,27 @@ fn main() -> Result<(), BuildError> {
     println!("cargo:rustc-env=HERDR_BUILD_BRANCH={}", identity.branch);
     println!("cargo:rustc-env=HERDR_BUILD_PR={pr}");
     println!("cargo:rustc-env=HERDR_BUILD_COMMIT={}", identity.commit);
+    Ok(())
+}
+
+fn build_briefing_model() -> std::io::Result<()> {
+    println!("cargo:rerun-if-changed=BriefingModel.swift");
+    let out = std::env::var_os("OUT_DIR")
+        .ok_or_else(|| std::io::Error::other("Cargo did not set OUT_DIR"))?;
+    let status = std::process::Command::new("/usr/bin/xcrun")
+        .args([
+            "--sdk",
+            "macosx",
+            "swiftc",
+            "-parse-as-library",
+            "BriefingModel.swift",
+            "-o",
+        ])
+        .arg(std::path::PathBuf::from(out).join("briefing-model"))
+        .status()?;
+    if !status.success() {
+        return Err(std::io::Error::other(status.to_string()));
+    }
+    println!("cargo:rustc-cfg=briefing_model");
     Ok(())
 }

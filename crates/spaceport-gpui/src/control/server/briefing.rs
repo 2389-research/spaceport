@@ -111,7 +111,7 @@ fn answer(view: &SpaceportWindow, pane: &str) -> Response {
     let Some(endpoint) = view.endpoints.get(view.selected_endpoint) else {
         return not_found("This window shows no host");
     };
-    let enabled = view.config.agent_entry == AgentEntry::Briefing;
+    let enabled = view.config.agent_entry != AgentEntry::Existing;
     match endpoint.briefing_status(enabled, pane, now_ms()) {
         Ok(report) => Response::Briefing {
             reply: Reply::Status {
@@ -159,7 +159,7 @@ fn mark(view: &mut SpaceportWindow, pane: &str, through: &str) -> Response {
     let Some(endpoint) = view.endpoints.get_mut(view.selected_endpoint) else {
         return not_found("This window shows no host");
     };
-    let enabled = view.config.agent_entry == AgentEntry::Briefing;
+    let enabled = view.config.agent_entry != AgentEntry::Existing;
     match endpoint.briefing_mark(enabled, pane, through) {
         Ok(marked) => Response::Briefing {
             reply: Reply::Marked {

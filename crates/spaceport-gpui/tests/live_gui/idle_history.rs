@@ -161,3 +161,50 @@ fn diagnostics(test: &Isolated) -> Value {
     assert_eq!(page["total"], 1);
     page["agents"][0].clone()
 }
+
+#[test]
+#[ignore = "requires active desktop and explicit HERDR_TEST_BINARY"]
+fn native_workspace_briefing() {
+    let sandbox = Sandbox::new();
+    let config = sandbox.dir.join("config/spaceport");
+    fs::create_dir_all(&config).unwrap();
+    fs::write(
+        config.join("config.local.toml"),
+        "agent_entry = 'workspace'\n",
+    )
+    .unwrap();
+    let mut daemon = sandbox
+        .command(daemon_binary(), "daemon.log")
+        .arg("server")
+        .spawn()
+        .unwrap();
+    sandbox.wait_for_daemon(&mut daemon, TIMEOUT);
+    let mut test = Isolated {
+        sandbox,
+        daemon: Some(daemon),
+        gui: None,
+    };
+    let pane = focused_pane(&test.sandbox);
+    report(&test.sandbox, &pane, 1, "working");
+    launch(&mut test);
+    assert!(age(&mut test, &pane, 4).is_null());
+    let status = ["briefing", "status", &pane];
+    let (code, reading) = cli(&test.sandbox, &status);
+    assert_eq!(code, Some(0), "{reading}");
+    assert_eq!(reading["pane_id"], pane);
+    assert_eq!(reading["label"], "working");
+    assert_eq!(reading["unread"], 1);
+    let through = reading["through"].as_str().unwrap();
+    let (code, marked) = cli(
+        &test.sandbox,
+        &["briefing", "mark", &pane, "--through", through],
+    );
+    assert_eq!(code, Some(0), "{marked}");
+    assert_eq!(marked["through"], through);
+    assert_eq!(cli(&test.sandbox, &status).1["unread"], 0);
+    let (code, opened) = cli(&test.sandbox, &["briefing", "open", &pane]);
+    assert_eq!(code, Some(0), "{opened}");
+    assert_eq!(opened["pane_id"], pane);
+    assert_eq!(focused_pane(&test.sandbox), pane);
+    quit(&mut test);
+}

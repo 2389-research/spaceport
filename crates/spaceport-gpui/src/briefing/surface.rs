@@ -58,6 +58,8 @@
 //! explicit Terminal act, writes terminal input, replays a command or spawns a
 //! process.
 
+mod workspace;
+
 use super::{
     keys,
     list::{Chosen, List},
@@ -89,6 +91,7 @@ type DrawnFrame = (Vec<(Key, Bounds<Pixels>)>, Option<Bounds<Pixels>>);
 /// draws, the one visit and selection its controller owns, and the list identity
 /// its rows keep.
 pub(crate) struct BriefingSurface {
+    workspace: Option<workspace::Scope>,
     /// The catalog ID of the endpoint whose reading this surface draws.
     endpoint: String,
     /// The scroll position of the roster and detail column, kept so a leave
@@ -142,10 +145,36 @@ enum Notice {
 }
 
 impl BriefingSurface {
+    fn root(
+        &self,
+        endpoint: &Endpoint,
+        theme: &Theme,
+        ui: &FontConfig,
+        cx: &mut Context<SpaceportWindow>,
+    ) -> Stateful<Div> {
+        div()
+            .id("briefing-surface")
+            .debug_selector(|| "briefing-surface".into())
+            .track_focus(&self.focus)
+            .role(Role::Group)
+            .aria_label(fl!("briefing-surface-label", host = endpoint.label.clone()))
+            .on_key_down(cx.listener(SpaceportWindow::briefing_surface_key))
+            .size_full()
+            .flex()
+            .flex_col()
+            .min_h_0()
+            .min_w_0()
+            .bg(rgb(theme.background))
+            .text_font(ui)
+            .text_size(px(ui.size))
+            .text_color(rgb(theme.foreground))
+    }
+
     /// The surface for `endpoint`, holding no selection until one is chosen.
     fn new(endpoint: String, focus: FocusHandle) -> Self {
         Self {
             endpoint,
+            workspace: None,
             scroll: ScrollHandle::new(),
             restored: None,
             restored_drawn: false,
@@ -327,7 +356,7 @@ impl SpaceportWindow {
         let index = endpoints.iter().position(|each| each.id == endpoint)?;
         let reuse = briefing_surface
             .as_ref()
-            .is_some_and(|surface| surface.endpoint == endpoint);
+            .is_some_and(|surface| surface.workspace.is_none() && surface.endpoint == endpoint);
         if !reuse {
             *briefing_surface = Some(BriefingSurface::new(endpoint.to_owned(), cx.focus_handle()));
         }
@@ -396,6 +425,15 @@ impl SpaceportWindow {
         else {
             return false;
         };
+        if surface
+            .workspace
+            .as_ref()
+            .is_some_and(|s| !s.contains(&endpoints[index], action.selection().key()))
+        {
+            surface.notice = Some(Notice::Row(RowRefusal::Stale));
+            cx.notify();
+            return false;
+        }
         let chosen = match action.apply(&mut endpoints[index], &mut surface.visit) {
             Ok(_) => {
                 surface.notice = None;
@@ -460,6 +498,14 @@ impl SpaceportWindow {
             return;
         };
         let endpoint = &mut endpoints[index];
+        if let Some(scope) = &surface.workspace
+            && let Some(selection) = surface.visit.selection()
+            && !scope.contains(endpoint, selection.key())
+        {
+            surface.notice = Some(Notice::Row(RowRefusal::Stale));
+            cx.notify();
+            return;
+        }
         // The frame in hand displays one prepared detail; acknowledge exactly
         // that detail before reviewing, so a reading that arrived since the
         // frame was drawn leaves its new facts unread. When no detail of the
@@ -537,6 +583,16 @@ impl SpaceportWindow {
             self.briefing_surface = Some(surface);
             return;
         };
+        if surface
+            .workspace
+            .as_ref()
+            .is_some_and(|s| !s.can_open(self, index, selection.key()))
+        {
+            surface.notice = Some(Notice::Row(RowRefusal::Stale));
+            self.briefing_surface = Some(surface);
+            cx.notify();
+            return;
+        }
         match self.endpoints[index].briefing_open_selection(&selection) {
             Ok(pane) => {
                 let endpoint = surface.endpoint.clone();
@@ -546,7 +602,9 @@ impl SpaceportWindow {
                 let leaving =
                     surface.leaving(self.endpoints[index].briefing_attachment().generation());
                 if self.navigate_endpoint(&endpoint, NavigationTarget::Pane(&pane), cx) {
-                    if let Some((visit, detail)) = leaving {
+                    if surface.workspace.is_some() {
+                        self.park_briefing(surface, false);
+                    } else if let Some((visit, detail)) = leaving {
                         self.briefing_return.leave(visit, detail);
                     }
                     window.focus(&self.focus, cx);
@@ -639,6 +697,9 @@ impl SpaceportWindow {
         } = self;
         let surface = briefing_surface.as_mut()?;
         let endpoint = endpoints.iter().find(|each| each.id == surface.endpoint)?;
+        if surface.workspace.is_some() {
+            return Some(surface.render_workspace(endpoint, theme, &config.ui, cx));
+        }
         let now_ms = surface.now_ms();
         surface.show_detail(endpoint);
         surface.settle_restored(cx);
@@ -648,29 +709,14 @@ impl SpaceportWindow {
         let chosen = chosen_name(&list, endpoint);
         let host = endpoint.label.clone();
         let notice = surface.notice;
-        let focus = surface.focus.clone();
         let look = RosterDetailLook {
             now_ms,
             theme: &*theme,
             ui: &config.ui,
         };
         let controls = briefing_controls(theme, &host, chosen.as_deref(), detail_shown, cx);
-        let mut body = div()
-            .id("briefing-surface")
-            .debug_selector(|| "briefing-surface".into())
-            .track_focus(&focus)
-            .role(Role::Group)
-            .aria_label(fl!("briefing-surface-label", host = host.clone()))
-            .on_key_down(cx.listener(Self::briefing_surface_key))
-            .flex()
-            .flex_col()
-            .size_full()
-            .min_w_0()
-            .min_h_0()
-            .bg(rgb(theme.background))
-            .text_color(rgb(theme.foreground))
-            .text_font(&config.ui)
-            .text_size(px(config.ui.size))
+        let mut body = surface
+            .root(endpoint, theme, &config.ui, cx)
             .child(briefing_header(theme, &config.ui, host, controls));
         if let Some(why) = notice {
             body = body.child(statement(

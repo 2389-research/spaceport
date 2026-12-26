@@ -315,6 +315,9 @@ fn briefing_surface_capture(
     sandbox: &Sandbox,
     baselines: Option<std::path::PathBuf>,
 ) -> Capture {
+    if std::env::var("HERDR_TEST_BRIEFING_MODEL").as_deref() == Ok("1") {
+        command.env("HERDR_TEST_BRIEFING_MODEL", "1");
+    }
     let socket = briefing_surface_environment(command, sandbox, baselines.clone());
     Capture {
         fixture: "BRIEFING SURFACE",
@@ -738,6 +741,9 @@ fn assert_capture(sandbox: &Sandbox, capture: &Capture, log: &str) {
     );
     if let Some(root) = capture.root.as_deref() {
         let mut expected = vec![root.join(capture.frame)];
+        if capture.fixture == "BRIEFING SURFACE" {
+            expected.push(root.join("workspace-briefing.png"));
+        }
         if capture.fixture == "SIDEBAR" {
             expected
                 .extend([1280, 390].map(|width| root.join(format!("sidebar-idle-{width}.png"))));

@@ -42,7 +42,9 @@ impl SpaceportWindow {
     /// What the strip lists before it draws: the tabs in their places, the
     /// chosen one's breadth, and the row it remembers for the next frame.
     fn strip_measure(&mut self, slot: Slot, window: &Window, cx: &App) -> StripMeasure {
-        let pick = self.group_pick(slot.id).filter(|_| !self.rex_strip(cx));
+        let pick = self.group_pick(slot.id).filter(|_| {
+            !self.rex_strip(cx) && !(slot.index == 0 && self.workspace_briefing_open())
+        });
         let indicators = Indicators::new(
             self.settings.shared.as_ref(),
             self.config.status_icons,
@@ -507,6 +509,9 @@ impl SpaceportWindow {
             // Tabs size to their content and shrink when the row is full, so
             // the button sits after the last tab instead of at the far right
             // of the window.
+            .when(slot.index == 0 && self.has_briefing_tab(cx), |bar| {
+                bar.child(self.briefing_tab(slot, cx))
+            })
             .child(scroller)
             .when(!rex, |bar| {
                 bar.child(

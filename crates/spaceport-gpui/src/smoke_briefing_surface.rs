@@ -54,41 +54,94 @@ pub(crate) fn start(handle: WindowHandle<SpaceportWindow>, cx: &mut App) {
 /// run asked.
 async fn shoot(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<()> {
     let root = capture_root()?;
-    let snapshot = synthetic_snapshot();
-    let pixels = with_root(handle, cx, |view, window, cx| {
-        view.update(cx, |view, cx| -> Result<()> {
-            if view.endpoints.is_empty() {
-                bail!("the fixture window has no endpoint to read");
-            }
-            let endpoint = view.endpoints[0].id.clone();
-            if view.endpoints[0]
-                .install_snapshot_for_capture(snapshot.clone())
-                .is_none()
-            {
-                bail!("the endpoint's Briefing roster read no snapshot");
-            }
-            view.live.snapshot = Some(Arc::new(snapshot));
-            view.live.status = ConnectionStatus::Connected;
-            view.config.agent_entry = AgentEntry::Briefing;
-            view.open_briefing_for_capture(&endpoint, SELECTED_PANE, cx);
-            Ok(())
+    for (entry, filename) in [
+        (AgentEntry::Briefing, FRAME),
+        (AgentEntry::Workspace, "workspace-briefing.png"),
+    ] {
+        let snapshot = synthetic_snapshot();
+        let pixels = with_root(handle, cx, |view, window, cx| {
+            view.update(cx, |view, cx| -> Result<()> {
+                if view.endpoints.is_empty() {
+                    bail!("the fixture window has no endpoint to read");
+                }
+                let endpoint = view.endpoints[0].id.clone();
+                if view.endpoints[0]
+                    .install_snapshot_for_capture(snapshot.clone())
+                    .is_none()
+                {
+                    bail!("the endpoint's Briefing roster read no snapshot");
+                }
+                view.live.snapshot = Some(Arc::new(snapshot));
+                view.live.status = ConnectionStatus::Connected;
+                view.config.agent_entry = entry;
+                if entry == AgentEntry::Workspace {
+                    view.briefing_surface = None;
+                    view.open_workspace_briefing(window, cx);
+                    if !view.workspace_briefing_open() {
+                        bail!("the workspace did not open its Briefing tab");
+                    }
+                } else {
+                    view.open_briefing_for_capture(&endpoint, SELECTED_PANE, cx);
+                }
+                Ok(())
+            })?;
+            draw(window, cx);
+            window.render_to_image()
+        })?;
+        let (width, height) = (pixels.width(), pixels.height());
+        if width == 0 || height == 0 {
+            bail!("the Briefing surface window painted nothing");
+        }
+        let Some(root) = &root else {
+            continue;
+        };
+        let path = root.join(filename);
+        let saved = path.display().to_string();
+        cx.background_spawn(async move { pixels.save(&path) })
+            .await
+            .with_context(|| format!("saving native Briefing surface frame {saved}"))?;
+        eprintln!("BRIEFING SURFACE baseline saved: {saved} ({width}x{height})");
+    }
+    if std::env::var("HERDR_TEST_BRIEFING_MODEL").as_deref() == Ok("1") {
+        #[cfg(briefing_model)]
+        capture_model(handle, cx, root).await?;
+        #[cfg(not(briefing_model))]
+        bail!("this build has no on-device model");
+    }
+    Ok(())
+}
+
+#[cfg(briefing_model)]
+async fn capture_model(
+    handle: WindowHandle<SpaceportWindow>,
+    cx: &mut AsyncApp,
+    root: Option<std::path::PathBuf>,
+) -> Result<()> {
+    let review = with_root(handle, cx, |view, window, cx| {
+        view.update(cx, |view, cx| {
+            view.attach_briefing_sample(SELECTED_PANE, "0123456789abcdef0123456789abcdef")?;
+            view.request_summary_for_capture(cx)
         })?;
         draw(window, cx);
         window.render_to_image()
     })?;
-    let (width, height) = (pixels.width(), pixels.height());
-    if width == 0 || height == 0 {
-        bail!("the Briefing surface window painted nothing");
+    if let Some(root) = &root {
+        let path = root.join("workspace-context.png");
+        cx.background_spawn(async move { review.save(path) }).await?;
     }
-    let Some(root) = root else {
-        return Ok(());
-    };
-    let path = root.join(FRAME);
-    let saved = path.display().to_string();
-    cx.background_spawn(async move { pixels.save(&path) })
-        .await
-        .with_context(|| format!("saving native Briefing surface frame {saved}"))?;
-    eprintln!("BRIEFING SURFACE baseline saved: {saved} ({width}x{height})");
+    with_root(handle, cx, |view, _, cx| {
+        view.update(cx, |view, cx| view.request_summary_for_capture(cx))
+    })?;
+    let pixels = wait(handle, cx, "on-device summary", |view, window, cx| {
+        if !view.read(cx).summary_for_capture()? {
+            return Ok(None);
+        }
+        Ok(Some(window.render_to_image()?))
+    }).await?;
+    if let Some(root) = root {
+        let path = root.join("workspace-summary.png");
+        cx.background_spawn(async move { pixels.save(path) }).await?;
+    }
     Ok(())
 }
 
@@ -98,6 +151,7 @@ fn synthetic_snapshot() -> ClientShellSnapshot {
     let mut snapshot = crate::sidebar::layout_tests::snapshot(1);
     snapshot.boot_id = "briefing-surface-boot".into();
     snapshot.revision = 7;
+    snapshot.focused_workspace_id = Some("w0".into());
     snapshot.agents = ROWS
         .into_iter()
         .map(|(pane, name, status, sequence)| ClientShellAgent {
@@ -107,13 +161,22 @@ fn synthetic_snapshot() -> ClientShellSnapshot {
             name: Some(name.into()),
             display_agent: None,
             agent: Some("claude".into()),
-            title: None,
+            title: Some(
+                match pane {
+                    "p1" => "Check tab restore after a restart",
+                    "p2" => "Review the preview build",
+                    _ => "Test reconnect after sleep",
+                }
+                .into(),
+            ),
             terminal_title: None,
             terminal_title_stripped: None,
             agent_status: status,
             state_change_seq: sequence,
             state_labels: Vec::new(),
-            tokens: Vec::new(),
+            tokens: if pane == SELECTED_PANE {
+                vec![(spaceport_chat_protocol::TOKEN.into(), "0123456789abcdef0123456789abcdef".into())]
+            } else { Vec::new() },
             focused: false,
         })
         .collect();

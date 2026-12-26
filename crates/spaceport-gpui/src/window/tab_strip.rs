@@ -511,7 +511,7 @@ impl SpaceportWindow {
                     {
                         return drawn.space.tabs.len() <= 1;
                     }
-                    self.group_tabs(group, cx).len() <= 1
+                    !self.has_briefing_tab(cx) && self.group_tabs(group, cx).len() <= 1
                 }
     }
 

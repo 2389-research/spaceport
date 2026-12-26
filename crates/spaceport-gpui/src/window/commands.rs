@@ -212,7 +212,7 @@ impl SpaceportWindow {
         if self.menu.page.is_some() {
             return false;
         }
-        if self.briefing_surface.take().is_some() {
+        if self.leave_briefing_for(&target) {
             cx.notify();
         }
         let navigated = self.dispatch_navigation(target, cx);
@@ -440,6 +440,9 @@ impl SpaceportWindow {
             return self
                 .new_rex_workspace(window, cx)
                 .map_err(Refusal::RexWorkspace);
+        }
+        if self.workspace_briefing_open() && targets_hidden_terminal(command) {
+            return Ok(());
         }
         if self.core_pane_command(command, window, cx) {
             return Ok(());
@@ -676,4 +679,47 @@ pub(super) fn next_window<T: Copy + PartialEq>(windows: &[T], current: T) -> Opt
     let at = windows.iter().position(|window| *window == current)?;
     let next = windows[(at + 1) % windows.len()];
     (next != current).then_some(next)
+}
+
+/// Briefing owns no pane. A key or palette action must never operate on
+/// the terminal underneath it. Explicit tab and workspace choices still work.
+fn targets_hidden_terminal(command: Command) -> bool {
+    use Command::*;
+    matches!(
+        command,
+        ClearPane
+            | ClosePane
+            | CloseTab
+            | CopyMode
+            | EditScrollback
+            | EqualizeSplits
+            | Find
+            | FindNext
+            | FindPrevious
+            | FocusDown
+            | FocusLeft
+            | FocusRight
+            | FocusUp
+            | LastPane
+            | MirrorCorePane
+            | MovePane
+            | MoveTabNext
+            | MoveTabPrevious
+            | NextPane
+            | PreviousPane
+            | RenamePane
+            | RenameTab
+            | ResizeDown
+            | ResizeLeft
+            | ResizeMode
+            | ResizeRight
+            | ResizeUp
+            | SplitDown
+            | SplitRight
+            | SwapDown
+            | SwapLeft
+            | SwapRight
+            | SwapUp
+            | Zoom
+    )
 }

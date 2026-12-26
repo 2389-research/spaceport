@@ -23,7 +23,9 @@ pub(super) const DRAWN_AFTER_MS: u64 = 90_000;
 /// name for the session, the status it reported and its own sequence. Each
 /// pane is held in the fixture's workspace and tab, so the verified open checks
 /// the place the way a live snapshot does.
-pub(super) fn surface_snapshot(agents: &[(&str, &str, Status, u64)]) -> ClientShellSnapshot {
+pub(in crate::briefing) fn surface_snapshot(
+    agents: &[(&str, &str, Status, u64)],
+) -> ClientShellSnapshot {
     let mut snapshot = crate::sidebar::layout_tests::snapshot(1);
     snapshot.boot_id = "boot-briefing".into();
     snapshot.revision = 7;
@@ -61,7 +63,7 @@ pub(super) fn surface_snapshot(agents: &[(&str, &str, Status, u64)]) -> ClientSh
 
 /// The window one surface test drives: one connected local host whose agents
 /// panel and Briefing roster both hold `listing`.
-pub(super) fn window_with(
+pub(in crate::briefing) fn window_with(
     entry: AgentEntry,
     listing: ClientShellSnapshot,
     window: &mut Window,
@@ -95,7 +97,7 @@ pub(super) fn open_surface(view: &Entity<SpaceportWindow>, pane: &str, cx: &mut 
 }
 
 /// Draw one full frame.
-pub(super) fn draw(cx: &mut VisualTestContext) {
+pub(in crate::briefing) fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| full_draw(window, cx).clear(cx));
 }
 

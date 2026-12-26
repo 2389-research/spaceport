@@ -133,6 +133,10 @@ impl Roster {
 }
 
 pub(crate) mod detail;
+#[cfg(briefing_model)]
+mod error;
+#[cfg(briefing_model)]
+pub use error::Error;
 mod keys;
 pub(crate) mod list;
 pub(crate) mod mark;

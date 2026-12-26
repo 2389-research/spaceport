@@ -115,7 +115,11 @@ fn collapsed_sidebar_is_a_rail_in_every_layout_that_navigates(cx: &mut TestAppCo
                 "{mode:?}"
             );
         });
-        for entry in [AgentEntry::Existing, AgentEntry::Briefing] {
+        for entry in [
+            AgentEntry::Existing,
+            AgentEntry::Workspace,
+            AgentEntry::Briefing,
+        ] {
             view.update(cx, |view, cx| {
                 view.config.agent_entry = entry;
                 view.pending_navigation = None;
@@ -128,7 +132,7 @@ fn collapsed_sidebar_is_a_rail_in_every_layout_that_navigates(cx: &mut TestAppCo
             view.read_with(cx, |view, _| {
                 assert!(!view.sidebar_visible, "{mode:?} {entry:?}");
                 match entry {
-                    AgentEntry::Existing => {
+                    AgentEntry::Existing | AgentEntry::Workspace => {
                         assert_eq!(
                             view.pending_navigation,
                             Some(NavigationTarget::Pane("p1".into())),

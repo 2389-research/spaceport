@@ -722,7 +722,7 @@ impl Chats {
     /// A native fixture with the normal reducer, prepared bodies, and list;
     /// no connection, daemon, agent process, or personal settings.
     #[cfg(feature = "integration-test")]
-    pub(super) fn preview(
+    pub(crate) fn preview(
         &mut self,
         target: Target,
         transcript: spaceport_chat_protocol::Transcript,

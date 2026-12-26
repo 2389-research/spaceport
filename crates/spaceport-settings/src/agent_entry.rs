@@ -1,6 +1,7 @@
 //! `agent_entry`: which way selecting an agent visits it. `existing` keeps the
 //! navigation the app has always used and stays the default; `briefing` asks
-//! for the agent's Briefing instead. An explicit Terminal shortcut and a
+//! for the agent's Briefing. `workspace` pins a tab and keeps agent clicks direct.
+//! An explicit Terminal shortcut and a
 //! restored window name their own destination, so neither consults this.
 use serde::Deserialize;
 
@@ -12,6 +13,8 @@ pub enum AgentEntry {
     Existing,
     /// The agent's Briefing, once a client can show one.
     Briefing,
+    /// Pin Briefing in the workspace and keep agent clicks direct.
+    Workspace,
 }
 
 impl AgentEntry {
@@ -20,6 +23,7 @@ impl AgentEntry {
         match self {
             Self::Existing => "existing",
             Self::Briefing => "briefing",
+            Self::Workspace => "workspace",
         }
     }
 

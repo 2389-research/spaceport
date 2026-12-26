@@ -516,6 +516,31 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Body {
+        self.sync_briefing_tab(window, cx);
+        let mut briefing = self.render_briefing_surface(cx);
+        // An agent visit covers the window. The workspace tab stays inside
+        // the first group so the strip and any other groups remain usable.
+        if !self.workspace_briefing_open()
+            && let Some(content) = briefing.take()
+        {
+            return Body {
+                content,
+                fill: areas.fill,
+                merged: false,
+                sidebar: areas.sidebar,
+            };
+        }
+        self.render_group_body(areas, terminal, briefing, window, cx)
+    }
+
+    fn render_group_body(
+        &mut self,
+        areas: Areas,
+        terminal: Stateful<Div>,
+        mut briefing: Option<AnyElement>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Body {
         let fill = areas.fill;
         let Areas {
             cell_height,
@@ -527,16 +552,6 @@ impl SpaceportWindow {
             window_frame,
             ..
         } = areas;
-        // Briefing covers the body while it is open, with the sidebar still
-        // the agent list it was opened from.
-        if let Some(content) = self.render_briefing_surface(cx) {
-            return Body {
-                content,
-                fill,
-                merged: false,
-                sidebar,
-            };
-        }
         // A focus handle belongs to one element: the terminal when drawn,
         // otherwise the group in use.
         let keyboard = terminal_slot
@@ -566,44 +581,50 @@ impl SpaceportWindow {
                     .cloned(),
                 _ => None,
             };
-            let body = match (&shown, tab) {
-                (Shown::Terminal, _) if terminal_slot == Some(slot) => terminal
-                    .take()
-                    .map(|legacy| self.primary_terminal(legacy, cx))
-                    .unwrap_or_else(|| div().into_any_element()),
-                (Shown::Terminal, _) if self.shows_parked_terminal(slot.id, cx) => self
-                    .render_parked_terminal(
-                        &mut previous,
-                        slot,
-                        parked_font.clone(),
-                        cell_height,
-                        cx,
-                    ),
-                (Shown::Page(_), Some(tab)) => match tab.location {
-                    None if tab.core_group().is_some() => {
-                        self.render_core_terminal_tab(slot, &tab, cx)
+            let body = if let Some(content) = briefing.take() {
+                content
+            } else {
+                match (&shown, tab) {
+                    (Shown::Terminal, _) if terminal_slot == Some(slot) => terminal
+                        .take()
+                        .map(|legacy| self.primary_terminal(legacy, cx))
+                        .unwrap_or_else(|| div().into_any_element()),
+                    (Shown::Terminal, _) if self.shows_parked_terminal(slot.id, cx) => self
+                        .render_parked_terminal(
+                            &mut previous,
+                            slot,
+                            parked_font.clone(),
+                            cell_height,
+                            cx,
+                        ),
+                    (Shown::Page(_), Some(tab)) => match tab.location {
+                        None if tab.core_group().is_some() => {
+                            self.render_core_terminal_tab(slot, &tab, cx)
+                        }
+                        Some(crate::browser::Location::Devices) => {
+                            self.render_devices_tab(slot, &tab, cx)
+                        }
+                        Some(crate::browser::Location::CoreTerminal { .. }) => {
+                            self.render_core_terminal_tab(slot, &tab, cx)
+                        }
+                        // A blank tab outside a Core group shows nothing.
+                        None => div().into_any_element(),
+                    },
+                    (Shown::Elsewhere(tab), _) => {
+                        match self.live_frame_of(tab, window_frame.clone()) {
+                            Some(frame) => self.render_terminal_mirror(
+                                &mut previous,
+                                slot,
+                                Some(frame),
+                                parked_font.clone(),
+                                cell_height,
+                                cx,
+                            ),
+                            None => self.render_stand_in(slot, &shown, owns_keyboard, cx),
+                        }
                     }
-                    Some(crate::browser::Location::Devices) => {
-                        self.render_devices_tab(slot, &tab, cx)
-                    }
-                    Some(crate::browser::Location::CoreTerminal { .. }) => {
-                        self.render_core_terminal_tab(slot, &tab, cx)
-                    }
-                    // A blank tab outside a Core group shows nothing.
-                    None => div().into_any_element(),
-                },
-                (Shown::Elsewhere(tab), _) => match self.live_frame_of(tab, window_frame.clone()) {
-                    Some(frame) => self.render_terminal_mirror(
-                        &mut previous,
-                        slot,
-                        Some(frame),
-                        parked_font.clone(),
-                        cell_height,
-                        cx,
-                    ),
-                    None => self.render_stand_in(slot, &shown, owns_keyboard, cx),
-                },
-                _ => self.render_stand_in(slot, &shown, owns_keyboard, cx),
+                    _ => self.render_stand_in(slot, &shown, owns_keyboard, cx),
+                }
             };
             let ends = merged.then(|| crate::titlebar::Ends::of(slot.index, count));
             let reach = Reach::of(

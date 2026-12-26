@@ -14,6 +14,9 @@ pub enum Error {
     },
     #[error(transparent)]
     Backdrop(#[from] crate::backdrop::Error),
+    #[cfg(briefing_model)]
+    #[error(transparent)]
+    Briefing(#[from] crate::briefing::Error),
     #[error(transparent)]
     Browser(#[from] spaceport_browser::Error),
     #[error("{} already exists; choose a new file name", path.display())]

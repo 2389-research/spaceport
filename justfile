@@ -195,7 +195,16 @@ bundle profile="release" features="":
         *) echo "Unknown profile: {{profile}} (release or debug)" >&2; exit 2 ;;
     esac
     app=target/{{profile}}/Spaceport.app
-    cargo build --locked $flags --target-dir target -p spaceport-gpui --features "{{features}}"
+    gui=(cargo build --locked $flags --target-dir target -p spaceport-gpui --features "{{features}}")
+    model=
+    if [ "{{profile}}" = debug ] && [ "$(uname -m)" = arm64 ]; then
+        # Cargo may have several build directories. Use the companion for this exact build.
+        model=$("${gui[@]}" --message-format=json-render-diagnostics | jq -r '
+            select(.reason == "build-script-executed" and (.cfgs | index("briefing_model")))
+            | .out_dir + "/briefing-model"')
+    else
+        "${gui[@]}"
+    fi
     cargo build --locked $flags --target-dir target -p spaceport-acp
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
     # Replace the executables rather than rewrite them in place: macOS keeps
@@ -204,6 +213,10 @@ bundle profile="release" features="":
     # keeps its own copy.
     rm -f "$app/Contents/MacOS/spaceport" "$app/Contents/MacOS/sheprd" "$app/Contents/MacOS/herdr-gpui" "$app/Contents/MacOS/sheprd-acp" "$app/Contents/MacOS/herdr-acp"
     cp target/{{profile}}/spaceport "$app/Contents/MacOS/spaceport"
+    rm -f "$app/Contents/MacOS/briefing-model"
+    if [ -n "$model" ]; then
+        cp "$model" "$app/Contents/MacOS/briefing-model"
+    fi
     # Chats the app starts run the sheprd-acp beside its executable.
     cp target/{{profile}}/sheprd-acp "$app/Contents/MacOS/sheprd-acp"
     # A stale development bundle must not keep a previously packaged Core.
