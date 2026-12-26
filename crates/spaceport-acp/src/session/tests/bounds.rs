@@ -101,3 +101,103 @@ fn the_newest_entry_is_kept_even_over_budget() {
     assert_eq!(keep_from(&entries), 1);
     assert_eq!(keep_from(&entries[1..]), 0);
 }
+
+/// One tool card, updated in place the way a streaming call replaces it.
+fn output(index: u64, size: usize, status: ToolStatus) -> Entry {
+    Entry {
+        id: EntryId(index),
+        kind: EntryKind::Tool(Tool {
+            call_id: format!("t{index}"),
+            content: vec![ToolContent::Text {
+                text: "x".repeat(size),
+            }],
+            kind: ToolKind::Execute,
+            locations: Vec::new(),
+            parent: None,
+            started_ms: None,
+            status,
+            title: "Run".into(),
+            detail: None,
+        }),
+    }
+}
+
+/// The running totals match a full recount after every change that applies.
+#[test]
+fn totals_follow_every_change() {
+    use crate::session::totals::Totals;
+    let mut transcript = Transcript::default();
+    let mut totals = Totals::default();
+    let entry = |id: u64, kind: EntryKind| Entry {
+        id: EntryId(id),
+        kind,
+    };
+    let picture = EntryKind::Image {
+        author: spaceport_chat_protocol::Author::Agent,
+        image: spaceport_chat_protocol::Image::new("image/png", "aGVsbG8=".to_owned()).unwrap(),
+    };
+    let said = EntryKind::Agent {
+        text: "Hello".to_owned(),
+    };
+    let changes = [
+        Change::Push {
+            entry: diff(1, 100),
+        },
+        Change::Push {
+            entry: entry(2, said),
+        },
+        Change::Append {
+            id: EntryId(2),
+            text: ", été".to_owned(),
+        },
+        Change::Push {
+            entry: entry(3, picture),
+        },
+        Change::Push {
+            entry: output(4, 100, ToolStatus::InProgress),
+        },
+        Change::Replace {
+            entry: output(4, 40, ToolStatus::Completed),
+        },
+        Change::Status {
+            status: Status::Working,
+        },
+        Change::Truncate { before: EntryId(3) },
+        Change::Truncate { before: EntryId(9) },
+    ];
+    for change in changes {
+        let next = totals.after(&transcript, &change);
+        transcript.apply(&change).unwrap();
+        assert_eq!(next, Totals::of(&transcript.entries), "{change:?}");
+        totals = next;
+    }
+    assert_eq!(totals, Totals::default());
+}
+
+/// A change the transcript refuses leaves the session's totals as they were.
+#[test]
+fn a_refused_change_leaves_the_totals_alone() {
+    use crate::session::totals::Totals;
+    let mut harness = ready();
+    prompt(&mut harness, 0, "hello");
+    harness.agent_says("Yes.");
+    let before = harness.session.totals;
+    assert_eq!(
+        before,
+        Totals::of(&harness.session.transcript.entries),
+        "the totals count what the session holds"
+    );
+    // An append to an entry the transcript does not hold cannot apply.
+    harness.session.emit(Change::Append {
+        id: EntryId(9_999),
+        text: "lost".to_owned(),
+    });
+    assert_eq!(
+        harness.session.totals, before,
+        "the refused change changed no total"
+    );
+    assert_eq!(
+        harness.session.totals,
+        Totals::of(&harness.session.transcript.entries)
+    );
+}
