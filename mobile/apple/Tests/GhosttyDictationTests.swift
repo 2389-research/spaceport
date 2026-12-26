@@ -41,6 +41,15 @@ final class GhosttyDictationTests: XCTestCase {
         XCTAssertFalse(view.isDictating)
     }
 
+    func testDictationEndsWhenThePaneLosesFirstResponder() {
+        let view = PhoneGhosttyView(frame: .zero)
+        _ = view.insertDictationResultPlaceholder
+        XCTAssertTrue(view.isDictating)
+        // UIKit promises no result callback when a session ends this way.
+        _ = view.resignFirstResponder()
+        XCTAssertFalse(view.isDictating)
+    }
+
     func testRecognizedPhrasesJoinInSpokenOrder() {
         let phrases = [SpokenPhrase("hello"), SpokenPhrase(" "), SpokenPhrase("world")]
         XCTAssertEqual(PhoneGhosttyView.dictatedText(phrases), "hello world")
