@@ -1,6 +1,7 @@
 // ABOUTME: Checks that a tab-level close asks before a driving Core tab's terminals end.
 // ABOUTME: Checks that one confirmation closes the whole tab, and that a mirror still closes at once.
 
+use crate::config::ClosePrompt;
 use crate::{
     SpaceportWindow,
     browser::{Location, Pick, Scope, Store, TabId},
@@ -166,7 +167,9 @@ fn the_strips_own_close_asks_as_the_menu_does(cx: &mut TestAppContext) {
 fn without_the_pane_preference_a_tabs_close_takes_it_at_once(cx: &mut TestAppContext) {
     let (window, tab) = window_with(cx, two_panes(), false);
     window
-        .update(cx, |view, _, _| view.config.confirm_close_pane = false)
+        .update(cx, |view, _, _| {
+            view.config.confirm_close_pane = ClosePrompt::Never
+        })
         .unwrap();
     close_from_tab_menu(&window, tab, cx);
     window

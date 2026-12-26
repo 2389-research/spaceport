@@ -17,8 +17,8 @@ fn targeted_preferences_round_trip_and_reset_without_erasing_unknown_toml() -> a
         "# personal\nfuture = 'keep'\nlayout = 'orca' # mode\n[notifications]\nfuture = 42\nenabled = false # enabled\n",
     )?;
     for edit in [
-        Preference::ConfirmCloseTab(false),
-        Preference::ConfirmClosePane(false),
+        Preference::ConfirmCloseTab(ClosePrompt::Never),
+        Preference::ConfirmClosePane(ClosePrompt::Never),
         Preference::ShowNetworkQuality(true),
         Preference::ShowListeningPorts(false),
         Preference::ShowSidebarSearch(false),
@@ -48,8 +48,6 @@ fn targeted_preferences_round_trip_and_reset_without_erasing_unknown_toml() -> a
     assert_bool_flags(
         &table,
         &[
-            ("confirm_close_tab", false),
-            ("confirm_close_pane", false),
             ("show_network_quality", true),
             ("show_listening_ports", false),
             ("show_sidebar_search", false),

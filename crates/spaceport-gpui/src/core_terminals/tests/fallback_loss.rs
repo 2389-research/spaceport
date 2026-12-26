@@ -63,6 +63,7 @@ fn a_shown_shell_reattaches_after_core_loss(cx: &mut TestAppContext) {
         .update(cx, |view, _, cx| {
             let info = TerminalInfo {
                 agent: AgentStatus::Idle,
+                close_status: Some(AgentStatus::Idle),
                 cwd: None,
                 foreground: None,
                 id: TerminalId::new("t6").unwrap(),

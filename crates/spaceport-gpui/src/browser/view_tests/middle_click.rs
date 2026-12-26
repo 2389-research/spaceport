@@ -1,4 +1,5 @@
 use super::*;
+use crate::config::ClosePrompt;
 use gpui::{Modifiers, MouseButton};
 
 /// A middle-click closes a tab as its close button does: a page at once, a
@@ -34,7 +35,7 @@ fn middle_click_closes_a_tab(cx: &mut gpui::TestAppContext) {
     view.read_with(cx, |view, _| assert!(view.menu.close.is_none()));
     middle_click(cx, "tab-t0");
     view.read_with(cx, |view, _| {
-        assert!(view.config.confirm_close_tab);
+        assert_eq!(view.config.confirm_close_tab, ClosePrompt::WhenBusy);
         assert!(view.menu.close.is_some());
     });
 }

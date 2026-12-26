@@ -1,3 +1,5 @@
+// ABOUTME: Exercises Core terminal listings, events and attached streams.
+// ABOUTME: Checks how the client translates wire records into backend state.
 use super::{MockCore, connected, terminal};
 use crate::{CoreBackend, frame::Kind};
 use serde_json::{Value, json};
@@ -469,4 +471,90 @@ fn the_view_is_told_which_key_events_the_program_asks_for() {
         .find(|frame| frame.kind == Kind::Data)
         .unwrap();
     assert_eq!(typed.payload, b"\x1b[97;1:3u");
+}
+
+#[test]
+fn an_unknown_root_report_is_distinct_from_a_shell_without_a_report() {
+    let shell = |status: Value| {
+        let mut record = terminal("t1");
+        record["pid"] = json!(7);
+        record["foreground"] = json!({"pid": 7, "argv": ["-zsh"]});
+        record["status"] = status;
+        crate::backend::info(&serde_json::from_value(record).unwrap()).unwrap()
+    };
+    let absent = shell(Value::Null);
+    let unknown = shell(json!({"state": "new-word"}));
+    assert_eq!(absent.agent, AgentStatus::Unknown);
+    assert_eq!(unknown.agent, AgentStatus::Unknown);
+    assert_eq!(absent.close_status, None);
+    assert_eq!(unknown.close_status, Some(AgentStatus::Unknown));
+}
+
+/// Herdr-core reports a program's other records beside its own status, in a
+/// listing and in each status event.
+#[test]
+fn closing_uses_the_most_urgent_report_without_changing_the_programs_status() {
+    let info = |status: Value, records: Value| {
+        let mut record = terminal("t1");
+        record["status"] = status;
+        record["records"] = records;
+        crate::backend::info(&serde_json::from_value(record).unwrap()).unwrap()
+    };
+    let idle = json!({"a": {"state": "idle"}});
+    assert_eq!(info(Value::Null, idle.clone()).close_status, None);
+    assert_eq!(
+        info(json!({"state": "new-word"}), idle).close_status,
+        Some(AgentStatus::Unknown)
+    );
+    assert_eq!(
+        info(
+            json!({"state": "blocked"}),
+            json!({"a": {"state": "working"}})
+        )
+        .close_status,
+        Some(AgentStatus::Blocked)
+    );
+    for (states, expected) in [
+        (&["idle"][..], AgentStatus::Idle),
+        (&["idle", "new-word"], AgentStatus::Unknown),
+        (&["new-word", "done"], AgentStatus::Done),
+        (&["done", "working", "idle"], AgentStatus::Working),
+        (&["working", "error"], AgentStatus::Blocked),
+    ] {
+        let records = states
+            .iter()
+            .enumerate()
+            .map(|(id, state)| (id.to_string(), json!({"state": state})))
+            .collect::<serde_json::Map<_, _>>();
+        let info = info(json!({"state": "idle"}), records.into());
+        assert_eq!(info.agent, AgentStatus::Idle, "its own word stays");
+        assert_eq!(info.close_status, Some(expected), "{states:?}");
+    }
+}
+
+#[test]
+fn a_status_event_replaces_the_child_records_and_an_end_clears_them() {
+    let mut record: crate::wire::Terminal = serde_json::from_value(terminal("t1")).unwrap();
+    let mut apply = |kind: &str, data: Value| {
+        let Ok(Some(crate::event::Notice::Event(event))) =
+            crate::event::parse(&event(1, kind, "t1", data))
+        else {
+            panic!("not an event")
+        };
+        crate::backend::update(&mut record, event.change);
+        crate::backend::info(&record).unwrap().close_status
+    };
+    let working = json!({"status": {"state": "idle"}, "records": {"a": {"state": "working"}}});
+    assert_eq!(apply("status", working.clone()), Some(AgentStatus::Working));
+    assert_eq!(
+        apply("status", json!({"status": {"state": "idle"}})),
+        Some(AgentStatus::Idle)
+    );
+    assert_eq!(
+        apply("status", json!({"status": {"state": "new-word"}})),
+        Some(AgentStatus::Unknown)
+    );
+    assert_eq!(apply("status", json!({"status": null})), None);
+    assert_eq!(apply("status", working), Some(AgentStatus::Working));
+    assert_eq!(apply("finished", json!({"reason": "exited"})), None);
 }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::config::ClosePrompt;
 
 /// Chooses Close from the pane menu of `pane`, for `endpoint::lifecycle_tests`,
 /// which owns the connected fixture.
@@ -23,7 +24,7 @@ fn close_from_the_pane_menu_asks_while_confirmation_is_on(cx: &mut TestAppContex
     });
     cx.update(|window, cx| {
         view.update(cx, |v, cx| {
-            assert!(v.config.confirm_close_pane);
+            assert_eq!(v.config.confirm_close_pane, ClosePrompt::Always);
             v.open_pane_menu("inactive", Point::default(), window, cx);
             v.activate_pane_menu(Action::Close, window, cx);
             assert_eq!(v.menu.page, Some(Page::ConfirmClose));
@@ -44,7 +45,7 @@ fn refused_close_from_the_pane_menu_stays_visible_without_confirmation(cx: &mut 
     });
     cx.update(|window, cx| {
         view.update(cx, |v, cx| {
-            v.config.confirm_close_pane = false;
+            v.config.confirm_close_pane = ClosePrompt::Never;
             v.open_pane_menu("inactive", Point::default(), window, cx);
             v.activate_pane_menu(Action::Close, window, cx);
             // The disconnected fixture attempts the close at once and refuses

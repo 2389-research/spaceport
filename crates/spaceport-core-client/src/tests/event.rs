@@ -31,7 +31,7 @@ fn every_event_type_has_typed_data() {
         json!({"status": {"state": "blocked", "kind": "permission"}, "records": {}, "reported": true}),
     );
     assert!(
-        matches!(status, TerminalChange::Status { reported: true, status: Some(s) } if s.state == StatusState::Blocked)
+        matches!(status, TerminalChange::Status { reported: true, status: Some(s), .. } if s.state == StatusState::Blocked)
     );
     assert_eq!(
         event("title", json!({"title": "vim"})),

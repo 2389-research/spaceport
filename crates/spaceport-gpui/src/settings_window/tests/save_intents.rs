@@ -1,6 +1,7 @@
 // ABOUTME: Protects choices accepted while Settings persistence is running.
 // ABOUTME: Exercises serial flushes and shutdown against captured write intents.
 use super::*;
+use crate::config::ClosePrompt;
 use crate::config::LayoutMode;
 
 #[gpui::test]
@@ -103,7 +104,7 @@ fn ordinary_edits_accepted_during_a_save_are_drained_on_close_and_quit(cx: &mut 
                     },
                 ));
                 view.save_preference(Preference::SmoothScroll(false), cx);
-                view.save_preference(Preference::ConfirmCloseTab(false), cx);
+                view.save_preference(Preference::ConfirmCloseTab(ClosePrompt::Never), cx);
                 if quit {
                     Some(view.shutdown_with(|_| panic!("no sizes"), cx))
                 } else {
@@ -131,7 +132,7 @@ fn ordinary_edits_accepted_during_a_save_are_drained_on_close_and_quit(cx: &mut 
             *writes.lock().unwrap(),
             [
                 Preference::SmoothScroll(false),
-                Preference::ConfirmCloseTab(false)
+                Preference::ConfirmCloseTab(ClosePrompt::Never)
             ]
         );
     }

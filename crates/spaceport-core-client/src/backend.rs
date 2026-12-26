@@ -1,3 +1,5 @@
+// ABOUTME: Maps Core terminal records and events to backend types.
+// ABOUTME: Drives terminal listings, subscriptions and attachments.
 //! herdr-core in `spaceport_backend` terms: terminal records become
 //! `TerminalInfo`, events become changes, and attached terminals are
 //! emulated here so the app receives cells as it does from Herdr 1.
@@ -224,13 +226,14 @@ impl CoreChanges {
 
 /// Applies one event to its record, as herdr-core's API documents it;
 /// false when nothing the app shows changed.
-fn update(record: &mut Terminal, change: TerminalChange) -> bool {
+pub(crate) fn update(record: &mut Terminal, change: TerminalChange) -> bool {
     match change {
         TerminalChange::Finished(ended) => {
             record.state = TerminalState::Finished;
             record.exit_code = ended.exit_code;
             record.reason = ended.reason;
             record.foreground = None;
+            record.records.clear();
             record.status = None;
         }
         TerminalChange::Foreground(foreground) => record.foreground = foreground,
@@ -243,7 +246,9 @@ fn update(record: &mut Terminal, change: TerminalChange) -> bool {
             record.foreground = None;
         }
         TerminalChange::Size { cols, rows } => (record.cols, record.rows) = (cols, rows),
-        TerminalChange::Status { status, .. } => record.status = status,
+        TerminalChange::Status {
+            records, status, ..
+        } => (record.records, record.status) = (records, status),
         TerminalChange::Title(title) => record.title = title,
         TerminalChange::Turn { .. } | TerminalChange::Unknown(_) => return false,
         TerminalChange::Created(_) | TerminalChange::Removed | TerminalChange::Restarted(_) => {
@@ -261,8 +266,17 @@ pub(crate) fn info(terminal: &Terminal) -> Result<TerminalInfo> {
         .filter(|cwd| !cwd.is_empty())
         .or(Some(terminal.cwd.as_str()).filter(|cwd| !cwd.is_empty()))
         .map(PathBuf::from);
+    let root = terminal.status.as_ref().map(agent);
+    // An idle helper says nothing about the program. An unfamiliar report
+    // from either must still warn, even when a shell owns the foreground.
+    let helpers = terminal
+        .records
+        .values()
+        .map(agent)
+        .filter(|status| *status != AgentStatus::Idle);
     Ok(TerminalInfo {
-        agent: terminal.status.as_ref().map_or(AgentStatus::Unknown, agent),
+        agent: root.unwrap_or(AgentStatus::Unknown),
+        close_status: root.into_iter().chain(helpers).max_by_key(urgency),
         cwd,
         foreground: terminal
             .foreground
@@ -303,6 +317,18 @@ fn agent(status: &Status) -> AgentStatus {
         StatusState::Idle => AgentStatus::Idle,
         StatusState::Working => AgentStatus::Working,
         StatusState::Other => AgentStatus::Unknown,
+    }
+}
+
+/// Ranks each report by what closing its terminal would lose. A word
+/// newer than this client could mean work, so it outranks idle.
+fn urgency(status: &AgentStatus) -> u8 {
+    match status {
+        AgentStatus::Idle => 0,
+        AgentStatus::Unknown => 1,
+        AgentStatus::Done => 2,
+        AgentStatus::Working => 3,
+        AgentStatus::Blocked => 4,
     }
 }
 

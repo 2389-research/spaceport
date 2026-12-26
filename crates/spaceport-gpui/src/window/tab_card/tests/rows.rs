@@ -177,6 +177,7 @@ fn a_core_pane_shows_only_what_core_reported() {
     );
     let info = TerminalInfo {
         agent: AgentStatus::Working,
+        close_status: Some(AgentStatus::Working),
         cwd: Some("/work/core".into()),
         foreground: None,
         id: id.clone(),

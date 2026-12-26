@@ -39,8 +39,8 @@ impl Render for Harness {
 fn values() -> Values<'static> {
     Values {
         agent_title: true,
-        confirm_close_pane: true,
-        confirm_close_tab: true,
+        confirm_close_pane: ClosePrompt::Always,
+        confirm_close_tab: ClosePrompt::WhenBusy,
         core: true,
         focus_follows_mouse: false,
         gate: None,
@@ -172,12 +172,12 @@ fn each_switch_reports_the_preference_flipping_it_saves(cx: &mut TestAppContext)
         ("tabs-agent-title-toggle", Preference::TabAgentTitle(false)),
         ("tabs-herdr-2-toggle", Preference::Herdr2Terminals(true)),
         (
-            "tabs-confirm-tab-toggle",
-            Preference::ConfirmCloseTab(false),
+            "tabs-confirm-tab-control-2",
+            Preference::ConfirmCloseTab(ClosePrompt::Never),
         ),
         (
-            "tabs-confirm-pane-toggle",
-            Preference::ConfirmClosePane(false),
+            "tabs-confirm-pane-control-2",
+            Preference::ConfirmClosePane(ClosePrompt::Never),
         ),
         (
             "tabs-focus-follows-mouse-toggle",
@@ -190,6 +190,39 @@ fn each_switch_reports_the_preference_flipping_it_saves(cx: &mut TestAppContext)
             matches!(&made, Some(Report::Preference(preference)) if *preference == expected),
             "{selector} reported {made:?}"
         );
+    }
+}
+
+/// Each choice of when closing asks saves that choice, and picking the one in
+/// use saves nothing.
+#[gpui::test]
+fn each_close_choice_saves_itself(cx: &mut TestAppContext) {
+    let (reports, cx) = harness(cx, values());
+    let prompts = [
+        ClosePrompt::WhenBusy,
+        ClosePrompt::Always,
+        ClosePrompt::Never,
+    ];
+    for (index, prompt) in prompts.into_iter().enumerate() {
+        for (row, expected) in [
+            ("tab", Preference::ConfirmCloseTab(prompt)),
+            ("pane", Preference::ConfirmClosePane(prompt)),
+        ] {
+            click_named(cx, format!("tabs-confirm-{row}-control-{index}"));
+            let made = reported(&reports);
+            let in_use = match row {
+                "tab" => values().confirm_close_tab,
+                _ => values().confirm_close_pane,
+            };
+            if prompt == in_use {
+                assert!(made.is_none(), "{row} {prompt:?} reported {made:?}");
+                continue;
+            }
+            assert!(
+                matches!(&made, Some(Report::Preference(edit)) if *edit == expected),
+                "{row} {prompt:?} reported {made:?}"
+            );
+        }
     }
 }
 

@@ -124,12 +124,16 @@ fn cmd_w_on_a_core_pane_asks_before_closing_it(cx: &mut TestAppContext) {
     let (view, cx, tab) = core_window(cx, split(&["t1", "t2"]), false);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            assert!(view.config.confirm_close_pane);
+            assert_eq!(view.config.confirm_close_pane, ClosePrompt::Always);
             // The command Cmd-W runs, with the pane in use holding the keys.
             view.command(Command::ClosePane, window, cx);
             let close = asking(view, tab, &id("t1"));
             assert!(close.closes_pane(), "a Core pane asks as Herdr panes do");
-            assert!(close.interrupts.is_none(), "no agent is in flight");
+            assert_eq!(
+                view.close_warning(&close, cx).as_deref(),
+                Some("Spaceport can't tell whether anything is still running here."),
+                "nothing has reported on the terminal yet"
+            );
             assert!(!close.confirm_selected, "Cancel is the safe default");
         })
     });
@@ -279,7 +283,7 @@ fn without_the_preference_a_core_pane_closes_at_once(cx: &mut TestAppContext) {
     let (view, cx, tab) = core_window(cx, split(&["t1", "t2"]), false);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.config.confirm_close_pane = false;
+            view.config.confirm_close_pane = ClosePrompt::Never;
             view.command(Command::ClosePane, window, cx);
             assert!(view.menu.page.is_none(), "no dialog without the preference");
         })
@@ -295,17 +299,21 @@ fn without_the_preference_a_core_pane_closes_at_once(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn do_not_ask_again_is_offered_and_moves_nothing_until_the_close_goes(cx: &mut TestAppContext) {
+fn only_when_busy_is_offered_and_moves_nothing_until_the_close_goes(cx: &mut TestAppContext) {
     let (view, cx, tab) = core_window(cx, split(&["t1", "t2"]), false);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.command(Command::ClosePane, window, cx);
             asking(view, tab, &id("t1"));
-            assert!(!view.menu.close.as_ref().unwrap().do_not_ask_again);
+            assert!(!view.menu.close.as_ref().unwrap().only_when_busy);
             view.close_confirmation_key(&key("space"), window, cx);
-            assert!(view.menu.close.as_ref().unwrap().do_not_ask_again);
+            assert!(view.menu.close.as_ref().unwrap().only_when_busy);
             assert_eq!(view.menu.page, Some(Page::ConfirmClose));
-            assert!(view.config.confirm_close_pane, "nothing saved mid-dialog");
+            assert_eq!(
+                view.config.confirm_close_pane,
+                ClosePrompt::Always,
+                "nothing saved mid-dialog"
+            );
         })
     });
     assert_eq!(panes_of(cx, tab), [id("t1"), id("t2")]);
@@ -357,14 +365,14 @@ fn a_close_of_a_pane_another_window_removed_refuses_and_says_so(cx: &mut TestApp
 }
 
 #[gpui::test]
-fn do_not_ask_again_is_not_saved_when_no_core_ends_the_terminal(cx: &mut TestAppContext) {
+fn only_when_busy_is_not_saved_when_no_core_ends_the_terminal(cx: &mut TestAppContext) {
     let (view, cx, tab) = core_window(cx, split(&["t1", "t2"]), false);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.command(Command::ClosePane, window, cx);
             asking(view, tab, &id("t1"));
             view.close_confirmation_key(&key("space"), window, cx);
-            assert!(view.menu.close.as_ref().unwrap().do_not_ask_again);
+            assert!(view.menu.close.as_ref().unwrap().only_when_busy);
             // No Core answers this window, so the pane closes here and its
             // terminal is never told to end. The choice to stop asking would
             // then hide that from every close after it.
@@ -376,7 +384,7 @@ fn do_not_ask_again_is_not_saved_when_no_core_ends_the_terminal(cx: &mut TestApp
 }
 
 #[gpui::test]
-fn do_not_ask_again_is_saved_when_the_tab_close_queues_the_end(cx: &mut TestAppContext) {
+fn only_when_busy_is_saved_when_the_tab_close_queues_the_end(cx: &mut TestAppContext) {
     let (view, cx, tab) = core_window(cx, Panes::single(id("t1")), false);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
@@ -387,7 +395,7 @@ fn do_not_ask_again_is_saved_when_the_tab_close_queues_the_end(cx: &mut TestAppC
             // proved, retrying until the Core takes it.
             assert_eq!(
                 view.send_close(window, cx),
-                Some(Preference::ConfirmClosePane(false))
+                Some(Preference::ConfirmClosePane(ClosePrompt::WhenBusy))
             );
         })
     });
@@ -402,7 +410,7 @@ fn do_not_ask_again_is_saved_when_the_tab_close_queues_the_end(cx: &mut TestAppC
 }
 
 #[gpui::test]
-fn do_not_ask_again_is_not_saved_for_a_terminal_the_store_cannot_end(cx: &mut TestAppContext) {
+fn only_when_busy_is_not_saved_for_a_terminal_the_store_cannot_end(cx: &mut TestAppContext) {
     // A Core may name a pane the store does not end by address: closing its
     // tab leaves that terminal running, so the next close still asks.
     let (view, cx, tab) = core_window(cx, Panes::single(id("pane-a")), false);

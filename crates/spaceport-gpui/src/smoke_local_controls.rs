@@ -7,6 +7,8 @@ use anyhow::{Result, bail};
 use gpui::*;
 use std::time::Duration;
 
+#[path = "smoke_local_controls/close_prompt.rs"]
+mod close_prompt;
 #[path = "smoke_local_controls/tab_card.rs"]
 mod tab_card;
 #[path = "smoke_local_controls/links.rs"]
@@ -133,8 +135,10 @@ async fn capture_frame(
     cx.background_spawn(async move { pixels.save(&path) })
         .await?;
     if std::env::var_os("SPACEPORT_REX_PREVIEW").is_none() {
-        tab_card::verify(handle, cx, &root, &format!("{theme}-{width:.0}")).await?;
-        links::verify(handle, cx, &root, &format!("{theme}-{width:.0}")).await?;
+        let name = format!("{theme}-{width:.0}");
+        tab_card::verify(handle, cx, &root, &name).await?;
+        links::verify(handle, cx, &root, &name).await?;
+        close_prompt::verify(handle, cx, &root, &name).await?;
     }
     if width != 800. && width != 360. && std::env::var_os("SPACEPORT_REX_PREVIEW").is_none() {
         let target = handle.update(cx, |view, window, cx| {

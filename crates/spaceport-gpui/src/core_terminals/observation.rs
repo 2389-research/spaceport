@@ -76,12 +76,18 @@ impl Projection {
     /// Whether this is a fresh observation of `core_id` that lists
     /// `terminal_id`.
     pub(super) fn observes(&self, core_id: &str, terminal_id: &str) -> bool {
-        self.fresh()
-            && self.core_id() == Some(core_id)
-            && self
-                .terminals()
-                .iter()
-                .any(|info| info.id.as_str() == terminal_id)
+        self.listed(core_id, terminal_id).is_some()
+    }
+
+    /// What `core_id` reports of the terminal it lists as `address`, while
+    /// this is a fresh observation of that Core.
+    pub(super) fn listed(&self, core_id: &str, address: &str) -> Option<&TerminalInfo> {
+        if !self.fresh() || self.core_id() != Some(core_id) {
+            return None;
+        }
+        self.terminals()
+            .iter()
+            .find(|info| info.id.as_str() == address)
     }
 
     pub fn begin(&mut self, epoch: u64) {

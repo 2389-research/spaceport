@@ -37,6 +37,7 @@ fn id(name: &str) -> TerminalId {
 fn info(name: &str) -> TerminalInfo {
     TerminalInfo {
         agent: spaceport_client::protocol::AgentStatus::Unknown,
+        close_status: None,
         cwd: None,
         foreground: None,
         id: id(name),

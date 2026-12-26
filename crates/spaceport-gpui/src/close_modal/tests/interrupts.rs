@@ -14,7 +14,7 @@ fn the_dialog_names_the_agents_a_close_would_interrupt() -> anyhow::Result<()> {
             Some(pane) => CloseConfirmation::capture_pane(snapshot, pane),
             None => CloseConfirmation::capture_tab(snapshot, "w1:t1"),
         }
-        .and_then(|close| close.interrupts)
+        .and_then(|close| close.herdr().and_then(|herdr| herdr.warning(snapshot)))
     };
     // The fixture's Claude is blocked on a prompt.
     assert_eq!(
@@ -43,5 +43,17 @@ fn the_dialog_names_the_agents_a_close_would_interrupt() -> anyhow::Result<()> {
         agent.agent_status = AgentStatus::Done;
     }
     assert_eq!(interrupts(&snapshot, None), None);
+    // A pane also names a result nobody has read, and a status nobody knows.
+    assert_eq!(
+        interrupts(&snapshot, Some("w1:p1")).as_deref(),
+        Some("\u{2068}Claude\u{2069} finished, and its result is unread.")
+    );
+    snapshot.agents[0].agent_status = AgentStatus::Unknown;
+    assert_eq!(
+        interrupts(&snapshot, Some("w1:p1")).as_deref(),
+        Some("Spaceport can't tell what \u{2068}Claude\u{2069} is doing.")
+    );
+    snapshot.agents[0].agent_status = AgentStatus::Idle;
+    assert_eq!(interrupts(&snapshot, Some("w1:p1")), None);
     Ok(())
 }

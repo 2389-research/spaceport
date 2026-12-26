@@ -3,8 +3,8 @@
 //! Targeted native preference edits, serialized by the managed-config lock.
 use crate::{
     AgentEntry, AgentsPlacement, AppIcon, Axis, ChatLauncher, ChatLayoutMode,
-    ClipboardToastPosition, Config, Error, Feature, LOCAL_CONFIG, NotificationConfig, Result,
-    SelectMode, SidebarOverrides, Sides, SoundConfig, StatusIcons, TabLayoutMode, chat,
+    ClipboardToastPosition, ClosePrompt, Config, Error, Feature, LOCAL_CONFIG, NotificationConfig,
+    Result, SelectMode, SidebarOverrides, Sides, SoundConfig, StatusIcons, TabLayoutMode, chat,
     edit::{NewTable, set, table_at},
     sidebar_style::{Ambient, AmbientColours, AmbientOrnaments, DeviceFooter},
     status_bar,
@@ -30,10 +30,10 @@ pub enum Preference {
     ChatLayout(ChatLayoutMode),
     /// `[chat] max_width`: the reading column, or zero for full width.
     ChatMaxWidth(u16),
-    ConfirmCloseTab(bool),
+    ConfirmCloseTab(ClosePrompt),
     /// `language`: `system` or the BCP 47 tag the windows show.
     Language(spaceport_i18n::Language),
-    ConfirmClosePane(bool),
+    ConfirmClosePane(ClosePrompt),
     ShowNetworkQuality(bool),
     ShowHostLoad(bool),
     ShowListeningPorts(bool),
@@ -159,14 +159,14 @@ impl Config {
                     chat::check_max_width(width)?;
                     (Some("chat"), "max_width", Some(i64::from(width).into()))
                 }
-                Preference::ConfirmCloseTab(value) => {
-                    (None, "confirm_close_tab", Some(value.into()))
+                Preference::ConfirmCloseTab(prompt) => {
+                    (None, "confirm_close_tab", Some(spelled(prompt)?))
                 }
                 Preference::Language(language) => {
                     (None, "language", Some(language.to_string().into()))
                 }
-                Preference::ConfirmClosePane(value) => {
-                    (None, "confirm_close_pane", Some(value.into()))
+                Preference::ConfirmClosePane(prompt) => {
+                    (None, "confirm_close_pane", Some(spelled(prompt)?))
                 }
                 Preference::ShowNetworkQuality(value) => {
                     (None, "show_network_quality", Some(value.into()))

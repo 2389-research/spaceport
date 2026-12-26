@@ -135,6 +135,7 @@ fn a_spawn_on_another_machine_places_its_qualified_address(cx: &mut TestAppConte
 fn machine_info() -> TerminalInfo {
     TerminalInfo {
         agent: spaceport_client::protocol::AgentStatus::Unknown,
+        close_status: None,
         cwd: Some("/home/lab".into()),
         foreground: None,
         id: spaceport_backend::TerminalId::new("lab/t7").unwrap(),

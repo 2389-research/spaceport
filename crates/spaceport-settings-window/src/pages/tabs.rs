@@ -13,6 +13,7 @@ use crate::look::SettingsLook;
 use crate::ui;
 use gpui::{prelude::*, *};
 use spaceport_i18n::{FluentValue, message};
+use spaceport_settings::ClosePrompt;
 use spaceport_settings::TabLayoutMode;
 use spaceport_settings::catalog;
 use spaceport_settings::herdr_settings::{Edit as SharedEdit, TabBarPosition};
@@ -29,6 +30,12 @@ const TAB_BAR: &str = "settings-tabs-section-tab-bar";
 const POSITIONS: &[(TabBarPosition, &str)] = &[
     (TabBarPosition::Top, "settings-tabs-position-top"),
     (TabBarPosition::Bottom, "settings-tabs-position-bottom"),
+];
+/// Each answer to when closing asks, with the message naming it.
+const CLOSE_PROMPTS: [(ClosePrompt, &str); 3] = [
+    (ClosePrompt::WhenBusy, "settings-tabs-confirm-when-busy"),
+    (ClosePrompt::Always, "settings-tabs-confirm-always"),
+    (ClosePrompt::Never, "settings-tabs-confirm-never"),
 ];
 /// What a host's row says about that host's own file.
 const HOST_FAILED: &str = "settings-tabs-host-failed";
@@ -121,9 +128,9 @@ pub struct Values<'a> {
     /// Whether a tab without a name of its own shows its agent's title.
     pub agent_title: bool,
     /// Whether closing a pane asks first.
-    pub confirm_close_pane: bool,
+    pub confirm_close_pane: ClosePrompt,
     /// Whether closing a tab asks first.
-    pub confirm_close_tab: bool,
+    pub confirm_close_tab: ClosePrompt,
     /// Whether this build shows herdr-core features, so the Core row is drawn.
     pub core: bool,
     /// Whether the pointer picks the active pane within a split tab.
@@ -276,27 +283,31 @@ impl<'a> Drawn<'a> {
     /// What asks before a tab or a pane closes.
     fn closing_section(&self) -> Div {
         let look = self.look;
-        let values = self.values;
+        let choices = CLOSE_PROMPTS.map(|(prompt, id)| (prompt, message(id, &[])));
+        let control = |id, selected, edit: fn(ClosePrompt) -> Preference| {
+            ui::segmented(
+                look,
+                id,
+                &choices,
+                Some(selected),
+                true,
+                pick(self.on_report, move |prompt| {
+                    Report::Preference(edit(prompt))
+                }),
+            )
+        };
         div()
             .child(ui::section(look, &message(CLOSING, &[]), None))
-            .child(
-                ui::row(look, &catalog::TABS_CONFIRM_TAB).switch(preference_switch(
-                    look,
-                    "tabs-confirm-tab-toggle",
-                    values.confirm_close_tab,
-                    Preference::ConfirmCloseTab(!values.confirm_close_tab),
-                    self.on_report,
-                )),
-            )
-            .child(
-                ui::row(look, &catalog::TABS_CONFIRM_PANE).switch(preference_switch(
-                    look,
-                    "tabs-confirm-pane-toggle",
-                    values.confirm_close_pane,
-                    Preference::ConfirmClosePane(!values.confirm_close_pane),
-                    self.on_report,
-                )),
-            )
+            .child(ui::row(look, &catalog::TABS_CONFIRM_TAB).control(control(
+                "tabs-confirm-tab-control",
+                self.values.confirm_close_tab,
+                Preference::ConfirmCloseTab,
+            )))
+            .child(ui::row(look, &catalog::TABS_CONFIRM_PANE).control(control(
+                "tabs-confirm-pane-control",
+                self.values.confirm_close_pane,
+                Preference::ConfirmClosePane,
+            )))
     }
 
     /// Whether the pointer picks a pane within a split tab.

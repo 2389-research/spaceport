@@ -178,14 +178,14 @@ rows! {
             |c| c.clipboard_overrides.position().is_none();
     }
     ConfirmClosePane {
-        Preference::ConfirmClosePane(false) =>
-            "confirm_close_pane = false\n", Root("confirm_close_pane = false\n"),
-            |c| !c.confirm_close_pane;
+        Preference::ConfirmClosePane(ClosePrompt::Never) =>
+            "confirm_close_pane = \"never\"\n", Root("confirm_close_pane = \"never\"\n"),
+            |c| c.confirm_close_pane == ClosePrompt::Never;
     }
     ConfirmCloseTab {
-        Preference::ConfirmCloseTab(false) =>
-            "confirm_close_tab = false\n", Root("confirm_close_tab = false\n"),
-            |c| !c.confirm_close_tab;
+        Preference::ConfirmCloseTab(ClosePrompt::Never) =>
+            "confirm_close_tab = \"never\"\n", Root("confirm_close_tab = \"never\"\n"),
+            |c| c.confirm_close_tab == ClosePrompt::Never;
     }
     EdgeRail {
         Preference::EdgeRail(true) => "edge_rail = true\n", Root("edge_rail = true\n"),
@@ -712,10 +712,10 @@ fn a_file_that_does_not_load_can_still_be_edited() -> anyhow::Result<()> {
     assert_eq!(fixed, "[sound]\nvolume = 40 # too loud\n");
     assert_eq!(Config::parse(&fixed)?.sound.volume, 40);
 
-    let beside = written(broken, Preference::ConfirmCloseTab(false))?;
+    let beside = written(broken, Preference::ConfirmCloseTab(ClosePrompt::Never))?;
     assert_eq!(
         beside,
-        "confirm_close_tab = false\n[sound]\nvolume = 500 # too loud\n"
+        "confirm_close_tab = \"never\"\n[sound]\nvolume = 500 # too loud\n"
     );
     assert!(Config::parse(&beside).is_err());
     Ok(())

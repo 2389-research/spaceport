@@ -14,7 +14,7 @@ fn fixture(cx: &mut TestAppContext) -> (Entity<SpaceportWindow>, &mut VisualTest
 }
 
 fn ticked(view: &SpaceportWindow) -> bool {
-    view.menu.close.as_ref().unwrap().do_not_ask_again
+    view.menu.close.as_ref().unwrap().only_when_busy
 }
 
 #[gpui::test]
@@ -22,7 +22,7 @@ fn disabled_pane_confirmation_closes_at_once_and_keeps_connection_checks(cx: &mu
     let (view, cx) = fixture(cx);
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.config.confirm_close_pane = false;
+            view.config.confirm_close_pane = ClosePrompt::Never;
             view.open_close_confirmation(Command::ClosePane, window, cx);
             // The disconnected fixture attempts the close at once and refuses it.
             assert!(view.menu.close.as_ref().unwrap().error.is_some());
@@ -35,7 +35,7 @@ fn disabled_pane_confirmation_closes_at_once_and_keeps_connection_checks(cx: &mu
 }
 
 #[gpui::test]
-fn do_not_ask_again_is_a_pane_only_checkbox_and_a_refused_close_saves_nothing(
+fn only_when_busy_is_a_pane_only_checkbox_and_a_refused_close_saves_nothing(
     cx: &mut TestAppContext,
 ) {
     let (view, cx) = fixture(cx);
@@ -57,7 +57,7 @@ fn do_not_ask_again_is_a_pane_only_checkbox_and_a_refused_close_saves_nothing(
         })
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    assert!(cx.debug_bounds("close-do-not-ask").is_none());
+    assert!(cx.debug_bounds("close-only-when-busy").is_none());
 
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
@@ -78,7 +78,7 @@ fn do_not_ask_again_is_a_pane_only_checkbox_and_a_refused_close_saves_nothing(
         })
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    let checkbox = cx.debug_bounds("close-do-not-ask").unwrap().center();
+    let checkbox = cx.debug_bounds("close-only-when-busy").unwrap().center();
     cx.simulate_click(checkbox, Modifiers::default());
     view.read_with(cx, |view, _| assert!(!ticked(view)));
     cx.simulate_click(checkbox, Modifiers::default());
@@ -89,7 +89,7 @@ fn do_not_ask_again_is_a_pane_only_checkbox_and_a_refused_close_saves_nothing(
             assert_eq!(view.menu.page, Some(Page::ConfirmClose));
             assert_eq!(view.send_close(window, cx), None);
             assert!(view.menu.close.as_ref().unwrap().error.is_some());
-            assert!(view.config.confirm_close_pane);
+            assert_eq!(view.config.confirm_close_pane, ClosePrompt::Always);
             view.dismiss_menu(window, cx);
         })
     });
@@ -98,7 +98,7 @@ fn do_not_ask_again_is_a_pane_only_checkbox_and_a_refused_close_saves_nothing(
 }
 
 #[gpui::test]
-fn refused_immediate_pane_close_does_not_offer_do_not_ask_again(cx: &mut TestAppContext) {
+fn refused_immediate_pane_close_does_not_offer_only_when_busy(cx: &mut TestAppContext) {
     let (view, cx) = fixture(cx);
     let space = KeyDownEvent {
         keystroke: Keystroke::parse("space").unwrap(),
@@ -107,7 +107,7 @@ fn refused_immediate_pane_close_does_not_offer_do_not_ask_again(cx: &mut TestApp
     };
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
-            view.config.confirm_close_pane = false;
+            view.config.confirm_close_pane = ClosePrompt::Never;
             view.open_close_confirmation(Command::ClosePane, window, cx);
             // The refusal falls back to the dialog, whose option is already off.
             assert!(view.menu.close.as_ref().unwrap().error.is_some());
@@ -116,5 +116,5 @@ fn refused_immediate_pane_close_does_not_offer_do_not_ask_again(cx: &mut TestApp
         })
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    assert!(cx.debug_bounds("close-do-not-ask").is_none());
+    assert!(cx.debug_bounds("close-only-when-busy").is_none());
 }

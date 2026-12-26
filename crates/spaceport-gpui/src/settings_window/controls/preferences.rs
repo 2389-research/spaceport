@@ -118,13 +118,13 @@ mod tests {
         for (section, selector, edit) in [
             (
                 Section::Tabs,
-                "tabs-confirm-tab-toggle",
-                Preference::ConfirmCloseTab(false),
+                "tabs-confirm-tab-control-2",
+                Preference::ConfirmCloseTab(crate::config::ClosePrompt::Never),
             ),
             (
                 Section::Tabs,
-                "tabs-confirm-pane-toggle",
-                Preference::ConfirmClosePane(false),
+                "tabs-confirm-pane-control-2",
+                Preference::ConfirmClosePane(crate::config::ClosePrompt::Never),
             ),
             (
                 Section::General,

@@ -1,8 +1,9 @@
 use super::*;
+use crate::config::ClosePrompt;
 use crate::config::preferences::Preference;
 
 #[gpui::test]
-fn do_not_ask_again_persists_only_with_a_sent_pane_close(cx: &mut gpui::TestAppContext) {
+fn only_when_busy_persists_only_with_a_sent_pane_close(cx: &mut gpui::TestAppContext) {
     let (fixture, cx) = cx.add_window_view(|window, cx| {
         Fixture(cx.new(|cx| crate::sidebar::layout_tests::fixture_window(window, cx)))
     });
@@ -13,7 +14,7 @@ fn do_not_ask_again_persists_only_with_a_sent_pane_close(cx: &mut gpui::TestAppC
         prefer_character_input: false,
     };
     for (ticks, expected) in [
-        (1, Some(Preference::ConfirmClosePane(false))),
+        (1, Some(Preference::ConfirmClosePane(ClosePrompt::WhenBusy))),
         (2, None),
         (0, None),
     ] {
@@ -28,7 +29,7 @@ fn do_not_ask_again_persists_only_with_a_sent_pane_close(cx: &mut gpui::TestAppC
                 view.live
                     .activation
                     .transition(crate::state::activation::Transition::Reset(None));
-                assert!(view.config.confirm_close_pane);
+                assert_eq!(view.config.confirm_close_pane, ClosePrompt::Always);
                 assert!(view.input_ready());
                 view.command(Command::ClosePane, window, cx);
                 assert_eq!(view.menu.page, Some(crate::menu::Page::ConfirmClose));
@@ -66,7 +67,7 @@ fn pane_menu_close_sends_at_once_when_confirmation_is_off(cx: &mut gpui::TestApp
             view.live
                 .activation
                 .transition(crate::state::activation::Transition::Reset(None));
-            view.config.confirm_close_pane = false;
+            view.config.confirm_close_pane = ClosePrompt::Never;
             assert!(view.input_ready());
             crate::pane_menu::tests::close_option::close_from_menu(view, &pane, window, cx);
             // No dialog: the close went out and dismissed the menu.

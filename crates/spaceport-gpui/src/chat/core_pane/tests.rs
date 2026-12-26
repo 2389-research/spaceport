@@ -8,6 +8,7 @@ const B: &str = "fedcba9876543210fedcba9876543210";
 fn info(id: &str, endpoint: Option<&str>) -> TerminalInfo {
     TerminalInfo {
         agent: AgentStatus::Unknown,
+        close_status: None,
         cwd: None,
         foreground: None,
         id: TerminalId::new(id).unwrap(),

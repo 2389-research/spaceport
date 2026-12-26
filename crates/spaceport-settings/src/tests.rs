@@ -33,6 +33,7 @@ mod bold_color;
 mod branding;
 mod checked_write;
 mod cjk_fonts;
+mod close_prompt;
 mod core_groups;
 mod core_opt_in;
 mod default_fonts;

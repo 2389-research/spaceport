@@ -180,8 +180,8 @@ catalog! {
     TABS_HERDR_2 = entry(Section::Tabs, "tabs-herdr-2", "settings-tabs-herdr-2", "settings-tabs-herdr-2-description").only(Availability::Core);
     TABS_AGENT_TITLE = entry(Section::Tabs, "tabs-agent-title", "settings-tabs-agent-title", "settings-tabs-agent-title-description");
     TABS_HIDE_SINGLE = entry(Section::Tabs, "tabs-hide-single", "settings-tabs-hide-single", "");
-    TABS_CONFIRM_TAB = entry(Section::Tabs, "tabs-confirm-tab", "settings-tabs-confirm-tab", "");
-    TABS_CONFIRM_PANE = entry(Section::Tabs, "tabs-confirm-pane", "settings-tabs-confirm-pane", "");
+    TABS_CONFIRM_TAB = entry(Section::Tabs, "tabs-confirm-tab", "settings-tabs-confirm-tab", "settings-tabs-confirm-tab-description");
+    TABS_CONFIRM_PANE = entry(Section::Tabs, "tabs-confirm-pane", "settings-tabs-confirm-pane", "settings-tabs-confirm-pane-description");
     TABS_FOCUS_FOLLOWS_MOUSE = entry(Section::Tabs, "tabs-focus-follows-mouse", "settings-tabs-focus-follows-mouse", "settings-tabs-focus-follows-mouse-description");
     TABS_PANE_HISTORY = entry(Section::Tabs, "tabs-pane-history", "settings-tabs-pane-history", "settings-tabs-pane-history-description");
     NOTIF_DELIVERY = entry(Section::Notifications, "notif-delivery", "settings-notif-delivery", "settings-notif-delivery-description");

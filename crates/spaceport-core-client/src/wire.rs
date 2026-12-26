@@ -32,6 +32,9 @@ pub struct Terminal {
     /// Why it ended: `exited`, `killed`, `server_stop`, ...
     #[serde(default)]
     pub reason: Option<String>,
+    /// What the program reports beside its own status, such as its helpers.
+    #[serde(default)]
+    pub records: BTreeMap<String, Status>,
     #[serde(default)]
     pub rows: u16,
     pub state: TerminalState,
