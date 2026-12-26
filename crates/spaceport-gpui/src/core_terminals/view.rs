@@ -5,6 +5,7 @@
 //! any number may show the same terminal, as observers.
 
 mod accessibility;
+mod composition;
 pub(super) mod keys;
 mod paint;
 pub(super) mod paste;
@@ -730,6 +731,7 @@ impl Render for CoreTerminalView {
             .min_w_0()
             .overflow_hidden()
             .child(self.terminal_canvas(cx))
+            .children(self.render_composition())
             .when_some(pane.and_then(|pane| pane.veil), |body, veil| {
                 body.child(
                     div()
@@ -868,26 +870,14 @@ impl EntityInputHandler for CoreTerminalView {
         cx.notify();
     }
 
-    /// The cursor's cell, so the IME's candidate window opens beside it.
     fn bounds_for_range(
         &mut self,
-        _: Range<usize>,
+        range: Range<usize>,
         _: Bounds<Pixels>,
-        _: &mut Window,
+        window: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let bounds = self.bounds?;
-        let cursor = self.screen.frame.as_ref()?.cursor.as_ref()?;
-        let look = self
-            .look
-            .clone()
-            .with_graphics(self.screen.graphics.as_deref());
-        let (origin, scale) = self.cell_layout(bounds);
-        let metrics = CellMetrics::new(look.cell_width * scale, look.cell_height * scale);
-        Some(Bounds::new(
-            origin + metrics.origin(cursor.x, cursor.y),
-            metrics.cell(),
-        ))
+        self.composition_range(range, window)
     }
 
     fn character_index_for_point(
