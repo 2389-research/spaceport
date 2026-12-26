@@ -20,7 +20,7 @@ fn listed(address: &str, working: bool) -> TerminalInfo {
         } else {
             AgentStatus::Unknown
         },
-        child_agents: None,
+        close_status: working.then_some(AgentStatus::Working),
         cwd: None,
         foreground: Some(Box::new(Foreground {
             argv: vec!["-zsh".into()],
@@ -89,6 +89,13 @@ fn asks(
         assert_eq!(view.close_at_risk(&CloseTarget::CoreTab { tab }, cx), asks);
         asks
     })
+}
+
+#[gpui::test]
+fn an_unfamiliar_report_on_a_waiting_shell_asks_for_both_pane_and_tab(cx: &mut TestAppContext) {
+    let mut shell = listed("t7", false);
+    shell.close_status = Some(AgentStatus::Unknown);
+    assert!(asks(cx, None, "hub-a", vec![shell]));
 }
 
 #[gpui::test]

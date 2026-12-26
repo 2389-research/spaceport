@@ -22,7 +22,7 @@ const LOST: &str = "t10";
 fn info(id: &str, state: RunState) -> TerminalInfo {
     TerminalInfo {
         agent: AgentStatus::Unknown,
-        child_agents: None,
+        close_status: None,
         cwd: None,
         foreground: None,
         id: TerminalId::new(id).unwrap(),

@@ -13,7 +13,7 @@ mod remote_document;
 fn terminal(id: &str) -> TerminalInfo {
     TerminalInfo {
         agent: AgentStatus::Unknown,
-        child_agents: None,
+        close_status: None,
         cwd: None,
         foreground: None,
         id: TerminalId::new(id).unwrap(),

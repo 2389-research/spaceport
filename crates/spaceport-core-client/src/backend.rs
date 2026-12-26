@@ -1,3 +1,5 @@
+// ABOUTME: Maps Core terminal records and events to backend types.
+// ABOUTME: Drives terminal listings, subscriptions and attachments.
 //! herdr-core in `spaceport_backend` terms: terminal records become
 //! `TerminalInfo`, events become changes, and attached terminals are
 //! emulated here so the app receives cells as it does from Herdr 1.
@@ -264,9 +266,17 @@ pub(crate) fn info(terminal: &Terminal) -> Result<TerminalInfo> {
         .filter(|cwd| !cwd.is_empty())
         .or(Some(terminal.cwd.as_str()).filter(|cwd| !cwd.is_empty()))
         .map(PathBuf::from);
+    let root = terminal.status.as_ref().map(agent);
+    // An idle helper says nothing about the program. An unfamiliar report
+    // from either must still warn, even when a shell owns the foreground.
+    let helpers = terminal
+        .records
+        .values()
+        .map(agent)
+        .filter(|status| *status != AgentStatus::Idle);
     Ok(TerminalInfo {
-        agent: terminal.status.as_ref().map_or(AgentStatus::Unknown, agent),
-        child_agents: terminal.records.values().map(agent).max_by_key(urgency),
+        agent: root.unwrap_or(AgentStatus::Unknown),
+        close_status: root.into_iter().chain(helpers).max_by_key(urgency),
         cwd,
         foreground: terminal
             .foreground
@@ -310,7 +320,7 @@ fn agent(status: &Status) -> AgentStatus {
     }
 }
 
-/// Ranks a child's status by what closing its terminal would lose. A word
+/// Ranks each report by what closing its terminal would lose. A word
 /// newer than this client could mean work, so it outranks idle.
 fn urgency(status: &AgentStatus) -> u8 {
     match status {

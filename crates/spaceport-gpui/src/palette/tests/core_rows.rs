@@ -20,7 +20,7 @@ fn id(name: &str) -> TerminalId {
 fn info(name: &str, agent: AgentStatus) -> TerminalInfo {
     TerminalInfo {
         agent,
-        child_agents: None,
+        close_status: (agent != AgentStatus::Unknown).then_some(agent),
         cwd: None,
         foreground: None,
         id: id(name),

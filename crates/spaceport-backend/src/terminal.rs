@@ -1,3 +1,5 @@
+// ABOUTME: Defines the terminal records shared by backends and the app.
+// ABOUTME: Keeps process identity, activity and terminal geometry together.
 use crate::{AgentStatus, CursorState, Error, FrameData, PaneSurfacePatchRow, Result};
 use std::{collections::BTreeMap, fmt, path::PathBuf};
 
@@ -92,10 +94,9 @@ impl fmt::Display for TerminalId {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TerminalInfo {
     pub agent: AgentStatus,
-    /// The most urgent status among the other things the program reports on,
-    /// such as an agent's helpers. The program can call itself idle while one
-    /// of them still works. None when it reports on nothing else.
-    pub child_agents: Option<AgentStatus>,
+    /// The program's report or a more urgent helper report. Only the program
+    /// can vouch for being idle. None leaves the foreground job to decide.
+    pub close_status: Option<AgentStatus>,
     pub cwd: Option<PathBuf>,
     /// What runs in it now, as herdr-core reports the foreground process
     /// group. The Herdr 1 client reports none, so a process list rooted at

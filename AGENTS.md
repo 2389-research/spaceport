@@ -141,7 +141,8 @@ a hook or widen an allowance to get past one.
   Run `cargo test --locked -p spaceport-gpui --bin spaceport -- links` for the comparison in `src/terminal/links/disguise.rs` and `disguise/reading.rs`.
   Run `cargo test --locked -p spaceport-gpui --bin spaceport -- close_modal:: tab_close_ask` for when closing asks in `src/close_modal/risk.rs`.
   Its `core_owner` tests check that a close reads the terminal it ends, by owning Core and address.
-  Run `cargo test --locked -p spaceport-core-client --lib backend` for the child records it reads from herdr-core.
+  Run `cargo test --locked -p spaceport-core-client --lib backend` for root and helper reports in `src/backend.rs`.
+  This checks that an unfamiliar status still warns and a missing report falls back to the foreground job.
   Set `SPACEPORT_REX_TEST_HOST` only for the next two checks on a verified Linux fixture.
   Run `cargo test --locked -p spaceport-rex-client --test ssh -- --ignored`
   for the two SSH channels in `crates/spaceport-rex-client/src/ssh/`.

@@ -17,7 +17,7 @@ const STATUSES: [AgentStatus; 5] = [
 fn terminal(agent: AgentStatus, pid: Option<u32>, job: Option<u32>) -> TerminalInfo {
     TerminalInfo {
         agent,
-        child_agents: None,
+        close_status: (agent != AgentStatus::Unknown).then_some(agent),
         cwd: None,
         foreground: job.map(|pid| {
             Box::new(Foreground {
@@ -109,7 +109,7 @@ fn an_idle_core_program_asks_while_something_it_reports_on_is_not_finished() {
         Some(CoreRisk::Unclear),
     ]) {
         let mut info = terminal(AgentStatus::Idle, Some(7), Some(8));
-        info.child_agents = Some(child);
+        info.close_status = Some(child);
         assert_eq!(core_risk(Some(&info)), asks, "{child:?}");
     }
 }

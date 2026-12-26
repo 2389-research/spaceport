@@ -24,7 +24,7 @@ pub(crate) fn id(name: &str) -> TerminalId {
 fn info(name: &str, endpoint: Option<&str>) -> TerminalInfo {
     TerminalInfo {
         agent: AgentStatus::Unknown,
-        child_agents: None,
+        close_status: None,
         cwd: None,
         foreground: None,
         id: id(name),

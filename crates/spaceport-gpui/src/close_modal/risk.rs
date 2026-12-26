@@ -37,22 +37,11 @@ pub(super) fn core_risk(info: Option<&TerminalInfo>) -> Option<CoreRisk> {
     if info.state != RunState::Running {
         return None;
     }
-    let reported = [Some(info.agent), info.child_agents];
-    let unfinished = [
-        AgentStatus::Blocked,
-        AgentStatus::Working,
-        AgentStatus::Done,
-    ]
-    .into_iter()
-    .find(|status| reported.contains(&Some(*status)));
-    if let Some(status) = unfinished {
-        return Some(CoreRisk::Agent(status));
-    }
-    if info.child_agents == Some(AgentStatus::Unknown) {
-        return Some(CoreRisk::Unclear);
-    }
-    if info.agent == AgentStatus::Idle {
-        return None;
+    match info.close_status {
+        Some(AgentStatus::Unknown) => return Some(CoreRisk::Unclear),
+        Some(AgentStatus::Idle) => return None,
+        Some(status) => return Some(CoreRisk::Agent(status)),
+        None => {}
     }
     let (Some(job), Some(own)) = (&info.foreground, info.pid) else {
         return Some(CoreRisk::Unclear);

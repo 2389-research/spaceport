@@ -138,7 +138,7 @@ fn repaired_spawns_use_the_returned_core_and_refuse_a_mismatched_group(cx: &mut 
             replaced: Some(backend.clone()),
             result: Ok(TerminalInfo {
                 agent: spaceport_client::protocol::AgentStatus::Unknown,
-                child_agents: None,
+                close_status: None,
                 cwd: None,
                 foreground: None,
                 id: terminal.clone(),
