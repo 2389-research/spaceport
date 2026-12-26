@@ -51,16 +51,12 @@ struct TerminalDisplay: View {
         let text = terminal.text(in: left..<right)
         let rect = CGRect(x: CGFloat(left - start) * cell.width, y: CGFloat(row) * cell.height,
                           width: CGFloat(right - left) * cell.width, height: cell.height)
-        // Copy stays local to the highlight. Resolve the destination across printed rows.
+        // Snapshots have no soft-wrap markers. Only offer the highlighted word.
         var link = GhosttyPaneSurface.selectedWebURL(text)
-        if left == start || link != nil {
-            let lines = terminal.textRows.map { $0[...] }
-            if let wrapped = GhosttyPaneSurface.wrappedLink(rows: lines, columns: columns, row: row, column: column) {
-                link = wrapped
-            } else if row + 1 < lines.count, lines[row].hasSuffix(text),
-                      GhosttyPaneSurface.canWrap(lines[row], into: lines[row + 1], columns: columns) {
-                link = nil
-            }
+        if link != nil, right == end, row + 1 < rows, end < terminal.cells.count, belongs(end) {
+            // Keep Copy alone if the next token could change the host or port.
+            let next = terminal.text(in: end..<min(end + columns, terminal.cells.count)).prefix { !$0.isWhitespace }
+            if GhosttyPaneSurface.selectedWebURL(text + "\n" + next) == nil { link = nil }
         }
         return Word(text: text, rect: rect, link: link)
     }

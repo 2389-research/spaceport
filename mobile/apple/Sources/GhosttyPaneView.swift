@@ -6,8 +6,7 @@ import UIKit
 
 @MainActor
 final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, TerminalSurfaceColorChangeDelegate,
-                               TerminalSurfaceHoverLinkDelegate, TerminalSurfaceGridResizeDelegate,
-                               TerminalSurfaceMouseShapeDelegate {
+                               TerminalSurfaceHoverLinkDelegate {
     @Published private(set) var reportedAppearance: TerminalAppearance?
 
     func terminalDidChangeColor(_ change: TerminalColorChange) {
@@ -25,8 +24,8 @@ final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, Terminal
         config.withCustom("clipboard-write", "deny")
         config.withCustom("desktop-notifications", "false")
         config.withCustom("image-storage-limit", "0")
-        // Only explicit links supply a target. A printed URL still gets the link pointer.
-        config.withCustom("link-previews", "osc8")
+        // Ask Ghostty for the actual matched destination, including soft wraps and OSC 8 links.
+        config.withCustom("link-previews", "true")
     }
 
     private static let keys: [String: GhosttyTerminal.TerminalKey] = [
@@ -42,12 +41,6 @@ final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, Terminal
     private let write: @Sendable (Data) -> Bool
     private weak var nativeView: PhoneGhosttyView?
     private var hoverLink: String?
-    private var linkPointer = false
-    private var grid: TerminalGridMetrics?
-
-    func terminalDidResize(_ size: TerminalGridMetrics) {
-        grid = size
-    }
 
     init(write: @escaping @Sendable (Data) -> Bool, resize: @escaping @Sendable (Viewport) -> Void,
          textSize: Int? = nil) {
@@ -94,65 +87,14 @@ final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, Terminal
         hoverLink = url
     }
 
-    func terminalDidChangeMouseShape(_ shape: TerminalMouseShape) {
-        linkPointer = shape == .pointer
-    }
-
     func webLink(at point: CGPoint) -> URL? {
         guard let nativeView, !nativeView.hasTerminalSelection, let surface = nativeView.surface else { return nil }
         // Shift selects local link handling when a terminal program tracks the mouse.
         let flags: TerminalInputModifiers = surface.isMouseCaptured ? [.super_, .shift] : [.super_]
-        func inspect(_ point: CGPoint) -> (explicit: String?, detected: Bool) {
-            hoverLink = nil
-            linkPointer = false
-            surface.sendMousePos(x: point.x, y: point.y, modifiers: flags)
-            defer { surface.sendMousePos(x: -1, y: -1) }
-            return (hoverLink, linkPointer)
-        }
-        let hit = inspect(point)
-        if let explicit = hit.explicit { return Self.webURL(explicit) }
-        guard let grid, let cell = nativeView.viewportCell(at: point), let text = visibleText else { return nil }
-        let scale = nativeView.window?.screen.nativeScale ?? nativeView.traitCollection.displayScale
-        let rows = text.split(separator: "\n", omittingEmptySubsequences: false)
-        guard rows.indices.contains(cell.row) else { return nil }
-        let wrapped = Self.wrappedLink(rows: rows, columns: Int(grid.columns), row: cell.row, column: cell.column) { row, column in
-            if row == cell.row { return hit }
-            return inspect(CGPoint(x: (CGFloat(column) + 0.5) * CGFloat(grid.cellWidthPixels) / scale,
-                                   y: (CGFloat(row) + 0.5) * CGFloat(grid.cellHeightPixels) / scale))
-        }
-        if let wrapped { return wrapped }
-        guard hit.detected else { return nil }
-        let line = rows[cell.row]
-        for match in line.matches(of: #/\bhttps?://[^\s<>"']+/#.ignoresCase()) {
-            let offset = Self.linkColumn(after: line[..<match.range.lowerBound])
-            let address = Self.trimAddress(String(match.output))
-            if (offset..<(offset + address.count)).contains(cell.column) { return Self.webURL(address) }
-        }
-        return nil
-    }
-
-    // Ghostty reports cells. Only the prefix can contain wide graphemes because webURL requires ASCII.
-    private static func linkColumn(after prefix: Substring) -> Int {
-        prefix.reduce(0) { column, character in
-            if character.isASCII { return column + 1 }
-            // Ghostty uses the first scalar's width unless an emoji presentation selector overrides it.
-            let scalars = character.unicodeScalars
-            if scalars.first?.properties.isEmoji == true {
-                if scalars.contains("\u{FE0F}") { return column + 2 }
-                if scalars.contains("\u{FE0E}") { return column + 1 }
-            }
-            let wide = String(character).range(of: #"^[\p{ea=W}\p{ea=F}]"#, options: .regularExpression)
-            return column + (wide == nil ? 1 : 2)
-        }
-    }
-
-    private static func trimAddress(_ text: String) -> String {
-        var address = text
-        while let end = address.last, ".,;:!?".contains(end) { address.removeLast() }
-        if address.last == ")", address.filter({ $0 == ")" }).count > address.filter({ $0 == "(" }).count {
-            address.removeLast()
-        }
-        return address
+        hoverLink = nil
+        surface.sendMousePos(x: point.x, y: point.y, modifiers: flags)
+        defer { surface.sendMousePos(x: -1, y: -1) }
+        return hoverLink.flatMap(Self.webURL)
     }
 
     static func selectedWebURL(_ selection: String) -> URL? {
@@ -163,7 +105,7 @@ final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, Terminal
         guard let first = lines.first, let origin = webURL(String(first)) else { return nil }
         guard lines.count > 1 else { return origin }
         for (previous, part) in zip(lines, lines.dropFirst()) {
-            guard isContinuation(part, after: previous) else { return nil }
+            guard isLinkFragment(part), continuesSelection(part, after: previous) else { return nil }
         }
         return continuedURL(lines.joined(), origin: origin)
     }
@@ -173,73 +115,17 @@ final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, Terminal
         return url
     }
 
-    private static func isContinuation(_ part: Substring, after line: Substring, detected: Bool = false) -> Bool {
-        guard !part.isEmpty, !part.hasPrefix("//"), !part.contains("://"),
-              part.utf8.allSatisfy({ (33...126).contains($0) }) else { return false }
-        // A bare key=value on its own line can be terminal status output.
-        return detected || part.contains(where: "/?#&".contains) || part.hasPrefix("=")
-            || continuesQuery(line, with: part)
+    private static func isLinkFragment(_ part: Substring) -> Bool {
+        !part.isEmpty && !part.hasPrefix("//") && !part.contains("://")
+            && part.utf8.allSatisfy({ (33...126).contains($0) })
     }
 
-    private static func continuesQuery(_ line: Substring, with part: Substring) -> Bool {
+    // A selected word can finish a path. A bare key=value may be a separate status line.
+    private static func continuesSelection(_ part: Substring, after line: Substring) -> Bool {
+        if part.allSatisfy({ $0.isLetter || $0.isNumber }) { return true }
+        if part.contains(where: "/?#&".contains) || part.hasPrefix("=") { return true }
         if line.hasSuffix("?") || line.hasSuffix("&") { return part.contains("=") }
-        return line.hasSuffix("=") && (line.contains("?") || line.contains("&")) && !part.isEmpty
-    }
-
-    private static func linkToken(_ line: Substring) -> Substring {
-        line.prefix { !$0.isWhitespace && !"<>\"'".contains($0) }
-    }
-
-    // A TUI can wrap inside a column narrower than the terminal. A bare path on
-    // the next line could be unrelated, so require query syntax at an early break.
-    static func canWrap(_ line: Substring, into next: Substring, columns: Int) -> Bool {
-        let token = linkToken(next)
-        guard let first = token.first else { return false }
-        if line.count == columns { return true }
-        guard line.count < columns else { return false }
-        if continuesQuery(line, with: token) { return true }
-        return "/?&".contains(first) && (first == "&" || token.contains("?")) && token.contains("=")
-    }
-
-    // Programs that paint rows separately lose Ghostty's soft-wrap marker.
-    static func wrappedLink(rows: [Substring], columns: Int, row: Int, column: Int,
-                            inspect: ((Int, Int) -> (explicit: String?, detected: Bool))? = nil) -> URL? {
-        guard rows.indices.contains(row), (0..<columns).contains(column) else { return nil }
-        var start = row
-        var distance = 0
-        while start > 0, !rows[start].contains("://"),
-              !rows[start - 1].hasSuffix(" "), canWrap(rows[start - 1], into: rows[start], columns: columns) {
-            start -= 1
-            distance += rows[start].utf8.count
-            if distance > maxAddressBytes { return nil }
-        }
-        let line = rows[start]
-        guard line.count <= columns, line.utf8.allSatisfy({ $0 < 128 }),
-              let match = line.range(of: #"\bhttps?://[^\s<>"']+$"#, options: [.regularExpression, .caseInsensitive])
-        else { return nil }
-        let first = String(line[match])
-        let offset = line.count - first.count
-        let index = distance + column - offset
-        guard index >= 0, column < rows[row].count, let prefix = webURL(first) else { return nil }
-        // Snapshot cells contain only printed text. Live panes must also match Ghostty's link hit.
-        if let origin = inspect?(start, offset), origin.explicit != nil || !origin.detected { return nil }
-        var address = first
-        var last = start
-        while last + 1 < rows.count, canWrap(rows[last], into: rows[last + 1], columns: columns) {
-            let next = rows[last + 1]
-            let part = linkToken(next)
-            guard !part.isEmpty else { break }
-            let continuation = inspect?(last + 1, 0)
-            guard continuation?.explicit == nil,
-                  isContinuation(part, after: rows[last], detected: continuation?.detected == true || part.count == columns) else { break }
-            guard address.utf8.count + part.utf8.count <= maxAddressBytes else { return nil }
-            last += 1
-            address += part
-            if part.count != next.count { break }
-        }
-        address = trimAddress(address)
-        guard last > start, row <= last, index < address.count else { return nil }
-        return continuedURL(address, origin: prefix)
+        return line.hasSuffix("=") && (line.contains("?") || line.contains("&"))
     }
 
     var visibleText: String? { session.readViewportText() }

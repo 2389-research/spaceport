@@ -25,48 +25,36 @@ final class GhosttyPaneTests: XCTestCase {
             let items = view.touchSelectionMenuItems(for: .init(sourcePoint: .zero, selectedText: text))
             return items.first { $0.title == "Open Link" } as? UIAction
         }
-        for suffix in ["Done", "status=ok", " /docs?section=3", "/docs more", "https://other.test", "file:///tmp/docs",
-                       "\n/docs", "//other.test/docs?section=3", "/docs\nDone", "/docs\nhttps://other.test"] {
+        for suffix in ["status=ok", " /docs?section=3", "/docs more", "https://other.test", "file:///tmp/docs",
+                       "\n/docs", "//other.test/docs?section=3", "/docs\nhttps://other.test"] {
             XCTAssertNil(open(first + "\n" + suffix), suffix)
         }
         XCTAssertNil(open("https://example.org\n.evil.test/path"))
         XCTAssertNil(open("https://example.org\n:8080/path"))
+        XCTAssertNil(open("https://example.org\nabc"))
+        XCTAssertNotNil(open("https://example.org/docs?tag=\nDone"))
+        XCTAssertNotNil(open("https://example.org/docs?tag=\nblue"))
+        XCTAssertNotNil(open(first + "\n/tmp/log"))
         XCTAssertNotNil(open(first + "\n/last"))
         XCTAssertNotNil(open(first + "\n/docs?section=3\n&page=2"))
         XCTAssertNotNil(open(first + "?\nsection=3"))
         XCTAssertNotNil(open(first + "?section=\n3"))
-        let action = try XCTUnwrap(open(first + "\r\n/docs?section=3"))
+        let full = "https://example.org/12345678901234567890"
+        let action = try XCTUnwrap(open(full + "\r\nabcdef"))
         UIButton(primaryAction: action).sendActions(for: .touchUpInside)
         let dialog = try XCTUnwrap(host.presentedViewController as? UIAlertController)
-        XCTAssertEqual(dialog.message, first + "/docs?section=3")
+        XCTAssertEqual(dialog.message, full + "abcdef")
+        XCTAssertEqual(dialog.actions.map(\.style), [.cancel, .default])
     }
 
-    func testTapAcrossAnEarlyLineBreakRequiresAWebContinuation() {
-        let first = "https://example.org/aaaaaaaaaaaaa"
-        func link(_ suffix: String, row: Int, column: Int) -> String? {
-            let rows = [first[...], suffix[...]]
-            return GhosttyPaneSurface.wrappedLink(rows: rows, columns: 40, row: row, column: column) { line, _ in
-                (nil, line == 0)
-            }?.absoluteString
+    func testSelectedSuffixCannotChangeTheDestinationHostOrPort() {
+        let origin = "https://example.org:8080"
+        for suffix in ["1/docs", "//other.test/docs", "https://other.test", "file:///tmp/docs",
+                       "/docs\nhttps://other.test", "/docs more", " /last", "\n/docs"] {
+            XCTAssertNil(GhosttyPaneSurface.selectedWebURL(origin + "\n" + suffix), suffix)
         }
-        let path = "/docs?section=3"
-        let query = [first + "?", "section=3"].map { $0[...] }
-        let resolved = GhosttyPaneSurface.wrappedLink(rows: query, columns: 40, row: 1, column: 1) { row, _ in
-            (nil, row == 0)
-        }
-        XCTAssertEqual(resolved?.absoluteString, first + "?section=3")
-        XCTAssertEqual(link(path, row: 0, column: 0), first + path)
-        XCTAssertEqual(link(path, row: 1, column: path.count - 1), first + path)
-        XCTAssertNil(link(path, row: 0, column: first.count))
-        XCTAssertNil(link(path, row: 1, column: path.count))
-        for delimiter in "<>\"'" {
-            XCTAssertNil(link("/tmp/log\(delimiter)status?x=1", row: 0, column: 1))
-            XCTAssertEqual(link(path + String(delimiter), row: 1, column: 1), first + path)
-        }
-        for suffix in ["Done", "//other.test/docs?section=3", "/tmp/log", " /docs?section=3", "https://other.test/path?q=1", "status=ok"] {
-            XCTAssertNil(link(suffix, row: 0, column: 1))
-            XCTAssertNil(link(suffix, row: 1, column: 1))
-        }
+        let selected = GhosttyPaneSurface.selectedWebURL(origin + "\n/docs?section=3\n&page=2")
+        XCTAssertEqual(selected?.absoluteString, origin + "/docs?section=3&page=2")
     }
 
     func testSelectionOffersOpenLinkBesideCopyOnlyForOneWebAddress() throws {
@@ -112,29 +100,12 @@ final class GhosttyPaneTests: XCTestCase {
         XCTAssertEqual(alert.actions.compactMap(\.title), ["Cancel", "Open"])
     }
 
-    func testWrappedLinkStaysInsideThePrintedAddress() {
+    func testSelectedLinkAppliesTheByteLimitAcrossAllRows() {
         let first = "https://example.org/12345678901234567890"
-        func link(_ text: String, row: Int = 1, column: Int = 0, width: Int = 40) -> String? {
-            let rows = text.split(separator: "\n", omittingEmptySubsequences: false)
-            return GhosttyPaneSurface.wrappedLink(rows: rows, columns: width, row: row, column: column) { line, _ in
-                (nil, line == 0)
-            }?.absoluteString
-        }
-        XCTAssertEqual(link("\(first)\n/last. more"), first + "/last")
-        XCTAssertNil(link("\(first)\n/last. more", column: 5))
-        XCTAssertNil(link("\(first)\n/last. more", column: 7))
-        XCTAssertNil(link("\(first.dropLast())\n/last"))
-        XCTAssertNil(link("\(first)\n /last"))
-        XCTAssertNil(link("\(first)\nhttps://other.example/"))
-        XCTAssertNil(link("https://example.org/\nDone", row: 0, width: 20))
-        for unrelated in ["Next line", "$ ls", "Error: timed out", "Done"] {
-            XCTAssertNil(link("\(first)\n\(unrelated)", row: 0))
-            XCTAssertNil(link("\(first)\n\(unrelated)"))
-        }
-        XCTAssertNil(link("\(first)\nfile:///tmp/test"))
         let middle = String(repeating: "x", count: first.count)
-        XCTAssertEqual(link("\(first)\n\(middle)\n/last", row: 2), first + middle + "/last")
-        XCTAssertNil(link(first + String(repeating: "\n" + middle, count: 102)))
+        let selected = GhosttyPaneSurface.selectedWebURL(first + "\n" + middle + "\n/last")
+        XCTAssertEqual(selected?.absoluteString, first + middle + "/last")
+        XCTAssertNil(GhosttyPaneSurface.selectedWebURL(first + String(repeating: "\n" + middle, count: 102)))
     }
 
     func testPrintedAddressesResolveAtTheirTerminalColumnsAndAcrossRows() async throws {
@@ -167,22 +138,25 @@ final class GhosttyPaneTests: XCTestCase {
         let start = CGPoint(x: 8, y: 6)
         let end = CGPoint(x: 8, y: 27)
         XCTAssertEqual(view.viewportCell(at: end)?.row, 1)
-        for separator in ["", "\r\n"] {
-            let parsed = expectation(description: "Address reached the visible grid")
-            surface.receive(Data("\u{1b}[2J\u{1b}[H\(first)\(separator)\(second)".utf8)) { parsed.fulfill() }
-            await fulfillment(of: [parsed], timeout: 5)
-            XCTAssertEqual(surface.webLink(at: start)?.absoluteString, first + second, separator.debugDescription)
-            XCTAssertEqual(surface.webLink(at: end)?.absoluteString, first + second, separator.debugDescription)
-            XCTAssertNil(surface.webLink(at: CGPoint(x: 120, y: 27)))
+        for suffix in [second, "/tmp/log", "abcdef", "Done"] {
+            for separator in ["", "\r\n"] {
+                let parsed = expectation(description: "Address reached the visible grid")
+                surface.receive(Data("\u{1b}[2J\u{1b}[H\(first)\(separator)\(suffix)".utf8)) { parsed.fulfill() }
+                await fulfillment(of: [parsed], timeout: 5)
+                let wrapped = separator.isEmpty
+                XCTAssertEqual(surface.webLink(at: start)?.absoluteString, wrapped ? first + suffix : first, suffix)
+                XCTAssertEqual(surface.webLink(at: end)?.absoluteString, wrapped ? first + suffix : nil, suffix)
+                XCTAssertNil(surface.webLink(at: CGPoint(x: 120, y: 27)))
+            }
         }
-        // The TUI can wrap at a narrower width than the current terminal.
-        let narrow = "https://example.org/aaaaaaaaaaaaa"
-        let query = "/docs?section=3"
-        let printed = expectation(description: "Early hard line break reached the grid")
-        surface.receive(Data("\u{1b}[2J\u{1b}[H\(narrow)\r\n\(query)".utf8)) { printed.fulfill() }
-        await fulfillment(of: [printed], timeout: 5)
-        for point in [start, end] {
-            XCTAssertEqual(surface.webLink(at: point)?.absoluteString, narrow + query)
+        let query = "https://example.org/docs?tag="
+        for (address, suffix) in [(query, "Done"), (query, "blue"), (query + "blue", "&page=2"),
+                                  ("https://example.org/aaaaaaaaaaaaa", "/docs?section=3")] {
+            let parsed = expectation(description: "Early hard line break reached the grid")
+            surface.receive(Data("\u{1b}[2J\u{1b}[H\(address)\r\n\(suffix)".utf8)) { parsed.fulfill() }
+            await fulfillment(of: [parsed], timeout: 5)
+            XCTAssertEqual(surface.webLink(at: start)?.absoluteString, address)
+            XCTAssertNil(surface.webLink(at: end))
         }
         for separator in ["", "\r\n"] {
             let parsed = expectation(description: "Word at the start of the next row")

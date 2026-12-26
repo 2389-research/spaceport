@@ -37,10 +37,11 @@ final class TerminalSnapshotTests: XCTestCase {
     }
 
     @MainActor
-    func testPopupResolvesTheWholeLinkFromEitherRow() throws {
+    func testPopupRequiresSelectionToJoinRows() throws {
         let prefix = "https://example.org/12345678901234567890"
         let size = CGSize(width: 390, height: 80)
-        for (first, last) in [(prefix, "/last"), (String(prefix.dropLast(7)), "/docs?section=3")] {
+        for (first, last) in [(prefix, "/last"), (prefix, "/tmp/log"), (prefix, "abcdef"),
+                              ("https://example.org/docs?tag=", "blue"), (String(prefix.dropLast(7)), "/docs?section=3")] {
             let rows = [first, last].map { $0.padding(toLength: 40, withPad: " ", startingAt: 0) }
             let terminal = MobileTerminal(width: 40, height: 2, cells: rows.joined().map { cell(String($0)) },
                                           cursorX: nil, cursorY: nil)
@@ -49,8 +50,13 @@ final class TerminalSnapshotTests: XCTestCase {
                 let point = CGPoint(x: 3, y: row * 17 + 1)
                 let word = try XCTUnwrap(display.word(at: point, in: size))
                 XCTAssertEqual(word.text, text)
-                XCTAssertEqual(word.link?.absoluteString, first + last)
+                XCTAssertEqual(word.link?.absoluteString, row == 0 ? first : nil)
             }
+            let sheet = UITextView()
+            sheet.text = display.visibleText
+            let range = NSRange(location: 0, length: sheet.text.utf16.count)
+            let menu = TerminalLinkMenu().textView(sheet, editMenuForTextIn: range, suggestedActions: [])
+            XCTAssertEqual(menu?.children.map(\.title), ["Open Link"])
         }
     }
 

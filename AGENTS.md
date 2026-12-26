@@ -40,9 +40,9 @@ Only explicit disposable test fixtures may launch a test server.
   On a fresh emulator, run RetainedDraftSceneTest with `disposableDraftScene=true` to check Cancel in `DraftLossAsk.kt`.
   On iOS, run TerminalPreferencesTests and GhosttyPaneTests for `TerminalPreferences.swift` and `GhosttyPaneView.swift`.
   GhosttyPaneTests and TerminalSnapshotTests check Open Link beside Copy in `TerminalLinkMenu.swift` and
-  the live and popup menus in `GhosttyPaneView.swift`, `TerminalGestures.swift` and `SessionScreen.swift`.
+  the live and popup menus in `GhosttyPaneView.swift`, `TerminalDisplay.swift`, `TerminalGestures.swift` and `SessionScreen.swift`.
   Use the disposable SSH settings in `mobile/README.md` for SessionWorkflowTests.testTerminalLinkRequiresConfirmationAndLeavesSelectionAlone.
-  This checks confirmation after selection and taps on both rows of full-width and early line breaks.
+  This checks confirmation after selection, taps on both rows of a soft wrap and a tap before a hard break.
 - On iOS, run SessionLayoutTests and TerminalPreferencesTests for key paging and toolbar widths in
   `SessionLayout.swift`, `SessionToolbar.swift` and `TerminalPreferences.swift`.
   These suites also cover split panes and large text in `TerminalHeader.swift`.
