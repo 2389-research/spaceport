@@ -1,8 +1,11 @@
 // ABOUTME: Checks which link texts read as an address, and which contradict their target.
 // ABOUTME: Covers wrapped, shortened, wide and look-alike text, and ordinary labels.
-use super::super::disguise::{MAX_SHOWN_TEXT, broken_promise, disguise_in};
+use super::super::disguise::disguise_in;
 use super::*;
-use crate::browser::WebUrl;
+use crate::{
+    browser::WebUrl,
+    disguise::{DisguisedLink, MAX_SHOWN_TEXT, Promise, broken_promise},
+};
 
 fn broken(text: &str, target: &str) -> Option<Promise> {
     broken_promise(text, &WebUrl::try_from(target).unwrap())

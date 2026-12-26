@@ -21,7 +21,8 @@ use super::{
     selection::{Fragment, Scope, selectable, styled_text},
 };
 use crate::chat::selection::Cell;
-use links::Links;
+pub(super) use links::open_web_link;
+use links::{Links, link_text};
 
 struct RichContext<'a, 'b, 'c> {
     visuals: &'a Visuals,
@@ -185,10 +186,16 @@ impl SpaceportWindow {
             let text = styled_text(fragment.as_ref(), text, highlights, &self.theme)
                 .with_font_family_overrides(fonts);
             let layout = text.layout().clone();
+            let pieces = content
+                .iter()
+                .enumerate()
+                .filter(|(_, part)| matches!(part, Inline::Text(text, _) if !text.is_empty()));
             let targets: Vec<_> = spans
                 .iter()
-                .filter_map(|(range, style)| {
-                    style.link.as_ref().map(|url| (range.clone(), url.clone()))
+                .zip(pieces)
+                .filter_map(|((range, style), (at, _))| {
+                    let url = style.link.as_deref()?;
+                    Some((range.clone(), url.to_owned(), link_text(&content, at, url)))
                 })
                 .collect();
             // A flex row gives bare text its intrinsic width; a block gives
@@ -200,15 +207,15 @@ impl SpaceportWindow {
             let content = if targets.is_empty() {
                 text.into_any_element()
             } else {
-                let ranges = targets.iter().map(|(range, _)| range.clone()).collect();
+                let ranges = targets.iter().map(|(range, _, _)| range.clone()).collect();
                 let links = context.links.clone();
                 let guard = fragment.clone();
                 InteractiveText::new("rich-prose", text)
-                    .on_click(ranges, move |index, _, cx| {
+                    .on_click(ranges, move |index, window, cx| {
                         if guard.as_ref().is_none_or(Fragment::allows_link)
-                            && let Some((_, url)) = targets.get(index)
+                            && let Some((_, url, text)) = targets.get(index)
                         {
-                            links.open(url, cx);
+                            links.open(url, text, window, cx);
                         }
                     })
                     .into_any_element()
@@ -219,9 +226,13 @@ impl SpaceportWindow {
         }
         let mut children = Vec::new();
         let mut offset = 0;
-        for part in content.iter() {
+        for (at, part) in content.iter().enumerate() {
             match part {
                 Inline::Text(text, style) => {
+                    let label = style
+                        .link
+                        .as_deref()
+                        .map(|url| link_text(&content, at, url));
                     for word in text.split_inclusive(char::is_whitespace) {
                         let index = children.len();
                         let mut item = div().flex_none().max_w_full().when(style.code, |item| {
@@ -242,15 +253,16 @@ impl SpaceportWindow {
                             styled.layout().clone(),
                             context.cx,
                         );
-                        item = if let Some(url) = &style.link {
+                        item = if let (Some(url), Some(label)) = (&style.link, &label) {
                             let url = url.clone();
+                            let label = label.clone();
                             let links = context.links.clone();
                             let guard = selected.clone();
                             item.child(InteractiveText::new(("rich-link", index), styled).on_click(
                                 std::iter::once(0..word.len()).collect(),
-                                move |_, _, cx| {
+                                move |_, window, cx| {
                                     if guard.as_ref().is_none_or(Fragment::allows_link) {
-                                        links.open(&url, cx);
+                                        links.open(&url, &label, window, cx);
                                     }
                                 },
                             ))

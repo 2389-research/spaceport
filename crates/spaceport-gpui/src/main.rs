@@ -41,6 +41,7 @@ mod device_tags;
 mod devices_overview;
 mod dialog_input;
 mod direction;
+mod disguise;
 mod endpoint;
 mod error;
 mod find;

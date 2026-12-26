@@ -17,9 +17,10 @@ use super::{SpaceportWindow, file_links::FileLink};
 use crate::terminal::PaneLink;
 use crate::{
     browser::WebUrl,
+    disguise::DisguisedLink,
     links::{LinkCell, LinkInbox, ResolvedLink},
     menu::LinkQuestion,
-    terminal::{DisguisedLink, ExternalUrl, RowLink, RowTarget},
+    terminal::{ExternalUrl, RowLink, RowTarget},
 };
 use gpui::{Context, Modifiers, Pixels, Point, Task, Window};
 use std::{

@@ -11,6 +11,7 @@ use super::{
     selection::{continuations, shown},
     wheel_target,
 };
+use crate::disguise::DisguisedLink;
 use spaceport_client::protocol::{CellData, FrameData, PaneSurfaceFrame};
 use std::ops::Range;
 
@@ -20,7 +21,6 @@ mod path;
 mod wrap;
 pub(crate) use path::{escape_into, escaped_len};
 
-pub(crate) use disguise::{DisguisedLink, Promise};
 pub(crate) use external::ExternalUrl;
 
 pub(super) const MAX_ROW_BYTES: usize = 32768;
