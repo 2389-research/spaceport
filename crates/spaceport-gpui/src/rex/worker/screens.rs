@@ -21,6 +21,22 @@ pub(super) struct Batch {
 }
 
 impl Batch {
+    /// What the device asks for now: the frames its windows draw, and a resume
+    /// read unless the report the window holds already answers its target. A
+    /// report is not asked for again until Rex names a change or the
+    /// workspace's terminals move: nothing here runs on a timer.
+    fn of(monitor: &Monitor, cx: &App) -> Self {
+        Self {
+            screens: monitor.preview_target(cx),
+            resume: monitor.resume_target().filter(|target| {
+                !monitor
+                    .resume
+                    .as_ref()
+                    .is_some_and(|report| target.answered_by(report))
+            }),
+        }
+    }
+
     /// Whether the app wants anything read: a device with nothing to sample and
     /// no workspace to read records for asks for no request at all.
     fn wanted(&self) -> bool {
@@ -332,19 +348,13 @@ impl Channel {
                 // Rex named a resume record changing, so the report the window
                 // holds is stale whatever its targets say.
                 let changed = changed.swap(false, Ordering::AcqRel);
-                let batch = Batch {
-                    screens: monitor.preview_target(cx),
-                    // A report the window already holds is not asked for again
-                    // until Rex names a change or the workspace's terminals
-                    // move: nothing here runs on a timer.
-                    resume: monitor.resume_target().filter(|target| {
-                        changed
-                            || !monitor
-                                .resume
-                                .as_ref()
-                                .is_some_and(|report| target.answered_by(report))
-                    }),
+                if changed && let Some(monitor) = Monitor::find_mut(device, cx) {
+                    monitor.resume = None;
+                }
+                let Some(monitor) = Monitor::find(device, cx) else {
+                    return Ok(false);
                 };
+                let batch = Batch::of(monitor, cx);
                 let wanted = batch.wanted().then(|| Arc::new(batch));
                 if changed || pending.as_deref() != wanted.as_deref() {
                     pending = None;

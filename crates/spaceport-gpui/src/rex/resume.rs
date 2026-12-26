@@ -48,7 +48,16 @@ impl Monitor {
         if self.session.health() != Health::Live || !self.drawn_by_any() {
             return None;
         }
-        let drawn = self.shown()?;
+        // A page open on a workspace of this device answers from that
+        // workspace, even when another window of the device drew last.
+        let drawn = self
+            .resume_page
+            .as_deref()
+            .and_then(|session| {
+                self.drawn_windows()
+                    .find(|drawn| drawn.space.id.as_ref() == session)
+            })
+            .or_else(|| self.shown())?;
         let rows = &self.observation.as_ref()?.rows;
         let terminals = drawn
             .space

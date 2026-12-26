@@ -260,6 +260,7 @@ impl SpaceportWindow {
         let Some(target) = self.menu.rex_tab.as_ref().map(|tab| tab.target.clone()) else {
             return;
         };
+        Monitor::current_mut(cx).resume_page = Some(target.space.clone());
         self.menu.pane_details = Some(crate::pane_menu::PaneDetails::new(
             target.space,
             target.space_label,

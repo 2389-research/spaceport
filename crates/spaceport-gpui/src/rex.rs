@@ -113,6 +113,10 @@ pub(crate) struct Monitor {
     /// The read names its own workspace, so a report for another one is never
     /// shown under the workspace a window selects next.
     pub(crate) resume: Option<spaceport_backend::resume::Report>,
+    /// The workspace a window's pane details page names, while that page is
+    /// open: the resume read covers it even when another window of this device
+    /// drew last, so the page never waits on a report for another workspace.
+    pub(crate) resume_page: Option<Arc<str>>,
     /// Where this device points while no window draws it: the pane a launch
     /// restored, or the first workspace of its roster. A window starts from
     /// this place and keeps its own from then on.
