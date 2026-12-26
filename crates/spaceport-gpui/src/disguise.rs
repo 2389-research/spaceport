@@ -3,6 +3,11 @@
 //! A web link whose visible text promises something its address does not
 //! keep. Terminal panes and chat messages both read a link's text through
 //! this module, so one set of rules decides when opening it asks first.
+//!
+//! A link's text names a site when its first word is one, a bare site name
+//! with or without a path; the words after it only say more about that site.
+//! A site named later is prose and not a promise, since `sign in with
+//! github.com` may honestly open the page that runs that sign-in.
 
 mod reading;
 

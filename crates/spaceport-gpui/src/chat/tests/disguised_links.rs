@@ -91,6 +91,24 @@ fn a_chat_link_whose_text_names_another_site_asks_first(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
+fn a_chat_link_whose_label_says_more_about_the_site_asks_first(cx: &mut TestAppContext) {
+    asks_first("[example.com details](https://example.net/login)", cx);
+}
+
+#[gpui::test]
+fn a_chat_link_whose_label_says_more_about_its_own_site_opens(cx: &mut TestAppContext) {
+    let source = "[github.com details](https://github.com/details)";
+    let (view, _peer, _program, _stream, cx) = shown(source, cx);
+    let link = first_character(cx);
+    cx.simulate_click(link, Modifiers::default());
+    assert_eq!(page(&view, cx), None);
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://github.com/details")
+    );
+}
+
+#[gpui::test]
 fn a_chat_link_with_bold_text_asks_with_its_shown_text(cx: &mut TestAppContext) {
     asks_first("[github.**com**/login](https://example.net/login)", cx);
 }
