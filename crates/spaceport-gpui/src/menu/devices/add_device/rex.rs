@@ -29,6 +29,7 @@ mod settle;
 mod startup;
 #[cfg(test)]
 mod tests;
+mod version;
 
 pub(in crate::menu) use manage::Manage as RexDevice;
 pub(crate) use reopen::{Keys, Landing};
@@ -839,7 +840,7 @@ impl SpaceportWindow {
     ) -> Vec<AnyElement> {
         let (title, detail) = device_lines(&host.target, &host.label);
         let action = Action::primary(&host.target, cx);
-        let row = self.saved_device_row(index, host, &title, &detail, action);
+        let row = self.saved_device_row(index, host, &title, &detail, action, cx);
         if pending {
             return vec![row.opacity(0.5).into_any_element()];
         }
@@ -871,8 +872,9 @@ impl SpaceportWindow {
         rows
     }
 
-    /// One saved device's own row: what the device connects to, what the
-    /// connection offers, and the tag that says Spaceport opens it by itself.
+    /// One saved device's own row: what the device connects to, the version it
+    /// answered with, what the connection offers, and the tag that says
+    /// Spaceport opens it by itself.
     fn saved_device_row(
         &self,
         index: usize,
@@ -880,6 +882,7 @@ impl SpaceportWindow {
         title: &str,
         detail: &str,
         action: Action,
+        cx: &App,
     ) -> Stateful<Div> {
         let button = action.label();
         let foreground = self.theme.foreground;
@@ -932,6 +935,10 @@ impl SpaceportWindow {
                             .text_color(rgb(self.theme.muted))
                             .text_size(px(self.config.ui.size * 0.85))
                             .child(detail.to_owned()),
+                    )
+                    .when_some(
+                        self.render_rex_version(index, &host.target, cx),
+                        |column, version| column.child(version),
                     ),
             )
             .child(div().flex_none().child(button))

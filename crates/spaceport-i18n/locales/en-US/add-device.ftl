@@ -82,6 +82,15 @@ add-device-rex-confirm-stale = The device moved again while the question was ope
 # instead of picking one (#1469).
 add-device-rex-confirm-ambiguous = More than one saved device now matches this device's identity. Close this panel and connect the right one from Devices.
 add-device-rex-auto-badge = Automatic
+# A saved Rex device's roster named the server it talks to, and the api
+# revision Spaceport connected on. Absent until a roster is read.
+add-device-rex-version = version { $version } · api { $revision }
+# The mark beside a version nobody in this app checked. The device connects
+# the same way: it never blocks a Connect and never changes its state.
+add-device-rex-untested = untested
+# What that mark means, on hover and to a screen reader. $revision is the api
+# revision Spaceport connected on.
+add-device-rex-untested-note = Nobody has checked this Rex version yet. Spaceport connected on API revision { $revision }.
 # A switch: whether Spaceport may open this saved device at all. A disabled
 # device stays in the list and is never connected, retried or restored.
 add-device-rex-enabled = Enabled

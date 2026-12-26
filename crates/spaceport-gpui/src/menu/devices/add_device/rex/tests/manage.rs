@@ -47,6 +47,19 @@ fn picker<'a>(
     (view, cx)
 }
 
+/// Scrolls the picker's list to its end, where the saved devices stand. The
+/// rows name the server version they answered with, so a device that has
+/// answered sits below the fold of a short window until the list is scrolled
+/// to it, as it does in the window.
+fn scroll_to_devices(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) {
+    view.update_in(cx, |view, _, cx| {
+        let end = view.menu.devices_scroll.max_offset();
+        view.menu.devices_scroll.set_offset(point(px(0.), -end.y));
+        cx.notify();
+    });
+    cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
+}
+
 #[gpui::test]
 fn the_manage_row_opens_the_panel_and_escape_returns_to_the_picker(cx: &mut TestAppContext) {
     let (view, cx) = picker(&[("lab", "Lab")], cx);
@@ -308,6 +321,7 @@ fn forgetting_a_retrying_device_cancels_its_retry_and_leaves_nothing_behind(
         );
     });
     cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
+    scroll_to_devices(&view, cx);
     let Some(row) = cx.debug_bounds("rex-manage-0") else {
         panic!("no manage row for the saved device")
     };
@@ -396,6 +410,7 @@ fn disabling_a_device_keeps_it_saved_and_stops_everything_that_opens_it(cx: &mut
         );
     });
     cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
+    scroll_to_devices(&view, cx);
     let Some(row) = cx.debug_bounds("rex-manage-0") else {
         panic!("no manage row for the saved device")
     };

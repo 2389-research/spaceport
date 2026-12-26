@@ -53,7 +53,7 @@ pub(crate) mod workspace_tests;
 ))]
 pub(crate) use state::Cover;
 pub(crate) use {
-    colors::{accent, danger, online, tint},
+    colors::{accent, danger, online, tint, warn},
     page::{Page, WorkspaceAction, icon as workspace_action_icon},
     state::MenuState,
     version_mismatch::Notice as VersionNotice,

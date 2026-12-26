@@ -41,7 +41,7 @@ impl SpaceportWindow {
         }
         // A refusal is worth a reader's eye, so it is not the muted colour the
         // device's own detail takes.
-        let warning = crate::menu::tint(&self.theme, 3);
+        let warning = rgb(crate::menu::warn(&self.theme));
         for (line, refused) in lines.refused.into_iter().enumerate() {
             block = block.child(
                 div()
