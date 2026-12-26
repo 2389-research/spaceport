@@ -348,6 +348,9 @@ final class PhoneGhosttyView: UITerminalView {
     }
 
     override func resignFirstResponder() -> Bool {
+        // A dictation session cannot outlive first responder, and UIKit does
+        // not promise a result callback when it ends this way.
+        isDictating = false
         let result = super.resignFirstResponder()
         if result && wantsKeyboard {
             DispatchQueue.main.async { [weak self] in
@@ -447,13 +450,6 @@ final class PhoneGhosttyView: UITerminalView {
 
     @objc func dictationRecognitionFailed() {
         isDictating = false
-    }
-
-    // A session cannot outlive first responder, and UIKit does not promise a
-    // result callback when it ends this way.
-    override func resignFirstResponder() -> Bool {
-        isDictating = false
-        return super.resignFirstResponder()
     }
 
     /// The words UIKit recognized, in the order they were spoken.
