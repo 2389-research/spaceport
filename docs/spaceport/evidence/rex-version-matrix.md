@@ -32,7 +32,9 @@ So the handshake decides compatibility:
 - The server version is information. The doctor marks one outside
   `TESTED_SERVER_VERSIONS` as `untested`.
 - "No common API revision" is `Error::NoSharedRevision`, which is
-  `incompatible_api`. Before, it read as refused access.
+  `incompatible_api`. Before, it read as refused access. The refusal names the
+  range that server speaks; the doctor carries those two numbers as `speaks`
+  and says which side to update.
 - Method, identity and snapshot format checks are unchanged.
 - A saved device holds the host and account, not the version. An upgrade in place
   still matches it. Requests already out are not repeated, because the instance

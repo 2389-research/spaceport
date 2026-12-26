@@ -115,6 +115,7 @@ fn doctor_device(id: &str, state: wire::State) -> wire::Device {
         sessions: Some(1),
         blocks: Some(2),
         resume: None,
+        speaks: None,
     }
 }
 
@@ -250,6 +251,26 @@ fn rex_doctor_prints_only_the_action_lines_a_device_has() {
         .collect();
     assert!(lines.contains(&"  refused  observe: no_roster  create: no_roster".to_owned()));
     assert!(!lines.iter().any(|line| line.starts_with("  can")));
+}
+
+#[test]
+fn rex_doctor_text_prints_the_range_a_refused_server_speaks() {
+    let mut device = doctor_device("d1", wire::State::Error);
+    device.api_revision = None;
+    device.rex_version = None;
+    device.failure = Some(wire::Failure::IncompatibleApi);
+    device.speaks = Some(wire::Span { low: 0, high: 30 });
+    let report = doctor_report(wire::Verdict::Failed, vec![device]);
+    let output = rex::doctor(&report).unwrap();
+    let lines: Vec<&str> = output.text.lines().collect();
+    assert!(lines.contains(&"  failure  incompatible_api"), "{lines:?}");
+    assert!(lines.contains(&"  speaks  api 0 to 30"), "{lines:?}");
+    // A server that named no range has no line rather than an empty one.
+    let mut silent = doctor_device("d1", wire::State::Error);
+    silent.failure = Some(wire::Failure::IncompatibleApi);
+    let report = doctor_report(wire::Verdict::Failed, vec![silent]);
+    let output = rex::doctor(&report).unwrap();
+    assert!(!output.text.contains("speaks"), "{:?}", output.text);
 }
 
 #[test]

@@ -718,6 +718,17 @@ whole opening, absent without one), each channel's `state`, and at most eight
 `recovery` records, newest last. `next_steps` are the app's own sentences, and
 they name a device by report ID only.
 
+A device whose handshake was refused carries `speaks`: the range of api
+revisions that server said it speaks, as `{"low": 0, "high": 30}`. Only those
+two numbers are read from the refusal — each at most four digits, and never a
+range that runs backwards — so no other word of the server's text reaches the
+report; a refusal that named none, or one that is not a revision refusal, has
+no `speaks`. The text prints it under the failure as `  speaks  api 0 to 30`,
+and the next step says which side to update: a server whose newest revision is
+below 31 is the older end, `d1: that Rex server speaks api 0 to 30 and
+Spaceport needs 31; update Rex there.`, and one whose oldest is above 31 says
+the same of Spaceport. A refusal that named nothing keeps the plain step.
+
 The report shows release numbers like `1.2.0` and previews like `1.1.0-preview.4`.
 It replaces other version text with `redacted` in both JSON and plain text.
 This keeps paths, account names and build metadata out of shared reports.

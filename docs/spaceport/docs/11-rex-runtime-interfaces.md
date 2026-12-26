@@ -23,7 +23,7 @@ bug to file and this document is the claim to re-derive.
 | Server version | any text of 1 to 128 bytes with no control characters; `1.0.1` and `1.1.0-preview.4` are checked | `TESTED_SERVER_VERSIONS` in `crates/spaceport-control-protocol/src/protocol/rex.rs` |
 | Terminal snapshot | Ghostty snapshot v1, primary screen | `crates/spaceport-rex-client/src/surface/snapshot.rs` |
 | Recorded capture | `replay::fixture::FORMAT` = 1 (test-only harness) | `crates/spaceport-rex-client/src/replay/fixture.rs` |
-| Doctor report | `DOCTOR_SCHEMA` = 2 | `crates/spaceport-control-protocol/src/protocol/rex.rs` |
+| Doctor report | `DOCTOR_SCHEMA` = 4 | `crates/spaceport-control-protocol/src/protocol/rex.rs` |
 | Fleet report | `rex.fleet.v2` | `crates/spaceport-gpui/src/rex/fleet.rs` |
 | Watch change line | `rex.change.v3` | `crates/spaceport-gpui/src/control/client/rex/watch.rs` |
 
@@ -119,7 +119,11 @@ variants:
 
 No code matches error text, and no reply body reaches a person: `Error::Malformed` carries the
 parse failure, not the payload, and the doctor's `next_steps` are the app's own sentences so a
-caller cannot quote a device with them. An error ends the epoch — no partial roster, cell or
+caller cannot quote a device with them. A revision refusal names the range the server speaks in
+its close reason; `Span::from_close_reason` in `crates/spaceport-backend/src/revision.rs` keeps
+those two bounded numbers and drops the rest of that untrusted text, `Error::NoSharedRevision`
+carries them, and the doctor reports them as `speaks` so its next step can say which side to
+update. An error ends the epoch — no partial roster, cell or
 pending operation survives one: the pending operation dies with its epoch ("no operation record
 survives one") and its ticket cancels the request that sent it. The last reported receipt is the
 one thing that stands: it reports what a person read, and the CLI quotes it (`spaceport rex

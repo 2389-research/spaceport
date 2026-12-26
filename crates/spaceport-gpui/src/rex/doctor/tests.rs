@@ -438,7 +438,13 @@ fn two_builds_side_by_side_each_answer_for_themselves(cx: &mut gpui::TestAppCont
         .find(|job| job.target == older)
         .map(|job| job.index)
         .unwrap();
-    doctor.record(index, ProbeOutcome::Failed(Failure::IncompatibleApi));
+    doctor.record(
+        index,
+        ProbeOutcome::Failed {
+            failure: Failure::IncompatibleApi,
+            speaks: None,
+        },
+    );
     let report = doctor.finish();
     assert_eq!(report.verdict, Verdict::Failed);
     let device = |label: &str| {
@@ -469,6 +475,63 @@ fn two_builds_side_by_side_each_answer_for_themselves(cx: &mut gpui::TestAppCont
     );
 }
 
+#[gpui::test]
+fn a_refused_handshake_names_which_build_is_older(cx: &mut gpui::TestAppContext) {
+    let older = "unix:///run/user/501/older.sock";
+    let newer = "unix:///run/user/501/newer.sock";
+    let silent = "unix:///run/user/501/silent.sock";
+    let mut doctor = doctor_at(
+        cx,
+        vec![
+            saved(older, "Older"),
+            saved(newer, "Newer"),
+            saved(silent, "Silent"),
+        ],
+        Vec::new(),
+        100,
+    );
+    let index = |doctor: &Doctor, target: &str| {
+        doctor
+            .jobs()
+            .iter()
+            .find(|job| job.target == target)
+            .map(|job| job.index)
+            .unwrap()
+    };
+    // Three servers that share no revision with this one: two that name the
+    // range they speak, and one that refuses without naming any.
+    for (target, speaks) in [
+        (older, Some(Span { low: 0, high: 30 })),
+        (newer, Some(Span { low: 40, high: 69 })),
+        (silent, None),
+    ] {
+        let index = index(&doctor, target);
+        doctor.record(
+            index,
+            ProbeOutcome::Failed {
+                failure: Failure::IncompatibleApi,
+                speaks,
+            },
+        );
+    }
+    let report = doctor.finish();
+    assert_eq!(report.devices[0].speaks, Some(Span { low: 0, high: 30 }));
+    assert_eq!(report.devices[1].speaks, Some(Span { low: 40, high: 69 }));
+    assert_eq!(report.devices[2].speaks, None);
+    // The step says which side is behind only when the server named its range.
+    assert_eq!(
+        report.next_steps,
+        vec![
+            "d1: that Rex server speaks api 0 to 30 and Spaceport needs 31; update Rex there."
+                .to_owned(),
+            "d2: that Rex server speaks api 40 to 69 and Spaceport needs 31; update Spaceport."
+                .to_owned(),
+            "d3: update Rex there or this Spaceport; they share no API revision, or that Rex lacks a method this app needs."
+                .to_owned(),
+        ]
+    );
+}
+
 #[test]
 fn every_failure_has_one_class() {
     use spaceport_rex_client::control;
@@ -482,7 +545,7 @@ fn every_failure_has_one_class() {
         (Error::Incompatible(30), Failure::IncompatibleApi),
         (
             Error::Ssh(spaceport_rex_client::ssh::Error::InvalidPin(Box::new(
-                Error::NoSharedRevision,
+                Error::NoSharedRevision(None),
             ))),
             Failure::IncompatibleApi,
         ),
@@ -492,7 +555,7 @@ fn every_failure_has_one_class() {
             ))),
             Failure::IncompatibleApi,
         ),
-        (Error::NoSharedRevision, Failure::IncompatibleApi),
+        (Error::NoSharedRevision(None), Failure::IncompatibleApi),
         (
             Error::MissingMethod("session.list"),
             Failure::IncompatibleApi,

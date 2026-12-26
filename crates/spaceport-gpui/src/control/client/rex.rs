@@ -331,6 +331,9 @@ pub(super) fn doctor(report: &DoctorReport) -> crate::Result<Output> {
         if let Some(failure) = device.failure {
             let _ = write!(text, "\n  failure  {}", failure_of(failure));
         }
+        if let Some(speaks) = device.speaks {
+            let _ = write!(text, "\n  speaks  api {} to {}", speaks.low, speaks.high);
+        }
         recovery_lines(device, &mut text);
         resume_lines(device, &mut text);
         if device.probe.ran {

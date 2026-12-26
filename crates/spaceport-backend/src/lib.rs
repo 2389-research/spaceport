@@ -3,6 +3,7 @@
 mod error;
 pub mod program;
 pub mod resume;
+pub mod revision;
 mod terminal;
 mod wheel;
 

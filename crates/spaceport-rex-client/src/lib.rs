@@ -40,6 +40,7 @@ const API_REVISION: u32 = 31;
 const MAX_VERSION_BYTES: usize = 128;
 pub use spaceport_backend::program::State;
 use spaceport_backend::program::{MAX_RECORDS, valid_record_id};
+pub use spaceport_backend::revision::Span;
 const TERMINAL: &str = "com.superlogical.terminal";
 
 #[derive(Deserialize, PartialEq, Serialize)]
