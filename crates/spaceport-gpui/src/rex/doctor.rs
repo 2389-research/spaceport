@@ -11,7 +11,7 @@ use spaceport_control_protocol::protocol::rex::{
     Ability, Action, Channels, DOCTOR_SCHEMA, Device, DoctorReport, Failure, Gap, LastVerified,
     MAX_RECOVERY, Probe, ProbeResult, Recovery, Refusal, Scope, State, Transport, Verdict,
 };
-use spaceport_rex_client::{Error, control};
+use spaceport_rex_client::{Error, Span, control};
 use std::sync::Weak;
 
 /// What a doctor answers: a report, or that no device goes by that name.
@@ -51,7 +51,12 @@ pub(crate) enum ProbeOutcome {
     Unsettled,
     /// The probe's bound ran out before this device was read.
     TimedOut,
-    Failed(Failure),
+    Failed {
+        failure: Failure,
+        /// The api revisions the refused handshake said the server speaks,
+        /// present only when a revision refusal named them.
+        speaks: Option<Span>,
+    },
 }
 
 impl Doctor {
@@ -98,12 +103,13 @@ impl Doctor {
                         result: Some(ProbeResult::Timeout),
                     }
                 }
-                ProbeOutcome::Failed(failure) => {
+                ProbeOutcome::Failed { failure, speaks } => {
                     device.probe = Probe {
                         ran: true,
                         result: Some(ProbeResult::Failed),
                     };
                     device.failure = Some(*failure);
+                    device.speaks = *speaks;
                 }
             }
         }
@@ -265,6 +271,9 @@ impl Candidate<'_> {
             // The read answers for one workspace of one connection, so a report
             // the window no longer holds leaves nothing behind here.
             resume: monitor.and_then(|m| m.resume.clone()),
+            // Only a probe reads the refusal itself, so only it knows the
+            // revisions the server named.
+            speaks: None,
         }
     }
 }
@@ -378,7 +387,7 @@ pub(crate) fn failure(error: &Error) -> Failure {
         Error::Ssh(spaceport_rex_client::ssh::Error::InvalidPin(cause))
             if matches!(
                 cause.as_ref(),
-                Error::NoSharedRevision | Error::Incompatible(_)
+                Error::NoSharedRevision(_) | Error::Incompatible(_)
             ) =>
         {
             Failure::IncompatibleApi
@@ -389,7 +398,7 @@ pub(crate) fn failure(error: &Error) -> Failure {
             spaceport_rex_client::ssh::Error::Identity
             | spaceport_rex_client::ssh::Error::InvalidPin(_),
         ) => Failure::ChangedIdentity,
-        Error::Incompatible(_) | Error::NoSharedRevision | Error::MissingMethod(_) => {
+        Error::Incompatible(_) | Error::NoSharedRevision(_) | Error::MissingMethod(_) => {
             Failure::IncompatibleApi
         }
         // The server answered and does not serve a method this client asked
@@ -402,6 +411,17 @@ pub(crate) fn failure(error: &Error) -> Failure {
     }
 }
 
+/// The api revisions a refused handshake said the server speaks, when it
+/// named them. Only the two numbers of the reason are read, so no other word
+/// of the server's text reaches a report.
+pub(crate) fn speaks(error: &Error) -> Option<Span> {
+    match error {
+        Error::Ssh(spaceport_rex_client::ssh::Error::InvalidPin(cause)) => speaks(cause),
+        Error::NoSharedRevision(span) => *span,
+        _ => None,
+    }
+}
+
 /// Reads one device once: open it, check the saved identity, take one
 /// complete roster and close. Run on a background worker; dropping the owner
 /// of `pending` cancels the opening.
@@ -409,7 +429,7 @@ pub(crate) fn probe(job: &ProbeJob, pending: Weak<()>) -> ProbeOutcome {
     let started = std::time::Instant::now();
     let connection = match spaceport_rex_client::device::connect_pending(&job.target, pending) {
         Ok(connection) => connection,
-        Err(error) => return ProbeOutcome::Failed(failure(&error)),
+        Err(error) => return failed(&error),
     };
     let spaceport_rex_client::device::Connection {
         guard,
@@ -424,7 +444,10 @@ pub(crate) fn probe(job: &ProbeJob, pending: Weak<()>) -> ProbeOutcome {
         .as_ref()
         .is_some_and(|saved| saved.verify(&pin).is_err())
     {
-        return ProbeOutcome::Failed(Failure::ChangedIdentity);
+        return ProbeOutcome::Failed {
+            failure: Failure::ChangedIdentity,
+            speaks: None,
+        };
     }
     let mut found = None;
     let result = control::observe(observer, &pin, |observed| {
@@ -450,7 +473,15 @@ pub(crate) fn probe(job: &ProbeJob, pending: Weak<()>) -> ProbeOutcome {
             milliseconds: elapsed_ms(started),
         },
         (Ok(()), None) => ProbeOutcome::Unsettled,
-        (Err(error), _) => ProbeOutcome::Failed(failure(&error)),
+        (Err(error), _) => failed(&error),
+    }
+}
+
+/// One probe's failure, with the revisions a refused handshake named.
+fn failed(error: &Error) -> ProbeOutcome {
+    ProbeOutcome::Failed {
+        failure: failure(error),
+        speaks: speaks(error),
     }
 }
 
@@ -492,9 +523,7 @@ fn next_steps(devices: &[Device]) -> Vec<String> {
             Some(Failure::ChangedIdentity) => steps.push(format!(
                 "{id}: the server or account is not the one saved for it; confirm it, then add the device again in Devices."
             )),
-            Some(Failure::IncompatibleApi) => steps.push(format!(
-                "{id}: update Rex there or this Spaceport; they share no API revision, or that Rex lacks a method this app needs."
-            )),
+            Some(Failure::IncompatibleApi) => steps.push(incompatible(id, device.speaks)),
             Some(Failure::StaleRoster) => steps.push(format!(
                 "{id}: reconnect it in Devices; its panes show the last verified state until then."
             )),
@@ -512,6 +541,26 @@ fn next_steps(devices: &[Device]) -> Vec<String> {
         steps.push("resume is a hint — check the panes after a restart".into());
     }
     steps
+}
+
+/// The step an incompatible server needs. A server whose newest revision is
+/// below this client's is the older end, so that is the one to update, and
+/// the reverse when its oldest is above.
+fn incompatible(id: &str, speaks: Option<Span>) -> String {
+    use spaceport_control_protocol::protocol::rex::EXPECTED_API_REVISION;
+    match speaks {
+        Some(span) if span.high < EXPECTED_API_REVISION => format!(
+            "{id}: that Rex server speaks api {} to {} and Spaceport needs {EXPECTED_API_REVISION}; update Rex there.",
+            span.low, span.high
+        ),
+        Some(span) if span.low > EXPECTED_API_REVISION => format!(
+            "{id}: that Rex server speaks api {} to {} and Spaceport needs {EXPECTED_API_REVISION}; update Spaceport.",
+            span.low, span.high
+        ),
+        _ => format!(
+            "{id}: update Rex there or this Spaceport; they share no API revision, or that Rex lacks a method this app needs."
+        ),
+    }
 }
 
 #[cfg(test)]

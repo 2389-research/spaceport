@@ -569,17 +569,21 @@ fn moving_backoff(moves: usize) -> Duration {
 fn closed(frame: Option<tungstenite::protocol::CloseFrame>) -> crate::Error {
     use tungstenite::protocol::frame::coding::CloseCode;
     // Rex closes a hello it cannot serve with the policy code it also uses for
-    // refused access. Only the reason it sends tells them apart.
+    // refused access. Only the reason it sends tells them apart, and a
+    // revision refusal names the range the server speaks.
     let no_shared_revision = frame
         .as_ref()
-        .is_some_and(|frame| frame.reason.starts_with("no common API revision"));
+        .filter(|frame| frame.reason.starts_with("no common API revision"))
+        .map(|frame| crate::Span::from_close_reason(&frame.reason));
     match frame.map(|frame| frame.code) {
         None
         | Some(CloseCode::Normal | CloseCode::Away | CloseCode::Restart | CloseCode::Again) => {
             crate::Error::Disconnected
         }
-        Some(CloseCode::Policy) if no_shared_revision => crate::Error::NoSharedRevision,
-        Some(CloseCode::Policy) => Error::Denied.into(),
+        Some(CloseCode::Policy) => match no_shared_revision {
+            Some(speaks) => crate::Error::NoSharedRevision(speaks),
+            None => Error::Denied.into(),
+        },
         Some(_) => Error::Invalid.into(),
     }
 }

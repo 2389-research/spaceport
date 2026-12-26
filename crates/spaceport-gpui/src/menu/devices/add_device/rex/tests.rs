@@ -26,6 +26,7 @@ mod restart;
 mod saved_record;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod startup;
+mod version;
 
 #[test]
 fn preset_labels_show_the_connection_without_repeating_the_address() {

@@ -44,6 +44,7 @@ fn device(id: &str) -> Device {
         sessions: Some(2),
         blocks: Some(3),
         resume: None,
+        speaks: None,
     }
 }
 
@@ -193,6 +194,36 @@ fn a_report_round_trips_and_names_no_address() {
     for private in ["unix:///", "ssh://", "ts.net", "/home/", "@"] {
         assert!(!text.contains(private), "{private} in {text}");
     }
+}
+
+#[test]
+fn a_refused_handshake_span_travels_with_the_device() {
+    let mut refused = device("d1");
+    refused.failure = Some(Failure::IncompatibleApi);
+    refused.speaks = Some(Span { low: 0, high: 30 });
+    let text = serde_json::to_string(&refused).unwrap();
+    assert!(text.contains(r#""speaks":{"low":0,"high":30}"#), "{text}");
+    assert_eq!(serde_json::from_str::<Device>(&text).unwrap(), refused);
+    // A device with no span writes none, and a report an older build wrote
+    // still decodes.
+    assert!(
+        !serde_json::to_string(&device("d1"))
+            .unwrap()
+            .contains("speaks")
+    );
+    let older = serde_json::json!({
+        "id": "d1",
+        "state": "error",
+        "failure": "incompatible_api",
+        "capability_gaps": [],
+        "abilities": [],
+        "probe": {"ran": true, "result": "failed"},
+        "channels": {"roster": "error"},
+        "recovery": [],
+    });
+    let decoded: Device = serde_json::from_value(older).unwrap();
+    assert_eq!(decoded.speaks, None);
+    assert_eq!(decoded.failure, Some(Failure::IncompatibleApi));
 }
 
 #[test]

@@ -20,8 +20,8 @@ pub enum Error {
     Malformed(#[from] serde_json::Error),
     #[error("missing Rex method {0}")]
     MissingMethod(&'static str),
-    #[error("this Rex server does not speak API revision 31")]
-    NoSharedRevision,
+    #[error("{}", refused_revision(.0))]
+    NoSharedRevision(Option<crate::Span>),
     #[cfg(test)]
     #[error(transparent)]
     Replay(#[from] crate::replay::Error),
@@ -69,6 +69,23 @@ impl Error {
             },
             _ => false,
         }
+    }
+}
+
+/// The sentence a refused handshake reads as: the revisions the server named,
+/// when it sent them, and Spaceport's own revision otherwise.
+fn refused_revision(speaks: &Option<crate::Span>) -> String {
+    match speaks {
+        Some(span) => format!(
+            "this Rex server speaks API revision {} to {}, but Spaceport needs {}",
+            span.low,
+            span.high,
+            crate::API_REVISION
+        ),
+        None => format!(
+            "this Rex server does not speak API revision {}",
+            crate::API_REVISION
+        ),
     }
 }
 

@@ -21,10 +21,12 @@
 use serde::{Deserialize, Serialize};
 
 use spaceport_backend::resume;
+pub use spaceport_backend::revision::Span;
 
 /// Bumped when a reported field changes shape or meaning. Schema 3 adds the
-/// optional `resume` report, which an older reader drops.
-pub const DOCTOR_SCHEMA: u32 = 3;
+/// optional `resume` report, which an older reader drops. Schema 4 adds the
+/// optional `speaks` span of a refused handshake, which it drops too.
+pub const DOCTOR_SCHEMA: u32 = 4;
 /// The api revision this client speaks. A newer server that still serves it
 /// works, whatever its own newest revision and version are.
 pub const EXPECTED_API_REVISION: u32 = 31;
@@ -425,6 +427,11 @@ pub struct Device {
     /// report, so the two surfaces cannot disagree.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resume: Option<resume::Report>,
+    /// The api revisions the server named when it refused the handshake, so a
+    /// person can see which side of revision 31 it is on. Absent unless a
+    /// probe read that refusal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaks: Option<Span>,
 }
 
 /// The doctor's answer: one device or the fleet, its verdict, and what to do

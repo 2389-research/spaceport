@@ -23,6 +23,18 @@ pub(crate) fn accent(theme: &crate::config::Theme) -> Rgba {
     tint(theme, 4)
 }
 
+/// The theme's yellow: the mark that asks for a reader's eye without naming a
+/// failure, as an untested Rex version and a refused ability both are. Rex is
+/// what draws it, so the mark is as wide as the Rex runtime.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) fn warn(theme: &crate::config::Theme) -> u32 {
+    theme.ink(crate::config::mix(
+        theme.foreground,
+        theme.palette[3],
+        TINT_PERCENT,
+    ))
+}
+
 /// The theme's bright red, as destructive actions and errors use it. Many
 /// themes' normal red is too dark to lift without turning a dusty grey-pink on
 /// dark surfaces, and errors are text, so this keeps the WCAG text minimum

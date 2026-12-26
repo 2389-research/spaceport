@@ -1,6 +1,7 @@
 // ABOUTME: Check which servers the control handshake opens on, and how a refusal reads.
 // ABOUTME: Take the agreed revision from the welcome, never from the server's own newest one.
 use super::*;
+use crate::Span;
 use std::os::unix::net::UnixStream;
 use tungstenite::protocol::{CloseFrame, frame::coding::CloseCode};
 
@@ -70,21 +71,79 @@ fn a_newer_server_that_agrees_on_this_revision_opens() {
 }
 
 #[test]
-fn a_server_without_this_revision_is_not_an_access_refusal() {
+fn a_server_without_this_revision_names_the_span_it_speaks() {
     // Rex 1.0.1 and 1.1.0-preview.4 both start the reason this way.
-    for reason in [
-        "no common API revision: server speaks 0 to 30, client needs 31 to 31; update the server",
-        "no common API revision: server speaks 40 to 69, client needs 31 to 31; update the client",
+    for (reason, low, high) in [
+        (
+            "no common API revision: server speaks 0 to 30, client needs 31 to 31; update the server",
+            0,
+            30,
+        ),
+        (
+            "no common API revision: server speaks 40 to 69, client needs 31 to 31; update the client",
+            40,
+            69,
+        ),
     ] {
-        assert!(matches!(
-            open(refusal(reason)),
-            Err(crate::Error::NoSharedRevision)
-        ));
+        let spoken = Span { low, high };
+        assert!(
+            matches!(
+                open(refusal(reason)),
+                Err(crate::Error::NoSharedRevision(Some(seen))) if seen == spoken
+            ),
+            "{reason}"
+        );
+    }
+    // Only the two numbers are read: nothing else of the reason survives.
+    for reason in [
+        "no common API revision",
+        "no common API revision: server speaks to, client needs 31 to 31",
+        "no common API revision: server speaks 30 to 0, client needs 31 to 31",
+        "no common API revision: server speaks -1 to 30, client needs 31 to 31",
+        "no common API revision: server speaks 0 to 100000, client needs 31 to 31",
+        "no common API revision: server speaks 1 to 2 to 3, client needs 31 to 31",
+    ] {
+        assert!(
+            matches!(
+                open(refusal(reason)),
+                Err(crate::Error::NoSharedRevision(None))
+            ),
+            "{reason}"
+        );
     }
     assert!(matches!(
         open(refusal("this device is not approved")),
         Err(crate::Error::Control(Error::Denied))
     ));
+}
+
+#[test]
+fn a_long_run_of_digits_is_no_span() {
+    let reason = format!(
+        "no common API revision: server speaks {} to {}, client needs 31 to 31",
+        "9".repeat(1000),
+        "9".repeat(1000)
+    );
+    assert_eq!(Span::from_close_reason(&reason), None);
+    assert_eq!(
+        Span::from_close_reason("no common API revision: server speaks 9999 to 9999"),
+        Some(Span {
+            low: 9999,
+            high: 9999
+        })
+    );
+}
+
+#[test]
+fn a_refused_handshake_reads_as_the_revisions_the_server_named() {
+    assert_eq!(
+        crate::Error::NoSharedRevision(Some(Span { low: 0, high: 30 })).to_string(),
+        "this Rex server speaks API revision 0 to 30, but Spaceport needs 31"
+    );
+    assert_eq!(
+        crate::Error::NoSharedRevision(None).to_string(),
+        "this Rex server does not speak API revision 31"
+    );
 }
 
 /// Verify a pin against a server whose newest revision is 69, as

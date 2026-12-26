@@ -44,6 +44,8 @@ mod version_mismatch_tests;
 #[cfg(test)]
 pub(crate) mod workspace_tests;
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) use colors::warn;
 #[cfg(any(
     test,
     all(
