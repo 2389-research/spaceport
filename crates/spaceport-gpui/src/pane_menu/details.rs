@@ -8,7 +8,7 @@ use spaceport_backend::resume::{Report, Resume};
 use spaceport_menu::rows::{Detail, Row, list};
 use std::sync::Arc;
 
-#[cfg(test)]
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
 mod tests;
 
 /// The pane details page: the workspace whose terminals it lists, and the row

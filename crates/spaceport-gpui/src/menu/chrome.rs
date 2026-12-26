@@ -55,6 +55,13 @@ impl SpaceportWindow {
         // A gallery closed here puts back the style it opened on and writes
         // nothing; a pick took the gallery first, so it keeps its own style.
         self.cancel_ambient_preview(cx);
+        // A closed pane details page stops naming the workspace the resume
+        // read covers; the read follows the windows again.
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
+        if crate::rex::Monitor::try_current(cx).is_some_and(|monitor| monitor.resume_page.is_some())
+        {
+            crate::rex::Monitor::current_mut(cx).resume_page = None;
+        }
         // Whatever the pointer was resting on, this dismissal ends that intent.
         self.hover = None;
         self.hover_menu = None;
