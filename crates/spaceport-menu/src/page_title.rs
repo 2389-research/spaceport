@@ -64,6 +64,7 @@ pub fn name(page: Page) -> SharedString {
         Page::OpenLink => fl!("menu-page-open-link"),
         Page::Palette => fl!("menu-page-command-palette"),
         Page::Pane => fl!("menu-page-pane"),
+        Page::PaneDetails => fl!("resume-details-title"),
         Page::PaneProcesses => fl!("menu-page-processes"),
         Page::RemoveDevice => fl!("menu-page-remove-device"),
         Page::RemoveWsl => fl!("menu-page-remove-wsl-distribution"),

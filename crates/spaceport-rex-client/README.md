@@ -71,6 +71,14 @@ It uses a private profile. Select a session in Workspaces. Each Rex window occup
 Spaceport paints the tab's terminal blocks in their server rectangles. Reported programs appear in Agents.
 The `--spaces` option samples the visible screens through a second authenticated stream.
 It never joins the session, takes size ownership, writes input or changes another client's focus.
+That same read-only stream reads `program_resume_records` for the selected workspace's
+terminals, so pane details and `spaceport rex doctor` can say whether Rex expects to resume
+each program. The reply's `command`, `reported_command` and paths are dropped as it is parsed:
+Spaceport keeps the program name, the trust result and the reason, and a reason it does not
+recognise is still a reason. A server without that method reports Unknown and nothing else changes.
+The event that refreshes a read, `terminal.program_resume_changed`, and the reply's own field
+names are this client's reading of #1718 and are unverified until the disposable fixture sample
+of #1053.
 Keep the screen contents private. For metadata alone, use `--app` with the standard debug binary.
 Run the printed `rex list --json` command to inspect the roster. The response excludes terminal contents.
 If the connection fails, quit that copy and relaunch explicitly. Keep the printed directory private.

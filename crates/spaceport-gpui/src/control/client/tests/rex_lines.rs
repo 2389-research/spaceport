@@ -114,6 +114,7 @@ fn doctor_device(id: &str, state: wire::State) -> wire::Device {
         recovery: Vec::new(),
         sessions: Some(1),
         blocks: Some(2),
+        resume: None,
     }
 }
 
@@ -371,4 +372,102 @@ fn rex_doctor_marks_a_server_version_nobody_checked() {
         let report = doctor_report(wire::Verdict::Healthy, vec![device]);
         assert!(!rex::doctor(&report).unwrap().text.contains("untested"));
     }
+}
+
+#[test]
+fn rex_doctor_words_the_resume_states_the_details_page_shows() {
+    use spaceport_backend::resume::{Gap, Reason, Report, Resume, Terminal};
+    let mut device = doctor_device("d1", wire::State::Live);
+    device.resume = Some(Report {
+        session_id: "session:web".into(),
+        label: "web".into(),
+        terminals: vec![
+            Terminal {
+                block_id: "b-4f2a".into(),
+                label: Some("claude".into()),
+                resume: Resume::Expected {
+                    program: "claude".into(),
+                },
+            },
+            Terminal {
+                block_id: "b-9c31".into(),
+                label: Some("vim".into()),
+                resume: Resume::Shell {
+                    program: "vim".into(),
+                    reason: Reason::Untrusted,
+                },
+            },
+            Terminal {
+                block_id: "b-1c07".into(),
+                label: None,
+                resume: Resume::Unknown { gap: Gap::NoRecord },
+            },
+        ],
+    });
+    let mut report = doctor_report(wire::Verdict::Healthy, vec![device]);
+    report.next_steps = vec!["resume is a hint — check the panes after a restart".into()];
+    let output = rex::doctor(&report).unwrap();
+    let lines: Vec<&str> = output.text.lines().collect();
+    let resume = lines
+        .iter()
+        .position(|line| line.starts_with("  resume  "))
+        .unwrap_or_else(|| panic!("no resume line: {lines:?}"));
+    assert_eq!(
+        lines[resume],
+        "  resume  web · 1 expected to resume  1 will return as a shell  1 unknown"
+    );
+    assert_eq!(
+        lines[resume + 1],
+        "    claude  b-4f2a  expected to resume  — chosen and trusted"
+    );
+    assert_eq!(
+        lines[resume + 2],
+        "    vim  b-9c31  will return as a shell  — the rule that saved it no longer trusts it"
+    );
+    // A terminal the roster labelled nothing is named by its block id.
+    assert_eq!(
+        lines[resume + 3],
+        "    b-1c07  b-1c07  unknown  — no saved record for this terminal"
+    );
+    assert_eq!(
+        lines.last(),
+        Some(&"next  resume is a hint — check the panes after a restart")
+    );
+}
+
+/// The resumed report names the terminal, its program and its state, and
+/// holds no field a saved command, a reported command or a path could reach a
+/// caller through.
+#[test]
+fn the_doctors_resume_section_has_no_place_for_a_command_or_path() {
+    use spaceport_backend::resume::{Report, Resume, Terminal};
+    let mut device = doctor_device("d1", wire::State::Live);
+    device.resume = Some(Report {
+        session_id: "session:web".into(),
+        label: "web".into(),
+        terminals: vec![Terminal {
+            block_id: "b-4f2a".into(),
+            label: Some("claude".into()),
+            resume: Resume::Expected {
+                program: "claude".into(),
+            },
+        }],
+    });
+    let report = doctor_report(wire::Verdict::Healthy, vec![device]);
+    let output = rex::doctor(&report).unwrap();
+    let terminal = &output.json["devices"][0]["resume"]["terminals"][0];
+    let mut keys: Vec<&String> = terminal
+        .as_object()
+        .unwrap_or_else(|| panic!("a terminal is an object"))
+        .keys()
+        .collect();
+    keys.sort();
+    assert_eq!(keys, ["block_id", "label", "resume"]);
+    let mut keys: Vec<&String> = terminal["resume"]
+        .as_object()
+        .unwrap_or_else(|| panic!("a state is an object"))
+        .keys()
+        .collect();
+    keys.sort();
+    assert_eq!(keys, ["program", "state"]);
 }

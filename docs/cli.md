@@ -739,10 +739,32 @@ and the refused ones, each with its reason, on a `refused` line; a device with
 nothing to offer has no `can` line. Abilities are read when the report is
 made, so a reconnect or a new server instance recomputes them.
 
-Nothing in a report quotes the device: no address, path, account, host or
+Each device also carries `resume`, when the app holds a read of the selected
+workspace's saved resume records: what Rex expects to do with each terminal's
+program after a server restart. The text puts it under the device as
+`resume  web · 1 expected to resume  1 will return as a shell  1 unknown` and
+one row per terminal, `claude  b-4f2a  expected to resume  — chosen and
+trusted`. The three states are `expected to resume` (a saved record is chosen
+and trusted), `will return as a shell` (a record exists and Rex would not
+restore it, with the reason in plain words) and `unknown` (no record, or the
+read failed, including a server with no `program_resume_records` method). The
+same report words the pane details page in the app, so the two cannot
+disagree. Resume is a hint Rex may ignore: a restart, a changed rule or a busy
+program can still change the outcome, so the report adds one next step,
+`resume is a hint — check the panes after a restart`.
+
+`resume` names the selected workspace and each terminal's own label, which is
+what a reader asked for, and never the saved `command`, the `reported_command`
+or a path: the client keeps the program name, the trust result and the reason
+and drops the rest as it parses the reply, so nothing of it reaches the model,
+a log, this output or an error. A device the app read no workspace for carries
+no `resume` field at all.
+
+Nothing else in a report quotes the device: no address, path, account, host or
 instance ID, session label or terminal cell appears, only kinds, counts and
-durations. `--json` carries the same report with `"schema": 2`, which changes
-only when a field's shape or meaning does. Exit 0 answers a healthy or degraded
+durations. `--json` carries the same report with `"schema": 3`, which changes
+only when a field's shape or meaning does; schema 3 adds the optional `resume`
+report. Exit 0 answers a healthy or degraded
 read (including a single device that is merely disconnected), 1 means at least
 one device failed, so a mixed or partial answer is a failure a script must
 handle, 4 means there is nothing to explain, 5 means `--device` matched no

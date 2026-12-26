@@ -11,6 +11,7 @@ mod layout;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use layout::{end_session, transfer_window};
 mod projection;
+mod resume;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod screens;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
