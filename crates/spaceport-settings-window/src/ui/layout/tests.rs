@@ -1,3 +1,5 @@
+// ABOUTME: Checks shared Settings rows with labels, descriptions and controls.
+// ABOUTME: Measures wrapping and verifies the help that screen readers announce.
 #![allow(clippy::unwrap_used)]
 //! The shared layout is one path: a catalogued row and a row built from data
 //! draw the same title, description and trailing control in the same places,
@@ -31,14 +33,37 @@ impl Render for Rows {
                     .description(message(described.description, &[]))
                     .control(toggle(&theme, "data-toggle", true, true)),
             )
-            .child(row(look, &catalog::STATUS_THEME))
+            .child(row(look, &catalog::STATUS_THEME).control(wide_control("theme-control")))
             .child(data_row(look, "tagged-row", "Tagged").tag(Source::Spaceport))
             .child(
                 data_row(look, "disabled-row", "Disabled")
                     .description("Original")
-                    .disabled("Read-only here"),
+                    .disabled("Read-only here")
+                    .control(wide_control("disabled-control")),
             )
     }
+}
+
+fn wide_control(id: &'static str) -> Div {
+    div()
+        .debug_selector(move || id.into())
+        .w(px(360.))
+        .h(px(24.))
+}
+
+#[gpui::test]
+fn wide_controls_wrap_for_help_but_leave_a_short_title_inline(cx: &mut TestAppContext) {
+    let (_, cx) = cx.add_window_view(|_, _| Rows);
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let reason = cx.debug_bounds("disabled-row-reason").unwrap();
+    let control = cx.debug_bounds("disabled-control").unwrap();
+    assert!(
+        control.top() >= reason.bottom(),
+        "{control:?} below {reason:?}"
+    );
+    let title = cx.debug_bounds("status-theme-title").unwrap();
+    let theme = cx.debug_bounds("theme-control").unwrap();
+    assert!(theme.left() >= title.right(), "{theme:?} beside {title:?}");
 }
 
 /// The last frame's accessibility tree, drawn with accessibility on.
