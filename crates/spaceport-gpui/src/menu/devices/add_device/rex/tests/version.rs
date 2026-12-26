@@ -186,3 +186,15 @@ fn a_device_with_no_roster_draws_no_version_line(cx: &mut TestAppContext) {
         "a device that named no version is marked untested"
     );
 }
+
+/// The version is the peer's own text: an overlong one is cut to the row's
+/// length rather than dropped.
+#[gpui::test]
+fn an_overlong_version_is_cut_to_a_line_rather_than_dropped(cx: &mut TestAppContext) {
+    let long = "9".repeat(64);
+    let (_, cx) = picker(&[("lab", "Lab")], &[("lab", long.as_str(), 31)], cx);
+    assert!(
+        cx.debug_bounds("rex-device-version-0").is_some(),
+        "an overlong version is cut, not dropped"
+    );
+}
