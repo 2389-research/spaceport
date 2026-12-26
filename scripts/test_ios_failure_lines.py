@@ -153,5 +153,38 @@ class FailureLineTests(unittest.TestCase):
         self.assertEqual(result.stdout, ROW_LINE + "\n")
 
 
+class SimulatorVerdictTests(unittest.TestCase):
+    def finish_run(self, status, log):
+        # Replay the workflow after its simulator retry loop with the final
+        # xcodebuild status and log. Keep the real diagnostic in the path.
+        root = SCRIPT.resolve().parents[1]
+        workflow = (root / ".github/workflows/ios-pr-tests.yml").read_text()
+        finish = workflow.split("\n          done\n", 1)[1].split("\n      - name:", 1)[0]
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            (work / "scripts").symlink_to(root / "scripts", target_is_directory=True)
+            (work / "target").mkdir()
+            (work / "target/ios-unit-tests.log").write_text(log)
+            return subprocess.run(
+                ["bash", "-euo", "pipefail", "-c",
+                 'status=$1; udid=fixture; GITHUB_STEP_SUMMARY=summary\n' + finish,
+                 "verdict", str(status)],
+                cwd=work, capture_output=True, text=True, check=False,
+            )
+
+    def test_passing_ui_suite_cannot_hide_a_failed_unit_suite(self):
+        result = self.finish_run(
+            65, ROW_FAILURE + "\nTest Suite 'Selected tests' failed at 2026-12-25 21:29:30.158.\n"
+            "Test Suite 'Selected tests' passed at 2026-12-25 21:31:06.498.\n** TEST FAILED **\n",
+        )
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn(ROW_LINE, result.stdout)
+        self.assertNotIn("XCTAssert", result.stdout)
+
+    def test_successful_xcodebuild_passes(self):
+        result = self.finish_run(0, "** TEST SUCCEEDED **\n")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
