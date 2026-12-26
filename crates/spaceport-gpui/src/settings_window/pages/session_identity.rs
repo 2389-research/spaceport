@@ -1,3 +1,5 @@
+// ABOUTME: Connects Session identity controls to the Settings draft.
+// ABOUTME: Shows live previews and writes confirmed values to local overrides.
 //! Session identity: the page's six controls and its preview are drawn by
 //! `spaceport-settings-window`; this hands it the values the window's draft
 //! holds, paints the focused pane's badge from them, and writes them when its
@@ -220,7 +222,7 @@ impl SettingsWindow {
             self.save_kind_with_snapshot(
                 move || write(committed, wanted).map(|()| None),
                 move || load(),
-                false,
+                None,
                 Kind::SessionIdentity,
                 cx,
             );
@@ -240,7 +242,7 @@ impl SettingsWindow {
                     .map_err(crate::Error::from)
             },
             load,
-            false,
+            None,
             Kind::SessionIdentity,
             cx,
         );

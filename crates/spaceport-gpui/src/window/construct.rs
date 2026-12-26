@@ -189,7 +189,6 @@ impl SpaceportWindow {
             pending_images: Vec::new(),
             pending_input: Default::default(),
             pending_navigation: None,
-            pending_preference: None,
             pending_releases: Vec::new(),
             pending_resize: None,
             pending_toast: None,

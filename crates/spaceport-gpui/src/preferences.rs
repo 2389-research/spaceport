@@ -20,20 +20,11 @@ use worker::Worker;
 impl SpaceportWindow {
     /// Write one setting off the UI thread, then reload so the window shows
     /// what the file now says rather than what was clicked.
-    ///
-    /// A click made while the theme picker saves its theme is held instead:
-    /// the reload would put a theme the user did not ask for back on screen,
-    /// and the picker is what owns the file until its save is reconciled.
     pub(crate) fn save_preference(
         &mut self,
         save: impl FnOnce() -> crate::Result<()> + Send + 'static,
         cx: &mut Context<Self>,
     ) {
-        if self.theme_save_in_flight() {
-            // Only the latest click matters: it holds the value chosen last.
-            self.pending_preference = Some(Box::new(save));
-            return;
-        }
         if self.config_load.is_some() {
             // A combined write and reload would be refused here, discarding
             // the click. The config lock serializes the write with other
@@ -72,18 +63,6 @@ impl SpaceportWindow {
         {
             None
         }
-    }
-
-    /// Saves the click a theme save held back, now that nothing else owns the
-    /// config file. The picker calls this as its save is reconciled.
-    pub(crate) fn save_held_preference(&mut self, cx: &mut Context<Self>) {
-        if self.theme_save_in_flight() {
-            return;
-        }
-        let Some(save) = self.pending_preference.take() else {
-            return;
-        };
-        self.save_preference(save, cx);
     }
 
     pub(crate) fn write_preference(

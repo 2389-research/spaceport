@@ -446,7 +446,7 @@ same root, so it listens where the app connects:
   settings.
 - `spaceport/config.local.toml` contains your persistent overrides. Edit this
   file; omitted keys inherit the managed defaults, nested tables merge key by
-  key, and arrays replace rather than append. Theme-picker saves also go here.
+  key, and arrays replace rather than append. Theme saves also go here.
 
 Close older GPUI versions before upgrading: they still write theme changes to
 the old managed path rather than the local override file.
@@ -468,8 +468,8 @@ Font sizes use logical pixels (finite 8..48), not typographic points. Saving
 usually within half a second. Font family, font size, theme, and layout changes
 apply together; invalid edits keep the last valid settings and show a load
 error.
-Reload waits while a theme preview/save is active. The manual GUI config reload
-action remains available; daemon config reload is separate.
+Reload waits while a Settings theme draft or save is active. The manual GUI
+config reload action remains available; daemon config reload is separate.
 
 Settings opens a separate, reusable native window with **Appearance, Fonts,
 Indicators, Sound, Notifications, Integrations, Plugins, Code, and General** in
@@ -600,7 +600,7 @@ file is refused. Save success
 is separate from the local daemon reload request, which is reported as queued,
 not acknowledged. Opening Preferences, its Reload button, and the daemon's reload
 signal reread the local file. Debounced disk polling also reloads saved changes,
-deferring reloads during active settings saves and font/theme picker operations.
+deferring reloads during active settings saves and font chooser operations.
 On Windows shared
 settings are readable, but shared-file writes are unsupported; native settings
 remain editable through the Windows-capable local override writer.
@@ -2506,15 +2506,10 @@ it), so the app's own F6, F11, and tab keys carry its Ctrl prefix.
   while a background writer coalesces the latest size for each font. Save failures
   appear in the Settings footer and restore the previous size. Both families
   and sizes save to the local GUI overrides file and reload in all windows.
-- A searchable theme picker previews the available names from built-ins and
-  Herdr/Ghostty theme folders. Selecting a theme applies and saves it while
+- The Themes row opens Settings on its searchable theme grid, which lists
+  built-ins and the Herdr/Ghostty theme folders. Picking a theme previews it in
+  Settings, open app windows, and Logs; closing Settings saves the choice while
   preserving other GUI config settings and comments.
-  The star at a row's end pins that theme above the rest, searches included;
-  clicking it again unpins it. Starring neither previews nor applies a theme.
-  The list is saved as `favorite_themes` in `spaceport/config.local.toml`, without
-  reloading the window, so the theme being previewed stays on screen. Each
-  star is applied to the list the file holds when it is written, so stars
-  made in another window's picker stay.
 - Right-click spaces for Rename, Note... on a Git checkout on a branch, and
   Close (Close group on a repository's only non-linked parent while linked
   worktrees sharing its `worktree.key` are open; a parent beside another parent

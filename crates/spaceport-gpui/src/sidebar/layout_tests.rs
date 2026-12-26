@@ -695,7 +695,6 @@ pub(crate) fn fixture_window(
         config_load: None,
         config_watch: None,
         config_load_revision: 0,
-        pending_preference: None,
         notice_overflow: Default::default(),
         overview: Default::default(),
         viewport_width: 0.,

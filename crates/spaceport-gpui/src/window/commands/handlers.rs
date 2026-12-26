@@ -252,7 +252,11 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Run {
-        self.open_theme_picker(window, cx);
+        // The theme command lands in the Settings window's Theme page, whose
+        // search holds the keyboard it opens with; the menu picker's page is
+        // not this command's answer any more.
+        self.dismiss_menu(window, cx);
+        crate::settings_window::open_theme(cx.entity().downgrade(), cx);
         Run::Done
     }
 

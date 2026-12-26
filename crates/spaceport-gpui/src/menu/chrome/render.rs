@@ -202,8 +202,6 @@ impl SpaceportWindow {
             panel = panel.child(self.render_pane_menu(cx));
         } else if page == Page::Keybinds {
             panel = panel.child(self.render_keybinds(cx));
-        } else if page == Page::Themes {
-            panel = panel.child(self.render_theme_picker(cx));
         } else if page == Page::AmbientStyle {
             panel = panel.child(self.render_ambient_picker(layer.viewport, cx));
         } else if page == Page::Palette {
@@ -265,7 +263,6 @@ impl SpaceportWindow {
                 | Page::RexTab
                 | Page::Tab
                 | Page::TabPanes
-                | Page::Themes
                 | Page::VersionMismatch
                 | Page::Workspace => {}
             }

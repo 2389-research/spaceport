@@ -145,8 +145,15 @@ a hook or widen an allowance to get past one.
   for segmented controls in `spaceport-settings-window/src/ui.rs` and the Tabs & panes page at minimum and normal widths.
   Run `cargo test --locked -p spaceport-gpui --bin spaceport -- menu::devices:: rex:: settings_window::controls::tests::rex_flag`
   on macOS and Linux for Add Device, the saved catalog, cancellation, window ownership and Settings.
+  Run `cargo test --locked -p spaceport-gpui --bin spaceport -- settings_window::tests::shared_save_queue`.
+  On Unix this checks local reloads across window changes in `settings_window/persistence.rs` and `settings_window/themes.rs`.
+  It covers queued edits in `spaceport-settings/src/save_queue.rs` and shared theme drafts awaiting close.
+  It checks the fallback target in `settings_window/source.rs` after a window closes.
+  Run `cargo test --locked -p spaceport-gpui --bin spaceport -- settings_window::tests::theme_drafts`.
+  This checks Themes commands during window creation in `settings_window.rs`.
   On macOS, run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui native_local_controls -- --ignored`
   for the real Settings window and restart boundary in `src/settings_window/native/core_opt_in.rs`.
+  It also checks that Themes opens Settings in `src/smoke_local_controls.rs`.
   The same run clicks explicit links in `src/smoke_local_controls/links.rs` and checks which ask first.
   Set `HERDR_TEST_LOCAL_CONTROLS_CAPTURE` to a private absolute directory for that run to capture the close question
   from `src/smoke_local_controls/close_prompt.rs`.

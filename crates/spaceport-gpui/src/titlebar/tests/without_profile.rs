@@ -32,7 +32,6 @@ fn local_controls_open_without_profile(cx: &mut TestAppContext) {
     });
     for (command, destination) in [
         (crate::controls::Command::Keybinds, Page::Keybinds),
-        (crate::controls::Command::Themes, Page::Themes),
         (crate::controls::Command::About, Page::About),
     ] {
         cx.update(|window, cx| {
@@ -55,4 +54,17 @@ fn local_controls_open_without_profile(cx: &mut TestAppContext) {
     });
     cx.run_until_parked();
     assert_eq!(cx.update(|_, cx| cx.windows().len()), before + 1);
+    // The theme command reuses that Settings window rather than opening a menu
+    // page here; its Theme page and focused search are the Settings suite's.
+    cx.update(|window, cx| {
+        window.dispatch_action(
+            Box::new(crate::RunCommand {
+                command: crate::controls::Command::Themes,
+            }),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    assert_eq!(cx.update(|_, cx| cx.windows().len()), before + 1);
+    view.read_with(cx, |view, _| assert!(view.menu.page.is_none()));
 }

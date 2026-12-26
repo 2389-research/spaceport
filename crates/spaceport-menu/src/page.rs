@@ -71,7 +71,6 @@ pub enum Page {
     Tab,
     /// The panes of the tab in use, to go to one from the keyboard.
     TabPanes,
-    Themes,
     Update,
     /// A daemon refused the handshake until one side is updated.
     VersionMismatch,

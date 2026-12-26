@@ -76,7 +76,6 @@ pub fn name(page: Page) -> SharedString {
         Page::RexTab => fl!("menu-page-rex-tab"),
         Page::Tab => fl!("menu-page-tab"),
         Page::TabPanes => fl!("menu-page-tab-panes"),
-        Page::Themes => fl!("menu-page-themes"),
         Page::VersionMismatch => fl!("menu-page-version-mismatch"),
         Page::Workspace => fl!("menu-page-workspace"),
     })

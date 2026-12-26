@@ -23,7 +23,7 @@ pub(super) async fn open_settings(
     cx: &mut AsyncApp,
 ) -> Result<WindowHandle<SettingsWindow>> {
     let weak = source.update(cx, |_, _, cx| cx.entity().downgrade())?;
-    cx.update(|cx| open_with(weak, cx, |view, _, cx| view.initialize_controls(cx)));
+    cx.update(|cx| open_with(weak, cx, |view, _, cx| view.initialize_controls(cx), None));
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
         let opened = cx.update(|cx| {
@@ -164,7 +164,6 @@ pub(crate) async fn verify_native(
                 view.menu.page,
                 view.focus.is_focused(window),
                 view.input_probe,
-                view.theme_save_in_flight(),
             ))?
         );
         cx.background_executor()

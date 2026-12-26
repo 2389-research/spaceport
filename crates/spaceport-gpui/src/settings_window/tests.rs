@@ -141,7 +141,7 @@ pub(super) fn fixture() -> Loaded {
 }
 
 fn open_fixture(source: WeakEntity<SpaceportWindow>, cx: &mut App) {
-    open_with(source, cx, |_, _, _| {});
+    open_with(source, cx, |_, _, _| {}, None);
 }
 
 pub(super) fn skill_fixture(

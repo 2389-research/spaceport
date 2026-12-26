@@ -10,7 +10,7 @@
 //! writes `[sidebar] ambient` first and `ambient_colour_studies` after it only
 //! when a tile's colour disc changed the list, and every dismissal puts back
 //! the style and the list that were in force when the gallery opened without
-//! writing: the same preview-then-commit the theme picker keeps, and the #1218
+//! writing: the same preview-then-commit the Settings theme grid keeps, and the #1218
 //! rule that closing a picker never saves.
 // i18n: migrated
 use crate::{

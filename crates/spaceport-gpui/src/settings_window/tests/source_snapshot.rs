@@ -42,15 +42,14 @@ fn the_snapshot_follows_the_source_and_forgets_its_connection_when_it_closes(
     cx.update(|cx| {
         assert!(settings.read(cx).unwrap().source_window.hosts.is_empty());
     });
-    // A host connects, its picker opens and a listing starts: the source says
-    // so by notifying, which is what Settings follows.
+    // A host connects and a listing starts: the source says so by
+    // notifying, which is what Settings follows.
     cx.update(|cx| {
         source
             .update(cx, |view, _, cx| {
                 let endpoint = &mut view.endpoints[0];
                 endpoint.connection.target = target.clone();
                 endpoint.live_mut().status = crate::state::ConnectionStatus::Connected;
-                view.menu.page = Some(crate::menu::Page::Themes);
                 view.integrations.busy = true;
                 cx.notify();
             })
@@ -61,7 +60,6 @@ fn the_snapshot_follows_the_source_and_forgets_its_connection_when_it_closes(
         assert_eq!(view.source_window.hosts.len(), 1);
         assert_eq!(view.source_window.hosts[0].target, target);
         assert_eq!(view.source_window.target, Some(target.clone()));
-        assert!(view.source_window.theme_page_open);
         assert!(view.source_window.integrations_busy);
     });
     // Closing the window ends everything that described a live connection and
@@ -75,7 +73,6 @@ fn the_snapshot_follows_the_source_and_forgets_its_connection_when_it_closes(
     cx.update(|cx| {
         let view = settings.read(cx).unwrap();
         assert!(view.source_window.hosts.is_empty());
-        assert!(!view.source_window.theme_page_open);
         assert!(!view.source_window.integrations_busy);
         assert_eq!(view.source_window.target, Some(target));
     });
