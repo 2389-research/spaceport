@@ -164,6 +164,20 @@ if [[ ${2:-} == --devices ]]; then
       cargo test --locked -p spaceport-gpui --features integration-test --test live_gui \
       rex_device::native_rex_input -- --ignored --exact --nocapture
   )
+  # Two workspaces made only to be ended, one in each launch.
+  for name in release-notes api-tests; do
+    probe new --shell=none --cwd "$root/home" --json "$name" -- /bin/bash --noprofile --norc -i >"ending-$name.json"
+  done
+  (
+    cd "$repo"
+    export HERDR_TEST_TMPDIR=/tmp
+    SPACEPORT_REX_TEST_HOST="unix://$sock" \
+      SPACEPORT_REX_TEST_ENDING="$(jq -er .session_id "$root/ending-release-notes.json")" \
+      SPACEPORT_REX_TEST_ENDING_SECOND="$(jq -er .session_id "$root/ending-api-tests.json")" \
+      cargo test --locked -p spaceport-gpui --features integration-test --test live_gui \
+      rex_device::native_rex_end -- --ignored --exact --nocapture
+  )
+  read_roster | jq -e --arg sid "$sid" '[.sessions[].session_id] == [$sid]'
   # macOS denies /usr/bin/login in this sandbox. Once Spaceport creates
   # its workspace, open a second tab there with an explicit shell.
   if [[ -n ${SPACEPORT_REX_TEST_HOST:-} && -n ${SPACEPORT_REX_TEST_SESSION:-} ]]; then

@@ -5,7 +5,7 @@ use super::*;
 #[test]
 #[ignore = "requires a verified Linux SSH target running Rex with at least one terminal"]
 fn native_rex_device() {
-    run_device(None, None, None);
+    run_device(None, None, None, None);
 }
 
 #[test]
@@ -18,6 +18,7 @@ fn native_rex_hosts() {
             std::env::var("SPACEPORT_REX_TEST_HOST_TWO").unwrap(),
             std::env::var("SPACEPORT_REX_TEST_SESSION").unwrap(),
         )),
+        None,
     );
 }
 
@@ -30,6 +31,7 @@ fn native_rex_input() {
             std::env::var("SPACEPORT_REX_TEST_BLOCK").unwrap(),
             std::env::var("SPACEPORT_REX_TEST_SECOND").unwrap(),
         )),
+        None,
         None,
         None,
     );
@@ -45,6 +47,22 @@ fn native_rex_graphics() {
             std::env::var("SPACEPORT_REX_TEST_GRAPHICS").unwrap(),
         )),
         None,
+        None,
+    );
+}
+
+/// Ends one workspace in each launch. Both must be created for this test.
+#[test]
+#[ignore = "requires two disposable workspaces on a private Rex server, which it ends"]
+fn native_rex_end() {
+    run_device(
+        None,
+        None,
+        None,
+        Some([
+            std::env::var("SPACEPORT_REX_TEST_ENDING").unwrap(),
+            std::env::var("SPACEPORT_REX_TEST_ENDING_SECOND").unwrap(),
+        ]),
     );
 }
 
@@ -52,6 +70,7 @@ fn run_device(
     input: Option<(String, String, String)>,
     graphics: Option<(String, String)>,
     hosts: Option<(String, String)>,
+    ending: Option<[String; 2]>,
 ) {
     let target = std::env::var("SPACEPORT_REX_TEST_HOST").unwrap();
     let mut isolated = Isolated {
@@ -76,6 +95,10 @@ fn run_device(
             command
                 .env("SPACEPORT_REX_TEST_HOST_TWO", second)
                 .env("SPACEPORT_REX_TEST_SESSION", session);
+        }
+        if let Some([first, second]) = &ending {
+            let session = if step == "add" { first } else { second };
+            command.env("SPACEPORT_REX_TEST_ENDING", session);
         }
         if let Some((session, block, second)) = &input {
             command

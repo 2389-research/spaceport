@@ -141,6 +141,7 @@ a hook or widen an allowance to get past one.
   for `src/menu/devices/add_device/rex/native.rs` and `tests/live_gui/rex_device.rs`.
   This requires a running Rex server with a terminal. It verifies Add Device, passive screens and reconnect across launches.
   Run `probe-rex-macos.sh /absolute/path/to/rex --devices` for the local socket, typing, splits and reconnect.
+  The same run ends two workspaces it made on its private server, in `native/end.rs`, and checks the server's list.
   Set `SPACEPORT_REX_TEST_HOST` and `SPACEPORT_REX_TEST_SESSION` for an approved disposable SSH session to test both targets.
   This checks `native/hosts.rs` and `rex/workspace.rs`. Only the private local fixture receives a workspace request.
   Set `HERDR_TEST_LOCAL_CONTROLS_CAPTURE` to a private absolute directory to capture the Devices picker at both widths.

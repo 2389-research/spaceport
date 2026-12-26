@@ -4,6 +4,7 @@ use super::*;
 use crate::smoke::{draw, key, with_root};
 use anyhow::{Context as _, Result, ensure};
 use std::time::{Duration, Instant};
+mod end;
 mod graphics;
 mod hosts;
 mod input;
@@ -161,6 +162,12 @@ impl Devices {
             .context("device connection")?;
         if let Ok(second) = std::env::var("SPACEPORT_REX_TEST_HOST_TWO") {
             return hosts::exercise(handle, cx, &target, &second).await;
+        }
+        if let Ok(session) = std::env::var("SPACEPORT_REX_TEST_ENDING") {
+            end::exercise(handle, cx, &session).await?;
+            handle.update(cx, |view, _, cx| view.disconnect_rex(&target, cx))?;
+            cx.update(Devices::finish_input).await;
+            return Self::check_saved(cx, &target);
         }
         capture_picker(handle, cx).await?;
         handle.update(cx, |view, window, cx| -> Result<()> {
