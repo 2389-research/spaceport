@@ -731,7 +731,7 @@ impl Render for CoreTerminalView {
             .min_w_0()
             .overflow_hidden()
             .child(self.terminal_canvas(cx))
-            .children(self.render_composition())
+            .children(self.render_composition(cx))
             .when_some(pane.and_then(|pane| pane.veil), |body, veil| {
                 body.child(
                     div()
