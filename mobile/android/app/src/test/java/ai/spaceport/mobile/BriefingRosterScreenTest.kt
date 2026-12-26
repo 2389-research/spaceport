@@ -148,9 +148,10 @@ private fun List<BriefingRosterItem>.sessions(): List<BriefingRosterItem.Session
 private fun List<BriefingRosterItem>.notes(): List<String> =
     filterIsInstance<BriefingRosterItem.Note>().map { it.text }
 
-/** The answer of a Terminal request the fixture means to be ready. */
-private fun opened(choice: BriefingTerminalChoice): BriefingTerminalChoice.Ready =
+/** Complete an approved Terminal request for the roster, shortcut and return fixtures. */
+internal fun opened(choice: BriefingTerminalChoice): BriefingTerminalChoice.Ready =
     requireNotNull(choice as? BriefingTerminalChoice.Ready) { "the request opened no terminal: $choice" }
+        .also { it.beginVisit() }
 
 /** The refusal a Terminal request leaves when the fixture expects none to open. */
 private fun withheld(choice: BriefingTerminalChoice): BriefingRefusal =

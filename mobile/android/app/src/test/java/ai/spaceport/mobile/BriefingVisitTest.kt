@@ -163,8 +163,9 @@ private fun ready(route: BriefingRoute?): BriefingRoute.Ready =
     requireNotNull(route as? BriefingRoute.Ready) { "the row routed to no pane: $route" }
 
 /** The answer of a Terminal request the fixture means to open. */
-private fun opened(terminal: BriefingTerminal): BriefingTerminal.Opened =
-    requireNotNull(terminal as? BriefingTerminal.Opened) { "the request opened no terminal: $terminal" }
+private fun opened(terminal: BriefingTerminal): BriefingTerminal.Ready =
+    requireNotNull(terminal as? BriefingTerminal.Ready) { "the request opened no terminal: $terminal" }
+        .also { it.beginVisit() }
 
 /** The answer of a return the fixture means to have a visit for. */
 private fun left(back: BriefingReturn?): BriefingReturn =
@@ -478,7 +479,7 @@ class BriefingVisitTest {
     fun nothingAVisitAnswersPrintsWhatItNames() {
         val visit = BriefingVisit()
         val choice = named(visit.tap(reading(), view()))
-        val terminal = visit.enter(view(), position = 4)
+        val terminal = opened(visit.enter(view(), position = 4))
         val back = left(visit.back(view(), GENERATION))
         val texts = listOf(
             choice.toString(),

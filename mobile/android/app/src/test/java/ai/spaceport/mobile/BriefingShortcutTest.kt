@@ -143,10 +143,6 @@ private fun requested(answer: BriefingShortcutAnswer): BriefingTerminalChoice =
         "the shortcut was passed instead of answered: $answer"
     }
 
-/** The answer of a Terminal request the fixture means to be ready. */
-private fun opened(choice: BriefingTerminalChoice): BriefingTerminalChoice.Ready =
-    requireNotNull(choice as? BriefingTerminalChoice.Ready) { "the request opened no terminal: $choice" }
-
 /** The reason a Terminal request was withheld, for a fixture that expects none to open. */
 private fun withheld(choice: BriefingTerminalChoice): BriefingRefusal =
     requireNotNull((choice as? BriefingTerminalChoice.Withheld)?.reason) { "the request withheld nothing: $choice" }
@@ -155,6 +151,30 @@ private fun withheld(choice: BriefingTerminalChoice): BriefingRefusal =
 private data class WithheldCase(val name: String, val reason: BriefingRefusal, val words: String)
 
 class BriefingShortcutTest {
+    @Test
+    fun cancellingADraftWarningKeepsTheSelectionAndLetsBothTerminalActionsRetry() {
+        val placed = placedTwins()
+        val (first, second) = placed.observations
+        val screen = BriefingRosterScreen(BriefingOpened(BOOT, PANE))
+        screen.prepare(placed, GENERATION, OBSERVED.toLong())
+        fun shortcut() =
+            requested(briefingRosterShortcut(SHORTCUT, false, screen, PROFILE, placed, GENERATION, keyOf(second)))
+
+        // Cancel never runs the open callback. Neither request may take the visit before that.
+        assertTrue(shortcut() is BriefingTerminalChoice.Ready)
+        assertFalse(screen.awaitingReturn())
+        assertEquals(RosterSelection(keyOf(first), GENERATION), screen.selection(GENERATION))
+        val button = screen.openTerminal(PROFILE, placed, GENERATION)
+        assertEquals(PANE, (button as BriefingTerminalChoice.Ready).row.id)
+        assertFalse(screen.awaitingReturn())
+        val roster = screen.prepare(placed, GENERATION, OBSERVED.toLong()) as BriefingList.Read
+        assertEquals(listOf(true, false), roster.rows.map { it.chosen })
+
+        assertEquals(OTHER_PANE, opened(shortcut()).row.id)
+        assertTrue(screen.awaitingReturn())
+        assertEquals(keyOf(second), screen.selection(GENERATION)?.key)
+    }
+
     @Test
     fun theShortcutIsControlEnterWithNoOtherModifier() {
         assertTrue("Control and Enter is the shortcut", briefingTerminalShortcut(SHORTCUT))

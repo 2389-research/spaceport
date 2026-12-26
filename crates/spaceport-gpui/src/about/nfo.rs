@@ -227,7 +227,7 @@ impl SpaceportWindow {
 
     /// Worktree builds are throwaway; name the branch that produced this one.
     pub(super) fn render_about_build(&self, ink: RowInk) -> Option<Div> {
-        (env!("HERDR_BUILD_WORKTREE") == "1").then(|| {
+        self.about.worktree.then(|| {
             let pr = env!("HERDR_BUILD_PR");
             div()
                 .debug_selector(|| "about-build".into())
