@@ -528,7 +528,10 @@ extension SessionScreen {
     /// replacement session, generated input or replay. A projection that moved
     /// on, or a connection that can no longer accept the walk, leaves the person
     /// in Briefing.
-    private func openBriefingTerminal(_ route: BriefingRoute<BriefingRosterKey?>) {
+    ///
+    /// The app-target tests call this directly to check that a refused walk
+    /// forgets the connection's return record, so it is not private.
+    func openBriefingTerminal(_ route: BriefingRoute<BriefingRosterKey?>) {
         guard let view = connection.view, connection.acceptsInput(from: presentation),
               sidebarRequest == nil,
               case let .ready(verified) = BriefingRouteOutcome(selecting: route.selection, in: view,
