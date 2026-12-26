@@ -1,11 +1,14 @@
 // ABOUTME: Read one terminal's Rex resume record and keep only what may be shown.
 // ABOUTME: The saved command, what it reported and its paths are dropped at the parse.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::Reply;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::{Error, Object, Result, lua_list};
 use serde::Deserialize;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use spaceport_backend::resume::{Gap, MAX_RECORDS, Reason, Resume, valid_program};
 
-#[cfg(test)]
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
 mod tests;
 
 /// The block event Rex names when a terminal's resume record changes. Only
@@ -18,6 +21,7 @@ pub(crate) const RESUME_CHANGED: &str = "terminal.program_resume_changed";
 /// The record fields this client reads. Everything else the server sends —
 /// `command`, `reported_command`, `paths` — is parsed past and dropped, so no
 /// model, log, cache or error text can carry it.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[derive(Deserialize)]
 struct Record {
     #[serde(default)]
@@ -30,6 +34,7 @@ struct Record {
     trusted: bool,
 }
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[derive(Deserialize)]
 struct Records {
     #[serde(default, deserialize_with = "lua_list")]
@@ -39,6 +44,7 @@ struct Records {
 /// Reduce one `program_resume_records` reply to what Spaceport keeps. A reply
 /// that names no record is [`Resume::Unknown`], and so is one whose record is
 /// not the one Rex would run.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(super) fn record(reply: &Reply) -> Result<Resume> {
     let Records { records } = reply.decode()?;
     if records.len() > MAX_RECORDS {
@@ -76,6 +82,7 @@ pub(super) fn record(reply: &Reply) -> Result<Resume> {
 /// reason Rex named that Spaceport does not know keeps the record's state and
 /// says so, rather than pretending it was no reason at all; a reply that names
 /// none falls back to what the record's own shape already says.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn reason(text: Option<&str>, otherwise: Reason) -> Reason {
     match text {
         Some("untrusted") => Reason::Untrusted,
