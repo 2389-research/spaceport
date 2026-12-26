@@ -28,9 +28,9 @@ internal sealed interface BriefingTerminalChoice {
     /**
      * The route verified the selected row's pane in this projection and [row] is the existing
      * walk's own record of that exact pane, so the caller hands it to the same `open` an agent
-     * visit already takes. Nothing is focused or sent here.
+     * visit already takes. Call [beginVisit] only when that open proceeds.
      */
-    data class Ready(val row: AgentRow, val route: BriefingRoute.Ready) : BriefingTerminalChoice
+    class Ready(val row: AgentRow, val route: BriefingRoute.Ready, val beginVisit: () -> Unit) : BriefingTerminalChoice
 
     /** The selected row gives no terminal now, for [reason]; the row stays the person's to read. */
     data class Withheld(val reason: BriefingRefusal) : BriefingTerminalChoice
@@ -174,7 +174,6 @@ internal class BriefingRosterScreen(
             visit.openTerminal(view, generation, position, detail = detail != null, draft = draft),
             host,
             view,
-            generation,
         )
 
     /**
@@ -212,7 +211,6 @@ internal class BriefingRosterScreen(
             ),
             host,
             view,
-            generation,
         )
     }
 
@@ -266,19 +264,14 @@ internal class BriefingRosterScreen(
         terminal: BriefingTerminal,
         host: HostProfile,
         view: MobileView,
-        generation: Long,
     ): BriefingTerminalChoice =
         when (terminal) {
-            is BriefingTerminal.Opened -> {
+            is BriefingTerminal.Ready -> {
                 val row = briefingTerminalRow(host, view, terminal.route.destination)
                 if (row == null) {
-                    // A ready route places its pane, so a walk is built for every route it gives.
-                    // Should the projection change between the route and this lookup, the visit
-                    // ends here rather than staying in hand for the next request.
-                    visit.back(view, generation)
                     BriefingTerminalChoice.Withheld(BriefingRefusal.ABSENT)
                 } else {
-                    BriefingTerminalChoice.Ready(row, terminal.route)
+                    BriefingTerminalChoice.Ready(row, terminal.route, terminal.beginVisit)
                 }
             }
 

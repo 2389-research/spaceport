@@ -53,15 +53,16 @@ internal sealed interface BriefingChoice {
 /**
  * What an explicit Terminal request left in hand.
  *
- * The cases stay apart because a person is told something different by each: the visit that opened
- * and where it goes, a row that gives no terminal and why, a request that arrived before any row
+ * The cases stay apart because a person is told something different by each: the visit ready
+ * to open and where it goes, a row that gives no terminal and why, a request that arrived before any row
  * was chosen, and a second request while a visit was already in hand.
  */
 internal sealed interface BriefingTerminal {
-    /** The row's pane is one this projection places, so the visit is in hand and [route] is where it goes. */
-    data class Opened(
+    /** Start the visit only when the open proceeds. A cancelled draft warning leaves no visit. */
+    class Ready(
         /** The destination the caller navigates to now, and the anchor its return comes from. */
         val route: BriefingRoute.Ready,
+        val beginVisit: () -> Unit,
     ) : BriefingTerminal
 
     /**
@@ -128,7 +129,7 @@ internal data class BriefingReturn(
  * Reading a row and entering its terminal are two steps, and a tap is only the first: [select]
  * binds the row the roster marks and the detail shows, and opens nothing. [openTerminal] is the
  * explicit Terminal action: it asks [BriefingRoute.validate] for the row's route again against the
- * projection in hand, and keeps the way back only once that answer is ready. [back] ends the visit
+ * projection in hand, and keeps the way back only when the open proceeds. [back] ends the visit
  * and answers both what the row routes to now and the place the caller handed in.
  *
  * This owner is non-activated. It reads no clock, transport, terminal, store or file, and it
@@ -235,14 +236,7 @@ internal class BriefingVisit {
     ): BriefingTerminal {
         if (visiting != null) return BriefingTerminal.AlreadyVisiting
         val bound = chosen ?: return BriefingTerminal.NothingChosen
-        return when (val route = BriefingRoute.validate(view, generation, bound)) {
-            is BriefingRoute.Ready -> {
-                visiting = InHand(route.anchor, position, detail, draft)
-                BriefingTerminal.Opened(route)
-            }
-
-            is BriefingRoute.Refused -> BriefingTerminal.Refused(route.reason)
-        }
+        return terminalChoice(BriefingRoute.validate(view, generation, bound), position, detail, draft)
     }
 
     /**
@@ -267,16 +261,24 @@ internal class BriefingVisit {
     ): BriefingTerminal {
         if (visiting != null) return BriefingTerminal.AlreadyVisiting
         val bound = RosterSelection(key, drawnIn)
-        return when (val route = BriefingRoute.validate(view, generation, bound)) {
-            is BriefingRoute.Ready -> {
-                chosen = route.anchor.selection
-                visiting = InHand(route.anchor, position, detail, draft)
-                BriefingTerminal.Opened(route)
-            }
+        return terminalChoice(BriefingRoute.validate(view, generation, bound), position, detail, draft)
+    }
+
+    private fun terminalChoice(
+        route: BriefingRoute,
+        position: Int,
+        detail: Boolean,
+        draft: InputTarget?,
+    ): BriefingTerminal =
+        when (route) {
+            is BriefingRoute.Ready ->
+                BriefingTerminal.Ready(route) {
+                    chosen = route.anchor.selection
+                    visiting = InHand(route.anchor, position, detail, draft)
+                }
 
             is BriefingRoute.Refused -> BriefingTerminal.Refused(route.reason)
         }
-    }
 
     /** Whether a terminal visit is in hand: the person asked for a terminal and has not returned. */
     fun awaitingReturn(): Boolean = visiting != null

@@ -2,6 +2,9 @@
 # it. Rex owns the layout, so these are the only two gestures offered.
 
 rex-tab-menu-move-to-workspace = Move Tab to Workspace…
+# The page listing what Rex expects to resume for each terminal of this tab's
+# workspace, worded from the one report `spaceport rex doctor` reads.
+rex-tab-menu-pane-details = Pane details
 # Beside a workspace row that cannot take this tab: it is still listed, so a
 # reader can see their own workspace rather than wonder where it went.
 rex-tab-menu-current = current workspace

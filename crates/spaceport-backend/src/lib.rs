@@ -2,6 +2,7 @@
 
 mod error;
 pub mod program;
+pub mod resume;
 mod terminal;
 mod wheel;
 

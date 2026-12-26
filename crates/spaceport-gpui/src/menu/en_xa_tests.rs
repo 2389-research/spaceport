@@ -170,6 +170,7 @@ fn every_page_title_is_a_message_under_en_xa() {
             Page::OpenLink,
             Page::Palette,
             Page::Pane,
+            Page::PaneDetails,
             Page::PaneProcesses,
             Page::RemoveDevice,
             Page::RemoveWsl,

@@ -224,7 +224,11 @@ fn the_tab_menu_offers_the_tabs_move_first_and_the_workspace_row_after_it(cx: &m
         assert_eq!(view.menu.page, Some(Page::RexTab));
         assert_eq!(
             view.rex_tab_actions(cx),
-            [Action::TabToWorkspace, Action::WorkspaceToNewWindow]
+            [
+                Action::TabToWorkspace,
+                Action::WorkspaceToNewWindow,
+                Action::PaneDetails,
+            ]
         );
         assert_eq!(
             view.menu

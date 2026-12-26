@@ -36,6 +36,8 @@ Only explicit disposable test fixtures may launch a test server.
 - For mobile toolbar keys and links, run `./mobile/android/gradlew -p mobile/android :app:testDebugUnitTest`.
   This covers `TerminalKeys.kt` and `TerminalLink.kt`. Run `:app:connectedDebugAndroidTest` with the disposable
   LiveTerminalTest fixture in `mobile/README.md` for `TerminalScreen.kt` and `TerminalSurface.kt`.
+  The JVM suite also checks Briefing retries in `BriefingVisit.kt` and `BriefingRosterScreen.kt` through BriefingShortcutTest.
+  On a fresh emulator, run RetainedDraftSceneTest with `disposableDraftScene=true` to check Cancel in `DraftLossAsk.kt`.
   On iOS, run TerminalPreferencesTests and GhosttyPaneTests for `TerminalPreferences.swift` and `GhosttyPaneView.swift`.
   GhosttyPaneTests and TerminalSnapshotTests check Open Link beside Copy in `TerminalLinkMenu.swift` and
   the live and popup menus in `GhosttyPaneView.swift`, `TerminalGestures.swift` and `SessionScreen.swift`.
@@ -94,6 +96,7 @@ Only explicit disposable test fixtures may launch a test server.
 - On iOS, `AgentSectionsTests` covers saved and live ages in `HostProfiles.swift` and `SessionStatusSnapshot.swift`.
   Run `GoToTests` and `AgentPickerTests` for search and section placement.
   Run `HostTrustTests` for failed connection reports in `MobileConnection.swift`.
+  Run `HostProfilesTests` for SSH address parsing in `HostProfiles.swift`.
   Android’s `AgentBoardTest` and `AgentListSearchTest` cover `AgentCatalog.kt`, `AgentBoard.kt` and `AgentPicker.kt`.
 
 ## Tab card checks
@@ -133,7 +136,7 @@ a hook or widen an allowance to get past one.
   On macOS, run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui native_local_controls -- --ignored`
   for the real Settings window and restart boundary in `src/settings_window/native/core_opt_in.rs`.
   The same run clicks explicit links in `src/smoke_local_controls/links.rs` and checks which ask first.
-  Run `cargo test --locked -p spaceport-gpui --bin spaceport -- links` for the comparison in `src/terminal/links/disguise.rs`.
+  Run `cargo test --locked -p spaceport-gpui --bin spaceport -- links` for the comparison in `src/terminal/links/disguise.rs` and `disguise/reading.rs`.
   Set `SPACEPORT_REX_TEST_HOST` only for the next two checks on a verified Linux fixture.
   Run `cargo test --locked -p spaceport-rex-client --test ssh -- --ignored`
   for the two SSH channels in `crates/spaceport-rex-client/src/ssh/`.
@@ -226,6 +229,9 @@ a hook or widen an allowance to get past one.
   Run the CLI tests with and without that feature to check launch refusal in `src/app.rs`.
   Run `cargo test --locked -p spaceport-gpui --bin spaceport -- core_terminals::tests::worker`
   for cancellation while a write is in flight.
+- In a named worktree, run `cargo test --locked -p spaceport-gpui --bin spaceport -- about::tests::`
+  with `HERDR_BUILD_PR_NUMBER=1730` and again with `HERDR_BUILD_PR_NUMBER=`.
+  This checks release bounds and worktree rows in `src/about/session.rs`, `nfo.rs` and `document.rs`.
 - Formatting, clippy with `-D warnings` (no `unwrap`/`expect` in production,
   no `Command::new`, function complexity and length ceilings), no `unsafe`.
 - `just check-file-size`: no source file past 1,000 lines. Split by

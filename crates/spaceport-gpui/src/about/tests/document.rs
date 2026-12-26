@@ -152,7 +152,7 @@ fn a_switch_moves_no_row_at_a_fixed_size(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_release_fits_the_panel_without_scrolling(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
-    draw_at(&view, cx, 505., 627.);
+    draw_release(&view, cx);
     let about = bounds(cx, "about");
     let close = bounds(cx, "about-close");
     let allowed = room(505., 627.).height;
@@ -212,8 +212,12 @@ fn a_worktree_build_says_its_branch_in_the_reading_area(cx: &mut TestAppContext)
     let worktree = env!("HERDR_BUILD_WORKTREE") == "1";
     assert_eq!(cx.debug_bounds("about-build").is_some(), worktree);
     assert_eq!(cx.debug_bounds("about-branch").is_some(), worktree);
+    assert_eq!(
+        cx.debug_bounds("about-pr").is_some(),
+        worktree && !env!("HERDR_BUILD_PR").is_empty()
+    );
     let reading = bounds(cx, "about-reading");
-    for row in ["about-build", "about-branch"] {
+    for row in ["about-build", "about-branch", "about-pr"] {
         if let Some(inner) = cx.debug_bounds(row) {
             assert!(inner.left() >= reading.left() && inner.right() <= reading.right());
         }

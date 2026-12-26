@@ -277,8 +277,20 @@ class MainActivity : ComponentActivity(), Pages {
     }
 
     /** Opens [host], asking first when that open would retire a retained session's unsent draft. */
-    private fun open(host: HostProfile, agent: AgentRow? = null, workspaces: Boolean = false, nextWaiting: Boolean = false, fromPage: Boolean = false, briefing: BriefingOpened? = null) {
-        val proceed = { if (fromPage) phone.pages.clear(); openNow(host, agent, workspaces, nextWaiting, briefing) }
+    private fun open(
+        host: HostProfile,
+        agent: AgentRow? = null,
+        workspaces: Boolean = false,
+        nextWaiting: Boolean = false,
+        fromPage: Boolean = false,
+        briefing: BriefingOpened? = null,
+        beginVisit: () -> Unit = {},
+    ) {
+        val proceed = {
+            if (fromPage) phone.pages.clear()
+            beginVisit()
+            openNow(host, agent, workspaces, nextWaiting, briefing)
+        }
         if (!draftLoss.showOpen(this, ui, phone, host, proceed)) proceed()
     }
 
@@ -916,7 +928,7 @@ class MainActivity : ComponentActivity(), Pages {
      */
     private fun answerBriefingTerminal(host: HostProfile, choice: BriefingTerminalChoice) {
         when (choice) {
-            is BriefingTerminalChoice.Ready -> open(host, choice.row)
+            is BriefingTerminalChoice.Ready -> open(host, choice.row, beginVisit = choice.beginVisit)
             is BriefingTerminalChoice.Withheld -> toast(terminalWithheld(choice.reason))
             BriefingTerminalChoice.NothingChosen -> {}
             BriefingTerminalChoice.AlreadyVisiting -> {}

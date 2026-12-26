@@ -22,6 +22,7 @@ mod mouse_gate;
 mod panes;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod recovery;
+mod resume;
 mod retry;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod selection;

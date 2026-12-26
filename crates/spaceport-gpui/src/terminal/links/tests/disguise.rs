@@ -168,3 +168,379 @@ fn shown_text_is_bounded_and_cannot_reorder_the_question() {
     assert!(!found.text.contains('\u{202e}'));
     assert!(found.text.chars().count() <= MAX_SHOWN_TEXT);
 }
+
+#[test]
+fn a_whole_host_is_not_a_cut_one() {
+    for (text, target) in [
+        ("https://t.me/a", "https://t.me.example.net/a"),
+        ("https://bank.es/login", "https://bank.es.example.net/"),
+        ("https://bank.es", "https://bank.es.example.net/"),
+        ("https://bank.es…", "https://bank.es.example.net/"),
+        (
+            "https://bank.es/login",
+            "https://bank.essential.example.net/",
+        ),
+        (
+            "https://vercel.app/login",
+            "https://vercel.app.example.net/",
+        ),
+        ("https://192.168.1.1/admin", "https://192.168.1.10/"),
+        ("https://192.168.1.1", "https://192.168.1.10/"),
+        (
+            "https://192.168.1.1/admin",
+            "https://192.168.1.1.example.net/",
+        ),
+        ("https://github/login", "https://github.example.net/"),
+    ] {
+        assert_eq!(broken(text, target), Some(Promise::Site), "{text} {target}");
+    }
+}
+
+#[test]
+fn text_touching_an_address_does_not_hide_it() {
+    for before in [
+        "`", "→", "|", "“", "*", "url=", "Open", "\u{200b}", "\u{2067}",
+    ] {
+        for after in ["", "`", "|", "”", "'s", ").", ".", "\u{200b}"] {
+            let text = format!("{before}https://github.com{after}");
+            let other = broken(&text, "https://example.net/");
+            assert_eq!(other, Some(Promise::Site), "{text:?}");
+            assert_eq!(broken(&text, "https://github.com/"), None, "{text:?}");
+        }
+    }
+    for text in [
+        "github.com.",
+        "`github.com`",
+        "→github.com",
+        "github.com\u{200b}",
+        "🔒 github.com/login",
+    ] {
+        let other = broken(text, "https://example.net/");
+        assert_eq!(other, Some(Promise::Site), "{text:?}");
+        assert_eq!(broken(text, "https://github.com/login"), None, "{text:?}");
+    }
+}
+
+#[test]
+fn every_address_in_the_text_must_agree() {
+    let target = "https://example.net/";
+    for text in [
+        "https://example.net https://github.com/login",
+        "https://example.net/→https://github.com/login",
+        "https://example.net|https://github.com/login",
+    ] {
+        assert_eq!(broken(text, target), Some(Promise::Site), "{text}");
+    }
+    // An address may carry another one, which it then opens with it.
+    for carried in [
+        "https://example.net/web/https://github.com/a",
+        "https://example.net/?next=https://github.com/a",
+    ] {
+        assert_eq!(broken(carried, carried), None);
+    }
+}
+
+#[test]
+fn a_row_beside_an_address_does_not_change_what_it_says() {
+    for label in ["Open", ".", "Read more", "https://example.net/"] {
+        for address in ["https://github.com/login", "github.com/login"] {
+            let (label, address) = (format!("[{label}]"), format!("[{address}]"));
+            for lines in [[&*label, &*address], [&*address, &*label]] {
+                let frame = linked(&lines, 30, "https://example.net/");
+                for row in 0..2 {
+                    let found = disguised(&frame, 0, row);
+                    assert_eq!(
+                        found.map(|link| link.broken),
+                        Some(Promise::Site),
+                        "{lines:?} {row}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_title_beside_its_own_address_does_not_ask() {
+    for address in ["github.com/2389", "https://github.com/2389"] {
+        let address = format!("[{address}]");
+        for lines in [["[Spaceport]", &*address], [&*address, "[Spaceport]"]] {
+            let frame = linked(&lines, 30, "https://github.com/2389");
+            for row in 0..2 {
+                assert_eq!(disguised(&frame, 0, row), None, "{lines:?} {row}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_host_continued_below_a_matching_one_is_read_whole() {
+    let lines = ["[https://example.net]", "[-login.bank.es/a]"];
+    let frame = linked(&lines, 19, "https://example.net/");
+    for row in 0..2 {
+        assert!(disguised(&frame, 0, row).is_some(), "{row}");
+    }
+    let honest = linked(&lines, 19, "https://example.net-login.bank.es/a");
+    for row in 0..2 {
+        assert_eq!(disguised(&honest, 0, row), None, "{row}");
+    }
+}
+
+#[test]
+fn the_question_keeps_a_label_apart_from_the_address_below_it() {
+    let lines = ["[Open]", "[https://github.com]"];
+    let found = disguised(&linked(&lines, 30, "https://example.net/"), 0, 1).unwrap();
+    assert_eq!(found.text, "Open https://github.com");
+}
+
+/// Whether a click on each row asks, in a pane wider than the text or as wide
+/// as its longest row.
+fn asks(rows: &[&str], target: &str, snug: bool) -> Vec<bool> {
+    let lines: Vec<_> = rows.iter().map(|row| format!("[{row}]")).collect();
+    let lines: Vec<_> = lines.iter().map(String::as_str).collect();
+    let longest = rows.iter().map(|row| row.chars().count()).max().unwrap();
+    let width = longest + if snug { 0 } else { 20 };
+    let frame = linked(&lines, u16::try_from(width).unwrap(), target);
+    (0..frame.height)
+        .map(|row| disguised(&frame, 0, row).is_some())
+        .collect()
+}
+
+#[test]
+fn a_host_that_goes_on_below_asks_from_every_row() {
+    for (rows, target) in [
+        (&["https://github.co", "m/login"][..], "https://github.co/"),
+        (&["github.co", "m/login"], "https://github.co/"),
+        (&["https://my-shop.co", "m"], "https://my-shop.co/"),
+        (
+            &["https://example.net", "-login", ".bank.es/a"],
+            "https://example.net/",
+        ),
+        // A label that only looks like the start of the host below it.
+        (
+            &["Open", "github.com/login"],
+            "https://opengithub.com/login",
+        ),
+        (
+            &["https://example.net/", "Sign in here:", "github.com/login"],
+            "https://example.net/?github.com/login",
+        ),
+        (
+            &["https://example.net/", "https://github.com/login"],
+            "https://example.net/?u=https://github.com/login",
+        ),
+    ] {
+        let found = asks(rows, target, false);
+        assert!(found.iter().all(|asks| *asks), "{rows:?} {found:?}");
+    }
+    let rows = ["https://example.com", "puter/login"];
+    assert_eq!(asks(&rows, "https://example.com/", true), [true, true]);
+}
+
+#[test]
+fn a_wrap_inside_an_honest_address_does_not_ask() {
+    for (rows, target) in [
+        (
+            ["See https://docs.gi", "thub.com/a"],
+            "https://docs.github.com/a",
+        ),
+        (["https://git", "hub.com/a"], "https://www.github.com/a"),
+        (["https://git", "hub.com/a/…/b"], "https://github.com/a/x/b"),
+        (["https://gith", "ub.com:443/a"], "https://github.com/a"),
+        (["https://büc", "her.de/a"], "https://xn--bcher-kva.de/a"),
+        (
+            ["https://docs.github", ".com/a"],
+            "https://docs.github.com/a",
+        ),
+        (
+            ["https://example.net/web/", "https://github.com/a"],
+            "https://example.net/web/https://github.com/a",
+        ),
+    ] {
+        assert_eq!(asks(&rows, target, false), [false, false], "{rows:?}");
+    }
+    let rows = ["opengit", "hub.com"];
+    assert_eq!(asks(&rows, "https://opengithub.com/", true), [false, false]);
+}
+
+#[test]
+fn a_host_ends_at_the_first_character_it_cannot_hold() {
+    for after in [
+        "↗",
+        "→",
+        "—",
+        "、",
+        "_",
+        "=",
+        "~~",
+        "║",
+        "\u{2800}",
+        "\u{fe0f}",
+        "\u{34f}",
+        " \u{3164}",
+    ] {
+        for before in ["", "https://", "_https://", "~~https://"] {
+            let text = format!("{before}github.com{after}");
+            let other = broken(&text, "https://example.net/");
+            assert_eq!(other, Some(Promise::Site), "{text:?}");
+            assert_eq!(broken(&text, "https://github.com/"), None, "{text:?}");
+        }
+    }
+    for text in [
+        "h\u{fe0f}ttps://github.com/login",
+        "https:\u{34f}//github.com/login",
+        "h\u{e0020}ttps://github.com/login",
+        "https://\u{2022}github.com/login",
+    ] {
+        let other = broken(text, "https://example.net/");
+        assert_eq!(other, Some(Promise::Site), "{text:?}");
+    }
+    let local = "https://[2001:db8::1]:8443";
+    assert_eq!(broken(&format!("[{local}]"), local), None);
+}
+
+#[test]
+fn an_address_inside_another_must_be_where_the_link_has_it() {
+    let target = "https://example.net/?u=https://github.com/login";
+    assert_eq!(broken(target, target), None);
+    for text in [
+        "https://example.net|https://github.com/login",
+        "https:///https://github.com/login",
+        "https://example.net/→https://github.com/login",
+        "https://…https://github.com/login",
+    ] {
+        assert_eq!(broken(text, target), Some(Promise::Site), "{text}");
+    }
+}
+
+#[test]
+fn a_row_that_names_another_site_always_asks() {
+    for (rows, target) in [
+        (&["github.com", "example.net"][..], "https://example.net/"),
+        (
+            &["https://github.com", "support@example.net"],
+            "https://example.net/",
+        ),
+        (
+            &["https://example.co", "-secure.chase.bank/login"],
+            "https://example.co/",
+        ),
+        (
+            &["https://example.net", "-my.bank/login"],
+            "https://example.net/",
+        ),
+        (
+            &["https://example.co", "m-pay.shop/login"],
+            "https://example.co/",
+        ),
+        (&["https://1.1.1.1", "2/admin"], "https://1.1.1.1/"),
+        (&["https://1.1.1.1", "2"], "https://1.1.1.1/"),
+        (
+            &["https://example.net → https://chase", ".bank/login"],
+            "https://example.net/",
+        ),
+    ] {
+        let found = asks(rows, target, false);
+        assert!(found.iter().all(|asks| *asks), "{rows:?} {found:?}");
+    }
+    // A user name that wrapped at the edge is still one.
+    let rows = ["https://name", "@example.net"];
+    assert_eq!(asks(&rows, "https://name@example.net/", true), [false; 2]);
+}
+
+#[test]
+fn a_label_touching_a_bare_site_does_not_hide_it() {
+    for text in [
+        "Open→github.com/login",
+        "url=github.com/login",
+        "a|github.com",
+        "Open:github.com",
+        "example.net|github.com",
+    ] {
+        let other = broken(text, "https://example.net/");
+        assert_eq!(other, Some(Promise::Site), "{text}");
+    }
+    for text in ["Open→github.com/a", "Docs:github.com", "github.com:443/a"] {
+        assert_eq!(broken(text, "https://github.com/a"), None, "{text}");
+    }
+}
+
+#[test]
+fn a_host_that_goes_on_past_a_symbol_asks() {
+    for mark in ["·", "–", "~", "="] {
+        let text = format!("https://example.net{mark}login.bank.com/a");
+        let other = broken(&text, "https://example.net/");
+        assert_eq!(other, Some(Promise::Site), "{text}");
+    }
+}
+
+#[test]
+fn a_host_in_any_script_agrees_with_itself() {
+    for text in [
+        "https://हिन्दी.com/a",
+        "https://น้ำ.com/",
+        "https://bu\u{308}cher.de/",
+        "bu\u{308}cher.de",
+        "https://paral·lel.cat/",
+        "https://i❤.ws/",
+        "https://👍.com",
+    ] {
+        let address = text.strip_prefix("https://").unwrap_or(text);
+        let target = format!("https://{address}");
+        assert_eq!(broken(text, &target), None, "{text}");
+        let other = broken(text, "https://example.net/");
+        assert_eq!(other, Some(Promise::Site), "{text}");
+    }
+}
+
+#[test]
+fn a_bare_address_that_carries_another_is_still_read() {
+    let target = "https://example.net/";
+    for text in [
+        "github.com/login?next=https://example.net/",
+        "github.com/https://example.net",
+        "github.com→https://example.net",
+    ] {
+        assert_eq!(broken(text, target), Some(Promise::Site), "{text}");
+    }
+    for text in [
+        "web.archive.org/web/2024/https://github.com/a",
+        "example.net/?next=https://github.com/a",
+    ] {
+        assert_eq!(broken(text, &format!("https://{text}")), None, "{text}");
+    }
+}
+
+#[test]
+fn slashes_before_a_host_do_not_hide_it() {
+    for text in [
+        "https:///github.com/login",
+        "https://\\github.com/login",
+        "\\github.com/login",
+        "//github.com/login",
+    ] {
+        let other = broken(text, "https://example.net/");
+        assert_eq!(other, Some(Promise::Site), "{text}");
+        assert_eq!(broken(text, "https://github.com/login"), None, "{text}");
+    }
+}
+
+#[test]
+fn one_site_on_row_after_row_does_not_ask() {
+    for rows in [
+        ["github.com", "github.com"],
+        ["https://github.com", "https://github.com"],
+        ["https://github.com", "github.com"],
+    ] {
+        assert_eq!(asks(&rows, "https://github.com/", false), [false; 2]);
+        assert_eq!(asks(&rows, "https://example.net/", false), [true; 2]);
+    }
+}
+
+#[test]
+fn linked_blanks_after_the_text_are_not_a_wrap() {
+    let rows = ["https://github.com            ", "support@example.net"];
+    assert_eq!(asks(&rows, "https://example.net/", true), [true; 2]);
+    let rows = ["Spaceport                ", "github.com/2389"];
+    assert_eq!(asks(&rows, "https://github.com/2389", true), [false; 2]);
+}
