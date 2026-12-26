@@ -47,6 +47,9 @@ Only explicit disposable test fixtures may launch a test server.
 - On iOS, run SessionLayoutTests and TerminalPreferencesTests for key paging and toolbar widths in
   `SessionLayout.swift`, `SessionToolbar.swift` and `TerminalPreferences.swift`.
   These suites also cover split panes and large text in `TerminalHeader.swift`.
+  Run DraftEditorTests for editor height, selection and marked text in `DraftComposer.swift`.
+  With the disposable SSH fixture and the iPhone software keyboard, run SessionWorkflowTests.testLandscapeKeyboardKeepsTheDraftAndSendReachable.
+  It checks the editor, recipient, Return toggle and Send after rotation and reopening Compose in landscape.
   Run AgentPickerTests for `AgentSelectorLabel.swift`, `AgentRail.swift` and `GoToPaneRow.swift`.
   AgentPickerTests also checks saved selections in `HomeAgent.swift` against the live session and boot.
   With the study build and disposable Duo fixture, run SessionWorkflowTests.testBrowserKeepsScoutSelectedAcrossScopes.

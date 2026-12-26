@@ -21,120 +21,77 @@ struct DraftComposer: View {
     @State private var transfer: MobileFileTransfer?
     @AppStorage(TerminalPreferences.composeReturn) private var pressReturn = TerminalPreferences.defaultComposeReturn
 
+    private var dismissDrag: some Gesture {
+        DragGesture().onEnded { drag in
+            if drag.translation.height > 44 { close() }
+        }
+    }
+
     var body: some View {
         if scenePhase == .active {
-            VStack(spacing: 0) {
-                if !inline {
-                    Capsule().fill(.secondary.opacity(0.6))
-                        .frame(width: 36, height: 5).padding(.vertical, 8)
-                        .frame(maxWidth: .infinity).contentShape(Rectangle())
-                        .gesture(DragGesture().onEnded { drag in
-                            if drag.translation.height > 44 { close() }
-                        })
-                        .accessibilityHidden(true)
-                }
-                HStack {
-                    Text("Draft").font(.headline).accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier(inline ? "draft.inline" : "draft.sheet")
-                    Spacer()
-                    Button(transfer == nil ? "Close" : "Cancel upload") { operation?.cancel(); close() }
-                        .frame(minWidth: 44, minHeight: 44)
-                        .accessibilityIdentifier("draft.done")
-                }
-                .padding(.horizontal, 12)
-                VStack(alignment: .leading, spacing: 6) {
-                    let current = connection.draftDestination
-                    Text(verbatim: "\(connection.profile.hostname) · \(connection.profile.session)")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Button {
-                        recipientBrowser = GoToBrowserState()
-                        choosingDestination = true
-                    } label: {
-                        HStack {
-                            Text("To").foregroundStyle(.secondary)
-                            if let destination = draft.destination, let activity = PaneActivity(destination.status) { activity.dot }
-                            VStack(alignment: .leading) {
-                                Text(verbatim: draft.destination?.name ?? "Choose a pane").font(.headline)
-                                if let destination = draft.destination, !destination.path.isEmpty {
-                                    Text(verbatim: destination.path).font(.caption).foregroundStyle(.secondary)
+            GeometryReader { space in
+                // Use the space SwiftUI leaves above the keyboard, including in a resized window.
+                let compact = space.size.width >= 500 && space.size.height < 440
+                VStack(spacing: 0) {
+                    if !inline && !compact {
+                        Capsule().fill(.secondary.opacity(0.6))
+                            .frame(width: 36, height: 5).padding(.vertical, 8)
+                            .frame(maxWidth: .infinity).contentShape(Rectangle())
+                            .gesture(dismissDrag)
+                            .accessibilityHidden(true)
+                    }
+                    HStack {
+                        Text("Draft").font(.headline).accessibilityAddTraits(.isHeader)
+                            .accessibilityIdentifier(inline ? "draft.inline" : "draft.sheet")
+                        if compact {
+                            recipient(compact: true).disabled(operation != nil)
+                        } else {
+                            Spacer()
+                        }
+                        Button(transfer == nil ? "Close" : "Cancel upload") { operation?.cancel(); close() }
+                            .frame(minWidth: 44, minHeight: 44)
+                            .accessibilityIdentifier("draft.done")
+                    }
+                    .padding(.horizontal, 12)
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(dismissDrag, including: compact ? .all : .subviews)
+                    HStack(spacing: 12) {
+                        if compact {
+                            VStack(alignment: .leading, spacing: 6) {
+                                // Keep a drag target below the system's top-edge gesture.
+                                hostLabel.lineLimit(1)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
+                                    .gesture(dismissDrag)
+                                ScrollView {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        details(compact: true)
+                                        attachments
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                 }
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                            .frame(width: min(246, space.size.width / 3))
                         }
-                        .padding(.horizontal, 12).frame(minHeight: 44)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
-                    }
-                    .buttonStyle(.plain).accessibilityIdentifier("draft.destination")
-                    if let current, current.target != draft.destination?.target {
-                        Button("Use current destination: \(current.label)") {
-                            draft.retarget(to: current)
-                            notice = nil
-                        }
-                        .accessibilityIdentifier("draft.retarget")
-                    } else if current == nil {
-                        Text("Waiting for a terminal. You can keep editing.")
-                            .foregroundStyle(.secondary)
-                    }
-                    if let notice {
-                        Text(notice)
-                            .foregroundStyle(.secondary)
-                    }
-                    DraftEditor(text: $draft.text, editing: editing, attach: attach)
-                        .privacySensitive()
-                    HStack {
-                        if let file = draft.file {
-                            Label(file.name, systemImage: "doc").lineLimit(1)
-                            Spacer()
-                            Button("Remove", systemImage: "xmark.circle.fill") { draft.file = nil }
-                                .labelStyle(.iconOnly).accessibilityIdentifier("draft.removeFile")
-                        } else if let image = draft.image {
-                            Image(decorative: image.thumbnail, scale: 1)
-                                .resizable().scaledToFit().frame(maxWidth: 68, maxHeight: 60)
-                                .clipShape(RoundedRectangle(cornerRadius: 6)).privacySensitive()
-                            VStack(alignment: .leading) {
-                                Text("Screenshot").font(.subheadline)
-                                Text("Uploads to the host, then pastes its path.").font(.caption).foregroundStyle(.secondary)
+                        // Keep the same UITextView and its marked text when the controls move.
+                        VStack(alignment: .leading, spacing: compact ? 2 : 6) {
+                            if !compact { details(compact: false) }
+                            DraftEditor(text: $draft.text, editing: editing, attach: attach)
+                                .privacySensitive()
+                            if !compact { attachments }
+                            HStack(spacing: 10) {
+                                Toggle(TerminalPreferences.pressReturnLabel, isOn: $pressReturn)
+                                    .font(.footnote).tint(.green).lineLimit(compact ? 1 : nil)
+                                    .accessibilityIdentifier("draft.pressReturn")
+                                sendButton.fixedSize()
                             }
-                            Spacer()
-                            Button("Remove screenshot", systemImage: "xmark.circle.fill") { draft.image = nil }
-                                .labelStyle(.iconOnly).accessibilityIdentifier("draft.removeImage")
-                        } else {
-                            Button("File", systemImage: "paperclip") { choosingFile = true }
-                                .accessibilityIdentifier("draft.chooseFile")
-                            Spacer()
-                            PasteButton(supportedContentTypes: [.image], payloadAction: attach)
-                                .accessibilityLabel("Paste screenshot").accessibilityIdentifier("draft.pasteImage")
+                            .frame(minHeight: 44)
                         }
                     }
-                    .padding(.horizontal, 12).frame(minHeight: 44)
-                    if let sharedFile, draft.image == nil, draft.file == nil {
-                        HStack {
-                            Button("Attach shared file") { loadFile(sharedFile, shared: true) }
-                            Spacer()
-                            Button("Discard share", role: .destructive) {
-                                do { try SharedDraftInbox.remove(sharedFile); self.sharedFile = nil }
-                                catch { notice = error.localizedDescription }
-                            }
-                        }
-                    }
-                    if let transfer, let file = draft.file {
-                        TimelineView(.periodic(from: .now, by: 0.25)) { _ in
-                            ProgressView(value: Double(transfer.bytesSent()), total: Double(max(1, file.data.count)))
-                                .accessibilityLabel("Uploading file")
-                        }
-                    } else if operation != nil { ProgressView().accessibilityLabel("Preparing attachment") }
-                    HStack(spacing: 10) {
-                        Toggle(TerminalPreferences.pressReturnLabel, isOn: $pressReturn)
-                            .font(.footnote).tint(.green)
-                            .accessibilityIdentifier("draft.pressReturn")
-                        sendButton
-                    }
-                    .frame(minHeight: 44)
+                    .disabled(operation != nil)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, compact ? 2 : 10)
                 }
-                .disabled(operation != nil)
-                .padding(10)
-                .background(Color(uiColor: .systemGroupedBackground))
                 .sheet(isPresented: $choosingDestination) {
                     GoToSheet(connection: connection, presentation: presentation,
                               browser: $recipientBrowser, purpose: .draftRecipient, onArrival: {
@@ -157,6 +114,109 @@ struct DraftComposer: View {
             Color(uiColor: .systemBackground).ignoresSafeArea()
         }
     }
+
+    private func recipient(compact: Bool) -> some View {
+        Button {
+            recipientBrowser = GoToBrowserState()
+            choosingDestination = true
+        } label: {
+            HStack {
+                Text("To").foregroundStyle(.secondary)
+                if let destination = draft.destination, let activity = PaneActivity(destination.status) { activity.dot }
+                VStack(alignment: .leading) {
+                    Text(verbatim: draft.destination?.name ?? "Choose a pane").font(.headline)
+                        .lineLimit(compact ? 1 : nil)
+                    if !compact, let destination = draft.destination, !destination.path.isEmpty {
+                        Text(verbatim: destination.path).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+            }
+            .padding(.horizontal, 12).frame(minHeight: 44)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+        }
+        .buttonStyle(.plain).accessibilityIdentifier("draft.destination")
+    }
+
+    private var hostLabel: some View {
+        Text(verbatim: "\(connection.profile.hostname) · \(connection.profile.session)")
+            .font(.caption).foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private func details(compact: Bool) -> some View {
+        let current = connection.draftDestination
+        if compact {
+            if let destination = draft.destination, !destination.path.isEmpty {
+                Text(verbatim: destination.path).font(.caption).foregroundStyle(.secondary)
+            }
+        } else {
+            hostLabel
+            recipient(compact: false)
+        }
+        if let current, current.target != draft.destination?.target {
+            Button("Use current destination: \(current.label)") {
+                draft.retarget(to: current)
+                notice = nil
+            }
+            .accessibilityIdentifier("draft.retarget")
+        } else if current == nil {
+            Text("Waiting for a terminal. You can keep editing.")
+                .foregroundStyle(.secondary)
+        }
+        if let notice {
+            Text(notice)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var attachments: some View {
+        HStack {
+            if let file = draft.file {
+                Label(file.name, systemImage: "doc").lineLimit(1)
+                Spacer()
+                Button("Remove", systemImage: "xmark.circle.fill") { draft.file = nil }
+                    .labelStyle(.iconOnly).accessibilityIdentifier("draft.removeFile")
+            } else if let image = draft.image {
+                Image(decorative: image.thumbnail, scale: 1)
+                    .resizable().scaledToFit().frame(maxWidth: 68, maxHeight: 60)
+                    .clipShape(RoundedRectangle(cornerRadius: 6)).privacySensitive()
+                VStack(alignment: .leading) {
+                    Text("Screenshot").font(.subheadline)
+                    Text("Uploads to the host, then pastes its path.").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Remove screenshot", systemImage: "xmark.circle.fill") { draft.image = nil }
+                    .labelStyle(.iconOnly).accessibilityIdentifier("draft.removeImage")
+            } else {
+                Button("File", systemImage: "paperclip") { choosingFile = true }
+                    .accessibilityIdentifier("draft.chooseFile")
+                Spacer()
+                PasteButton(supportedContentTypes: [.image], payloadAction: attach)
+                    .accessibilityLabel("Paste screenshot").accessibilityIdentifier("draft.pasteImage")
+            }
+        }
+        .padding(.horizontal, 12).frame(minHeight: 44)
+        if let sharedFile, draft.image == nil, draft.file == nil {
+            HStack {
+                Button("Attach shared file") { loadFile(sharedFile, shared: true) }
+                Spacer()
+                Button("Discard share", role: .destructive) {
+                    do { try SharedDraftInbox.remove(sharedFile); self.sharedFile = nil }
+                    catch { notice = error.localizedDescription }
+                }
+            }
+        }
+        if let transfer, let file = draft.file {
+            TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                ProgressView(value: Double(transfer.bytesSent()), total: Double(max(1, file.data.count)))
+                    .accessibilityLabel("Uploading file")
+            }
+        } else if operation != nil { ProgressView().accessibilityLabel("Preparing attachment") }
+    }
+
     private var sendButton: some View {
         Button(pressReturn ? "Send" : "Paste") {
             guard scenePhase == .active, operation == nil else { return }
