@@ -6,6 +6,48 @@ import XCTest
 
 @MainActor
 final class TerminalInputTests: XCTestCase {
+    private func nextKeyboardUpdate() async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+    }
+
+    func testPopupChangesFocusAfterTheViewUpdate() async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let input = TerminalInput.InputView()
+        let target = InputTarget(connection: 1, bootId: "one", paneId: "a", popupId: "popup")
+        input.attach(to: target) { _, _ in XCTFail("Focus changes should not send input") }
+        input.wantsKeyboard = true
+        window.addSubview(input)
+        XCTAssertFalse(input.isFirstResponder)
+        await nextKeyboardUpdate()
+        XCTAssertTrue(input.isFirstResponder)
+
+        input.wantsKeyboard = false
+        XCTAssertTrue(input.isFirstResponder)
+        await nextKeyboardUpdate()
+        XCTAssertFalse(input.isFirstResponder)
+
+        input.wantsKeyboard = true
+        XCTAssertFalse(input.isFirstResponder)
+        await nextKeyboardUpdate()
+        XCTAssertTrue(input.isFirstResponder)
+        input.invalidate()
+        XCTAssertFalse(input.isFirstResponder)
+
+        let replacement = TerminalInput.InputView()
+        replacement.attach(to: target) { _, _ in XCTFail("Retired input sent a key") }
+        window.addSubview(replacement)
+        replacement.wantsKeyboard = true
+        replacement.invalidate()
+        await nextKeyboardUpdate()
+        XCTAssertFalse(replacement.isFirstResponder)
+    }
+
     func testRetiringAnEditorDropsLateCompositionAndDoesNotRedirectIt() {
         let target = InputTarget(connection: 1, bootId: "one", paneId: "a", popupId: nil)
         let other = InputTarget(connection: 1, bootId: "one", paneId: "b", popupId: nil)
