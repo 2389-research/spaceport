@@ -6,7 +6,7 @@ use std::thread::JoinHandle;
 
 /// The saved identity an end is verified against; the fake server answers as
 /// the same account, host and instance.
-fn pin() -> Vec<u8> {
+pub(super) fn pin() -> Vec<u8> {
     json!({
         "account": "account",
         "api_revision": 31,
@@ -22,7 +22,7 @@ fn pin() -> Vec<u8> {
 
 /// How the fake server settles the one `session.destroy` request it may be sent.
 #[derive(Clone, Copy, Debug)]
-enum Answer {
+pub(super) enum Answer {
     /// Answer with an empty object, as a confirmed end.
     Ended,
     /// Answer with the server's refusal of the request.
@@ -44,11 +44,17 @@ enum Answer {
     AttachLost,
     /// Answer the attach that must come first for another session.
     AttachOther,
+    /// Confirm the end, then answer the undo naming another session.
+    UndoOther,
+    /// Confirm the end, then answer that nothing is left to undo.
+    UndoGone,
+    /// Confirm the end, then read the undo and close without answering it.
+    UndoLost,
 }
 
 /// What the fake server read from the client.
 #[derive(Default)]
-struct Served {
+pub(super) struct Served {
     /// Whether this connection is attached, which Rex requires before an end.
     attached: bool,
     /// `session.destroy` requests the server received, whether or not it
@@ -58,8 +64,10 @@ struct Served {
     creates: usize,
     /// The session ID each `session.destroy` payload named.
     subjects: Vec<String>,
+    /// The whole payload of the last `session.destroy`.
+    pub(super) end: Value,
     /// Every request method the client wrote, in order.
-    methods: Vec<String>,
+    pub(super) methods: Vec<String>,
 }
 
 /// The hello answer every connection receives.
@@ -159,6 +167,7 @@ fn answer(
         "session.detach" => served.attached = false,
         "session.destroy" => {
             served.ends += 1;
+            served.end = payload.clone();
             if !served.attached {
                 send(peer, &failure(id, "conflict", 409))?;
                 return Ok(true);
@@ -200,7 +209,10 @@ fn answer(
                 | Answer::AttachRefused
                 | Answer::AttachGone
                 | Answer::AttachLost
-                | Answer::AttachOther => {}
+                | Answer::AttachOther
+                | Answer::UndoOther
+                | Answer::UndoGone
+                | Answer::UndoLost => {}
                 Answer::Truncated => {
                     let reply = json!({
                         "type": "response",
@@ -217,6 +229,23 @@ fn answer(
                 }
             }
         }
+        "client.undo_close" => {
+            let session = match behavior {
+                Answer::UndoLost => return Ok(false),
+                Answer::UndoGone => {
+                    send(peer, &failure(id, "not_found", 404))?;
+                    return Ok(true);
+                }
+                Answer::UndoOther => json!("session:other"),
+                _ => served.end["session_id"].clone(),
+            };
+            let body = json!({"session_id": session});
+            send(
+                peer,
+                &json!({"type": "response", "id": id, "seq": 0, "payload": body}),
+            )?;
+            return Ok(true);
+        }
         _ => return Ok(false),
     }
     let reply = json!({"type": "response", "id": id, "seq": 0, "payload": {}});
@@ -226,7 +255,7 @@ fn answer(
 
 /// A fake Rex server on one paired stream: it answers the handshake and the
 /// identity exchange, then `behavior` for the one `session.destroy`.
-fn serve(stream: UnixStream, behavior: Answer) -> Result<Served> {
+pub(super) fn serve(stream: UnixStream, behavior: Answer) -> Result<Served> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(4)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(4)));
     // Echo the subprotocol the client asked for, as a real Rex server does.

@@ -116,6 +116,8 @@ a hook or widen an allowance to get past one.
 - `just check-spec` covers the planning graph, acceptance legs and captured
   Rex schemas under `docs/spaceport/`. Run `cargo test --locked -p spaceport-rex-client`
   for method discovery, identity, block placement, control ordering and status replay in `crates/spaceport-rex-client/`.
+  With `SPACEPORT_REX_TEST_BINARY` set, add `--test rex_fixture -- --ignored` to check undo in `src/control/hold.rs` on a private server.
+  Run it on every build named there. One test takes a minute, because it times how long Rex holds an ended workspace.
   The same run checks snapshot framing, cell restoration and resize controls in `src/surface/`.
   Run `cargo test --locked -p spaceport-rex-runtime` for the connection generation, the bounded
   stamped roster handoff and the retry curve in `crates/spaceport-rex-runtime/src/`.

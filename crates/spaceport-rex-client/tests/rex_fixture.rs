@@ -340,3 +340,109 @@ fn a_failed_worker_cancels_the_others_before_creation() {
     assert!(!release_when_ready(2, arrivals));
     assert_eq!(wait.try_recv(), Err(mpsc::TryRecvError::Disconnected));
 }
+
+/// Whether process `pid` still runs.
+fn runs(pid: &str) -> bool {
+    spaceport_client::new_command("/bin/ps")
+        .args(["-p", pid])
+        .output()
+        .unwrap()
+        .status
+        .success()
+}
+
+/// The shells the fixture's server runs, by process ID.
+fn shells(fixture: &RexFixture) -> Vec<String> {
+    let listing = spaceport_client::new_command("/bin/ps")
+        .args(["-axo", "pid=,ppid=,command="])
+        .output()
+        .unwrap();
+    let listing = String::from_utf8_lossy(&listing.stdout).into_owned();
+    let rows: Vec<Vec<&str>> = listing
+        .lines()
+        .map(|line| line.split_whitespace().collect())
+        .collect();
+    let root = fixture.dir.display().to_string();
+    let server = rows
+        .iter()
+        .find(|row| {
+            row.windows(2).any(|pair| pair == ["server", "run"])
+                && row.iter().any(|word| word.contains(&root))
+        })
+        .expect("the fixture's server is not listed")[0];
+    rows.iter()
+        .filter(|row| row.len() > 2 && row[1] == server)
+        .map(|row| row[0].to_owned())
+        .collect()
+}
+
+fn end_held(fixture: &RexFixture, pin: &[u8], session: &str) -> control::Held {
+    control::end_undoable(
+        local::connect(&fixture.socket()).unwrap(),
+        pin,
+        session,
+        || false,
+    )
+    .unwrap()
+    .expect("this build is not known to hold an ended workspace")
+}
+
+#[test]
+#[ignore = "requires SPACEPORT_REX_TEST_BINARY naming a disposable rex server"]
+fn an_ended_workspace_comes_back_while_its_connection_is_held() {
+    let pending = Arc::new(());
+    let mut fixture = RexFixture::new();
+    fixture.start();
+    eprintln!("{}", fixture.scenario().line());
+    let (_, pin) = observe(&fixture, &pending);
+    let first = create(&fixture, &pin, "first");
+    let second = create(&fixture, &pin, "second");
+    let (before, _) = observe(&fixture, &pending);
+    let running = shells(&fixture);
+    assert_eq!(running.len(), 2, "{running:?}");
+
+    // Two held ends on two connections: each undo reaches its own workspace.
+    let mut one = end_held(&fixture, &pin, &first.session_id);
+    let two = end_held(&fixture, &pin, &second.session_id);
+    let (hidden, _) = observe(&fixture, &pending);
+    assert!(hidden.is_empty(), "a held workspace is hidden: {hidden:?}");
+    one.tend().unwrap();
+    one.undo().unwrap();
+    let (after, _) = observe(&fixture, &pending);
+    assert_eq!(after, before[..1], "only the first may return, unchanged");
+    assert_eq!(shells(&fixture), running, "no program was restarted");
+
+    // Letting go ends the other for good.
+    drop(two);
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while shells(&fixture).len() > 1 {
+        assert!(std::time::Instant::now() < deadline, "still running");
+    }
+}
+
+/// Reports how long this build holds an ended workspace, for the time an offer
+/// may stand. Takes over a minute.
+#[test]
+#[ignore = "requires SPACEPORT_REX_TEST_BINARY naming a disposable rex server"]
+fn an_ended_workspace_is_held_longer_than_an_undo_is_offered() {
+    let pending = Arc::new(());
+    let mut fixture = RexFixture::new();
+    fixture.start();
+    eprintln!("{}", fixture.scenario().line());
+    let (_, pin) = observe(&fixture, &pending);
+    let created = create(&fixture, &pin, "timed");
+    let shell = shells(&fixture).remove(0);
+    let began = std::time::Instant::now();
+    let mut held = end_held(&fixture, &pin, &created.session_id);
+    while runs(&shell) {
+        assert!(began.elapsed() < Duration::from_secs(90), "never freed");
+        held.tend().unwrap();
+    }
+    let lasted = began.elapsed();
+    eprintln!("held_ms={}", lasted.as_millis());
+    assert!(lasted > control::Held::OFFER, "held only {lasted:?}");
+    assert!(matches!(
+        held.undo(),
+        Err(Error::Control(control::Error::UndoExpired))
+    ));
+}

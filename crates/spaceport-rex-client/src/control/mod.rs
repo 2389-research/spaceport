@@ -5,6 +5,10 @@ mod attachment;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use attachment::Terminal;
 mod error;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod hold;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub use hold::{Held, end_undoable};
 mod inbox;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod layout;

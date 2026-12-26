@@ -31,10 +31,24 @@ pub fn end_session(
     session_id: &str,
     cancelled: impl Fn() -> bool,
 ) -> Result<()> {
+    let mut control = end_on(stream.into(), pin, session_id, None, cancelled)?;
+    // A close failure cannot undo a confirmed end.
+    let _ = control.socket.close(None);
+    Ok(())
+}
+
+/// End `session_id` and give back the connection that ended it, asking Rex to
+/// `hold` the session when a field for that is named. A failure closes it.
+pub(super) fn end_on(
+    stream: Channel,
+    pin: &[u8],
+    session_id: &str,
+    hold: Option<(&'static str, serde_json::Value)>,
+    cancelled: impl Fn() -> bool,
+) -> Result<Control<Channel>> {
     if !crate::valid_id(session_id) {
         return Err(Error::Invalid.into());
     }
-    let stream = stream.into();
     let timeout = Some(Duration::from_secs(4));
     stream.set_read_timeout(timeout)?;
     stream.set_write_timeout(timeout)?;
@@ -48,17 +62,21 @@ pub fn end_session(
         if cancelled() {
             return Err(Error::Cancelled.into());
         }
-        submit(&mut control, target.clone())
+        let mut payload = target.clone();
+        if let Some((field, value)) = hold {
+            payload[field] = value;
+        }
+        submit(&mut control, payload)
     });
-    if ended.is_err() {
+    if let Err(error) = ended {
         // A dropped SSH pipe can leave a lost client in the session, and an
         // attach with an invalid reply may still have joined it. Nothing is
         // sent after a lost reply: the pending request refuses the call.
         let _ = control.call("session.detach", target);
+        let _ = control.socket.close(None);
+        return Err(error);
     }
-    // A close failure cannot undo a confirmed end.
-    let _ = control.socket.close(None);
-    ended
+    Ok(control)
 }
 
 fn attach<S: std::io::Read + std::io::Write>(

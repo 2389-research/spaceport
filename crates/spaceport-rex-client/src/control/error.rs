@@ -33,6 +33,12 @@ pub enum Error {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[error("Rex tab move was not confirmed")]
     TransferUnknown(#[source] Box<crate::Error>),
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[error("Rex no longer holds the ended session")]
+    UndoExpired,
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[error("Rex undo was not confirmed")]
+    UndoUnknown(#[source] Box<crate::Error>),
     #[error("Rex does not serve a method this client asked for")]
     Unsupported,
 }
