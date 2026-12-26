@@ -11,6 +11,9 @@ mod pictures;
 mod question;
 mod reset;
 mod startup;
+mod totals;
+
+pub(crate) use totals::keep_from;
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -300,6 +303,8 @@ pub(crate) struct Session<R: FnMut(Update)> {
     /// session stops waiting for it; `None` once it runs.
     startup: Option<startup::Startup>,
     subscribers: Vec<Subscriber>,
+    /// What `transcript` holds, kept as it changes.
+    totals: totals::Totals,
     transcript: Transcript,
 }
 
@@ -345,6 +350,7 @@ impl<R: FnMut(Update)> Session<R> {
             seq: 0,
             startup: None,
             subscribers: Vec::new(),
+            totals: totals::Totals::of(&transcript.entries),
             transcript,
         }
     }
@@ -438,12 +444,14 @@ impl<R: FnMut(Update)> Session<R> {
     /// Applies a change and sends it to every client.
     fn emit(&mut self, change: Change) {
         let change = self.pictures_before(change);
+        let totals = self.totals.after(&self.transcript, &change);
         if self.transcript.apply(&change).is_err() {
             // The session only emits changes made from its own transcript, so
             // one that does not fit is a bug; dropping it keeps every client
             // consistent with the transcript.
             return;
         }
+        self.totals = totals;
         self.seq += 1;
         let size = change_size(&change);
         while self.log.len() == LOG || (self.log_bytes + size > LOG_BYTES && !self.log.is_empty()) {
@@ -497,7 +505,12 @@ impl<R: FnMut(Update)> Session<R> {
 
     /// Drops the oldest entries once the transcript holds too many or too much.
     fn bound(&mut self) {
-        let drop = keep_from(&self.transcript.entries);
+        // Runs on every chunk that streams, so a chat within its bounds is
+        // told from its totals, however long it is.
+        if self.totals.fit(&self.transcript.entries) {
+            return;
+        }
+        let drop = self.totals.keep_from(&self.transcript.entries);
         if drop > 0 {
             let before = self.transcript.entries[drop].id;
             self.projector
@@ -808,22 +821,6 @@ pub(crate) fn now_ms() -> u64 {
         .map_or(0, |elapsed| {
             u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
         })
-}
-
-/// The index of the oldest entry a transcript keeps: at most [`MAX_ENTRIES`]
-/// and within both byte budgets, but always the newest entry. Live chats and
-/// mirrored logs share it so neither can hold more than a snapshot frame.
-pub(crate) fn keep_from(entries: &[spaceport_chat_protocol::Entry]) -> usize {
-    let mut drop = entries.len().saturating_sub(MAX_ENTRIES);
-    let kept = &entries[drop..];
-    let mut text: usize = kept.iter().map(entry_size).sum();
-    let mut media: usize = kept.iter().map(entry_media).sum();
-    while (text > MAX_TRANSCRIPT_TEXT || media > MAX_TRANSCRIPT_MEDIA) && drop + 1 < entries.len() {
-        text -= entry_size(&entries[drop]);
-        media -= entry_media(&entries[drop]);
-        drop += 1;
-    }
-    drop
 }
 
 /// Roughly how many bytes an entry adds to a snapshot.
