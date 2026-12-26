@@ -32,6 +32,9 @@ pub enum Error {
     TranscriptAgent,
     #[error("observe needs a Codex/Claude session UUID, positive PID and process start ticks")]
     ObserveIdentity,
+    #[cfg(target_os = "macos")]
+    #[error("observe-processes needs 1 to 256 positive process IDs")]
+    ProcessIds,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -41,6 +44,8 @@ pub(crate) enum Parsed {
     Connect(spaceport_chat_protocol::EndpointId),
     /// Project one verified running CLI process over standard streams.
     Observe(ObserveOptions),
+    #[cfg(target_os = "macos")]
+    ObserveProcesses(Vec<u32>),
     /// List the agents installed here, one name per line.
     Agents,
     Help,
@@ -101,8 +106,9 @@ Usage:
                          ({app} runs this over SSH for remote chats)
   sheprd-acp agents       List the agents installed here, one per line
   sheprd-acp observe codex|claude SESSION_ID PID START_TICKS [--pane ID]
-                        Render the existing Linux agent over stdin/stdout.
+                        Render an existing Linux or macOS agent over stdin/stdout.
                         Starts no agent; input stays in its original terminal.
+  sheprd-acp observe-processes PID...   Report process identities on macOS.
 
 Agents:
   claude     claude itself, or with --acp claude-agent-acp
@@ -163,6 +169,10 @@ pub(crate) fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Parsed, 
                 .parse()
                 .map(Parsed::Connect)
                 .map_err(|_| Error::InvalidEndpoint(id));
+        }
+        #[cfg(target_os = "macos")]
+        Some("observe-processes") => {
+            return observe_processes(args.skip(1));
         }
         Some("observe") => {
             args.next();
@@ -247,6 +257,27 @@ fn transcript_agent(name: Option<&OsStr>) -> Result<TranscriptAgent, Error> {
         .and_then(|name| name.parse::<Agent>().ok())
         .and_then(|agent| TranscriptAgent::try_from(agent).ok())
         .ok_or(Error::TranscriptAgent)
+}
+
+#[cfg(target_os = "macos")]
+fn observe_processes(args: impl Iterator<Item = OsString>) -> Result<Parsed, Error> {
+    let mut pids = Vec::new();
+    for arg in args {
+        let pid = arg
+            .to_str()
+            .and_then(|s| s.parse::<u32>().ok())
+            .filter(|&pid| pid > 0 && i32::try_from(pid).is_ok())
+            .ok_or(Error::ProcessIds)?;
+        if pids.len() == 256 {
+            return Err(Error::ProcessIds);
+        }
+        pids.push(pid);
+    }
+    if pids.is_empty() {
+        Err(Error::ProcessIds)
+    } else {
+        Ok(Parsed::ObserveProcesses(pids))
+    }
 }
 
 fn observe(args: impl Iterator<Item = OsString>) -> Result<Parsed, Error> {

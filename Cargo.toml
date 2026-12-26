@@ -59,6 +59,7 @@ flate2               = "1"
 # Use the same strict macOS family lookup as GPUI, including legacy aliases.
 font-kit             = { package = "zed-font-kit", version = "=0.14.1-zed" }
 libc                 = "0.2"
+libproc              = "0.15.0"
 # Fluent messages (docs/i18n.md): `spaceport-i18n` loads them through
 # i18n-embed's loader and negotiates the locale; `spaceport-gpui`'s build script
 # parses them to check `fl!` calls. i18n-embed 0.16 does not build without

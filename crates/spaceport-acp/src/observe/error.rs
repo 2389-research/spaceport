@@ -41,6 +41,7 @@ pub enum Error {
     SessionChanged,
     #[error("Codex session creation timestamp is out of range")]
     TimestampRange,
-    #[error("existing terminal observation requires Linux process metadata")]
+    #[cfg(not(target_os = "macos"))]
+    #[error("existing terminal observation requires Linux or macOS process metadata")]
     Unsupported,
 }

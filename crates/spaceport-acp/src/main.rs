@@ -60,6 +60,11 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        #[cfg(target_os = "macos")]
+        Ok(cli::Parsed::ObserveProcesses(pids)) => {
+            observe::identity::report(&pids);
+            ExitCode::SUCCESS
+        }
         Ok(cli::Parsed::Observe(options)) => match observe::run(options) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {

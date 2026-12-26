@@ -181,7 +181,7 @@ impl Existing {
     /// A single unreachable probe, such as one dropped SSH round trip, keeps
     /// the overlays. Repeated failures are not evidence that the old agent
     /// still owns the pane, so they return it to its original terminal. A
-    /// host that keeps failing, such as one without Linux process metadata,
+    /// host that keeps failing, such as one without process metadata,
     /// backs off like one that keeps answering the same.
     fn fail(&mut self, error: Error) {
         self.failures = self.failures.saturating_add(1);
@@ -296,14 +296,7 @@ fn inspect_host(
     if pids.is_empty() {
         return Ok(Vec::new());
     }
-    // Linux is the supported host for this observer. Read only known pids;
-    // globbing stays disabled because a process name may contain metacharacters.
-    // i18n: data
-    let mut script = String::from("set -f\n[ \"$(uname -s)\" = Linux ] || exit 1\n");
-    for pid in pids {
-        script.push_str(&STAT_SCRIPT.replace("{pid}", &pid.to_string()));
-    }
-    let bytes = query(host, &script, cancelled)?;
+    let bytes = query(host, &process_script_for(&scope.target, &pids), cancelled)?;
     let processes: HashMap<_, _> = sections(&bytes)
         .filter_map(|(pid, fields)| {
             let mut fields = fields.split_whitespace();
@@ -351,6 +344,31 @@ fn inspect_host(
             })
         })
         .collect())
+}
+
+/// Read only foreground candidates. Keep globbing off for Linux process names.
+fn process_script_for(target: &ConnectTarget, pids: &BTreeSet<u32>) -> String {
+    let mut script = String::from("set -f\ncase \"$(uname -s)\" in\nLinux)\n");
+    let mut args = String::from("observe-processes");
+    for pid in pids {
+        script.push_str(&STAT_SCRIPT.replace("{pid}", &pid.to_string()));
+        args.push(' ');
+        args.push_str(&pid.to_string());
+    }
+    script.push_str(";;\nDarwin)\n");
+    if matches!(target, ConnectTarget::Ssh { .. }) {
+        script.push_str(&crate::program::remote_program_script(&args));
+    } else {
+        let helper = std::env::current_exe()
+            .ok()
+            .map(|path| path.with_file_name("sheprd-acp"))
+            .filter(|path| path.is_file())
+            .and_then(|path| path.into_os_string().into_string().ok())
+            .unwrap_or_else(|| "sheprd-acp".into());
+        script.push_str(&format!("exec {} {args}", shell_quote(&helper)));
+    }
+    script.push_str("\n;;\n*) exit 1;;\nesac\n");
+    script
 }
 
 /// Prints `{pid}`'s parent, process group, and start time from its

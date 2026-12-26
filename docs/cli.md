@@ -1099,7 +1099,7 @@ temporary files under its `${TMPDIR:-/tmp}`, and the copies are attached.
 ### Existing agent rendering
 
 Set `chat.render_existing = true`, with `features.acp_chats` left on, to
-render existing Linux Codex/Claude conversations automatically. The original
+render existing Codex and Claude conversations on Linux or macOS. The original
 terminal input remains interactive in the same pane. `chat status --json`
 reports `input_mode` (`chat`, `terminal`, or `read_only`) and `session_id`;
 `blocked` status means the running agent needs the user's answer, and

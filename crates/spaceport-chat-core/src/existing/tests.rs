@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
 
+#[cfg(target_os = "macos")]
+mod macos;
 mod scripts;
 
 fn scope() -> Scope {

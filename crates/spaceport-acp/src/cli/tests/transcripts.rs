@@ -28,3 +28,16 @@ fn help_is_accepted_anywhere_in_observe() {
         assert_eq!(parse(args(list)), Ok(Parsed::Help), "{list:?}");
     }
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn process_probe_accepts_only_bounded_positive_pids() {
+    assert!(parse(args(&["observe-processes", "123", "456"])).is_ok());
+    for invalid in ["0", "-1", "4294967295", "123x"] {
+        assert!(parse(args(&["observe-processes", invalid])).is_err());
+    }
+    assert!(parse(args(&["observe-processes"])).is_err());
+    let mut many = vec!["observe-processes"];
+    many.extend(std::iter::repeat_n("1", 257));
+    assert!(parse(args(&many)).is_err());
+}

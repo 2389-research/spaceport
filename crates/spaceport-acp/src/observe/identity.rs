@@ -22,10 +22,44 @@ const MAX_DAY_ENTRIES: usize = 4096;
 /// Bytes of `/proc/PID/stat` read; the start time is its 22nd field.
 const MAX_STAT: u64 = 8192;
 
+enum Process {
+    Proc(PathBuf),
+    #[cfg(target_os = "macos")]
+    Mac(u32),
+}
+
+#[cfg(target_os = "macos")]
+fn mac_process(pid: u32) -> Option<(u32, u32, u64)> {
+    use libproc::{bsd_info::BSDInfo, proc_pid::pidinfo};
+    let info = pidinfo::<BSDInfo>(i32::try_from(pid).ok()?, 0).ok()?;
+    if info.pbi_pid != pid
+        || info.pbi_status == libc::SZOMB
+        || info.pbi_uid != rustix::process::geteuid().as_raw()
+    {
+        return None;
+    }
+    // Seconds alone cannot distinguish rapid PID reuse.
+    let start = info
+        .pbi_start_tvsec
+        .checked_mul(1_000_000)?
+        .checked_add(info.pbi_start_tvusec)?;
+    Some((info.pbi_ppid, info.pbi_pgid, start))
+}
+
+/// Match the Linux metadata records consumed by chat discovery.
+#[cfg(target_os = "macos")]
+pub(crate) fn report(pids: &[u32]) {
+    for &pid in pids {
+        if let Some((parent, group, start)) = mac_process(pid) {
+            println!("\x1e{pid}\n{parent} {group} {start}");
+        }
+    }
+}
+
 pub(super) struct Identity {
     pub(super) path: PathBuf,
     pub(super) cwd: Option<String>,
-    process: PathBuf,
+    process: Process,
     started: u64,
     file: File,
     agent: TranscriptAgent,
@@ -34,10 +68,23 @@ pub(super) struct Identity {
 
 impl Identity {
     pub(super) fn open(options: &ObserveOptions) -> Result<Self> {
-        if !cfg!(target_os = "linux") {
-            return Err(Error::Unsupported);
+        if cfg!(target_os = "linux") {
+            return Self::at(options, Path::new("/proc"), std::env::home_dir().as_deref());
         }
-        Self::at(options, Path::new("/proc"), std::env::home_dir().as_deref())
+        #[cfg(target_os = "macos")]
+        {
+            if mac_process(options.pid).map(|(_, _, start)| start) != Some(options.started) {
+                return Err(Error::ProcessChanged);
+            }
+            let home = std::env::home_dir().ok_or(Error::Ambiguous)?;
+            let paths = match options.agent {
+                TranscriptAgent::Claude => claude_logs(&home.join(".claude"), &options.session)?,
+                TranscriptAgent::Codex => codex_logs(&home.join(".codex"), &options.session)?,
+            };
+            Self::pin(options, Process::Mac(options.pid), None, paths)
+        }
+        #[cfg(not(target_os = "macos"))]
+        Err(Error::Unsupported)
     }
 
     pub(super) fn at(
@@ -76,6 +123,15 @@ impl Identity {
         if options.agent == TranscriptAgent::Codex && candidates.is_empty() {
             candidates.extend(codex_rollouts(&process, home, options)?);
         }
+        Self::pin(options, Process::Proc(process), cwd, candidates)
+    }
+
+    fn pin(
+        options: &ObserveOptions,
+        process: Process,
+        cwd: Option<PathBuf>,
+        candidates: impl IntoIterator<Item = PathBuf>,
+    ) -> Result<Self> {
         let matches: Vec<_> = candidates
             .into_iter()
             .filter(|path| matches_session(path, options.agent, &options.session).unwrap_or(false))
@@ -120,7 +176,14 @@ impl Identity {
     }
 
     pub(super) fn process_matches(&self) -> Result<bool> {
-        match start_ticks(&self.process) {
+        let process = match &self.process {
+            Process::Proc(path) => path,
+            #[cfg(target_os = "macos")]
+            Process::Mac(pid) => {
+                return Ok(mac_process(*pid).is_some_and(|(_, _, start)| start == self.started));
+            }
+        };
+        match start_ticks(process) {
             Ok(ticks) => Ok(ticks == self.started),
             Err(Error::Io(error)) if error.kind() == io::ErrorKind::NotFound => Ok(false),
             Err(error) => Err(error),

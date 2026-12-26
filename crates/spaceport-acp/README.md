@@ -37,7 +37,7 @@ the optional read-only mirror below reads an explicitly selected native log.
 
 ## Viewing an existing CLI session
 
-Spaceport can automatically render existing Linux Codex/Claude sessions with
+Spaceport can automatically render existing Codex and Claude sessions on Linux and macOS with
 `[chat] render_existing = true`. It resolves exact session and process identity,
 then runs a bounded `sheprd-acp observe AGENT SESSION_ID PID START_TICKS --pane ID`
 child over standard streams. The observer pins and validates the session file;
@@ -45,6 +45,11 @@ it exits if the original process ends or its identity changes. It starts no
 agent and writes no Herdr lifecycle metadata. The GUI retains the original
 terminal editor and approval interface directly below the rich conversation.
 No separate conversation, prompt injection or terminal/view round trip is needed.
+
+On macOS, `sheprd-acp observe-processes PID...` reads the parent, process group
+and start time for up to 256 foreground candidates owned by the current user.
+The observer rechecks the start time in microseconds. Linux uses kernel ticks.
+Mac observation supports the default `~/.codex` and `~/.claude` profiles only.
 
 The manual, read-only historical mirror remains available separately:
 

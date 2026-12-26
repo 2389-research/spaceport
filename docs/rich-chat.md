@@ -121,7 +121,7 @@ and on an SSH host's Herdr. It does not offer:
   cloud, because its chat endpoints are not this user's own;
 - WSL distributions, or a herdr-core terminal of another machine;
 - a herdr-core group with no terminal tab to split;
-- an observed CLI session whose host is not Linux, or whose process and Herdr
+- an observed CLI session whose host runs neither Linux nor macOS, or whose process and Herdr
   metadata cannot be verified.
 
 Those panes keep their terminal. Existing Codex and Claude CLI sessions that are
@@ -258,10 +258,17 @@ status rows. An inactive window does not repeatedly resize another window's
 terminal. Goal status stays in the original CLI interface; it is not inferred
 from conversation text.
 
-Observation requires a Linux agent host, its Herdr CLI metadata API, and a
+Observation requires a Linux or macOS agent host, its Herdr CLI metadata API, and a
 matching `sheprd-acp` helper. Local helpers are paired with the GUI; SSH observers
 run on the agent's host through the existing encrypted connection. Remote helper
-installation is explicit. Observation creates no listening port or persistent
+installation is explicit. On a Mac agent host, install the matching `sheprd-acp`
+in `~/.local/bin` or use the matching Spaceport app. Check for older copies
+in `~/.herdr/bin` and `~/.cargo/bin` first. Those take precedence.
+The Mac reader uses the default `~/.codex` and `~/.claude` directories only.
+Avoid observation with custom profiles. A duplicate session ID in the default
+profile could point to a stale copy.
+
+Observation creates no listening port or persistent
 service. Closing the GUI stops its observer children and leaves agents running.
 Unsupported hosts or unverifiable identities retain the original terminal.
 Explicit historical mirrors remain available through `chat.mirrors`, but are
