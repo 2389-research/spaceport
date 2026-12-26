@@ -24,6 +24,9 @@ thiserror.workspace          = true
 
 [dev-dependencies]
 serde_json.workspace = true
+# Starts and stops the disposable Rex server in `test-support/rex.rs`.
+nix = { features = ["signal"], workspace = true }
+spaceport-client.workspace = true
 
 [features]
 # The app's native macOS test binary clones a terminal attachment's data

@@ -21,7 +21,7 @@ use crate::{
 use spaceport_control_protocol::protocol::rex::{Effect, Operation, Receipt as Record};
 use spaceport_rex_client::{Roster, control::Pin};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-use std::time::{Duration, Instant, SystemTime};
+use std::time::Duration;
 use std::{
     collections::BTreeSet,
     fmt,
@@ -31,9 +31,17 @@ use std::{
     },
 };
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod end;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub use end::{End, Holding, Order, Undone, end};
 mod error;
 pub use error::Error;
 mod receipt;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod window;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub use window::Window;
 
 /// One workspace and its one terminal, as Rex names them.
 pub use crate::terminal::SessionKey as Key;
@@ -588,7 +596,8 @@ impl Session {
 pub fn apply(intent: &Intent, reservation: &Weak<()>) -> Result<Applied, Receipt> {
     match intent.effect() {
         Effect::CreateWorkspace => create(intent, reservation).map(Applied::Created),
-        Effect::EndWorkspace => end(intent, reservation).map(Applied::Ended),
+        // Letting go of what Rex holds ends it for good.
+        Effect::EndWorkspace => end(intent, reservation).map(|end| Applied::Ended(end.subject)),
         Effect::TransferWindow => transfer(intent, reservation).map(Applied::Moved),
     }
 }
@@ -606,7 +615,10 @@ const REPEAT_WITHIN: Duration = Duration::from_secs(15);
 pub fn create(intent: &Intent, reservation: &Weak<()>) -> Result<Key, Receipt> {
     create_within(
         intent.key.as_deref(),
-        || RepeatWindow::open().closed(),
+        || {
+            let window = Window::open(REPEAT_WITHIN);
+            move || window.left().is_zero()
+        },
         |key, expired| ask_creation(intent, key, reservation, expired),
         || match reconcile(intent, reservation)? {
             Applied::Created(key) => Ok(key),
@@ -619,37 +631,6 @@ pub fn create(intent: &Intent, reservation: &Weak<()>) -> Result<Key, Receipt> {
 /// `spaceport-rex-client/tests/rex_fixture.rs`. Run them before adding one.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 const KEYED_BUILDS: [&str; 2] = ["1.0.1", "1.1.0-preview.4"];
-
-/// The time in which a repeat may still be sent, by both clocks. The one behind
-/// `Instant` stops while the machine sleeps, and Rex goes on forgetting keys.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-struct RepeatWindow {
-    began: Instant,
-    wall: SystemTime,
-}
-
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-impl RepeatWindow {
-    fn open() -> Self {
-        Self {
-            began: Instant::now(),
-            wall: SystemTime::now(),
-        }
-    }
-
-    /// Whether it has closed, asked again on every call.
-    fn closed(self) -> impl Fn() -> bool {
-        move || self.closed_at(Instant::now(), SystemTime::now())
-    }
-
-    /// A wall clock set back proves nothing about the time that passed.
-    fn closed_at(&self, now: Instant, wall: SystemTime) -> bool {
-        now.saturating_duration_since(self.began) >= REPEAT_WITHIN
-            || wall
-                .duration_since(self.wall)
-                .map_or(true, |passed| passed >= REPEAT_WITHIN)
-    }
-}
 
 /// Run `ask` with `key`, and once more with the same one when its reply was
 /// lost and the repeat has not `expired`. `ask` checks that last, just before
@@ -719,47 +700,6 @@ fn ask_creation(
     }
 }
 
-/// End the workspace `intent` targets exactly once, under `reservation`. A lost
-/// reply is read back from a fresh roster instead, never sent again.
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-pub fn end(intent: &Intent, reservation: &Weak<()>) -> Result<Arc<str>, Receipt> {
-    let Some(subject) = intent.subject.clone() else {
-        return Err(Receipt::Undispatched);
-    };
-    let ended = {
-        let connection =
-            spaceport_rex_client::device::connect_pending(&intent.target, reservation.clone())
-                .map_err(|_| Receipt::Undispatched)?;
-        if Pin::decode(&connection.pin).map_err(|_| Receipt::Undispatched)? != *intent.pin {
-            return Err(Receipt::Undispatched);
-        }
-        spaceport_rex_client::control::end_session(
-            connection.observer,
-            &connection.pin,
-            &subject,
-            || reservation.strong_count() == 0,
-        )
-    };
-    match ended {
-        Ok(()) => Ok(subject),
-        Err(spaceport_rex_client::Error::Control(
-            spaceport_rex_client::control::Error::Denied
-            | spaceport_rex_client::control::Error::Refused(_)
-            // `end_session` maps every reply except Denied and Refused,
-            // including a gone target, to `EndUnknown`, so this arm stays only
-            // as the conservative rejection if that mapping changes.
-            | spaceport_rex_client::control::Error::Moving,
-        )) => Err(Receipt::Rejected),
-        Err(spaceport_rex_client::Error::Control(
-            spaceport_rex_client::control::Error::EndUnknown(_),
-        )) => match reconcile(intent, reservation)? {
-            Applied::Ended(subject) => Ok(subject),
-            Applied::Created(_) | Applied::Moved(_) => Err(Receipt::NeedsReview),
-        },
-        Err(_) => Err(Receipt::Undispatched),
-    }
-}
-
 /// Move the tab `intent` names into the workspace it names, exactly once,
 /// under `reservation`. A lost reply is read back from a fresh roster instead,
 /// never sent again: the same tab moved twice would ask Rex for work it has
@@ -810,11 +750,26 @@ pub fn transfer(intent: &Intent, reservation: &Weak<()>) -> Result<Arc<str>, Rec
 /// roster. A new session is a candidate only, even if it holds one terminal.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub fn reconcile(intent: &Intent, reservation: &Weak<()>) -> Result<Applied, Receipt> {
+    let mut settled = Settled::Unsettled;
+    read_roster(intent, reservation, |roster| {
+        settled = intent.settle(roster);
+    })
+    .ok_or(Receipt::NeedsReview)?;
+    settled.answer()
+}
+
+/// Show `read` one complete roster from the exact server `intent` was recorded
+/// against, on a fresh connection. `None` when that server could not be read.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn read_roster(
+    intent: &Intent,
+    reservation: &Weak<()>,
+    mut read: impl FnMut(&Roster),
+) -> Option<()> {
     let connection =
-        spaceport_rex_client::device::connect_pending(&intent.target, reservation.clone())
-            .map_err(|_| Receipt::NeedsReview)?;
-    if Pin::decode(&connection.pin).map_err(|_| Receipt::NeedsReview)? != *intent.pin {
-        return Err(Receipt::NeedsReview);
+        spaceport_rex_client::device::connect_pending(&intent.target, reservation.clone()).ok()?;
+    if Pin::decode(&connection.pin).ok()? != *intent.pin {
+        return None;
     }
     let spaceport_rex_client::device::Connection {
         guard,
@@ -822,20 +777,18 @@ pub fn reconcile(intent: &Intent, reservation: &Weak<()>) -> Result<Applied, Rec
         pin,
         screens,
     } = connection;
-    let mut settled = Settled::Unsettled;
-    let read = spaceport_rex_client::control::observe(observer, &pin, |observed| {
+    let mut settled = None;
+    let observed = spaceport_rex_client::control::observe(observer, &pin, |observed| {
         let spaceport_rex_client::control::Observed::Settled(roster) = observed else {
             return Ok(true);
         };
-        settled = intent.settle(roster);
-        // One complete roster is all a reconcile asks for.
+        read(roster);
+        settled = Some(());
+        // One complete roster is all this asks for.
         Ok(false)
     });
     drop((guard, screens));
-    match read {
-        Ok(()) => settled.answer(),
-        Err(_) => Err(Receipt::NeedsReview),
-    }
+    observed.ok().and(settled)
 }
 
 #[cfg(test)]

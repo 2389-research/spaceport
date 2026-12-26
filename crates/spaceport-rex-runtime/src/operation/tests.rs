@@ -886,17 +886,19 @@ fn unqualified_builds_get_one_unkeyed_attempt() {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
-fn a_repeat_is_late_by_either_clock() {
-    let window = RepeatWindow::open();
+fn a_window_closes_by_either_clock() {
+    let lasts = Duration::from_secs(15);
+    let window = Window::open(lasts);
     let (began, wall) = (window.began, window.wall);
     let second = Duration::from_secs(1);
-    let short = REPEAT_WITHIN - second;
-    assert!(!window.closed_at(began + short, wall + short));
-    assert!(window.closed_at(began + REPEAT_WITHIN, wall + REPEAT_WITHIN));
+    let short = lasts - second;
+    assert_eq!(window.left_at(began + short, wall + short), second);
+    assert!(window.left_at(began + lasts, wall + lasts).is_zero());
     // The machine slept: only the wall clock went on.
-    assert!(window.closed_at(began + second, wall + Duration::from_secs(600)));
+    let slept = wall + Duration::from_secs(600);
+    assert!(window.left_at(began + second, slept).is_zero());
     // The wall clock was set back, so it cannot tell.
-    assert!(window.closed_at(began + second, wall - second));
+    assert!(window.left_at(began + second, wall - second).is_zero());
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
