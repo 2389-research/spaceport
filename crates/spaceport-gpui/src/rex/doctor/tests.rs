@@ -532,6 +532,24 @@ fn a_refused_handshake_names_which_build_is_older(cx: &mut gpui::TestAppContext)
     );
 }
 
+/// An SSH probe wraps the handshake's refusal, and the range the server named
+/// still reaches the report through that wrapper.
+#[test]
+fn the_span_a_refused_handshake_names_survives_the_ssh_wrapper() {
+    let span = Span { low: 40, high: 69 };
+    let ssh = Error::Ssh(spaceport_rex_client::ssh::Error::InvalidPin(Box::new(
+        Error::NoSharedRevision(Some(span)),
+    )));
+    assert_eq!(speaks(&ssh), Some(span));
+    // A refusal that named no range stays unnamed through the same wrapper.
+    let silent = Error::Ssh(spaceport_rex_client::ssh::Error::InvalidPin(Box::new(
+        Error::NoSharedRevision(None),
+    )));
+    assert_eq!(speaks(&silent), None);
+    assert_eq!(speaks(&Error::NoSharedRevision(Some(span))), Some(span));
+    assert_eq!(speaks(&Error::Identity), None);
+}
+
 #[test]
 fn every_failure_has_one_class() {
     use spaceport_rex_client::control;
