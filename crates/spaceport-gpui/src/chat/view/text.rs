@@ -1,8 +1,8 @@
 //! Selection for prepared fallback lines and the plain text of activity cards.
 
-use super::selection::Scope;
+use super::{rich::open_web_link, selection::Scope};
 use crate::chat::selection::{Cell, Region};
-use crate::{SpaceportWindow, release_notes};
+use crate::{SpaceportWindow, browser::WebUrl, release_notes};
 use gpui::{prelude::*, *};
 use spaceport_chat_protocol::EntryId;
 
@@ -107,15 +107,23 @@ impl SpaceportWindow {
                     styled.into_any_element()
                 } else {
                     let links = line.links.clone();
+                    let text = line.text.clone();
                     let guard = fragment.clone();
+                    let view = cx.entity().downgrade();
                     InteractiveText::new(("chat-line-link", index), styled)
                         .on_click(
                             links.iter().map(|link| link.range.clone()).collect(),
-                            move |clicked, _, cx| {
-                                if guard.allows_link()
-                                    && let Some(link) = links.get(clicked)
-                                {
-                                    cx.open_url(&link.url);
+                            move |clicked, window, cx| {
+                                if !guard.allows_link() {
+                                    return;
+                                }
+                                let Some(link) = links.get(clicked) else {
+                                    return;
+                                };
+                                let shown = text.get(link.range.clone()).unwrap_or_default();
+                                match WebUrl::try_from(link.url.as_str()) {
+                                    Ok(url) => open_web_link(&view, &url, shown, window, cx),
+                                    Err(_) => cx.open_url(&link.url),
                                 }
                             },
                         )

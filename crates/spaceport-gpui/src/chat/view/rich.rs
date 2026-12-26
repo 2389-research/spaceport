@@ -21,6 +21,7 @@ use super::{
     selection::{Fragment, Scope, selectable, styled_text},
 };
 use crate::chat::selection::Cell;
+pub(super) use links::open_web_link;
 use links::{Links, link_text};
 
 struct RichContext<'a, 'b, 'c> {

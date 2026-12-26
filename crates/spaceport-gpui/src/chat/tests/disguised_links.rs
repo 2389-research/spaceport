@@ -1,5 +1,5 @@
 // ABOUTME: Checks chat links whose label names another site ask before opening.
-// ABOUTME: Covers bold and code labels, honest links, and the question's answer.
+// ABOUTME: Covers bold and code labels, the plain fallback, and honest links.
 use super::*;
 use crate::{SpaceportWindow, menu::Page};
 use gpui::{Entity, Modifiers, Pixels, Point, TestAppContext, VisualTestContext, point, px};
@@ -38,32 +38,51 @@ fn first_character(cx: &mut VisualTestContext) -> Point<Pixels> {
     point(prose.origin.x + px(8.), prose.center().y)
 }
 
+/// An answer too large to parse richly, so it draws through the plain line
+/// fallback, with `line` after the words that overflow it.
+fn long_answer(line: &str) -> String {
+    let mut text = "a ".repeat(4096);
+    text.push('\n');
+    text.push_str(line);
+    text
+}
+
+/// The link line at the bottom of the message's plain-text fallback.
+fn link_line(cx: &mut VisualTestContext) -> Point<Pixels> {
+    let line = cx.debug_bounds("chat-agent-line-1").unwrap();
+    point(line.origin.x + px(8.), line.center().y)
+}
+
+/// Clicks `link` and answers the question it asks: a hurried Enter opens
+/// nothing, and only the confirm button opens `expected`.
+fn answers_question(
+    view: &Entity<SpaceportWindow>,
+    link: Point<Pixels>,
+    expected: &str,
+    cx: &mut VisualTestContext,
+) {
+    assert!(cx.opened_url().is_none(), "clicking the link opens nothing");
+    cx.simulate_click(link, Modifiers::default());
+    assert_eq!(page(view, cx), Some(Page::OpenLink));
+    assert!(cx.opened_url().is_none(), "nothing opens yet");
+    // A hurried Enter cancels, so nothing opens.
+    cx.simulate_keystrokes("enter");
+    assert_eq!(page(view, cx), None);
+    assert!(cx.opened_url().is_none(), "cancelling opens nothing");
+    cx.simulate_click(link, Modifiers::default());
+    cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
+    assert!(cx.debug_bounds("open-link-site").is_some());
+    let open = cx.debug_bounds("open-link-yes").unwrap().center();
+    cx.simulate_click(open, Modifiers::default());
+    assert_eq!(cx.opened_url().as_deref(), Some(expected));
+    assert_eq!(page(view, cx), None);
+}
+
 /// Clicks the link at the start of `source` and answers the question it asks.
 fn asks_first(source: &str, cx: &mut TestAppContext) {
     let (view, _peer, _program, _stream, cx) = shown(source, cx);
     let link = first_character(cx);
-    assert!(cx.opened_url().is_none(), "{source}: drawing opens nothing");
-    cx.simulate_click(link, Modifiers::default());
-    assert_eq!(page(&view, cx), Some(Page::OpenLink), "{source}");
-    assert!(cx.opened_url().is_none(), "{source}: nothing opens yet");
-    // A hurried Enter cancels, so nothing opens.
-    cx.simulate_keystrokes("enter");
-    assert_eq!(page(&view, cx), None, "{source}");
-    assert!(
-        cx.opened_url().is_none(),
-        "{source}: cancelling opens nothing"
-    );
-    cx.simulate_click(link, Modifiers::default());
-    cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
-    assert!(cx.debug_bounds("open-link-site").is_some(), "{source}");
-    let open = cx.debug_bounds("open-link-yes").unwrap().center();
-    cx.simulate_click(open, Modifiers::default());
-    assert_eq!(
-        cx.opened_url().as_deref(),
-        Some("https://example.net/login"),
-        "{source}"
-    );
-    assert_eq!(page(&view, cx), None, "{source}");
+    answers_question(&view, link, "https://example.net/login", cx);
 }
 
 #[gpui::test]
@@ -89,4 +108,25 @@ fn an_honest_chat_link_opens_without_a_question(cx: &mut TestAppContext) {
     cx.simulate_click(link, Modifiers::default());
     assert_eq!(page(&view, cx), None);
     assert_eq!(cx.opened_url().as_deref(), Some("https://github.com/login"));
+}
+
+#[gpui::test]
+fn a_disguised_link_in_the_plain_text_fallback_asks_first(cx: &mut TestAppContext) {
+    let source = long_answer("[github.com/login](https://example.net/login)");
+    let (view, _peer, _program, _stream, cx) = shown(&source, cx);
+    let link = link_line(cx);
+    answers_question(&view, link, "https://example.net/login", cx);
+}
+
+#[gpui::test]
+fn a_bare_url_in_the_plain_text_fallback_opens_without_a_question(cx: &mut TestAppContext) {
+    let source = long_answer("https://example.net/login");
+    let (view, _peer, _program, _stream, cx) = shown(&source, cx);
+    let link = link_line(cx);
+    cx.simulate_click(link, Modifiers::default());
+    assert_eq!(page(&view, cx), None);
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://example.net/login")
+    );
 }
