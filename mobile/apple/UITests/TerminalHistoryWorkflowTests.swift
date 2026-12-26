@@ -37,8 +37,8 @@ extension SessionWorkflowTests {
         XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
         XCTAssertTrue(terminal.exists)
 
-        // Fill the first row and print a hard line break, as a TUI does when it redraws each row.
-        app.typeText("printf '\\033[2J\\033[Hhttps://example.org/%0*d\\r\\n/%s\\n' $(($(tput cols)-20)) 1 last\n")
+        // Let Ghostty wrap one continuous address at the right edge.
+        app.typeText("printf '\\033[2J\\033[Hhttps://example.org/%0*d/%s\\n' $(($(tput cols)-20)) 1 last\n")
         try await waitForText("/last", in: terminal)
         let first = try XCTUnwrap((terminal.value as? String)?.split(separator: "\n").first)
         XCTAssertTrue(first.hasPrefix("https://example.org/"))
@@ -50,18 +50,16 @@ extension SessionWorkflowTests {
             XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
         }
 
-        // A TUI may redraw an address using the width from before a resize.
+        // A TUI may print a separate path on the next line.
         app.typeText("printf '\\033[2J\\033[Hhttps://example.org/%0*d\\r\\n/docs?section=%s\\n' $(($(tput cols)-21)) 1 3\n")
         try await waitForText("/docs?section=3", in: terminal)
         let prefix = try XCTUnwrap((terminal.value as? String)?.split(separator: "\n").first)
         XCTAssertTrue(prefix.hasPrefix("https://example.org/"))
         XCTAssertEqual(prefix.count, first.count - 1)
-        for point in [link, continuation] {
-            point.tap()
-            XCTAssertTrue(dialog.staticTexts[String(prefix) + "/docs?section=3"].waitForExistence(timeout: 5))
-            dialog.buttons["Cancel"].tap()
-            XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
-        }
+        link.tap()
+        XCTAssertTrue(dialog.staticTexts[String(prefix)].waitForExistence(timeout: 5))
+        dialog.buttons["Cancel"].tap()
+        XCTAssertTrue(dialog.waitForNonExistence(timeout: 5))
     }
 
     @MainActor

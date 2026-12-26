@@ -387,10 +387,12 @@ Tap a web address or linked text in a live terminal to review its destination.
 On iOS, you can also select a single HTTP or HTTPS address and choose **Open Link** beside **Copy**.
 Spaceport shows the selected address for confirmation.
 Choose **Open** to hand the HTTP or HTTPS address to your device, or **Cancel** to stay in the terminal.
-Check the address before opening. Both apps can join a web address across full terminal rows.
-On iOS, the first row must already contain a valid web address. The next row must continue at the left edge.
-If a TUI breaks a link before the right edge, iOS also recognizes query continuations such as `/docs?section=3`.
-If a tap finds only the first part, select the entire address across both lines and check the preview.
+Check the address before opening. Android can join addresses across full terminal rows.
+On iOS, a tap joins rows only when Ghostty detects a link continuing past the right edge.
+If a program prints a line break, a tap on the first row previews only that row's address.
+To include a suffix such as `/last` or `abcdef`, select the entire link across both lines and choose **Open Link**.
+In a popup, use **Select All** to open the text sheet, then select the link there.
+The first row must contain a valid web address. Joining the rows must keep the same host and port.
 
 Each window keeps its two most recently opened sessions in memory. Browsing Home keeps the current terminal attached.
 On iOS, opening a third session from Home asks before the least recently used one ends with its unsent draft.
