@@ -1,6 +1,5 @@
-//! Checks the status slot of the built-in two-line agent row: Spaceport's own
-//! word for the daemon's status, never its `state_labels` entry, with the idle
-//! age left to the trailing badge.
+// ABOUTME: Checks that built-in rows leave status to the heading and indicator.
+// ABOUTME: Verifies the idle age stays above the host in every expanded layout.
 use super::*;
 use crate::config::{Density, LayoutMode};
 use crate::preferences::AgentSort;
@@ -63,7 +62,7 @@ fn observe_idle_for_15m(live: &mut LiveState, listing: &mut ClientShellSnapshot)
 }
 
 #[gpui::test]
-fn a_built_in_row_names_spaceports_own_word_not_the_state_label(cx: &mut gpui::TestAppContext) {
+fn a_built_in_row_omits_status_words_and_state_labels(cx: &mut gpui::TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = fixture_window(window, cx);
         let mut listing = listing("Review queue");
@@ -78,10 +77,10 @@ fn a_built_in_row_names_spaceports_own_word_not_the_state_label(cx: &mut gpui::T
     cx.simulate_resize(size(px(800.), px(700.)));
     let labels = ["working", "blocked", "done", "stuck", "deep in the mines"];
     for mode in modes() {
-        for (status, word) in [
-            (AgentStatus::Working, "working"),
-            (AgentStatus::Blocked, "blocked"),
-            (AgentStatus::Done, "done"),
+        for status in [
+            AgentStatus::Working,
+            AgentStatus::Blocked,
+            AgentStatus::Done,
         ] {
             view.update(cx, |view, cx| {
                 view.config.layout.mode = mode;
@@ -100,21 +99,13 @@ fn a_built_in_row_names_spaceports_own_word_not_the_state_label(cx: &mut gpui::T
                 let text = &cx.global::<TextProbes>().0;
                 labels.map(|label| text.contains_key(label))
             });
-            // The daemon's `state_labels` entry for this status exists and stays
-            // out of the row, which shows the app's own word for it.
-            assert_eq!(
-                painted,
-                labels.map(|label| label == word),
-                "{mode:?} {status:?}"
-            );
+            assert_eq!(painted, labels.map(|_| false), "{mode:?} {status:?}");
         }
     }
 }
 
 #[gpui::test]
-fn an_idle_built_in_row_keeps_its_word_and_gives_the_age_to_the_badge(
-    cx: &mut gpui::TestAppContext,
-) {
+fn an_idle_row_shows_the_age_above_the_host_without_a_status_word(cx: &mut gpui::TestAppContext) {
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = fixture_window(window, cx);
         let mut listing = listing("Review queue");
@@ -138,7 +129,7 @@ fn an_idle_built_in_row_keeps_its_word_and_gives_the_age_to_the_badge(
             full_draw(window, cx).clear(cx);
             let painted = painted_words(cx);
             assert!(
-                painted.iter().any(|word| word == "idle"),
+                !painted.iter().any(|word| word == "idle"),
                 "{mode:?}: {painted:?}"
             );
             assert!(
@@ -155,8 +146,10 @@ fn an_idle_built_in_row_keeps_its_word_and_gives_the_age_to_the_badge(
                 "{mode:?}: {painted:?}"
             );
         });
-        // The badge is keyed by the pane id.
-        assert!(cx.debug_bounds("idle-age-wAB:pX").is_some(), "{mode:?}");
+        let age = cx.debug_bounds("idle-age-wAB:pX").unwrap();
+        let host = cx.debug_bounds("agent-host-wAB:pX").unwrap();
+        assert_eq!(age.right(), host.right(), "{mode:?}");
+        assert!(age.bottom() <= host.top(), "{mode:?}");
     }
 }
 

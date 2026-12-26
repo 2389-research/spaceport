@@ -1,5 +1,5 @@
-//! The trailing idle age occupies its own column, outside the title and
-//! configured token lines. All expanded layouts budget from the same row width.
+// ABOUTME: Measures and paints an idle age for the title line or a custom row.
+// ABOUTME: Keeps the full spoken state available when the icon alone fits.
 
 use crate::{
     config::FontConfig,
@@ -38,8 +38,9 @@ pub(super) fn badge(
     age: &str,
     state: &str,
     icon: AgentIdleIcon,
-    row: &mut RowContext<'_>,
-) -> Stateful<Div> {
+    row: &RowContext<'_>,
+    available: f32,
+) -> (f32, Stateful<Div>) {
     let font = row.font;
     let gap = row.look.density.gap();
     let room = row.look.content_width(row.width) - row.nest - row.indicators.width(font) - gap;
@@ -52,20 +53,17 @@ pub(super) fn badge(
         Parts::Duration => duration,
         Parts::Icon => size,
     }
-    .min((room - gap).max(0.));
-    // Card layouts use a fixed six-pixel gap even at compact densities.
-    row.width = (row.width - width - gap.max(6.)).max(0.);
+    .min((room - gap).min(available).max(0.));
     let color = row.theme.subtext();
     let (foreground, surface) = (row.theme.foreground, row.theme.active);
     let hint = SharedString::from(state);
-    div()
+    let badge = div()
         .id("idle-age")
         .debug_selector(|| format!("idle-age-{id}"))
         .w(px(width))
         .h(px(line_height(font)))
         .flex_none()
         .self_center()
-        .ms(auto())
         .row()
         .items_center()
         .justify_center()
@@ -93,5 +91,6 @@ pub(super) fn badge(
                 surface,
             })
             .into()
-        })
+        });
+    (width, badge)
 }

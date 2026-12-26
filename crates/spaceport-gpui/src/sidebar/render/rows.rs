@@ -214,6 +214,7 @@ impl SpaceportWindow {
             }
             let row_cx = RowContext {
                 icon_only_agent: false,
+                line_badge: None,
                 indicators,
                 font,
                 theme,

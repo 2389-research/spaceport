@@ -16,7 +16,9 @@ pub(super) async fn idle(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncAp
         return Ok(());
     }
     handle.update(cx, |view, _, cx| {
-        view.endpoints.truncate(1);
+        view.endpoints.truncate(2);
+        view.endpoints[0].label = "orbit-01".into();
+        view.endpoints[1].label = "relay".into();
         view.selected_endpoint = 0;
         view.sidebar_scroll[1].set_offset(Point::default());
         view.agent_section_folds.clear();
@@ -25,7 +27,29 @@ pub(super) async fn idle(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncAp
         for agent in &mut snapshot.agents {
             agent.agent_status = AgentStatus::Idle;
         }
-        snapshot.agents[0].terminal_title_stripped = Some("Review changes".into());
+        snapshot.agents[0].terminal_title_stripped = Some("Review layout | spaceport".into());
+        snapshot.agents[1].terminal_title_stripped = Some("Adjust the volume slider".into());
+        for (agent, folder) in snapshot.agents.iter().zip(["spaceport", "studio"]) {
+            snapshot.panes.push(spaceport_client::protocol::ClientShellPane {
+                pane_id: agent.pane_id.clone(),
+                workspace_id: agent.workspace_id.clone(),
+                tab_id: agent.tab_id.clone(),
+                cwd: Some(format!("/sandbox/{folder}")),
+                foreground_cwd: None,
+                focused: false,
+                label: None,
+                right_click_passthrough: false,
+            });
+        }
+        let mut remote = snapshot.clone();
+        remote.agents.truncate(1);
+        remote.agents[0].agent_status = AgentStatus::Working;
+        remote.agents[0].terminal_title_stripped = Some("Check the build | spaceport".into());
+        remote.agents[0].agent = Some("codex".into());
+        remote.agents[0].display_agent = Some("Codex".into());
+        let live = view.endpoints[1].live_mut();
+        live.status = crate::state::ConnectionStatus::Connected;
+        live.snapshot = Some(std::sync::Arc::new(remote));
         let second = snapshot.agents.pop();
         view.live.idle_tracker = Default::default();
         view.live.idle_tracker.observe(&snapshot, now - 7_200_000);
