@@ -36,6 +36,8 @@ Only explicit disposable test fixtures may launch a test server.
 - For mobile toolbar keys and links, run `./mobile/android/gradlew -p mobile/android :app:testDebugUnitTest`.
   This covers `TerminalKeys.kt` and `TerminalLink.kt`. Run `:app:connectedDebugAndroidTest` with the disposable
   LiveTerminalTest fixture in `mobile/README.md` for `TerminalScreen.kt` and `TerminalSurface.kt`.
+  The JVM suite also checks Briefing retries in `BriefingVisit.kt` and `BriefingRosterScreen.kt` through BriefingShortcutTest.
+  On a fresh emulator, run RetainedDraftSceneTest with `disposableDraftScene=true` to check Cancel in `DraftLossAsk.kt`.
   On iOS, run TerminalPreferencesTests and GhosttyPaneTests for `TerminalPreferences.swift` and `GhosttyPaneView.swift`.
   GhosttyPaneTests and TerminalSnapshotTests check Open Link beside Copy in `TerminalLinkMenu.swift` and
   the live and popup menus in `GhosttyPaneView.swift`, `TerminalGestures.swift` and `SessionScreen.swift`.

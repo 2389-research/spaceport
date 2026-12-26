@@ -173,10 +173,6 @@ private fun keyOf(observation: MobileAgentObservation): RosterKey =
 /** The rows of a prepared roster that has a reading. */
 private fun rowsOf(list: BriefingList): List<BriefingRow> = (list as BriefingList.Read).rows
 
-/** The answer of a Terminal request the fixture means to open. */
-private fun opened(choice: BriefingTerminalChoice): BriefingTerminalChoice.Ready =
-    requireNotNull(choice as? BriefingTerminalChoice.Ready) { "the request opened no terminal: $choice" }
-
 /** The refusal a Terminal request leaves when the fixture expects none to open. */
 private fun withheld(choice: BriefingTerminalChoice): BriefingRefusal =
     requireNotNull((choice as? BriefingTerminalChoice.Withheld)?.reason) { "the request withheld nothing: $choice" }
@@ -639,7 +635,8 @@ class BriefingReturnTest {
         val draft = draftFor(own)
         val visit = BriefingVisit()
         assertTrue(visit.select(placed, GENERATION, keyOf(second), GENERATION) is BriefingChoice.Named)
-        assertTrue(visit.openTerminal(placed, GENERATION, 12, detail = true, draft = own) is BriefingTerminal.Opened)
+        val ready = visit.openTerminal(placed, GENERATION, 12, detail = true, draft = own)
+        (ready as BriefingTerminal.Ready).beginVisit()
         val back = requireNotNull(visit.back(placed, GENERATION))
         val screen = screenLeftAt(placed, second, 12, own)
         val resumed = requireNotNull(screen.resume(placed, GENERATION, draft))
