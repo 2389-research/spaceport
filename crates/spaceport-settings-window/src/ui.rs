@@ -1,9 +1,11 @@
+// ABOUTME: Shares row and control builders across the Settings pages.
+// ABOUTME: Keeps segmented choices within the width available to each row.
 //! Shared row and control builders for the Settings pages. Pure rendering:
 //! they take the look the window draws in and return elements; state and saves
 //! stay on the view.
 //!
 //! The row's layout is its own module: one path for a title, its description
-//! or disabled reason and the controls on its trailing edge, which a
+//! or disabled reason and the controls beside or below it, which a
 //! catalogued row and one built from data both take. The entry lookup, the
 //! source tag and the selectors are separate from it, and none of them writes:
 //! a control reports what it was asked for, and the window that owns the
@@ -71,6 +73,8 @@ pub fn segmented<T: Copy + PartialEq + 'static>(
         selected_index,
         move |index, window, cx| on_pick(values[index], window, cx),
     )
+    .max_w_full()
+    .flex_wrap()
 }
 
 #[cfg(test)]

@@ -131,6 +131,9 @@ a hook or widen an allowance to get past one.
   Its optional `--exercise` creates and destroys a synthetic session. See the Rex client README first.
 - Run `cargo test --locked -p spaceport-settings -p spaceport-settings-window -p spaceport-i18n --lib`
   for the Rex switch, persisted preferences and translations.
+  The Settings window tests also check wide controls and disabled rows in `spaceport-settings-window/src/ui/layout.rs`.
+  Run `cargo test --locked -p spaceport-gpui --bin spaceport -- settings_window::tests::tab_layout`
+  for segmented controls in `spaceport-settings-window/src/ui.rs` and the Tabs & panes page at minimum and normal widths.
   Run `cargo test --locked -p spaceport-gpui --bin spaceport -- menu::devices:: rex:: settings_window::controls::tests::rex_flag`
   on macOS and Linux for Add Device, the saved catalog, cancellation, window ownership and Settings.
   On macOS, run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui native_local_controls -- --ignored`

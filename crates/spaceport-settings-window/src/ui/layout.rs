@@ -1,6 +1,8 @@
+// ABOUTME: Lays out Settings rows, their headings and notes.
+// ABOUTME: Moves wide controls below the text when the row runs out of room.
 //! The Settings row's layout, and the heading and note that frame a page's
 //! rows: one path for a title, the description or disabled reason under it and
-//! the controls on its trailing edge.
+//! the controls beside or below it.
 //!
 //! A catalogued row ([`crate::ui::row`]) and a row built from data
 //! ([`data_row`]) both build through [`Row`], so the two cannot lay out
@@ -41,7 +43,7 @@ pub fn note(look: SettingsLook<'_>, text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
-/// A row: the text it draws and the controls on its trailing edge, built by
+/// A row: the text it draws and the controls beside or below it, built by
 /// [`data_row`] and finished by the caller.
 pub struct Row<'a> {
     look: SettingsLook<'a>,
@@ -136,8 +138,10 @@ impl Row<'_> {
             .debug_selector(move || id.to_string())
             .relative()
             .row()
+            .flex_wrap()
             .items_center()
-            .gap(px(16.))
+            .gap_x(px(16.))
+            .gap_y(px(6.))
             .min_h(px(ROW_HEIGHT))
             .py(px(6.))
             .border_b_1()
@@ -149,6 +153,11 @@ impl Row<'_> {
                 // opacity, so dimming the whole row would show it at 25 %.
                 div()
                     .flex_1()
+                    // Reserve a readable line for help before fitting the controls.
+                    // A short title alone can share a row with a wider control.
+                    .when(description.is_some(), |text| {
+                        text.flex_basis(look.text(180.))
+                    })
                     .min_w_0()
                     .when(dimmed, |text| text.opacity(0.5))
                     .child(
@@ -179,6 +188,7 @@ impl Row<'_> {
                     .items_center()
                     .gap(px(8.))
                     .flex_none()
+                    .max_w_full()
                     .children(self.controls),
             )
     }
