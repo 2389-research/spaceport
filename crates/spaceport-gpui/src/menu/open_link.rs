@@ -7,9 +7,10 @@
 use super::Page;
 use crate::{
     SpaceportWindow,
+    disguise::{DisguisedLink, Promise},
     fonts::StyledFont,
     i18n::fl,
-    terminal::{DisguisedLink, ExternalUrl, Promise},
+    terminal::ExternalUrl,
 };
 use gpui::{prelude::*, *};
 

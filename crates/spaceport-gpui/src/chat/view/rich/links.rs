@@ -1,9 +1,11 @@
 //! Explicit rich-text links use the pane's existing document-opening policy.
 //! Paths from SSH conversations stay visible and never address this laptop.
+//! Web links whose text names another site ask first, as terminal links do.
 
 use super::*;
 use crate::{
     chat::{Target, rich::remote_content},
+    menu::LinkQuestion,
     terminal::{PaneLink, RowLink, file_target},
 };
 use spaceport_chat_protocol::Cursor;
@@ -42,8 +44,14 @@ impl Links {
         }
     }
 
-    pub(super) fn open(&self, destination: &str, cx: &mut App) {
+    pub(super) fn open(&self, destination: &str, text: &str, window: &mut Window, cx: &mut App) {
         if let Ok(url) = crate::browser::WebUrl::try_from(destination) {
+            if let Some(link) = crate::disguise::DisguisedLink::from_text(text, &url) {
+                let _ = self.view.update(cx, |view, cx| {
+                    view.ask_to_open_link(LinkQuestion::Disguised(link), window, cx);
+                });
+                return;
+            }
             cx.open_url(url.as_str());
             return;
         }
@@ -76,6 +84,32 @@ impl Links {
             view.open_file_link(file, cx);
         });
     }
+}
+
+/// The visible text of the link at `at`, joined from the neighbouring pieces
+/// with the same destination: a label may be split into styled pieces, such
+/// as code or bold text, that still read as one address.
+pub(super) fn link_text(content: &[Inline], at: usize, url: &str) -> String {
+    let linked = |part: &Inline| match part {
+        Inline::Text(_, style) => style.link.as_deref() == Some(url),
+        Inline::Break => true,
+        Inline::Math { .. } => false,
+    };
+    let start = content[..at]
+        .iter()
+        .rposition(|part| !linked(part))
+        .map_or(0, |index| index + 1);
+    let end = content[at..]
+        .iter()
+        .position(|part| !linked(part))
+        .map_or(content.len(), |index| at + index);
+    content[start..end]
+        .iter()
+        .filter_map(|part| match part {
+            Inline::Text(text, _) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect()
 }
 
 #[cfg(test)]

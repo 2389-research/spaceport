@@ -1,47 +1,16 @@
-// ABOUTME: Finds explicit links whose visible text names a different site than they open.
-// ABOUTME: Text that does not read as an address, such as a label, never counts.
+// ABOUTME: Reads a terminal link's own text around a cell and compares it to its address.
+// ABOUTME: The rule that decides whether that text breaks its promise is shared in `crate::disguise`.
 use super::{
     super::selection::{continuations, shown},
     RowTarget, frame_link,
     wrap::MAX_WRAPPED_ROWS,
 };
-use crate::browser::WebUrl;
-use reading::Row;
-use spaceport_client::{protocol::FrameData, text::safe_text};
+use crate::{
+    browser::WebUrl,
+    disguise::{DisguisedLink, Row},
+};
+use spaceport_client::protocol::FrameData;
 use std::ops::Range;
-
-mod reading;
-
-/// The most characters of a link's text the question shows.
-pub(super) const MAX_SHOWN_TEXT: usize = 200;
-
-/// A web link whose text promises something its address does not keep.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct DisguisedLink {
-    pub(crate) url: WebUrl,
-    /// The text on screen, safe to show and bounded.
-    pub(crate) text: String,
-    pub(crate) broken: Promise,
-}
-
-/// What the text of a link promises.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Promise {
-    /// An `https` address, where the link opens the same site over `http`.
-    Secure,
-    /// A site, where the link opens another one.
-    Site,
-}
-
-/// The promise the text of a link to `url` breaks, if any.
-#[cfg(test)]
-pub(super) fn broken_promise(text: &str, url: &WebUrl) -> Option<Promise> {
-    let row = Row {
-        text: text.to_owned(),
-        full: false,
-    };
-    reading::broken_promise(&[row], url)
-}
 
 /// The explicit link at cell (`column`, `row`) of the pane or popup that
 /// covers `columns` and `rows`, when its text breaks a promise.
@@ -61,14 +30,7 @@ pub(super) fn disguise_in(
     let start = usize::from(link.columns.start - area.columns.start);
     let piece = area.piece(row, start)?;
     let text = area.text(row, &piece);
-    let broken = reading::broken_promise(&text, &url)?;
-    Some(DisguisedLink {
-        url,
-        text: safe_text(&reading::shown(&text), MAX_SHOWN_TEXT)
-            .trim()
-            .to_owned(),
-        broken,
-    })
+    DisguisedLink::from_rows(&text, &url)
 }
 
 /// The part of a link on one row.
@@ -83,10 +45,7 @@ struct Piece {
 
 impl Piece {
     fn row(&self) -> Row {
-        Row {
-            text: self.text.trim().to_owned(),
-            full: self.full,
-        }
+        Row::new(self.text.trim().to_owned(), self.full)
     }
 }
 

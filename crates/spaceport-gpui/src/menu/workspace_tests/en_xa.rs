@@ -135,7 +135,7 @@ fn opening_an_external_link_asks_only_in_messages_under_en_xa() {
 
 /// Asks about a link to `target`. Each caller is its own test, for a text
 /// cache that no earlier question filled.
-fn disguised_link_leaks(broken: crate::terminal::Promise, target: &'static str) {
+fn disguised_link_leaks(broken: crate::disguise::Promise, target: &'static str) {
     under_en_xa("disguised link en-XA leak", move |cx, recorder| {
         let (view, cx) = window(cx);
         recorder.take();
@@ -145,7 +145,7 @@ fn disguised_link_leaks(broken: crate::terminal::Promise, target: &'static str) 
             url.host().into(),
             target.into(),
         ];
-        let link = crate::terminal::DisguisedLink {
+        let link = crate::disguise::DisguisedLink {
             url,
             text: "https://github.com".into(),
             broken,
@@ -163,12 +163,12 @@ fn disguised_link_leaks(broken: crate::terminal::Promise, target: &'static str) 
 #[test]
 fn a_link_to_another_site_asks_only_in_messages_under_en_xa() {
     disguised_link_leaks(
-        crate::terminal::Promise::Site,
+        crate::disguise::Promise::Site,
         "https://xn--gthub-n4a.com/login",
     );
 }
 
 #[test]
 fn an_insecure_link_asks_only_in_messages_under_en_xa() {
-    disguised_link_leaks(crate::terminal::Promise::Secure, "http://example.com/login");
+    disguised_link_leaks(crate::disguise::Promise::Secure, "http://example.com/login");
 }

@@ -208,7 +208,7 @@ impl SpaceportWindow {
     pub(crate) fn disguised_link_at(
         &self,
         position: Point<Pixels>,
-    ) -> Option<crate::terminal::DisguisedLink> {
+    ) -> Option<crate::disguise::DisguisedLink> {
         let (x, y) = self.drawn_position(position)?;
         crate::terminal::disguised_link_at(
             self.live.surface.as_deref()?,

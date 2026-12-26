@@ -30,6 +30,7 @@ pub(crate) mod core_panes;
 mod core_spawn_identity;
 mod delivery_ui;
 mod discovery;
+mod disguised_links;
 mod document_text;
 mod draft_store;
 mod embeds;

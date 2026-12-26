@@ -1,6 +1,6 @@
 // ABOUTME: Reads the addresses in a link's text and compares them to where it goes.
 // ABOUTME: Follows an address across rows, and tells it from a label beside another link.
-use super::Promise;
+use super::{Promise, Row};
 use crate::browser::WebUrl;
 use std::ops::Range;
 
@@ -12,13 +12,6 @@ const SITE_ENDINGS: [&str; 30] = [
     "fr", "gov", "info", "int", "io", "it", "jp", "mil", "net", "nl", "org", "page", "ru", "tv",
     "uk", "us",
 ];
-
-/// One row of a link's text.
-pub(super) struct Row {
-    pub(super) text: String,
-    /// Whether the text reaches the last column, where a terminal wraps.
-    pub(super) full: bool,
-}
 
 /// What a text says about where its link goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
