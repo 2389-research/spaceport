@@ -101,6 +101,11 @@ impl SpaceportWindow {
             self.group_menu_key(event, window, cx);
             return;
         }
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
+        if self.menu.page == Some(Page::PaneDetails) {
+            self.pane_details_key(event, window, cx);
+            return;
+        }
         if matches!(
             self.menu.page,
             Some(Page::PaneProcesses | Page::KillProcesses)

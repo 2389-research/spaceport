@@ -53,6 +53,9 @@ pub(crate) enum Action {
     WorkspaceToNewWindow,
     /// Gives that workspace back to the window it came from.
     WorkspaceToOriginalWindow,
+    /// Opens the page listing what Rex expects to resume for each terminal of
+    /// this tab's workspace.
+    PaneDetails,
 }
 
 impl Action {
@@ -64,6 +67,7 @@ impl Action {
             Self::TabToWorkspace => fl!("rex-tab-menu-move-to-workspace"),
             Self::WorkspaceToNewWindow => fl!("commands-move-workspace-to-new-window"),
             Self::WorkspaceToOriginalWindow => fl!("sidebar-rex-move-back"),
+            Self::PaneDetails => fl!("rex-tab-menu-pane-details"),
         }
     }
 }
@@ -212,6 +216,7 @@ impl SpaceportWindow {
             actions.push(Action::TabToWorkspace);
         }
         actions.push(self.rex_tab_action(cx));
+        actions.push(Action::PaneDetails);
         actions
     }
 
@@ -242,7 +247,26 @@ impl SpaceportWindow {
                 self.dismiss_menu(window, cx);
                 self.return_rex_workspace(window, cx);
             }
+            // The page replaces the rows in place, and keeps the workspace it
+            // lists: dismissing the menu first would drop it.
+            Action::PaneDetails => self.open_pane_details(cx),
         }
+    }
+
+    /// Shows the pane details of the workspace this tab belongs to. The page
+    /// reads what the window already holds: it joins no session, takes no
+    /// focus and asks Rex for no new size.
+    fn open_pane_details(&mut self, cx: &mut Context<Self>) {
+        let Some(target) = self.menu.rex_tab.as_ref().map(|tab| tab.target.clone()) else {
+            return;
+        };
+        Monitor::current_mut(cx).resume_page = Some(target.space.clone());
+        self.menu.pane_details = Some(crate::pane_menu::PaneDetails::new(
+            target.space,
+            target.space_label,
+        ));
+        self.menu.page = Some(Page::PaneDetails);
+        cx.notify();
     }
 
     /// Shows the workspaces this tab can move to, with the keys on the first

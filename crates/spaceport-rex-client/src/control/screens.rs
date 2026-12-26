@@ -56,6 +56,32 @@ impl Screens {
         self.0.drain()
     }
 
+    /// What Rex holds for one terminal's resume record, read on this
+    /// read-only channel: it joins no session, takes no focus and sets no
+    /// size. A server without the method answers `Unsupported`, which the
+    /// caller shows as an unknown state rather than as a failure.
+    pub fn resume(
+        &mut self,
+        session: &str,
+        block: &str,
+    ) -> Result<spaceport_backend::resume::Resume> {
+        if !crate::valid_id(session) || !crate::valid_id(block) {
+            return Err(crate::Error::Identity);
+        }
+        let reply = self.call(
+            "program_resume_records",
+            json!({"session_id":session, "block_id":block}),
+        )?;
+        super::resume::record(&reply)
+    }
+
+    /// Whether Rex said a terminal's resume record changed since the last
+    /// call. Only the event's arrival is recorded: the read it calls for is
+    /// the caller's.
+    pub fn take_resume_changed(&mut self) -> bool {
+        std::mem::take(&mut self.0.inbox.resume_changed)
+    }
+
     fn size(&mut self, target: &Value) -> Result<Size> {
         self.call("com.superlogical.terminal.size", target.clone())?
             .decode::<Dimensions>()?

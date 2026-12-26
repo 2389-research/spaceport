@@ -189,6 +189,13 @@ impl SpaceportWindow {
             panel = self.render_group_menu(panel, cx);
         } else if page == Page::MovePane {
             panel = self.render_pane_move_picker(panel, cx);
+        } else if page == Page::PaneDetails {
+            // Pane details words Rex's resume report; Rex runs on macOS and
+            // Linux alone.
+            #[cfg(any(target_os = "macos", target_os = "linux", test))]
+            {
+                panel = panel.child(self.render_pane_details(cx));
+            }
         } else if matches!(page, Page::PaneProcesses | Page::KillProcesses) {
             panel = panel.child(self.render_processes(cx));
         } else if matches!(page, Page::Pane | Page::RenamePane) {
@@ -246,6 +253,7 @@ impl SpaceportWindow {
                 | Page::OpenLink
                 | Page::Palette
                 | Page::Pane
+                | Page::PaneDetails
                 | Page::PaneProcesses
                 | Page::RemoveDevice
                 | Page::RemoveWsl

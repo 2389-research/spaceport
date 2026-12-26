@@ -55,6 +55,9 @@ pub(crate) struct Inbox {
     pub(super) pending: bool,
     #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
     refused: Option<Overload>,
+    /// Set when an event a discarded channel passed over names a terminal's
+    /// resume record changing, so the read that follows can be asked for.
+    pub(super) resume_changed: bool,
     watermark: u64,
 }
 
@@ -122,6 +125,9 @@ impl Inbox {
                 self.bytes += bytes;
                 if let Some(discarded) = &mut self.discarded {
                     *discarded += 1;
+                    // A channel that keeps no events still names the one
+                    // change its caller asked to hear about.
+                    self.resume_changed |= super::resume::names_resume_change(body.get());
                 } else {
                     self.events.push((seq, body));
                 }

@@ -6,20 +6,14 @@ use super::{
     wrap::MAX_WRAPPED_ROWS,
 };
 use crate::browser::WebUrl;
+use reading::Row;
 use spaceport_client::{protocol::FrameData, text::safe_text};
 use std::ops::Range;
 
+mod reading;
+
 /// The most characters of a link's text the question shows.
 pub(super) const MAX_SHOWN_TEXT: usize = 200;
-
-/// Endings that make a name without a scheme read as a site. Endings that
-/// files and version numbers share, such as `md`, `rs` and `app`, are left
-/// out: `README.md` is a label, and a missed site only opens as it always has.
-const SITE_ENDINGS: [&str; 30] = [
-    "ai", "au", "biz", "br", "ca", "ch", "cloud", "cn", "co", "com", "de", "dev", "edu", "eu",
-    "fr", "gov", "info", "int", "io", "it", "jp", "mil", "net", "nl", "org", "page", "ru", "tv",
-    "uk", "us",
-];
 
 /// A web link whose text promises something its address does not keep.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,99 +33,14 @@ pub(crate) enum Promise {
     Site,
 }
 
-/// What the text of a link says about where it goes.
-#[derive(Debug, PartialEq, Eq)]
-enum Reading {
-    Agrees,
-    Breaks(Promise),
-    /// The text names no address.
-    Label,
-}
-
 /// The promise the text of a link to `url` breaks, if any.
 #[cfg(test)]
 pub(super) fn broken_promise(text: &str, url: &WebUrl) -> Option<Promise> {
-    match read(text, url) {
-        Reading::Breaks(promise) => Some(promise),
-        Reading::Agrees | Reading::Label => None,
-    }
-}
-
-fn read(text: &str, url: &WebUrl) -> Reading {
-    // Overridden text paints in another order than it is read here.
-    if text.contains(['\u{202d}', '\u{202e}']) {
-        return Reading::Breaks(Promise::Site);
-    }
-    let mut words = text.split_whitespace().map(|word| {
-        word.trim_start_matches(['<', '(', '[', '"', '\''])
-            .trim_end_matches(['>', ')', ']', '"', '\'', ',', ';', ':', '!', '?'])
-    });
-    // A sentence may mention a site in passing; an address with a scheme, or
-    // a site standing alone, is what the link says it opens.
-    let alone = text.split_whitespace().nth(1).is_none();
-    words
-        .find_map(|word| match read_word(word, alone, url) {
-            Reading::Label => None,
-            reading => Some(reading),
-        })
-        .unwrap_or(Reading::Label)
-}
-
-fn read_word(word: &str, alone: bool, url: &WebUrl) -> Reading {
-    let scheme = ["https://", "http://"].into_iter().find(|scheme| {
-        word.get(..scheme.len())
-            .is_some_and(|start| start.eq_ignore_ascii_case(scheme))
-    });
-    let rest = &word[scheme.map_or(0, str::len)..];
-    // Shortened text still names the site when the cut is after it.
-    let rest = rest
-        .find(['…'])
-        .into_iter()
-        .chain(rest.find("..."))
-        .min()
-        .map_or(rest, |cut| &rest[..cut]);
-    if rest.is_empty() || (scheme.is_none() && !(alone && names_site(rest))) {
-        return Reading::Label;
-    }
-    let Ok(said) = WebUrl::try_from(format!("{}{rest}", scheme.unwrap_or("https://"))) else {
-        return Reading::Breaks(Promise::Site);
+    let row = Row {
+        text: text.to_owned(),
+        full: false,
     };
-    if site(said.host()) != site(url.host()) {
-        // Text cut inside the host promises nothing yet. One that already reads
-        // as a whole site does: `github.com` is not `github.com.example.net`.
-        if url.host().starts_with(said.host()) && !names_site(said.host()) {
-            return Reading::Label;
-        }
-        return Reading::Breaks(Promise::Site);
-    }
-    if scheme == Some("https://") && url.as_str().starts_with("http://") && !loopback(url.host()) {
-        return Reading::Breaks(Promise::Secure);
-    }
-    Reading::Agrees
-}
-
-/// Whether text without a scheme starts with a site's name.
-fn names_site(text: &str) -> bool {
-    let name = text.split(['/', '?', '#']).next().unwrap_or(text);
-    // A name and a host is a mail address.
-    if name.contains('@') {
-        return false;
-    }
-    let host = name.split(':').next().unwrap_or(name).to_lowercase();
-    host.starts_with("www.")
-        || host
-            .rsplit_once('.')
-            .is_some_and(|(name, ending)| !name.is_empty() && SITE_ENDINGS.contains(&ending))
-}
-
-/// The host, without the parts that do not make it another site.
-fn site(host: &str) -> &str {
-    let host = host.strip_suffix('.').unwrap_or(host);
-    host.strip_prefix("www.").unwrap_or(host)
-}
-
-fn loopback(host: &str) -> bool {
-    host == "localhost" || host == "[::1]" || host.starts_with("127.")
+    reading::broken_promise(&[row], url)
 }
 
 /// The explicit link at cell (`column`, `row`) of the pane or popup that
@@ -152,17 +61,12 @@ pub(super) fn disguise_in(
     let start = usize::from(link.columns.start - area.columns.start);
     let piece = area.piece(row, start)?;
     let text = area.text(row, &piece);
-    let Reading::Breaks(broken) = read(&text, &url) else {
-        return None;
-    };
-    // Links to one place on neighbouring rows read as one text, though each
-    // of them says where it goes.
-    if read(&piece.text, &url) == Reading::Agrees {
-        return None;
-    }
+    let broken = reading::broken_promise(&text, &url)?;
     Some(DisguisedLink {
         url,
-        text: safe_text(&text, MAX_SHOWN_TEXT).trim().to_owned(),
+        text: safe_text(&reading::shown(&text), MAX_SHOWN_TEXT)
+            .trim()
+            .to_owned(),
         broken,
     })
 }
@@ -173,6 +77,17 @@ struct Piece {
     /// Whether nothing but blanks comes before it, and after it.
     first: bool,
     last: bool,
+    /// Whether it reaches the last column.
+    full: bool,
+}
+
+impl Piece {
+    fn row(&self) -> Row {
+        Row {
+            text: self.text.trim().to_owned(),
+            full: self.full,
+        }
+    }
 }
 
 /// The rows a link to `destination` may span.
@@ -236,6 +151,11 @@ impl<'a> LinkArea<'a> {
                 .collect(),
             first: blank(0..start),
             last: blank(end..cells.len()),
+            // Linked blanks after the text do not wrap it.
+            full: (start..cells.len())
+                .rev()
+                .find(|&i| !continuing[i])
+                .is_some_and(|i| i < end && !shown(&cells[i]).trim().is_empty()),
         })
     }
 
@@ -257,17 +177,17 @@ impl<'a> LinkArea<'a> {
         self.piece(row, at?)
     }
 
-    /// The whole text of the link `piece` of `row` belongs to. A terminal
+    /// The rows of text of the link `piece` of `row` belongs to. A terminal
     /// wraps at the edge and a program may indent what follows, so a link goes
     /// on where one row's last text and the next row's first are both its own.
-    fn text(&self, row: u16, piece: &Piece) -> String {
-        let mut text = piece.text.trim_end().to_owned();
+    fn text(&self, row: u16, piece: &Piece) -> Vec<Row> {
+        let mut text = vec![piece.row()];
         let (mut above, mut first) = (row, piece.first);
         while first && row - above < MAX_WRAPPED_ROWS {
             let Some(next) = above.checked_sub(1).and_then(|row| self.edge(row, true)) else {
                 break;
             };
-            text.insert_str(0, next.text.trim_end());
+            text.insert(0, next.row());
             above -= 1;
             first = next.first;
         }
@@ -276,7 +196,7 @@ impl<'a> LinkArea<'a> {
             let Some(next) = below.checked_add(1).and_then(|row| self.edge(row, false)) else {
                 break;
             };
-            text.push_str(next.text.trim());
+            text.push(next.row());
             below += 1;
             last = next.last;
         }

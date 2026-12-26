@@ -13,9 +13,13 @@ use spaceport_menu::form;
 use spaceport_menu::pane::{Action, Offers, Target, render};
 use spaceport_menu::rows::Row;
 
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+mod details;
 mod moves;
 mod processes;
 
+#[cfg(any(target_os = "macos", target_os = "linux", test))]
+pub(crate) use details::PaneDetails;
 /// The process page this menu opens, which a herdr-core pane's menu opens
 /// over its own terminal too.
 pub(crate) use processes::PaneProcesses;

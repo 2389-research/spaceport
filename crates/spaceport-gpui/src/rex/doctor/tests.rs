@@ -629,3 +629,65 @@ fn a_probe_reports_only_release_and_preview_numbers(cx: &mut gpui::TestAppContex
         assert_eq!(report.devices[0].api_revision, Some(31));
     }
 }
+
+/// The doctor reports the same resume read the pane details page words, and
+/// says what the answer is worth once, however many devices hold one.
+#[gpui::test]
+fn a_device_holds_the_resume_report_the_details_page_words(cx: &mut gpui::TestAppContext) {
+    use spaceport_backend::resume::{Gap, Reason, Report, Resume, Terminal};
+    let target = "unix:///Users/clint/private/rex.sock";
+    let mut monitor = Monitor {
+        device: Some(target.into()),
+        ..Monitor::default()
+    };
+    monitor.publish(sample());
+    let report = Report {
+        session_id: "s".into(),
+        label: "web".into(),
+        terminals: vec![
+            Terminal {
+                block_id: "b-4f2a".into(),
+                label: Some("claude".into()),
+                resume: Resume::Expected {
+                    program: "claude".into(),
+                },
+            },
+            Terminal {
+                block_id: "b-9c31".into(),
+                label: Some("vim".into()),
+                resume: Resume::Shell {
+                    program: "vim".into(),
+                    reason: Reason::Untrusted,
+                },
+            },
+            Terminal {
+                block_id: "b-1c07".into(),
+                label: Some("shell".into()),
+                resume: Resume::Unknown { gap: Gap::NoRecord },
+            },
+        ],
+    };
+    monitor.resume = Some(report.clone());
+    let observed = monitor.observation.as_ref().unwrap().observed_at;
+    let doctor = doctor_at(cx, vec![saved(target, "Lab")], vec![monitor], observed + 90);
+    let device = &doctor.report.devices[0];
+    assert_eq!(device.resume.as_ref(), Some(&report));
+    let counts = device.resume.as_ref().unwrap().counts();
+    assert_eq!((counts.expected, counts.shell, counts.unknown), (1, 1, 1));
+    let report = doctor.finish();
+    assert_eq!(
+        report.next_steps,
+        vec!["resume is a hint — check the panes after a restart".to_owned()]
+    );
+    // A report with no resume read behind it adds no step.
+    let mut monitor = Monitor {
+        device: Some(target.into()),
+        ..Monitor::default()
+    };
+    monitor.publish(sample());
+    let observed = monitor.observation.as_ref().unwrap().observed_at;
+    let doctor = doctor_at(cx, vec![saved(target, "Lab")], vec![monitor], observed + 90);
+    let report = doctor.finish();
+    assert!(report.devices[0].resume.is_none());
+    assert!(report.next_steps.is_empty());
+}
