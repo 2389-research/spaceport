@@ -229,6 +229,9 @@ a hook or widen an allowance to get past one.
   Run the CLI tests with and without that feature to check launch refusal in `src/app.rs`.
   Run `cargo test --locked -p spaceport-gpui --bin spaceport -- core_terminals::tests::worker`
   for cancellation while a write is in flight.
+- In a named worktree, run `cargo test --locked -p spaceport-gpui --bin spaceport -- about::tests::`
+  with `HERDR_BUILD_PR_NUMBER=1730` and again with `HERDR_BUILD_PR_NUMBER=`.
+  This checks release bounds and worktree rows in `src/about/session.rs`, `nfo.rs` and `document.rs`.
 - Formatting, clippy with `-D warnings` (no `unwrap`/`expect` in production,
   no `Command::new`, function complexity and length ceilings), no `unsafe`.
 - `just check-file-size`: no source file past 1,000 lines. Split by

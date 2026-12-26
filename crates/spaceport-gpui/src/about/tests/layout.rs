@@ -221,7 +221,7 @@ fn the_reading_area_keeps_the_references_line_height_and_never_shrinks(cx: &mut 
 #[gpui::test]
 fn the_standard_release_fits_the_references_viewport_without_scrolling(cx: &mut TestAppContext) {
     let (view, cx) = cx.add_window_view(crate::sidebar::layout_tests::fixture_window);
-    draw_at(&view, cx, (505., 627.), 12.);
+    draw_release(&view, cx);
     let about = bounds(cx, "about");
     let reading = bounds(cx, "about-reading");
     let allowed = Room::of(size(px(505.), px(627.))).height;
