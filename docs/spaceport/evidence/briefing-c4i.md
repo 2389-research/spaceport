@@ -570,3 +570,63 @@ not rerun. `just check-spec` (local file links) passed on the edited file.
   [`briefing-b6i.md`](briefing-b6i.md)
 - Release plan: <https://artifacts.folk-fujita.ts.net/p/spaceport-briefing-releases/>
 - Issue matrix: <https://artifacts.folk-fujita.ts.net/p/spaceport-briefing-issues/>
+
+## Clearing the return record tests (#1738)
+
+Issue [#1738](https://github.com/2389-research/spaceport/issues/1738) closes the
+tests/evidence P2 named under [Review follow-up](#review-follow-up): the two
+clearing paths (`MobileConnection.leave` and
+`SessionScreen.openBriefingTerminal`'s forget-on-refusal) now have app-target
+tests. `BriefingReturnTests` and the rest of the C4I suite above are unchanged.
+
+`mobile/apple/Tests/BriefingReturnClearingTests.swift` (new class, 2 cases; added
+to the hermetic list in `.github/workflows/ios-pr-tests.yml`):
+
+- `testLeavingTheSessionClearsTheVisitWaitingForItsReturn`: a real
+  `MobileConnection` holds a visit left for the Terminal — the chosen second
+  `Mira` row, the first row as the reading position, the compact detail, and the
+  connection's own unsent text named through `notingDraft`. The record resolves
+  its row before the leave; `leave()` then leaves `briefingReturn.pending` nil
+  and `take()` nil, so the next Briefing visit restores no row or draft. The
+  connection's generation also changed, which keeps nothing on its own, and the
+  draft went with the record.
+- `testARefusedTerminalForgetsTheVisitWaitingForItsReturn`: the same pending
+  record on a real connection, and the route `BriefingRouteOutcome` verifies for
+  that row in a synthetic projection. The connection holds no projection and
+  cannot accept the walk, so `SessionScreen.openBriefingTerminal` refuses it:
+  `pending` is nil and `take()` nil, no projection or connection was taken, and
+  the connection's draft is untouched — the refusal ends only the return record.
+
+Reaching the wiring: the test constructs the real `MobileConnection` and the real
+`SessionScreen` (its own callbacks stubbed; the screen is never rendered) and
+calls `openBriefingTerminal` on it. `openBriefingTerminal` is now `internal`
+rather than `private` — the smallest change that lets the app test target call
+it, with its checks, `select` walk, `forget()` calls and `landing` unchanged.
+
+Missing native coverage, recorded here: the refusal case is reached through the
+first guard, where the connection holds no projection (`MobileConnection.view`
+is set only by a completed attach, so no hermetic unit test can produce a
+`.ready` connection). The second clearing branch — `select` issuing no jump, so
+`sidebarRequest == nil` after the walk — and the `landing = .terminal` success
+path both need that `.ready` connection and remain compiled by CI `xcode-27`
+(`ios-pr-tests.yml`) plus manual QA, not exercised by a unit test. The leave
+through the screen (`SessionScreen.briefingLeave`) is likewise only reached with
+a rendered screen; the test stages the record through the real
+`BriefingReturnPath.leave` with the connection's own draft instead.
+
+Run locally on this checkout (macOS, no simulator device and no built Rust
+xcframework, so the app target cannot be built or run here):
+
+```sh
+SDK=$(xcrun --sdk iphoneos --show-sdk-path) &&
+xcrun swiftc -parse -sdk "$SDK" -target arm64-apple-ios17.0 \
+  mobile/apple/Sources/SessionScreen.swift \
+  mobile/apple/Sources/MobileConnection.swift \
+  mobile/apple/Sources/BriefingReturn.swift \
+  mobile/apple/Tests/BriefingReturnClearingTests.swift
+```
+
+Exit 0, no diagnostics. `just check-file-size`, `just check-sorted`,
+`just check-conventions` and `just check-spec` passed; the real run is the
+`iOS PR tests` workflow, which now lists
+`-only-testing:SpaceportMobileTests/BriefingReturnClearingTests`.
