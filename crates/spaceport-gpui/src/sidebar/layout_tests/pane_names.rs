@@ -251,11 +251,10 @@ fn a_name_that_repeats_the_agent_is_painted_once_in_every_layout(cx: &mut gpui::
     }
 }
 
-/// A long title has its own line above the status even in a narrow sidebar.
+/// A long title has its own line above the hostname even in a narrow sidebar.
 #[gpui::test]
 fn long_pane_titles_have_their_own_line(cx: &mut gpui::TestAppContext) {
     let pane = "api-service-with-a-deliberately-long-pane-name";
-    let status = "working";
     let mut snapshot = crowded(1, |_| Some(pane.into()));
     snapshot.workspaces[0].label = "w".repeat(60);
     let (view, cx) = window(cx, snapshot);
@@ -267,10 +266,9 @@ fn long_pane_titles_have_their_own_line(cx: &mut gpui::TestAppContext) {
             let (bounds, _, _) = probes
                 .get(pane)
                 .unwrap_or_else(|| panic!("{mode:?} {width}: no pane name in {probes:?}"));
-            let (status, _, _) = probes
-                .get(status)
-                .unwrap_or_else(|| panic!("{mode:?} {width}: no status word in {probes:?}"));
-            assert!(bounds.bottom() <= status.top(), "{mode:?} {width}");
+            assert!(!probes.contains_key("working"));
+            let host = cx.debug_bounds("agent-host-p0").unwrap();
+            assert!(bounds.bottom() <= host.top(), "{mode:?} {width}");
             assert!(bounds.size.width > px(0.), "{mode:?} {width}: pane hidden");
         }
     }
@@ -297,7 +295,7 @@ fn the_written_status_stays_beside_long_pane_and_place_labels(cx: &mut gpui::Tes
         for width in [NARROWEST, 200., SIDEBAR] {
             show(&view, mode, width, cx);
             // A long status name reaches a row through the daemon's own
-            // `state_text`; the built-in row names the status in its own word.
+            // `state_text`. The built-in row omits it.
             view.update(cx, |view, cx| {
                 view.config.usage.inline = true;
                 cx.notify();

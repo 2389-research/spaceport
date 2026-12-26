@@ -219,11 +219,16 @@ pub fn tree_lines(
     })
 }
 
+/// A trailing control and its width for a line, given its index and available pixels.
+pub type LineBadge<'a> = dyn Fn(usize, f32) -> Option<(f32, Stateful<Div>)> + 'a;
+
 /// Read-only inputs every row of one render shares.
 pub struct RowContext<'a> {
     /// The application icon identifies the agent in a narrow row.
     pub icon_only_agent: bool,
     pub indicators: Indicators,
+    /// Budget the title and directory independently after the layout places its icons.
+    pub line_badge: Option<&'a LineBadge<'a>>,
     pub font: &'a FontConfig,
     pub theme: &'a Theme,
     /// Density and style: spacing, highlight shape, and which details show.

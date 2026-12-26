@@ -79,6 +79,32 @@ fn fixed_glyphs(kind: &TokenKind, glyph: f32, status_width: f32) -> usize {
     }
 }
 
+/// Each line can have its own trailing badge. A long hostname must never
+/// reduce the width of the title above it.
+fn painted_line(
+    index: usize,
+    tokens: &[ResolvedToken],
+    look: TokenLook,
+    width: f32,
+    cx: &RowContext<'_>,
+) -> Div {
+    let tokens = line_tokens(index, tokens);
+    let Some((reserve, badge)) = cx.line_badge.and_then(|paint| paint(index, width)) else {
+        return token_line(tokens, look, width, cx);
+    };
+    let room = (width - reserve - scaled(cx.font, 4.)).max(0.);
+    div()
+        .row(cx.right_to_left)
+        .items_center()
+        .justify_between()
+        .w(px(width))
+        .h(px(line_height(cx.font)))
+        .flex_none()
+        .overflow_hidden()
+        .child(token_line(tokens, look, room, cx))
+        .child(badge)
+}
+
 /// Fixed token widths preserve GPUI's text truncation during layout.
 fn token_line(row: &[ResolvedToken], look: TokenLook, width: f32, cx: &RowContext<'_>) -> Div {
     // Herdr places the app icon on its configured line before budgeting text.
@@ -232,7 +258,7 @@ pub fn token_column(
         div().w(px(width)).flex_none().flex().flex_col(),
         |column, (index, line)| {
             column.child(
-                token_line(line_tokens(index, line), look, width, cx)
+                painted_line(index, line, look, width, cx)
                     .debug_selector(|| line_selector(key, index)),
             )
         },
@@ -294,7 +320,7 @@ pub(super) fn configured_lines(
             text = text.child(std::mem::replace(&mut workspace_icon, RowIcon::None).slot(key, cx));
         }
         text = text.child(
-            token_line(line_tokens(index, line), look, text_width, cx)
+            painted_line(index, line, look, text_width, cx)
                 .debug_selector(|| selector.clone())
                 .ms(cx.right_to_left, px(reserve.min(label_width))),
         );

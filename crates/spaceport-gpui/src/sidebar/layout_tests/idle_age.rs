@@ -216,12 +216,12 @@ fn a_custom_template_keeps_its_own_state_word_and_can_omit_the_age(cx: &mut gpui
 fn idle_badge_reserves_room_in_every_layout_and_respects_the_icon_setting(
     cx: &mut gpui::TestAppContext,
 ) {
+    const TITLE: &str = "A very long title to truncate before the age";
     let (view, cx) = cx.add_window_view(|window, cx| {
         let mut view = fixture_window(window, cx);
         let mut listing = snapshot(2);
         listing.agents[0].agent_status = AgentStatus::Idle;
-        listing.agents[0].terminal_title_stripped =
-            Some("A very long title to truncate before the age".into());
+        listing.agents[0].terminal_title_stripped = Some(TITLE.into());
         view.live.idle_tracker.observe(
             &listing,
             spaceport_client::agent_idle::now_ms() - 5 * HOUR / 2,
@@ -282,9 +282,14 @@ fn idle_badge_reserves_room_in_every_layout_and_respects_the_icon_setting(
                     badge.right() <= row.right(),
                     "{mode:?}: {badge:?} in {row:?}"
                 );
-                if let Some(column) = cx.debug_bounds("column-agent-p0") {
-                    assert!(column.right() <= badge.left());
-                }
+                let title = cx.update(|_, cx| cx.global::<TextProbes>().0[TITLE].0);
+                assert!(
+                    title.right() <= badge.left(),
+                    "{mode:?} {width}: {title:?} {badge:?}"
+                );
+                let host = cx.debug_bounds("agent-host-p0").unwrap();
+                assert_eq!(badge.right(), host.right(), "{mode:?} {width}");
+                assert!(badge.bottom() <= host.top());
             }
         }
     }
@@ -305,6 +310,7 @@ fn icon_only_row_speaks_its_age_once_but_not_the_icon_name(cx: &mut gpui::TestAp
             view.config.show_agent_idle_age = enabled;
             let row = RowContext {
                 icon_only_agent: false,
+                line_badge: None,
                 indicators: Indicators::new(None, Default::default(), false, false, &view.theme),
                 font: &view.config.sidebar,
                 theme: &view.theme,

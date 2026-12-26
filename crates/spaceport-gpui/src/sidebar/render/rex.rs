@@ -86,16 +86,13 @@ impl SpaceportWindow {
         let show_spaces = !m.workspaces_collapsed && !monitor.collapsed;
         let row_cx = RowContext {
             icon_only_agent: false,
+            line_badge: None,
             indicators,
             font: &self.config.sidebar,
             theme: &self.theme,
             look: m.look,
             width: m.width,
-            nest: if device.is_some() {
-                m.look.nest_indent()
-            } else {
-                0.
-            },
+            nest: device.map_or(0., |_| m.look.nest_indent()),
             mark: Default::default(),
             host: device.or_else(|| (!m.rex).then_some("Rex")), // i18n: data
             right_to_left: crate::direction::is_rtl(),

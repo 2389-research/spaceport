@@ -3,6 +3,7 @@
 
 use crate::{
     NavigationTarget, SpaceportWindow,
+    direction::Logical,
     sidebar::{
         AgentSection, Indicators, agent_name,
         agents::{agent_place, pane_name, state_label, status_text},
@@ -47,6 +48,7 @@ impl SpaceportWindow {
             };
             let row_cx = RowContext {
                 icon_only_agent: false,
+                line_badge: None,
                 indicators,
                 font,
                 theme,
@@ -212,29 +214,49 @@ impl SpaceportWindow {
                 .agent
                 .as_deref()
                 .is_some_and(|id| id.eq_ignore_ascii_case(name));
+        let idle = |width| {
+            badge_age.map(|age| {
+                super::idle_badge::badge(
+                    &id,
+                    age,
+                    &spoken_state,
+                    self.config.agent_idle_icon,
+                    row_cx,
+                    width,
+                )
+            })
+        };
+        let host = &self.endpoints[index].label;
+        let line_badge = |line, width| match line {
+            0 => idle(width),
+            1 => Some(super::host_badge::badge(
+                &id,
+                host,
+                self.config.sidebar_style.hosts.get(host).copied(),
+                focused,
+                row_cx,
+                width,
+            )),
+            _ => None,
+        };
         let mut row_cx = RowContext {
             icon_only_agent: app_label
                 && icon != crate::icons::AgentIcon::Generic
                 && row_cx.width - row_cx.nest <= scaled(row_cx.font, crate::sidebar::SIDEBAR_WIDTH),
             ..*row_cx
         };
-        let (lines, spoken, status_text) = if lines.is_empty()
+        let (lines, spoken, status_text, badge) = if lines.is_empty()
             && let Some(row) = crate::sidebar::agents::terminal_row::TerminalRow::from_snapshot(
                 agent,
                 snapshot,
                 pane.as_deref(),
             ) {
             row_cx.icon_only_agent = true;
-            let host = &self.endpoints[index].label;
-            // The built-in terminal row names the status in Spaceport's own
-            // word; its `state_labels` entry stays with the configured rows, the
-            // trailing column of a row without terminal metadata, and the
-            // spoken name. An Idle heading already says the word, whether or not
-            // the integration's label for that status says something else.
-            let word = (!idle_heading).then_some(status.as_str());
+            row_cx.line_badge = Some(&line_badge);
             (
-                row.lines(name, host, word),
+                row.lines(name),
                 row.spoken(name, host, &spoken_state),
+                None,
                 None,
             )
         } else {
@@ -253,21 +275,19 @@ impl SpaceportWindow {
                 place,
                 row_cx.host,
             );
+            let badge = idle(row_cx.width).map(|(width, badge)| {
+                // Card layouts use a fixed six-pixel gap even at compact densities.
+                let gap = row_cx.look.density.gap().max(6.);
+                row_cx.width = (row_cx.width - width - gap).max(0.);
+                badge.ms(auto())
+            });
             (
                 lines,
                 spoken,
                 visible_status.map(std::borrow::Cow::Borrowed),
+                badge,
             )
         };
-        let badge = badge_age.map(|age| {
-            super::idle_badge::badge(
-                &id,
-                age,
-                &spoken_state,
-                self.config.agent_idle_icon,
-                &mut row_cx,
-            )
-        });
         Cell::new(
             rows,
             RowData::Agent(AgentRow {

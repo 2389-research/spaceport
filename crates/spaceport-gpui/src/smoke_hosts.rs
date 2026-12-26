@@ -395,10 +395,23 @@ async fn clicks(
     Ok(())
 }
 
+// The native probes retain the first occurrence of each string. A long host
+// gives the badge a distinct, middle-clipped name below the full host header.
+fn host_label(cx: &App) -> Result<Bounds<Pixels>> {
+    let host = cx.global::<PaintedProbes>().0.iter()
+        .find(|(name, _)| name.contains('…') && name.ends_with("-01"))
+        .context("missing shortened hostname")?.1;
+    if host.clipped || host.glyph_text != host.cached {
+        bail!("clipped hostname: {host:?}");
+    }
+    Ok(host.bounds)
+}
+
 /// Clicks a Done heading in the native window, then widens its icon-only agent row.
 fn status_group(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<()> {
     with_root(handle, cx, |view, _, cx| {
         view.update(cx, |view, cx| -> Result<()> {
+            view.endpoints[0].label = "studio-development-west-01".into();
             view.agent_sort = crate::preferences::AgentSort::Priority;
             view.sidebar_width = Some(232.);
             view.sidebar_scroll[1].set_offset(Point::default());
@@ -435,16 +448,16 @@ fn status_group(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Res
             clear_probes(cx);
             draw(window, cx);
             let probes = &cx.global::<PaintedProbes>().0;
-            if ["#1", "Review changes", "review-dir"].iter().any(|t| probes.contains_key(*t) != visible)
-                || probes.contains_key("Claude Code") {
+            if ["Review changes", "review-dir"].iter().any(|t| probes.contains_key(*t) != visible)
+                || ["#1", "done", "Claude Code"].iter().any(|label| probes.contains_key(*label)) {
                 bail!("unexpected native Done row: visible={visible}, wide={wide}");
             }
             if visible {
-                let tab = probe(cx, "#1")?.bounds;
+                let host = host_label(cx)?;
                 let dir = probe(cx, "review-dir")?.bounds;
                 let title = probe(cx, "Review changes")?.bounds;
-                if tab.top() != dir.top() || tab.right() > dir.left() || title.bottom() > dir.top() {
-                    bail!("terminal metadata should share a line below its title");
+                if host.center().y < dir.top() || host.center().y > dir.bottom() || dir.right() > host.left() || title.bottom() > dir.top() {
+                    bail!("expected directory and host below title: {dir:?} {host:?} {title:?}");
                 }
             }
             Ok((Target::acquire(window)?, probe(cx, "Done")?.bounds.center()))
@@ -469,6 +482,11 @@ fn status_group(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Res
         let age = crate::i18n::fl!("sidebar-idle-at-least", age = crate::i18n::fl!("sidebar-idle-age-hours", count = "2"));
         if !probes.contains_key(&age) || probes.keys().any(|text| text.starts_with("idle · ")) {
             bail!("native Idle row must show its observed age by itself");
+        }
+        let time = probe(cx, &age)?.bounds;
+        let host = host_label(cx)?;
+        if time.bottom() > host.top() || (time.right() - host.right()).abs() > px(10.) {
+            bail!("expected idle time above the hostname: {time:?} {host:?}");
         }
         Ok(())
     })?;

@@ -65,6 +65,7 @@ impl SpaceportWindow {
         let theme = &self.theme;
         let row_cx = RowContext {
             icon_only_agent: false,
+            line_badge: None,
             indicators,
             font: &self.config.sidebar,
             theme,

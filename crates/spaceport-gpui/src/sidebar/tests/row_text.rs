@@ -159,6 +159,7 @@ fn cells_hand_their_state_and_data_to_the_layout() {
     let (font, theme) = (crate::config::Config::default().sidebar, Theme::default());
     let cx = RowContext {
         icon_only_agent: false,
+        line_badge: None,
         indicators: Indicators::new(None, StatusIcons::default(), false, false, &theme),
         font: &font,
         theme: &theme,

@@ -74,6 +74,12 @@ Only explicit disposable test fixtures may launch a test server.
 
 ## Agent status checks
 
+- Run `cargo test --locked -p spaceport-gpui --features integration-test --bin spaceport -- sidebar::`.
+  This covers the built-in title and directory in `sidebar/agents/terminal_row.rs`.
+  It checks host colors, narrow labels, and idle alignment in `sidebar/render/{agent_rows,host_badge,idle_badge}.rs`.
+  Run `cargo test --locked -p spaceport-sidebar --lib` for the shared layouts in `src/row.rs` and `src/row/configured.rs`.
+  The native routing check below verifies the hostname, directory and age in `src/smoke_hosts.rs`.
+
 - Run `cargo test --locked -p spaceport-terminal -p spaceport-backend -p spaceport-rex-client --lib`.
   This checks OSC 7501 parsing in `scan.rs` and `program.rs`, and the shared Rex record rules.
   Run `cargo test --locked -p spaceport-gpui --features integration-test --test cli osc7501` for CLI decoding and launcher exit.
