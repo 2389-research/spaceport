@@ -244,6 +244,55 @@ fn every_address_in_the_text_must_agree() {
 }
 
 #[test]
+fn a_label_names_the_site_of_its_first_word() {
+    for (text, target) in [
+        ("example.com details", "https://evil.net/"),
+        ("github.com/login details", "https://evil.net/"),
+        ("www.github.com sign in", "https://example.net/"),
+    ] {
+        assert_eq!(broken(text, target), Some(Promise::Site), "{text} {target}");
+    }
+    // Words after the site only say more about it.
+    for (text, target) in [
+        ("example.com details", "https://example.com/"),
+        ("example.com details", "https://example.com/login"),
+        ("example.com details here", "https://www.example.com/"),
+        ("github.com details", "https://github.com/details"),
+        ("example.com is down", "https://example.com/x"),
+        ("github.com/login details", "https://github.com/login"),
+    ] {
+        assert_eq!(broken(text, target), None, "{text} {target}");
+    }
+}
+
+#[test]
+fn a_site_named_later_in_a_sentence_is_only_prose() {
+    for (text, target) in [
+        ("see example.com for docs", "https://evil.net/"),
+        ("Open github.com/login", "https://example.net/"),
+        ("Details: example.com", "https://evil.net/"),
+    ] {
+        assert_eq!(broken(text, target), None, "{text} {target}");
+    }
+}
+
+#[test]
+fn a_label_that_names_a_site_on_its_first_row_asks_from_both_rows() {
+    // `example.com details` wrapped at the pane's edge, with more after it.
+    let lines = ["[example.com details", "and more]"];
+    let other = linked(&lines, 19, "https://example.net/");
+    for row in 0..2 {
+        let found = disguised(&other, 0, row).unwrap();
+        assert_eq!(found.broken, Promise::Site, "{row}");
+        assert!(found.text.starts_with("example.com details"), "{found:?}");
+    }
+    let honest = linked(&lines, 19, "https://example.com/details");
+    for row in 0..2 {
+        assert_eq!(disguised(&honest, 0, row), None, "{row}");
+    }
+}
+
+#[test]
 fn a_row_beside_an_address_does_not_change_what_it_says() {
     for label in ["Open", ".", "Read more", "https://example.net/"] {
         for address in ["https://github.com/login", "github.com/login"] {

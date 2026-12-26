@@ -232,10 +232,9 @@ fn readable(text: &str) -> String {
 
 /// Every address in `text`, in order.
 fn addresses(text: &str, url: &WebUrl) -> Vec<Address> {
-    // A sentence may mention a site in passing; an address with a scheme, or
-    // a site standing alone, is what the link says it opens.
-    let mut named = words(text).filter(|word| text[word.clone()].contains(char::is_alphanumeric));
-    let alone = named.next().filter(|_| named.next().is_none());
+    // A link's text names a site by its first word; a site mentioned later in
+    // a sentence is prose that promises nothing.
+    let first = words(text).find(|word| text[word.clone()].contains(char::is_alphanumeric));
     // Punctuation or a label may touch an address, so it starts anywhere.
     let mut found: Vec<_> = words(text)
         .flat_map(|word| {
@@ -244,7 +243,7 @@ fn addresses(text: &str, url: &WebUrl) -> Vec<Address> {
             })
         })
         .collect();
-    if let Some(word) = alone {
+    if let Some(word) = first {
         // Another address may follow in the path, which ends where it does.
         let before = schemes(&text[word.clone()])
             .next()
