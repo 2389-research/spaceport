@@ -37,8 +37,6 @@ struct TerminalInput: UIViewRepresentable {
         if view.font?.pointSize != pointSize { view.font = .monospacedSystemFont(ofSize: pointSize, weight: .regular) }
         view.didDismiss = dismissed
         view.accessibilityValue = ready ? "Ready" : "Waiting for pane"
-        if keyboard && !view.isFirstResponder && view.window != nil { view.becomeFirstResponder() }
-        if !keyboard && view.isFirstResponder { _ = view.resignFirstResponder() }
         view.wantsKeyboard = keyboard
     }
 
@@ -48,7 +46,9 @@ struct TerminalInput: UIViewRepresentable {
 
     final class InputView: UITextView {
         private var send: ((MobileConnection.Input) -> Void)?
-        var wantsKeyboard = false
+        var wantsKeyboard = false {
+            didSet { if wantsKeyboard != oldValue { updateKeyboard() } }
+        }
 
         func attach(to target: InputTarget, send: @escaping (MobileConnection.Input, InputTarget) -> Void) {
             self.send = { send($0, target) }
@@ -66,8 +66,18 @@ struct TerminalInput: UIViewRepresentable {
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            if wantsKeyboard && window != nil { becomeFirstResponder() }
+            if window != nil { updateKeyboard() }
         }
+
+        private func updateKeyboard() {
+            // Changing focus inside a SwiftUI update reenters its focus graph.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, window != nil, acceptsInput else { return }
+                if wantsKeyboard && !isFirstResponder { becomeFirstResponder() }
+                if !wantsKeyboard && isFirstResponder { _ = resignFirstResponder() }
+            }
+        }
+
         var didDismiss: (() -> Void)?
         private var acceptsInput: Bool { send != nil }
         private var discardingMarkedText = false
