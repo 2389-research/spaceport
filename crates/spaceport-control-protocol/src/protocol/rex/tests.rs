@@ -43,6 +43,7 @@ fn device(id: &str) -> Device {
         }],
         sessions: Some(2),
         blocks: Some(3),
+        resume: None,
     }
 }
 

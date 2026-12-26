@@ -332,6 +332,7 @@ pub(super) fn doctor(report: &DoctorReport) -> crate::Result<Output> {
             let _ = write!(text, "\n  failure  {}", failure_of(failure));
         }
         recovery_lines(device, &mut text);
+        resume_lines(device, &mut text);
         if device.probe.ran {
             let result = device.probe.result.map_or("ran", probe);
             let _ = write!(text, "\n  probe  {result}");
@@ -354,6 +355,66 @@ pub(super) fn doctor(report: &DoctorReport) -> crate::Result<Output> {
         status,
         stderr: String::new(),
     })
+}
+
+/// What Rex expects to resume in the workspace this app read, as the pane
+/// details page words it from the same report: what the workspace holds, and
+/// one row per terminal with its state and why. Every row says expected and
+/// never that a program will come back.
+fn resume_lines(device: &crate::control::protocol::rex::Device, text: &mut String) {
+    let Some(report) = &device.resume else {
+        return;
+    };
+    let counts = report.counts();
+    let _ = write!(
+        text,
+        "\n  resume  {} · {} expected to resume  {} will return as a shell  {} unknown",
+        field(&report.label),
+        counts.expected,
+        counts.shell,
+        counts.unknown,
+    );
+    for terminal in &report.terminals {
+        let name = terminal
+            .label
+            .as_deref()
+            .map_or_else(|| field(&terminal.block_id), field);
+        let (state, why) = resume_word(&terminal.resume);
+        let _ = write!(
+            text,
+            "\n    {}  {}  {state}  — {why}",
+            name,
+            field(&terminal.block_id),
+        );
+    }
+}
+
+/// One terminal's state and why, in the words the doctor's summary counts.
+fn resume_word(resume: &spaceport_backend::resume::Resume) -> (&'static str, String) {
+    use spaceport_backend::resume::{Gap, Reason, Resume};
+    match resume {
+        Resume::Expected { .. } => ("expected to resume", "chosen and trusted".into()),
+        Resume::Shell { reason, .. } => (
+            "will return as a shell",
+            match reason {
+                Reason::Untrusted => "the rule that saved it no longer trusts it".into(),
+                Reason::NotChosen => "another saved record is the one Rex would run".into(),
+                Reason::RuleGone => "no rule matches this pane any more".into(),
+                Reason::Changed => "the saved command changed after it was saved".into(),
+                Reason::Unknown => "Rex gave a reason this Spaceport does not recognise yet".into(),
+            },
+        ),
+        Resume::Unknown { gap } => (
+            "unknown",
+            match gap {
+                Gap::NoRecord => "no saved record for this terminal".into(),
+                Gap::ReadFailed => {
+                    "Spaceport couldn\u{2019}t read this terminal\u{2019}s record".into()
+                }
+                Gap::NoMethod => "this server has no program_resume_records method".into(),
+            },
+        ),
+    }
 }
 
 /// What this device tried and how it ended, newest last, as ages a person

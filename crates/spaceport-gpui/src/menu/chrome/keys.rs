@@ -101,6 +101,10 @@ impl SpaceportWindow {
             self.group_menu_key(event, window, cx);
             return;
         }
+        if self.menu.page == Some(Page::PaneDetails) {
+            self.pane_details_key(event, window, cx);
+            return;
+        }
         if matches!(
             self.menu.page,
             Some(Page::PaneProcesses | Page::KillProcesses)

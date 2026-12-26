@@ -311,7 +311,11 @@ fn the_tab_menu_names_the_move_each_window_can_make(cx: &mut TestAppContext) {
         assert_eq!(view.rex_tab_action(cx), Action::WorkspaceToNewWindow);
         assert_eq!(
             view.rex_tab_actions(cx),
-            [Action::TabToWorkspace, Action::WorkspaceToNewWindow]
+            [
+                Action::TabToWorkspace,
+                Action::WorkspaceToNewWindow,
+                Action::PaneDetails,
+            ]
         );
     });
     draw(&mut first_cx);

@@ -34,6 +34,7 @@ pub(crate) mod presets;
 pub(crate) mod recovery;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod restore;
+pub(crate) mod resume;
 mod spaces;
 pub(crate) use spaces::{Space, Tab};
 mod panes;
@@ -108,6 +109,10 @@ pub(crate) struct Monitor {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     reopening: Vec<Arc<str>>,
     pub(crate) observation: Option<Observation>,
+    /// What Rex last said about the selected workspace's resume records.
+    /// The read names its own workspace, so a report for another one is never
+    /// shown under the workspace a window selects next.
+    pub(crate) resume: Option<spaceport_backend::resume::Report>,
     /// Where this device points while no window draws it: the pane a launch
     /// restored, or the first workspace of its roster. A window starts from
     /// this place and keeps its own from then on.
@@ -435,6 +440,8 @@ impl Monitor {
         self.tasks.clear();
         self.input.release();
         self.parked.clear();
+        // A resume report answers for a workspace of a connection that is gone.
+        self.resume = None;
     }
 
     #[cfg(all(target_os = "macos", feature = "integration-test"))]

@@ -106,7 +106,7 @@ pub(crate) fn rex_device() -> Monitor {
     monitor
 }
 
-pub(in crate::rex) fn workspace_roster() -> spaceport_rex_client::Roster {
+pub(crate) fn workspace_roster() -> spaceport_rex_client::Roster {
     let mut roster: spaceport_rex_client::Roster = serde_json::from_value(sample().roster).unwrap();
     let space = &mut roster.sessions[0];
     space.label = "FixtureAlpha".into();
