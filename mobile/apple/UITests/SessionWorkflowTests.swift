@@ -767,6 +767,31 @@ extension SessionWorkflowTests {
 
 extension SessionWorkflowTests {
     @MainActor
+    func testToolbarKeyOffersDeleteOnlyWhenAnotherKeyRemains() {
+        let app = XCUIApplication()
+        for (keys, hasSecondKey) in [("alt", false), ("alt,esc", true)] {
+            app.launchArguments = ["-terminalToolbarKeys", keys]
+            app.launch()
+            app.buttons["Settings"].tap()
+            let editor = app.buttons["settings.toolbarKeys"]
+            reveal(editor, in: app)
+            editor.tap()
+            let first = app.buttons["toolbar.key.0"]
+            XCTAssertTrue(first.waitForExistence(timeout: 5))
+            XCTAssertEqual(first.label, "Key 1, Alt")
+            XCTAssertEqual(app.buttons["toolbar.key.1"].exists, hasSecondKey)
+
+            // A partial swipe reveals the action without committing a deletion.
+            let start = first.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+            let end = first.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5))
+            start.press(forDuration: 0.1, thenDragTo: end)
+            XCTAssertEqual(app.buttons["Delete"].exists, hasSecondKey)
+            XCTAssertTrue(first.exists)
+            app.terminate()
+        }
+    }
+
+    @MainActor
     func testGhosttySettingsShowTheChosenTextSize() {
         let app = XCUIApplication()
         app.launchArguments += ["-terminalTextSize", "17"]

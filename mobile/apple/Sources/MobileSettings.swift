@@ -97,9 +97,9 @@ private struct ToolbarKeyEditor: View {
                 }
                 .pickerStyle(.menu)
                 .accessibilityIdentifier("toolbar.key.\(index)")
+                // SwiftUI hides a swiped row even when the model rejects the deletion.
+                .deleteDisabled(keys.keys.count == 1)
             }
-            // The toolbar needs at least one key, so the last slot keeps no
-            // delete action: swipe-to-delete would be refused and snap back.
             .onDelete { offsets in
                 guard keys.keys.count > offsets.count else { return }
                 keys.delete(at: offsets)
