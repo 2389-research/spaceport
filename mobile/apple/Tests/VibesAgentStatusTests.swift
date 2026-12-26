@@ -71,11 +71,9 @@ final class VibesAgentStatusTests: XCTestCase {
         XCTAssertEqual(title(afterMs: 18_000_000), "Idle · 5+ hours")
         XCTAssertEqual(title(afterMs: 86_399_000), "Idle · 5+ hours")
         XCTAssertEqual(title(afterMs: 86_400_000), "Quiet")
-        // An onset the client never watched change only withholds the under-an-hour
-        // band: below it the row says only that the agent is idle, and from an hour
-        // up the shared age rule bands the span exactly as it bands a witnessed one.
-        XCTAssertEqual(title(afterMs: 0, onset: false), "Idle")
-        XCTAssertEqual(title(afterMs: 3_599_000, onset: false), "Idle")
+        // If the agent was already idle, group it by the minimum confirmed time.
+        XCTAssertEqual(title(afterMs: 0, onset: false), "Idle · under 1 hour")
+        XCTAssertEqual(title(afterMs: 3_599_000, onset: false), "Idle · under 1 hour")
         XCTAssertEqual(title(afterMs: 3_600_000, onset: false), "Idle · 1–5 hours")
         XCTAssertEqual(title(afterMs: 18_000_000, onset: false), "Idle · 5+ hours")
         XCTAssertEqual(HomeAgentSection(status: "idle", firstIdleMs: nil, onsetObserved: false,
