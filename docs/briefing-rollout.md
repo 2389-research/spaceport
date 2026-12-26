@@ -27,6 +27,8 @@ client's normal settings diagnostics. Do not rewrite unrelated settings.
 
 ## Desktop workspace tab
 
+[What we learned from the desktop trial](workspace-briefing-lessons.md) covers the evidence, tradeoffs and open questions.
+
 Run `spaceport config set agent_entry workspace` to pin Briefing before the numbered tabs in Herdr 1 workspaces.
 Selecting an agent still opens its own terminal. Use `spaceport config set agent_entry existing` to hide the tab.
 The separate `briefing` choice keeps the agent visit described below.

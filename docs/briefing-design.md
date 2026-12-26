@@ -4,6 +4,8 @@
 
 **Briefing helps you decide what to do next. Terminal takes you straight to the agent’s existing interactive session.** These are different destinations. No part of Briefing is rendered inside the agent’s TUI.
 
+[Desktop trial findings](workspace-briefing-lessons.md) cover the optional workspace tab and on-device summary.
+
 ## The visit
 
 You return after lunch. Four agents are listed. Two need you. Mira has a release question, Sol has a survey, Ellis is working and Jules has finished. You can tell which two are waiting, see how recently Spaceport observed them, and open Ellis’s Pi session without first reading an update.
