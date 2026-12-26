@@ -44,6 +44,8 @@ mod version_mismatch_tests;
 #[cfg(test)]
 pub(crate) mod workspace_tests;
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(crate) use colors::warn;
 #[cfg(any(
     test,
     all(
@@ -53,7 +55,7 @@ pub(crate) mod workspace_tests;
 ))]
 pub(crate) use state::Cover;
 pub(crate) use {
-    colors::{accent, danger, online, tint, warn},
+    colors::{accent, danger, online, tint},
     page::{Page, WorkspaceAction, icon as workspace_action_icon},
     state::MenuState,
     version_mismatch::Notice as VersionNotice,
