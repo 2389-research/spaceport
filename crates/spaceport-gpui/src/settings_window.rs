@@ -71,8 +71,12 @@ pub(crate) fn key_bindings() -> [KeyBinding; 2] {
     ]
 }
 
+type Entry = fn(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>);
+
 #[derive(Default)]
 struct SettingsWindowHandle {
+    /// An explicit page request wins over an ordinary open in the same turn.
+    pending_entry: Option<(WeakEntity<SpaceportWindow>, Entry)>,
     window: Option<WindowHandle<SettingsWindow>>,
     model: Option<WeakEntity<SettingsWindow>>,
     /// Set while an open is in flight, which GPUI builds a turn later, so a
@@ -103,55 +107,16 @@ pub(crate) fn commit_edits_before_quit(cx: &mut App) {
 }
 
 pub(crate) fn open(source: WeakEntity<SpaceportWindow>, cx: &mut App) {
-    cx.defer(move |cx| {
-        open_with(
-            source,
-            cx,
-            |view, window, cx| {
-                view.initialize_theme_browser(window, cx);
-                view.initialize_controls(cx);
-                #[cfg(any(windows, target_os = "macos"))]
-                view.refresh_launch_at_login(None, cx);
-                view.reload(cx);
-                view.watch_config(cx);
-            },
-            None,
-        )
-    });
+    open_settings(source, None, cx);
 }
 
-/// Opens Settings on its Theme page with the theme search focused: the entry
-/// the theme command lands on, and the one the menu theme picker's duties move
-/// to. A window already open switches to the page and refocuses the search
-/// instead of opening a second one.
+/// Open Settings on the Theme page and focus its search, even when reopening.
 pub(crate) fn open_theme(source: WeakEntity<SpaceportWindow>, cx: &mut App) {
+    open_settings(source, Some(show_theme_search), cx);
+}
+
+fn open_settings(source: WeakEntity<SpaceportWindow>, entry: Option<Entry>, cx: &mut App) {
     cx.defer(move |cx| {
-        let state = cx.default_global::<SettingsWindowHandle>();
-        let switch = state
-            .model
-            .as_ref()
-            .and_then(WeakEntity::upgrade)
-            .is_some()
-            .then(|| {
-                let source = source.clone();
-                state.window.as_ref().cloned().map(|handle| {
-                    move |cx: &mut App| {
-                        // A handle left by a window that closed under a
-                        // detached save cannot be switched; opening again is
-                        // then the honest answer, as the plain entry does.
-                        handle
-                            .update(cx, |view, window, cx| {
-                                view.retarget_source(source.clone(), cx);
-                                show_theme_search(view, window, cx);
-                                window.activate_window();
-                            })
-                            .is_ok()
-                    }
-                })
-            });
-        if switch.flatten().is_some_and(|switched| switched(cx)) {
-            return;
-        }
         open_with(
             source,
             cx,
@@ -163,7 +128,7 @@ pub(crate) fn open_theme(source: WeakEntity<SpaceportWindow>, cx: &mut App) {
                 view.reload(cx);
                 view.watch_config(cx);
             },
-            Some(show_theme_search),
+            entry,
         );
     });
 }
@@ -207,28 +172,40 @@ fn window_options(bounds: Bounds<Pixels>) -> WindowOptions {
     crate::aux_window::options(bounds, size(px(680.), px(560.)), &fl!("settings-title"))
 }
 
+fn activate(
+    handle: WindowHandle<SettingsWindow>,
+    source: WeakEntity<SpaceportWindow>,
+    entry: Option<Entry>,
+    cx: &mut App,
+) -> bool {
+    handle
+        .update(cx, |view, window, cx| {
+            view.retarget_source(source, cx);
+            if let Some(entry) = entry {
+                entry(view, window, cx);
+            }
+            window.activate_window();
+        })
+        .is_ok()
+}
+
 fn open_with(
     source: WeakEntity<SpaceportWindow>,
     cx: &mut App,
     initialize: impl FnOnce(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>) + 'static,
     // What an entry asks for once the window holds the model, fresh or
     // retained: the theme entry selects its page and takes the search's keys.
-    entry: Option<fn(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>)>,
+    entry: Option<Entry>,
 ) {
-    let (opening, existing) = {
-        let state = cx.default_global::<SettingsWindowHandle>();
-        (state.opening, state.window)
-    };
-    if opening {
+    let state = cx.default_global::<SettingsWindowHandle>();
+    if state.opening {
+        if let Some(entry) = entry {
+            state.pending_entry = Some((source, entry));
+        }
         return;
     }
-    if let Some(handle) = existing
-        && handle
-            .update(cx, |view, window, cx| {
-                view.retarget_source(source.clone(), cx);
-                window.activate_window();
-            })
-            .is_ok()
+    if let Some(handle) = state.window
+        && activate(handle, source.clone(), entry, cx)
     {
         return;
     }
@@ -278,8 +255,14 @@ fn open_with(
         cx.update(move |cx| {
             let state = cx.default_global::<SettingsWindowHandle>();
             state.opening = false;
+            let pending = state.pending_entry.take();
             match outcome {
-                Ok(handle) => state.window = Some(handle),
+                Ok(handle) => {
+                    state.window = Some(handle);
+                    if let Some((source, entry)) = pending {
+                        activate(handle, source, Some(entry), cx);
+                    }
+                }
                 Err(_) => tracing::error!("Unable to open Settings window"),
             }
         });

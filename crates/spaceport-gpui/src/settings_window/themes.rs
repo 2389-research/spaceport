@@ -27,7 +27,7 @@ pub(super) struct ThemeIntent {
     pub(super) revision: u64,
     choice: Choice,
     /// A shared draft can outlive a change of source before its save starts.
-    reload_target: Option<WeakEntity<crate::SpaceportWindow>>,
+    reload_target: Option<super::persistence::ReloadTarget>,
     theme: Option<Theme>,
     /// The shared snapshot a Herdr theme was resolved against. It is the save's
     /// expected state when the window holds none, so an external edit made
@@ -292,7 +292,7 @@ impl SettingsWindow {
         };
         self.theme_intent = Some(ThemeIntent {
             revision: self.theme_revision,
-            reload_target: (choice.scope == Scope::Herdr).then(|| self.source.clone()),
+            reload_target: self.reload_target(choice.scope == Scope::Herdr),
             choice,
             theme,
             shared,

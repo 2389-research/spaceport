@@ -1,3 +1,5 @@
+// ABOUTME: Captures the source window's appearance and connection targets for Settings.
+// ABOUTME: Follows live changes without replacing the user's drafts.
 //! What Settings reads of the window it was opened from.
 //!
 //! Settings is opened from a main window and shows facts that window owns: the
@@ -53,6 +55,8 @@ pub(super) struct SourceWindow {
     pub(super) shared: Option<crate::herdr_settings::Settings>,
     /// The last observed target for "New window" once the source closes.
     pub(super) target: Option<ConnectTarget>,
+    /// The local daemon that accepts shared config reloads, even when inactive.
+    pub(super) local_target: Option<ConnectTarget>,
     /// Whether its own integrations listing is in flight, which fences
     /// retargeting away from it mid-listing.
     pub(super) integrations_busy: bool,
@@ -72,6 +76,7 @@ impl SourceWindow {
             theme: window.theme.clone(),
             shared: window.settings.shared.clone(),
             target: window.legacy_new_window_target(),
+            local_target: local_target(window),
             integrations_busy: window.integrations.busy,
             hosts: hosts(window),
             identity: source_identity(window),
@@ -87,6 +92,7 @@ impl SourceWindow {
             theme: appearance.shown.theme.clone(),
             shared: None,
             target: None,
+            local_target: None,
             integrations_busy: false,
             hosts: Vec::new(),
             identity: None,
@@ -100,6 +106,7 @@ impl SourceWindow {
     /// clone the identity maps or shape labels.
     pub(super) fn follow(&mut self, window: &SpaceportWindow, identity: bool) {
         self.target = window.legacy_new_window_target();
+        self.local_target = local_target(window);
         self.integrations_busy = window.integrations.busy;
         self.hosts = hosts(window);
         self.identity = identity.then(|| source_identity(window)).flatten();
@@ -109,9 +116,19 @@ impl SourceWindow {
     /// appearance and target it left behind stay readable.
     pub(super) fn release(&mut self) {
         self.integrations_busy = false;
+        self.local_target = None;
         self.hosts.clear();
         self.identity = None;
     }
+}
+
+fn local_target(window: &SpaceportWindow) -> Option<ConnectTarget> {
+    window
+        .endpoints
+        .iter()
+        .map(|endpoint| &endpoint.connection.target)
+        .find(|target| !target.is_remote())
+        .cloned()
 }
 
 /// The focused pane's identity for Settings' live preview, read without

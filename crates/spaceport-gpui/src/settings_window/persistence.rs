@@ -19,11 +19,40 @@ use spaceport_settings::save_queue::{Lifecycle as SaveQueue, PendingWrite};
 
 /// Settings can follow another window before a queued save even starts.
 /// Keep the local reload with the window that accepted the edit.
-pub(super) type Request = spaceport_settings::save_queue::Request<
-    Loaded,
-    crate::Error,
-    Option<WeakEntity<crate::SpaceportWindow>>,
->;
+#[derive(Clone)]
+pub(super) struct ReloadTarget {
+    owner: WeakEntity<crate::SpaceportWindow>,
+    target: spaceport_client::ConnectTarget,
+}
+
+impl ReloadTarget {
+    fn enqueue(
+        self,
+        current: &WeakEntity<crate::SpaceportWindow>,
+        cx: &mut App,
+    ) -> spaceport_client::Result<()> {
+        use spaceport_client::Error::Disconnected;
+
+        let owner = self
+            .owner
+            .upgrade()
+            .or_else(|| current.upgrade())
+            .ok_or(Disconnected)?;
+        owner.update(cx, |source, _| {
+            // A replacement window can also have a different local session.
+            // Only the matching endpoint may hold the reload until activation.
+            source
+                .endpoints
+                .iter_mut()
+                .find(|endpoint| endpoint.connection.target == self.target)
+                .ok_or(Disconnected)?
+                .reload_config()
+        })
+    }
+}
+
+pub(super) type Request =
+    spaceport_settings::save_queue::Request<Loaded, crate::Error, Option<ReloadTarget>>;
 /// The bounded queue those writes wait in.
 pub(super) type Lifecycle = SaveQueue<Request>;
 
@@ -459,17 +488,23 @@ impl SettingsWindow {
         self.save_shared_with(edit, self.loader(cx), cx);
     }
 
+    pub(super) fn reload_target(&self, shared: bool) -> Option<ReloadTarget> {
+        if !shared {
+            return None;
+        }
+        Some(ReloadTarget {
+            owner: self.source.clone(),
+            target: self.source_window.local_target.clone()?,
+        })
+    }
+
     fn save_request(
         &self,
         operation: Operation<crate::Error>,
         load: impl FnOnce() -> crate::Result<Loaded> + Send + 'static,
         shared: bool,
     ) -> Request {
-        Request::new(
-            operation,
-            Box::new(load),
-            shared.then(|| self.source.clone()),
-        )
+        Request::new(operation, Box::new(load), self.reload_target(shared))
     }
 
     pub(super) fn save_shared_with(
@@ -553,7 +588,7 @@ impl SettingsWindow {
         self.save_kind_with_snapshot(
             move || operation().map(|_| None),
             load,
-            shared.then(|| self.source.clone()),
+            self.reload_target(shared),
             kind,
             cx,
         );
@@ -563,7 +598,7 @@ impl SettingsWindow {
         &mut self,
         operation: impl FnOnce() -> crate::Result<Option<SharedWrite>> + Send + 'static,
         load: impl FnOnce() -> crate::Result<Loaded> + Send + 'static,
-        reload_target: Option<WeakEntity<crate::SpaceportWindow>>,
+        reload_target: Option<ReloadTarget>,
         kind: Kind,
         cx: &mut Context<Self>,
     ) {
@@ -716,25 +751,12 @@ impl SettingsWindow {
                 if let Err(error) = &saved {
                     this.error = Some(fl!("settings-error-save", error = error.localize()));
                 }
-                if saved.is_ok() && let Some(target) = reload_target {
-                    // The guarded file watcher applies changes without overwriting drafts.
-                    let _ = target.update(cx, |source, _| {
-                        // Use the existing connection, without stealing its response
-                        // lane. While another device is shown the reload waits for
-                        // this computer's to be shown again.
-                        if let Some(endpoint) = source
-                            .endpoints
-                            .iter_mut()
-                            .find(|endpoint| !endpoint.connection.target.is_remote())
-                            && let Err(error) = endpoint.reload_config()
-                            && !this.persistence.saving()
-                        {
-                            this.status = Some(fl!(
-                                "settings-saved-daemon-unqueued",
-                                error = error.to_string()
-                            ));
-                        }
-                    });
+                if saved.is_ok()
+                    && let Some(target) = reload_target
+                    && let Err(error) = target.enqueue(&this.source, cx)
+                    && !this.persistence.saving()
+                {
+                    this.status = Some(fl!("settings-saved-daemon-unqueued", error = error.to_string()));
                 }
                 cx.notify();
             });

@@ -133,6 +133,9 @@ a hook or widen an allowance to get past one.
   Run `cargo test --locked -p spaceport-gpui --bin spaceport -- settings_window::tests::shared_save_queue`.
   On Unix this checks local reloads across window changes in `settings_window/persistence.rs` and `settings_window/themes.rs`.
   It covers queued edits in `spaceport-settings/src/save_queue.rs` and shared theme drafts awaiting close.
+  It checks the fallback target in `settings_window/source.rs` after a window closes.
+  Run `cargo test --locked -p spaceport-gpui --bin spaceport -- settings_window::tests::theme_drafts`.
+  This checks Themes commands during window creation in `settings_window.rs`.
   On macOS, run `cargo test --locked -p spaceport-gpui --features integration-test --test live_gui native_local_controls -- --ignored`
   for the real Settings window and restart boundary in `src/settings_window/native/core_opt_in.rs`.
   It also checks that Themes opens Settings in `src/smoke_local_controls.rs`.

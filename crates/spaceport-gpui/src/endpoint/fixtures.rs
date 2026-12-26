@@ -3,6 +3,7 @@
 use super::*;
 
 impl Endpoint {
+    #[cfg(unix)]
     pub(crate) fn config_reload_pending_for_test(&self) -> bool {
         self.config_reload_pending
     }

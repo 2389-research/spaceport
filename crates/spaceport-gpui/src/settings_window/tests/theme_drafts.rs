@@ -454,6 +454,28 @@ fn the_theme_entry_opens_the_theme_page_with_its_search_focused(cx: &mut TestApp
         .unwrap();
 }
 
+#[gpui::test]
+fn themes_during_an_ordinary_open_focuses_the_grid_in_the_same_window(cx: &mut TestAppContext) {
+    let source = cx.add_window(crate::sidebar::layout_tests::fixture_window);
+    let weak = source.update(cx, |_, _, cx| cx.weak_entity()).unwrap();
+    cx.update(|cx| {
+        open_fixture(weak.clone(), cx);
+        assert!(cx.global::<SettingsWindowHandle>().opening);
+        open_theme(weak, cx);
+    });
+    cx.run_until_parked();
+    let settings = cx.update(|cx| {
+        assert_eq!(cx.windows().len(), 2);
+        cx.global::<SettingsWindowHandle>().window.unwrap()
+    });
+    settings
+        .update(cx, |view, window, cx| {
+            assert_eq!(view.section, Section::Theme);
+            assert!(view.themes.search.read(cx).focus.is_focused(window));
+        })
+        .unwrap();
+}
+
 /// A navigation search over the Theme page hides the grid under its results;
 /// the theme entry clears it, and the command run inside Settings takes the
 /// same page and the search's keys.

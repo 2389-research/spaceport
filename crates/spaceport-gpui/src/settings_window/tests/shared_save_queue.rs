@@ -88,6 +88,52 @@ fn opening_themes_locally_keeps_the_shared_reload(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_closed_owner_can_hand_the_reload_only_to_the_same_target(cx: &mut TestAppContext) {
+    use crate::sidebar::layout_tests::{fixture_window, layout_host};
+    use spaceport_client::ConnectTarget;
+
+    let temp = tempfile::tempdir().unwrap();
+    let path = start_file(&temp);
+    let (local, _, settings) = reload_windows(cx);
+    let second = cx.add_window(fixture_window);
+    let other = second
+        .update(cx, |view, _, cx| {
+            let different = ConnectTarget::Session {
+                name: "other".into(),
+                development: false,
+            };
+            view.endpoints
+                .insert(0, layout_host("other", "Other", different));
+            cx.weak_entity()
+        })
+        .unwrap();
+    let shared = herdr_settings::Settings::load_fixture(path.clone()).unwrap();
+    cx.update(|cx| {
+        settings
+            .update(cx, |view, _, cx| {
+                view.shared = Some(shared);
+                view.save_shared_with(Edit::CopyOnSelect(true), load_file(path.clone()), cx);
+            })
+            .unwrap();
+        open_theme(other.clone(), cx);
+        local
+            .update(cx, |_, window, _| window.remove_window())
+            .unwrap();
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
+        assert!(local.read(cx).is_err());
+        assert_eq!(
+            settings.read(cx).unwrap().source.entity_id(),
+            other.entity_id()
+        );
+        let endpoints = &second.read(cx).unwrap().endpoints;
+        assert!(!endpoints[0].config_reload_pending_for_test());
+        assert!(endpoints[1].config_reload_pending_for_test());
+    });
+}
+
+#[gpui::test]
 fn opening_themes_remotely_keeps_the_running_edits_local_reload(cx: &mut TestAppContext) {
     shared_reload(cx, false, true);
 }
@@ -263,7 +309,7 @@ fn shared_edit_queued_behind_a_captured_theme_write_uses_its_owned_snapshot(
                     .map_err(crate::Error::from)
             },
             load_file(path.clone()),
-            Some(view.source.clone()),
+            view.reload_target(true),
             Kind::Theme(0),
             cx,
         );
