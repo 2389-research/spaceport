@@ -160,7 +160,9 @@ The iOS agent list shows the hostname. A shell title such as `pilot@box: ~/src` 
 Saved connections show a custom SSH port when one is set. Edit the host to change its SSH username.
 
 Home puts pinned agents first, followed by **Waiting for you** and **Working**.
-Agents first found idle appear under **Idle**, newest Herdr sequence first within each session. Once Spaceport confirms the same idle streak for an hour, its row shows a lower bound such as `2h+`.
+If Home first sees an agent already idle, it groups the agent by the minimum confirmed idle time.
+For example, `36m+` means the agent has been idle for at least 36 minutes.
+Home lists agents without a usable idle time under **Idle**, newest Herdr sequence first within each session.
 While Spaceport is active, Home connects directly to the hosts and named sessions saved on this iPhone or iPad.
 A trusted host configured for Phone Key can report agents from a running session before you open its terminal.
 Home observes the running session through its existing socket. If the session stops, Home keeps its last observation.
