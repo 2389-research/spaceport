@@ -124,11 +124,26 @@ final class GhosttyPaneSurface: TerminalSurfaceOpenURLHandlingDelegate, Terminal
         guard hit.detected else { return nil }
         let line = rows[cell.row]
         for match in line.matches(of: #/\bhttps?://[^\s<>"']+/#.ignoresCase()) {
-            let offset = line.distance(from: line.startIndex, to: match.range.lowerBound)
+            let offset = Self.linkColumn(after: line[..<match.range.lowerBound])
             let address = Self.trimAddress(String(match.output))
             if (offset..<(offset + address.count)).contains(cell.column) { return Self.webURL(address) }
         }
         return nil
+    }
+
+    // Ghostty reports cells. Only the prefix can contain wide graphemes because webURL requires ASCII.
+    private static func linkColumn(after prefix: Substring) -> Int {
+        prefix.reduce(0) { column, character in
+            if character.isASCII { return column + 1 }
+            // Ghostty uses the first scalar's width unless an emoji presentation selector overrides it.
+            let scalars = character.unicodeScalars
+            if scalars.first?.properties.isEmoji == true {
+                if scalars.contains("\u{FE0F}") { return column + 2 }
+                if scalars.contains("\u{FE0E}") { return column + 1 }
+            }
+            let wide = String(character).range(of: #"^[\p{ea=W}\p{ea=F}]"#, options: .regularExpression)
+            return column + (wide == nil ? 1 : 2)
+        }
     }
 
     private static func trimAddress(_ text: String) -> String {

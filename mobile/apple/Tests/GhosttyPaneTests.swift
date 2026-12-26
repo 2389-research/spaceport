@@ -137,12 +137,13 @@ final class GhosttyPaneTests: XCTestCase {
         XCTAssertNil(link(first + String(repeating: "\n" + middle, count: 102)))
     }
 
-    func testPrintedAddressAcrossFullRowsResolvesFromEitherRow() async throws {
+    func testPrintedAddressesResolveAtTheirTerminalColumnsAndAcrossRows() async throws {
         let (widths, changes) = AsyncStream.makeStream(of: Int.self)
         defer { changes.finish() }
         let surface = GhosttyPaneSurface(write: { _ in true }, resize: { changes.yield(Int($0.columns)) })
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let host = UIHostingController(rootView: GhosttyPaneView(surface: surface, keyboard: .constant(false), modifiers: .constant(0)))
+        let pane = GhosttyPaneView(surface: surface, keyboard: .constant(false), modifiers: .constant(0))
+        let host = UIHostingController(rootView: pane.frame(minWidth: 390))
         let window = UIWindow(windowScene: scene)
         window.rootViewController = host
         window.makeKeyAndVisible()
@@ -160,6 +161,7 @@ final class GhosttyPaneTests: XCTestCase {
         }
         defer { resize.cancel() }
         await fulfillment(of: [ready], timeout: 5)
+        try await checkPrintedLinkColumns(in: view, surface: surface)
         let first = "https://example.org/".padding(toLength: edge.column + 1, withPad: "1234567890", startingAt: 0)
         let second = "/last"
         let start = CGPoint(x: 8, y: 6)
@@ -244,6 +246,26 @@ final class GhosttyPaneTests: XCTestCase {
             await fulfillment(of: [parsed], timeout: 5)
             XCTAssertEqual(surface.webLink(at: point)?.absoluteString, expected)
             XCTAssertNil(surface.webLink(at: CGPoint(x: 8, y: 90)))
+        }
+    }
+
+    private func checkPrintedLinkColumns(in view: PhoneGhosttyView, surface: GhosttyPaneSurface) async throws {
+        let url = "https://example.org/docs"
+        let points = Dictionary(grouping: (0..<Int(view.bounds.width)).map { CGPoint(x: $0, y: 6) }) {
+            view.viewportCell(at: $0)?.column
+        }
+        for (prefix, start) in [("中文中文中文 ", 13), ("", 0), ("界e\u{301} ", 4),
+                                ("✈️ ", 3), ("中 http://a.co ", 15)] {
+            let parsed = expectation(description: "Printed link reached the grid")
+            surface.receive(Data("\u{1b}[H\u{1b}[2K\(prefix)\(url)".utf8)) { parsed.fulfill() }
+            await fulfillment(of: [parsed], timeout: 5)
+            let link = start..<(start + url.count)
+            for column in max(0, start - 1)...link.upperBound {
+                let samples = try XCTUnwrap(points[column])
+                let tap = samples[samples.count / 2]
+                XCTAssertEqual(surface.webLink(at: tap)?.absoluteString, link.contains(column) ? url : nil,
+                               "\(prefix) column \(column)")
+            }
         }
     }
 
