@@ -17,8 +17,13 @@ pub(super) use spaceport_settings::save_queue::{
 };
 use spaceport_settings::save_queue::{Lifecycle as SaveQueue, PendingWrite};
 
-/// One write queued behind a running save, and the reload that reconciles it.
-pub(super) type Request = spaceport_settings::save_queue::Request<Loaded, crate::Error>;
+/// Settings can follow another window before a queued save even starts.
+/// Keep the local reload with the window that accepted the edit.
+pub(super) type Request = spaceport_settings::save_queue::Request<
+    Loaded,
+    crate::Error,
+    Option<WeakEntity<crate::SpaceportWindow>>,
+>;
 /// The bounded queue those writes wait in.
 pub(super) type Lifecycle = SaveQueue<Request>;
 
@@ -454,6 +459,19 @@ impl SettingsWindow {
         self.save_shared_with(edit, self.loader(cx), cx);
     }
 
+    fn save_request(
+        &self,
+        operation: Operation<crate::Error>,
+        load: impl FnOnce() -> crate::Result<Loaded> + Send + 'static,
+        shared: bool,
+    ) -> Request {
+        Request::new(
+            operation,
+            Box::new(load),
+            shared.then(|| self.source.clone()),
+        )
+    }
+
     pub(super) fn save_shared_with(
         &mut self,
         edit: Edit,
@@ -464,12 +482,12 @@ impl SettingsWindow {
             return;
         };
         self.submit(
-            Request::new(
+            self.save_request(
                 Operation::Shared {
                     snapshot: std::sync::Arc::new(shared),
                     edit,
                 },
-                Box::new(load),
+                load,
                 true,
             ),
             cx,
@@ -484,7 +502,7 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) {
         self.submit(
-            Request::new(Operation::plain(operation), Box::new(load), shared),
+            self.save_request(Operation::plain(operation), load, shared),
             cx,
         );
     }
@@ -517,7 +535,7 @@ impl SettingsWindow {
             return;
         }
         self.start_save(
-            Request::new(Operation::plain(operation), Box::new(load), shared),
+            self.save_request(Operation::plain(operation), load, shared),
             Kind::Ordinary,
             on_saved,
             cx,
@@ -532,14 +550,20 @@ impl SettingsWindow {
         kind: Kind,
         cx: &mut Context<Self>,
     ) {
-        self.save_kind_with_snapshot(move || operation().map(|_| None), load, shared, kind, cx);
+        self.save_kind_with_snapshot(
+            move || operation().map(|_| None),
+            load,
+            shared.then(|| self.source.clone()),
+            kind,
+            cx,
+        );
     }
 
     pub(super) fn save_kind_with_snapshot(
         &mut self,
         operation: impl FnOnce() -> crate::Result<Option<SharedWrite>> + Send + 'static,
         load: impl FnOnce() -> crate::Result<Loaded> + Send + 'static,
-        shared: bool,
+        reload_target: Option<WeakEntity<crate::SpaceportWindow>>,
         kind: Kind,
         cx: &mut Context<Self>,
     ) {
@@ -550,7 +574,7 @@ impl SettingsWindow {
             Request::new(
                 Operation::Captured(Box::new(operation)),
                 Box::new(load),
-                shared,
+                reload_target,
             ),
             kind,
             |_| {},
@@ -605,7 +629,7 @@ impl SettingsWindow {
         on_saved: impl FnOnce(&mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) {
-        let (operation, load, shared) = request.into_parts();
+        let (operation, load, reload_target) = request.into_parts();
         self.persistence.begin_save(kind);
         self.error = None;
         let retained = cx.entity();
@@ -692,10 +716,9 @@ impl SettingsWindow {
                 if let Err(error) = &saved {
                     this.error = Some(fl!("settings-error-save", error = error.localize()));
                 }
-                let _ = this.source.update(cx, |source, _| {
-                    // The source's guarded file watcher owns applying changes.
-                    // Direct loads here could overwrite a pending Settings draft.
-                    if shared && saved.is_ok() {
+                if saved.is_ok() && let Some(target) = reload_target {
+                    // The guarded file watcher applies changes without overwriting drafts.
+                    let _ = target.update(cx, |source, _| {
                         // Use the existing connection, without stealing its response
                         // lane. While another device is shown the reload waits for
                         // this computer's to be shown again.
@@ -711,8 +734,8 @@ impl SettingsWindow {
                                 error = error.to_string()
                             ));
                         }
-                    }
-                });
+                    });
+                }
                 cx.notify();
             });
         })

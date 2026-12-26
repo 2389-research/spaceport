@@ -3,6 +3,10 @@
 use super::*;
 
 impl Endpoint {
+    pub(crate) fn config_reload_pending_for_test(&self) -> bool {
+        self.config_reload_pending
+    }
+
     pub(crate) fn never_connect(&mut self) {
         self.host.never_connect_for_test();
     }

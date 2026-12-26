@@ -24,6 +24,127 @@ fn start_file(temp: &tempfile::TempDir) -> PathBuf {
     path
 }
 
+fn reload_windows(
+    cx: &mut TestAppContext,
+) -> (
+    WindowHandle<SpaceportWindow>,
+    WindowHandle<SpaceportWindow>,
+    WindowHandle<SettingsWindow>,
+) {
+    use crate::sidebar::layout_tests::{fixture_window, layout_host, ssh};
+
+    let local = cx.add_window(fixture_window);
+    let remote = cx.add_window(fixture_window);
+    let owner = local.update(cx, |_, _, cx| cx.weak_entity()).unwrap();
+    remote
+        .update(cx, |view, _, _| {
+            view.endpoints = vec![layout_host("ssh:test", "Remote", ssh("host.invalid"))];
+        })
+        .unwrap();
+    cx.update(|cx| open_fixture(owner, cx));
+    cx.run_until_parked();
+    let settings = cx.update(|cx| cx.global::<SettingsWindowHandle>().window.unwrap());
+    (local, remote, settings)
+}
+
+fn shared_reload(cx: &mut TestAppContext, queued: bool, switch: bool) {
+    let temp = tempfile::tempdir().unwrap();
+    let path = start_file(&temp);
+    let (local, remote, settings) = reload_windows(cx);
+    let target = if switch { remote } else { local };
+    let target = target.update(cx, |_, _, cx| cx.weak_entity()).unwrap();
+    let shared = herdr_settings::Settings::load_fixture(path.clone()).unwrap();
+    cx.update(|cx| {
+        settings
+            .update(cx, |view, _, cx| {
+                view.shared = Some(shared);
+                if queued {
+                    view.reload_with(load_file(path.clone()), cx);
+                }
+                view.save_shared_with(Edit::CopyOnSelect(true), load_file(path.clone()), cx);
+                assert_eq!(view.persistence.saving(), !queued);
+            })
+            .unwrap();
+        open_theme(target.clone(), cx);
+    });
+    cx.run_until_parked();
+    assert!(
+        herdr_settings::Settings::load_fixture(path)
+            .unwrap()
+            .copy_on_select
+    );
+    cx.update(|cx| {
+        let view = settings.read(cx).unwrap();
+        assert_eq!(view.source.entity_id(), target.entity_id());
+        assert!(!view.busy());
+        assert!(local.read(cx).unwrap().endpoints[0].config_reload_pending_for_test());
+        assert!(!remote.read(cx).unwrap().endpoints[0].config_reload_pending_for_test());
+    });
+}
+
+#[gpui::test]
+fn opening_themes_locally_keeps_the_shared_reload(cx: &mut TestAppContext) {
+    shared_reload(cx, false, false);
+}
+
+#[gpui::test]
+fn opening_themes_remotely_keeps_the_running_edits_local_reload(cx: &mut TestAppContext) {
+    shared_reload(cx, false, true);
+}
+
+#[gpui::test]
+fn opening_themes_remotely_keeps_the_queued_edits_local_reload(cx: &mut TestAppContext) {
+    shared_reload(cx, true, true);
+}
+
+#[gpui::test]
+fn a_shared_theme_waiting_for_close_keeps_its_local_reload(cx: &mut TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let path = start_file(&temp);
+    let (local, remote, settings) = reload_windows(cx);
+    let other = remote.update(cx, |_, _, cx| cx.weak_entity()).unwrap();
+    let shared = herdr_settings::Settings::load_fixture(path.clone()).unwrap();
+    cx.update(|cx| {
+        settings
+            .update(cx, |view, window, cx| {
+                let file = path.clone();
+                view.shared = Some(shared);
+                view.theme_io = Some(themes::ThemeIo {
+                    load: Arc::new(move || loaded(&file)),
+                    write: Arc::new(|name, shared| {
+                        shared.unwrap().save(Edit::Theme(name))?;
+                        Ok(())
+                    }),
+                    resolve: None,
+                    shared: None,
+                });
+                view.save_with(|| Ok(()), load_file(path.clone()), false, cx);
+                view.accept_theme_choice(
+                    themes::Choice {
+                        scope: themes::Scope::Herdr,
+                        name: "nord".into(),
+                    },
+                    cx,
+                );
+                view.close(window, cx);
+                assert!(view.persistence.closing());
+            })
+            .unwrap();
+        open_theme(other, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        herdr_settings::Settings::load_fixture(path)
+            .unwrap()
+            .theme_name,
+        "nord"
+    );
+    cx.update(|cx| {
+        assert!(settings.read(cx).is_err());
+        assert!(local.read(cx).unwrap().endpoints[0].config_reload_pending_for_test());
+    });
+}
+
 #[gpui::test]
 fn accepted_shared_edits_drain_to_disk_before_close_or_quit(cx: &mut TestAppContext) {
     for (close, quit) in [(false, false), (true, false), (false, true)] {
@@ -142,7 +263,7 @@ fn shared_edit_queued_behind_a_captured_theme_write_uses_its_owned_snapshot(
                     .map_err(crate::Error::from)
             },
             load_file(path.clone()),
-            true,
+            Some(view.source.clone()),
             Kind::Theme(0),
             cx,
         );
