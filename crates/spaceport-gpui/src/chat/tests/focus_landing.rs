@@ -279,3 +279,25 @@ fn a_failed_or_other_focus_change_takes_the_keyboard_back(cx: &mut TestAppContex
         })
     });
 }
+
+/// A barrier the full queue refused is still on its way to the pane the user
+/// put the keyboard on: it is sent again, so the keyboard stays until it lands.
+#[gpui::test]
+fn a_queue_refused_focus_change_still_keeps_the_keyboard(cx: &mut TestAppContext) {
+    let (view, _mock, _peers, _program, cx) = attached(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            read_in(view, "w1:p2", window, cx);
+            let boot = view.live.snapshot.as_ref().unwrap().boot_id.clone();
+            view.live.activation = crate::state::activation::Fence::Retry {
+                boot,
+                focus: Some(crate::NavigationTarget::Pane("w1:p2".into())),
+            };
+            view.poll_chats(window, cx);
+            assert!(
+                reading(view, "w1:p2", window),
+                "the refused barrier names this pane and is sent again"
+            );
+        })
+    });
+}

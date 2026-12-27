@@ -340,15 +340,18 @@ impl SpaceportWindow {
     }
 
     /// Whether a focus change to `pane_id` is on its way to Herdr and has
-    /// not failed.
+    /// not failed: the barrier is sent or acknowledged, or the queue was full
+    /// and still holds the same destination to send again.
     fn chat_focus_landing(&self, pane_id: &str) -> bool {
-        !self.live.activation.failed()
-            && self.live.activation.request().is_some_and(|activation| {
-                matches!(
-                    &activation.focus,
-                    Some(crate::NavigationTarget::Pane(id)) if id.as_str() == pane_id
-                )
-            })
+        use crate::state::activation::Fence;
+        let focus = match &self.live.activation {
+            Fence::Sent { request, .. } | Fence::Acknowledged { request, .. } => {
+                request.focus.as_ref()
+            }
+            Fence::Retry { focus, .. } => focus.as_ref(),
+            _ => None,
+        };
+        matches!(focus, Some(crate::NavigationTarget::Pane(id)) if id.as_str() == pane_id)
     }
 
     /// Whether a chat owns the keyboard, so its hidden terminal cannot act
