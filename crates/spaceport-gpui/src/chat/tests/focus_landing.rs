@@ -301,3 +301,36 @@ fn a_queue_refused_focus_change_still_keeps_the_keyboard(cx: &mut TestAppContext
         })
     });
 }
+
+/// A barrier the daemon acknowledged but has not yet projected onto the
+/// surface still keeps the keyboard on the pane the user put it on.
+#[gpui::test]
+fn an_acknowledged_focus_change_still_keeps_the_keyboard(cx: &mut TestAppContext) {
+    let (view, _mock, _peers, _program, cx) = attached(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            let focus = view
+                .chats
+                .pane("w1:p2")
+                .unwrap()
+                .text_focus
+                .clone()
+                .unwrap();
+            window.focus(&focus, cx);
+            view.live.activation =
+                crate::state::activation::Fence::for_test(activation(view, "w1:p2"), Some(7));
+            assert!(
+                matches!(
+                    view.live.activation,
+                    crate::state::activation::Fence::Acknowledged { .. }
+                ),
+                "the fence is acknowledged and not opened"
+            );
+            view.poll_chats(window, cx);
+            assert!(
+                reading(view, "w1:p2", window),
+                "acknowledged is not landed: the reader keeps the keyboard"
+            );
+        })
+    });
+}
