@@ -1,0 +1,12 @@
+{
+  "id": "snowpack",
+  "name": "Snowpack",
+  "lede": "A slice of mountain, cut so its winters show as layers. A crack runs across the loaded slope, the slab lets go and slides off the edge in blocks, and new snow builds it up again. Every agent is a stake along the cut edge.",
+  "depth": [
+    "The mountain is one solid piece: a lit slope on top and two cut faces with the layers bent under it.",
+    "The slab breaks into blocks that follow the slope down and fall past the edge.",
+    "The slice turns a little, so you see round each side of the summit in turn.",
+    "Snow falls at every depth, and a plow with lit lamps crosses below the slab."
+  ],
+  "beats": [["Loaded slope", 0.4], ["Plow crossing", 2], ["Crack", 4.6], ["Release", 5.5], ["Powder", 6.4], ["Bare slope", 8.2], ["Snow loads it", 10.6]]
+}

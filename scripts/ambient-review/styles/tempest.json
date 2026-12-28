@@ -1,0 +1,12 @@
+{
+  "id": "tempest",
+  "name": "Tempest",
+  "lede": "A storm comes round the limb of a ringed gas giant, stands up out of the cloud as a tower, and throws lightning while it faces you. Then it sinks behind the far side. Every agent is a satellite on watch.",
+  "depth": [
+    "The giant is a lit ball. Rings and moons pass in front of it and are dimmed behind it.",
+    "The storm tower stands straight out of the cloud, so you see its side at the limb and look down its throat in front.",
+    "Belts slide past one another in opposite directions and part around the storm.",
+    "The orbit comes near on one side and recedes on the other."
+  ],
+  "beats": [["Quiet belts", 0.5], ["Storm at the limb", 3], ["Tower rising", 4.4], ["Lightning", 5.55], ["Down its throat", 6.3], ["Over the edge", 9]]
+}

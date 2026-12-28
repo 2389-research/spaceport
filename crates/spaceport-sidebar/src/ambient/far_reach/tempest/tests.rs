@@ -1,35 +1,53 @@
-//! Tempest as the handoff measures it: the peaks of its own draw list, and the
-//! figure turning with the loop and with the fleet.
+//! Tempest's weather: the storm slows in front and strikes while it is there,
+//! the watch never passes behind the giant, nothing jumps between ticks, and a
+//! frame keeps to its budget.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+use super::super::{depth::seen, tests::depth::keeps_to_budget};
+use super::*;
 
-use super::super::frame;
-use super::super::tests::{peaks, shift, shot};
-
-/// The study's index in the handoff's order.
-const STUDY: usize = 1;
-
-/// The handoff's own counts for this study, from the `counts.json` it ships
-/// beside the frames: the most commands it draws, the quads and paths among
-/// them, and the points those paths are built from.
-const HANDOFF: [usize; 4] = [776, 332, 516, 6957];
+/// The gaps a sidebar leaves: tall, shallow and very wide.
+const GAPS: [(f32, f32); 3] = [(116., 236.), (136., 112.), (480., 128.)];
 
 #[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    peaks(STUDY, 8).held_to(HANDOFF);
+fn a_frame_keeps_to_the_layers_budget() {
+    keeps_to_budget(1, 2_400, 12_000);
 }
 
 #[test]
-fn the_figure_turns_with_the_loop() {
-    let opened = shot(STUDY, 240., 900., 0., &[]);
-    assert_ne!(opened, shot(STUDY, 240., 900., 3., &[]));
-    assert_ne!(opened, shot(STUDY, 240., 900., 6.9, &[]));
+fn the_storm_faces_the_viewer_for_most_of_the_loop() {
+    let seen = (0..240)
+        .filter(|&n| Tempest::at(n as f32 / 240., 0.5, GAPS[0]).facing() > 0.2)
+        .count();
+    assert!(seen > 140, "the storm was in view for {seen} of 240");
 }
 
-/// The study is drawn from the fleet: a room with a shift in it is not the room
-/// a panel with nobody in it draws.
 #[test]
-fn the_room_draws_what_its_shift_is_doing() {
-    let drawn = frame(STUDY, 240., 640., 2., &[], &shift(13));
-    assert!(drawn.draws.len() > 1);
+fn every_bolt_strikes_while_the_storm_is_in_view() {
+    for bolt in 0..5 {
+        let lit: Vec<f32> = (0..1_200)
+            .map(|n| Tempest::at(n as f32 / 1_200., 1., GAPS[0]))
+            .filter(|scene| scene.bolt(bolt) > 0.05)
+            .map(|scene| scene.facing())
+            .collect();
+        assert!(!lit.is_empty(), "bolt {bolt} never struck");
+        assert!(lit.iter().all(|facing| *facing > 0.4), "bolt {bolt}");
+    }
+}
+
+#[test]
+fn no_watch_passes_behind_the_giant_or_jumps() {
+    const FRAMES: usize = 720;
+    for gap in GAPS {
+        for step in 0..FRAMES {
+            let scene = Tempest::at(step as f32 / FRAMES as f32, 1., gap);
+            let next = Tempest::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 1., gap);
+            for j in 0..12 {
+                let ((x, y), _) = seen(scene.watch(j, 12));
+                let clear = x.hypot(y) as f32 - scene.limb(0.);
+                assert!(clear > 6., "watch {j} is {clear} from the giant in {gap:?}");
+                let ((u, v), _) = seen(next.watch(j, 12));
+                assert!((u - x).hypot(v - y) < 4., "watch {j} jumped at {step}");
+            }
+        }
+    }
 }

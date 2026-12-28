@@ -21,7 +21,7 @@ const ATMOSPHERE: Part = Part::Atmosphere;
 /// family's atmosphere over theirs and so keep a row of nothing but their figure.
 const MANIFEST: [(usize, &str, &[Part]); 20] = [
     (0, "Pelagia", &[]),
-    (1, "Tempest", &[Part::Plate, Part::Hud]),
+    (1, "Tempest", &[Part::Plate]),
     (2, "Snowpack", &[Part::Plate, Part::Hud]),
     (3, "Roost", &[Part::Plate]),
     (4, "Fenlight", &[Part::Plate]),
