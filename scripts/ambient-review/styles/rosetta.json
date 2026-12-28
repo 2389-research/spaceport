@@ -1,0 +1,11 @@
+{
+  "id": "rosetta",
+  "name": "Rosetta",
+  "lede": "Ten loose beams tumble in space and mean nothing. Three times a loop they turn to the one angle where they line up, and a large ideograph appears. Each time it is a different word.",
+  "depth": [
+    "The beams never touch. Their ends stand at different depths and meet only from where you are.",
+    "The beams turn right over between two words, and nearer ones dim the ones behind.",
+    "Two drums of solid tablets turn above and below. You see the near faces from outside and the far ones from inside."
+  ],
+  "beats": [["The seal", 2], ["Loose", 4], ["The gate", 6], ["Loose", 8], ["The glass", 10], ["Loose", 11.8]]
+}
