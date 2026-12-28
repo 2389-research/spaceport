@@ -162,6 +162,7 @@ impl Close {
                     assert!(layout(tab, cx).unwrap().0.contains(&terminal));
                     capture_dispatches(|| {
                         view.close_confirmation_key(&key("tab"), window, cx);
+                        view.close_confirmation_key(&key("tab"), window, cx);
                         view.close_confirmation_key(&key("enter"), window, cx);
                     })
                 };
@@ -375,6 +376,7 @@ fn confirmation_refuses_a_same_address_pane_whose_core_changed(cx: &mut TestAppC
                         assert_eq!(store.terminal_core(tab, &terminal), replacement);
                     });
                     view.close_confirmation_key(&key("tab"), window, cx);
+                    view.close_confirmation_key(&key("tab"), window, cx);
                     view.close_confirmation_key(&key("enter"), window, cx);
                 });
                 assert!(
@@ -530,7 +532,8 @@ fn a_chat_cannot_end_a_proven_pane_before_the_shortcuts_confirmation(cx: &mut Te
     cx.update(|_, cx| {
         assert!(view.read(cx).menu.page == Some(Page::ConfirmClose));
     });
-    cx.simulate_keystrokes("tab enter");
+    // Tab walks Cancel, the checkbox and Close; Enter on Close confirms.
+    cx.simulate_keystrokes("tab tab enter");
     assert_eq!(dispatched.since(), [(HUB.to_owned(), id("t1"))]);
     cx.update(|_, cx| {
         let store = cx.global::<Store>();

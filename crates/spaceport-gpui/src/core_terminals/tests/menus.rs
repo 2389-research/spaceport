@@ -221,6 +221,7 @@ fn a_split_panes_menu_close_asks_before_it_takes_the_pane_out(cx: &mut TestAppCo
     window
         .update(cx, |view, window, cx| {
             view.close_confirmation_key(&key("tab"), window, cx);
+            view.close_confirmation_key(&key("tab"), window, cx);
             view.close_confirmation_key(&key("enter"), window, cx);
             assert!(view.menu.page.is_none(), "the dialog is gone");
         })
@@ -299,6 +300,7 @@ fn a_lone_driving_panes_menu_close_asks_before_its_tab_goes(cx: &mut TestAppCont
             };
             view.open_core_menu(target, point(px(10.), px(10.)), window, cx);
             view.activate_core_menu(Action::Close, window, cx);
+            view.close_confirmation_key(&key("tab"), window, cx);
             view.close_confirmation_key(&key("tab"), window, cx);
             view.close_confirmation_key(&key("enter"), window, cx);
         })

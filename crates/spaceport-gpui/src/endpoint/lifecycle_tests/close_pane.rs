@@ -33,6 +33,14 @@ fn only_when_busy_persists_only_with_a_sent_pane_close(cx: &mut gpui::TestAppCon
                 assert!(view.input_ready());
                 view.command(Command::ClosePane, window, cx);
                 assert_eq!(view.menu.page, Some(crate::menu::Page::ConfirmClose));
+                // Tab moves the keyboard onto the checkbox; Space acts on it
+                // only while it holds that stop.
+                let tab = gpui::KeyDownEvent {
+                    keystroke: gpui::Keystroke::parse("tab").unwrap(),
+                    is_held: false,
+                    prefer_character_input: false,
+                };
+                view.close_confirmation_key(&tab, window, cx);
                 for _ in 0..ticks {
                     view.close_confirmation_key(&space, window, cx);
                 }

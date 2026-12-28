@@ -49,6 +49,16 @@ impl SpaceportWindow {
         if layer.leaving.is_some() {
             return chrome::leaving(&layer, placed);
         }
+        // The close confirmation's warning is the dialog's description, so a
+        // screen reader reads it when the dialog takes focus.
+        let description = if page == Page::ConfirmClose {
+            self.menu
+                .close
+                .as_ref()
+                .and_then(|close| self.close_warning(close, cx))
+        } else {
+            None
+        };
         chrome::overlay(
             &hosts,
             &layer,
@@ -56,6 +66,9 @@ impl SpaceportWindow {
             page_title::name(page),
             placed,
         )
+        .when_some(description, |overlay, warning| {
+            overlay.aria_description(warning)
+        })
         .track_focus(&self.menu.focus)
         .on_action(
             cx.listener(|this, _: &actions::Cut, window, cx| this.menu_edit("x", window, cx)),
