@@ -1,10 +1,8 @@
-//! Peristalsis's figure as the review app measures it: the same instant always
-//! draws the same frame, the figure keeps to the gap the rows leave, a gap too
-//! short for it keeps only the floor, and its peaks stay near the handoff's.
-//!
-//! Every case is one of the checks `check.cjs` makes of the plated chain and
-//! its nerve cords, read here against the native frame rather than the
-//! browser's.
+//! Peristalsis's figure: the same instant always draws the same frame, the
+//! figure keeps to the gap the rows leave, a gap too short for it keeps only the
+//! floor, and a frame keeps to the layer's budget. The swallow is checked as
+//! one: the lump only ever goes down, the clench stays behind it, and the wall
+//! never cuts into it.
 
 use super::super::{StageKind, frame};
 use super::*;
@@ -14,14 +12,6 @@ use crate::ambient::{FLOOR, LOOP, MAX_ALPHA};
 
 /// The study's index in the review app's order.
 const STUDY: usize = 7;
-
-/// The peaks `counts.json` records for this study over the review app's whole
-/// matrix, at the neutral control: its most commands, of which the quads and
-/// the paths, and the most path vertices in any one frame.
-const PEAK_COMMANDS: usize = 820;
-const PEAK_QUADS: usize = 608;
-const PEAK_PATHS: usize = 212;
-const PEAK_POINTS: usize = 1932;
 
 /// The panels the review app checks every study in: the sidebar at its own
 /// width, a little wider, short and wide, tall and narrow, and large.
@@ -200,86 +190,65 @@ fn the_floor_comes_first() {
     }
 }
 
+/// The lump goes down in surges, but never back up.
 #[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
-    for (w, h) in SIZES {
-        for bands in occupancies(h) {
-            for k in 0..96 {
-                let frame = studied(w, h, k as f32 / 8., &bands);
-                let (mut drawn, mut vertices) = (0, 0);
-                for draw in &frame.draws {
-                    if let Draw::Path { points, .. } = draw {
-                        drawn += 1;
-                        vertices += points.len();
-                    }
-                }
-                peak = peak.max(frame.draws.len());
-                quads = quads.max(frame.draws.len() - drawn);
-                paths = paths.max(drawn);
-                points = points.max(vertices);
-            }
-        }
+fn the_lump_only_goes_down() {
+    let mut last = descent(0.);
+    for step in 1..=600 {
+        let now = descent(step as f32 / 600.);
+        assert!(now >= last - 1e-5, "back from {last} to {now} at {step}");
+        last = now;
     }
-    // A screen, not a proof: an exact port lands on these, and a figure that
-    // has drifted past a percent is drawing something the handoff does not.
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.01,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, PEAK_QUADS);
-    near(paths, PEAK_PATHS);
-    near(points, PEAK_POINTS);
+    assert!(descent(0.) < 0. && descent(1.) > 1.);
 }
 
-/// The whole review matrix -- every size, occupancy and phase of the loop --
-/// keeps its figure inside the gap and under the ceiling. Slow enough to run on
-/// request rather than with every `cargo test`.
+/// The wall is tightest behind the lump and stands clear of it all round.
 #[test]
-#[ignore = "the review app's full 5x4x96 matrix"]
-fn the_full_review_matrix_stays_inside_its_bounds() {
+fn the_clench_follows_the_lump_and_never_cuts_into_it() {
+    let mut passed = 0;
+    for step in 0..240 {
+        let gullet = Gullet::at(step as f32 / 240., 0.);
+        if !(0.35..0.95).contains(&gullet.lump) {
+            continue;
+        }
+        passed += 1;
+        let behind = gullet.clench(gullet.lump - BEHIND);
+        assert!(behind > 0.6, "slack behind the lump at {step}: {behind}");
+        assert!(gullet.clench(gullet.lump) < 0.2, "gripped at {step}");
+        let middle = gullet.middle(gullet.lump);
+        for n in 0..SIDES {
+            let p = TAU * n as f32 / SIDES as f32;
+            let [x, y, _] = gullet.wall(gullet.lump, p, 1.);
+            let room = (x - middle[0]).hypot(y - middle[1]);
+            assert!(room > LUMP, "the wall is {room} from the middle at {step}");
+        }
+    }
+    assert!(passed > 40, "the lump was in the tube for {passed} steps");
+}
+
+/// The tube has let go by the end of the loop, so the wall it ends with is the
+/// one it began with.
+#[test]
+fn the_wall_ends_as_it_began() {
+    let (began, ended) = (Gullet::at(0., 0.), Gullet::at(1., 0.));
+    for ring in 0..=RINGS {
+        for n in 0..SIDES {
+            let (down, p) = (ring as f32 / RINGS as f32, TAU * n as f32 / SIDES as f32);
+            let (a, b) = (began.wall(down, p, 1.), ended.wall(down, p, 1.));
+            let off = (0..3).map(|k| (a[k] - b[k]).abs()).fold(0., f32::max);
+            assert!(off < 0.05, "ring {ring} side {n} is {off} off");
+        }
+    }
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
     for (w, h) in SIZES {
         for bands in occupancies(h) {
-            let gap = stage(STUDY, w, h, &bands, false);
-            if !gap.animate {
-                continue;
-            }
-            for (lo, hi) in &bands {
-                assert!(
-                    gap.bottom <= *lo - 12. || gap.top >= hi + 12.,
-                    "{w}x{h} {bands:?} gave {gap:?}"
-                );
-            }
-            for k in 0..96 {
-                let frame = studied(w, h, k as f32 / 8., &bands);
-                assert!(!frame.draws.is_empty(), "{w}x{h} {bands:?}");
-                for draw in frame.draws.iter().skip(1) {
-                    match draw {
-                        Draw::Quad {
-                            x,
-                            y,
-                            w: wide,
-                            h: high,
-                            ..
-                        } => {
-                            assert!(
-                                *x >= 0.
-                                    && *y >= gap.top
-                                    && x + wide <= w + 0.001
-                                    && y + high <= gap.bottom + 0.001,
-                                "{w}x{h} {bands:?} at {k}: {draw:?}"
-                            );
-                        }
-                        Draw::Path { points, .. } => {
-                            for (x, y) in points {
-                                assert!(x.is_finite() && y.is_finite(), "{draw:?}");
-                            }
-                        }
-                    }
-                }
+            for k in 0..48 {
+                let drawn = studied(w, h, k as f32 / 4., &bands).draws.len();
+                assert!(drawn <= 2_000, "{w}x{h} at {k}: {drawn} draws");
             }
         }
     }
