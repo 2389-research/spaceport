@@ -98,6 +98,7 @@ pub(crate) struct Draft {
 struct Shown {
     endpoint: String,
     row: Key,
+    session: Option<String>,
     question: Question,
     fields: Vec<FieldDraft>,
 }
@@ -253,12 +254,16 @@ impl Draft {
             return;
         };
         let same = self.shown.as_ref().is_some_and(|shown| {
-            shown.endpoint == endpoint && shown.row == block.row && shown.question == block.question
+            shown.endpoint == endpoint
+                && shown.row == block.row
+                && shown.session == block.session
+                && shown.question == block.question
         });
         if !same {
             self.shown = Some(Shown {
                 endpoint: endpoint.to_owned(),
                 row: block.row.clone(),
+                session: block.session.clone(),
                 question: block.question.clone(),
                 fields: block.question.fields.iter().map(FieldDraft::new).collect(),
             });
@@ -303,6 +308,9 @@ impl Draft {
                         input.set_label(&label, cx);
                         input.set_frameless(cx);
                         input.set_appearance(ui.clone(), theme.clone(), cx);
+                        // A tab stop so the Briefing surface's own Tab reaches
+                        // the field, as it reaches the option rows.
+                        input.focus = input.focus.clone().tab_stop(true);
                     });
                     let changed = cx.subscribe(
                         &input,
@@ -318,6 +326,9 @@ impl Draft {
                     input.update(cx, |input, cx| {
                         input.set_label(&label, cx);
                         input.set_appearance(ui.clone(), theme.clone(), cx);
+                        // A tab stop so the Briefing surface's own Tab reaches
+                        // the editor, as it reaches the option rows.
+                        input.focus = input.focus.clone().tab_stop(true);
                     });
                     let changed = cx.subscribe(
                         &input,
@@ -462,6 +473,22 @@ impl Draft {
             .text
             .as_ref()
             .map(|text| text.text(cx))
+    }
+
+    /// The keyboard handle of the text or editor field `field`'s input, for a
+    /// test to prove Tab reaches it.
+    #[cfg(test)]
+    pub(crate) fn focus_for_test(&self, field: &str, cx: &App) -> Option<FocusHandle> {
+        let shown = self.shown.as_ref()?;
+        let index = shown
+            .question
+            .fields
+            .iter()
+            .position(|each| each.id == field)?;
+        match shown.fields.get(index)?.text.as_ref()? {
+            TextControl::Line(input) => Some(input.read(cx).focus.clone()),
+            TextControl::Area(input) => Some(input.read(cx).focus.clone()),
+        }
     }
 
     /// Replaces the text of `field`'s input, as typing it would, for a test to

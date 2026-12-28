@@ -665,6 +665,7 @@ impl Render for BlockHarness {
 fn a_question_block_radio_rows_select_by_space_and_enter(cx: &mut TestAppContext) {
     let block = Block {
         row: key_of("p0"),
+        session: None,
         question: single_question("Choose a speed."),
     };
     let mut draft = Draft::default();
@@ -711,6 +712,7 @@ fn a_question_block_radio_rows_select_by_space_and_enter(cx: &mut TestAppContext
 fn a_pick_is_forgotten_when_its_row_or_question_changes() {
     let block = Block {
         row: key_of("p0"),
+        session: None,
         question: single_question("Choose a speed."),
     };
     let pick = Pick {
@@ -735,6 +737,7 @@ fn a_pick_is_forgotten_when_its_row_or_question_changes() {
 
     let same = Block {
         row: key_of("p0"),
+        session: None,
         question: single_question("Choose a speed."),
     };
     draft.show("local", Some(&same));
@@ -746,6 +749,7 @@ fn a_pick_is_forgotten_when_its_row_or_question_changes() {
 
     let changed = Block {
         row: key_of("p0"),
+        session: None,
         question: single_question("Choose another speed."),
     };
     draft.show("local", Some(&changed));
@@ -758,6 +762,7 @@ fn a_pick_is_forgotten_when_its_row_or_question_changes() {
     assert!(draft.act(&Act::Choose(pick.clone())));
     let other_row = Block {
         row: key_of("p1"),
+        session: None,
         question: single_question("Choose a speed."),
     };
     draft.show("local", Some(&other_row));

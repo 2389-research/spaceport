@@ -68,6 +68,10 @@ const KIND_LIMIT: usize = 60;
 pub(crate) struct Block {
     /// The Briefing row whose chosen chat waits on `question`.
     pub(crate) row: Key,
+    /// The chat session that asked `question`, when the transcript names one:
+    /// a draft is kept only while the same session asks the same question, so
+    /// a new session in the same pane cannot inherit an old answer.
+    pub(crate) session: Option<String>,
     /// The question, exactly as the transcript holds it.
     pub(crate) question: Question,
 }
@@ -132,6 +136,7 @@ pub(crate) fn pending(
         })?;
     Some(Block {
         row: key.clone(),
+        session: pending.session().map(str::to_owned),
         question: request.question().clone(),
     })
 }
@@ -448,6 +453,10 @@ fn text_input<H: 'static>(
 ) -> impl IntoElement {
     let theme = look.theme;
     let focus = control.focus(cx);
+    let area = match control {
+        TextControl::Area(input) => Some(input.clone()),
+        TextControl::Line(_) => None,
+    };
     let input = match control {
         TextControl::Line(input) => input.clone().into_any_element(),
         TextControl::Area(input) => input.clone().into_any_element(),
@@ -468,6 +477,24 @@ fn text_input<H: 'static>(
         .border_color(rgb(theme.active))
         .bg(rgb(theme.background))
         .child(input)
+        .when_some(area, |wrapper, area| {
+            // The editor's field leaves Enter to its owner, as the chat form
+            // does, so the block writes the line break itself.
+            wrapper.on_key_down(move |event: &KeyDownEvent, window, cx| {
+                let modifiers = event.keystroke.modifiers;
+                let plain = !modifiers.modified();
+                let shift_only =
+                    modifiers.shift && !modifiers.control && !modifiers.alt && !modifiers.platform;
+                if event.keystroke.key != "enter" || event.is_held || !(plain || shift_only) {
+                    return;
+                }
+                cx.stop_propagation();
+                window.prevent_default();
+                area.update(cx, |input, cx| {
+                    input.replace_text_in_range(None, "\n", window, cx);
+                });
+            })
+        })
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |_, _, window, cx| {

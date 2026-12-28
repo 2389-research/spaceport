@@ -17,7 +17,7 @@ use spaceport_chat_protocol::{Question, QuestionField, QuestionId, QuestionKind,
 use spaceport_client::protocol::AgentStatus;
 
 /// A multi-select field asking which checks to run, with a limit of two.
-fn checks_question() -> Question {
+pub(super) fn checks_question() -> Question {
     Question {
         call_id: None,
         fields: vec![QuestionField {
@@ -40,7 +40,7 @@ fn checks_question() -> Question {
 
 /// A required single-line field and an optional editor, each bounded to four
 /// UTF-8 bytes.
-fn text_and_editor_question() -> Question {
+pub(super) fn text_and_editor_question() -> Question {
     Question {
         call_id: None,
         fields: vec![
@@ -164,7 +164,7 @@ fn mixed_question(message: &str) -> Question {
 }
 
 /// Click the drawn control at `selector` and let the window process the click.
-fn click(cx: &mut VisualTestContext, selector: &'static str) {
+pub(super) fn click(cx: &mut VisualTestContext, selector: &'static str) {
     let bounds = cx
         .debug_bounds(selector)
         .unwrap_or_else(|| panic!("{selector} is drawn"));
@@ -189,7 +189,7 @@ fn checked_ids(
 }
 
 /// What the draft's text or editor field `field` holds.
-fn draft_text(
+pub(super) fn draft_text(
     view: &Entity<SpaceportWindow>,
     cx: &mut VisualTestContext,
     field: &str,
@@ -206,7 +206,7 @@ fn answered_fields(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -
 
 /// Asserts that filling the draft touched no chat draft, answer, outbox, send
 /// queue or terminal navigation.
-fn assert_nothing_sent(
+pub(super) fn assert_nothing_sent(
     view: &Entity<SpaceportWindow>,
     cx: &mut VisualTestContext,
     before: &Transcript,
@@ -245,7 +245,7 @@ fn assert_nothing_sent(
 }
 
 /// Seeds the attached chat of pane `p0` and returns the transcript it holds.
-fn seed_p0(
+pub(super) fn seed_p0(
     view: &Entity<SpaceportWindow>,
     cx: &mut VisualTestContext,
     question: Question,
@@ -849,6 +849,7 @@ fn draft_clears_when_the_question_changes_or_stops_waiting(cx: &mut TestAppConte
 fn a_draft_toggles_within_max_and_refuses_foreign_picks() {
     let block = Block {
         row: key_of("p0"),
+        session: None,
         question: checks_question(),
     };
     let mut draft = Draft::default();

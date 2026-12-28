@@ -26,6 +26,7 @@ mod notices;
 mod open;
 mod question;
 mod question_draft;
+mod question_input;
 mod return_path;
 mod roster_detail;
 mod roster_list;
