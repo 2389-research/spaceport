@@ -161,6 +161,10 @@ impl Census {
     /// times as fast as the fleet takes up the work. `turns` is a whole number
     /// of turns in the loop, as every time term in a scene is, so the sway
     /// closes with it.
+    #[allow(
+        dead_code,
+        reason = "2026-12-28: Far Reach's bench test holds its own sway to this one"
+    )]
     pub(crate) fn sway(&self, q: f32, bias: f32, turns: u32) -> f32 {
         let load = self.load();
         SWAY * (1. - load) * (q + bias).sin() + load * (turns as f32 * q + bias).sin()

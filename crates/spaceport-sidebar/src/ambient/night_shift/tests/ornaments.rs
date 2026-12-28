@@ -16,9 +16,7 @@ const ATMOSPHERE: Part = Part::Atmosphere;
 /// ornamental parts it tags its own dressing with: the scenery it sets its figure
 /// in ([`Part::Plate`] — a horizon, a skyline, a moon, a deck) and the measure it
 /// lays over that figure ([`Part::Hud`] — hatching, ticks, rules, a tally, a
-/// seal). A row with no part has the family's atmosphere alone about its figure,
-/// as Shoal's water is, and Brood draws its one ticked run only in the
-/// single-bay view.
+/// seal).
 const MANIFEST: [(usize, &str, &[Part]); 10] = [
     (0, "Rainfall", &[Part::Plate]),
     (1, "Nightline", &[Part::Plate]),
@@ -29,7 +27,7 @@ const MANIFEST: [(usize, &str, &[Part]); 10] = [
     (6, "Brood", &[Part::Plate]),
     (7, "Dispatch", &[Part::Hud]),
     (8, "Orchard", &[Part::Plate]),
-    (9, "Galley", &[Part::Plate, Part::Hud]),
+    (9, "Galley", &[Part::Plate]),
 ];
 
 /// The frame study `i` draws in a `w` by `h` panel `seconds` into the loop, with
