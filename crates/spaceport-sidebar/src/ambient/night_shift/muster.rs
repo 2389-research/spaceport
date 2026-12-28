@@ -14,7 +14,7 @@ use super::super::{
 };
 use super::{
     bench::Bench,
-    stand::{Lot, deck, finish, hold, lots, prism, token, wall},
+    stand::{Lot, deck, finish, hold, lots, prism, share, token, wall},
     support::{SIDES, ink, stars},
 };
 use core::f32::consts::PI;
@@ -343,11 +343,6 @@ impl Berth {
             r,
         }
     }
-}
-
-/// The slots of `total` that share `n` of `of` carries, kept in order.
-fn share(total: usize, of: usize, n: usize) -> core::ops::Range<usize> {
-    (n * total).div_ceil(of)..((n + 1) * total).div_ceil(of)
 }
 
 /// An empty berth: the open ring a pod would sit in.
