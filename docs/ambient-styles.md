@@ -281,16 +281,16 @@ handoff's own review does; a live sidebar draws the connected hosts' census.
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
-| Pelagia | `pelagia` | Lantern jellies drift through a brine tank, and the fleet's work contracts their bells, the tendrils following a beat later while small rim lights record the occupants. |
-| Tempest | `tempest` | A gas giant turns under a squall, each counted agent a place on its orbit, and more work tightens the cloud bands and spins up the storm eye. |
-| Snowpack | `snowpack` | A snowfield of ridged drifts under a flat sun, marked stakes crossing it and the fleet setting the wind that carries the snow. |
-| Roost | `roost` | A flock on suspended wires, each agent a bird whose flight mark counts the room: workers leave the perch, and blocked birds hold close to the wire. |
-| Fenlight | `fenlight` | Marsh reeds stand in banks over water, each agent a firefly above them, and the water records each passing light as a short chain of glints. |
-| Hotwork | `hotwork` | An articulated welding arm follows a bead across a ribbed hull, each station taking every nth mark, with the seam heating and throwing sparks as the fleet works. |
-| Brocade | `brocade` | A loom whose every warp thread carries a job, the shed opening wider with load while a shuttle draws the next bright course across the growing weave. |
-| Grist | `grist` | A mill of measuring glasses, each fed from its own hopper and taking its own share of the fleet, the busy shifts widening the stream and releasing more grain. |
-| Rinse | `rinse` | A chain of cradles carries sealed sample jars under a spray bar, each counted agent a jar, and the jets reach further the harder the fleet is washing. |
-| Resonance | `resonance` | A bed of magnetic fluid under ferrite pole pieces, its surface growing peaks beneath the loudest actuators as the fleet's work rises; no microphone is read. |
+| Pelagia | `pelagia` | Lantern jellies climb a brine tank on closing bells, their tentacles a stroke behind; each agent is a light on a rim. |
+| Tempest | `tempest` | A storm comes round the limb of a ringed giant, towers out of the cloud and throws lightning; each agent is a satellite on watch. |
+| Snowpack | `snowpack` | A cut slice of mountain cracks, lets its slab slide off the edge and snows itself full again; each agent is a stake in the snow. |
+| Roost | `roost` | A flock leaves its wires on a gust, wheels round a utility pole and lands again; each agent is a bird. |
+| Fenlight | `fenlight` | A heron stalks and strikes in a mirror-flat marsh; each agent is a firefly. |
+| Hotwork | `hotwork` | A jointed robot arm welds two seams of a turning hull; each agent is a part on the rack. |
+| Brocade | `brocade` | A loom weaves patterned cloth, twelve picks a loop; each agent is a bobbin. |
+| Grist | `grist` | A great hourglass runs out and is thrown end over end; each agent is a measuring cup. |
+| Rinse | `rinse` | Jars ride a double chain past spray jets and through a glass bath; each jar is an agent. |
+| Resonance | `resonance` | A coil pulls magnetic fluid into a crown of spikes, then drops it in rings; the agents stand on the rim. |
 | Carillon | `carillon` | Suspended watch bells rock on a shared frame, a working shift driving their clappers out of phase while bright arcs show a strike without a sound. |
 | Stacks | `stacks` | The flight logs reshelved, each agent owning a volume of its own: a working spine rises out of the shelf and twin clasps mark a blocked return. |
 | Bunting | `bunting` | The signal flags dry on their lines, each flag one agent's assignment in folds and stitching, and a working shift stiffens the wind to lift the free hems. |
