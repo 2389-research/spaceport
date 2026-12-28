@@ -1,0 +1,36 @@
+{
+  "id": "keel",
+  "name": "Keel",
+  "lede": "The fleet flies a winding gorge in formation. The lead ship leans into each bend and threads every gate. Then the engines open up and lights race to the horizon.",
+  "depth": [
+    "The rock comes at you and passes under you. It never repeats a picture you can catch.",
+    "The lead leans into a bend before it gets there, and the formation leans with it.",
+    "Each agent is an escort craft. Blocked ones fly nearest the lead, and light the gates red."
+  ],
+  "beats": [
+    [
+      "Straight through a gate",
+      1.5
+    ],
+    [
+      "Leaning right",
+      3
+    ],
+    [
+      "Engines open up",
+      4.5
+    ],
+    [
+      "Next gate",
+      7.5
+    ],
+    [
+      "Leaning right again",
+      9
+    ],
+    [
+      "Leaning left",
+      10.5
+    ]
+  ]
+}

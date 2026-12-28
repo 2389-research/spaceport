@@ -11,7 +11,7 @@ use crate::ambient::{
 
 /// How many marks of `status` a frame shows, told by the silhouette
 /// [`mark`](crate::ambient::bench::mark) gives that state and no glow has.
-pub(in crate::ambient) fn marks(drawn: &Frame, status: AgentStatus) -> usize {
+fn marks(drawn: &Frame, status: AgentStatus) -> usize {
     let ink = status_ink(status);
     let strokes = |sides: usize| {
         let inside = |p: &(f32, f32)| {
@@ -74,5 +74,59 @@ fn a_point_is_seen_where_the_stage_draws_it() {
             (solid.0 - mark.0).abs() < 0.01 && (solid.1 - mark.1).abs() < 0.01,
             "{p:?}: {solid:?} against {mark:?}"
         );
+    }
+}
+
+/// A fleet of `each` agents blocked, working, idle and done, in that order.
+fn watch(each: usize) -> Fleet {
+    let agents = STATES.iter().flat_map(|&status| vec![status; each]);
+    Fleet::new(
+        agents
+            .enumerate()
+            .map(|(n, status)| Creature {
+                endpoint: "local".into(),
+                pane: format!("p{n}").into(),
+                status,
+            })
+            .collect(),
+    )
+}
+
+/// The states whose marks can be told from everything else a frame draws.
+const STATES: [AgentStatus; 4] = [
+    AgentStatus::Blocked,
+    AgentStatus::Working,
+    AgentStatus::Idle,
+    AgentStatus::Done,
+];
+
+/// Holds study `i` to what every rebuilt fleet study promises: one mark for each
+/// counted agent, in that agent's ink and shape, in the gap for the whole loop.
+/// `draw` makes the study's frame from a panel, the loop's second, the occupied
+/// bands and a fleet.
+pub(in crate::ambient) fn every_agent_shows(
+    i: usize,
+    draw: impl Fn((f32, f32), f32, &[(f32, f32)], &Fleet) -> Frame,
+) {
+    for (panel, bands) in [
+        ((232., 720.), vec![(0., 236.)]),
+        ((232., 480.), vec![(0., 270.)]),
+        ((380., 720.), vec![(0., 236.)]),
+        ((900., 312.), Vec::new()),
+    ] {
+        for each in [1, 3, 10] {
+            let fleet = watch(each);
+            for step in 0..24 {
+                let seconds = step as f32 / 2.;
+                let drawn = draw(panel, seconds, &bands, &fleet);
+                for status in STATES {
+                    assert_eq!(
+                        marks(&drawn, status),
+                        each,
+                        "{i} in {panel:?} at {seconds}: {status:?}"
+                    );
+                }
+            }
+        }
     }
 }

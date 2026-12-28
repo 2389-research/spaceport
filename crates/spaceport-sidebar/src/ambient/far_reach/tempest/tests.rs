@@ -2,8 +2,9 @@
 //! the watch never passes behind the giant, nothing jumps between ticks, and a
 //! frame keeps to its budget.
 
-use super::super::{depth::seen, tests::depth::keeps_to_budget};
+use super::super::tests::depth::keeps_to_budget;
 use super::*;
+use crate::ambient::bench::solid::seen;
 
 /// The gaps a sidebar leaves: tall, shallow and very wide.
 const GAPS: [(f32, f32); 3] = [(116., 236.), (136., 112.), (480., 128.)];

@@ -3,7 +3,7 @@
 //! the whole loop.
 
 use super::*;
-use crate::ambient::bench::solid::tests::marks;
+use crate::ambient::bench::solid::tests::every_agent_shows;
 
 /// The studies rebuilt in 3D.
 const SOLID: &[usize] = &[0, 1, 2];
@@ -11,33 +11,9 @@ const SOLID: &[usize] = &[0, 1, 2];
 #[test]
 fn every_counted_agent_keeps_its_mark_in_the_gap_all_loop() {
     for &i in SOLID {
-        for (w, h, bands) in [
-            (232., 720., vec![(0., 236.)]),
-            (232., 480., vec![(0., 270.)]),
-            (380., 720., vec![(0., 236.)]),
-            (900., 312., Vec::new()),
-        ] {
-            for each in [1, 3, 10] {
-                let states = [
-                    AgentStatus::Blocked,
-                    AgentStatus::Working,
-                    AgentStatus::Idle,
-                    AgentStatus::Done,
-                ];
-                let agents: Vec<_> = states.iter().flat_map(|&s| vec![s; each]).collect();
-                for step in 0..24 {
-                    let seconds = step as f32 / 2.;
-                    let drawn = frame(i, w, h, seconds, &bands, &fleet(&agents));
-                    for status in states {
-                        assert_eq!(
-                            marks(&drawn, status),
-                            each,
-                            "{i} in {w}x{h} at {seconds}: {status:?}"
-                        );
-                    }
-                }
-            }
-        }
+        every_agent_shows(i, |(w, h), seconds, bands, fleet| {
+            frame(i, w, h, seconds, bands, fleet)
+        });
     }
 }
 
