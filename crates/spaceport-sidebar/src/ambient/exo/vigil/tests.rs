@@ -1,6 +1,7 @@
-//! Vigil's figure as the handoff measures it: the same instant always draws the
-//! same frame, the figure keeps to the gap the rows leave, a gap too short for
-//! it keeps only the floor, and its peaks stay within the handoff's counts.
+//! Vigil's figure: the same instant always draws the same frame, the figure
+//! keeps to the gap the rows leave, a gap too short for it keeps only the floor,
+//! and a frame keeps to the layer's budget. The eye is checked for what it does:
+//! it looks where the spark is, and its lids meet over it when it comes home.
 
 use super::super::{StageKind, frame};
 use super::*;
@@ -122,54 +123,57 @@ fn a_gap_too_short_for_a_figure_keeps_only_the_floor() {
     }
 }
 
-/// The most this study draws in any frame the handoff measures.
-const PEAK_COMMANDS: usize = 728;
-const QUADS: usize = 462;
-const PATHS: usize = 266;
-const POINTS: usize = 4299;
-
-/// The peak command count, quads, paths and path points every frame of the
-/// matrix holds, over every `step` phases.
-fn peaks(step: usize) -> (usize, usize, usize, usize) {
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
-    for (w, h, bands, k) in matrix(step) {
-        let drawn = frame(STUDY, w, h, k as f32 / 8., &bands, 0.5, false);
-        let (mut strokes, mut vertices) = (0, 0);
-        for draw in &drawn.draws {
-            if let Draw::Path { points, .. } = draw {
-                strokes += 1;
-                vertices += points.len();
+/// The eye keeps watch: once a glance has landed, it looks to the side of the
+/// head the spark is on.
+#[test]
+fn every_glance_lands_on_the_spark() {
+    for n in 1..9 {
+        let t = (n as f32 + DART) / GLANCES;
+        let (looks, spark) = (gaze(t), path((n + 1) as f32 / GLANCES));
+        for axis in [0, 1] {
+            if spark[axis].abs() > 12. {
+                assert!(looks[axis] * spark[axis] > 0., "glance {n} looks away");
             }
         }
-        peak = peak.max(drawn.draws.len());
-        quads = quads.max(drawn.draws.len() - strokes);
-        paths = paths.max(strokes);
-        points = points.max(vertices);
     }
-    (peak, quads, paths, points)
 }
 
-/// The handoff's counts, from the `counts.json` it ships beside the frames.
+/// The lids meet with the spark at the pupil, and are open everywhere else.
 #[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    let (peak, quads, paths, points) = peaks(8);
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.25,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(paths, PATHS);
-    near(points, POINTS);
+fn the_lids_meet_only_once_the_spark_is_home() {
+    for step in 0..1200 {
+        let t = step as f32 / 1200.;
+        let eye = Eye::at(t, 0.);
+        let open = eye.lids.0 - eye.lids.1;
+        assert!(open > -1e-3, "the lids cross at {t}");
+        if open < 1e-3 {
+            let [x, y, _] = path(t);
+            assert!(x.hypot(y) < 1., "the lids shut on nothing at {t}");
+        } else if !(SHUTS.0..OPENS.1).contains(&t) {
+            assert!(open > 0.8, "the eye is only {open} open at {t}");
+        }
+    }
 }
 
-/// The handoff's whole matrix, which the port matches frame for frame: the
-/// counts are exact here, not merely near, so a drift shows at once. Slow
-/// enough to be run by hand rather than on every edit.
+/// Nothing jumps, over the loop's seam or in a glance.
 #[test]
-#[ignore = "the whole review matrix: every size, occupancy and phase"]
-fn the_whole_matrix_holds_the_handoffs_own_counts() {
-    assert_eq!(peaks(1), (PEAK_COMMANDS, QUADS, PATHS, POINTS));
+fn the_eye_never_moves_further_in_a_frame_than_a_glance() {
+    const FRAMES: usize = 720;
+    for step in 0..FRAMES {
+        let now = Eye::at(step as f32 / FRAMES as f32, 0.);
+        let next = Eye::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0.);
+        let turned = dot(now.ball.facing(), next.ball.facing()).min(1.).acos();
+        assert!(turned < 0.12, "the eye turned {turned} at {step}");
+        assert!((now.pupil - next.pupil).abs() < 1., "the pupil at {step}");
+        assert!((now.lids.0 - next.lids.0).abs() < 0.12, "a lid at {step}");
+    }
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
+    for (w, h, bands, k) in matrix(4) {
+        let drawn = frame(STUDY, w, h, k as f32 / 8., &bands, 0.5, false).draws;
+        assert!(drawn.len() <= 1_900, "{w}x{h} {k}: {} draws", drawn.len());
+    }
 }

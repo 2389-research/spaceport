@@ -24,7 +24,7 @@ const PREAMBLE: [Part; 6] = [
 /// whose whole frame is its figure.
 const MANIFEST: [(usize, &str, &[Part]); 16] = [
     (0, "Wayfinder", &[Part::Plate, Part::Hud, Part::Atmosphere]),
-    (1, "Vigil", &[Part::Plate, Part::Hud]),
+    (1, "Vigil", &[Part::Plate, Part::Atmosphere]),
     (2, "Occultation", &[Part::Plate, Part::Hud]),
     (3, "Parallax", &[Part::Hud]),
     (4, "Facsimile", &[Part::Plate, Part::Hud]),
