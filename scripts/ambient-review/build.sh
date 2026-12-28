@@ -17,6 +17,10 @@ mkdir -p "$out" "$work"
 rm -rf "${work:?}/source"
 mkdir "$work/source"
 git -C "$root" archive "$before" crates/spaceport-sidebar/src/ambient crates/spaceport-settings/src | tar -x -C "$work/source"
+# Panic messages keep source paths, and the page is published: name none of this
+# machine's folders in them.
+sep=$'\x1f'
+export CARGO_ENCODED_RUSTFLAGS="--remap-path-prefix=$HOME=home$sep--remap-path-prefix=$root=spaceport"
 build() { # name source
   AMBIENT_SOURCE="$2" CARGO_TARGET_DIR="$work/$1" cargo build --quiet --release \
     --target wasm32-unknown-unknown --manifest-path "$here/Cargo.toml" || return 1
@@ -26,6 +30,12 @@ build() { # name source
 echo "$before" > "$work/before.rev"
 build after "$root"
 cp "$here/page/index.html" "$out/index.html"
+for wasm in "$out/before.wasm" "$out/after.wasm"; do
+  if LC_ALL=C grep -aqF "$HOME" "$wasm"; then
+    echo "error: $wasm names a folder under $HOME; do not publish it. Delete $work/before.rev and build again." >&2
+    exit 1
+  fi
+done
 # One file per redesigned style, gathered into the list the page reads.
 jq -s . "$here"/styles/*.json > "$out/styles.json"
 echo "$out"
