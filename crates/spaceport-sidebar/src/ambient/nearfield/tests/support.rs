@@ -411,59 +411,6 @@ pub(in crate::ambient::nearfield) fn ink(draw: &Draw) -> Ink {
     }
 }
 
-/// Every peak the handoff counts for study `index`, against the handoff's own row
-/// of `counts.json` and then against the draw ceiling.
-///
-/// `handoff` is the study's row in the order [`Peaks`] counts it: commands,
-/// quads, paths, strokes, fills, path vertices and the longest path.
-pub(crate) fn peaks_within(index: usize, handoff: [usize; 7]) {
-    let peaks = Peaks::of(index, 4);
-    for (found, want, what) in [
-        (peaks.commands, handoff[0], "commands"),
-        (peaks.quads, handoff[1], "quads"),
-        (peaks.paths, handoff[2], "paths"),
-        (peaks.strokes, handoff[3], "strokes"),
-        (peaks.fills, handoff[4], "fills"),
-        (peaks.vertices, handoff[5], "vertices"),
-        (peaks.longest, handoff[6], "longest path"),
-    ] {
-        assert!(
-            found <= want,
-            "{index}: {found} {what} against the handoff's {want}"
-        );
-    }
-    assert!(
-        peaks.commands < COMMANDS,
-        "{index}: {} commands against the {COMMANDS} ceiling",
-        peaks.commands
-    );
-    // The pack's own review app allows a sidebar-width frame 3,000 commands and a
-    // wider one 6,000, so each width class is held to its own count.
-    assert!(
-        peaks.sidebar < COMMANDS,
-        "{index}: {} commands in a sidebar-width panel against the {COMMANDS} ceiling",
-        peaks.sidebar
-    );
-    assert!(
-        peaks.wide < WIDE_COMMANDS,
-        "{index}: {} commands in a wide panel against the {WIDE_COMMANDS} ceiling",
-        peaks.wide
-    );
-}
-
-/// The peaks are the handoff's own order rather than a quiet walk of the matrix:
-/// a study whose walk drew well under half of what the handoff counts for it
-/// would pass the maxima above and prove nothing.
-pub(crate) fn peaks_reach(index: usize, handoff: [usize; 7]) {
-    let peaks = Peaks::of(index, 8);
-    assert!(
-        peaks.commands * 2 > handoff[0],
-        "{index}: {} commands is a narrower walk than the handoff's {}",
-        peaks.commands,
-        handoff[0]
-    );
-}
-
 /// The most commands a frame of a study may draw: the handoff's own ceiling for a
 /// panel at or under four hundred pixels wide, held here over every panel the
 /// matrix walks.

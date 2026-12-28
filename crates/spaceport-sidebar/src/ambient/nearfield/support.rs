@@ -9,9 +9,6 @@
 //! there to draw, and nothing claims that a job just finished. The simulation is
 //! decorative and cannot infer a completion from a snapshot, so it does not try.
 
-// `story` and `register` are Ward's; `relay`, `bays` and `modules` are the
-// handoff's helpers for the paired banks and multi-module layouts of Sounder,
-// Cantor, Flashover and Transfer, which slice 3 draws.
 use super::REVEALS;
 use crate::ambient::bench::{Bench, Slice, Stock, clamp, count, ramp, ticks};
 use crate::ambient::draw::G;

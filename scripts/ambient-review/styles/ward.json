@@ -1,0 +1,36 @@
+{
+  "id": "ward",
+  "name": "Ward",
+  "lede": "A machine cuts the fleet a key. Two wheels run down it and leave teeth behind them in a stream of sparks. The jaws turn the finished key over, it leaves over your shoulder, and a fresh blank comes in.",
+  "depth": [
+    "The key lies away from you, so its bow is close and its tip is far off.",
+    "It is a thick piece of steel. You see it edge-on as the jaws turn it.",
+    "Each agent has a station on the rails and the tooth beside it. A working one is cut deep. A blocked one is clamped, and its tooth is left whole."
+  ],
+  "beats": [
+    [
+      "Wheels start at the tip",
+      0
+    ],
+    [
+      "Half the teeth cut",
+      3
+    ],
+    [
+      "Edge-on in the jaws",
+      6.5
+    ],
+    [
+      "Light runs up the teeth",
+      7.3
+    ],
+    [
+      "The key leaves",
+      9
+    ],
+    [
+      "A fresh blank arrives",
+      10.2
+    ]
+  ]
+}
