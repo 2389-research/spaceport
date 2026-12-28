@@ -45,7 +45,8 @@ const WIDE: f32 = 95.;
 const DEEP: f32 = 44.;
 
 pub(super) fn plot(g: &mut G, bench: Bench) {
-    for berth in berths(bench, (330., 236.), (2, 4), (232., 232.)) {
+    let across = if bench.narrow() { 2 } else { 4 };
+    for berth in berths(bench, (330., 236.), (2, across), (232., 232.)) {
         Tower::at(g.t, bench.load() as f32, &berth).draw(g, &berth);
     }
 }

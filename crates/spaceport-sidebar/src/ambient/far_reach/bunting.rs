@@ -207,7 +207,14 @@ impl Street {
     /// One flag: a cloth of two inks cut straight, swallow-tailed or to a point.
     fn flag(&self, space: &mut Space, j: usize) {
         let flag = self.hung(j);
-        let cells = if self.n > 20 { (3, 4) } else { (4, 6) };
+        // A crowd in a gap wider than it is tall flies flags too small for their
+        // finer work.
+        let small = self.n > 12 && self.half.1 < 0.8 * self.half.0;
+        let cells = match self.n {
+            _ if small => (2, 3),
+            21.. => (3, 4),
+            _ => (4, 6),
+        };
         let cut = j % 3;
         let at = |u: f32, v: f32| {
             let from_middle = 2. * (u - 0.5).abs();
@@ -227,6 +234,9 @@ impl Street {
         space.curve((8, 4), |f| at(f, 1.), 0.56, 1.5, Ink::Primary);
         for v in [0., 0.13] {
             space.curve((6, 3), |f| at(f, v), 0.56, 1.6, Ink::Muted);
+        }
+        if small {
+            return;
         }
         for v in [0.78, 0.86] {
             space.curve((6, 3), |f| at(f, v), 0.34, 1., Ink::Muted);

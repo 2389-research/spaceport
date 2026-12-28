@@ -34,14 +34,16 @@ const GUST: (f32, f32) = (0.24, 0.34);
 pub(super) fn plot(b: &Bench, g: &mut G) {
     let few = 1. + (b.x * b.y / 28_000.).min(2.);
     stars(b, g, (26. * few) as usize, -b.y, b.y);
-    for lot in lots(b, LOT, MOST) {
+    let lots = lots(b, LOT, MOST);
+    let trees = lots.len();
+    for lot in lots {
         let tree = Tree::at(g.t, b.load, &lot);
         let boughs: Vec<[V3; JOINTS]> = (0..BOUGHS).map(|n| tree.bough(n)).collect();
         let mut space = Space::behind(Vec::new());
         tree.island(&mut space);
         tree.wood(&mut space, &boughs);
         space.part(Part::Plate, |space| {
-            tree.leaves(space, &boughs, lot.c.total())
+            tree.leaves(space, &boughs, lot.c.total() * trees)
         });
         tree.lanterns(&mut space, &boughs, &lot);
         tree.gale(&mut space);
@@ -219,7 +221,8 @@ impl Tree {
     /// The leaves: sprays along the outer half of each bough, that show their
     /// undersides as the gust goes through.
     fn leaves(&self, space: &mut Space, boughs: &[[V3; JOINTS]], hung: usize) {
-        // A crown full of lanterns has less room for leaves.
+        // Crowns full of lanterns, in one tree or shared by a row, have less room
+        // for leaves.
         let spray = if hung > CROWDED { 8 } else { 17 };
         for (n, bough) in boughs.iter().enumerate() {
             for k in 0..spray {

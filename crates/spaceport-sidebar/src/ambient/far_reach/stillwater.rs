@@ -180,6 +180,12 @@ impl Pool {
             .turned([1., 0., 0.], 0.8 * slope(0., 5.))
     }
 
+    /// Whether a crowd of lamps shares a gap wider than it is tall, where each is
+    /// drawn small and the water between them hardly shows.
+    fn packed(&self) -> bool {
+        self.n > 20 && self.half.1 < 0.8 * self.half.0
+    }
+
     /// How large a lamp is, so a crowd of them still has water between.
     fn size(&self) -> f32 {
         let each = 4. * self.wide * self.long / self.n.max(1) as f32;
@@ -242,7 +248,12 @@ impl Pool {
         space.lathe(&pose, raft, sides, finish(Ink::Primary, 0.24, 0.52, 1.1));
         let shade = [(0.5, 0.3), (0.78, 0.95), (0.5, 1.7)].map(|(r, z)| (size * r, size * z));
         let paper = finish(Ink::Muted, 0.24, 0.55, 1.);
-        space.lathe(&pose, &shade, if crowd { 5 } else { 6 }, paper);
+        if self.packed() {
+            // These shades are too small to show a waist.
+            space.lathe(&pose, &[shade[1], shade[2]], 4, paper);
+        } else {
+            space.lathe(&pose, &shade, if crowd { 5 } else { 6 }, paper);
+        }
         for rib in 0..ribs {
             let turn = TAU * rib as f32 / ribs as f32;
             let bent = shade.map(|(r, z)| pose.place(round(r, turn, z)));
@@ -279,7 +290,8 @@ impl Pool {
     /// The water: a lit skin, ruled across so its waves are read against the
     /// stone, and brightest where a ring lifts it.
     fn water(&self, space: &mut Space) {
-        let across = ((self.wide / 8.) as usize).clamp(14, 32);
+        let most = if self.packed() { 18 } else { 32 };
+        let across = ((self.wide / 8.) as usize).clamp(14, most);
         let along = ((self.long / 8.) as usize).clamp(12, 16);
         let at = |u: f32, v: f32| {
             let (x, y) = (self.wide * (2. * u - 1.), self.long * (2. * v - 1.));

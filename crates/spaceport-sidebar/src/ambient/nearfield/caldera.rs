@@ -53,6 +53,8 @@ pub(super) fn plot(g: &mut G, bench: Bench) {
     let vertical = bench.down() >= bench.across();
     let (pitch, most) = if vertical {
         (PITCH.0, CRATERS.0)
+    } else if bench.narrow() {
+        (PITCH.1, CRATERS.0)
     } else {
         (PITCH.1, CRATERS.1)
     };

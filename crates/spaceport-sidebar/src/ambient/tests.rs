@@ -3,6 +3,7 @@ use super::*;
 use core::prelude::v1::test;
 use spaceport_settings::{Ambient, AmbientColours, AmbientOrnaments, Theme};
 
+mod budget;
 mod ornaments;
 mod parity;
 
