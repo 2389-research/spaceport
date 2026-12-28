@@ -1,368 +1,348 @@
-//! Nightline: a cable shuttle crossing a ring ferry's shaft, one lit window for
-//! each passenger the fleet lists, with the brake lamps and the barrier down
-//! whenever anyone is blocked.
+//! Nightline: cable cars crossing a ring ferry's shaft, one lit window for each
+//! passenger the fleet lists.
 //!
-//! The car changes elevation on a real catenary and its speed reads the fleet's
-//! load, so a working fleet runs later and further. A taller shaft opens more
-//! landings and a wider one divides the riders between the carriages.
+//! The viewer hangs in the middle of the shaft, so the landings overhead show
+//! their undersides and the ones below show their decks. Each car runs its own
+//! diagonal, out of the far side of the shaft and up to the near one, slows,
+//! docks and goes back; no two are in step, so one is always arriving. A car
+//! with a blocked passenger runs on its brake lamps and holds its station at red.
 
-use super::super::draw::{G, Ink, Part};
-use super::super::stage::sample;
-use super::bench::{Arc, Bench};
-use super::support::{Bay, SIDES, bays, closed, mark, peak, stars};
-use spaceport_client::protocol::AgentStatus;
+use super::super::{
+    draw::{G, Ink, Part},
+    space::{Cover, Pose, Space, V3, add, round},
+    stage::{TAU, clamp, fract, hash, ramp},
+};
+use super::{
+    bench::Bench,
+    stand::{Lot, deck, finish, hoop, lots, prism, token},
+    support::{SIDES, Slice, ink, marks, stars},
+};
+use core::f32::consts::PI;
 
-/// The stars a night crossing shows.
-const STARS: usize = 70;
-
-/// The most landings a shaft is given, however long the gap: a roomy panel
-/// changes the figure's topology in steps rather than stretching it.
-const RUNGS: f32 = 9.;
-
-/// One landing of the shuttle's route: the bay it stands in, how far its cable
-/// runs across the bench and the marks it carries.
-#[derive(Clone, Copy)]
-struct Landing<'a> {
-    /// The bay the landing stands in.
-    run: &'a Bay,
-    /// The cable's half span across the bench.
-    d: f32,
-    /// Which way the catenary leans, alternating landing by landing.
-    side: f32,
-    /// The cable's height at the landing's middle.
-    mid: f32,
-    /// Whether the landings run down the panel rather than across it.
-    down: bool,
-    /// How many landings the shaft holds.
-    count: usize,
-    /// The car's width, which a shaft with more than one landing narrows.
-    span: f32,
-    /// The panel's half height in bench units.
-    y_max: f32,
-}
-
-impl Landing<'_> {
-    /// The cable's height at `x` across the landing: a catenary, so the car's
-    /// elevation follows the cable it hangs from rather than a timer.
-    fn y_of(&self, x: f32) -> f32 {
-        self.mid + self.side * 31. * x / self.d + 16. * (1. - (x / self.d).powi(2))
-    }
-}
+/// The room one shaft is composed for, and the most a gap earns.
+const LOT: (f32, f32) = (290., 470.);
+const MOST: f32 = 3.;
+/// The room one car's line takes down the shaft.
+const LINE: f32 = 158.;
+/// The shaft's radius, and the room between two of its landings.
+const SHAFT: f32 = 102.;
+const LANDING: f32 = 74.;
+/// How far each side of the middle a car runs, how far back and forward its line
+/// carries it on the way, and how far the cable hangs under its own weight.
+const RUN: f32 = 47.;
+const LEAN: f32 = 0.5;
+const SAG: f32 = 17.;
+/// Half a car's length, height and depth, and how far under the cable it hangs.
+const CAR: V3 = [43., 18., 14.];
+const HANGS: f32 = 43.;
+/// The share of a round trip a car spends crossing one way; the rest it is docked.
+const CROSSING: f32 = 0.4;
 
 pub(super) fn plot(b: &Bench, g: &mut G) {
-    let (x_max, y_max) = (b.x, b.y);
-    let runs = bays(b, 176., RUNGS);
-    let down = runs.first().is_none_or(|run| run.v);
-    stars(b, g, STARS, -y_max, y_max * 0.7);
-    hill(b, g, 20., y_max * 0.14, 0.06, 0.);
-    hill(b, g, 29., y_max * 0.57, 0.094, 3.);
-    if y_max > 182. {
-        g.part(Part::Plate, |g| moon(b, g, y_max));
-    }
-    let span = if runs.len() > 1 {
-        (42. + 5. * (40. / runs.len() as f32 / 2.).ceil().max(4.)).min(93.)
-    } else {
-        145.
-    };
-    for run in &runs {
-        let landing = Landing {
-            run,
-            d: if down { x_max } else { run.step / 2. - 2. },
-            side: if run.i % 2 == 1 { -1. } else { 1. },
-            mid: run.y - 18.,
-            down,
-            count: runs.len(),
-            span,
-            y_max,
-        };
-        platform(b, g, &landing);
+    stars(b, g, 46, -b.y, b.y);
+    for lot in lots(b, LOT, MOST) {
+        let lines = (2. * lot.half.1 / LINE + 0.3).floor().clamp(2., 3.) as usize;
+        let cars: Vec<Car> = (0..lines).map(|n| Car::at(g.t, n, lines, &lot)).collect();
+        let covers = cars.iter().map(Car::cover).collect();
+        let mut space = Space::behind(covers);
+        shaft(&mut space, g.t, lot.half.1);
+        for (n, car) in cars.iter().enumerate() {
+            let riders = marks(lot.c.slots(), n, lines);
+            car.line(&mut space, &riders);
+            car.body(&mut space, b.load);
+            car.windows(&mut space, &riders);
+            car.sparks(&mut space);
+        }
+        b.within(lot.at, 1.).show(g, space);
     }
 }
 
-/// A line of hills across the panel, closed down to its foot: the ferry's route
-/// runs behind them rather than through empty air.
-fn hill(b: &Bench, g: &mut G, rise: f32, base: f32, a: f32, k: f32) {
-    let (x_max, y_max) = (b.x, b.y);
-    let crest = sample(50, |t, _| {
-        (
-            (t - 0.5) * x_max * 2.,
-            base + rise
-                * ((10. * t + k).sin() + 0.39 * (28. * t).cos() + 0.18 * (55. * t + k).sin()),
-        )
-    });
-    let mut field = crest.clone();
-    field.extend([(x_max, y_max), (-x_max, y_max)]);
-    b.fill(g, &field, a, Ink::Primary);
-    b.path(g, &crest, a * 3., 1., Ink::Primary);
+/// One car at one instant, and the line it runs on.
+struct Car {
+    n: usize,
+    /// How far down the shaft its line crosses the middle.
+    level: f32,
+    /// 1 when its near end is on the right, -1 when it is on the left.
+    side: f32,
+    /// Where it is along its run, from -1 at the far end to 1 at the near one.
+    along: f32,
+    /// How fast it is going along its own length, from -1 to 1.
+    ahead: f32,
+    /// How hard it is braking or pulling away, from -1 to 1.
+    pull: f32,
+    pose: Pose,
 }
 
-/// The moon a tall sky admits, with its own hatch of cloud across it.
-fn moon(b: &Bench, g: &mut G, y_max: f32) {
-    let r = (y_max * 0.125).min(49.);
-    let cy = -y_max + r + 20.;
-    b.arc(g, (42., cy), r, 0.24, 1., Ink::Muted, Arc::ring(50));
-    for j in -6..=6 {
-        let dy = j as f32 * r / 7.;
-        let dx = (r * r - dy * dy).sqrt();
-        b.line(
-            g,
-            (42. - dx, cy + dy),
-            (42. + dx, cy + dy),
-            0.17,
-            1.7,
-            Ink::Muted,
-        );
-    }
-}
-
-/// One landing of the route: the cable its car hangs from, the two stops at its
-/// ends, the car itself and the platform it draws up to.
-fn platform(b: &Bench, g: &mut G, landing: &Landing) {
-    let Landing { run, d, span, .. } = *landing;
-    for lift in [-4., 0., 4.] {
-        let rail = sample(36, |t, _| {
-            let at = (2. * t - 1.) * d;
-            (run.x + at, landing.y_of(at) + lift)
-        });
-        let (a, width) = if lift == 0. {
-            (0.57, 1.56)
+impl Car {
+    fn at(t: f32, n: usize, lines: usize, lot: &Lot) -> Self {
+        let pitch = 2. * lot.half.1 / lines as f32;
+        let level = (n as f32 + 0.5 - lines as f32 / 2.) * 0.9 * pitch - 0.21 * pitch;
+        let side = if (n + lot.i).is_multiple_of(2) {
+            1.
         } else {
-            (0.23, 0.89)
+            -1.
         };
-        b.path(g, &rail, a, width, Ink::Primary);
+        let (along, speed, pull) = trip(fract(t + n as f32 / lines as f32 + 0.5 * lot.i as f32));
+        let hung = cable(level, side, side * (RUN * along - 5.));
+        let sway = 0.13 * pull * side + 0.018 * (3. * TAU * t + n as f32).sin();
+        let pose = Pose::FRONT
+            .moved(hung)
+            .turned([0., 1., 0.], -side * LEAN.atan())
+            .turned([0., 0., 1.], sway);
+        Self {
+            n,
+            level,
+            side,
+            along,
+            ahead: side * speed,
+            pull,
+            pose,
+        }
     }
-    for s in SIDES {
-        stop(b, g, landing, s);
-    }
-    carriage(b, g, landing, span);
-}
 
-/// One end of a landing: the barrier the car stops at, its ladder and the lamp
-/// that turns red when anyone is blocked.
-fn stop(b: &Bench, g: &mut G, landing: &Landing, s: f32) {
-    let (run, d, down) = (landing.run, landing.d, landing.down);
-    let x = run.x + s * (d - 13.);
-    let y = landing.y_of(s * (d - 13.));
-    let end = if down {
-        run.y + run.step * 0.49
-    } else {
-        landing.y_max
-    };
-    let post = [
-        (x - 7., end),
-        (x - 4., y - 10.),
-        (x + 4., y - 10.),
-        (x + 7., end),
-    ];
-    b.path(g, &post, 0.36, 1.16, Ink::Primary);
-    for j in 0..(((end - y) / 11.).floor().min(12.)) as usize {
-        b.line(
-            g,
-            (x - 5., y + 11. * j as f32),
-            (x + 5., y + 11. * j as f32 + 9.),
-            0.24,
-            0.88,
-            Ink::Primary,
-        );
+    fn hull(&self) -> Pose {
+        self.pose.moved([0., HANGS, 0.])
     }
-    b.line(
-        g,
-        (x - 13., y - 9.),
-        (x + 13., y - 9.),
-        0.52,
-        1.8,
-        Ink::Primary,
-    );
-    b.rect(g, (x - 9., y + 21.), (18., 8.), 0.17, Ink::Primary);
-    b.line(
-        g,
-        (x - 11., y + 20.),
-        (x + 10., y + 20.),
-        0.56,
-        1.22,
-        Ink::Primary,
-    );
-    let blocked = b.c.count(AgentStatus::Blocked) > 0;
-    b.light(
-        g,
-        (x, y - 14.),
-        5.,
-        0.6,
-        if blocked { Ink::Blocked } else { Ink::Muted },
-    );
-    if blocked {
-        b.line(
-            g,
-            (x, y + 16.),
-            (x - s * 14., y + 16.),
-            0.6,
-            2.,
-            Ink::Blocked,
-        );
-    }
-}
 
-/// The car: its body, the windows its riders light, its hatch and the lamps that
-/// show which end leads.
-fn carriage(b: &Bench, g: &mut G, landing: &Landing, span: f32) {
-    let (run, d) = (landing.run, landing.d);
-    let speed = 0.12 + 0.88 * b.load;
-    let across = (d - span / 2. - 18.)
-        * (0.55 * (b.q + run.i as f32).sin()
-            + 0.45
-                * ((1. - b.load) * (b.q + run.i as f32).sin()
-                    + b.load * (2. * b.q + run.i as f32).sin()))
-        * speed;
-    let y = landing.y_of(across) + 22.;
-    let ox = run.x + across;
-    let r = span / 2.;
-    for s in SIDES {
-        let u = across + s * r * 0.46;
-        let hook = landing.y_of(u);
-        b.path(
-            g,
-            &[
-                (run.x + u, hook),
-                (ox + s * r * 0.3, y - 5.),
-                (ox + s * r * 0.3, y),
-            ],
-            0.58,
-            1.32,
-            Ink::Primary,
-        );
-        b.arc(
-            g,
-            (run.x + u, hook),
-            4.,
-            0.59,
-            1.6,
-            Ink::Muted,
-            Arc::ring(12),
-        );
+    fn cover(&self) -> Cover {
+        Cover::Panel {
+            pose: self.hull().moved([0., 0., CAR[2]]),
+            half: (CAR[0], CAR[1]),
+        }
     }
-    let body = [
-        (ox - r, y + 7.),
-        (ox - r + 9., y),
-        (ox + r - 12., y),
-        (ox + r, y + 11.),
-        (ox + r - 3., y + 32.),
-        (ox + r - 13., y + 39.),
-        (ox - r + 11., y + 39.),
-        (ox - r, y + 30.),
-    ];
-    b.fill(g, &body, 0.15, Ink::Primary);
-    b.path(g, &closed(&body), 0.6, 1.68, Ink::Primary);
-    b.line(
-        g,
-        (ox - r + 6., y + 32.),
-        (ox + r - 6., y + 32.),
-        0.56,
-        2.,
-        Ink::Muted,
-    );
-    for k in 0..4 {
-        b.rect(
-            g,
-            (ox - 12. + k as f32 * 6., y - 4.),
-            (4., 3.),
-            0.45,
-            Ink::Primary,
-        );
-    }
-    windows(b, g, landing, (ox, y), (r, span));
-    for s in SIDES {
-        let blocked = s > 0. && b.c.count(AgentStatus::Blocked) > 0;
-        b.light(
-            g,
-            (ox + s * (r - 4.), y + 25.),
-            5.,
-            0.58,
-            if blocked { Ink::Blocked } else { Ink::Muted },
-        );
-    }
-    fitments(b, g, landing, (ox, y), r);
-}
 
-/// The car's fitments: the hatch across its flank, the guards and running lamps
-/// beside it, and the platform it draws up to.
-fn fitments(b: &Bench, g: &mut G, landing: &Landing, (ox, y): (f32, f32), r: f32) {
-    let (run, d) = (landing.run, landing.d);
-    g.part(Part::Hud, |g| {
-        for j in 0..7 {
-            let z = ox + (j as f32 - 3.) * r * 0.22;
-            b.line(
-                g,
-                (z - 2., y + 35.),
-                (z + 1., y + 37.),
-                0.51,
-                1.,
+    /// The cables and the station at each end, at red while a rider is blocked.
+    fn line(&self, space: &mut Space, riders: &Slice) {
+        for (lift, a, width) in [(0., 0.52, 1.7), (-5., 0.3, 0.9)] {
+            space.curve(
+                (24, 3),
+                |share| {
+                    let x = 250. * (share - 0.5);
+                    add(cable(self.level, self.side, x), [0., lift, 0.])
+                },
+                a,
+                width,
                 Ink::Primary,
             );
         }
-    });
-    for s in SIDES {
-        let guard = [
-            (ox + s * (r - 10.), y + 1.),
-            (ox + s * (r - 7.), y + 7.),
-            (ox + s * (r - 7.), y + 29.),
+        let blocked = riders.blocked() > 0;
+        for end in SIDES {
+            let head = cable(self.level, self.side, end * 97.);
+            let stand = Pose::FRONT
+                .moved(head)
+                .turned([0., 1., 0.], -self.side * LEAN.atan());
+            let steel = finish(Ink::Primary, 0.18, 0.44, 1.1);
+            space.block(&stand.moved([5. * end, 4., 0.]), [6., 9., 9.], steel);
+            space.part(Part::Plate, |space| {
+                space.block(&stand.moved([0., 66., 0.]), [13., 2.4, 17.], steel);
+                for z in [-13., 13.] {
+                    let post = [
+                        stand.place([8. * end, 13., z]),
+                        stand.place([8. * end, 64., z]),
+                    ];
+                    space.line(&post, 0.36, 1.1, Ink::Primary);
+                }
+                let brace = [
+                    stand.place([8. * end, 13., -13.]),
+                    stand.place([8. * end, 64., 13.]),
+                ];
+                space.line(&brace, 0.22, 0.8, Ink::Muted);
+            });
+            // The lamp burns up as the car comes in to it.
+            let near = ramp(0.55, 1., self.along * end * self.side);
+            let lamp = stand.place([5. * end, -8., 0.]);
+            let ink = if blocked { Ink::Blocked } else { Ink::Muted };
+            space.lamp(lamp, 7. + 5. * near, 0.34 + 0.26 * near, ink);
+        }
+    }
+
+    /// The car: its hull and roof, the hanger with its two wheels, and the lamp at
+    /// each end.
+    fn body(&self, space: &mut Space, load: f32) {
+        let hull = self.hull();
+        let [long, tall, deep] = CAR;
+        let cut = 9.;
+        let outline = [
+            (-long + cut, -tall),
+            (long - cut, -tall),
+            (long, -tall + cut),
+            (long, tall - cut),
+            (long - cut, tall),
+            (-long + cut, tall),
+            (-long, tall - cut),
+            (-long, -tall + cut),
         ];
-        b.path(g, &guard, 0.46, 1.1, Ink::Primary);
-        let py = run.y - (run.step * 0.42).min(73.);
-        let px = run.x + s * d * 0.67;
-        b.line(g, (px - 15., py), (px + 15., py), 0.27, 0.82, Ink::Primary);
-        for j in 0..4 {
-            b.dot(
-                g,
-                (px + j as f32 * 5. - 7.5, py + 4.),
-                2.3,
-                0.16 + b.load * 0.39 * peak(2. * f64::from(b.q) + f64::from(j)),
+        let shell = finish(Ink::Primary, 0.22, 0.6, 1.4);
+        prism(space, &hull, &outline, (-deep, deep), shell);
+        space.block(&hull.moved([0., -tall - 3., 0.]), [25., 3., 9.], shell);
+        for (y, a, ink) in [
+            (tall - 4.6, 0.56, Ink::Muted),
+            (tall - 1.6, 0.3, Ink::Primary),
+        ] {
+            let rail = [[-long + 6., y, deep + 0.3], [long - 6., y, deep + 0.3]];
+            space.line(&rail.map(|p| hull.place(p)), a, 1.6, ink);
+        }
+        for x in [-15., 15.] {
+            let arm = [[x * 0.7, HANGS - tall - 6., 0.], [x, 3., 0.]].map(|p| self.pose.place(p));
+            space.line(&arm, 0.58, 2.2, Ink::Primary);
+            let wheel = self.pose.moved([x, 0., 1.5]);
+            hoop(space, &wheel, (4.6, 0.), 0.58, 1.5, Ink::Muted);
+            let spoke = round(4., 9. * self.along + x, 0.);
+            space.line(
+                &[wheel.place([0.; 3]), wheel.place(spoke)],
+                0.5,
+                1.1,
                 Ink::Muted,
             );
         }
+        let bar = [[-17., 3.4, 0.], [17., 3.4, 0.]].map(|p| self.pose.place(p));
+        space.line(&bar, 0.5, 2., Ink::Primary);
+        for end in SIDES {
+            space.lamp(
+                hull.place([end * (long + 1.), 3., 0.]),
+                6. + 3. * load,
+                0.34 + 0.2 * load,
+                Ink::Muted,
+            );
+        }
+        self.beam(space, load);
     }
-    let platform = run.y + (run.step * 0.45).min(78.);
-    b.line(
-        g,
-        (run.x - d, platform),
-        (run.x + d, platform),
-        0.39,
-        1.,
-        Ink::Primary,
-    );
-    for j in -7..=7 {
-        b.rect(
-            g,
-            (run.x + j as f32 * d / 8., platform + 4.),
-            (d / 15., 1.8),
-            0.18 + 0.34 * b.load * peak(j as f64 * 0.59 - 3. * f64::from(b.q)),
-            Ink::Primary,
-        );
-    }
-}
 
-/// The car's windows: two rows of them, one mark for each of the landing's own
-/// riders and the rest drawn dark.
-fn windows(b: &Bench, g: &mut G, landing: &Landing, (ox, y): (f32, f32), (r, span): (f32, f32)) {
-    let columns = if landing.count > 1 {
-        (20. / landing.count as f32).ceil() as usize
-    } else {
-        20
-    };
-    for j in 0..2 * columns {
-        let u = ox - r + 9. + ((j % columns) as f32 + 0.5) * (span - 18.) / columns as f32;
-        let z = y + 11. + 10. * (j / columns) as f32;
-        match landing.run.c.get(j) {
-            Some(status) => {
-                b.rect(
-                    g,
-                    (u - 2.45, z - 3.),
-                    (4.9, 6.5),
-                    0.21,
-                    super::support::ink(status),
-                );
-                mark(b, g, (u, z), 2.42, status, 1.);
+    /// The light the car throws ahead of it while it is moving.
+    fn beam(&self, space: &mut Space, load: f32) {
+        let shown = self.ahead.abs() * (0.16 + 0.08 * load);
+        let hull = self.hull();
+        let way = self.ahead.signum();
+        for spread in [9., 17.] {
+            let cone = [
+                [way * (CAR[0] + 1.), 2., 0.],
+                [way * (CAR[0] + 52.), 6. - spread, 0.],
+                [way * (CAR[0] + 52.), 6. + spread, 0.],
+            ];
+            space.sheet(&cone.map(|p| hull.place(p)), shown, Ink::Muted);
+        }
+    }
+
+    /// The windows: one pane lit for each of the car's riders, and the rest of the
+    /// two decks dark. A fuller car has narrower windows, and then a third deck.
+    fn windows(&self, space: &mut Space, riders: &Slice) {
+        let hull = self.hull().moved([0., 0., CAR[2] + 0.4]);
+        let (rows, columns, pitch, r) = match riders.total() {
+            0..=10 => (2, 5, (15.6, 13.6), 5.1),
+            11..=14 => (2, 7, (11.4, 13.6), 4.2),
+            _ => (3, 7, (11.4, 9.6), 3.7),
+        };
+        for k in 0..rows * columns {
+            let (row, column) = (k / columns, k % columns);
+            let at = [
+                (column as f32 - (columns as f32 - 1.) / 2.) * pitch.0,
+                (row as f32 - (rows as f32 - 1.) / 2.) * pitch.1 - 3.6,
+                0.,
+            ];
+            let pane = hull.moved(at);
+            let (w, h) = (pitch.0 / 2. - 0.9, pitch.1 / 2. - 0.7);
+            let glass = [[-w, -h, 0.], [w, -h, 0.], [w, h, 0.], [-w, h, 0.]];
+            let glass = glass.map(|p| pane.place(p));
+            match riders.get(k) {
+                Some(status) => {
+                    space.face(&glass, pane.facing(), 0.42, ink(status));
+                    token(space, &pane, r, status, 1.);
+                }
+                None => {
+                    let [a, b, c, d] = glass;
+                    space.line(&[a, b, c, d, a], 0.2, 0.8, Ink::Primary);
+                }
             }
-            None => b.rect(g, (u - 2.45, z - 3.), (4.9, 6.5), 0.09, Ink::Primary),
+        }
+    }
+
+    /// Sparks off the wheels as the car takes up its brakes.
+    fn sparks(&self, space: &mut Space) {
+        let hot = ramp(0.45, 1., self.pull.abs());
+        if hot <= 0. {
+            return;
+        }
+        for k in 0..12 {
+            let seed = |j: i32| hash((20 * self.n) as i32 + k, j);
+            let gone = fract(4. * self.along.abs() + seed(1));
+            let from = if k % 2 == 0 { -15. } else { 15. };
+            let way = 30. * (seed(2) - 0.5);
+            let at = |gone: f32| {
+                let fall = 5. + 26. * gone * gone;
+                self.pose.place([from + way * gone, fall - 6. * gone, 3.])
+            };
+            let a = 0.56 * hot * (1. - gone);
+            space.line(&[at(gone), at(gone + 0.12)], a, 1.1, Ink::Muted);
         }
     }
 }
+
+/// Where a car is, how fast it goes and how hard it pulls, `p` of the way through its round trip:
+/// across, a wait, back, and a wait. The pull is the run's own acceleration,
+/// which is nothing at either end, so a docked car hangs still.
+fn trip(p: f32) -> (f32, f32, f32) {
+    let (gone, way) = if p < 0.5 {
+        (clamp(p / CROSSING), 1.)
+    } else {
+        (clamp((p - 0.5) / CROSSING), -1.)
+    };
+    let eased = gone * gone * gone * (gone * (gone * 6. - 15.) + 10.);
+    let pull = gone * (gone * (gone * 120. - 180.) + 60.) / 5.774;
+    let speed = 16. * (gone * (1. - gone)).powi(2);
+    (way * (2. * eased - 1.), way * speed, way * pull)
+}
+
+/// The line at `level` where it is `x` across the shaft: it hangs lowest in the
+/// middle, and its `side` end is the near one.
+fn cable(level: f32, side: f32, x: f32) -> V3 {
+    let sag = SAG * (1. - (x / 125.).powi(2));
+    [x, level + sag - 0.09 * side * x, LEAN * side * x]
+}
+
+/// The shaft: the landings round it, the wall behind them with its ribs, and the
+/// lamps that climb it.
+fn shaft(space: &mut Space, t: f32, high: f32) {
+    let around = deck([0., 0., 0.], 0., 0.);
+    let landings = ((1.3 * high) / LANDING).ceil() as i32;
+    space.part(Part::Plate, |space| {
+        for n in -landings..=landings {
+            let up = (n as f32 + 0.5) * LANDING;
+            // The far half of a landing is its rail and its lip; the near half is
+            // the lip alone, so it never clutters a car it crosses.
+            for (r, z, a) in [(SHAFT, 0., 0.46), (SHAFT, 9., 0.26), (SHAFT - 12., 0., 0.4)] {
+                space.arc(&around, (r, up + z), (PI, PI), a, 1.1, Ink::Primary);
+            }
+            space.arc(&around, (SHAFT, up), (0., PI), 0.2, 1., Ink::Primary);
+            // The landing's own deck, round the far half of the shaft.
+            const PLATES: usize = 9;
+            for k in 0..PLATES {
+                let at = |step: usize, r: f32| {
+                    around.place(round(r, PI + PI * step as f32 / PLATES as f32, up))
+                };
+                let plate = [
+                    at(k, SHAFT - 12.),
+                    at(k + 1, SHAFT - 12.),
+                    at(k + 1, SHAFT),
+                    at(k, SHAFT),
+                ];
+                space.sheet(&plate, 0.4, Ink::Primary);
+                let wall = [at(k, SHAFT), at(k + 1, SHAFT)];
+                let head = wall.map(|p| add(p, [0., -0.62 * LANDING, 0.]));
+                space.sheet(&[wall[0], wall[1], head[1], head[0]], 0.2, Ink::Primary);
+            }
+        }
+        let reach = (landings as f32 + 0.5) * LANDING;
+        for rib in 0..=10 {
+            let angle = PI + PI * rib as f32 / 10.;
+            let foot = |up: f32| around.place(round(SHAFT, angle, up));
+            space.line(&[foot(-reach), foot(reach)], 0.24, 1., Ink::Primary);
+            let climb = fract(t * (1. + (rib % 2) as f32) + hash(rib, 5));
+            let up = reach * (2. * climb - 1.);
+            let glow = (PI * climb).sin();
+            space.line(&[foot(up - 15.), foot(up)], 0.5 * glow, 1.6, Ink::Muted);
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests;

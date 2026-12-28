@@ -21,7 +21,7 @@ const ATMOSPHERE: Part = Part::Atmosphere;
 /// single-bay view.
 const MANIFEST: [(usize, &str, &[Part]); 10] = [
     (0, "Rainfall", &[Part::Plate]),
-    (1, "Nightline", &[Part::Plate, Part::Hud]),
+    (1, "Nightline", &[Part::Plate]),
     (2, "Shoal", &[]),
     (3, "Dunnage", &[Part::Plate, Part::Hud]),
     (4, "Landfall", &[Part::Plate, Part::Hud]),

@@ -8,7 +8,7 @@
 
 use super::super::{
     draw::Ink,
-    space::{Cover, Finish, Pose, Space, V3, add, round},
+    space::{Cover, Finish, Pose, Space, V3, add, round, scale, unit},
     stage::TAU,
 };
 use super::{
@@ -127,6 +127,37 @@ pub(super) fn finish(ink: Ink, face: f32, edge: f32, width: f32) -> Finish {
         face,
         edge,
         width,
+    }
+}
+
+/// A plate cut to `outline` on `pose`'s own plane and `z` thick, the nearer face
+/// last: a hull, a deck or a cog. `outline` runs once round a convex shape.
+pub(super) fn prism(
+    space: &mut Space,
+    pose: &Pose,
+    outline: &[(f32, f32)],
+    z: (f32, f32),
+    finish: Finish,
+) {
+    let n = outline.len().max(1);
+    let middle = outline.iter().fold((0., 0.), |sum, p| {
+        (sum.0 + p.0 / n as f32, sum.1 + p.1 / n as f32)
+    });
+    for (height, side) in [(z.0, -1.), (z.1, 1.)] {
+        let plate: Vec<V3> = outline
+            .iter()
+            .map(|&(x, y)| pose.place([x, y, height]))
+            .collect();
+        space.plate(&plate, scale(pose.facing(), side), finish);
+    }
+    for (i, &(x, y)) in outline.iter().enumerate() {
+        let (u, v) = outline[(i + 1) % n];
+        let out = [v - y, x - u, 0.];
+        let away =
+            (x + u) / 2. * out[0] + (y + v) / 2. * out[1] - middle.0 * out[0] - middle.1 * out[1];
+        let normal = unit(scale(out, if away < 0. { -1. } else { 1. }));
+        let side = [[x, y, z.0], [u, v, z.0], [u, v, z.1], [x, y, z.1]].map(|p| pose.place(p));
+        space.plate(&side, pose.aim(normal), finish);
     }
 }
 

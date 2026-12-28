@@ -1,0 +1,12 @@
+{
+  "id": "nightline",
+  "name": "Nightline",
+  "lede": "You hang in the middle of a deep shaft while cable cars cross it. Each car carries its share of the agents as lit windows. It runs from the far wall to the near one, brakes with a shower of sparks, docks and goes back.",
+  "depth": [
+    "Landings above you show their undersides and landings below show their decks.",
+    "Each cable runs from the far side of the shaft to the near side, so a car grows as it comes.",
+    "The cars are solid. They dim the shaft behind them and swing when they brake.",
+    "A car with a blocked agent turns the lamps at both its stations red."
+  ],
+  "beats": [["Top car sets out", 1.5], ["Top car arrives", 3.6], ["Middle car crosses", 5.0], ["Bottom car comes up", 6.5], ["Top car returns", 8.3], ["Middle car docks near", 11.0]]
+}
