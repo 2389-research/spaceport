@@ -397,10 +397,7 @@ fn cast(fleet: &Fleet, clip: Clip) -> Vec<(&Creature, (f32, f32))> {
     let cells = across * down;
     let mut taken = vec![false; cells];
     let mut cast = Vec::new();
-    for creature in in_turns(fleet.agents())
-        .into_iter()
-        .take(MAX_CREATURES.min(cells))
-    {
+    for creature in shown(fleet.agents(), MAX_CREATURES.min(cells)) {
         let asked = cell_of(&creature.pane, across, down);
         // The next free cell past the one it asked for: a free cell is always
         // within the turn, because no more creatures than cells are taken.
@@ -415,6 +412,17 @@ fn cast(fleet: &Fleet, clip: Clip) -> Vec<(&Creature, (f32, f32))> {
         cast.push((creature, at_cell(clip, cell, across)));
     }
     cast
+}
+
+/// The `most` agents a gap has room for, each host's in turn. A blocked agent is
+/// never passed over for one that is not: it is the one that asks for something.
+fn shown(agents: &[Creature], most: usize) -> Vec<&Creature> {
+    let mut agents = in_turns(agents);
+    if agents.len() > most {
+        agents.sort_by_key(|agent| agent.status != AgentStatus::Blocked);
+        agents.truncate(most);
+    }
+    agents
 }
 
 /// `agents`, each host's in turn rather than one host's all at once, so a fleet

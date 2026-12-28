@@ -283,6 +283,27 @@ fn a_gap_with_few_cells_shows_only_what_it_has_room_for() {
     );
 }
 
+/// A blocked agent is never the one a small gap leaves out, wherever its host
+/// lists it: it is the one creature that asks for something.
+#[test]
+fn a_gap_with_few_cells_keeps_every_blocked_agent() {
+    let mut statuses = [AgentStatus::Idle; 40];
+    statuses[8] = AgentStatus::Blocked;
+    statuses[39] = AgentStatus::Blocked;
+    let fleet = fleet_of(&statuses);
+    let drawn = played(&fleet, 130., 80., 0., &[], Input::default(), None);
+    assert!(
+        drawn.glyphs.len() < 9,
+        "the gap has room for the whole fleet"
+    );
+    for pane in [8, 39].map(|index| &fleet.agents()[index].pane) {
+        assert!(
+            drawn.glyphs.iter().any(|glyph| glyph.pane == *pane),
+            "{pane} is blocked and missing"
+        );
+    }
+}
+
 /// A fleet past the cap draws as many creatures as the gap holds cells for and
 /// no more, and forty working agents stay a long way inside the ambient layer's
 /// draw ceilings.
