@@ -7,7 +7,7 @@ mod questions;
 mod review;
 
 use super::{super::chats::ChatPane, super::queue::QueueFocus, Hues};
-use crate::i18n::fl;
+use crate::i18n::{Localize, fl};
 use crate::{
     SpaceportWindow,
     config::corners,
@@ -681,8 +681,20 @@ fn safe_lines(text: &str, limit: usize) -> (String, bool) {
 }
 
 /// Puts a queued prompt's complete text on the clipboard and says so in a
-/// flash. Copying sends nothing to the program.
+/// flash. Copying sends nothing to the program. A prompt past the client's
+/// copy bound is refused with a warning, as every other copy of untrusted
+/// text is.
 fn copy_queued_prompt(this: &mut SpaceportWindow, text: &str, cx: &mut Context<SpaceportWindow>) {
+    if text.len() > spaceport_client::text::MAX_COPY_BYTES {
+        this.show_flash(
+            Flash::warning(fl!(
+                "chat-queue-not-copied",
+                error = crate::Error::SelectionSize.localize()
+            )),
+            cx,
+        );
+        return;
+    }
     cx.write_to_clipboard(ClipboardItem::new_string(text.to_owned()));
     this.show_flash(Flash::success(fl!("chat-queue-copied")), cx);
 }

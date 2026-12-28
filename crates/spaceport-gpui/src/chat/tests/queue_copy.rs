@@ -180,6 +180,69 @@ fn the_keyboard_opens_folds_and_copies_a_queued_prompt(cx: &mut TestAppContext) 
     );
 }
 
+/// Tab walks past the queue's last control into the chat's input, and
+/// Shift-Tab before the first row goes back the same way.
+#[gpui::test]
+fn the_queue_keyboard_ends_at_the_chat_input(cx: &mut TestAppContext) {
+    let (view, _peer, cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let _stream = attach_with(&view, &program, running(vec![queued(1, "waiting")]), cx);
+    poll(&view, &program, cx);
+    let composer = view.read_with(cx, |view, _| {
+        view.chats.pane("w1:p1").unwrap().composer.clone().unwrap()
+    });
+    // Click opens the row and gives it the keyboard: its stops are the row
+    // and the Copy under it.
+    click("chat-queued-0", cx);
+    poll(&view, &program, cx);
+    assert!(cx.debug_bounds("chat-queue-open-0").is_some());
+    // Tab reaches Copy, and one more Tab past the last control returns the
+    // keyboard to the chat's input.
+    cx.simulate_keystrokes("tab");
+    cx.simulate_keystrokes("tab");
+    poll(&view, &program, cx);
+    cx.update(|window, cx| {
+        assert!(
+            composer.read(cx).focus.is_focused(window),
+            "Tab past the last queued control returns to the chat's input"
+        );
+    });
+    // Clicking the open row folds it and focuses it: Shift-Tab before the
+    // first row returns the keyboard to the chat's input as well, instead of
+    // wrapping to a control further down.
+    click("chat-queued-0", cx);
+    poll(&view, &program, cx);
+    assert!(cx.debug_bounds("chat-queue-open-0").is_none());
+    cx.simulate_keystrokes("shift-tab");
+    poll(&view, &program, cx);
+    cx.update(|window, cx| {
+        assert!(
+            composer.read(cx).focus.is_focused(window),
+            "Shift-Tab before the first queued control returns to the chat's input"
+        );
+    });
+}
+
+/// A prompt past the client's copy bound is refused with a warning rather
+/// than copied, and the clipboard keeps what it held.
+#[gpui::test]
+fn a_prompt_past_the_copy_bound_is_not_copied(cx: &mut TestAppContext) {
+    let too_big = "a".repeat(spaceport_client::text::MAX_COPY_BYTES + 1);
+    let (view, _peer, cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let _stream = attach_with(&view, &program, running(vec![queued(1, &too_big)]), cx);
+    poll(&view, &program, cx);
+    click("chat-queued-0", cx);
+    poll(&view, &program, cx);
+    assert!(cx.debug_bounds("chat-queue-open-0").is_some());
+    click("chat-queue-copy-0", cx);
+    assert_eq!(clipboard(cx), None, "nothing was copied");
+    view.read_with(cx, |view, _| {
+        let (flash, _) = view.flash.as_ref().expect("the person is told why");
+        assert!(flash.text.contains("not copied"), "{}", flash.text);
+    });
+}
+
 /// A prompt longer than the opened text draws offers the cut note and copies
 /// every character; a prompt of wide, combining and non-Latin characters
 /// copies whole as well.
