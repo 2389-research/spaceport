@@ -1,6 +1,6 @@
 //! What the Commons and the Exterior studies share when they stand their figures
-//! in three dimensions: the berths a gap is divided into and the crew each berth
-//! carries.
+//! in three dimensions: the berths a gap is divided into, the crew each berth
+//! carries and how a beat is held.
 
 use super::{
     depth::{badge, glow},
@@ -10,7 +10,7 @@ use crate::ambient::{
     bench::{Bench, Slice, show, solid},
     draw::{G, Ink},
     space::{Finish, Space, V3},
-    stage::TAU,
+    stage::{TAU, ramp},
 };
 
 /// One figure's share of the gap: the bench it draws on, half the room it has in
@@ -76,6 +76,12 @@ pub(super) fn crew(
     for (j, &place) in places.iter().enumerate() {
         badge(g, bench, place, r, marks.get(j));
     }
+}
+
+/// How far a beat that rises over `up` and falls over `down` has got at `t`, in
+/// 0..1.
+pub(super) fn hold(t: f32, up: (f32, f32), down: (f32, f32)) -> f32 {
+    ramp(up.0, up.1, t) * (1. - ramp(down.0, down.1, t))
 }
 
 /// A solid's finish in one of the figure's own inks.

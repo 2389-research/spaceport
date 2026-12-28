@@ -1,0 +1,12 @@
+{
+  "id": "stacks",
+  "name": "Stacks",
+  "lede": "An archive takes down one flight log, reads it and puts it back. The log slides out of its row, turns about as it comes down, and falls open on a lectern while its entries drift up to the shelves. Every agent is a volume with its mark on the spine.",
+  "depth": [
+    "The case stands at an angle, so you see the sides of the volumes, the shelves they stand on and the wall behind.",
+    "The log flies out toward you and grows as it comes, and it leaves a gap in its row.",
+    "Its pages bow as they turn over the spine, one after another.",
+    "Working volumes slide in and out. A blocked one stands proud of its row with both clasps shut."
+  ],
+  "beats": [["Out of its row", 0.9], ["Turning on the way down", 2.4], ["Falls open", 3.8], ["Pages turning", 6.0], ["Shut", 9.1], ["Home", 11.6]]
+}

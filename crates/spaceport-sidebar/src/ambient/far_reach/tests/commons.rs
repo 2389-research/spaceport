@@ -7,10 +7,10 @@ use super::*;
 const COMMONS: [usize; 5] = [10, 11, 12, 13, 14];
 
 /// The Commons studies the handoff tags furniture on, with the tag it draws
-/// that furniture under: a carillon's dust, a stack's shelf brackets and
+/// that furniture under: a carillon's dust, a stack's rug and
 /// a bunting's line clips. Stillwater and Concourse draw their dressing
 /// untagged, so ornaments off leaves their whole frame as the handoff drew it.
-const TAGGED: [(usize, &str); 3] = [(10, "dust"), (11, "brackets"), (12, "blocks")];
+const TAGGED: [(usize, &str); 3] = [(10, "dust"), (11, "rug"), (12, "blocks")];
 
 /// Each Commons study sits at its handoff index and is composed for the span
 /// `palette.json` gives it. The five draw five different figures, so a table
