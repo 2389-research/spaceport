@@ -429,31 +429,6 @@ pub(super) fn closed(points: &[(f64, f64)]) -> Vec<(f64, f64)> {
     edge
 }
 
-/// The filled bar between the two stations `across` and the two `along` the
-/// machine: `core.js`'s `bar()`, the sleeve a piston runs in.
-pub(super) fn bar(
-    g: &mut G,
-    bench: Bench,
-    stock: Stock,
-    across: (f64, f64),
-    along: (f64, f64),
-    a: f64,
-    ink: Ink,
-) {
-    fill(
-        g,
-        bench,
-        &[
-            stock.at(across.0, along.0),
-            stock.at(across.1, along.0),
-            stock.at(across.1, along.1),
-            stock.at(across.0, along.1),
-        ],
-        a,
-        ink,
-    );
-}
-
 /// One straight stroke from `from` to `to`.
 pub(super) fn line(
     g: &mut G,

@@ -1,0 +1,32 @@
+{
+  "id": "pinion",
+  "name": "Pinion",
+  "lede": "A twisted hull rolls between two banks of pins that feel their way over it. The pins draw back and then all drive home at once. The hull slows in their grip and rings of light run out along it.",
+  "depth": [
+    "The hull is not round. Two ridges wind down it, so every pin rides in and out as it turns.",
+    "The pins stand at two depths, and each one stops on the hull's real surface.",
+    "Each agent is a pin. A working one strikes a spark on the hull, and a blocked one stays back."
+  ],
+  "beats": [
+    [
+      "Pins ride the ridges",
+      0
+    ],
+    [
+      "Pins draw back",
+      3.4
+    ],
+    [
+      "All drive home",
+      3.9
+    ],
+    [
+      "Rings run to nose and stern",
+      4.3
+    ],
+    [
+      "Rolling free again",
+      7
+    ]
+  ]
+}
