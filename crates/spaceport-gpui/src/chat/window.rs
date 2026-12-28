@@ -317,8 +317,14 @@ impl SpaceportWindow {
         // A click or a selection in another chat gives it the keyboard at
         // once and asks Herdr to focus its pane. Until Herdr answers, its
         // focused pane is still the old one: keep the keyboard where the user
-        // put it, or Cmd-C would go to the old pane's composer.
+        // put it, or Cmd-C would go to the old pane's composer. A chat that
+        // ended in the meantime is not on screen, so its keys go back to the
+        // window at the next tick as before.
         if let Some((_, pane_id)) = &holding
+            && self
+                .chats
+                .pane(pane_id)
+                .is_some_and(|pane| pane.available())
             && self.chat_focus_landing(pane_id)
         {
             return;

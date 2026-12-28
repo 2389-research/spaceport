@@ -280,6 +280,58 @@ fn a_failed_or_other_focus_change_takes_the_keyboard_back(cx: &mut TestAppContex
     });
 }
 
+/// A chat that ends while its focus change is still in flight does not keep
+/// the keyboard: its composer is no longer on screen to type into, so the
+/// tick hands the keys back as it did before the landing guard.
+#[gpui::test]
+fn an_ended_chat_does_not_hold_the_keyboard_while_its_focus_lands(cx: &mut TestAppContext) {
+    let (view, _mock, mut peers, program, cx) = attached(cx);
+    let path = program.path.clone();
+    let poll = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.poll_chats_with(
+                    &mut |_, since| {
+                        crate::chat::link::Link::start(path.clone(), since).map_err(Error::from)
+                    },
+                    window,
+                    cx,
+                );
+            });
+            full_draw(window, cx).clear(cx);
+        });
+    };
+    let composer = view.read_with(cx, |view, _| {
+        view.chats.pane("w1:p2").unwrap().composer.clone().unwrap()
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| read_in(view, "w1:p2", window, cx));
+    });
+    // The right chat's program ends for good while its focus change is in
+    // flight.
+    send(
+        &mut peers[1],
+        &ServerMessage::Bye {
+            reason: ByeReason::Version { supported: 0 },
+        },
+    );
+    wait_until(|| {
+        poll(cx);
+        view.read_with(cx, |view, _| {
+            view.chats
+                .pane("w1:p2")
+                .is_none_or(|pane| !pane.available())
+        })
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.poll_chats(window, cx));
+        assert!(
+            !composer.read(cx).focus.is_focused(window),
+            "the ended chat's composer does not keep the keyboard"
+        );
+    });
+}
+
 /// A barrier the full queue refused is still on its way to the pane the user
 /// put the keyboard on: it is sent again, so the keyboard stays until it lands.
 #[gpui::test]
