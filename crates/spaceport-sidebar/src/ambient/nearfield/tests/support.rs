@@ -411,12 +411,6 @@ pub(in crate::ambient::nearfield) fn ink(draw: &Draw) -> Ink {
     }
 }
 
-/// The mixed thirteen-agent fleet of [`MIXED`], counted: what a study's own
-/// layout is measured over when a test builds a bench rather than a frame.
-pub(crate) fn counted() -> Census {
-    mixed()
-}
-
 /// Every peak the handoff counts for study `index`, against the handoff's own row
 /// of `counts.json` and then against the draw ceiling.
 ///
