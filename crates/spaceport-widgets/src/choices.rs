@@ -5,6 +5,7 @@
 
 use crate::accessibility;
 use crate::direction::Logical;
+use crate::focus;
 use gpui::{prelude::*, *};
 use spaceport_settings::{Theme, corners};
 use std::rc::Rc;
@@ -25,10 +26,13 @@ pub enum StripLook {
     Inline,
 }
 
-/// A strip of options where at most one is chosen. A named group wraps the
-/// strip in a `Role::Group`; an unnamed part of a larger row draws none. The
-/// strip never stores a selection: a click on an enabled, unchosen option
-/// reports its index, and the caller decides what that pick means.
+/// A strip of options where at most one is chosen. The strip is a
+/// `Role::RadioGroup`, named when its caller names the row it sits in, and a
+/// tab stop while it is enabled: the arrows move to the neighbouring enabled
+/// option and report its index as a click does, and the chosen option is the
+/// group's active descendant while the strip holds the keyboard. The strip
+/// never stores a selection: a pick reports its index, and the caller decides
+/// what that pick means.
 #[allow(
     clippy::too_many_arguments,
     reason = "2026-12-19: the settled choice-strip API names identity, look, state and options"
@@ -46,22 +50,43 @@ pub fn strip(
     let id = id.into();
     let selected = selected.filter(|&index| index < options.len());
     let on_pick = Rc::new(on_pick);
+    let ring = focus::ring(theme);
+    let pickable: Vec<bool> = options.iter().map(|choice| choice.enabled).collect();
+    // The strip that holds the keyboard: the options, their group role and
+    // the ring. It is a child of the frame a press stops at, so a click
+    // focuses this before the frame keeps the press from the surface beneath
+    // it.
     let frame_id = ElementId::Name(format!("{id}-strip").into());
-    let frame = match look {
-        StripLook::Framed => div()
-            .id(frame_id)
-            .row()
-            .flex_none()
-            .p(px(2.))
-            .rounded(px(corners::CONTROL))
-            .border_1()
-            .border_color(rgb(theme.active))
-            .bg(rgb(theme.surface)),
-        StripLook::Inline => div().id(frame_id).flex().flex_wrap().gap(px(6.)),
-    };
-    let frame = frame
-        .when(!enabled, |frame| frame.opacity(0.5))
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+    let frame = div()
+        .id(frame_id)
+        .flex()
+        .flex_wrap()
+        .min_w_0()
+        .when(look == StripLook::Inline, |frame| frame.gap(px(6.)))
+        .when(!options.is_empty(), |frame| {
+            frame
+                .role(Role::RadioGroup)
+                .when_some(group, |frame, name| frame.aria_label(name))
+                .when(enabled, |frame| {
+                    let pick = on_pick.clone();
+                    frame
+                        .tab_index(0)
+                        .focus_visible(move |style| style.shadow(ring))
+                        .on_key_down(move |event, window, cx| {
+                            let back = match event.keystroke.key.as_str() {
+                                "left" => true,
+                                "right" => false,
+                                _ => return,
+                            };
+                            let Some(next) = neighbour(&pickable, selected, back) else {
+                                return;
+                            };
+                            cx.stop_propagation();
+                            window.prevent_default();
+                            pick(next, window, cx);
+                        })
+                })
+        })
         .children(options.iter().enumerate().map(|(index, choice)| {
             let chosen = selected == Some(index);
             let option = match look {
@@ -74,14 +99,51 @@ pub fn strip(
                 option.on_click(move |_, window, cx| on_pick(index, window, cx))
             })
         }));
-    match group {
-        Some(name) if !options.is_empty() => div()
-            .id(ElementId::Name(format!("{id}-group").into()))
-            .role(Role::Group)
-            .aria_label(name)
-            .child(frame),
-        _ => frame,
+    let frame_id = ElementId::Name(format!("{id}-group").into());
+    let wrapper = match look {
+        StripLook::Framed => div()
+            .id(frame_id)
+            .row()
+            .flex_none()
+            .p(px(2.))
+            .rounded(px(corners::CONTROL))
+            .border_1()
+            .border_color(rgb(theme.active))
+            .bg(rgb(theme.surface)),
+        StripLook::Inline => div().id(frame_id),
+    };
+    wrapper
+        .when(!enabled, |wrapper| wrapper.opacity(0.5))
+        // The press stops here, after the strip has taken the keyboard and
+        // before the surface beneath the strip sees it.
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(frame)
+}
+
+/// The enabled option after `selected`, wrapping at the ends, or before it
+/// going back; from no selection, the first enabled option going forward or
+/// the last going back. None when there is no other option to pick.
+fn neighbour(enabled: &[bool], selected: Option<usize>, back: bool) -> Option<usize> {
+    let count = enabled.len();
+    if count == 0 {
+        return None;
     }
+    let mut at = match selected {
+        Some(index) => index,
+        None if back => 0,
+        None => count - 1,
+    };
+    for _ in 0..count {
+        at = if back {
+            (at + count - 1) % count
+        } else {
+            (at + 1) % count
+        };
+        if enabled[at] {
+            return (Some(at) != selected).then_some(at);
+        }
+    }
+    None
 }
 
 /// The framed Settings segment: the chosen one fills with the active color,
@@ -105,7 +167,8 @@ fn framed_option(
             Toggled::True
         } else {
             Toggled::False
-        });
+        })
+        .when(chosen, |segment| segment.aria_active_descendant());
     accessibility::disabled(segment, !live)
         .px(px(10.))
         .py(px(3.))
@@ -154,7 +217,8 @@ fn inline_option(
             Toggled::True
         } else {
             Toggled::False
-        });
+        })
+        .when(chosen, |option| option.aria_active_descendant());
     accessibility::disabled(option, !live)
         .px(px(12.))
         .py(px(7.))

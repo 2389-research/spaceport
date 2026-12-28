@@ -17,6 +17,18 @@ fn ticked(view: &SpaceportWindow) -> bool {
     view.menu.close.as_ref().unwrap().only_when_busy
 }
 
+fn focused(view: &SpaceportWindow) -> CloseStop {
+    view.menu.close.as_ref().unwrap().focused()
+}
+
+fn key(typed: &'static str) -> KeyDownEvent {
+    KeyDownEvent {
+        keystroke: Keystroke::parse(typed).unwrap(),
+        is_held: false,
+        prefer_character_input: false,
+    }
+}
+
 #[gpui::test]
 fn disabled_pane_confirmation_closes_at_once_and_keeps_connection_checks(cx: &mut TestAppContext) {
     let (view, cx) = fixture(cx);
@@ -39,20 +51,10 @@ fn only_when_busy_is_a_pane_only_checkbox_and_a_refused_close_saves_nothing(
     cx: &mut TestAppContext,
 ) {
     let (view, cx) = fixture(cx);
-    let space = KeyDownEvent {
-        keystroke: Keystroke::parse("space").unwrap(),
-        is_held: false,
-        prefer_character_input: false,
-    };
-    let tab = KeyDownEvent {
-        keystroke: Keystroke::parse("tab").unwrap(),
-        is_held: false,
-        prefer_character_input: false,
-    };
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.open_close_confirmation(Command::CloseTab, window, cx);
-            view.close_confirmation_key(&space, window, cx);
+            view.close_confirmation_key(&key("space"), window, cx);
             assert!(!ticked(view));
         })
     });
@@ -64,17 +66,28 @@ fn only_when_busy_is_a_pane_only_checkbox_and_a_refused_close_saves_nothing(
             view.dismiss_menu(window, cx);
             view.open_close_confirmation(Command::ClosePane, window, cx);
             assert!(!ticked(view));
-            view.close_confirmation_key(&space, window, cx);
+            view.close_confirmation_key(&key("space"), window, cx);
             assert!(ticked(view));
             // Space ticks the box without closing the pane or moving the
-            // buttons off Cancel, the safe default.
+            // keyboard off Cancel, the safe default.
             assert_eq!(view.menu.page, Some(Page::ConfirmClose));
-            assert!(!view.menu.close.as_ref().unwrap().confirm_selected);
-            view.close_confirmation_key(&tab, window, cx);
-            assert!(view.menu.close.as_ref().unwrap().confirm_selected);
-            assert!(ticked(view), "Tab moves the buttons, not the box");
-            view.close_confirmation_key(&tab, window, cx);
-            assert!(!view.menu.close.as_ref().unwrap().confirm_selected);
+            assert_eq!(focused(view), CloseStop::Cancel);
+            // Tab walks the dialog's stops: Cancel, the checkbox and Close,
+            // and wraps back to Cancel. The box keeps what Space set.
+            view.close_confirmation_key(&key("tab"), window, cx);
+            assert_eq!(focused(view), CloseStop::OnlyWhenBusy);
+            assert!(ticked(view), "Tab moves the keyboard, not the box");
+            view.close_confirmation_key(&key("tab"), window, cx);
+            assert_eq!(focused(view), CloseStop::Confirm);
+            view.close_confirmation_key(&key("tab"), window, cx);
+            assert_eq!(focused(view), CloseStop::Cancel);
+            // Shift-Tab walks back, and the arrows walk the same stops.
+            view.close_confirmation_key(&key("shift-tab"), window, cx);
+            assert_eq!(focused(view), CloseStop::Confirm);
+            view.close_confirmation_key(&key("left"), window, cx);
+            assert_eq!(focused(view), CloseStop::OnlyWhenBusy);
+            view.close_confirmation_key(&key("right"), window, cx);
+            assert_eq!(focused(view), CloseStop::Confirm);
         })
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -100,18 +113,13 @@ fn only_when_busy_is_a_pane_only_checkbox_and_a_refused_close_saves_nothing(
 #[gpui::test]
 fn refused_immediate_pane_close_does_not_offer_only_when_busy(cx: &mut TestAppContext) {
     let (view, cx) = fixture(cx);
-    let space = KeyDownEvent {
-        keystroke: Keystroke::parse("space").unwrap(),
-        is_held: false,
-        prefer_character_input: false,
-    };
     cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.config.confirm_close_pane = ClosePrompt::Never;
             view.open_close_confirmation(Command::ClosePane, window, cx);
             // The refusal falls back to the dialog, whose option is already off.
             assert!(view.menu.close.as_ref().unwrap().error.is_some());
-            view.close_confirmation_key(&space, window, cx);
+            view.close_confirmation_key(&key("space"), window, cx);
             assert!(!ticked(view));
         })
     });

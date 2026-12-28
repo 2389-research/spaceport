@@ -198,7 +198,16 @@ fn every_focus_changing_command_fences_immediate_input_until_ack_and_surface(
                         crate::menu::workspace_tests::submit_dialog(view, window, cx);
                     }
                     Command::ClosePane | Command::CloseTab if confirm_close => {
-                        view.close_confirmation_key(&key("tab"), window, cx);
+                        // Tab walks Cancel, the pane's checkbox and Close; a
+                        // tab close offers no checkbox.
+                        let tabs = if command == Command::ClosePane && explicit_tab.is_none() {
+                            2
+                        } else {
+                            1
+                        };
+                        for _ in 0..tabs {
+                            view.close_confirmation_key(&key("tab"), window, cx);
+                        }
                         view.close_confirmation_key(&key("enter"), window, cx);
                     }
                     Command::WorkspacePicker => view.palette_key(&key("enter"), window, cx),

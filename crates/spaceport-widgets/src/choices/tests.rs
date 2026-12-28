@@ -227,67 +227,72 @@ fn an_option_announces_its_label_role_and_toggled_state() {
     }
 }
 
-#[::std::prelude::v1::test]
-fn a_named_strip_publishes_a_named_group_and_an_unnamed_or_empty_one_does_not() {
-    use gpui::{Element, IntoElement, accesskit::Node};
-    let theme = Theme::default();
-    let choices = [choice("One", true)];
+#[gpui::test]
+fn a_strip_publishes_a_radio_group_named_only_when_the_row_names_it(cx: &mut TestAppContext) {
+    struct Groups;
 
-    let grouped = strip(
-        &theme,
-        "pick",
-        Some("Mode".into()),
-        StripLook::Framed,
-        true,
-        &choices,
-        None,
-        |_, _, _| {},
-    )
-    .into_element();
-    let role = grouped
-        .a11y_role()
-        .unwrap_or_else(|| panic!("the named strip has a role"));
-    let mut node = Node::new(role);
-    grouped.write_a11y_info(&mut node);
-    assert_eq!(node.role(), Role::Group);
-    assert_eq!(node.label(), Some("Mode"));
+    impl Render for Groups {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let theme = Theme::default();
+            let choices = [choice("One", true)];
+            div()
+                .size_full()
+                .child(strip(
+                    &theme,
+                    "named-pick",
+                    Some("Mode".into()),
+                    StripLook::Framed,
+                    true,
+                    &choices,
+                    None,
+                    |_, _, _| {},
+                ))
+                .child(strip(
+                    &theme,
+                    "plain-pick",
+                    None,
+                    StripLook::Framed,
+                    true,
+                    &choices,
+                    None,
+                    |_, _, _| {},
+                ))
+                .child(strip(
+                    &theme,
+                    "empty-pick",
+                    Some("Mode".into()),
+                    StripLook::Framed,
+                    true,
+                    &[],
+                    None,
+                    |_, _, _| panic!("an empty strip never picks"),
+                ))
+        }
+    }
 
-    let plain = strip(
-        &theme,
-        "pick",
-        None,
-        StripLook::Framed,
-        true,
-        &choices,
-        None,
-        |_, _, _| {},
-    )
-    .into_element();
+    let (_, cx) = cx.add_window_view(|_, _| Groups);
+    cx.simulate_accessibility_activation();
+    draw(cx);
+    draw(cx);
+    let tree = drawn_tree(cx);
+    let groups: Vec<&str> = tree
+        .split("\"accesskit_id\": \"")
+        .skip(1)
+        .filter(|node| node.contains("\"role\": \"RadioGroup\""))
+        .collect();
+    assert_eq!(groups.len(), 2, "the named and the unnamed strip: {tree}");
     assert_eq!(
-        plain.a11y_role(),
-        None,
-        "an unnamed strip publishes no group"
+        groups
+            .iter()
+            .filter(|node| node.contains("\"label\": \"Mode\""))
+            .count(),
+        1,
+        "only the strip its row named is named"
     );
-
-    let empty = strip(
-        &theme,
-        "pick",
-        Some("Mode".into()),
-        StripLook::Framed,
-        true,
-        &[],
-        None,
-        |_, _, _| panic!("an empty strip never picks"),
-    )
-    .into_element();
-    assert_eq!(
-        empty.a11y_role(),
-        None,
-        "an empty strip publishes no group even when named"
+    assert!(
+        !tree.contains("Name(\\\"empty-pick-strip\\\")"),
+        "an empty strip publishes no radio group: {tree}"
     );
-    let mut node = Node::new(Role::GenericContainer);
-    empty.write_a11y_info(&mut node);
-    assert_eq!(node.label(), None);
 }
 
 #[gpui::test]
@@ -517,5 +522,178 @@ fn a_disabled_option_dims_once_and_takes_no_pointer() {
     assert!(
         option.style().mouse_cursor.is_some(),
         "a response option takes the pointer cursor"
+    );
+}
+
+/// A strip with a disabled option in the middle, reporting what its keys
+/// pick and keeping the choice they reported, as its caller would.
+struct Arrows {
+    look: StripLook,
+    picked: Rc<Cell<Option<usize>>>,
+    selected: usize,
+}
+
+impl Render for Arrows {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = Theme::default();
+        let choices = [
+            choice("One", true),
+            choice("Off", false),
+            choice("Two", true),
+        ];
+        let picked = self.picked.clone();
+        let weak = cx.entity().downgrade();
+        div().size_full().child(strip(
+            &theme,
+            "arrow",
+            Some("Mode".into()),
+            self.look,
+            true,
+            &choices,
+            Some(self.selected),
+            move |index, _, cx| {
+                picked.set(Some(index));
+                let _ = weak.update(cx, |this, cx| {
+                    this.selected = index;
+                    cx.notify();
+                });
+            },
+        ))
+    }
+}
+
+/// Draws the strip and gives it the keyboard, as Tab does.
+fn focus_strip(cx: &mut VisualTestContext) {
+    cx.update(|window, _| window.activate_window());
+    draw(cx);
+    draw(cx);
+    cx.update(|window, cx| {
+        window.blur(cx);
+        window.focus_next(cx);
+    });
+    draw(cx);
+}
+
+/// The strip node the tree holds for the focused group, as its text.
+fn active_descendant(tree: &str) -> &str {
+    let id = tree
+        .split("\"active_descendant_focus\": \"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap_or_else(|| panic!("the focused strip reports no active descendant"));
+    let key = format!("\n    \"{id}\": {{");
+    let start = tree
+        .find(&key)
+        .unwrap_or_else(|| panic!("the active descendant {id} is not in the tree"));
+    let body = &tree[start + key.len()..];
+    let end = body.find("\n    \"").unwrap_or(body.len());
+    &body[..end]
+}
+
+#[gpui::test]
+fn arrow_keys_move_to_the_neighbouring_enabled_choice_in_both_looks(cx: &mut TestAppContext) {
+    for look in [StripLook::Framed, StripLook::Inline] {
+        let picked = Rc::new(Cell::new(None));
+        let shown = picked.clone();
+        let (_, cx) = cx.add_window_view(move |_, _| Arrows {
+            look,
+            picked: shown,
+            selected: 0,
+        });
+        focus_strip(cx);
+        let press = |cx: &mut VisualTestContext, key: &str| {
+            cx.simulate_keystrokes(key);
+            cx.run_until_parked();
+            draw(cx);
+            picked.take()
+        };
+        // Right skips the disabled middle option, and wraps at the end.
+        assert_eq!(press(cx, "right"), Some(2), "{look:?} right");
+        assert_eq!(press(cx, "right"), Some(0), "{look:?} wraps to the first");
+        // Left goes back the same way, skipping the disabled option.
+        assert_eq!(press(cx, "left"), Some(2), "{look:?} left");
+    }
+}
+
+#[gpui::test]
+fn a_click_gives_the_strip_the_keyboard_for_its_arrows(cx: &mut TestAppContext) {
+    let picked = Rc::new(Cell::new(None));
+    let shown = picked.clone();
+    let (_, cx) = cx.add_window_view(move |_, _| Arrows {
+        look: StripLook::Inline,
+        picked: shown,
+        selected: 0,
+    });
+    draw(cx);
+    draw(cx);
+    let first = bounds(cx, "arrow-0").center();
+    cx.simulate_click(first, Default::default());
+    cx.run_until_parked();
+    // The click chose nothing new; the strip it landed on now holds the
+    // keyboard, so Right steps off the chosen option's neighbour.
+    assert_eq!(picked.take(), None);
+    cx.simulate_keystrokes("right");
+    cx.run_until_parked();
+    assert_eq!(picked.take(), Some(2));
+}
+
+#[gpui::test]
+fn arrow_keys_report_no_pick_when_nothing_else_is_enabled(cx: &mut TestAppContext) {
+    struct Lone;
+
+    impl Render for Lone {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let theme = Theme::default();
+            let choices = [choice("Only", true), choice("Off", false)];
+            div().size_full().child(strip(
+                &theme,
+                "lone",
+                None,
+                StripLook::Framed,
+                true,
+                &choices,
+                Some(0),
+                |_, _, _| panic!("the chosen option alone is never picked again"),
+            ))
+        }
+    }
+    let (_, cx) = cx.add_window_view(|_, _| Lone);
+    focus_strip(cx);
+    // The chosen option is the only enabled one, so the arrows pick nothing
+    // and the strip's callback never fires.
+    cx.simulate_keystrokes("right");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("left");
+    cx.run_until_parked();
+}
+
+#[gpui::test]
+fn the_focused_strip_announces_its_choice_as_its_active_descendant(cx: &mut TestAppContext) {
+    let picked = Rc::new(Cell::new(None));
+    let shown = picked.clone();
+    let (_, cx) = cx.add_window_view(move |_, _| Arrows {
+        look: StripLook::Framed,
+        picked: shown,
+        selected: 0,
+    });
+    cx.simulate_accessibility_activation();
+    focus_strip(cx);
+    let tree = drawn_tree(cx);
+    assert!(
+        tree.contains("\"role\": \"RadioGroup\""),
+        "the strip is a radio group: {tree}"
+    );
+    assert!(
+        tree.contains("\"label\": \"Mode\""),
+        "the named strip names its group: {tree}"
+    );
+    let active = active_descendant(&tree);
+    assert!(
+        active.contains("\"element_id\": \"Name(\\\"arrow-0\\\")\""),
+        "the chosen option is the active descendant: {active}"
+    );
+    assert!(
+        active.contains("\"toggled\": \"True\""),
+        "and states that it is chosen: {active}"
     );
 }
