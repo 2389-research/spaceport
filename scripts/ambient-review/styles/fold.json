@@ -1,0 +1,11 @@
+{
+  "id": "fold",
+  "name": "Fold Engine",
+  "lede": "A flat star chart folds up crease by crease into a twelve-sided solid. The last seam brings the two ends of a route together, and a probe steps across. The chart opens out again with the probe at the far end.",
+  "depth": [
+    "The sheet is twelve real cells on real hinges. Shut, it has no gaps.",
+    "One side of the sheet is pale and the other is amber, so you can see which way each cell faces.",
+    "The solid lifts toward you as it closes, and the well under it deepens with its weight."
+  ],
+  "beats": [["Flat chart", 0.3], ["Cells fold", 2.8], ["Halves close", 4.8], ["Probe crosses", 5.7], ["Solid turns", 7.2], ["Opens out", 9], ["Settles", 11.3]]
+}
