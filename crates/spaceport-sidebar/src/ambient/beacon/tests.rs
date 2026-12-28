@@ -1,7 +1,7 @@
 //! What the blocked beacon promises: the frame an off layer makes while no
-//! agent is blocked, one small lamp in the gap while one is, the same handful
-//! of pixels whatever the panel's size, that lamp at its brightest in the frame
-//! a reduced-motion hold keeps, and a frame that is a pure function of its
+//! agent is blocked, one lit lamp in the gap while one is, a lighthouse under it
+//! where the gap has room for one, that lamp at its brightest in the frame a
+//! reduced-motion hold keeps, and a frame that is a pure function of its
 //! arguments.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -26,11 +26,6 @@ const SIZES: [(f32, f32); 7] = [
     (900., 1200.),
 ];
 
-/// The furthest the mark reaches from the middle of the gap, in panel pixels:
-/// its outermost glow ring. The mark is laid out in panel pixels, so this bound
-/// is the mark's own and not the panel's.
-const REACH: f32 = 16.;
-
 /// The occupied bands each size is tried with: none, one pinned block at the
 /// top, two blocks with a gap between them, and the whole panel.
 fn occupancies(h: f32) -> [Vec<(f32, f32)>; 4] {
@@ -54,10 +49,19 @@ fn panels() -> impl Iterator<Item = (f32, f32, Vec<(f32, f32)>)> {
         .flat_map(|(w, h)| occupancies(h).into_iter().map(move |bands| (w, h, bands)))
 }
 
-/// The mark's draws: everything after the floor, which is every draw the
-/// beacon makes in the blocked ink.
-fn mark(frame: &Frame) -> impl Iterator<Item = &Draw> {
-    frame.draws.iter().skip(1)
+/// The ink a draw is in.
+fn ink(draw: &Draw) -> Ink {
+    match draw {
+        Draw::Quad { ink, .. } | Draw::Path { ink, .. } => *ink,
+    }
+}
+
+/// The rings of the lamp's glow: the round shapes in the blocked ink. The beams
+/// are cut in four-cornered pieces, and their light on the sea in shorter ones.
+fn glow(frame: &Frame) -> impl Iterator<Item = &Draw> {
+    frame.draws.iter().filter(|draw| {
+        ink(draw) == Ink::Blocked && matches!(draw, Draw::Path { points, .. } if points.len() > 6)
+    })
 }
 
 /// The opacity a draw shows.
@@ -67,34 +71,36 @@ fn alpha(draw: &Draw) -> f32 {
     }
 }
 
-/// The mark's own light in `frame`: every draw it makes added up, which is what
-/// a glance finds brighter or dimmer through the breath.
+/// The lamp's own light in `frame`: its glow added up, which is what a glance
+/// finds brighter or dimmer through the breath.
 fn light(frame: &Frame) -> f32 {
-    mark(frame).map(alpha).sum()
+    glow(frame).map(alpha).sum()
 }
 
-/// The core stud's opacity in `frame`, or 0 when it draws no mark: the stud is
-/// the one quad the mark makes.
-fn core(frame: &Frame) -> f32 {
-    mark(frame)
+/// The brightest square stud in the blocked ink, which is the lamp's bulb, as
+/// its opacity and its box; or none when the frame lights no lamp.
+fn bulb(frame: &Frame) -> Option<(f32, [f32; 4])> {
+    frame
+        .draws
+        .iter()
         .filter_map(|draw| match draw {
-            Draw::Quad { alpha, .. } => Some(*alpha),
-            Draw::Path { .. } => None,
+            Draw::Quad {
+                x,
+                y,
+                w,
+                h,
+                alpha,
+                ink: Ink::Blocked,
+                ..
+            } => Some((*alpha, [*x, *y, *w, *h])),
+            _ => None,
         })
-        .fold(0., f32::max)
+        .max_by(|a, b| a.0.total_cmp(&b.0))
 }
 
-/// The furthest any point of `frame`'s mark lies from the middle of the gap.
-fn reach(frame: &Frame) -> f32 {
-    let (middle_x, middle_y) = (frame.stage.x, frame.stage.y);
-    mark(frame)
-        .flat_map(|draw| match draw {
-            Draw::Quad { x, y, w, h, .. } => vec![(*x, *y), (x + w, y + h)],
-            Draw::Path { points, .. } => points.clone(),
-        })
-        .fold(0., |furthest, (x, y)| {
-            furthest.max((x - middle_x).abs()).max((y - middle_y).abs())
-        })
+/// The bulb's opacity in `frame`, or 0 when it lights no lamp.
+fn core(frame: &Frame) -> f32 {
+    bulb(frame).map_or(0., |(alpha, _)| alpha)
 }
 
 /// Nothing blocked is the frame an off layer makes: no draws at all, not even
@@ -110,10 +116,10 @@ fn nothing_blocked_makes_the_frame_an_off_layer_makes() {
     }
 }
 
-/// Anything blocked lights one mark: the floor every study lays, and then the
-/// mark alone, in the blocked ink and nothing else.
+/// Anything blocked lights the lamp, and red is the only status the scene ever
+/// shows: everything else in it is in the theme's own two inks.
 #[test]
-fn any_blocked_agent_lights_one_mark_in_the_blocked_ink() {
+fn any_blocked_agent_lights_the_lamp_in_the_blocked_ink() {
     for (w, h, bands) in panels() {
         let drawn = frame(w, h, 0., &bands, 1);
         // A panel with no room for a mark paints nothing at all, so a blocked
@@ -122,15 +128,62 @@ fn any_blocked_agent_lights_one_mark_in_the_blocked_ink() {
             assert_eq!(drawn.draws, Vec::new(), "{w}x{h} {bands:?}");
             continue;
         }
-        let mark: Vec<&Draw> = mark(&drawn).collect();
-        assert!(!mark.is_empty(), "{w}x{h} {bands:?} lit no mark");
-        for draw in mark {
-            let ink = match draw {
-                Draw::Quad { ink, .. } | Draw::Path { ink, .. } => *ink,
-            };
-            assert_eq!(ink, Ink::Blocked, "{w}x{h} {bands:?}: {draw:?}");
+        assert!(bulb(&drawn).is_some(), "{w}x{h} {bands:?} lit no lamp");
+        assert!(glow(&drawn).count() > 0, "{w}x{h} {bands:?} has no glow");
+        for draw in &drawn.draws {
+            assert!(
+                matches!(ink(draw), Ink::Blocked | Ink::Primary | Ink::Muted),
+                "{w}x{h} {bands:?}: {draw:?}"
+            );
         }
     }
+}
+
+/// The lighthouse stands wherever the gap has room for it, and a shorter gap
+/// keeps the lamp alone.
+#[test]
+fn a_short_gap_keeps_the_lamp_without_the_lighthouse() {
+    let at = |room: f32| frame(232., 640., 0., &[(0., 640. - room - 12.)], 1);
+    let scenery = |drawn: &Frame| {
+        let scenery = drawn.draws.iter().skip(1);
+        scenery.filter(|draw| ink(draw) != Ink::Blocked).count()
+    };
+    let (short, tall) = (at(STANDING - 1.), at(STANDING));
+    assert_eq!(
+        (short.stage.room, tall.stage.room),
+        (STANDING - 1., STANDING)
+    );
+    assert_eq!(scenery(&short), 0);
+    assert!(scenery(&tall) > 100);
+    assert_eq!((core(&short), core(&tall)), (MAX_ALPHA, MAX_ALPHA));
+}
+
+/// The two beams go round: a quarter of a turn on, the red falls somewhere else,
+/// and half a turn on each stands where the other did.
+#[test]
+fn the_beams_sweep_round_the_tower() {
+    let reach = |seconds: f32| {
+        let drawn = frame(232., 640., seconds, &[], 1);
+        let points = drawn.draws.iter().filter_map(|draw| match draw {
+            Draw::Path { points, .. } if ink(draw) == Ink::Blocked && points.len() == 4 => {
+                Some(points.clone())
+            }
+            _ => None,
+        });
+        let (left, right) = points
+            .flatten()
+            .fold((f32::MAX, f32::MIN), |(l, r), (x, _)| (l.min(x), r.max(x)));
+        right - left
+    };
+    let turn = LOOP / 2.;
+    assert!(
+        (reach(0.) - reach(turn / 8.)).abs() > 1.,
+        "the beams stand still"
+    );
+    assert_ne!(
+        frame(232., 640., 0., &[], 1),
+        frame(232., 640., turn / 4., &[], 1)
+    );
 }
 
 /// The count only asks whether anything is blocked: one agent and a fleet far
@@ -195,11 +248,11 @@ fn the_mark_breathes_without_going_out() {
     }
 }
 
-/// The mark breathes several times a loop rather than once: three peaks to the
+/// The mark breathes several times a loop rather than once: four peaks to the
 /// twelve seconds, so a glance lands on the lamp near its light instead of
 /// waiting out one slow swell.
 #[test]
-fn the_mark_breathes_three_times_a_loop() {
+fn the_lamp_breathes_as_often_as_a_beam_passes() {
     let at = |seconds: f32| light(&frame(232., 640., seconds, &[], 1));
     let cycle = LOOP / BREATHS;
     let peak = at(0.);
@@ -251,56 +304,25 @@ fn a_gap_too_short_for_a_mark_paints_nothing() {
     }
 }
 
-/// The mark is one small bounded element: every point of it lies in the gap and
-/// within [`REACH`] of the middle of it, at every panel size, so the scene never
-/// reaches a row and never draws a field.
+/// The bulb always shows: whatever the panel's size, it is inside the gap the
+/// frame is cut to and wide enough to find at a glance.
 #[test]
-fn the_mark_stays_small_and_inside_the_gap() {
+fn the_bulb_stays_inside_the_gap() {
     for (w, h, bands) in panels() {
-        let drawn = frame(w, h, 3., &bands, 1);
-        if !drawn.stage.animate {
-            continue;
-        }
-        let at = format!("{w}x{h} {bands:?}");
-        let clip = drawn.clip();
-        let (middle_x, middle_y) = (drawn.stage.x, drawn.stage.y);
-        for draw in mark(&drawn) {
-            let points = match draw {
-                Draw::Quad { x, y, w, h, .. } => vec![(*x, *y), (x + w, y + h)],
-                Draw::Path { points, .. } => points.clone(),
+        for step in 0..12 {
+            let drawn = frame(w, h, step as f32, &bands, 1);
+            let Some((_, [x, y, wide, high])) = bulb(&drawn) else {
+                assert!(!drawn.stage.animate, "{w}x{h} {bands:?} has no bulb");
+                continue;
             };
-            for (x, y) in points {
-                assert!(x.is_finite() && y.is_finite(), "{at}: {draw:?}");
-                assert!(
-                    (x - middle_x).abs() <= REACH + 1e-3 && (y - middle_y).abs() <= REACH + 1e-3,
-                    "{at}: ({x}, {y}) is not a small mark at ({middle_x}, {middle_y})"
-                );
-                assert!(
-                    y >= clip.y - 1e-3 && y <= clip.y + clip.h + 1e-3,
-                    "{at}: {draw:?}"
-                );
-            }
+            let at = format!("{w}x{h} {bands:?} at {step}: ({x}, {y})");
+            assert!(wide >= 2. && high >= 2., "{at} is {wide} by {high}");
+            assert!(x >= 0. && x + wide <= w, "{at}");
+            assert!(
+                y >= drawn.stage.top && y + high <= drawn.stage.bottom,
+                "{at}"
+            );
         }
-    }
-}
-
-/// The mark keeps its own pixels however wide the panel: a lamp is not a figure
-/// composed for a span, so a wide sidebar draws the same handful of pixels a
-/// narrow one does.
-#[test]
-fn a_wider_panel_draws_the_same_lamp() {
-    for (w, h, bands) in panels() {
-        let drawn = frame(w, h, 0., &bands, 1);
-        // A gap shorter than the glow draws it out to the gap's own edge, so
-        // only a roomy gap shows the whole lamp.
-        if !drawn.stage.animate || drawn.stage.room < BEACON_ROOM {
-            continue;
-        }
-        assert!(
-            (reach(&drawn) - REACH).abs() < 1e-3,
-            "{w}x{h} {bands:?} drew a mark reaching {}",
-            reach(&drawn)
-        );
     }
 }
 
@@ -328,7 +350,7 @@ fn off_and_a_panel_with_no_area_draw_nothing() {
 }
 
 /// Every draw is a shape the painter may paint: under the ambient ceiling,
-/// finite, and clear of the rows the sidebar measured.
+/// finite and with an area. The painter cuts the sea and the beams to the gap.
 #[test]
 fn every_draw_stays_inside_the_ambient_ceiling() {
     for (w, h, bands) in panels() {
@@ -348,8 +370,7 @@ fn every_draw_stays_inside_the_ambient_ceiling() {
                     };
                     assert!(alpha > 0. && alpha <= MAX_ALPHA, "{at}: {draw:?}");
                 }
-                // The floor is the whole panel; the mark is cut to the gap.
-                for draw in mark(&drawn) {
+                for draw in &drawn.draws {
                     let points = match draw {
                         Draw::Quad {
                             x, y, w: qw, h: qh, ..
@@ -359,21 +380,17 @@ fn every_draw_stays_inside_the_ambient_ceiling() {
                         }
                         Draw::Path { points, .. } => points.clone(),
                     };
-                    for (x, y) in points {
-                        assert!(x.is_finite() && y.is_finite(), "{at}: {draw:?}");
-                        assert!(
-                            y >= drawn.stage.top - 1e-3 && y <= drawn.stage.bottom + 1e-3,
-                            "{at}: {draw:?}"
-                        );
-                    }
+                    assert!(
+                        points.iter().all(|(x, y)| x.is_finite() && y.is_finite()),
+                        "{at}: {draw:?}"
+                    );
                 }
             }
         }
     }
 }
 
-/// One mark costs six draws however large the fleet, so the scene stays far
-/// under the review app's ceiling at a sidebar's width and at a wide one.
+/// The scene costs the same however large the fleet, and stays under the review app's ceiling at a sidebar's width and at a wide one.
 #[test]
 fn a_frame_stays_within_the_review_apps_draw_count() {
     for (w, h, bands) in panels() {

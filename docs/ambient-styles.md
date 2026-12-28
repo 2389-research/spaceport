@@ -24,7 +24,7 @@ crates/spaceport-settings/src/sidebar_style.rs   the enum, its spellings and its
 crates/spaceport-settings/src/ambient_colours.rs the ambient_colour_studies list and the one colours rule
 crates/spaceport-sidebar/src/ambient.rs          the layer: loop, inks, floor, the painter
 crates/spaceport-sidebar/src/ambient/study.rs    which scene a style asks for: a study, the beacon, the garden or the weather
-crates/spaceport-sidebar/src/ambient/beacon.rs   the beacon: one lamp, lit only while an agent is blocked
+crates/spaceport-sidebar/src/ambient/beacon.rs   the beacon: a lamp lit only while an agent is blocked, and the lighthouse under it
 crates/spaceport-sidebar/src/ambient/fleet.rs    what a scene may read about the fleet; the fleet weather's lattice and frame
 crates/spaceport-sidebar/src/ambient/garden.rs   the garden: one creature for each agent
 crates/spaceport-sidebar/src/ambient/garden/    the planted bed and its creatures, and the playfield that takes the pointer
@@ -121,7 +121,7 @@ in the ink its row's dot is drawn in.
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
-| Beacon | `beacon` | One small lamp in the gap, breathing in the blocked status ink while any agent is blocked, and nothing at all while none is. |
+| Beacon | `beacon` | A lighthouse on a rock in a night sea while any agent is blocked, its lamp and its two turning beams in the blocked status ink and nothing else in it. A gap under 72 px shows the lamp alone. Nothing at all is drawn while no agent is blocked. |
 | Garden | `garden` | A planted bed that runs back to a fence, with one creature for each agent: working ones run about and kick up dust, idle ones doze under a drifting z, blocked ones stand and wave a paw over a ring that swells, and done ones sit dim beside a sprout. A breeze crosses it once a loop. Hovering a creature rings it; clicking one opens its row. |
 | Fleet Weather | `weather` | A country in relief with one weather system for each counted agent: working ones are cyclones, blocked ones thunderheads that strike the ground, idle ones fair clouds and done ones suns gone down. Storms press hollows into the ground and cyclones lift it. A fleet past the 24 slots folds its extra agents into the light of the slots their state holds. |
 
@@ -730,8 +730,8 @@ What the checks cover:
   either reference side is untouched
   (`ambient::palette::tests`, `ambient::tests::every_style_draws_the_theme_s_inks_by_default`).
   The beacon's own tests (`ambient::beacon::tests`) pin its four promises: a
-  clear fleet draws the frame an off layer makes, any blocked agent lights one
-  bounded mark, the frame a reduced-motion hold keeps is the full mark, and the
+  clear fleet draws the frame an off layer makes, any blocked agent lights the
+  lamp inside the gap, the frame a reduced-motion hold keeps is the full mark, and the
   count only asks whether anything is blocked.
 - `cargo test -p spaceport-sidebar --lib ambient::fleet` pins the fleet reading
   and the fleet weather: the counts read the states and nothing else, the same
@@ -790,7 +790,7 @@ Every style is being redesigned in 3D. When a style's 3D version
 lands, update its handoff design to match. Do not hold the 3D version to the old
 geometry.
 
-- Redesigned so far: Phase Lock, Xenotype, Fleet Weather and Garden. No parity package covers them.
+- Redesigned so far: Phase Lock, Xenotype, Beacon, Fleet Weather and Garden. No parity package covers them.
 - The parity packages cover the Duty Cycle, Far Reach, Night Shift and Nearfield.
   When you redesign one of their styles, update its package and fixtures in the
   same piece of work, so `just ambient-parity` checks the new design.

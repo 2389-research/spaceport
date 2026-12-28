@@ -22,9 +22,23 @@
 
 use super::{
     Frame,
-    draw::{self, Draw, Ink, Part},
+    draw::{self, Draw, G, Ink, Part},
     stage::{self, Stage, TAU},
 };
+
+mod lighthouse;
+
+/// The shortest gap the lighthouse stands in, in panel pixels. A shorter one
+/// shows its lamp alone.
+const STANDING: f32 = 72.;
+
+/// The panel and the gap the lighthouse is composed for, and the most it grows
+/// past them.
+const COMPOSED: (f32, f32) = (196., 214.);
+const LARGEST: f32 = 1.7;
+
+/// The hairline the lighthouse's strokes are drawn at.
+const CONTROL: f32 = 0.5;
 
 /// The mark's glow: four rings, each the radius in panel pixels it is filled
 /// out to and the share of the ambient ceiling it shows, so the lamp reads as a
@@ -46,10 +60,10 @@ const LIT: f32 = 1.;
 /// breathes without ever reading as clear.
 const DIM: f32 = 0.75;
 
-/// The breaths the mark takes in one turn of the loop: three to the twelve
+/// The breaths the mark takes in one turn of the loop: four to the twelve
 /// seconds, so a glance lands on the lamp near its light rather than in the
 /// trough of one slow swell.
-const BREATHS: f32 = 3.;
+const BREATHS: f32 = 4.;
 
 /// The frame the beacon makes in a `w` by `h` panel, `seconds` into the loop,
 /// for the sidebar's occupied `bands` and the `blocked` agents the daemon's
@@ -105,7 +119,24 @@ pub fn frame_retaining_in(
         alpha: crate::ambient::FLOOR,
         part: Part::Floor,
     });
-    mark(stage, seconds, &mut draws);
+    if stage.room < STANDING {
+        mark(stage, seconds, &mut draws);
+        return Frame { stage, draws };
+    }
+    let size = (w / COMPOSED.0).min(stage.room / COMPOSED.1).min(LARGEST);
+    let q = TAU * stage::phase(seconds);
+    let figure = Stage {
+        scale_x: size,
+        scale_y: size,
+        ..stage
+    };
+    lighthouse::plot(
+        &mut G::new(0, w, seconds, CONTROL, figure, &mut draws),
+        q,
+        (0.5 * w / size, 0.5 * stage.room / size),
+        breathe(q),
+        CORE / size,
+    );
     Frame { stage, draws }
 }
 
