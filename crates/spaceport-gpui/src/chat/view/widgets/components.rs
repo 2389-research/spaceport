@@ -99,15 +99,11 @@ impl SpaceportWindow {
             _ => None,
         };
         let request = card.request.clone();
-        let pane_id = card.request.target.pane_id.clone();
         let name = control.name.to_owned();
         let group =
             (!control.label.is_empty()).then(|| SharedString::from(control.label.to_owned()));
-        let listener = cx.listener(move |this: &mut Self, index: &usize, window, cx| {
+        let listener = cx.listener(move |this: &mut Self, index: &usize, _, cx| {
             this.change_widget(&request, &name, Value::Text(values[*index].clone()), cx);
-            // The strip takes the keyboard when it is clicked, so a pick in a
-            // card hands it back to the chat input, where it was before.
-            this.focus_chat(&pane_id, window, cx);
         });
         let choice = choices::strip(
             theme,

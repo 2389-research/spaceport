@@ -591,36 +591,34 @@ fn active_descendant(tree: &str) -> &str {
 }
 
 #[gpui::test]
-fn arrow_keys_move_to_the_neighbouring_enabled_choice_in_both_looks(cx: &mut TestAppContext) {
-    for look in [StripLook::Framed, StripLook::Inline] {
-        let picked = Rc::new(Cell::new(None));
-        let shown = picked.clone();
-        let (_, cx) = cx.add_window_view(move |_, _| Arrows {
-            look,
-            picked: shown,
-            selected: 0,
-        });
-        focus_strip(cx);
-        let press = |cx: &mut VisualTestContext, key: &str| {
-            cx.simulate_keystrokes(key);
-            cx.run_until_parked();
-            draw(cx);
-            picked.take()
-        };
-        // Right skips the disabled middle option, and wraps at the end.
-        assert_eq!(press(cx, "right"), Some(2), "{look:?} right");
-        assert_eq!(press(cx, "right"), Some(0), "{look:?} wraps to the first");
-        // Left goes back the same way, skipping the disabled option.
-        assert_eq!(press(cx, "left"), Some(2), "{look:?} left");
-    }
-}
-
-#[gpui::test]
-fn a_click_gives_the_strip_the_keyboard_for_its_arrows(cx: &mut TestAppContext) {
+fn arrow_keys_move_to_the_neighbouring_enabled_choice_in_the_framed_strip(cx: &mut TestAppContext) {
     let picked = Rc::new(Cell::new(None));
     let shown = picked.clone();
     let (_, cx) = cx.add_window_view(move |_, _| Arrows {
-        look: StripLook::Inline,
+        look: StripLook::Framed,
+        picked: shown,
+        selected: 0,
+    });
+    focus_strip(cx);
+    let press = |cx: &mut VisualTestContext, key: &str| {
+        cx.simulate_keystrokes(key);
+        cx.run_until_parked();
+        draw(cx);
+        picked.take()
+    };
+    // Right skips the disabled middle option, and wraps at the end.
+    assert_eq!(press(cx, "right"), Some(2), "right");
+    assert_eq!(press(cx, "right"), Some(0), "wraps to the first");
+    // Left goes back the same way, skipping the disabled option.
+    assert_eq!(press(cx, "left"), Some(2), "left");
+}
+
+#[gpui::test]
+fn a_click_gives_the_framed_strip_the_keyboard_for_its_arrows(cx: &mut TestAppContext) {
+    let picked = Rc::new(Cell::new(None));
+    let shown = picked.clone();
+    let (_, cx) = cx.add_window_view(move |_, _| Arrows {
+        look: StripLook::Framed,
         picked: shown,
         selected: 0,
     });
@@ -635,6 +633,28 @@ fn a_click_gives_the_strip_the_keyboard_for_its_arrows(cx: &mut TestAppContext) 
     cx.simulate_keystrokes("right");
     cx.run_until_parked();
     assert_eq!(picked.take(), Some(2));
+}
+
+/// The inline look is a chat card's buttons: a click picks an option and
+/// leaves the keyboard where it was, and the arrows pick nothing there.
+#[gpui::test]
+fn a_click_on_an_inline_strip_leaves_the_keyboard_alone(cx: &mut TestAppContext) {
+    let picked = Rc::new(Cell::new(None));
+    let shown = picked.clone();
+    let (_, cx) = cx.add_window_view(move |_, _| Arrows {
+        look: StripLook::Inline,
+        picked: shown,
+        selected: 0,
+    });
+    draw(cx);
+    draw(cx);
+    let two = bounds(cx, "arrow-2").center();
+    cx.simulate_click(two, Default::default());
+    cx.run_until_parked();
+    assert_eq!(picked.take(), Some(2), "the click picked the option");
+    cx.simulate_keystrokes("left");
+    cx.run_until_parked();
+    assert_eq!(picked.take(), None, "the inline look takes no arrow keys");
 }
 
 #[gpui::test]

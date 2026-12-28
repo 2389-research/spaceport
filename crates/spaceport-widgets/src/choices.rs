@@ -27,12 +27,13 @@ pub enum StripLook {
 }
 
 /// A strip of options where at most one is chosen. The strip is a
-/// `Role::RadioGroup`, named when its caller names the row it sits in, and a
-/// tab stop while it is enabled: the arrows move to the neighbouring enabled
-/// option and report its index as a click does, and the chosen option is the
-/// group's active descendant while the strip holds the keyboard. The strip
-/// never stores a selection: a pick reports its index, and the caller decides
-/// what that pick means.
+/// `Role::RadioGroup`, named when its caller names the row it sits in. The
+/// framed Settings strip is also a tab stop while it is enabled: the arrows
+/// move to the neighbouring enabled option and report its index as a click
+/// does, and the chosen option is the group's active descendant while the
+/// strip holds the keyboard. The inline look (a chat card's buttons) leaves
+/// the keyboard where it is. The strip never stores a selection: a pick
+/// reports its index, and the caller decides what that pick means.
 #[allow(
     clippy::too_many_arguments,
     reason = "2026-12-19: the settled choice-strip API names identity, look, state and options"
@@ -52,22 +53,26 @@ pub fn strip(
     let on_pick = Rc::new(on_pick);
     let ring = focus::ring(theme);
     let pickable: Vec<bool> = options.iter().map(|choice| choice.enabled).collect();
-    // The strip that holds the keyboard: the options, their group role and
-    // the ring. It is a child of the frame a press stops at, so a click
-    // focuses this before the frame keeps the press from the surface beneath
-    // it.
+    // The framed Settings strip is the one that holds the keyboard: the
+    // options, their group role, a tab stop with the ring, and the arrows.
+    // The inline look is a chat card's buttons, where the keyboard belongs to
+    // the composer; it keeps the group role and names its options, and a
+    // click there never takes the keys. The strip is a child of the frame a
+    // press stops at, so a click focuses this before the frame keeps the
+    // press from the surface beneath it.
+    let framed = look == StripLook::Framed;
     let frame_id = ElementId::Name(format!("{id}-strip").into());
     let frame = div()
         .id(frame_id)
         .flex()
         .flex_wrap()
         .min_w_0()
-        .when(look == StripLook::Inline, |frame| frame.gap(px(6.)))
+        .when(!framed, |frame| frame.gap(px(6.)))
         .when(!options.is_empty(), |frame| {
             frame
                 .role(Role::RadioGroup)
                 .when_some(group, |frame, name| frame.aria_label(name))
-                .when(enabled, |frame| {
+                .when(enabled && framed, |frame| {
                     let pick = on_pick.clone();
                     frame
                         .tab_index(0)
