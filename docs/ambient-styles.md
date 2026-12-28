@@ -229,14 +229,14 @@ Sixteen instruments in four groups of four, from the Exo Array handoff.
 
 | Group | Style | Config spelling | What it draws |
 | --- | --- | --- | --- |
-| Optics | Wayfinder | `wayfinder` | A survey globe turns beneath three arcing routes, and tracking points pass over the illuminated coastlines. |
-| Optics | Vigil | `vigil` | A synthetic iris samples the field in narrow radial strips, and two calipers measure the pupil as it contracts. |
-| Optics | Occultation | `occultation` | A dark transit cuts a sharp crescent out of the illuminated disc, and a comb below records how much light remains. |
-| Optics | Parallax | `parallax` | Successive frames of a rotating corridor converge on a distant vanishing point, and depth marks travel toward the observer. |
-| Xenobiology | Facsimile | `facsimile` | A biometric scanner reconstructs a long, unfamiliar face out of stacked sections that turn with the loop. |
-| Xenobiology | Splice | `splice` | Two linked molecular rails wind round a common axis while a reader advances along their rungs. |
-| Xenobiology | Colony | `colony` | A field of moving nuclei repartitions a translucent membrane, each nucleus keeping the convex cell its distance to every neighbour gives it. |
-| Xenobiology | Peristalsis | `peristalsis` | A chain of articulated plates bends round a travelling contraction, and light races along the nerve cords either side of it. |
+| Optics | Wayfinder | `wayfinder` | A globe with raised land sits in a compass ring while the needle hunts out three bearings, and a route lands on each waypoint. |
+| Optics | Vigil | `vigil` | An armoured mechanical eye follows a spark, its pupil narrows between calipers, and its plated lids snap shut on it. |
+| Optics | Occultation | `occultation` | A ringed world orbits its star as the camera sinks into the orbit, until a total eclipse points its shadow at the viewer. |
+| Optics | Parallax | `parallax` | A winding hall of square gates falls into line, and a cube runs down it past the viewer. |
+| Xenobiology | Facsimile | `facsimile` | Two climbing heads build a face slab by slab; it opens its eyes, looks and blinks, then slides apart. |
+| Xenobiology | Splice | `splice` | Jaws read down a double helix and cut it, and a new turn swings in and is welded home. |
+| Xenobiology | Colony | `colony` | A dish of living columns surrounds a queen who swells and divides, sending a wave out to the rim. |
+| Xenobiology | Peristalsis | `peristalsis` | A look down a gullet as a lump drops past and the folds clench behind it and drive it down. |
 | Signals | Switchyard | `switchyard` | Packets cross a dense bundle of curved signal paths between two banks of sockets, and the output meters answer each arrival. |
 | Signals | Lexicon | `lexicon` | Three curved drums carry a constructed alphabet past a reading gate, and one glyph from each drum is enlarged along the centreline. |
 | Signals | Cymatics | `cymatics` | A rosette of standing waves splits into lobes and recombines, while a second trace shows the counter-rotating harmonic. |
@@ -257,13 +257,13 @@ handoff measured them at and the three slots stay empty.
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
-| Branchia | `branchia` | A gill graft opens rib by rib, each a little later than its neighbour, and two return vessels fill with the lag between the banks. |
-| Detent | `detent` | Three shoes follow an iris seal as it opens, and the short bright arcs mark the travel left in each bearing. |
-| Caduceus | `caduceus` | A collar travels along a twisted specimen and widens as the warming front passes, the extra combs showing where the culture has separated. |
-| Sounding | `sounding` | A stylus rides a pressure wave across a bed of silt, and the lateral traces record the two banks it passes between. |
-| Selvage | `selvage` | A tension pulse travels between two opposed combs, the brightest filament following the carriage. |
-| Umbra | `umbra` | An occulting plate rocks across a lamp, and petals of scattered light reveal the unclean edge of the shade. |
-| Assay | `assay` | A thin sheet of light crosses a tilted lattice, and each facet sends a sample to the receiving comb. |
+| Branchia | `branchia` | A gill graft on a bowed arch: two ranks of thin blades part and close in a wave, and blood runs out along each blade and home again. |
+| Detent | `detent` | An airlock door seen off its axis: the bolts draw, three thick shoes slide behind the housing, and a lit tunnel shows until they come home. |
+| Caduceus | `caduceus` | Two solid strands turn in a leaning glass tube, and a heater ring that travels its length swells them apart and parts the rungs. |
+| Sounding | `sounding` | A sonar bell is towed over a drowned valley, its fan lighting one line of the bed at a time, and poles hold each depth until it passes again. |
+| Selvage | `selvage` | Straight stays strung between two hoops wind down to a waist and open again while a shuttle rides round them with its thread. |
+| Umbra | `umbra` | A lamp shines past a swinging shade onto a far screen, where the shadow and its fringes slide until a bright point shows in the middle of the dark. |
+| Assay | `assay` | A beam breaks inside a turning salt crystal, and its fan sweeps a ring of receivers that rise to meet it. |
 
 ### Far Reach
 
