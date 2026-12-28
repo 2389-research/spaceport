@@ -1,0 +1,12 @@
+{
+  "id": "muster",
+  "name": "Muster",
+  "lede": "A relay carrier holds station with its star decks threaded on one spine. A light drops down the spine to call the watch, and each arm's pods rise to answer in turn. Then the mast sends a ring out over the whole ship.",
+  "depth": [
+    "Every deck is a solid star seen from above, and the decks swing against each other.",
+    "The arm that points at you carries the first of the fleet, so blocked agents sit nearest.",
+    "A cutter circles the spine. It crosses in front, then slips behind.",
+    "Pods lift off the arms on their stems as they are called."
+  ],
+  "beats": [["The call starts at the top", 0.9], ["Upper deck answers", 2.4], ["Lower deck answers", 6.0], ["Last arm", 7.6], ["The mast rings out", 10.0]]
+}
