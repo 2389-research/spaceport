@@ -1,132 +1,414 @@
-//! Carillon: suspended watch bells rocking on a shared frame, a working shift
-//! driving their clappers out of phase and the bright arcs of a strike showing
-//! without a sound.
+//! Carillon: a great bell swings in its tower, seen from the floor below it.
 //!
-//! The gap's long axis fills with a hanging rank of bells, each drawn in a bay
-//! of its own and each with its own phase, so a single bell becomes a rank as
-//! the panel grows rather than the same bell drawn larger. Every counted agent
-//! is a mark along the row under the rank, spread evenly and never naming a
-//! pane, and a blocked agent's mark carries the keyline every Far Reach mark
-//! does.
+//! The bell rocks toward the viewer until its open mouth shows, and away until
+//! only its shoulder does. Its clapper runs ahead and meets the lip at the end
+//! of every swing. Each stroke throws a hoop of sound that widens as it falls
+//! down the tower, and the small bells hung on the tiers below swing as it
+//! passes them. The harder the fleet works, the higher the great bell is rung.
+//!
+//! Each counted agent is one of the small bells, its mark on the tag that hangs
+//! from the clapper, blocked first on the nearest tier.
 
-use super::support::{Bay, bays};
-use crate::ambient::bench::{
-    Arc, Bench, SIGN, arc, dot, light, line, path, peak, plate, rect, sample, ticks, turn,
+use super::deck::{Berth, berths, crew, finish};
+use super::depth::mix;
+use crate::ambient::{
+    bench::Bench,
+    draw::{G, Ink, Part},
+    space::{Cover, Pose, Space, V3, round},
+    stage::{TAU, clamp, fract, hash, ramp},
 };
-use crate::ambient::draw::{G, Ink, Part};
-use core::f64::consts::PI;
+use core::f32::consts::PI;
 
-/// How far a bell's frame leans either side of upright, as a share of the sway.
-const LEAN: f64 = 0.28;
-/// The pivot the bell swings about, in local units above its crown.
-const PIVOT: f64 = -66.;
-/// The bright arcs one strike is drawn as.
-const STRIKES: usize = 4;
-/// The steps a strike's arc is cut into: a rim seen across the rank is cut
-/// coarser than a lit body.
-const STRIKE_STEPS: usize = 13;
-/// The ticks cut down each strap.
-const STRAP_TICKS: usize = 10;
-/// The ribs drawn inside the bell's body, either side of its axis.
-const RIBS: i32 = 4;
-/// The stations along the bell's body its waist bands are cut at.
-const BANDS: [i32; 6] = [28, 34, 91, 97, 105, 111];
+/// The great bell from crown to lip: its radius and how far under the pivot.
+const PROFILE: [(f32, f32); 9] = [
+    (3., 11.),
+    (17., 12.),
+    (27., 19.),
+    (31., 34.),
+    (33.5, 52.),
+    (38., 68.),
+    (45., 80.),
+    (53., 90.),
+    (55., 97.),
+];
+const PANELS: usize = 20;
+/// Whole swings of the great bell in a loop, and when its clapper first meets
+/// the lip, as a share of the loop. It does so twice a swing.
+const SWINGS: f32 = 2.;
+const STROKE: f32 = 0.125;
+/// How far the clapper leans when it lies against the lip.
+const LIP: f32 = 0.54;
+/// How long one stroke's hoop takes to fall, as a share of the loop.
+const FALL: f32 = 0.3;
+/// Half the tower across and in depth.
+const WIDE: f32 = 95.;
+const DEEP: f32 = 44.;
 
 pub(super) fn plot(g: &mut G, bench: Bench) {
-    for bay in bays(bench, 220., 8) {
-        bell(g, bench, bay);
+    for berth in berths(bench, (330., 236.), (2, 4), (232., 232.)) {
+        Tower::at(g.t, bench.load() as f32, &berth).draw(g, &berth);
     }
 }
 
-/// One bell of the rank: its frame, the straps it hangs from, the body, the
-/// clapper that swings out of it and the marks along the row beneath.
-fn bell(g: &mut G, bench: Bench, bay: Bay) {
-    let (q, load) = (turn(g), bench.load());
-    // The bell is drawn in its own bay's frame, so the same numbers read the
-    // same way whichever way the rank is laid out.
-    let body = bench.inset((bay.x, bay.y), ((bay.step - 2.) / 207.).min(1.));
-    let lean = LEAN * body.sway(q, bay.i as f64, 2);
-    let (sin, cos) = lean.sin_cos();
-    // A point of the bell, swung about the frame it hangs from: the rank rocks
-    // together, and each bell's own phase pulls its clapper out of step.
-    let hung = move |x: f64, y: f64| (x * cos - y * sin, PIVOT + x * sin + y * cos);
-    line(g, body, (-96., -87.), (96., -87.), 0.54, 2.32, Ink::Primary);
-    for s in SIGN {
-        let strap = [
-            (s * 89., 91.),
-            (s * 89., -74.),
-            (s * 72., -87.),
-            (s * 47., -87.),
-            (s * 12., -67.),
-        ];
-        path(g, body, &strap, 0.46, 1.38, Ink::Primary);
-        g.part(Part::Hud, |g| {
-            for j in 0..STRAP_TICKS {
-                rect(
-                    g,
-                    body,
-                    (s * 92., j as f64 * 16. - 69.),
-                    (2., 7.),
-                    0.37,
-                    Ink::Muted,
-                );
-            }
-        });
-        // The strike: four arcs out from the bell's shoulder, their brightness
-        // the fleet's, each cut on its own share of the loop.
-        for k in 0..STRIKES {
-            let a = load * (0.11 + 0.43 * peak(4. * q + k as f64 * 0.42 + bay.i as f64));
-            let start = if s > 0. { -0.8 } else { PI - 0.8 };
-            arc(
-                g,
-                body,
-                Arc::of((s * 53., 47.), 20. + k as f64 * 8., start, 1.6).steps(STRIKE_STEPS),
-                a,
-                1.21,
-                Ink::Muted,
-            );
+/// One tower and its bells at one instant.
+struct Tower {
+    t: f32,
+    load: f32,
+    i: usize,
+    /// Half the tower's height.
+    tall: f32,
+    /// How large the great bell is cast.
+    cast: f32,
+    /// How many small bells hang, and the tiers they hang on.
+    n: usize,
+    tiers: usize,
+    pose: Pose,
+}
+
+impl Tower {
+    fn at(t: f32, load: f32, berth: &Berth) -> Self {
+        let q = TAU * t + 1.3 * berth.i as f32;
+        let tall = 0.86 * berth.half.1;
+        let n = berth.marks.len();
+        let cast = (tall / 152.).clamp(0.66, 1.2);
+        // A tier for every row of bells the room below the great one will take.
+        let room = 2. * tall - 132. * cast;
+        let most = ((room / 36.) as usize).max(1);
+        let tiers = ((n as f32 * room / 330.).sqrt().round() as usize).clamp(1, most.min(n.max(1)));
+        Self {
+            t: fract(t + 0.13 * berth.i as f32),
+            load,
+            i: berth.i,
+            tall,
+            cast,
+            n,
+            tiers,
+            pose: Pose::FRONT
+                .turned([1., 0., 0.], 0.2 + 0.05 * (q + 0.7).sin())
+                .turned([0., 1., 0.], 0.3 * q.sin()),
         }
     }
-    // The bell's own profile: the lip widens away from the crown, so the body
-    // reads as one cast shape rather than a barrel.
-    let side = |s: f64, t: f64| hung(s * (10. + 25. * t.sqrt() + 26. * t.powi(6)), 19. + t * 96.);
-    let mut outline = sample(20, |t, _| side(1., t));
-    outline.extend(sample(20, |t, _| side(-1., 1. - t)));
-    plate(g, body, &outline, 0.148, 0.6, Ink::Muted, 1.72);
-    for j in 0..=2 * RIBS {
-        let e = (j - RIBS) as f64 / RIBS as f64;
-        let rib = sample(14, |t, _| side(e, t));
-        path(g, body, &rib, 0.29, 0.93, Ink::Muted);
-    }
-    // The bands round the waist: six courses across the bell, each following the
-    // body's own lean.
-    for j in BANDS {
-        let t = (j as f64 - 19.) / 96.;
-        let band = sample(14, |z, _| {
-            let p = side(2. * z - 1., t);
-            (p.0, p.1 + 4. * (z * PI).sin())
-        });
-        path(g, body, &band, 0.52, 1.42, Ink::Primary);
-    }
-    let frame = [hung(-9., 19.), hung(-9., 0.), hung(9., 0.), hung(9., 19.)];
-    path(g, body, &frame, 0.57, 2., Ink::Primary);
-    stud(g, body, hung(0., 0.), 7.);
-    let clapper = hung(24. * body.sway(q, bay.i as f64 + 0.82, 3), 126.);
-    line(g, body, hung(0., 111.), clapper, 0.6, 2., Ink::Muted);
-    stud(g, body, clapper, 8.);
-    light(g, body, clapper, 6., 0.6, Ink::Muted);
-    // The row: one mark per counted agent, alternating heights so a full rank
-    // still reads as a row of marks rather than a bar.
-    ticks(g, body, bay.marks, 2.53, |_, _, t, j| {
-        (164. * t - 82., 82. + 10. * (j % 2) as f64)
-    });
-}
 
-/// A ring in the muted ink with a stud at its eye: the pin a bell's frame and
-/// its clapper swing from.
-fn stud(g: &mut G, bench: Bench, at: (f64, f64), r: f64) {
-    arc(g, bench, Arc::ring(at, r).steps(10), 0.54, 1., Ink::Muted);
-    dot(g, bench, at, 1.55, 0.6, Ink::Muted);
+    fn draw(&self, g: &mut G, berth: &Berth) {
+        let bell = self.bell();
+        let mut space = Space::behind(vec![Cover::Ball {
+            at: bell.place([0., 0., 58. * self.cast]),
+            r: 34. * self.cast,
+        }]);
+        self.motes(&mut space);
+        self.frame(&mut space);
+        self.wheel(&mut space);
+        self.great(&mut space, &bell);
+        self.sound(&mut space);
+        for j in 0..self.n {
+            self.small(&mut space, j);
+        }
+        let r = if self.n > 24 { 3. } else { 4.2 };
+        crew(g, berth.bench, space, berth.marks, r, |j| self.tag(j));
+    }
+
+    /// The height of the pivot the great bell turns on.
+    fn beam(&self) -> f32 {
+        -self.tall + 13.
+    }
+
+    /// How far the great bell has swung toward the viewer, in radians.
+    fn swing(&self) -> f32 {
+        mix(0.5, 1.02, self.load) * (SWINGS * TAU * self.t).sin()
+    }
+
+    /// The great bell's own axes: its Z runs down it from the pivot.
+    fn bell(&self) -> Pose {
+        self.pose
+            .moved([-6., self.beam(), 0.])
+            .turned([1., 0., 0.], -PI / 2. + self.swing())
+    }
+
+    /// How far the clapper leans off the bell's own axis: thrown across while
+    /// the bell turns, and lying on the lip from each stroke until it does.
+    fn clapper(&self) -> f32 {
+        let late = STROKE - 0.0938 / SWINGS;
+        LIP * (1.8 * (SWINGS * TAU * (self.t - late)).sin()).clamp(-1., 1.)
+    }
+
+    /// How long ago the bell last spoke, as a share of the time between strokes.
+    fn since(&self, delay: f32) -> f32 {
+        fract(2. * SWINGS * (self.t - STROKE - delay))
+    }
+
+    /// The great bell: its shell, its bands, the dark of its mouth and the
+    /// clapper in it.
+    fn great(&self, space: &mut Space, bell: &Pose) {
+        let c = self.cast;
+        let profile = PROFILE.map(|(r, z)| (c * r, c * z));
+        space.lathe(bell, &profile, PANELS, finish(Ink::Primary, 0.25, 0., 1.));
+        // The inside of the wall shows wherever the mouth is turned this way.
+        for pair in profile[3..].windows(2) {
+            for side in 0..PANELS {
+                let turn = |side: usize| TAU * side as f32 / PANELS as f32;
+                let wall = [
+                    bell.place(round(0.95 * pair[0].0, turn(side), pair[0].1)),
+                    bell.place(round(0.95 * pair[0].0, turn(side + 1), pair[0].1)),
+                    bell.place(round(0.95 * pair[1].0, turn(side + 1), pair[1].1)),
+                    bell.place(round(0.95 * pair[1].0, turn(side), pair[1].1)),
+                ];
+                let inward = bell.aim(round(-1., turn(side) + PI / PANELS as f32, 0.));
+                space.face(&wall, inward, 0.25, Ink::Muted);
+            }
+        }
+        space.inside(|space| {
+            for (band, a, width) in [
+                (2, 0.5, 1.2),
+                (3, 0.36, 0.9),
+                (5, 0.42, 1.),
+                (6, 0.55, 1.3),
+                (7, 0.4, 1.),
+            ] {
+                self.band(space, bell, profile[band], a, width);
+            }
+            let (r, z) = profile[8];
+            let ring = 1. - self.since(0.);
+            space.arc(bell, (r, z), (0., TAU), 0.6, 1.9 + ring, Ink::Primary);
+            space.arc(bell, (0.9 * r, z), (0., TAU), 0.4, 1., Ink::Muted);
+        });
+        self.ribs(space, bell, &profile);
+        let hung = bell
+            .moved([0., 0., 22. * c])
+            .turned([1., 0., 0.], self.clapper());
+        let rod = [hung.at, hung.place([0., 0., 70. * c])];
+        space.pipe(&rod, |_| 2.2 * c, 5, finish(Ink::Muted, 0.24, 0.5, 1.));
+        let ball = hung.moved([0., 0., 73. * c]);
+        space.ball(&ball, 8.5 * c, 8, finish(Ink::Muted, 0.25, 0.5, 1.));
+        let struck = (1. - 6. * self.since(0.)).max(0.);
+        space.lamp(ball.at, 12. + 22. * struck, 0.3 + 0.3 * struck, Ink::Muted);
+    }
+
+    /// The part of a band round the bell that the camera sees.
+    fn band(&self, space: &mut Space, bell: &Pose, (r, z): (f32, f32), a: f32, width: f32) {
+        const CUTS: usize = 24;
+        for n in 0..CUTS {
+            let p = |k: f32| TAU * (n as f32 + k) / CUTS as f32;
+            let points = [0., 0.5, 1.].map(|k| bell.place(round(r, p(k), z)));
+            if space.sees(points[1], bell.aim(round(1., p(0.5), 0.))) {
+                space.line(&points, a, width, Ink::Primary);
+            }
+        }
+    }
+
+    /// Lines cast down the shell, where the camera sees them.
+    fn ribs(&self, space: &mut Space, bell: &Pose, profile: &[(f32, f32)]) {
+        for rib in 0..10 {
+            let turn = TAU * rib as f32 / 10.;
+            for pair in profile[1..].windows(2) {
+                let [a, b] = [pair[0], pair[1]].map(|(r, z)| bell.place(round(r, turn, z)));
+                let out = bell.aim(round(0.94, turn, -0.34));
+                if space.sees(a, out) {
+                    space.line(&[a, b], 0.36, 1., Ink::Primary);
+                }
+            }
+        }
+    }
+
+    /// The headstock, the wheel that turns with the bell and the rope that runs
+    /// from its rim to the floor.
+    fn wheel(&self, space: &mut Space) {
+        let c = self.cast;
+        let oak = finish(Ink::Muted, 0.22, 0.5, 1.1);
+        let stock = self
+            .pose
+            .moved([0., self.beam(), 0.])
+            .turned([1., 0., 0.], self.swing());
+        space.block(&stock, [WIDE - 6., 4.5 * c, 5. * c], oak);
+        space.block(
+            &stock.moved([-6., 7. * c, 0.]),
+            [12. * c, 5. * c, 9. * c],
+            oak,
+        );
+        let hub = stock.moved([72., 0., 0.]).turned([0., 1., 0.], PI / 2.);
+        let r = 40. * c;
+        for (z, a) in [(-2.5, 0.45), (2.5, 0.58)] {
+            space.arc(&hub, (r, z), (0., TAU), a, 1.6, Ink::Muted);
+        }
+        space.arc(&hub, (0.86 * r, 0.), (0., TAU), 0.34, 1., Ink::Muted);
+        for spoke in 0..8 {
+            let turn = TAU * spoke as f32 / 8.;
+            let run = [
+                hub.place(round(5., turn, 0.)),
+                hub.place(round(r, turn, 0.)),
+            ];
+            space.line(&run, 0.46, 1.3, Ink::Muted);
+        }
+        // The rope leaves the rim at the back and is drawn down as it turns.
+        let drawn = 26. * c * self.swing();
+        let from = self.pose.place([72., self.beam(), -r]);
+        let foot = self.pose.place([72., self.tall - 16. + drawn, -r]);
+        let at = |f: f32| [0, 1, 2].map(|k| mix(from[k], foot[k], f));
+        space.curve((8, 1), at, 0.45, 1.2, Ink::Muted);
+        for knot in 0..4 {
+            let f = 0.94 - 0.02 * knot as f32;
+            space.dot(at(f), 4., 0.55, Ink::Muted);
+        }
+    }
+
+    /// The tower: four posts, the frame at its head and its foot, and a brace
+    /// across each side.
+    fn frame(&self, space: &mut Space) {
+        let tall = self.tall;
+        let wood = finish(Ink::Primary, 0.16, 0.42, 1.);
+        for x in [-1., 1.] {
+            for z in [-1., 1.] {
+                // Cut in lengths, so each is dimmed by what stands before it.
+                for part in 0..4 {
+                    let y = tall * (0.5 * part as f32 - 0.75);
+                    let post = self.pose.moved([WIDE * x, y, DEEP * z]);
+                    space.block(&post, [3.2, 0.25 * tall, 3.2], wood);
+                }
+            }
+            for y in [-tall, tall] {
+                let sill = self.pose.moved([WIDE * x, y, 0.]);
+                space.block(&sill, [3.2, 3.2, DEEP], wood);
+            }
+            let brace = [
+                [WIDE * x, -tall, -DEEP],
+                [WIDE * x, -tall + 1.6 * DEEP, DEEP],
+            ];
+            space.line(&brace.map(|p| self.pose.place(p)), 0.34, 1.2, Ink::Primary);
+        }
+        for z in [-1., 1.] {
+            for y in [-tall, tall] {
+                let sill = self.pose.moved([0., y, DEEP * z]);
+                space.block(&sill, [WIDE, 3.2, 3.2], wood);
+            }
+        }
+        for tier in 0..self.tiers {
+            let (y, z) = self.tier(tier);
+            let rail = self.pose.moved([0., y, z]);
+            space.block(
+                &rail,
+                [WIDE - 2., 1.9, 1.9],
+                finish(Ink::Muted, 0.2, 0.46, 1.),
+            );
+            for side in [-1., 1.] {
+                let arm = [[side * WIDE, y, z], [side * WIDE, y, DEEP]];
+                space.line(&arm.map(|p| self.pose.place(p)), 0.4, 1.4, Ink::Muted);
+            }
+        }
+    }
+
+    /// The height and the depth of tier `k`, the lowest first and nearest.
+    fn tier(&self, k: usize) -> (f32, f32) {
+        let head = self.beam() + 116. * self.cast;
+        let room = self.tall - 8. - head;
+        if self.tiers < 2 {
+            return (head + 0.24 * room, 10.);
+        }
+        let step = room / self.tiers as f32;
+        let up = k as f32 / (self.tiers - 1) as f32;
+        (self.tall - 4. - step * (k as f32 + 1.), mix(34., -26., up))
+    }
+
+    /// The tier small bell `j` hangs on, its place along it and how large it is.
+    fn place(&self, j: usize) -> (usize, f32, f32) {
+        let tier = j % self.tiers;
+        let on = (self.n - tier).div_ceil(self.tiers);
+        let step = (2. * WIDE - 16.) / on as f32;
+        let x = (j / self.tiers) as f32 - (on as f32 - 1.) / 2.;
+        let low = self.tier(0).0;
+        let (drop, most) = if self.tiers > 1 {
+            (low - self.tier(1).0, 13.)
+        } else {
+            (self.tall - low, 19.)
+        };
+        (tier, x * step, (0.4 * step).min(0.23 * drop).min(most))
+    }
+
+    /// The axes of small bell `j`: its Z runs down it. It swings when the hoop
+    /// of the last stroke reaches its tier, and dies away.
+    fn hung(&self, j: usize) -> Pose {
+        let (tier, x, r) = self.place(j);
+        let (y, z) = self.tier(tier);
+        let down = (y - self.beam()) / (2. * self.tall);
+        let since = self.since(FALL * down);
+        let rung = ramp(0., 0.06, since) * (1. - since).powi(3) * mix(0.35, 0.75, self.load);
+        let lean = rung * (3. * TAU * since + 0.4 * j as f32).sin();
+        self.pose
+            .moved([x, y + 0.16 * r, z])
+            .turned([1., 0., 0.], -PI / 2. + lean)
+    }
+
+    /// Where agent `j`'s mark hangs: on the tag under its bell.
+    fn tag(&self, j: usize) -> V3 {
+        let (_, _, r) = self.place(j);
+        self.hung(j).place([0., 0., 2.75 * r + 2.])
+    }
+
+    /// One small bell, and the cord its tag hangs by.
+    fn small(&self, space: &mut Space, j: usize) {
+        let (_, _, r) = self.place(j);
+        let pose = self.hung(j);
+        let cup = [(0.34, 0.12), (0.62, 0.38), (0.74, 1.05), (1.05, 1.72)];
+        let sides = if self.n > 16 { 6 } else { 9 };
+        let cast = cup.map(|(out, down)| (r * out, r * down));
+        space.lathe(&pose, &cast, sides, finish(Ink::Primary, 0.24, 0.5, 1.));
+        let cord = [pose.place([0., 0., 1.6 * r]), self.tag(j)];
+        space.line(&cord, 0.46, 1., Ink::Muted);
+        space.line(
+            &[pose.at, pose.place([0., 0., -0.16 * r])],
+            0.5,
+            1.6,
+            Ink::Muted,
+        );
+    }
+
+    /// The hoops each stroke throws down the tower, widening as they fall.
+    fn sound(&self, space: &mut Space) {
+        let level = self.pose.turned([1., 0., 0.], PI / 2.);
+        let strokes = (2. * SWINGS) as usize;
+        for stroke in 0..strokes {
+            for echo in 0..3 {
+                let late = 0.018 * echo as f32;
+                let gone = fract(self.t - STROKE - stroke as f32 / strokes as f32 - late) / FALL;
+                if gone >= 1. {
+                    continue;
+                }
+                let y = mix(self.beam() + 88. * self.cast, self.tall, gone);
+                let r = mix(46. * self.cast, 104., 1. - (1. - gone).powi(2));
+                let a = 0.9 * mix(0.6, 1., self.load) * ramp(0., 0.08, gone) * (1. - gone).sqrt();
+                let a = a / (1. + 0.7 * echo as f32);
+                space.arc(&level, (r, -y), (0., TAU), a, 1.8, Ink::Primary);
+            }
+        }
+    }
+
+    /// Dust shaken from the beams at every stroke, and the light it hangs in.
+    fn motes(&self, space: &mut Space) {
+        space.part(Part::Atmosphere, |space| {
+            for n in 0..34 {
+                let seed = |k: i32| hash(n + 50 * self.i as i32, k + 3);
+                let fall = fract(seed(1) + self.t);
+                let at = [
+                    2. * WIDE * (seed(2) - 0.5) + 5. * (TAU * (self.t + seed(3))).sin(),
+                    2. * self.tall * (fall - 0.5),
+                    2.6 * DEEP * (seed(4) - 0.5),
+                ];
+                let a = (0.3 + 0.3 * seed(5)) * clamp(6. * fall) * clamp(6. * (1. - fall));
+                space.dot(self.pose.place(at), 1.2 + 1.5 * seed(6), a, Ink::Primary);
+            }
+            for beam in 0..4 {
+                let x = -WIDE + 26. * beam as f32;
+                let lean = 0.55 * self.tall;
+                let light = [
+                    [x, -self.tall, -DEEP],
+                    [x + 15., -self.tall, -DEEP],
+                    [x + 32. + lean, self.tall, DEEP],
+                    [x + lean, self.tall, DEEP],
+                ];
+                let pose = self.pose;
+                let breath = 0.75 + 0.25 * (TAU * self.t + beam as f32).sin();
+                space.sheet(&light.map(|p| pose.place(p)), 0.07 * breath, Ink::Primary);
+            }
+        });
+    }
 }
 
 #[cfg(test)]
