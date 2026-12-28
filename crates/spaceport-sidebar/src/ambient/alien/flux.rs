@@ -9,6 +9,7 @@
 //! comes round to the window and the loop has no seam. The camera and the light
 //! are [`space`](super::super::space)'s.
 
+use super::super::strain;
 use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Sector, Space, V3, add, round},
@@ -55,7 +56,7 @@ const SPARKS: usize = 14;
 const EMBERS: usize = 28;
 
 pub(super) fn plot(g: &mut G) {
-    let stack = Stack::at(g.t, g.m);
+    let stack = Stack::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(stack.covers());
     stack.rails(&mut space);
     stack.decks(&mut space);
@@ -64,12 +65,15 @@ pub(super) fn plot(g: &mut G) {
     stack.landings(&mut space);
     stack.blast(&mut space);
     stack.embers(&mut space);
+    stack.strain(&mut space);
     space.draw(g);
 }
 
 /// The reactor at one instant.
 struct Stack {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     q: f32,
     /// The stack's frame, its Z axis up the stack.
     frame: Pose,
@@ -82,8 +86,9 @@ struct Stack {
 }
 
 impl Stack {
-    /// `t` of the way through the loop, with the review control at `m`.
-    fn at(t: f32, m: f32) -> Self {
+    /// `t` of the way through the loop, with the review control at `m` and the
+    /// machines under `load`.
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         // Shut, the stack is half as tall, so it comes forward to fill the room.
         let open = apart(t, 1);
@@ -103,14 +108,20 @@ impl Stack {
         ];
         let lit = ramp(LIGHTS, LIGHTS + 0.05, t) * (1. - ramp(BLOWS, BLOWS + 0.12, t));
         let beat = 0.5 - 0.5 * (TAU * (t - LIGHTS) / 0.0625).cos();
+        let rest = [-up[2], -up[1], -up[0], up[0], up[1], up[2]];
+        // Under load it burns through the whole loop, and the decks rattle on it.
+        let forced = 0.8 * load * (0.8 + 0.2 * (8. * q).cos());
         Self {
             t,
+            load,
             q,
             frame,
-            heights: [-up[2], -up[1], -up[0], up[0], up[1], up[2]],
+            heights: core::array::from_fn(|deck| {
+                rest[deck] + 1.8 * load * (11. * q + 2.1 * deck as f32).sin()
+            }),
             turns: core::array::from_fn(|deck| TAU * TURNS[deck] * spun(t, rank(deck))),
             window: ramp(LANDS[2] - 0.05, LANDS[2], t) * (1. - ramp(PARTS[2], PARTS[2] + 0.06, t)),
-            burn: lit * (0.72 + 0.28 * beat),
+            burn: (lit * (0.72 + 0.28 * beat)).max(forced),
         }
     }
 
@@ -462,6 +473,36 @@ impl Stack {
             let throat = self.frame.place([0., 0., mouth]);
             space.lamp(throat, 24., 0.55 * blown, Ink::Muted);
         }
+    }
+
+    /// Driven hard, the stack vents from both ends and arcs from its decks to the
+    /// rails.
+    fn strain(&self, space: &mut Space) {
+        const JETS: usize = 14;
+        for (side, deck) in [(-1., 0), (1., DECKS - 1)] {
+            let mouth = self.heights[deck] + side * 30.;
+            for jet in 0..JETS {
+                let seed = |k: i32| hash(jet as i32 + 40 * deck as i32, k + 210);
+                let p = TAU * (jet as f32 + seed(1)) / JETS as f32;
+                let f = fract(6. * self.t + seed(2));
+                let at = |f: f32| {
+                    let r = 9. + 34. * f * (0.5 + seed(3));
+                    self.frame.place(round(r, p, mouth + side * 66. * f))
+                };
+                let a = 0.6 * self.load * (1. - f) * ramp(0., 0.1, f);
+                space.line(&[at((f - 0.16).max(0.)), at(f)], a, 2., Ink::Muted);
+            }
+            let throat = self.frame.place([0., 0., mouth]);
+            space.lamp(throat, 20., 0.5 * self.load, Ink::Muted);
+        }
+        strain::arcs(space, self.t, self.load, |strike| {
+            let deck = strike.pick(1, DECKS);
+            let p = FRONT + TAU * (strike.pick(2, RAILS) as f32 + 0.5) / RAILS as f32;
+            let z = self.heights[deck];
+            let to = z + 40. * (strike.seed(3) - 0.5);
+            let at = |r: f32, z: f32| self.frame.place(round(r, p, z));
+            (at(RADII[deck], z), at(RAIL_RING, to))
+        });
     }
 
     /// Embers drifting up round the stack.

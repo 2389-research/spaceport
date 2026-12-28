@@ -14,6 +14,7 @@ use super::{
     draw::{G, Ink, Part, RUNE_POINTS, RUNE_STROKES},
     stage::{TAU, clamp, ramp},
 };
+use spaceport_client::protocol::AgentStatus;
 
 /// A point or a direction.
 pub(super) type V3 = [f32; 3];
@@ -241,6 +242,8 @@ pub(super) struct Space {
     marks: Vec<Mark>,
     points: Vec<(f32, f32)>,
     part: Part,
+    /// Where the agents' marks were set, how large, and their states.
+    agents: Vec<((f32, f32), f32, AgentStatus)>,
 }
 
 impl Space {
@@ -251,7 +254,18 @@ impl Space {
             marks: Vec::new(),
             points: Vec::new(),
             part: Part::Figure,
+            agents: Vec::new(),
         }
+    }
+
+    /// Notes that the mark of an agent in `status` stands at `at`, `r` out.
+    pub(super) fn agent(&mut self, at: V3, r: f32, status: AgentStatus) {
+        self.agents.push((project(at), r * near(at[2]), status));
+    }
+
+    /// The agents' marks noted so far.
+    pub(super) fn take_agents(&mut self) -> Vec<((f32, f32), f32, AgentStatus)> {
+        core::mem::take(&mut self.agents)
     }
 
     /// `body` with every mark it adds carrying `part`, as [`G::part`] tags a

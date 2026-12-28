@@ -14,6 +14,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Space, V3, add, cross, dot, round, scale, sub, unit},
     stage::{TAU, clamp, hash, pulse, ramp},
+    strain,
 };
 use core::f32::consts::PI;
 
@@ -44,7 +45,7 @@ const ORBIT: f32 = 96.;
 const POLLEN: usize = 38;
 
 pub(super) fn plot(g: &mut G) {
-    let hive = Hive::at(g.t, g.m);
+    let hive = Hive::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(hive.covers());
     for cell in cells() {
         hive.cell(&mut space, cell);
@@ -55,12 +56,15 @@ pub(super) fn plot(g: &mut G) {
         hive.vector(&mut space, n, cell);
     }
     hive.pollen(&mut space);
+    hive.strain(&mut space);
     space.draw(g);
 }
 
 /// The hive at one instant.
 struct Hive {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// The comb's middle: X along its rows, Y down it and Z out of its mouths.
     comb: Pose,
     /// How far from the middle the beacons stand now.
@@ -73,10 +77,11 @@ type Cell = (f32, f32);
 impl Hive {
     /// `t` of the way through the loop. The review control at `m` moves the
     /// beacons apart, so the calls meet later.
-    fn at(t: f32, m: f32) -> Self {
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         Self {
             t,
+            load,
             comb: Pose::FRONT
                 .standing_at([0., 0., -6.])
                 .turned([0., 1., 0.], 0.5 * (q + 0.5).cos())
@@ -144,7 +149,7 @@ impl Hive {
     /// petals, and its outer walls where the comb ends.
     fn cell(&self, space: &mut Space, cell: Cell) {
         let [left, right] = self.heard(cell);
-        let open = clamp(left + right);
+        let open = clamp(left + right).max(self.alarm(cell));
         let both = clamp(4. * left * right);
         // A cell takes the ink of the call that opens it, and is plain when shut.
         let ink = if right > left && open > 0.1 {
@@ -357,6 +362,38 @@ impl Hive {
                 let ink = if n % 4 == 0 { Ink::Muted } else { Ink::Primary };
                 space.dot(self.wall(at, out), 1. + seed(7) + blown, a, ink);
             }
+        });
+    }
+
+    /// How far the cell at `cell` has started open by itself: under load they do
+    /// all over the comb, each at its own moments.
+    fn alarm(&self, (x, y): Cell) -> f32 {
+        let own = hash(x.round() as i32, y.round() as i32 + 350);
+        // At most about half of them can be open at once.
+        self.load * strain::beats(3. * self.t + own, 2)
+    }
+
+    /// Driven hard, the hive swarms: more fly round the comb than it has docks
+    /// for, and the beacons strike at it.
+    fn strain(&self, space: &mut Space) {
+        strain::flung(space, self.t, self.load, 54, |bee, gone| {
+            let way = if bee.n.is_multiple_of(2) { 1. } else { -1. };
+            let p = TAU * (bee.seed(1) + 0.6 * way * gone);
+            let r = ORBIT - 16. * bee.seed(2);
+            let y = COMB.1 * (1.7 * bee.seed(3) - 0.85) + 18. * (TAU * gone).sin();
+            self.comb.place([r * p.sin(), y, 0.7 * r * p.cos() - 4.])
+        });
+        strain::arcs(space, self.t, self.load, |strike| {
+            let side = if strike.arc.is_multiple_of(2) {
+                1.
+            } else {
+                -1.
+            };
+            let cell = cells().nth(strike.pick(1, 60)).unwrap_or_default();
+            (
+                self.wall((side * self.beacon, 0.), 18.),
+                self.wall(cell, 4.),
+            )
         });
     }
 }

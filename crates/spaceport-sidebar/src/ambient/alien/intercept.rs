@@ -9,6 +9,7 @@
 //! over it keeps a drop line to the ground, which is how high it stands. The
 //! camera and the light are [`space`](super::super::space)'s.
 
+use super::super::strain;
 use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Space, V3, add, cross, round, scale, sub, unit},
@@ -47,7 +48,7 @@ const SWEEP: usize = 7;
 const STARS: usize = 54;
 
 pub(super) fn plot(g: &mut G) {
-    let sky = Sky::at(g.t, g.m);
+    let sky = Sky::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(vec![Cover::Ball {
         at: WORLD,
         r: RADIUS,
@@ -59,12 +60,15 @@ pub(super) fn plot(g: &mut G) {
     sky.falling(&mut space);
     sky.darts(&mut space);
     sky.burst(&mut space);
+    sky.strain(&mut space);
     space.draw(g);
 }
 
 /// The world and what is over it at one instant.
 struct Sky {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     q: f32,
     /// How widely the darts' tracks bow, which the review control sets.
     bow: f32,
@@ -74,8 +78,9 @@ struct Sky {
 }
 
 impl Sky {
-    /// `t` of the way through the loop, with the review control at `m`.
-    fn at(t: f32, m: f32) -> Self {
+    /// `t` of the way through the loop, with the review control at `m` and the
+    /// machines under `load`.
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         let stand = Pose::FRONT
             .moved(WORLD)
@@ -83,6 +88,7 @@ impl Sky {
             .turned([1., 0., 0.], 1.08 + 0.05 * q.cos());
         Self {
             t,
+            load,
             q,
             bow: 1. + 0.5 * m,
             stand,
@@ -373,6 +379,43 @@ impl Sky {
             let [a1, b1, c1] = flake;
             space.line(&[a1, b1, c1, a1], a, 0.9, ink);
         }
+    }
+
+    /// Driven hard, the sky comes down: small stones fall on the world in a
+    /// shower, more of them the harder it is, and each rings the ground it hits.
+    fn strain(&self, space: &mut Space) {
+        const STONES: usize = 22;
+        for n in 0..STONES {
+            let shown = clamp(self.load * STONES as f32 - n as f32);
+            if shown <= 0. {
+                break;
+            }
+            let seed = |k: i32| hash(n as i32, k + 250);
+            // Two thirds of each round is the fall, and the rest the ring.
+            let gone = fract(2. * self.t + seed(1));
+            let (down, p) = (0.15 + 1.1 * seed(2), TAU * seed(3));
+            let hit = Self::over(&self.stand, down, p, 0.5);
+            if gone < 0.66 {
+                let f = (gone / 0.66).powi(2);
+                let from = add(hit, [96. + 40. * seed(4), -150., 20.]);
+                let at = |f: f32| add(from, scale(sub(hit, from), f));
+                let a = 0.6 * shown * ramp(0., 0.2, f);
+                space.line(&[at((f - 0.2).max(0.)), at(f)], 0.4 * a, 3.4, Ink::Primary);
+                space.line(&[at((f - 0.12).max(0.)), at(f)], a, 1.5, Ink::Muted);
+                space.lamp(at(f), 6., 0.8 * a, Ink::Muted);
+            } else {
+                let f = (gone - 0.66) / 0.34;
+                let ground = Pose::along(WORLD, hit).moved([0., 0., RADIUS + 1.]);
+                let a = 0.6 * shown * (1. - f) * dusk(hit);
+                space.arc(&ground, (3. + 20. * f, 0.), (0., TAU), a, 1.5, Ink::Muted);
+                space.lamp(hit, 16., a * (1. - f), Ink::Muted);
+            }
+        }
+        strain::arcs(space, self.t, self.load, |strike| {
+            let p = TAU * strike.seed(1);
+            let at = |p: f32, up: f32| Self::over(&self.stand, 0.2 + 0.8 * strike.seed(2), p, up);
+            (at(p, 44.), at(p + 0.3 * (strike.seed(3) - 0.5), 1.))
+        });
     }
 
     /// The stars behind it all, and the few that hang in front of them.

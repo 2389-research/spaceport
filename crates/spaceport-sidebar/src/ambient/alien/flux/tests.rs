@@ -146,7 +146,7 @@ fn nothing_shows_more_than_the_ambient_layers_ceiling() {
 fn the_shut_stack_has_one_window_through_every_deck() {
     let mut shut = 0;
     for step in 0..1200 {
-        let stack = Stack::at(step as f32 / 1200., 0.);
+        let stack = Stack::at(step as f32 / 1200., 0., 0.);
         if stack.window < 1. {
             continue;
         }
@@ -169,12 +169,12 @@ fn the_shut_stack_has_one_window_through_every_deck() {
 fn the_decks_never_pass_through_each_other() {
     for m in [-1., 0., 1.] {
         for step in 0..720 {
-            let stack = Stack::at(step as f32 / 720., m);
+            let stack = Stack::at(step as f32 / 720., m, 0.);
             for pair in stack.heights.windows(2) {
                 assert!(pair[1] - pair[0] > 2. * HALF_HEIGHT, "{pair:?} at {step}");
             }
         }
-        let open = Stack::at(0., m);
+        let open = Stack::at(0., m, 0.);
         for pair in open.heights.windows(2) {
             assert!(pair[1] - pair[0] > SHUT + 15., "{pair:?}");
         }
@@ -186,8 +186,8 @@ fn the_decks_never_pass_through_each_other() {
 fn no_deck_jumps_from_one_frame_to_the_next() {
     const FRAMES: usize = 720;
     for step in 0..FRAMES {
-        let now = Stack::at(step as f32 / FRAMES as f32, 0.);
-        let next = Stack::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0.);
+        let now = Stack::at(step as f32 / FRAMES as f32, 0., 0.);
+        let next = Stack::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0., 0.);
         for deck in 0..DECKS {
             let fell = (now.heights[deck] - next.heights[deck]).abs();
             assert!(fell < 4., "deck {deck} moved {fell} at {step}");

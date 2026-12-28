@@ -207,7 +207,7 @@ fn the_cells_share_out_the_whole_dish() {
     let whole = area(&dish);
     for step in 0..120 {
         for m in [-1., 0., 1.] {
-            let colony = Colony::at(step as f32 / 120., m);
+            let colony = Colony::at(step as f32 / 120., m, 0.);
             let held: f32 = colony.cells().iter().map(|cell| area(&cell.ground)).sum();
             let off = (held - whole).abs() / whole;
             assert!(off < 0.002, "{off} of the dish is lost at {step} with {m}");
@@ -219,7 +219,7 @@ fn the_cells_share_out_the_whole_dish() {
 /// and the last has been crowded out: the colony has no seam.
 #[test]
 fn each_cell_ends_where_the_next_began() {
-    let (began, ended) = (Colony::at(0., 0.), Colony::at(1., 0.));
+    let (began, ended) = (Colony::at(0., 0., 0.), Colony::at(1., 0., 0.));
     assert_eq!(began.nuclei.len(), CELLS);
     assert_eq!(ended.nuclei.len(), CELLS + 1);
     for (n, (a, b)) in began.nuclei.iter().zip(&ended.nuclei).enumerate() {
@@ -240,7 +240,7 @@ fn each_cell_ends_where_the_next_began() {
 /// The queen really divides: for a while two of her stand side by side.
 #[test]
 fn two_queens_stand_apart_in_the_middle_of_a_division() {
-    let colony = Colony::at(0.5, 0.);
+    let colony = Colony::at(0.5, 0., 0.);
     let queens: Vec<Cell> = colony
         .cells()
         .into_iter()

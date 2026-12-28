@@ -200,7 +200,7 @@ fn the_eyes_open_only_on_a_whole_face() {
             continue;
         }
         awake += 1;
-        let copy = Copy::at(t, 0.);
+        let copy = Copy::at(t, 0., 0.);
         for k in 0..SLABS {
             let (home, pose) = copy.carried(k);
             assert_eq!(home, 1., "slab {k} is out at {t}");

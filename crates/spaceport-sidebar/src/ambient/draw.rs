@@ -8,7 +8,12 @@
 //! here, once, as each draw is made; nothing downstream moves a point, and the
 //! painter only adds the panel's own origin.
 
-use super::stage::{Stage, TAU, phase, sample};
+use super::{
+    census::Census,
+    fleet::Mood,
+    stage::{Stage, TAU, phase, sample},
+};
+use spaceport_client::protocol::AgentStatus;
 use spaceport_settings::AmbientOrnaments;
 
 /// The least a stroke is drawn at, in panel pixels: a hairline that survives a
@@ -211,6 +216,11 @@ pub struct G<'a> {
     /// The gap's height in local units.
     pub unit_h: f32,
     pub stage: Stage,
+    /// What the figure may react to beside the loop.
+    pub mood: Mood,
+    /// The marks still to be drawn before the one that just changed: see
+    /// [`G::hear`].
+    until: usize,
     /// The panel's width in panel pixels, which a rect is clipped against.
     w: f32,
     /// The part every draw made right now carries, which [`G::part`] sets for
@@ -244,11 +254,36 @@ impl<'a> G<'a> {
             unit_w: w / stage.scale_x,
             unit_h: stage.room / stage.scale_y,
             stage,
+            mood: Mood::default(),
+            until: 0,
             w,
             part: Part::Figure,
             out,
             scratch: Vec::new(),
         }
+    }
+
+    /// Has the figure react to `mood`, with `census` the marks it will draw.
+    pub(super) fn hear(&mut self, mood: Mood, census: &Census) {
+        self.mood = mood;
+        self.until = mood.news.map_or(0, |(status, _)| {
+            census
+                .slots()
+                .iter()
+                .filter(|&&slot| slot == status)
+                .count()
+        });
+    }
+
+    /// Told of each agent's mark as it is drawn, in `status`: the seconds since its
+    /// change when it is the mark of the agent that just changed.
+    pub(super) fn heard(&mut self, status: AgentStatus) -> Option<f32> {
+        let (changed, age) = self.mood.news?;
+        if changed != status || self.until == 0 {
+            return None;
+        }
+        self.until -= 1;
+        (self.until == 0).then_some(age)
     }
 
     /// `body` with every draw it makes carrying `part`, so a study or a

@@ -143,7 +143,7 @@ fn every_glance_lands_on_the_spark() {
 fn the_lids_meet_only_once_the_spark_is_home() {
     for step in 0..1200 {
         let t = step as f32 / 1200.;
-        let eye = Eye::at(t, 0.);
+        let eye = Eye::at(t, 0., 0.);
         let open = eye.lids.0 - eye.lids.1;
         assert!(open > -1e-3, "the lids cross at {t}");
         if open < 1e-3 {
@@ -160,8 +160,8 @@ fn the_lids_meet_only_once_the_spark_is_home() {
 fn the_eye_never_moves_further_in_a_frame_than_a_glance() {
     const FRAMES: usize = 720;
     for step in 0..FRAMES {
-        let now = Eye::at(step as f32 / FRAMES as f32, 0.);
-        let next = Eye::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0.);
+        let now = Eye::at(step as f32 / FRAMES as f32, 0., 0.);
+        let next = Eye::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0., 0.);
         let turned = dot(now.ball.facing(), next.ball.facing()).min(1.).acos();
         assert!(turned < 0.12, "the eye turned {turned} at {step}");
         assert!((now.pupil - next.pupil).abs() < 1., "the pupil at {step}");

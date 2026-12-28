@@ -14,6 +14,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Pose, Space, V3, add, cross, dot, round, scale, sub, unit},
     stage::{TAU, hash, pulse, ramp},
+    strain,
 };
 use core::f32::consts::PI;
 
@@ -45,7 +46,7 @@ const TICKS: usize = 60;
 const DUST: usize = 34;
 
 pub(super) fn plot(g: &mut G) {
-    let knot = Knot::at(g.t, g.m);
+    let knot = Knot::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(knot.covers());
     knot.gauge(&mut space);
     knot.cable(&mut space);
@@ -53,12 +54,15 @@ pub(super) fn plot(g: &mut G) {
     knot.crossings(&mut space);
     knot.release(&mut space);
     knot.dust(&mut space);
+    knot.strain(&mut space);
     space.draw(g);
 }
 
 /// The knot at one instant.
 struct Knot {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     pose: Pose,
     /// How far it is drawn tight, which overshoots as it springs loose.
     tight: f32,
@@ -71,7 +75,7 @@ struct Knot {
 impl Knot {
     /// `t` of the way through the loop. The review control at `m` sets how thick
     /// the cable is.
-    fn at(t: f32, m: f32) -> Self {
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         let since = t - LETS_GO;
         let tight = if since <= 0. {
@@ -82,9 +86,10 @@ impl Knot {
         };
         let mix = |(loose, drawn): (f32, f32)| loose + (drawn - loose) * tight;
         let strain = ramp(TIGHT - 0.04, TIGHT + 0.04, t) * ramp(LETS_GO, LETS_GO - 0.01, t);
-        let shake = 0.6 * strain * (90. * q).sin();
+        let shake = 0.6 * strain * (90. * q).sin() + 1.4 * load * (19. * q).sin();
         Self {
             t,
+            load,
             pose: Pose::FRONT
                 .standing_at([shake, 0., 2.])
                 .turned([0., 1., 0.], 0.62 * (q + 0.3).sin())
@@ -126,7 +131,9 @@ impl Knot {
     /// How near `a` is to the lump: 1 on it.
     fn near(&self, a: f32) -> f32 {
         // The way round is the short one.
-        pulse(2. * ((a - self.head()) / 2.).sin() / 0.27)
+        let lump = pulse(2. * ((a - self.head()) / 2.).sin() / 0.27);
+        // Under load a whole train of them is pumped round.
+        lump.max(0.85 * self.load * strain::beats(7. * a / TAU - 9. * self.t, 3))
     }
 
     /// The cable's radius at `a`. The lump has less room to stand out in the
@@ -225,6 +232,8 @@ impl Knot {
     fn crossings(&self, space: &mut Space) {
         let strain = ramp(TIGHT - 0.05, TIGHT + 0.03, self.t);
         let held = strain * ramp(LETS_GO + 0.02, LETS_GO, self.t);
+        // Under load the crossings never cool.
+        let held = held.max(0.85 * self.load);
         if held <= 0. {
             return;
         }
@@ -309,6 +318,25 @@ impl Knot {
                 };
                 space.dot(at, 1.1 + seed(5), 0.26 + 0.26 * seed(6), ink);
             }
+        });
+    }
+
+    /// Driven hard, the cable leaks light all along its length, and it jumps from
+    /// strand to strand.
+    fn strain(&self, space: &mut Space) {
+        strain::flung(space, self.t, self.load, 40, |spark, gone| {
+            let middle = self.curve(TAU * spark.seed(1));
+            let way = unit([2, 3, 4].map(|k| spark.seed(k) - 0.5));
+            let r = self.thick + (18. + 26. * spark.seed(5)) * gone;
+            self.pose.place(add(middle, scale(way, r)))
+        });
+        strain::arcs(space, self.t, self.load, |strike| {
+            let a = TAU * strike.seed(1);
+            let b = a + 1.4 + 1.2 * strike.seed(2);
+            (
+                self.pose.place(self.curve(a)),
+                self.pose.place(self.curve(b)),
+            )
         });
     }
 }

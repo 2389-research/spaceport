@@ -126,10 +126,10 @@ fn corners(cell: &Pose) -> [V3; SIDES] {
 /// apart while it is flat, and the same place once it is shut.
 #[test]
 fn folding_the_sheet_brings_the_ends_of_the_route_together() {
-    let flat = Engine::at(0., 0.);
+    let flat = Engine::at(0., 0., 0.);
     assert!(apart(flat.end(0, 0.), flat.end(1, 0.)) > 150.);
     for t in [SHUTS, 0.55, 0.69] {
-        let shut = Engine::at(t, 0.);
+        let shut = Engine::at(t, 0., 0.);
         let gap = apart(shut.end(0, 0.), shut.end(1, 0.));
         assert!(gap < 0.05, "the ends are {gap} apart at {t}");
     }
@@ -139,7 +139,7 @@ fn folding_the_sheet_brings_the_ends_of_the_route_together() {
 /// also a corner of two others, and every cell stands as far from the middle.
 #[test]
 fn the_shut_sheet_has_no_gap_in_it() {
-    let shut = Engine::at(0.6, 0.);
+    let shut = Engine::at(0.6, 0., 0.);
     let cells: Vec<Pose> = shut.cells.iter().flatten().copied().collect();
     for (n, cell) in cells.iter().enumerate() {
         let reach = apart(cell.place([0.; 3]), shut.middle);
@@ -162,8 +162,8 @@ fn the_shut_sheet_has_no_gap_in_it() {
 fn nothing_jumps_from_one_frame_to_the_next() {
     const FRAMES: usize = 720;
     for step in 0..FRAMES {
-        let now = Engine::at(step as f32 / FRAMES as f32, 0.);
-        let next = Engine::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0.);
+        let now = Engine::at(step as f32 / FRAMES as f32, 0., 0.);
+        let next = Engine::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0., 0.);
         let swapped = usize::from(step + 1 == FRAMES);
         for half in 0..2 {
             for n in 0..CELLS {
@@ -180,7 +180,7 @@ fn nothing_jumps_from_one_frame_to_the_next() {
 /// The review control still sets how deep the well is.
 #[test]
 fn the_control_deepens_the_well() {
-    assert!(Engine::at(0., 1.).pull > Engine::at(0., -1.).pull);
+    assert!(Engine::at(0., 1., 0.).pull > Engine::at(0., -1., 0.).pull);
 }
 
 /// A frame is rebuilt every tick, so what it may hold is bounded: the most

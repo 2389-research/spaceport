@@ -12,9 +12,13 @@
 //! creature lives. A breeze crosses the bed once a loop, bends what it passes
 //! and opens the flowers.
 
-use super::{Clip, Creature, HOVER, PITCH, RING, SPIN, at_cell, cells_of, hash_of};
+use super::{
+    Clip, Creature, HOVER, PITCH, RING, SPIN, at_cell, cells_of, hash_of,
+    moods::{self, Gust},
+};
 use crate::ambient::{
     draw::{G, Ink, Part},
+    fleet::Turn,
     space::{EYE, Finish, Pose, Space, V3, add, near, round, scale},
     stage::{TAU, fract, hash, ramp},
 };
@@ -37,6 +41,8 @@ const MARGIN: f32 = 7.;
 /// One creature as a frame draws it.
 pub(super) struct Resident<'a> {
     pub creature: &'a Creature,
+    /// How it came to its state, if that was reported.
+    pub turn: Option<Turn>,
     /// Where it is drawn, in panel pixels: its spot, and any step a click gave it.
     pub at: (f32, f32),
     pub hovered: bool,
@@ -53,17 +59,20 @@ struct Bearing {
 }
 
 /// The bed at one instant, in panel pixels about the middle of the gap.
-struct Bed {
+pub(super) struct Bed {
     /// The gap's middle on the panel.
-    middle: (f32, f32),
+    pub(super) middle: (f32, f32),
     /// Half the gap's size.
-    half: (f32, f32),
-    t: f32,
+    pub(super) half: (f32, f32),
+    pub(super) t: f32,
+    /// How hard the machines are working, from 0 to 1.
+    pub(super) load: f32,
+    pub(super) gusts: Vec<Gust>,
 }
 
 impl Bed {
     /// The stage's point that is drawn at a place on the panel, on the ground.
-    fn ground(&self, (x, y): (f32, f32)) -> V3 {
+    pub(super) fn ground(&self, (x, y): (f32, f32)) -> V3 {
         let (x, y) = (x - self.middle.0, y - self.middle.1);
         let z = y * RECEDE.min(REACH / self.half.1.max(1.));
         let size = near(z);
@@ -71,7 +80,7 @@ impl Bed {
     }
 
     /// The stage's point `up` pixels over a stage point.
-    fn over(at: V3, up: f32) -> V3 {
+    pub(super) fn over(at: V3, up: f32) -> V3 {
         let (sin, cos) = Self::lean(at).sin_cos();
         add(at, [0., -up * cos, up * sin])
     }
@@ -84,7 +93,7 @@ impl Bed {
     }
 
     /// The stage's point `across` and `ahead` along the ground from another.
-    fn along(at: V3, across: f32, ahead: f32) -> V3 {
+    pub(super) fn along(at: V3, across: f32, ahead: f32) -> V3 {
         let (sin, cos) = Self::lean(at).sin_cos();
         add(at, [across, ahead * sin, ahead * cos])
     }
@@ -233,7 +242,7 @@ impl Bed {
     /// How far something planted at `foot` leans at its top.
     fn bend(&self, foot: V3, id: i32) -> f32 {
         let idle = 0.9 * (TAU * (3. * self.t + hash(id, 74))).sin();
-        idle + 6. * self.breeze(foot)
+        (idle + 6. * self.breeze(foot)) * (1. + 1.3 * self.load) + 9. * self.gusts(foot)
     }
 
     /// Blades of grass, bent over by the breeze.
@@ -279,7 +288,7 @@ impl Bed {
             Self::over(add(foot, [bend * up * up, 0., 0.]), tall * up)
         });
         space.line(&stalk, 0.42, 1., Ink::Muted);
-        let open = 0.35 + 0.65 * self.breeze(foot);
+        let open = 0.35 + 0.65 * self.breeze(foot).max(self.gusts(foot).abs());
         let head = Self::stand(stalk[3], 0.).turned([1., 0., 0.], TAU / 4.);
         for petal in 0..6 {
             let angle = TAU * petal as f32 / 6.;
@@ -317,6 +326,10 @@ impl Bed {
         let turn = TAU * (self.t + spin);
         // The spot is the creature's middle, so its feet are a little below it.
         let foot = self.ground((resident.at.0, resident.at.1 + 6.));
+        let turn_of = resident.turn;
+        self.moment(space, foot, resident.creature.status, turn_of);
+        let ground = foot;
+        let foot = Self::over(foot, moods::bounce(turn_of));
         if resident.hovered {
             Self::hoop(space, foot, HOVER, (0.6, 1.4), Ink::Primary);
         }
@@ -325,14 +338,17 @@ impl Bed {
             AgentStatus::Working => self.scurry(space, foot, turn, shown(0.52)),
             AgentStatus::Idle => {
                 let light = 0.36 * (0.86 + 0.14 * turn.cos());
-                self.doze(space, foot, turn, shown(light));
+                let deep = moods::drowse(turn_of);
+                self.doze(space, foot, turn, shown(light * (1. - 0.2 * deep)), deep);
+                self.overgrow(space, ground, deep);
             }
             AgentStatus::Blocked => self.wave(space, foot, turn, shown(0.56)),
             AgentStatus::Done => {
                 // At its dimmest at the loop's start, which is the frame a
                 // reduced-motion hold keeps, so finished work rests below idle.
                 let light = 0.2 + 0.08 * (0.5 - 0.5 * (TAU * self.t).cos());
-                self.settle(space, foot, turn, shown(light));
+                let sprout = (moods::grown(turn_of), moods::bloom(turn_of));
+                self.settle(space, foot, turn, shown(light), sprout);
             }
             AgentStatus::Unknown => {
                 let egg = Bearing {
@@ -348,7 +364,7 @@ impl Bed {
     }
 
     /// A flat ring on the ground about `foot`.
-    fn hoop(space: &mut Space, foot: V3, r: f32, (a, width): (f32, f32), ink: Ink) {
+    pub(super) fn hoop(space: &mut Space, foot: V3, r: f32, (a, width): (f32, f32), ink: Ink) {
         let points: Vec<V3> = (0..=18)
             .map(|n| {
                 let (sin, cos) = (TAU * n as f32 / 18.).sin_cos();
@@ -440,15 +456,16 @@ impl Bed {
         }
     }
 
-    /// Idle: curled up low and breathing, with a z drifting off it.
-    fn doze(&self, space: &mut Space, foot: V3, turn: f32, light: f32) {
+    /// Idle: curled up low and breathing, with a z drifting off it. The deeper it
+    /// sleeps, from 0 to 1, the flatter it lies and the larger the z.
+    fn doze(&self, space: &mut Space, foot: V3, turn: f32, light: f32, deep: f32) {
         let breath = (2. * turn).sin();
         Self::body(
             space,
             &Self::stand(foot, 0.9),
             &Bearing {
-                wide: 6.8 + 0.3 * breath,
-                tall: 6.6 + 0.6 * breath,
+                wide: 6.8 + 0.3 * breath + 0.9 * deep,
+                tall: (6.6 + 0.6 * breath) * (1. - 0.28 * deep),
                 head: 0.,
                 light,
                 ink: Ink::Idle,
@@ -464,7 +481,7 @@ impl Bed {
         }
         for n in 0..2 {
             let rise = fract(2. * (turn / TAU) + 0.5 * n as f32);
-            let size = 1.4 + 1.3 * rise;
+            let size = (1.4 + 1.3 * rise) * (1. + 0.6 * deep);
             let at = add(Self::over(foot, 10. + 8. * rise), [4. + 2. * rise, 0., 0.]);
             let zee = [(-1., -1.), (1., -1.), (-1., 1.), (1., 1.)]
                 .map(|(x, y)| add(at, [size * x, size * y, 0.]));
@@ -508,8 +525,9 @@ impl Bed {
         space.line(&resting, light, 1.5, Ink::Blocked);
     }
 
-    /// Done: sitting quietly, dim, beside a sprout it has grown.
-    fn settle(&self, space: &mut Space, foot: V3, turn: f32, light: f32) {
+    /// Done: sitting quietly, dim, beside a sprout it has grown. The sprout is up
+    /// as far as `up` says, from 0 to 1, and as far into bloom as `bloom` does.
+    fn settle(&self, space: &mut Space, foot: V3, turn: f32, light: f32, (up, bloom): (f32, f32)) {
         Self::body(
             space,
             &Self::stand(foot, -0.35),
@@ -523,32 +541,42 @@ impl Bed {
         );
         let sway = 0.6 * turn.sin();
         let root = add(foot, [8.6, 0., 0.]);
-        let top = Self::over(add(root, [sway, 0., 0.]), 9.);
+        let top = Self::over(add(root, [sway, 0., 0.]), (9. + 4. * bloom) * up);
         space.line(&[root, top], light, 1.1, Ink::Done);
         for side in [-1., 1.] {
             let leaf = [
                 top,
-                add(top, [side * 1.8, -2.4, 0.]),
-                add(top, [side * 4., -2., 0.]),
-                add(top, [side * 2.2, 0.2, 0.]),
+                add(top, [up * side * 1.8, up * -2.4, 0.]),
+                add(top, [up * side * 4., up * -2., 0.]),
+                add(top, [up * side * 2.2, up * 0.2, 0.]),
             ];
             space.sheet(&leaf, light, Ink::Done);
             space.line(&leaf[1..], light, 0.9, Ink::Done);
         }
+        Self::blossom(space, Self::over(top, 1.5), bloom, light.max(0.3 * bloom));
     }
 }
 
 /// Draws the bed and its `residents` into the gap `clip` of the panel.
 pub(super) fn plot(g: &mut G, clip: Clip, residents: &[Resident]) {
-    let bed = Bed {
+    let mut bed = Bed {
         middle: (clip.x + clip.w / 2., clip.y + clip.h / 2.),
         half: (clip.w / 2., clip.h / 2.),
         t: g.t,
+        load: g.mood.load,
+        gusts: Vec::new(),
     };
+    bed.gusts = residents
+        .iter()
+        .filter_map(|one| Some((bed.ground((one.at.0, one.at.1 + 6.)), one.turn?.news()?)))
+        .collect();
     let mut space = Space::behind(Vec::new());
     bed.plot(&mut space);
     bed.planting(&mut space, clip);
-    space.part(Part::Atmosphere, |space| bed.fireflies(space));
+    space.part(Part::Atmosphere, |space| {
+        bed.fireflies(space);
+        bed.leaves(space);
+    });
     for resident in residents {
         bed.resident(&mut space, resident);
     }

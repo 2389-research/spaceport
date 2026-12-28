@@ -8,9 +8,10 @@
 //! caught, so it comes to rest square to the frame and the loop has no seam.
 //! The solids, their light and what hides what are [`space`](super::super::space)'s.
 
+use super::super::strain;
 use super::super::{
     draw::{G, Ink, Part},
-    space::{Cover, Finish, Pose, Sector, Space, add, round, scale, unit},
+    space::{Cover, Finish, Pose, Sector, Space, V3, add, dot, round, scale, sub, unit},
     stage::{TAU, clamp, fract, hash, ramp},
 };
 use core::f32::consts::PI;
@@ -57,7 +58,7 @@ const RIPPLES: usize = 4;
 const MOTES: usize = 54;
 
 pub(super) fn plot(g: &mut G) {
-    let vault = Vault::at(g.t, g.m);
+    let vault = Vault::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(vault.covers());
     vault.cage(&mut space);
     vault.rotors(&mut space);
@@ -66,6 +67,7 @@ pub(super) fn plot(g: &mut G) {
     vault.shutter(&mut space);
     vault.discharge(&mut space);
     vault.motes(&mut space);
+    vault.strain(&mut space);
     space.draw(g);
 }
 
@@ -73,6 +75,8 @@ pub(super) fn plot(g: &mut G) {
 /// the lock has got.
 struct Vault {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// The frame the cage, the bolts and the shutter are fixed to.
     frame: Pose,
     rotors: [Pose; ROTORS],
@@ -82,13 +86,16 @@ struct Vault {
 }
 
 impl Vault {
-    /// `t` of the way through the loop, with the review control at `m`.
-    fn at(t: f32, m: f32) -> Self {
+    /// `t` of the way through the loop, with the review control at `m` and the
+    /// machines under `load`.
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         // The whole vault leans back and rocks, so its axis points up the panel.
         let frame = Pose::FRONT
             .turned([0., 1., 0.], 0.34 * q.sin() + 0.5 * m)
-            .turned([1., 0., 0.], 0.66 + 0.14 * (q + 0.8).cos());
+            .turned([1., 0., 0.], 0.66 + 0.14 * (q + 0.8).cos())
+            .turned([0., 1., 0.], 0.09 * load * (11. * q).sin())
+            .turned([1., 0., 0.], 0.08 * load * (13. * q).cos());
         let mut hung = frame;
         let rotors = core::array::from_fn(|j| {
             let hinge = [HINGES[j].cos(), HINGES[j].sin(), 0.];
@@ -98,6 +105,7 @@ impl Vault {
         let hold = |from: f32, to: f32| ramp(from, to, t) * (1. - ramp(0.8, LETS_GO, t));
         Self {
             t,
+            load,
             frame,
             rotors,
             bolted: hold(SETTLED, BOLTED),
@@ -269,7 +277,7 @@ impl Vault {
         let open = 1. - 0.92 * self.shut;
         space.gem(
             &stone,
-            CORE,
+            CORE * (1. + 0.3 * self.load * open),
             Finish {
                 ink: Ink::Muted,
                 face: 0.22 * open,
@@ -284,6 +292,39 @@ impl Vault {
             (0.16 + 0.1 * beat) * open + 0.4 * self.flash(),
             Ink::Muted,
         );
+    }
+
+    /// Driven hard, the vault shudders in its mounts, the core throws light at
+    /// the rotors, and arcs jump from ring to ring out to the cage.
+    fn strain(&self, space: &mut Space) {
+        strain::arcs(space, self.t, self.load, |strike| {
+            let j = strike.pick(1, ROTORS);
+            let p = TAU * strike.seed(2);
+            let out = if j == 0 { CAGE } else { RADII[j - 1] };
+            let outer = if j == 0 {
+                self.frame
+            } else {
+                self.rotors[j - 1]
+            };
+            let from = self.rotors[j].place(round(RADII[j], p, 0.));
+            // The nearest of a few places on the ring outside it.
+            let to = (0..12)
+                .map(|n| outer.place(round(out, TAU * n as f32 / 12., 0.)))
+                .min_by(|a, b| {
+                    let far = |to: &V3| dot(sub(*to, from), sub(*to, from));
+                    far(a).total_cmp(&far(b))
+                });
+            (from, to.unwrap_or(from))
+        });
+        const RAYS: usize = 26;
+        for ray in 0..RAYS {
+            let p = TAU * ray as f32 / RAYS as f32;
+            let f = fract(5. * self.t + hash(ray as i32, 77));
+            let at = |f: f32| self.frame.place(round(SHUTTER + 72. * f, p, 0.));
+            let a = 0.6 * self.load * (PI * f).sin();
+            space.line(&[at((f - 0.12).max(0.)), at(f)], a, 2.6, Ink::Muted);
+        }
+        space.lamp([0., 0., CORE], 46., 0.55 * self.load, Ink::Muted);
     }
 
     /// The shutter: two halves of blades that slide up over the core from the

@@ -132,7 +132,7 @@ fn the_bolts_go_through_only_while_every_rotor_is_in_line() {
     let mut bolted = 0;
     for step in 0..1200 {
         let t = step as f32 / 1200.;
-        let vault = Vault::at(t, 0.);
+        let vault = Vault::at(t, 0., 0.);
         if vault.bolted < 0.35 {
             continue;
         }
@@ -149,7 +149,7 @@ fn the_bolts_go_through_only_while_every_rotor_is_in_line() {
 
 #[test]
 fn the_rotors_hunt_in_planes_of_their_own() {
-    let vault = Vault::at(0.15, 0.);
+    let vault = Vault::at(0.15, 0., 0.);
     for (j, rotor) in vault.rotors.iter().enumerate() {
         let off = between(rotor.facing(), vault.frame.facing());
         assert!(off > 0.3, "rotor {j} is {off} from the frame");
@@ -166,8 +166,8 @@ fn no_rotor_moves_further_in_a_frame_than_a_fast_turn() {
     const FRAMES: usize = 720;
     for step in 0..FRAMES {
         let (now, next) = (
-            Vault::at(step as f32 / FRAMES as f32, 0.),
-            Vault::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0.),
+            Vault::at(step as f32 / FRAMES as f32, 0., 0.),
+            Vault::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0., 0.),
         );
         for (j, (a, b)) in now.rotors.iter().zip(&next.rotors).enumerate() {
             for axis in [[1., 0., 0.], [0., 0., 1.]] {

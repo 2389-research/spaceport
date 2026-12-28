@@ -10,6 +10,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Sector, Space, V3, round},
     stage::{TAU, fract, ramp},
+    strain,
 };
 use super::Bench;
 use core::f32::consts::PI;
@@ -28,6 +29,8 @@ struct Door {
     pose: Pose,
     q: f32,
     fine: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// How far back the shoes and the bolts are drawn, from 0 to 1.
     open: f32,
     unbolted: f32,
@@ -35,7 +38,7 @@ struct Door {
 
 pub(super) fn plot(g: &mut G<'_>) {
     let mut g = Bench::of(g);
-    let door = Door::at(g.q, g.fine);
+    let door = Door::at(g.q, g.fine, g.load);
     let mut space = Space::behind(vec![Cover::Ring {
         pose: door.pose.moved([0., 0., 2.]),
         inner: WAY,
@@ -49,21 +52,29 @@ pub(super) fn plot(g: &mut G<'_>) {
     space.part(Part::Plate, |s| door.housing(s));
     space.part(Part::Hud, |s| door.scale(s));
     door.index(&mut space);
+    door.strain(&mut space);
     g.show(space);
 }
 
 impl Door {
-    fn at(q: f32, fine: f32) -> Self {
+    fn at(q: f32, fine: f32, load: f32) -> Self {
         let t = fract(q / TAU);
+        // Under load the door is hammered from behind and will not stay shut.
+        let hammer = load * (0.13 + 0.09 * (7. * q).sin());
+        let rattle = load * (0.2 + 0.2 * (11. * q).sin());
         let pose = Pose::FRONT
-            .turned([0., 1., 0.], -0.5 + 0.13 * q.sin())
+            .turned(
+                [0., 1., 0.],
+                -0.5 + 0.13 * q.sin() + 0.02 * load * (13. * q).sin(),
+            )
             .turned([1., 0., 0.], 0.2 + 0.06 * q.cos());
         Self {
             pose,
             q,
             fine,
-            open: ramp(0.16, 0.38, t) - ramp(0.64, 0.84, t),
-            unbolted: ramp(0.08, 0.16, t) - ramp(0.85, 0.92, t),
+            load,
+            open: (ramp(0.16, 0.38, t) - ramp(0.64, 0.84, t)).max(hammer),
+            unbolted: (ramp(0.08, 0.16, t) - ramp(0.85, 0.92, t)).max(rattle),
         }
     }
 
@@ -233,6 +244,38 @@ impl Door {
         }
         let end = self.pose.place([0., 0., -190.]);
         space.lamp(end, 34., 1.7 * self.open, Ink::Muted);
+    }
+
+    /// Driven hard, the light behind the door bursts through its seams, and jumps
+    /// from bolt to bolt over it.
+    fn strain(&self, space: &mut Space) {
+        let t = self.q / TAU;
+        for n in 0..SHOES {
+            let seam = self.bearing(n) + PI / SHOES as f32;
+            let beat = strain::beats(5. * t + n as f32 / SHOES as f32, 2);
+            let ends = [3., WAY - 2.].map(|r| self.pose.place(round(r, seam, -15.)));
+            // An open door has no seams for it to come through.
+            let a = self.load * (1. - self.open) * (0.4 + 0.6 * beat);
+            space.line(&ends, 0.3 * a, 11., Ink::Muted);
+            space.line(&ends, a, 2.6, Ink::Muted);
+        }
+        strain::flung(space, t, 1.3 * self.load, 48, |spark, gone| {
+            // Most of it comes out along the three seams.
+            let seam = self.bearing(spark.n % SHOES) + PI / SHOES as f32;
+            let angle = seam + 0.7 * (spark.seed(1) - 0.5) * gone;
+            let r = 58. * spark.seed(2) + 44. * gone;
+            let out = -14. + (50. + 50. * spark.seed(3)) * gone;
+            self.pose.place(round(r, angle, out))
+        });
+        strain::arcs(space, t, self.load, |strike| {
+            let from = strike.pick(1, SHOES);
+            let to = (from + 1 + strike.pick(2, SHOES - 1)) % SHOES;
+            let bolt = |n: usize| {
+                let angle = TAU * (n as f32 + 0.5) / SHOES as f32 - PI / 2.;
+                self.pose.place(round(62., angle, 20.))
+            };
+            (bolt(from), bolt(to))
+        });
     }
 }
 

@@ -243,10 +243,10 @@ fn every_vector_leaves_and_lands_through_an_open_cell() {
     let mut flown = 0;
     for m in [-1., 0., 1.] {
         for cell in docks() {
-            let (leaves, lands) = Hive::at(0., m).passes(cell);
+            let (leaves, lands) = Hive::at(0., m, 0.).passes(cell);
             assert!(lands - leaves > 0.2, "{cell:?} flies {leaves} to {lands}");
             for (t, door) in [(leaves, cell), (lands, (-cell.0, -cell.1))] {
-                let open: f32 = Hive::at(t, m).heard(door).iter().sum();
+                let open: f32 = Hive::at(t, m, 0.).heard(door).iter().sum();
                 assert!(open > 0.75, "{door:?} is {open} open at {t} with {m}");
             }
             flown += 1;
@@ -259,7 +259,7 @@ fn every_vector_leaves_and_lands_through_an_open_cell() {
 /// comb has a cell there.
 #[test]
 fn a_vector_ends_in_the_cell_opposite_its_own() {
-    let hive = Hive::at(0.3, 0.);
+    let hive = Hive::at(0.3, 0., 0.);
     for (n, cell) in docks().enumerate() {
         let opposite = (-cell.0, -cell.1);
         assert!(docks().any(|other| {

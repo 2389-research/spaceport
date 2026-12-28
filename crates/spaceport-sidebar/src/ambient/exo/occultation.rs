@@ -14,6 +14,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Space, V3, add, dot, round, scale, sub, unit},
     stage::{TAU, hash, pulse, ramp},
+    strain,
 };
 use core::f32::consts::PI;
 
@@ -44,7 +45,7 @@ const ROCKS: usize = 60;
 const SQUARE_ON: f32 = 0.586;
 
 pub(super) fn plot(g: &mut G) {
-    let sky = Sky::at(g.t, g.m);
+    let sky = Sky::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(sky.covers());
     sky.corona(&mut space);
     sky.star(&mut space);
@@ -55,12 +56,15 @@ pub(super) fn plot(g: &mut G) {
     sky.moon(&mut space);
     sky.limb(&mut space);
     sky.comb(&mut space, g.m);
+    sky.strain(&mut space);
     space.draw(g);
 }
 
 /// The system at one instant.
 struct Sky {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// The plane of the orbit about the star, whose Y axis is the way up.
     orbit: Pose,
     /// The world's middle on the stage, and its own axes.
@@ -71,7 +75,7 @@ struct Sky {
 impl Sky {
     /// `t` of the way through the loop. The review control at `m` lifts the
     /// camera out of the orbit's plane, so the world only grazes the star.
-    fn at(t: f32, m: f32) -> Self {
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         let orbit = Pose::FRONT
             .moved(STAR)
@@ -86,6 +90,7 @@ impl Sky {
             .turned([1., 0., 0.], 1.22 + 0.16 * q.sin());
         Self {
             t,
+            load,
             orbit,
             world,
             pose,
@@ -193,6 +198,9 @@ impl Sky {
             let seed = |k: i32| hash(n as i32, k);
             let p = TAU * (n as f32 + 0.6 * seed(1)) / STREAMERS as f32 + 0.05 * q.sin();
             let breath = 0.5 + 0.5 * (2. * q + TAU * seed(2)).sin();
+            // Under load the corona leaps without waiting for the dark.
+            let storm = 0.4 + 0.4 * (5. * q + TAU * seed(2)).sin();
+            let leap = leap.max(self.load * storm);
             let long = (9. + 16. * seed(3)) * (0.7 + 0.3 * breath) * (1. + 2.3 * leap);
             let at = |r: f32, p: f32| add(STAR, round(r, p, 0.));
             let wide = 0.035 + 0.03 * seed(4);
@@ -225,7 +233,7 @@ impl Sky {
         // Loops of fire standing on the limb.
         for (n, foot) in [0.5_f32, 2.5, 4.4].into_iter().enumerate() {
             let grown = 0.5 + 0.5 * (q + 2.1 * n as f32).sin();
-            let tall = 5. + 15. * grown;
+            let tall = 5. + 15. * grown + 20. * self.load * (0.6 + 0.4 * (3. * q + n as f32).sin());
             let loop_at = |f: f32| {
                 let r = STAR_R - 1. + tall * (PI * f).sin();
                 add(STAR, round(r, foot + 0.3 * (f - 0.5), 6. * (f - 0.5)))
@@ -408,7 +416,7 @@ impl Sky {
             for n in -COMB..=COMB {
                 let f = n as f32 / COMB as f32;
                 let when = (self.t + WINDOW * f).rem_euclid(1.);
-                let light = Self::at(when, m).seen().light();
+                let light = Self::at(when, m, self.load).seen().light();
                 let tall = 1.5 + 11. * light;
                 let at = [92. * f, 126. - tall, 24. - 46. * f * f];
                 let (ink, lift) = if n == 0 {
@@ -425,6 +433,39 @@ impl Sky {
                 let post = Pose::FRONT.moved(at).turned([0., 1., 0.], 0.5 * f);
                 space.block(&post, [1.9, tall, 2.6], finish);
             }
+        });
+    }
+
+    /// Driven hard, the star throws a storm: fire flies off it every way, and
+    /// lights the poles of the world.
+    fn strain(&self, space: &mut Space) {
+        strain::flung(space, self.t, self.load, 44, |spark, gone| {
+            let r = STAR_R + (40. + 60. * spark.seed(1)) * gone;
+            let p = TAU * spark.seed(2) + 0.4 * gone;
+            add(STAR, round(r, p, 110. * spark.seed(3) * gone))
+        });
+        for pole in [-1., 1.] {
+            for n in 0..4 {
+                let up = 0.62 + 0.1 * n as f32;
+                let r = 1.05 * WORLD_R * (1. - up * up).sqrt();
+                let beat = strain::beats(5. * self.t - 0.2 * n as f32, 2);
+                let at = (r, 1.05 * pole * up * WORLD_R);
+                let a = self.load * (0.2 + 0.4 * beat);
+                space.arc(&self.pose, at, (0., TAU), a, 1.8, Ink::Primary);
+            }
+        }
+        strain::arcs(space, self.t, self.load, |strike| {
+            let about = |k: i32| {
+                let p = TAU * strike.seed(k);
+                round(0.7, p, 0.)
+            };
+            let way = unit(sub(self.world, STAR));
+            let from = unit(add(way, about(1)));
+            let to = unit(add(scale(way, -1.), about(2)));
+            (
+                add(STAR, scale(from, STAR_R)),
+                add(self.world, scale(to, WORLD_R)),
+            )
         });
     }
 }

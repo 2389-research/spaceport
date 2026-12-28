@@ -10,6 +10,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Finish, Pose, Sector, Space, V3, add, round, scale},
     stage::{TAU, fract, ramp},
+    strain,
 };
 use super::{Bench, peak};
 use core::f32::consts::PI;
@@ -27,24 +28,27 @@ struct Rig {
     pose: Pose,
     q: f32,
     fine: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// How far the upper hoop is turned against the lower, in radians.
     wound: f32,
 }
 
 pub(super) fn plot(g: &mut G<'_>) {
     let mut g = Bench::of(g);
-    let rig = Rig::at(g.q, g.fine);
+    let rig = Rig::at(g.q, g.fine, g.load);
     let mut space = Space::behind(Vec::new());
     rig.stays(&mut space);
     rig.hoops(&mut space);
     rig.shuttle(&mut space);
     space.part(Part::Plate, |s| rig.posts(s));
     space.part(Part::Hud, |s| rig.lint(s));
+    rig.strain(&mut space);
     g.show(space);
 }
 
 impl Rig {
-    fn at(q: f32, fine: f32) -> Self {
+    fn at(q: f32, fine: f32, load: f32) -> Self {
         let pose = Pose::FRONT
             .turned([0., 0., 1.], 0.1 * q.sin())
             .turned([1., 0., 0.], PI / 2. - 0.4 - 0.08 * q.cos());
@@ -52,7 +56,8 @@ impl Rig {
             pose,
             q,
             fine,
-            wound: 1.45 - 1.05 * q.cos(),
+            load,
+            wound: 1.45 - 1.05 * q.cos() + 0.09 * load * (11. * q).sin(),
         }
     }
 
@@ -87,6 +92,9 @@ impl Rig {
             let level = ride[2] / RISE;
             let crossing = 0.5 * (low + high) + (level * (0.5 * self.wound).tan()).atan();
             let struck = peak(0.5 * (crossing - bearing)).powi(5);
+            // Under load the wind is in the lines, and they all sound.
+            let gust = strain::beats(2. * n as f32 / STAYS as f32 - 4. * self.q / TAU, 2);
+            let struck = struck.max(self.load * (0.35 + 0.65 * gust));
             let (ink, a, width) = if n % 4 == 0 {
                 (Ink::Muted, 0.62, 1.7)
             } else {
@@ -100,7 +108,10 @@ impl Rig {
             let at = |i: usize| {
                 let u = i as f32 / PIECES as f32;
                 let straight = add(scale(from, 1. - u), scale(to, u));
-                let shake = 3.4 * struck * (PI * u).sin() * (16. * self.q + n as f32).sin();
+                let shake = (3.4 + 2.6 * self.load)
+                    * struck
+                    * (PI * u).sin()
+                    * (16. * self.q + n as f32).sin();
                 let reach = straight[0].hypot(straight[1]).max(1.);
                 self.pose.place([
                     straight[0] * (1. + shake / reach),
@@ -220,6 +231,25 @@ impl Rig {
                 .place(round(r, TAU * fract(0.71 * id) - self.q, z));
             space.dot(at, 1.4, 0.6 * (PI * trip).sin(), Ink::Muted);
         }
+    }
+
+    /// Driven hard, threads are torn off the bank and blown round it, and light
+    /// jumps from hoop to hoop.
+    fn strain(&self, space: &mut Space) {
+        let t = self.q / TAU;
+        strain::flung(space, t, 1.3 * self.load, 48, |thread, gone| {
+            let z = RISE * (1.8 * thread.seed(1) - 0.9);
+            let r = self.girth(z) + (8. + 34. * thread.seed(2)) * gone;
+            let angle = TAU * (thread.seed(3) + 0.18 * gone);
+            self.pose.place(round(r, angle, z + 12. * gone))
+        });
+        strain::arcs(space, t, self.load, |strike| {
+            let (low, high) = self.ends(strike.pick(1, STAYS));
+            (
+                self.pose.place(round(HOOP, low, -RISE)),
+                self.pose.place(round(HOOP, high, RISE)),
+            )
+        });
     }
 }
 

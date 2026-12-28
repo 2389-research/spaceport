@@ -13,6 +13,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Sector, Space, V3, add, dot, round, scale, sub, unit},
     stage::{TAU, clamp, hash, pulse, ramp},
+    strain,
 };
 use core::f32::consts::PI;
 
@@ -54,7 +55,7 @@ const TRAIL: usize = 12;
 const DUST: usize = 30;
 
 pub(super) fn plot(g: &mut G) {
-    let eye = Eye::at(g.t, g.m);
+    let eye = Eye::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(eye.covers());
     eye.housing(&mut space);
     eye.white(&mut space);
@@ -65,12 +66,15 @@ pub(super) fn plot(g: &mut G) {
     eye.calipers(&mut space);
     eye.spark(&mut space);
     eye.dust(&mut space);
+    eye.strain(&mut space);
     space.draw(g);
 }
 
 /// The eye at one instant.
 struct Eye {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// What the lids, the calipers and the housing are fixed to.
     head: Pose,
     /// The eyeball, whose Z axis is where it looks.
@@ -83,7 +87,7 @@ struct Eye {
 impl Eye {
     /// `t` of the way through the loop. The review control at `m` opens the
     /// pupil.
-    fn at(t: f32, m: f32) -> Self {
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         let head = Pose::FRONT
             .turned([0., 1., 0.], 0.3 * (q + 0.5).sin())
@@ -91,15 +95,19 @@ impl Eye {
         let shut = shut(t);
         let near = pulse((t - 0.52) / 0.13);
         // The lids ride the gaze a little, as they do on a living eye.
-        let gaze = gaze(t);
+        // Under load the eye cannot settle on anything.
+        let dart = [0.13 * (13. * q).sin(), 0.1 * (17. * q).cos(), 0.];
+        let gaze = unit(add(gaze(t), scale(dart, load)));
         let ride = -0.35 * gaze[1];
         let squint = 0.2 * measured(t);
         let edge = |open: f32| open + (SEAM - open) * shut;
         Self {
             t,
+            load,
             head,
             ball: head.along_gaze(gaze),
-            pupil: 20. - 9. * near + 5. * shut + 1.3 * (5. * q).sin() + 6. * m,
+            pupil: 20. - 9. * near + 5. * shut + 1.3 * (5. * q).sin() + 6. * m
+                - load * (3. - 2.4 * (11. * q).sin()),
             lids: (
                 edge(WIDE.0 + ride - squint),
                 edge(WIDE.1 + 0.6 * ride + squint),
@@ -400,6 +408,45 @@ impl Eye {
                 let ink = if n % 4 == 0 { Ink::Muted } else { Ink::Primary };
                 space.dot(at, 1. + 1.1 * seed(4), 0.24 + 0.26 * seed(5), ink);
             }
+        });
+    }
+
+    /// Driven hard, the white of the eye is shot with veins of light, and a swarm
+    /// of sparks flies round it that it cannot follow.
+    fn strain(&self, space: &mut Space) {
+        const VEINS: usize = 24;
+        const KNOTS: usize = 6;
+        for n in 0..VEINS {
+            let seed = |k: i32| hash(n as i32, k + 310);
+            let at = |k: usize| {
+                let f = k as f32 / KNOTS as f32;
+                let p = TAU * (n as f32 + 0.7 * seed(1)) / VEINS as f32;
+                let kink = 0.24 * (seed(3 + k as i32) - 0.5);
+                self.skin(LIMBUS + (0.4 + 0.4 * seed(2)) * f, p + kink)
+            };
+            for k in 0..KNOTS {
+                let ends = [at(k), at(k + 1)];
+                if !space.sees(ends[0], unit(ends[0])) {
+                    continue;
+                }
+                let run = strain::beats(0.6 * k as f32 / KNOTS as f32 - 4. * self.t + seed(1), 3);
+                let a = self.load * self.bare(ends[0]) * (0.24 + 0.36 * run);
+                space.line(&ends, a, 1.1 + 0.9 * run, Ink::Muted);
+            }
+        }
+        strain::flung(space, self.t, self.load, 26, |spark, gone| {
+            let way = if spark.n.is_multiple_of(2) { 1. } else { -1. };
+            let p = TAU * (spark.seed(1) + 0.7 * way * gone);
+            let r = 50. + 44. * spark.seed(2) + 10. * (PI * gone).sin();
+            self.head.place(round(r, p, 74. + 20. * spark.seed(3)))
+        });
+        strain::arcs(space, self.t, self.load, |strike| {
+            let p = TAU * strike.seed(1);
+            let q = p + 0.8 * (strike.seed(2) - 0.5);
+            (
+                self.head.place(round(HOUSING.0, p, -5.)),
+                self.ball.place(round(self.pupil, q, IRIS_DEEP)),
+            )
         });
     }
 }

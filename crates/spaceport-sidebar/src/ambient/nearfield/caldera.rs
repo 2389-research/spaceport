@@ -20,6 +20,9 @@ use crate::ambient::{
     space::{Cover, Finish, Pose, Space, V3, add, cross, dot, round, scale, sub, unit},
     stage::{TAU, clamp, fract, hash, ramp},
 };
+use spaceport_client::protocol::AgentStatus;
+
+mod heat;
 
 /// The length of gap one crater asks for, down it and across it, and the most a
 /// gap holds.
@@ -66,7 +69,12 @@ pub(super) fn plot(g: &mut G, bench: Bench) {
             2. * bench.down()
         } / size;
         let reveal = (relay(story, bay.i, bay.n) as f32, story.u as f32);
-        let crater = Crater::at(g.t, bench.load() as f32, reveal, (bay.i, high as f32));
+        let crater = Crater {
+            heat: g.mood.load,
+            craters: bay.n.max(1),
+            news: g.mood.news,
+            ..Crater::at(g.t, bench.load() as f32, reveal, (bay.i, high as f32))
+        };
         crater.draw(g, bench.inset((bay.x, bay.y), size), &bay);
     }
 }
@@ -78,6 +86,12 @@ pub(super) fn plot(g: &mut G, bench: Bench) {
 struct Crater {
     t: f32,
     load: f32,
+    /// How hard the machines are working, from 0 to 1, and the state an agent just
+    /// came to with the seconds since.
+    heat: f32,
+    news: Option<(AgentStatus, f32)>,
+    /// The craters that share what the heat throws up.
+    craters: usize,
     /// How far the creature has reared up, and how far through the reveal it is.
     rear: f32,
     u: f32,
@@ -95,6 +109,9 @@ impl Crater {
         Self {
             t: fract(t + 0.31 * i as f32),
             load,
+            heat: 0.,
+            news: None,
+            craters: 1,
             rear,
             u,
             i,
@@ -130,6 +147,7 @@ impl Crater {
         self.smoke(&mut space);
         self.splash(&mut space);
         self.embers(&mut space);
+        self.boil(&mut space);
         let n = bay.c.len();
         let r = if n > 24 { 3.5 } else { 4.5 };
         let beat = 0.5 + 0.5 * (4. * TAU * self.t).sin();
@@ -199,7 +217,7 @@ impl Crater {
                 space.face(&cell, up, 0.25, Ink::Primary);
                 // The lake lights the wall that stands over it.
                 if cut < 3 {
-                    let heat = [0.2, 0.12, 0.06][cut] * (0.7 + 0.3 * self.rear);
+                    let heat = [0.2, 0.12, 0.06][cut] * (0.7 + 0.3 * self.rear + 0.9 * self.heat);
                     space.face(&cell, up, heat, Ink::Muted);
                 }
                 if shown && s.is_multiple_of(2) {
@@ -227,7 +245,10 @@ impl Crater {
                 .map(|n| self.pose.place(round(r, TAU * n as f32 / STEPS as f32, z)))
                 .collect()
         };
-        space.face(&ring(LAKE, 0.), self.pose.facing(), 0.22, Ink::Muted);
+        let shore: Vec<V3> = (0..=STEPS)
+            .map(|n| self.pose.place(self.shore(TAU * n as f32 / STEPS as f32)))
+            .collect();
+        space.face(&shore, self.pose.facing(), 0.22, Ink::Muted);
         for n in 0..4 {
             let out = fract(n as f32 / 4. + 4. * self.t);
             let a = 0.5 * ramp(0., 0.2, out) * (1. - ramp(0.6, 1., out));
@@ -262,7 +283,8 @@ impl Crater {
         let r = mix(LAKE - 3., FOOT, f);
         let k = self.i as f32;
         // It pools and narrows on its way down.
-        let bank = mix(8., 14., f) + 3.4 * (17. * f + k + aside.signum()).sin();
+        let bank =
+            mix(8., 14., f) * (1. + 0.6 * self.heat) + 3.4 * (17. * f + k + aside.signum()).sin();
         let wide = bank * aside + 9. * f * (8. * f + k).sin();
         self.ground(r, BREACH - wide / r, 1.)
     }
@@ -600,7 +622,7 @@ impl Crater {
                 let shown = ramp(0., 0.16, up) * (1. - ramp(0.55, 1., up));
                 let puff = Finish {
                     ink: Ink::Primary,
-                    face: 0.17 * shown,
+                    face: 0.17 * (1. + 0.4 * self.heat) * shown,
                     edge: 0.,
                     width: 1.,
                 };

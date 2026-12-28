@@ -215,7 +215,6 @@ fn every_far_reach_style_selects_its_study_in_the_handoffs_order() {
     for (style, index) in far_reach() {
         let shown = Scene::Study(Study::FarReach(index));
         assert_eq!(scene(style), Some(shown), "{style:?}");
-        assert!(shown.reads_fleet(), "{style:?} reads no fleet");
     }
 }
 
@@ -251,8 +250,8 @@ fn a_far_reach_study_draws_its_room_from_the_census() {
     }
 }
 
-/// A Duty Cycle study is decorative: its figure is the loop's, so the fleet
-/// changes nothing it draws and the layer reads no snapshot to show one.
+/// A Duty Cycle study is decorative: its figure is the loop's, so which
+/// agents there are and how they do changes nothing it draws.
 #[test]
 fn a_duty_cycle_study_draws_the_same_frame_whatever_the_fleet() {
     let clear = Fleet::default();
@@ -263,7 +262,6 @@ fn a_duty_cycle_study_draws_the_same_frame_whatever_the_fleet() {
     ]);
     for (style, index) in duty_cycle() {
         let shown = Scene::Study(Study::DutyCycle(index));
-        assert!(!shown.reads_fleet(), "{style:?}");
         assert_eq!(
             frame(shown, 232., 640., 3., &OCCUPIED, &clear).draws,
             frame(shown, 232., 640., 3., &OCCUPIED, &busy).draws,
@@ -280,7 +278,6 @@ fn every_night_shift_style_selects_its_study_in_the_handoffs_order() {
     for (style, index) in night_shift() {
         let shown = Scene::Study(Study::NightShift(index));
         assert_eq!(scene(style), Some(shown), "{style:?}");
-        assert!(shown.reads_fleet(), "{style:?} reads no fleet");
     }
     let listed: Vec<Ambient> = Ambient::ALL
         .iter()
@@ -579,7 +576,6 @@ fn every_nearfield_style_selects_its_study_in_the_handoffs_order() {
     for (style, index) in nearfield() {
         let shown = Scene::Study(Study::Nearfield(index));
         assert_eq!(scene(style), Some(shown), "{style:?}");
-        assert!(shown.reads_fleet(), "{style:?} reads no fleet");
         assert!(shown.paints(&Fleet::default()), "{style:?} lost its floor");
     }
     let listed: Vec<Ambient> = Ambient::ALL

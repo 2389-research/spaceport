@@ -201,7 +201,7 @@ fn volume(faces: &[Vec<V3>], cap: &[V3]) -> f32 {
 fn the_pieces_make_up_the_whole_crystal() {
     let whole = volume(&faces().collect::<Vec<_>>(), &[]);
     for m in [-1., 0., 1.] {
-        let crystal = Crystal::at(0.2, m);
+        let crystal = Crystal::at(0.2, m, 0.);
         let rim = crystal.section(0.);
         assert!(rim.len() > 4, "the cut at {m} has {} corners", rim.len());
         let halves = [Half::Lid, Half::Foot].map(|half| volume(&crystal.piece(half), &rim));
@@ -215,7 +215,7 @@ fn the_pieces_make_up_the_whole_crystal() {
 #[test]
 fn the_lid_never_swings_through_the_foot() {
     for tick in 0..360 {
-        let crystal = Crystal::at(tick as f32 / 360., 0.);
+        let crystal = Crystal::at(tick as f32 / 360., 0., 0.);
         let looks = crystal.foot.aim(crystal.normal);
         let cut = crystal.foot.place(crystal.middle);
         for corner in crystal.piece(Half::Lid).into_iter().flatten() {
@@ -233,7 +233,7 @@ fn the_pieces_come_back_to_where_they_were() {
         let off = sub(a, b);
         dot(off, off).sqrt()
     };
-    let (began, ended) = (Crystal::at(0., 0.), Crystal::at(1., 0.));
+    let (began, ended) = (Crystal::at(0., 0., 0.), Crystal::at(1., 0., 0.));
     for corner in faces().flatten() {
         assert!(far(began.lid.place(corner), began.foot.place(corner)) < 0.01);
         assert!(far(ended.lid.place(corner), ended.foot.place(corner)) < 0.01);

@@ -854,6 +854,8 @@ impl SpaceportWindow {
         }
         if self.update_host_load() {
             cx.notify();
+            // A scene that holds one frame has no other way to hear of it.
+            self.see_ambient_fleet(cx);
         }
         self.announce_version_mismatch(window, cx);
         self.resize();

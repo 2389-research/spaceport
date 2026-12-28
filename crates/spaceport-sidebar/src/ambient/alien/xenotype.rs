@@ -16,6 +16,8 @@ use super::super::{
 };
 use core::f32::consts::PI;
 
+mod strain;
+
 /// How far the scan plane travels either side of the middle.
 const TRAVEL: f32 = 112.;
 /// How far each half draws back from the cut, and how far along the animal the
@@ -51,7 +53,7 @@ const RULES: i32 = 4;
 const SPORES: usize = 44;
 
 pub(super) fn plot(g: &mut G) {
-    let specimen = Specimen::at(g.t, g.m);
+    let specimen = Specimen::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(specimen.covers());
     specimen.rig(&mut space);
     specimen.scanner(&mut space);
@@ -62,6 +64,7 @@ pub(super) fn plot(g: &mut G) {
     specimen.feelers(&mut space);
     specimen.tendrils(&mut space);
     specimen.spores(&mut space);
+    specimen.strain(&mut space);
     space.draw(g);
 }
 
@@ -86,6 +89,8 @@ impl Half {
 struct Specimen {
     t: f32,
     q: f32,
+    /// How hard the machines are working, from 0 to 1.
+    load: f32,
     /// How far the wings are spread, which the review control sets.
     spread: f32,
     /// The scan plane's height along the spine.
@@ -96,7 +101,7 @@ struct Specimen {
 }
 
 impl Specimen {
-    fn at(t: f32, m: f32) -> Self {
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         // The rig leans toward the viewer, so the plane is seen from above.
         let rig = Pose::FRONT
@@ -105,6 +110,7 @@ impl Specimen {
         Self {
             t,
             q,
+            load,
             spread: 0.94 + 0.12 * m,
             scan: scan(t),
             rig,
@@ -148,12 +154,12 @@ impl Specimen {
 
     /// How far the spine has swayed to one side at `y`.
     fn sway(&self, y: f32) -> f32 {
-        3.2 * (self.q + 0.03 * y).sin()
+        3.2 * (1. + 0.8 * self.load) * (self.q + 0.03 * y).sin()
     }
 
     /// The body's radius at `y`: a head, a thorax that breathes and an abdomen.
     fn girth(&self, y: f32) -> f32 {
-        let breath = 1. + 0.07 * (2. * self.q - 0.02 * y).sin();
+        let breath = 1. + (0.07 + 0.05 * self.load) * (2. * self.q - 0.02 * y).sin();
         3. + breath
             * (8. * pulse((y + 53.) / 10.)
                 + 17.5 * pulse((y + 15.) / 19.)
@@ -178,7 +184,9 @@ impl Specimen {
         };
         let out = 5. + f * (reach - 5.) * self.spread - 0.1 * reach * swell * l;
         let y = root + 13. * l * (1. - f) + rise * f.powf(1.25) + swell * chord * (l - 0.32);
-        let beat = 0.62 * (3. * self.q - 1.5 * f - 0.5 * wing as f32).sin();
+        let beat =
+            0.62 * (1. + 0.3 * self.load) * (3. * self.q - 1.5 * f - 0.5 * wing as f32).sin()
+                + self.flutter(wing, f);
         let lift = 0.24 + beat * (0.35 + 0.65 * f);
         // The membrane bellies between its edges, against the beat.
         let belly = 7. * swell * (PI * l).sin() * (3. * self.q - 1.2).cos();
@@ -422,7 +430,9 @@ impl Specimen {
     /// What the clear skin holds: the brain, the beating heart, the coiled gut
     /// and the cord, with the heart's light running down it.
     fn organs(&self, space: &mut Space) {
-        let beat = (0.5 + 0.5 * (6. * self.q).cos()).powi(3);
+        let pulse_at = |rate: f32| (0.5 + 0.5 * (rate * self.q).cos()).powi(3);
+        // Under load a beat comes in between its beats.
+        let beat = pulse_at(6.) * (1. - self.load) + pulse_at(12.) * self.load;
         let organ = |space: &mut Space, y: f32, r: f32, a: f32, turns: f32| {
             let back = self.scan_side(y).sign() * OPENING * pulse((y - self.scan) / FELT);
             let pose = self
@@ -529,7 +539,8 @@ impl Specimen {
             let long = 44. + 22. * hash(n as i32, 11);
             let at = |f: f32| {
                 let wave = (2. * self.q - 5. * f + 2.4 * n as f32).sin();
-                let r = 3. + 23. * f.powf(0.8) + 6. * f * wave;
+                let thrash = self.thrash(n, f);
+                let r = 3. + 23. * f.powf(0.8) + 6. * f * wave + thrash;
                 let turn = p + 0.5 * f * (self.q + n as f32).sin();
                 [
                     self.sway(TAIL) + r * turn.cos(),

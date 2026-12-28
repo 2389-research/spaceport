@@ -127,14 +127,14 @@ fn a_gap_too_short_for_a_figure_keeps_only_the_floor() {
 /// pointing at the viewer, and none of it at the loop's ends.
 #[test]
 fn the_world_covers_the_star_once_and_whole() {
-    let total = Sky::at(0.5, 0.);
+    let total = Sky::at(0.5, 0., 0.);
     let seen = total.seen();
     let apart = seen.off[0].hypot(seen.off[1]);
     assert!(apart + seen.star <= seen.world, "{apart} off at the middle");
     let shadow = unit(sub(total.world, STAR));
     assert!(dot(shadow, unit(sub(CAMERA, total.world))) > 0.995);
     for t in [0., 0.1, 0.22, 0.78, 0.9] {
-        assert!(Sky::at(t, 0.).seen().light() > 0.8, "still dark at {t}");
+        assert!(Sky::at(t, 0., 0.).seen().light() > 0.8, "still dark at {t}");
     }
 }
 
@@ -144,8 +144,8 @@ fn the_world_covers_the_star_once_and_whole() {
 fn the_world_clears_the_star_and_the_light_never_jumps() {
     const FRAMES: usize = 720;
     for step in 0..FRAMES {
-        let now = Sky::at(step as f32 / FRAMES as f32, 0.);
-        let next = Sky::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0.);
+        let now = Sky::at(step as f32 / FRAMES as f32, 0., 0.);
+        let next = Sky::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0., 0.);
         let from = sub(now.world, STAR);
         assert!(
             dot(from, from).sqrt() > STAR_R + WORLD_R,

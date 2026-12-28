@@ -166,7 +166,7 @@ fn every_track_ends_where_the_burst_is() {
 /// and then not at all until the burst is over.
 #[test]
 fn the_body_falls_through_the_seam_and_is_gone_once_it_is_met() {
-    let fallen = |t: f32| Sky::at(t, 0.).fallen();
+    let fallen = |t: f32| Sky::at(t, 0., 0.).fallen();
     let (before, after) = (fallen(0.999), fallen(0.001));
     assert!(before < after && before.is_some(), "{before:?} {after:?}");
     assert!(fallen(MEETS - 0.001).is_some_and(|gone| gone > 0.99));

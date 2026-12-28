@@ -9,6 +9,7 @@
 //! the cortex is. A half carries its own part of the circuit as it swings. The
 //! camera and the light are [`space`](super::super::space)'s.
 
+use super::super::strain;
 use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Space, V3, add, cross, dot, round, scale, sub, unit},
@@ -54,7 +55,7 @@ const GONE: f32 = 0.95;
 const MOTES: usize = 28;
 
 pub(super) fn plot(g: &mut G) {
-    let mind = Mind::at(g.t, g.m);
+    let mind = Mind::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(mind.covers());
     mind.cradle(&mut space);
     mind.stem(&mut space);
@@ -65,6 +66,7 @@ pub(super) fn plot(g: &mut G) {
     mind.bridge(&mut space);
     mind.core(&mut space);
     mind.motes(&mut space);
+    mind.strain(&mut space);
     space.draw(g);
 }
 
@@ -87,6 +89,8 @@ struct Limb {
 /// The brain at one instant.
 struct Mind {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     q: f32,
     /// How strongly the circuit answers, which the review control sets.
     recruited: f32,
@@ -99,8 +103,9 @@ struct Mind {
 }
 
 impl Mind {
-    /// `t` of the way through the loop, with the review control at `m`.
-    fn at(t: f32, m: f32) -> Self {
+    /// `t` of the way through the loop, with the review control at `m` and the
+    /// machines under `load`.
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         let pose = Pose::FRONT
             .moved([0., -12., 0.])
@@ -111,6 +116,7 @@ impl Mind {
         let back = ramp(TURNS_BACK, GONE, t);
         Self {
             t,
+            load,
             q,
             recruited: 0.85 + 0.15 * m,
             front: PAST * (out - back),
@@ -153,14 +159,18 @@ impl Mind {
         } else {
             pulse(behind / 0.05)
         };
-        live * bright * self.recruited
+        // Under load thoughts follow one another out without a rest.
+        let next = 0.5 + 0.5 * (TAU * (1.4 * way - 6. * self.t)).cos();
+        (live * bright * self.recruited).max(0.9 * self.load * next.powi(4))
     }
 
     /// How brightly the thought lights the folds `u` along the brain: it breaks
     /// over them from the middle out to both ends.
     fn washed(&self, u: f32) -> f32 {
+        let next = 0.5 + 0.5 * (TAU * (3. * (u - 0.5).abs() - 6. * self.t)).cos();
+        let storm = 0.75 * self.load * next.powi(6);
         if !(0. ..1.).contains(&self.sweep) {
-            return 0.;
+            return storm;
         }
         let out = 1.3 * self.sweep - 2. * (u - 0.5).abs();
         let fade = ramp(0., 0.1, self.sweep) * (1. - ramp(0.7, 1., self.sweep));
@@ -169,7 +179,7 @@ impl Mind {
         } else {
             pulse(out / 0.12)
         };
-        fade * edge * self.recruited
+        (fade * edge * self.recruited).max(storm)
     }
 
     /// The folded glass of one half. It shows most where it turns away from the
@@ -325,6 +335,19 @@ impl Mind {
                 space.lamp(at(f), 7., 0.6 * crossing * (PI * f).sin(), Ink::Muted);
             }
         }
+    }
+
+    /// Driven hard, the core glares and light jumps from half to half over the
+    /// open fissure.
+    fn strain(&self, space: &mut Space) {
+        space.lamp(self.pose.place(CORE), 30., 0.45 * self.load, Ink::Muted);
+        strain::arcs(space, self.t, self.load, |strike| {
+            let tip = |half: usize, k: i32| {
+                let limb = &self.halves[half].limbs[strike.pick(k, LIMBS)];
+                limb.forks[strike.pick(k + 1, FORKS)].1[0]
+            };
+            (tip(0, 1), tip(1, 3))
+        });
     }
 
     /// The core the circuit grows from: a cut stone that wakes as the thought

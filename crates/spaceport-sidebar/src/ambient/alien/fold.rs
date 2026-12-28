@@ -11,6 +11,7 @@
 //! while it is shut, so the far end stands where the near one did and the loop
 //! has no seam. The camera and the light are [`space`](super::super::space)'s.
 
+use super::super::strain;
 use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Space, V3, add, round, scale, sub},
@@ -61,7 +62,7 @@ const WELL: f32 = 102.;
 const STARS: usize = 60;
 
 pub(super) fn plot(g: &mut G) {
-    let engine = Engine::at(g.t, g.m);
+    let engine = Engine::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(engine.covers());
     engine.well(&mut space);
     engine.sheet(&mut space);
@@ -69,12 +70,15 @@ pub(super) fn plot(g: &mut G) {
     engine.probe(&mut space);
     engine.shock(&mut space);
     engine.stars(&mut space);
+    engine.strain(&mut space);
     space.draw(g);
 }
 
 /// The engine at one instant.
 struct Engine {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     q: f32,
     /// How near shut the sheet is, from flat to closed.
     shut: f32,
@@ -89,8 +93,9 @@ struct Engine {
 }
 
 impl Engine {
-    /// `t` of the way through the loop, with the review control at `m`.
-    fn at(t: f32, m: f32) -> Self {
+    /// `t` of the way through the loop, with the review control at `m` and the
+    /// machines under `load`.
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         let shut = 0.4 * fold(t, NECK) + 0.6 * fold(t, HINGE);
         let lean = 0.86 + 0.07 * (q + 0.6).sin();
@@ -104,13 +109,16 @@ impl Engine {
         let sheet = Pose::FRONT
             .moved([0., 28. - 50. * lifted + bob, 2. + 112. * lifted])
             .turned([1., 0., 0.], lean)
-            .turned([0., 0., 1.], turn);
+            .turned([0., 0., 1.], turn)
+            .turned([1., 0., 0.], 0.05 * load * (9. * q).sin())
+            .turned([0., 1., 0.], 0.05 * load * (11. * q).cos());
         let hinge = sheet.moved([0., 0., -DEEP * shut]);
         Self {
             t,
+            load,
             q,
             shut,
-            pull: 52. + 16. * m,
+            pull: 52. + 16. * m + 22. * load,
             table,
             middle: sheet.place([0.; 3]),
             cells: [0., TAU / 2.].map(|way| half(&hinge.turned([0., 0., 1.], way), t)),
@@ -134,14 +142,46 @@ impl Engine {
         ramp(SHUTS - 0.012, SHUTS, self.t) * (1. - ramp(SHUTS, 0.62, self.t))
     }
 
+    /// How far down the well's side is, `r` out from its middle.
+    fn sunk(&self, r: f32) -> f32 {
+        let deep = self.pull * (0.45 + 1.1 * self.shut) + 10. * self.flash();
+        let share = r / WELL;
+        // Under load waves run down it, all of them gone at the rim.
+        let wave = 7. * self.load * (1. - share) * (0.16 * r + 6. * self.q).sin();
+        wave - deep * (1. / (1. + 9. * share * share) - 0.1)
+    }
+
+    /// Driven hard, the well draws light down its side in spirals and strikes up
+    /// at the sheet over it.
+    fn strain(&self, space: &mut Space) {
+        const FALLING: usize = 22;
+        for n in 0..FALLING {
+            let seed = |k: i32| hash(n as i32, k + 230);
+            let f = fract(3. * self.t + seed(1));
+            let at = |f: f32| {
+                let r = WELL * (1. - 0.93 * f);
+                let p = TAU * (n as f32 / FALLING as f32 + 0.6 * f * f);
+                self.table.place(round(r, p, self.sunk(r) + 1.5))
+            };
+            let a = 0.6 * self.load * (TAU / 2. * f).sin();
+            let trail = [at((f - 0.1).max(0.)), at((f - 0.05).max(0.)), at(f)];
+            space.line(&trail, a, 2., Ink::Muted);
+        }
+        let pit = self.table.place([0., 0., self.sunk(0.)]);
+        space.lamp(pit, 26., 0.5 * self.load, Ink::Muted);
+        strain::arcs(space, self.t, self.load, |strike| {
+            let cell = &self.cells[strike.pick(1, 2)][strike.pick(2, CELLS)];
+            let r = 0.35 * WELL * strike.seed(3);
+            let p = TAU * strike.seed(4);
+            let from = self.table.place(round(r, p, self.sunk(r)));
+            (from, cell.place([0.; 3]))
+        });
+    }
+
     /// The well the sheet's weight pulls in the space under it: deeper as the
     /// sheet closes and all its weight stands in one place.
     fn well(&self, space: &mut Space) {
-        let deep = self.pull * (0.45 + 1.1 * self.shut) + 10. * self.flash();
-        let sunk = |r: f32| {
-            let share = r / WELL;
-            -deep * (1. / (1. + 9. * share * share) - 0.1)
-        };
+        let sunk = |r: f32| self.sunk(r);
         space.part(Part::Plate, |space| {
             for ring in 1..=RINGS {
                 let r = WELL * ring as f32 / RINGS as f32;

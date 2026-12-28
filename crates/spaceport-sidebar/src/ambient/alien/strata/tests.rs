@@ -184,7 +184,7 @@ fn depth(ground: &Ground, p: V3) -> f32 {
 #[test]
 fn the_shut_block_has_no_gaps_and_no_layer_wears_through() {
     for m in [-1., 0., 1.] {
-        let ground = Ground::at(0., m);
+        let ground = Ground::at(0., m, 0.);
         for (x, z) in places() {
             for layer in 0..LAYERS {
                 let top = ground.surface(layer, layer, x, z);
@@ -204,7 +204,7 @@ fn the_shut_block_has_no_gaps_and_no_layer_wears_through() {
 #[test]
 fn the_layers_part_in_order_and_widest_over_the_stone() {
     let gap = |t: f32, layer: usize| {
-        let ground = Ground::at(t, 0.);
+        let ground = Ground::at(t, 0., 0.);
         ground.moved(layer + 1)[1] - ground.moved(layer)[1]
     };
     for step in 0..=120 {
@@ -222,20 +222,20 @@ fn the_layers_part_in_order_and_widest_over_the_stone() {
 #[test]
 fn the_dig_happens_in_order() {
     for step in 0..=240 {
-        let ground = Ground::at(step as f32 / 240., 0.);
+        let ground = Ground::at(step as f32 / 240., 0., 0.);
         assert!(ground.sheet().is_none() || ground.open < 0.01);
         assert!(ground.bore == 0. || ground.open > 0.95);
         assert!(ground.found() < 0.5 || ground.open > 0.4);
     }
-    assert!(Ground::at(0.5, 0.).found() == 0.);
-    assert!(Ground::at(0.62, 0.).bore > 0.99 && Ground::at(0.62, 0.).found() > 0.99);
+    assert!(Ground::at(0.5, 0., 0.).found() == 0.);
+    assert!(Ground::at(0.62, 0., 0.).bore > 0.99 && Ground::at(0.62, 0., 0.).found() > 0.99);
 }
 
 /// The gain lifts the hill and the towers on it together.
 #[test]
 fn the_control_raises_the_ground_and_the_city() {
     let hill = |m: f32| {
-        let ground = Ground::at(0., m);
+        let ground = Ground::at(0., m, 0.);
         let level = [
             ground.pose.place([0., EDGES[0], 0.]),
             ground.surface(0, 0, 0., 0.),

@@ -9,6 +9,7 @@
 //! so a corner two beams share is one point to the eye and two in space. The
 //! camera and the light are [`space`](super::super::space)'s.
 
+use super::super::strain;
 use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Space, V3, add, dot, round, scale, sub},
@@ -84,12 +85,13 @@ const TABLETS: usize = 18;
 const RISING: usize = 46;
 
 pub(super) fn plot(g: &mut G) {
-    let heap = Heap::at(g.t, g.m);
+    let heap = Heap::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(heap.covers());
     heap.rising(&mut space);
     heap.drums(&mut space);
     heap.beams(&mut space);
     heap.word(&mut space);
+    heap.strain(&mut space);
     space.draw(g);
 }
 
@@ -97,6 +99,8 @@ pub(super) fn plot(g: &mut G) {
 /// up.
 struct Heap {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     q: f32,
     /// The word last lined up, or lining up now, and how firmly it is held.
     word: usize,
@@ -105,8 +109,9 @@ struct Heap {
 }
 
 impl Heap {
-    /// `t` of the way through the loop, with the review control at `m`.
-    fn at(t: f32, m: f32) -> Self {
+    /// `t` of the way through the loop, with the review control at `m` and the
+    /// machines under `load`.
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         // Each word has a third of the loop, and is held at the middle of it.
         let since = WORDS as f32 * fract(t - 0.5 / WORDS as f32);
@@ -125,12 +130,18 @@ impl Heap {
             let moved = ramp(0.1 + late, 0.45 + late, gone);
             core::array::from_fn(|end| {
                 let (from, to) = (sighted(last, beam, end), sighted(next, beam, end));
-                pose.place(add(from, scale(sub(to, from), moved)))
+                let still = pose.place(add(from, scale(sub(to, from), moved)));
+                // Under load no beam can be held quite still.
+                let shake = |k: f32, phase: f32| {
+                    9. * load * (k * q + phase * (2 * beam + end) as f32).sin()
+                };
+                add(still, [shake(9., 1.9), shake(11., 2.7), shake(10., 1.1)])
             })
         });
         let near = (since - since.round()) / hold;
         Self {
             t,
+            load,
             q,
             word: since.round() as usize % WORDS,
             held: 1. - ramp(0.6, 1.15, near.abs()),
@@ -208,6 +219,25 @@ impl Heap {
             let spark = add(ends[0], scale(way, f));
             space.lamp(spark, 6., 0.5 * loose * (PI * f).sin(), ink);
         }
+    }
+
+    /// Driven hard, the beams will not line up, light races along every one of
+    /// them, and arcs jump the gaps between.
+    fn strain(&self, space: &mut Space) {
+        for (n, &[from, to]) in self.beams.iter().enumerate() {
+            let at = |f: f32| add(from, scale(sub(to, from), f));
+            for run in 0..2 {
+                let f = fract(5. * self.t + 0.5 * run as f32 + 0.23 * n as f32);
+                let a = 0.6 * self.load * (PI * f).sin();
+                space.line(&[at((f - 0.2).max(0.)), at(f)], a, 3.4, Ink::Muted);
+            }
+        }
+        strain::arcs(space, self.t, self.load, |strike| {
+            let from = strike.pick(1, BEAMS);
+            let to = (from + 1 + strike.pick(2, BEAMS - 1)) % BEAMS;
+            let end = |beam: usize, k: i32| self.beams[beam][strike.pick(k, 2)];
+            (end(from, 3), end(to, 4))
+        });
     }
 
     /// The word itself, burning through the beams while they are in line.

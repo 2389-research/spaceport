@@ -52,6 +52,8 @@ pub(super) struct Bench<'a, 'g> {
     /// The study's index in the handoff's order, which picks the shape of its
     /// margins' instruments as well as its figure.
     pub(super) index: usize,
+    /// How hard the machines are working.
+    pub(super) load: f32,
     /// How far through the loop this frame is, as an angle: one full turn per
     /// loop.
     pub(super) q: f32,
@@ -66,7 +68,7 @@ impl<'a, 'g> Bench<'a, 'g> {
     /// The bench for the frame `g` is drawing.
     pub(super) fn of(g: &'a mut G<'g>) -> Self {
         let stage = g.stage;
-        let (index, q) = (g.i, g.q);
+        let (index, load, q) = (g.i, g.mood.load, g.q);
         let unit = Unit::new(stage.scale_x, stage.scale_y, stage.span, stage.room);
         Self {
             across: stage.x / unit.u,
@@ -75,6 +77,7 @@ impl<'a, 'g> Bench<'a, 'g> {
                 * ramp(FINE_ACROSS.0, FINE_ACROSS.1, 2. * stage.x),
             g,
             index,
+            load,
             q,
             scratch: Vec::new(),
             unit,

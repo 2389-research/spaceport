@@ -15,6 +15,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Space, V3, add, scale, unit},
     stage::{TAU, clamp, fract, hash, pulse, ramp},
+    strain,
 };
 use core::f32::consts::PI;
 
@@ -48,7 +49,7 @@ const HAIRS: usize = 9;
 const DRIFT: usize = 36;
 
 pub(super) fn plot(g: &mut G) {
-    let gullet = Gullet::at(g.t, g.m);
+    let gullet = Gullet::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(gullet.covers());
     gullet.walls(&mut space);
     gullet.lip(&mut space);
@@ -57,12 +58,15 @@ pub(super) fn plot(g: &mut G) {
     gullet.lump(&mut space);
     gullet.bottom(&mut space);
     gullet.drift(&mut space);
+    gullet.strain(&mut space);
     space.draw(g);
 }
 
 /// The gullet at one instant.
 struct Gullet {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// How far the tube bends aside, which the review control sets.
     bend: f32,
     /// How far down the lump is: 0 at the mouth and 1 at the bottom.
@@ -70,9 +74,10 @@ struct Gullet {
 }
 
 impl Gullet {
-    fn at(t: f32, m: f32) -> Self {
+    fn at(t: f32, m: f32, load: f32) -> Self {
         Self {
             t,
+            load,
             bend: 1. + 0.5 * m,
             lump: descent(t),
         }
@@ -97,6 +102,8 @@ impl Gullet {
         let grip = pulse((down - self.lump + BEHIND) / GRIP);
         let held = ramp(-0.1, 0.1, self.lump) * ramp(1.32, 1.12, self.lump);
         let hum = 0.05 + 0.05 * (TAU * (3. * down - 2. * self.t)).cos();
+        // Under load it is in spasm: clenches run down it one after another.
+        let hum = hum + 0.36 * self.load * strain::beats(2. * down - 5. * self.t, 3);
         let slack = 0.36 + 0.64 * ramp(0., 0.2, down);
         hum + (TIGHTEST - hum) * grip * held * slack
     }
@@ -163,11 +170,14 @@ impl Gullet {
 
     /// How brightly the light running back up the tube shows `down` it.
     fn nerve(&self, down: f32) -> f32 {
+        // Under load the cords fire without a rest.
+        let train = 0.9 * self.load * strain::beats(2. * down + 6. * self.t, 6);
         let gone = (self.t - GOES.1) / (HOME - GOES.1);
         if !(0. ..1.).contains(&gone) {
-            return 0.;
+            return train;
         }
-        pulse((down - 1.08 * (1. - gone)) / 0.1) * ramp(0., 0.1, gone) * ramp(1., 0.9, gone)
+        let run = pulse((down - 1.08 * (1. - gone)) / 0.1);
+        (run * ramp(0., 0.1, gone) * ramp(1., 0.9, gone)).max(train)
     }
 
     /// How a mark `down` the tube is lifted against the stage's haze, so the
@@ -369,6 +379,19 @@ impl Gullet {
                 let ink = if n % 3 == 0 { Ink::Muted } else { Ink::Primary };
                 space.dot(at, 1.6 + 1.4 * seed(4), a, ink);
             }
+        });
+    }
+
+    /// Driven hard, the tube swallows nothing but light: it streams down the bore,
+    /// and jumps across it from cord to cord.
+    fn strain(&self, space: &mut Space) {
+        strain::flung(space, self.t, self.load, 44, |mote, gone| {
+            let p = TAU * (mote.seed(1) + 0.3 * gone);
+            self.wall(0.85 * gone, p, 0.35 + 0.5 * mote.seed(2))
+        });
+        strain::arcs(space, self.t, self.load, |strike| {
+            let cord = |k: i32, side: f32| self.lining(0.5 * strike.seed(k), side * PI, 0.9, 0.);
+            (cord(1, 0.12), cord(2, 1.12))
         });
     }
 }

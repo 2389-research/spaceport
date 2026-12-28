@@ -15,6 +15,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Space, V3, add, cross, dot, round, scale, sub, unit},
     stage::{TAU, hash, pulse, ramp},
+    strain,
 };
 
 /// The crystal's layers from its top to its foot: each one's height on the stage,
@@ -54,7 +55,7 @@ const CHIPS: usize = 16;
 const MOTES: usize = 32;
 
 pub(super) fn plot(g: &mut G) {
-    let crystal = Crystal::at(g.t, g.m);
+    let crystal = Crystal::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(crystal.covers());
     crystal.table(&mut space);
     crystal.seed(&mut space);
@@ -70,6 +71,7 @@ pub(super) fn plot(g: &mut G) {
     crystal.strike(&mut space);
     crystal.heal(&mut space);
     crystal.motes(&mut space);
+    crystal.strain(&mut space);
     space.draw(g);
 }
 
@@ -84,6 +86,8 @@ enum Half {
 /// The crystal at one instant.
 struct Crystal {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// The table it turns on, which the foot is fixed to.
     foot: Pose,
     lid: Pose,
@@ -97,7 +101,7 @@ struct Crystal {
 impl Crystal {
     /// `t` of the way through the loop. The review control at `m` sets how high
     /// the crystal is cut.
-    fn at(t: f32, m: f32) -> Self {
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         let since = t - OPEN;
         let settle = if since > 0. {
@@ -110,7 +114,8 @@ impl Crystal {
         let yaw = q + 0.9 * q.sin() + TAU / 2.;
         let normal = unit(LOOKS);
         let middle = [0., -THROW * m, 0.];
-        let jolt = 1.4 * pulse((t - STRIKES - 0.01) / 0.012) * (400. * t).sin();
+        let jolt = 1.4 * pulse((t - STRIKES - 0.01) / 0.012) * (400. * t).sin()
+            + 1.5 * load * (19. * q).sin();
         let foot = Pose::FRONT
             .standing_at([jolt - 8. * open, 2. + 21. * open, -4.])
             .turned([1., 0., 0.], 0.16 + 0.05 * q.cos())
@@ -123,6 +128,7 @@ impl Crystal {
             .moved(sub(scale(normal, LIFT * ramp(0., 0.2, open)), hinge));
         Self {
             t,
+            load,
             foot,
             lid,
             normal,
@@ -236,6 +242,7 @@ impl Crystal {
                 space.face(&set, looks, 0.3 * glint, Ink::Muted);
             }
             space.line(&closed(set), 0.52, 1.3, Ink::Primary);
+            self.cracks(space, pose, (n, &face));
             for (share, a) in [(0.8, 0.26), (0.56, 0.18)] {
                 let step = face
                     .iter()
@@ -464,6 +471,56 @@ impl Crystal {
                 let ink = if n % 4 == 0 { Ink::Muted } else { Ink::Primary };
                 space.dot(at, 1.1 + 1.1 * seed(5), 0.26 + 0.28 * seed(6), ink);
             }
+        });
+    }
+
+    /// The cracks of light across face `n` under load: one from its middle out to
+    /// each corner, with the light running out along it.
+    fn cracks(&self, space: &mut Space, pose: &Pose, (n, face): (usize, &[V3])) {
+        if self.load <= 0. {
+            return;
+        }
+        const KINKS: usize = 4;
+        let middle = centre(face);
+        for (c, &corner) in face.iter().enumerate() {
+            let seed = |k: i32| hash((n * 8 + c) as i32, k + 370);
+            let next = face[(c + 1) % face.len()];
+            let at = |k: usize| {
+                let f = k as f32 / KINKS as f32;
+                // It wanders toward the next corner and back, so it stays on the face.
+                let off = 0.36 * (4. * f * (1. - f)) * seed(1 + k as i32);
+                let on = add(
+                    scale(sub(corner, middle), f),
+                    scale(sub(next, middle), off * f),
+                );
+                pose.place(add(middle, scale(on, 0.92)))
+            };
+            for k in 0..KINKS {
+                let run = strain::beats(0.2 * k as f32 - 4. * self.t + seed(0), 2);
+                let a = self.load * (0.2 + 0.4 * run);
+                space.line(&[at(k), at(k + 1)], a, 1.2 + run, Ink::Muted);
+            }
+        }
+    }
+
+    /// Driven hard, the stone is breaking up: splinters fly off it, and light
+    /// strikes up at it from the table.
+    fn strain(&self, space: &mut Space) {
+        strain::flung(space, self.t, self.load, 40, |chip, gone| {
+            let p = TAU * chip.seed(1);
+            let y = 170. * (chip.seed(2) - 0.5);
+            let r = 62. * (1. - (y / 104.).powi(2)).sqrt() + (16. + 30. * chip.seed(3)) * gone;
+            let fall = 40. * gone * gone - 14. * gone;
+            self.foot.place([r * p.cos(), y + fall, r * p.sin()])
+        });
+        strain::arcs(space, self.t, self.load, |strike| {
+            let p = TAU * strike.seed(1);
+            let q = p + 0.8 * (strike.seed(2) - 0.5);
+            let y = 60. - 50. * strike.seed(3);
+            (
+                self.foot.place([58. * p.cos(), 116., 58. * p.sin()]),
+                self.foot.place([60. * q.cos(), y, 60. * q.sin()]),
+            )
         });
     }
 }

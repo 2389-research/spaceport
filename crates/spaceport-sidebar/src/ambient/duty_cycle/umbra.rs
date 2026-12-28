@@ -10,6 +10,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Finish, Pose, Space, V3, add, scale, sub},
     stage::{TAU, fract, hash, ramp},
+    strain,
 };
 use super::Bench;
 use core::f32::consts::PI;
@@ -28,13 +29,15 @@ struct Optics {
     axis: Pose,
     q: f32,
     fine: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// How far off the axis the shade swings, across and up.
     swing: (f32, f32),
 }
 
 pub(super) fn plot(g: &mut G<'_>) {
     let mut g = Bench::of(g);
-    let optics = Optics::at(g.q, g.fine);
+    let optics = Optics::at(g.q, g.fine, g.load);
     let mut space = Space::behind(Vec::new());
     optics.screen(&mut space);
     optics.shadow(&mut space);
@@ -43,17 +46,21 @@ pub(super) fn plot(g: &mut G<'_>) {
     optics.lamp(&mut space);
     space.part(Part::Plate, |s| optics.rail(s));
     space.part(Part::Hud, |s| optics.dust(s));
+    optics.strain(&mut space);
     g.show(space);
 }
 
 impl Optics {
-    fn at(q: f32, fine: f32) -> Self {
+    fn at(q: f32, fine: f32, load: f32) -> Self {
         let reach = 24. * q.sin().powi(3);
+        // Under load the shade shudders on its arm, and its shadow with it.
+        let shudder = (2.6 * load * (9. * q).sin(), 2.2 * load * (13. * q).cos());
         Self {
             axis: Pose::along(SCREEN, LAMP),
             q,
             fine,
-            swing: (reach, 0.22 * reach * q.cos()),
+            load,
+            swing: (reach + shudder.0, 0.22 * reach * q.cos() + shudder.1),
         }
     }
 
@@ -111,7 +118,9 @@ impl Optics {
                 }
                 let fringe = 0.5 + 0.5 * (PI * ring as f32).cos();
                 let far = ring as f32 / RINGS as f32;
-                let face = 0.5 + 1.5 * fringe * (1. - 0.7 * far);
+                // Under load the fringes run in to the edge of the dark.
+                let run = strain::beats(0.25 * ring as f32 + 5. * self.q / TAU, 2);
+                let face = 0.5 + 1.5 * fringe * (1. - 0.7 * far) + 0.9 * self.load * run;
                 let points = held.map(|(x, y)| self.off(x, y, 1.));
                 space.face(&points, self.axis.facing(), face, Ink::Muted);
             }
@@ -260,6 +269,23 @@ impl Optics {
             let a = if shaded { 0. } else { 0.9 * glint };
             space.dot(self.off(x, y, share), 1.6, a, Ink::Muted);
         }
+    }
+
+    /// Driven hard, the lamp burns white: light streams down the bench round the
+    /// shade, and strikes at it.
+    fn strain(&self, space: &mut Space) {
+        let t = self.q / TAU;
+        space.lamp(add(LAMP, [0., 0., 16.]), 26., 0.8 * self.load, Ink::Muted);
+        strain::flung(space, t, 1.5 * self.load, 64, |ray, gone| {
+            let share = 0.08 + 0.9 * gone;
+            let angle = TAU * ray.seed(1);
+            // None of it passes where the shade could stand.
+            let r = FIELD * share * (0.55 + 0.42 * ray.seed(2));
+            self.off(r * angle.cos(), r * angle.sin(), share)
+        });
+        strain::arcs(space, t, self.load, |strike| {
+            (LAMP, self.cast(SHADE, TAU * strike.seed(1), SHADED))
+        });
     }
 }
 

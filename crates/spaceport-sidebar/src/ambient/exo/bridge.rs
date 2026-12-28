@@ -13,6 +13,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Space, V3, add, round, scale, sub},
     stage::{TAU, hash, pulse, ramp},
+    strain,
 };
 use core::f32::consts::PI;
 
@@ -37,7 +38,7 @@ const CHARGES: usize = 18;
 const DUST: usize = 32;
 
 pub(super) fn plot(g: &mut G) {
-    let bottle = Bottle::at(g.t, g.m);
+    let bottle = Bottle::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(bottle.covers());
     bottle.barrel(&mut space);
     bottle.lines(&mut space);
@@ -49,12 +50,15 @@ pub(super) fn plot(g: &mut G) {
     }
     bottle.strike(&mut space);
     bottle.dust(&mut space);
+    bottle.strain(&mut space);
     space.draw(g);
 }
 
 /// The magnets and the field between them at one instant.
 struct Bottle {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// The bottle's middle, its Z axis running from the near pole to the far.
     pose: Pose,
     /// How far from the middle each magnet stands.
@@ -67,7 +71,7 @@ struct Bottle {
 impl Bottle {
     /// `t` of the way through the loop. The review control at `m` sets the
     /// magnets further apart.
-    fn at(t: f32, m: f32) -> Self {
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         let tight = ramp(TIGHTENS, STRIKES - 0.02, t) * ramp(STRIKES + 0.03, STRIKES, t);
         let since = t - STRIKES;
@@ -84,8 +88,9 @@ impl Bottle {
         ];
         Self {
             t,
+            load,
             pose: Pose::along([0.; 3], far).standing_at([3., 1., -8.]),
-            pole: POLE + THROW * m - DRAWS * tight + kick,
+            pole: POLE + THROW * m - DRAWS * tight + kick + 2.6 * load * (13. * q).sin(),
             tight,
             lit: ramp(STRIKES - 0.004, STRIKES + 0.006, t)
                 * ramp(SPENT, STRIKES + 0.03, t).powf(0.7),
@@ -111,7 +116,9 @@ impl Bottle {
         } else {
             THROAT + 1.7 * (off - 1.).powf(1.4)
         };
-        BARREL * share * (1. + 0.16 * self.tight - 0.12 * self.lit)
+        // Under load the field ripples from end to end.
+        let ripple = 0.12 * self.load * (3. * PI * f - 6. * TAU * self.t).sin();
+        BARREL * share * (1. + ripple + 0.16 * self.tight - 0.12 * self.lit)
     }
 
     /// The stage's point at `f` along the bottle, `share` of the field's width
@@ -279,7 +286,9 @@ impl Bottle {
         let reach = ramp(STRIKES - 0.09, STRIKES, self.t);
         let live = self
             .lit
-            .max(0.75 * reach * ramp(STRIKES + 0.01, STRIKES, self.t));
+            .max(0.75 * reach * ramp(STRIKES + 0.01, STRIKES, self.t))
+            // Under load the bridge stands the whole time.
+            .max(0.7 * self.load);
         if live > 0.01 {
             const STEPS: usize = 30;
             for strand in 0..4 {
@@ -299,7 +308,7 @@ impl Bottle {
                 for step in 0..STEPS {
                     let ((f, from), (_, to)) = (at(step), at(step + 1));
                     // Before it strikes, only the ends of it are there.
-                    if f.abs() < 1. - 1.05 * reach {
+                    if f.abs() < 1. - 1.05 * reach.max(self.load) {
                         continue;
                     }
                     let ends = [from, to];
@@ -349,6 +358,31 @@ impl Bottle {
                 let a = 0.26 + 0.26 * seed(4);
                 space.line(&[sub(at, long), add(at, long)], a, 1.6, ink);
             }
+        });
+    }
+
+    /// Driven hard, the bottle leaks: charges break out through the field, and
+    /// the magnets strike at it.
+    fn strain(&self, space: &mut Space) {
+        strain::flung(space, self.t, self.load, 40, |charge, gone| {
+            let f = 1.7 * charge.seed(1) - 0.85;
+            let p = TAU * (charge.seed(2) + 0.12 * gone);
+            let r = self.wide(f) + (16. + 30. * charge.seed(3)) * gone;
+            self.pose.place(round(r, p, f * self.pole))
+        });
+        strain::arcs(space, self.t, self.load, |strike| {
+            let side = if strike.arc.is_multiple_of(2) {
+                1.
+            } else {
+                -1.
+            };
+            let p = TAU * strike.seed(1);
+            let rim = round(42., p, side * (self.pole - 14.));
+            let f = 0.6 * side * strike.seed(2);
+            (
+                self.pose.place(rim),
+                self.place(f, 1., p + 0.6 * strike.seed(3)),
+            )
         });
     }
 }

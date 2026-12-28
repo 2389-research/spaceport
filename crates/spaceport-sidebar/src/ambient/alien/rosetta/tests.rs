@@ -157,7 +157,7 @@ fn seen(p: V3) -> [f32; 2] {
 #[test]
 fn a_held_word_lines_up_for_the_eye_and_not_in_space() {
     for (word, strokes) in SCRIPT.iter().enumerate() {
-        let heap = Heap::at((word as f32 + 0.5) / WORDS as f32, 0.);
+        let heap = Heap::at((word as f32 + 0.5) / WORDS as f32, 0., 0.);
         assert_eq!((heap.word, heap.held), (word, 1.));
         let ends: Vec<([f32; 2], V3)> = (0..BEAMS)
             .flat_map(|beam| [0, 1].map(|end| (strokes[beam][end], heap.beams[beam][end])))
@@ -185,7 +185,7 @@ fn a_held_word_lines_up_for_the_eye_and_not_in_space() {
 #[test]
 fn a_loose_heap_spells_nothing() {
     for (word, strokes) in SCRIPT.iter().enumerate() {
-        let heap = Heap::at((word + 1) as f32 / WORDS as f32, 0.);
+        let heap = Heap::at((word + 1) as f32 / WORDS as f32, 0., 0.);
         assert_eq!(heap.held, 0.);
         let strayed = (0..BEAMS)
             .filter(|&beam| {
@@ -203,8 +203,8 @@ fn a_loose_heap_spells_nothing() {
 fn no_beam_jumps_from_one_frame_to_the_next() {
     const FRAMES: usize = 720;
     for step in 0..FRAMES {
-        let now = Heap::at(step as f32 / FRAMES as f32, 0.);
-        let next = Heap::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0.);
+        let now = Heap::at(step as f32 / FRAMES as f32, 0., 0.);
+        let next = Heap::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0., 0.);
         for (n, (a, b)) in now.beams.iter().zip(&next.beams).enumerate() {
             for end in 0..2 {
                 let moved = apart(a[end], b[end]);

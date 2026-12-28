@@ -150,7 +150,7 @@ fn apart(a: V3, b: V3) -> f32 {
 /// side of the line in a tight one.
 #[test]
 fn the_carriers_swell_where_they_are_in_step() {
-    let beat = Beat::at(0.5, 0.);
+    let beat = Beat::at(0.5, 0., 0.);
     let line = |s: f32| beat.line.place([0., 0., s * beat.length]);
     let (mut loud, mut quiet) = (0, 0);
     for step in 0..=1000 {
@@ -174,10 +174,10 @@ fn the_carriers_swell_where_they_are_in_step() {
 /// sidebands outside them while a swell is in the gate.
 #[test]
 fn the_spectrum_parts_as_the_second_carrier_drifts() {
-    let tuned = Beat::at(0., 0.);
+    let tuned = Beat::at(0., 0., 0.);
     assert_eq!(tuned.drift, 0.);
     assert!(tuned.energy(0.) > 0.95 && tuned.energy(0.3) < 0.06);
-    let parted = Beat::at(0.5, 0.);
+    let parted = Beat::at(0.5, 0., 0.);
     assert!(parted.swell(GATE) > 0.99);
     assert!(parted.energy(0.) < 0.1);
     assert!(parted.energy(0.3) > 0.95 && parted.energy(-0.3) > 0.95);
@@ -189,8 +189,8 @@ fn the_spectrum_parts_as_the_second_carrier_drifts() {
 fn no_carrier_jumps_from_one_frame_to_the_next() {
     const FRAMES: usize = 720;
     for step in 0..FRAMES {
-        let now = Beat::at(step as f32 / FRAMES as f32, 0.);
-        let next = Beat::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0.);
+        let now = Beat::at(step as f32 / FRAMES as f32, 0., 0.);
+        let next = Beat::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0., 0.);
         for carrier in [Carrier::First, Carrier::Second] {
             for n in 0..=20 {
                 let s = n as f32 / 20.;

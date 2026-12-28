@@ -53,7 +53,7 @@ fn the_impulse_travels_and_the_control_recruits_the_branches() {
         assert_ne!(panel, frame(STUDY, 240., 640., t, &[], 0.5, false));
     }
     // A wider recruitment lights the thought more strongly wherever it is.
-    let lit = |m: f32| Mind::at(0.2, m).lit(LIMB);
+    let lit = |m: f32| Mind::at(0.2, m, 0.).lit(LIMB);
     assert!(lit(1.) > lit(0.) && lit(0.) > lit(-1.) && lit(-1.) > 0.);
 }
 
@@ -171,7 +171,7 @@ fn brightest(way: f32, from: f32, to: f32) -> f32 {
     const STEPS: usize = 600;
     let at = |n: usize| from + (to - from) * n as f32 / STEPS as f32;
     (0..=STEPS)
-        .map(|n| (at(n), Mind::at(at(n), 0.).lit(way)))
+        .map(|n| (at(n), Mind::at(at(n), 0., 0.).lit(way)))
         .fold(
             (from, 0.),
             |best, now| if now.1 > best.1 { now } else { best },
@@ -188,7 +188,7 @@ fn the_thought_goes_out_to_the_cortex_and_home_again() {
     let back = road.map(|way| brightest(way, 0.55, 1.));
     assert!(out.is_sorted_by(|a, b| a < b), "{out:?}");
     assert!(back.is_sorted_by(|a, b| a > b), "{back:?}");
-    let washed = |t: f32| Mind::at(t, 0.).washed(0.5);
+    let washed = |t: f32| Mind::at(t, 0., 0.).washed(0.5);
     assert!(washed(out[2]) == 0. && washed(out[4] + 0.06) > 0.4);
     assert!(washed(back[4]) == 0.);
 }
@@ -198,7 +198,7 @@ fn the_thought_goes_out_to_the_cortex_and_home_again() {
 #[test]
 fn every_tip_ends_just_under_the_folds() {
     for t in [0., 0.3, 0.5, 0.8] {
-        for half in &Mind::at(t, 0.).halves {
+        for half in &Mind::at(t, 0., 0.).halves {
             let tips = half
                 .limbs
                 .iter()
@@ -224,7 +224,7 @@ fn every_tip_ends_just_under_the_folds() {
 #[test]
 fn the_halves_part_round_the_thought_and_close_again() {
     let parted = |t: f32| {
-        let mind = Mind::at(t, 0.);
+        let mind = Mind::at(t, 0., 0.);
         let gap = sub(
             mind.halves[0].pose.place([0.; 3]),
             mind.halves[1].pose.place([0.; 3]),

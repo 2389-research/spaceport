@@ -9,6 +9,7 @@
 //! control raises the gain of the relief, and the city stands on the same
 //! ground. The camera and the light are [`space`](super::super::space)'s.
 
+use super::super::strain;
 use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Space, V3, add, scale, sub},
@@ -38,7 +39,7 @@ const STONE: f32 = 15.;
 const MOTES: usize = 34;
 
 pub(super) fn plot(g: &mut G) {
-    let ground = Ground::at(g.t, g.m);
+    let ground = Ground::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(ground.covers());
     ground.frame(&mut space);
     for layer in (0..LAYERS).rev() {
@@ -49,12 +50,15 @@ pub(super) fn plot(g: &mut G) {
     ground.drill(&mut space);
     ground.survey(&mut space);
     ground.motes(&mut space);
+    ground.strain(&mut space);
     space.draw(g);
 }
 
 /// The block at one instant.
 struct Ground {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     q: f32,
     /// The gain of the relief, which the review control sets.
     gain: f32,
@@ -65,8 +69,9 @@ struct Ground {
 }
 
 impl Ground {
-    /// `t` of the way through the loop, with the review control at `m`.
-    fn at(t: f32, m: f32) -> Self {
+    /// `t` of the way through the loop, with the review control at `m` and the
+    /// machines under `load`.
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         let pose = Pose::FRONT
             .moved([0., 16., 0.])
@@ -74,6 +79,7 @@ impl Ground {
             .turned([0., 1., 0.], 0.62 + 0.24 * (q + 0.4).sin());
         Self {
             t,
+            load,
             q,
             gain: 1. + 0.5 * m,
             open: ramp(0.24, 0.42, t) * (1. - ramp(0.8, 0.97, t)),
@@ -87,10 +93,12 @@ impl Ground {
     fn moved(&self, layer: usize) -> V3 {
         let up = (LAYERS - 1 - layer) as f32;
         let middle = 0.5 * (LAYERS - 1) as f32;
+        // Under load the layers slip on one another.
+        let slip = |k: f32| 3.2 * self.load * (k * self.q + 1.9 * up).sin();
         [
-            SLIDE * (up - middle) * self.open,
+            SLIDE * (up - middle) * self.open + slip(9.),
             LIFTS[layer] * self.open,
-            0.,
+            slip(11.),
         ]
     }
 
@@ -138,7 +146,9 @@ impl Ground {
 
     /// How brightly the stone burns once the drill has found it.
     fn found(&self) -> f32 {
-        ramp(0.53, 0.58, self.t) * (1. - ramp(0.78, 0.93, self.t))
+        let drilled = ramp(0.53, 0.58, self.t) * (1. - ramp(0.78, 0.93, self.t));
+        // Under load it is awake before the drill comes near it.
+        drilled.max(0.7 * self.load)
     }
 
     /// One layer of the ground: its top, the walls on the sides that face the
@@ -333,6 +343,53 @@ impl Ground {
             };
             space.curve((12, 2), over, 0.55 * found * (1. - f), 1.4, Ink::Muted);
         }
+    }
+
+    /// Driven hard, the ground quakes: fire shows in the seams between the layers
+    /// and is thrown up through the city.
+    fn strain(&self, space: &mut Space) {
+        for side in 0..4 {
+            let (_, _, out) = rim(side, 0.);
+            for seam in 1..LAYERS {
+                let at = |f: f32| {
+                    let (x, z, _) = rim(side, f);
+                    self.surface(seam, seam, x, z)
+                };
+                if !space.sees(at(0.5), self.pose.aim(out)) {
+                    continue;
+                }
+                for cell in 0..CELLS {
+                    let ends = [cell, cell + 1].map(|n| at(n as f32 / CELLS as f32));
+                    let beat = (3. * self.q + 1.3 * cell as f32 + 2.1 * (seam + side) as f32).sin();
+                    let a = self.load * (0.36 + 0.24 * beat);
+                    space.line(&ends, 0.3 * a, 6., Ink::Muted);
+                    space.line(&ends, a, 1.9, Ink::Muted);
+                }
+            }
+        }
+        const THROWN: usize = 26;
+        for n in 0..THROWN {
+            let seed = |k: i32| hash(n as i32, k + 290);
+            let gone = fract(3. * self.t + seed(1));
+            let (x, z) = (WIDE * (1.6 * seed(2) - 0.8), DEEP * (1.6 * seed(3) - 0.8));
+            let from = self.surface(0, 0, x, z);
+            let at = |gone: f32| {
+                let up = (60. + 70. * seed(4)) * 4. * gone * (1. - gone);
+                add(from, self.pose.aim([22. * (seed(5) - 0.5) * gone, -up, 0.]))
+            };
+            let a = 0.6 * self.load * (1. - gone) * ramp(0., 0.06, gone);
+            space.line(&[at((gone - 0.07).max(0.)), at(gone)], a, 1.7, Ink::Muted);
+        }
+        strain::arcs(space, self.t, self.load, |strike| {
+            let post = self
+                .pose
+                .place([-1.2 * WIDE, -80. + 60. * strike.seed(1), -1.2 * DEEP]);
+            let (x, z) = plots()
+                .nth(strike.pick(2, PLOTS * PLOTS))
+                .unwrap_or_default();
+            let y = EDGES[0] - self.gain * (relief(0, x, z) + tower(x, z));
+            (post, self.pose.place(add([x, y, z], self.moved(0))))
+        });
     }
 
     /// The drill: a rod let down through every layer to the stone, a collar

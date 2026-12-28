@@ -10,6 +10,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Sector, Space, V3, add, round, scale, sub},
     stage::{TAU, fract, ramp},
+    strain,
 };
 use super::Bench;
 use core::f32::consts::PI;
@@ -25,13 +26,15 @@ struct Culture {
     pose: Pose,
     q: f32,
     fine: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// Where the heater stands along the tube.
     heater: f32,
 }
 
 pub(super) fn plot(g: &mut G<'_>) {
     let mut g = Bench::of(g);
-    let culture = Culture::at(g.q, g.fine);
+    let culture = Culture::at(g.q, g.fine, g.load);
     let mut space = Space::behind(vec![Cover::Ball {
         at: culture.pose.place([0., 0., culture.heater]),
         r: 9.,
@@ -41,11 +44,12 @@ pub(super) fn plot(g: &mut G<'_>) {
     culture.collar(&mut space);
     space.part(Part::Plate, |s| culture.tube(s));
     space.part(Part::Hud, |s| culture.motes(s));
+    culture.strain(&mut space);
     g.show(space);
 }
 
 impl Culture {
-    fn at(q: f32, fine: f32) -> Self {
+    fn at(q: f32, fine: f32, load: f32) -> Self {
         // The tube's own Z axis runs up it, so it is stood on end and leaned.
         let pose = Pose::FRONT
             .turned([0., 0., 1.], 0.3 + 0.07 * q.sin())
@@ -54,13 +58,18 @@ impl Culture {
             pose,
             q,
             fine,
+            load,
             heater: 58. * q.sin(),
         }
     }
 
     /// How warm the specimen is at `z`, from 0 to 1.
     fn warmth(&self, z: f32) -> f32 {
-        (-((z - self.heater) / 21.).powi(2)).exp()
+        // Under load the whole culture is on the boil.
+        let boil = 0.45 + 0.4 * (z / 13. - 5. * self.q).sin();
+        (-((z - self.heater) / 21.).powi(2))
+            .exp()
+            .max(self.load * boil)
     }
 
     /// The angle the specimen is wound to at `z`.
@@ -208,6 +217,24 @@ impl Culture {
             let shown = (PI * trip).sin() * (0.3 + 0.7 * self.warmth(z));
             space.dot(at, 1.7, 0.8 * shown, Ink::Muted);
         }
+    }
+
+    /// Driven hard, bubbles stream up the tube and light jumps from strand to
+    /// strand.
+    fn strain(&self, space: &mut Space) {
+        let t = self.q / TAU;
+        strain::flung(space, t, 1.3 * self.load, 60, |bubble, gone| {
+            let r = 12. + 38. * bubble.seed(1);
+            let angle = TAU * (bubble.seed(2) + 0.25 * gone);
+            let z = REACH * (1.9 * bubble.seed(3) - 0.95);
+            let z = (z + 80. * gone).min(REACH);
+            self.pose.place(round(r, angle, z))
+        });
+        strain::arcs(space, t, self.load, |strike| {
+            let z = REACH * (1.6 * strike.seed(1) - 0.8);
+            let to = z + 30. * (strike.seed(2) - 0.5);
+            (self.strand(z, 0), self.strand(to, 1))
+        });
     }
 }
 

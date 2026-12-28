@@ -13,6 +13,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Space, V3, add, cross, dot, round, scale, sub, unit},
     stage::{TAU, hash, pulse, ramp},
+    strain,
 };
 use core::f32::consts::PI;
 
@@ -38,7 +39,7 @@ const RIPPLES: usize = 7;
 const MIST: usize = 40;
 
 pub(super) fn plot(g: &mut G) {
-    let drop = Drop::at(g.t, g.m);
+    let drop = Drop::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(drop.covers());
     drop.horns(&mut space);
     drop.field(&mut space);
@@ -46,12 +47,15 @@ pub(super) fn plot(g: &mut G) {
     drop.trace(&mut space);
     drop.beads(&mut space);
     drop.mist(&mut space);
+    drop.strain(&mut space);
     space.draw(g);
 }
 
 /// The drop and its horns at one instant.
 struct Drop {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// The horns' frame, whose Y axis runs from one to the other.
     stand: Pose,
     /// The drop's own axes: its star lies square to Z.
@@ -64,7 +68,7 @@ struct Drop {
 impl Drop {
     /// `t` of the way through the loop. The review control at `m` feeds the
     /// crown, which breaks the star's lobes in two.
-    fn at(t: f32, m: f32) -> Self {
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         let stand = Pose::FRONT
             .turned([0., 0., 1.], 0.07 * (q + 2.).sin())
@@ -80,8 +84,13 @@ impl Drop {
         let star = 0.44 * hold(0.18, 0.44, LANDS + 0.02, 0.97) * (1. - away) * (BEATS * q).cos();
         let crown = (0.13 * hold(LEAVES - 0.03, 0.58, 0.68, LANDS + 0.04) + 0.11 * m)
             * (CROWN_BEATS * q).cos();
+        // Under load the note is never let go, and the skin breaks into chop.
+        let three = three + 0.1 * load * (11. * q).cos();
+        let star = star + 0.17 * load * (BEATS * q).cos();
+        let crown = crown + 0.16 * load * (17. * q).cos();
         Self {
             t,
+            load,
             stand,
             pose,
             waves: [three, star, crown],
@@ -111,7 +120,7 @@ impl Drop {
 
     /// How strongly the horns are singing: the note climbs, holds and falls.
     fn note(&self) -> f32 {
-        ramp(0.02, 0.42, self.t) * ramp(0.98, 0.76, self.t)
+        (ramp(0.02, 0.42, self.t) * ramp(0.98, 0.76, self.t)).max(0.9 * self.load)
     }
 
     /// The two horns: a flared bell, a stepped throat and the driver behind it.
@@ -306,6 +315,31 @@ impl Drop {
                 let ink = if n % 5 == 0 { Ink::Muted } else { Ink::Primary };
                 space.dot(at, 1.1 + 1.1 * seed(4), 0.26 + 0.26 * seed(5), ink);
             }
+        });
+    }
+
+    /// Driven hard, the drop spits: beads fly off it and fall, and light jumps to
+    /// it from the horns.
+    fn strain(&self, space: &mut Space) {
+        strain::flung(space, self.t, self.load, 44, |bead, gone| {
+            let p = TAU * bead.seed(1);
+            let up = 1.7 * (bead.seed(2) - 0.5);
+            let way = unit(round(1., p, up));
+            let r = DROP + (34. + 34. * bead.seed(3)) * gone;
+            let [x, z, y] = scale(way, r);
+            self.stand.place([x, y + 34. * gone * gone, z])
+        });
+        strain::arcs(space, self.t, self.load, |strike| {
+            let side = if strike.arc.is_multiple_of(2) {
+                1.
+            } else {
+                -1.
+            };
+            let p = TAU * strike.seed(1);
+            let q = p + 0.7 * (strike.seed(2) - 0.5);
+            let mouth = [38. * p.cos(), side * MOUTH, 38. * p.sin()];
+            let skin = [30. * q.cos(), side * 0.8 * DROP, 30. * q.sin()];
+            (self.stand.place(mouth), self.stand.place(skin))
         });
     }
 }

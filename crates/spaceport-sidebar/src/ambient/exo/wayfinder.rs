@@ -13,6 +13,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Sector, Space, V3, add, round, scale, unit},
     stage::{TAU, clamp, hash, ramp},
+    strain,
 };
 use core::f32::consts::PI;
 
@@ -51,7 +52,7 @@ const STEPS: usize = 18;
 const STARS: usize = 34;
 
 pub(super) fn plot(g: &mut G) {
-    let compass = Compass::at(g.t, g.m);
+    let compass = Compass::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(compass.covers());
     compass.globe(&mut space);
     compass.hoop(&mut space);
@@ -63,6 +64,7 @@ pub(super) fn plot(g: &mut G) {
         compass.waypoint(&mut space, leg);
     }
     compass.stars(&mut space);
+    compass.strain(&mut space);
     space.draw(g);
 }
 
@@ -70,6 +72,8 @@ pub(super) fn plot(g: &mut G) {
 /// it, and where the needle points.
 struct Compass {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     frame: Pose,
     globe: Pose,
     bearing: f32,
@@ -78,17 +82,22 @@ struct Compass {
 impl Compass {
     /// `t` of the way through the loop, with the review control at `m`, which
     /// tips the card toward the viewer or away.
-    fn at(t: f32, m: f32) -> Self {
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         let frame = Pose::FRONT
-            .turned([0., 0., 1.], 0.1 * (q + 0.6).sin())
+            .turned(
+                [0., 0., 1.],
+                0.1 * (q + 0.6).sin() + 0.03 * load * (11. * q).sin(),
+            )
             .turned([1., 0., 0.], 1.02 + 0.17 * (q + 2.4).cos() - 0.34 * m)
             .turned([0., 0., 1.], 0.3 * q.sin());
         Self {
             t,
+            load,
             frame,
             globe: frame.turned([0., 0., 1.], spin(t)),
-            bearing: bearing(t),
+            // Under load the needle cannot hold still.
+            bearing: bearing(t) + load * (0.13 * (13. * q).sin() + 0.07 * (29. * q).sin()),
         }
     }
 
@@ -158,6 +167,9 @@ impl Compass {
                         let cliff = [cell[a], cell[b], scale(cell[b], foot), scale(cell[a], foot)];
                         space.sheet(&cliff, 0.2, Ink::Primary);
                         space.line(&cliff[..2], 0.56, 1.1, Ink::Primary);
+                        // Under load fire runs along the coasts.
+                        let fire = strain::beats(2. * along / TAU - 5. * self.t, 3);
+                        space.line(&cliff[..2], 0.6 * self.load * fire, 2.4, Ink::Muted);
                     }
                 }
             }
@@ -382,6 +394,29 @@ impl Compass {
                 let ink = if n % 4 == 0 { Ink::Muted } else { Ink::Primary };
                 space.dot(at, 1.1 + 1.2 * seed(5), 0.5 * twinkle, ink);
             }
+        });
+    }
+
+    /// Driven hard, the sky over the globe fills with craft, and light jumps from
+    /// the card to the land.
+    fn strain(&self, space: &mut Space) {
+        strain::flung(space, self.t, self.load, 34, |craft, gone| {
+            let (along, across) = (TAU * craft.seed(1), 1.6 * craft.seed(2) - 0.8);
+            let from = spot(along, across, 1.);
+            let to = spot(
+                along + 0.8 + 0.8 * craft.seed(3),
+                1.6 * craft.seed(4) - 0.8,
+                1.,
+            );
+            let ground = unit(add(scale(from, 1. - gone), scale(to, gone)));
+            let high = (14. + 20. * craft.seed(5)) * (PI * gone).sin();
+            self.globe.place(scale(ground, SEA + LAND + 1. + high))
+        });
+        strain::arcs(space, self.t, self.load, |strike| {
+            let p = TAU * strike.seed(1);
+            let land = spot(p, strike.seed(2) - 0.3, SEA + LAND);
+            let card = round(CARD.0, p + 0.6 * strike.seed(3), CARD_DEEP);
+            (self.frame.place(card), self.frame.place(land))
         });
     }
 }

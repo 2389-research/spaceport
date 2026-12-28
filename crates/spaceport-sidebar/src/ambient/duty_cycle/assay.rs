@@ -9,6 +9,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Finish, Pose, Space, V3, add, dot, round, scale, sub, unit},
     stage::{TAU, fract, ramp},
+    strain,
 };
 use super::{Bench, peak};
 use core::f32::consts::PI;
@@ -31,11 +32,13 @@ struct Weighing {
     ring: Pose,
     q: f32,
     fine: f32,
+    /// How hard the machines are working.
+    load: f32,
 }
 
 pub(super) fn plot(g: &mut G<'_>) {
     let mut g = Bench::of(g);
-    let weighing = Weighing::at(g.q, g.fine);
+    let weighing = Weighing::at(g.q, g.fine, g.load);
     let mut space = Space::behind(Vec::new());
     weighing.crystal(&mut space, 1., 1.);
     space.inside(|s| weighing.crystal(s, 0.52, 0.85));
@@ -43,16 +46,17 @@ pub(super) fn plot(g: &mut G<'_>) {
     weighing.receivers(&mut space);
     space.part(Part::Plate, |s| weighing.cradle(s));
     space.part(Part::Hud, |s| weighing.motes(s));
+    weighing.strain(&mut space);
     g.show(space);
 }
 
 impl Weighing {
-    fn at(q: f32, fine: f32) -> Self {
+    fn at(q: f32, fine: f32, load: f32) -> Self {
         // The crystal's Z axis is its length: stood on end, leaned, and turned.
         let crystal = Pose::FRONT
             .moved([-4., -4., 0.])
             .turned([0., 0., 1.], 0.3)
-            .turned([1., 0., 0.], PI / 2. - 0.3)
+            .turned([1., 0., 0.], PI / 2. - 0.3 + 0.025 * load * (13. * q).sin())
             .turned([0., 0., 1.], q);
         let ring = Pose::FRONT
             .moved([0., 30., 0.])
@@ -62,6 +66,7 @@ impl Weighing {
             ring,
             q,
             fine,
+            load,
         }
     }
 
@@ -71,7 +76,9 @@ impl Weighing {
             .crystal
             .aim(round(1., (n as f32 + 0.5) * TAU / SIDES as f32, 0.));
         let toward = unit(sub(SOURCE, self.crystal.at));
-        ramp(0.72, 1., dot(normal, toward))
+        // Under load every side flashes in its turn, square on or not.
+        let own = strain::beats(4. * self.q / TAU + n as f32 / SIDES as f32, 3);
+        ramp(0.72, 1., dot(normal, toward)).max(self.load * own)
     }
 
     /// The solid, `size` of its full self, showing `a` of its light.
@@ -119,7 +126,11 @@ impl Weighing {
         // A six-sided crystal throws the same fan six times a turn.
         let turn = fract(6. * self.q / TAU);
         let shown = (PI * turn).sin().powf(0.7);
-        (0.95 + 1.1 * (turn - 0.5) + 0.62 * off, shown)
+        // Under load each fan is at its full for longer, and every line wavers. It
+        // must still go dark at the end, where the next one starts over.
+        let shown = (shown * (1. + 1.5 * self.load)).min(1.);
+        let waver = 0.07 * self.load * (11. * self.q + 2.4 * n as f32).sin();
+        (0.95 + 1.1 * (turn - 0.5) + 0.62 * off + waver, shown)
     }
 
     /// The beam in, the light inside, and the fan out.
@@ -214,6 +225,27 @@ impl Weighing {
                 Ink::Muted,
             );
         }
+    }
+
+    /// Driven hard, the crystal is overlit: splinters of light fly off it, and it
+    /// strikes at the receivers.
+    fn strain(&self, space: &mut Space) {
+        let t = self.q / TAU;
+        space.inside(|space| space.lamp(self.crystal.at, 30., 0.7 * self.load, Ink::Muted));
+        strain::flung(space, t, 1.4 * self.load, 56, |splinter, gone| {
+            let z = SHOULDER * (2.4 * splinter.seed(1) - 1.2);
+            let r = GIRTH + (20. + 44. * splinter.seed(2)) * gone;
+            let at = round(r, TAU * splinter.seed(3), z);
+            add(self.crystal.place(at), [0., 26. * gone * gone, 0.])
+        });
+        strain::arcs(space, t, self.load, |strike| {
+            let side = TAU * strike.seed(1);
+            let angle = -0.15 + 2.2 * strike.seed(2);
+            (
+                self.crystal.place(round(GIRTH, side, 0.)),
+                self.ring.place(round(97., angle, 16.)),
+            )
+        });
     }
 }
 

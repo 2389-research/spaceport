@@ -129,7 +129,7 @@ fn a_gap_too_short_for_a_figure_keeps_only_the_floor() {
 #[test]
 fn the_needle_points_at_each_waypoint_as_its_route_lands() {
     for (leg, (_, lands)) in SWINGS.into_iter().enumerate() {
-        let compass = Compass::at(lands, 0.);
+        let compass = Compass::at(lands, 0., 0.);
         let craft = compass.over(leg, 1.);
         let needle = compass.frame.aim(round(1., compass.bearing, 0.));
         let across = cross(compass.frame.facing(), needle);
@@ -146,8 +146,8 @@ fn the_needle_points_at_each_waypoint_as_its_route_lands() {
 fn nothing_on_the_compass_jumps_between_frames() {
     const FRAMES: usize = 720;
     for step in 0..FRAMES {
-        let now = Compass::at(step as f32 / FRAMES as f32, 0.);
-        let next = Compass::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0.);
+        let now = Compass::at(step as f32 / FRAMES as f32, 0., 0.);
+        let next = Compass::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0., 0.);
         for (a, b) in [
             (
                 now.frame.aim(round(1., now.bearing, 0.)),

@@ -82,6 +82,7 @@ pub(super) fn hoop(
 /// it, so the five stay apart in a theme of one ink. A blocked mark stands in
 /// a glow of its own as well, which is what finds it first in a crowd.
 pub(super) fn token(space: &mut Space, pose: &Pose, r: f32, status: AgentStatus, a: f32) {
+    space.agent(pose.place([0.; 3]), r, status);
     let tint = ink(status);
     let at = |x: f32, y: f32| pose.place([r * x, r * y, 0.6]);
     let mut stroke = |points: &[V3], width: f32| {

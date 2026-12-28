@@ -64,7 +64,7 @@ fn a_point_is_seen_where_the_stage_draws_it() {
         let mut space = Space::behind(Vec::new());
         space.line(&[p, p], 0.5, 1., Ink::Primary);
         bench::show(&mut g, bench, space);
-        bench::path(&mut g, bench, &[seen(p).0; 2], 0.5, 1., Ink::Primary);
+        path(&mut g, bench, &[seen(p).0; 2], 0.5, 1., Ink::Primary);
         let points: Vec<_> = draws
             .iter()
             .map(|draw| match draw {

@@ -18,7 +18,7 @@
 //! Every style is also handed the gap as the ambient gallery's click target, so
 //! a click on the empty space opens the gallery beside the sidebar.
 
-use crate::window::SpaceportWindow;
+use crate::{sidebar::surroundings::Swell, window::SpaceportWindow};
 use gpui::{
     AnyElement, AnyView, App, Context, Empty, Entity, StyleRefinement, WeakEntity, Window, div,
     prelude::*,
@@ -40,6 +40,8 @@ pub(crate) struct AmbientView {
     /// The fleet the last frame drew from, so a fleet the window's hosts report
     /// differently knows whether the scene has anything new to show.
     drawn_fleet: Option<ambient::Fleet>,
+    /// The machines' load as the scene shows it, on its way to the latest reading.
+    load: Swell,
     /// How many frames this view has drawn, for the re-render budget a scene
     /// with rows over it has to keep.
     #[cfg(test)]
@@ -53,6 +55,7 @@ impl AmbientView {
             playfield: None,
             gap: None,
             drawn_fleet: None,
+            load: Swell::default(),
             #[cfg(test)]
             renders: 0,
         }
@@ -65,7 +68,11 @@ impl AmbientView {
     /// gone. The beacon's mark shares the hold, so a fleet whose blocked count
     /// moved lights or clears it the same way.
     pub(crate) fn see_fleet(&self, fleet: &ambient::Fleet, cx: &mut Context<Self>) {
-        if self.drawn_fleet.as_ref() == Some(fleet) {
+        if self
+            .drawn_fleet
+            .as_ref()
+            .is_some_and(|drawn| fleet.holds(drawn))
+        {
             return;
         }
         cx.notify();
@@ -206,24 +213,18 @@ impl Render for AmbientView {
         }
         let playfield = pointer_style.then(|| self.playfield(cx));
         let gap = self.gap_target(cx);
-        // Only the scenes that draw from the fleet read a snapshot for it: a
-        // study's figure is the loop's, and reads nothing of the house.
-        let reads_fleet = self
+        let fleet = self
             .window
-            .read_with(cx, |view, _| {
-                ambient::study::scene(view.config.sidebar_style.ambient)
-                    .is_some_and(ambient::study::Scene::reads_fleet)
-            })
-            .unwrap_or(false);
-        let fleet = if reads_fleet {
-            self.window
-                .read_with(cx, |view, _| view.ambient_fleet())
-                .unwrap_or_default()
-        } else {
-            ambient::Fleet::default()
-        };
+            .read_with(cx, |view, _| view.ambient_fleet())
+            .unwrap_or_default();
         // What `see_fleet` compares the fleet the window reports next against.
         self.drawn_fleet = Some(fleet.clone());
+        let fleet = if cx.reduce_motion() {
+            fleet.at_rest()
+        } else {
+            let load = self.load.toward(fleet.load(), crate::motion::now());
+            fleet.under(load)
+        };
         // A closed window leaves nothing to draw.
         self.window
             .update(cx, |view, _| {

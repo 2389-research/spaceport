@@ -40,21 +40,34 @@ impl SpaceportWindow {
     /// or terminal text is copied into it, so no scene can draw anything the
     /// rows do not. The fleet weather reads this same fleet counted by state
     /// (`Fleet::counts`), so its nodes answer to the snapshot the rows do.
+    ///
+    /// The load and the ages about the agents are what the rows show as well: see
+    /// [`super::surroundings`].
     pub(crate) fn ambient_fleet(&self) -> ambient::Fleet {
-        ambient::Fleet::new(
-            self.hosts()
-                .filter(|(_, _, live)| live.status.is_connected())
-                .filter_map(|(_, endpoint, live)| Some((endpoint, live.snapshot.as_deref()?)))
-                .flat_map(|(endpoint, snapshot)| {
-                    snapshot.agents.iter().map(move |agent| (endpoint, agent))
-                })
-                .map(|(endpoint, agent)| ambient::Creature {
+        let now = spaceport_client::agent_idle::now_ms();
+        let (agents, turns) = self
+            .hosts()
+            .filter(|(_, _, live)| live.status.is_connected())
+            .filter_map(|(_, endpoint, live)| Some((endpoint, live, live.snapshot.as_deref()?)))
+            .flat_map(|(endpoint, live, snapshot)| {
+                snapshot
+                    .agents
+                    .iter()
+                    .map(move |agent| (endpoint, live, agent))
+            })
+            .map(|(endpoint, live, agent)| {
+                let creature = ambient::Creature {
                     endpoint: endpoint.id.as_str().into(),
                     pane: agent.pane_id.as_str().into(),
                     status: agent.agent_status,
-                })
-                .collect(),
-        )
+                };
+                (creature, super::surroundings::turn(live, agent, now))
+            })
+            .unzip();
+        ambient::Fleet::new(agents).among(ambient::Surroundings {
+            load: self.ambient_load(),
+            turns,
+        })
     }
 
     /// The inks the ambient scene draws in: the theme's own two, or the

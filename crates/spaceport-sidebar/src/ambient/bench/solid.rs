@@ -6,9 +6,10 @@
 //! draws the marks over it, so a mark is never dimmed or hidden by the solids
 //! around it. A mark behind one is only drawn smaller, as anything farther is.
 
-use super::{Bench, mark, status_ink};
+use super::{Bench, mark, path, status_ink};
 use crate::ambient::{
     draw::G,
+    herald,
     space::{Space, V3, near},
 };
 use spaceport_client::protocol::AgentStatus;
@@ -32,7 +33,20 @@ pub(in crate::ambient) fn seen(p: V3) -> ((f64, f64), f32) {
 pub(in crate::ambient) fn badge(g: &mut G, bench: Bench, p: V3, r: f32, status: AgentStatus) {
     let (at, near) = seen(p);
     let r = r * near.clamp(SIZES.0, SIZES.1);
-    mark(g, bench, at, f64::from(r), status, 1.);
+    let Some(age) = g.heard(status) else {
+        mark(g, bench, at, f64::from(r), status, 1.);
+        return;
+    };
+    for stroke in herald::strokes((at.0 as f32, at.1 as f32), r, status, age) {
+        let points: Vec<_> = stroke
+            .points
+            .iter()
+            .map(|&(x, y)| (f64::from(x), f64::from(y)))
+            .collect();
+        let (a, width) = (f64::from(stroke.a), f64::from(stroke.width));
+        path(g, bench, &points, a, width, stroke.ink);
+    }
+    mark(g, bench, at, f64::from(r * herald::swell(age)), status, 1.);
 }
 
 /// The glow about one agent's mark. A blocked agent's is wider and beats with

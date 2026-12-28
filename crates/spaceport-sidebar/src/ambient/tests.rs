@@ -7,6 +7,7 @@ mod budget;
 mod ornaments;
 mod painting;
 mod parity;
+mod reactive;
 
 const INK: Ink = Ink {
     star: 0x827e91,

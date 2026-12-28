@@ -6,7 +6,7 @@ use super::*;
 use core::prelude::v1::test;
 
 fn at(share: f32) -> Door {
-    Door::at(TAU * share, 1.)
+    Door::at(TAU * share, 1., 0.)
 }
 
 #[test]

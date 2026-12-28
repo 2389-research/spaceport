@@ -10,6 +10,7 @@
 //! here can swell on its own. The camera and the light are
 //! [`space`](super::super::space)'s.
 
+use super::super::strain;
 use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Sector, Space, V3, add, dot, round, sub},
@@ -50,13 +51,14 @@ const TALLEST: f32 = 54.;
 const MOTES: usize = 34;
 
 pub(super) fn plot(g: &mut G) {
-    let beat = Beat::at(g.t, g.m);
+    let beat = Beat::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(beat.covers());
     beat.shell(&mut space);
     beat.carriers(&mut space);
     beat.gate(&mut space);
     beat.spectrum(&mut space);
     beat.motes(&mut space);
+    beat.strain(&mut space);
     space.draw(g);
 }
 
@@ -70,6 +72,8 @@ enum Carrier {
 /// The pair at one instant.
 struct Beat {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// How many turns the second carrier drifts off the first along the line.
     drift: f32,
     /// The line, its Z axis along it from the far end, and how long it is.
@@ -78,8 +82,9 @@ struct Beat {
 }
 
 impl Beat {
-    /// `t` of the way through the loop, with the review control at `m`.
-    fn at(t: f32, m: f32) -> Self {
+    /// `t` of the way through the loop, with the review control at `m` and the
+    /// machines under `load`.
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         let sway = [10. * q.sin(), 7. * (q + 1.).cos(), 0.];
         let (from, to) = (sub(FAR, sway), add(NEAR, sway));
@@ -89,6 +94,7 @@ impl Beat {
         let out = ramp(0.08, 0.42, t) * (1. - ramp(0.66, 0.95, t));
         Self {
             t,
+            load,
             drift: out * (DRIFT + 0.8 * m),
             line: Pose::along(from, to),
             length,
@@ -114,7 +120,12 @@ impl Beat {
             Carrier::First => (first, 0.),
             Carrier::Second => (first + TAU * self.lead(s), THICK * 1.3),
         };
-        let r = TIGHT + (WIDE - TIGHT) * self.swell(s);
+        let hiss = match carrier {
+            Carrier::First => (TAU * (31. * s - 7. * self.t)).sin(),
+            Carrier::Second => (TAU * (37. * s + 5. * self.t)).sin(),
+        };
+        // Under load each carrier picks up noise of its own.
+        let r = TIGHT + (WIDE - TIGHT) * self.swell(s) + 7. * self.load * hiss;
         self.line.place(round(r - aside, angle, s * self.length))
     }
 
@@ -213,6 +224,37 @@ impl Beat {
         space.arc(&stand, level, (0., TAU), a, 1.3, Ink::Muted);
     }
 
+    /// Driven hard, the gate strikes at the carriers as they go through it, and
+    /// sheds sparks down the line.
+    fn strain(&self, space: &mut Space) {
+        const SPARKS: usize = 24;
+        for n in 0..SPARKS {
+            let seed = |k: i32| hash(n as i32, k + 270);
+            let f = fract(4. * self.t + seed(1));
+            let at = |f: f32| {
+                let r = GATE_RING + (6. + 40. * seed(2)) * f;
+                let s = GATE + (0.05 + 0.4 * seed(3)) * f;
+                self.line.place(round(r, TAU * seed(4), s * self.length))
+            };
+            let a = 0.6 * self.load * (1. - f) * ramp(0., 0.08, f);
+            space.line(&[at((f - 0.14).max(0.)), at(f)], a, 1.6, Ink::Muted);
+        }
+        let stand = self.line.moved([0., 0., GATE * self.length]);
+        strain::arcs(space, self.t, self.load, |strike| {
+            let block = strike.pick(1, BLOCKS) as f32 + 0.5;
+            let from = stand.place(round(GATE_RING, TAU * block / BLOCKS as f32, 0.));
+            let carrier = if strike.seed(2) < 0.5 {
+                Carrier::First
+            } else {
+                Carrier::Second
+            };
+            (
+                from,
+                self.coil(carrier, GATE + 0.12 * (strike.seed(3) - 0.5)),
+            )
+        });
+    }
+
     /// How tall the bar `x` of the way from the middle to either end stands: the
     /// two carriers, a share of the drift apart, and the sidebands outside them.
     fn energy(&self, x: f32) -> f32 {
@@ -224,7 +266,10 @@ impl Beat {
         let first = line(-2. * off, 0.62).max(line(2. * off, 0.62));
         let second = line(-3. * off, 0.36).max(line(3. * off, 0.36));
         let bands = first.max(second) * apart * swell;
-        0.05 + 0.95 * carriers.max(bands)
+        // Noise lifts the floor between the lines.
+        let hiss = (TAU * (2.7 * x + 7. * self.t)).sin() * (TAU * (4.3 * x - 5. * self.t)).cos();
+        let noise = self.load * (0.4 + 0.3 * hiss);
+        0.05 + 0.95 * carriers.max(bands).max(noise)
     }
 
     /// The spectrum: a curved rank of solid bars under the line.

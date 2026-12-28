@@ -10,6 +10,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Finish, Pose, Space, V3},
     stage::{TAU, fract, ramp},
+    strain,
 };
 use super::Bench;
 use core::f32::consts::PI;
@@ -29,13 +30,15 @@ struct Survey {
     pose: Pose,
     q: f32,
     fine: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// How far along the valley the bell stands.
     along: f32,
 }
 
 pub(super) fn plot(g: &mut G<'_>) {
     let mut g = Bench::of(g);
-    let survey = Survey::at(g.q, g.fine);
+    let survey = Survey::at(g.q, g.fine, g.load);
     let mut space = Space::behind(Vec::new());
     survey.bed(&mut space);
     survey.fan(&mut space);
@@ -43,11 +46,12 @@ pub(super) fn plot(g: &mut G<'_>) {
     survey.poles(&mut space);
     space.part(Part::Plate, |s| survey.surface(s));
     space.part(Part::Hud, |s| survey.silt(s));
+    survey.strain(&mut space);
     g.show(space);
 }
 
 impl Survey {
-    fn at(q: f32, fine: f32) -> Self {
+    fn at(q: f32, fine: f32, load: f32) -> Self {
         let pose = Pose::FRONT
             .moved([0., 50., -6.])
             .turned([1., 0., 0.], -0.5)
@@ -56,6 +60,7 @@ impl Survey {
             pose,
             q,
             fine,
+            load,
             along: 0.82 * LONG * q.sin(),
         }
     }
@@ -178,7 +183,8 @@ impl Survey {
         for (r, z) in [(10., 0.), (9., 5.)] {
             space.arc(&pose, (r, z), (0., TAU), 0.95, 1.3, Ink::Muted);
         }
-        let float = self.place(0., SURFACE, self.along - 5. * self.q.cos());
+        let float = self.along - 5. * self.q.cos();
+        let float = self.place(0., SURFACE + self.storm(0., float), float);
         space.line(&[pose.place([0., 0., 14.]), float], 0.8, 1.1, Ink::Muted);
         space.lamp(pose.place([0., 0., -2.]), 8., 0.9, Ink::Muted);
         let hull = self.pose.standing_at(float);
@@ -223,6 +229,7 @@ impl Survey {
             SURFACE
                 + 2.4 * (0.07 * x + 0.04 * z - 3. * self.q).sin()
                 + 1.4 * (0.09 * z + 2. * self.q).sin()
+                + self.storm(x, z)
         };
         for n in 0..ROWS {
             let z = LONG * (2. * n as f32 / (ROWS - 1) as f32 - 1.);
@@ -263,6 +270,45 @@ impl Survey {
             let lit = (-((z - self.along) / 16.).powi(2)).exp();
             space.dot(at, 1.3, (0.4 + 0.5 * lit) * (PI * trip).sin(), Ink::Muted);
         }
+    }
+
+    /// How far the storm that load brings has lifted the water at a place.
+    fn storm(&self, x: f32, z: f32) -> f32 {
+        let waves = 6. * (0.08 * x - 0.05 * z - 6. * self.q).sin()
+            + 4. * (0.05 * x + 0.12 * z + 5. * self.q).sin();
+        self.load * waves
+    }
+
+    /// Driven hard, a storm breaks over the valley: rain drives into the water,
+    /// lightning finds it, and the sound is heard again and again along the bed.
+    fn strain(&self, space: &mut Space) {
+        let t = self.q / TAU;
+        strain::flung(space, t, 1.3 * self.load, 60, |drop, gone| {
+            let (x, z) = (
+                WIDE * (2. * drop.seed(1) - 1.),
+                LONG * (2. * drop.seed(2) - 1.),
+            );
+            let up = SURFACE + (44. + 16. * drop.seed(3)) * (1. - gone);
+            self.place(x + 14. * (gone - 1.), up, z)
+        });
+        const LINES: usize = 4;
+        const STEPS: usize = 20;
+        for line in 0..LINES {
+            let trip = fract(3. * t + line as f32 / LINES as f32);
+            let z = LONG * (2. * trip - 1.);
+            let a = 0.9 * self.load * (PI * trip).sin();
+            for i in 0..STEPS {
+                let x = |i: usize| WIDE * (2. * i as f32 / STEPS as f32 - 1.);
+                let run = [x(i), x(i + 1)].map(|x| self.ground(x, z));
+                space.line(&run, a, 1.6, Ink::Muted);
+            }
+        }
+        strain::arcs(space, t, self.load, |strike| {
+            let at = |k: i32| 0.9 * (2. * strike.seed(k) - 1.);
+            let (x, z) = (WIDE * at(1), LONG * at(2));
+            let cloud = self.place(x + 24. * at(3), SURFACE + 58., z);
+            (cloud, self.place(x, SURFACE + self.storm(x, z), z))
+        });
     }
 }
 

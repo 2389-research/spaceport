@@ -194,7 +194,7 @@ fn no_strand_runs_through_another() {
     const STEPS: usize = 180;
     let mut closest = f32::MAX;
     for (tick, m) in (0..240).flat_map(|tick| [(tick, 0.), (tick, 1.)]) {
-        let knot = Knot::at(tick as f32 / 240., m);
+        let knot = Knot::at(tick as f32 / 240., m, 0.);
         let at = |n: usize| TAU * n as f32 / STEPS as f32;
         let points: Vec<V3> = (0..STEPS).map(|n| knot.curve(at(n))).collect();
         for n in 0..STEPS {
@@ -215,7 +215,7 @@ fn no_strand_runs_through_another() {
 /// The cable closes on itself, and comes back to where it was with the loop.
 #[test]
 fn the_cable_closes_and_the_loop_has_no_seam() {
-    let (began, ended) = (Knot::at(0., 0.), Knot::at(1., 0.));
+    let (began, ended) = (Knot::at(0., 0., 0.), Knot::at(1., 0., 0.));
     assert!(apart(began.curve(0.), began.curve(TAU)) < 0.01);
     assert!((began.thick - ended.thick).abs() < 0.05);
     for step in 0..40 {

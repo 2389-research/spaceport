@@ -14,6 +14,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Space, V3, round},
     stage::{TAU, hash, pulse, ramp},
+    strain,
 };
 use core::f32::consts::PI;
 
@@ -47,7 +48,7 @@ const SIDES: usize = 24;
 const DUST: usize = 36;
 
 pub(super) fn plot(g: &mut G) {
-    let yard = Yard::at(g.t, g.m);
+    let yard = Yard::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(yard.covers());
     yard.ground(&mut space);
     yard.well(&mut space);
@@ -57,12 +58,15 @@ pub(super) fn plot(g: &mut G) {
     yard.banks(&mut space);
     yard.jolt(&mut space);
     yard.dust(&mut space);
+    yard.strain(&mut space);
     space.draw(g);
 }
 
 /// The yard at one instant.
 struct Yard {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// The ground: its Z axis stands up out of it, and Y runs to the near bank.
     ground: Pose,
     /// The turntable, lifted and turned.
@@ -80,16 +84,23 @@ enum Leg {
 impl Yard {
     /// `t` of the way through the loop. The review control at `m` walks the
     /// camera round the yard.
-    fn at(t: f32, m: f32) -> Self {
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         let ground = Pose::FRONT
             .standing_at([0., -12., -26.])
             .turned([1., 0., 0.], 0.7 + 0.1 * (q + 0.5).cos())
             .turned([0., 0., 1.], 0.1 * (q - 0.6).sin() + 0.3 * m);
         let table = ground
-            .moved([0., 0., 15. * lift(t)])
-            .turned([0., 0., 1.], turn(t));
-        Self { t, ground, table }
+            .moved([0., 0., 15. * lift(t) + 1.6 * load * (17. * q).sin()])
+            // Under load the table will not lie still in its well.
+            .turned([0., 0., 1.], turn(t) + 0.045 * load * (13. * q).sin())
+            .turned([1., 0., 0.], 0.035 * load * (11. * q).cos());
+        Self {
+            t,
+            load,
+            ground,
+            table,
+        }
     }
 
     fn covers(&self) -> Vec<Cover> {
@@ -394,7 +405,9 @@ impl Yard {
         let full = 0.62;
         let held = full * (1. - ramp(-0.01, 0.07, left)) + full * ramp(-0.01, 0.02, home);
         let hum = 0.05 * (3. * TAU * self.t + 1.7 * lane as f32 + bank as f32).sin();
-        held + 0.42 * leap(home) + hum + 0.06
+        // Under load every meter swings up to the top of its scale.
+        let beat = (5. * TAU * self.t + 2.3 * lane as f32 + 1.4 * bank as f32).sin();
+        held + 0.42 * leap(home) + hum + 0.06 + self.load * (0.4 + 0.3 * beat)
     }
 
     /// The two banks: a socket at the end of each track with its meter over it.
@@ -474,6 +487,35 @@ impl Yard {
                 let ink = if n % 4 == 0 { Ink::Muted } else { Ink::Primary };
                 space.dot(self.ground.place(round(r, p, z)), 1.1 + seed(3), a, ink);
             }
+        });
+    }
+
+    /// Driven hard, light pours down every track, grit flies out of the well, and
+    /// the meters strike at the hub.
+    fn strain(&self, space: &mut Space) {
+        let count = 2 * LANES as usize;
+        strain::flung(space, self.t, self.load, 4 * count, |spark, gone| {
+            let bank = spark.n % 2;
+            let lane = (spark.n % count) as i32 / 2 - LANES / 2;
+            let far = BANKS[bank].0.abs();
+            // Half of it runs in to the table and half runs out.
+            let gone = if spark.n < 2 * count { gone } else { 1. - gone };
+            let (x, y) = track(bank, lane, far + (WELL - far) * gone);
+            self.ground.place([x, y, 3.])
+        });
+        strain::flung(space, self.t, self.load, 24, |grit, gone| {
+            let p = TAU * grit.seed(1);
+            let up = (30. + 40. * grit.seed(2)) * 4. * gone * (1. - gone);
+            self.ground.place(round(WELL + 26. * gone, p, up))
+        });
+        strain::arcs(space, self.t, self.load, |strike| {
+            let bank = strike.pick(1, BANKS.len());
+            let lane = strike.pick(2, LANES as usize) as i32 - LANES / 2;
+            let (x, y) = track(bank, lane, BANKS[bank].0.abs());
+            (
+                self.ground.place([x, y, 44.]),
+                self.table.place([0., 0., 25.]),
+            )
         });
     }
 }

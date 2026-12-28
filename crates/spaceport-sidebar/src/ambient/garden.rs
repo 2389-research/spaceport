@@ -42,6 +42,7 @@ use std::rc::Rc;
 pub use playfield::Playfield;
 
 mod bed;
+mod moods;
 mod playfield;
 
 /// The most creatures the garden draws, whatever the fleet's size: a room with
@@ -300,11 +301,13 @@ pub fn played_in(
         .enumerate()
         .map(|(index, (creature, place))| bed::Resident {
             creature,
+            turn: fleet.turn_of(creature),
             at: nudged(*place, settling, &creature.pane),
             hovered: hovered == Some(index),
         })
         .collect();
     let mut g = G::new(0, w, seconds, CONTROL, stage, &mut frame.draws);
+    g.mood = fleet.mood();
     bed::plot(&mut g, clip, &residents);
     // A click clear of every creature draws after them all, so its ring reads
     // over the garden rather than under it.

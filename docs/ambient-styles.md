@@ -138,6 +138,75 @@ title, a workspace label or any terminal text never reaches it
 (`crates/spaceport-sidebar/src/ambient/fleet.rs`), so no scene can draw a word
 the rows do not.
 
+### What the scenes react to
+
+Garden, Weather, and every Alien Instruments, Exo Array, Duty Cycle, Far Reach, Night
+Shift and Nearfield style also react to the world about the agents. The
+`Surroundings` a fleet carries hold two signals, which
+`crates/spaceport-gpui/src/sidebar/surroundings.rs` reads from the window:
+
+- **Machine load** is the busiest watched machine, from 0 to 1. Processor use
+  counts from 25% and is full at 95%. Memory counts from 80% and is full at 98%.
+  On macOS a memory warning is half and critical is full. If `show_host_load` is
+  off, the load is 0. A scene takes 2.5 seconds to follow a new reading.
+- **An agent's last change of state** names the state before it and its age. A
+  change is marked for four seconds. An agent that was met in its state, or that
+  changed while the connection was down, has no change to mark.
+
+| Style | A change of state | A long stay | Machine load |
+| --- | --- | --- | --- |
+| Garden | The creature jumps, the bed bends away, and petals go up over finished work | Idle creatures sink into the grass from two minutes to three hours, finished work blooms from one to thirty minutes, and a blocked creature calls again after two minutes | Wind, and leaves on it |
+| Weather | Rings go out from the system the change added, if the map has room for it | None | A gale: more streams of wind, leaves on them, and a heavier swell in the ground |
+| Caldera | A fountain for finished work, and a ring of the blocked ink down the mountain | None | The lake boils, then throws rocks and draws lightning |
+| Xenotype | None | None | The wings flutter, the tendrils thrash, and arcs strike the wings |
+| Phase Lock | None | None | The vault shudders in its mounts, light streams off the core, and arcs jump between the rotors |
+| Flux Stack | None | None | The core burns through the whole loop, the decks rattle, and both ends vent |
+| Hypercage | None | None | The corners strain at their struts, light races down every one, and the stone strikes at the walls of its room |
+| Fold Engine | None | None | Waves run down the well, light spirals into it, and arcs strike up at the sheet |
+| Intercept | None | None | Small stones fall on the world in a shower, more of them the busier it is, and each rings the ground it hits |
+| Mind Map | None | None | Thoughts follow one another out to the folds without a rest, and light jumps between the halves |
+| Rosetta | None | None | The beams will not line up, light races along them, and arcs jump the gaps between |
+| Sideband | None | None | Both carriers pick up noise, the spectrum fills between its lines, and the gate sheds sparks |
+| Strata | None | None | The ground quakes, fire shows in its seams, and sparks are thrown up through the city |
+| Wayfinder | None | None | The needle shakes, craft fill the sky, fire runs along the coasts, and arcs strike from the card to the land |
+| Vigil | None | None | The eye goes bloodshot with light, its pupil trembles, its gaze darts, and sparks swarm round it |
+| Occultation | None | None | A solar storm: the corona and its loops of fire leap, and rings of aurora light the world's poles |
+| Parallax | None | None | The gates rattle, rings run down the hall without a rest, and light streams past the viewer |
+| Facsimile | None | None | The slabs slip out of true, scan lines race up the face, and the heads strike at it |
+| Splice | None | None | The molecule whips from side to side, is read end to end without a stop, and its bases tear loose |
+| Colony | None | None | Waves run out through the cells one after another, spores are thrown up, and the queen strikes at them |
+| Peristalsis | None | None | Spasms run down the bore, the cords fire without a stop, and light streams through it |
+| Switchyard | None | None | The table rattles, the meters swing to the top, and light pours along the tracks |
+| Lexicon | None | None | The drums chatter, letters lift off them, and the gate throws sparks |
+| Cymatics | None | None | The note is never let go: every lobe stands out further, and the drop spits beads |
+| Vector Hive | None | None | Cells open all over the comb by themselves, and the swarm flies round it |
+| Shipwright | None | None | The craft shudders, its engines never go out, and its seams weld and spark |
+| Flux Bridge | None | None | The magnets shake, the field ripples, and the bridge of light stands through the whole loop |
+| Knot Lab | None | None | Lumps are pumped round the cable, its crossings stay hot, and it leaks sparks |
+| Cleavage | None | None | Cracks of light cross every face, the stone trembles, and splinters fly off it |
+| Branchia | None | None | The blades snatch at the water between breaths, blood is driven down them beat after beat, and bubbles stream off |
+| Detent | None | None | The door is hammered from behind, its bolts rattle, and light bursts through its seams |
+| Caduceus | None | None | The whole culture boils, not only where the heater stands, and bubbles stream up the tube |
+| Sounding | None | None | A storm breaks over the valley: the water heaves, rain drives into it, and lightning finds it |
+| Selvage | None | None | The wind is in the lines: every stay sounds, and torn threads blow round the bank |
+| Umbra | None | None | The lamp burns white, light streams down the bench, and the shade and its shadow shudder |
+| Assay | None | None | Every side of the crystal flashes in its turn, the fan burns longer, and splinters of light fly off |
+| Far Reach, Night Shift, Nearfield | Rings go out from the agent's mark, three for a blocked one, and started or finished work throws sparks | None | None |
+
+These families draw a mark for each agent they count, so `ambient/herald.rs`
+draws the change on the mark it added. A new style there needs no code of its
+own if it draws its marks with `badge` or `token`. Caldera does this as well.
+
+Beacon alone reacts to neither. It says whether an agent is blocked and nothing
+else. For the same reason load brings Weather no lightning: a bolt there means a
+blocked agent.
+
+Load changes how far things go and how bright they are. It never changes the
+speed, because every scene is a fixed loop and a new speed would make it jump.
+No other status ink may be brighter than the blocked one. Under reduced motion
+no change is marked, and the held frame is drawn again when the load changes.
+`ambient/tests/reactive.rs` pins these rules and the shape budget.
+
 The lamp is one small mark in the gap between the rows, at the top of the
 lighthouse where there is room for one: a three-pixel core held at the layer's
 full strength, and a glow around it that breathes four times a loop. It is laid out in panel pixels, so it keeps that size however wide the
@@ -250,8 +319,7 @@ Sixteen instruments in four groups of four, from the Exo Array handoff.
 ### Duty Cycle
 
 Seven decorative studies of crews on watch, from the Duty Cycle handoff. Each
-is a figure drawn from the loop alone: none of them reads the fleet, so a
-window showing one reads no snapshot for it. The handoff's three watch-count
+shows no agent. It reads only the machine load that comes with the fleet. The handoff's three watch-count
 instruments — Dunnage, Muster and Brood — belong to the Night Shift, which
 supersedes them, so the seven keep the handoff's indices and spans and the
 three slots stay empty.

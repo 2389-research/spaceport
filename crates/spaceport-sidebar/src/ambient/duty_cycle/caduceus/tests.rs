@@ -14,7 +14,7 @@ fn spread(culture: &Culture, z: f32) -> f32 {
 #[test]
 fn the_strands_stand_widest_at_the_heater_and_stay_in_the_glass() {
     for step in 0..24 {
-        let culture = Culture::at(TAU * step as f32 / 24., 1.);
+        let culture = Culture::at(TAU * step as f32 / 24., 1., 0.);
         let widest = spread(&culture, culture.heater);
         for n in 0..=40 {
             let z = REACH * (n as f32 / 20. - 1.);
@@ -28,7 +28,7 @@ fn the_strands_stand_widest_at_the_heater_and_stay_in_the_glass() {
 #[test]
 fn the_heater_keeps_between_the_caps() {
     for step in 0..48 {
-        let culture = Culture::at(TAU * step as f32 / 48., 1.);
+        let culture = Culture::at(TAU * step as f32 / 48., 1., 0.);
         assert!(culture.heater.abs() + 6. < REACH);
     }
 }

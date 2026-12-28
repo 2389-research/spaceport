@@ -71,23 +71,6 @@ pub enum Scene {
 }
 
 impl Scene {
-    /// Whether the scene draws from the fleet at all: the three scenes that are
-    /// the fleet's own state, and the Far Reach's, Night Shift's and Nearfield's
-    /// studies, whose figures are drawn from the census. An Alien, Exo or Duty
-    /// Cycle study's figure is the loop's, so a window drawing one reads no
-    /// snapshot for it.
-    pub fn reads_fleet(self) -> bool {
-        matches!(
-            self,
-            Self::Beacon
-                | Self::Garden
-                | Self::Weather
-                | Self::Study(Study::FarReach(_))
-                | Self::Study(Study::NightShift(_))
-                | Self::Study(Study::Nearfield(_))
-        )
-    }
-
     /// Whether the scene paints anything at all for `fleet`: a ported study
     /// always does, the garden and the weather whenever they have their floor
     /// to wash the panel with, and the beacon only while an agent is blocked.
@@ -192,8 +175,8 @@ pub fn scene(ambient: Ambient) -> Option<Scene> {
 /// blocked agents, the garden, which draws a creature for each agent, the
 /// weather, which draws a node for each counted agent, and the Far Reach's,
 /// Night Shift's and Nearfield's studies, which draw their figures from the
-/// census. An Alien, Exo or Duty Cycle study's figure is the loop's and the
-/// control's alone.
+/// census. The Alien Instruments, the Exo Array and the Duty
+/// Cycle read only the load about the fleet.
 pub fn frame(
     scene: Scene,
     width: f32,
@@ -239,13 +222,40 @@ pub fn frame_retaining_in(
 ) -> Frame {
     match scene {
         Scene::Study(Study::Alien(i)) => alien::frame_retaining_in(
-            i, width, height, seconds, bands, CONTROL, false, retained, lane,
+            i,
+            width,
+            height,
+            seconds,
+            bands,
+            CONTROL,
+            false,
+            retained,
+            lane,
+            fleet.mood(),
         ),
         Scene::Study(Study::DutyCycle(i)) => duty_cycle::frame_retaining_in(
-            i, width, height, seconds, bands, CONTROL, false, retained, lane,
+            i,
+            width,
+            height,
+            seconds,
+            bands,
+            CONTROL,
+            false,
+            retained,
+            lane,
+            fleet.mood(),
         ),
         Scene::Study(Study::Exo(i)) => exo::frame_retaining_in(
-            i, width, height, seconds, bands, CONTROL, false, retained, lane,
+            i,
+            width,
+            height,
+            seconds,
+            bands,
+            CONTROL,
+            false,
+            retained,
+            lane,
+            fleet.mood(),
         ),
         Scene::Study(Study::FarReach(i)) => {
             far_reach::frame_retaining_in(i, width, height, seconds, bands, fleet, retained, lane)
@@ -283,6 +293,7 @@ pub fn frame_retaining_in(
             fleet.counts(),
             retained,
             lane,
+            fleet.mood(),
         ),
     }
 }

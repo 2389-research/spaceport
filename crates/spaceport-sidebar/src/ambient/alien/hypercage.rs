@@ -9,6 +9,7 @@
 //! is. Nearer in the fourth is larger, and so are the struts and the corners
 //! there. The camera and the light are [`space`](super::super::space)'s.
 
+use super::super::strain;
 use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Space, V3, add, dot, scale, sub},
@@ -45,7 +46,7 @@ const GRID: i32 = 5;
 const MOTES: usize = 60;
 
 pub(super) fn plot(g: &mut G) {
-    let cage = Cage::at(g.t, g.m);
+    let cage = Cage::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(cage.covers());
     cage.ground(&mut space);
     cage.struts(&mut space);
@@ -53,12 +54,15 @@ pub(super) fn plot(g: &mut G) {
     cage.room(&mut space);
     cage.stone(&mut space);
     cage.motes(&mut space);
+    cage.strain(&mut space);
     space.draw(g);
 }
 
 /// The cage at one instant.
 struct Cage {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     q: f32,
     /// The review control, which leans the cage in the fourth dimension.
     m: f32,
@@ -76,8 +80,9 @@ struct Seen {
 }
 
 impl Cage {
-    /// `t` of the way through the loop, with the review control at `m`.
-    fn at(t: f32, m: f32) -> Self {
+    /// `t` of the way through the loop, with the review control at `m` and the
+    /// machines under `load`.
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         let stand = Pose::FRONT
             .moved(MIDDLE)
@@ -89,12 +94,20 @@ impl Cage {
         };
         let mut cage = Self {
             t,
+            load,
             q,
             m,
             stand,
             corners: [blank; CORNERS],
         };
-        cage.corners = core::array::from_fn(|n| cage.see(corner(n), t));
+        cage.corners = core::array::from_fn(|n| {
+            let mut seen = cage.see(corner(n), t);
+            // Under load the corners strain at their struts.
+            let pull =
+                |k: f32, phase: f32| 17. * load * seen.size * (k * q + phase * n as f32).sin();
+            seen.at = add(seen.at, [pull(9., 2.1), pull(11., 1.3), pull(10., 0.7)]);
+            seen
+        });
         cage
     }
 
@@ -232,6 +245,30 @@ impl Cage {
             space.gem(&pose, r, finish);
             let beat = 0.5 + 0.5 * (4. * self.q).cos();
             space.lamp(held.at, 12. + 0.5 * r, 0.42 + 0.16 * beat, Ink::Muted);
+        });
+    }
+
+    /// Driven hard, the cage shakes at its corners, more light runs down every
+    /// strut, and the stone strikes at the walls of its room.
+    fn strain(&self, space: &mut Space) {
+        for (from, to) in struts() {
+            let (a, b) = (self.corners[from].at, self.corners[to].at);
+            let at = |f: f32| add(a, scale(sub(b, a), f));
+            let f = fract(5. * self.t + hash(from as i32, to as i32 + 60));
+            let lit = 0.6 * self.load * (PI * f).sin();
+            space.line(&[at((f - 0.22).max(0.)), at(f)], lit, 3.4, Ink::Muted);
+        }
+        let held = self.held();
+        let glare = 0.5 * self.load;
+        space.lamp(
+            held.at,
+            22. + 0.6 * stone_size(held.size),
+            glare,
+            Ink::Muted,
+        );
+        strain::arcs(space, self.t, self.load, |strike| {
+            // The room's corners are the first eight.
+            (held.at, self.corners[strike.pick(1, CORNERS / 2)].at)
         });
     }
 

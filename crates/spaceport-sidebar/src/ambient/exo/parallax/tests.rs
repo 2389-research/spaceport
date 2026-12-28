@@ -129,7 +129,7 @@ fn a_gap_too_short_for_a_figure_keeps_only_the_floor() {
 fn the_gates_are_in_line_while_the_cube_runs() {
     for step in 0..=40 {
         let t = RUNS.0 + (RUNS.1 - RUNS.0) * step as f32 / 40.;
-        let hall = Hall::at(t, 0.);
+        let hall = Hall::at(t, 0., 0.);
         for k in 0..GATES {
             let stand = hall.stand(hall.depth(k));
             let [x, y, _] = stand.place([0.; 3]);
@@ -145,7 +145,7 @@ fn the_gates_are_in_line_while_the_cube_runs() {
 #[test]
 fn the_far_gates_slide_across_the_near_ones() {
     let lead = |t: f32| {
-        let hall = Hall::at(t, 0.);
+        let hall = Hall::at(t, 0., 0.);
         let x = |k: usize| hall.stand(hall.depth(k)).place([0.; 3])[0];
         x(GATES - 1) - x(1)
     };
@@ -160,8 +160,8 @@ fn the_far_gates_slide_across_the_near_ones() {
 fn no_gate_jumps_where_it_can_be_seen() {
     const FRAMES: usize = 720;
     for step in 0..FRAMES {
-        let now = Hall::at(step as f32 / FRAMES as f32, 0.);
-        let next = Hall::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0.);
+        let now = Hall::at(step as f32 / FRAMES as f32, 0., 0.);
+        let next = Hall::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0., 0.);
         let handed = fract(next.advance) < fract(now.advance);
         for k in 0..GATES - 1 {
             // A gate that has come a whole step answers to the next number down.

@@ -247,7 +247,7 @@ fn apart(a: V3, b: V3) -> f32 {
 #[test]
 fn the_beads_leave_and_land_on_the_tips_of_the_star() {
     for (t, gone) in [(LEAVES, 0.), (LANDS, 1.)] {
-        let drop = Drop::at(t, 0.);
+        let drop = Drop::at(t, 0., 0.);
         for lobe in 0..LOBES {
             let (at, _) = drop.bead(lobe, gone);
             let tip = drop.skin(PI / 2., drop.bearing(lobe, gone));
@@ -262,7 +262,7 @@ fn the_beads_leave_and_land_on_the_tips_of_the_star() {
 #[test]
 fn the_skin_has_no_seam_where_the_loop_closes() {
     for m in [-1., 0., 1.] {
-        let (began, ended) = (Drop::at(0., m), Drop::at(1., m));
+        let (began, ended) = (Drop::at(0., m, 0.), Drop::at(1., m, 0.));
         for step in 0..40 {
             let about = TAU * step as f32 / 40.;
             let was = began.skin(1.3, about + TAU / LOBES as f32);

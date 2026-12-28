@@ -12,7 +12,8 @@
 use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Space, V3, add, cross, sub, unit},
-    stage::{TAU, clamp, hash, pulse, ramp},
+    stage::{TAU, clamp, fract, hash, pulse, ramp},
+    strain,
 };
 use core::f32::consts::PI;
 
@@ -42,7 +43,7 @@ const EYE_STEPS: usize = 14;
 const DUST: usize = 34;
 
 pub(super) fn plot(g: &mut G) {
-    let copy = Copy::at(g.t, g.m);
+    let copy = Copy::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(copy.covers());
     copy.table(&mut space);
     copy.slabs(&mut space);
@@ -50,12 +51,15 @@ pub(super) fn plot(g: &mut G) {
     copy.gantry(&mut space);
     copy.fans(&mut space);
     copy.dust(&mut space);
+    copy.strain(&mut space);
     space.draw(g);
 }
 
 /// The machine and its copy at one instant.
 struct Copy {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// The floor of the machine, which holds still.
     base: Pose,
     /// The likeness, turning on the table.
@@ -65,13 +69,14 @@ struct Copy {
 impl Copy {
     /// `t` of the way through the loop. The review control at `m` turns the
     /// face aside.
-    fn at(t: f32, m: f32) -> Self {
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let base = Pose::FRONT
             .moved([0., -10., -30.])
             .turned([0., 1., 0.], 0.1 * (TAU * t).sin())
             .turned([1., 0., 0.], -0.17 - 0.05 * (TAU * t + 1.).cos());
         Self {
             t,
+            load,
             base,
             face: base.turned([0., 1., 0.], turn(t) + 0.48 * m),
         }
@@ -97,7 +102,9 @@ impl Copy {
         let side = if k.is_multiple_of(2) { 1. } else { -1. };
         // It comes in a little high and drops the last of the way.
         let lift = -13. * (PI * clamp(home)).sin();
-        let slide = self.base.aim([side * 104. * away, lift, 46. * away]);
+        // Under load the slabs will not sit true on one another.
+        let slip = 5. * self.load * (9. * TAU * self.t + 1.1 * k as f32).sin();
+        let slide = self.base.aim([side * 104. * away + slip, lift, 46. * away]);
         let pose = self.face.turned([0., 1., 0.], side * 1.5 * away);
         (home, pose.shifted(slide))
     }
@@ -341,6 +348,41 @@ impl Copy {
                 let a = (0.24 + 0.36 * near) * edge;
                 space.dot(at, 1.2 + seed(4) + near, a, Ink::Primary);
             }
+        });
+    }
+
+    /// Driven hard, the machine reads the face over and over: lines of light race
+    /// up it, sparks fly off the cut, and the heads strike it.
+    fn strain(&self, space: &mut Space) {
+        const LINES: usize = 5;
+        for n in 0..LINES {
+            let f = fract(3. * self.t + n as f32 / LINES as f32);
+            let y = level(0) + (level(SLABS - 1) - level(0)) * f;
+            let a = 0.6 * self.load * (PI * f).sin();
+            let rim = |f: f32| {
+                let [x, y, z] = skin(TAU * (f - 0.5), y);
+                self.face.place([1.03 * x, y, 1.03 * z])
+            };
+            space.curve((32, 4), rim, 0.3 * a, 6., Ink::Muted);
+            space.curve((32, 4), rim, a, 1.8, Ink::Muted);
+        }
+        strain::flung(space, self.t, self.load, 30, |spark, gone| {
+            let p = TAU * spark.seed(1);
+            let y = RISE + TALL * (1.5 * spark.seed(2) - 0.75);
+            let r = 58. + 40. * gone;
+            let fall = 50. * gone * gone - 26. * gone;
+            self.base.place([r * p.cos(), y + fall, r * p.sin()])
+        });
+        strain::arcs(space, self.t, self.load, |strike| {
+            let side = if strike.arc.is_multiple_of(2) {
+                1.
+            } else {
+                -1.
+            };
+            let y = RISE + TALL * (1.3 * strike.seed(1) - 0.65);
+            let u = side * (0.3 + strike.seed(2)) - turn(self.t);
+            let from = self.base.place([side * (GANTRY - 9.), self.reach(), 0.]);
+            (from, self.face.place(skin(u, y)))
         });
     }
 }

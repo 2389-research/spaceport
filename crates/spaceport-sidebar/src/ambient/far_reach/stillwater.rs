@@ -292,7 +292,9 @@ impl Pool {
     fn water(&self, space: &mut Space) {
         let most = if self.packed() { 18 } else { 32 };
         let across = ((self.wide / 8.) as usize).clamp(14, most);
-        let along = ((self.long / 8.) as usize).clamp(12, 16);
+        // A crowd's lamps take the room in the frame's budget a row would.
+        let rows = if self.n > 20 { 15 } else { 16 };
+        let along = ((self.long / 8.) as usize).clamp(12, rows);
         let at = |u: f32, v: f32| {
             let (x, y) = (self.wide * (2. * u - 1.), self.long * (2. * v - 1.));
             self.on(x, y, 0.)

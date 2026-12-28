@@ -236,7 +236,7 @@ fn apart(a: V3, b: V3) -> f32 {
 /// on the other hand, for the table has turned it round.
 #[test]
 fn every_packet_changes_places_with_the_one_opposite() {
-    let (began, ended) = (Yard::at(0., 0.), Yard::at(1., 0.));
+    let (began, ended) = (Yard::at(0., 0., 0.), Yard::at(1., 0., 0.));
     for bank in 0..BANKS.len() {
         for lane in lanes() {
             let (leg, home) = ended.packet(bank, lane);
@@ -256,7 +256,7 @@ fn no_packet_jumps_between_two_ticks() {
         for lane in lanes() {
             for tick in 0..TICKS {
                 let at = |tick: usize| {
-                    let yard = Yard::at(tick as f32 / TICKS as f32, 0.);
+                    let yard = Yard::at(tick as f32 / TICKS as f32, 0., 0.);
                     yard.packet(bank, lane).1.at
                 };
                 let moved = apart(at(tick), at(tick + 1));
@@ -278,7 +278,7 @@ fn the_table_turns_only_with_every_packet_aboard() {
         }
         turning += 1;
         assert!(lift(t) > 0.9, "the table turns in its well at {t}");
-        let yard = Yard::at(t, 0.);
+        let yard = Yard::at(t, 0., 0.);
         for lane in lanes() {
             assert_eq!(yard.packet(0, lane).0, Leg::Aboard, "{lane} at {t}");
         }

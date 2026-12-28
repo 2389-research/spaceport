@@ -14,6 +14,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Space, V3, scale},
     stage::{TAU, clamp, fract, hash, pulse, ramp},
+    strain,
 };
 use core::f32::consts::PI;
 
@@ -45,7 +46,7 @@ const SLATS: usize = 3;
 const STARS: usize = 46;
 
 pub(super) fn plot(g: &mut G) {
-    let hall = Hall::at(g.t, g.m);
+    let hall = Hall::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(hall.covers());
     for k in 0..GATES {
         hall.gate(&mut space, k);
@@ -54,12 +55,15 @@ pub(super) fn plot(g: &mut G) {
     hall.end(&mut space);
     hall.cube(&mut space);
     hall.stars(&mut space);
+    hall.strain(&mut space);
     space.draw(g);
 }
 
 /// The hall at one instant.
 struct Hall {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     pose: Pose,
     /// How far the gates have come forward, in steps.
     advance: f32,
@@ -68,13 +72,14 @@ struct Hall {
 impl Hall {
     /// `t` of the way through the loop. The review control at `m` swings the far
     /// end of the hall aside.
-    fn at(t: f32, m: f32) -> Self {
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         let slack = slack(t, 0.5);
         let yaw = 0.25 * slack * (2. * q).cos() + 0.22 * m;
         let pitch = -0.12 * slack * (q + 0.4).cos();
         Self {
             t,
+            load,
             pose: Pose::FRONT
                 .moved([0., 0., PIVOT])
                 .turned([0., 1., 0.], yaw)
@@ -95,6 +100,8 @@ impl Hall {
         let near = clamp((depth - END) / (MOUTH - END));
         let slack = slack(self.t, near);
         let wind = slack * (0.85 * (depth / 210. - q).sin() + 0.12 * (depth / 90. + q).cos());
+        // Under load every gate rattles in its place.
+        let rattle = 0.09 * self.load * (11. * q + depth / 31.).sin();
         let bend = [
             slack * 20. * (depth / 170. + q).sin(),
             slack * 13. * (depth / 130. - q).cos(),
@@ -102,7 +109,7 @@ impl Hall {
         ];
         self.pose
             .moved(bend)
-            .turned([0., 0., 1.], wind + shake(self.t, near))
+            .turned([0., 0., 1.], wind + shake(self.t, near) + rattle)
     }
 
     /// How strongly a mark at `depth` shows: all of it through the hall, fading
@@ -128,7 +135,9 @@ impl Hall {
         } else {
             0.
         };
-        run.max(echo)
+        // Under load rings run down the hall without a rest.
+        let train = 0.8 * self.load * strain::beats(depth / 260. - 5. * self.t, 6);
+        run.max(echo).max(train)
     }
 
     /// A gate's own size: it gives a little as it rings.
@@ -324,6 +333,30 @@ impl Hall {
                 let ink = if n % 4 == 0 { Ink::Muted } else { Ink::Primary };
                 space.line(&[at(0.), at(14.)], 0.6 * a, 0.8, ink);
                 space.dot(at(0.), 1.7, a, ink);
+            }
+        });
+    }
+
+    /// Driven hard, the hall is a road: light streams out of the vanishing point
+    /// past the viewer, and jumps from beam to beam.
+    fn strain(&self, space: &mut Space) {
+        strain::flung(space, self.t, self.load, 40, |spark, gone| {
+            let p = TAU * spark.seed(1);
+            let r = 14. + 34. * spark.seed(2);
+            let depth = -280. + (MOUTH - 30. + 280.) * gone;
+            self.stand(depth).place([r * p.cos(), r * p.sin(), 0.])
+        });
+        strain::arcs(space, self.t, self.load, |strike| {
+            let depth = self.depth(strike.pick(1, SOLID + 2));
+            let stand = self.stand(depth);
+            let half = self.half(depth);
+            let (x, y) = (2. * strike.seed(2) - 1., 2. * strike.seed(3) - 1.);
+            if strike.seed(4) > 0.5 {
+                let ends = [[-half, half * x, 0.], [half, half * y, 0.]];
+                (stand.place(ends[0]), stand.place(ends[1]))
+            } else {
+                let ends = [[half * x, -half, 0.], [half * y, half, 0.]];
+                (stand.place(ends[0]), stand.place(ends[1]))
             }
         });
     }

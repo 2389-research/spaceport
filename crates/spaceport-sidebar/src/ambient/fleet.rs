@@ -45,14 +45,126 @@ pub struct Creature {
 
 /// The agents a scene draws from, in the order the daemon reports them: each
 /// connected host's, one host after another, each in its own daemon's order.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Fleet {
     agents: Vec<Creature>,
+    surroundings: Surroundings,
+}
+
+/// What goes on around the agents, for a scene to react to. All of it is
+/// optional: a fleet nothing is reported about draws as if none of this existed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Surroundings {
+    /// How hard the busiest connected machine is working, from 0 to 1.
+    pub load: f32,
+    /// How each agent came to its state, in the fleet's own order. An agent past
+    /// the end of the list has nothing reported.
+    pub turns: Vec<Option<Turn>>,
+}
+
+/// An agent's latest change of state.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Turn {
+    /// The state it left, or `None` when it was first seen in this one, which is
+    /// no change to mark.
+    pub from: Option<AgentStatus>,
+    /// The seconds it has been in the state it is in.
+    pub age: f32,
+}
+
+impl Turn {
+    /// The seconds since the change while it is still news, and `None` after.
+    pub fn news(self) -> Option<f32> {
+        (self.from.is_some() && (0. ..NEWS).contains(&self.age)).then_some(self.age)
+    }
+}
+
+/// How long a change of state is news, in seconds.
+pub(super) const NEWS: f32 = 4.;
+
+/// What a study's own figure may react to: nothing here names an agent.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Mood {
+    /// [`Surroundings::load`], held between 0 and 1.
+    pub load: f32,
+    /// The state the latest agent to change came to, and the seconds since.
+    pub news: Option<(AgentStatus, f32)>,
 }
 
 impl Fleet {
     pub fn new(agents: Vec<Creature>) -> Self {
-        Self { agents }
+        Self {
+            agents,
+            surroundings: Surroundings::default(),
+        }
+    }
+
+    /// The same fleet with `surroundings` about it.
+    pub fn among(self, surroundings: Surroundings) -> Self {
+        Self {
+            surroundings,
+            ..self
+        }
+    }
+
+    /// The load of [`Surroundings::load`].
+    pub fn load(&self) -> f32 {
+        self.surroundings.load
+    }
+
+    /// The same fleet under another load.
+    pub fn under(mut self, load: f32) -> Self {
+        self.surroundings.load = load;
+        self
+    }
+
+    /// The same fleet with no change left to mark, for a scene that holds one
+    /// frame: a moment caught half way would stay on screen.
+    pub fn at_rest(mut self) -> Self {
+        for turn in self.surroundings.turns.iter_mut().flatten() {
+            turn.from = None;
+        }
+        self
+    }
+
+    /// Whether a held frame of `other` would still be right for this fleet. Ages
+    /// always move on, so they alone ask for no new one.
+    pub fn holds(&self, other: &Self) -> bool {
+        self.agents == other.agents && self.load() == other.load()
+    }
+
+    /// How agent `index` came to its state, if that was reported.
+    pub(super) fn turn(&self, index: usize) -> Option<Turn> {
+        self.surroundings.turns.get(index).copied().flatten()
+    }
+
+    /// [`Fleet::turn`] for one of this fleet's own agents. Two hosts may name a
+    /// pane alike, so the agent is told by where it stands in the fleet.
+    pub(super) fn turn_of(&self, agent: &Creature) -> Option<Turn> {
+        let index = self
+            .agents
+            .iter()
+            .position(|other| std::ptr::eq(other, agent))?;
+        self.turn(index)
+    }
+
+    /// What a study's figure may react to.
+    pub(super) fn mood(&self) -> Mood {
+        let news = self
+            .agents
+            .iter()
+            .enumerate()
+            .filter_map(|(index, agent)| Some((agent.status, self.turn(index)?.news()?)))
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        let load = self.surroundings.load;
+        Mood {
+            load: if load.is_finite() {
+                load.clamp(0., 1.)
+            } else {
+                0.
+            },
+            news,
+        }
     }
 
     /// Every agent the fleet lists, in the order the scenes draw them.
@@ -241,7 +353,7 @@ pub fn frame_retaining(
     fleet: FleetCounts,
     retained: Option<(f32, f32)>,
 ) -> Frame {
-    frame_retaining_in(w, h, seconds, bands, fleet, retained, None)
+    frame_retaining_in(w, h, seconds, bands, fleet, retained, None, Mood::default())
 }
 
 /// The same frame in the fixed `lane` gap a locked ambient lane gives, in panel
@@ -249,7 +361,7 @@ pub fn frame_retaining(
 /// leave.
 #[allow(
     clippy::too_many_arguments,
-    reason = "2026-12-20: the frame's five inputs; the retained gap and the locked lane are the sixth and seventh"
+    reason = "2026-12-28: the frame's five inputs, the retained gap, the locked lane and the mood"
 )]
 pub fn frame_retaining_in(
     w: f32,
@@ -259,6 +371,7 @@ pub fn frame_retaining_in(
     fleet: FleetCounts,
     retained: Option<(f32, f32)>,
     lane: Option<(f32, f32)>,
+    mood: Mood,
 ) -> Frame {
     let stage = stage::stage_span_retaining_in(SPAN, w, h, bands, false, retained, lane);
     let mut frame = Frame {
@@ -296,6 +409,7 @@ pub fn frame_retaining_in(
         .collect();
     let unit = Unit::new(stage.scale_x, stage.scale_y, stage.span, stage.room);
     let mut g = G::new(0, w, seconds, CONTROL, stage, &mut frame.draws);
+    g.mood = mood;
     weather::plot(&mut g, unit, &placed);
     frame
 }

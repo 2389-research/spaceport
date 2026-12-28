@@ -188,7 +188,7 @@ fn every_charge_is_turned_back_before_it_can_leave() {
     let mut nearest = 0_f32;
     for tick in 0..360 {
         let t = tick as f32 / 360.;
-        let bottle = Bottle::at(t, 0.);
+        let bottle = Bottle::at(t, 0., 0.);
         let axis = bottle.pose.facing();
         for n in 0..CHARGES {
             let off = sub(bottle.wound(n, t), bottle.pose.at);
@@ -203,7 +203,7 @@ fn every_charge_is_turned_back_before_it_can_leave() {
 /// with no step in it where the barrel becomes the plume.
 #[test]
 fn the_field_narrows_into_each_throat_and_has_no_step() {
-    let bottle = Bottle::at(0.1, 0.);
+    let bottle = Bottle::at(0.1, 0., 0.);
     assert!(bottle.wide(1.) < 0.3 * bottle.wide(0.));
     assert!(bottle.wide(PAST) > bottle.wide(1.));
     for step in 0..400 {
@@ -218,7 +218,7 @@ fn the_field_narrows_into_each_throat_and_has_no_step() {
 /// The charges and the magnets are where they began when the loop closes.
 #[test]
 fn the_bottle_has_no_seam_where_the_loop_closes() {
-    let (began, ended) = (Bottle::at(0., 0.), Bottle::at(1., 0.));
+    let (began, ended) = (Bottle::at(0., 0., 0.), Bottle::at(1., 0., 0.));
     assert!((began.pole - ended.pole).abs() < 0.05);
     for n in 0..CHARGES {
         let off = sub(began.wound(n, 0.), ended.wound(n, 1.));

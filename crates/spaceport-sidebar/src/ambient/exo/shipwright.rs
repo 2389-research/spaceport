@@ -14,6 +14,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Space, V3, add, cross, dot, round, scale, sub, unit},
     stage::{TAU, clamp, fract, hash, pulse, ramp},
+    strain,
 };
 use core::f32::consts::PI;
 
@@ -92,7 +93,7 @@ const SPARKS: usize = 11;
 const STREAKS: usize = 26;
 
 pub(super) fn plot(g: &mut G) {
-    let yard = Yard::at(g.t, g.m);
+    let yard = Yard::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(yard.covers());
     yard.plan(&mut space);
     yard.hull(&mut space);
@@ -105,12 +106,15 @@ pub(super) fn plot(g: &mut G) {
         yard.sparks(&mut space, n, piece);
     }
     yard.streaks(&mut space);
+    yard.strain(&mut space);
     space.draw(g);
 }
 
 /// The yard at one instant.
 struct Yard {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// The slip the craft is built on, which its plan is fixed to.
     slip: Pose,
     craft: Pose,
@@ -121,7 +125,7 @@ struct Yard {
 impl Yard {
     /// `t` of the way through the loop. The review control at `m` pulls the
     /// pieces further apart and walks the camera round.
-    fn at(t: f32, m: f32) -> Self {
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         // The camera goes in close for the burn, and round behind the engines.
         let close = ramp(0.42, 0.57, t) * ramp(0.94, 0.79, t);
@@ -131,12 +135,14 @@ impl Yard {
             .turned([0., 0., 1.], 0.2 * (q + 1.2).cos())
             .turned([1., 0., 0.], 1.38 - 0.42 * (q - 0.88).cos());
         let burn = burn(t);
-        let shake = 0.7 * burn * (61. * q).sin();
+        // Under load the craft shudders on its slip.
+        let shake = 0.7 * burn * (61. * q).sin() + 1.7 * load * (23. * q).sin();
         let craft = slip
             .moved([shake, 5. * (2. * q).sin(), 13. * burn - 5. * squat(t)])
             .turned([0., 0., 1.], TAU * ramp(ROLLS.0, ROLLS.1, t));
         Self {
             t,
+            load,
             slip,
             craft,
             apart: 1. + 0.3 * m,
@@ -249,7 +255,8 @@ impl Yard {
     /// The two engines and what they burn: a pod with a flared nozzle, and a
     /// plume with rings of shock running down it.
     fn engines(&self, space: &mut Space) {
-        let burn = burn(self.t);
+        // Under load the engines are never out, seated or not.
+        let burn = burn(self.t).max(0.5 * self.load);
         for side in [-1., 1.] {
             let pose = self.carried(0, side).moved([side * ENGINE, -3., -44.]);
             let pod = [
@@ -434,6 +441,34 @@ impl Yard {
                 let ink = if n % 4 == 0 { Ink::Muted } else { Ink::Primary };
                 space.line(&[at(z), at(z + long)], a, 1.3, ink);
             }
+        });
+    }
+
+    /// Driven hard, every seam of the craft is being welded at once: sparks pour
+    /// from them, and light jumps up to it from the plan.
+    fn strain(&self, space: &mut Space) {
+        strain::flung(space, self.t, self.load, 60, |spark, gone| {
+            let piece = PIECES[spark.n % PIECES.len()];
+            let side = sides(piece)[spark.n / PIECES.len() % sides(piece).len()];
+            let way = unit([1, 2, 3].map(|k| spark.seed(k) - 0.5));
+            let off = scale(way, (24. + 34. * spark.seed(4)) * gone);
+            let at = self.craft.place(add(seat(piece, side), off));
+            add(at, [0., 30. * gone * gone, 0.])
+        });
+        for piece in PIECES {
+            for side in sides(piece) {
+                let at = self.craft.place(seat(piece, *side));
+                let beat = strain::beats(5. * self.t + 0.17 * seat(piece, *side)[2], 2);
+                let a = self.load * (0.16 + 0.34 * beat);
+                space.inside(|space| space.lamp(at, 9. + 5. * beat, a, Ink::Muted));
+            }
+        }
+        strain::arcs(space, self.t, self.load, |strike| {
+            let piece = PIECES[strike.pick(1, PIECES.len())];
+            let side = sides(piece)[strike.pick(2, sides(piece).len())];
+            let edge = if strike.seed(3) < 0.5 { -88. } else { 88. };
+            let post = [edge, -PLAN, 200. * strike.seed(4) - 100.];
+            (self.slip.place(post), self.craft.place(seat(piece, side)))
         });
     }
 }

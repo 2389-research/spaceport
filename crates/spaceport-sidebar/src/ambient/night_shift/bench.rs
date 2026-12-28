@@ -11,6 +11,7 @@
 use super::super::{
     census::{Census, Unit},
     draw::{G, Ink},
+    herald,
     space::Space,
 };
 
@@ -107,7 +108,8 @@ impl<'c> Bench<'c> {
 
     /// The solids of `space` drawn in this bench's frame, at the opacity the
     /// fleet's load leaves them: how a study in 3D sits in a bay.
-    pub(super) fn show(&self, g: &mut G, space: Space) {
+    pub(super) fn show(&self, g: &mut G, mut space: Space) {
+        let agents = space.take_agents();
         space
             .relit(|a, ink, face| {
                 if face {
@@ -117,6 +119,22 @@ impl<'c> Bench<'c> {
                 }
             })
             .draw_through(g, |at| self.pt(at), self.wide(1.));
+        for (at, r, status) in agents {
+            let Some(age) = g.heard(status) else {
+                continue;
+            };
+            for stroke in herald::strokes(at, r, status, age) {
+                let (a, ink) = (stroke.a, stroke.ink);
+                self.push(
+                    g,
+                    &stroke.points,
+                    a,
+                    self.c.opacity(a, ink),
+                    stroke.width,
+                    ink,
+                );
+            }
+        }
     }
 
     /// `points`, in bench units, pushed as one draw at the opacity already

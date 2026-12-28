@@ -12,6 +12,7 @@ use super::super::{
     draw::{G, Ink, Part, RUNE_POINTS, RUNE_STROKES},
     space::{Cover, Finish, Pose, Space, V3, add, scale},
     stage::{TAU, clamp, fract, hash, pulse, ramp},
+    strain,
 };
 use core::f32::consts::PI;
 
@@ -40,7 +41,7 @@ const STANDS: f32 = 15.;
 const MOTES: usize = 34;
 
 pub(super) fn plot(g: &mut G) {
-    let press = Press::at(g.t, g.m);
+    let press = Press::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(press.covers());
     press.frame(&mut space);
     for drum in 0..DRUMS {
@@ -49,12 +50,15 @@ pub(super) fn plot(g: &mut G) {
     press.gate(&mut space);
     press.light(&mut space);
     press.motes(&mut space);
+    press.strain(&mut space);
     space.draw(g);
 }
 
 /// The machine at one instant.
 struct Press {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// The machine's own axes: X along the axle, Z out through the gate.
     body: Pose,
     /// How far each drum has rolled, in radians.
@@ -64,7 +68,7 @@ struct Press {
 impl Press {
     /// `t` of the way through the loop. The review control at `m` slips the
     /// drums against one another, so the gate finds another word.
-    fn at(t: f32, m: f32) -> Self {
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         let swung = 0.33 * (q + 0.4).cos();
         // The gate is what stays in the middle of the view, not the axle.
@@ -75,9 +79,12 @@ impl Press {
         let slip = |drum: usize| m * TAU / PLATES as f32 * (drum as f32 + 1.);
         Self {
             t,
+            load,
             body,
             rolled: core::array::from_fn(|drum| {
-                TAU * ROLLS[drum] * travel(t, drum) + knock(t, drum) + slip(drum)
+                // Under load the drums chatter against their brakes.
+                let chatter = 0.05 * load * ((11. + 2. * drum as f32) * q).sin();
+                TAU * ROLLS[drum] * travel(t, drum) + knock(t, drum) + slip(drum) + chatter
             }),
         }
     }
@@ -336,6 +343,37 @@ impl Press {
                 let ink = if n % 4 == 0 { Ink::Muted } else { Ink::Primary };
                 space.dot(self.body.place(at), 1. + seed(6) + near, a, ink);
             }
+        });
+    }
+
+    /// Driven hard, the press runs hot: letters lift off the drums and are gone,
+    /// sparks fly from the gate, and light jumps between its jaws.
+    fn strain(&self, space: &mut Space) {
+        const LETTERS: usize = 15;
+        for n in 0..LETTERS {
+            let seed = |k: i32| hash(n as i32, k + 330);
+            let gone = fract(3. * self.t + seed(1));
+            let x = PITCH * ((n % DRUMS) as f32 - 1.) + 24. * (seed(2) - 0.5);
+            let y = 150. * (seed(3) - 0.5) - 46. * gone;
+            let deep = (DRUM * DRUM - (0.9 * y).powi(2)).max(0.).sqrt();
+            let at = [x, y, deep + 12. + 40. * gone];
+            let turn = (7. + 4. * seed(4), 1.2 * (seed(5) - 0.5) * gone);
+            let a = 0.6 * self.load * (PI * gone).sin();
+            space.rune(&self.body, at, turn, n, a, Ink::Muted);
+        }
+        strain::flung(space, self.t, self.load, 36, |spark, gone| {
+            let side = if spark.n.is_multiple_of(2) { 1. } else { -1. };
+            let x = 1.5 * PITCH * (2. * spark.seed(1) - 1.);
+            let y = side * 44. + 60. * (spark.seed(2) - 0.5) * gone + 40. * gone * gone;
+            let out = DRUM + 16. + (20. + 34. * spark.seed(3)) * gone;
+            self.body.place([x, y, out])
+        });
+        strain::arcs(space, self.t, self.load, |strike| {
+            let jaw = |k: i32, y: f32| {
+                let x = 1.4 * PITCH * (2. * strike.seed(k) - 1.);
+                self.body.place([x, y, DRUM + 18.])
+            };
+            (jaw(1, -46.), jaw(2, 46.))
         });
     }
 }

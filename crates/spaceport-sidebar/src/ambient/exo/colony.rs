@@ -16,6 +16,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Cover, Finish, Pose, Space, V3, add, cross, scale, sub, unit},
     stage::{TAU, fract, hash, pulse, ramp},
+    strain,
 };
 use core::f32::consts::PI;
 
@@ -48,7 +49,7 @@ const TOP: f32 = 0.68;
 const SPORES: usize = 40;
 
 pub(super) fn plot(g: &mut G) {
-    let colony = Colony::at(g.t, g.m);
+    let colony = Colony::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(colony.covers());
     colony.dish(&mut space);
     for cell in colony.cells() {
@@ -56,12 +57,15 @@ pub(super) fn plot(g: &mut G) {
     }
     colony.nuclei(&mut space);
     colony.spores(&mut space);
+    colony.strain(&mut space);
     space.draw(g);
 }
 
 /// The colony at one instant.
 struct Colony {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     m: f32,
     /// The dish: its Z axis stands up out of it.
     dish: Pose,
@@ -91,15 +95,19 @@ struct Cell {
 }
 
 impl Colony {
-    fn at(t: f32, m: f32) -> Self {
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         let dish = Pose::FRONT
             .moved([0., 5., -8.])
             .turned([0., 0., 1.], 0.09 * (q + 1.).sin())
-            .turned([1., 0., 0.], 0.7 + 0.13 * q.cos());
+            .turned(
+                [1., 0., 0.],
+                0.7 + 0.13 * q.cos() + 0.025 * load * (13. * q).sin(),
+            );
         let grown = ramp(DIVIDES.0, DIVIDES.1, t);
         let mut colony = Self {
             t,
+            load,
             m,
             dish,
             grown,
@@ -214,11 +222,14 @@ impl Colony {
     /// The wave at `r` of the way out to the rim: it leaves the middle as the
     /// two halves part.
     fn wave(&self, r: f32) -> f32 {
+        // Under load waves run out one after another.
+        let train = 0.7 * self.load * strain::beats(1.4 * r - 6. * self.t, 4);
         let gone = (self.t - 0.5) / 0.3;
         if !(0. ..1.).contains(&gone) {
-            return 0.;
+            return train;
         }
-        pulse((r - 1.25 * gone) / 0.17) * ramp(0., 0.12, gone) * ramp(1., 0.75, gone)
+        let parted = pulse((r - 1.25 * gone) / 0.17) * ramp(0., 0.12, gone) * ramp(1., 0.75, gone);
+        parted.max(train)
     }
 
     /// The dish: its wall, the floor under the colony and the scale on its lip.
@@ -374,6 +385,24 @@ impl Colony {
                 let ink = if n % 4 == 0 { Ink::Muted } else { Ink::Primary };
                 space.dot(self.dish.place(at), 1.3 + 1.4 * seed(5), a, ink);
             }
+        });
+    }
+
+    /// Driven hard, the colony boils: it throws spores up off every part of the
+    /// dish, and the queen strikes at her cells.
+    fn strain(&self, space: &mut Space) {
+        strain::flung(space, self.t, self.load, 44, |spore, gone| {
+            let p = TAU * spore.seed(1);
+            let r = 0.9 * spore.seed(2).sqrt() * (1. + 0.25 * gone);
+            let up = (50. + 60. * spore.seed(3)) * 4. * gone * (1. - gone);
+            self.dish
+                .place([DISH.0 * r * p.cos(), DISH.1 * r * p.sin(), 16. + up])
+        });
+        strain::arcs(space, self.t, self.load, |strike| {
+            let cell = &self.nuclei[strike.pick(1, self.nuclei.len())];
+            let (x, y) = cell.at;
+            let top = [x, y, self.height(cell) + 5.];
+            (self.dish.place([0., 0., 50.]), self.dish.place(top))
         });
     }
 }

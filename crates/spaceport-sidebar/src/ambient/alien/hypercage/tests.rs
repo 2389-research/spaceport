@@ -205,7 +205,7 @@ fn turning_in_four_dimensions_bends_nothing() {
 #[test]
 fn the_innermost_room_becomes_the_outside() {
     let reach = |t: f32, mine: bool| {
-        let cage = Cage::at(t, 0.);
+        let cage = Cage::at(t, 0., 0.);
         let far = (0..CORNERS)
             .filter(|&n| in_room(n) == mine)
             .map(|n| apart(cage.corners[n].at, MIDDLE));
@@ -213,7 +213,7 @@ fn the_innermost_room_becomes_the_outside() {
     };
     assert!(reach(0., true).1 < reach(0., false).0);
     assert!(reach(0.5, true).0 > reach(0.5, false).1);
-    assert!(spread(&Cage::at(0.5, 0.)) > 2. * spread(&Cage::at(0., 0.)));
+    assert!(spread(&Cage::at(0.5, 0., 0.)) > 2. * spread(&Cage::at(0., 0., 0.)));
 }
 
 /// The stone is never let out: it stays nearer the middle of its room than any
@@ -221,7 +221,7 @@ fn the_innermost_room_becomes_the_outside() {
 #[test]
 fn the_stone_never_leaves_its_room() {
     for step in 0..240 {
-        let cage = Cage::at(step as f32 / 240., 0.);
+        let cage = Cage::at(step as f32 / 240., 0., 0.);
         let held = cage.held().at;
         for axis in 0..ROOM {
             // On every axis some corner of the room lies either side of it.
@@ -237,8 +237,8 @@ fn the_stone_never_leaves_its_room() {
 fn no_corner_jumps_from_one_frame_to_the_next() {
     const FRAMES: usize = 720;
     for step in 0..FRAMES {
-        let now = Cage::at(step as f32 / FRAMES as f32, 0.);
-        let next = Cage::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0.);
+        let now = Cage::at(step as f32 / FRAMES as f32, 0., 0.);
+        let next = Cage::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0., 0.);
         for (n, (a, b)) in now.corners.iter().zip(&next.corners).enumerate() {
             let moved = apart(a.at, b.at);
             assert!(moved < 4., "corner {n} moved {moved} at {step}");

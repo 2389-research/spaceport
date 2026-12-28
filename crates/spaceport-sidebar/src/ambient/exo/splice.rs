@@ -14,6 +14,7 @@ use super::super::{
     draw::{G, Ink, Part},
     space::{Finish, Pose, Sector, Space, V3, add, round, scale, unit},
     stage::{TAU, clamp, hash, pulse, ramp},
+    strain,
 };
 use core::f32::consts::PI;
 
@@ -48,7 +49,7 @@ const SPARKS: usize = 22;
 const MOTES: usize = 34;
 
 pub(super) fn plot(g: &mut G) {
-    let molecule = Molecule::at(g.t, g.m);
+    let molecule = Molecule::at(g.t, g.m, g.mood.load);
     let mut space = Space::behind(Vec::new());
     for length in [Length::Upper, Length::Lower, Length::Fresh] {
         molecule.rails(&mut space, length);
@@ -58,6 +59,7 @@ pub(super) fn plot(g: &mut G) {
     molecule.sparks(&mut space);
     molecule.welds(&mut space);
     molecule.motes(&mut space);
+    molecule.strain(&mut space);
     space.draw(g);
 }
 
@@ -73,6 +75,8 @@ enum Length {
 /// The molecule at one instant.
 struct Molecule {
     t: f32,
+    /// How hard the machines are working.
+    load: f32,
     /// The molecule's own axes: its Y axis is the line it winds about, and its
     /// middle is the cut.
     axis: Pose,
@@ -83,7 +87,7 @@ struct Molecule {
 }
 
 impl Molecule {
-    fn at(t: f32, m: f32) -> Self {
+    fn at(t: f32, m: f32, load: f32) -> Self {
         let q = TAU * t;
         let rail = Pose::FRONT
             .turned([0., 0., 1.], 0.3 + 0.05 * q.sin())
@@ -91,6 +95,7 @@ impl Molecule {
             .moved([0., LOW, 0.]);
         Self {
             t,
+            load,
             axis: rail.turned([0., 1., 0.], q),
             rail,
             turn: TURN * (1. - 0.16 * m),
@@ -167,7 +172,15 @@ impl Molecule {
         let out = REACH * reach * (1. + 0.3 * fray * pulse(end / 15.));
         let angle = TAU * place / self.turn + PI * rail as f32;
         let [x, z, _] = round(out, angle, 0.);
-        self.frame(length).place([x, along, z])
+        // Under load the whole molecule whips from side to side.
+        let q = TAU * self.t;
+        let whip = [
+            (along / 26. - 6. * q).sin(),
+            0.,
+            (along / 21. + 5. * q).cos(),
+        ];
+        let whipped = self.rail.aim(scale(whip, 12. * self.load));
+        add(self.frame(length).place([x, along, z]), whipped)
     }
 
     /// The share of its thickness the molecule keeps `along` the axis: it tapers
@@ -188,7 +201,9 @@ impl Molecule {
         } else {
             0.
         };
-        read.max(weld)
+        // Under load it is read end to end without a rest.
+        let train = 0.9 * self.load * strain::beats(along / 80. - 6. * self.t, 4);
+        read.max(weld).max(train)
     }
 
     /// How new the let-in turn still looks: bright, until it has settled in.
@@ -409,6 +424,36 @@ impl Molecule {
                 let ink = if n % 3 == 0 { Ink::Muted } else { Ink::Primary };
                 space.dot(at, 1.6 + 1.4 * seed(4), (0.3 + 0.24 * seed(5)) * edge, ink);
             }
+        });
+    }
+
+    /// Driven hard, bases tear loose all down the molecule, and light jumps
+    /// between its rails.
+    fn strain(&self, space: &mut Space) {
+        strain::flung(space, self.t, self.load, 40, |base, gone| {
+            let p = TAU * (base.seed(1) + 0.15 * gone);
+            let r = REACH + (24. + 34. * base.seed(2)) * gone;
+            let y = -170. + 260. * base.seed(3) + 34. * gone * gone;
+            let [x, z, _] = round(r, p, 0.);
+            self.rail.place([1.15 * x, y, 1.15 * z])
+        });
+        strain::arcs(space, self.t, self.load, |strike| {
+            let (length, along) = if strike.seed(1) < 0.5 {
+                (
+                    Length::Upper,
+                    self.shift(Length::Upper) - 70. * strike.seed(2),
+                )
+            } else {
+                (
+                    Length::Lower,
+                    self.shift(Length::Lower) + 50. * strike.seed(2),
+                )
+            };
+            let way = if length == Length::Upper { -1. } else { 1. };
+            (
+                self.site(length, along, 0, 1.),
+                self.site(length, along + 26. * way, 1, 1.),
+            )
         });
     }
 }

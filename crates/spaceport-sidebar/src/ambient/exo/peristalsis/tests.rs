@@ -207,7 +207,7 @@ fn the_lump_only_goes_down() {
 fn the_clench_follows_the_lump_and_never_cuts_into_it() {
     let mut passed = 0;
     for step in 0..240 {
-        let gullet = Gullet::at(step as f32 / 240., 0.);
+        let gullet = Gullet::at(step as f32 / 240., 0., 0.);
         if !(0.35..0.95).contains(&gullet.lump) {
             continue;
         }
@@ -230,7 +230,7 @@ fn the_clench_follows_the_lump_and_never_cuts_into_it() {
 /// one it began with.
 #[test]
 fn the_wall_ends_as_it_began() {
-    let (began, ended) = (Gullet::at(0., 0.), Gullet::at(1., 0.));
+    let (began, ended) = (Gullet::at(0., 0., 0.), Gullet::at(1., 0., 0.));
     for ring in 0..=RINGS {
         for n in 0..SIDES {
             let (down, p) = (ring as f32 / RINGS as f32, TAU * n as f32 / SIDES as f32);

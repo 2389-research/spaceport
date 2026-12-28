@@ -460,7 +460,16 @@ fn a_part_full_fleet_spreads_over_the_lattice() {
 fn a_locked_lane_is_the_weather_s_gap() {
     let fleet = counted(1, 1, 1, 1, 0);
     let lane = (320., 400.);
-    let drawn = frame_retaining_in(W, H, 3., &[(0., 300.), (300., H)], fleet, None, Some(lane));
+    let drawn = frame_retaining_in(
+        W,
+        H,
+        3.,
+        &[(0., 300.), (300., H)],
+        fleet,
+        None,
+        Some(lane),
+        Mood::default(),
+    );
     assert_eq!((drawn.stage.top, drawn.stage.bottom), lane);
     assert!(drawn.draws.len() > 1, "the lane drew nothing");
     let clip = drawn.clip();
@@ -495,10 +504,20 @@ fn a_storm_presses_the_ground_and_a_cyclone_lifts_it() {
     let node = |status| Node { status, light: 0.6 };
     for k in 0..24 {
         let t = k as f32 / 24.;
-        let still = Weather::at(t, half, &[]);
+        let still = Weather::at(t, half, &[], Mood::default());
         for cell in [0, 8, 15, 21] {
-            let storm = Weather::at(t, half, &[(cell, node(AgentStatus::Blocked))]);
-            let cyclone = Weather::at(t, half, &[(cell, node(AgentStatus::Working))]);
+            let storm = Weather::at(
+                t,
+                half,
+                &[(cell, node(AgentStatus::Blocked))],
+                Mood::default(),
+            );
+            let cyclone = Weather::at(
+                t,
+                half,
+                &[(cell, node(AgentStatus::Working))],
+                Mood::default(),
+            );
             let at = storm.stands(0);
             assert!(storm.relief(at) < still.relief(at) - 10., "{cell} at {t}");
             assert!(cyclone.relief(at) > still.relief(at) + 5., "{cell} at {t}");
@@ -519,7 +538,13 @@ fn the_ground_moves_without_a_jump() {
     let tick = 1. / (30. * LOOP);
     for k in 0..=360 {
         let at = |n: i32| {
-            Weather::at((n as f32 * tick).fract(), (116., 170.), &nodes).relief((20., -30.))
+            Weather::at(
+                (n as f32 * tick).fract(),
+                (116., 170.),
+                &nodes,
+                Mood::default(),
+            )
+            .relief((20., -30.))
         };
         assert!((at(k + 1) - at(k)).abs() < 1., "{k}");
     }

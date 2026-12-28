@@ -6,19 +6,24 @@
 //! one is a thunderhead that strikes the ground under it. An idle one is a fair
 //! cloud adrift, a done one a small sun gone down to the grass, and one whose
 //! state the daemon has not named a bank of fog. Each is drawn in its state's
-//! own ink, which distance never dims.
+//! own ink, which distance never dims. The system of an agent that has just changed
+//! state rings.
 //!
 //! The country answers the fleet too: a storm presses a hollow into the ground
 //! and a cyclone draws it up, so the relief is the count read as pressure. The
 //! ground, the wind over it and the rain are in the study's own inks, and only
-//! they pass behind anything.
+//! they pass behind anything. The machines' load is the wind: more streams of it, and
+//! leaves on them. It brings no lightning, since a bolt means a blocked agent.
 
 use super::{COLUMNS, Node, ROWS, SPIN};
 use crate::ambient::{
     census::Unit,
     draw::{G, Ink, Part},
+    fleet::Mood,
+    herald,
     space::{Finish, Pose, Space, V3, add, near, round, scale, sub},
     stage::{TAU, fract, hash, ramp},
+    strain,
 };
 use spaceport_client::protocol::AgentStatus;
 
@@ -33,6 +38,9 @@ const LEVELS: usize = 14;
 const DEEP: f32 = 24.;
 /// The streams of wind over the country.
 const STREAMS: usize = 22;
+/// The streams, and the leaves, that the machines' load adds to them.
+const GALE: usize = 20;
+const LEAVES: usize = 44;
 /// How far in from the ground's edge the outermost system stands.
 const VERGE: f32 = 28.;
 
@@ -55,6 +63,8 @@ pub(super) struct Weather {
     pose: Pose,
     /// Half the ground's width and half its depth.
     half: (f32, f32),
+    /// What the agents and the machines have been doing.
+    mood: Mood,
     systems: Vec<System>,
     t: f32,
 }
@@ -62,7 +72,12 @@ pub(super) struct Weather {
 impl Weather {
     /// The fleet's `nodes`, each with the lattice cell it holds, over a country
     /// that fills a gap reaching `across` and `down` from its middle.
-    pub(super) fn at(t: f32, (across, down): (f32, f32), nodes: &[(usize, Node)]) -> Self {
+    pub(super) fn at(
+        t: f32,
+        (across, down): (f32, f32),
+        nodes: &[(usize, Node)],
+        mood: Mood,
+    ) -> Self {
         // A tall gap is looked into from higher up, so the country fills it.
         let tall = ramp(60., 190., down);
         let lean = 0.5 + 0.27 * tall;
@@ -95,6 +110,7 @@ impl Weather {
         Self {
             pose,
             half,
+            mood,
             systems,
             t,
         }
@@ -113,6 +129,7 @@ impl Weather {
             + 5. * (0.041 * z - 0.031 * x - q).cos()
             // High ground stands along the far side.
             + 13. * ramp(0.1, -1., z / self.half.1) * (0.5 + 0.5 * (0.07 * x + 1.).sin());
+        let swell = swell * (1. + 0.5 * self.mood.load);
         self.systems.iter().fold(swell, |height, system| {
             let (dx, dz) = (x - system.at.0, z - system.at.1);
             let near = (-(dx * dx + dz * dz) / 520.).exp();
@@ -134,7 +151,10 @@ impl Weather {
     pub(super) fn space(&self) -> Space {
         let mut space = Space::behind(Vec::new());
         self.ground(&mut space);
-        space.part(Part::Atmosphere, |space| self.wind(space));
+        space.part(Part::Atmosphere, |space| {
+            self.wind(space);
+            self.leaves(space);
+        });
         for system in &self.systems {
             match system.status {
                 AgentStatus::Working => self.cyclone(&mut space, system),
@@ -144,6 +164,7 @@ impl Weather {
                 AgentStatus::Unknown => self.fog(&mut space, system),
             }
         }
+        self.news(&mut space);
         space
     }
 
@@ -216,7 +237,17 @@ impl Weather {
     /// Wind over the country: streams that bend round the systems they pass, and
     /// fade in and out at its edges.
     fn wind(&self, space: &mut Space) {
-        for n in 0..STREAMS {
+        let load = self.mood.load;
+        for n in 0..STREAMS + GALE {
+            // A gale raises its own streams one after another.
+            let raised = if n < STREAMS {
+                1.
+            } else {
+                (load * GALE as f32 - (n - STREAMS) as f32).clamp(0., 1.)
+            };
+            if raised <= 0. {
+                break;
+            }
             let seed = |salt: i32| hash(n as i32, 40 + salt);
             let turns = 1. + (n % 2) as f32;
             let head = fract(turns * self.t + seed(0));
@@ -224,7 +255,7 @@ impl Weather {
             let height = 10. + 26. * seed(2);
             let points: Vec<V3> = (0..=7)
                 .map(|step| {
-                    let along = head - 0.02 * step as f32;
+                    let along = head - (0.02 + 0.012 * load) * step as f32;
                     let at = (
                         (2.3 * along - 1.1) * self.half.0,
                         lane + 9. * (TAU * (along + seed(3))).sin(),
@@ -233,9 +264,44 @@ impl Weather {
                     add(level, [0., -0.5 * self.relief(at), 0.])
                 })
                 .collect();
-            let shown = ramp(0., 0.2, head) * (1. - ramp(0.75, 1., head));
-            space.line(&points, 0.42 * shown, 1.1, Ink::Muted);
+            let shown = raised * ramp(0., 0.2, head) * (1. - ramp(0.75, 1., head));
+            space.line(
+                &points,
+                0.42 * (1. + 0.6 * load) * shown,
+                1.1 + 0.4 * load,
+                Ink::Muted,
+            );
             space.dot(points[0], 1.7, 0.6 * shown, Ink::Primary);
+        }
+    }
+
+    /// Leaves the wind carries over the country, tumbling as they go.
+    fn leaves(&self, space: &mut Space) {
+        strain::flung(space, self.t, self.mood.load, LEAVES, |leaf, gone| {
+            let lane = 0.94 * (2. * leaf.seed(1) - 1.) * self.half.1;
+            let x = (leaf.seed(2) - 1.1 + 1.2 * gone) * self.half.0;
+            let up = 9. + 20. * leaf.seed(3) + 5. * (TAU * (2. * gone + leaf.seed(4))).sin();
+            self.over((x, lane), up)
+        });
+    }
+
+    /// The system of the agent that changed state last, ringing. A system stands
+    /// for a count, so it is the last of its state, which the change added.
+    fn news(&self, space: &mut Space) {
+        let Some((status, age)) = self.mood.news else {
+            return;
+        };
+        let Some(system) = self.systems.iter().rfind(|system| system.status == status) else {
+            return;
+        };
+        let middle = self.over(system.at, 12. * system.size);
+        for stroke in herald::strokes((0., 0.), 5. * system.size, status, age) {
+            let points: Vec<V3> = stroke
+                .points
+                .iter()
+                .map(|&(x, y)| add(middle, [x, y, 6.]))
+                .collect();
+            space.line(&points, stroke.a, stroke.width, stroke.ink);
         }
     }
 
@@ -246,7 +312,7 @@ impl Weather {
         let sway = TAU * (2. * self.t + system.spin);
         let funnel = |up: f32, angle: f32| {
             let r = 1.6 + 9.5 * up * up + 1.8 * up;
-            let lean = 3.4 * up * (sway + 2. * up).sin();
+            let lean = 3.4 * (1. + 0.8 * self.mood.load) * up * (sway + 2. * up).sin();
             let at = (
                 system.at.0 + r * angle.cos() + lean,
                 system.at.1 + r * angle.sin(),
@@ -455,7 +521,7 @@ impl Weather {
 /// Draws the weather of `nodes` into the gap `g` is staged in.
 pub(super) fn plot(g: &mut G, unit: Unit, nodes: &[(usize, Node)]) {
     let half = (g.stage.x / unit.u, g.stage.room / (2. * unit.u));
-    Weather::at(g.t, half, nodes).space().draw_through(
+    Weather::at(g.t, half, nodes, g.mood).space().draw_through(
         g,
         |(x, y)| (unit.x(x), unit.y(y)),
         unit.width(1.),

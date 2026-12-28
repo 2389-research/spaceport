@@ -55,7 +55,7 @@ fn the_scan_runs_and_the_control_moves_the_figure() {
 #[test]
 fn both_wings_mirror_around_the_common_spine() {
     for t in [0., 0.21, 0.5] {
-        let specimen = Specimen::at(t, 0.);
+        let specimen = Specimen::at(t, 0., 0.);
         for (wing, f, l) in [(0, 0.4, 0.2), (0, 0.9, 1.), (1, 0.6, 0.)] {
             let right = specimen.wing(1., wing, f, l);
             let left = specimen.wing(-1., wing, f, l);
@@ -69,7 +69,7 @@ fn both_wings_mirror_around_the_common_spine() {
 #[test]
 fn a_wing_tip_sweeps_through_depth() {
     let depths: Vec<f32> = (0..48)
-        .map(|n| Specimen::at(n as f32 / 48., 0.).wing(1., 0, 1., 0.5)[2])
+        .map(|n| Specimen::at(n as f32 / 48., 0., 0.).wing(1., 0, 1., 0.5)[2])
         .collect();
     let (near, far) = depths
         .iter()
@@ -106,7 +106,7 @@ fn a_cut_parts_a_shape_and_loses_none_of_it() {
 fn the_halves_draw_back_from_the_plane() {
     let mut cuts = 0;
     for step in 0..60 {
-        let specimen = Specimen::at(step as f32 / 60., 0.);
+        let specimen = Specimen::at(step as f32 / 60., 0., 0.);
         // Heights along the spine, read back from the stage.
         let spine = specimen.body.aim([0., 1., 0.]);
         for quad in specimen.body_cells() {

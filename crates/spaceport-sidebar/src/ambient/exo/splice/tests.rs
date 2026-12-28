@@ -202,7 +202,7 @@ fn apart(a: V3, b: V3) -> f32 {
 fn the_joints_meet_and_stay_met() {
     for step in 0..=60 {
         let t = JOINS + (1. - JOINS) * step as f32 / 60.;
-        let molecule = Molecule::at(t, 0.);
+        let molecule = Molecule::at(t, 0., 0.);
         for rail in 0..2 {
             for (length, joint) in [(Length::Upper, -molecule.turn), (Length::Lower, 0.)] {
                 let old = molecule.site(length, joint, rail, 1.);
@@ -218,7 +218,7 @@ fn the_joints_meet_and_stay_met() {
 /// the uncut one did and the loop has no seam.
 #[test]
 fn the_molecule_ends_as_it_began() {
-    let (began, ended) = (Molecule::at(0., 0.), Molecule::at(1., 0.));
+    let (began, ended) = (Molecule::at(0., 0., 0.), Molecule::at(1., 0., 0.));
     for n in 0..60 {
         let along = ENDS.0 + (ENDS.1 - ENDS.0) * n as f32 / 59.;
         let length = if along < 0. {
@@ -250,7 +250,7 @@ fn the_molecule_ends_as_it_began() {
 fn the_new_turn_comes_in_with_room_to_spare() {
     for step in 0..200 {
         let t = COMES.0 + (SHUTS - COMES.0) * step as f32 / 200.;
-        let molecule = Molecule::at(t, 0.);
+        let molecule = Molecule::at(t, 0., 0.);
         if molecule.away() > 0.6 {
             continue;
         }

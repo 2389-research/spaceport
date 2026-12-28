@@ -247,7 +247,7 @@ fn the_gate_shuts_only_on_plates_that_are_square_to_it() {
             continue;
         }
         shut += 1;
-        let press = Press::at(t, 0.);
+        let press = Press::at(t, 0., 0.);
         for drum in 0..DRUMS {
             let (_, square) = press.plate(drum, 0, 0.);
             assert!(square > 0.9999, "drum {drum} is {square} square at {t}");
@@ -261,7 +261,7 @@ fn the_gate_shuts_only_on_plates_that_are_square_to_it() {
 fn no_drum_jumps_between_two_ticks() {
     const TICKS: usize = 720;
     for tick in 0..TICKS {
-        let at = |tick: usize| Press::at((tick % TICKS) as f32 / TICKS as f32, 0.);
+        let at = |tick: usize| Press::at((tick % TICKS) as f32 / TICKS as f32, 0., 0.);
         let (now, next) = (at(tick), at(tick + 1));
         for drum in 0..DRUMS {
             let turned = next.rolled[drum] - now.rolled[drum];
