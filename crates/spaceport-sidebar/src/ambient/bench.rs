@@ -515,20 +515,6 @@ impl Arc {
         }
     }
 
-    /// The arc of `span` radians from `start`, with its sine term scaled by
-    /// `aspect`: the sector a fan is cut on, and how a ring is drawn in
-    /// perspective. Named `sector` beside `sweep`, the method that re-cuts a ring.
-    pub(super) fn sector(at: (f64, f64), r: f64, start: f64, span: f64, aspect: f64) -> Self {
-        Self {
-            at,
-            r,
-            start,
-            span,
-            aspect,
-            steps: ARC_STEPS,
-        }
-    }
-
     /// The part of the ring of `r` about `at` from `start` through `span` radians:
     /// [`Arc::ring`] and [`Arc::sweep`] in one, for a study that builds a rim
     /// without drawing the whole ring first.
