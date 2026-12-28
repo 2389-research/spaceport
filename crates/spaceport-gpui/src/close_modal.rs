@@ -18,17 +18,12 @@ use spaceport_client::{
 use spaceport_sidebar::agents::PANE_CAPTION_LIMIT;
 use spaceport_widgets::controls::checkbox_row;
 
+mod focus;
 mod risk;
 mod sequence;
 
-/// Which stop of the close dialog's keyboard holds focus: Cancel, the "do not
-/// ask again" checkbox while the dialog offers it, or the destructive button.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum CloseStop {
-    Cancel,
-    OnlyWhenBusy,
-    Confirm,
-}
+use focus::stop_ring;
+pub(crate) use focus::{CloseStop, ShownWarning};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct CloseConfirmation {
@@ -44,6 +39,8 @@ pub(super) struct CloseConfirmation {
     /// The stop the dialog's keyboard holds. Cancel is the default on every
     /// confirmation.
     focused: CloseStop,
+    /// The warning the dialog showed when it opened, for a live update.
+    shown_warning: ShownWarning,
     /// Set once the user confirms. Dismissing then hands the keys to the pane
     /// the close removes, which passes them to what the removal leaves;
     /// cancelling hands them back to whatever held them, a chat included.
@@ -206,6 +203,7 @@ impl CloseConfirmation {
             },
             ends_panes: None,
             focused: CloseStop::Cancel,
+            shown_warning: ShownWarning::Unrecorded,
             confirming: false,
             only_when_busy: false,
             error: None,
@@ -229,6 +227,7 @@ impl CloseConfirmation {
             target: CloseTarget::CoreTab { tab },
             ends_panes: Some(panes.len()),
             focused: CloseStop::Cancel,
+            shown_warning: ShownWarning::Unrecorded,
             confirming: false,
             only_when_busy: false,
             error: None,
@@ -243,6 +242,7 @@ impl CloseConfirmation {
             target: CloseTarget::Herdr(herdr),
             ends_panes: None,
             focused: CloseStop::Cancel,
+            shown_warning: ShownWarning::Unrecorded,
             confirming: false,
             only_when_busy: false,
             error: None,
@@ -270,6 +270,7 @@ impl CloseConfirmation {
             target: CloseTarget::RexSession { target, session_id },
             ends_panes: None,
             focused: CloseStop::Cancel,
+            shown_warning: ShownWarning::Unrecorded,
             confirming: false,
             only_when_busy: false,
             error: None,
@@ -515,10 +516,11 @@ impl SpaceportWindow {
     /// and a refusal stays visible in the dialog.
     pub(super) fn present_close(
         &mut self,
-        close: CloseConfirmation,
+        mut close: CloseConfirmation,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        close.shown_warning = ShownWarning::AtOpen(self.close_warning(&close, cx));
         let immediate = !self.close_asks(&close, cx);
         self.menu.close = Some(close);
         self.menu.page = Some(Page::ConfirmClose);
@@ -830,11 +832,22 @@ impl SpaceportWindow {
             )
             .child(div().child(close.label.clone()))
             .when_some(self.close_warning(close, cx), |panel, warning| {
+                let live = close.shown_warning.live(&warning);
                 panel.child(
                     div()
+                        .id("close-interrupts")
                         .debug_selector(|| "close-interrupts".into())
+                        .role(Role::Status)
+                        .aria_label(warning.clone())
                         .text_color(crate::menu::danger(theme))
-                        .child(warning),
+                        .child(warning.clone())
+                        // AccessKit reads the value for a live announcement,
+                        // and only speaks it while the line is live.
+                        .a11y_synthetic_children(move |builder| {
+                            let node = builder.parent_node();
+                            node.set_value(warning);
+                            node.set_live(live);
+                        }),
                 )
             })
             .child(div().text_color(rgb(theme.subtext())).child(note))
@@ -947,16 +960,6 @@ impl SpaceportWindow {
         .when(!ring.is_empty(), |row| row.shadow(ring))
         .child(div().flex_1().min_w_0().child(label))
         .on_click(cx.listener(|this, _, _, cx| this.toggle_only_when_busy(cx)))
-    }
-}
-
-/// The ring a focused stop draws, and nothing on the stops the dialog's
-/// keyboard does not hold.
-fn stop_ring(theme: &crate::config::Theme, focused: bool) -> Vec<BoxShadow> {
-    if focused {
-        spaceport_widgets::focus::ring(theme)
-    } else {
-        Vec::new()
     }
 }
 

@@ -51,6 +51,16 @@ fn overlay_node(tree: &Value) -> &Value {
         .unwrap_or_else(|| panic!("the dialog overlay is in the tree"))
 }
 
+/// The warning line's node in `tree`.
+fn warning_node(tree: &Value) -> &Value {
+    tree["nodes"]
+        .as_object()
+        .unwrap_or_else(|| panic!("the tree holds nodes"))
+        .values()
+        .find(|node| node["element_id"] == "Name(\"close-interrupts\")")
+        .unwrap_or_else(|| panic!("the warning line is in the tree"))
+}
+
 /// The node of `tree` the keyboard holds as the active descendant.
 fn active_node(tree: &Value) -> &Value {
     let id = tree["active_descendant_focus"]
@@ -185,12 +195,17 @@ fn the_warning_is_the_dialogs_accessible_description(cx: &mut TestAppContext) {
     );
     assert_eq!(
         overlay["aria"]["description"],
-        warning.unwrap(),
+        warning.as_deref().unwrap(),
         "the warning is the dialog's description"
     );
     assert!(
         tree["active_descendant_focus"].is_null(),
         "on open the dialog node holds focus, so a reader reads its description"
+    );
+    assert_eq!(
+        warning_node(&tree)["aria"]["value"],
+        warning.as_deref().unwrap(),
+        "the warning line carries the words AccessKit reads for a live update"
     );
 
     // The agent starts working: the warning and the description change with
@@ -210,7 +225,15 @@ fn the_warning_is_the_dialogs_accessible_description(cx: &mut TestAppContext) {
         Some("\u{2068}Claude\u{2069} is working.")
     );
     let tree = a11y_tree(cx);
-    assert_eq!(overlay_node(&tree)["aria"]["description"], warning.unwrap());
+    assert_eq!(
+        overlay_node(&tree)["aria"]["description"],
+        warning.as_deref().unwrap()
+    );
+    assert_eq!(
+        warning_node(&tree)["aria"]["value"],
+        warning.as_deref().unwrap(),
+        "the live value follows the warning"
+    );
 
     // Nothing to warn about leaves the dialog without a description.
     let mut calm = snapshot();
@@ -223,5 +246,31 @@ fn the_warning_is_the_dialogs_accessible_description(cx: &mut TestAppContext) {
     assert!(
         overlay_node(&tree)["aria"]["description"].is_null(),
         "no warning, no description"
+    );
+}
+
+/// Only a warning that differs from the one showing when the dialog opened is
+/// announced as a live update. The opening words are the dialog's
+/// description and are not spoken twice; a confirmation that never went
+/// through the dialog has nothing to compare against.
+#[::std::prelude::v1::test]
+fn a_changed_warning_is_announced_and_the_opening_one_is_not() {
+    use crate::close_modal::ShownWarning;
+    use gpui::accesskit::Live;
+    assert_eq!(
+        ShownWarning::Unrecorded.live("Claude is working."),
+        Live::Off
+    );
+    assert_eq!(
+        ShownWarning::AtOpen(Some("Claude is working.".into())).live("Claude is working."),
+        Live::Off
+    );
+    assert_eq!(
+        ShownWarning::AtOpen(Some("Claude is working.".into())).live("Claude is waiting on you."),
+        Live::Polite
+    );
+    assert_eq!(
+        ShownWarning::AtOpen(None).live("Claude is working."),
+        Live::Polite
     );
 }
