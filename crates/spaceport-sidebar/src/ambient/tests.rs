@@ -5,6 +5,7 @@ use spaceport_settings::{Ambient, AmbientColours, AmbientOrnaments, Theme};
 
 mod budget;
 mod ornaments;
+mod painting;
 mod parity;
 
 const INK: Ink = Ink {

@@ -502,29 +502,44 @@ fn paint_frame(frame: &Frame, ink: &Ink, origin: Point<Pixels>, scale: f32, wind
         draw::Ink::Unknown => ink.unknown,
     };
     let at = |x: f32, y: f32| origin + point(px((x - clip.x) * scale), px((y - clip.y) * scale));
-    for draw in frame.draws.iter().skip(1) {
-        match draw {
-            Draw::Quad {
-                x,
-                y,
-                w,
-                h,
-                ink: colour,
-                alpha,
-                ..
-            } => {
-                let quad = Bounds::new(at(*x, *y), size(px(*w * scale), px(*h * scale)));
-                window.paint_quad(fill(quad, rgb(shade(*colour)).opacity(*alpha)));
-            }
-            Draw::Path {
-                ink: colour, alpha, ..
-            } => {
-                if let Some(path) = placed(draw, origin, clip, scale) {
-                    window.paint_path(path, rgb(shade(*colour)).opacity(*alpha));
+    for layer in layers(frame.draws.get(1..).unwrap_or_default()) {
+        window.paint_layer(|window| {
+            for draw in layer {
+                match draw {
+                    Draw::Quad {
+                        x,
+                        y,
+                        w,
+                        h,
+                        ink: colour,
+                        alpha,
+                        ..
+                    } => {
+                        let quad = Bounds::new(at(*x, *y), size(px(*w * scale), px(*h * scale)));
+                        window.paint_quad(fill(quad, rgb(shade(*colour)).opacity(*alpha)));
+                    }
+                    Draw::Path {
+                        ink: colour, alpha, ..
+                    } => {
+                        if let Some(path) = placed(draw, origin, clip, scale) {
+                            window.paint_path(path, rgb(shade(*colour)).opacity(*alpha));
+                        }
+                    }
                 }
             }
-        }
+        });
     }
+}
+
+/// `draws` in the runs GPUI can paint as one layer each. Outside a layer GPUI
+/// looks up what every shape overlaps to find its place in the drawing order,
+/// which for a thousand shapes costs as much as building them; inside one they
+/// share a place and keep the order they were painted in. A layer draws its
+/// rectangles before its paths, so a rectangle after a path starts another.
+fn layers(draws: &[Draw]) -> impl Iterator<Item = &[Draw]> {
+    draws.chunk_by(|before, after| {
+        !matches!((before, after), (Draw::Path { .. }, Draw::Quad { .. }))
+    })
 }
 
 /// The outline a study's `Draw::Path` paints into a canvas whose top-left
@@ -552,12 +567,17 @@ fn placed(draw: &Draw, origin: Point<Pixels>, clip: Clip, scale: f32) -> Option<
     } else {
         width
     };
+    let at = |x: f32, y: f32| origin + point(px((x - clip.x) * scale), px((y - clip.y) * scale));
+    if width > 0.
+        && let [(ax, ay), (bx, by)] = points[..]
+    {
+        return line(at(ax, ay), at(bx, by), drawn);
+    }
     let mut path = if width > 0. {
         stroke(drawn)
     } else {
         PathBuilder::fill()
     };
-    let at = |x: f32, y: f32| origin + point(px((x - clip.x) * scale), px((y - clip.y) * scale));
     let mut steps = points.iter();
     if let Some(&(x, y)) = steps.next() {
         path.move_to(at(x, y));
@@ -569,6 +589,22 @@ fn placed(draw: &Draw, origin: Point<Pixels>, clip: Clip, scale: f32) -> Option<
         // A fill closes its outline, as `ctx.fill()` does.
         path.close();
     }
+    path.build().ok()
+}
+
+/// The straight line from `a` to `b`, `width` pixels wide with square-cut ends:
+/// the four corners a stroke of it comes to, without the general stroker. A
+/// line with no length paints nothing.
+fn line(a: Point<Pixels>, b: Point<Pixels>, width: f32) -> Option<Path> {
+    let (dx, dy) = (f32::from(b.x - a.x), f32::from(b.y - a.y));
+    let length = dx.hypot(dy);
+    if length <= f32::EPSILON {
+        return None;
+    }
+    let half = width / 2. / length;
+    let side = point(px(-dy * half), px(dx * half));
+    let mut path = PathBuilder::fill();
+    path.add_polygon(&[a + side, b + side, b - side, a - side], true);
     path.build().ok()
 }
 
