@@ -62,6 +62,19 @@ fn a_shallow_gap_stays_inside_the_layers_budget() {
     assert!(over.is_empty(), "{}", over.join("\n"));
 }
 
+/// A sidebar squeezed to a sliver has no room for a figure, and one that fills its
+/// height with copies of itself would draw without end.
+#[test]
+fn a_sliver_of_a_panel_stays_inside_the_budget() {
+    let fleet = mixed(13);
+    for (style, scene) in styles() {
+        for (w, h) in [(0., 900.), (1., 5_000.), (20., 1_200.)] {
+            let drawn = study::frame(scene, w, h, 3., &[], &fleet).draws.len();
+            assert!(drawn < NARROW, "{style:?} makes {drawn} draws in {w}x{h}");
+        }
+    }
+}
+
 /// The light a frame puts in each cell of a `w` by `h` panel: every shape's
 /// opacity along its outline, wherever it sits in the draw order.
 fn light(frame: &Frame, w: f32, h: f32) -> Vec<f32> {

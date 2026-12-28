@@ -38,7 +38,12 @@ fn marks(drawn: &Frame, status: AgentStatus) -> usize {
             });
             bars.count() / 2
         }
-        AgentStatus::Unknown => 0,
+        // Its dot, which is brighter than anything in the glow round it.
+        AgentStatus::Unknown => drawn
+            .draws
+            .iter()
+            .filter(|draw| matches!(draw, Draw::Quad { ink: found, alpha, .. } if *found == ink && *alpha > 0.5))
+            .count(),
     }
 }
 
@@ -77,7 +82,7 @@ fn a_point_is_seen_where_the_stage_draws_it() {
     }
 }
 
-/// A fleet of `each` agents blocked, working, idle and done, in that order.
+/// A fleet of `each` agents in every state, in the census's order.
 fn watch(each: usize) -> Fleet {
     let agents = STATES.iter().flat_map(|&status| vec![status; each]);
     Fleet::new(
@@ -93,11 +98,12 @@ fn watch(each: usize) -> Fleet {
 }
 
 /// The states whose marks can be told from everything else a frame draws.
-const STATES: [AgentStatus; 4] = [
+const STATES: [AgentStatus; 5] = [
     AgentStatus::Blocked,
     AgentStatus::Working,
     AgentStatus::Idle,
     AgentStatus::Done,
+    AgentStatus::Unknown,
 ];
 
 /// Holds study `i` to what every rebuilt fleet study promises: one mark for each
@@ -114,7 +120,7 @@ pub(in crate::ambient) fn every_agent_shows(
         ((380., 720.), vec![(0., 236.)]),
         ((900., 312.), Vec::new()),
     ] {
-        for each in [1, 3, 10] {
+        for each in [1, 3, 8] {
             let fleet = watch(each);
             for step in 0..24 {
                 let seconds = step as f32 / 2.;

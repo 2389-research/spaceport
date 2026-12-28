@@ -163,7 +163,7 @@ impl Flight {
         let deep = 0.24 * self.room;
         let r = (0.36 * deep / rows as f32).min(if columns > 1 { 11. } else { 17. });
         let across = if columns > 1 {
-            60. + 30. * column as f32
+            58. + 24. * column as f32
         } else {
             74.
         };

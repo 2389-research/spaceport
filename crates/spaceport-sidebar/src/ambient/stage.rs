@@ -25,6 +25,11 @@ const TIE: f32 = 2.;
 /// Room at or under which only the floor shows: there is no figure to draw.
 pub const QUIET_ROOM: f32 = 56.;
 
+/// The least width a figure is drawn in, in panel pixels. A narrower panel shows
+/// only the floor: a figure sized to it would be a speck, repeated down the whole
+/// height.
+const NARROWEST: f32 = 60.;
+
 /// Room a study needs before it draws at full strength. Between this and
 /// [`QUIET_ROOM`] it fades with the room it has.
 pub const FULL_ROOM: f32 = 169.;
@@ -223,10 +228,15 @@ pub(super) fn stage_span_retaining_in(
 /// scales, and kind all read the gap it was given.
 fn stage_from_room(span: f32, w: f32, (top, bottom): (f32, f32), off: bool) -> Stage {
     let room = bottom - top;
-    let strength = ramp(QUIET_ROOM, FULL_ROOM, room);
+    let quiet = room <= QUIET_ROOM || w < NARROWEST;
+    let strength = if quiet {
+        0.
+    } else {
+        ramp(QUIET_ROOM, FULL_ROOM, room)
+    };
     let kind = if off {
         StageKind::Off
-    } else if room <= QUIET_ROOM {
+    } else if quiet {
         StageKind::Quiet
     } else if room < FULL_ROOM {
         StageKind::Dimmed
@@ -244,7 +254,7 @@ fn stage_from_room(span: f32, w: f32, (top, bottom): (f32, f32), off: bool) -> S
         scale_x: (w / BASE_WIDTH).max(MIN_SCALE),
         scale_y: (w / BASE_WIDTH).min(room / span).max(MIN_SCALE),
         span,
-        animate: !off && room > QUIET_ROOM,
+        animate: !off && !quiet,
         x: w / 2.,
         y: (top + bottom) / 2.,
     }

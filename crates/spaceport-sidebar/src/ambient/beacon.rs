@@ -7,8 +7,8 @@
 //! is drawn from a number: no agent's name, title or terminal text ever reaches
 //! it. With nothing blocked the frame draws nothing at all, not even the floor
 //! every study lays, so the panel reads exactly as it does with the ambient
-//! scene off. With anything blocked one small lamp at the middle of the gap
-//! breathes in the theme's blocked status ink, and the frame at the loop's
+//! scene off. With anything blocked one small lamp, on a lighthouse where the
+//! gap has room for one, breathes in the theme's blocked status ink, and the frame at the loop's
 //! start — the one a reduced-motion hold keeps — is the lamp at its brightest.
 //!
 //! The mark is a lamp a few pixels across, not a figure composed for a study's
