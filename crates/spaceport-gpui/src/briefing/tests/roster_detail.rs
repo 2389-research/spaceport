@@ -138,10 +138,11 @@ impl Render for Harness {
             now_ms: self.now_ms,
             theme: &theme,
             ui: &ui,
+            question: None,
         };
         div().size_full().child(self.surface.render(
             &frame,
-            &look,
+            look,
             self.names,
             |harness: &mut Harness, action, _: &mut Window, cx: &mut Context<Harness>| {
                 harness.rows.push(action);

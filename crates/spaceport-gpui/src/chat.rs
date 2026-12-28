@@ -50,6 +50,7 @@ pub(crate) use identity::host_label;
 // chat reads them at. A refused delivery words itself; only the tests name the
 // type.
 pub(crate) use spaceport_chat_core::discovery::Route;
+pub(crate) use spaceport_chat_core::discovery::route;
 pub(crate) use spaceport_chat_core::env::{check_env, env_text, parse_env};
 #[cfg(test)]
 pub(crate) use spaceport_chat_core::session::Refusal;

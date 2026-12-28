@@ -62,6 +62,7 @@ use super::{
     keys,
     list::{Chosen, List},
     open::Refusal as OpenRefusal,
+    question,
     return_path::{DesktopVisit, Reading, Returned, Spot},
     roster_detail::{
         Refusal as RowRefusal, RosterDetail, RosterDetailLook, RosterFrame, RowAction,
@@ -90,7 +91,7 @@ type DrawnFrame = (Vec<(Key, Bounds<Pixels>)>, Option<Bounds<Pixels>>);
 /// its rows keep.
 pub(crate) struct BriefingSurface {
     /// The catalog ID of the endpoint whose reading this surface draws.
-    endpoint: String,
+    pub(super) endpoint: String,
     /// The scroll position of the roster and detail column, kept so a leave
     /// can observe the reading position and a return can put it back.
     scroll: ScrollHandle,
@@ -107,6 +108,9 @@ pub(crate) struct BriefingSurface {
     /// The combined roster and detail surface, with the row identity the list
     /// keeps between frames.
     roster: RosterDetail,
+    /// Briefing's own single-choice pick for the chosen row's pending question,
+    /// kept only while that row asks that question.
+    pub(super) question_choice: question::Choice,
     /// What holds the keyboard while Briefing covers the terminal, so the
     /// window's own keys reach this surface and not the hidden pane.
     focus: FocusHandle,
@@ -151,11 +155,17 @@ impl BriefingSurface {
             restored_drawn: false,
             visit: VisitController::default(),
             roster: RosterDetail::default(),
+            question_choice: question::Choice::default(),
             focus,
             notice: None,
             #[cfg(test)]
             clock_ms: None,
         }
+    }
+
+    /// The stable key of the row this surface chose, while one is chosen.
+    pub(super) fn selected_key(&self) -> Option<&Key> {
+        self.visit.selection().map(Selection::key)
     }
 
     /// The time this surface words its rows' ages at.
@@ -253,6 +263,13 @@ impl BriefingSurface {
     #[cfg(test)]
     pub(crate) fn drawn_for_test(&self) -> DrawnFrame {
         (self.roster.drawn_rows(), self.roster.detail_bounds())
+    }
+
+    /// The option Briefing's own question block marks for `field`, for a test
+    /// to read the pick a click or key made.
+    #[cfg(test)]
+    pub(crate) fn question_choice_for_test(&self, field: &str) -> Option<String> {
+        self.question_choice.picked(field).map(str::to_owned)
     }
 }
 
@@ -630,6 +647,7 @@ impl SpaceportWindow {
         }) {
             self.briefing_surface = None;
         }
+        let question = question::window_block(self, cx);
         let Self {
             briefing_surface,
             endpoints,
@@ -653,6 +671,7 @@ impl SpaceportWindow {
             now_ms,
             theme: &*theme,
             ui: &config.ui,
+            question,
         };
         let controls = briefing_controls(theme, &host, chosen.as_deref(), detail_shown, cx);
         let mut body = div()
@@ -685,7 +704,7 @@ impl SpaceportWindow {
         };
         let roster = surface.roster.render(
             &frame,
-            &look,
+            look,
             |key| endpoint.briefing_name(key),
             |host: &mut SpaceportWindow, action, _window, cx| {
                 let _ = host.apply_briefing_row(action, cx);

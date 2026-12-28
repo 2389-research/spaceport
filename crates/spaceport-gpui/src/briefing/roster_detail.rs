@@ -76,8 +76,9 @@ pub(crate) struct RosterFrame<'a> {
     pub(crate) visit: &'a VisitController,
 }
 
-/// What the roster and its detail draw with: the app's theme and UI face, and
-/// the clock this frame words its ages at.
+/// What the roster and its detail draw with: the app's theme and UI face, the
+/// clock this frame words its ages at, and the pending question block drawn
+/// inside the chosen row's detail when its chat waits on one.
 pub(crate) struct RosterDetailLook<'a> {
     /// The caller's own time, for the rows' ages and the detail's. The list is
     /// prepared from this frame's reading at this time, so one frame words every
@@ -85,6 +86,9 @@ pub(crate) struct RosterDetailLook<'a> {
     pub(crate) now_ms: u64,
     pub(crate) theme: &'a Theme,
     pub(crate) ui: &'a FontConfig,
+    /// The read-only question already built for the chosen row, or `None` while
+    /// its chat waits on no question.
+    pub(crate) question: Option<AnyElement>,
 }
 
 /// The exact row a person clicked or used, and where the frame drew it.
@@ -215,24 +219,27 @@ impl RosterDetail {
     pub(crate) fn render<H: 'static>(
         &mut self,
         frame: &RosterFrame<'_>,
-        look: &RosterDetailLook<'_>,
+        look: RosterDetailLook<'_>,
         name: impl Fn(&Key) -> String + Clone,
         on_row: impl Fn(&mut H, RowAction, &mut Window, &mut Context<H>) + Clone + 'static,
         on_terminal: impl Fn(&mut H, RowAction, &mut Window, &mut Context<H>) + Clone + 'static,
         cx: &mut Context<H>,
     ) -> impl IntoElement {
+        let RosterDetailLook {
+            now_ms,
+            theme,
+            ui,
+            question,
+        } = look;
         // The rows and the attachment they were read on come from one endpoint
         // here, so the action handed back names the reading the row was drawn in
         // rather than one a caller named.
         let list = frame
             .endpoint
-            .briefing_list(frame.visit.selection(), look.now_ms);
+            .briefing_list(frame.visit.selection(), now_ms);
         let rows = self.roster_list.render(
             &list,
-            &RosterLook {
-                theme: look.theme,
-                ui: look.ui,
-            },
+            &RosterLook { theme, ui },
             name.clone(),
             {
                 let attachment = frame.endpoint.briefing_attachment().clone();
@@ -300,14 +307,15 @@ impl RosterDetail {
         {
             let detail_look = DetailLook {
                 link: *link,
-                theme: look.theme,
-                ui: look.ui,
+                theme,
+                ui,
             };
             section = section.child(detail::render(
                 prepared,
                 &detail_look,
                 &name(selection.key()),
-                look.now_ms,
+                now_ms,
+                question,
             ));
         }
         section

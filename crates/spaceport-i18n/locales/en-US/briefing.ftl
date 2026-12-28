@@ -85,6 +85,18 @@ briefing-open-blocked = This window could not open the terminal now, so no termi
 # every stretch this client cannot account for. The name, status, times and
 # status words are the roster's own, so a row and its detail agree.
 
+# The pending question the chosen row's chat waits on, shown in its own words
+# before this client's catch-up facts and without answering it.
+briefing-question-label = The agent's question
+briefing-question-heading = Original question
+# A required field of the question; $field is the agent's own label for it.
+briefing-question-required = { $field } (required)
+# A kind of field this window cannot show; $kind is the agent's own name.
+briefing-question-unsupported = This question asks for { $kind }, which this window cannot show. Answer it in the agent's terminal.
+# A field this read-only block draws no control for, because it marks only
+# single choices and the chat owns every answer.
+briefing-question-not-select = Only a single choice can be marked in Briefing. Answer this field in the chat.
+
 # The detail's name for a screen reader: the agent, what it asks now, and the
 # interval it shows.
 briefing-detail-label = { $name }, { $status }, since last checked

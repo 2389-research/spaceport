@@ -40,7 +40,7 @@ impl Render for Harness {
         };
         div()
             .size_full()
-            .child(render(&self.detail, &look, self.name, self.now_ms))
+            .child(render(&self.detail, &look, self.name, self.now_ms, None))
     }
 }
 
