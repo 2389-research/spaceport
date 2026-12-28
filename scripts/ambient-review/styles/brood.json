@@ -1,0 +1,12 @@
+{
+  "id": "brood",
+  "name": "Brood",
+  "lede": "You look into the bowl of a hive ship's incubator, where each agent has an egg in a cup of the comb. A nurse lamp makes its round, and the cups rise to meet its warmth. Halfway round, the whole clutch takes one breath.",
+  "depth": [
+    "The comb curves toward you on every side, so the outer cups show their inner walls.",
+    "Occupied cups stand out of the wall and climb further as they warm.",
+    "The lamp flies in front of the comb and lets a skirt of light down onto it.",
+    "Blocked eggs lie at the heart of the bowl and knock against their cups."
+  ],
+  "beats": [["Lamp crosses the top", 1.0], ["Down the right side", 4.0], ["The clutch breathes", 6.3], ["The ring reaches the edge", 8.5], ["Up the left side", 10.0]]
+}

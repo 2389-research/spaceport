@@ -142,7 +142,7 @@ pub(super) fn frame_retaining_in(
     }
     let census = census::census(fleet);
     let mut g = G::new(i, w, seconds, CONTROL, stage, &mut draws);
-    let bench = Bench::new(&g, &census, w);
+    let bench = Bench::new(&g, &census);
     if let Some(Some(plot)) = PROGRAMS.get(i) {
         plot(&bench, &mut g);
     }

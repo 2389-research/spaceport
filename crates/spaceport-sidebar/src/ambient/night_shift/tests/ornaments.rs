@@ -26,7 +26,7 @@ const MANIFEST: [(usize, &str, &[Part]); 10] = [
     (3, "Dunnage", &[Part::Plate]),
     (4, "Landfall", &[Part::Plate]),
     (5, "Muster", &[Part::Hud]),
-    (6, "Brood", &[Part::Hud]),
+    (6, "Brood", &[Part::Plate]),
     (7, "Dispatch", &[Part::Hud]),
     (8, "Orchard", &[Part::Plate]),
     (9, "Galley", &[Part::Plate, Part::Hud]),

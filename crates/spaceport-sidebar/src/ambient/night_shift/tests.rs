@@ -52,7 +52,7 @@ const WATCH: [(&str, usize); 3] = [("dunnage", 3), ("muster", 5), ("brood", 6)];
 /// The studies rebuilt in 3D: each answers to a budget of its own rather than to
 /// the handoff's counts, and draws every agent's mark through the one the family
 /// shares.
-const REBUILT: [usize; 6] = [0, 1, 2, 3, 4, 5];
+const REBUILT: [usize; 7] = [0, 1, 2, 3, 4, 5, 6];
 
 /// The statuses a census lays its marks in, in its own order: what a fleet of
 /// one status is built from.

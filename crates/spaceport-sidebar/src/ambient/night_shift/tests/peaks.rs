@@ -23,17 +23,7 @@ struct Peak {
 /// occupancies, six fleet states and twenty-four phases. The port is held to
 /// them, and the in-tree sweep below is a part of that same space, so a frame it
 /// draws may not exceed one.
-const PEAKS: [(usize, Peak); 4] = [
-    (
-        6,
-        Peak {
-            commands: 902,
-            sidebar: 902,
-            quads: 260,
-            paths: 762,
-            vertices: 7978,
-        },
-    ), // Brood
+const PEAKS: [(usize, Peak); 3] = [
     (
         7,
         Peak {
