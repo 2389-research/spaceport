@@ -7,7 +7,7 @@ use super::*;
 use crate::{
     SpaceportWindow,
     briefing::{
-        question::{Act, Block, Draft, Look, Pick, render as render_question},
+        question::{Act, Block, Draft, Intent, Look, Pick, render as render_question},
         selection::Key,
     },
     chat::{Route, Source, Surface as ChatSurface, Target},
@@ -646,15 +646,20 @@ impl Render for BlockHarness {
         let look = Look {
             theme: &theme,
             ui: &ui,
+            name: "Mira".into(),
+            host: "Local".into(),
+            can_answer: true,
         };
         div().size_full().child(render_question(
             &self.block,
             &self.draft,
             &look,
-            |harness: &mut BlockHarness, act, _: &mut Window, cx: &mut Context<BlockHarness>| {
-                assert!(harness.draft.act(&act));
-                harness.acts.push(act);
-                cx.notify();
+            |harness: &mut BlockHarness, intent, _: &mut Window, cx: &mut Context<BlockHarness>| {
+                if let Intent::Edit(act) = intent {
+                    assert!(harness.draft.act(&act));
+                    harness.acts.push(act);
+                    cx.notify();
+                }
             },
             cx,
         ))

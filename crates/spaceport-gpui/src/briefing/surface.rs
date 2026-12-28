@@ -573,11 +573,13 @@ impl SpaceportWindow {
 
     /// The keys the open Briefing surface answers: Escape closes it, Tab moves
     /// between its controls, and the open-terminal chord opens the chosen row's
-    /// existing terminal from the detail. The chord belongs to the surface only
-    /// while a row is chosen: with no chosen row there is no pane to open, so
-    /// the key falls through instead of being swallowed. Every other key is left
-    /// to the window's own handlers, and the terminal it covers is not drawn to
-    /// read them.
+    /// existing terminal from the detail. While a question's review is held,
+    /// Enter confirms it once and Escape returns to editing without leaving
+    /// Briefing; both ignore held keys the way every other control does. The
+    /// chord belongs to the surface only while a row is chosen: with no chosen
+    /// row there is no pane to open, so the key falls through instead of being
+    /// swallowed. Every other key is left to the window's own handlers, and
+    /// the terminal it covers is not drawn to read them.
     fn briefing_surface_key(
         &mut self,
         event: &KeyDownEvent,
@@ -600,6 +602,17 @@ impl SpaceportWindow {
             return;
         }
         let modifiers = event.keystroke.modifiers;
+        if self.briefing_draft.review_held()
+            && modifiers == Modifiers::default()
+            && event.keystroke.key == "escape"
+        {
+            if !event.is_held {
+                self.edit_briefing_question(cx);
+            }
+            cx.stop_propagation();
+            window.prevent_default();
+            return;
+        }
         match (modifiers, event.keystroke.key.as_str()) {
             (plain, "escape") if plain == Modifiers::default() => {
                 self.close_briefing(window, cx);
