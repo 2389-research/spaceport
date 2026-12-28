@@ -66,15 +66,19 @@ fn only_when_busy_is_a_pane_only_checkbox_and_a_refused_close_saves_nothing(
             assert!(!ticked(view));
             view.close_confirmation_key(&space, window, cx);
             assert!(ticked(view));
-            // Space ticks the box without closing the pane or moving the
-            // buttons off Cancel, the safe default.
+            // Space ticks the box without closing the pane or leaving Cancel.
             assert_eq!(view.menu.page, Some(Page::ConfirmClose));
-            assert!(!view.menu.close.as_ref().unwrap().confirm_selected);
+            assert!(!view.menu.close.as_ref().unwrap().confirm_selected());
             view.close_confirmation_key(&tab, window, cx);
-            assert!(view.menu.close.as_ref().unwrap().confirm_selected);
-            assert!(ticked(view), "Tab moves the buttons, not the box");
+            assert_eq!(
+                view.menu.close.as_ref().unwrap().focused,
+                CloseStop::OnlyWhenBusy
+            );
+            assert!(ticked(view), "Tab reaches the box and leaves the tick");
             view.close_confirmation_key(&tab, window, cx);
-            assert!(!view.menu.close.as_ref().unwrap().confirm_selected);
+            assert!(view.menu.close.as_ref().unwrap().confirm_selected());
+            view.close_confirmation_key(&tab, window, cx);
+            assert!(!view.menu.close.as_ref().unwrap().confirm_selected());
         })
     });
     cx.update(|window, cx| window.draw(cx).clear(cx));

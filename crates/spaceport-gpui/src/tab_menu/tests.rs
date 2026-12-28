@@ -252,11 +252,7 @@ fn close_tab_confirms_closing_that_tab_in_herdr(cx: &mut TestAppContext) {
     choose(&view, cx, "tab-t1", Action::Close);
     view.read_with(cx, |view, _| {
         assert_eq!(view.menu.page, Some(Page::ConfirmClose));
-        let snapshot = view.live.snapshot.as_ref().unwrap();
-        assert_eq!(
-            view.menu.close,
-            crate::close_modal::CloseConfirmation::capture_tab(snapshot, "t1")
-        );
+        assert_eq!(view.menu.close.as_ref().unwrap().herdr_tab(), Some("t1"));
     });
 }
 
@@ -280,11 +276,7 @@ fn close_tab_in_a_split_confirms_closing_that_tab_in_herdr(cx: &mut TestAppConte
     choose(&view, cx, "tab-t1", Action::Close);
     view.read_with(cx, |view, _| {
         assert_eq!(view.menu.page, Some(Page::ConfirmClose));
-        let snapshot = view.live.snapshot.as_ref().unwrap();
-        assert_eq!(
-            view.menu.close,
-            crate::close_modal::CloseConfirmation::capture_tab(snapshot, "t1")
-        );
+        assert_eq!(view.menu.close.as_ref().unwrap().herdr_tab(), Some("t1"));
     });
 }
 

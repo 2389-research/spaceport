@@ -134,7 +134,7 @@ fn cmd_w_on_a_core_pane_asks_before_closing_it(cx: &mut TestAppContext) {
                 Some("Spaceport can't tell whether anything is still running here."),
                 "nothing has reported on the terminal yet"
             );
-            assert!(!close.confirm_selected, "Cancel is the safe default");
+            assert!(!close.confirm_selected(), "Cancel is the safe default");
         })
     });
     assert_eq!(
@@ -228,7 +228,8 @@ fn confirming_the_core_close_takes_only_that_pane_out_of_the_tab(cx: &mut TestAp
         view.update(cx, |view, cx| {
             view.command(Command::ClosePane, window, cx);
             asking(view, tab, &id("t1"));
-            // Tab moves the buttons to Close; Enter then confirms.
+            // Tab reaches the checkbox, then Close. Enter confirms.
+            view.close_confirmation_key(&key("tab"), window, cx);
             view.close_confirmation_key(&key("tab"), window, cx);
             view.close_confirmation_key(&key("enter"), window, cx);
             assert!(view.menu.page.is_none());
@@ -264,6 +265,7 @@ fn a_core_tab_asks_before_its_last_pane_closes_the_tab(cx: &mut TestAppContext) 
         view.update(cx, |view, cx| {
             view.command(Command::ClosePane, window, cx);
             asking(view, tab, &id("t1"));
+            view.close_confirmation_key(&key("tab"), window, cx);
             view.close_confirmation_key(&key("tab"), window, cx);
             view.close_confirmation_key(&key("enter"), window, cx);
         })

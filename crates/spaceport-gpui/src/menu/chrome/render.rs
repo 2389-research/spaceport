@@ -56,6 +56,10 @@ impl SpaceportWindow {
             page_title::name(page),
             placed,
         )
+        .when_some(
+            self.close_page_description(page, cx),
+            |overlay, description| overlay.aria_description(description),
+        )
         .track_focus(&self.menu.focus)
         .on_action(
             cx.listener(|this, _: &actions::Cut, window, cx| this.menu_edit("x", window, cx)),

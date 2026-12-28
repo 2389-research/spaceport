@@ -210,11 +210,7 @@ fn a_tabs_close_button_in_a_split_closes_the_tab_through_its_confirmation(cx: &m
     // guards, rather than taken out of one strip.
     view.read_with(cx, |view, _| {
         assert_eq!(view.menu.page, Some(Page::ConfirmClose));
-        let snapshot = view.live.snapshot.as_ref().unwrap();
-        assert_eq!(
-            view.menu.close,
-            crate::close_modal::CloseConfirmation::capture_tab(snapshot, "t1")
-        );
+        assert_eq!(view.menu.close.as_ref().unwrap().herdr_tab(), Some("t1"));
     });
 }
 

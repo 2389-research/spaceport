@@ -20,6 +20,9 @@ use spaceport_widgets::controls::checkbox_row;
 
 mod risk;
 mod sequence;
+mod stop;
+
+use stop::{CloseStop, ShownWarning};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct CloseConfirmation {
@@ -32,7 +35,9 @@ pub(super) struct CloseConfirmation {
     /// How many panes a herdr-core tab's close ends, which its note states;
     /// none for a target that closes one pane or a Herdr tab.
     ends_panes: Option<usize>,
-    confirm_selected: bool,
+    focused: CloseStop,
+    /// The warning when this dialog was shown, once that moment is recorded.
+    shown_warning: ShownWarning,
     /// Set once the user confirms. Dismissing then hands the keys to the pane
     /// the close removes, which passes them to what the removal leaves;
     /// cancelling hands them back to whatever held them, a chat included.
@@ -194,7 +199,8 @@ impl CloseConfirmation {
                 terminal: terminal.clone(),
             },
             ends_panes: None,
-            confirm_selected: false,
+            focused: CloseStop::Cancel,
+            shown_warning: ShownWarning::Unrecorded,
             confirming: false,
             only_when_busy: false,
             error: None,
@@ -217,7 +223,8 @@ impl CloseConfirmation {
             label,
             target: CloseTarget::CoreTab { tab },
             ends_panes: Some(panes.len()),
-            confirm_selected: false,
+            focused: CloseStop::Cancel,
+            shown_warning: ShownWarning::Unrecorded,
             confirming: false,
             only_when_busy: false,
             error: None,
@@ -231,7 +238,8 @@ impl CloseConfirmation {
             label,
             target: CloseTarget::Herdr(herdr),
             ends_panes: None,
-            confirm_selected: false,
+            focused: CloseStop::Cancel,
+            shown_warning: ShownWarning::Unrecorded,
             confirming: false,
             only_when_busy: false,
             error: None,
@@ -258,7 +266,8 @@ impl CloseConfirmation {
             label,
             target: CloseTarget::RexSession { target, session_id },
             ends_panes: None,
-            confirm_selected: false,
+            focused: CloseStop::Cancel,
+            shown_warning: ShownWarning::Unrecorded,
             confirming: false,
             only_when_busy: false,
             error: None,
@@ -269,6 +278,11 @@ impl CloseConfirmation {
     /// itself.
     pub(super) fn confirming(&self) -> bool {
         self.confirming
+    }
+
+    #[cfg(feature = "integration-test")]
+    pub(super) fn only_when_busy_checked(&self) -> bool {
+        self.only_when_busy
     }
 
     /// The name the dialog prints for its target.
@@ -295,7 +309,7 @@ impl CloseConfirmation {
         )
     )]
     pub(super) fn confirm_selected(&self) -> bool {
-        self.confirm_selected
+        self.focused == CloseStop::Confirm
     }
 
     /// The Core pane this dialog names, even if its view has since changed.
@@ -370,7 +384,7 @@ impl CloseConfirmation {
 
     /// The Herdr tab this closes whole, for a run that closes several of them
     /// in order.
-    fn herdr_tab(&self) -> Option<&str> {
+    pub(super) fn herdr_tab(&self) -> Option<&str> {
         match &self.target {
             CloseTarget::Herdr(HerdrClose {
                 pane: None, tab, ..
@@ -381,7 +395,7 @@ impl CloseConfirmation {
 
     /// The request this dialog sends, which only a Herdr close has: a
     /// herdr-core pane closes here in the window instead.
-    fn request(&self, snapshot: &ClientShellSnapshot) -> Result<(Method, Value)> {
+    pub(super) fn request(&self, snapshot: &ClientShellSnapshot) -> Result<(Method, Value)> {
         match self.herdr() {
             Some(herdr) => herdr.request(snapshot),
             None => Err(Error::StaleCloseTarget),
@@ -504,10 +518,11 @@ impl SpaceportWindow {
     /// and a refusal stays visible in the dialog.
     pub(super) fn present_close(
         &mut self,
-        close: CloseConfirmation,
+        mut close: CloseConfirmation,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        close.shown_warning = ShownWarning::AtOpen(self.close_warning(&close, cx));
         let immediate = !self.close_asks(&close, cx);
         self.menu.close = Some(close);
         self.menu.page = Some(Page::ConfirmClose);
@@ -704,27 +719,43 @@ impl SpaceportWindow {
         window.prevent_default();
         match event.keystroke.key.as_str() {
             "escape" => self.dismiss_menu(window, cx),
-            "tab" | "left" | "right" => {
-                if let Some(close) = &mut self.menu.close {
-                    close.confirm_selected = !close.confirm_selected;
-                }
-                cx.notify();
-            }
+            "tab" => self.move_close_stop(!event.keystroke.modifiers.shift, cx),
+            "left" | "right" => self.move_close_button(event.keystroke.key == "left", cx),
             "space" => self.toggle_only_when_busy(cx),
-            "enter" => {
-                if self
-                    .menu
-                    .close
-                    .as_ref()
-                    .is_some_and(|close| close.confirm_selected)
-                {
-                    self.confirm_close(window, cx);
-                } else {
-                    self.dismiss_menu(window, cx);
-                }
-            }
+            "enter" => match self.menu.close.as_ref().map(|close| close.focused) {
+                Some(CloseStop::Confirm) => self.confirm_close(window, cx),
+                // The checkbox is not the default button. Space toggles it.
+                Some(CloseStop::OnlyWhenBusy) | None => {}
+                Some(CloseStop::Cancel) => self.dismiss_menu(window, cx),
+            },
             _ => {}
         }
+    }
+
+    fn move_close_stop(&mut self, forward: bool, cx: &mut Context<Self>) {
+        let checkbox = self.offers_only_when_busy();
+        if let Some(close) = &mut self.menu.close {
+            close.focused = stop::after_tab(close.focused, checkbox, forward);
+            cx.notify();
+        }
+    }
+
+    fn move_close_button(&mut self, left: bool, cx: &mut Context<Self>) {
+        if let Some(close) = &mut self.menu.close {
+            close.focused = stop::after_arrow(close.focused, left);
+            cx.notify();
+        }
+    }
+
+    /// The warning a screen reader reads with the dialog, when one is showing.
+    pub(super) fn close_page_description(&self, page: Page, cx: &App) -> Option<String> {
+        if page != Page::ConfirmClose {
+            return None;
+        }
+        self.menu
+            .close
+            .as_ref()
+            .and_then(|close| self.close_warning(close, cx))
     }
 
     fn toggle_only_when_busy(&mut self, cx: &mut Context<Self>) {
@@ -737,7 +768,6 @@ impl SpaceportWindow {
         }
     }
 
-    #[allow(clippy::too_many_lines, reason = "2026-11-27 baseline: 107 lines")]
     pub(super) fn render_close_confirmation(&self, cx: &mut Context<Self>) -> Div {
         let Some(close) = &self.menu.close else {
             return div();
@@ -775,12 +805,11 @@ impl SpaceportWindow {
             )
             .child(div().child(close.label.clone()))
             .when_some(self.close_warning(close, cx), |panel, warning| {
-                panel.child(
-                    div()
-                        .debug_selector(|| "close-interrupts".into())
-                        .text_color(crate::menu::danger(theme))
-                        .child(warning),
-                )
+                panel.child(close_warning_line(
+                    &close.shown_warning,
+                    warning,
+                    crate::menu::danger(theme),
+                ))
             })
             .child(div().text_color(rgb(theme.subtext())).child(note))
             .when_some(close.error.clone(), |panel, error| {
@@ -800,62 +829,90 @@ impl SpaceportWindow {
                         Role::CheckBox,
                     )
                     .text_color(rgb(theme.muted))
+                    .when(close.focused == CloseStop::OnlyWhenBusy, |row| {
+                        row.aria_active_descendant()
+                            .shadow(spaceport_widgets::focus::ring(theme))
+                    })
                     .child(div().flex_1().min_w_0().child(only_when_busy))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_only_when_busy(cx))),
                 )
             })
+            .child(self.close_buttons(close.focused, confirm, cx))
+    }
+
+    fn close_buttons(&self, focused: CloseStop, confirm: String, cx: &mut Context<Self>) -> Div {
+        let theme = &self.theme;
+        div()
+            .flex()
+            .justify_end()
+            .gap(px(8.))
             .child(
                 div()
-                    .flex()
-                    .justify_end()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .id("close-cancel")
-                            .debug_selector(|| "close-cancel".into())
-                            .role(Role::Button)
-                            .aria_label(fl!("close-modal-cancel"))
-                            .px(px(12.))
-                            .py(px(6.))
-                            .rounded(px(crate::config::corners::CONTROL))
-                            .border_1()
-                            .border_color(rgb(if close.confirm_selected {
-                                theme.active
-                            } else {
-                                theme.foreground
-                            }))
-                            .cursor_pointer()
-                            .hover(|s| s.bg(rgb(theme.active)))
-                            .child(fl!("close-modal-cancel"))
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.dismiss_menu(window, cx)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .id("close-confirm")
-                            .debug_selector(|| "close-confirm".into())
-                            .role(Role::Button)
-                            .aria_label(confirm.clone())
-                            .px(px(12.))
-                            .py(px(6.))
-                            .rounded(px(crate::config::corners::CONTROL))
-                            .border_1()
-                            .border_color(rgb(if close.confirm_selected {
-                                theme.foreground
-                            } else {
-                                theme.active
-                            }))
-                            .bg(rgb(theme.active))
-                            .text_color(crate::menu::danger(theme))
-                            .cursor_pointer()
-                            .child(confirm)
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.confirm_close(window, cx)),
-                            ),
-                    ),
+                    .id("close-cancel")
+                    .debug_selector(|| "close-cancel".into())
+                    .role(Role::Button)
+                    .aria_label(fl!("close-modal-cancel"))
+                    .when(focused == CloseStop::Cancel, |button| {
+                        button.aria_active_descendant()
+                    })
+                    .px(px(12.))
+                    .py(px(6.))
+                    .rounded(px(crate::config::corners::CONTROL))
+                    .border_1()
+                    .border_color(rgb(if focused == CloseStop::Cancel {
+                        theme.foreground
+                    } else {
+                        theme.active
+                    }))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(rgb(theme.active)))
+                    .child(fl!("close-modal-cancel"))
+                    .on_click(cx.listener(|this, _, window, cx| this.dismiss_menu(window, cx))),
+            )
+            .child(
+                div()
+                    .id("close-confirm")
+                    .debug_selector(|| "close-confirm".into())
+                    .role(Role::Button)
+                    .aria_label(confirm.clone())
+                    .when(focused == CloseStop::Confirm, |button| {
+                        button.aria_active_descendant()
+                    })
+                    .px(px(12.))
+                    .py(px(6.))
+                    .rounded(px(crate::config::corners::CONTROL))
+                    .border_1()
+                    .border_color(rgb(if focused == CloseStop::Confirm {
+                        theme.foreground
+                    } else {
+                        theme.active
+                    }))
+                    .bg(rgb(theme.active))
+                    .text_color(crate::menu::danger(theme))
+                    .cursor_pointer()
+                    .child(confirm)
+                    .on_click(cx.listener(|this, _, window, cx| this.confirm_close(window, cx))),
             )
     }
+}
+
+/// The warning line. Its words are the dialog's description from the moment
+/// the dialog opened. AccessKit announces a different warning as a live update.
+fn close_warning_line(shown: &ShownWarning, warning: String, color: Rgba) -> Stateful<Div> {
+    let live = shown.live(&warning);
+    div()
+        .id("close-interrupts")
+        .debug_selector(|| "close-interrupts".into())
+        .role(Role::Status)
+        .aria_label(warning.clone())
+        .child(warning.clone())
+        .a11y_synthetic_children(move |builder| {
+            let node = builder.parent_node();
+            // On macOS, AccessKit reads the value for live announcements.
+            node.set_value(warning);
+            node.set_live(live);
+        })
+        .text_color(color)
 }
 
 #[cfg(test)]

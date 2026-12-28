@@ -1,8 +1,6 @@
-use {
-    super::*,
-    crate::{close_modal::CloseConfirmation, window::MockPeer},
-    spaceport_client::protocol::AgentStatus,
-};
+use super::*;
+use crate::window::MockPeer;
+use spaceport_client::protocol::AgentStatus;
 
 // These sequence tests drive their own projection; rendering the terminal
 // would resize it and make that projection unready between confirmations.
@@ -69,10 +67,10 @@ fn asking(view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> Option<
         if view.menu.page != Some(Page::ConfirmClose) {
             return None;
         }
-        let snapshot = view.live.snapshot.as_ref().unwrap();
+        let target = view.menu.close.as_ref()?.herdr_tab()?;
         ["t0", "t1", "x", "y"]
             .into_iter()
-            .find(|tab| view.menu.close == CloseConfirmation::capture_tab(snapshot, tab))
+            .find(|tab| *tab == target)
     })
 }
 

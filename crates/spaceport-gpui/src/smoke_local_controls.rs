@@ -73,6 +73,8 @@ pub(super) async fn verify(handle: WindowHandle<SpaceportWindow>, cx: &mut Async
             .await;
         if let Some(root) = capture.as_ref() {
             capture_frame(handle, cx, root, width, light).await?;
+        } else if std::env::var_os("SPACEPORT_REX_PREVIEW").is_none() {
+            close_prompt::verify(handle, cx, None).await?;
         }
         for (command, expected) in [
             (Command::Keybinds, Page::Keybinds),
@@ -138,7 +140,7 @@ async fn capture_frame(
         let name = format!("{theme}-{width:.0}");
         tab_card::verify(handle, cx, &root, &name).await?;
         links::verify(handle, cx, &root, &name).await?;
-        close_prompt::verify(handle, cx, &root, &name).await?;
+        close_prompt::verify(handle, cx, Some((&root, &name))).await?;
     }
     if width != 800. && width != 360. && std::env::var_os("SPACEPORT_REX_PREVIEW").is_none() {
         let target = handle.update(cx, |view, window, cx| {

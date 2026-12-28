@@ -12,8 +12,7 @@ use std::{path::Path, sync::Arc};
 pub(super) async fn verify(
     handle: WindowHandle<SpaceportWindow>,
     cx: &mut AsyncApp,
-    root: &Path,
-    name: &str,
+    capture: Option<(&Path, &str)>,
 ) -> Result<()> {
     let mut snapshot: ClientShellSnapshot = serde_json::from_str(include_str!(
         "../../../spaceport-protocol/tests/fixtures/endpoint-snapshot-v1.json"
@@ -46,18 +45,40 @@ pub(super) async fn verify(
         draw(window, cx);
         Ok(before)
     })?;
-    cx.background_executor()
-        .timer(std::time::Duration::from_millis(260))
-        .await;
-    let question = with_root(handle, cx, |view, window, cx| {
+    if capture.is_some() {
+        cx.background_executor()
+            .timer(std::time::Duration::from_millis(260))
+            .await;
+    }
+    let (question, checkbox) = with_root(handle, cx, |view, window, cx| {
         draw(window, cx);
-        let image = window.render_to_image();
+        let question = capture.map(|_| window.render_to_image()).transpose()?;
+        for key in ["tab", "space", "enter"] {
+            window.dispatch_keystroke(spaceport_keymap::parse_keystroke(key)?, cx);
+        }
+        let Some(close) = &view.read(cx).menu.close else {
+            bail!("Enter while the close checkbox had focus dismissed the dialog");
+        };
+        if close.confirming() {
+            bail!("Enter while the close checkbox had focus submitted the dialog");
+        }
+        if !close.only_when_busy_checked() {
+            bail!("Tab and Space did not check the close checkbox");
+        }
+        draw(window, cx);
+        let checkbox = capture.map(|_| window.render_to_image()).transpose()?;
         view.update(cx, |view, cx| view.dismiss_menu(window, cx));
-        image
+        Ok((question, checkbox))
     })?;
-    let path = root.join(format!("{name}-close-pane.png"));
-    cx.background_spawn(async move { question.save(&path) })
+    if let Some(((root, name), (question, checkbox))) = capture.zip(question.zip(checkbox)) {
+        let question_path = root.join(format!("{name}-close-pane.png"));
+        let checkbox_path = root.join(format!("{name}-close-pane-checkbox.png"));
+        cx.background_spawn(async move {
+            question.save(question_path)?;
+            checkbox.save(checkbox_path)
+        })
         .await?;
+    }
     handle.update(cx, |view, _, cx| {
         (view.live.snapshot, view.live.surface, view.live.status) = before;
         cx.notify();

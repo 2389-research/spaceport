@@ -1,5 +1,6 @@
 use super::*;
 use crate::config::ClosePrompt;
+use spaceport_client::Method;
 
 /// Chooses Close from the pane menu of `pane`, for `endpoint::lifecycle_tests`,
 /// which owns the connected fixture.
@@ -28,10 +29,12 @@ fn close_from_the_pane_menu_asks_while_confirmation_is_on(cx: &mut TestAppContex
             v.open_pane_menu("inactive", Point::default(), window, cx);
             v.activate_pane_menu(Action::Close, window, cx);
             assert_eq!(v.menu.page, Some(Page::ConfirmClose));
-            // A waiting dialog equals a fresh capture: nothing was attempted.
-            let fresh =
-                CloseConfirmation::capture_pane(v.live.snapshot.as_ref().unwrap(), "inactive");
-            assert_eq!(v.menu.close, fresh);
+            let close = v.menu.close.as_ref().unwrap();
+            assert!(!close.confirming());
+            assert_eq!(
+                close.request(v.live.snapshot.as_ref().unwrap()).unwrap(),
+                (Method::PaneClose, json!({"pane_id": "inactive"}))
+            );
         })
     });
 }
@@ -51,10 +54,7 @@ fn refused_close_from_the_pane_menu_stays_visible_without_confirmation(cx: &mut 
             // The disconnected fixture attempts the close at once and refuses
             // it, so the dialog stays open carrying the refusal.
             assert_eq!(v.menu.page, Some(Page::ConfirmClose));
-            let fresh =
-                CloseConfirmation::capture_pane(v.live.snapshot.as_ref().unwrap(), "inactive");
-            assert!(v.menu.close.is_some());
-            assert_ne!(v.menu.close, fresh);
+            assert!(v.menu.close.as_ref().unwrap().confirming());
         })
     });
 }
