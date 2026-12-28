@@ -20,7 +20,7 @@ pub(super) type V3 = [f32; 3];
 
 /// How far the camera stands from the middle of the stage. A mark halfway to it
 /// is drawn twice as large.
-const EYE: f32 = 340.;
+pub(super) const EYE: f32 = 340.;
 /// The nearest a mark may come to the camera before it is dropped.
 const NEAR: f32 = 60.;
 /// The depth either side of the middle over which marks fade.

@@ -27,7 +27,7 @@ crates/spaceport-sidebar/src/ambient/study.rs    which scene a style asks for: a
 crates/spaceport-sidebar/src/ambient/beacon.rs   the beacon: one lamp, lit only while an agent is blocked
 crates/spaceport-sidebar/src/ambient/fleet.rs    what a scene may read about the fleet; the fleet weather's lattice and frame
 crates/spaceport-sidebar/src/ambient/garden.rs   the garden: one creature for each agent
-crates/spaceport-sidebar/src/ambient/garden/    the playfield the garden takes the pointer with
+crates/spaceport-sidebar/src/ambient/garden/    the planted bed and its creatures, and the playfield that takes the pointer
 crates/spaceport-sidebar/src/ambient/stage.rs    the gap a study is laid out in; the loop arithmetic
 crates/spaceport-sidebar/src/ambient/occupancy.rs what the sidebar's parts report as occupied
 crates/spaceport-sidebar/src/ambient/palette.rs  the two hues each study was drawn in, dark and light
@@ -122,7 +122,7 @@ in the ink its row's dot is drawn in.
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
 | Beacon | `beacon` | One small lamp in the gap, breathing in the blocked status ink while any agent is blocked, and nothing at all while none is. |
-| Garden | `garden` | One creature for each agent: working ones scurry and kick up dust, idle ones doze under a drifting z, blocked ones raise a paw under a ring that swells, and done ones fade. Hovering a creature rings it; clicking one opens its row. |
+| Garden | `garden` | A planted bed that runs back to a fence, with one creature for each agent: working ones run about and kick up dust, idle ones doze under a drifting z, blocked ones stand and wave a paw over a ring that swells, and done ones sit dim beside a sprout. A breeze crosses it once a loop. Hovering a creature rings it; clicking one opens its row. |
 | Fleet Weather | `weather` | A country in relief with one weather system for each counted agent: working ones are cyclones, blocked ones thunderheads that strike the ground, idle ones fair clouds and done ones suns gone down. Storms press hollows into the ground and cyclones lift it. A fleet past the 24 slots folds its extra agents into the light of the slots their state holds. |
 
 The fleet these scenes read comes from `SpaceportWindow::ambient_fleet`
@@ -163,7 +163,9 @@ Every state keeps its shape at every instant — the dust of a working creature,
 the z of a dozing one, the paw and ring of a blocked one and the dimness of a
 done one are drawn whether the loop moves or is held — so a reduced-motion hold
 still reads as the fleet's own display, with a finished agent resting dimmer
-than a dozing one. Past 32 agents, or past what the gap has cells for, the
+than a dozing one. The bed is drawn in perspective from the panel back: a spot
+lower in the gap stands nearer, and every creature is still drawn exactly where
+the lattice puts it, so the pointer finds it there. Past 32 agents, or past what the gap has cells for, the
 garden shows each host's creatures in turn so no host fills the gap alone.
 
 The one action is a click on a creature: it opens that agent's row, which is the
@@ -669,8 +671,8 @@ so a test can pin the shapes rather than the pixels.
   build, measured per frame in `crates/spaceport-sidebar/tests/ambient_cost.rs`
   (mean 0.75 ms over the studies it walked at 232x780; Mind Map 1.87 ms, Cymatics
   1.50 ms). The harness walks every style, so the garden's row is measured and
-  not estimated: twelve creatures cost 38 draws and 0.007 ms a frame, and a
-  pointer over one adds one ring. The fleet weather's row is measured the same
+  not estimated: twelve creatures and their bed cost 1,328 draws and 0.09 ms
+  to generate a frame, with a pointer over one. The fleet weather's row is measured the same
   way: the harness's mixed twelve agents cost 1,097 draws and 0.20 ms to generate
   a frame at 232x780, and an empty house draws its floor alone.
 
@@ -788,7 +790,7 @@ Every style is being redesigned in 3D. When a style's 3D version
 lands, update its handoff design to match. Do not hold the 3D version to the old
 geometry.
 
-- Redesigned so far: Phase Lock, Xenotype and Fleet Weather. No parity package covers them.
+- Redesigned so far: Phase Lock, Xenotype, Fleet Weather and Garden. No parity package covers them.
 - The parity packages cover the Duty Cycle, Far Reach, Night Shift and Nearfield.
   When you redesign one of their styles, update its package and fixtures in the
   same piece of work, so `just ambient-parity` checks the new design.
