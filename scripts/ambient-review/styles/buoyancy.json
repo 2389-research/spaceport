@@ -1,0 +1,12 @@
+{
+  "id": "buoyancy",
+  "name": "Buoyancy",
+  "lede": "A gondola climbs through the cloud under a great cluster of gas bags. The burner roars, the bags surge up and the gondola is snatched after them, then the crew cuts its sandbags loose and the craft bounds again. Every agent is a bag, and a blocked one has sunk beside the gondola with an iron weight under it.",
+  "depth": [
+    "The bags are packed in a deep cluster, so the near ones hide the ones behind as it turns.",
+    "Each bag has its own seams, which slide round it as it spins on its line.",
+    "The cloud deck is one flat layer: you see its underside, then its edge, then its top.",
+    "You start by looking up at the craft and end looking down on it."
+  ],
+  "beats": [["Adrift", 0.3], ["Burner lit", 2.2], ["Through the cloud", 4.4], ["Over the cloud", 6.2], ["Sandbags away", 7.9], ["Second bound", 8.8], ["Settled", 11.3]]
+}
