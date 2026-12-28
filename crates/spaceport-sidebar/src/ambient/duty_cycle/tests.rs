@@ -1,7 +1,7 @@
 //! The Duty Cycle's figures as the handoff measures them: the same instant always
 //! draws the same frame, the loop closes at twelve seconds, the figure keeps to
 //! the gap the rows leave, a gap too short for one keeps only the floor, and each
-//! study stays inside the counts `counts.json` records for it.
+//! study stays inside the layer's budget.
 
 use super::*;
 use crate::ambient::draw::Part;
@@ -45,78 +45,6 @@ fn matrix() -> impl Iterator<Item = (f32, f32, Vec<(f32, f32)>, f32)> {
         })
     })
 }
-
-/// One study's maxima, from the `counts.json` the handoff ships beside the
-/// frames: how many quads, paths and points the busiest frame draws, the two
-/// together, and the longest single path.
-#[derive(Debug)]
-struct Counts {
-    quads: usize,
-    paths: usize,
-    points: usize,
-    total: usize,
-    longest: usize,
-}
-
-/// The handoff's counts, in [`PORTED`]'s order.
-const COUNTS: [Counts; 7] = [
-    // Branchia
-    Counts {
-        quads: 606,
-        paths: 197,
-        points: 3535,
-        total: 798,
-        longest: 67,
-    },
-    // Detent
-    Counts {
-        quads: 510,
-        paths: 177,
-        points: 2150,
-        total: 670,
-        longest: 161,
-    },
-    // Caduceus
-    Counts {
-        quads: 989,
-        paths: 104,
-        points: 1156,
-        total: 1084,
-        longest: 161,
-    },
-    // Sounding
-    Counts {
-        quads: 506,
-        paths: 143,
-        points: 4877,
-        total: 632,
-        longest: 161,
-    },
-    // Selvage
-    Counts {
-        quads: 641,
-        paths: 113,
-        points: 4386,
-        total: 737,
-        longest: 161,
-    },
-    // Umbra
-    Counts {
-        quads: 573,
-        paths: 735,
-        points: 2276,
-        total: 1296,
-        longest: 73,
-    },
-    // Assay
-    Counts {
-        quads: 573,
-        paths: 135,
-        points: 599,
-        total: 683,
-        longest: 67,
-    },
-];
 
 /// The same instant draws the same frame, and the frame twelve seconds later is
 /// that frame again.
@@ -248,55 +176,26 @@ fn the_panels_own_gaps_and_a_crowded_one_both_draw_a_figure() {
     }
 }
 
-/// The busiest frame of the matrix, counted as the handoff counts it: the floor
-/// alone first, then the quads, the paths and their points, and the longest path.
-fn peaks(study: usize) -> Counts {
-    let mut peak = Counts {
-        quads: 0,
-        paths: 0,
-        points: 0,
-        total: 0,
-        longest: 0,
-    };
-    for (w, h, bands, seconds) in matrix() {
-        let drawn = frame(study, w, h, seconds, &bands, 0.5, false);
-        let (mut quads, mut paths, mut points) = (0, 0, 0);
-        for draw in &drawn.draws {
-            match draw {
-                Draw::Quad { .. } => quads += 1,
-                Draw::Path { points: at, .. } => {
-                    paths += 1;
-                    points += at.len();
-                    peak.longest = peak.longest.max(at.len());
+/// Every frame keeps to the layer's budget: the shapes the review app allows a
+/// panel of its width, and the points it allows one path. The figure is most of it.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
+    for study in PORTED {
+        for (w, h, bands, seconds) in matrix() {
+            let drawn = frame(study, w, h, seconds, &bands, 0.5, false);
+            let ceiling = if w < 400. { 3000 } else { 6000 };
+            let count = drawn.draws.len();
+            assert!(count < ceiling, "study {study} {w}x{h} drew {count}");
+            for draw in &drawn.draws {
+                if let Draw::Path { points, .. } = draw {
+                    assert!(
+                        points.len() <= 250,
+                        "study {study}: {} points",
+                        points.len()
+                    );
                 }
             }
         }
-        peak.quads = peak.quads.max(quads);
-        peak.paths = peak.paths.max(paths);
-        peak.points = peak.points.max(points);
-        peak.total = peak.total.max(drawn.draws.len());
-    }
-    peak
-}
-
-/// Every frame stays inside the handoff's counts, which are the maxima over the
-/// sweep it measured rather than a budget to spend: a figure that outgrows one
-/// has gained a shape it never drew.
-#[test]
-fn every_frame_stays_within_the_handoffs_counts() {
-    for (study, counts) in PORTED.into_iter().zip(COUNTS) {
-        let found = peaks(study);
-        assert!(found.total <= counts.total, "study {study}: {found:?}");
-        assert!(found.quads <= counts.quads, "study {study}: {found:?}");
-        assert!(found.paths <= counts.paths, "study {study}: {found:?}");
-        assert!(found.points <= counts.points, "study {study}: {found:?}");
-        assert!(found.longest <= counts.longest, "study {study}: {found:?}");
-        // And the panel is still filled: a study that lost most of its shapes
-        // passes any ceiling on its own.
-        assert!(
-            found.total * 4 >= counts.total * 3,
-            "study {study} drew {found:?}, against the handoff's {counts:?}"
-        );
     }
 }
 

@@ -81,7 +81,7 @@ pub(super) fn round(r: f32, angle: f32, z: f32) -> V3 {
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Pose {
     axes: [V3; 3],
-    at: V3,
+    pub(super) at: V3,
 }
 
 impl Pose {
@@ -108,6 +108,11 @@ impl Pose {
             ],
             at: self.at,
         }
+    }
+
+    /// This pose with its middle at the stage's own point `at`.
+    pub(super) fn standing_at(self, at: V3) -> Self {
+        Self { at, ..self }
     }
 
     /// This pose with its middle at the solid's own point `p`.
