@@ -1,0 +1,11 @@
+{
+  "id": "weather",
+  "name": "Weather",
+  "lede": "A weather map becomes a country you look across. Working agents are cyclones, blocked ones are thunderheads striking the ground, idle ones are fair clouds, and done ones are small suns gone down to the grass.",
+  "depth": [
+    "The ground is solid relief under light, and its isobars are cut from the real heights.",
+    "The fleet shapes the ground: a storm presses a hollow into it and a cyclone draws it up.",
+    "Wind streams over the country at different heights, bending with what is under it."
+  ],
+  "beats": [["Country at rest", 0], ["High ground rolls through", 2], ["Pressure turns over", 4.5], ["Swell runs back", 7], ["Closing in", 10]]
+}
