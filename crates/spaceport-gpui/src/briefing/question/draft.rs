@@ -111,6 +111,9 @@ impl TextControl {
 #[derive(Default)]
 pub(crate) struct Draft {
     shown: Option<Shown>,
+    /// Why the last review or confirmation was refused, kept on the draft so a
+    /// question reworded on the same row still shows it beside the new block.
+    refusal: Option<Notice>,
 }
 
 /// The endpoint, row and question a draft belongs to, and its fields in the
@@ -131,8 +134,6 @@ struct Shown {
     sending: Option<InFlight>,
     /// What became of the answer this draft sent, bound to its revision.
     outcome: Option<DeliveryRecord>,
-    /// Why the last review or confirmation was refused, bound to its revision.
-    refusal: Option<Notice>,
     /// The block's handle, so the surface's review keys reach the window.
     focus: Option<FocusHandle>,
 }
@@ -149,7 +150,6 @@ impl Shown {
             review: None,
             sending: None,
             outcome: None,
-            refusal: None,
             focus: None,
         }
     }
@@ -200,9 +200,12 @@ struct DeliveryRecord {
     revision: u64,
 }
 
-/// Why one review or confirmation was refused, with the revision it named.
+/// Why one review or confirmation was refused: the endpoint and row it named
+/// and the revision of that draft, so an edit or another row hides it.
 struct Notice {
     text: String,
+    endpoint: String,
+    row: Key,
     revision: Option<u64>,
 }
 
@@ -355,6 +358,8 @@ impl Draft {
     /// it. `None` is no question pending for the chosen row.
     pub(crate) fn show(&mut self, endpoint: &str, block: Option<&Block>) {
         let Some(block) = block else {
+            // The block may be gone while its refusal still explains why
+            // nothing was sent; the notice clears on another row or a review.
             self.shown = None;
             return;
         };
@@ -364,8 +369,25 @@ impl Draft {
                 && shown.session == block.session
                 && shown.question == block.question
         });
-        if !same {
-            self.shown = Some(Shown::new(endpoint.to_owned(), block));
+        if same {
+            return;
+        }
+        let same_row = self
+            .shown
+            .as_ref()
+            .is_some_and(|shown| shown.endpoint == endpoint && shown.row == block.row);
+        self.shown = Some(Shown::new(endpoint.to_owned(), block));
+        let revision = self
+            .shown
+            .as_ref()
+            .and_then(|shown| shown.edits.get().value());
+        match &mut self.refusal {
+            // A question reworded on the same row shows the refusal beside the
+            // new block; an edit or another review clears it from there.
+            Some(notice) if same_row && notice.endpoint == endpoint && notice.row == block.row => {
+                notice.revision = revision;
+            }
+            _ => self.refusal = None,
         }
     }
 
@@ -377,6 +399,7 @@ impl Draft {
         });
         if !keep {
             self.shown = None;
+            self.refusal = None;
         }
     }
 
@@ -614,8 +637,8 @@ impl Draft {
         if shown.review.is_some() || shown.sending.is_some() {
             return false;
         }
-        shown.refusal = None;
         shown.review = Some(confirmation);
+        self.refusal = None;
         true
     }
 
@@ -636,9 +659,11 @@ impl Draft {
     /// States why the last review or confirmation was refused, beside the
     /// draft and bound to the revision it named.
     pub(crate) fn refuse(&mut self, text: String) {
-        if let Some(shown) = self.shown.as_mut() {
-            shown.refusal = Some(Notice {
+        if let Some(shown) = self.shown.as_ref() {
+            self.refusal = Some(Notice {
                 text,
+                endpoint: shown.endpoint.clone(),
+                row: shown.row.clone(),
                 revision: shown.edits.get().value(),
             });
         }
@@ -647,9 +672,24 @@ impl Draft {
     /// Why the last review or confirmation was refused, while the draft has
     /// not moved past it.
     pub(crate) fn refusal(&self) -> Option<&str> {
-        let shown = self.shown.as_ref()?;
-        let notice = shown.refusal.as_ref()?;
+        let notice = self.refusal.as_ref()?;
+        let Some(shown) = self.shown.as_ref() else {
+            // The block went (the question was withdrawn or the row's boot
+            // changed); the notice still stands until another row or a review.
+            return Some(notice.text.as_str());
+        };
+        if notice.endpoint != shown.endpoint || notice.row != shown.row {
+            return None;
+        }
         (notice.revision == self.edit_revision()).then_some(notice.text.as_str())
+    }
+
+    /// Why the last review or confirmation was refused for `endpoint` and
+    /// `row`, even after its block has gone, so the notice still draws beside
+    /// the detail that refused it.
+    pub(crate) fn refusal_for(&self, endpoint: &str, row: &Key) -> Option<&str> {
+        let notice = self.refusal.as_ref()?;
+        (notice.endpoint == endpoint && notice.row == *row).then_some(notice.text.as_str())
     }
 
     /// Records `command` as the one write this draft waits on, from revision
@@ -660,7 +700,7 @@ impl Draft {
         };
         shown.sending = Some(InFlight { command, revision });
         shown.outcome = None;
-        shown.refusal = None;
+        self.refusal = None;
         true
     }
 

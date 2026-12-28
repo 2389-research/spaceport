@@ -224,9 +224,10 @@ impl SpaceportWindow {
                 .answers
                 .take_settled_for(command)
                 .map(|(_question, delivery)| delivery);
-            (settled, !pane.attached())
+            let waiting = pane.answers.in_flight(command);
+            (settled, !pane.attached(), waiting)
         });
-        let Some((settled, detached)) = settled else {
+        let Some((settled, detached, waiting)) = settled else {
             self.briefing_draft.clear_sending(command);
             return;
         };
@@ -234,7 +235,10 @@ impl SpaceportWindow {
             Some(delivery) => {
                 self.briefing_draft.settle(command, delivery);
             }
-            None if detached => {
+            // No outcome to read and the session holds the write no longer:
+            // the connection failed, or the record of the outcome is gone, so
+            // the band lets go instead of wedging the block in sending.
+            None if detached || !waiting => {
                 self.briefing_draft.clear_sending(command);
             }
             None => {}

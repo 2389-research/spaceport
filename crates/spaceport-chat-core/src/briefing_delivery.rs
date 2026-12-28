@@ -316,6 +316,12 @@ impl Answers {
         Some((settled.request, settled.delivery))
     }
 
+    /// Whether the session still holds the write `id` carried in flight, so
+    /// its outcome has not been concluded yet.
+    pub fn in_flight(&self, id: CommandId) -> bool {
+        self.in_flight.iter().any(|attempt| attempt.id == id)
+    }
+
     /// The command this window is answering `request` with, while the session
     /// still holds it, so a detail can keep its form disabled until that
     /// answer settles.

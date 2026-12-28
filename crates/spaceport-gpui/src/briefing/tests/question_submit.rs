@@ -2,12 +2,12 @@
 // ABOUTME: Pins one write per confirmation, uncertain drafts, distinct actions and no chat mutation.
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
-use super::question::{choice, open_view, transcript};
+use super::question::{chat_target, choice, open_view, transcript};
 use super::question_draft::{assert_nothing_sent, click, draft_text, seed_p0};
 use super::surface::{surface_snapshot, unread};
 use super::*;
 use crate::SpaceportWindow;
-use crate::chat::Source;
+use crate::chat::{Route, Source};
 use crate::i18n::fl;
 use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext};
 use spaceport_chat_core::briefing_confirmation::Error as ConfirmationError;
@@ -704,9 +704,9 @@ fn a_changed_boot_or_session_refuses_the_confirmation(cx: &mut TestAppContext) {
     draw(cx);
     named(&drawn_tree(cx), &expected);
     assert_eq!(
-        draft_text(&view, cx, "name").as_deref(),
-        Some("Ada"),
-        "the draft is kept after the refused boot"
+        draft_text(&view, cx, "name"),
+        None,
+        "a stale boot's block and draft are gone; the refusal stands beside the detail"
     );
     assert_eq!(answering(&view, cx), None);
     assert!(queued(&view, cx).is_empty(), "nothing was written");
@@ -808,14 +808,22 @@ fn a_reworded_question_refuses_the_confirmation_with_the_core_text(cx: &mut Test
         "a reworded question refuses the confirmation"
     );
     draw(cx);
-    named(&drawn_tree(cx), &expected);
-    assert_eq!(
-        draft_text(&view, cx, "name").as_deref(),
-        Some("Ada"),
-        "the draft is kept after the refused question"
-    );
+    let tree = drawn_tree(cx);
+    named(&tree, &expected);
+    // The block synced to the question that is asked now, beside the refusal,
+    // so the detail is not wedged behind controls the changed question disabled.
+    named(&tree, "Tell me something else.");
+    assert_eq!(draft_text(&view, cx, "name").as_deref(), Some(""));
     assert_eq!(answering(&view, cx), None);
     assert!(queued(&view, cx).is_empty(), "nothing was written");
+    // The new question is usable: it can be filled and reviewed again.
+    fill_mixed(cx);
+    click(cx, "briefing-question-submit");
+    draw(cx);
+    assert!(
+        cx.debug_bounds("briefing-question-review-submit").is_some(),
+        "the re-synced question opens a review instead of staying disabled"
+    );
 }
 
 /// The mixed question with another sentence.
@@ -850,4 +858,104 @@ fn later_and_a_terminal_trip_send_nothing_and_keep_the_draft(cx: &mut TestAppCon
     );
     assert_eq!(answering(&view, cx), None);
     assert!(queued(&view, cx).is_empty(), "Later sends nothing");
+}
+
+/// An edit after a delivery result is a new answer: the old result is no
+/// longer drawn beside the draft.
+#[gpui::test]
+fn editing_the_draft_hides_the_old_delivery_result(cx: &mut TestAppContext) {
+    let (view, cx, _before) = open_with(cx, mixed_question());
+    let command = confirm_filled(&view, cx);
+    deliver(
+        &view,
+        cx,
+        ServerMessage::Ack {
+            id: command,
+            rejected: None,
+        },
+    );
+    draw(cx);
+    assert!(
+        cx.debug_bounds("briefing-question-delivery-accepted")
+            .is_some(),
+        "the accepted result is drawn beside the draft"
+    );
+    // Tick the other check: the draft is edited after the answer settled.
+    click(cx, "briefing-question-option-0-1");
+    draw(cx);
+    assert!(
+        cx.debug_bounds("briefing-question-delivery-accepted")
+            .is_none(),
+        "an edit after the result hides the old outcome"
+    );
+    assert_eq!(
+        answering(&view, cx),
+        None,
+        "the settled answer is no longer in flight"
+    );
+    assert!(
+        queued(&view, cx).is_empty(),
+        "the edit queues no new answer"
+    );
+}
+
+/// A modified Enter is another command's key, not a confirmation: the review
+/// stays open and nothing is written.
+#[gpui::test]
+fn a_modified_enter_does_not_confirm_the_review(cx: &mut TestAppContext) {
+    let (view, cx, _before) = open_with(cx, mixed_question());
+    fill_mixed(cx);
+    click(cx, "briefing-question-submit");
+    draw(cx);
+    assert!(cx.debug_bounds("briefing-question-review-submit").is_some());
+    cx.simulate_keystrokes("shift-enter");
+    cx.run_until_parked();
+    assert_eq!(answering(&view, cx), None, "shift-enter confirms nothing");
+    assert!(queued(&view, cx).is_empty(), "nothing was written");
+    draw(cx);
+    assert!(
+        cx.debug_bounds("briefing-question-review-submit").is_some(),
+        "the review is still open"
+    );
+}
+
+/// Replacing the target while reviewing: choosing another row drops the held
+/// review and writes nothing.
+#[gpui::test]
+fn choosing_another_row_while_reviewing_drops_the_review_and_sends_nothing(
+    cx: &mut TestAppContext,
+) {
+    let listing = surface_snapshot(&[
+        ("p0", "Mira", AgentStatus::Working, 4),
+        ("p1", "Sol", AgentStatus::Blocked, 11),
+    ]);
+    let (view, cx) = open_view(cx, listing, "p0");
+    let asking = transcript(vec![mixed_question()]);
+    for pane in ["p0", "p1"] {
+        view.update(cx, |view, _| {
+            view.chats
+                .seed_attached_for_test(chat_target(pane, Route::Local), asking.clone())
+                .expect("the seeded chat");
+        });
+    }
+    draw(cx);
+    draw(cx);
+    fill_mixed(cx);
+    click(cx, "briefing-question-submit");
+    draw(cx);
+    assert!(cx.debug_bounds("briefing-question-review-submit").is_some());
+
+    click(cx, "briefing-roster-row-1");
+    draw(cx);
+    draw(cx);
+    assert!(
+        cx.debug_bounds("briefing-question-review-submit").is_none(),
+        "another row drops the held review"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.briefing_draft.review_held()),
+        "no review is held for the new row"
+    );
+    assert_eq!(answering(&view, cx), None, "nothing was written");
+    assert!(queued(&view, cx).is_empty(), "nothing was sent");
 }

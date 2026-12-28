@@ -22,10 +22,18 @@ fn an_outcome_is_taken_by_the_command_that_carried_it_once() {
         Some((QuestionId(7), Delivery::NotSent))
     );
     let second = hand_over(&mut answers, &mut session);
+    assert!(
+        answers.in_flight(second),
+        "the second answer is in flight and unsettled"
+    );
     assert_eq!(
         answers.take_settled_for(second),
         None,
         "an answer still in flight has no outcome to take"
+    );
+    assert!(
+        !answers.in_flight(first),
+        "a settled answer is no longer in flight"
     );
     assert_eq!(
         answers.take_settled_for(first),

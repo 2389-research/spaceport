@@ -700,6 +700,105 @@ fn shown_question(
     Some((block?, readable))
 }
 
+/// A refusal that stood for the chosen row when no question block is left to
+/// draw it beside, so the person reads why nothing was sent.
+fn refusal_only(
+    window: &SpaceportWindow,
+    endpoint_id: &str,
+    selected_key: Option<&Key>,
+    name: String,
+    host: String,
+) -> Option<AnyElement> {
+    let notice = selected_key
+        .and_then(|key| window.briefing_draft.refusal_for(endpoint_id, key))
+        .map(str::to_owned)?;
+    let look = Look {
+        theme: &window.theme,
+        ui: &window.config.ui,
+        name,
+        host,
+        can_answer: false,
+    };
+    Some(review::refusal_notice(&look, notice))
+}
+
+/// What the open surface is drawing for: the endpoint's id and label, the
+/// chosen row's name and key, and the question that row waits on now.
+fn block_scope(
+    window: &SpaceportWindow,
+) -> Option<(String, String, String, Option<Key>, PendingQuestion)> {
+    let surface = window.briefing_surface.as_ref()?;
+    let endpoint_index = window
+        .endpoints
+        .iter()
+        .position(|each| each.id == surface.endpoint)?;
+    let endpoint = &window.endpoints[endpoint_index];
+    let selected_key = surface.selected_key().cloned();
+    let name = selected_key
+        .as_ref()
+        .map(|key| endpoint.briefing_name(key))
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| fl!("briefing-row-unnamed"));
+    let pending = pending(
+        endpoint,
+        endpoint_index == window.selected_endpoint,
+        selected_key.as_ref(),
+        &window.chats,
+        &window.live,
+    );
+    Some((
+        surface.endpoint.clone(),
+        endpoint.label.clone(),
+        name,
+        selected_key,
+        pending,
+    ))
+}
+
+/// Whether the block is held for a review or a refusal, syncing the draft to
+/// what the row asks now when it is not.
+///
+/// A review holds the block; a refusal holds it only while the same question
+/// is still asked (or the chat cannot be read). Once the source rewords or
+/// withdraws the question the block syncs to what is asked now, so a refusal
+/// can never wedge the detail behind controls it disabled.
+fn hold_or_sync(
+    window: &mut SpaceportWindow,
+    endpoint_id: &str,
+    selected_key: Option<&Key>,
+    pending: &PendingQuestion,
+) -> bool {
+    let same_row = selected_key.is_some_and(|key| {
+        window
+            .briefing_draft
+            .scope()
+            .is_some_and(|(endpoint, row, _)| endpoint == endpoint_id && row == key)
+    });
+    let review_held = window.briefing_draft.review_held();
+    let refusing = window.briefing_draft.refusal().is_some();
+    let same_question = match pending {
+        PendingQuestion::Asked(asked) => window
+            .briefing_draft
+            .retained(endpoint_id, selected_key)
+            .is_some_and(|held| asked.row == held.row && asked.question == held.question),
+        PendingQuestion::Unreadable => true,
+        PendingQuestion::None => false,
+    };
+    let holding = same_row && (review_held || (refusing && same_question));
+    if !holding {
+        match pending {
+            PendingQuestion::Asked(block) => {
+                window
+                    .briefing_draft
+                    .show(endpoint_id, Some(block.as_ref()));
+            }
+            PendingQuestion::None => window.briefing_draft.show(endpoint_id, None),
+            PendingQuestion::Unreadable => window.briefing_draft.hold(endpoint_id, selected_key),
+        }
+    }
+    holding
+}
+
 /// The question block drawn in the chosen row's detail, with Briefing's draft
 /// synced to that row and question, or `None` when its chat waits on no
 /// question and no draft is retained.
@@ -707,66 +806,24 @@ pub(crate) fn window_block(
     window: &mut SpaceportWindow,
     cx: &mut Context<SpaceportWindow>,
 ) -> Option<AnyElement> {
-    let (endpoint_id, endpoint_label, name, selected_key, pending) = {
-        let surface = window.briefing_surface.as_ref()?;
-        let endpoint_index = window
-            .endpoints
-            .iter()
-            .position(|each| each.id == surface.endpoint)?;
-        let endpoint = &window.endpoints[endpoint_index];
-        let selected_key = surface.selected_key().cloned();
-        let name = selected_key
-            .as_ref()
-            .map(|key| endpoint.briefing_name(key))
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| fl!("briefing-row-unnamed"));
-        let pending = pending(
-            endpoint,
-            endpoint_index == window.selected_endpoint,
-            selected_key.as_ref(),
-            &window.chats,
-            &window.live,
-        );
-        (
-            surface.endpoint.clone(),
-            endpoint.label.clone(),
-            name,
-            selected_key,
-            pending,
-        )
-    };
-    // While a review is held or a refusal stands for this row, a changed
-    // question, session or boot keeps the draft as the person left it, so the
-    // confirmation can re-read the target and refuse with the core's words.
-    let same_row = selected_key.as_ref().is_some_and(|key| {
-        window
-            .briefing_draft
-            .scope()
-            .is_some_and(|(endpoint, row, _)| endpoint == endpoint_id && row == key)
-    });
-    let holding = same_row
-        && (window.briefing_draft.review_held() || window.briefing_draft.refusal().is_some());
-    if !holding {
-        match &pending {
-            PendingQuestion::Asked(block) => window
-                .briefing_draft
-                .show(&endpoint_id, Some(block.as_ref())),
-            PendingQuestion::None => window.briefing_draft.show(&endpoint_id, None),
-            PendingQuestion::Unreadable => {
-                window
-                    .briefing_draft
-                    .hold(&endpoint_id, selected_key.as_ref());
-            }
-        }
-    }
+    let (endpoint_id, endpoint_label, name, selected_key, pending) = block_scope(window)?;
+    let holding = hold_or_sync(window, &endpoint_id, selected_key.as_ref(), &pending);
     window.sync_briefing_delivery();
-    let (block, readable) = shown_question(
+    let Some((block, readable)) = shown_question(
         window,
         &endpoint_id,
         selected_key.as_ref(),
         pending,
         holding,
-    )?;
+    ) else {
+        return refusal_only(
+            window,
+            &endpoint_id,
+            selected_key.as_ref(),
+            name,
+            endpoint_label,
+        );
+    };
     let answering = match block.row.location().place() {
         Some(Place::Herdr { pane, .. }) => window
             .chats
