@@ -64,6 +64,19 @@ fn seed(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<()> 
             listed == AGENTS,
             "the scenes see {listed} of {AGENTS} agents"
         );
+        // This machine's own load would change what is measured from run to run.
+        let busy = std::env::var_os("HERDR_PERF_AMBIENT_BUSY").is_some();
+        view.config.show_host_load = busy;
+        if busy {
+            for host in view.watched_hosts() {
+                let load = crate::host_load::Load {
+                    cpu: Some(100.),
+                    ..Default::default()
+                };
+                view.host_load.seed(host, load);
+            }
+            anyhow::ensure!(view.ambient_fleet().load() == 1., "the machine is not busy");
+        }
         view.live.surface = Some(Arc::new(surface()));
         window.resize(size(px(1640.), px(1100.)));
         cx.notify();
@@ -109,10 +122,11 @@ async fn measure(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Re
         timer.timer(STEP).await;
         tick(handle, cx)?;
     }
-    let (viewport, scale) = handle.update(cx, |_, window, _| {
-        (window.viewport_size(), window.scale_factor())
+    let (viewport, scale, load) = handle.update(cx, |view, window, _| {
+        let load = view.ambient_fleet().load();
+        (window.viewport_size(), window.scale_factor(), load)
     })?;
-    eprintln!("PERF ambient viewport={viewport:?} scale={scale} agents={AGENTS}");
+    eprintln!("PERF ambient viewport={viewport:?} scale={scale} agents={AGENTS} load={load}");
     let mut samples = vec![(vec![], vec![]); Ambient::ALL.len()];
     for _ in 0..ROUNDS {
         for (ambient, (draw, render)) in Ambient::ALL.iter().zip(&mut samples) {
@@ -138,6 +152,35 @@ async fn measure(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Re
             percentile(render, 50),
             percentile(render, 95),
         );
+    }
+    capture(handle, cx).await
+}
+
+/// Saves the window as each style paints it, a file to a style, in the folder that
+/// `HERDR_PERF_AMBIENT_CAPTURE` names. Nothing is saved when it names none.
+async fn capture(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<()> {
+    let Some(root) = std::env::var_os("HERDR_PERF_AMBIENT_CAPTURE") else {
+        return Ok(());
+    };
+    let root = std::path::PathBuf::from(root);
+    anyhow::ensure!(
+        root.is_absolute(),
+        "the ambient capture folder must be absolute"
+    );
+    let timer = cx.background_executor().clone();
+    for ambient in Ambient::ALL {
+        handle.update(cx, |view, _, cx| {
+            view.config.sidebar_style.ambient = *ambient;
+            cx.notify();
+        })?;
+        for _ in 0..WARMUP {
+            timer.timer(STEP).await;
+            tick(handle, cx)?;
+        }
+        let pixels = handle.update(cx, |_, window, _| window.render_to_image())??;
+        let path = root.join(format!("{ambient:?}.png"));
+        cx.background_spawn(async move { pixels.save(&path) })
+            .await?;
     }
     Ok(())
 }

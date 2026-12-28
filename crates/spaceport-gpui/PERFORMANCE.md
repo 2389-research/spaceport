@@ -25,6 +25,11 @@ just test-sidebar
 cargo clippy --locked -p spaceport-gpui --all-targets --features integration-test -- -D warnings
 ```
 
+The machine counts as idle. To measure the reactions to a busy one, set
+`HERDR_PERF_AMBIENT_BUSY=1`.
+Set `HERDR_PERF_AMBIENT_CAPTURE` to an absolute folder to save a picture of the
+window in every style as well.
+
 `--performance-test` requires `integration-test` and macOS or Windows. It is mutually
 exclusive with the other fixture modes and all connection options. No benchmark
 library or external desktop automation service is needed. The native test is

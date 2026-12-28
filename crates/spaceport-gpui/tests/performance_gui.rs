@@ -59,11 +59,18 @@ fn ambient_paint_cost() -> Result<()> {
         sandbox: Sandbox::new(),
         child: None,
     };
+    let mut command = fixture
+        .sandbox
+        .command(env!("CARGO_BIN_EXE_spaceport"), "gui.log");
+    command.env("HERDR_PERF_AMBIENT", "1");
+    // The sandbox clears the environment, so each option is handed on by name.
+    for option in ["HERDR_PERF_AMBIENT_BUSY", "HERDR_PERF_AMBIENT_CAPTURE"] {
+        if let Some(value) = std::env::var_os(option) {
+            command.env(option, value);
+        }
+    }
     let child = fixture.child.insert(
-        fixture
-            .sandbox
-            .command(env!("CARGO_BIN_EXE_spaceport"), "gui.log")
-            .env("HERDR_PERF_AMBIENT", "1")
+        command
             .arg("--performance-test")
             .spawn()
             .context("spawning native ambient fixture")?,
