@@ -6,6 +6,7 @@ use super::{
 };
 use crate::chat::Refusal;
 use gpui::TestAppContext;
+use spaceport_chat_protocol::Rejection;
 use spaceport_client::ConnectTarget;
 
 #[gpui::test]
@@ -167,4 +168,49 @@ fn a_reconnect_into_a_replaced_conversation_sends_nothing(cx: &mut TestAppContex
         panic!("fresh prompt")
     };
     assert_ne!(id, previous);
+}
+
+/// A prompt the program refused is shown above the composer, and the window
+/// sends only the next prompt the person writes, never the refused one again.
+#[gpui::test]
+fn a_prompt_the_program_refused_is_shown_and_never_resent(cx: &mut TestAppContext) {
+    let (view, _peer, cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let mut stream = attach_with(
+        &view,
+        &program,
+        snapshot(cursor(1, 0), vec![agent(1, "Ready.")]),
+        cx,
+    );
+    cx.simulate_input("Fixture prompt the program refuses");
+    cx.simulate_keystrokes("enter");
+    let Some(ClientMessage::Command { id, .. }) = read(&mut stream) else {
+        panic!("prompt")
+    };
+    send(
+        &mut stream,
+        &ServerMessage::Ack {
+            id,
+            rejected: Some(Rejection::NotReady),
+        },
+    );
+    wait_until(|| {
+        poll(&view, &program, cx);
+        cx.debug_bounds("chat-problem").is_some()
+            && view.read_with(cx, |view, _| {
+                view.chats.pane("w1:p1").unwrap().session.rejection()
+                    == Some(Refusal::Remote(Rejection::NotReady))
+            })
+    });
+    // The next command the program reads is the prompt the person writes now:
+    // nothing sends the refused prompt again.
+    cx.simulate_input("Fresh fixture prompt");
+    cx.simulate_keystrokes("enter");
+    let Some(ClientMessage::Command { command, id: fresh }) = read(&mut stream) else {
+        panic!("fresh prompt")
+    };
+    assert_ne!(fresh, id);
+    assert!(
+        matches!(command, spaceport_chat_protocol::Command::Prompt { text, .. } if text == "Fresh fixture prompt")
+    );
 }

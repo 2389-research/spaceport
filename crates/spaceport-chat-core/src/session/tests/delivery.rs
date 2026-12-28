@@ -161,3 +161,25 @@ fn losing_unacknowledged_writes_frees_the_offline_queue() {
     assert_eq!(session.rejection(), Some(Refusal::DeliveryUnconfirmed));
     submit(&mut session);
 }
+
+/// The composer shows a refusal by its own sentence, so the wording the
+/// manager brief quotes cannot drift from the seam, and a program's own
+/// rejection keeps the program's sentence.
+#[test]
+fn each_refusal_words_itself_as_the_person_reads_it() {
+    assert_eq!(
+        Refusal::DeliveryUnconfirmed.to_string(),
+        "The chat command was not acknowledged. It may have run. Check the conversation before trying again."
+    );
+    assert_eq!(
+        Refusal::SessionChanged.to_string(),
+        "The conversation changed before the chat command was acknowledged. Check the conversation before trying again."
+    );
+    for rejected in [Rejection::NotReady, Rejection::Unsupported] {
+        assert_eq!(
+            Refusal::Remote(rejected).to_string(),
+            rejected.to_string(),
+            "a remote refusal shows the program's own sentence"
+        );
+    }
+}
