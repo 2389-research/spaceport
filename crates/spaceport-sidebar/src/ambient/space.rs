@@ -161,10 +161,6 @@ pub(super) enum Cover {
     /// A flat ring about a pose's Z axis, between two radii. A disc's inner
     /// radius is 0.
     Ring { pose: Pose, inner: f32, outer: f32 },
-    #[allow(
-        dead_code,
-        reason = "2026-12-28: the styles still to be rebuilt in 3D use this"
-    )]
     /// A flat panel square to a pose's Z axis, `half` its size either way.
     Panel { pose: Pose, half: (f32, f32) },
 }
@@ -463,10 +459,6 @@ impl Space {
     /// The same marks with each one's opacity put through `shade`, which is told
     /// the ink and whether the mark is a filled face: how a fleet's census lifts
     /// a figure as the fleet takes up work.
-    #[allow(
-        dead_code,
-        reason = "2026-12-28: the families still to be rebuilt in 3D draw through this"
-    )]
     pub(super) fn relit(mut self, shade: impl Fn(f32, Ink, bool) -> f32) -> Self {
         for mark in &mut self.marks {
             mark.alpha = shade(mark.alpha, mark.ink, mark.shape == Shape::Face);
@@ -576,10 +568,6 @@ fn middle(points: &[V3]) -> V3 {
     scale(sum, 1. / points.len().max(1) as f32)
 }
 
-#[allow(
-    dead_code,
-    reason = "2026-12-28: the styles still to be rebuilt in 3D are built from these"
-)]
 mod solids;
 
 #[cfg(test)]

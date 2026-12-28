@@ -107,10 +107,6 @@ impl<'c> Bench<'c> {
 
     /// The solids of `space` drawn in this bench's frame, at the opacity the
     /// fleet's load leaves them: how a study in 3D sits in a bay.
-    #[allow(
-        dead_code,
-        reason = "2026-12-28: the families still to be rebuilt in 3D draw through this"
-    )]
     pub(super) fn show(&self, g: &mut G, space: Space) {
         space
             .relit(|a, ink, face| {

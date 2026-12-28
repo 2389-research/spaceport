@@ -116,10 +116,6 @@ impl<'a, 'g> Bench<'a, 'g> {
     }
 
     /// The solids of `space` drawn in the bench's own frame.
-    #[allow(
-        dead_code,
-        reason = "2026-12-28: the families still to be rebuilt in 3D draw through this"
-    )]
     pub(super) fn show(&mut self, space: Space) {
         let unit = self.unit;
         space.draw_through(self.g, |(x, y)| (unit.x(x), unit.y(y)), unit.width(1.));
