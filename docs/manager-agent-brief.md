@@ -17,14 +17,16 @@ an SSH host they cannot reach it.
 - `spaceport observe sessions [--status STATUS] [--limit N] [--offset N]` — the
   sessions Spaceport has read across every open window and connected host: each
   row's opaque `target`, its host, workspace and tab, the agent the daemon
-  reports in that pane, and that agent's status (`idle`, `working`, `blocked`,
-  `done` or `unknown`). `--status blocked` keeps the agents waiting on a person.
-  One page holds at most 64 rows; `--json` answers with `sessions`, `total`,
-  `next` and `coverage`.
+  reports in that pane and that agent's status (`idle`, `working`, `blocked`,
+  `done` or `unknown`) when the daemon reports one — a pane with no agent says
+  so, and a `--status` filter leaves those rows out. `--status blocked` keeps
+  the agents waiting on a person. One page holds at most 64 rows; `--json`
+  answers with `sessions`, `total`, `next` and `coverage`.
 - `spaceport observe show TARGET` — the one session the `target` from that page
-  names. A target from an earlier run of Spaceport, from another window, or from
+  names. A target from an earlier run of Spaceport, from a window that has
+  closed, from another window when `--window` narrows the answer to one, or from
   before a host's daemon restarted names no session: it exits 5 and says to ask
-  for a page again.
+  for a page again. Without `--window`, every open window's rows answer.
 - `spaceport observe agents [--status STATUS] [--limit N] [--offset N]` — each
   tracked agent's latest status or sequence change, its group and its idle
   evidence. It omits host names, titles and pane IDs; `--json` adds timestamps,
@@ -39,9 +41,11 @@ scrollback.
 
 Send an instruction only as a normal chat prompt in Spaceport's chat view for
 that agent. Spaceport's chat view is the single writer for the conversation:
-there is no command that sends a chat prompt, and typing into a terminal pane
-is not the chat path. Write the exact prompt for the person to send in that
-agent's chat view, and never say an instruction landed until they have sent it.
+there is no command that sends a prompt you write (`spaceport chat resume` only
+releases the oldest prompt already held for a busy agent), and typing into a
+terminal pane is not the chat path. Write the exact prompt for the person to
+send in that agent's chat view, and never say an instruction landed until they
+have sent it.
 
 ## Refusals
 
