@@ -22,7 +22,7 @@ const MANIFEST: [(usize, &str, &[Part]); 7] = [
     (0, "Branchia", &[Part::Plate, Part::Hud]),
     (1, "Detent", &[Part::Plate, Part::Hud]),
     (2, "Caduceus", &[Part::Plate, Part::Hud]),
-    (4, "Sounding", &[Part::Hud]),
+    (4, "Sounding", &[Part::Plate, Part::Hud]),
     (7, "Selvage", &[Part::Plate, Part::Hud]),
     (8, "Umbra", &[Part::Plate, Part::Hud]),
     (9, "Assay", &[Part::Plate, Part::Hud]),
