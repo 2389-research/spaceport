@@ -138,9 +138,9 @@ title, a workspace label or any terminal text never reaches it
 (`crates/spaceport-sidebar/src/ambient/fleet.rs`), so no scene can draw a word
 the rows do not.
 
-The lamp is one small mark in the gap between the rows: a three-pixel core held
-at the layer's full strength, and a glow around it that breathes three times a
-loop. It is laid out in panel pixels, so it keeps that size however wide the
+The lamp is one small mark in the gap between the rows, at the top of the
+lighthouse where there is room for one: a three-pixel core held at the layer's
+full strength, and a glow around it that breathes four times a loop. It is laid out in panel pixels, so it keeps that size however wide the
 sidebar is, and a gap too short for it paints nothing at all — not even the
 floor — so a blocked agent never leaves the panel tinted with no mark to explain
 it. With nothing blocked the layer paints nothing either, and the panel reads
@@ -166,7 +166,8 @@ still reads as the fleet's own display, with a finished agent resting dimmer
 than a dozing one. The bed is drawn in perspective from the panel back: a spot
 lower in the gap stands nearer, and every creature is still drawn exactly where
 the lattice puts it, so the pointer finds it there. Past 32 agents, or past what the gap has cells for, the
-garden shows each host's creatures in turn so no host fills the gap alone.
+garden shows each host's creatures in turn so no host fills the gap alone, and
+no blocked agent is left out for one that is not.
 
 The one action is a click on a creature: it opens that agent's row, which is the
 visit the row's own click makes, so the garden is a pointer shortcut onto an
@@ -252,8 +253,8 @@ Seven decorative studies of crews on watch, from the Duty Cycle handoff. Each
 is a figure drawn from the loop alone: none of them reads the fleet, so a
 window showing one reads no snapshot for it. The handoff's three watch-count
 instruments — Dunnage, Muster and Brood — belong to the Night Shift, which
-supersedes them, so the seven keep the indices, the spans and the counts the
-handoff measured them at and the three slots stay empty.
+supersedes them, so the seven keep the handoff's indices and spans and the
+three slots stay empty.
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
@@ -296,11 +297,11 @@ handoff's own review does; a live sidebar draws the connected hosts' census.
 | Bunting | `bunting` | One gust comes up a narrow street, lifts lines of signal flags and fills a carp streamer until it swims; each agent is a flag. |
 | Stillwater | `stillwater` | A drop falls into a drowned cistern, and its rings lift every floating lamp; each agent is a lamp. |
 | Concourse | `concourse` | Twin escalators zigzag up a deep hall round a glass lift; each agent is a passenger, and blocked ones wait at shut gates. |
-| Regatta | `regatta` | A spread of foil sails catches the stellar wind, each vessel's mast carrying its own share of the crew, and more work bows the battens and tugs the rigging. |
-| Buoyancy | `buoyancy` | Gas bags rise, roll and tow their gondolas, each bag taking every nth mark on external stays, and work heats the burner while a blocked crew keeps its ballast suspended. |
-| Seine | `seine` | A weighted diamond net stretches between two winches, every agent a catch in its own cell, and a full shift draws the belly in and sends bubbles to the surface. |
-| Auger | `auger` | A cutter sinks through exposed rock, the flutes turning faster and loosening chips as the fleet works, and the stop collar lights above the bit while a job is blocked. |
-| Pennon | `pennon` | A jointed sky dragon flies on the gap's long axis, a busy watch sending a stronger bend down its body and opening its fins, the fleet's marks beside it. |
+| Regatta | `regatta` | Small boats race over a faceted sea behind a foiling yacht that rounds a mark and throws its sails across; each agent is a boat, and a blocked one has capsized. |
+| Buoyancy | `buoyancy` | A gondola under a cluster of gas bags climbs through cloud, bounding when the burner fires; each agent is a bag, and a blocked one hangs low with an iron weight. |
+| Seine | `seine` | Seen from under water, a round net is drawn shut on a school of fish, hauled up and let go; each agent is a fish, and a blocked one is caught in the mesh. |
+| Auger | `auger` | A great screw bores down through cut-open ground and breaks into a crystal pocket; each agent rides a cage on a cable, and a blocked one hangs askew. |
+| Pennon | `pennon` | A jointed sky dragon chases a burning pearl, bites it and lights up from head to tail; each agent is a pennon on its back, and a blocked one has torn loose. |
 
 ### Night Shift
 
@@ -333,16 +334,16 @@ poses, because a still of an empty fleet would be the floor alone.
 Ten machines aboard a ship that works the room's agents into its own figure,
 from the Nearfield handoff. Every one reads the fleet's census and nothing else
 about it — how many agents stand in each state, never which agent or which pane
-— and the census is a station on the machine: a gauge slider's cutter, a pin
-that feels for a dent, a chit punched for one row. Each mark carries the ink its
+— and the census is a station on the machine: a valve on a ring, a pin
+that feels for a dent, a chit on a tape. Each mark carries the ink its
 row's own dot draws and a structural keyline as well, so a single-ink panel
 still tells a blocked agent from a working one by shape, and a fleet with no
 agent in it draws the floor alone. How hard the fleet works raises the glow a
 faint structural mark is drawn at and quickens each figure's sway, and a working
 or finished agent opens the family's one reveal, a four-second action each study
-places at its own second of the loop. The handoff marks no ornament groups of
-its own: every shape a study draws is the machine and is tagged `figure`, except
-Keel's drifting motes, which are the bench's haze and are tagged `atmosphere`.
+places at its own second of the loop. What drifts
+round a machine — dust, stars, smoke — is tagged `atmosphere`, and everything else
+a study draws is tagged `figure`.
 The picker draws each of them against the same small synthetic fleet the garden
 poses, because a still of an empty fleet would be the floor alone.
 
@@ -481,9 +482,8 @@ vocabulary is the enum's, and every draw carries one.
 floor and the figure. The filter is the last step before the painter cuts the
 frame to its clip (`Frame::retain_parts`), so a dropped shape never reaches the
 canvas, and `all` returns before it looks at the list, so today's frame stays
-byte-for-byte the one the study drew. Not every study draws every part: a
-study the handoff gave no furniture — Brocade, Seine and Shoal — reads the
-same either way, and so does Brood in a panel whose incubators are linked.
+byte-for-byte the one the study drew. Not every study draws every part: one
+with no furniture, such as Brocade, reads the same either way.
 **Frames and readouts**, the row under Ambient in Settings → Sidebar, lists
 the two as **All** and **None**; the config spells them `all`, the default,
 and `none`, so `spaceport config set sidebar.ambient_ornaments none` is the
@@ -495,7 +495,7 @@ The handoff's own review keeps the same tags: its `core.js` calls
 `paint.js` drops those ranges when its **Ornaments** chip is off. The port owns
 that contract in Rust rather than in a package's free-form names — `G::part`
 tags each draw as it is pushed, and the parity dump carries draws and not
-parts, so `all` stays the frame the handoff draws. The mockups below carry the
+parts. The mockups below carry the
 choice as that one **Ornaments** chip, pressed for `all` and unpressed for
 `none`, on the fleet-wide review and on each of the Duty Cycle, Far Reach and
 Night Shift pages.
@@ -655,7 +655,7 @@ so a test can pin the shapes rather than the pixels.
   only whitespace across the panel, and a 332 px sidebar with a short gap draws
   about 92% of its width rather than 46%.
 - A study draws an ordered list of quads, strokes and fills, so the cost is the
-  bounded number of shapes the handoff's `counts.json` caps.
+  bounded number of shapes each style's own budget test caps.
 - Every ink comes from the theme — the primary accent and the muted ink — or,
   from the study's own authored pair when the study is listed in
   `ambient_colour_studies` or `ambient_colours = "own"`. The status inks the
@@ -669,12 +669,9 @@ so a test can pin the shapes rather than the pixels.
 - While a style is on, the ambient view repaints a frame per tick; the cached
   sidebar rows are not rebuilt. The scene's own cost is its geometry and path
   build, measured per frame in `crates/spaceport-sidebar/tests/ambient_cost.rs`
-  (mean 0.75 ms over the studies it walked at 232x780; Mind Map 1.87 ms, Cymatics
-  1.50 ms). The harness walks every style, so the garden's row is measured and
-  not estimated: twelve creatures and their bed cost 1,328 draws and 0.09 ms
-  to generate a frame, with a pointer over one. The fleet weather's row is measured the same
-  way: the harness's mixed twelve agents cost 1,097 draws and 0.20 ms to generate
-  a frame at 232x780, and an empty house draws its floor alone.
+  (mean 0.52 ms over every style at 232x780; the slowest are Fenlight at
+  1.06 ms and Stillwater at 1.04 ms). The harness walks every style with a mixed
+  fleet of twelve, the garden's with a pointer over a creature.
 
 ## Sources, mockups and tests
 
@@ -708,19 +705,12 @@ What the checks cover:
 
 - `cargo test -p spaceport-sidebar --lib` covers the stage and gap
   arithmetic, the floor and clipping of every study, the 12 s seam, the same
-  arguments giving the same frame, and each study's peak draw count against the
-  handoff's `counts.json` (for example
-  `ambient::alien::flux::tests::the_peaks_stay_near_the_handoffs_own_counts`).
-  A style redesigned in 3D keeps a budget of its own instead
-  (`ambient::alien::lock::tests::a_frame_keeps_to_the_layers_budget`).
-  For the three new families the maxima are pinned by study: the Duty Cycle's
-  seven check their quads, paths, path vertices, command count and longest path
-  (`ambient::duty_cycle::tests::every_frame_stays_within_the_handoffs_counts`),
-  each of the Far Reach's twenty its command, quad, path and vertex counts
-  (`ambient::far_reach::regatta::tests::the_peaks_stay_near_the_handoffs_own_counts`
-  is one), and the Night Shift's ten the same four counts
-  (`ambient::night_shift::tests::peaks`, whose hand-run sweep is the wider one
-  the handoff counted).
+  arguments giving the same frame, and each style's draws and points against a
+  budget of its own (for example
+  `ambient::alien::lock::tests::a_frame_keeps_to_the_layers_budget`). Every
+  budget sits inside the layer's: 3,000 draws in a panel under 400 px wide and
+  6,000 in a wider one. The fleet families also follow each agent's mark through
+  the loop and hold it inside the gap, with as many as forty agents.
   It also pins the ported colours: every study's four values against the
   handoff's own table, the side the panel's light picks, that every style
   draws the theme's inks under the default setting, and that the rescue moves
@@ -786,17 +776,24 @@ What the checks cover:
 ### Styles redesigned in 3D
 
 Doctor Biz decided on 2026-12-27 that the 3D version of a style is its design.
-Every style is being redesigned in 3D. When a style's 3D version
-lands, update its handoff design to match. Do not hold the 3D version to the old
-geometry.
+All seventy-six styles are redesigned in 3D, on the camera and solids in
+`crates/spaceport-sidebar/src/ambient/space.rs`. Do not hold one to the flat
+geometry its handoff package describes.
 
-- Redesigned so far: Phase Lock, Xenotype, Beacon, Fleet Weather and Garden. No parity package covers them.
-- The parity packages cover the Duty Cycle, Far Reach, Night Shift and Nearfield.
-  When you redesign one of their styles, update its package and fixtures in the
-  same piece of work, so `just ambient-parity` checks the new design.
+- The [3D review page](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-3d/)
+  runs each style live beside the version it replaced. Build it with
+  `scripts/ambient-review/build.sh`.
+- The mockups above show the flat designs.
+- The handoff packages still describe the flat designs. Their fixtures need
+  regenerating from the 3D versions before parity means anything again.
 - A style that reads the fleet keeps what it says about the agents.
 
 ### Golden parity with the handoff's comparator
+
+**Every style this covers has since been redesigned in 3D, so a run against the
+original packages now fails by design.** Use it only with a package whose
+`core.js` and fixtures were rewritten to match the 3D version. The rest of this
+section describes how the comparison works.
 
 The Duty Cycle, Far Reach, Night Shift and Nearfield ports are checked against
 the handoff's own geometry rather than against a translation of it.
@@ -856,15 +853,13 @@ cargo test --release --locked -p spaceport-sidebar --test ambient_cost \
 
 The Nearfield's ten have their own row-per-study measurement beside it,
 `what_a_frame_of_each_nearfield_study_costs`, taken per study as the family
-landed; Keel is the family's slowest at 0.69 ms mean at 232 x 780.
+landed; Chit is the family's slowest at 0.84 ms mean at 232 x 780.
 
 The budget is the handoff's own, about 2 ms a frame at 232 x 780, which at the
 ambient rate is a little over a tenth of one core. The measurement asserts
 nothing about time — a busy machine must not fail a build — so the report is what
-is read. On the machine that ported the families the slowest study was
-`Sounding`, at 0.85 ms on a quiet run and 1.29 ms with the machine loaded, with
-`Selvage` and `Tempest` next and every other study under a millisecond: the
-smallest headroom any of the thirty-seven left was 0.71 ms of the 2 ms budget.
+is read. On an otherwise quiet run on 2026-12-28 the slowest of the thirty-seven
+was `Stillwater`, at 1.07 ms, which leaves 0.93 ms of the 2 ms budget.
 A study that comes near it is one to cache its fixed geometry for before tuning
 anything else.
 
