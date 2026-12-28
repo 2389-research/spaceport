@@ -1,35 +1,77 @@
-//! Brocade as the handoff measures it: the peaks of its own draw list, and
-//! the weave growing course by course turning with the loop and with the fleet.
+//! Brocade's loom: the shuttle only flies through an open shed with the beater
+//! back, the cloth's pattern repeats with the loop, a course beaten home joins
+//! the cloth it is packed against, and a frame keeps to its budget.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+use super::super::tests::depth::keeps_to_budget;
+use super::*;
+use crate::ambient::space::{dot, sub};
 
-use super::super::frame;
-use super::super::tests::{peaks, shift, shot};
+const FRAMES: usize = 1_440;
 
-/// The study's index in the handoff's order.
-const STUDY: usize = 6;
-
-/// The handoff's own counts for this study, from the `counts.json` it ships
-/// beside the frames: the most commands it draws, the quads and paths among
-/// them, and the points those paths are built from.
-const HANDOFF: [usize; 4] = [1000, 785, 307, 999];
-
-#[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    peaks(STUDY, 8).held_to(HANDOFF);
+fn loom(step: usize) -> Loom {
+    let t = (step % FRAMES) as f32 / FRAMES as f32;
+    Loom::at(t, 0.5, 440., 12)
 }
 
 #[test]
-fn the_figure_turns_with_the_loop() {
-    let opened = shot(STUDY, 240., 900., 0., &[]);
-    assert_ne!(opened, shot(STUDY, 240., 900., 3., &[]));
-    assert_ne!(opened, shot(STUDY, 240., 900., 6.9, &[]));
+fn a_frame_keeps_to_the_layers_budget() {
+    keeps_to_budget(6, 4_800, 24_000);
 }
 
-/// The study is drawn from the fleet: a room with a shift in it is not the room
-/// a panel with nobody in it draws.
 #[test]
-fn the_room_draws_what_its_shift_is_doing() {
-    let drawn = frame(STUDY, 240., 640., 2., &[], &shift(13));
-    assert!(drawn.draws.len() > 1);
+fn the_shuttle_crosses_an_open_shed_with_the_beater_back() {
+    for step in 0..FRAMES {
+        let now = loom(step);
+        if now.shuttle().abs() < CLOTH {
+            assert!(now.shed().abs() > 8., "{} at {step}", now.shed());
+            assert!(now.beater() < 5., "{} at {step}", now.beater());
+        }
+    }
+}
+
+#[test]
+fn nothing_jumps_from_one_pick_to_the_next() {
+    for step in 0..FRAMES {
+        let (now, next) = (loom(step), loom(step + 1));
+        let moved = [
+            now.shed() - next.shed(),
+            now.beater() - next.beater(),
+            now.shuttle() - next.shuttle(),
+        ];
+        for by in moved {
+            assert!(by.abs() < 8., "{moved:?} at {step}");
+        }
+    }
+}
+
+/// A loop lays exactly one motif, so the cloth it ends on is the one it began.
+#[test]
+fn the_motif_repeats_with_the_picks_of_a_loop() {
+    let floats = |k: usize, i: usize| {
+        Loom::floats(
+            3. * (k as f32 + 0.5) / FLOATS as f32,
+            (i as f32 + 0.5) / PICKS as f32,
+        )
+    };
+    for i in 0..PICKS {
+        let row: Vec<bool> = (0..FLOATS).map(|k| floats(k, i)).collect();
+        let later: Vec<bool> = (0..FLOATS).map(|k| floats(k, i + PICKS)).collect();
+        assert_eq!(row, later, "course {i}");
+        assert!(row.iter().any(|&f| !f), "course {i} is all float");
+    }
+}
+
+/// The cloth is one unbroken surface from the fell to its roller.
+#[test]
+fn the_cloth_keeps_its_length_round_the_beam() {
+    let now = loom(0);
+    let steps = 200;
+    let long = now.length();
+    let mut walked = 0.;
+    for n in 0..steps {
+        let at = |n: usize| now.cloth(0., long * n as f32 / steps as f32);
+        let step = sub(at(n + 1), at(n));
+        walked += dot(step, step).sqrt();
+    }
+    assert!((walked - long).abs() < 0.5, "{walked} of {long}");
 }
