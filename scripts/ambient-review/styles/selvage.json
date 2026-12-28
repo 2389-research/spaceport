@@ -1,0 +1,28 @@
+{
+  "id": "selvage",
+  "name": "Selvage",
+  "lede": "Two hoops are strung with straight lines. As one hoop turns against the other, the lines wind down to a narrow waist and open again, while a shuttle circles with its thread behind it.",
+  "depth": [
+    "Every line is perfectly straight. The curve comes from the twist alone.",
+    "You see down into the upper hoop, and through to the lines behind.",
+    "The shuttle goes round behind the lines and comes back in front."
+  ],
+  "beats": [
+    [
+      "Open drum",
+      0
+    ],
+    [
+      "Winding down",
+      3
+    ],
+    [
+      "Narrowest",
+      6
+    ],
+    [
+      "Opening",
+      9
+    ]
+  ]
+}
