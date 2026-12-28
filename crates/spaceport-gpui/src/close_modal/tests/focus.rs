@@ -188,6 +188,10 @@ fn the_warning_is_the_dialogs_accessible_description(cx: &mut TestAppContext) {
         warning.unwrap(),
         "the warning is the dialog's description"
     );
+    assert!(
+        tree["active_descendant_focus"].is_null(),
+        "on open the dialog node holds focus, so a reader reads its description"
+    );
 
     // The agent starts working: the warning and the description change with
     // it (GPUI rebuilds the tree each frame; it cannot announce it).

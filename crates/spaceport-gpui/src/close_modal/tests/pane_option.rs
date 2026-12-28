@@ -66,19 +66,33 @@ fn only_when_busy_is_a_pane_only_checkbox_and_a_refused_close_saves_nothing(
             view.dismiss_menu(window, cx);
             view.open_close_confirmation(Command::ClosePane, window, cx);
             assert!(!ticked(view));
+            // Space does nothing from Cancel, the safe default: the box it
+            // would tick is not the stop the keyboard holds.
             view.close_confirmation_key(&key("space"), window, cx);
-            assert!(ticked(view));
-            // Space ticks the box without closing the pane or moving the
-            // keyboard off Cancel, the safe default.
-            assert_eq!(view.menu.page, Some(Page::ConfirmClose));
+            assert!(!ticked(view), "Space on Cancel ticks nothing");
+            assert_eq!(
+                view.menu.page,
+                Some(Page::ConfirmClose),
+                "and closes nothing"
+            );
             assert_eq!(focused(view), CloseStop::Cancel);
             // Tab walks the dialog's stops: Cancel, the checkbox and Close,
-            // and wraps back to Cancel. The box keeps what Space set.
+            // and wraps back to Cancel.
             view.close_confirmation_key(&key("tab"), window, cx);
             assert_eq!(focused(view), CloseStop::OnlyWhenBusy);
-            assert!(ticked(view), "Tab moves the keyboard, not the box");
+            // Space on the checkbox stop ticks it, without closing the pane
+            // or moving the keyboard off the stop.
+            view.close_confirmation_key(&key("space"), window, cx);
+            assert!(ticked(view));
+            assert_eq!(
+                view.menu.page,
+                Some(Page::ConfirmClose),
+                "Space on the checkbox closes nothing"
+            );
+            assert_eq!(focused(view), CloseStop::OnlyWhenBusy);
             view.close_confirmation_key(&key("tab"), window, cx);
             assert_eq!(focused(view), CloseStop::Confirm);
+            assert!(ticked(view), "Tab moves the keyboard, not the box");
             view.close_confirmation_key(&key("tab"), window, cx);
             assert_eq!(focused(view), CloseStop::Cancel);
             // Shift-Tab walks back, and the arrows walk the same stops.

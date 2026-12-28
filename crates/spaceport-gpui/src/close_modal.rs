@@ -721,7 +721,18 @@ impl SpaceportWindow {
             "tab" => self.step_close_focus(event.keystroke.modifiers.shift, cx),
             "left" => self.step_close_focus(true, cx),
             "right" => self.step_close_focus(false, cx),
-            "space" => self.toggle_only_when_busy(cx),
+            // Space ticks the "do not ask again" box while the keyboard
+            // holds that stop, and does nothing from the buttons.
+            "space" => {
+                if self
+                    .menu
+                    .close
+                    .as_ref()
+                    .is_some_and(|close| close.focused == CloseStop::OnlyWhenBusy)
+                {
+                    self.toggle_only_when_busy(cx);
+                }
+            }
             // Cancel is the default, so Enter confirms only from the
             // destructive button and cancels from any other stop.
             "enter" => {
@@ -855,7 +866,9 @@ impl SpaceportWindow {
 
     /// The Cancel button of the close dialog: the default stop, so Enter on it
     /// closes nothing. While the dialog's keyboard holds it, it draws the
-    /// chrome's focus ring and reports itself as the focused stop.
+    /// chrome's focus ring. It claims no active descendant: on open the
+    /// dialog's own node holds focus, so a screen reader reads the dialog's
+    /// name and its warning description before it hears any button.
     fn close_cancel_stop(&self, focused: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         let theme = &self.theme;
         let ring = stop_ring(theme, focused);
@@ -864,7 +877,6 @@ impl SpaceportWindow {
             .debug_selector(|| "close-cancel".into())
             .role(Role::Button)
             .aria_label(fl!("close-modal-cancel"))
-            .when(focused, |stop| stop.aria_active_descendant())
             .px(px(12.))
             .py(px(6.))
             .rounded(px(crate::config::corners::CONTROL))

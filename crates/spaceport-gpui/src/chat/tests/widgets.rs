@@ -116,6 +116,39 @@ fn typing_and_enter_in_a_widget_preserve_the_composer_and_draft_action_appends(
     });
 }
 
+/// A pick on a card's choice strip hands the keyboard back to the composer:
+/// the strip takes focus when clicked (it is a tab stop for its arrows), and
+/// the person keeps typing where they were.
+#[gpui::test]
+fn a_choice_pick_in_a_widget_card_hands_the_keyboard_back_to_the_composer(cx: &mut TestAppContext) {
+    let (view, _peer, cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let body = card(
+        r#"{"components":[{"type":"choice","id":"view","label":"View","options":["A","B"]}]}"#,
+    );
+    let _stream = attach_with(
+        &view,
+        &program,
+        snapshot(cursor(1, 0), vec![agent(1, &body)]),
+        cx,
+    );
+    let composer = view.read_with(cx, |view, _| {
+        view.chats.pane("w1:p1").unwrap().composer.clone().unwrap()
+    });
+    cx.update(|window, cx| {
+        let focus = composer.read(cx).focus.clone();
+        window.focus(&focus, cx);
+    });
+    poll(&view, &program, cx);
+    click(cx, "widget-w1:p1-1-0-0-1");
+    cx.update(|window, cx| {
+        assert!(
+            composer.read(cx).focus.is_focused(window),
+            "the pick handed the keyboard back to the composer"
+        );
+    });
+}
+
 #[gpui::test]
 fn a_read_only_mirror_allows_local_choices_but_never_sends(cx: &mut TestAppContext) {
     let (view, _peer, cx) = open(cx, ConnectTarget::Local);
