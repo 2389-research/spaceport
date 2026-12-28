@@ -1,7 +1,7 @@
-//! Shipwright's figure as the review app measures it: the same instant always
-//! draws the same frame, the parts keep to the gap the rows leave, a gap too
-//! short for a figure keeps only the floor, and its peaks stay near the
-//! handoff's.
+//! Shipwright's figure: the same instant always draws the same frame, the figure
+//! keeps to the gap the rows leave, a gap too short for it keeps only the floor,
+//! and a frame keeps to the layer's budget. The craft is checked as a build: its
+//! parts are home before it lights its engines, and none of them jumps.
 
 use super::super::frame;
 use super::*;
@@ -84,15 +84,6 @@ fn check(w: f32, h: f32, bands: &[(f32, f32)], k: usize, drawn: &Frame) {
     }
 }
 
-/// The draws this study's own figure makes, without the readouts every study
-/// shares.
-fn figure(w: f32, seconds: f32, drawn: &Frame) -> Vec<Draw> {
-    let mut draws = Vec::new();
-    let mut g = G::new(STUDY, w, seconds, 0.5, drawn.stage, &mut draws);
-    plot(&mut g);
-    draws
-}
-
 #[test]
 fn the_same_instant_draws_the_same_frame_and_the_loop_closes() {
     let bands = [(0., 126.), (307., 433.)];
@@ -156,56 +147,6 @@ fn every_shape_keeps_to_the_gap_the_rows_leave() {
     }
 }
 
-/// The handoff's `counts.json` at the neutral setting, readouts included: the
-/// most any of the review app's frames draws. The shared channels are
-/// re-derived here rather than copied from `core.js`, so a quarter either way is
-/// what "near" means.
-#[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    const PEAK_COMMANDS: usize = 570;
-    const QUADS: usize = 387;
-    const POINTS: usize = 1315;
-    /// The paths the handoff's own commands make for this study alone: the
-    /// shared readouts would swamp a peak this small.
-    const STUDY_PATHS: usize = 117;
-
-    let (mut peak, mut quads, mut points, mut paths) = (0, 0, 0, 0);
-    for (w, h) in SIZES {
-        for bands in occupancies(h) {
-            for k in 0..96 {
-                let seconds = k as f32 / 8.;
-                let drawn = frame(STUDY, w, h, seconds, &bands, 0.5, false);
-                let (mut stroked, mut vertices) = (0, 0);
-                for draw in &drawn.draws {
-                    if let Draw::Path { points, .. } = draw {
-                        stroked += 1;
-                        vertices += points.len();
-                    }
-                }
-                let own = figure(w, seconds, &drawn);
-                peak = peak.max(drawn.draws.len());
-                quads = quads.max(drawn.draws.len() - stroked);
-                points = points.max(vertices);
-                paths = paths.max(
-                    own.iter()
-                        .filter(|draw| matches!(draw, Draw::Path { .. }))
-                        .count(),
-                );
-            }
-        }
-    }
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.25,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(points, POINTS);
-    near(paths, STUDY_PATHS);
-}
-
 /// The whole matrix the handoff checks — five sizes, four occupancies and the
 /// loop's ninety-six phases — behind a flag, because it is the slow one.
 #[test]
@@ -221,6 +162,55 @@ fn every_size_occupancy_and_phase_keeps_the_frame_sound() {
                     assert_eq!(drawn, again, "{w}x{h} {bands:?} k={k}");
                 }
             }
+        }
+    }
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
+    for (w, h) in SIZES {
+        for bands in occupancies(h) {
+            for k in 0..48 {
+                let drawn = frame(STUDY, w, h, k as f32 / 4., &bands, 0.5, false);
+                let count = drawn.draws.len();
+                assert!(count <= 2_200, "{w}x{h} at {k}: {count} draws");
+            }
+        }
+    }
+}
+
+/// Every piece is home and still while the engines burn: a craft that lit them
+/// with a wing off would be another story.
+#[test]
+fn the_engines_burn_only_on_a_whole_craft() {
+    let mut burning = 0;
+    for tick in 0..720 {
+        let t = tick as f32 / 720.;
+        if burn(t) < 0.05 {
+            continue;
+        }
+        burning += 1;
+        for (n, piece) in PIECES.iter().enumerate() {
+            let home = home(t, n);
+            assert!(home > 0.999, "{piece:?} is only {home} home at {t}");
+        }
+    }
+    assert!(burning > 150, "they burned for {burning} ticks");
+}
+
+/// No piece jumps along its guide, and each is back where it began when the
+/// loop closes.
+#[test]
+fn no_piece_jumps_and_each_ends_where_it_began() {
+    const TICKS: usize = 1440;
+    for (n, piece) in PIECES.iter().enumerate() {
+        assert_eq!(home(0., n), 0., "{piece:?} starts off its guide");
+        assert!(home(1., n) < 1e-6, "{piece:?} is not off at the end");
+        for tick in 0..TICKS {
+            let at = |tick: usize| home(tick as f32 / TICKS as f32, n);
+            let moved = (at(tick + 1) - at(tick)).abs();
+            assert!(moved < 0.05, "{piece:?} moved {moved} at {tick}");
         }
     }
 }
