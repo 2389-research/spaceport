@@ -7,10 +7,8 @@ use super::*;
 use crate::ambient::draw::Part;
 
 /// The part the family shares rather than any study's manifest owning it: the
-/// haze the bench's `dust` lays over a room, which any scene may draw. A frame
-/// holds it only where the study draws it, so a scene that lays a haze of its own
-/// names the part in its row — Buoyancy's debris field is the same atmosphere,
-/// drawn by the study.
+/// clouds, haze and weather about a figure, which any scene may draw. Buoyancy
+/// names it in its row all the same, since the cloud deck is part of its story.
 const ATMOSPHERE: Part = Part::Atmosphere;
 
 /// Each of the twenty studies in the handoff's order, with its name and the

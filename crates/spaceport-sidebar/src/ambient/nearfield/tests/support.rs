@@ -221,43 +221,6 @@ fn the_decorative_primitives_draw_what_the_handoff_draws() {
         }
         other => panic!("{other:?}"),
     }
-    // The dust the handoff scatters over the gap, from its own fixed salt: five
-    // motes and the rule through the first.
-    let mut motes = Vec::new();
-    bench::dust(&mut drawing(&mut motes, 0.), bench, 5, 7);
-    assert_eq!(motes.len(), 6, "{motes:?}");
-    assert!(motes.iter().all(|mote| mote.part() == Part::Atmosphere));
-    // The first mote is the handoff's own: `core.js` scatters it 48.015 across and
-    // 44.7184 down a 100 by 140 half-gap, 2.4 across, breathing at 0.34658462 of
-    // its peak in the muted ink.
-    let (x, y, w, alpha, ink) = match &motes[0] {
-        Draw::Quad {
-            x,
-            y,
-            w,
-            alpha,
-            ink,
-            ..
-        } => (*x, *y, *w, *alpha, *ink),
-        other => panic!("{other:?}"),
-    };
-    // The frame is composed in a 232 by 640 panel, so the gap's middle is at 116.
-    let stage = stage::stage_span_retaining_in(248., 232., 640., &[], false, None, None);
-    assert!(
-        (x + w / 2. - (stage.x + 48.015)).abs() < 1e-3,
-        "the mote's x: {x}"
-    );
-    assert!(
-        (y + w / 2. - (stage.y + 44.7184)).abs() < 1e-3,
-        "the mote's y: {y}"
-    );
-    assert!((w - 2.4).abs() < 1e-5, "the mote's width: {w}");
-    assert_eq!(ink, Ink::Muted, "every seventh mote is the muted ink");
-    let breathed = 0.13 + (0.16 + 0.24 * f64::from(counted.load())) * peak(0.);
-    assert!(
-        (f64::from(alpha) - 1.13 * breathed * glow).abs() < 1e-5,
-        "the mote's breath: {alpha}"
-    );
 }
 
 /// The scale a lengthwise machine lays its marks down: one mark for each counted

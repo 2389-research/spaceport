@@ -45,7 +45,7 @@
 
 use super::{
     census::{Census, Unit},
-    draw::{G, Ink, Part},
+    draw::{G, Ink},
     space::Space,
     stage,
 };
@@ -716,39 +716,6 @@ pub(super) fn ticks(
         let at = loc(g, bench, (j as f64 + 0.5) / n as f64, j);
         mark(g, bench, at, r, marks.get(j), 1.);
     }
-}
-
-/// The haze a scene lays behind its figure: `n` motes scattered over the gap by a
-/// fixed salt, each breathing on the loop and drifting as the fleet takes up
-/// work, with a rule through every twenty-first one.
-pub(super) fn dust(g: &mut G, bench: Bench, n: usize, salt: i32) {
-    let (across, down) = (bench.across(), bench.down());
-    let (q, load) = (turn(g), bench.load());
-    g.part(Part::Atmosphere, |g| {
-        for j in 0..n {
-            let j = j as i32;
-            let drift = f64::from(j) * 1.42 + q;
-            let at = (
-                (2. * seed(j, salt) - 1.) * (across - 3.) + 3. * drift.sin(),
-                (2. * seed(j, salt + 1) - 1.) * (down - 4.) + 4. * drift.cos(),
-            );
-            let r = if j % 17 != 0 { 1.15 } else { 2.4 };
-            let a = 0.13 + (0.16 + 0.24 * load) * peak(f64::from(j) * 2. - q * 2.);
-            let ink = if j % 7 != 0 { Ink::Primary } else { Ink::Muted };
-            dot(g, bench, at, r, a, ink);
-            if j % 21 == 0 {
-                line(
-                    g,
-                    bench,
-                    (at.0 - 3., at.1),
-                    (at.0 + 3., at.1),
-                    0.4,
-                    0.8,
-                    Ink::Muted,
-                );
-            }
-        }
-    });
 }
 
 /// The point `r` from `at` at `angle` radians from the positive x axis, in local
