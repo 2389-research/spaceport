@@ -108,9 +108,6 @@ pub(crate) struct BriefingSurface {
     /// The combined roster and detail surface, with the row identity the list
     /// keeps between frames.
     roster: RosterDetail,
-    /// Briefing's own single-choice pick for the chosen row's pending question,
-    /// kept only while that row asks that question.
-    pub(super) question_choice: question::Choice,
     /// What holds the keyboard while Briefing covers the terminal, so the
     /// window's own keys reach this surface and not the hidden pane.
     focus: FocusHandle,
@@ -155,7 +152,6 @@ impl BriefingSurface {
             restored_drawn: false,
             visit: VisitController::default(),
             roster: RosterDetail::default(),
-            question_choice: question::Choice::default(),
             focus,
             notice: None,
             #[cfg(test)]
@@ -263,13 +259,6 @@ impl BriefingSurface {
     #[cfg(test)]
     pub(crate) fn drawn_for_test(&self) -> DrawnFrame {
         (self.roster.drawn_rows(), self.roster.detail_bounds())
-    }
-
-    /// The option Briefing's own question block marks for `field`, for a test
-    /// to read the pick a click or key made.
-    #[cfg(test)]
-    pub(crate) fn question_choice_for_test(&self, field: &str) -> Option<String> {
-        self.question_choice.picked(field).map(str::to_owned)
     }
 }
 

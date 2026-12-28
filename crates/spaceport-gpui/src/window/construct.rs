@@ -118,6 +118,7 @@ impl SpaceportWindow {
             bell: crate::bell::Bell::default(),
             blink_asked: crate::terminal_painter::BlinkAsked::default(),
             bounds: Bounds::default(),
+            briefing_draft: Default::default(),
             briefing_return: Default::default(),
             briefing_surface: None,
             browser,

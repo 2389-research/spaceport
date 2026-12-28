@@ -93,9 +93,6 @@ briefing-question-heading = Original question
 briefing-question-required = { $field } (required)
 # A kind of field this window cannot show; $kind is the agent's own name.
 briefing-question-unsupported = This question asks for { $kind }, which this window cannot show. Answer it in the agent's terminal.
-# A field this read-only block draws no control for, because it marks only
-# single choices and the chat owns every answer.
-briefing-question-not-select = Only a single choice can be marked in Briefing. Answer this field in the chat.
 
 # The detail's name for a screen reader: the agent, what it asks now, and the
 # interval it shows.
