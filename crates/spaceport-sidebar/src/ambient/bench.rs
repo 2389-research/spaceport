@@ -51,6 +51,8 @@ use super::{
 };
 use spaceport_client::protocol::AgentStatus;
 
+pub(super) mod solid;
+
 /// A full turn in radians: `core.js`'s `T`. Every angle in a study is a share of
 /// it, so the loop closes without a seam.
 pub(super) const TURN: f64 = std::f64::consts::TAU;
@@ -394,10 +396,6 @@ pub(super) fn path(g: &mut G, bench: Bench, points: &[(f64, f64)], a: f64, width
 
 /// The solids of `space` drawn in the bench's own frame, at the opacity the
 /// fleet's load leaves them: how a study in 3D sits in a bay.
-#[allow(
-    dead_code,
-    reason = "2026-12-28: the families still to be rebuilt in 3D draw through this"
-)]
 pub(super) fn show(g: &mut G, bench: Bench, space: Space) {
     let census = bench.census;
     space

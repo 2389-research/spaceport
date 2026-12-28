@@ -3,42 +3,10 @@
 //! the whole loop.
 
 use super::*;
+use crate::ambient::bench::solid::tests::marks;
 
 /// The studies rebuilt in 3D.
 const SOLID: &[usize] = &[0, 1, 2];
-
-/// How many marks of `status` a frame shows, told by the silhouette
-/// [`mark`](crate::ambient::bench::mark) gives that state and no glow has.
-fn marks(drawn: &Frame, status: AgentStatus) -> usize {
-    let ink = crate::ambient::bench::status_ink(status);
-    let strokes = |sides: usize| {
-        let inside = |p: &(f32, f32)| {
-            (0. ..=2. * drawn.stage.x).contains(&p.0)
-                && (drawn.stage.top..=drawn.stage.bottom).contains(&p.1)
-        };
-        drawn
-            .draws
-            .iter()
-            .filter(|draw| {
-                matches!(draw, Draw::Path { points, width, ink: found, .. }
-                    if *found == ink && *width > 0. && points.len() == sides && points.iter().all(inside))
-            })
-            .count()
-    };
-    match status {
-        AgentStatus::Working => strokes(3),
-        AgentStatus::Idle => strokes(2),
-        AgentStatus::Done => strokes(5),
-        // The two bars of a pause, each far taller than it is wide.
-        AgentStatus::Blocked => {
-            let bars = drawn.draws.iter().filter(|draw| {
-                matches!(draw, Draw::Quad { w, h, ink: found, .. } if *found == ink && *h > 2. * w)
-            });
-            bars.count() / 2
-        }
-        AgentStatus::Unknown => 0,
-    }
-}
 
 #[test]
 fn every_counted_agent_keeps_its_mark_in_the_gap_all_loop() {
