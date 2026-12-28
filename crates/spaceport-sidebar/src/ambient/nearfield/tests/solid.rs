@@ -4,12 +4,9 @@
 use super::*;
 use crate::ambient::bench::solid::tests::every_agent_shows;
 
-/// The studies rebuilt in 3D.
-const SOLID: &[usize] = &[0, 1, 2, 3, 4];
-
 #[test]
 fn every_counted_agent_keeps_its_mark_in_the_gap_all_loop() {
-    for &i in SOLID {
+    for i in ported() {
         every_agent_shows(i, |(w, h), seconds, bands, fleet| {
             frame(i, w, h, seconds, bands, fleet)
         });

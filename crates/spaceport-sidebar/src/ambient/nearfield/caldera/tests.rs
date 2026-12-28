@@ -1,236 +1,105 @@
-//! Caldera's frames against the handoff's own: the peaks its `counts.json` records
-//! for Caldera.
-//!
-//! The dump `core.js`'s `compare.cjs` reads is the family's one, in
-//! `ambient::tests::parity`. What Caldera promises by itself — the counts and the
-//! shapes only its own index draws — is the tests beside it.
+//! Caldera's lake: the creature swims round it without a jump and keeps to the
+//! crater, rears up only for a fleet with work in hand, the breach lets the river
+//! out, and the beacons stand apart.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-
-use super::super::frame;
-use super::super::tests::support::{HANDOFF_COUNTS, ink};
-use super::super::tests::{Peaks, shift, uniform};
-use crate::ambient::draw::{Draw, Frame, Ink, Part};
+use super::super::tests::{shift, solid::keeps_to_budget, uniform};
+use super::*;
+use crate::ambient::nearfield::frame;
 use spaceport_client::protocol::AgentStatus;
+use spaceport_settings::AmbientOrnaments;
 
-/// Caldera's place in the handoff's order.
-const CALDERA: usize = 7;
+/// The heights of the rooms a sidebar gives a crater.
+const ROOMS: [f32; 3] = [230., 300., 460.];
+const FRAMES: usize = 720;
 
-/// Caldera's row of the handoff's `counts.json`: the most commands it draws, the
-/// quads, paths, strokes and fills among them, the points those paths are built
-/// from, and the longest path.
-const HANDOFF: [usize; 7] = HANDOFF_COUNTS[CALDERA];
+fn at(share: f32, rear: f32, high: f32) -> Crater {
+    Crater::at(share, 0.6, (rear, 0.5), (0, high))
+}
 
-/// The strict ceilings the slice holds the family to, whatever the handoff's own
-/// maxima: a study that crossed one of these would cost the sidebar more than a
-/// frame of it is worth.
-const CEILING: (usize, usize) = (2_000, 20_000);
+fn apart(a: V3, b: V3) -> f32 {
+    let off = sub(a, b);
+    dot(off, off).sqrt()
+}
 
-/// Every peak the handoff counts for Caldera, named in [`HANDOFF`]'s order,
-/// against the handoff's own and then against the ceilings.
 #[test]
-fn the_peaks_stay_within_the_handoffs_own_counts() {
-    let peaks = Peaks::of(CALDERA, 4);
-    for (found, handoff, what) in [
-        (peaks.commands, HANDOFF[0], "commands"),
-        (peaks.quads, HANDOFF[1], "quads"),
-        (peaks.paths, HANDOFF[2], "paths"),
-        (peaks.strokes, HANDOFF[3], "strokes"),
-        (peaks.fills, HANDOFF[4], "fills"),
-        (peaks.vertices, HANDOFF[5], "vertices"),
-        (peaks.longest, HANDOFF[6], "longest path"),
-    ] {
-        assert!(
-            found <= handoff,
-            "{found} {what} against the handoff's {handoff}"
-        );
+fn a_frame_keeps_to_the_layers_budget() {
+    keeps_to_budget(7, 5_600, 24_000);
+}
+
+#[test]
+fn the_creature_swims_without_a_jump_and_keeps_to_the_lake() {
+    for step in 0..FRAMES {
+        let [now, next] = [step, step + 1].map(|n| at(n as f32 / FRAMES as f32, 0., 460.).spine());
+        for (k, (a, b)) in now.iter().zip(&next).enumerate() {
+            assert!(apart(*a, *b) < 1.5, "knot {k} jumped at {step}");
+            assert!(a[0].hypot(a[1]) < LAKE, "knot {k} is ashore at {step}");
+        }
+        assert!(now[0][2] > 0., "its eyes went under at {step}");
+        assert!(now.iter().any(|p| p[2] < -2.), "it floats at {step}");
     }
-    assert!(
-        peaks.commands < CEILING.0,
-        "{} commands against the {CEILING:?} ceiling",
-        peaks.commands
-    );
-    assert!(
-        peaks.vertices < CEILING.1,
-        "{} vertices against the {CEILING:?} ceiling",
-        peaks.vertices
-    );
 }
 
-/// The peaks are the handoff's own order, not a quiet walk of the matrix: a frame
-/// of Caldera draws well over half of what the handoff counts for it.
 #[test]
-fn the_matrix_reaches_the_handoffs_own_order_of_magnitude() {
-    let peaks = Peaks::of(CALDERA, 8);
-    assert!(
-        peaks.commands * 2 > HANDOFF[0],
-        "{} commands is a narrower walk than the handoff's {}",
-        peaks.commands,
-        HANDOFF[0]
-    );
+fn reared_it_stands_over_the_rim_and_in_the_gap() {
+    for high in ROOMS {
+        for step in 0..48 {
+            let crater = at(step as f32 / 48., 1., high);
+            let head = crater.spine()[0];
+            assert!(head[2] > 1.4 * CREST, "only {} up", head[2]);
+            let (_, y) = seen(crater.pose.place(head)).0;
+            assert!(y.abs() < f64::from(0.5 * high), "{y} in {high}");
+        }
+    }
 }
 
-/// What Caldera's bed draws: sections of one profile ruled together, a vent that
-/// opens through the reveal, and the roster's scale along its receiving edge.
-/// The wide panel draws fewer commands than the sidebar, as the handoff's own
-/// counts do, because the bed's seamarch shortens rather than stretching.
+/// Only a fleet with something working or finished opens the reveal, so a still
+/// one leaves the creature in its lake.
 #[test]
-fn the_bed_is_the_sections_ruled_together() {
-    let sidebar = frame(CALDERA, 232., 780., 3., &[], &shift(13));
-    let wide = frame(CALDERA, 400., 780., 3., &[], &shift(13));
-    let figure = |drawn: &Frame| {
-        drawn
-            .draws
-            .iter()
-            .filter(|draw| draw.part() == Part::Figure)
-            .count()
+fn a_still_fleet_does_not_wake_it() {
+    let drawn = |status, seconds| {
+        let fleet = uniform(6, status);
+        frame(7, 232., 480., seconds, &[], &fleet).draws.len()
     };
-    assert!(
-        figure(&sidebar) > 200,
-        "{} draws of figure",
-        figure(&sidebar)
-    );
-    assert!(figure(&wide) < figure(&sidebar), "the wide panel drew more");
-    let mut strokes = 0;
-    let mut fills = 0;
-    for draw in &sidebar.draws {
-        if let Draw::Path { width, .. } = draw {
-            if *width > 0. {
-                strokes += 1;
-            } else {
-                fills += 1;
+    let woken = drawn(AgentStatus::Working, 7.6);
+    assert!(woken > drawn(AgentStatus::Blocked, 7.6) + 100);
+    assert!(woken > drawn(AgentStatus::Working, 1.) + 100);
+}
+
+/// The breach is open to the lake's own level, so the river never climbs.
+#[test]
+fn the_river_runs_down_all_the_way() {
+    let crater = at(0.2, 0., 460.);
+    let mut last = f32::MAX;
+    for n in 4..=60 {
+        let up = crater.course(n as f32 / 60., 0.)[2];
+        assert!(up <= last + 2.5, "climbs to {up} at {n}");
+        last = last.min(up);
+    }
+    let wall = crater.rise(RIM, BREACH + 0.5 * TAU);
+    assert!(wall > 0.6 * CREST, "the far wall is {wall}");
+}
+
+#[test]
+fn the_beacons_stand_apart() {
+    for high in ROOMS {
+        for n in [2, 13, 40] {
+            let crater = at(0.3, 0., high);
+            let lamps: Vec<_> = (0..n).map(|j| seen(crater.lamp(j, n)).0).collect();
+            for (j, a) in lamps.iter().enumerate() {
+                for (k, b) in lamps.iter().enumerate().skip(j + 1) {
+                    let apart = (a.0 - b.0).hypot(a.1 - b.1);
+                    assert!(apart > 4.5, "{j} and {k} of {n}: {apart} in {high}");
+                }
             }
         }
     }
-    assert!(strokes > fills, "{strokes} strokes against {fills} fills");
 }
 
-/// How hard the fleet is working sharpens the relief, so a working room draws a
-/// higher field than an idle one at the same instant.
 #[test]
-fn a_working_room_draws_a_sharper_field_than_an_idle_one() {
-    let idle = frame(
-        CALDERA,
-        232.,
-        780.,
-        3.,
-        &[],
-        &uniform(20, AgentStatus::Idle),
-    );
-    let working = frame(
-        CALDERA,
-        232.,
-        780.,
-        3.,
-        &[],
-        &uniform(20, AgentStatus::Working),
-    );
-    assert_ne!(idle, working, "the field drew the same bed");
-    let light = |drawn: &Frame| {
-        drawn
-            .draws
-            .iter()
-            .skip(1)
-            .map(|draw| match draw {
-                Draw::Quad { alpha, .. } | Draw::Path { alpha, .. } => *alpha,
-            })
-            .sum::<f32>()
-    };
-    assert!(
-        light(&working) > light(&idle),
-        "a working bed drew less light than a still one"
-    );
-}
-
-/// The reveal opens a crater and throws fragments: the frame at Caldera's own
-/// second draws more commands than the same bed with the reveal shut.
-#[test]
-fn the_reveal_opens_the_vent() {
-    let shut = frame(
-        CALDERA,
-        232.,
-        780.,
-        0.,
-        &[],
-        &uniform(20, AgentStatus::Idle),
-    );
-    let open = frame(
-        CALDERA,
-        232.,
-        780.,
-        7.5,
-        &[],
-        &uniform(20, AgentStatus::Working),
-    );
-    assert!(
-        open.draws.len() > shut.draws.len(),
-        "the crater drew {} commands against the still bed's {}",
-        open.draws.len(),
-        shut.draws.len()
-    );
-}
-
-/// Height adds slices behind the ridge and width adds profile samples: the bed
-/// grows a section per four units of room, and a panel the room rather than the
-/// width scales draws one sample per nine of the gap's width across.
-#[test]
-fn height_adds_slices_and_width_adds_samples() {
-    let longest = |drawn: &Frame| {
-        drawn
-            .draws
-            .iter()
-            .filter_map(|draw| match draw {
-                Draw::Path { points, .. } => Some(points.len()),
-                Draw::Quad { .. } => None,
-            })
-            .max()
-            .unwrap_or(0)
-    };
-    let short = frame(CALDERA, 232., 640., 3., &[], &shift(13));
-    let tall = frame(CALDERA, 232., 900., 3., &[], &shift(13));
-    let narrow = frame(CALDERA, 232., 385., 3., &[], &shift(13));
-    let wide = frame(CALDERA, 900., 385., 3., &[], &shift(13));
-    assert!(
-        tall.draws.len() > short.draws.len(),
-        "a taller bed drew {} commands against {}",
-        tall.draws.len(),
-        short.draws.len()
-    );
-    assert!(
-        longest(&wide) > longest(&narrow),
-        "a wider bed drew {} points a section against {}",
-        longest(&wide),
-        longest(&narrow)
-    );
-}
-
-/// The scale along the receiving edge is the roster's own: a blocked fleet's
-/// marks carry the blocked ink, and a working one's do not.
-#[test]
-fn the_receiving_edge_carries_the_rosters_marks() {
-    let blocked = frame(
-        CALDERA,
-        232.,
-        780.,
-        3.,
-        &[],
-        &uniform(20, AgentStatus::Blocked),
-    );
-    let working = frame(
-        CALDERA,
-        232.,
-        780.,
-        3.,
-        &[],
-        &uniform(20, AgentStatus::Working),
-    );
-    let marks = |drawn: &Frame, wanted: Ink| {
-        drawn
-            .draws
-            .iter()
-            .filter(|draw| ink(draw) == wanted)
-            .count()
-    };
-    assert!(marks(&blocked, Ink::Blocked) > 0, "no blocked mark");
-    assert_eq!(marks(&working, Ink::Blocked), 0, "a blocked mark appeared");
+fn ornaments_off_keeps_the_creature() {
+    let drawn = frame(7, 232., 780., 7.5, &[], &shift(13));
+    let mut kept = drawn.clone();
+    kept.retain_parts(AmbientOrnaments::None);
+    let dropped = drawn.draws.len() - kept.draws.len();
+    assert!(dropped > 0 && dropped * 5 < drawn.draws.len(), "{dropped}");
 }

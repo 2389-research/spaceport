@@ -429,31 +429,6 @@ pub(super) fn closed(points: &[(f64, f64)]) -> Vec<(f64, f64)> {
     edge
 }
 
-/// The filled bar between the two stations `across` and the two `along` the
-/// machine: `core.js`'s `bar()`, the sleeve a piston runs in.
-pub(super) fn bar(
-    g: &mut G,
-    bench: Bench,
-    stock: Stock,
-    across: (f64, f64),
-    along: (f64, f64),
-    a: f64,
-    ink: Ink,
-) {
-    fill(
-        g,
-        bench,
-        &[
-            stock.at(across.0, along.0),
-            stock.at(across.1, along.0),
-            stock.at(across.1, along.1),
-            stock.at(across.0, along.1),
-        ],
-        a,
-        ink,
-    );
-}
-
 /// One straight stroke from `from` to `to`.
 pub(super) fn line(
     g: &mut G,
@@ -604,32 +579,6 @@ pub(super) fn light(g: &mut G, bench: Bench, at: (f64, f64), r: f64, a: f64, ink
     dot(g, bench, at, stud, a, ink);
 }
 
-/// A glint at `at`: a lamp, then a star of four long tapered rays. The rays are
-/// sampled at the eight points a turn divides into, so the shape closes on
-/// itself without a blend mode. `core.js`'s `glint()`.
-pub(super) fn glint(g: &mut G, bench: Bench, at: (f64, f64), r: f64, e: f64, ink: Ink) {
-    if e < 0.005 {
-        return;
-    }
-    light(g, bench, at, r * 0.62, 0.6 * e, ink);
-    let star = sample(8, |t, i| {
-        let ray = if i % 2 == 0 { r } else { 0.145 * r };
-        let angle = t * TURN;
-        (at.0 + ray * angle.cos(), at.1 + ray * angle.sin() * 0.76)
-    });
-    fill(g, bench, &star, 0.22 * e, ink);
-    path(g, bench, &star, 0.59 * e, 1.72, ink);
-}
-
-/// The stroke through `points` drawn three times over — a wide faint halo, a
-/// narrow middle and the bright line itself — so a single chord reads as a beam.
-/// `core.js`'s `ray()`.
-pub(super) fn ray(g: &mut G, bench: Bench, points: &[(f64, f64)], a: f64, width: f64, ink: Ink) {
-    path(g, bench, points, a * 0.09, width * 8., ink);
-    path(g, bench, points, a * 0.23, width * 3., ink);
-    path(g, bench, points, a, width, ink);
-}
-
 /// The mark one counted agent is drawn as, `r` out about `at`: a structural
 /// keyline and, over it, the same silhouette in the ink the rows draw that state
 /// in, so the shape alone tells a blocked agent from a working one on a
@@ -767,43 +716,4 @@ pub(super) fn dust(g: &mut G, bench: Bench, n: usize, salt: i32) {
             }
         }
     });
-}
-
-/// The point `r` from `at` at `angle` radians from the positive x axis, in local
-/// units: `core.js`'s `polar()`.
-pub(super) fn polar(at: (f64, f64), r: f64, angle: f64) -> (f64, f64) {
-    (at.0 + r * angle.cos(), at.1 + r * angle.sin())
-}
-
-/// The bench's own axes: the lengthwise machines turn as a unit, and a positive
-/// `s` is the feed along them. `core.js`'s `stock()`.
-#[derive(Clone, Copy)]
-pub(super) struct Stock {
-    /// The machine's half-length along the gap's long axis, and half-width across
-    /// it, in local units, each held a hair inside the gap.
-    pub(super) len: f64,
-    pub(super) wide: f64,
-    vertical: bool,
-}
-
-impl Stock {
-    /// The axes of the bench's gap.
-    pub(super) fn of(bench: Bench) -> Self {
-        Self {
-            len: bench.across().max(bench.down()) - 9.,
-            wide: bench.across().min(bench.down()) - 8.,
-            vertical: bench.down() >= bench.across(),
-        }
-    }
-
-    /// The local point `across` out from the machine's axis and `s` along it: the
-    /// lengthwise machines lay their numbers out along the long axis whichever
-    /// way the gap runs.
-    pub(super) fn at(self, across: f64, s: f64) -> (f64, f64) {
-        if self.vertical {
-            (across, s)
-        } else {
-            (s, -across)
-        }
-    }
 }

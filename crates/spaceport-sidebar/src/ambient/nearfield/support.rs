@@ -1,7 +1,6 @@
 //! What every Nearfield study shares beyond the bench: the reveal envelope the
-//! handoff calls `story`, the staggered one it calls `relay`, the bays a roomy
-//! gap earns a study that opens more than one module, and the scale a lengthwise
-//! machine lays its marks out along.
+//! handoff calls `story`, the staggered one it calls `relay`, and the bays a
+//! roomy gap earns a study that opens more than one module.
 //!
 //! The reveal is the family's one fanfare. A working count or a done count over
 //! the fleet opens it once per loop for as long as the population qualifies, and
@@ -10,7 +9,7 @@
 //! decorative and cannot infer a completion from a snapshot, so it does not try.
 
 use super::REVEALS;
-use crate::ambient::bench::{Bench, Slice, Stock, clamp, count, ramp, ticks};
+use crate::ambient::bench::{Bench, Slice, clamp, count, ramp};
 use crate::ambient::draw::G;
 use spaceport_client::protocol::AgentStatus;
 
@@ -118,17 +117,6 @@ pub(super) fn bays(bench: Bench<'_>, pitch: f64, max: usize) -> Vec<Bay<'_>> {
             }
         })
         .collect()
-}
-
-/// The scale a lengthwise machine lays down its own axis: one mark per counted
-/// agent, spread down the machine, each a little smaller the more of them the
-/// fleet holds. `core.js`'s `register()`.
-pub(super) fn register(g: &mut G, bench: Bench) {
-    let stock = Stock::of(bench);
-    let r = 3.15f64.min(stock.len / bench.mark_count().max(1) as f64 * 0.84);
-    ticks(g, bench, bench.marks(), r, |_, _, t, _| {
-        stock.at(stock.wide - 2.5, (2. * t - 1.) * stock.len * 0.98)
-    });
 }
 
 /// How many agents the fleet reports finished, over the whole fleet: the second

@@ -353,11 +353,11 @@ poses, because a still of an empty fleet would be the floor alone.
 | Cantor | `cantor` | Two crossed bars carry a pen through a glass case, and it leaves a ribbon of light that folds over itself; each agent is a stud on the front of the case. |
 | Flashover | `flashover` | Arcs climb between two leaning insulator towers and tear off the top, then both crowns flash over to the ring round them; each agent is a terminal on a tower. |
 | Transfer | `transfer` | Two glass tanks refuel each other through a coiled boom, and the liquid slops as the flow turns; each agent is a valve on the ring between them. |
-| Chit | `chit` | A continuous punched strip turns over in space, one row for each agent the fleet lists, a blocked chit gaining two square punches of its own. |
-| Pinion | `pinion` | Two opposed banks of piston probes reach across the gap for a swept hull, a working pin extending further and a blocked one sitting short of the surface. |
-| Caldera | `caldera` | A bed of crest profiles is projected from the back of the room to its front, its relief sharpening as the fleet works, with the fleet's own scale along the receiving edge. |
-| Cascade | `cascade` | A rank of hinged relay faces stands up down each mail track as a moving wave reaches it, a blocked door staying shut whatever the wave does. |
-| Ward | `ward` | A key blank in a control track, with a gauge station either side of it and a cutter following each tooth: a working station bites in and a blocked one parks clear of the blade. |
+| Chit | `chit` | A loop of punched tape with half a turn in it runs round two reels and through a press; each agent's chit rides it once round. |
+| Pinion | `pinion` | Two banks of pins ride a twisted hull as it rolls; a working agent's pin sparks on it and a blocked one is held short. |
+| Caldera | `caldera` | You look down into a crater whose lake of fire holds a creature that rears up and breathes fire; the agents are beacons on its banks and rim. |
+| Cascade | `cascade` | Letters tumble down a stair of mailboxes from lid to lid, and a blocked agent's box is barred shut. |
+| Ward | `ward` | Two wheels cut a steel key, the jaws turn it over and a blank follows it in; a blocked agent's tooth is clamped and left whole. |
 
 ## What a fleet scene reads
 

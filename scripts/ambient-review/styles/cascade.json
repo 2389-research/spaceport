@@ -1,0 +1,32 @@
+{
+  "id": "cascade",
+  "name": "Cascade",
+  "lede": "Letters tumble down a great stair of mailboxes. Each lid springs up and kicks its letter to the box below. Then every lid flies open from the top down and the whole stair throws its post at once.",
+  "depth": [
+    "You stand at the foot of the stair, so the near boxes are large and the top ones far off.",
+    "A letter turns right over in the air and lands flat on the next lid.",
+    "Each agent has a box with its mark on the front. A blocked box is barred, and its lid stays shut."
+  ],
+  "beats": [
+    [
+      "Lids kick letters down",
+      0
+    ],
+    [
+      "The top lids fly open",
+      4.5
+    ],
+    [
+      "The wave is half way",
+      5
+    ],
+    [
+      "It reaches the foot",
+      5.5
+    ],
+    [
+      "Lids closed again",
+      7.5
+    ]
+  ]
+}

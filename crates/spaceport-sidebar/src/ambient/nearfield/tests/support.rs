@@ -2,8 +2,6 @@
 //! envelope, the relay that staggers it, the census's partition, the bays a roomy
 //! gap earns, the local transform a module is drawn in, and the decorative
 //! primitives — each pinned to the numbers `core.js` produces for the same input.
-//! It also holds the pack's row of `counts.json` for each study, which every
-//! study's own peaks are held to.
 //!
 //! The doubles the helpers measure in are the handoff's, so a value here is the
 //! handoff's to a rounding error; the reveal's own second is read from the loop's
@@ -12,7 +10,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::*;
-use crate::ambient::bench::{self, Bench, Stock, count, peak, ramp, seed, turn};
+use crate::ambient::bench::{self, Bench, count, peak, ramp, seed, turn};
 use crate::ambient::census::{self, Census, Unit};
 use crate::ambient::draw::{Draw, Ink, Part};
 use crate::ambient::nearfield::support::{Story, bays, relay, story};
@@ -260,28 +258,6 @@ fn the_decorative_primitives_draw_what_the_handoff_draws() {
     );
 }
 
-/// The scale a lengthwise machine lays its marks down: one mark for each counted
-/// agent, and a mark that shrinks as the roster fills so a full scale still fits.
-#[test]
-fn the_scale_shrinks_as_the_roster_fills() {
-    let counted = mixed();
-    let bench = Bench::new(&counted, unit(), (100., 140.), 1.);
-    let stock = Stock::of(bench);
-    // Thirteen agents on a scale a hundred and forty units long: the marks stay at
-    // the handoff's own ceiling.
-    let r = 3.15f64.min(stock.len / bench.mark_count().max(1) as f64 * 0.84);
-    assert!((r - 3.15).abs() < 1e-9, "a thirteen-agent scale at {r}");
-    assert_eq!(bench.marks().len(), 13);
-    let full = census::census(&fleet(&[AgentStatus::Working; 40]));
-    let dense = Bench::new(&full, unit(), (100., 140.), 1.);
-    let dense_stock = Stock::of(dense);
-    let r = 3.15f64.min(dense_stock.len / dense.mark_count().max(1) as f64 * 0.84);
-    assert!(
-        (r - dense_stock.len / 40. * 0.84).abs() < 1e-9,
-        "a full scale at {r}"
-    );
-}
-
 /// The shared arithmetic the handoff's helpers are built on: the integer count a
 /// layout derives, the spike a mote's breath is drawn with, a smoothstep, and the
 /// fixed hash's ten thousand steps.
@@ -411,65 +387,6 @@ pub(in crate::ambient::nearfield) fn ink(draw: &Draw) -> Ink {
     }
 }
 
-/// The mixed thirteen-agent fleet of [`MIXED`], counted: what a study's own
-/// layout is measured over when a test builds a bench rather than a frame.
-pub(crate) fn counted() -> Census {
-    mixed()
-}
-
-/// Every peak the handoff counts for study `index`, against the handoff's own row
-/// of `counts.json` and then against the draw ceiling.
-///
-/// `handoff` is the study's row in the order [`Peaks`] counts it: commands,
-/// quads, paths, strokes, fills, path vertices and the longest path.
-pub(crate) fn peaks_within(index: usize, handoff: [usize; 7]) {
-    let peaks = Peaks::of(index, 4);
-    for (found, want, what) in [
-        (peaks.commands, handoff[0], "commands"),
-        (peaks.quads, handoff[1], "quads"),
-        (peaks.paths, handoff[2], "paths"),
-        (peaks.strokes, handoff[3], "strokes"),
-        (peaks.fills, handoff[4], "fills"),
-        (peaks.vertices, handoff[5], "vertices"),
-        (peaks.longest, handoff[6], "longest path"),
-    ] {
-        assert!(
-            found <= want,
-            "{index}: {found} {what} against the handoff's {want}"
-        );
-    }
-    assert!(
-        peaks.commands < COMMANDS,
-        "{index}: {} commands against the {COMMANDS} ceiling",
-        peaks.commands
-    );
-    // The pack's own review app allows a sidebar-width frame 3,000 commands and a
-    // wider one 6,000, so each width class is held to its own count.
-    assert!(
-        peaks.sidebar < COMMANDS,
-        "{index}: {} commands in a sidebar-width panel against the {COMMANDS} ceiling",
-        peaks.sidebar
-    );
-    assert!(
-        peaks.wide < WIDE_COMMANDS,
-        "{index}: {} commands in a wide panel against the {WIDE_COMMANDS} ceiling",
-        peaks.wide
-    );
-}
-
-/// The peaks are the handoff's own order rather than a quiet walk of the matrix:
-/// a study whose walk drew well under half of what the handoff counts for it
-/// would pass the maxima above and prove nothing.
-pub(crate) fn peaks_reach(index: usize, handoff: [usize; 7]) {
-    let peaks = Peaks::of(index, 8);
-    assert!(
-        peaks.commands * 2 > handoff[0],
-        "{index}: {} commands is a narrower walk than the handoff's {}",
-        peaks.commands,
-        handoff[0]
-    );
-}
-
 /// The most commands a frame of a study may draw: the handoff's own ceiling for a
 /// panel at or under four hundred pixels wide, held here over every panel the
 /// matrix walks.
@@ -478,47 +395,3 @@ pub(super) const COMMANDS: usize = 3_000;
 /// The handoff's own ceiling for a frame in a panel wider than four hundred
 /// pixels: twice the sidebar's, because a wider panel has twice the room.
 pub(super) const WIDE_COMMANDS: usize = 6_000;
-
-/// Each study's row of the handoff's `counts.json`, in [`Peaks`]'s order — the
-/// most commands it draws, the quads, paths, strokes and fills among them, the
-/// points those paths are built from and the longest path — in the family's own
-/// order: Keel, Sounder, Cantor, Flashover, Transfer, Chit, Pinion, Caldera,
-/// Cascade and Ward. A study's tests read their own row here rather than carrying
-/// a copy of it.
-pub(crate) const HANDOFF_COUNTS: [[usize; 7]; 10] = [
-    [667, 327, 474, 433, 41, 5747, 121],      // Keel
-    [1706, 177, 1601, 1081, 520, 15042, 96],  // Sounder
-    [1673, 169, 1584, 1144, 440, 19693, 119], // Cantor
-    [1723, 473, 1410, 824, 586, 18032, 58],   // Flashover
-    [887, 377, 574, 454, 120, 15996, 47],     // Transfer
-    [1096, 165, 1091, 572, 519, 6567, 309],   // Chit
-    [1411, 161, 1352, 1097, 255, 4076, 73],   // Pinion
-    [447, 161, 424, 394, 30, 8669, 117],      // Caldera
-    [1112, 366, 890, 670, 220, 3225, 5],      // Cascade
-    [1462, 161, 1357, 1251, 106, 5278, 210],  // Ward
-];
-
-/// The family's own maxima are the handoff's, and each stays under the draw
-/// counts its review app allows a frame: the most a study draws is Flashover's
-/// 1,723, and the longest path is Chit's paper trail at 309 points. A study that
-/// grew past either shows here before the slower per-study sweeps are read.
-#[test]
-fn the_family_maxima_are_the_handoffs_and_stay_under_its_ceilings() {
-    let commands = HANDOFF_COUNTS
-        .iter()
-        .map(|row| row[0])
-        .max()
-        .unwrap_or_default();
-    let longest = HANDOFF_COUNTS
-        .iter()
-        .map(|row| row[6])
-        .max()
-        .unwrap_or_default();
-    assert_eq!(commands, 1_723, "the most commands a study draws");
-    assert_eq!(longest, 309, "the longest path, Chit's paper trail");
-    assert!(
-        commands < COMMANDS,
-        "{commands} commands against the {COMMANDS} a sidebar-width panel allows"
-    );
-    assert_eq!(HANDOFF_COUNTS.len(), ported().count());
-}
