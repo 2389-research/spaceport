@@ -1,9 +1,7 @@
-//! Vector Hive's figure as the review app measures it: the same instant always
-//! draws the same frame, the lattice keeps to the gap the rows leave, a gap too
-//! short for it keeps only the floor, and the peaks stay near the handoff's.
-//!
-//! The hive carries the handoff's most paths of any study, so the peaks here
-//! are the ones to watch when the painter's batching changes.
+//! Vector Hive's figure: the same instant always draws the same frame, the
+//! figure keeps to the gap the rows leave, a gap too short for it keeps only the
+//! floor, and a frame keeps to the layer's budget. The vectors are checked at
+//! both ends: each leaves a cell that is open and lands in one that is.
 
 use super::super::frame;
 use super::*;
@@ -227,40 +225,49 @@ fn the_whole_matrix_holds_every_rule() {
     }
 }
 
+/// A frame is rebuilt every tick, so what it may hold is bounded.
 #[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    // `counts.json` in the handoff, at the neutral setting: the most this
-    // study draws in any of the review app's frames.
-    const PEAK_COMMANDS: usize = 1224;
-    const QUADS: usize = 602;
-    const PATHS: usize = 622;
-    const POINTS: usize = 4874;
-
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
+fn a_frame_keeps_to_the_layers_budget() {
     for (w, h, bands) in gaps() {
-        for k in 0..96 {
-            let frame = drawn(w, h, k as f32 / 8., &bands);
-            let (mut strokes, mut vertices) = (0, 0);
-            for draw in &frame.draws {
-                if let Draw::Path { points, .. } = draw {
-                    strokes += 1;
-                    vertices += points.len();
-                }
-            }
-            peak = peak.max(frame.draws.len());
-            quads = quads.max(frame.draws.len() - strokes);
-            paths = paths.max(strokes);
-            points = points.max(vertices);
+        for k in 0..48 {
+            let count = drawn(w, h, k as f32 / 4., &bands).draws.len();
+            assert!(count <= 2_200, "{w}x{h} at {k}: {count} draws");
         }
     }
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.25,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(paths, PATHS);
-    near(points, POINTS);
+}
+
+/// Two opposite cells hear both calls together, so a vector leaves a cell that
+/// is wide open and finds the opposite one open when it comes back.
+#[test]
+fn every_vector_leaves_and_lands_through_an_open_cell() {
+    let mut flown = 0;
+    for m in [-1., 0., 1.] {
+        for cell in docks() {
+            let (leaves, lands) = Hive::at(0., m).passes(cell);
+            assert!(lands - leaves > 0.2, "{cell:?} flies {leaves} to {lands}");
+            for (t, door) in [(leaves, cell), (lands, (-cell.0, -cell.1))] {
+                let open: f32 = Hive::at(t, m).heard(door).iter().sum();
+                assert!(open > 0.75, "{door:?} is {open} open at {t} with {m}");
+            }
+            flown += 1;
+        }
+    }
+    assert!(flown > 24, "{flown} vectors flew");
+}
+
+/// A vector comes out of its own cell and ends in the opposite one, and the
+/// comb has a cell there.
+#[test]
+fn a_vector_ends_in_the_cell_opposite_its_own() {
+    let hive = Hive::at(0.3, 0.);
+    for (n, cell) in docks().enumerate() {
+        let opposite = (-cell.0, -cell.1);
+        assert!(docks().any(|other| {
+            (other.0 - opposite.0).abs() < 1e-3 && (other.1 - opposite.1).abs() < 1e-3
+        }));
+        for (f, door) in [(0., cell), (1., opposite)] {
+            let off = sub(hive.flight(n, cell, f), hive.wall(door, -3.));
+            assert!(dot(off, off) < 1., "{cell:?} is {off:?} out at {f}");
+        }
+    }
 }

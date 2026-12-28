@@ -34,7 +34,7 @@ const MANIFEST: [(usize, &str, &[Part]); 16] = [
     (8, "Switchyard", &[Part::Plate, Part::Hud, Part::Atmosphere]),
     (9, "Lexicon", &[Part::Plate, Part::Hud, Part::Atmosphere]),
     (10, "Cymatics", &[Part::Hud, Part::Atmosphere]),
-    (11, "Vector Hive", &[Part::Plate]),
+    (11, "Vector Hive", &[Part::Hud, Part::Atmosphere]),
     (12, "Shipwright", &[Part::Plate, Part::Hud]),
     (13, "Flux Bridge", &[Part::Hud]),
     (14, "Knot Lab", &[Part::Plate]),
