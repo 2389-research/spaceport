@@ -147,13 +147,14 @@ fn no_name_a_title_or_a_pane_reaches_the_frame() {
     }
 }
 
-/// A fuller fleet draws a brighter structure: the load lifts the glow a faint
-/// structural mark is drawn at, which is what makes a busy room read as busy.
+/// A working fleet draws a brighter structure than an idle one of the same size:
+/// the load lifts the glow a faint structural mark is drawn at, which is what makes
+/// a busy room read as busy.
 #[test]
 fn a_harder_shift_draws_a_brighter_structure() {
     for i in ported() {
-        let dim = frame(i, 240., 640., 3., &[], &shift(1));
-        let busy = frame(i, 240., 640., 3., &[], &shift(40));
+        let dim = frame(i, 240., 640., 3., &[], &fleet(&[AgentStatus::Idle; 13]));
+        let busy = frame(i, 240., 640., 3., &[], &fleet(&[AgentStatus::Working; 13]));
         // The brightest mark saturates in both rooms, so the light the whole
         // figure draws is what tells them apart.
         let light = |drawn: &Frame| {
