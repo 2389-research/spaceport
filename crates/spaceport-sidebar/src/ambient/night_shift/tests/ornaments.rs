@@ -16,8 +16,8 @@ const ATMOSPHERE: Part = Part::Atmosphere;
 /// ornamental parts it tags its own dressing with: the scenery it sets its figure
 /// in ([`Part::Plate`] — a horizon, a skyline, a moon, a deck) and the measure it
 /// lays over that figure ([`Part::Hud`] — hatching, ticks, rules, a tally, a
-/// seal). A row with no part lists a study whose figure is its whole frame: Shoal
-/// draws nothing else at all, and Brood draws its one ticked run only in the
+/// seal). A row with no part has the family's atmosphere alone about its figure,
+/// as Shoal's water is, and Brood draws its one ticked run only in the
 /// single-bay view.
 const MANIFEST: [(usize, &str, &[Part]); 10] = [
     (0, "Rainfall", &[Part::Plate]),
@@ -31,11 +31,6 @@ const MANIFEST: [(usize, &str, &[Part]); 10] = [
     (8, "Orchard", &[Part::Plate]),
     (9, "Galley", &[Part::Plate, Part::Hud]),
 ];
-
-/// The studies that tag nothing at all, neither dressing of their own nor the
-/// family's star field: Shoal. Its whole frame is the floor and the fleet's own
-/// marks, so the ornament config leaves it standing.
-const UNDRESSED: [usize; 1] = [2];
 
 /// The frame study `i` draws in a `w` by `h` panel `seconds` into the loop, with
 /// the sidebar's rows leaving `bands`, from the family's own mixed shift.
@@ -154,23 +149,16 @@ fn dressed(i: usize, w: f32, h: f32, bands: &[(f32, f32)]) -> bool {
             .any(|draw| !matches!(draw.part(), Part::Floor | Part::Figure))
 }
 
-/// A study with no tagged furniture never dresses a frame: Shoal draws the
-/// fleet's marks on the floor and nothing else at any size, so turning the
-/// ornamentals off takes nothing away. Every other study dresses at least one
-/// frame, which is what its manifest names. The list above is held to the frames,
-/// so a study that lost or gained a tag shows here too.
+/// Every study dresses at least one frame, so turning the ornamentals off always
+/// takes something away and a study that lost its tags shows here.
 #[test]
-fn a_study_that_tags_no_furniture_never_dresses_a_frame() {
+fn every_study_dresses_a_frame() {
     for (i, name, _) in MANIFEST {
         let any = SIZES.into_iter().any(|(w, h)| {
             occupancies(h)
                 .into_iter()
                 .any(|bands| dressed(i, w, h, &bands))
         });
-        assert_eq!(
-            any,
-            !UNDRESSED.contains(&i),
-            "{name}: the undressed list moved"
-        );
+        assert!(any, "{name} never dresses a frame");
     }
 }

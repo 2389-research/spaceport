@@ -1,0 +1,12 @@
+{
+  "id": "shoal",
+  "name": "Shoal",
+  "lede": "A school of glass rays wheels around a column of dark water, one ray for each agent. Halfway through, something far larger glides past in the deep. The school draws in, and a roll runs down it from ray to ray before it opens out again.",
+  "depth": [
+    "Every ray circles the column, so it swims in front of you and then behind the bubbles.",
+    "Wings are bent surfaces that catch the light as they beat and roll.",
+    "The bright water surface is overhead and seen from below. Light shafts fade as they go down.",
+    "Working rays beat fast and leave a wake. Blocked rays swim at the top with folded wings."
+  ],
+  "beats": [["Wheeling", 1.5], ["The giant arrives", 4.6], ["The school draws in", 5.8], ["The roll runs down", 7.2], ["The giant leaves", 8.4], ["Opening out", 10.3]]
+}

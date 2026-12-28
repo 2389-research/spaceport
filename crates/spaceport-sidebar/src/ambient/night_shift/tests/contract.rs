@@ -6,10 +6,6 @@
 use super::*;
 use spaceport_settings::AmbientOrnaments;
 
-/// Shoal's place in the handoff's order: it names no ornament group of its own,
-/// so it is the one study a bare config leaves exactly as it is in every panel.
-const SHOAL: usize = 2;
-
 #[test]
 fn a_panel_with_no_area_draws_nothing() {
     for i in studies() {
@@ -176,9 +172,7 @@ fn the_dressing_a_bare_config_drops_is_the_dressing_alone() {
         }
     }
     dropped.sort_unstable();
-    // A study names the groups of the figure it drew, so one whose panel draws a
-    // figure with no group of its own — Brood's linked incubators name none — is
-    // left exactly as it is in that panel; Shoal names none in any of them.
-    let named: Vec<usize> = studies().filter(|i| *i != SHOAL).collect();
+    // Every study has some dressing about its figure in at least one panel.
+    let named: Vec<usize> = studies().collect();
     assert_eq!(dropped, named);
 }

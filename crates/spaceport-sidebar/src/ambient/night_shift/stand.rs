@@ -93,7 +93,7 @@ pub(super) fn token(space: &mut Space, pose: &Pose, r: f32, status: AgentStatus,
             for s in SIDES {
                 stroke(&[at(0.43 * s, -1.), at(0.43 * s, 1.)], 0.42 * r);
             }
-            for (reach, share) in [(2.7, 0.08), (1.9, 0.12)] {
+            for (reach, share) in [(2.4, 0.08), (1.7, 0.12)] {
                 let ring: [V3; 12] = core::array::from_fn(|n| {
                     let (sin, cos) = (TAU * n as f32 / 12.).sin_cos();
                     at(reach * cos, reach * sin)
@@ -101,8 +101,8 @@ pub(super) fn token(space: &mut Space, pose: &Pose, r: f32, status: AgentStatus,
                 space.face(&ring, [0., 0., 1.], 2. * share * a, tint);
             }
         }
-        AgentStatus::Working => stroke(&[at(-0.55, -1.), at(0.6, 0.), at(-0.55, 1.)], 2.1),
-        AgentStatus::Idle => stroke(&[at(-1., 0.), at(1., 0.)], 2.2),
+        AgentStatus::Working => stroke(&[at(-0.55, -1.), at(0.6, 0.), at(-0.55, 1.)], 0.4 * r),
+        AgentStatus::Idle => stroke(&[at(-1., 0.), at(1., 0.)], 0.42 * r),
         AgentStatus::Done => stroke(
             &[
                 at(0., -1.),
@@ -111,7 +111,7 @@ pub(super) fn token(space: &mut Space, pose: &Pose, r: f32, status: AgentStatus,
                 at(-1., 0.),
                 at(0., -1.),
             ],
-            1.7,
+            0.33 * r,
         ),
         AgentStatus::Unknown => {
             space.dot(at(0., 0.), 1.3 * r + 1.9, 0.57 * a, Ink::Primary);
