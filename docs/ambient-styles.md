@@ -237,14 +237,14 @@ Sixteen instruments in four groups of four, from the Exo Array handoff.
 | Xenobiology | Splice | `splice` | Jaws read down a double helix and cut it, and a new turn swings in and is welded home. |
 | Xenobiology | Colony | `colony` | A dish of living columns surrounds a queen who swells and divides, sending a wave out to the rim. |
 | Xenobiology | Peristalsis | `peristalsis` | A look down a gullet as a lump drops past and the folds clench behind it and drive it down. |
-| Signals | Switchyard | `switchyard` | Packets cross a dense bundle of curved signal paths between two banks of sockets, and the output meters answer each arrival. |
-| Signals | Lexicon | `lexicon` | Three curved drums carry a constructed alphabet past a reading gate, and one glyph from each drum is enlarged along the centreline. |
-| Signals | Cymatics | `cymatics` | A rosette of standing waves splits into lobes and recombines, while a second trace shows the counter-rotating harmonic. |
-| Signals | Vector Hive | `hive` | A wave of activations crosses an addressable hexagonal array, and a second front intersects it and lights the coincidence cells. |
-| Engineering | Shipwright | `shipwright` | An exploded plan drawing of a survey craft, its paired structures sliding out along their guides around the hull's centreline. |
-| Engineering | Flux Bridge | `bridge` | Field lines arc between two opposed magnetic poles, and a charge runs along each line. |
-| Engineering | Knot Lab | `knot` | A closed trefoil cable winds over and under itself, turned in three dimensions so the crossings read as depth. |
-| Engineering | Cleavage | `cleavage` | A faceted mineral turns inside a scanning frame, and a narrow band of light marks the section plane where it crosses the surface. |
+| Signals | Switchyard | `switchyard` | Packets run onto a turntable that lifts, half-turns and sends them out to the opposite bank. |
+| Signals | Lexicon | `lexicon` | Three glyph drums are caught in turn, and their glyphs stand up as solid letters for a sheet of light to read. |
+| Signals | Cymatics | `cymatics` | A drop held between two horns rings into lobes, then a star that throws off five beads and takes them back. |
+| Signals | Vector Hive | `hive` | Two calls cross a curved comb, and darts leave where they meet, circle behind it and dive into the opposite cells. |
+| Engineering | Shipwright | `shipwright` | A survey craft's parts slide home one by one, then it lights its engines and rolls over. |
+| Engineering | Flux Bridge | `bridge` | Two magnets hold a barrel of field and turning charges until a bridge of light strikes between them. |
+| Engineering | Knot Lab | `knot` | A jointed trefoil cable swells until its crossings press together, then springs loose. |
+| Engineering | Cleavage | `cleavage` | A plane of light reads a crystal, strikes, and opens it like a geode with its seed rising. |
 
 ### Duty Cycle
 
