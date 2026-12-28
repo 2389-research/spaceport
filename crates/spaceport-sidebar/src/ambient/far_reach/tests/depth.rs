@@ -5,7 +5,7 @@
 use super::*;
 
 /// The studies rebuilt in 3D.
-const SOLID: &[usize] = &[0];
+const SOLID: &[usize] = &[0, 1];
 
 /// How many marks of `status` a frame shows, told by the silhouette
 /// [`mark`](crate::ambient::bench::mark) gives that state and no glow has.
