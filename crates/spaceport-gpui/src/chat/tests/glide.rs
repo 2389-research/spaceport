@@ -175,6 +175,58 @@ fn scrolled_up_the_list_stays_while_output_arrives(cx: &mut TestAppContext) {
     assert_eq!(after, top, "the reader's place holds");
 }
 
+/// A gentle upward trackpad scroll — half a pixel an event — leaves the end
+/// at once and accumulates, so a chunk landing during the scroll does not
+/// pull the reader back to the end.
+#[gpui::test]
+fn gentle_upward_steps_leave_the_end_and_accumulate(cx: &mut TestAppContext) {
+    let (view, _peer, cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let entries = (1..=40)
+        .map(|id| agent(id, "A line of an earlier reply."))
+        .collect();
+    let mut stream = attach_with(&view, &program, snapshot(cursor(1, 0), entries), cx);
+    redraw(&view, cx);
+    assert!(behind(&view, cx) <= 1., "opens at its end");
+    for step in 1..=5 {
+        wheel(0.5, cx);
+        redraw(&view, cx);
+        let at = behind(&view, cx);
+        assert!(
+            at >= step as f32 * 0.5 - 0.01,
+            "step {step} accumulated: {at} behind"
+        );
+    }
+    let reading = behind(&view, cx);
+    assert!(reading > 2., "still only a few pixels up: {reading}");
+
+    send(
+        &mut stream,
+        &change(append(40, &"\n\nMore.".repeat(8)), cursor(1, 1)),
+    );
+    wait_until(|| {
+        poll(&view, &program, cx);
+        view.read_with(cx, |view, _| {
+            let entries = &view
+                .chats
+                .pane("w1:p1")
+                .unwrap()
+                .session
+                .transcript()
+                .entries;
+            matches!(&entries[39].kind, EntryKind::Agent { text } if text.len() > 40)
+        })
+    });
+    for _ in 0..20 {
+        redraw(&view, cx);
+    }
+    assert!(
+        behind(&view, cx) > reading,
+        "the chunk stays below the reader: {} behind, was {reading}",
+        behind(&view, cx)
+    );
+}
+
 #[gpui::test]
 fn a_shorter_list_catches_up_to_its_end_on_its_own(cx: &mut TestAppContext) {
     let (view, _peer, cx) = gliding(cx);
@@ -414,4 +466,89 @@ fn a_sent_prompt_returns_to_the_end_and_lets_go_of_the_selection(cx: &mut TestAp
     taller_reply(&view, &program, &mut stream, 1, &reply, cx);
     settle(&view, cx);
     assert!(behind(&view, cx) <= 1., "the reply follows");
+}
+
+/// A chunk that grows the last entry is a same-row update; the list keeps its
+/// measured height hint, so a scroll up between the chunk and the next layout
+/// moves gently instead of collapsing scroll_max and teleporting past the
+/// reply.
+#[gpui::test]
+fn scrolling_between_a_streaming_chunk_and_the_next_layout_does_not_teleport(
+    cx: &mut TestAppContext,
+) {
+    let (view, _peer, cx) = open(cx, ConnectTarget::Local);
+    let program = Program::new();
+    let tall = (1..=30)
+        .map(|i| format!("Paragraph {i}: tall streaming reply body text.\n"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let entries = vec![
+        agent(
+            1,
+            "Earlier reply one.\n\nEarlier reply two.\n\nEarlier reply three.",
+        ),
+        agent(2, &tall),
+    ];
+    let mut stream = attach_with(&view, &program, snapshot(cursor(1, 0), entries), cx);
+    send(
+        &mut stream,
+        &change(
+            Change::Status {
+                status: Status::Working,
+            },
+            cursor(1, 1),
+        ),
+    );
+    wait_until(|| {
+        poll(&view, &program, cx);
+        view.read_with(cx, |view, _| {
+            view.chats
+                .pane("w1:p1")
+                .unwrap()
+                .session
+                .transcript()
+                .status
+                == Status::Working
+        })
+    });
+    redraw(&view, cx);
+    assert!(
+        behind(&view, cx) <= 1.,
+        "starts at the end of the tall reply"
+    );
+
+    // Append a chunk and sync the list without drawing yet, then scroll up
+    // 20 px before the next layout.
+    send(&mut stream, &change(append(2, " more"), cursor(1, 2)));
+    let path = program.path.clone();
+    wait_until(|| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.poll_chats_with(
+                    &mut |_, since| {
+                        crate::chat::link::Link::start(path.clone(), since).map_err(Error::from)
+                    },
+                    window,
+                    cx,
+                );
+            });
+        });
+        view.read_with(cx, |view, _| {
+            let entries = &view
+                .chats
+                .pane("w1:p1")
+                .unwrap()
+                .session
+                .transcript()
+                .entries;
+            matches!(&entries[1].kind, EntryKind::Agent { text } if text.ends_with(" more"))
+        })
+    });
+    wheel(20., cx);
+    redraw(&view, cx);
+    let left = behind(&view, cx);
+    assert!(
+        (10.0..=80.0).contains(&left),
+        "scroll up by 20 px during streaming should move gently, not jump: {left}"
+    );
 }
