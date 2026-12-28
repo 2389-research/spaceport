@@ -1,9 +1,7 @@
-//! Cymatics' figure as the review app measures it: the same instant always
-//! draws the same frame, the rosette keeps to the gap the rows leave, a gap too
-//! short for it keeps only the floor, and the peaks stay near the handoff's.
-//!
-//! The rosette carries the handoff's most path vertices, so the peaks here are
-//! the ones to watch when the painter's buffer reuse changes.
+//! Cymatics' figure: the same instant always draws the same frame, the figure
+//! keeps to the gap the rows leave, a gap too short for it keeps only the floor,
+//! and a frame keeps to the layer's budget. The drop is checked as one body: the
+//! beads break from its tips and land on them, and its skin has no seam.
 
 use super::super::frame;
 use super::*;
@@ -227,40 +225,49 @@ fn the_whole_matrix_holds_every_rule() {
     }
 }
 
+/// A frame is rebuilt every tick, so what it may hold is bounded.
 #[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    // `counts.json` in the handoff, at the neutral setting: the most this
-    // study draws in any of the review app's frames.
-    const PEAK_COMMANDS: usize = 721;
-    const QUADS: usize = 521;
-    const PATHS: usize = 200;
-    const POINTS: usize = 6103;
-
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
+fn a_frame_keeps_to_the_layers_budget() {
     for (w, h, bands) in gaps() {
-        for k in 0..96 {
-            let frame = drawn(w, h, k as f32 / 8., &bands);
-            let (mut strokes, mut vertices) = (0, 0);
-            for draw in &frame.draws {
-                if let Draw::Path { points, .. } = draw {
-                    strokes += 1;
-                    vertices += points.len();
-                }
-            }
-            peak = peak.max(frame.draws.len());
-            quads = quads.max(frame.draws.len() - strokes);
-            paths = paths.max(strokes);
-            points = points.max(vertices);
+        for k in 0..48 {
+            let count = drawn(w, h, k as f32 / 4., &bands).draws.len();
+            assert!(count <= 2_200, "{w}x{h} at {k}: {count} draws");
         }
     }
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.25,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(paths, PATHS);
-    near(points, POINTS);
+}
+
+/// How far apart two points of the stage are.
+fn apart(a: V3, b: V3) -> f32 {
+    let off = sub(a, b);
+    dot(off, off).sqrt()
+}
+
+/// A bead breaks from the tip of a lobe and lands on one: at both ends of its
+/// flight it stands at the skin.
+#[test]
+fn the_beads_leave_and_land_on_the_tips_of_the_star() {
+    for (t, gone) in [(LEAVES, 0.), (LANDS, 1.)] {
+        let drop = Drop::at(t, 0.);
+        for lobe in 0..LOBES {
+            let (at, _) = drop.bead(lobe, gone);
+            let tip = drop.skin(PI / 2., drop.bearing(lobe, gone));
+            let off = apart(at, tip);
+            assert!(off < 6., "bead {lobe} is {off} from its tip at {t}");
+        }
+    }
+}
+
+/// The drop has turned by one lobe when the loop closes, so its skin is the
+/// skin it began with, wherever the review control is.
+#[test]
+fn the_skin_has_no_seam_where_the_loop_closes() {
+    for m in [-1., 0., 1.] {
+        let (began, ended) = (Drop::at(0., m), Drop::at(1., m));
+        for step in 0..40 {
+            let about = TAU * step as f32 / 40.;
+            let was = began.skin(1.3, about + TAU / LOBES as f32);
+            let off = apart(was, ended.skin(1.3, about));
+            assert!(off < 0.05, "the skin is {off} out at {about} with {m}");
+        }
+    }
 }

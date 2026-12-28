@@ -1,0 +1,11 @@
+{
+  "id": "switchyard",
+  "name": "Switchyard",
+  "lede": "Packets run in from two banks of sockets and draw up on a turntable. It lifts out of its well, carries all ten half way round and sets down with a jolt. Each packet runs on to the far bank, and the meter there leaps.",
+  "depth": [
+    "The yard lies on a tilted floor, so the near bank is large and the far one small.",
+    "The turntable rises out of a deep well and hides what is under it.",
+    "Tracks stand on piers, and the packets are blocks lit from above."
+  ],
+  "beats": [["Setting out", 1.6], ["All aboard", 3.8], ["Half turn", 5.6], ["Jolt", 7.5], ["Running on", 8.8], ["Home", 10.3]]
+}

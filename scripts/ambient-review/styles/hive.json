@@ -1,0 +1,11 @@
+{
+  "id": "hive",
+  "name": "Vector Hive",
+  "lede": "Every cell of a curved comb is shut under three petals. Two beacons call, and their calls cross the comb as rings of opening cells. Where the rings meet, darts fly out, circle behind the comb and dive back in as the calls run home.",
+  "depth": [
+    "The comb is bent like the side of a barrel, and it swings so you see into its cells from both sides.",
+    "Open cells are deep: you see their walls and the lamp at the bottom.",
+    "The swarm passes in front of the comb and behind it."
+  ],
+  "beats": [["Beacons call", 1.4], ["Rings meet", 2.6], ["Swarm leaves", 3.6], ["Behind the comb", 5.8], ["Back round", 7.3], ["Diving in", 8.8], ["Calls home", 10.3]]
+}

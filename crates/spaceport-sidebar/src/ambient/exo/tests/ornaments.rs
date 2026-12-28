@@ -31,14 +31,18 @@ const MANIFEST: [(usize, &str, &[Part]); 16] = [
     (5, "Splice", &[Part::Atmosphere]),
     (6, "Colony", &[Part::Plate, Part::Atmosphere]),
     (7, "Peristalsis", &[Part::Atmosphere]),
-    (8, "Switchyard", &[Part::Plate, Part::Hud]),
-    (9, "Lexicon", &[Part::Plate, Part::Hud]),
-    (10, "Cymatics", &[Part::Plate]),
-    (11, "Vector Hive", &[Part::Plate]),
-    (12, "Shipwright", &[Part::Plate, Part::Hud]),
-    (13, "Flux Bridge", &[Part::Hud]),
-    (14, "Knot Lab", &[Part::Plate]),
-    (15, "Cleavage", &[Part::Plate, Part::Hud]),
+    (8, "Switchyard", &[Part::Plate, Part::Hud, Part::Atmosphere]),
+    (9, "Lexicon", &[Part::Plate, Part::Hud, Part::Atmosphere]),
+    (10, "Cymatics", &[Part::Hud, Part::Atmosphere]),
+    (11, "Vector Hive", &[Part::Hud, Part::Atmosphere]),
+    (
+        12,
+        "Shipwright",
+        &[Part::Plate, Part::Hud, Part::Atmosphere],
+    ),
+    (13, "Flux Bridge", &[Part::Atmosphere]),
+    (14, "Knot Lab", &[Part::Hud, Part::Atmosphere]),
+    (15, "Cleavage", &[Part::Plate, Part::Hud, Part::Atmosphere]),
 ];
 
 /// The frame study `i` draws in a `w` by `h` panel `seconds` into the loop, with

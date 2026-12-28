@@ -1,0 +1,11 @@
+{
+  "id": "lexicon",
+  "name": "Lexicon",
+  "lede": "Three great drums faced with an unknown alphabet roll past a gate and are caught one by one. The gate shuts, and the three plates in it push out with their glyphs standing up off the metal. A sheet of light reads the word, and the drums let go.",
+  "depth": [
+    "Each drum is a ring of thick plates that turn away over the top and under the foot.",
+    "The machine swings to show its end wall, its legs and the plates' sides.",
+    "The glyphs in the gate rise into solid letters with walls."
+  ],
+  "beats": [["Rolling", 1.6], ["First drum caught", 3.7], ["Third drum caught", 5.7], ["Gate shuts", 6.3], ["Word stands out", 7.2], ["Read", 8.2], ["Let go", 10.4]]
+}

@@ -1,0 +1,11 @@
+{
+  "id": "cleavage",
+  "name": "Cleavage",
+  "lede": "A plane of light reads a crystal from end to end and settles where it will part. A strike runs across, chips fly, and the stone swings open like a geode with its seed rising from the middle. Then it shuts on the seed, and the seam heals.",
+  "depth": [
+    "The crystal is a solid cut by a real plane, so the two halves always fit.",
+    "Both cut faces turn toward you as it opens, with growth rings lying flat on them.",
+    "The line of light bends over every facet, because it is where the plane crosses the stone."
+  ],
+  "beats": [["Being read", 1.6], ["Plane settles", 3.8], ["Chips fly", 4.6], ["Swinging open", 5], ["The seed out", 6.6], ["Closing", 8.8], ["Seam heals", 9.9]]
+}
