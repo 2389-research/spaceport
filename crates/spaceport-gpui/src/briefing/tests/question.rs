@@ -7,7 +7,7 @@ use super::*;
 use crate::{
     SpaceportWindow,
     briefing::{
-        question::{Block, Choice, Look, Pick, render as render_question},
+        question::{Act, Block, Draft, Look, Pick, render as render_question},
         selection::Key,
     },
     chat::{Route, Source, Surface as ChatSurface, Target},
@@ -31,7 +31,7 @@ use spaceport_settings::AgentEntry;
 use std::sync::Arc;
 
 /// One choice of a question's select field, with its optional explanation.
-fn choice(id: &str, label: &str, description: Option<&str>) -> QuestionOption {
+pub(super) fn choice(id: &str, label: &str, description: Option<&str>) -> QuestionOption {
     QuestionOption {
         description: description.map(str::to_owned),
         id: id.into(),
@@ -60,7 +60,7 @@ fn single_question(message: &str) -> Question {
 }
 
 /// A transcript naming a session and asking `questions`.
-fn transcript(questions: Vec<Question>) -> Transcript {
+pub(super) fn transcript(questions: Vec<Question>) -> Transcript {
     let mut transcript = Transcript::new("Claude");
     transcript.session = Some(SessionInfo {
         cwd: None,
@@ -73,7 +73,7 @@ fn transcript(questions: Vec<Question>) -> Transcript {
 }
 
 /// The chat target of Herdr pane `pane` reached by `route`.
-fn chat_target(pane: &str, route: Route) -> Target {
+pub(super) fn chat_target(pane: &str, route: Route) -> Target {
     Target {
         pane_id: pane.into(),
         route,
@@ -88,7 +88,7 @@ fn chat_target(pane: &str, route: Route) -> Target {
 
 /// The session key of `pane` in the fixture's daemon boot, for a component
 /// harness that draws a question block on its own.
-fn key_of(pane: &str) -> Key {
+pub(super) fn key_of(pane: &str) -> Key {
     Key::new(
         spaceport_client::session_key::Location::herdr(local(), "boot-v1", pane)
             .expect("a boot and a pane name a place"),
@@ -100,7 +100,7 @@ fn key_of(pane: &str) -> Key {
 /// The window these tests drive: one connected local endpoint whose Briefing
 /// roster holds `listing`, with chats enabled and the saved entry choice on
 /// Briefing.
-fn local_briefing_window(
+pub(super) fn local_briefing_window(
     listing: ClientShellSnapshot,
     window: &mut Window,
     cx: &mut Context<SpaceportWindow>,
@@ -121,7 +121,7 @@ fn local_briefing_window(
 
 /// Opens the Briefing surface over pane `pane` of a connected local endpoint
 /// whose roster lists `listing`'s agents, before any frame is drawn.
-fn open_view<'a>(
+pub(super) fn open_view<'a>(
     cx: &'a mut TestAppContext,
     listing: ClientShellSnapshot,
     pane: &str,
@@ -136,7 +136,7 @@ fn open_view<'a>(
 
 /// Replaces the transcript of the seeded chat in `pane`, as a later reading
 /// from its program does.
-fn replace_transcript(
+pub(super) fn replace_transcript(
     view: &Entity<SpaceportWindow>,
     cx: &mut VisualTestContext,
     pane: &str,
@@ -162,16 +162,14 @@ fn replace_transcript(
     });
 }
 
-/// The option Briefing's own state marks for the question's select field.
-fn picked(
+/// The option Briefing's own draft marks for the question's select field.
+pub(super) fn picked(
     view: &Entity<SpaceportWindow>,
     cx: &mut VisualTestContext,
     field: &str,
 ) -> Option<String> {
     view.read_with(cx, |view, _| {
-        view.briefing_surface
-            .as_ref()
-            .and_then(|surface| surface.question_choice_for_test(field))
+        view.briefing_draft.picked(field).map(str::to_owned)
     })
 }
 
@@ -606,75 +604,6 @@ fn a_choice_clears_when_the_row_changes(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_non_select_field_degrades_honestly(cx: &mut TestAppContext) {
-    let listing = surface_snapshot(&[("p0", "Mira", AgentStatus::Working, 4)]);
-    let question = Question {
-        call_id: None,
-        fields: vec![
-            QuestionField {
-                id: "checks".into(),
-                kind: QuestionKind::MultiSelect {
-                    options: vec![choice("lint", "Lint", None), choice("test", "Test", None)],
-                    max: None,
-                },
-                label: "Which checks should run?".into(),
-                required: false,
-            },
-            QuestionField {
-                id: "notes".into(),
-                kind: QuestionKind::Text { max_length: None },
-                label: "Notes for the reviewer".into(),
-                required: true,
-            },
-            QuestionField {
-                id: "colour".into(),
-                kind: QuestionKind::Unsupported {
-                    kind: "color".into(),
-                },
-                label: "Pick a colour".into(),
-                required: false,
-            },
-        ],
-        id: QuestionId(1),
-        message: "Tell me what to do.".into(),
-    };
-    let (view, cx) = open_view(cx, listing, "p0");
-    view.update(cx, |view, _| {
-        view.chats
-            .seed_attached_for_test(chat_target("p0", Route::Local), transcript(vec![question]))
-            .expect("the seeded chat");
-    });
-    draw(cx);
-    draw(cx);
-
-    let tree = drawn_tree(cx);
-    named(&tree, "Tell me what to do.");
-    named(&tree, "Which checks should run?");
-    named(
-        &tree,
-        &fl!(
-            "briefing-question-required",
-            field = "Notes for the reviewer"
-        ),
-    );
-    named(&tree, "Pick a colour");
-    assert_eq!(
-        announced(&tree, &fl!("briefing-question-not-select")),
-        2,
-        "each non-select field states that only a single choice is marked"
-    );
-    named(&tree, &fl!("briefing-question-unsupported", kind = "color"));
-    assert_eq!(
-        nodes(&tree)
-            .filter(|node| node["aria"]["role"] == "RadioButton")
-            .count(),
-        0,
-        "a non-select question offers no radio row"
-    );
-    assert!(cx.debug_bounds("briefing-question-option-0-0").is_none());
-}
-
-#[gpui::test]
 fn a_long_or_control_filled_message_is_bounded_as_the_native_form_bounds_it(
     cx: &mut TestAppContext,
 ) {
@@ -706,8 +635,8 @@ fn a_long_or_control_filled_message_is_bounded_as_the_native_form_bounds_it(
 /// one tab stop per option.
 struct BlockHarness {
     block: Block,
-    choice: Choice,
-    picks: Vec<Pick>,
+    draft: Draft,
+    acts: Vec<Act>,
 }
 
 impl Render for BlockHarness {
@@ -720,11 +649,11 @@ impl Render for BlockHarness {
         };
         div().size_full().child(render_question(
             &self.block,
-            &self.choice,
+            &self.draft,
             &look,
-            |harness: &mut BlockHarness, pick, _: &mut Window, cx: &mut Context<BlockHarness>| {
-                assert!(harness.choice.pick(&pick));
-                harness.picks.push(pick);
+            |harness: &mut BlockHarness, act, _: &mut Window, cx: &mut Context<BlockHarness>| {
+                assert!(harness.draft.act(&act));
+                harness.acts.push(act);
                 cx.notify();
             },
             cx,
@@ -736,14 +665,15 @@ impl Render for BlockHarness {
 fn a_question_block_radio_rows_select_by_space_and_enter(cx: &mut TestAppContext) {
     let block = Block {
         row: key_of("p0"),
+        session: None,
         question: single_question("Choose a speed."),
     };
-    let mut choice = Choice::default();
-    choice.show(Some(&block));
+    let mut draft = Draft::default();
+    draft.show("local", Some(&block));
     let (view, cx) = cx.add_window_view(|_, _| BlockHarness {
         block,
-        choice,
-        picks: Vec::new(),
+        draft,
+        acts: Vec::new(),
     });
     cx.simulate_resize(size(px(420.), px(320.)));
     cx.update(|window, cx| {
@@ -756,13 +686,13 @@ fn a_question_block_radio_rows_select_by_space_and_enter(cx: &mut TestAppContext
     cx.run_until_parked();
     draw(cx);
     assert_eq!(
-        view.read_with(cx, |harness, _| harness.picks.clone()),
-        [Pick {
+        view.read_with(cx, |harness, _| harness.acts.clone()),
+        [Act::Choose(Pick {
             row: key_of("p0"),
             question: QuestionId(1),
             field: "speed".into(),
             option: "fast".into(),
-        }]
+        })]
     );
     cx.update(|window, cx| window.focus_next(cx));
     draw(cx);
@@ -771,7 +701,7 @@ fn a_question_block_radio_rows_select_by_space_and_enter(cx: &mut TestAppContext
     draw(cx);
     assert_eq!(
         view.read_with(cx, |harness, _| harness
-            .choice
+            .draft
             .picked("speed")
             .map(str::to_owned)),
         Some("thorough".to_owned())
@@ -782,6 +712,7 @@ fn a_question_block_radio_rows_select_by_space_and_enter(cx: &mut TestAppContext
 fn a_pick_is_forgotten_when_its_row_or_question_changes() {
     let block = Block {
         row: key_of("p0"),
+        session: None,
         question: single_question("Choose a speed."),
     };
     let pick = Pick {
@@ -790,52 +721,66 @@ fn a_pick_is_forgotten_when_its_row_or_question_changes() {
         field: "speed".into(),
         option: "fast".into(),
     };
-    let mut choice = Choice::default();
-    choice.show(Some(&block));
-    assert!(choice.pick(&pick));
-    assert_eq!(choice.picked("speed"), Some("fast"));
+    let mut draft = Draft::default();
+    draft.show("local", Some(&block));
+    assert!(draft.act(&Act::Choose(pick.clone())));
+    assert_eq!(draft.picked("speed"), Some("fast"));
 
     let unknown = Pick {
         option: "teleport".into(),
         ..pick.clone()
     };
     assert!(
-        !choice.pick(&unknown),
+        !draft.act(&Act::Choose(unknown)),
         "an option the field does not offer is refused"
     );
 
     let same = Block {
         row: key_of("p0"),
+        session: None,
         question: single_question("Choose a speed."),
     };
-    choice.show(Some(&same));
+    draft.show("local", Some(&same));
     assert_eq!(
-        choice.picked("speed"),
+        draft.picked("speed"),
         Some("fast"),
         "the same row and question keep the pick"
     );
 
     let changed = Block {
         row: key_of("p0"),
+        session: None,
         question: single_question("Choose another speed."),
     };
-    choice.show(Some(&changed));
+    draft.show("local", Some(&changed));
     assert_eq!(
-        choice.picked("speed"),
+        draft.picked("speed"),
         None,
         "a changed question clears the pick"
     );
 
-    assert!(choice.pick(&pick));
+    assert!(draft.act(&Act::Choose(pick.clone())));
     let other_row = Block {
         row: key_of("p1"),
+        session: None,
         question: single_question("Choose a speed."),
     };
-    choice.show(Some(&other_row));
-    assert_eq!(choice.picked("speed"), None, "another row clears the pick");
-    choice.show(None);
+    draft.show("local", Some(&other_row));
+    assert_eq!(draft.picked("speed"), None, "another row clears the pick");
+    let other_pick = Pick {
+        row: other_row.row.clone(),
+        ..pick.clone()
+    };
+    assert!(draft.act(&Act::Choose(other_pick)));
+    draft.show("other", Some(&other_row));
     assert_eq!(
-        choice.picked("speed"),
+        draft.picked("speed"),
+        None,
+        "another endpoint clears the pick"
+    );
+    draft.show("local", None);
+    assert_eq!(
+        draft.picked("speed"),
         None,
         "a question that stops waiting clears the pick"
     );

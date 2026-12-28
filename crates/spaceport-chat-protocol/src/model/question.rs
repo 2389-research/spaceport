@@ -172,7 +172,10 @@ impl QuestionField {
             }
     }
 
-    fn accepts(&self, value: &QuestionValue) -> Result<(), AnswerError> {
+    /// Whether this field accepts `value`, or why it does not: its offered
+    /// choices, its multi-select limit, its text byte limit, and a kind this
+    /// program cannot show are all checked here.
+    pub fn accepts(&self, value: &QuestionValue) -> Result<(), AnswerError> {
         let wrong = || AnswerError::WrongKind {
             field: self.id.clone(),
         };
