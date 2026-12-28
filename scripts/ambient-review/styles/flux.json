@@ -1,0 +1,11 @@
+{
+  "id": "flux",
+  "name": "Flux Stack",
+  "lede": "Six heavy decks hang apart round a suspended core. They drop together from the middle out, and their gaps line up into one window. The core burns behind it, then the stack blows its heat out of both ends and springs open.",
+  "depth": [
+    "Decks are solid blocks bent round the core. Upper decks dim the ones below.",
+    "You look down on the stack, so you see over the front of each deck to its far inner wall.",
+    "Light from the core comes out of the window toward you."
+  ],
+  "beats": [["Hanging open", 0.5], ["First landing", 3], ["Last landing", 5.1], ["Core burns", 6.8], ["Blows", 8.6], ["Springs open", 10]]
+}
