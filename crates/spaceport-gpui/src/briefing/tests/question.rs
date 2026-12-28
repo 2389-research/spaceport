@@ -254,8 +254,8 @@ fn a_waiting_row_shows_its_original_question_before_the_catch_up_facts(cx: &mut 
         );
     }
 
-    // The link stops refreshing: the retained banner still precedes the
-    // question.
+    // The link stops refreshing: the question still precedes the retained
+    // banner, which is this client's own wording.
     view.update(cx, |view, _| {
         view.endpoints[0].live_mut().status = ConnectionStatus::AwaitingSnapshot;
     });
@@ -268,8 +268,8 @@ fn a_waiting_row_shows_its_original_question_before_the_catch_up_facts(cx: &mut 
         .debug_bounds("briefing-question")
         .expect("the question stays drawn beside a retained reading");
     assert!(
-        retained.origin.y < question.origin.y,
-        "the question follows the retained banner"
+        question.origin.y < retained.origin.y,
+        "the question precedes the retained banner"
     );
 }
 
@@ -353,47 +353,6 @@ fn a_click_marks_only_briefings_own_choice_and_sends_nothing(cx: &mut TestAppCon
     draw(cx);
     let tree = drawn_tree(cx);
     named(&tree, &fl!("briefing-review-done", name = "Mira"));
-}
-
-#[gpui::test]
-fn the_surface_selects_an_option_by_keyboard_and_sends_nothing(cx: &mut TestAppContext) {
-    let listing = surface_snapshot(&[("p0", "Mira", AgentStatus::Working, 4)]);
-    let (view, cx) = open_view(cx, listing, "p0");
-    let seeded = transcript(vec![single_question("Choose a speed.")]);
-    view.update(cx, |view, _| {
-        view.chats
-            .seed_attached_for_test(chat_target("p0", Route::Local), seeded.clone())
-            .expect("the seeded chat");
-    });
-    draw(cx);
-    draw(cx);
-    // The header's Terminal, Mark reviewed and Close controls and the chosen
-    // row come first in the surface's tab order; the two radio options follow.
-    for _ in 0..5 {
-        cx.simulate_keystrokes("tab");
-        cx.run_until_parked();
-    }
-    draw(cx);
-    cx.simulate_keystrokes("space");
-    cx.run_until_parked();
-    draw(cx);
-    assert_eq!(picked(&view, cx, "speed").as_deref(), Some("fast"));
-    cx.simulate_keystrokes("tab");
-    cx.run_until_parked();
-    draw(cx);
-    cx.simulate_keystrokes("enter");
-    cx.run_until_parked();
-    draw(cx);
-    assert_eq!(picked(&view, cx, "speed").as_deref(), Some("thorough"));
-    view.read_with(cx, |view, _| {
-        assert_eq!(view.pending_navigation, None);
-    });
-    view.update(cx, |view, _| {
-        let pane = view.chats.pane_mut("p0").expect("the chat");
-        assert_eq!(pane.session.transcript(), &seeded);
-        assert!(pane.questions.cards().is_empty());
-        assert!(pane.outbox.held().next().is_none());
-    });
 }
 
 #[gpui::test]

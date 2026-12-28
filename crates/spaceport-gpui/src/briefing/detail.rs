@@ -114,6 +114,12 @@ pub(crate) fn render(
         .text_size(px(look.ui.size))
         .text_color(rgb(look.theme.foreground))
         .child(heading(look, &named, &label));
+    // The original question the chosen row's chat waits on, verbatim and read
+    // only, before anything this client words itself — the retained banner
+    // included, and then the catch-up facts it prepared.
+    if let Some(question) = question {
+        section = section.child(question);
+    }
     // The link stopped refreshing, so every fact below is what the device last
     // reported rather than what it says now.
     if look.link == Link::Retained {
@@ -122,11 +128,6 @@ pub(crate) fn render(
             "briefing-detail-retained",
             fl!("briefing-retained"),
         ));
-    }
-    // The original question the chosen row's chat waits on, verbatim and read
-    // only, before the catch-up facts this client prepared.
-    if let Some(question) = question {
-        section = section.child(question);
     }
     // When the device last reported the session, in the row's own words. The
     // fallback is the roster's too: a reading that answered without reporting

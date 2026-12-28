@@ -34,7 +34,9 @@
 //! catch-up it hands back, and drawing that reads no record and marks nothing.
 //! [`roster_detail`] draws the two as one surface and hands the exact row a
 //! person acted on back to the window, named with the endpoint instance and the
-//! attachment the frame drew it on.
+//! attachment the frame drew it on. [`question`] draws the pending question the
+//! chosen row's chat waits on, read only: its pick is Briefing's own state and
+//! sends nothing.
 
 use spaceport_client::{
     ConnectTarget,

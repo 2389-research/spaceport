@@ -70,10 +70,17 @@ pub(crate) struct Look<'a> {
 /// chat attached on that endpoint's route.
 ///
 /// The chat's target names no daemon boot, so the row's key boot must match the
-/// endpoint's current reading; the chat's route must match the route this
-/// endpoint's target has, and its surface must be the Herdr row. An unattached
-/// or unavailable chat, another row, and a surface showing another endpoint all
-/// answer no question.
+/// snapshot this window displays (`LiveState::snapshot`, the reading the chats
+/// were built from — one revision behind the roster's newest when a boot is
+/// changing); the chat's route must match the route this endpoint's target has,
+/// and its surface must be the Herdr row. An unattached or unavailable chat,
+/// another row, and a surface showing another endpoint all answer no question:
+/// only the selected endpoint's chats are reconciled here, so a Briefing opened
+/// for another host shows the normal detail and no block.
+///
+/// The first pending question in transcript order is the one drawn; a
+/// transcript may hold more than one (`MAX_PENDING_QUESTIONS`), and nothing
+/// here picks or answers among them.
 pub(crate) fn pending(
     endpoint: &Endpoint,
     selected: bool,
