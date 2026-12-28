@@ -107,6 +107,14 @@ chat-you = You
 chat-delivered = Delivered
 chat-typing = typing…
 chat-queued = Queued
+# The queued prompt a row opens, named by the start it shows folded.
+chat-queue-prompt = Queued prompt: { $preview }
+chat-queue-remove = Remove queued prompt
+# The control under an opened prompt that copies all of it.
+chat-queue-copy = Copy prompt
+chat-queue-copied = Copied the prompt
+# Said under an opened prompt whose drawn text stops before its end.
+chat-queue-cut = The rest of this prompt is too long to show here; Copy takes all of it.
 # A queue a stop, or a sign-in, holds until the user resumes it.
 chat-queue-paused = Paused
 chat-queue-needs-sign-in = Needs sign-in
