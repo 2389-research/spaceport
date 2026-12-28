@@ -1,10 +1,13 @@
 //! Intercept's figure as the review app measures it: the same instant always
 //! draws the same frame, the figure keeps to the gap the rows leave, a gap too
-//! short for it keeps only the floor, and its peaks stay near the handoff's.
+//! short for it keeps only the floor, and a frame keeps to the layer's budget.
+//! The tracks are checked as tracks: all four end at one point, and none runs
+//! through the world.
 
 use super::super::{StageKind, frame};
 use super::*;
 use crate::ambient::draw::{Draw, Part};
+use crate::ambient::space::dot;
 use crate::ambient::stage::stage;
 use crate::ambient::{FLOOR, LOOP, MAX_ALPHA};
 
@@ -138,43 +141,76 @@ fn nothing_shows_more_than_the_ambient_layers_ceiling() {
     }
 }
 
-#[test]
-#[ignore = "the review app's whole matrix; run with --ignored"]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    // `counts.json` in the handoff, at the neutral setting: the most this
-    // study draws in any of the review app's frames.
-    const PEAK_COMMANDS: usize = 811;
-    const QUADS: usize = 480;
-    const PATHS: usize = 331;
-    const POINTS: usize = 2741;
+/// How far apart two stage points are.
+fn apart(a: V3, b: V3) -> f32 {
+    let gap = sub(a, b);
+    dot(gap, gap).sqrt()
+}
 
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
+/// The point of the design: four tracks from four places end at one, whatever
+/// the review control does to their bends, and each dart starts on the ground.
+#[test]
+fn every_track_ends_where_the_burst_is() {
+    assert!(apart(descent(1.), MEET) < 0.01);
+    assert!(apart(descent(0.), MEET) > 200.);
+    for bow in [0.5, 1., 1.5] {
+        for n in 0..DARTS.len() {
+            assert!(apart(climb(n, 1., bow), MEET) < 0.01, "dart {n}");
+            let height = apart(climb(n, 0., bow), WORLD) - RADIUS;
+            assert!(height.abs() < 0.01, "dart {n} starts {height} up");
+        }
+    }
+}
+
+/// The falling body is seen from late in one loop until it is met in the next,
+/// and then not at all until the burst is over.
+#[test]
+fn the_body_falls_through_the_seam_and_is_gone_once_it_is_met() {
+    let fallen = |t: f32| Sky::at(t, 0.).fallen();
+    let (before, after) = (fallen(0.999), fallen(0.001));
+    assert!(before < after && before.is_some(), "{before:?} {after:?}");
+    assert!(fallen(MEETS - 0.001).is_some_and(|gone| gone > 0.99));
+    assert_eq!(fallen(MEETS + 0.001), None);
+    assert_eq!(fallen(MEETS + BURNS), None);
+}
+
+/// No track goes under the ground it is meant to cross.
+#[test]
+fn no_track_runs_through_the_world() {
+    for step in 0..=100 {
+        let gone = step as f32 / 100.;
+        assert!(apart(descent(gone), WORLD) > RADIUS, "falling at {gone}");
+        for n in 0..DARTS.len() {
+            let height = apart(climb(n, gone, 1.), WORLD) - RADIUS;
+            assert!(height > -0.01, "dart {n} is {height} up at {gone}");
+        }
+    }
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded: the most
+/// shapes and points in any panel the review app checks.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
+    const DRAWS: usize = 1_900;
+    const POINTS: usize = 8_000;
+    let (mut most, mut longest) = (0, 0);
     for (w, h) in SIZES {
         for bands in occupancies(h) {
             for k in 0..96 {
                 let frame = frame(STUDY, w, h, k as f32 / 8., &bands, 0.5, false);
-                let (mut drawn, mut vertices) = (0, 0);
-                for draw in &frame.draws {
-                    if let Draw::Path { points, .. } = draw {
-                        drawn += 1;
-                        vertices += points.len();
-                    }
-                }
-                peak = peak.max(frame.draws.len());
-                quads = quads.max(frame.draws.len() - drawn);
-                paths = paths.max(drawn);
-                points = points.max(vertices);
+                let points: usize = frame
+                    .draws
+                    .iter()
+                    .map(|draw| match draw {
+                        Draw::Path { points, .. } => points.len(),
+                        Draw::Quad { .. } => 0,
+                    })
+                    .sum();
+                most = most.max(frame.draws.len());
+                longest = longest.max(points);
             }
         }
     }
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.25,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(paths, PATHS);
-    near(points, POINTS);
+    assert!(most <= DRAWS, "{most} draws");
+    assert!(longest <= POINTS, "{longest} points");
 }

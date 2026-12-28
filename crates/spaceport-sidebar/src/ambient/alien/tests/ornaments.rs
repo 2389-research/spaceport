@@ -32,7 +32,7 @@ const MANIFEST: [(usize, &str, &[Part]); 10] = [
         &[Part::Plate, Part::Hud, Part::Atmosphere],
     ),
     (3, "Rosetta", &[Part::Plate, Part::Hud, Part::Atmosphere]),
-    (4, "Intercept", &[Part::Plate, Part::Hud]),
+    (4, "Intercept", &[Part::Hud, Part::Atmosphere]),
     (5, "Flux Stack", &[Part::Plate, Part::Hud]),
     (6, "Sideband", &[Part::Plate]),
     (7, "Hypercage", &[Part::Plate, Part::Hud]),
