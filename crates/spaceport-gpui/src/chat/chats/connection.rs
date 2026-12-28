@@ -23,6 +23,9 @@ pub(super) enum Phase {
     /// A native fixture: no connection, and none is ever started.
     #[cfg(feature = "integration-test")]
     Preview,
+    /// A test fixture holding a reading, attached with no connection behind it.
+    #[cfg(test)]
+    Seeded,
 }
 
 impl ChatPane {
@@ -37,6 +40,8 @@ impl ChatPane {
             Phase::Linked(_) => self.session.live(),
             #[cfg(feature = "integration-test")]
             Phase::Preview => self.session.live(),
+            #[cfg(test)]
+            Phase::Seeded => self.session.live(),
             Phase::Backoff(_) | Phase::Due | Phase::Ended => false,
         }
     }
@@ -54,6 +59,8 @@ impl ChatPane {
             Phase::Ended | Phase::Linked(_) => false,
             #[cfg(feature = "integration-test")]
             Phase::Preview => false,
+            #[cfg(test)]
+            Phase::Seeded => false,
         }
     }
 

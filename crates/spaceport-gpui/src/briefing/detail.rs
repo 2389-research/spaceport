@@ -89,6 +89,7 @@ pub(crate) fn render(
     look: &DetailLook<'_>,
     name: &str,
     now_ms: u64,
+    question: Option<AnyElement>,
 ) -> impl IntoElement {
     let catchup = detail.catchup();
     let named = if name.is_empty() {
@@ -121,6 +122,11 @@ pub(crate) fn render(
             "briefing-detail-retained",
             fl!("briefing-retained"),
         ));
+    }
+    // The original question the chosen row's chat waits on, verbatim and read
+    // only, before the catch-up facts this client prepared.
+    if let Some(question) = question {
+        section = section.child(question);
     }
     // When the device last reported the session, in the row's own words. The
     // fallback is the roster's too: a reading that answered without reporting

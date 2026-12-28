@@ -23,6 +23,8 @@ use std::{
 mod connection;
 mod drafts;
 mod retained;
+#[cfg(test)]
+mod test_support;
 
 use connection::Phase;
 use retained::{Retained, shelve};
