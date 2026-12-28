@@ -1,0 +1,37 @@
+{
+  "id": "caldera",
+  "name": "Caldera",
+  "lede": "You look down into a crater with a lake of fire in it, and something lives in the lake. It swims round with its back showing. Then it rears up out of the crater, breathes fire, and goes back down.",
+  "depth": [
+    "The crater is real rock with ledges, and the lake lights its walls from below.",
+    "The lake spills through a gap in the near wall and runs down the mountain toward you.",
+    "The creature's head grows as it rises, because it is coming at you.",
+    "Agents are beacons up the river banks and round the rim, blocked ones nearest you. A fleet with no work leaves the creature asleep."
+  ],
+  "beats": [
+    [
+      "Swimming round the lake",
+      0
+    ],
+    [
+      "Its head lifts",
+      6.6
+    ],
+    [
+      "Over the rim",
+      7.1
+    ],
+    [
+      "Breathing fire",
+      7.6
+    ],
+    [
+      "Sinking back",
+      8.3
+    ],
+    [
+      "Only its back shows",
+      10
+    ]
+  ]
+}
