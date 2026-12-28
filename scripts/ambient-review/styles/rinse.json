@@ -1,0 +1,12 @@
+{
+  "id": "rinse",
+  "name": "Rinse",
+  "lede": "Jars hang between two chains and ride round a washer. The chain moves on a step, stops, and the bar down the middle sprays both ways. Every jar goes down through the jets, under the bath and up again dripping, and once a loop the whole bar flushes.",
+  "depth": [
+    "There are two chains, one before and one behind, and the jars ride in the space between them.",
+    "The jars hang upright all the way round and swing a little each time the chain stops.",
+    "The bath is a glass tank, and jars go down through its surface and come up out of it.",
+    "The view turns from square on to well round the side, so the two wheels part and close."
+  ],
+  "beats": [["Pulse", 0.3], ["Chain steps", 0.7], ["Next pulse", 1.3], ["Flush builds", 6.4], ["Full flush", 7.4], ["Pressure falls", 8.8]]
+}

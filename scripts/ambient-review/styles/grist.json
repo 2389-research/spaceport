@@ -1,0 +1,12 @@
+{
+  "id": "grist",
+  "name": "Grist",
+  "lede": "A great measuring glass runs out grain by grain, then is thrown over on its axle to run again. The grain funnels down above, heaps up below, and slides through as the glass goes over. Every agent is a measuring cup on the posts beside it.",
+  "depth": [
+    "The glass turns end over end toward you, so for a moment you look straight down its length.",
+    "The grain is a solid with a surface of its own, and what leaves the top is exactly what lands below.",
+    "The glass hangs in a cage of three rods and two caps, driven by a toothed wheel on the axle.",
+    "The view sways round the stand, so each post comes forward in turn."
+  ],
+  "beats": [["Running", 0.5], ["Half run", 4.5], ["Last grain", 9.2], ["Thrown over", 10], ["End on", 10.4], ["Grain slides", 10.8], ["Rocks to rest", 11.4]]
+}
