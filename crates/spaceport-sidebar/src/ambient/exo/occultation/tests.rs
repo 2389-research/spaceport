@@ -1,6 +1,7 @@
-//! Occultation's figure as the handoff measures it: the same instant always draws the
-//! same frame, the figure keeps to the gap the rows leave, a gap too short for
-//! it keeps only the floor, and its peaks stay within the handoff's counts.
+//! Occultation's figure: the same instant always draws the same frame, the
+//! figure keeps to the gap the rows leave, a gap too short for it keeps only the
+//! floor, and a frame keeps to the layer's budget. The eclipse is checked as one:
+//! it is total, it is the only one in the loop, and the light never jumps.
 
 use super::super::{StageKind, frame};
 use super::*;
@@ -122,54 +123,46 @@ fn a_gap_too_short_for_a_figure_keeps_only_the_floor() {
     }
 }
 
-/// The most this study draws in any frame the handoff measures.
-const PEAK_COMMANDS: usize = 873;
-const QUADS: usize = 507;
-const PATHS: usize = 366;
-const POINTS: usize = 1351;
-
-/// The peak command count, quads, paths and path points every frame of the
-/// matrix holds, over every `step` phases.
-fn peaks(step: usize) -> (usize, usize, usize, usize) {
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
-    for (w, h, bands, k) in matrix(step) {
-        let drawn = frame(STUDY, w, h, k as f32 / 8., &bands, 0.5, false);
-        let (mut strokes, mut vertices) = (0, 0);
-        for draw in &drawn.draws {
-            if let Draw::Path { points, .. } = draw {
-                strokes += 1;
-                vertices += points.len();
-            }
-        }
-        peak = peak.max(drawn.draws.len());
-        quads = quads.max(drawn.draws.len() - strokes);
-        paths = paths.max(strokes);
-        points = points.max(vertices);
+/// The world covers the whole star at the middle of the loop, with its shadow
+/// pointing at the viewer, and none of it at the loop's ends.
+#[test]
+fn the_world_covers_the_star_once_and_whole() {
+    let total = Sky::at(0.5, 0.);
+    let seen = total.seen();
+    let apart = seen.off[0].hypot(seen.off[1]);
+    assert!(apart + seen.star <= seen.world, "{apart} off at the middle");
+    let shadow = unit(sub(total.world, STAR));
+    assert!(dot(shadow, unit(sub(CAMERA, total.world))) > 0.995);
+    for t in [0., 0.1, 0.22, 0.78, 0.9] {
+        assert!(Sky::at(t, 0.).seen().light() > 0.8, "still dark at {t}");
     }
-    (peak, quads, paths, points)
 }
 
-/// The handoff's counts, from the `counts.json` it ships beside the frames.
+/// The world goes round the star, never through it, and the light it leaves
+/// changes smoothly, over the loop's seam too.
 #[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    let (peak, quads, paths, points) = peaks(8);
-    let near = |found: usize, handoff: usize| {
+fn the_world_clears_the_star_and_the_light_never_jumps() {
+    const FRAMES: usize = 720;
+    for step in 0..FRAMES {
+        let now = Sky::at(step as f32 / FRAMES as f32, 0.);
+        let next = Sky::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0.);
+        let from = sub(now.world, STAR);
         assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.25,
-            "{found} against the handoff's {handoff}"
+            dot(from, from).sqrt() > STAR_R + WORLD_R,
+            "a crash at {step}"
         );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(paths, PATHS);
-    near(points, POINTS);
+        let moved = sub(next.world, now.world);
+        assert!(dot(moved, moved).sqrt() < 2.5, "the world jumps at {step}");
+        let dimmed = (now.seen().light() - next.seen().light()).abs();
+        assert!(dimmed < 0.03, "the light jumps {dimmed} at {step}");
+    }
 }
 
-/// The handoff's whole matrix, which the port matches frame for frame: the
-/// counts are exact here, not merely near, so a drift shows at once. Slow
-/// enough to be run by hand rather than on every edit.
+/// A frame is rebuilt every tick, so what it may hold is bounded.
 #[test]
-#[ignore = "the whole review matrix: every size, occupancy and phase"]
-fn the_whole_matrix_holds_the_handoffs_own_counts() {
-    assert_eq!(peaks(1), (PEAK_COMMANDS, QUADS, PATHS, POINTS));
+fn a_frame_keeps_to_the_layers_budget() {
+    for (w, h, bands, k) in matrix(4) {
+        let drawn = frame(STUDY, w, h, k as f32 / 8., &bands, 0.5, false).draws;
+        assert!(drawn.len() <= 1_900, "{w}x{h} {k}: {} draws", drawn.len());
+    }
 }

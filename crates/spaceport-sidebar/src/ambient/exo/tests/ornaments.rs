@@ -23,11 +23,11 @@ const PREAMBLE: [Part; 6] = [
 /// its figure rather than the figure itself. A row with no part lists a study
 /// whose whole frame is its figure.
 const MANIFEST: [(usize, &str, &[Part]); 16] = [
-    (0, "Wayfinder", &[Part::Plate]),
-    (1, "Vigil", &[Part::Plate, Part::Hud]),
-    (2, "Occultation", &[Part::Plate, Part::Hud]),
-    (3, "Parallax", &[Part::Hud]),
-    (4, "Facsimile", &[Part::Plate, Part::Hud]),
+    (0, "Wayfinder", &[Part::Plate, Part::Hud, Part::Atmosphere]),
+    (1, "Vigil", &[Part::Plate, Part::Atmosphere]),
+    (2, "Occultation", &[Part::Hud, Part::Atmosphere]),
+    (3, "Parallax", &[Part::Hud, Part::Atmosphere]),
+    (4, "Facsimile", &[Part::Plate, Part::Atmosphere]),
     (5, "Splice", &[Part::Plate, Part::Hud]),
     (6, "Colony", &[Part::Plate]),
     (7, "Peristalsis", &[]),

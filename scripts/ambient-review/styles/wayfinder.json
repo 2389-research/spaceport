@@ -1,0 +1,11 @@
+{
+  "id": "wayfinder",
+  "name": "Wayfinder",
+  "lede": "A globe turns inside a heavy compass ring. The needle hunts, overshoots and settles on a bearing, and a route lifts off the globe and lands on the waypoint it found. After three landings all the waypoints flare together, and the needle lets go.",
+  "depth": [
+    "The land stands above the sea, with a cliff along every coast.",
+    "The compass ring passes in front of the globe and behind it, and hides what it crosses.",
+    "Routes climb off the surface toward you before they come down."
+  ],
+  "beats": [["Hunting", 1.5], ["First landing", 4], ["Second landing", 5.9], ["Third landing", 7.85], ["All three burn", 8.6], ["Letting go", 10.5]]
+}
