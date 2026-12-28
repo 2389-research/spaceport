@@ -1,0 +1,12 @@
+{
+  "id": "landfall",
+  "name": "Landfall",
+  "lede": "You ride low over the water of a night anchorage, with one sailing tender for each agent. A lighthouse sweeps two beams in a full circle. Each beam lights the sails it crosses and then looks straight at you.",
+  "depth": [
+    "The beams are hollow cones of light that swing toward you and away again.",
+    "Near tenders loom and far ones ride up toward the horizon. Blocked agents get the nearest berths.",
+    "Every hull pitches and rolls with the swell under it.",
+    "A blocked tender fires red flares. Once a loop, a sea breaks over the rock."
+  ],
+  "beats": [["Beam swings out", 1.5], ["Across the fleet", 3.0], ["The lamp looks at you", 4.6], ["Sea breaks on the rock", 7.7], ["Second beam crosses", 9.0], ["The lamp again", 10.6]]
+}

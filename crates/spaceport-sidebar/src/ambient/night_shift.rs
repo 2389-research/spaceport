@@ -1,5 +1,5 @@
 //! The Night Shift: ten fleet-reactive scenes of a world working through its
-//! night, ported from the handoff's `core.js` as pure geometry. A frame is the
+//! night, drawn in three dimensions as pure geometry. A frame is the
 //! stage the sidebar's rows leave a study and the ordered draws it makes there;
 //! nothing here reads the clock, the theme or the window.
 //!
@@ -10,10 +10,10 @@
 //! fleet with no agent in it draws the floor alone rather than a city with
 //! nobody in it.
 //!
-//! Each study is ported into its own module beside this one and named in
-//! [`PROGRAMS`], so a study can be read beside its original. What all ten share
-//! — the unit space their figures are laid out in, the status mark, the star
-//! field and the bays a roomy gap earns — is [`bench`]'s and [`support`]'s.
+//! Each study has its own module beside this one and is named in [`PROGRAMS`]. What all ten share
+//! is in three places: [`bench`] has the unit space their figures are laid out
+//! in, [`stand`] the ground, the walls and the status mark of a solid figure, and
+//! [`support`] the star field and the shares of the fleet.
 //!
 //! The ornament groups the handoff marks are two: scenery the study draws round
 //! its figure, which is [`Part::Plate`] here — a horizon, a skyline, a moon, a
@@ -142,7 +142,7 @@ pub(super) fn frame_retaining_in(
     }
     let census = census::census(fleet);
     let mut g = G::new(i, w, seconds, CONTROL, stage, &mut draws);
-    let bench = Bench::new(&g, &census, w);
+    let bench = Bench::new(&g, &census);
     if let Some(Some(plot)) = PROGRAMS.get(i) {
         plot(&bench, &mut g);
     }

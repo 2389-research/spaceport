@@ -15,7 +15,7 @@ use super::{
     bench::Bench,
     support::{SIDES, Slice, count, ink, slice},
 };
-use core::f32::consts::PI;
+use core::{f32::consts::PI, ops::Range};
 use spaceport_client::protocol::AgentStatus;
 
 /// A deck seen from `tilt` radians above its own level and turned by `yaw`
@@ -202,4 +202,10 @@ pub(super) fn lots(b: &Bench, size: (f32, f32), most: f32) -> Vec<Lot> {
             }
         })
         .collect()
+}
+
+/// The slots of `total` that the `n`th of `of` carriers holds: the census shared
+/// out evenly and kept in its own order.
+pub(super) fn share(total: usize, of: usize, n: usize) -> Range<usize> {
+    (n * total).div_ceil(of)..((n + 1) * total).div_ceil(of)
 }

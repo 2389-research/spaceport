@@ -186,7 +186,7 @@ fn marks(drawn: &Frame, status: AgentStatus) -> usize {
 /// gap and at full opacity, all through the loop and in every shape of panel.
 #[test]
 fn every_counted_agent_keeps_one_readable_mark_all_through_the_loop() {
-    for i in REBUILT {
+    for i in studies() {
         for (w, h) in [(232., 484.), (232., 210.), (380., 484.), (900., 780.)] {
             for (status, n) in STATES.into_iter().zip([13, 40, 9, 24, 1]) {
                 let fleet = uniform(n, status);

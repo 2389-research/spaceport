@@ -1,0 +1,12 @@
+{
+  "id": "dispatch",
+  "name": "Dispatch",
+  "lede": "A night desk feeds its fanfold manifest off the rollers and down into a tray, with a printed label for each agent. A stamp rides down the sheet and seals one pleat at a time. The paper kicks under every blow.",
+  "depth": [
+    "You see the sheet from one side, so its pleats fold toward you and away.",
+    "The stamp hangs in front of the paper on a beam and drops all the way onto it.",
+    "Each blow travels along the folds and dies away.",
+    "Labels lie on the slope of their own pleat. Blocked agents are printed at the top."
+  ],
+  "beats": [["First seal", 1.3], ["Second seal", 2.9], ["Halfway down", 5.5], ["Last seal", 9.5], ["Stamp runs back up", 11.2]]
+}
