@@ -32,15 +32,6 @@ pub(super) fn peak(x: f64) -> f32 {
     (0.5 + 0.5 * x.cos()).powf(5.) as f32
 }
 
-/// `p` with its first point repeated at the end: the outline a study lists once
-/// round, closed so its stroke meets itself.
-pub(super) fn closed(p: &[(f32, f32)]) -> Vec<(f32, f32)> {
-    let mut out = Vec::with_capacity(p.len() + 1);
-    out.extend_from_slice(p);
-    out.extend(p.first().copied());
-    out
-}
-
 /// A regular polygon of `n` sides `r` across from `at`, its first point turned
 /// by `a` and its last repeating it: the handoff's `polygon`, which walks a
 /// whole turn in `n` steps rather than in a turn a step.

@@ -1,0 +1,12 @@
+{
+  "id": "orchard",
+  "name": "Orchard",
+  "lede": "An old fruit tree stands on an island of soil in the night sky, with a lantern in its crown for each agent. A gust crosses it, and the boughs lean and swing back. The petals it loses stream away.",
+  "depth": [
+    "Trunk, boughs and roots are solid limbs that reach toward you and away.",
+    "The island turns slowly to and fro, so near lanterns slide across far ones.",
+    "The gust reaches the left side first, so the crown bends in a wave.",
+    "Blocked lanterns hang at the heart of the crown."
+  ],
+  "beats": [["Still night", 1.0], ["Gust arrives", 3.4], ["The crown bends", 5.2], ["Springs back", 6.4], ["Petals fall", 8.0], ["Settled", 11.0]]
+}
