@@ -214,14 +214,14 @@ Ten invented information displays, from the Alien Instruments handoff.
 | --- | --- | --- |
 | Phase Lock | `lock` | A vault in depth: three solid rotors tumble inside one another as gimbals until each is caught in line, bolts slide through their gaps, a shutter seals the core, and the lock fires along its axis. |
 | Xenotype | `xenotype` | A living specimen turns in a scanner and beats its four wings. The scan plane cuts it as it passes: the halves draw apart, the section lies open with the organs in it, and glowing slices trail behind. |
-| Fold Engine | `fold` | A navigation computer folds a survey grid into a gravitational sink, and a probe falls through the mesh and returns on the far side. |
-| Rosetta | `rosetta` | A vertical writing system resolves into one large, shifting ideograph, and the keys around it show fragments of its construction. |
-| Intercept | `intercept` | A cluster of tracks converges in three dimensions, and drop lines show each contact's altitude above the swept plane. |
-| Flux Stack | `flux` | An exploded reactor turns around a suspended core, its decks sliding together while the fuel column pulses. |
-| Sideband | `sideband` | Two carrier waves beat against each other, and their interference pattern appears in the spectrum beneath them. |
-| Hypercage | `hypercage` | A four-dimensional cage turns through itself, and its interior cells pass through the outer frame to expose the next projection. |
-| Mind Map | `mind` | A bifurcating neural circuit traces a signal through two lobes, and the illuminated path splits and returns to the spine. |
-| Strata | `strata` | A survey front crosses an isometric city of data columns, and the tall returns lift out of the field to leave a moving section trace. |
+| Fold Engine | `fold` | A flat star chart folds into a closed solid so a route's two ends meet, a probe steps across, and it opens again. |
+| Rosetta | `rosetta` | Ten tumbling beams line up three times a loop, from the viewer's side only, as three different ideographs. |
+| Intercept | `intercept` | A burning body falls toward a turning world, and three darts climb to meet it where it bursts. |
+| Flux Stack | `flux` | Six decks drop round a suspended core, line up into one window it burns through, then spring open. |
+| Sideband | `sideband` | Two carrier pipes wound round one line swell where they are in step, and each swell raises the spectrum below. |
+| Hypercage | `hypercage` | A cage turning in four dimensions carries a stone's room from the smallest inside to the whole outside and back. |
+| Mind Map | `mind` | A thought climbs the stem of a glass brain, forks to the cortex, breaks over the folds and goes home as the halves part and close. |
+| Strata | `strata` | A survey reads a block of ground with a city on top, then its layers draw apart and a drill finds a buried stone. |
 
 ### Exo Array
 
@@ -317,16 +317,16 @@ poses, because a still of an empty fleet would be the floor alone.
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
-| Rainfall | `rainfall` | Five residential towers over a distant skyline, one lit apartment for every agent the fleet lists, and a rain that falls harder as the fleet takes up work. |
-| Nightline | `nightline` | A cable shuttle crossing a ring ferry's shaft, one lit window for every passenger the fleet lists, the brake lamps and the barrier down whenever anyone is blocked. |
-| Shoal | `shoal` | A school of glass rays in a dark water column, one ray for every agent the fleet lists, each banking on two articulated fins. |
-| Dunnage | `dunnage` | A folding barge's manifest split across an articulated rack, one crate for every agent the fleet lists, with a crane travelling to the next bay. |
-| Landfall | `landfall` | A watch tower on a headland sweeps its beam across an anchorage, one tender for every agent the fleet lists. |
-| Muster | `muster` | A relay carrier seen from above, its forks read clockwise from the crown, with one berth for every agent the fleet lists. |
-| Brood | `brood` | A hive ferry's incubation trays, each occupied cup counting one agent the fleet lists, with the clutch drawn in that agent's own state. |
-| Dispatch | `dispatch` | A continuous fanfold of pressure-printed receipts, one embossed mark for every assignment the fleet lists, the printhead running further down the paper as the load rises. |
-| Orchard | `orchard` | A trellised fruit tree carries one graft for every agent the fleet lists, its crown and taproot sharing one stem. |
-| Galley | `galley` | A line of stockpots on a foundry tender's range, one dumpling in the broth for every agent the fleet lists, the vats heating as they work. |
+| Rainfall | `rainfall` | A rainy city block seen from the air, with a lit apartment for each agent and one lightning strike a loop. |
+| Nightline | `nightline` | Cable cars cross a deep shaft toward you, with the agents in their windows. |
+| Shoal | `shoal` | Rays wheel round a column of water and close ranks as something huge passes below. |
+| Dunnage | `dunnage` | A crane lifts, turns and resets one crate on a canal barge that carries a crate for each agent. |
+| Landfall | `landfall` | A lighthouse sweeps two beams over a night anchorage with a sailing tender for each agent. |
+| Muster | `muster` | A roll call runs down a relay carrier's star decks, and each arm's pods rise to answer. |
+| Brood | `brood` | A nurse lamp circles a bowl of comb, and the egg cups rise to its warmth. |
+| Dispatch | `dispatch` | A stamp rides down a pleated fanfold manifest and seals each fold. |
+| Orchard | `orchard` | A gust bends a lantern-hung tree on a floating island and carries off its petals. |
+| Galley | `galley` | Ladles stir stockpots of dumplings and lift once to taste. |
 
 ### Nearfield
 
@@ -348,11 +348,11 @@ poses, because a still of an empty fleet would be the floor alone.
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
-| Keel | `keel` | A height field rolls about a point just above its middle, its ladder staying plumb as the terrain banks and a dial turning with the roll, while the approach lights run out of the notch. |
-| Sounder | `sounder` | A transducer casts a fan of returns up into the ice overhead, and the scale down its sounding cable is the fleet's own: one mark per agent the fleet lists. |
-| Cantor | `cantor` | Two drives pull a sheet of light in perpendicular directions, so the trace stands between the oscillators at every point of the surface. |
-| Flashover | `flashover` | Two serrated conductors face each other with filaments jumping between their teeth, forking thicker and further as the fleet takes up work. |
-| Transfer | `transfer` | Two reservoirs deform under one tide, a stream of nested spirals piped out of the middle of the pair into the receiving tank. |
+| Keel | `keel` | The fleet flies a winding gorge in formation behind a lead ship that leans into each bend and threads every gate, one escort for each agent. |
+| Sounder | `sounder` | Seen from under the ice, a pod turns a blade of sound across a floe hung with spires, and one ping makes them all answer; each agent is a lamp on the rim. |
+| Cantor | `cantor` | Two crossed bars carry a pen through a glass case, and it leaves a ribbon of light that folds over itself; each agent is a stud on the front of the case. |
+| Flashover | `flashover` | Arcs climb between two leaning insulator towers and tear off the top, then both crowns flash over to the ring round them; each agent is a terminal on a tower. |
+| Transfer | `transfer` | Two glass tanks refuel each other through a coiled boom, and the liquid slops as the flow turns; each agent is a valve on the ring between them. |
 | Chit | `chit` | A continuous punched strip turns over in space, one row for each agent the fleet lists, a blocked chit gaining two square punches of its own. |
 | Pinion | `pinion` | Two opposed banks of piston probes reach across the gap for a swept hull, a working pin extending further and a blocked one sitting short of the surface. |
 | Caldera | `caldera` | A bed of crest profiles is projected from the back of the room to its front, its relief sharpening as the fleet works, with the fleet's own scale along the receiving edge. |
