@@ -51,7 +51,7 @@ const SETS_OFF: f32 = 0.02;
 const ARRIVES: f32 = 0.42;
 const TURNS_BACK: f32 = 0.64;
 const GONE: f32 = 0.95;
-const MOTES: usize = 40;
+const MOTES: usize = 28;
 
 pub(super) fn plot(g: &mut G) {
     let mind = Mind::at(g.t, g.m);
@@ -248,12 +248,13 @@ impl Mind {
             for (k, (fork, tips)) in limb.forks.iter().enumerate() {
                 let bend = 5. * (self.q + (n + 3 * k) as f32).cos();
                 self.branch(space, [limb.end, *fork], (LIMB, FORK), (2., bend));
-                for tip in tips {
+                for (n, tip) in tips.iter().enumerate() {
                     self.branch(space, [*fork, *tip], (FORK, 1.), (1.2, -0.6 * bend));
                     let lit = self.lit(1.);
                     space.dot(*tip, 2.4 + 1.6 * lit, 0.44 + 0.16 * lit, Ink::Muted);
-                    if lit > 0.05 {
-                        space.dot(*tip, 9., 0.2 * lit, Ink::Muted);
+                    // One glow is wide enough for the two tips of a fork.
+                    if n == 0 && lit > 0.05 {
+                        space.lamp(*tip, 12., 0.6 * lit, Ink::Muted);
                     }
                 }
                 let lit = self.lit(FORK);

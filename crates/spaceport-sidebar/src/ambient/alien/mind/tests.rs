@@ -240,7 +240,7 @@ fn the_halves_part_round_the_thought_and_close_again() {
 #[test]
 fn a_frame_keeps_to_the_layers_budget() {
     const DRAWS: usize = 2_500;
-    const POINTS: usize = 9_500;
+    const POINTS: usize = 9_700;
     let (mut most, mut longest) = (0, 0);
     for (w, h) in SIZES {
         for bands in occupancies(h) {
