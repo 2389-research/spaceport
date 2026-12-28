@@ -25,7 +25,7 @@ const PREAMBLE: [Part; 6] = [
 const MANIFEST: [(usize, &str, &[Part]); 16] = [
     (0, "Wayfinder", &[Part::Plate, Part::Hud, Part::Atmosphere]),
     (1, "Vigil", &[Part::Plate, Part::Atmosphere]),
-    (2, "Occultation", &[Part::Plate, Part::Hud]),
+    (2, "Occultation", &[Part::Hud, Part::Atmosphere]),
     (3, "Parallax", &[Part::Hud]),
     (4, "Facsimile", &[Part::Plate, Part::Hud]),
     (5, "Splice", &[Part::Plate, Part::Hud]),

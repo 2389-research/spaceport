@@ -1,0 +1,11 @@
+{
+  "id": "occultation",
+  "name": "Occultation",
+  "lede": "A ringed world goes round its star. As it comes to the front the camera sinks into its orbit, the world covers the star, and the corona leaps out all round it. A row of posts below measures the light that is left.",
+  "depth": [
+    "The world passes behind the star, beside it and in front of it, and grows as it nears you.",
+    "The star is the only light. The world's far side is dark, and its shadow falls across its own rings.",
+    "The shadow is a cone. It swings round and points straight at you when the star is covered."
+  ],
+  "beats": [["Behind the star", 0], ["Coming round", 2.6], ["First bite", 4.3], ["Star covered", 6], ["Light returns", 7.2], ["Going back", 9.6]]
+}
