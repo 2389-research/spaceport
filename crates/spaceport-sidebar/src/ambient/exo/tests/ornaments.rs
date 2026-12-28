@@ -42,7 +42,7 @@ const MANIFEST: [(usize, &str, &[Part]); 16] = [
     ),
     (13, "Flux Bridge", &[Part::Atmosphere]),
     (14, "Knot Lab", &[Part::Hud, Part::Atmosphere]),
-    (15, "Cleavage", &[Part::Plate, Part::Hud]),
+    (15, "Cleavage", &[Part::Plate, Part::Hud, Part::Atmosphere]),
 ];
 
 /// The frame study `i` draws in a `w` by `h` panel `seconds` into the loop, with
