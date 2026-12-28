@@ -14,6 +14,11 @@ HERDR_PERF_P95_MS=30 cargo test --locked --release -p spaceport-gpui --features 
 # Reference algorithm: its existing 250ms release default, in the same sandbox.
 HERDR_PERF_UNCACHED=1 just test-perf 250
 
+# One animation tick of every ambient style in the native window, about a minute.
+# It prints a table and fails on no time. Compare a style with the Off row: the
+# render column also waits for the GPU and copies the window's pixels back.
+cargo test --locked --release -p spaceport-gpui --features integration-test --test performance_gui ambient_paint_cost -- --ignored --nocapture --exact
+
 # Pure/cache correctness tests and the existing native label-width check.
 cargo test --locked -p spaceport-gpui --bin spaceport --features integration-test
 just test-sidebar
