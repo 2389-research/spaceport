@@ -307,14 +307,16 @@ fn an_ended_chat_does_not_hold_the_keyboard_while_its_focus_lands(cx: &mut TestA
     cx.update(|window, cx| {
         view.update(cx, |view, cx| read_in(view, "w1:p2", window, cx));
     });
-    // The right chat's program ends for good while its focus change is in
-    // flight.
-    send(
-        &mut peers[1],
-        &ServerMessage::Bye {
-            reason: ByeReason::Version { supported: 0 },
-        },
-    );
+    // The chat's program ends for good while its focus change is in flight.
+    // Both peers are told: the order the window links them is its own.
+    for peer in &mut peers {
+        send(
+            peer,
+            &ServerMessage::Bye {
+                reason: ByeReason::Version { supported: 0 },
+            },
+        );
+    }
     wait_until(|| {
         poll(cx);
         view.read_with(cx, |view, _| {
