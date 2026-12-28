@@ -25,7 +25,7 @@ mod sequence;
 use focus::stop_ring;
 pub(crate) use focus::{CloseStop, ShownWarning};
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 pub(super) struct CloseConfirmation {
     /// What confirming closes.
     target: CloseTarget,
@@ -50,6 +50,24 @@ pub(super) struct CloseConfirmation {
     only_when_busy: bool,
     error: Option<String>,
 }
+
+/// Two confirmations are the same dialog when they name the same close and
+/// hold the same choice. The warning recorded when the dialog was shown is
+/// presentation state, not part of what a confirmation is.
+impl PartialEq for CloseConfirmation {
+    fn eq(&self, other: &Self) -> bool {
+        self.target == other.target
+            && self.label == other.label
+            && self.rex_agents == other.rex_agents
+            && self.ends_panes == other.ends_panes
+            && self.focused == other.focused
+            && self.confirming == other.confirming
+            && self.only_when_busy == other.only_when_busy
+            && self.error == other.error
+    }
+}
+
+impl Eq for CloseConfirmation {}
 
 /// What a close confirmation closes: a Herdr tab or pane by the ids its
 /// daemon knows, a herdr-core pane or tab this window lays out itself, or a
