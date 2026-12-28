@@ -1,0 +1,37 @@
+{
+  "id": "flashover",
+  "name": "Flashover",
+  "lede": "Two ribbed towers lean apart. An arc strikes between their feet, climbs as its heat lifts it, and stretches until it tears off the top. Then both crowns flash over to the ring around them.",
+  "depth": [
+    "Every arc keeps one end on each tower while the pair turns.",
+    "The discs an arc passes take its light.",
+    "While anyone is blocked, the towers stand closer together.",
+    "Each agent is a terminal bracketed to the outside of a tower."
+  ],
+  "beats": [
+    [
+      "An arc climbs",
+      0
+    ],
+    [
+      "Halfway, and the next one strikes",
+      1
+    ],
+    [
+      "It stretches between the crowns",
+      1.8
+    ],
+    [
+      "The pair faces you",
+      5
+    ],
+    [
+      "The crowns flash over",
+      7.5
+    ],
+    [
+      "Sparks rain down",
+      8.2
+    ]
+  ]
+}

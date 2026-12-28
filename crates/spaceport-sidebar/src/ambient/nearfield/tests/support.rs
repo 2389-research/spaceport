@@ -182,7 +182,7 @@ fn a_module_draws_in_its_own_inset_frame() {
     assert_close(within.size((4., 4.)), (2.4, 2.4), "the module's scale");
     // A bay's own bench is the same transform, at the scale its room gives it.
     let lone = &bays(bench, 212., 8)[0];
-    assert_close(lone.bench(bench).point((0., 0.)), (0., 0.), "the only bay");
+    assert_close((lone.x as f32, lone.y as f32), (0., 0.), "the only bay");
 }
 
 /// The decorative primitives: a plate fills its shape and outlines it in its own

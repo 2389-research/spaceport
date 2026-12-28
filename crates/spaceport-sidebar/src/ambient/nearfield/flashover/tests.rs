@@ -1,210 +1,82 @@
-//! Flashover's frames against the handoff's own: its row of `counts.json`, and
-//! the promise its resize guidance makes — longer electrodes add teeth and fork
-//! sites, and a blockage pulls the jaws together.
-//!
-//! The dump `core.js`'s `compare.cjs` reads is the family's one, in
-//! `ambient::tests::parity`. What Flashover promises by itself — the counts and
-//! the shapes only its own index draws — is the tests beside it.
+//! Flashover's towers and arcs: an arc is always on the metal at both ends, it
+//! climbs and the loop closes, blocked agents bring the towers closer, and the
+//! terminals keep apart and in the room.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+use super::super::tests::solid::keeps_to_budget;
+use super::*;
+use crate::ambient::bench::solid::seen;
 
-use super::super::frame;
-use super::super::tests::support::HANDOFF_COUNTS;
-use super::super::tests::{Peaks, shift, uniform};
-use crate::ambient::draw::{Draw, Frame};
-use spaceport_client::protocol::AgentStatus;
+fn at(share: f32, near: f32, high: f32) -> Pair {
+    Pair::at(share, (0.5, 0., near), (0, high))
+}
 
-/// Flashover's place in the handoff's order.
-const FLASHOVER: usize = 3;
+/// How far `a` is from `b`.
+fn apart(a: V3, b: V3) -> f32 {
+    sub(a, b).iter().map(|v| v * v).sum::<f32>().sqrt()
+}
 
-/// Flashover's row of the handoff's `counts.json`: the most commands it draws,
-/// the quads, paths, strokes and fills among them, the points those paths are
-/// built from, and the longest path.
-const HANDOFF: [usize; 7] = HANDOFF_COUNTS[FLASHOVER];
-
-/// The strict ceilings the slice holds the family to, whatever the handoff's own
-/// maxima: a study that crossed one of these would cost the sidebar more than a
-/// frame of it is worth.
-const CEILING: (usize, usize) = (2_000, 20_000);
-
-/// Every peak the handoff counts for Flashover, named in [`HANDOFF`]'s order,
-/// against the handoff's own and then against the ceilings.
 #[test]
-fn the_peaks_stay_within_the_handoffs_own_counts() {
-    let peaks = Peaks::of(FLASHOVER, 4);
-    for (found, handoff, what) in [
-        (peaks.commands, HANDOFF[0], "commands"),
-        (peaks.quads, HANDOFF[1], "quads"),
-        (peaks.paths, HANDOFF[2], "paths"),
-        (peaks.strokes, HANDOFF[3], "strokes"),
-        (peaks.fills, HANDOFF[4], "fills"),
-        (peaks.vertices, HANDOFF[5], "vertices"),
-        (peaks.longest, HANDOFF[6], "longest path"),
-    ] {
-        assert!(
-            found <= handoff,
-            "{found} {what} against the handoff's {handoff}"
-        );
+fn a_frame_keeps_to_the_layers_budget() {
+    keeps_to_budget(3, 5_400, 24_000);
+}
+
+#[test]
+fn both_ends_of_an_arc_stay_on_the_metal() {
+    for step in 0..96 {
+        let pair = at(step as f32 / 96., 1., 236.);
+        for n in 0..ALOFT {
+            let (u, a) = pair.heights()[n];
+            if a < 0.05 {
+                continue;
+            }
+            for strand in 0..5 {
+                for (f, side) in [(0., -1.), (1., 1.)] {
+                    let end = pair.along(f, u, (n, strand));
+                    assert!(end.iter().all(|v| v.is_finite()));
+                    let off = apart(end, pair.spine(side, u.min(1.), 0.));
+                    assert!(off < 17., "an arc's end is {off} from its tower at {u}");
+                }
+            }
+        }
     }
-    assert!(
-        peaks.commands < CEILING.0,
-        "{} commands against the {CEILING:?} ceiling",
-        peaks.commands
-    );
-    assert!(
-        peaks.vertices < CEILING.1,
-        "{} vertices against the {CEILING:?} ceiling",
-        peaks.vertices
-    );
 }
 
-/// The peaks are the handoff's own order, not a quiet walk of the matrix: a frame
-/// of Flashover draws well over half of what the handoff counts for it.
 #[test]
-fn the_matrix_reaches_the_handoffs_own_order_of_magnitude() {
-    let peaks = Peaks::of(FLASHOVER, 8);
-    assert!(
-        peaks.commands * 2 > HANDOFF[0],
-        "{} commands is a narrower walk than the handoff's {}",
-        peaks.commands,
-        HANDOFF[0]
-    );
+fn an_arc_climbs_until_it_goes_out() {
+    const FRAMES: usize = 720;
+    for step in 0..FRAMES {
+        let now = at(step as f32 / FRAMES as f32, 1., 236.).heights();
+        let then = at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 1., 236.).heights();
+        for (now, then) in now.iter().zip(&then) {
+            let climbs = then.0 > now.0 - 1e-4;
+            assert!(climbs || now.1 < 0.35, "a bright arc fell at {step}");
+        }
+    }
 }
 
-/// The teeth either rail is cut into: the handoff plates each one with a
-/// four-point face and a closed five-point outline.
-fn teeth(drawn: &Frame) -> usize {
-    drawn
-        .draws
-        .iter()
-        .filter(|draw| {
-            matches!(draw, Draw::Path { points, width, .. } if *width > 0. && points.len() == 5)
-        })
-        .count()
-}
-
-/// How far the jaws stand off the machine's axis, in panel pixels: the furthest
-/// point of any four-point face, which the rail bars and their teeth both are.
-/// The machine turns with the gap, so the axis is the short one.
-fn jaws(drawn: &Frame) -> f32 {
-    let down = drawn.stage.room >= 2. * drawn.stage.x;
-    drawn
-        .draws
-        .iter()
-        .filter_map(|draw| match draw {
-            Draw::Path { points, width, .. } if points.len() == 4 && *width == 0. => points
-                .iter()
-                .map(|&(x, y)| {
-                    if down {
-                        (x - drawn.stage.x).abs()
-                    } else {
-                        (y - drawn.stage.y).abs()
-                    }
-                })
-                .reduce(f32::max),
-            _ => None,
-        })
-        .fold(0., f32::max)
-}
-
-/// A longer electrode adds teeth: the rails are cut at one whole pitch, and the
-/// two rails carry the same count.
 #[test]
-fn longer_electrodes_add_teeth() {
-    let sidebar = frame(FLASHOVER, 232., 640., 3., &[], &shift(13));
-    let longer = frame(FLASHOVER, 232., 900., 3., &[], &shift(13));
-    let short = teeth(&sidebar);
-    let long = teeth(&longer);
-    assert_eq!(short % 2, 0, "{short} teeth over two rails");
-    assert_eq!(long % 2, 0, "{long} teeth over two rails");
-    assert!(
-        long > short,
-        "a longer electrode cut {long} teeth against {short}"
-    );
-}
-
-/// The block: both rails turn to follow the long edge and the filaments bridge
-/// the gap between them.
-#[test]
-fn the_rails_follow_the_long_edge() {
-    let drawn = frame(FLASHOVER, 900., 385., 3., &[], &shift(13));
-    let teeth = teeth(&drawn);
-    assert_eq!(teeth % 2, 0);
-    // A wide panel turns the machine across, so the teeth are spaced down it.
-    let rail = drawn.draws.iter().find_map(|draw| match draw {
-        Draw::Path { points, width, .. } if points.len() == 5 && *width > 0. => Some(points),
-        _ => None,
-    });
-    let tooth = rail.expect("a tooth");
-    let (dx, dy) = (
-        (tooth[0].0 - tooth[2].0).abs(),
-        (tooth[0].1 - tooth[2].1).abs(),
-    );
-    assert!(dx < dy, "a tooth is laid across the machine: {dx} by {dy}");
-}
-
-/// A blockage pulls the jaws together: a blocked fleet closes the rails in on
-/// the axis, so the faces stand nearer it than a working room's do.
-#[test]
-fn a_blockage_pulls_the_jaws_together() {
-    let blocked = frame(
-        FLASHOVER,
-        232.,
-        780.,
-        3.,
-        &[],
-        &uniform(20, AgentStatus::Blocked),
-    );
-    let working = frame(
-        FLASHOVER,
-        232.,
-        780.,
-        3.,
-        &[],
-        &uniform(20, AgentStatus::Working),
-    );
-    assert_ne!(blocked, working, "the census did not reach the rails");
-    assert!(
-        jaws(&blocked) < jaws(&working),
-        "the jaws stayed open: {} against {}",
-        jaws(&blocked),
-        jaws(&working)
-    );
-}
-
-/// The reveal strikes the arc: a working room's frame draws more light at
-/// Flashover's own second than a still one's.
-#[test]
-fn the_working_room_strikes_the_arc() {
-    let still = frame(
-        FLASHOVER,
-        232.,
-        780.,
-        8.,
-        &[],
-        &uniform(20, AgentStatus::Idle),
-    );
-    let working = frame(
-        FLASHOVER,
-        232.,
-        780.,
-        8.,
-        &[],
-        &uniform(20, AgentStatus::Working),
-    );
-    let light = |drawn: &Frame| {
-        drawn
-            .draws
-            .iter()
-            .skip(1)
-            .map(|draw| match draw {
-                Draw::Quad { alpha, .. } | Draw::Path { alpha, .. } => *alpha,
-            })
-            .sum::<f32>()
+fn a_blocked_fleet_brings_the_towers_closer() {
+    let gap = |near| {
+        let pair = at(0.2, near, 236.);
+        apart(pair.spine(-1., 1., 0.), pair.spine(1., 1., 0.))
     };
-    assert_ne!(still, working);
-    assert!(
-        light(&working) > light(&still),
-        "the arc drew less light than the still rails"
-    );
+    assert!(gap(0.8) < 0.85 * gap(1.));
+}
+
+#[test]
+fn the_terminals_keep_apart_and_in_the_room() {
+    for (n, high) in [(6, 236.), (12, 420.), (40, 236.), (40, 420.)] {
+        for step in 0..24 {
+            let pair = at(step as f32 / 24., 1., high);
+            let marks: Vec<_> = (0..n).map(|j| seen(pair.terminal(j, n)).0).collect();
+            for (j, a) in marks.iter().enumerate() {
+                let inside = a.0.abs() < 114. && (a.1.abs() as f32) < 0.5 * high - 4.;
+                assert!(inside, "terminal {j} of {n} is at {a:?} in {high}");
+                for b in &marks[j + 1..] {
+                    let gap = (a.0 - b.0).hypot(a.1 - b.1);
+                    assert!(gap > 5., "terminal {j} of {n} is crowded: {gap}");
+                }
+            }
+        }
+    }
 }

@@ -1,0 +1,12 @@
+{
+  "id": "resonance",
+  "name": "Resonance",
+  "lede": "A coil comes down over a dish of magnetic fluid. The flat pool breaks into spikes from the middle outward, hums, and throws a drop up to the coil. When the power is cut it all falls back in rings. Every agent is a pickup on the rim.",
+  "depth": [
+    "Sixty-one solid spikes stand on a lattice and lean out with the field, near ones in front of far ones.",
+    "The coil hangs on a rod over the middle and passes in front of the back of the rim.",
+    "Field lines loop out of the coil and into the pool all the way round.",
+    "The view tips up and down, from low across the pool to nearly over it."
+  ],
+  "beats": [["Still pool", 0.3], ["Coil comes down", 2.2], ["First spike", 3.1], ["Full crown", 5], ["Drop leaps", 6.4], ["Power cut", 7.8], ["Rings", 8.8], ["Coil goes up", 10.2]]
+}

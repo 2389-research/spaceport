@@ -1,168 +1,564 @@
-//! Grist: a mill of measuring glasses, each fed from its own hopper, with the
-//! grain gathering below the neck.
+//! Grist: a great measuring glass hung on an axle, that runs out and is turned.
 //!
-//! The gap is given as many glasses as its long axis holds and each takes a
-//! disjoint share of the fleet, so the marks standing beside the glasses count
-//! the room rather than repeating one agent at every station. The busy shifts
-//! widen the stream and release more grain: the fill level, the stream and the
-//! grain in the air are all the fleet's own load, and a still room draws the
-//! glasses half full and no cascade at all.
+//! Grain funnels down through the neck and heaps up below. When the last of it
+//! has run the glass is thrown over: it swings end over end toward the viewer,
+//! the grain slides through its length, and it settles, rocking, to run again.
+//! No grain is made or lost, so the glass that ends the loop is the one that
+//! began it.
+//!
+//! Every counted agent is a measuring cup on the posts beside the glass, its mark
+//! on its face. A working cup rides up and down on its arm and a blocked one hangs
+//! still. A busier fleet pours a thicker stream.
 
-use super::support::bays;
-use crate::ambient::bench::{
-    Arc, Bench, SIGN, Slice, arc, dot, fill, light, line, path, sample, seed, ticks, turn,
+use super::{
+    depth::{badge, fitted, glow, mix},
+    support::{Bay, bays},
 };
-use crate::ambient::draw::{G, Ink, Part};
-use core::f64::consts::PI;
+use crate::ambient::{
+    bench::{Bench, show},
+    draw::{G, Ink, Part},
+    space::{Finish, Pose, Space, V3, add, cross, dot, scale},
+    stage::{TAU, clamp, fract, hash, ramp},
+};
+use core::f32::consts::PI;
+use spaceport_client::protocol::AgentStatus;
 
-/// The local units a station is composed in: a bay narrower than this draws the
-/// whole station smaller rather than cropping it.
-const STATION: f64 = 207.;
-/// The graduations on each guide rail.
-const TICKS: i32 = 21;
-/// The grain the hoppers release into the air at most.
-const GRAIN: i32 = 64;
-/// The courses the stream is drawn across the neck.
-const STREAM: i32 = 12;
+/// How far out the posts stand, and the widest the glass is.
+const POST: f32 = 82.;
+const BULB: f32 = 50.;
+const NECK: f32 = 3.2;
+/// The shares of the loop the grain takes to run, and the glass to turn.
+const RUN: f32 = 0.84;
+const THROW: (f32, f32) = (0.865, 0.985);
+/// How much of a bulb the grain fills, and how steeply it lies.
+const FILL: f32 = 0.6;
+const SLOPE: f32 = 0.42;
+/// The slices a bulb is measured in.
+const SLICES: usize = 40;
+const GRAINS: i32 = 80;
 
 pub(super) fn plot(g: &mut G, bench: Bench) {
-    for bay in bays(bench, 211., 8) {
-        let scale = 1f64.min((bay.step - 2.) / STATION);
-        glass(g, bench.inset((bay.x, bay.y), scale), bay.i, bay.marks);
+    for bay in bays(bench, 340., 2) {
+        let size = fitted(bench, &bay, (216., 286.));
+        let room = if bench.down() >= bench.across() {
+            bay.step
+        } else {
+            2. * bench.down()
+        } / size;
+        // The loop opens with the glass already running.
+        let t = fract(g.t + 0.06 + 0.45 * bay.i as f32);
+        let mill = Mill::at(t, bench.load() as f32, room as f32);
+        mill.draw(g, bench.inset((bay.x, bay.y), size), bay);
     }
 }
 
-/// One measuring glass: its walls both sides, its rails and graduations, the
-/// grain gathered in the neck and the mound it has dropped below, and the bay's
-/// own agents standing along the frame.
-fn glass(g: &mut G, bench: Bench, i: usize, marks: Slice<'_>) {
-    let q = turn(g);
-    let load = bench.load();
-    // The fill level: how full the glass stands, from half to a little over
-    // three-quarters, on the bay's own slow sway.
-    let level = 0.5 + 0.32 * bench.sway(q, i as f64 * PI, 1);
-    for s in SIGN {
-        wall(g, bench, s);
-        held(g, bench, s, level, q, load);
-    }
-    grain(g, bench, level, q, load);
-    ticks(g, bench, marks, 2.91, |_, _, t, j| {
-        (if j % 2 != 0 { -92. } else { 92. }, 158. * t - 79.)
-    });
-    light(g, bench, (0., 0.), 5., 0.6, Ink::Muted);
+/// The widest the glass is inside, `u` of the way from its neck to its end.
+fn bore(u: f32) -> f32 {
+    let shoulder = 1. - 0.42 * ramp(0.72, 1.08, u);
+    NECK + (BULB - NECK) * ramp(0.02, 0.62, u).powf(1.15) * shoulder
 }
 
-/// One side of the glass: its funnel wall drawn up and down from the neck, the
-/// guide rail and its graduations, the swept frameline and the floor the glass
-/// stands on.
-fn wall(g: &mut G, bench: Bench, s: f64) {
-    // The glass's own profile: the funnel's wall, closed on the neck.
-    let side = |t: f64| (s * (5. + 51. * (t * PI * 0.5).sin().powf(1.67)), 76. * t);
-    // The wall is drawn down from the neck and up from it, so the glass reads
-    // as one body whichever way the grain has fallen.
-    for e in SIGN {
-        let outer = sample(22, |t, _| (side(t).0, e * 76. * t));
-        path(g, bench, &outer, 0.59, 1.37, Ink::Primary);
-        let inner = sample(18, |t, _| (side(t).0 + s * 4., e * 76. * t));
-        path(g, bench, &inner, 0.29, 0.89, Ink::Muted);
+/// How much one bulb holds between its neck and `u`, as a share of the whole.
+fn held(u: f32) -> f32 {
+    let area = |n: usize| bore(n as f32 / SLICES as f32).powi(2);
+    let full: f32 = (0..SLICES).map(|n| 0.5 * (area(n) + area(n + 1))).sum();
+    let at = clamp(u) * SLICES as f32;
+    let whole = at as usize;
+    let mut sum: f32 = (0..whole).map(|n| 0.5 * (area(n) + area(n + 1))).sum();
+    if whole < SLICES {
+        let part = at - whole as f32;
+        sum += part * mix(area(whole), area(whole + 1), 0.5 * part);
     }
-    g.part(Part::Plate, |g| {
-        line(
-            g,
-            bench,
-            (s * 71., -88.),
-            (s * 71., 88.),
-            0.5,
-            2.5,
-            Ink::Primary,
-        );
-    });
-    g.part(Part::Hud, |g| {
-        for j in 0..TICKS {
-            let y = j as f64 * 7. - 70.;
-            let long = if j % 4 != 0 { 79. } else { 84. };
-            line(
-                g,
-                bench,
-                (s * 75., y),
-                (s * long, y),
-                0.37,
-                1.,
-                Ink::Primary,
+    sum / full
+}
+
+/// How far from the neck a bulb is full to when it holds `share` of itself.
+fn level(share: f32) -> f32 {
+    let (mut low, mut high) = (0., 1.);
+    for _ in 0..14 {
+        let middle = 0.5 * (low + high);
+        if held(middle) < share {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    0.5 * (low + high)
+}
+
+/// The mill at one instant.
+struct Mill {
+    t: f32,
+    load: f32,
+    /// Half the glass's length.
+    half: f32,
+    view: Pose,
+    /// How far the glass has been thrown over, and the pose that gives it: its
+    /// own Z runs up the glass.
+    thrown: f32,
+    glass: Pose,
+}
+
+impl Mill {
+    fn at(t: f32, load: f32, room: f32) -> Self {
+        let q = TAU * t;
+        let half = clamp((room - 286.) / 190.) * 62. + 102.;
+        let view = Pose::FRONT
+            .moved([0., -4., -14.])
+            .turned([1., 0., 0.], -0.2 + 0.07 * (q + 1.).sin())
+            .turned([0., 1., 0.], 0.4 * (q + 0.4).sin());
+        let thrown = ramp(THROW.0, THROW.1, t);
+        // It rocks on its axle as it comes to rest.
+        let rest = clamp(t / 0.16);
+        let rock = 0.09 * (3. * TAU * rest).sin() * (1. - rest).powi(2);
+        Self {
+            t,
+            load,
+            half,
+            view,
+            thrown,
+            glass: view.turned([1., 0., 0.], 0.5 * PI + PI * thrown + rock),
+        }
+    }
+
+    fn p(&self, at: V3) -> V3 {
+        self.view.place(at)
+    }
+
+    /// How much of the grain has run through the neck.
+    fn run(&self) -> f32 {
+        clamp(self.t / RUN)
+    }
+
+    /// A point of the glass, `u` from its neck toward the end on `side`.
+    fn within(&self, side: f32, u: f32, r: f32, angle: f32) -> V3 {
+        let (sin, cos) = angle.sin_cos();
+        self.glass.place([r * cos, r * sin, side * u * self.half])
+    }
+
+    fn draw(&self, g: &mut G, bench: Bench, bay: Bay) {
+        let mut space = Space::behind(Vec::new());
+        self.stand(&mut space);
+        self.cage(&mut space);
+        self.grain(&mut space);
+        self.stream(&mut space);
+        self.shell(&mut space);
+        let n = bay.marks.len();
+        let beat = 0.5 + 0.5 * (4. * TAU * self.t).sin();
+        let cups: Vec<(V3, f32, AgentStatus)> = (0..n)
+            .map(|j| {
+                let status = bay.marks.get(j);
+                let (at, r) = self.cup(&mut space, j, n, status);
+                glow(&mut space, at, r, status, beat);
+                (at, r, status)
+            })
+            .collect();
+        show(g, bench, space);
+        for (at, r, status) in cups {
+            badge(g, bench, at, r, status);
+        }
+    }
+
+    fn finish(ink: Ink, face: f32, edge: f32) -> Finish {
+        Finish {
+            ink,
+            face,
+            edge,
+            width: 1.2,
+        }
+    }
+
+    /// The posts, the plinth under them, the axle through them, and the wheel
+    /// that throws the glass.
+    fn stand(&self, space: &mut Space) {
+        let foot = self.half + 20.;
+        let iron = Self::finish(Ink::Primary, 0.18, 0.46);
+        for x in [-POST, POST] {
+            let half = 0.5 * (foot + self.half + 6.);
+            let at = self.view.moved([x, foot - half, 0.]);
+            space.block(&at, [4., half, 5.], iron);
+            for z in [-1., 1.] {
+                let stay = [
+                    self.p([x, 0.24 * self.half, 5. * z]),
+                    self.p([x, foot, 44. * z]),
+                ];
+                space.line(&stay, 0.5, 2.4, Ink::Primary);
+            }
+            let ends = [self.p([x - 8., 0., 0.]), self.p([x + 8., 0., 0.])];
+            space.lathe(
+                &Pose::along(ends[0], ends[1]),
+                &[(5., -0.1), (11., 0.), (11., 16.), (5., 16.1)],
+                12,
+                iron,
             );
         }
-    });
-    arc(
-        g,
-        bench,
-        Arc::ring((0., 79. * s), 63.).squashed(0.126).steps(36),
-        0.55,
-        1.6,
-        Ink::Muted,
-    );
-    line(
-        g,
-        bench,
-        (-65., s * 89.),
-        (65., s * 89.),
-        0.55,
-        2.7,
-        Ink::Primary,
-    );
-}
-
-/// The grain the hopper has let fall: the stream down into the neck, the grain
-/// held there, and the mound it has dropped below the glass.
-fn held(g: &mut G, bench: Bench, s: f64, level: f64, q: f64, load: f64) {
-    let mut held = sample(16, |z, _| {
-        (
-            s * (5. + 51. * (z * level * PI * 0.5).sin().powf(1.67)),
-            -z * level * 76.,
-        )
-    });
-    held.push((0., -level * 76.));
-    fill(g, bench, &held, 0.19, Ink::Muted);
-    // The stream from the hopper down into the neck.
-    for j in 1..=STREAM {
-        let f = j as f64 * level / STREAM as f64;
-        let spread = s * (5. + 50. * (f * 1.57).sin().powf(1.67));
-        line(
-            g,
-            bench,
-            (0., -76. * f),
-            (spread, -76. * f),
-            0.32,
-            0.92,
-            Ink::Muted,
+        space.block(
+            &self.view.moved([0., foot + 3., 0.]),
+            [POST + 10., 3., 48.],
+            iron,
         );
+        let axle = Pose::along(self.p([-POST, 0., 0.]), self.p([POST, 0., 0.]));
+        space.lathe(&axle, &[(2.6, 0.), (2.6, 2. * POST)], 6, iron);
+        self.wheel(space);
+        space.part(Part::Plate, |space| {
+            for n in 0..3 {
+                let r = POST + 6. + 17. * n as f32;
+                let round = |f: f32| {
+                    let (sin, cos) = (TAU * f).sin_cos();
+                    self.p([r * cos, foot + 6., 0.8 * r * sin])
+                };
+                space.curve((40, 5), round, 0.5, 1., Ink::Muted);
+            }
+            for n in 0..16 {
+                let (sin, cos) = (TAU * n as f32 / 16.).sin_cos();
+                let ray =
+                    [POST + 8., POST + 38.].map(|r| self.p([r * cos, foot + 6., 0.8 * r * sin]));
+                space.line(&ray, 0.4, 1., Ink::Muted);
+            }
+        });
     }
-    // The mound dropped below the glass, its surface riding the load.
-    let mound = sample(14, |z, _| {
+
+    /// The geared wheel on the axle's right end, which turns with the glass, and
+    /// the pinion that drives it.
+    fn wheel(&self, space: &mut Space) {
+        let brass = Self::finish(Ink::Muted, 0.2, 0.56);
+        let axle = Pose::along(self.p([POST - 16., 0., 0.]), self.p([POST - 11., 0., 0.]));
+        let turned = axle.turned([0., 0., 1.], PI * self.thrown);
+        space.lathe(
+            &turned,
+            &[(17., 0.), (21., 0.1), (21., 4.9), (17., 5.)],
+            16,
+            brass,
+        );
+        for n in 0..16 {
+            let (sin, cos) = (TAU * n as f32 / 16.).sin_cos();
+            let tooth = [21., 25.].map(|r| turned.place([r * cos, r * sin, 2.5]));
+            space.line(&tooth, 0.6, 2.8, Ink::Muted);
+        }
+        for n in 0..4 {
+            let (sin, cos) = (0.5 * PI * n as f32).sin_cos();
+            let spoke = [4., 17.].map(|r| turned.place([r * cos, r * sin, -0.4]));
+            space.line(&spoke, 0.55, 2., Ink::Muted);
+        }
+        let drive = Pose::along(self.p([POST - 17., 32., 0.]), self.p([POST - 10., 32., 0.]))
+            .turned([0., 0., 1.], -3. * PI * self.thrown);
+        space.lathe(
+            &drive,
+            &[(3., -0.1), (6.5, 0.), (6.5, 7.), (3., 7.1)],
+            8,
+            brass,
+        );
+        for n in 0..6 {
+            let (sin, cos) = (TAU * n as f32 / 6.).sin_cos();
+            let tooth = [6.5, 10.].map(|r| drive.place([r * cos, r * sin, 3.5]));
+            space.line(&tooth, 0.6, 2.4, Ink::Muted);
+        }
+    }
+
+    /// The cage the glass is held in: a turned cap at each end, three rods, and a
+    /// collar at the neck that rides on the axle.
+    fn cage(&self, space: &mut Space) {
+        let wood = Self::finish(Ink::Primary, 0.2, 0.56);
+        for side in [-1., 1.] {
+            let cap = if side > 0. {
+                self.glass
+            } else {
+                self.glass.turned([1., 0., 0.], PI)
+            }
+            .moved([0., 0., self.half]);
+            space.lathe(
+                &cap,
+                &[
+                    (46., 0.),
+                    (54., 1.),
+                    (54., 6.),
+                    (44., 9.),
+                    (18., 11.),
+                    (0.2, 11.5),
+                ],
+                18,
+                wood,
+            );
+        }
+        // Placed evenly about the axle, so the cage is the same thrown over.
+        for angle in [PI / 3., PI, 5. * PI / 3.] {
+            let rod = |f: f32| self.within(1., f, 48., angle);
+            space.curve((8, 1), |f| rod(2. * f - 1.), 0.6, 2.6, Ink::Primary);
+            for f in [-0.5, 0.5] {
+                space.dot(rod(f), 5., 0.6, Ink::Primary);
+            }
+        }
+        let collar = self.glass.moved([0., 0., -5.]);
+        space.lathe(
+            &collar,
+            &[(5., 0.), (9., 1.), (9., 9.), (5., 10.)],
+            10,
+            wood,
+        );
+        space.part(Part::Hud, |space| {
+            for side in [-1., 1.] {
+                for n in 1..=9 {
+                    let u = n as f32 / 10.;
+                    let long = if n % 3 == 0 { 0.3 } else { 0.16 };
+                    let mark = |f: f32| {
+                        self.within(side, u, bore(u) + 1., -0.5 * PI + long * (2. * f - 1.))
+                    };
+                    space.curve((3, 3), mark, 0.6, 1.1, Ink::Muted);
+                }
+            }
+        });
+    }
+
+    /// The glass: a clear shell, brightest at its two outlines, with a long
+    /// highlight down each bulb.
+    fn shell(&self, space: &mut Space) {
+        let axis = self.glass.facing();
+        let across = cross(axis, [0., 0., 1.]);
+        // Seen end on, a glass has no outline.
+        let side_on = dot(across, across).sqrt();
+        let out = scale(across, 1. / side_on.max(0.05));
+        for side in [-1., 1.] {
+            for hand in [-1., 1.] {
+                let outline = |f: f32| {
+                    let middle = self.within(side, f, 0., 0.);
+                    add(middle, scale(out, hand * (bore(f) + 1.2)))
+                };
+                space.curve((24, 6), outline, 0.85 * side_on, 1.7, Ink::Muted);
+            }
+            let gleam = |f: f32| {
+                let u = mix(0.42, 0.86, f);
+                let middle = self.within(side, u, 0., 0.);
+                add(
+                    middle,
+                    add(scale(out, -0.68 * bore(u)), [0., 0., 0.66 * bore(u)]),
+                )
+            };
+            space.curve((8, 2), gleam, 0.6 * side_on, 2.6, Ink::Muted);
+            for u in [0.3, 0.62, 0.98] {
+                let ring = self.glass.moved([0., 0., side * u * self.half]);
+                space.arc(&ring, (bore(u) + 1., 0.), (0., TAU), 0.3, 0.9, Ink::Muted);
+            }
+        }
+    }
+
+    /// The grain in a bulb: between `near` and `far` of the way from the neck,
+    /// with the middle of its open surface `dip` nearer the neck than its rim.
+    fn body(&self, space: &mut Space, side: f32, (near, far): (f32, f32), open: Surface) {
+        if far - near < 0.004 {
+            return;
+        }
+        let mut profile: Vec<(f32, f32)> = (0..=6)
+            .map(|n| {
+                let u = mix(near, far, n as f32 / 6.);
+                (0.95 * bore(u), u * self.half)
+            })
+            .collect();
+        match open {
+            Surface::Funnel(dip) => {
+                let rim = 0.95 * bore(far);
+                profile.push((0.5 * rim, far * self.half - 0.5 * dip * rim));
+                profile.push((0.2, (far * self.half - dip * rim).max(near * self.half)));
+            }
+            Surface::Heap(rise) => {
+                let rim = 0.95 * bore(near);
+                profile.insert(0, (0.5 * rim, near * self.half - 0.5 * rise * rim));
+                profile.insert(0, (0.2, near * self.half - rise * rim));
+            }
+        }
+        let pose = if side > 0. {
+            self.glass
+        } else {
+            self.glass.turned([1., 0., 0.], PI)
+        };
+        let grain = Self::finish(Ink::Primary, 0.22, 0.);
+        space.lathe(&pose, &profile, 12, grain);
+        // The rim of the open surface, and flecks lying on the grain.
+        let rim = match open {
+            Surface::Funnel(_) => far,
+            Surface::Heap(_) => near,
+        };
+        let ring = pose.moved([0., 0., rim * self.half]);
+        space.arc(
+            &ring,
+            (0.95 * bore(rim), 0.),
+            (0., TAU),
+            0.7,
+            1.5,
+            Ink::Primary,
+        );
+        for n in 0..32 {
+            let u = mix(near, far, hash(n, 3));
+            let at = self.within(side, u, 0.96 * bore(u), TAU * hash(n, 4));
+            space.dot(at, 1.7, 0.7, Ink::Primary);
+        }
+    }
+
+    /// Where the grain lies in each bulb: the upper drains from its top and the
+    /// lower fills from its end. Thrown over, the lower bulb is the upper one, and
+    /// its grain slides down to the neck.
+    fn grain(&self, space: &mut Space) {
+        let run = self.run();
+        if self.thrown < 0.5 && run < 0.998 {
+            let top = level(FILL * (1. - run));
+            let dip = SLOPE * 1.5 * ramp(0., 0.12, run);
+            self.body(space, 1., (0., top), Surface::Funnel(dip));
+        }
+        let (near, far) = self.lower();
+        let slid = ramp(0.45, 0.9, self.thrown);
+        let open = if slid < 0.5 {
+            Surface::Heap(self.heap() * (1. - 2. * slid))
+        } else {
+            Surface::Funnel(0.)
+        };
+        self.body(space, -1., (near, far), open);
+    }
+
+    /// How steeply the heap stands.
+    fn heap(&self) -> f32 {
+        SLOPE * ramp(0., 0.05, self.run()) * (1. - ramp(0., 0.3, self.thrown))
+    }
+
+    /// The stretch of the lower bulb the grain fills. It holds what has run, and
+    /// keeps holding it as it slides.
+    fn lower(&self) -> (f32, f32) {
+        let share = FILL * self.run();
+        let slid = ramp(0.45, 0.9, self.thrown);
+        let far = mix(1., level(FILL), slid);
+        (level((held(far) - share).max(0.)), far)
+    }
+
+    /// The stream through the neck, grain bouncing off the heap, and the dust
+    /// thrown through the glass as it goes over.
+    fn stream(&self, space: &mut Space) {
+        let run = self.run();
+        let (near, _) = self.lower();
+        let rim = 0.95 * bore(near);
+        let land = near * self.half - self.heap() * rim;
+        let on = ramp(0., 0.02, run) * (1. - ramp(0.975, 1., run));
+        if on > 0.01 {
+            let wide = mix(2.2, 5., self.load) * on;
+            let fall = |f: f32| self.glass.place([0., 0., -f * land]);
+            space.curve((10, 2), fall, 0.6, wide, Ink::Primary);
+            space.lamp(
+                self.glass.place([0., 0., -land]),
+                22.,
+                0.5 * on,
+                Ink::Primary,
+            );
+            for n in 0..26 {
+                // Whole falls in a loop, each speeding up as it goes.
+                let f = fract(22. * self.t + n as f32 / 26.).powi(2);
+                let (sin, cos) = (TAU * hash(n, 11)).sin_cos();
+                let r = wide * (0.4 + 0.7 * f);
+                space.dot(
+                    self.glass.place([r * cos, r * sin, -f * land]),
+                    2.,
+                    0.95 * on,
+                    Ink::Primary,
+                );
+            }
+            for n in 0..17 {
+                let f = fract(17. * self.t + hash(n, 12));
+                let (sin, cos) = (TAU * hash(n, 13)).sin_cos();
+                let out = rim * mix(0.3, 0.85, hash(n, 14)) * f;
+                let up = 15. * mix(0.4, 1., hash(n, 15)) * 4. * f * (1. - f);
+                let at = [out * cos, out * sin, -land - SLOPE * out + up];
+                space.dot(self.glass.place(at), 1.9, 0.8 * on * (1. - f), Ink::Primary);
+            }
+        }
+        let loose = (PI * clamp((self.thrown - 0.05) / 0.93)).sin();
+        if loose > 0.02 {
+            for n in 0..GRAINS {
+                let u = mix(1.05, 0.12, clamp(self.thrown * 1.25 - 0.35 * hash(n, 21)))
+                    - 0.1 * hash(n, 22);
+                let r = 0.9 * bore(u) * hash(n, 23).sqrt();
+                let at = self.within(-1., u, r, TAU * hash(n, 24) + 3. * self.thrown);
+                space.dot(at, 1.6 + hash(n, 25), 0.9 * loose, Ink::Primary);
+            }
+        }
+    }
+
+    /// Where cup `j` of `n` hangs: down the left post and then the right, in one
+    /// file or, for a crowd, in two.
+    fn hook(&self, j: usize, n: usize) -> (V3, f32) {
+        let left = n.div_ceil(2);
+        let (side, k, held) = if j < left {
+            (-1., j, left)
+        } else {
+            (1., j - left, n - left)
+        };
+        let files = if held > 8 { 2 } else { 1 };
+        let rows = left.div_ceil(files).max(1);
+        let pitch = (2. * self.half / rows as f32).min(46.);
+        let filled = held.div_ceil(files) as f32;
+        let y = ((k / files) as f32 - (filled - 1.) / 2.) * pitch;
+        let out = if files == 1 {
+            6.
+        } else {
+            -11. + 17. * (k % files) as f32
+        };
+        let size = (0.32 * pitch).min(if files == 1 { 10.5 } else { 7.6 });
+        ([side * (POST + out), y, 13.], size)
+    }
+
+    /// One cup on its arm, heaped with what it has measured, and where its mark
+    /// goes.
+    fn cup(&self, space: &mut Space, j: usize, n: usize, status: AgentStatus) -> (V3, f32) {
+        let ([x, y, z], size) = self.hook(j, n);
+        let own = TAU * hash(j as i32, 41);
+        let q = TAU * self.t;
+        let (ride, heap) = match status {
+            AgentStatus::Working => (
+                0.3 * size * (3. * q + own).sin(),
+                0.55 + 0.25 * (3. * q + own).cos(),
+            ),
+            AgentStatus::Done => (0., 0.9),
+            AgentStatus::Idle => (0.08 * size * (q + own).sin(), 0.),
+            _ => (0., 0.2),
+        };
+        let y = y + ride;
+        let arm = [
+            self.p([x.signum() * POST, y - ride, 5.]),
+            self.p([x, y, z - size]),
+        ];
+        space.line(&arm, 0.55, 1.6, Ink::Primary);
+        let up = Pose::along(self.p([x, y + size, z]), self.p([x, y - size, z]));
+        let tin = Self::finish(Ink::Primary, 0.22, 0.56);
+        let full = [
+            (0.7 * size, 0.),
+            (size, 0.4),
+            (1.02 * size, 1.7 * size),
+            (1.16 * size, 1.8 * size),
+        ];
+        // A crowd's cups are seen small, so they keep only their sides.
+        let crowded = n > 16;
+        let (profile, sides) = if crowded {
+            (&full[1..3], 6)
+        } else {
+            (&full[..], 10)
+        };
+        space.lathe(&up, profile, sides, tin);
+        if heap > 0.05 && !crowded {
+            let brim = 1.7 * size;
+            let pile = [
+                (size, brim),
+                (0.5 * size, brim + 0.5 * heap * size),
+                (0.1, brim + 0.7 * heap * size),
+            ];
+            space.lathe(&up, &pile, 8, Self::finish(Ink::Primary, 0.22, 0.3));
+        }
         (
-            s * z * 53.,
-            73. - (1. - level) * (52. - 29. * z) + 4. * (z * 3. + q).sin() * load,
+            self.p([x, y + 0.12 * size, z + 1.1 * size]),
+            (0.48 * size).max(2.7),
         )
-    });
-    let mut bed = mound.clone();
-    bed.push((s * 53., 75.));
-    bed.push((0., 75.));
-    fill(g, bench, &bed, 0.185, Ink::Muted);
-    path(g, bench, &mound, 0.48, 1.2, Ink::Muted);
+    }
 }
 
-/// The grain in the air: two throws of it, the upper drifting further the harder
-/// the shift, the lower lying on the mound.
-fn grain(g: &mut G, bench: Bench, level: f64, q: f64, load: f64) {
-    for j in 0..GRAIN {
-        let a = (2. + (j % 3) as f64) * q + j as f64 * 2.397;
-        let x = seed(j, 1) * 2. - 1.;
-        let drift = x * (1.5 + load * (j as f64 / 8.).min(5.));
-        let bright = 0.58 * (a.cos() * 3.).clamp(0., 1.) * if j % 3 != 0 { load } else { 1. };
-        let at = (drift, 22. + 22. * a.sin());
-        dot(g, bench, at, 1.24 + load, bright, Ink::Muted);
-        let settled = 74. - (1. - level) * seed(j, 2) * (43. - x.abs() * 20.);
-        dot(g, bench, (42. * x, settled), 1.65, 0.52, Ink::Muted);
-    }
+/// The open surface of the grain, by how steeply it falls to or rises from its
+/// middle.
+enum Surface {
+    Funnel(f32),
+    Heap(f32),
 }
 
 #[cfg(test)]

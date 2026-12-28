@@ -1,0 +1,12 @@
+{
+  "id": "brocade",
+  "name": "Brocade",
+  "lede": "A loom weaving patterned cloth, twelve picks to the loop. The heddles part the warp, the shuttle flies through, and the beater packs the thread home. Every agent is a bobbin on the creel above, and a blocked one has stopped with its thread broken.",
+  "depth": [
+    "The warp runs away from you to the back beam, and the finished cloth comes toward you, folds over the front beam and hangs down.",
+    "The shuttle is a solid boat that flies between the two parted sheets of thread.",
+    "The beater swings on its own pivots, and the pattern moves on by one course each time it lands.",
+    "The view swings from almost square on to well round the side of the frame."
+  ],
+  "beats": [["Shed opens", 0.2], ["Shuttle flies", 0.45], ["Beaten home", 0.84], ["Shuttle returns", 1.45], ["Seen side on", 9], ["Last pick", 11.5]]
+}
