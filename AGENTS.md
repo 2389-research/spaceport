@@ -117,7 +117,7 @@ Only explicit disposable test fixtures may launch a test server.
 ## Ambient style checks
 
 - Run `cargo test --locked -p spaceport-sidebar --lib ambient::` for the styles in `crates/spaceport-sidebar/src/ambient/`.
-  This covers the 3D camera, light and solids in `space.rs`, and the redesigned styles in `alien/lock.rs` and `alien/xenotype.rs`.
+  This covers the 3D camera, light and solids in `space.rs`, and the redesigned styles in `alien/lock.rs`, `alien/xenotype.rs` and `fleet/weather.rs`.
   Run the ignored `ambient_cost` test in release for the time a frame takes.
   To review the styles live beside the shipped ones, run `scripts/ambient-review/build.sh` and serve the folder it names.
 

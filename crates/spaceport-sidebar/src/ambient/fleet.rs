@@ -17,16 +17,18 @@
 //! lattice has a slot for, on a fixed slot lattice, in the state the agent's
 //! row announces. A node stands for a counted agent of its state and never for a
 //! particular pane, and the draw count is the lattice's rather than the fleet's,
-//! so a house with sixty-four agents costs the same handful of shapes as a house
-//! with seven.
+//! so a house with sixty-four agents costs no more than one with twenty-four.
 
 use super::{
     Frame,
-    draw::{self, Clip, Draw, Ink, Part},
-    stage::{self, Stage, TAU},
+    census::Unit,
+    draw::{Draw, G, Ink, Part},
+    stage,
 };
 use gpui::SharedString;
 use spaceport_client::protocol::AgentStatus;
+
+mod weather;
 
 /// One agent as a scene may read it: the state the rows announce, and the row a
 /// creature of the fleet garden stands for. Two fields and a status, so no
@@ -146,39 +148,14 @@ const STRIDE: usize = 7;
 /// draws at full strength, and what the stage scales against.
 const SPAN: f32 = 120.;
 
-/// How far clear of the gap's own edges a node's slot is placed, in panel
-/// pixels: the furthest a stream or a ring reaches, so no node, stream or ring
-/// touches a row or the panel's edge.
-const EDGE: f32 = 12.;
-
-/// The side of a node's core, in panel pixels.
-const CORE: f32 = 4.;
-
-/// A blocked node's ring: the radius in panel pixels at the trough and the peak
-/// of its beat, the width it is stroked at, the steps its circle is sampled in,
-/// and the beats it takes in one turn of the loop.
-const RING: (f32, f32) = (5.2, 8.);
-const RING_WIDTH: f32 = 1.3;
-const RING_STEPS: usize = 14;
-const BEATS: f32 = 2.;
-
-/// A working node's stream: the height it rises above its slot in panel pixels,
-/// the motes it carries, the side of a mote, and the rises it makes in one turn
-/// of the loop.
-const RISE: f32 = 10.;
-const MOTES: usize = 2;
-const MOTE: f32 = 1.7;
-const RISES: f32 = 2.;
-
-/// How far an idle node drifts from its slot, in panel pixels, and the share of
-/// that its drift takes down the gap: a slow circle once a loop.
-const DRIFT: f32 = 2.;
-const DRIFT_DOWN: f32 = 0.7;
-
 /// How far the light of a state's slots is lifted for a fleet past the lattice,
 /// at most: agents the lattice has no slot for brighten the slots their state
 /// holds, so a fleet still heavier than its slots reads heavier.
 const FOLD: f32 = 0.4;
+
+/// The review control the weather is drawn at. It reads none: the fleet is what
+/// moves it.
+const CONTROL: f32 = 0.5;
 
 /// The salt a slot's own share of the loop is hashed with, so no two slots
 /// move in step.
@@ -203,9 +180,9 @@ fn resting(status: AgentStatus) -> f32 {
     match status {
         AgentStatus::Blocked => 0.62,
         AgentStatus::Working => 0.60,
-        AgentStatus::Idle => 0.34,
-        AgentStatus::Done => 0.18,
-        AgentStatus::Unknown => 0.28,
+        AgentStatus::Idle => 0.46,
+        AgentStatus::Done => 0.3,
+        AgentStatus::Unknown => 0.34,
     }
 }
 
@@ -238,21 +215,6 @@ fn lattice(fleet: FleetCounts) -> Vec<Node> {
         nodes.resize(nodes.len() + held, Node { status, light });
     }
     nodes
-}
-
-/// The middle of lattice `cell` in the gap the `frame` is cut to, in panel
-/// pixels: the cell inset by [`EDGE`] and spread over the room the rows leave,
-/// held inside the gap whatever the panel's size.
-fn slot_at(clip: Clip, cell: usize) -> (f32, f32) {
-    let (column, row) = (cell % COLUMNS, cell / COLUMNS);
-    let inset_x = EDGE.min(clip.w / 2.);
-    let inset_y = EDGE.min(clip.h / 2.);
-    let cell_w = (clip.w - inset_x * 2.).max(0.) / COLUMNS as f32;
-    let cell_h = (clip.h - inset_y * 2.).max(0.) / ROWS as f32;
-    (
-        clip.x + inset_x + (column as f32 + 0.5) * cell_w,
-        clip.y + inset_y + (row as f32 + 0.5) * cell_h,
-    )
 }
 
 /// The frame the fleet weather makes in a `w` by `h` panel, `seconds` into the
@@ -327,145 +289,15 @@ pub fn frame_retaining_in(
         frame.stage.animate = false;
         return frame;
     }
-    let clip = frame.clip();
-    let t = stage::phase(seconds);
-    for (index, node) in nodes.iter().enumerate() {
-        let cell = (index * STRIDE) % SLOTS;
-        let at = slot_at(clip, cell);
-        let spin = stage::hash(cell as i32, SPIN);
-        pose(&stage, at, node, spin, t, &mut frame.draws);
-    }
+    let placed: Vec<(usize, Node)> = nodes
+        .into_iter()
+        .enumerate()
+        .map(|(index, node)| ((index * STRIDE) % SLOTS, node))
+        .collect();
+    let unit = Unit::new(stage.scale_x, stage.scale_y, stage.span, stage.room);
+    let mut g = G::new(0, w, seconds, CONTROL, stage, &mut frame.draws);
+    weather::plot(&mut g, unit, &placed);
     frame
-}
-
-/// One node at `at`, in panel pixels: the core every state draws, and the marks
-/// its own state adds — a working node's stream, a blocked node's beating ring,
-/// an idle node's drift and a done node's fade. `spin` is the slot's own share
-/// of the loop, so no two slots move in step, and `t` is how far through the
-/// loop the frame is. Every time term below is a whole number of turns of the
-/// loop, so the frame closes at its end with no seam.
-fn pose(stage: &Stage, at: (f32, f32), node: &Node, spin: f32, t: f32, out: &mut Vec<Draw>) {
-    let light = node.light;
-    match node.status {
-        AgentStatus::Working => stream(stage, at, light, spin, t, out),
-        AgentStatus::Blocked => pulse(stage, at, light, spin, t, out),
-        AgentStatus::Idle => {
-            let q = TAU * (t + spin);
-            // A dozing node drifts a couple of pixels on a slow circle and
-            // breathes dimmer and brighter as it goes.
-            let drifted = (at.0 + DRIFT * q.sin(), at.1 + DRIFT * DRIFT_DOWN * q.cos());
-            quad(
-                stage,
-                drifted,
-                CORE,
-                light * (0.82 + 0.18 * q.cos()),
-                Ink::Idle,
-                out,
-            );
-        }
-        AgentStatus::Done => {
-            // A finished node fades through the loop rather than blinking out:
-            // it rests at its dimmest below a dozing node, and comes no
-            // brighter than its own light.
-            let fade = 0.5 - 0.5 * (TAU * (t + spin)).cos();
-            quad(stage, at, CORE, light * (0.6 + 0.4 * fade), Ink::Done, out);
-        }
-        AgentStatus::Unknown => quad(stage, at, CORE, light, Ink::Unknown, out),
-    }
-}
-
-/// A working node's stream: a faint plume rising above the slot and the motes
-/// it carries, drawn behind the node's core.
-fn stream(stage: &Stage, at: (f32, f32), light: f32, spin: f32, t: f32, out: &mut Vec<Draw>) {
-    let top = (at.0, at.1 - RISE);
-    line(stage, &[at, top], 1.1, light * 0.3, Ink::Working, out);
-    for mote in 0..MOTES {
-        let rise = stage::fract(RISES * t + spin + mote as f32 / MOTES as f32);
-        let carried = (at.0, at.1 - RISE * rise);
-        quad(stage, carried, MOTE, light * (1. - rise), Ink::Working, out);
-    }
-    quad(stage, at, CORE, light, Ink::Working, out);
-}
-
-/// A blocked node's pulse: a ring about the slot that swells and brightens on
-/// its beat, drawn behind the node's core. The core stays at the node's own
-/// light, so a blocked node is never left as a quiet ring alone.
-fn pulse(stage: &Stage, at: (f32, f32), light: f32, spin: f32, t: f32, out: &mut Vec<Draw>) {
-    let wave = 0.5 + 0.5 * (TAU * (BEATS * t + spin)).cos();
-    let radius = RING.0 + (RING.1 - RING.0) * wave;
-    ring(
-        stage,
-        at,
-        radius,
-        light * (0.35 + 0.55 * wave),
-        Ink::Blocked,
-        out,
-    );
-    quad(stage, at, CORE, light, Ink::Blocked, out);
-}
-
-/// A square `side` pixels across centred on `at`, in `ink`, faded by how
-/// strongly the stage draws.
-fn quad(stage: &Stage, at: (f32, f32), side: f32, light: f32, ink: Ink, out: &mut Vec<Draw>) {
-    let alpha = shade(stage, light);
-    if alpha <= 0.001 {
-        return;
-    }
-    out.push(Draw::Quad {
-        x: at.0 - side / 2.,
-        y: at.1 - side / 2.,
-        w: side,
-        h: side,
-        ink,
-        alpha,
-        part: Part::Figure,
-    });
-}
-
-/// A line through `points`, `width` pixels wide, in `ink`, faded by how
-/// strongly the stage draws.
-fn line(
-    stage: &Stage,
-    points: &[(f32, f32)],
-    width: f32,
-    light: f32,
-    ink: Ink,
-    out: &mut Vec<Draw>,
-) {
-    let alpha = shade(stage, light);
-    if alpha <= 0.001 {
-        return;
-    }
-    out.push(Draw::Path {
-        points: points.to_vec(),
-        width,
-        ink,
-        alpha,
-        part: Part::Figure,
-    });
-}
-
-/// The ring a blocked node pulses: the outline `radius` pixels about `at`, in
-/// `ink`, faded by how strongly the stage draws.
-fn ring(stage: &Stage, at: (f32, f32), radius: f32, light: f32, ink: Ink, out: &mut Vec<Draw>) {
-    let alpha = shade(stage, light);
-    if alpha <= 0.001 || radius <= 0. {
-        return;
-    }
-    out.push(Draw::Path {
-        points: draw::arc_points(at.0, at.1, radius, 0., TAU, RING_STEPS, 1.),
-        width: RING_WIDTH,
-        ink,
-        alpha,
-        part: Part::Figure,
-    });
-}
-
-/// `light`, as a share of the ambient ceiling a scene may show, faded by how
-/// strongly the stage draws: a cramped gap shows a fainter field rather than a
-/// crowded one.
-fn shade(stage: &Stage, light: f32) -> f32 {
-    crate::ambient::MAX_ALPHA * light.clamp(0., 1.) * stage.strength
 }
 
 #[cfg(test)]

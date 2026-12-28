@@ -542,7 +542,7 @@ fn facets() -> impl Iterator<Item = [V3; 3]> {
 }
 
 /// How much larger than life a mark `z` toward the viewer is drawn.
-fn near(z: f32) -> f32 {
+pub(super) fn near(z: f32) -> f32 {
     EYE / (EYE - z).max(NEAR)
 }
 

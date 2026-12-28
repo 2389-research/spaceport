@@ -136,7 +136,7 @@ function tick(now){const dt=Math.min(100,now-last);last=now;if(playing)at=(at+dt
  let i=0;for(const [name,n] of FAMILIES){const g=document.createElement('optgroup');g.label=name;for(const end=i+n;i<end&&i<styles.length;i++){const o=item('option',title(i),g);o.value=i}$('style').append(g)}
  for(const id of['size','ink'])if([...$(id).options].some(o=>o.value===query.get(id)))$(id).value=query.get(id);$('size').onchange();
  for(const id of['blocked','working','idle','finished'])if(query.get(id)){$(id).value=query.get(id);$(id).nextElementSibling.value=$(id).value}
- if(query.get('orn')==='0')$('orn').checked=false;
+ for(const id of['orn','rows'])if(query.get(id)==='0')$(id).checked=false;
  if(query.get('t')!==null){at=+query.get('t')%12;playing=false}play(playing);
  const want=styles.findIndex(s=>s.id===query.get('style'));if(want>=0)choose(want);else{index=3;wall=true;$('style').value=3;show()}
  $('state').textContent='';document.body.dataset.ready='1';requestAnimationFrame(tick)}catch(e){$('state').textContent=e.message+' Reload the page to try again.'}})();

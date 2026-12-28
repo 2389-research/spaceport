@@ -598,9 +598,10 @@ fn weather_fleets() -> [(&'static str, FleetCounts); 5] {
 /// the animation through its own entry point, with the counts the caller builds
 /// from the fleet.
 ///
-/// Each row reports the draws one frame made, so the lattice's own ceiling — a
-/// node's handful of shapes per slot, whatever the fleet's size — is read beside
-/// the time it cost.
+/// Each row reports the draws one frame made, so the lattice's own ceiling — the
+/// country and one weather system per slot, whatever the fleet's size — is read
+/// beside the time it cost. The weather is a whole figure, so it answers to a
+/// study's budget.
 #[test]
 #[ignore = "a measurement, not a regression: run with --release --ignored --nocapture"]
 fn what_a_frame_of_the_fleet_weather_costs() {
@@ -621,7 +622,7 @@ fn what_a_frame_of_the_fleet_weather_costs() {
             best = best.min(elapsed / PHASES as f64);
         }
         eprintln!(
-            "COST weather={name} agents={} frame={best:.4}ms budget={TICK_BUDGET_MS:.3}ms \
+            "COST weather={name} agents={} frame={best:.4}ms budget={STUDY_BUDGET_MS:.3}ms \
              core60={:.2}% draws={draws}",
             counts.total(),
             best * 60. / 10.,

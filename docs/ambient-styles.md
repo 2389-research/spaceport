@@ -116,14 +116,14 @@ picker groups them by.
 Scenes that read the fleet's own state rather than the handoff's instruments.
 The beacon answers one question — is anything blocked — the garden is the fleet
 as a place: one creature per agent, in the status its row announces — and the
-weather is the fleet as a field: one node per counted agent on a fixed lattice,
+weather is the fleet as a sky: one weather system per counted agent on a fixed lattice,
 in the ink its row's dot is drawn in.
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
 | Beacon | `beacon` | One small lamp in the gap, breathing in the blocked status ink while any agent is blocked, and nothing at all while none is. |
 | Garden | `garden` | One creature for each agent: working ones scurry and kick up dust, idle ones doze under a drifting z, blocked ones raise a paw under a ring that swells, and done ones fade. Hovering a creature rings it; clicking one opens its row. |
-| Fleet Weather | `weather` | One node for each counted agent on a fixed six-by-four lattice in the gap: working ones stream, blocked ones pulse a ring, idle ones drift and done ones fade. A fleet past the lattice folds its extra agents into the light of the slots their state holds. |
+| Fleet Weather | `weather` | A country in relief with one weather system for each counted agent: working ones are cyclones, blocked ones thunderheads that strike the ground, idle ones fair clouds and done ones suns gone down. Storms press hollows into the ground and cyclones lift it. A fleet past the 24 slots folds its extra agents into the light of the slots their state holds. |
 
 The fleet these scenes read comes from `SpaceportWindow::ambient_fleet`
 (`crates/spaceport-gpui/src/sidebar/order.rs`): each connected host's agents,
@@ -187,17 +187,20 @@ order: blocked agents first, so a blocked agent always has a slot however large
 the fleet is, then working, idle, done and the unnamed state. Slots fill by a
 stride of seven through the twenty-four, coprime with the count, so a part-full
 fleet opens across every row rather than stacking at the top of the gap. Each
-node is drawn in the status ink its row's dot is drawn in: a working node
-streams a faint plume and two rising motes, a blocked node holds still under a
-ring that beats twice a loop, an idle node drifts a two-pixel circle once a loop,
-a done node fades through the loop and rests dimmer than a dozing node at every
-instant, and an agent whose state the daemon has not named rests still. A fleet
+system is drawn in the status ink its row's dot is drawn in, and distance never
+dims it. A working agent is a cyclone with its foot on the ground. A blocked one
+is a thunderhead whose bolt flares three times a loop, over the ring its strike
+sends out. An idle one is a fair cloud drifting on a slow circle. A done one is a
+small sun gone down, dimmer than an idle cloud at every instant. An agent whose
+state the daemon has not named is a bank of fog. The ground is relief that the
+fleet shapes: a storm presses a hollow into it and a cyclone draws it up. A fleet
 past the lattice fills every slot and folds the agents left out into the light
-of the slots their state holds, so the draw count is the lattice's own — at most
-a node's handful of shapes per slot — whatever the size of the house. Empty
-slots draw nothing, and a fleet with no agent in it draws the floor alone. Every
-shape is the figure: the weather has no ornamentals for `ambient_ornaments` to
-drop. The reviewed mockup, its shipped addendum and the state strip are at
+of the slots their state holds, so the draw count is the lattice's own whatever
+the size of the house. Empty slots draw no weather, and a fleet with no agent in
+it draws the floor alone. The wind and the rain are the ornaments
+`ambient_ornaments` drops. The figure is drawn in
+`crates/spaceport-sidebar/src/ambient/fleet/weather.rs`. The flat design it
+replaced is at
 [spaceport-ambient-fleet-weather](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-fleet-weather/)
 (card #1246).
 
@@ -668,8 +671,8 @@ so a test can pin the shapes rather than the pixels.
   1.50 ms). The harness walks every style, so the garden's row is measured and
   not estimated: twelve creatures cost 38 draws and 0.007 ms a frame, and a
   pointer over one adds one ring. The fleet weather's row is measured the same
-  way: the harness's mixed twelve agents cost 30 draws and 0.018 ms a frame at
-  232x780, and an empty house draws its floor alone.
+  way: the harness's mixed twelve agents cost 1,097 draws and 0.20 ms to generate
+  a frame at 232x780, and an empty house draws its floor alone.
 
 ## Sources, mockups and tests
 
@@ -731,8 +734,8 @@ What the checks cover:
 - `cargo test -p spaceport-sidebar --lib ambient::fleet` pins the fleet reading
   and the fleet weather: the counts read the states and nothing else, the same
   arguments give the same frame and the twelve-second loop closes, the floor is
-  first, nothing after it is drawn outside the gap or above the ambient ceiling,
-  the weather draws only the floor and the figure, an empty fleet or a quiet
+  first, no agent's weather is drawn outside the gap, nothing passes the ambient
+  ceiling, only the wind and the rain are ornaments, an empty fleet or a quiet
   panel keeps the floor alone, every state lays its nodes in its own ink and
   keeps its shape through the loop with a finished node dimmer than a dozing
   one, the lattice caps its nodes at 24 with blocked first and folds the rest
@@ -781,11 +784,11 @@ What the checks cover:
 ### Styles redesigned in 3D
 
 Doctor Biz decided on 2026-12-27 that the 3D version of a style is its design.
-Every style is being redesigned in 3D, one at a time. When a style's 3D version
+Every style is being redesigned in 3D. When a style's 3D version
 lands, update its handoff design to match. Do not hold the 3D version to the old
 geometry.
 
-- Phase Lock and Xenotype are redesigned. No parity package covers either one.
+- Redesigned so far: Phase Lock, Xenotype and Fleet Weather. No parity package covers them.
 - The parity packages cover the Duty Cycle, Far Reach, Night Shift and Nearfield.
   When you redesign one of their styles, update its package and fixtures in the
   same piece of work, so `just ambient-parity` checks the new design.
@@ -888,11 +891,10 @@ cargo test --release --locked -p spaceport-sidebar --test ambient_cost \
   what_a_frame_of_the_fleet_weather_costs -- --ignored --nocapture
 ```
 
-On the machine that landed it the empty house drew its floor alone (1 draw,
-0.0001 ms), one agent of every state 10 draws at 0.0004 ms, the harness's mixed
-twelve 30 draws at 0.0008 ms, a full twenty-four-slot lattice 63 draws at
-0.0011 ms and a sixty-four-agent fleet 93 draws at 0.0013 ms — a small fraction
-of the 2 ms budget and far under the 3,000-draw ceiling.
+On the machine that built the 3D version, the empty house drew its floor alone
+(0.0001 ms). One agent of every state took 0.12 ms and 815 draws, and the mixed
+twelve 0.20 ms and 1,097. A full lattice took 0.39 ms and 1,439, and a fleet of
+sixty-four 0.48 ms and 1,515. The budget is 2 ms and 3,000 draws.
 
 ## Current caveats
 
