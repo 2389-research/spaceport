@@ -1,5 +1,5 @@
-// ABOUTME: Draws the pending question a chosen Briefing row waits on.
-// ABOUTME: Keeps its draft in memory, enforces the model's limits and sends nothing.
+// ABOUTME: Draws the pending question a chosen Briefing row waits on, reviews and submits it.
+// ABOUTME: Keeps its draft in memory, enforces the model's limits and shows what became of it.
 //! The original question one agent session waits on, drawn inside that session's
 //! Briefing detail: the message the source sent, each field's label and whether
 //! it is required, and one control per field kind the window can show.
@@ -9,11 +9,17 @@
 //! source wrote it. Briefing keeps its own draft of the answer ([`Draft`]), held
 //! by the window so it outlives the Briefing surface across a trip to the
 //! chosen row's terminal and comes back while the endpoint, row and question
-//! still match. Leaving the draft unsubmitted keeps it, and nothing here
-//! answers: an edit changes only Briefing's presentation state, never a chat
-//! draft, a question form, an outbox, a command, a delivery or a review marker.
-//! The native question form in the chat owns answering, its Submit, Decline and
-//! Cancel, and the review that confirms once before sending.
+//! still match. Leaving the draft unsubmitted keeps it and sends nothing: an
+//! edit changes only Briefing's presentation state, never a chat draft, a
+//! question form, an outbox, a command, a delivery or a review marker.
+//!
+//! The question block offers Submit, Decline and Cancel. Any of the three opens
+//! a review that shows the exact target, action and payload before the person
+//! confirms; the confirmation is spent before the shared core hands one answer
+//! to the chat session that owns the conversation. A refused check returns to
+//! editing with the draft kept, and the outcome the session later reports is
+//! drawn beside the draft with no control that retries it. Later stays local:
+//! closing or leaving Briefing sends nothing and keeps the draft.
 //!
 //! A [`QuestionKind::Select`] field draws radio rows, a
 //! [`QuestionKind::MultiSelect`] field draws checkbox rows and refuses a tick
@@ -30,11 +36,16 @@
 //! The draft is held by the endpoint, the row and the question it was made on.
 //! When any of them changes, or the question stops being pending, [`Draft::show`]
 //! forgets it, so an edit never carries to another row or another question.
+//! While the chat cannot be read (the connection dropped or the pane is away),
+//! [`Draft::hold`] keeps the draft and its outcome drawn from what it last read.
 
 mod draft;
+mod review;
+mod submit;
 
 use draft::TextControl;
 pub(crate) use draft::{Act, Draft, Pick};
+pub(crate) use spaceport_chat_core::briefing_confirmation::Outcome;
 
 use super::selection::Key;
 use crate::{
@@ -76,10 +87,41 @@ pub(crate) struct Block {
     pub(crate) question: Question,
 }
 
-/// What the block draws with: the app's theme and UI face.
+/// What the block draws with: the app's theme and UI face, the agent and host
+/// the review names as its exact target, and whether the surface may act now.
 pub(crate) struct Look<'a> {
     pub(crate) theme: &'a Theme,
     pub(crate) ui: &'a FontConfig,
+    /// The agent's own row name, as the Briefing rows show it.
+    pub(crate) name: String,
+    /// The device label the Briefing surface shows.
+    pub(crate) host: String,
+    /// Whether the chat reads this question attached now and no answer for it
+    /// is already in flight.
+    pub(crate) can_answer: bool,
+}
+
+/// One thing the question block asks its window to do.
+pub(crate) enum Intent {
+    /// Change the draft's selection or ticks.
+    Edit(Act),
+    /// Open the review for the action the person pressed.
+    Review(Outcome),
+    /// Confirm the held review and write its answer once.
+    Confirm,
+    /// Return to editing, keeping the draft unsent.
+    Back,
+}
+
+/// What the chosen row's chat says about its question now.
+pub(crate) enum PendingQuestion {
+    /// The chat is attached and waits on this question.
+    Asked(Box<Block>),
+    /// The chat waits on no question for this row.
+    None,
+    /// The chat cannot be read now (detached or unavailable), so the draft is
+    /// kept as it stands and the retained block draws what it last held.
+    Unreadable,
 }
 
 /// The pending question the chosen row's chat waits on, when `endpoint` is the
@@ -90,15 +132,41 @@ pub(crate) struct Look<'a> {
 /// snapshot this window displays (`LiveState::snapshot`, the reading the chats
 /// were built from — one revision behind the roster's newest when a boot is
 /// changing); the chat's route must match the route this endpoint's target has,
-/// and its surface must be the Herdr row. An unattached or unavailable chat,
-/// another row, and a surface showing another endpoint all answer no question:
-/// only the selected endpoint's chats are reconciled here, so a Briefing opened
-/// for another host shows the normal detail and no block.
+/// and its surface must be the Herdr row. An unattached or unavailable chat
+/// answers [`PendingQuestion::Unreadable`] so a draft it once had is kept, and
+/// another row, another host, another boot and a surface showing another
+/// endpoint answer [`PendingQuestion::None`]: only the selected endpoint's
+/// chats are reconciled here, so a Briefing opened for another host shows the
+/// normal detail and no block.
 ///
 /// The first pending question in transcript order is the one drawn; a
 /// transcript may hold more than one (`MAX_PENDING_QUESTIONS`), and nothing
 /// here picks or answers among them.
 pub(crate) fn pending(
+    endpoint: &Endpoint,
+    selected: bool,
+    key: Option<&Key>,
+    chats: &Chats,
+    live: &LiveState,
+) -> PendingQuestion {
+    let Some(block) = asked(endpoint, selected, key, chats, live) else {
+        return if key.is_some_and(|key| {
+            selected
+                && key.location().host() == endpoint.briefing_attachment().host()
+                && matches!(key.location().place(), Some(Place::Herdr { .. }))
+        }) && is_unreadable(endpoint, key, chats, live)
+        {
+            PendingQuestion::Unreadable
+        } else {
+            PendingQuestion::None
+        };
+    };
+    PendingQuestion::Asked(Box::new(block))
+}
+
+/// The pending question `key` names, when the chat can be read and waits on
+/// one.
+fn asked(
     endpoint: &Endpoint,
     selected: bool,
     key: Option<&Key>,
@@ -141,19 +209,48 @@ pub(crate) fn pending(
     })
 }
 
-/// Draws `block`, the question for `block.row`, marking `draft`'s answers and
-/// handing each act on a choice to `on_act`.
+/// Whether `key`'s chat pane is the one this endpoint and boot name but cannot
+/// be read now, so a draft it held is kept rather than cleared.
+fn is_unreadable(endpoint: &Endpoint, key: Option<&Key>, chats: &Chats, live: &LiveState) -> bool {
+    let Some(key) = key else {
+        return false;
+    };
+    let Some(Place::Herdr { boot, pane }) = key.location().place() else {
+        return false;
+    };
+    if live
+        .snapshot
+        .as_ref()
+        .is_none_or(|snapshot| snapshot.boot_id != *boot)
+    {
+        return false;
+    }
+    let Some(route) = route(&endpoint.connection.target, live) else {
+        return false;
+    };
+    let Some(chat) = chats.pane(pane) else {
+        return false;
+    };
+    chat.target.route == route
+        && chat.target.surface == Surface::Herdr
+        && (!chat.attached() || !chat.available())
+}
+
+/// Draws `block`, the question for `block.row`, marking `draft`'s answers,
+/// offering its actions and drawing the review or delivery result it holds.
 pub(crate) fn render<H: 'static>(
     block: &Block,
     draft: &Draft,
     look: &Look<'_>,
-    on_act: impl Fn(&mut H, Act, &mut Window, &mut Context<H>) + Clone + 'static,
+    on_intent: impl Fn(&mut H, Intent, &mut Window, &mut Context<H>) + Clone + 'static,
     cx: &mut Context<H>,
 ) -> impl IntoElement {
     let theme = look.theme;
     let message = safe_text(&block.question.message, MESSAGE_LIMIT);
     let question_label = fl!("briefing-question-label");
     let heading = fl!("briefing-question-heading");
+    let focus = draft.focus().cloned();
+    let key_intent = on_intent.clone();
     let mut block_view = div()
         .id("briefing-question")
         .debug_selector(|| "briefing-question".into())
@@ -167,7 +264,11 @@ pub(crate) fn render<H: 'static>(
         .rounded(px(corners::CONTROL))
         .border_1()
         .border_color(rgb(theme.active))
-        .bg(rgb(theme.surface))
+        .bg(rgb(theme.surface));
+    if let Some(focus) = focus {
+        block_view = block_view.track_focus(&focus);
+    }
+    let mut block_view = block_view
         .child(
             div()
                 .id("briefing-question-heading")
@@ -187,6 +288,29 @@ pub(crate) fn render<H: 'static>(
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(message),
         );
+    if draft.review_held() {
+        // While the review stands, the block holds Enter to confirm and Escape
+        // to return to editing, ignoring held keys and modified chords.
+        block_view =
+            block_view.on_key_down(cx.listener(move |host, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.modifiers != Modifiers::default() {
+                    return;
+                }
+                let intent = match event.keystroke.key.as_str() {
+                    "escape" => Intent::Back,
+                    "enter" => Intent::Confirm,
+                    _ => return,
+                };
+                cx.stop_propagation();
+                window.prevent_default();
+                if !event.is_held {
+                    key_intent(host, intent, window, cx);
+                }
+            }));
+    }
+    if let Some(confirmation) = draft.review() {
+        return block_view.child(review::review_panel(confirmation, look, on_intent, cx));
+    }
     for (field_index, field) in block.question.fields.iter().enumerate() {
         block_view = block_view.child(field_block(
             block,
@@ -194,9 +318,18 @@ pub(crate) fn render<H: 'static>(
             look,
             field_index,
             field,
-            on_act.clone(),
+            on_intent.clone(),
             cx,
         ));
+    }
+    block_view = block_view.child(review::actions(block, draft, look, on_intent, cx));
+    if let Some(text) = draft.refusal() {
+        block_view = block_view.child(review::refusal_notice(look, text.to_owned()));
+    }
+    if let Some(delivery) = draft.outcome()
+        && let Some(result) = review::delivery_result(look, delivery)
+    {
+        block_view = block_view.child(result);
     }
     block_view
 }
@@ -209,7 +342,7 @@ fn field_block<H: 'static>(
     look: &Look<'_>,
     field_index: usize,
     field: &QuestionField,
-    on_act: impl Fn(&mut H, Act, &mut Window, &mut Context<H>) + Clone + 'static,
+    on_intent: impl Fn(&mut H, Intent, &mut Window, &mut Context<H>) + Clone + 'static,
     cx: &mut Context<H>,
 ) -> impl IntoElement {
     let theme = look.theme;
@@ -253,7 +386,7 @@ fn field_block<H: 'static>(
                     option,
                     picked == Some(option.id.as_str()),
                     false,
-                    on_act.clone(),
+                    on_intent.clone(),
                     cx,
                 ));
             }
@@ -278,7 +411,7 @@ fn field_block<H: 'static>(
                     option,
                     draft.checked(field_index, option_index),
                     true,
-                    on_act.clone(),
+                    on_intent.clone(),
                     cx,
                 ));
             }
@@ -347,7 +480,7 @@ fn option_row<H: 'static>(
     option: &QuestionOption,
     chosen: bool,
     multi: bool,
-    on_act: impl Fn(&mut H, Act, &mut Window, &mut Context<H>) + Clone + 'static,
+    on_intent: impl Fn(&mut H, Intent, &mut Window, &mut Context<H>) + Clone + 'static,
     cx: &mut Context<H>,
 ) -> impl IntoElement {
     let theme = look.theme;
@@ -368,7 +501,8 @@ fn option_row<H: 'static>(
         Act::Choose(pick.clone())
     };
     let key_act = act.clone();
-    let key_on_act = on_act.clone();
+    let key_on_intent = on_intent.clone();
+    let can_answer = look.can_answer;
     let ring = spaceport_widgets::focus::ring(theme);
     div()
         .id((
@@ -429,15 +563,15 @@ fn option_row<H: 'static>(
             if acts {
                 cx.stop_propagation();
                 window.prevent_default();
-                if !event.is_held {
-                    key_on_act(host, key_act.clone(), window, cx);
+                if can_answer && !event.is_held {
+                    key_on_intent(host, Intent::Edit(key_act.clone()), window, cx);
                 }
             }
         }))
         .on_click(cx.listener(move |host, event: &ClickEvent, window, cx| {
             cx.stop_propagation();
-            if event.modifiers() == Modifiers::default() {
-                on_act(host, act.clone(), window, cx);
+            if can_answer && event.modifiers() == Modifiers::default() {
+                on_intent(host, Intent::Edit(act.clone()), window, cx);
             }
         }))
 }
@@ -537,45 +671,131 @@ fn field_note(
         .child(text)
 }
 
+/// The block a frame draws and whether the fresh reading still asks it, when
+/// the held review or refusal keeps the draft on the row the person chose.
+fn shown_question(
+    window: &SpaceportWindow,
+    endpoint_id: &str,
+    selected_key: Option<&Key>,
+    pending: PendingQuestion,
+    holding: bool,
+) -> Option<(Block, bool)> {
+    let retained = window.briefing_draft.retained(endpoint_id, selected_key);
+    let readable = match &pending {
+        PendingQuestion::Asked(asked) => match &retained {
+            Some(block) if holding => asked.row == block.row && asked.question == block.question,
+            _ => true,
+        },
+        PendingQuestion::None | PendingQuestion::Unreadable => false,
+    };
+    let block = if holding {
+        retained
+    } else {
+        match pending {
+            PendingQuestion::Asked(block) => Some(*block),
+            PendingQuestion::None => None,
+            PendingQuestion::Unreadable => retained,
+        }
+    };
+    Some((block?, readable))
+}
+
 /// The question block drawn in the chosen row's detail, with Briefing's draft
 /// synced to that row and question, or `None` when its chat waits on no
-/// question.
+/// question and no draft is retained.
 pub(crate) fn window_block(
     window: &mut SpaceportWindow,
     cx: &mut Context<SpaceportWindow>,
 ) -> Option<AnyElement> {
-    let (endpoint_id, block) = {
+    let (endpoint_id, endpoint_label, name, selected_key, pending) = {
         let surface = window.briefing_surface.as_ref()?;
         let endpoint_index = window
             .endpoints
             .iter()
             .position(|each| each.id == surface.endpoint)?;
         let endpoint = &window.endpoints[endpoint_index];
-        let block = pending(
+        let selected_key = surface.selected_key().cloned();
+        let name = selected_key
+            .as_ref()
+            .map(|key| endpoint.briefing_name(key))
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| fl!("briefing-row-unnamed"));
+        let pending = pending(
             endpoint,
             endpoint_index == window.selected_endpoint,
-            surface.selected_key(),
+            selected_key.as_ref(),
             &window.chats,
             &window.live,
         );
-        (surface.endpoint.clone(), block)
+        (
+            surface.endpoint.clone(),
+            endpoint.label.clone(),
+            name,
+            selected_key,
+            pending,
+        )
     };
-    window.briefing_draft.show(&endpoint_id, block.as_ref());
-    let block = block?;
+    // While a review is held or a refusal stands for this row, a changed
+    // question, session or boot keeps the draft as the person left it, so the
+    // confirmation can re-read the target and refuse with the core's words.
+    let same_row = selected_key.as_ref().is_some_and(|key| {
+        window
+            .briefing_draft
+            .scope()
+            .is_some_and(|(endpoint, row, _)| endpoint == endpoint_id && row == key)
+    });
+    let holding = same_row
+        && (window.briefing_draft.review_held() || window.briefing_draft.refusal().is_some());
+    if !holding {
+        match &pending {
+            PendingQuestion::Asked(block) => window
+                .briefing_draft
+                .show(&endpoint_id, Some(block.as_ref())),
+            PendingQuestion::None => window.briefing_draft.show(&endpoint_id, None),
+            PendingQuestion::Unreadable => {
+                window
+                    .briefing_draft
+                    .hold(&endpoint_id, selected_key.as_ref());
+            }
+        }
+    }
+    window.sync_briefing_delivery();
+    let (block, readable) = shown_question(
+        window,
+        &endpoint_id,
+        selected_key.as_ref(),
+        pending,
+        holding,
+    )?;
+    let answering = match block.row.location().place() {
+        Some(Place::Herdr { pane, .. }) => window
+            .chats
+            .pane(pane)
+            .is_some_and(|chat| chat.answers.answering(block.question.id).is_some()),
+        _ => false,
+    };
+    let can_answer = if window.briefing_draft.review_held() {
+        !answering
+    } else {
+        readable && !answering
+    };
     window
         .briefing_draft
         .prepare(&window.theme, &window.config.ui, cx);
     let look = Look {
         theme: &window.theme,
         ui: &window.config.ui,
+        name,
+        host: endpoint_label,
+        can_answer,
     };
     Some(
         render(
             &block,
             &window.briefing_draft,
             &look,
-            |host: &mut SpaceportWindow, act, _window, cx| {
-                host.act_on_briefing_question(act, cx);
+            |host: &mut SpaceportWindow, intent, window, cx| {
+                host.apply_briefing_intent(intent, window, cx);
             },
             cx,
         )
@@ -584,12 +804,24 @@ pub(crate) fn window_block(
 }
 
 impl SpaceportWindow {
-    /// Applies one act to the open question's draft: a single choice, a
-    /// multi-select tick, or a refusal past the field's limit. It touches no
-    /// chat draft, sends nothing and advances no review marker.
-    fn act_on_briefing_question(&mut self, act: Act, cx: &mut Context<Self>) {
-        if self.briefing_draft.act(&act) {
-            cx.notify();
+    /// Applies one intent to the open question's draft: a single choice, a
+    /// multi-select tick, a review, a confirmation or a return to editing.
+    /// Every write goes through the shared core from the confirmation path.
+    fn apply_briefing_intent(
+        &mut self,
+        intent: Intent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match intent {
+            Intent::Edit(act) => {
+                if self.briefing_draft.act(&act) {
+                    cx.notify();
+                }
+            }
+            Intent::Review(outcome) => self.review_briefing_question(outcome, window, cx),
+            Intent::Confirm => self.confirm_briefing_question(cx),
+            Intent::Back => self.edit_briefing_question(cx),
         }
     }
 }

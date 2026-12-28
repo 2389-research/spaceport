@@ -13,6 +13,37 @@ fn hand_over(answers: &mut Answers, session: &mut Session) -> CommandId {
 }
 
 #[test]
+fn an_outcome_is_taken_by_the_command_that_carried_it_once() {
+    let mut session = chat(survey());
+    let mut answers = Answers::default();
+    let first = hand_over(&mut answers, &mut session);
+    assert_eq!(
+        answers.settle(first, Delivery::NotSent),
+        Some((QuestionId(7), Delivery::NotSent))
+    );
+    let second = hand_over(&mut answers, &mut session);
+    assert_eq!(
+        answers.take_settled_for(second),
+        None,
+        "an answer still in flight has no outcome to take"
+    );
+    assert_eq!(
+        answers.take_settled_for(first),
+        Some((QuestionId(7), Delivery::NotSent)),
+        "the outcome belongs to the command that carried the answer"
+    );
+    assert_eq!(
+        answers.take_settled_for(first),
+        None,
+        "an outcome taken for one command is not handed out again"
+    );
+    assert!(
+        answers.take_settled().is_empty(),
+        "taking one command's outcome leaves no other record behind"
+    );
+}
+
+#[test]
 fn what_became_of_an_answer_is_kept_beside_its_question_until_taken() {
     let mut session = chat(survey());
     let mut answers = Answers::default();

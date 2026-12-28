@@ -33,6 +33,7 @@ mod prepared;
 #[cfg(feature = "integration-test")]
 pub(crate) mod preview;
 mod question_form;
+pub(crate) use question_form::Reading;
 mod queue;
 mod reader;
 mod rich;

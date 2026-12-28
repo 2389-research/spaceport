@@ -1,6 +1,7 @@
-// ABOUTME: Holds Briefing's answer draft for one row's pending question.
-// ABOUTME: Keeps choices and typed text in memory and checks them by the shared model.
-//! Briefing's own answer draft for one row's one pending question.
+// ABOUTME: Holds Briefing's answer draft, review and delivery result for one question.
+// ABOUTME: Keeps choices, text and outcomes in memory and checks them by the shared core.
+//! Briefing's own answer draft for one row's one pending question, and what it
+//! reviewed and sent from that draft.
 //!
 //! It holds one answer per field, in the order the question asks them: the
 //! single option chosen in a select, the options ticked in a multi-select, and
@@ -10,20 +11,36 @@
 //! and are checked against the shared model's UTF-8 byte limit when the draft
 //! states whether it can be submitted.
 //!
+//! # The review and the result are this draft's own
+//!
+//! The draft never becomes a chat form card and never touches a chat draft, an
+//! outbox, a command, a delivery or a review marker. It holds its own one
+//! reviewed answer ([`Confirmation`]) from the shared core, its own in-flight
+//! command, its own refusal and the delivery outcome the shared core concluded
+//! for that command. The review is spent before the write; a refusal returns to
+//! editing with the draft kept, and an accepted, uncertain, unsent or refused
+//! delivery leaves the draft alone so the person reviews it again themselves.
+//! Nothing here sends, queues, retries, replays or schedules anything.
+//!
+//! Each accepted edit advances a count this draft keeps, shared with its text
+//! inputs so a change and the undo of it are two edits. The count is what a
+//! review records and what hides an outcome once the draft moved past it.
+//!
 //! The draft belongs to the endpoint, the row and the question it was started
 //! on. [`Draft::show`] keeps it only while all three still match: another row,
 //! another question, or a question that stopped waiting clears every answer, so
-//! an edit never carries to another question. The draft lives on the window,
-//! outside the Briefing surface it is drawn in, so opening the chosen row's
-//! terminal and returning keeps the edits while the row and question still
-//! match. It stays in memory only: nothing here saves, sends, replays, or
-//! touches a chat draft, a question form, an outbox or a review marker.
+//! an edit never carries to another question. [`Draft::hold`] keeps the draft
+//! while the chat cannot be read (a connection dropped or the pane is away), so
+//! an uncertain delivery keeps the text the person typed. The draft lives on the
+//! window, outside the Briefing surface it is drawn in, so opening the chosen
+//! row's terminal and returning keeps the edits while the row and question still
+//! match. It stays in memory only.
 //!
-//! [`Draft::answerable`] is the completeness check the delivery step will ask:
-//! it is false while the question holds a field this window cannot show, while
-//! a required field is empty, or while a field's value breaks the shared
-//! model's limits. A question this window cannot fully show is refused whole,
-//! never partly answered.
+//! [`Draft::answerable`] is the completeness check the delivery step asks: it is
+//! false while the question holds a field this window cannot show, while a
+//! required field is empty, or while a field's value breaks the shared model's
+//! limits. A question this window cannot fully show is refused whole, never
+//! partly answered.
 
 use super::{Block, FIELD_LABEL_LIMIT};
 use crate::{
@@ -33,14 +50,17 @@ use crate::{
     notifications::safe_text,
 };
 use gpui::{App, AppContext as _, Context, Entity, FocusHandle, Subscription};
+use spaceport_chat_core::briefing_confirmation::{Confirmation, Outcome};
+use spaceport_chat_core::session::Delivery;
 use spaceport_chat_protocol::{
-    Answer, AnswerError, FieldAnswer, Question, QuestionField, QuestionId, QuestionKind,
+    Answer, AnswerError, CommandId, FieldAnswer, Question, QuestionField, QuestionId, QuestionKind,
     QuestionValue,
 };
 use spaceport_textfield::{
     multiline_input::{Changed as AreaChanged, MultilineInput},
     search_input::{Changed as LineChanged, SearchInput},
 };
+use std::{cell::Cell, rc::Rc};
 
 /// One option a person's act names in Briefing's question draft.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -94,13 +114,96 @@ pub(crate) struct Draft {
 }
 
 /// The endpoint, row and question a draft belongs to, and its fields in the
-/// question's order.
+/// question's order, with the review and the delivery result kept beside them.
 struct Shown {
     endpoint: String,
     row: Key,
     session: Option<String>,
     question: Question,
     fields: Vec<FieldDraft>,
+    /// The edits this draft accepted, shared with the inputs that report their
+    /// own so one count names every change a review has to notice.
+    edits: Rc<Cell<Revision>>,
+    /// The one reviewed answer, from the shared core, until it is confirmed or
+    /// discarded.
+    review: Option<Confirmation>,
+    /// The command that carries the confirmed answer, while it is in flight.
+    sending: Option<InFlight>,
+    /// What became of the answer this draft sent, bound to its revision.
+    outcome: Option<DeliveryRecord>,
+    /// Why the last review or confirmation was refused, bound to its revision.
+    refusal: Option<Notice>,
+    /// The block's handle, so the surface's review keys reach the window.
+    focus: Option<FocusHandle>,
+}
+
+impl Shown {
+    fn new(endpoint: String, block: &Block) -> Self {
+        Self {
+            endpoint,
+            row: block.row.clone(),
+            session: block.session.clone(),
+            question: block.question.clone(),
+            fields: block.question.fields.iter().map(FieldDraft::new).collect(),
+            edits: Rc::new(Cell::new(Revision::Counted(0))),
+            review: None,
+            sending: None,
+            outcome: None,
+            refusal: None,
+            focus: None,
+        }
+    }
+}
+
+/// One draft's count of the edits it accepted.
+///
+/// The last value is not a revision any later edit could change: an edit
+/// accepted past it leaves [`Revision::Spent`], so a review taken before that
+/// edit cannot be mistaken for a draft a person is still editing.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Revision {
+    Counted(u64),
+    Spent,
+}
+
+impl Revision {
+    fn value(self) -> Option<u64> {
+        match self {
+            Self::Counted(count) => Some(count),
+            Self::Spent => None,
+        }
+    }
+
+    fn edited(self) -> Self {
+        match self {
+            Self::Counted(count) => count.checked_add(1).map_or(Self::Spent, Self::Counted),
+            Self::Spent => Self::Spent,
+        }
+    }
+}
+
+/// Counts one edit the draft `edits` belongs to accepted.
+fn count_edit(edits: &Cell<Revision>) {
+    edits.set(edits.get().edited());
+}
+
+/// The confirmed answer a session is carrying, with the revision it was sent
+/// from.
+struct InFlight {
+    command: CommandId,
+    revision: u64,
+}
+
+/// What became of one sent answer, with the revision it was sent from.
+struct DeliveryRecord {
+    delivery: Delivery,
+    revision: u64,
+}
+
+/// Why one review or confirmation was refused, with the revision it named.
+struct Notice {
+    text: String,
+    revision: Option<u64>,
 }
 
 /// One field's answers, parallel to `question.fields`.
@@ -190,6 +293,7 @@ impl Shown {
         let draft = &mut self.fields[index];
         draft.selected = Some(pick.option.clone());
         draft.refusal = None;
+        count_edit(&self.edits);
         true
     }
 
@@ -220,6 +324,7 @@ impl Shown {
         }
         draft.checked[option] = !draft.checked[option];
         draft.refusal = None;
+        count_edit(&self.edits);
         true
     }
 
@@ -260,14 +365,33 @@ impl Draft {
                 && shown.question == block.question
         });
         if !same {
-            self.shown = Some(Shown {
-                endpoint: endpoint.to_owned(),
-                row: block.row.clone(),
-                session: block.session.clone(),
-                question: block.question.clone(),
-                fields: block.question.fields.iter().map(FieldDraft::new).collect(),
-            });
+            self.shown = Some(Shown::new(endpoint.to_owned(), block));
         }
+    }
+
+    /// Keeps the draft for `endpoint` and `row` while the chat cannot be read
+    /// now, clearing it when the surface chose another endpoint or row.
+    pub(crate) fn hold(&mut self, endpoint: &str, row: Option<&Key>) {
+        let keep = self.shown.as_ref().is_some_and(|shown| {
+            shown.endpoint == endpoint && row.is_some_and(|key| *key == shown.row)
+        });
+        if !keep {
+            self.shown = None;
+        }
+    }
+
+    /// The block a held draft draws while its chat cannot be read, when the
+    /// surface still names the same endpoint and row.
+    pub(crate) fn retained(&self, endpoint: &str, row: Option<&Key>) -> Option<Block> {
+        let shown = self.shown.as_ref()?;
+        if shown.endpoint != endpoint || row != Some(&shown.row) {
+            return None;
+        }
+        Some(Block {
+            row: shown.row.clone(),
+            session: shown.session.clone(),
+            question: shown.question.clone(),
+        })
     }
 
     /// Makes sure every text and editor field has its input entity, styled with
@@ -285,6 +409,10 @@ impl Draft {
         let Some(shown) = self.shown.as_mut() else {
             return;
         };
+        if shown.focus.is_none() {
+            shown.focus = Some(cx.focus_handle());
+        }
+        let edits = Rc::clone(&shown.edits);
         for (index, field) in shown.question.fields.iter().enumerate() {
             let Some(draft) = shown.fields.get_mut(index) else {
                 continue;
@@ -312,12 +440,16 @@ impl Draft {
                         // the field, as it reaches the option rows.
                         input.focus = input.focus.clone().tab_stop(true);
                     });
+                    let counted = Rc::clone(&edits);
                     let changed = cx.subscribe(
                         &input,
-                        |_window: &mut SpaceportWindow,
-                         _input: Entity<SearchInput>,
-                         _: &LineChanged,
-                         cx: &mut Context<SpaceportWindow>| cx.notify(),
+                        move |_window: &mut SpaceportWindow,
+                              _input: Entity<SearchInput>,
+                              _: &LineChanged,
+                              cx: &mut Context<SpaceportWindow>| {
+                            count_edit(&counted);
+                            cx.notify();
+                        },
                     );
                     (TextControl::Line(input), changed)
                 }
@@ -330,12 +462,16 @@ impl Draft {
                         // the editor, as it reaches the option rows.
                         input.focus = input.focus.clone().tab_stop(true);
                     });
+                    let counted = Rc::clone(&edits);
                     let changed = cx.subscribe(
                         &input,
-                        |_window: &mut SpaceportWindow,
-                         _input: Entity<MultilineInput>,
-                         _: &AreaChanged,
-                         cx: &mut Context<SpaceportWindow>| cx.notify(),
+                        move |_window: &mut SpaceportWindow,
+                              _input: Entity<MultilineInput>,
+                              _: &AreaChanged,
+                              cx: &mut Context<SpaceportWindow>| {
+                            count_edit(&counted);
+                            cx.notify();
+                        },
                     );
                     (TextControl::Area(input), changed)
                 }
@@ -408,21 +544,188 @@ impl Draft {
     /// Whether the draft as it stands answers the question: every required
     /// field filled, every value within the shared model's choices and UTF-8
     /// byte limits, and no field of a kind this window cannot show.
-    #[allow(
-        dead_code,
-        reason = "2026-12-28: Briefing's delivery step (#782) gates Submit on this predicate; this slice only exposes it"
-    )]
     pub(crate) fn answerable(&self, cx: &App) -> bool {
-        let Some(shown) = self.shown.as_ref() else {
+        self.answer(Outcome::Submit, cx).is_some()
+    }
+
+    /// The answer `outcome` would send from this draft, validated against the
+    /// question the way the shared model asks. `None` when the draft answers
+    /// nothing, holds a field this window cannot show, or breaks the model.
+    pub(crate) fn answer(&self, outcome: Outcome, cx: &App) -> Option<Answer> {
+        let shown = self.shown.as_ref()?;
+        if shown.question.unsupported().is_some() {
+            return None;
+        }
+        let answer = match outcome {
+            Outcome::Decline => Answer::Decline,
+            Outcome::Cancel => Answer::Cancel,
+            Outcome::Submit => Answer::Submit {
+                answers: shown.answers(cx),
+            },
+        };
+        if outcome == Outcome::Submit && shown.question.validate(&answer).is_err() {
+            return None;
+        }
+        Some(answer)
+    }
+
+    /// What the draft would send for `outcome` now, unvalidated, for the
+    /// confirmation the shared core checks beside the reviewed answer.
+    pub(crate) fn payload(&self, outcome: Outcome, cx: &App) -> Option<Answer> {
+        let shown = self.shown.as_ref()?;
+        Some(match outcome {
+            Outcome::Decline => Answer::Decline,
+            Outcome::Cancel => Answer::Cancel,
+            Outcome::Submit => Answer::Submit {
+                answers: shown.answers(cx),
+            },
+        })
+    }
+
+    /// The edits this draft accepted, or `None` when the count ran out.
+    pub(crate) fn edit_revision(&self) -> Option<u64> {
+        self.shown.as_ref()?.edits.get().value()
+    }
+
+    /// The endpoint, row and question this draft belongs to, while one is
+    /// shown.
+    pub(crate) fn scope(&self) -> Option<(&str, &Key, &Question)> {
+        let shown = self.shown.as_ref()?;
+        Some((shown.endpoint.as_str(), &shown.row, &shown.question))
+    }
+
+    /// The one answer this draft holds for review, while it holds one.
+    pub(crate) fn review(&self) -> Option<&Confirmation> {
+        self.shown.as_ref()?.review.as_ref()
+    }
+
+    pub(crate) fn review_held(&self) -> bool {
+        self.shown
+            .as_ref()
+            .is_some_and(|shown| shown.review.is_some())
+    }
+
+    /// Records `confirmation` as the one review this draft holds, unless one
+    /// is already held, a write waits, or nothing is shown.
+    pub(crate) fn hold_review(&mut self, confirmation: Confirmation) -> bool {
+        let Some(shown) = self.shown.as_mut() else {
             return false;
         };
-        if shown.question.unsupported().is_some() {
+        if shown.review.is_some() || shown.sending.is_some() {
             return false;
         }
-        let answer = Answer::Submit {
-            answers: shown.answers(cx),
+        shown.refusal = None;
+        shown.review = Some(confirmation);
+        true
+    }
+
+    /// Takes the held review out of the draft, spending it before the write
+    /// and any refusal that follows.
+    pub(crate) fn take_review(&mut self) -> Option<Confirmation> {
+        self.shown.as_mut()?.review.take()
+    }
+
+    /// Lets the review go, keeping the draft and its edits as they stand.
+    pub(crate) fn edit(&mut self) -> bool {
+        let Some(shown) = self.shown.as_mut() else {
+            return false;
         };
-        shown.question.validate(&answer).is_ok()
+        shown.review.take().is_some()
+    }
+
+    /// States why the last review or confirmation was refused, beside the
+    /// draft and bound to the revision it named.
+    pub(crate) fn refuse(&mut self, text: String) {
+        if let Some(shown) = self.shown.as_mut() {
+            shown.refusal = Some(Notice {
+                text,
+                revision: shown.edits.get().value(),
+            });
+        }
+    }
+
+    /// Why the last review or confirmation was refused, while the draft has
+    /// not moved past it.
+    pub(crate) fn refusal(&self) -> Option<&str> {
+        let shown = self.shown.as_ref()?;
+        let notice = shown.refusal.as_ref()?;
+        (notice.revision == self.edit_revision()).then_some(notice.text.as_str())
+    }
+
+    /// Records `command` as the one write this draft waits on, from revision
+    /// `revision`, with the outcome of an earlier answer no longer drawn.
+    pub(crate) fn sent(&mut self, command: CommandId, revision: u64) -> bool {
+        let Some(shown) = self.shown.as_mut() else {
+            return false;
+        };
+        shown.sending = Some(InFlight { command, revision });
+        shown.outcome = None;
+        shown.refusal = None;
+        true
+    }
+
+    /// Whether a write this draft handed over is in flight.
+    pub(crate) fn sending(&self) -> bool {
+        self.shown
+            .as_ref()
+            .is_some_and(|shown| shown.sending.is_some())
+    }
+
+    /// The row and command of the write in flight, while one is.
+    pub(crate) fn sent_scope(&self) -> Option<(Key, CommandId)> {
+        let shown = self.shown.as_ref()?;
+        let in_flight = shown.sending.as_ref()?;
+        Some((shown.row.clone(), in_flight.command))
+    }
+
+    /// Settles the write `command` carried as `delivery`, answering whether
+    /// this draft was waiting on that command.
+    pub(crate) fn settle(&mut self, command: CommandId, delivery: Delivery) -> bool {
+        let Some(shown) = self.shown.as_mut() else {
+            return false;
+        };
+        let Some(in_flight) = shown.sending.take() else {
+            return false;
+        };
+        if in_flight.command != command {
+            shown.sending = Some(in_flight);
+            return false;
+        }
+        shown.outcome = Some(DeliveryRecord {
+            delivery,
+            revision: in_flight.revision,
+        });
+        true
+    }
+
+    /// Lets the band go when the connection this draft waited on failed before
+    /// any conclusion for `command` reached it.
+    pub(crate) fn clear_sending(&mut self, command: CommandId) -> bool {
+        let Some(shown) = self.shown.as_mut() else {
+            return false;
+        };
+        if shown
+            .sending
+            .as_ref()
+            .is_some_and(|in_flight| in_flight.command == command)
+        {
+            shown.sending = None;
+            return true;
+        }
+        false
+    }
+
+    /// What became of the answer this draft sent, while the draft still holds
+    /// the revision it was sent from.
+    pub(crate) fn outcome(&self) -> Option<Delivery> {
+        let shown = self.shown.as_ref()?;
+        let record = shown.outcome.as_ref()?;
+        (self.edit_revision() == Some(record.revision)).then_some(record.delivery)
+    }
+
+    /// The block's handle, once its frame prepared one.
+    pub(crate) fn focus(&self) -> Option<&FocusHandle> {
+        self.shown.as_ref()?.focus.as_ref()
     }
 
     /// The ids of the options ticked in `field`'s multi-select, in the field's

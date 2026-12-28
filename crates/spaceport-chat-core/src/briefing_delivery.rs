@@ -164,8 +164,18 @@ pub struct Answers {
     /// most once.
     in_flight: Vec<Attempt>,
     /// What the session concluded of the answers that settled, oldest first:
-    /// the question each answered and the evidence that settled it.
-    settled: VecDeque<(QuestionId, Delivery)>,
+    /// the command that carried each, the question it answered and the evidence
+    /// that settled it.
+    settled: VecDeque<Settled>,
+}
+
+/// One settled answer, with the command that carried it and the question it
+/// answered.
+#[derive(Debug)]
+struct Settled {
+    command: CommandId,
+    delivery: Delivery,
+    request: QuestionId,
 }
 
 /// One answer the session holds, and the question it answers.
@@ -267,7 +277,11 @@ impl Answers {
         if self.settled.len() >= MAX_SETTLED {
             self.settled.pop_front();
         }
-        self.settled.push_back(settled);
+        self.settled.push_back(Settled {
+            command: id,
+            delivery,
+            request: attempt.request,
+        });
         Some(settled)
     }
 
@@ -280,7 +294,26 @@ impl Answers {
     /// A question ID can recur across reviews. Keep each receipt in order;
     /// never use the ID alone to update a current form or combine outcomes.
     pub fn take_settled(&mut self) -> Vec<(QuestionId, Delivery)> {
-        std::mem::take(&mut self.settled).into()
+        std::mem::take(&mut self.settled)
+            .into_iter()
+            .map(|settled| (settled.request, settled.delivery))
+            .collect()
+    }
+
+    /// Takes how the session concluded the one answer command `id` carried, or
+    /// `None` when that command is not settled here.
+    ///
+    /// A command this window never handed over, and one whose outcome another
+    /// caller already took, answer `None`. The outcome is removed from the
+    /// record, so it is handed to one caller once and no second reader takes it
+    /// for a later answer.
+    pub fn take_settled_for(&mut self, id: CommandId) -> Option<(QuestionId, Delivery)> {
+        let at = self
+            .settled
+            .iter()
+            .position(|settled| settled.command == id)?;
+        let settled = self.settled.remove(at)?;
+        Some((settled.request, settled.delivery))
     }
 
     /// The command this window is answering `request` with, while the session
