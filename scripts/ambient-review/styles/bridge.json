@@ -1,0 +1,11 @@
+{
+  "id": "bridge",
+  "name": "Flux Bridge",
+  "lede": "Two wound magnets hold a barrel of field between them, and charges wind along its lines and turn back at each throat. The magnets draw together until the field can hold no more. A bridge of light strikes from pole to pole, throws out rings, and kicks them apart.",
+  "depth": [
+    "One magnet is close to you and the other far off, so the bottle runs away up the panel.",
+    "The strike burns inside the barrel, and the field's skin lies before and behind it.",
+    "The rings of the strike keep to the barrel's shape as they run to its throats."
+  ],
+  "beats": [["Charges winding", 1.5], ["Drawing in", 5.2], ["The strike", 6.7], ["Rings thrown", 6.9], ["Kicked apart", 7.4], ["Fading", 8.6], ["At rest", 10.6]]
+}
