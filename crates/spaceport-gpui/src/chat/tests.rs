@@ -58,6 +58,7 @@ mod pasted;
 mod pinned;
 mod question_forms;
 mod questions;
+mod queue_copy;
 mod queue_hold;
 mod rail_close;
 mod reading;
