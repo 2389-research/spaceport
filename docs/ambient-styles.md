@@ -291,11 +291,11 @@ handoff's own review does; a live sidebar draws the connected hosts' census.
 | Grist | `grist` | A great hourglass runs out and is thrown end over end; each agent is a measuring cup. |
 | Rinse | `rinse` | Jars ride a double chain past spray jets and through a glass bath; each jar is an agent. |
 | Resonance | `resonance` | A coil pulls magnetic fluid into a crown of spikes, then drops it in rings; the agents stand on the rim. |
-| Carillon | `carillon` | Suspended watch bells rock on a shared frame, a working shift driving their clappers out of phase while bright arcs show a strike without a sound. |
-| Stacks | `stacks` | The flight logs reshelved, each agent owning a volume of its own: a working spine rises out of the shelf and twin clasps mark a blocked return. |
-| Bunting | `bunting` | The signal flags dry on their lines, each flag one agent's assignment in folds and stitching, and a working shift stiffens the wind to lift the free hems. |
-| Stillwater | `stillwater` | A cistern skimmed by reed lamps, each agent floating one, with the work laying rings and wakes between the lily pads and a pair of bars marking a blocked lamp. |
-| Concourse | `concourse` | Passenger marks climb alternating banks of moving stairs, the step lights chasing faster at rush hour while blocked passengers hold still and light the gates. |
+| Carillon | `carillon` | A great bell swings in an open timber tower above tiers of small bells; each agent is a small bell's clapper. |
+| Stacks | `stacks` | A library of solid shelves round a reading lectern; each agent is a mark on a book. |
+| Bunting | `bunting` | One gust comes up a narrow street, lifts lines of signal flags and fills a carp streamer until it swims; each agent is a flag. |
+| Stillwater | `stillwater` | A drop falls into a drowned cistern, and its rings lift every floating lamp; each agent is a lamp. |
+| Concourse | `concourse` | Twin escalators zigzag up a deep hall round a glass lift; each agent is a passenger, and blocked ones wait at shut gates. |
 | Regatta | `regatta` | A spread of foil sails catches the stellar wind, each vessel's mast carrying its own share of the crew, and more work bows the battens and tugs the rigging. |
 | Buoyancy | `buoyancy` | Gas bags rise, roll and tow their gondolas, each bag taking every nth mark on external stays, and work heats the burner while a blocked crew keeps its ballast suspended. |
 | Seine | `seine` | A weighted diamond net stretches between two winches, every agent a catch in its own cell, and a full shift draws the belly in and sends bubbles to the surface. |
