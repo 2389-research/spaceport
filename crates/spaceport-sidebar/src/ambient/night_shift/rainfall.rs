@@ -1,406 +1,351 @@
-//! Rainfall: five residential towers over a distant skyline, one lit apartment
-//! for each agent the fleet lists, and a rain that falls harder as the fleet
-//! takes up work.
+//! Rainfall: a city block on its own slab of street, seen from the air in a
+//! storm, with one lit apartment for each agent the fleet lists.
 //!
-//! A blocked apartment shows twin shutters and lights the beacon on its roof, so
-//! the blocked agents are found by looking up rather than by reading the rows.
-//! The distant skyline has a window pitch of its own: more width exposes more of
-//! it, and a taller gap buys service levels and night buses rather than taller
-//! towers alone.
+//! The rain falls harder as the fleet takes up work. Halfway through the loop the
+//! storm finds the tallest mast: the block goes white, every idle window goes
+//! dark, and the lights climb back floor by floor. The agents' apartments never
+//! lose power, so the blackout is when they read best. A blocked apartment also
+//! lights the beacon on its own roof.
 
-use super::super::draw::{G, Ink, Part};
-use super::super::stage::{self, TAU, sample};
-use super::bench::Bench;
-use super::support::{count, ink, mark, peak};
+use super::super::{
+    draw::{G, Ink, Part},
+    space::{Cover, Pose, Space, V3, add, scale},
+    stage::{TAU, fract, hash, ramp},
+};
+use super::{
+    bench::Bench,
+    stand::{Lot, deck, finish, hoop, lots, token, wall, walls},
+    support::{SIDES, ink},
+};
 use core::f32::consts::PI;
 use spaceport_client::protocol::AgentStatus;
 
-/// The five towers' heights before the extra room is spent on them, in local
-/// units: the middle one stands tallest and the two beside it step down, so the
-/// group reads as a city block rather than as a fence.
-const TOWERS: [f32; 5] = [72., 109., 157., 91., 123.];
-
-/// The apartments a tower carries: eight address slots, five towers.
-const FLATS: usize = 8;
-
-/// One tower of the block: where it stands, how tall the room made it, and the
-/// group it belongs to.
-struct Tower {
-    /// The tower's place in the block, from the left.
-    j: i32,
-    /// Its centre line across the bench.
-    x: f32,
-    /// Its roof, down the bench.
-    y: f32,
-    /// The width of its shell.
-    w: f32,
-    /// The distance to the tower beside it, which its bridges reach across.
-    jump: f32,
-    /// The skyline the block stands on.
-    horizon: f32,
-}
-
-impl Tower {
-    /// The height the tower stands above the skyline.
-    fn tall(&self) -> f32 {
-        self.horizon - self.y
-    }
-
-    /// Its two wall lines.
-    fn walls(&self) -> (f32, f32) {
-        (self.x - self.w / 2., self.x + self.w / 2.)
-    }
-}
+/// The room one block is composed for, and the most a gap earns.
+const LOT: (f32, f32) = (290., 420.);
+const MOST: f32 = 4.;
+/// Each tower's place on the slab, and its height as a share of the tallest's:
+/// the tall ones stand behind, so no wall hides another's apartments.
+const TOWERS: [(f32, f32, f32); 5] = [
+    (4., -36., 1.),
+    (-47., -30., 0.8),
+    (55., -26., 0.7),
+    (-27., 29., 0.5),
+    (31., 33., 0.39),
+];
+/// Half a tower's width, and half the slab's.
+const HALF: f32 = 18.;
+const SLAB: (f32, f32) = (86., 60.);
+/// The height of a storey, and of an apartment's own bay.
+const STOREY: f32 = 13.;
+/// When the lightning strikes, and when the last floor is lit again.
+const STRIKE: f32 = 0.5;
+const RELIT: f32 = 0.86;
+const DROPS: f32 = 64.;
 
 pub(super) fn plot(b: &Bench, g: &mut G) {
-    let (x_max, y_max) = (b.x, b.y);
-    let horizon = y_max * 0.53;
-    let deep = (y_max / 130.).min(1.85);
-    let wet = b.c.activity();
-    g.part(Part::Plate, |g| {
-        b.path(
-            g,
-            &[(-x_max, horizon), (x_max, horizon)],
-            0.42,
-            1.15,
-            Ink::Muted,
-        );
-    });
-    let roofs = count(2. * x_max / 19., 12., 42.) as usize;
-    g.part(Part::Plate, |g| skyline(b, g, x_max, horizon, deep, roofs));
-    towers(b, g, x_max, y_max, horizon, deep);
-    if y_max > 178. {
-        g.part(Part::Plate, |g| bands(b, g, x_max, y_max));
-        buses(b, g, x_max, y_max);
+    for lot in lots(b, LOT, MOST) {
+        let city = City::at(g.t, b.load, &lot);
+        let mut space = Space::behind(city.covers());
+        city.slab(&mut space);
+        for n in 0..TOWERS.len() {
+            city.tower(&mut space, n);
+        }
+        city.apartments(&mut space, &lot);
+        city.tram(&mut space);
+        city.bolt(&mut space);
+        city.rain(&mut space);
+        city.cloud(&mut space);
+        b.within(lot.at, 1.).show(g, space);
     }
-    if y_max > 170. {
-        g.part(Part::Plate, |g| sign(b, g, x_max, y_max));
-    }
-    rain(b, g, x_max, y_max, wet);
 }
 
-/// The distant skyline behind the block: a wall of roofs with their own window
-/// pitch, drawn flat so the towers in front of them stand out.
-fn skyline(b: &Bench, g: &mut G, x_max: f32, horizon: f32, deep: f32, n: usize) {
-    let w = 2. * x_max / n as f32;
-    for j in 0..n {
-        let j = j as i32;
-        let x = -x_max + j as f32 * w;
-        let tall = deep * (25. + stage::hash(j, 1) * 69.);
-        b.rect(g, (x, horizon - tall), (w - 1., tall), 0.058, Ink::Primary);
-        b.path(
-            g,
-            &[
-                (x, horizon),
-                (x, horizon - tall),
-                (x + w - 1., horizon - tall),
-            ],
-            0.17,
-            0.86,
-            Ink::Primary,
-        );
-        for k in 0..6 {
-            b.rect(
-                g,
-                (x + w * 0.22, horizon - tall + 5. + k as f32 * 3.),
-                ((w * 0.4).min(6.), 1.),
-                0.18 * stage::hash(k, j),
-                Ink::Primary,
-            );
+/// The block at one instant.
+struct City {
+    t: f32,
+    load: f32,
+    ground: Pose,
+    /// The tallest tower's height, which the others are shares of.
+    top: f32,
+    /// How bright the lightning is, in 0..1.
+    flash: f32,
+}
+
+impl City {
+    fn at(t: f32, load: f32, lot: &Lot) -> Self {
+        // Two blocks in one gap are half a storm apart.
+        let t = fract(t + 0.5 * lot.i as f32);
+        let high = lot.half.1.min(262.);
+        let tilt = 0.5 - 0.2 * ramp(120., 240., high);
+        let foot = high - 66. - 24. * ramp(120., 240., high);
+        Self {
+            t,
+            load,
+            ground: deck([0., foot, -34.], tilt, 0.52 + 0.17 * (TAU * t).sin()),
+            top: (foot + high - 0.36 * high) / (1.08 * tilt.cos()),
+            flash: flash(t),
         }
     }
-}
 
-/// The five towers of the block.
-fn towers(b: &Bench, g: &mut G, x_max: f32, y_max: f32, horizon: f32, deep: f32) {
-    let spread = (x_max / 116.).min(2.6);
-    let w = (32. * spread).min(36.);
-    let jump = 41. * spread;
-    for j in 0..5 {
-        let x = (j as f32 - 2.) * jump;
-        let tall = (y_max * 1.19).min(
-            deep * TOWERS[j as usize] + (y_max - 240.).max(0.) * (0.55 + stage::hash(j, 19) * 0.43),
-        );
-        let tower = Tower {
-            j,
-            x,
-            y: horizon - tall,
-            w,
-            jump,
-            horizon,
-        };
-        shell(b, g, &tower);
-        floors(b, g, &tower);
-        flats(b, g, &tower);
-        landings(b, g, &tower);
-        cage(b, g, &tower);
-        streaks(b, g, &tower, y_max);
+    fn tall(&self, n: usize) -> f32 {
+        self.top * TOWERS[n].2
     }
-}
 
-/// A tower's own body: its shell, the pole on its roof and the beacon a blocked
-/// agent lights there.
-fn shell(b: &Bench, g: &mut G, tower: &Tower) {
-    let Tower {
-        j, x, y, horizon, ..
-    } = *tower;
-    let (t, e) = tower.walls();
-    let outline = [
-        (t, horizon),
-        (t, y + 14.),
-        (t + 6., y + 8.),
-        (t + 6., y),
-        (e - 8., y),
-        (e - 8., y + 9.),
-        (e, y + 14.),
-        (e, horizon),
-    ];
-    b.fill(g, &outline, 0.13, Ink::Primary);
-    b.path(g, &outline, 0.46, 1.1, Ink::Primary);
-    b.rect(
-        g,
-        (t + 2., y + 16.),
-        (4., tower.tall() - 18.),
-        0.13,
-        Ink::Primary,
-    );
-    let pole = 14. + stage::hash(j, 33) * 19.;
-    b.line(g, (x, y), (x, y - pole), 0.56, 1.11, Ink::Primary);
-    for k in 0..3 {
-        b.line(
-            g,
-            (x - 6., y - k as f32 * 4. - 3.),
-            (x + 5., y - k as f32 * 4. - 3.),
-            0.41,
-            1.08,
-            Ink::Muted,
-        );
+    fn covers(&self) -> Vec<Cover> {
+        (0..TOWERS.len())
+            .flat_map(|n| {
+                let (x, y, _) = TOWERS[n];
+                let half = self.tall(n) / 2.;
+                walls(&self.ground, [x, y, half], [HALF, HALF, half])
+            })
+            .collect()
     }
-    if b.c.count(AgentStatus::Blocked) as i32 > j {
-        b.light(g, (x, y - pole), 6., 0.6, Ink::Blocked);
-    } else {
-        b.dot(g, (x, y - pole), 2., 0.48, Ink::Muted);
-    }
-}
 
-/// The floors of one tower: a lit strip at every window band and the side lamp
-/// the corridor shows from outside.
-fn floors(b: &Bench, g: &mut G, tower: &Tower) {
-    let Tower { j, y, w, .. } = *tower;
-    let (t, e) = tower.walls();
-    for f in 0..(((tower.tall() - 20.) / 6.).floor().min(70.)) as usize {
-        let l = y + 17. + f as f32 * 6.;
-        b.rect(
-            g,
-            (t + 7., l),
-            (w - 10., 1.2),
-            0.1 + 0.1 * stage::hash(f as i32, j),
-            Ink::Primary,
-        );
-        if stage::hash(j + 4, f as i32) > 0.58 {
-            b.rect(g, (e - 6., l), (3., 2.), 0.49, Ink::Muted);
-        }
-    }
-}
-
-/// The eight apartments: the block's first forty address slots, one mark for
-/// each agent, and the rest drawn dark.
-fn flats(b: &Bench, g: &mut G, tower: &Tower) {
-    let Tower { j, x, y, .. } = *tower;
-    for k in 0..FLATS {
-        let u = x + if k % 2 == 1 { 6. } else { -5. };
-        let v = y + 20. + (k / 2) as f32 * ((tower.tall() - 30.) / 3.).min(265.);
-        match b.c.slots().get(k * 5 + j as usize).copied() {
-            Some(status) => {
-                let tint = ink(status);
-                b.rect(g, (u - 4., v - 3.), (8., 6.), 0.21, tint);
-                mark(b, g, (u, v), 2.9, status, 1.);
-                if status == AgentStatus::Working {
-                    b.rect(g, (u - 4., v + 4.), (8., 1.2), 0.54, tint);
+    /// The street the block stands on: a cut slab with the lanes ruled on it, the
+    /// rain's ripples, and the runoff falling from its edges.
+    fn slab(&self, space: &mut Space) {
+        let (wide, deep) = SLAB;
+        space.part(Part::Plate, |space| {
+            let base = self.ground.moved([0., 0., -5.]);
+            let lit = finish(Ink::Primary, 0.16 + 0.05 * self.flash, 0.44, 1.1);
+            space.block(&base, [wide, deep, 5.], lit);
+            for lane in [-3., 3.] {
+                let across = [[-wide, lane, 0.2], [wide, lane, 0.2]];
+                let along = [[-20. + lane, -deep, 0.2], [-20. + lane, deep, 0.2]];
+                for rule in [across, along] {
+                    space.line(&rule.map(|p| self.ground.place(p)), 0.3, 0.9, Ink::Muted);
                 }
             }
-            None => b.rect(g, (u - 3., v - 2.), (6., 4.), 0.08, Ink::Primary),
-        }
-    }
-}
-
-/// The service landings a tall tower is worth: a floor plate every ninety-four
-/// units with its lamps working along it, and the bridges that reach across to
-/// the tower beside it.
-fn landings(b: &Bench, g: &mut G, tower: &Tower) {
-    let Tower {
-        j, jump, horizon, ..
-    } = *tower;
-    let (t, e) = tower.walls();
-    for m in 0..((tower.tall() / 94.).floor().min(6.)) as usize {
-        let z = tower.y + 79. + m as f32 * 94.;
-        let plate = [
-            (t - 3., z - 5.),
-            (e + 4., z - 5.),
-            (e + 4., z),
-            (t - 3., z),
-            (t - 3., z - 5.),
-        ];
-        b.path(g, &plate, 0.4, 0.95, Ink::Primary);
-        for f in 0..5 {
-            b.rect(
-                g,
-                (t + f as f32 * 6., z - 4.),
-                (3., 2.5),
-                0.18 + 0.41
-                    * b.load
-                    * peak(f64::from(j) + m as f64 + f as f64 - 3. * f64::from(b.q)),
-                Ink::Muted,
-            );
-        }
-        b.line(g, (t - 3., z), (t + 5., z + 9.), 0.37, 1., Ink::Primary);
-        b.line(g, (e + 4., z), (e - 5., z + 9.), 0.37, 1., Ink::Primary);
-        if j < 4 && z > horizon - 85. {
-            b.line(g, (e, z), (e + jump - tower.w, z), 0.55, 1.42, Ink::Muted);
-        }
-    }
-}
-
-/// The maintenance cage a tall tower carries, slung on its cable and riding the
-/// fleet's sway.
-fn cage(b: &Bench, g: &mut G, tower: &Tower) {
-    let Tower { j, y, horizon, .. } = *tower;
-    let tall = tower.tall();
-    if tall <= 92. {
-        return;
-    }
-    let (t, _) = tower.walls();
-    let cy = y + 22. + (tall - 36.) * (0.5 + 0.45 * b.sway(j as f32 * 1.5, 2));
-    b.line(
-        g,
-        (t + 3., y + 13.),
-        (t + 3., horizon - 1.),
-        0.28,
-        0.85,
-        Ink::Primary,
-    );
-    b.rect(g, (t, cy), (6., 8.), 0.58, Ink::Muted);
-    b.rect(g, (t + 1., cy - 3.), (4., 1.), 0.44, Ink::Primary);
-}
-
-/// The rain streaking across one tower's face, thicker where the street below it
-/// is: a wetter fleet draws more of it.
-fn streaks(b: &Bench, g: &mut G, tower: &Tower, y_max: f32) {
-    let Tower {
-        j, x, w, horizon, ..
-    } = *tower;
-    for k in 0..14 {
-        let z = (k as f32 + 0.7) / 15.;
-        let streak = (w * (1. - z) * 0.65 + 2.) * (0.45 + 0.55 * stage::hash(k, j));
-        b.rect(
-            g,
-            (
-                x - streak / 2. + 5. * (2. * b.q + k as f32 + j as f32).sin(),
-                horizon + (y_max - horizon) * z,
-            ),
-            (streak, 1.3 + 0.9 * stage::hash(j, k)),
-            0.33 * (1. - z),
-            if k % 3 != 0 { Ink::Muted } else { Ink::Primary },
-        );
-    }
-}
-
-/// The high atmosphere: a stack of bands over the city, which only a tall gap
-/// has room for.
-fn bands(b: &Bench, g: &mut G, x_max: f32, y_max: f32) {
-    for j in 0..((y_max - 120.) / 86.).floor().min(5.) as usize {
-        let j = j as f32;
-        let yy = -y_max * 0.96 + (j + 0.8) * 45.;
-        let d = if j as usize % 2 == 1 { 1. } else { -1. } * x_max * 0.59;
-        let band = sample(32, |t, _| {
-            (
-                2. * x_max * t - x_max,
-                yy - 9. * (t * PI).cos() + 3. * (t * 12. + j).sin(),
-            )
+            let bored = finish(Ink::Primary, 0.08, 0.24, 0.8);
+            for (x, y) in [(-60., 34.), (0., 40.), (60., 34.)] {
+                space.block(&self.ground.moved([x, y, -20.]), [5., 5., 10.], bored);
+            }
         });
-        b.path(g, &band, 0.18, 1., Ink::Primary);
-        for p in 0..9 {
-            b.line(
-                g,
-                (d - 28. + p as f32 * 6., yy - 17.),
-                (d - 25. + p as f32 * 6., yy - 14.),
-                0.27,
-                0.85,
-                Ink::Muted,
-            );
+        space.part(Part::Atmosphere, |space| {
+            for n in 0..18 {
+                let age = fract(3. * self.t + hash(n, 3));
+                let at = [
+                    wide * (2. * hash(n, 4) - 1.),
+                    deep * (2. * hash(n, 5) - 1.),
+                    0.3,
+                ];
+                let pose = self.ground.moved(at);
+                hoop(
+                    space,
+                    &pose,
+                    (1. + 8. * age, 0.),
+                    0.5 * (1. - age),
+                    0.8,
+                    Ink::Muted,
+                );
+            }
+            for n in 0..30 {
+                let gone = fract(2. * self.t + hash(n, 6));
+                let x = 2. * hash(n, 7) - 1.;
+                // Two in three run off the long edge the viewer faces.
+                let lip = if n % 3 == 0 {
+                    [wide, deep * x]
+                } else {
+                    [wide * x, deep]
+                };
+                let z = -10. - 74. * gone * gone;
+                let fall = [z, z - 3. - 9. * gone].map(|z| self.ground.place([lip[0], lip[1], z]));
+                space.line(&fall, 0.42 * (1. - gone), 0.9, Ink::Muted);
+            }
+        });
+    }
+
+    /// One tower: its shaft, the crown set back on it, its windows and its mast.
+    fn tower(&self, space: &mut Space, n: usize) {
+        let (x, y, _) = TOWERS[n];
+        let tall = self.tall(n);
+        let shell = finish(
+            Ink::Primary,
+            0.2 + 0.06 * self.flash,
+            0.5 + 0.1 * self.flash,
+            1.2,
+        );
+        let foot = self.ground.moved([x, y, 0.]);
+        space.block(
+            &foot.moved([0., 0., tall / 2.]),
+            [HALF, HALF, tall / 2.],
+            shell,
+        );
+        space.block(&foot.moved([0., 0., tall + 4.]), [11., 11., 4.], shell);
+        let mast = [[0., 0., tall + 8.], [0., 0., tall + 26.]].map(|p| foot.place(p));
+        space.line(&mast, 0.5, 1.3, Ink::Muted);
+        for step in 1..=2 {
+            let ring = foot.moved([0., 0., tall + 10. + 5. * step as f32]);
+            hoop(space, &ring, (5. - step as f32, 0.), 0.4, 0.8, Ink::Primary);
+        }
+        self.windows(space, n);
+    }
+
+    /// The windows nobody the fleet lists is behind: two walls of them, dark from
+    /// the strike until their own floor is reached again.
+    fn windows(&self, space: &mut Space, n: usize) {
+        let (x, y, _) = TOWERS[n];
+        let tall = self.tall(n);
+        let storeys = (tall / STOREY) as usize;
+        for (side, angle) in [(0, 0.), (1, -PI / 2.)] {
+            let face = wall(&self.ground, [x, y, 0.], angle).moved([0., 0., HALF + 0.3]);
+            for storey in 1..storeys {
+                let up = -(storey as f32) * STOREY;
+                let sill = [face.place([-HALF, up, 0.]), face.place([HALF, up, 0.])];
+                space.line(&sill, 0.13 + 0.2 * self.flash, 0.7, Ink::Primary);
+                let power = powered(self.t, storey as f32 / storeys as f32);
+                for column in 0..3 {
+                    let seed = (100 * n + 40 * side + 4 * storey + column) as i32;
+                    if hash(seed, 9) < 0.52 {
+                        continue;
+                    }
+                    let left = -HALF + 4. + 10.5 * column as f32;
+                    let pane = [
+                        face.place([left, up - 5.5, 0.]),
+                        face.place([left + 5., up - 5.5, 0.]),
+                    ];
+                    let a = (0.26 + 0.2 * hash(seed, 8)) * power;
+                    space.line(&pane, a, 2.6, Ink::Muted);
+                }
+            }
         }
     }
-}
 
-/// The elevated night buses: a pod on each line, crossing the sky above the
-/// towers as the loop turns.
-fn buses(b: &Bench, g: &mut G, x_max: f32, y_max: f32) {
-    for k in 0..((y_max / 155.).floor().min(4.)) as usize {
-        let k = k as f32;
-        let sky = -y_max * 0.44 + 51. * k;
-        let xx = x_max * 0.77 * (b.q + k).sin();
-        b.rect(g, (xx - 11., sky - 4.), (22., 6.), 0.17, Ink::Muted);
-        let pod = [
-            (xx - 17., sky),
-            (xx - 8., sky - 5.),
-            (xx + 9., sky - 5.),
-            (xx + 16., sky),
-            (xx + 7., sky + 3.),
-            (xx - 13., sky + 3.),
-            (xx - 17., sky),
-        ];
-        b.path(g, &pod, 0.35, 0.95, Ink::Muted);
-        b.line(g, (xx - 12., sky), (xx + 9., sky), 0.55, 1.22, Ink::Muted);
+    /// The apartments: one bay standing out from a wall for each counted agent,
+    /// hung from the top floors down, and a beacon over each blocked one's roof.
+    fn apartments(&self, space: &mut Space, lot: &Lot) {
+        for (j, &status) in lot.c.slots().iter().enumerate() {
+            let (n, k) = (j % TOWERS.len(), j / TOWERS.len());
+            let (x, y, _) = TOWERS[n];
+            let up = self.tall(n) - 11. - 16. * (k / 2) as f32;
+            let across = if k % 2 == 0 { -9. } else { 9. };
+            let bay = wall(&self.ground, [x, y, up], 0.).moved([across, 0., HALF + 2.2]);
+            space.block(&bay, [8.4, 7., 2.2], finish(Ink::Primary, 0.2, 0.56, 1.));
+            let pane = [[-7.6, -6.2], [7.6, -6.2], [7.6, 6.2], [-7.6, 6.2]]
+                .map(|[x, y]| bay.place([x, y, 2.4]));
+            space.face(&pane, bay.facing(), 0.28, ink(status));
+            token(space, &bay.moved([0., 0., 2.6]), 5.2, status, 1.);
+            if status == AgentStatus::Blocked && k == 0 {
+                let beat = 0.5 + 0.5 * (4. * TAU * self.t).cos();
+                let at = self.ground.place([x, y, self.tall(n) + 27.]);
+                space.lamp(at, 9. + 5. * beat, 0.4 + 0.2 * beat, Ink::Blocked);
+            }
+        }
+    }
+
+    /// The night tram: a lit car on a ring round the block, behind the towers for
+    /// half of its run and in front of them for the other half.
+    fn tram(&self, space: &mut Space) {
+        let up = 0.27 * self.top;
+        let at = |angle: f32| [92. * angle.cos(), 66. * angle.sin(), up];
+        let q = -TAU * self.t;
+        space.part(Part::Plate, |space| {
+            space.curve(
+                (48, 2),
+                |share| self.ground.place(at(TAU * share)),
+                0.3,
+                1.,
+                Ink::Muted,
+            );
+        });
+        let (way, here) = (q + PI / 2., at(q));
+        let heading = (0.72 * way.sin()).atan2(way.cos());
+        let car = self.ground.moved(here).turned([0., 0., 1.], heading);
+        space.block(&car, [13., 4.4, 4.2], finish(Ink::Muted, 0.22, 0.58, 1.2));
+        for s in SIDES {
+            let pane = [[-10., 4.6 * s, 0.6], [10., 4.6 * s, 0.6]].map(|p| car.place(p));
+            space.line(&pane, 0.5, 2.4, Ink::Primary);
+        }
+        space.lamp(car.place([-14., 0., 0.]), 7., 0.5, Ink::Muted);
+    }
+
+    /// The strike: a forked bolt from the cloud to the tallest mast.
+    fn bolt(&self, space: &mut Space) {
+        if self.flash <= 0.01 {
+            return;
+        }
+        let (x, y, _) = TOWERS[0];
+        let foot = self.ground.place([x, y, self.top + 26.]);
+        let head = add(foot, [34., -78., -30.]);
+        let point = |share: f32, seed: i32| {
+            let n = (share * 8.).round() as i32;
+            let kink = 13. * (4. * share * (1. - share));
+            let along = add(scale(head, 1. - share), scale(foot, share));
+            add(along, [kink * (2. * hash(n, seed) - 1.), 0., 0.])
+        };
+        let trunk: Vec<V3> = (0..=8).map(|n| point(n as f32 / 8., 31)).collect();
+        for (a, width) in [(0.1, 13.), (0.26, 5.), (0.6, 1.8)] {
+            space.line(&trunk, a * self.flash, width, Ink::Primary);
+        }
+        for (from, way) in [(3, -1.), (5, 1.)] {
+            let start = trunk[from];
+            let fork = [
+                start,
+                add(start, [16. * way, 13., 0.]),
+                add(start, [21. * way, 30., 0.]),
+                add(start, [36. * way, 41., 0.]),
+            ];
+            space.line(&fork, 0.5 * self.flash, 1.1, Ink::Muted);
+        }
+        space.lamp(foot, 26., 0.4 * self.flash, Ink::Primary);
+    }
+
+    /// The rain: streaks through the whole volume, so some fall behind a tower
+    /// and are lost and some cross in front of it.
+    fn rain(&self, space: &mut Space) {
+        let count = (DROPS * (0.8 + 0.9 * self.load)) as i32;
+        let sky = self.top + 34.;
+        space.part(Part::Atmosphere, |space| {
+            for n in 0..count {
+                let falls = 4. + (n % 3) as f32;
+                let gone = fract(falls * self.t + hash(n, 11));
+                let (x, y) = (
+                    118. * (2. * hash(n, 12) - 1.),
+                    80. * (2. * hash(n, 13) - 1.),
+                );
+                let z = sky * (1. - gone);
+                let long = 13. + 9. * hash(n, 14);
+                let drop = [
+                    self.ground.place([x + 0.14 * z, y, z]),
+                    self.ground.place([x + 0.14 * (z + long), y, z + long]),
+                ];
+                let show = ramp(0., 0.12, gone) * (0.34 + 0.24 * self.flash);
+                let ink = if n % 4 == 0 { Ink::Muted } else { Ink::Primary };
+                space.line(&drop, show, 0.9, ink);
+            }
+        });
+    }
+
+    /// The storm's own floor, rolling over the block and lit from inside when it
+    /// strikes.
+    fn cloud(&self, space: &mut Space) {
+        let q = TAU * self.t;
+        let glow = 0.13 + 0.09 * self.flash;
+        space.part(Part::Atmosphere, |space| {
+            space.drape(
+                (9, 3),
+                |across, back| {
+                    let x = 250. * (across - 0.5);
+                    let roll = (0.05 * x + q).sin() + (0.03 * x - q + 5. * back).cos();
+                    self.ground
+                        .place([x, 90. * (back - 0.6), self.top + 44. + 6. * roll])
+                },
+                finish(Ink::Primary, glow, glow, 0.8),
+            );
+        });
     }
 }
 
-/// The hanging sign over the street, swinging on the fleet's sway: the one mark
-/// of the study that says the panel is a district rather than a diagram.
-fn sign(b: &Bench, g: &mut G, x_max: f32, y_max: f32) {
-    let x = 34. * b.sway(PI / 2., 2);
-    let y = -y_max * 0.74;
-    b.path(
-        g,
-        &[(-x_max, y - 17.), (x_max, y - 17.)],
-        0.19,
-        0.8,
-        Ink::Primary,
-    );
-    let board = [
-        (x - 21., y),
-        (x - 12., y - 6.),
-        (x + 14., y - 6.),
-        (x + 22., y),
-        (x + 12., y + 4.),
-        (x - 16., y + 4.),
-        (x - 21., y),
-    ];
-    b.path(g, &board, 0.42, 1.1, Ink::Primary);
-    for k in -2..=2 {
-        b.dot(g, (x + 5. * k as f32, y), 2., 0.47, Ink::Muted);
-    }
-    b.line(g, (x, y - 17.), (x, y - 6.), 0.51, 1., Ink::Primary);
+/// How bright the lightning is at `t`: a stroke, a gap and a second stroke.
+fn flash(t: f32) -> f32 {
+    let stroke = |at: f32, last: f32| ramp(at - 0.008, at, t) * (1. - ramp(at, at + last, t));
+    stroke(STRIKE, 0.022).max(0.8 * stroke(STRIKE + 0.032, 0.07))
 }
 
-/// The rain: only the descending half of each orbit is visible, so no drop
-/// resets at the top of its fall. A working fleet brings it down harder.
-fn rain(b: &Bench, g: &mut G, x_max: f32, y_max: f32, wet: f32) {
-    let drops = count(145. + wet * 126. + x_max * 0.19 + y_max * 0.22, 138., 420.) as usize;
-    for j in 0..drops {
-        let j = j as i32;
-        let theta = b.q * (1 + j % 3) as f32 + TAU * stage::hash(j, 9);
-        let fall = stage::clamp(theta.cos() * 2.);
-        let y = y_max * theta.sin();
-        let x = (2. * stage::hash(j, 4) - 1.) * x_max - 0.12 * y;
-        let reach = 6. + stage::hash(j, 21) * 11.;
-        let heavy = if j % 3 == 0 { 1. } else { b.load };
-        b.line(
-            g,
-            (x, y),
-            (x - 1.6, y + reach),
-            fall * (0.1 + 0.18 * stage::hash(j, 5)) * heavy,
-            0.73,
-            Ink::Primary,
-        );
-    }
+/// How much of its light a window `up` of the way up its tower has at `t`.
+fn powered(t: f32, up: f32) -> f32 {
+    let back = STRIKE + 0.08 + (RELIT - STRIKE - 0.12) * up;
+    1. - 0.92 * ramp(STRIKE, STRIKE + 0.012, t) * (1. - ramp(back, back + 0.03, t))
 }
+
+#[cfg(test)]
+mod tests;

@@ -23,17 +23,7 @@ struct Peak {
 /// occupancies, six fleet states and twenty-four phases. The port is held to
 /// them, and the in-tree sweep below is a part of that same space, so a frame it
 /// draws may not exceed one.
-const PEAKS: [(usize, Peak); 10] = [
-    (
-        0,
-        Peak {
-            commands: 1410,
-            sidebar: 1410,
-            quads: 1025,
-            paths: 503,
-            vertices: 1644,
-        },
-    ), // Rainfall
+const PEAKS: [(usize, Peak); 9] = [
     (
         1,
         Peak {
@@ -320,6 +310,36 @@ fn the_whole_measured_sweep_stays_within_the_peaks() {
                 "{i} at {}x{} past the handoff's {held:?}: {past:?}",
                 size.0,
                 size.1
+            );
+        }
+    }
+}
+
+/// A study rebuilt in 3D answers to the layer's own budget, because its solids
+/// are its design and the handoff drew none: the most shapes and points a frame
+/// of it may hold with a full fleet, in the sidebar's own widths and beyond them.
+#[test]
+fn a_frame_of_a_rebuilt_study_keeps_to_the_layers_budget() {
+    const DRAWS: (usize, usize) = (2_600, 5_000);
+    const POINTS: (usize, usize) = (11_000, 21_000);
+    let fleets = STATES.map(|status| uniform(40, status));
+    for i in REBUILT {
+        for panel in PANELS.into_iter().chain([(400., 1200.), (900., 232.)]) {
+            let found = busiest(
+                i,
+                &[panel],
+                &rooms,
+                &[0., 1.5, 3., 6.1, 7.5, 9., 10.5],
+                &fleets,
+            );
+            let (draws, points) = if panel.0 < 400. {
+                (DRAWS.0, POINTS.0)
+            } else {
+                (DRAWS.1, POINTS.1)
+            };
+            assert!(
+                found.commands <= draws && found.vertices <= points,
+                "{i} at {panel:?}: {found:?}"
             );
         }
     }
