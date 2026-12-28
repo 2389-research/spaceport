@@ -5,7 +5,8 @@
   "depth": [
     "The tube is seen from inside and runs far away from you, bending as it goes.",
     "Where it bends, the near wall hides what is behind it.",
-    "The lump is a tumbling solid that the folds close over as it goes down."
+    "The lump is a tumbling solid that the folds close over as it goes down.",
+    "It reacts to machine load: spasms run down the bore, the cords fire without a stop, and light streams through it."
   ],
   "beats": [["At rest", 0.4], ["Lump drops in", 1.8], ["Mouth clenches", 3.4], ["Driven down", 6], ["Wall lets go", 7.6], ["Light runs back", 9.4]]
 }

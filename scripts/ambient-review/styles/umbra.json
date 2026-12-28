@@ -5,7 +5,8 @@
   "depth": [
     "The lamp is close to you and the screen is far away.",
     "The shadow is worked out from the lamp and the shade, so it is always in the right place.",
-    "Dust shows in the light and disappears in the shadow."
+    "Dust shows in the light and disappears in the shadow.",
+    "It reacts to machine load: the lamp burns white, light streams down the bench, and the shade and its shadow shudder."
   ],
   "beats": [
     [

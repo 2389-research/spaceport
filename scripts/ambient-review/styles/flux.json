@@ -5,7 +5,8 @@
   "depth": [
     "Decks are solid blocks bent round the core. Upper decks dim the ones below.",
     "You look down on the stack, so you see over the front of each deck to its far inner wall.",
-    "Light from the core comes out of the window toward you."
+    "Light from the core comes out of the window toward you.",
+    "It reacts to machine load: the core burns through the whole loop, the decks rattle, and both ends vent."
   ],
   "beats": [["Hanging open", 0.5], ["First landing", 3], ["Last landing", 5.1], ["Core burns", 6.8], ["Blows", 8.6], ["Springs open", 10]]
 }

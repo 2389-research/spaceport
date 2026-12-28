@@ -39,6 +39,7 @@ use std::cell::RefCell;
 
 thread_local! {
     static SHAPES: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
+    static AGENTS: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
     static TEXT: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
@@ -78,6 +79,56 @@ pub extern "C" fn shapes() -> *const f32 {
     SHAPES.with_borrow(|shapes| shapes.as_ptr())
 }
 
+/// Room for `count` agents, four numbers each: the number its pane is named by,
+/// its state, the state it came from or -1, and the seconds since. The page
+/// writes them here before it asks for a frame.
+#[unsafe(no_mangle)]
+pub extern "C" fn agents(count: usize) -> *mut f32 {
+    AGENTS.with_borrow_mut(|agents| {
+        agents.clear();
+        agents.resize(count * 4, 0.);
+        agents.as_mut_ptr()
+    })
+}
+
+fn status(number: f32) -> AgentStatus {
+    match number as usize {
+        0 => AgentStatus::Blocked,
+        1 => AgentStatus::Working,
+        2 => AgentStatus::Idle,
+        3 => AgentStatus::Done,
+        _ => AgentStatus::Unknown,
+    }
+}
+
+#[cfg_attr(not(reactive), allow(unused_variables))]
+fn fleet_of(agents: &[f32], load: f32) -> ambient::Fleet {
+    let fleet = ambient::Fleet::new(
+        agents
+            .chunks_exact(4)
+            .map(|agent| ambient::Creature {
+                endpoint: "sample".into(),
+                pane: format!("p{}", agent[0]).into(),
+                status: status(agent[1]),
+            })
+            .collect(),
+    );
+    #[cfg(reactive)]
+    let fleet = fleet.among(ambient::fleet::Surroundings {
+        load,
+        turns: agents
+            .chunks_exact(4)
+            .map(|agent| {
+                Some(ambient::fleet::Turn {
+                    from: (agent[2] >= 0.).then(|| status(agent[2])),
+                    age: agent[3],
+                })
+            })
+            .collect(),
+    });
+    fleet
+}
+
 /// One frame of style `index` in a `w` by `h` panel whose rows fill it down to
 /// `rows`. Answers how many numbers it wrote: the gap's top and bottom and the
 /// number of shapes, then for each shape its ink (plus 8 for an ornament and 16
@@ -89,37 +140,15 @@ pub extern "C" fn frame(
     h: f32,
     rows: f32,
     seconds: f32,
-    blocked: usize,
-    working: usize,
-    idle: usize,
-    done: usize,
+    load: f32,
 ) -> usize {
     let scene = Ambient::ALL.iter().filter_map(|&style| study::scene(style)).nth(index);
     let Some(scene) = scene else {
         return 0;
     };
-    // Interleaved, as a real fleet is: no state fills one end of the list.
-    let mut left = [
-        (AgentStatus::Working, working),
-        (AgentStatus::Blocked, blocked),
-        (AgentStatus::Idle, idle),
-        (AgentStatus::Done, done),
-    ];
-    let mut agents = Vec::new();
-    while left.iter().any(|(_, count)| *count > 0) {
-        for (status, count) in &mut left {
-            if *count > 0 {
-                *count -= 1;
-                agents.push(ambient::Creature {
-                    endpoint: "sample".into(),
-                    pane: format!("p{}", agents.len()).into(),
-                    status: *status,
-                });
-            }
-        }
-    }
+    let fleet = AGENTS.with_borrow(|agents| fleet_of(agents, load));
     let bands = if rows > 0. { vec![(0., rows)] } else { Vec::new() };
-    let frame = study::frame(scene, w, h, seconds, &bands, &ambient::Fleet::new(agents));
+    let frame = study::frame(scene, w, h, seconds, &bands, &fleet);
     let clip = frame.clip();
     SHAPES.with_borrow_mut(|out| {
         out.clear();

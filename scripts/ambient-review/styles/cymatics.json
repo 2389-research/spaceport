@@ -5,7 +5,8 @@
   "depth": [
     "The drop is one lit skin over a cut stone, and it tumbles so the star shows its thickness.",
     "Rings of sound pass behind the drop and in front of it.",
-    "A wire traces the same waves round the drop and turns the other way."
+    "A wire traces the same waves round the drop and turns the other way.",
+    "It reacts to machine load: the note is never let go: every lobe stands out further, and the drop spits beads."
   ],
   "beats": [["At rest", 0.2], ["Three lobes", 1.9], ["The star", 4.5], ["Beads break away", 6.2], ["Crown", 7.5], ["Beads land", 8.9], ["Ringing down", 10.2]]
 }

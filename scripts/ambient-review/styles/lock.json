@@ -5,7 +5,8 @@
   "depth": [
     "Rotor segments, bolts and shutter blades have faces lit from above left. Faces turned away are not drawn.",
     "Rotors and the sealed core dim whatever passes behind them.",
-    "Dust orbits between the solids, and the discharge travels toward and away from you."
+    "Dust orbits between the solids, and the discharge travels toward and away from you.",
+    "It reacts to machine load: the vault shudders in its mounts, light streams off the core, and arcs jump between the rotors."
   ],
   "beats": [["Hunting", 1.6], ["First catch", 4.35], ["Second catch", 5.55], ["Third catch", 6.75], ["Bolts home", 7.8], ["Discharge", 8.5], ["Letting go", 10.9]]
 }

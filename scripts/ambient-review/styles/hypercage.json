@@ -5,7 +5,8 @@
   "depth": [
     "The corners really turn in four dimensions. The cage you see is the solid shadow that casts in three.",
     "Struts and corners grow as the fourth dimension brings them nearer.",
-    "Below is the shadow of that shadow, on a ruled floor."
+    "Below is the shadow of that shadow, on a ruled floor.",
+    "It reacts to machine load: the corners strain at their struts, light races down every one, and the stone strikes at the walls of its room."
   ],
   "beats": [["Inmost room", 0], ["Sliding out", 1.5], ["At the side", 3], ["Turning over", 4.5], ["Outermost room", 6], ["Far side", 9], ["Folding in", 10.5]]
 }

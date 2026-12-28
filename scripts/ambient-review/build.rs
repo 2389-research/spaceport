@@ -28,13 +28,20 @@ fn main() {
         .replace("mod playfield;", "");
     fs::write(tree.join("garden.rs"), garden).expect("write the garden");
 
+    // A checkout from before the styles reacted to anything has no surroundings.
+    println!("cargo:rustc-check-cfg=cfg(reactive)");
+    let fleet = fs::read_to_string(ambient.join("fleet.rs")).expect("the fleet");
+    if fleet.contains("pub struct Surroundings") {
+        println!("cargo:rustc-cfg=reactive");
+    }
+
     // The layer's own constants, as `ambient.rs` declares them.
     let mut root = String::from(
         "pub const LOOP: f32 = 12.;\npub const MAX_ALPHA: f32 = 0.6;\npub const FLOOR: f32 = 0.05;\n\
          pub use self::draw::{Clip, Draw, Frame};\npub use self::fleet::{Creature, Fleet, FleetCounts};\n",
     );
-    // A checkout from before the 3D work has no space module.
-    for module in MODULES.into_iter().chain(["space"]) {
+    // An older checkout lacks the modules that came later.
+    for module in MODULES.into_iter().chain(["herald", "space", "strain"]) {
         if tree.join(format!("{module}.rs")).exists() {
             root += &format!("pub mod {module};\n");
         }

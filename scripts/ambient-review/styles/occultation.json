@@ -5,7 +5,8 @@
   "depth": [
     "The world passes behind the star, beside it and in front of it, and grows as it nears you.",
     "The star is the only light. The world's far side is dark, and its shadow falls across its own rings.",
-    "The shadow is a cone. It swings round and points straight at you when the star is covered."
+    "The shadow is a cone. It swings round and points straight at you when the star is covered.",
+    "It reacts to machine load: a solar storm: the corona and its loops of fire leap, and rings of aurora light the world's poles."
   ],
   "beats": [["Behind the star", 0], ["Coming round", 2.6], ["First bite", 4.3], ["Star covered", 6], ["Light returns", 7.2], ["Going back", 9.6]]
 }

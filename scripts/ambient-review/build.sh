@@ -26,8 +26,10 @@ build() { # name source
     --target wasm32-unknown-unknown --manifest-path "$here/Cargo.toml" || return 1
   cp "$work/$1/wasm32-unknown-unknown/release/ambient_review.wasm" "$out/$1.wasm"
 }
-[[ -f "$work/before.rev" && "$(cat "$work/before.rev")" == "$before" && -f "$out/before.wasm" ]] || build before "$work/source"
-echo "$before" > "$work/before.rev"
+# The wrapper is part of what the older build is made from.
+stamp="$before $(cat "$here/src/lib.rs" "$here/build.rs" | shasum | cut -d' ' -f1)"
+[[ -f "$work/before.rev" && "$(cat "$work/before.rev")" == "$stamp" && -f "$out/before.wasm" ]] || build before "$work/source"
+echo "$stamp" > "$work/before.rev"
 build after "$root"
 cp "$here/page/index.html" "$out/index.html"
 for wasm in "$out/before.wasm" "$out/after.wasm"; do

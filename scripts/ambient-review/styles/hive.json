@@ -5,7 +5,8 @@
   "depth": [
     "The comb is bent like the side of a barrel, and it swings so you see into its cells from both sides.",
     "Open cells are deep: you see their walls and the lamp at the bottom.",
-    "The swarm passes in front of the comb and behind it."
+    "The swarm passes in front of the comb and behind it.",
+    "It reacts to machine load: cells open all over the comb by themselves, and the swarm flies round it."
   ],
   "beats": [["Beacons call", 1.4], ["Rings meet", 2.6], ["Swarm leaves", 3.6], ["Behind the comb", 5.8], ["Back round", 7.3], ["Diving in", 8.8], ["Calls home", 10.3]]
 }

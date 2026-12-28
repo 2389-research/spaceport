@@ -5,7 +5,8 @@
   "depth": [
     "The yard lies on a tilted floor, so the near bank is large and the far one small.",
     "The turntable rises out of a deep well and hides what is under it.",
-    "Tracks stand on piers, and the packets are blocks lit from above."
+    "Tracks stand on piers, and the packets are blocks lit from above.",
+    "It reacts to machine load: the table rattles, the meters swing to the top, and light pours along the tracks."
   ],
   "beats": [["Setting out", 1.6], ["All aboard", 3.8], ["Half turn", 5.6], ["Jolt", 7.5], ["Running on", 8.8], ["Home", 10.3]]
 }

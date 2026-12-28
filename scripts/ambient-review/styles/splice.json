@@ -5,7 +5,8 @@
   "depth": [
     "The rails are thick pipes and the rungs are beams, winding in front of the axis and behind it.",
     "The molecule leans away from you, so its foot is nearer and larger than its top.",
-    "The new turn comes in from close to you and shrinks as it reaches its place."
+    "The new turn comes in from close to you and shrinks as it reaches its place.",
+    "It reacts to machine load: the molecule whips from side to side, is read end to end without a stop, and its bases tear loose."
   ],
   "beats": [["Reading", 1.6], ["Jaws close", 3.5], ["Cut", 3.9], ["Sprung apart", 5.1], ["New turn comes", 6.4], ["Welded", 8.3], ["Jaws return", 10.4]]
 }

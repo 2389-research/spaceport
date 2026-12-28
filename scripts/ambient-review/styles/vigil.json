@@ -5,7 +5,8 @@
   "depth": [
     "The eyeball turns inside a head that stands still, and its folded iris sinks toward the pupil.",
     "The lids are three plates each, which slide out from under one another and hide the eye behind them.",
-    "The calipers reach forward from the housing and stand in front of the eye."
+    "The calipers reach forward from the housing and stand in front of the eye.",
+    "It reacts to machine load: the eye goes bloodshot with light, its pupil trembles, its gaze darts, and sparks swarm round it."
   ],
   "beats": [["Spark let out", 0.4], ["Following it", 2], ["Calipers close", 5.4], ["Narrowest", 6.4], ["Coming home", 9.6], ["Lids shut", 11]]
 }

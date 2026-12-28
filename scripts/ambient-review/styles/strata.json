@@ -5,7 +5,8 @@
   "depth": [
     "Each layer's top is the next one's underside, so the shut block has no gaps.",
     "The layers slide as well as lift, so every one shows its own ground.",
-    "The drill goes through four layers to reach the fifth, with a collar where it enters each."
+    "The drill goes through four layers to reach the fifth, with a collar where it enters each.",
+    "It reacts to machine load: the ground quakes, fire shows in its seams, and sparks are thrown up through the city."
   ],
   "beats": [["Survey", 1.5], ["Layers part", 3.8], ["Drill goes down", 5.8], ["Stone found", 7], ["Drill withdrawn", 9.2], ["Ground closes", 10.8]]
 }
