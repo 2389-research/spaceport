@@ -23,8 +23,9 @@ pub(super) struct Berth<'a> {
 }
 
 /// The berths a gap holds: one for every `pitch.0` of a tall gap or `pitch.1` of a
-/// wide one, and `most` of them at most, tall and wide alike in order. `size` is the least room the figure is composed
-/// in, and a berth that has more hands the rest on as [`Berth::half`].
+/// wide one, and at most `most.0` or `most.1` of them. `size` is the least room the
+/// figure is composed in, and a berth that has more hands the rest on as
+/// [`Berth::half`].
 pub(super) fn berths<'a>(
     bench: Bench<'a>,
     pitch: (f64, f64),

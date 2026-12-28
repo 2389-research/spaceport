@@ -7,10 +7,10 @@ use super::*;
 const COMMONS: [usize; 5] = [10, 11, 12, 13, 14];
 
 /// The Commons studies the handoff tags furniture on, with the tag it draws
-/// that furniture under: a carillon's dust, a stack's rug and
-/// a bunting's sky. Stillwater and Concourse draw their dressing
-/// untagged, so ornaments off leaves their whole frame as the handoff drew it.
-const TAGGED: [(usize, &str); 3] = [(10, "dust"), (11, "rug"), (12, "sky")];
+/// that furniture under: a carillon's dust, a stack's rug,
+/// a bunting's sky and a cistern's shaft of light. Concourse draws its dressing
+/// untagged, so ornaments off leaves its whole frame as it was.
+const TAGGED: [(usize, &str); 4] = [(10, "dust"), (11, "rug"), (12, "sky"), (13, "light")];
 
 /// Each Commons study sits at its handoff index and is composed for the span
 /// `palette.json` gives it. The five draw five different figures, so a table
@@ -34,7 +34,7 @@ fn the_commons_studies_are_at_the_handoffs_own_indices() {
 }
 
 /// The Commons studies' furniture is the only thing the ornament config drops:
-/// the floor and the figure stay, whatever the study. Only the three the handoff
+/// the floor and the figure stay, whatever the study. Only the four the handoff
 /// tags carry any, and a study the handoff draws untagged keeps its whole frame.
 #[test]
 fn commons_ornaments_off_keeps_the_floor_and_the_figure() {

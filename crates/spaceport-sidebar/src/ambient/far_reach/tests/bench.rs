@@ -1,7 +1,6 @@
 //! What the bench promises whatever study draws on it: a bay's share of the
-//! marks is disjoint from every other bay's and covers the census, the lattice
-//! gives each mark one place, and a derived count lands where the handoff's
-//! `count` puts it.
+//! marks is disjoint from every other bay's and covers the census, and a derived
+//! count lands where the handoff's `count` puts it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -9,7 +8,7 @@ use super::super::{SPANS, frame};
 use super::shift;
 use crate::ambient::bench::{Bench, TURN, count, peak, under};
 use crate::ambient::census::{self, Census, Unit};
-use crate::ambient::far_reach::support::{bays, grid};
+use crate::ambient::far_reach::support::bays;
 use crate::ambient::stage::{self, Stage};
 use spaceport_client::protocol::AgentStatus;
 
@@ -70,24 +69,6 @@ fn the_bays_follow_the_gaps_long_axis() {
     let wide = bays(laid(&census, stage, 258., (450., 116.)), 242., 8);
     assert!(wide.iter().all(|bay| bay.y == 0.));
     assert!(wide.windows(2).all(|pair| pair[1].x > pair[0].x));
-}
-
-#[test]
-fn the_lattice_gives_each_mark_one_place() {
-    let census = census_of(37);
-    let stage = stage::stage(0, 232., 640., &[], false);
-    let bench = laid(&census, stage, 258., (116., 320.));
-    let places = grid(bench, bench.mark_count());
-    assert_eq!(places.len(), bench.mark_count());
-    for (j, place) in places.iter().enumerate() {
-        assert_eq!(place.j, j);
-        assert_eq!(Some(place.slot), bench.slot(j));
-        // A place sits inside the gap, and its cell is wide and tall enough to
-        // hold the mark it carries.
-        assert!(place.x.abs() <= bench.across() && place.y.abs() <= bench.down());
-        assert!(place.dx > 0. && place.dy > 0.);
-    }
-    assert!(grid(bench, 0).is_empty());
 }
 
 #[test]

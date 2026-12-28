@@ -1,0 +1,11 @@
+{
+  "id": "stillwater",
+  "name": "Stillwater",
+  "lede": "A drop falls down a shaft of light into a drowned cistern. It throws up a crown and a column of water, and its rings run out until every lamp on the pool has ridden over them. Every agent is one floating lamp.",
+  "depth": [
+    "You look down the length of the pool, from the near lamps to two rows of arched columns behind it.",
+    "The water is a real surface. A ring lifts it, and the lamps and lily pads tilt as it passes.",
+    "The crown and the column are solids that stand up out of the water where the drop fell."
+  ],
+  "beats": [["Drop falls", 1.2], ["Crown", 1.9], ["Column stands", 2.6], ["Rings run out", 3.8], ["Second drop", 7.5], ["Still water", 11.5]]
+}

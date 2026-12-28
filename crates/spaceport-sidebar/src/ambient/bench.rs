@@ -497,7 +497,6 @@ pub(super) struct Arc {
     r: f64,
     start: f64,
     span: f64,
-    aspect: f64,
     steps: usize,
 }
 
@@ -510,14 +509,8 @@ impl Arc {
             r,
             start: 0.,
             span: TURN,
-            aspect: 1.,
             steps: ARC_STEPS,
         }
-    }
-
-    /// The same arc squashed `aspect` across, as a projected ring is.
-    pub(super) fn squashed(self, aspect: f64) -> Self {
-        Self { aspect, ..self }
     }
 
     /// The same arc cut into `steps` segments: a small turned ring is cut coarser
@@ -534,7 +527,7 @@ pub(super) fn arc(g: &mut G, bench: Bench, arc: Arc, a: f64, width: f64, ink: In
     path(
         g,
         bench,
-        &arc_points(arc.at, arc.r, arc.start, arc.span, arc.aspect, arc.steps),
+        &arc_points(arc.at, arc.r, arc.start, arc.span, 1., arc.steps),
         a,
         width,
         ink,
