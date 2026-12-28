@@ -11,6 +11,7 @@
 use super::super::{
     census::{Census, Unit},
     draw::{self, G, Ink},
+    space::Space,
     stage::{self, TAU},
 };
 
@@ -233,6 +234,24 @@ impl<'c> Bench<'c> {
         }
         let least = STUD / self.scale;
         self.dot(g, at, (r * 0.25).max(least), a, ink);
+    }
+
+    /// The solids of `space` drawn in this bench's frame, at the opacity the
+    /// fleet's load leaves them: how a study in 3D sits in a bay.
+    #[allow(
+        dead_code,
+        reason = "2026-12-28: the families still to be rebuilt in 3D draw through this"
+    )]
+    pub(super) fn show(&self, g: &mut G, space: Space) {
+        space
+            .relit(|a, ink, face| {
+                if face {
+                    self.c.fill(a, ink)
+                } else {
+                    self.c.opacity(a, ink)
+                }
+            })
+            .draw_through(g, |at| self.pt(at), self.wide(1.));
     }
 
     /// `points`, in bench units, pushed as one draw at the opacity already

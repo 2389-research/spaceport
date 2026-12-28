@@ -18,6 +18,7 @@
 use super::super::{
     census::Unit,
     draw::{G, Ink, Part, Sweep, arc_points},
+    space::Space,
     stage::{TAU, ramp},
 };
 
@@ -171,6 +172,16 @@ impl<'a, 'g> Bench<'a, 'g> {
             self.fill(&ring, a * share, ink);
         }
         self.dot(at, (r * 0.25).max(1.4), a, ink);
+    }
+
+    /// The solids of `space` drawn in the bench's own frame.
+    #[allow(
+        dead_code,
+        reason = "2026-12-28: the families still to be rebuilt in 3D draw through this"
+    )]
+    pub(super) fn show(&mut self, space: Space) {
+        let unit = self.unit;
+        space.draw_through(self.g, |(x, y)| (unit.x(x), unit.y(y)), unit.width(1.));
     }
 
     /// A beam through `p`: a wide faint shaft, a narrower one, and the line

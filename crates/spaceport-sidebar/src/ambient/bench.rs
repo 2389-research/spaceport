@@ -46,6 +46,7 @@
 use super::{
     census::{Census, Unit},
     draw::{G, Ink, Part},
+    space::Space,
     stage,
 };
 use spaceport_client::protocol::AgentStatus;
@@ -389,6 +390,29 @@ pub(super) fn path(g: &mut G, bench: Bench, points: &[(f64, f64)], a: f64, width
         if width > 0. { bench.width(width) } else { 0. },
         ink,
     );
+}
+
+/// The solids of `space` drawn in the bench's own frame, at the opacity the
+/// fleet's load leaves them: how a study in 3D sits in a bay.
+#[allow(
+    dead_code,
+    reason = "2026-12-28: the families still to be rebuilt in 3D draw through this"
+)]
+pub(super) fn show(g: &mut G, bench: Bench, space: Space) {
+    let census = bench.census;
+    space
+        .relit(|a, ink, face| {
+            if face {
+                census.fill(a, ink)
+            } else {
+                census.opacity(a, ink)
+            }
+        })
+        .draw_through(
+            g,
+            |(x, y)| bench.point((f64::from(x), f64::from(y))),
+            bench.width(1.),
+        );
 }
 
 /// The area `points` enclose, at `a`.

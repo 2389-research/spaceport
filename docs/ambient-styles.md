@@ -39,7 +39,7 @@ crates/spaceport-sidebar/src/ambient/night_shift/ the ten Night Shift studies
 crates/spaceport-sidebar/src/ambient/nearfield/  the ten Nearfield studies
 crates/spaceport-sidebar/src/ambient/draw.rs     the ordered draws a study makes
 crates/spaceport-sidebar/src/ambient/space.rs    the camera, light and solids a study in 3D is built from
-crates/spaceport-sidebar/examples/ambient_frames.rs records one style's loop for a review page
+scripts/ambient-review/                          builds the live review page: each style beside the shipped one
 crates/spaceport-gpui/src/sidebar/view/ambient.rs  the view that paints the scene behind the rows
 crates/spaceport-gpui/src/sidebar/render/frame.rs  the sidebar frame; opens the occupancy measurement
 ```

@@ -1,0 +1,20 @@
+# Not a member of the workspace: it builds for the web, and only for review.
+[workspace]
+
+[package]
+edition = "2024"
+name    = "ambient-review"
+publish = false
+version = "0.0.0"
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+lto       = true
+opt-level = 3
+panic     = "abort"
+strip     = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }

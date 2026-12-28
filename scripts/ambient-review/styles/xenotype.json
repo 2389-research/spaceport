@@ -1,0 +1,12 @@
+{
+  "id": "xenotype",
+  "name": "Xenotype",
+  "lede": "A living specimen turns in a scanner, beating its wings. The scan plane really cuts it: the halves draw apart, the section lies open with the organs in it, and glowing slices trail behind the plane.",
+  "depth": [
+    "The animal is one solid mesh. It makes a full turn each loop, so the wings sweep toward you and away.",
+    "The plane clips every surface it meets, and the gap travels with it.",
+    "The heart, brain, gut and cord sit inside a clear body.",
+    "Spores rise all round it and light up as they cross the plane."
+  ],
+  "beats": [["Cutting the thorax", 0], ["Down the abdomen", 0.8], ["Into the tail", 1.6], ["Side on", 3], ["Up the abdomen", 5.7], ["Thorax, from the other side", 6.5], ["Leaving the head", 7.5], ["Turning back", 9.3]]
+}

@@ -8,6 +8,8 @@ use std::f32::consts::PI;
 
 const CLOSE: f32 = 1e-3;
 
+mod solids;
+
 fn drawn(space: Space) -> Vec<Draw> {
     let mut draws = Vec::new();
     let stage = stage(0, 232., 640., &[], false);
@@ -98,6 +100,14 @@ fn a_cover_hides_only_what_is_behind_it() {
     assert!(!ring.hides([30., 0., 40.]));
     assert!(!ring.hides([5., 0., -40.]));
     assert!(!ring.hides([30., 0., 0.]), "a ring hid itself");
+
+    let panel = Cover::Panel {
+        pose: Pose::FRONT,
+        half: (30., 10.),
+    };
+    assert!(panel.hides([20., 0., -40.]));
+    assert!(!panel.hides([20., 0., 40.]));
+    assert!(!panel.hides([0., 25., -40.]));
 
     let ball = Cover::Ball {
         at: [0.; 3],
@@ -195,4 +205,19 @@ fn what_a_clear_solid_holds_is_not_dimmed_by_it() {
     space.inside(|space| space.dot([0., 0., 0.], 3., 0.5, Ink::Primary));
     let shown: Vec<f32> = drawn(space).iter().map(alpha).collect();
     assert!(shown[0] < 0.5 * shown[1], "{shown:?}");
+}
+
+/// A status mark says what a row's dot says: distance and cover leave it alone.
+#[test]
+fn nothing_dims_a_status_mark() {
+    let cover = Cover::Ball {
+        at: [0.; 3],
+        r: 30.,
+    };
+    let mut space = Space::behind(vec![cover]);
+    space.dot([0., 0., -80.], 4., 0.5, Ink::Blocked);
+    space.dot([0., 0., -80.], 4., 0.5, Ink::Primary);
+    let alphas: Vec<f32> = space.marks.iter().map(|mark| mark.alpha).collect();
+    assert_eq!(alphas[0], 0.5);
+    assert!(alphas[1] < 0.1);
 }

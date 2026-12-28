@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spaceport · Ambient styles in 3D</title>
+<meta name="description" content="Every ambient sidebar style rebuilt in depth, running live beside the version that ships today.">
+<style>
+:root{color-scheme:dark;--bg:#111116;--panel:#1c1c22;--line:#33333d;--text:#ececf1;--soft:#a5a5b3;--hot:#64fff0}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:1240px;margin:0 auto;padding:28px 24px 64px}
+h1{font-size:28px;line-height:1.15;margin:0 0 6px;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:18px;margin:34px 0 10px}
+.by{color:var(--soft);font-size:13px;margin:0 0 18px}
+.lede{max-width:66ch;margin:14px 0 18px;min-height:4.5em}
+select,button{font:inherit;font-size:13px;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px;min-height:36px}
+button{cursor:pointer}
+button[aria-pressed=true]{border-color:var(--hot);color:var(--hot)}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.row label{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--soft)}
+.bar{padding:12px 0;border-block:1px solid var(--line);margin-bottom:14px}
+.grow{flex:1 1 220px}
+.grow input{flex:1;width:100%}
+input[type=range],input[type=checkbox]{accent-color:var(--hot)}
+.fleet input{width:84px}
+output{font-variant-numeric:tabular-nums;min-width:2.4ch}
+#clock{min-width:4.6ch}
+.stage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:18px}
+figure{margin:0;min-width:0}
+figcaption{display:flex;justify-content:space-between;gap:8px;font-weight:600;margin-bottom:8px}
+figcaption span{font-weight:400;color:var(--soft);font-size:13px;font-variant-numeric:tabular-nums}
+.box{resize:horizontal;overflow:hidden;width:min(100%,var(--w,380px));min-width:130px;max-width:100%;border:1px solid var(--line);border-radius:10px;line-height:0}
+canvas{width:100%;display:block}
+#state{color:var(--soft);font-size:13px;margin:10px 0 0;min-height:1.5em}
+.wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+.tile{padding:0;overflow:hidden;text-align:left;border-radius:8px}
+.tile span{display:block;padding:8px 10px;line-height:1.3}
+.tile small{display:block;color:var(--soft)}
+section p,section li{max-width:68ch}
+ul{padding-left:20px;margin:8px 0}
+@media(max-width:560px){main{padding:20px 14px 40px}h1{font-size:23px}.stage{gap:10px}figcaption{flex-direction:column;gap:0;font-size:14px}.wall{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Ambient styles in 3D<span id="name"></span></h1>
+<p class="by">Dana Hexter (dana-hexter.disaster) · updated 28 December 2026 · <span id="done"></span></p>
+<div class="row">
+<button id="all" type="button" aria-pressed="false">Wall of all styles</button>
+<button id="prev" type="button">Previous</button>
+<label>Style <select id="style"></select></label>
+<button id="next" type="button">Next</button>
+</div>
+<p class="lede" id="lede"></p>
+<div class="row bar">
+<button id="play" type="button" style="min-width:72px">Pause</button>
+<label class="grow"><span>Loop</span><input id="time" type="range" min="0" max="11.98" step="0.02" value="0" aria-label="Position in the 12 second loop"><output id="clock">0.0 s</output></label>
+<label>Speed <select id="speed"><option value="1">1×</option><option value="0.25">¼×</option></select></label>
+<label>Sidebar <select id="size"><option value="tall">232 × 720</option><option value="short">232 × 480, crowded</option><option value="wide">380 × 720, wide</option><option value="full">232 × 900, empty</option></select></label>
+<label>Colours <select id="ink"><option value="dark">Dark sidebar</option><option value="light">Light sidebar</option></select></label>
+<label><input id="orn" type="checkbox" checked> Ornaments</label>
+<label><input id="rows" type="checkbox" checked> Sidebar rows</label>
+</div>
+<div class="row fleet" id="fleet" aria-label="Sample fleet">
+<label>Blocked <input id="blocked" type="range" min="0" max="12" value="2"><output>2</output></label>
+<label>Working <input id="working" type="range" min="0" max="24" value="5"><output>5</output></label>
+<label>Idle <input id="idle" type="range" min="0" max="16" value="3"><output>3</output></label>
+<label>Done <input id="finished" type="range" min="0" max="16" value="2"><output>2</output></label>
+</div>
+<div id="one">
+<div class="row" id="beats" style="margin-top:14px"></div>
+<div class="stage">
+<figure><figcaption>Current <span id="nb"></span></figcaption><div class="box"><canvas id="before" role="img" aria-label="The style as it ships today"></canvas></div></figure>
+<figure><figcaption>Proposed <span id="na"></span></figcaption><div class="box"><canvas id="after" role="img" aria-label="The style rebuilt in 3D"></canvas></div></figure>
+</div>
+<section><h2>What gives it depth</h2><ul id="depth"></ul></section>
+<section><h2>How to read this page</h2><p>Both panels run the sidebar’s own Rust, built for the web, so they are live rather than recorded. The rows above the scene are sample text, and the fleet is made up. Colours are the ones designed for each style; the app’s default setting uses your theme’s two colours instead. Drag a panel’s corner to resize it.</p></section>
+</div>
+<div id="wall" hidden></div>
+<p id="state" role="status">Loading the styles…</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const PANEL={dark:{bg:'#1c1c22',fg:'#ececf1'},light:{bg:'#e6e8ee',fg:'#22222a'}};
+const STATUS={dark:['#f38ba8','#f9e2af','#a6e3a1','#94e2d5','#8b8fa3'],light:['#c01c4b','#8a6100','#2f7d32','#0f766e','#5c5f73']};
+const SIZES={tall:[232,720,236],short:[232,480,270],wide:[380,720,236],full:[232,900,0]};
+const FAMILIES=[['Fleet',3],['Alien Instruments',10],['Exo Array',16],['Duty Cycle',7],['Far Reach',20],['Night Shift',10],['Nearfield',10]];
+const query=new URLSearchParams(location.search);
+let engine={},styles=[],notes=new Map(),index=0,wall=false,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,at=0,last=0,dirty=true;
+const hex=n=>'#'+n.toString(16).padStart(6,'0');
+async function open(name){const r=await fetch(name+'.wasm');if(!r.ok)throw Error('The '+name+' styles did not load ('+r.status+').');return (await WebAssembly.instantiate(await r.arrayBuffer(),{})).instance.exports}
+const names=e=>{const n=e.styles();return JSON.parse(new TextDecoder().decode(new Uint8Array(e.memory.buffer,e.text(),n)))};
+const count=id=>+$(id).value;
+function rows(x,top,ink,status){x.fillStyle=ink.fg;x.font='600 11px -apple-system,sans-serif';x.globalAlpha=.6;x.fillText('WORKSPACES',14,24);
+ ['orbital-api','docs-site','billing','field-notes','ios-client','sandbox','relay'].slice(0,Math.max(0,Math.floor((top-46)/28))).forEach((s,i)=>{const y=48+i*28;x.globalAlpha=.9;x.fillStyle=status[[1,2,0,1,3,2,1][i]];x.beginPath();x.arc(20,y-4,3.5,0,7);x.fill();x.fillStyle=ink.fg;x.font='13px -apple-system,sans-serif';x.fillText(s,34,y)});x.globalAlpha=1}
+function paint(cv,e,i,[w,h,r],seconds,withRows){
+ const side=$('ink').value,ink=PANEL[side],own=styles[i].inks,status=STATUS[side];
+ const pair=own?own[side==='dark'?0:1].map(hex):side==='dark'?['#cba6f7','#8b8fa3']:['#6b3fa0','#6b6f80'];
+ const colours=[...pair,...status],px=cv.clientWidth*devicePixelRatio/w,W=Math.round(w*px),H=Math.round(h*px);
+ cv.style.aspectRatio=w+'/'+h;if(!W)return 0;if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
+ const x=cv.getContext('2d');x.setTransform(px,0,0,px,0,0);x.globalAlpha=1;x.fillStyle=ink.bg;x.fillRect(0,0,w,h);
+ const n=e.frame(i,w,h,r,seconds,count('blocked'),count('working'),count('idle'),count('finished'));if(!n)return 0;
+ const b=new Float32Array(e.memory.buffer,e.shapes(),n),top=b[0],bottom=b[1],shapes=b[2],orn=$('orn').checked;
+ if(shapes||i>2){x.fillStyle=colours[0];x.globalAlpha=.05;x.fillRect(0,0,w,h)}
+ x.save();x.beginPath();x.rect(0,top,w,bottom-top);x.clip();x.lineJoin='round';
+ for(let o=3;o<n;){const k=b[o],a=b[o+1],width=b[o+2],points=b[o+3];o+=4;const end=o+points*2;if((k&8)&&!orn){o=end;continue}
+  x.globalAlpha=a;const c=colours[k&7];if(k&16){x.fillStyle=c;x.fillRect(b[o],b[o+1],b[o+2],b[o+3])}else{x.beginPath();x.moveTo(b[o],b[o+1]);for(let p=o+2;p<end;p+=2)x.lineTo(b[p],b[p+1]);if(width){x.strokeStyle=c;x.lineWidth=width;x.stroke()}else{x.fillStyle=c;x.fill()}}o=end}
+ x.restore();if(withRows)rows(x,r,ink,status);return shapes}
+const seen=new Set(),watch=new IntersectionObserver(list=>{for(const e of list)e.isIntersecting?seen.add(e.target):seen.delete(e.target);dirty=true});
+function draw(){$('time').value=at;$('clock').value=at.toFixed(1)+' s';
+ if(wall){for(const cv of seen)paint(cv,engine.after,+cv.dataset.i,[232,360,0],at,false);return}
+ const size=SIZES[$('size').value],r=$('rows').checked;
+ $('nb').textContent=paint($('before'),engine.before,index,size,at,r)+' shapes';$('na').textContent=paint($('after'),engine.after,index,size,at,r)+' shapes'}
+const item=(tag,text,to)=>{const e=document.createElement(tag);e.textContent=text;to.append(e);return e};
+const title=i=>notes.get(styles[i].id)?.name||styles[i].id[0].toUpperCase()+styles[i].id.slice(1);
+function choose(i){index=(i+styles.length)%styles.length;wall=false;const s=styles[index],n=notes.get(s.id);$('style').value=index;$('name').textContent=': '+title(index);
+ $('lede').textContent=n?n.lede:'This one has not been rebuilt yet, so both panels show the version that ships today.';
+ $('depth').replaceChildren();for(const d of n?.depth||['Nothing yet.'])item('li',d,$('depth'));
+ $('beats').replaceChildren();for(const [name,t] of n?.beats||[]){const b=item('button',name,$('beats'));b.type='button';b.onclick=()=>{play(false);at=t;dirty=true}}
+ show();history.replaceState?.(null,'','?style='+s.id)}
+function show(){$('one').hidden=wall;$('wall').hidden=!wall;$('all').setAttribute('aria-pressed',wall);if(wall){$('name').textContent='';$('lede').textContent='Every style, running live. Pick one to compare it with the version that ships today.';if(!$('wall').children.length)build()}dirty=true}
+function build(){let i=0;for(const [name,n] of FAMILIES){item('h2',name,$('wall'));const g=item('div','',$('wall'));g.className='wall';for(const end=i+n;i<end&&i<styles.length;i++){const at=i,b=item('button','',g);b.type='button';b.className='tile';const cv=item('canvas','',b);cv.dataset.i=i;cv.style.aspectRatio='232/360';watch.observe(cv);const t=item('span',title(i),b);if(!notes.has(styles[i].id))item('small','Not rebuilt yet',t);b.onclick=()=>{choose(at);scrollTo(0,0)}}}}
+function play(on){playing=on;$('play').textContent=on?'Pause':'Play'}
+$('play').onclick=()=>play(!playing);$('time').oninput=e=>{play(false);at=+e.target.value;dirty=true};
+$('all').onclick=()=>{wall=!wall;wall?show():choose(index)};$('prev').onclick=()=>choose(index-1);$('next').onclick=()=>choose(index+1);$('style').onchange=e=>choose(+e.target.value);
+$('size').onchange=()=>{document.querySelectorAll('.box').forEach(b=>{b.style.width='';b.style.setProperty('--w',$('size').value==='wide'?'540px':'380px')});dirty=true};
+for(const id of['ink','orn','rows'])$(id).onchange=()=>dirty=true;
+for(const e of $('fleet').querySelectorAll('input'))e.oninput=()=>{e.nextElementSibling.value=e.value;dirty=true};
+new ResizeObserver(()=>dirty=true).observe($('before'));new ResizeObserver(()=>dirty=true).observe($('after'));
+function tick(now){const dt=Math.min(100,now-last);last=now;if(playing)at=(at+dt/1000*+$('speed').value)%12;if(playing||dirty){dirty=false;draw()}requestAnimationFrame(tick)}
+(async()=>{try{const [b,a,list]=await Promise.all([open('before'),open('after'),fetch('styles.json').then(r=>r.json())]);engine={before:b,after:a};styles=names(a);notes=new Map(list.map(n=>[n.id,n]));
+ $('done').textContent=styles.filter(s=>notes.has(s.id)).length+' of '+styles.length+' styles rebuilt';
+ let i=0;for(const [name,n] of FAMILIES){const g=document.createElement('optgroup');g.label=name;for(const end=i+n;i<end&&i<styles.length;i++){const o=item('option',title(i),g);o.value=i}$('style').append(g)}
+ for(const id of['size','ink'])if([...$(id).options].some(o=>o.value===query.get(id)))$(id).value=query.get(id);$('size').onchange();
+ for(const id of['blocked','working','idle','finished'])if(query.get(id)){$(id).value=query.get(id);$(id).nextElementSibling.value=$(id).value}
+ if(query.get('orn')==='0')$('orn').checked=false;
+ if(query.get('t')!==null){at=+query.get('t')%12;playing=false}play(playing);
+ const want=styles.findIndex(s=>s.id===query.get('style'));if(want>=0)choose(want);else{index=3;wall=true;$('style').value=3;show()}
+ $('state').textContent='';document.body.dataset.ready='1';requestAnimationFrame(tick)}catch(e){$('state').textContent=e.message+' Reload the page to try again.'}})();
+</script>
+</body>
+</html>

@@ -131,6 +131,17 @@ impl Pose {
         add(self.at, self.aim(p))
     }
 
+    /// Where `ray` from `eye` meets this pose's own plane, from its middle, if it
+    /// does before `last` of the way along.
+    fn pierced(&self, eye: V3, ray: V3, last: f32) -> Option<V3> {
+        let slope = dot(self.facing(), ray);
+        if slope.abs() < 1e-4 {
+            return None;
+        }
+        let along = dot(self.facing(), sub(self.at, eye)) / slope;
+        (along > 0. && along < last).then(|| sub(add(eye, scale(ray, along)), self.at))
+    }
+
     /// The way the solid's own Z axis points.
     pub(super) fn facing(&self) -> V3 {
         self.axes[2]
@@ -142,8 +153,15 @@ impl Pose {
 pub(super) enum Cover {
     /// A ball about a stage point.
     Ball { at: V3, r: f32 },
-    /// A flat ring about a pose's Z axis, between two radii.
+    /// A flat ring about a pose's Z axis, between two radii. A disc's inner
+    /// radius is 0.
     Ring { pose: Pose, inner: f32, outer: f32 },
+    #[allow(
+        dead_code,
+        reason = "2026-12-28: the styles still to be rebuilt in 3D use this"
+    )]
+    /// A flat panel square to a pose's Z axis, `half` its size either way.
+    Panel { pose: Pose, half: (f32, f32) },
 }
 
 impl Cover {
@@ -165,17 +183,12 @@ impl Cover {
                 half > 0. && along - half.sqrt() / length < last && along > 0.
             }
             Self::Ring { pose, inner, outer } => {
-                let slope = dot(pose.facing(), ray);
-                if slope.abs() < 1e-4 {
-                    return false;
-                }
-                let along = dot(pose.facing(), sub(pose.at, eye)) / slope;
-                if along <= 0. || along >= last {
-                    return false;
-                }
-                let hit = sub(add(eye, scale(ray, along)), pose.at);
-                (inner * inner..=outer * outer).contains(&dot(hit, hit))
+                let hit = pose.pierced(eye, ray, last);
+                hit.is_some_and(|hit| (inner * inner..=outer * outer).contains(&dot(hit, hit)))
             }
+            Self::Panel { pose, half } => pose.pierced(eye, ray, last).is_some_and(|hit| {
+                dot(hit, pose.axes[0]).abs() <= half.0 && dot(hit, pose.axes[1]).abs() <= half.1
+            }),
         }
     }
 }
@@ -438,7 +451,37 @@ impl Space {
 
     /// Hands every mark to `g`, the farthest first. One that has flown clear of
     /// the gap is dropped here, since the painter's clip would only waste it.
-    pub(super) fn draw(mut self, g: &mut G) {
+    pub(super) fn draw(self, g: &mut G) {
+        self.draw_through(g, |at| at, 1.);
+    }
+
+    /// The same marks with each one's opacity put through `shade`, which is told
+    /// the ink and whether the mark is a filled face: how a fleet's census lifts
+    /// a figure as the fleet takes up work.
+    #[allow(
+        dead_code,
+        reason = "2026-12-28: the families still to be rebuilt in 3D draw through this"
+    )]
+    pub(super) fn relit(mut self, shade: impl Fn(f32, Ink, bool) -> f32) -> Self {
+        for mark in &mut self.marks {
+            mark.alpha = shade(mark.alpha, mark.ink, mark.shape == Shape::Face);
+        }
+        self
+    }
+
+    /// [`Space::draw`] carried through a frame of the study's own: `frame` takes
+    /// each flat point to the stage's local units, and `size` is how large one of
+    /// the frame's units is there. A study laid out on a bench passes the
+    /// bench's point and width, so each bay holds a space of its own.
+    pub(super) fn draw_through(
+        mut self,
+        g: &mut G,
+        frame: impl Fn((f32, f32)) -> (f32, f32),
+        size: f32,
+    ) {
+        for point in &mut self.points {
+            *point = frame(*point);
+        }
         self.marks.sort_by(|a, b| a.depth.total_cmp(&b.depth));
         let edge = (g.unit_w / 2., g.unit_h / 2.);
         for mark in &self.marks {
@@ -448,20 +491,26 @@ impl Space {
             }
             g.part(mark.part, |g| match mark.shape {
                 Shape::Face => g.path(points, mark.alpha, 0., mark.ink),
-                Shape::Line { width } => g.path(points, mark.alpha, width, mark.ink),
-                Shape::Dot { r } => g.dot(points[0], r, mark.alpha, mark.ink),
-                Shape::Lamp { r } => g.light(points[0], r, mark.alpha, mark.ink),
+                Shape::Line { width } => g.path(points, mark.alpha, size * width, mark.ink),
+                Shape::Dot { r } => g.dot(points[0], size * r, mark.alpha, mark.ink),
+                Shape::Lamp { r } => g.light(points[0], size * r, mark.alpha, mark.ink),
             });
         }
     }
 
-    /// One mark at its depth, dimmed by the haze and by what stands before it.
+    /// One mark at its depth, dimmed by the haze and by what stands before it. A
+    /// status mark says what a row's dot says, so neither one dims it.
     fn push(&mut self, points: &[V3], middle: V3, a: f32, ink: Ink, shape: Shape) {
         if a <= 0.001 || points.iter().any(|p| p[2] > EYE - NEAR) {
             return;
         }
-        let covers = self.covers.iter().filter(|cover| cover.hides(middle));
-        let alpha = a * haze(middle[2]) * COVERED.powi(covers.count() as i32);
+        let alpha = match ink {
+            Ink::Primary | Ink::Muted => {
+                let covers = self.covers.iter().filter(|cover| cover.hides(middle));
+                a * haze(middle[2]) * COVERED.powi(covers.count() as i32)
+            }
+            _ => a,
+        };
         let from = self.points.len();
         self.points.extend(points.iter().map(|&p| project(p)));
         self.marks.push(Mark {
@@ -521,6 +570,12 @@ fn middle(points: &[V3]) -> V3 {
     let sum = points.iter().fold([0.; 3], |sum, &p| add(sum, p));
     scale(sum, 1. / points.len().max(1) as f32)
 }
+
+#[allow(
+    dead_code,
+    reason = "2026-12-28: the styles still to be rebuilt in 3D are built from these"
+)]
+mod solids;
 
 #[cfg(test)]
 mod tests;
