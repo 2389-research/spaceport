@@ -1,0 +1,12 @@
+{
+  "id": "regatta",
+  "name": "Regatta",
+  "lede": "A fleet races upwind toward a rising star, seen from high astern. The leading yacht rides its foils up to the mark, throws its sails across and heels the other way out of the turn. Every agent sails its own boat, and a blocked one has capsized.",
+  "depth": [
+    "The sea is one plane of lit facets that slides under the fleet and closes up toward the horizon.",
+    "The yacht's two sails are curved sheets that belly to leeward, twist off at the top and swing across the hull.",
+    "The mark starts small under the star, grows as the yacht closes on it and drops past the viewer.",
+    "The wake keeps to the track the yacht sailed, so each turn stays written on the water."
+  ],
+  "beats": [["Foiling", 2.5], ["Mark ahead", 4.5], ["Rounding", 6.0], ["Thrown over", 6.9], ["Mark astern", 8.0], ["Other tack", 9.5], ["Tacking back", 11.9]]
+}

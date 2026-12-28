@@ -1,221 +1,279 @@
-//! Buoyancy: gas bags rising over the gondolas they tow, with the fleet's marks
-//! riding a pair of external stays clear of the silk.
+//! Buoyancy: a gondola hung under a great cluster of gas bags, climbing through
+//! a deck of cloud.
 //!
-//! A gap's long axis is given as many bags as it holds, and each takes every nth
-//! mark: each bag's crew is its own share of the fleet. The bags rise, roll and
-//! lean apart on their bay's own sway, work heats the burner under each bag, and
-//! a blocked crew keeps its ballast suspended below the gondola.
+//! The burner roars, the bags surge up on their lines and the gondola is
+//! snatched after them. The cloud comes down from overhead, passes edge-on and
+//! lies below as a floor. Then the crew cuts its sandbags loose and the whole
+//! craft bounds again. Every counted agent is a bag that carries its mark. A
+//! working one is full and tugs at its line, an idle one hangs slack, and a
+//! blocked one has sunk beside the gondola with an iron weight under it. Bags
+//! with no mark fill out a small fleet's cluster, so the craft always flies.
 
-use super::support::bays;
-use crate::ambient::bench::{
-    Arc, Bench, SIGN, Slice, arc, dot, light, line, path, plate, rect, sample, seed, ticks, turn,
-    under,
+mod craft;
+
+use super::{
+    depth::{badge, fitted, glow, mix},
+    support::{Bay, bays},
 };
-use crate::ambient::draw::{G, Ink, Part};
-use core::f64::consts::PI;
+use crate::ambient::{
+    bench::{Bench, show},
+    draw::{G, Ink, Part},
+    space::{Cover, Pose, Space, V3, add, scale, sub, unit},
+    stage::{TAU, fract, hash, ramp},
+};
+use core::f32::consts::PI;
 use spaceport_client::protocol::AgentStatus;
 
-/// The debris a bag drifts through at most: the narrowest and the widest gap
-/// both draw a handful of it rather than a field.
-const DEBRIS: f64 = 36.;
-/// The seams down the silk, either side of the bag's axis.
-const SEAMS: i32 = 6;
-/// The girth hoops about the bag.
-const HOOPS: usize = 6;
-/// The stays each side of the bag that carry the crew's marks, and the marks
-/// each one holds.
-const STAYS: i32 = 3;
+/// When the burner lights and dies, when the cloud deck passes the craft, and
+/// when the sandbags go.
+const LIT: f32 = 0.12;
+const SPENT: f32 = 0.32;
+const DROPPED: f32 = 0.6;
+/// The fewest bags on the near side of the cluster, and those behind them.
+const FRONT: usize = 13;
+const BEHIND: usize = 8;
+/// How far a cluster reaches to either side of its lines.
+const WIDE: f32 = 80.;
+/// The turn between one bag of the cluster and the next out.
+const GOLDEN: f32 = 2.399_963;
 
 pub(super) fn plot(g: &mut G, bench: Bench) {
-    let (across, down, q) = (bench.across(), bench.down(), turn(g));
-    let load = bench.load();
-    // The debris the bags are drawn through: the handoff's own haze, laid down
-    // before the bags and dropped whole when the ornamentals are off.
-    g.part(Part::Atmosphere, |g| {
-        for j in 0..under((6. + down / 48. + across / 42.).min(DEBRIS)) {
-            let x = (2. * seed(j as i32, 7) - 1.) * across + 18. * bench.sway(q, j as f64, 2);
-            let y = down * (2. * seed(j as i32, 13) - 1.);
-            let streak = sample(24, |t, _| {
-                (
-                    x + 113. * t - 56.,
-                    y - 17. * (t * PI).sin() * (0.5 + 0.4 * (t * 13. + j as f64).cos()),
-                )
-            });
-            path(g, bench, &streak, 0.25, 1.08, Ink::Primary);
-            line(
-                g,
-                bench,
-                (x - 43., y + 3.),
-                (x + 39., y + 3.),
-                0.31,
-                0.92,
-                Ink::Muted,
-            );
-        }
-    });
-    let vertical = down >= across;
-    let racks = bays(bench, 237., 8);
-    // Each bay's own share of the fleet is split again between its two stays:
-    // core.js partitions a partition, so one stay of a bay holds every other
-    // mark of that bay rather than every other mark of the gap.
-    let bay_count = racks.len();
-    for bay in racks {
-        // A bag rolls across the gap as it rises, and leans out of its own bay
-        // on the fleet's sway.
-        let roll = if vertical {
-            30. * (bay.i as f64 * 2. + q).sin() * 0.63
+    for bay in bays(bench, 330., 2) {
+        let size = fitted(bench, &bay, (222., 280.));
+        let room = if bench.down() >= bench.across() {
+            bay.step
         } else {
-            0.
+            2. * bench.down()
+        } / size;
+        let t = fract(g.t + 0.45 * bay.i as f32);
+        let flight = Flight::at(t, bench.load() as f32, room as f32);
+        flight.draw(g, bench.inset((bay.x, bay.y), size), &bay);
+    }
+}
+
+/// The craft at one instant.
+struct Flight {
+    t: f32,
+    load: f32,
+    /// How tall the room is that the craft flies in.
+    room: f32,
+    /// How hard the burner burns, 0 to 1.
+    burn: f32,
+    view: Pose,
+}
+
+/// One gas bag: its middle, its size, where its line is made fast, and the turn
+/// it hangs at.
+#[derive(Clone, Copy)]
+struct Bag {
+    at: V3,
+    r: f32,
+    tied: V3,
+    /// The way it pulls: up its line, or straight up when the line is slack.
+    way: V3,
+    spin: f32,
+    /// How much of its gas it holds.
+    full: f32,
+}
+
+impl Flight {
+    fn at(t: f32, load: f32, room: f32) -> Self {
+        let q = TAU * t;
+        Self {
+            t,
+            load,
+            room,
+            burn: ramp(LIT, LIT + 0.04, t) * (1. - ramp(SPENT - 0.06, SPENT, t)),
+            // The craft is first seen from beneath and later from above.
+            view: Pose::FRONT
+                .turned([1., 0., 0.], 0.2 * (q + 0.5).cos())
+                .turned([0., 1., 0.], 0.3 * (q - 0.6).sin())
+                .turned([0., 0., 1.], 0.04 * (2. * q).sin()),
+        }
+    }
+
+    /// How far a lift that starts at `from` has thrown something up: a surge,
+    /// then a settling back.
+    fn surge(&self, from: f32) -> f32 {
+        let since = fract(self.t - from);
+        ramp(0., 0.09, since) * (1. - ramp(0.09, 0.34, since))
+            - 0.22 * (ramp(0.2, 0.34, since) - ramp(0.34, 0.5, since))
+    }
+
+    /// How far the cluster has pulled up from where it rests.
+    fn lift(&self) -> f32 {
+        0.05 * self.room * (self.surge(LIT + 0.02) + 0.7 * self.surge(DROPPED + 0.01))
+            + 2.5 * (2. * TAU * self.t).sin()
+    }
+
+    /// The hoop the lines are gathered to, over the gondola. It follows the
+    /// cluster late, so the lines stretch first.
+    fn hoop(&self) -> V3 {
+        let late = Self {
+            t: fract(self.t - 0.035),
+            ..*self
         };
-        let at = (bay.x + roll, bay.y + 12. * bench.sway(q, bay.i as f64, 2));
-        let scale = (1. - 0.14 * seed(bay.i as i32, 3)) * 1f64.min(bay.step / 205.);
-        let frame = bench.inset(at, scale);
-        envelope(g, frame);
-        gondola(g, frame, bay.i, q, load);
-        crew(g, bench, frame, bay.i, bay_count, bay.marks, q);
+        let swing = 5. * (TAU * (self.t - 0.05)).sin();
+        [swing, 0.2 * self.room - late.lift(), 0.]
     }
-}
 
-/// The bag's own silk: its shell, the seams down it and the girth hoops about
-/// it, each riding the surface it is drawn on.
-fn envelope(g: &mut G, bench: Bench) {
-    let mut shell = sample(28, |t, _| bulb(t, 1.));
-    shell.extend(sample(28, |t, _| bulb(1. - t, -1.)));
-    plate(g, bench, &shell, 0.125, 0.59, Ink::Primary, 1.22);
-    // The seams down the silk, one in every three in the muted ink.
-    for j in -SEAMS..=SEAMS {
-        let seam = sample(22, |t, _| bulb(t, j as f64 / 7.));
-        path(
-            g,
-            bench,
-            &seam,
-            0.45,
-            1.1,
-            if j % 3 != 0 { Ink::Primary } else { Ink::Muted },
-        );
+    /// The middle of the cluster, and how far it reaches up and down.
+    fn cluster(&self) -> (V3, f32) {
+        let tall = (0.205 * self.room).min(125.);
+        let sway = 4. * (TAU * self.t).sin();
+        ([sway, -0.165 * self.room - self.lift(), 0.], tall)
     }
-    for j in 0..HOOPS {
-        let t = 0.49 + j as f64 * 0.044;
-        let hoop = sample(27, |u, _| {
-            let (x, y) = bulb(t, u * 2. - 1.);
-            let ripple = if j % 2 != 0 {
-                2. * (8. * PI * u).cos()
-            } else {
-                0.
-            };
-            (x, y + 6. * (u * PI).sin() + ripple)
-        });
-        path(
-            g,
-            bench,
-            &hoop,
-            0.49,
-            if j == 0 { 2.1 } else { 0.98 },
-            Ink::Muted,
-        );
+
+    /// Bag `j` of `count` on the near side of the cluster: they fill an oval from
+    /// its middle out, and the middle ones stand nearest.
+    fn front(&self, j: usize, count: usize, full: f32) -> Bag {
+        let (middle, tall) = self.cluster();
+        let r = 0.93 * (WIDE * tall / count.max(1) as f32).sqrt();
+        let out = ((j as f32 + 0.35) / count.max(1) as f32).sqrt();
+        let angle = GOLDEN * j as f32 + 0.6;
+        let tug = 2.2 * (TAU * (2. * self.t + hash(j as i32, 3))).sin();
+        let p = [
+            WIDE * out * angle.cos(),
+            tall * out * angle.sin() - full * tug,
+            44. * (1. - out * out).max(0.).sqrt() + 7. * (hash(j as i32, 5) - 0.5),
+        ];
+        self.bag(add(middle, p), r * mix(0.8, 1., full), j as i32, full)
     }
-}
 
-/// The envelope's own profile: how far out from its axis the silk stands `t` up
-/// the bag, `s` telling the near side from the far one.
-fn bulb(t: f64, s: f64) -> (f64, f64) {
-    (
-        60. * s * (PI * t).sin().max(0.).powf(0.55) * (1.19 - 0.54 * t),
-        117. * t - 89.,
-    )
-}
+    /// One of the bags behind them.
+    fn behind(&self, j: usize, r: f32) -> Bag {
+        let (middle, tall) = self.cluster();
+        let angle = TAU * (j as f32 + 0.3) / BEHIND as f32;
+        let p = [
+            0.78 * WIDE * angle.cos(),
+            0.78 * tall * angle.sin(),
+            -34. - 10. * hash(j as i32, 7),
+        ];
+        self.bag(add(middle, p), r, 60 + j as i32, 1.)
+    }
 
-/// The gondola slung under the bag: its stays, the burner heating above it and
-/// its own trim readout.
-fn gondola(g: &mut G, bench: Bench, i: usize, q: f64, load: f64) {
-    let sway = sway_of(bench, i, q);
-    for s in SIGN {
-        for j in 0..STAYS {
-            line(
-                g,
-                bench,
-                bulb(0.72, s * (0.53 + 0.21 * j as f64)),
-                (s * 15. + sway, 57.),
-                0.49,
-                1.,
-                Ink::Primary,
-            );
+    /// Blocked bag `j` of `count`: they have sunk to either side of the gondola.
+    fn sunk(&self, j: usize, count: usize) -> Bag {
+        let hoop = self.hoop();
+        let side = if j.is_multiple_of(2) { -1. } else { 1. };
+        let each = count.div_ceil(2);
+        let columns = if each > 3 { 2 } else { 1 };
+        let rows = each.div_ceil(columns);
+        let (row, column) = ((j / 2) / columns, (j / 2) % columns);
+        let deep = 0.24 * self.room;
+        let r = (0.36 * deep / rows as f32).min(if columns > 1 { 11. } else { 17. });
+        let across = if columns > 1 {
+            60. + 30. * column as f32
+        } else {
+            74.
+        };
+        let down = (row as f32 + 0.35) / rows as f32 * deep;
+        let sag = 2. * (TAU * (self.t + hash(j as i32, 9))).sin();
+        let p = [side * across, 4. + down + sag, 14.];
+        Bag {
+            way: self.view.aim([0., -1., 0.]),
+            ..self.bag(add(hoop, p), r, 90 + j as i32, 0.55)
         }
     }
-    plate(
-        g,
-        bench,
-        &[
-            (-17. + sway, 56.),
-            (17. + sway, 56.),
-            (12. + sway, 72.),
-            (-12. + sway, 72.),
-        ],
-        0.2,
-        0.56,
-        Ink::Muted,
-        1.22,
-    );
-    // The burner, hotter the harder the fleet works.
-    light(g, bench, (sway, 42.), 6. + 6. * load, 0.59, Ink::Muted);
-    line(g, bench, (-16., 28.), (16., 28.), 0.58, 2.75, Ink::Primary);
-    g.part(Part::Hud, |g| {
-        for j in -2..=2 {
-            rect(
-                g,
-                bench,
-                (sway + j as f64 * 5. - 1., 59.),
-                (2., 7.),
-                0.48,
-                Ink::Primary,
-            );
+
+    fn bag(&self, p: V3, r: f32, seed: i32, full: f32) -> Bag {
+        let turns = if seed % 2 == 0 { 1. } else { -1. };
+        let (at, tied) = (self.view.place(p), self.view.place(self.hoop()));
+        Bag {
+            at,
+            r,
+            tied,
+            way: unit(sub(at, tied)),
+            spin: TAU * (turns * self.t + hash(seed, 13)),
+            full,
         }
-    });
-}
-
-/// How far the gondola hangs out from the bag's axis, on the bag's own slow
-/// phase.
-fn sway_of(bench: Bench, i: usize, q: f64) -> f64 {
-    7. * bench.sway(q, i as f64 - 0.67, 2)
-}
-
-/// The crew's own stays outside the envelope, each carrying its side of the
-/// bay's marks, and the ballast a blocked crew keeps suspended.
-fn crew(g: &mut G, whole: Bench, bench: Bench, i: usize, bays: usize, marks: Slice<'_>, q: f64) {
-    let sway = sway_of(bench, i, q);
-    for s in SIGN {
-        let side = whole.partition(i + if s > 0. { bays } else { 0 }, bays * 2);
-        let stay = |t: f64| (s * (55. + 19. * (PI * t).sin()), t * 158. - 87.);
-        path(
-            g,
-            bench,
-            &sample(32, |t, _| stay(t)),
-            0.41,
-            1.22,
-            Ink::Muted,
-        );
-        line(g, bench, stay(0.), (0., -89.), 0.29, 0.8, Ink::Primary);
-        line(
-            g,
-            bench,
-            stay(1.),
-            (s * 12. + sway, 72.),
-            0.29,
-            0.8,
-            Ink::Primary,
-        );
-        ticks(g, bench, side, 3.1, |_, _, t, _| stay(t));
     }
-    if marks.count(AgentStatus::Blocked) > 0 {
-        line(g, bench, (sway, 71.), (sway, 89.), 0.54, 1., Ink::Primary);
-        stud(g, bench, (sway, 89.), 4., Ink::Blocked);
+
+    fn draw(&self, g: &mut G, bench: Bench, bay: &Bay<'_>) {
+        let marks = bay.marks;
+        let n = marks.len();
+        let blocked = (0..n)
+            .filter(|&j| marks.get(j) == AgentStatus::Blocked)
+            .count();
+        let aloft = n - blocked;
+        let front = aloft.max(FRONT);
+        // The census puts the blocked agents first.
+        let crew: Vec<(Bag, AgentStatus)> = (0..n)
+            .map(|j| {
+                let status = marks.get(j);
+                let bag = match status {
+                    AgentStatus::Blocked => self.sunk(j, blocked),
+                    AgentStatus::Working => self.front(j - blocked, front, 1.),
+                    AgentStatus::Done => self.front(j - blocked, front, 0.85),
+                    _ => self.front(j - blocked, front, 0.4),
+                };
+                (bag, status)
+            })
+            .collect();
+        let fine = bench.marks().len() <= 24;
+        // A crowd hides most of what is behind it.
+        let (behind, r) = if fine {
+            (BEHIND, 25.)
+        } else {
+            (BEHIND / 2, 18.)
+        };
+        let spare = (aloft..front).map(|j| self.front(j, front, 0.9));
+        let spare: Vec<Bag> = spare
+            .chain((0..behind).map(|j| self.behind(j, r)))
+            .collect();
+        let covers = crew
+            .iter()
+            .map(|(bag, _)| bag)
+            .chain(&spare)
+            .map(|bag| Cover::Ball {
+                at: bag.at,
+                r: 0.93 * bag.r,
+            })
+            .collect();
+        let mut space = Space::behind(covers);
+        self.sky(&mut space);
+        self.gondola(&mut space);
+        for bag in &spare {
+            self.silk(&mut space, bag, fine);
+        }
+        let beat = 0.5 + 0.5 * (4. * TAU * self.t).sin();
+        let r = if n > 24 { 3.4 } else { 4.6 };
+        for (bag, status) in &crew {
+            self.silk(&mut space, bag, fine);
+            if *status == AgentStatus::Blocked {
+                self.weight(&mut space, bag);
+            }
+            glow(&mut space, bag.front(), r, *status, beat);
+        }
+        show(g, bench, space);
+        for (bag, status) in &crew {
+            badge(g, bench, bag.front(), r, *status);
+        }
     }
 }
 
-/// The handoff's `stud`: a ring about `at` with a bead at its eye.
-fn stud(g: &mut G, bench: Bench, at: (f64, f64), r: f64, ink: Ink) {
-    arc(g, bench, Arc::ring(at, r).steps(10), 0.54, 1., ink);
-    dot(g, bench, at, 1.55, 0.6, ink);
+impl Bag {
+    /// The point on the silk nearest the viewer.
+    fn front(&self) -> V3 {
+        add(self.at, [0., 0., 0.9 * self.r])
+    }
+
+    /// How far along its axis and out from it the silk stands `down` radians from
+    /// its crown: round over the top and drawn in to a neck.
+    fn silk(&self, down: f32) -> (f32, f32) {
+        let (sin, cos) = down.sin_cos();
+        let under = (-cos).max(0.);
+        let slack = 1. - self.full;
+        (
+            self.r * cos * (1. + (0.3 + 0.3 * slack) * under),
+            self.r * sin * (1. - (0.24 + 0.3 * slack) * under),
+        )
+    }
+
+    /// Where the line meets the neck.
+    fn neck(&self) -> V3 {
+        add(self.at, scale(self.way, self.silk(PI).0))
+    }
 }
 
 #[cfg(test)]

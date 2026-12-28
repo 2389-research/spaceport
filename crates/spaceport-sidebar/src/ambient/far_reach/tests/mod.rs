@@ -126,27 +126,6 @@ pub(super) struct Peaks {
     pub(super) points: usize,
 }
 
-impl Peaks {
-    /// This frame family's peaks held against the `handoff`'s own, which are its
-    /// `counts.json`'s `total`, `quads`, `paths` and `vertices`. A quarter either
-    /// way: the handoff's maxima are taken over a wider matrix of fleets than a
-    /// test can walk, so the counts are near rather than equal.
-    pub(super) fn held_to(&self, handoff: [usize; 4]) {
-        for (found, named, count) in [
-            (self.commands, "commands", handoff[0]),
-            (self.quads, "quads", handoff[1]),
-            (self.paths, "paths", handoff[2]),
-            (self.points, "points", handoff[3]),
-        ] {
-            let slack = count as f32 * 0.25;
-            assert!(
-                (found as f32 - count as f32).abs() <= slack,
-                "{found} {named} against the handoff's {count}"
-            );
-        }
-    }
-}
-
 /// The fleets the handoff takes its peaks over: the fullest mixed shift, and the
 /// five rooms where every agent stands in one state. A room of forty blocked
 /// agents draws the most marks of anything, which is why the maxima are not a

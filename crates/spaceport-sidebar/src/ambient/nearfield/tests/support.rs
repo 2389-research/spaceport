@@ -1,7 +1,6 @@
 //! The family's shared helpers against the handoff's own arithmetic: the reveal
 //! envelope, the relay that staggers it, the census's partition, the bays a roomy
-//! gap earns, the local transform a module is drawn in, and the decorative
-//! primitives — each pinned to the numbers `core.js` produces for the same input.
+//! gap earns and the local transform a module is drawn in — each pinned to the numbers `core.js` produces for the same input.
 //!
 //! The doubles the helpers measure in are the handoff's, so a value here is the
 //! handoff's to a rounding error; the reveal's own second is read from the loop's
@@ -10,9 +9,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::*;
-use crate::ambient::bench::{self, Bench, count, peak, ramp, seed, turn};
+use crate::ambient::bench::{Bench, count, ramp};
 use crate::ambient::census::{self, Census, Unit};
-use crate::ambient::draw::{Draw, Ink, Part};
+use crate::ambient::draw::{Draw, Ink};
 use crate::ambient::nearfield::support::{Story, bays, relay, story};
 use crate::ambient::stage;
 
@@ -183,84 +182,8 @@ fn a_module_draws_in_its_own_inset_frame() {
     assert_close((lone.x as f32, lone.y as f32), (0., 0.), "the only bay");
 }
 
-/// The decorative primitives: a plate fills its shape and outlines it in its own
-/// ink, and the dust is a field of motes breathing on the loop.
-#[test]
-fn the_decorative_primitives_draw_what_the_handoff_draws() {
-    let counted = mixed();
-    let bench = Bench::new(&counted, unit(), (100., 140.), 1.);
-    let glow = f64::from(counted.glow());
-    let mut draws = Vec::new();
-    let square = [(0., 0.), (10., 0.), (10., 10.), (0., 10.)];
-    bench::plate(
-        &mut drawing(&mut draws, 0.),
-        bench,
-        &square,
-        0.17,
-        0.6,
-        Ink::Muted,
-        1.33,
-    );
-    // A plate is the area filled, then the closed outline stroked: two draws, the
-    // fill a little under the quarter, the stroke at the maximum.
-    assert_eq!(draws.len(), 2, "{draws:?}");
-    assert_eq!(draws[0].part(), Part::Figure);
-    let fill = f64::from(alpha(&draws[0]));
-    let stroke = f64::from(alpha(&draws[1]));
-    assert!(
-        (fill - 0.17 * 1.13 * glow).abs() < 1e-6,
-        "the fill at {fill}"
-    );
-    assert!((stroke - 0.6).abs() < 1e-6, "the stroke at {stroke}");
-    match &draws[1] {
-        Draw::Path { points, width, .. } => {
-            assert_eq!(points.len(), 5, "the outline closed");
-            assert!((width - 1.33).abs() < 1e-6, "the stroke at {width}");
-        }
-        other => panic!("{other:?}"),
-    }
-    // The dust the handoff scatters over the gap, from its own fixed salt: five
-    // motes and the rule through the first.
-    let mut motes = Vec::new();
-    bench::dust(&mut drawing(&mut motes, 0.), bench, 5, 7);
-    assert_eq!(motes.len(), 6, "{motes:?}");
-    assert!(motes.iter().all(|mote| mote.part() == Part::Atmosphere));
-    // The first mote is the handoff's own: `core.js` scatters it 48.015 across and
-    // 44.7184 down a 100 by 140 half-gap, 2.4 across, breathing at 0.34658462 of
-    // its peak in the muted ink.
-    let (x, y, w, alpha, ink) = match &motes[0] {
-        Draw::Quad {
-            x,
-            y,
-            w,
-            alpha,
-            ink,
-            ..
-        } => (*x, *y, *w, *alpha, *ink),
-        other => panic!("{other:?}"),
-    };
-    // The frame is composed in a 232 by 640 panel, so the gap's middle is at 116.
-    let stage = stage::stage_span_retaining_in(248., 232., 640., &[], false, None, None);
-    assert!(
-        (x + w / 2. - (stage.x + 48.015)).abs() < 1e-3,
-        "the mote's x: {x}"
-    );
-    assert!(
-        (y + w / 2. - (stage.y + 44.7184)).abs() < 1e-3,
-        "the mote's y: {y}"
-    );
-    assert!((w - 2.4).abs() < 1e-5, "the mote's width: {w}");
-    assert_eq!(ink, Ink::Muted, "every seventh mote is the muted ink");
-    let breathed = 0.13 + (0.16 + 0.24 * f64::from(counted.load())) * peak(0.);
-    assert!(
-        (f64::from(alpha) - 1.13 * breathed * glow).abs() < 1e-5,
-        "the mote's breath: {alpha}"
-    );
-}
-
 /// The shared arithmetic the handoff's helpers are built on: the integer count a
-/// layout derives, the spike a mote's breath is drawn with, a smoothstep, and the
-/// fixed hash's ten thousand steps.
+/// layout derives and a smoothstep.
 #[test]
 fn the_shared_arithmetic_is_the_handoffs() {
     assert_eq!(count(6.9, 7, 52), 7);
@@ -271,26 +194,8 @@ fn the_shared_arithmetic_is_the_handoffs() {
     // the stage's own `f32` scales are what leave it there, and `core.js` counts
     // nineteen of a genuinely nineteen-and-nine-tenths bound.
     assert_eq!(count(19.999_999_9, 7, 52), 20);
-    assert!((peak(0.) - 1.).abs() < 1e-12);
     assert!((ramp(0., 0.4, 0.2) - 0.5).abs() < 1e-12);
     assert!((ramp(0., 0.4, 0.5) - 1.).abs() < 1e-12);
-    // The handoff's own hash, pinned: `core.js` scatters the same field.
-    for (i, j, want) in [(0, 7, 0.7475), (1, 8, 0.8918), (0, 8, 0.6497)] {
-        assert!((seed(i, j) - want).abs() < 1e-12, "seed({i}, {j})");
-    }
-}
-
-/// The loop's own angle: a whole turn per loop, in the doubles a study measures its
-/// geometry in.
-#[test]
-fn the_turn_is_a_whole_loop() {
-    let mut draws = Vec::new();
-    assert_eq!(turn(&drawing(&mut draws, 0.)), 0.);
-    let quarter = turn(&drawing(&mut draws, 3.));
-    assert!(
-        (quarter - std::f64::consts::TAU / 4.).abs() < 1e-6,
-        "a quarter of the loop turned {quarter}"
-    );
 }
 
 /// Ward's frame `seconds` into the loop, making its draws into `draws`: what a
@@ -299,13 +204,6 @@ fn the_turn_is_a_whole_loop() {
 fn drawing<'a>(draws: &'a mut Vec<Draw>, seconds: f32) -> G<'a> {
     let stage = stage::stage_span_retaining_in(248., 232., 640., &[], false, None, None);
     G::new(9, 232., seconds, 0.5, stage, draws)
-}
-
-/// The opacity one draw shows.
-fn alpha(draw: &Draw) -> f32 {
-    match draw {
-        Draw::Quad { alpha, .. } | Draw::Path { alpha, .. } => *alpha,
-    }
 }
 
 /// A local point held against the handoff's own to a rounding error.

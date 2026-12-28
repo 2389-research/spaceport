@@ -177,21 +177,6 @@ fn the_glow_rises_with_the_square_root_of_the_load() {
 }
 
 #[test]
-fn a_sway_crossfades_from_the_slow_harmonic_to_the_fast_one() {
-    let (q, bias, turns) = (1.2, 0.4, 3u32);
-    // At no load the slow harmonic is all there is, a fifth of the way out.
-    let still = shift(0, 12).sway(q, bias, turns);
-    assert!((still - 0.22 * (q + bias).sin()).abs() < 1e-6);
-    // At full load the fast one has taken over.
-    let busy = shift(12, 12).sway(q, bias, turns);
-    assert!((busy - (turns as f32 * q + bias).sin()).abs() < 1e-6);
-    // Half a load is half of each.
-    let half = shift(6, 12).sway(q, bias, turns);
-    let mixed = 0.22 * 0.5 * (q + bias).sin() + 0.5 * (turns as f32 * q + bias).sin();
-    assert!((half - mixed).abs() < 1e-6);
-}
-
-#[test]
 fn a_status_mark_is_exempt_from_the_glow_and_a_faint_structure_is_not() {
     let still = shift(0, 12);
     // A faint primary mark takes the glow's whole dimming...

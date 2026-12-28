@@ -8,12 +8,9 @@ use crate::ambient::{
     space::V3,
 };
 
-/// The studies rebuilt in 3D.
-const SOLID: &[usize] = &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
-
 #[test]
 fn every_counted_agent_keeps_its_mark_in_the_gap_all_loop() {
-    for &i in SOLID {
+    for i in ported() {
         every_agent_shows(i, |(w, h), seconds, bands, fleet| {
             frame(i, w, h, seconds, bands, fleet)
         });

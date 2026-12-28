@@ -1,0 +1,12 @@
+{
+  "id": "pennon",
+  "name": "Pennon",
+  "lede": "A sky dragon winds through the clouds after a burning pearl. It gains on it, opens its jaws and bites, and the light runs down its whole body to the tail before it lets the pearl go. Every agent is a pennon on the dragon's back, and a blocked one has torn loose and drags on a cord.",
+  "depth": [
+    "The dragon flies from deep in the sky to close by, so its head swells as it comes and its tail is still small behind it.",
+    "Its body is a chain of solid collars that rolls to show its crest, then a flank.",
+    "The body follows where the head has been, and passes in front of itself.",
+    "The jaw is hinged, with teeth on both sides of an open mouth."
+  ],
+  "beats": [["Giving chase", 1.5], ["Gaining", 4.0], ["Jaws open", 5.5], ["Bite", 6.1], ["Light runs down", 7.8], ["Lets it go", 10.0], ["Off again", 11.3]]
+}

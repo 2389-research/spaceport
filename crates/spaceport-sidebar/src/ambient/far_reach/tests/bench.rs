@@ -4,9 +4,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use super::super::{SPANS, frame};
+use super::super::SPANS;
 use super::shift;
-use crate::ambient::bench::{Bench, TURN, count, peak, under};
+use crate::ambient::bench::{Bench, count};
 use crate::ambient::census::{self, Census, Unit};
 use crate::ambient::far_reach::support::bays;
 use crate::ambient::stage::{self, Stage};
@@ -80,56 +80,10 @@ fn a_derived_count_lands_between_its_bounds() {
 }
 
 #[test]
-fn a_bound_just_off_a_whole_number_counts_as_that_number() {
-    // The stage's scales are `f32`, so a bound the handoff measures as a whole
-    // number of shapes can land a millionth above it here.
-    assert_eq!(under(281.), 281);
-    assert_eq!(under(281.000_000_09), 281);
-    assert_eq!(under(281.02), 282);
-    assert_eq!(under(0.), 0);
-    assert_eq!(under(-3.), 0);
-}
-
-#[test]
-fn a_peak_is_one_at_its_own_zero() {
-    assert!((peak(0.) - 1.).abs() < 1e-12);
-    assert!(peak(std::f64::consts::PI) < 1e-12);
-    // Symmetric about its own peak, so the kernel a storm band or a glow is
-    // drawn with reads the same either side.
-    assert_eq!(peak(0.7), peak(-0.7));
-}
-
-#[test]
-fn the_loop_closes_on_the_angle_and_the_frame_alike() {
-    assert!((TURN - std::f64::consts::TAU).abs() < 1e-12);
-    let fleet = shift(13);
-    let closed = frame(0, 232., 640., 0., &[], &fleet);
-    let later = frame(0, 232., 640., 12., &[], &fleet);
-    assert_eq!(closed, later);
-}
-
-#[test]
 fn every_span_is_long_enough_for_the_reclaims_ramp() {
     // A span at or under 110 local pixels would divide the reclaim's ramp by
     // zero, so the handoff composes every study taller than that.
     for (i, span) in SPANS.iter().enumerate() {
         assert!(*span > 110., "{i}");
     }
-}
-
-#[test]
-fn a_sway_crosses_in_the_doubles_a_figures_geometry_is_measured_in() {
-    let census = census_of(13);
-    let stage = stage::stage(0, 232., 640., &[], false);
-    let bench = laid(&census, stage, 258., (116., 320.));
-    // The census's own reading of the fleet, to the precision it is read at.
-    for (q, bias, turns) in [(0.7, 1.3, 2), (2.1, 0., 3), (5.5, -4.2, 1)] {
-        let reading = f64::from(census.sway(q as f32, bias as f32, turns));
-        assert!((bench.sway(q, bias, turns) - reading).abs() < 1e-6);
-    }
-    // A study reads its own tangent off two phases a thousandth of the loop
-    // apart, and `f32` rounds both biases to one number: the bench crosses them
-    // in the doubles the rest of a figure is measured in.
-    let (q, bias) = (3.3, 13.);
-    assert_ne!(bench.sway(q, bias, 3), bench.sway(q, bias + 1e-7, 3));
 }
