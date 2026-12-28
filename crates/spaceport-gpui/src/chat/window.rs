@@ -333,10 +333,27 @@ impl SpaceportWindow {
             .panes()
             .filter(|pane| pane.target.surface == super::Surface::Herdr)
             .find_map(|pane| {
-                pane.focus_handles(cx)
-                    .find(|focus| focus.is_focused(window))
+                let focus = pane
+                    .focus_handles(cx)
+                    .find(|focus| focus.is_focused(window))?;
+                Some((focus, &pane.target.pane_id))
             });
-        match (holding, target) {
+        // A click or a selection in another chat gives it the keyboard at
+        // once and asks Herdr to focus its pane. Until Herdr answers, its
+        // focused pane is still the old one: keep the keyboard where the user
+        // put it, or Cmd-C would go to the old pane's composer. A chat that
+        // ended in the meantime is not on screen, so its keys go back to the
+        // window at the next tick as before.
+        if let Some((_, pane_id)) = &holding
+            && self
+                .chats
+                .pane(pane_id)
+                .is_some_and(|pane| pane.available())
+            && self.chat_focus_landing(pane_id)
+        {
+            return;
+        }
+        match (holding.map(|(focus, _)| focus), target) {
             (Some(holding), target) if target.as_ref() != Some(&holding) => {
                 let focus = target.unwrap_or_else(|| self.focus.clone());
                 window.focus(&focus, cx);
@@ -350,6 +367,21 @@ impl SpaceportWindow {
             }
             _ => {}
         }
+    }
+
+    /// Whether a focus change to `pane_id` is on its way to Herdr and has
+    /// not failed: the barrier is sent or acknowledged, or the queue was full
+    /// and still holds the same destination to send again.
+    fn chat_focus_landing(&self, pane_id: &str) -> bool {
+        use crate::state::activation::Fence;
+        let focus = match &self.live.activation {
+            Fence::Sent { request, .. } | Fence::Acknowledged { request, .. } => {
+                request.focus.as_ref()
+            }
+            Fence::Retry { focus, .. } => focus.as_ref(),
+            _ => None,
+        };
+        matches!(focus, Some(crate::NavigationTarget::Pane(id)) if id.as_str() == pane_id)
     }
 
     /// Whether a chat owns the keyboard, so its hidden terminal cannot act

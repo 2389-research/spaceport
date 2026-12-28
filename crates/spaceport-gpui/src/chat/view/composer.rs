@@ -114,6 +114,16 @@ impl SpaceportWindow {
         ComposerParts {
             chips: self.chat_attachment_chips(chat, small, cx),
             draft: div()
+                // MultilineInput consumes the press to place its caret. Activate
+                // the pane before that, without intercepting selection or dragging.
+                .capture_any_mouse_down(cx.listener({
+                    let pane_id = chat.target.pane_id.clone();
+                    move |this, event: &MouseDownEvent, _, cx| {
+                        if event.button == MouseButton::Left {
+                            this.focus_chat_surface(&pane_id, cx);
+                        }
+                    }
+                }))
                 .debug_selector(|| "chat-composer".into())
                 .min_h(px(self.chat_text_size() * 1.6))
                 .flex()
