@@ -1,35 +1,43 @@
-//! Pelagia as the handoff measures it: the peaks of its own draw list, and the
-//! figure turning with the loop and with the fleet.
+//! Pelagia's swimmers: the bell shuts before it climbs, what hangs from it stays
+//! hung from it, nothing jumps between ticks, and a frame keeps to its budget.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+use super::super::tests::depth::keeps_to_budget;
+use super::*;
+use crate::ambient::space::{dot, sub};
 
-use super::super::frame;
-use super::super::tests::{peaks, shift, shot};
-
-/// The study's index in the handoff's order.
-const STUDY: usize = 0;
-
-/// The handoff's own counts for this study, from the `counts.json` it ships
-/// beside the frames: the most commands it draws, the quads and paths among
-/// them, and the points those paths are built from.
-const HANDOFF: [usize; 4] = [741, 407, 414, 7476];
-
-#[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    peaks(STUDY, 8).held_to(HANDOFF);
+fn apart(a: V3, b: V3) -> f32 {
+    dot(sub(a, b), sub(a, b)).sqrt()
 }
 
 #[test]
-fn the_figure_turns_with_the_loop() {
-    let opened = shot(STUDY, 240., 900., 0., &[]);
-    assert_ne!(opened, shot(STUDY, 240., 900., 3., &[]));
-    assert_ne!(opened, shot(STUDY, 240., 900., 6.9, &[]));
+fn a_frame_keeps_to_the_layers_budget() {
+    keeps_to_budget(0, 5_200, 26_000);
 }
 
-/// The study is drawn from the fleet: a room with a shift in it is not the room
-/// a panel with nobody in it draws.
 #[test]
-fn the_room_draws_what_its_shift_is_doing() {
-    let drawn = frame(STUDY, 240., 640., 2., &[], &shift(13));
-    assert!(drawn.draws.len() > 1);
+fn a_stroke_shuts_the_bell_and_a_harder_shift_shuts_it_further() {
+    let tightest = |load: f32| {
+        (0..200)
+            .map(|n| Jelly::at(n as f32 / 200., load, 0).shell().0)
+            .fold(RIM, f32::min)
+    };
+    assert!(tightest(1.) < tightest(0.));
+    assert!(tightest(0.) < RIM - 5.);
+}
+
+/// The lights ride the rim and nothing about the swimmer jumps, across the
+/// loop's seam or anywhere else in it.
+#[test]
+fn no_light_jumps_between_ticks() {
+    const FRAMES: usize = 720;
+    for i in 0..3 {
+        for step in 0..FRAMES {
+            let now = Jelly::at(step as f32 / FRAMES as f32, 0.8, i);
+            let next = Jelly::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0.8, i);
+            for j in 0..7 {
+                let moved = apart(now.light(j, 7), next.light(j, 7));
+                assert!(moved < 3., "light {j} moved {moved} at {step}");
+            }
+        }
+    }
 }

@@ -636,5 +636,6 @@ fn a_tiny_panel_or_gap_draws_without_panicking() {
 
 mod bench;
 mod commons;
+pub(super) mod depth;
 mod exterior;
 mod ornaments;

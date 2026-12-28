@@ -35,6 +35,7 @@ mod bunting;
 mod buoyancy;
 mod carillon;
 mod concourse;
+mod depth;
 mod fenlight;
 mod grist;
 mod hotwork;
