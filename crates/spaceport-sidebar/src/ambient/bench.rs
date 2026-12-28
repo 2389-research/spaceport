@@ -300,24 +300,6 @@ pub(super) fn count(n: f64, lo: usize, hi: usize) -> usize {
     (snap.floor().max(lo as f64).min(hi as f64)) as usize
 }
 
-/// How many whole numbers lie under `limit`, which is how many times
-/// `core.js`'s `for (j = 0; j < limit; j++)` runs.
-///
-/// A study derives its bound from the gap's own extents, and those carry the
-/// stage's `f32` scales, so a bound the handoff measures as a whole number can
-/// land a millionth above it here. A bound that close to a whole number counts
-/// as that number: the alternative is one extra hairline in a gap whose ratio
-/// happens to make the count exact.
-pub(super) fn under(limit: f64) -> usize {
-    let whole = limit.round();
-    let snap = if (limit - whole).abs() <= limit.abs() * 3e-7 {
-        whole
-    } else {
-        limit
-    };
-    if snap <= 0. { 0 } else { snap.ceil() as usize }
-}
-
 /// `x` held between 0 and 1.
 pub(super) fn clamp(x: f64) -> f64 {
     x.clamp(0., 1.)

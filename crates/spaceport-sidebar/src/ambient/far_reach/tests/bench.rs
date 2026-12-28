@@ -7,7 +7,7 @@
 
 use super::super::{SPANS, frame};
 use super::shift;
-use crate::ambient::bench::{Bench, TURN, count, peak, under};
+use crate::ambient::bench::{Bench, TURN, count, peak};
 use crate::ambient::census::{self, Census, Unit};
 use crate::ambient::far_reach::support::{bays, grid};
 use crate::ambient::stage::{self, Stage};
@@ -96,17 +96,6 @@ fn a_derived_count_lands_between_its_bounds() {
     assert_eq!(count(3.99, 2, 10), 3);
     assert_eq!(count(41.6, 1, 12), 12);
     assert_eq!(count(-4., 0, 9), 0);
-}
-
-#[test]
-fn a_bound_just_off_a_whole_number_counts_as_that_number() {
-    // The stage's scales are `f32`, so a bound the handoff measures as a whole
-    // number of shapes can land a millionth above it here.
-    assert_eq!(under(281.), 281);
-    assert_eq!(under(281.000_000_09), 281);
-    assert_eq!(under(281.02), 282);
-    assert_eq!(under(0.), 0);
-    assert_eq!(under(-3.), 0);
 }
 
 #[test]
