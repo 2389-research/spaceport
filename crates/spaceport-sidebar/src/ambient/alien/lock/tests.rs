@@ -1,10 +1,13 @@
 //! Phase Lock's figure as the review app measures it: the same instant always
 //! draws the same frame, the figure keeps to the gap the rows leave, a gap too
-//! short for it keeps only the floor, and its peaks stay near the handoff's.
+//! short for it keeps only the floor, and a frame keeps to the layer's budget.
+//! The rotors are checked as solids: apart while they hunt, one plane once they
+//! are caught, and never moved by a jump.
 
 use super::super::{StageKind, frame};
 use super::*;
 use crate::ambient::draw::{Draw, Part};
+use crate::ambient::space::{V3, dot};
 use crate::ambient::stage::stage;
 use crate::ambient::{FLOOR, LOOP};
 
@@ -117,42 +120,88 @@ fn a_gap_too_short_for_a_figure_keeps_only_the_floor() {
     }
 }
 
-#[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    // `counts.json` in the handoff, at the neutral setting: the most this
-    // study draws in any of the review app's frames.
-    const PEAK_COMMANDS: usize = 870;
-    const QUADS: usize = 408;
-    const PATHS: usize = 462;
-    const POINTS: usize = 3013;
+/// The angle between two directions, in radians.
+fn between(a: V3, b: V3) -> f32 {
+    dot(a, b).clamp(-1., 1.).acos()
+}
 
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
+/// A lock is what the figure is about: every rotor lies in the frame's plane,
+/// its key at the bearing, for as long as the bolts are through.
+#[test]
+fn the_bolts_go_through_only_while_every_rotor_is_in_line() {
+    let mut bolted = 0;
+    for step in 0..1200 {
+        let t = step as f32 / 1200.;
+        let vault = Vault::at(t, 0.);
+        if vault.bolted < 0.35 {
+            continue;
+        }
+        bolted += 1;
+        for rotor in &vault.rotors {
+            for axis in [[1., 0., 0.], [0., 0., 1.]] {
+                let off = between(rotor.aim(axis), vault.frame.aim(axis));
+                assert!(off < 0.02, "a rotor is {off} out at {t}");
+            }
+        }
+    }
+    assert!(bolted > 200, "the bolts were through for {bolted} steps");
+}
+
+#[test]
+fn the_rotors_hunt_in_planes_of_their_own() {
+    let vault = Vault::at(0.15, 0.);
+    for (j, rotor) in vault.rotors.iter().enumerate() {
+        let off = between(rotor.facing(), vault.frame.facing());
+        assert!(off > 0.3, "rotor {j} is {off} from the frame");
+        for other in &vault.rotors[j + 1..] {
+            let apart = between(rotor.facing(), other.facing());
+            assert!(apart > 0.3, "rotor {j} is {apart} from another");
+        }
+    }
+}
+
+/// No rotor jumps, across the loop's seam or anywhere else in it.
+#[test]
+fn no_rotor_moves_further_in_a_frame_than_a_fast_turn() {
+    const FRAMES: usize = 720;
+    for step in 0..FRAMES {
+        let (now, next) = (
+            Vault::at(step as f32 / FRAMES as f32, 0.),
+            Vault::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0.),
+        );
+        for (j, (a, b)) in now.rotors.iter().zip(&next.rotors).enumerate() {
+            for axis in [[1., 0., 0.], [0., 0., 1.]] {
+                let moved = between(a.aim(axis), b.aim(axis));
+                assert!(moved < 0.16, "rotor {j} moved {moved} at frame {step}");
+            }
+        }
+    }
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded: the most
+/// shapes and points in any panel the review app checks.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
+    const DRAWS: usize = 1_700;
+    const POINTS: usize = 6_500;
+    let (mut most, mut longest) = (0, 0);
     for (w, h) in SIZES {
         for bands in occupancies(h) {
             for k in 0..96 {
                 let frame = frame(STUDY, w, h, k as f32 / 8., &bands, 0.5, false);
-                let (mut drawn, mut vertices) = (0, 0);
-                for draw in &frame.draws {
-                    if let Draw::Path { points, .. } = draw {
-                        drawn += 1;
-                        vertices += points.len();
-                    }
-                }
-                peak = peak.max(frame.draws.len());
-                quads = quads.max(frame.draws.len() - drawn);
-                paths = paths.max(drawn);
-                points = points.max(vertices);
+                let points: usize = frame
+                    .draws
+                    .iter()
+                    .map(|draw| match draw {
+                        Draw::Path { points, .. } => points.len(),
+                        Draw::Quad { .. } => 0,
+                    })
+                    .sum();
+                most = most.max(frame.draws.len());
+                longest = longest.max(points);
             }
         }
     }
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.25,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(paths, PATHS);
-    near(points, POINTS);
+    assert!(most <= DRAWS, "{most} draws");
+    assert!(longest <= POINTS, "{longest} points");
 }

@@ -41,6 +41,7 @@ pub mod night_shift;
 pub mod occupancy;
 mod palette;
 mod readouts;
+mod space;
 pub mod stage;
 pub mod study;
 

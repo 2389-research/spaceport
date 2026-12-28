@@ -114,6 +114,13 @@ Only explicit disposable test fixtures may launch a test server.
   Run `HostProfilesTests` for SSH address parsing in `HostProfiles.swift`.
   Android’s `AgentBoardTest` and `AgentListSearchTest` cover `AgentCatalog.kt`, `AgentBoard.kt` and `AgentPicker.kt`.
 
+## Ambient style checks
+
+- Run `cargo test --locked -p spaceport-sidebar --lib ambient::` for the styles in `crates/spaceport-sidebar/src/ambient/`.
+  This covers the 3D camera, light and solids in `space.rs`, and the redesigned styles in `alien/lock.rs` and `alien/xenotype.rs`.
+  Run the ignored `ambient_cost` test in release for the time a frame takes.
+  To review a style, record it with the `ambient_frames` example of `spaceport-sidebar`.
+
 ## Tab card checks
 
 - Run `cargo test --locked -p spaceport-gpui --bin spaceport -- tab_card` for `src/window/tab_card.rs` and `src/window/tab_card/`.

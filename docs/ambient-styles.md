@@ -38,6 +38,8 @@ crates/spaceport-sidebar/src/ambient/far_reach/   the twenty Far Reach studies
 crates/spaceport-sidebar/src/ambient/night_shift/ the ten Night Shift studies
 crates/spaceport-sidebar/src/ambient/nearfield/  the ten Nearfield studies
 crates/spaceport-sidebar/src/ambient/draw.rs     the ordered draws a study makes
+crates/spaceport-sidebar/src/ambient/space.rs    the camera, light and solids a study in 3D is built from
+crates/spaceport-sidebar/examples/ambient_frames.rs records one style's loop for a review page
 crates/spaceport-gpui/src/sidebar/view/ambient.rs  the view that paints the scene behind the rows
 crates/spaceport-gpui/src/sidebar/render/frame.rs  the sidebar frame; opens the occupancy measurement
 ```
@@ -205,8 +207,8 @@ Ten invented information displays, from the Alien Instruments handoff.
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
-| Phase Lock | `lock` | Three segmented rotors hunt for the same bearing, and when they align an iris closes around the central seal. |
-| Xenotype | `xenotype` | A scan plane moves through a translucent four-winged specimen, and each membrane lights where it intersects the plane. |
+| Phase Lock | `lock` | A vault in depth: three solid rotors tumble inside one another as gimbals until each is caught in line, bolts slide through their gaps, a shutter seals the core, and the lock fires along its axis. |
+| Xenotype | `xenotype` | A living specimen turns in a scanner and beats its four wings. The scan plane cuts it as it passes: the halves draw apart, the section lies open with the organs in it, and glowing slices trail behind. |
 | Fold Engine | `fold` | A navigation computer folds a survey grid into a gravitational sink, and a probe falls through the mesh and returns on the far side. |
 | Rosetta | `rosetta` | A vertical writing system resolves into one large, shifting ideograph, and the keys around it show fragments of its construction. |
 | Intercept | `intercept` | A cluster of tracks converges in three dimensions, and drop lines show each contact's altitude above the swept plane. |
@@ -703,7 +705,9 @@ What the checks cover:
   arithmetic, the floor and clipping of every study, the 12 s seam, the same
   arguments giving the same frame, and each study's peak draw count against the
   handoff's `counts.json` (for example
-  `ambient::alien::lock::tests::the_peaks_stay_near_the_handoffs_own_counts`).
+  `ambient::alien::flux::tests::the_peaks_stay_near_the_handoffs_own_counts`).
+  A style redesigned in 3D keeps a budget of its own instead
+  (`ambient::alien::lock::tests::a_frame_keeps_to_the_layers_budget`).
   For the three new families the maxima are pinned by study: the Duty Cycle's
   seven check their quads, paths, path vertices, command count and longest path
   (`ambient::duty_cycle::tests::every_frame_stays_within_the_handoffs_counts`),
@@ -773,6 +777,19 @@ What the checks cover:
 - `cargo test -p spaceport-settings-window --lib` covers the picker's groups,
   filter and keys, and the inks a thumbnail is painted in under either setting;
   the window-level tests open it, filter, pick and close.
+
+### Styles redesigned in 3D
+
+Doctor Biz decided on 2026-12-27 that the 3D version of a style is its design.
+Every style is being redesigned in 3D, one at a time. When a style's 3D version
+lands, update its handoff design to match. Do not hold the 3D version to the old
+geometry.
+
+- Phase Lock and Xenotype are redesigned. No parity package covers either one.
+- The parity packages cover the Duty Cycle, Far Reach, Night Shift and Nearfield.
+  When you redesign one of their styles, update its package and fixtures in the
+  same piece of work, so `just ambient-parity` checks the new design.
+- A style that reads the fleet keeps what it says about the agents.
 
 ### Golden parity with the handoff's comparator
 

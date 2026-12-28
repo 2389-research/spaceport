@@ -24,8 +24,8 @@ const PREAMBLE: [Part; 6] = [
 /// its figure rather than the figure itself. A row with no part lists a study
 /// whose whole frame is its figure.
 const MANIFEST: [(usize, &str, &[Part]); 10] = [
-    (0, "Phase Lock", &[Part::Plate, Part::Hud]),
-    (1, "Xenotype", &[Part::Plate, Part::Hud]),
+    (0, "Phase Lock", &[Part::Plate, Part::Hud, Part::Atmosphere]),
+    (1, "Xenotype", &[Part::Plate, Part::Atmosphere]),
     (2, "Fold Engine", &[Part::Plate, Part::Hud]),
     (3, "Rosetta", &[Part::Plate, Part::Hud]),
     (4, "Intercept", &[Part::Plate, Part::Hud]),
