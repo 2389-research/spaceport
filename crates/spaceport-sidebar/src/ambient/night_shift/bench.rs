@@ -158,25 +158,6 @@ impl<'c> Bench<'c> {
         self.push(g, p, a, self.c.fill(a, ink), 0., ink);
     }
 
-    /// The same shape in the figure's own ink, drawn outside the fleet's glow:
-    /// the ink `core.js` leaves empty for a slot with no agent in it, which its
-    /// opacity rule holds still at any load.
-    pub(super) fn bare_path(&self, g: &mut G, p: &[(f32, f32)], a: f32, width: f32) {
-        self.push(g, p, a, a, width, Ink::Primary);
-    }
-
-    /// The area the bench points `p` enclose, filled in the figure's own ink
-    /// outside the fleet's glow, as [`Self::bare_path`] draws a stroke.
-    pub(super) fn bare_fill(&self, g: &mut G, p: &[(f32, f32)], a: f32) {
-        self.push(g, p, a, a, 0., Ink::Primary);
-    }
-
-    /// A rectangle in the figure's own ink outside the fleet's glow, as
-    /// [`Self::bare_path`] draws a stroke.
-    pub(super) fn bare_rect(&self, g: &mut G, at: (f32, f32), size: (f32, f32), a: f32) {
-        self.place_rect(g, at, size, a, a, Ink::Primary);
-    }
-
     /// The bench point a rectangle `at` its top left corner, `size` across, is
     /// drawn as: clipped to the panel and the gap by the frame itself.
     pub(super) fn rect(&self, g: &mut G, at: (f32, f32), size: (f32, f32), a: f32, ink: Ink) {
