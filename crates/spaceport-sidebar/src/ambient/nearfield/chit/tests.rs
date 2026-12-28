@@ -1,105 +1,102 @@
-//! Chit's frames against the handoff's own: the peaks its `counts.json` records
-//! for Chit, and the resize contract its `palette.json` names — length buys more
-//! twists and a longer paper trail, and width opens the strip and spreads its
-//! punch columns.
-//!
-//! The dump `core.js`'s `compare.cjs` reads is the family's one, in
-//! `ambient::tests::parity`. What Chit promises by itself — the counts, the twist
-//! count along the stock and the two square punches a blocked chit gains — is the
-//! tests beside it.
+//! Chit's tape: it is joined to itself with half a turn in it, a chit rides it
+//! once round without a jump, the press meets the tape on the slam and not
+//! before, and a blocked chit has holes of its own.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-
-use super::super::frame;
-use super::super::tests::support::{HANDOFF_COUNTS, counted, peaks_reach, peaks_within, unit};
-use super::super::tests::{shift, uniform};
+use super::super::tests::{shift, solid::keeps_to_budget};
 use super::*;
-use crate::ambient::census;
-use crate::ambient::draw::{Draw, Frame};
-use spaceport_client::protocol::AgentStatus;
+use crate::ambient::{
+    nearfield::frame,
+    space::{dot, sub},
+};
 use spaceport_settings::AmbientOrnaments;
 
-/// Chit's place in the handoff's order.
-const CHIT: usize = 5;
+/// The gaps a sidebar leaves: tall, shallow and very wide.
+const GAPS: [(f32, f32); 3] = [(116., 236.), (116., 100.), (480., 150.)];
+const FRAMES: usize = 720;
 
-/// Chit's row of the handoff's `counts.json`: the most commands it draws, the
-/// quads, paths, strokes and fills among them, the points those paths are built
-/// from, and the longest path — the pack's own longest, the strip's trailing edge.
-const HANDOFF: [usize; 7] = HANDOFF_COUNTS[CHIT];
-
-/// Every peak the handoff counts for Chit, against the handoff's own row and then
-/// against the family's draw ceiling.
-#[test]
-fn the_peaks_stay_within_the_handoffs_own_counts() {
-    peaks_within(CHIT, HANDOFF);
+fn at(share: f32, e: f64, u: f64, gap: (f32, f32)) -> Tape {
+    Tape::at(share, 0.6, Story { u, e, luxe: 1. }, gap)
 }
 
-/// The peaks are the handoff's own order, not a quiet walk of the matrix.
-#[test]
-fn the_matrix_reaches_the_handoffs_own_order_of_magnitude() {
-    peaks_reach(CHIT, HANDOFF);
+fn apart(a: V3, b: V3) -> f32 {
+    let off = sub(a, b);
+    dot(off, off).sqrt()
 }
 
-/// Chit's own resize contract: the twist count runs along the stock, so the long
-/// edge buys more of them, and the strip's rows are as many as the agents standing
-/// on it need, up to the handoff's own ceiling.
 #[test]
-fn a_longer_gap_twists_the_strip_more() {
-    let counted = counted();
-    let bench = |half| Bench::new(&counted, unit(), half, 1.);
-    assert!(twists(bench((116., 800.))) > twists(bench((116., 240.))));
-    assert_eq!(twists(bench((116., 20.))), 1);
-    assert_eq!(twists(bench((116., 20_000.))), 7);
-    assert_eq!(rows(bench((116., 800.))), 100);
-    // A strip with more agents on it than its length alone gives rows carries one
-    // row for each of them.
-    let crowded = census::census(&uniform(40, AgentStatus::Working));
-    assert_eq!(rows(Bench::new(&crowded, unit(), (116., 240.), 1.)), 40);
-    assert_eq!(rows(bench((116., 240.))), 33);
+fn a_frame_keeps_to_the_layers_budget() {
+    keeps_to_budget(5, 2_400, 11_000);
 }
 
-/// A blocked chit gains two square punches of its own, where every other chit is
-/// punched from its own row and the state its agent stands in.
+/// One side only: at the join the tape's left edge runs on into its right.
 #[test]
-fn a_blocked_chit_gains_two_square_punches() {
-    let cut = |status, row| {
-        (0..PUNCHES)
-            .filter(|&punch| punched(status, row, punch))
-            .collect::<Vec<_>>()
+fn the_tape_is_joined_with_half_a_turn_in_it() {
+    for gap in GAPS {
+        let tape = at(0.2, 0., 0., gap);
+        for v in [-1., -0.4, 0., 1.] {
+            let [last, on, first] =
+                [(0.999_99, v), (1., v), (0., -v)].map(|(s, v)| tape.point(s, v, 0.));
+            assert!(apart(last, on) < 0.1, "{v} breaks at the join in {gap:?}");
+            assert!(apart(on, first) < 0.1, "{v} at the join in {gap:?}");
+        }
+    }
+}
+
+#[test]
+fn a_chit_rides_once_round_without_a_jump() {
+    for gap in GAPS {
+        let ride = |step: usize| at(step as f32 / FRAMES as f32, 0., 0., gap).chit(3, 13);
+        let pace = at(0., 0., 0., gap).lap() / FRAMES as f32;
+        for step in 0..FRAMES {
+            let moved = apart(ride(step), ride(step + 1));
+            assert!(
+                moved < 2. * pace + 0.5,
+                "jumped {moved} at {step} in {gap:?}"
+            );
+        }
+        assert!(apart(ride(0), ride(FRAMES)) < 0.1);
+    }
+}
+
+#[test]
+fn no_two_agents_share_a_row() {
+    for gap in GAPS {
+        let tape = at(0., 0., 0., gap);
+        for n in [1, 13, 40] {
+            let mut rows: Vec<_> = (0..n).map(|j| tape.berth(j, n)).collect();
+            rows.dedup();
+            assert_eq!(rows.len(), n, "{n} in {gap:?}");
+        }
+    }
+}
+
+#[test]
+fn the_press_draws_back_and_then_meets_the_tape() {
+    let lift = |u| at(0.48, 1., u, GAPS[0]).lift();
+    assert!(lift(0.34) > 25., "no wind-up: {}", lift(0.34));
+    assert!(lift(0.5) < 1e-3, "short of the tape: {}", lift(0.5));
+    let wave = |u| {
+        let tape = at(0.48, 1., u, GAPS[0]);
+        (0..200).any(|n| tape.wave(n as f32 / 200.).abs() > 1.)
     };
-    assert_eq!(cut(AgentStatus::Blocked, 0), vec![2, 3]);
-    assert_eq!(cut(AgentStatus::Blocked, 7), vec![2, 3]);
-    // Every other state's punches are its row's and its state's, and two rows do
-    // not carry the same ones.
-    assert_ne!(cut(AgentStatus::Working, 0), cut(AgentStatus::Working, 3));
-    assert!(!cut(AgentStatus::Idle, 0).is_empty());
+    assert!(!wave(0.4) && wave(0.6), "the wave ran before the slam");
 }
 
-/// A longer panel twists the strip more, which is what the extra twists buy.
 #[test]
-fn a_longer_panel_twists_the_strip_more() {
-    let drawn = |h| frame(CHIT, 300., h, 3., &[], &shift(13));
-    assert!(vertices(&drawn(900.)) > vertices(&drawn(600.)));
+fn a_blocked_chit_has_holes_of_its_own() {
+    let blocked = Tape::holes(4, Some(AgentStatus::Blocked));
+    for row in 0..60 {
+        assert_eq!(Tape::holes(row, Some(AgentStatus::Blocked)), blocked);
+        assert_ne!(Tape::holes(row, Some(AgentStatus::Working)), blocked);
+        assert_ne!(Tape::holes(row, None), blocked);
+    }
 }
 
-/// Ornaments off keeps the whole frame: every draw the study makes is the
-/// machine, so a config that turns the furniture off leaves the figure as drawn.
 #[test]
-fn ornaments_off_keeps_the_floor_and_the_figure() {
-    let drawn = frame(CHIT, 232., 780., 3., &[], &shift(13));
+fn ornaments_off_drops_only_the_dust() {
+    let drawn = frame(5, 232., 780., 6.4, &[], &shift(13));
     let mut kept = drawn.clone();
     kept.retain_parts(AmbientOrnaments::None);
-    assert_eq!(kept, drawn);
-}
-
-/// The points every path of `drawn` is built from.
-fn vertices(drawn: &Frame) -> usize {
-    drawn
-        .draws
-        .iter()
-        .map(|draw| match draw {
-            Draw::Path { points, .. } => points.len(),
-            Draw::Quad { .. } => 0,
-        })
-        .sum()
+    let dropped = drawn.draws.len() - kept.draws.len();
+    assert!(dropped > 0 && dropped <= 26, "{dropped}");
 }

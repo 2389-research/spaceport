@@ -1,0 +1,36 @@
+{
+  "id": "chit",
+  "name": "Chit",
+  "lede": "A loop of punched tape runs round two reels and through a press. The press draws back and slams. A wave runs along the tape, foil peels away and the cut squares tumble out.",
+  "depth": [
+    "The tape is joined with half a turn in it, so it has only one side.",
+    "The holes are really cut through. You can see the reels and the far run in them.",
+    "Each agent rides the tape once round per loop. A blocked chit has two big holes of its own."
+  ],
+  "beats": [
+    [
+      "Press nips at the tape",
+      0
+    ],
+    [
+      "Press draws back",
+      5.3
+    ],
+    [
+      "Slam",
+      5.7
+    ],
+    [
+      "Wave runs both ways",
+      6.2
+    ],
+    [
+      "Foil curls off, squares fall",
+      7
+    ],
+    [
+      "Settled again",
+      9
+    ]
+  ]
+}
