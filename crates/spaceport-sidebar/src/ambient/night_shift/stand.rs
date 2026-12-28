@@ -9,7 +9,7 @@
 use super::super::{
     draw::Ink,
     space::{Cover, Finish, Pose, Space, V3, add, round, scale, unit},
-    stage::TAU,
+    stage::{TAU, ramp},
 };
 use super::{
     bench::Bench,
@@ -128,6 +128,12 @@ pub(super) fn finish(ink: Ink, face: f32, edge: f32, width: f32) -> Finish {
         edge,
         width,
     }
+}
+
+/// How far a beat that rises from `from` to `up` and falls from `down` to `to`
+/// has got at `t`, in 0..1: the shape most of the family's stories are timed by.
+pub(super) fn hold(t: f32, (from, up): (f32, f32), (down, to): (f32, f32)) -> f32 {
+    ramp(from, up, t) * (1. - ramp(down, to, t))
 }
 
 /// A plate cut to `outline` on `pose`'s own plane and `z` thick, the nearer face
