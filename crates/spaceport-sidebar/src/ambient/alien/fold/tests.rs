@@ -1,10 +1,12 @@
-//! Fold Engine's figure as the review app measures it: the sink's depth follows
-//! the control, the mesh keeps to the gap the rows leave, a gap too short for it
-//! keeps only the floor, and its peaks stay near the handoff's.
+//! Fold Engine's figure as the review app measures it: it keeps to the gap the
+//! rows leave, a gap too short for it keeps only the floor, and a frame keeps to
+//! the layer's budget. The sheet is checked as a solid: shut it has no gap, the
+//! route's two ends meet, and nothing in it jumps.
 
 use super::super::{StageKind, frame};
 use super::*;
 use crate::ambient::draw::{Draw, Part};
+use crate::ambient::space::dot;
 use crate::ambient::stage::stage;
 use crate::ambient::{FLOOR, LOOP};
 
@@ -40,23 +42,6 @@ fn the_same_instant_draws_the_same_frame_and_the_loop_closes() {
         let once = frame(STUDY, 240., 640., t, &bands, 0.5, false);
         assert_eq!(once, frame(STUDY, 240., 640., t, &bands, 0.5, false));
         assert_eq!(once, frame(STUDY, 240., 640., t + LOOP, &bands, 0.5, false));
-    }
-}
-
-#[test]
-fn the_probe_falls_and_the_control_deepens_the_well() {
-    let panel = frame(STUDY, 240., 640., 0., &[], 0.5, false);
-    assert_ne!(panel, frame(STUDY, 240., 640., 3., &[], 0.5, false));
-    // A stronger pull holds the surface lower at the well's middle, and the
-    // panel's y grows downward, so the surface's y grows with the control.
-    assert!(warp(0., 1., 0., 0.).1 > warp(0., -1., 0., 0.).1);
-}
-
-#[test]
-fn the_well_is_deepest_at_its_middle() {
-    let middle = warp(0., 0.5, 0., 0.).1;
-    for (a, b) in [(1., 0.), (0., 1.), (-1., 1.)] {
-        assert!(middle > warp(0., 0.5, a, b).1, "({a}, {b})");
     }
 }
 
@@ -126,42 +111,102 @@ fn a_gap_too_short_for_a_figure_keeps_only_the_floor() {
     }
 }
 
-#[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    // `counts.json` in the handoff, at the neutral setting: the most this
-    // study draws in any of the review app's frames.
-    const PEAK_COMMANDS: usize = 744;
-    const QUADS: usize = 577;
-    const PATHS: usize = 167;
-    const POINTS: usize = 4143;
+/// How far apart two stage points are.
+fn apart(a: V3, b: V3) -> f32 {
+    let gap = sub(a, b);
+    dot(gap, gap).sqrt()
+}
 
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
+/// The corners of a cell, on the stage.
+fn corners(cell: &Pose) -> [V3; SIDES] {
+    core::array::from_fn(|k| cell.place(round(CORNER, STEP * (k as f32 + 0.5), 0.)))
+}
+
+/// The point of the design: the ends of the route are the width of the chart
+/// apart while it is flat, and the same place once it is shut.
+#[test]
+fn folding_the_sheet_brings_the_ends_of_the_route_together() {
+    let flat = Engine::at(0., 0.);
+    assert!(apart(flat.end(0, 0.), flat.end(1, 0.)) > 150.);
+    for t in [SHUTS, 0.55, 0.69] {
+        let shut = Engine::at(t, 0.);
+        let gap = apart(shut.end(0, 0.), shut.end(1, 0.));
+        assert!(gap < 0.05, "the ends are {gap} apart at {t}");
+    }
+}
+
+/// Shut, the sheet is a solid with no gap in it: every corner of every cell is
+/// also a corner of two others, and every cell stands as far from the middle.
+#[test]
+fn the_shut_sheet_has_no_gap_in_it() {
+    let shut = Engine::at(0.6, 0.);
+    let cells: Vec<Pose> = shut.cells.iter().flatten().copied().collect();
+    for (n, cell) in cells.iter().enumerate() {
+        let reach = apart(cell.place([0.; 3]), shut.middle);
+        assert!((reach - 1.113_52 * SIDE).abs() < 0.05, "cell {n}: {reach}");
+        for corner in corners(cell) {
+            let met = cells
+                .iter()
+                .flat_map(corners)
+                .filter(|&other| apart(corner, other) < 0.05)
+                .count();
+            assert_eq!(met, 3, "a corner of cell {n}");
+        }
+    }
+}
+
+/// No crease, no cell and no probe jumps, across the loop's seam or anywhere
+/// else. The halves have changed places by then, so a cell is matched with the
+/// one that stands where it did.
+#[test]
+fn nothing_jumps_from_one_frame_to_the_next() {
+    const FRAMES: usize = 720;
+    for step in 0..FRAMES {
+        let now = Engine::at(step as f32 / FRAMES as f32, 0.);
+        let next = Engine::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0.);
+        let swapped = usize::from(step + 1 == FRAMES);
+        for half in 0..2 {
+            for n in 0..CELLS {
+                let (a, b) = (now.cells[half][n], next.cells[half ^ swapped][n]);
+                let moved = apart(a.place([0.; 3]), b.place([0.; 3]));
+                assert!(moved < 7., "cell {n} moved {moved} at frame {step}");
+            }
+        }
+        let moved = apart(now.berth(), next.berth());
+        assert!(moved < 9., "the probe moved {moved} at frame {step}");
+    }
+}
+
+/// The review control still sets how deep the well is.
+#[test]
+fn the_control_deepens_the_well() {
+    assert!(Engine::at(0., 1.).pull > Engine::at(0., -1.).pull);
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded: the most
+/// shapes and points in any panel the review app checks.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
+    const DRAWS: usize = 1_400;
+    const POINTS: usize = 6_000;
+    let (mut most, mut longest) = (0, 0);
     for (w, h) in SIZES {
         for bands in occupancies(h) {
             for k in 0..96 {
                 let frame = frame(STUDY, w, h, k as f32 / 8., &bands, 0.5, false);
-                let (mut drawn, mut vertices) = (0, 0);
-                for draw in &frame.draws {
-                    if let Draw::Path { points, .. } = draw {
-                        drawn += 1;
-                        vertices += points.len();
-                    }
-                }
-                peak = peak.max(frame.draws.len());
-                quads = quads.max(frame.draws.len() - drawn);
-                paths = paths.max(drawn);
-                points = points.max(vertices);
+                let points: usize = frame
+                    .draws
+                    .iter()
+                    .map(|draw| match draw {
+                        Draw::Path { points, .. } => points.len(),
+                        Draw::Quad { .. } => 0,
+                    })
+                    .sum();
+                most = most.max(frame.draws.len());
+                longest = longest.max(points);
             }
         }
     }
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.25,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(paths, PATHS);
-    near(points, POINTS);
+    assert!(most <= DRAWS, "{most} draws");
+    assert!(longest <= POINTS, "{longest} points");
 }

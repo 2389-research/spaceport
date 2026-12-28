@@ -1,6 +1,8 @@
 //! Flux Stack's figure as the review app measures it: the same instant always
 //! draws the same frame, the figure keeps to the gap the rows leave, a gap too
-//! short for it keeps only the floor, and its peaks stay near the handoff's.
+//! short for it keeps only the floor, and a frame keeps to the layer's budget.
+//! The decks are checked as solids: shut they make one window, and none ever
+//! passes through the next.
 
 use super::super::{StageKind, frame};
 use super::*;
@@ -138,43 +140,89 @@ fn nothing_shows_more_than_the_ambient_layers_ceiling() {
     }
 }
 
+/// The point of the design: whenever the stack is shut, the breaks in all six
+/// decks stand in one line before the viewer.
 #[test]
-#[ignore = "the review app's whole matrix; run with --ignored"]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    // `counts.json` in the handoff, at the neutral setting: the most this
-    // study draws in any of the review app's frames.
-    const PEAK_COMMANDS: usize = 998;
-    const QUADS: usize = 447;
-    const PATHS: usize = 551;
-    const POINTS: usize = 4868;
+fn the_shut_stack_has_one_window_through_every_deck() {
+    let mut shut = 0;
+    for step in 0..1200 {
+        let stack = Stack::at(step as f32 / 1200., 0.);
+        if stack.window < 1. {
+            continue;
+        }
+        shut += 1;
+        for (deck, turn) in stack.turns.iter().enumerate() {
+            let turned = (turn / TAU).abs();
+            let off = (turned - turned.round()).abs();
+            assert!(off < 1e-3, "deck {deck} is {off} of a turn out");
+        }
+        for pair in stack.heights.windows(2) {
+            assert!((pair[1] - pair[0] - SHUT).abs() < 1e-3, "{pair:?}");
+        }
+    }
+    assert!(shut > 250, "the stack was shut for {shut} steps");
+}
 
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
+/// No deck passes through the next, whatever the review control does to the
+/// spacing, and every one stands clear of its neighbours once the stack opens.
+#[test]
+fn the_decks_never_pass_through_each_other() {
+    for m in [-1., 0., 1.] {
+        for step in 0..720 {
+            let stack = Stack::at(step as f32 / 720., m);
+            for pair in stack.heights.windows(2) {
+                assert!(pair[1] - pair[0] > 2. * HALF_HEIGHT, "{pair:?} at {step}");
+            }
+        }
+        let open = Stack::at(0., m);
+        for pair in open.heights.windows(2) {
+            assert!(pair[1] - pair[0] > SHUT + 15., "{pair:?}");
+        }
+    }
+}
+
+/// No deck jumps, across the loop's seam or as it lands and parts.
+#[test]
+fn no_deck_jumps_from_one_frame_to_the_next() {
+    const FRAMES: usize = 720;
+    for step in 0..FRAMES {
+        let now = Stack::at(step as f32 / FRAMES as f32, 0.);
+        let next = Stack::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0.);
+        for deck in 0..DECKS {
+            let fell = (now.heights[deck] - next.heights[deck]).abs();
+            assert!(fell < 4., "deck {deck} moved {fell} at {step}");
+            // A whole turn is where it started.
+            let spun = (now.turns[deck] - next.turns[deck]).cos().acos();
+            assert!(spun < 0.05, "deck {deck} turned {spun} at {step}");
+        }
+        assert!((now.window - next.window).abs() < 0.06, "at {step}");
+    }
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded: the most
+/// shapes and points in any panel the review app checks.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
+    const DRAWS: usize = 2_300;
+    const POINTS: usize = 11_000;
+    let (mut most, mut longest) = (0, 0);
     for (w, h) in SIZES {
         for bands in occupancies(h) {
             for k in 0..96 {
                 let frame = frame(STUDY, w, h, k as f32 / 8., &bands, 0.5, false);
-                let (mut drawn, mut vertices) = (0, 0);
-                for draw in &frame.draws {
-                    if let Draw::Path { points, .. } = draw {
-                        drawn += 1;
-                        vertices += points.len();
-                    }
-                }
-                peak = peak.max(frame.draws.len());
-                quads = quads.max(frame.draws.len() - drawn);
-                paths = paths.max(drawn);
-                points = points.max(vertices);
+                let points: usize = frame
+                    .draws
+                    .iter()
+                    .map(|draw| match draw {
+                        Draw::Path { points, .. } => points.len(),
+                        Draw::Quad { .. } => 0,
+                    })
+                    .sum();
+                most = most.max(frame.draws.len());
+                longest = longest.max(points);
             }
         }
     }
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.25,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(paths, PATHS);
-    near(points, POINTS);
+    assert!(most <= DRAWS, "{most} draws");
+    assert!(longest <= POINTS, "{longest} points");
 }

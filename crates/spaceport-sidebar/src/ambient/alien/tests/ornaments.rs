@@ -26,10 +26,14 @@ const PREAMBLE: [Part; 6] = [
 const MANIFEST: [(usize, &str, &[Part]); 10] = [
     (0, "Phase Lock", &[Part::Plate, Part::Hud, Part::Atmosphere]),
     (1, "Xenotype", &[Part::Plate, Part::Atmosphere]),
-    (2, "Fold Engine", &[Part::Plate, Part::Hud]),
-    (3, "Rosetta", &[Part::Plate, Part::Hud]),
-    (4, "Intercept", &[Part::Plate, Part::Hud]),
-    (5, "Flux Stack", &[Part::Plate, Part::Hud]),
+    (
+        2,
+        "Fold Engine",
+        &[Part::Plate, Part::Hud, Part::Atmosphere],
+    ),
+    (3, "Rosetta", &[Part::Plate, Part::Hud, Part::Atmosphere]),
+    (4, "Intercept", &[Part::Hud, Part::Atmosphere]),
+    (5, "Flux Stack", &[Part::Plate, Part::Atmosphere]),
     (6, "Sideband", &[Part::Plate]),
     (7, "Hypercage", &[Part::Plate, Part::Hud]),
     (8, "Mind Map", &[Part::Plate]),

@@ -1,157 +1,342 @@
-//! Rosetta: a vertical writing system resolves into one large, shifting
-//! ideograph, and the keys around it show fragments of its construction.
+//! Rosetta: one heap of beams that is three different words. Ten beams hang in
+//! space with nothing between them in common, until the heap turns to the one
+//! side from which they line up, and a single ideograph stands there. It holds,
+//! comes apart, turns over, and lines up again as the next word. Two drums of
+//! smaller glyphs turn above and below it, slowing while a word is held.
 //!
-//! The address columns drift on the loop's clock while the seal holds the
-//! middle, so the glyphs round it read as the parts the mark is built from; the
-//! cipher key sets the seal's width and which glyphs the columns carry.
+//! A word is only a word from where the viewer stands. Each beam's two ends lie
+//! at depths of their own along the lines of sight through the glyph's corners,
+//! so a corner two beams share is one point to the eye and two in space. The
+//! camera and the light are [`space`](super::super::space)'s.
 
 use super::super::{
-    draw::{G, Ink, Part, Sweep},
-    stage::clamp,
+    draw::{G, Ink, Part},
+    space::{Cover, Finish, Pose, Space, V3, add, dot, round, scale, sub},
+    stage::{TAU, clamp, fract, hash, pulse, ramp},
 };
 use core::f32::consts::PI;
 
-/// The address columns either side of the seal, and the glyphs down each.
-const COLUMNS: i32 = 4;
-const GLYPHS: i32 = 19;
-/// The rules down the panel either side of the seal, and the studs on each.
-const RAILS: [f32; 2] = [-1., 1.];
-const STUDS: i32 = 11;
-/// The cipher keys the control picks between: eleven, the middle one at rest.
-const KEYS: f32 = 5.;
-/// The seal's half-width at rest, and what the key adds to it.
-const SEAL_WIDTH: f32 = 36.;
-const SEAL_SPREAD: f32 = 6.;
+/// The words, and the beams each one is made of.
+const WORDS: usize = 3;
+const BEAMS: usize = 10;
+/// One stroke of a word: where it starts and ends, as shares of the word's half
+/// size across and down.
+type Stroke = [[f32; 2]; 2];
 
-/// The seal's chain, each hinge as a share of the seal's width and its own
-/// height: out to one flank, back through the middle, then down and round the
-/// other side to where it started.
-const CHAIN: [[f32; 2]; 11] = [
-    [0., -60.],
-    [1., -38.],
-    [0., -18.],
-    [-1., -38.],
-    [0., -60.],
-    [0., 50.],
-    [1., 26.],
-    [1., -9.],
-    [-1., 34.],
-    [-1., 5.],
-    [0., -18.],
+/// The three words: the seal, the eye in its gate, and the glass.
+const SCRIPT: [[Stroke; BEAMS]; WORDS] = [
+    [
+        [[0., -1.], [0.8, -0.62]],
+        [[0.8, -0.62], [0., -0.26]],
+        [[0., -0.26], [-0.8, -0.62]],
+        [[-0.8, -0.62], [0., -1.]],
+        [[0., -1.], [0., 1.]],
+        [[0., 1.], [0.8, 0.5]],
+        [[0.8, 0.5], [0.8, -0.12]],
+        [[0.8, -0.12], [-0.8, 0.66]],
+        [[-0.8, 0.66], [-0.8, 0.1]],
+        [[-0.8, 0.1], [0., -0.26]],
+    ],
+    [
+        [[0., -1.], [0.8, -0.42]],
+        [[0.8, -0.42], [0.8, 1.]],
+        [[-0.8, 1.], [-0.8, -0.42]],
+        [[-0.8, -0.42], [0., -1.]],
+        [[0., 0.42], [0., 1.]],
+        [[0., -0.46], [0.44, 0.]],
+        [[0.44, 0.], [0., 0.42]],
+        [[0., 0.42], [-0.44, 0.]],
+        [[-0.44, 0.], [0., -0.46]],
+        [[-0.8, 1.], [0.8, 1.]],
+    ],
+    [
+        [[-0.8, -1.], [0.8, -1.]],
+        [[0.8, -1.], [0., 0.]],
+        [[0., 0.], [-0.8, -1.]],
+        [[-0.8, 0.12], [-0.8, -0.46]],
+        [[0., 0.], [0., 0.6]],
+        [[0.8, 0.46], [0.8, -0.12]],
+        [[0.8, 1.], [0., 0.]],
+        [[0., 0.], [-0.8, 1.]],
+        [[-0.8, 1.], [0.8, 1.]],
+        [[0., -0.6], [0., -1.]],
+    ],
 ];
+/// The axis the heap turns over about on its way out of each word.
+const AXES: [V3; WORDS] = [[0., 1., 0.], [0.8, 0.6, 0.], [-0.6, 0.8, 0.]];
+/// Half a word's size on the stage, half a beam's thickness, and how far before
+/// or behind the middle a beam's end may stand.
+const HALF: (f32, f32) = (76., 68.);
+const THICK: f32 = 4.2;
+const DEPTH: f32 = 64.;
+/// How far the camera stands from the middle of the stage: what a line of sight
+/// is measured along.
+const EYE: f32 = 340.;
+/// How much of the loop a word is held either side of its middle.
+const HOLD: f32 = 0.07;
+
+/// The drums: their radius, how far each stands from the middle, and the
+/// tablets round one.
+const DRUM: f32 = 88.;
+const LEVEL: f32 = 95.;
+const TABLETS: usize = 18;
+/// The glyphs rising behind the heap.
+const RISING: usize = 46;
 
 pub(super) fn plot(g: &mut G) {
-    let (q, m) = (g.q, g.m);
-    let key = key(m);
-    g.part(Part::Hud, |g| columns(g, q, key));
-    g.part(Part::Plate, |g| {
-        g.corners((0., 0.), (115., 150.), 12., 0.58, Ink::Primary);
-    });
-    g.part(Part::Plate, rails);
-    seal(g, q, m);
-    crossing(g, q, key);
+    let heap = Heap::at(g.t, g.m);
+    let mut space = Space::behind(heap.covers());
+    heap.rising(&mut space);
+    heap.drums(&mut space);
+    heap.beams(&mut space);
+    heap.word(&mut space);
+    space.draw(g);
 }
 
-/// The cipher key the control selects: the middle key at the control's rest.
-fn key(m: f32) -> i32 {
-    (KEYS * (m + 1.)).floor() as i32
+/// The heap at one instant: both ends of every beam, and how nearly they line
+/// up.
+struct Heap {
+    t: f32,
+    q: f32,
+    /// The word last lined up, or lining up now, and how firmly it is held.
+    word: usize,
+    held: f32,
+    beams: [[V3; 2]; BEAMS],
 }
 
-/// The machine alphabet: every address column's glyphs drift on the loop's
-/// clock, fading in outside the frame the seal sits in.
-fn columns(g: &mut G, q: f32, key: i32) {
-    for j in -COLUMNS..=COLUMNS {
-        for n in 0..GLYPHS {
-            let y = -126. + 14. * n as f32 + 5. * (q + j as f32 * 0.72).sin();
-            let x = 21. * j as f32;
-            // How far this address stands outside the seal's frame: the middle
-            // of the panel keeps its glyphs to the figure.
-            let f = clamp(((y.abs() / 1.26).max(x.abs()) - 48.) / 23.);
-            if f <= 0. {
+impl Heap {
+    /// `t` of the way through the loop, with the review control at `m`.
+    fn at(t: f32, m: f32) -> Self {
+        let q = TAU * t;
+        // Each word has a third of the loop, and is held at the middle of it.
+        let since = WORDS as f32 * fract(t - 0.5 / WORDS as f32);
+        let last = (since as usize).min(WORDS - 1);
+        let hold = HOLD * WORDS as f32;
+        let gone = clamp((since - last as f32 - hold) / (1. - 2. * hold));
+        let next = (last + 1) % WORDS;
+        // The heap turns right over between two words, and sways through one so
+        // the beams drift in and out of line.
+        let over = gone * gone * gone * (gone * (6. * gone - 15.) + 10.);
+        let pose = Pose::FRONT
+            .turned([0., 1., 0.], 0.07 * (3. * q).sin() + 0.45 * m)
+            .turned(AXES[last], TAU * over);
+        let beams = core::array::from_fn(|beam| {
+            let late = 0.05 * beam as f32;
+            let moved = ramp(0.1 + late, 0.45 + late, gone);
+            core::array::from_fn(|end| {
+                let (from, to) = (sighted(last, beam, end), sighted(next, beam, end));
+                pose.place(add(from, scale(sub(to, from), moved)))
+            })
+        });
+        let near = (since - since.round()) / hold;
+        Self {
+            t,
+            q,
+            word: since.round() as usize % WORDS,
+            held: 1. - ramp(0.6, 1.15, near.abs()),
+            beams,
+        }
+    }
+
+    /// Every beam hides what is behind the side of it that faces the camera.
+    fn covers(&self) -> Vec<Cover> {
+        self.beams
+            .iter()
+            .map(|&[from, to]| {
+                let (pose, half) = laid(from, to);
+                let (broad, side) = (
+                    pose.turned([1., 0., 0.], PI / 2.),
+                    pose.turned([0., 1., 0.], PI / 2.),
+                );
+                let toward = |pose: &Pose| dot(pose.facing(), [0., 0., 1.]).abs();
+                if toward(&broad) > toward(&side) {
+                    Cover::Panel {
+                        pose: broad,
+                        half: (THICK, half),
+                    }
+                } else {
+                    Cover::Panel {
+                        pose: side,
+                        half: (half, THICK),
+                    }
+                }
+            })
+            .collect()
+    }
+
+    /// The ten beams: square bars, banded near each end, brighter while they
+    /// spell something.
+    fn beams(&self, space: &mut Space) {
+        for (n, &[from, to]) in self.beams.iter().enumerate() {
+            let (pose, half) = laid(from, to);
+            if half < 0.5 {
                 continue;
             }
-            let a = 0.48 * f * (0.68 + 0.32 * (q * 2. + j as f32 + n as f32 * 0.7).sin());
-            g.rune(
-                (x, y),
-                4.8 + 1.2 * (n as f32).cos(),
-                n * 7 + key + j * 11,
-                a,
-                if j % 3 == 0 { Ink::Muted } else { Ink::Primary },
-                0.,
-            );
+            let ink = if n % 5 == 4 { Ink::Muted } else { Ink::Primary };
+            let bar = [THICK, THICK, half];
+            let finish = Finish {
+                ink,
+                face: 0.22,
+                edge: 0.44 + 0.16 * self.held,
+                width: 1.2,
+            };
+            space.block(&pose, bar, finish);
+            for end in [-1., 1.] {
+                let band = pose.moved([0., 0., end * (half - 7.)]);
+                let collar = [THICK + 1.2, THICK + 1.2, 1.6];
+                let ink = if ink == Ink::Primary {
+                    Ink::Muted
+                } else {
+                    Ink::Primary
+                };
+                let finish = Finish {
+                    ink,
+                    face: 0.2,
+                    edge: 0.4,
+                    width: 0.8,
+                };
+                space.block(&band, collar, finish);
+            }
+            let ends = [pose.place([0., 0., -half]), pose.place([0., 0., half])];
+            for end in ends {
+                space.lamp(end, 5. + 4. * self.held, 0.2 + 0.36 * self.held, Ink::Muted);
+            }
+            // Loose, each beam trails light along its own line.
+            let loose = 1. - self.held;
+            let way = sub(ends[1], ends[0]);
+            let f = fract(3. * self.t + 0.37 * n as f32);
+            let spark = add(ends[0], scale(way, f));
+            space.lamp(spark, 6., 0.5 * loose * (PI * f).sin(), ink);
         }
+    }
+
+    /// The word itself, burning through the beams while they are in line.
+    fn word(&self, space: &mut Space) {
+        if self.held <= 0. {
+            return;
+        }
+        let gone = clamp(0.5 + 0.5 * (3. * self.q).sin());
+        space.inside(|space| {
+            for (n, &stroke) in SCRIPT[self.word].iter().enumerate() {
+                let line = stroke.map(|[x, y]| on_sight([x * HALF.0, y * HALF.1], DEPTH));
+                let lit = self.held * (0.75 + 0.25 * (3. * self.q + n as f32).cos());
+                space.line(&line, 0.1 * lit, 13., Ink::Primary);
+                space.line(&line, 0.55 * lit, 1.8, Ink::Primary);
+            }
+            // A reading line crosses the word once while it is held.
+            let y = HALF.1 * 1.25 * (2. * gone - 1.);
+            let across = [-1., 1.].map(|side| on_sight([side * 0.95 * HALF.0, y], DEPTH));
+            space.line(&across, 0.5 * self.held, 1.4, Ink::Muted);
+            space.line(&across, 0.1 * self.held, 7., Ink::Muted);
+            let glint = on_sight([0., y], DEPTH);
+            space.lamp(glint, 7., 0.5 * self.held, Ink::Muted);
+        });
+    }
+
+    /// The two drums of glyphs, one over the heap and one under it, turning
+    /// against each other.
+    fn drums(&self, space: &mut Space) {
+        // Quick while the heap is loose, and nearly still while a word is held.
+        let turn = self.q + 0.29 * (3. * self.q).sin();
+        for (drum, side) in [-1., 1.].into_iter().enumerate() {
+            let ring = Pose::FRONT
+                .moved([0., side * LEVEL, 0.])
+                .turned([1., 0., 0.], PI / 2.);
+            space.part(Part::Plate, |space| {
+                for (r, a) in [(DRUM - 5., 0.3), (DRUM + 5., 0.42)] {
+                    let level = (r, side * 9.);
+                    space.arc(&ring, level, (0., TAU), a, 1., Ink::Primary);
+                }
+                for tick in 0..TABLETS * 2 {
+                    let p = TAU * tick as f32 / (TABLETS * 2) as f32;
+                    let ends = [DRUM - 5., DRUM + 5.].map(|r| ring.place(round(r, p, side * 9.)));
+                    space.line(&ends, 0.3, 0.8, Ink::Primary);
+                }
+            });
+            space.part(Part::Hud, |space| {
+                for n in 0..TABLETS {
+                    // Half a tablet round, so one faces the viewer dead on as each word
+                    // is held.
+                    let p = side * turn + TAU * (n as f32 + 0.5) / TABLETS as f32;
+                    self.tablet(space, side * LEVEL, p, 5 * n + 7 * drum);
+                }
+            });
+        }
+    }
+
+    /// One tablet of a drum, `p` round it at the height `y`, engraved on both
+    /// sides. The one passing the viewer lights while a word is held.
+    fn tablet(&self, space: &mut Space, y: f32, p: f32, id: usize) {
+        let pose = Pose::FRONT
+            .moved([DRUM * p.cos(), y, DRUM * p.sin()])
+            .turned([0., 1., 0.], PI / 2. - p);
+        let front = pulse(2.6 * (p - PI / 2.).cos().acos());
+        let lit = front * self.held;
+        let ink = if front > 0.5 || id.is_multiple_of(6) {
+            Ink::Muted
+        } else {
+            Ink::Primary
+        };
+        let finish = Finish {
+            ink,
+            face: 0.18,
+            edge: 0.36 + 0.24 * lit,
+            width: 0.9,
+        };
+        space.block(&pose, [9., 8., 1.4], finish);
+        for side in [-1., 1.] {
+            let at = [0., 0., side * 1.8];
+            if space.sees(pose.place(at), scale(pose.facing(), side)) {
+                space.rune(&pose, at, (5.2, 0.), id, 0.5 + 0.1 * front, ink);
+            }
+        }
+        if lit > 0.05 {
+            space.lamp(pose.place([0., 0., 3.]), 13., 0.4 * lit, Ink::Muted);
+        }
+    }
+
+    /// Loose glyphs rising through the room behind the heap and to its sides.
+    fn rising(&self, space: &mut Space) {
+        space.part(Part::Atmosphere, |space| {
+            for n in 0..RISING {
+                let seed = |k: i32| hash(n as i32, k + 60);
+                let turns = if n % 3 == 0 { 2. } else { 1. };
+                let up = fract(seed(1) + turns * self.t);
+                let x = 230. * (seed(2) - 0.5);
+                let at = [x, 120. - 240. * up, -95. + 70. * seed(3)];
+                let pose = Pose::FRONT
+                    .moved(at)
+                    .turned([0., 1., 0.], 0.8 * (self.q + TAU * seed(4)).sin());
+                let a = 0.55 * (PI * up).sin();
+                let ink = if n % 4 == 0 { Ink::Muted } else { Ink::Primary };
+                space.rune(&pose, [0.; 3], (4. + 2.4 * seed(5), 0.), n, a, ink);
+            }
+        });
     }
 }
 
-/// The rules either side of the seal, each carrying its studs: the scales the
-/// mark is measured against.
-fn rails(g: &mut G) {
-    for side in RAILS {
-        g.line(
-            (65. * side, -103.),
-            (65. * side, 101.),
-            0.33,
-            0.9,
-            Ink::Primary,
-        );
-        for k in 0..STUDS {
-            g.rect(
-                (63. * side - 1., 80. - k as f32 * 16.),
-                (3., 5.),
-                0.51,
-                Ink::Muted,
-            );
-        }
-    }
+/// A beam between two points: its pose about its own middle, its Z axis along
+/// it, and half its length.
+fn laid(from: V3, to: V3) -> (Pose, f32) {
+    let way = sub(to, from);
+    let half = 0.5 * dot(way, way).sqrt();
+    (Pose::along(from, to).moved([0., 0., half]), half)
 }
 
-/// The seal itself: its chain of returns, the two arcs hinged off it, and the
-/// shadow the chain casts under itself.
-fn seal(g: &mut G, q: f32, m: f32) {
-    let chain = chain(q, m);
-    g.ray(&chain, 0.59, 2.9, Ink::Primary);
-    let shadow: Vec<(f32, f32)> = chain.iter().map(|(x, y)| (x + 4., y + 1.)).collect();
-    g.path(&shadow, 0.32, 1., Ink::Primary);
-    for start in [-PI * 0.5, PI * 0.5] {
-        g.arc(
-            (0., 0.),
-            48.,
-            Sweep::of(start + q, 1.6).squashed(1.28),
-            0.54,
-            1.18,
-            Ink::Muted,
-        );
-    }
+/// Where end `end` of beam `beam` stands to spell its stroke of word `word`.
+fn sighted(word: usize, beam: usize, end: usize) -> V3 {
+    let [x, y] = SCRIPT[word][beam][end];
+    // One end stands before the middle and the other behind it, so every beam
+    // runs through the depth of the heap.
+    let side = if end == 0 { 1. } else { -1. };
+    let deep = 0.2 + 0.8 * hash((beam * 2 + end) as i32, word as i32 + 5);
+    on_sight([x * HALF.0, y * HALF.1], side * DEPTH * deep)
 }
 
-/// The weight the mark rides, the lamp over it, and the two glyphs that name
-/// the cipher key.
-fn crossing(g: &mut G, q: f32, key: i32) {
-    let y = 57. * (2. * q).sin();
-    g.line((-55., y), (55., y), 0.44, 1.15, Ink::Muted);
-    g.light((0., y), 10., 0.6, Ink::Muted);
-    g.part(Part::Hud, |g| {
-        for (side, id) in [(-1., key + 6), (1., key + 2)] {
-            g.rune((side * 25., 53.), 6., id, 0.58, Ink::Muted, 0.);
-        }
-    });
-}
-
-/// The seal's chain on the loop's clock: each hinge sways by the share of the
-/// key's width it stands at.
-fn chain(q: f32, m: f32) -> Vec<(f32, f32)> {
-    let width = SEAL_WIDTH + SEAL_SPREAD * m;
-    CHAIN
-        .iter()
-        .enumerate()
-        .map(|(i, [x, y])| {
-            let i = i as f32;
-            (
-                x * width * (0.85 + 0.15 * (q + i).cos()),
-                y + 4. * (q + i * 3.).sin(),
-            )
-        })
-        .collect()
+/// The point `z` toward the viewer that is seen at the panel's point `(x, y)`.
+fn on_sight([x, y]: [f32; 2], z: f32) -> V3 {
+    let near = (EYE - z) / EYE;
+    [x * near, y * near, z]
 }
 
 #[cfg(test)]

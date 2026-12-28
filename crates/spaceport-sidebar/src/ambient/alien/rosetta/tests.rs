@@ -1,6 +1,8 @@
 //! Rosetta's figure as the review app measures it: the same instant always
 //! draws the same frame, the figure keeps to the gap the rows leave, a gap too
-//! short for it keeps only the floor, and its peaks stay near the handoff's.
+//! short for it keeps only the floor, and a frame keeps to the layer's budget.
+//! The beams are checked as the words they spell: in line for the eye and apart
+//! in space while one is held, and scattered between two.
 
 use super::super::{StageKind, frame};
 use super::*;
@@ -138,43 +140,104 @@ fn nothing_shows_more_than_the_ambient_layers_ceiling() {
     }
 }
 
-#[test]
-#[ignore = "the review app's whole matrix; run with --ignored"]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    // `counts.json` in the handoff, at the neutral setting: the most this
-    // study draws in any of the review app's frames.
-    const PEAK_COMMANDS: usize = 736;
-    const QUADS: usize = 503;
-    const PATHS: usize = 233;
-    const POINTS: usize = 2010;
+/// How far apart two stage points are.
+fn apart(a: V3, b: V3) -> f32 {
+    let gap = sub(a, b);
+    dot(gap, gap).sqrt()
+}
 
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
+/// Where the camera sees a stage point.
+fn seen(p: V3) -> [f32; 2] {
+    let near = EYE / (EYE - p[2]);
+    [p[0] * near, p[1] * near]
+}
+
+/// The point of the design: held, every beam's end is seen at its corner of the
+/// word, and beams that share a corner are still apart in space.
+#[test]
+fn a_held_word_lines_up_for_the_eye_and_not_in_space() {
+    for (word, strokes) in SCRIPT.iter().enumerate() {
+        let heap = Heap::at((word as f32 + 0.5) / WORDS as f32, 0.);
+        assert_eq!((heap.word, heap.held), (word, 1.));
+        let ends: Vec<([f32; 2], V3)> = (0..BEAMS)
+            .flat_map(|beam| [0, 1].map(|end| (strokes[beam][end], heap.beams[beam][end])))
+            .collect();
+        let mut shared = 0;
+        for (n, &([x, y], at)) in ends.iter().enumerate() {
+            let eye = seen(at);
+            let off = (eye[0] - x * HALF.0).hypot(eye[1] - y * HALF.1);
+            assert!(
+                off < 0.1,
+                "word {word}: an end is seen {off} from its corner"
+            );
+            for &(corner, other) in &ends[n + 1..] {
+                if corner == [x, y] {
+                    shared += 1;
+                    assert!(apart(at, other) > 0.5, "word {word}: two ends touch");
+                }
+            }
+        }
+        assert!(shared > 5, "word {word} has {shared} shared corners");
+    }
+}
+
+/// Between two words the ends that spelt the last one are scattered.
+#[test]
+fn a_loose_heap_spells_nothing() {
+    for (word, strokes) in SCRIPT.iter().enumerate() {
+        let heap = Heap::at((word + 1) as f32 / WORDS as f32, 0.);
+        assert_eq!(heap.held, 0.);
+        let strayed = (0..BEAMS)
+            .filter(|&beam| {
+                let [x, y] = strokes[beam][0];
+                let eye = seen(heap.beams[beam][0]);
+                (eye[0] - x * HALF.0).hypot(eye[1] - y * HALF.1) > 20.
+            })
+            .count();
+        assert!(strayed > BEAMS / 2, "{strayed} ends strayed after {word}");
+    }
+}
+
+/// No beam jumps, across the loop's seam or between two words.
+#[test]
+fn no_beam_jumps_from_one_frame_to_the_next() {
+    const FRAMES: usize = 720;
+    for step in 0..FRAMES {
+        let now = Heap::at(step as f32 / FRAMES as f32, 0.);
+        let next = Heap::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0.);
+        for (n, (a, b)) in now.beams.iter().zip(&next.beams).enumerate() {
+            for end in 0..2 {
+                let moved = apart(a[end], b[end]);
+                assert!(moved < 12., "beam {n} moved {moved} at frame {step}");
+            }
+        }
+    }
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded: the most
+/// shapes and points in any panel the review app checks.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
+    const DRAWS: usize = 1_400;
+    const POINTS: usize = 6_500;
+    let (mut most, mut longest) = (0, 0);
     for (w, h) in SIZES {
         for bands in occupancies(h) {
             for k in 0..96 {
                 let frame = frame(STUDY, w, h, k as f32 / 8., &bands, 0.5, false);
-                let (mut drawn, mut vertices) = (0, 0);
-                for draw in &frame.draws {
-                    if let Draw::Path { points, .. } = draw {
-                        drawn += 1;
-                        vertices += points.len();
-                    }
-                }
-                peak = peak.max(frame.draws.len());
-                quads = quads.max(frame.draws.len() - drawn);
-                paths = paths.max(drawn);
-                points = points.max(vertices);
+                let points: usize = frame
+                    .draws
+                    .iter()
+                    .map(|draw| match draw {
+                        Draw::Path { points, .. } => points.len(),
+                        Draw::Quad { .. } => 0,
+                    })
+                    .sum();
+                most = most.max(frame.draws.len());
+                longest = longest.max(points);
             }
         }
     }
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.25,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(paths, PATHS);
-    near(points, POINTS);
+    assert!(most <= DRAWS, "{most} draws");
+    assert!(longest <= POINTS, "{longest} points");
 }
