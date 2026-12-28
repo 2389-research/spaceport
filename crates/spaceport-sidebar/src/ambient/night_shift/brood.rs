@@ -62,7 +62,9 @@ impl Bowl {
         let t = fract(t + 0.35 * lot.i as f32);
         let q = TAU * t;
         let half = lot.half;
-        let cups = (1.75 * lot.c.total() as f32).max(24.);
+        // A broad bowl is combed a little coarser, so its cups keep their size on it.
+        let widest = 54. + 8. * ramp(120., 160., half.0);
+        let cups = (1.95 * lot.c.total() as f32).max(20.);
         Self {
             t,
             load,
@@ -70,7 +72,7 @@ impl Bowl {
                 .turned([0., 1., 0.], 0.13 * q.sin())
                 .turned([1., 0., 0.], 0.07 * (q + 1.).cos()),
             half,
-            pitch: (4. * half.0 * half.1 / 0.866 / cups).sqrt().min(54.),
+            pitch: (4. * half.0 * half.1 / 0.866 / cups).sqrt().min(widest),
         }
     }
 
@@ -188,7 +190,9 @@ impl Bowl {
         for (wall, normal) in sides(&frame, r, (rim, -2.)) {
             space.plate(&wall, normal, wax);
         }
-        walls(space, &frame, (r, 0.8 * r), (rim, rim - 0.4 * p), wax);
+        // The egg fills the mouth, so the walls inside it are shaded but not ruled.
+        let shade = finish(Ink::Primary, wax.face, 0., 1.);
+        walls(space, &frame, (r, 0.8 * r), (rim, rim - 0.4 * p), shade);
         let mouth = closed(&hexagon(&frame, r, rim));
         space.line(&mouth, 0.85 + 0.15 * warm, 1.5, Ink::Primary);
         self.egg(space, &frame.moved([1.4 * knock, 0., rim]), status, warm);
@@ -200,8 +204,8 @@ impl Bowl {
         let r = 0.37 * self.pitch;
         let tint = ink(status);
         for (share, up, a) in [(1., -0.3, 0.7), (0.8, 0.06, 0.45), (0.5, 0.28, 0.3)] {
-            let ring: [V3; 11] = core::array::from_fn(|n| {
-                let (sin, cos) = (TAU * n as f32 / 11.).sin_cos();
+            let ring: [V3; 9] = core::array::from_fn(|n| {
+                let (sin, cos) = (TAU * n as f32 / 9.).sin_cos();
                 mouth.place([share * r * cos, share * r * sin, up * r])
             });
             space.face(&ring, mouth.facing(), a * (0.75 + 0.6 * warm), tint);
@@ -284,7 +288,7 @@ impl Bowl {
         let a = 0.7 * (1. - ramp(0.5, 1., gone)) * ramp(0., 0.1, gone);
         let far = self.half.0.hypot(self.half.1);
         space.curve(
-            (40, 4),
+            (18, 4),
             |share| {
                 let (sin, cos) = (TAU * share).sin_cos();
                 let (u, v) = (gone * far * cos, gone * far * sin);
