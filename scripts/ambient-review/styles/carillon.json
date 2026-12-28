@@ -1,0 +1,12 @@
+{
+  "id": "carillon",
+  "name": "Carillon",
+  "lede": "You stand at the foot of a bell tower and look up. A great bell swings its open mouth toward you and away, and each stroke drops a hoop of sound down the tower. Every agent is a small bell that swings as the hoop goes by.",
+  "depth": [
+    "The great bell swings straight at you, so you see its shoulder, then its lip, then right inside to the clapper.",
+    "The clapper runs ahead of the bell and lies against the lip at the end of each swing.",
+    "The tiers of small bells step back up the tower, nearest at the bottom.",
+    "The wheel turns with the bell and draws its rope up and down behind the tiers."
+  ],
+  "beats": [["Stroke, mouth toward you", 1.6], ["Hoop reaches the tiers", 3.2], ["Stroke, shoulder toward you", 4.6], ["Upright", 6.0], ["Stroke, mouth toward you", 7.6], ["Last stroke", 10.6]]
+}

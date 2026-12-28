@@ -515,13 +515,6 @@ impl Arc {
         }
     }
 
-    /// The part of the ring of `r` about `at` from `start` through `span` radians:
-    /// [`Arc::ring`] and [`Arc::sweep`] in one, for a study that builds a rim
-    /// without drawing the whole ring first.
-    pub(super) fn of(at: (f64, f64), r: f64, start: f64, span: f64) -> Self {
-        Self::ring(at, r).sweep(start, span)
-    }
-
     /// The same arc squashed `aspect` across, as a projected ring is.
     pub(super) fn squashed(self, aspect: f64) -> Self {
         Self { aspect, ..self }
@@ -532,16 +525,6 @@ impl Arc {
     /// handoff says which.
     pub(super) fn steps(self, steps: usize) -> Self {
         Self { steps, ..self }
-    }
-
-    /// The part of the same circle from `start` through `span` radians: the rim
-    /// of a dial, which is drawn round a share of the turn rather than all of it.
-    pub(super) fn sweep(self, start: f64, span: f64) -> Self {
-        Self {
-            start,
-            span,
-            ..self
-        }
     }
 }
 
