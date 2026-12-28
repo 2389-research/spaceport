@@ -5,7 +5,7 @@ use super::*;
 use crate::ambient::bench::solid::tests::every_agent_shows;
 
 /// The studies rebuilt in 3D.
-const SOLID: &[usize] = &[0, 1, 2];
+const SOLID: &[usize] = &[0, 1, 2, 3];
 
 #[test]
 fn every_counted_agent_keeps_its_mark_in_the_gap_all_loop() {
