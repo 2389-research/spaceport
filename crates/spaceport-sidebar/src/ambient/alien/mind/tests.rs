@@ -1,7 +1,9 @@
 //! Mind Map's figure as the review app measures it: the same instant always
 //! draws the same frame, an impulse travels out through the branches, the
 //! circuit keeps to the gap the rows leave, a gap too short for it keeps only
-//! the floor, and its peaks stay on the handoff's.
+//! the floor, and a frame keeps to the layer's budget. The circuit is checked
+//! as a thing grown inside the glass: every tip ends under the folds, and the
+//! thought goes from the stem to the core to the tips and back.
 
 use super::super::{StageKind, frame};
 use super::*;
@@ -34,28 +36,6 @@ fn occupancies(h: f32) -> [Vec<(f32, f32)>; 4] {
     ]
 }
 
-/// One fan of the circuit, drawn at `control` into a fresh set of draws: the
-/// branches and lamps alone, without the readouts round them.
-fn fan(control: f32) -> Vec<Draw> {
-    let mut draws = Vec::new();
-    let gap = stage(STUDY, 232., 640., &[], false);
-    let mut g = G::new(STUDY, 232., 1., control, gap, &mut draws);
-    let fork = Fork {
-        side: 1.,
-        q: g.q,
-        m: g.m,
-    };
-    let branch = Branch {
-        angle: 0.,
-        reach: 25.,
-        depth: DEPTH,
-        seed: 8,
-        distance: 0.,
-    };
-    fork.branch(&mut g, (5., 0.), branch);
-    draws
-}
-
 #[test]
 fn the_same_instant_draws_the_same_frame_and_the_loop_closes() {
     let bands = [(0., 126.), (307., 433.)];
@@ -72,29 +52,9 @@ fn the_impulse_travels_and_the_control_recruits_the_branches() {
     for t in [3., 6.9] {
         assert_ne!(panel, frame(STUDY, 240., 640., t, &[], 0.5, false));
     }
-    // A wider recruitment lifts every branch, and none of them moves: the
-    // circuit is the same circuit at any setting.
-    let lit = |control: f32| {
-        fan(control)
-            .iter()
-            .map(|draw| match draw {
-                Draw::Path { alpha, .. } => *alpha,
-                _ => 0.,
-            })
-            .sum::<f32>()
-    };
-    assert!(lit(1.) > lit(0.5), "{} {}", lit(1.), lit(0.5));
-    assert!(lit(0.5) > lit(0.), "{} {}", lit(0.5), lit(0.));
-    let tips = |draws: &[Draw]| -> Vec<(f32, f32)> {
-        draws
-            .iter()
-            .filter_map(|draw| match draw {
-                Draw::Path { points, .. } => points.last().copied(),
-                _ => None,
-            })
-            .collect()
-    };
-    assert_eq!(tips(&fan(0.)), tips(&fan(1.)));
+    // A wider recruitment lights the thought more strongly wherever it is.
+    let lit = |m: f32| Mind::at(0.2, m).lit(LIMB);
+    assert!(lit(1.) > lit(0.) && lit(0.) > lit(-1.) && lit(-1.) > 0.);
 }
 
 #[test]
@@ -206,46 +166,99 @@ fn a_gap_too_short_for_a_figure_keeps_only_the_floor() {
     }
 }
 
-/// The whole matrix the review app counted, which takes a moment: run it with
-/// `--ignored` when the circuit's shape changes. Mind Map carries the handoff's
-/// most path points, so its budget is the tightest of the ten.
-#[test]
-#[ignore = "1920 frames of the circuit; run it when the figure changes"]
-fn the_peaks_stay_within_the_handoffs_own_counts() {
-    // `counts.json` in the handoff, at the neutral setting: the most this
-    // study draws in any of the review app's frames.
-    const PEAK_COMMANDS: usize = 1779;
-    const QUADS: usize = 931;
-    const PATHS: usize = 848;
-    const POINTS: usize = 9952;
+/// When in the loop, between two instants, the thought is brightest at `way`.
+fn brightest(way: f32, from: f32, to: f32) -> f32 {
+    const STEPS: usize = 600;
+    let at = |n: usize| from + (to - from) * n as f32 / STEPS as f32;
+    (0..=STEPS)
+        .map(|n| (at(n), Mind::at(at(n), 0.).lit(way)))
+        .fold(
+            (from, 0.),
+            |best, now| if now.1 > best.1 { now } else { best },
+        )
+        .0
+}
 
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
+/// The point of the design: one thought climbs the stem, forks from the core to
+/// the cortex, breaks over the folds, and goes home by the same road.
+#[test]
+fn the_thought_goes_out_to_the_cortex_and_home_again() {
+    let road = [0.5 * STEM, STEM, LIMB, FORK, 1.];
+    let out = road.map(|way| brightest(way, 0., 0.5));
+    let back = road.map(|way| brightest(way, 0.55, 1.));
+    assert!(out.is_sorted_by(|a, b| a < b), "{out:?}");
+    assert!(back.is_sorted_by(|a, b| a > b), "{back:?}");
+    let washed = |t: f32| Mind::at(t, 0.).washed(0.5);
+    assert!(washed(out[2]) == 0. && washed(out[4] + 0.06) > 0.4);
+    assert!(washed(back[4]) == 0.);
+}
+
+/// The circuit is inside the brain at every moment: each tip lies under the
+/// folds of its own half, near enough to light them.
+#[test]
+fn every_tip_ends_just_under_the_folds() {
+    for t in [0., 0.3, 0.5, 0.8] {
+        for half in &Mind::at(t, 0.).halves {
+            let tips = half
+                .limbs
+                .iter()
+                .flat_map(|limb| limb.forks)
+                .flat_map(|(_, tips)| tips);
+            for tip in tips {
+                let near = (0..=ALONG)
+                    .flat_map(|i| (0..=ROUND).map(move |j| (i, j)))
+                    .map(|(i, j)| {
+                        let (u, v) = (i as f32 / ALONG as f32, j as f32 / ROUND as f32);
+                        let gap = sub(half.pose.place(fold(half.side, u, v, 1.)), tip);
+                        dot(gap, gap).sqrt()
+                    })
+                    .fold(f32::MAX, f32::min);
+                assert!((1. ..16.).contains(&near), "{near} under the folds at {t}");
+            }
+        }
+    }
+}
+
+/// The halves are shut as the loop closes and stand apart while the thought is
+/// in the cortex.
+#[test]
+fn the_halves_part_round_the_thought_and_close_again() {
+    let parted = |t: f32| {
+        let mind = Mind::at(t, 0.);
+        let gap = sub(
+            mind.halves[0].pose.place([0.; 3]),
+            mind.halves[1].pose.place([0.; 3]),
+        );
+        dot(gap, gap).sqrt()
+    };
+    assert!(parted(0.) < 0.01 && parted(0.98) < 0.01);
+    assert!(parted(0.4) > 30. && parted(0.7) > 30.);
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded: the most
+/// shapes and points in any panel the review app checks.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
+    const DRAWS: usize = 2_500;
+    const POINTS: usize = 9_700;
+    let (mut most, mut longest) = (0, 0);
     for (w, h) in SIZES {
         for bands in occupancies(h) {
             for k in 0..96 {
                 let frame = frame(STUDY, w, h, k as f32 / 8., &bands, 0.5, false);
-                let (mut drawn, mut vertices) = (0, 0);
-                for draw in &frame.draws {
-                    if let Draw::Path { points, .. } = draw {
-                        drawn += 1;
-                        vertices += points.len();
-                    }
-                }
-                peak = peak.max(frame.draws.len());
-                quads = quads.max(frame.draws.len() - drawn);
-                paths = paths.max(drawn);
-                points = points.max(vertices);
+                let points: usize = frame
+                    .draws
+                    .iter()
+                    .map(|draw| match draw {
+                        Draw::Path { points, .. } => points.len(),
+                        Draw::Quad { .. } => 0,
+                    })
+                    .sum();
+                most = most.max(frame.draws.len());
+                longest = longest.max(points);
             }
         }
     }
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.02,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(paths, PATHS);
-    near(points, POINTS);
+    assert!(most <= DRAWS, "{most} draws");
+    assert!(longest <= POINTS, "{longest} points");
 }

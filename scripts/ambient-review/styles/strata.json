@@ -1,0 +1,11 @@
+{
+  "id": "strata",
+  "name": "Strata",
+  "lede": "A block of ground is cut out whole, with a city on top. A survey sheet reads it, then the layers draw apart and a drill goes down to the stone buried in the lowest. The stone lights, and the ground closes over it.",
+  "depth": [
+    "Each layer's top is the next one's underside, so the shut block has no gaps.",
+    "The layers slide as well as lift, so every one shows its own ground.",
+    "The drill goes through four layers to reach the fifth, with a collar where it enters each."
+  ],
+  "beats": [["Survey", 1.5], ["Layers part", 3.8], ["Drill goes down", 5.8], ["Stone found", 7], ["Drill withdrawn", 9.2], ["Ground closes", 10.8]]
+}

@@ -1,6 +1,8 @@
 //! Hypercage's figure as the review app measures it: the same instant always
 //! draws the same frame, the cage keeps to the gap the rows leave, a gap too
-//! short for it keeps only the floor, and its peaks stay on the handoff's.
+//! short for it keeps only the floor, and a frame keeps to the layer's budget.
+//! The cage is checked as one stiff thing in four dimensions: its struts never
+//! stretch, its inmost room becomes its outside, and the stone stays shut in.
 
 use super::super::{StageKind, frame};
 use super::*;
@@ -51,27 +53,6 @@ fn the_cage_turns_and_the_control_turns_the_fourth_axis() {
     }
     for control in [0., 1.] {
         assert_ne!(panel, frame(STUDY, 240., 640., 0., &[], control, false));
-    }
-}
-
-/// The projection is a cage at every phase: sixteen vertices, each its own
-/// point and each in front of the camera, so no corner of the fourth axis' cell
-/// falls on another.
-#[test]
-fn the_projection_gives_sixteen_vertices_of_their_own() {
-    for q in [0., 1.7, 4.4] {
-        for m in [-1., 1.] {
-            let nodes: Vec<[f32; 3]> = (0..VERTICES).map(|j| project(j, q, m)).collect();
-            for (j, node) in nodes.iter().enumerate() {
-                assert!(node.iter().all(|v| v.is_finite()), "{q} {m} {node:?}");
-                // The camera's own distance: the vertices sit in front of it.
-                assert!(node[2] > 10., "{q} {m} {j}: {node:?}");
-                for other in &nodes[j + 1..] {
-                    let gap = (node[0] - other[0]).abs() + (node[1] - other[1]).abs();
-                    assert!(gap > 1., "{q} {m} {j}: {node:?} against {other:?}");
-                }
-            }
-        }
     }
 }
 
@@ -184,45 +165,111 @@ fn a_gap_too_short_for_a_figure_keeps_only_the_floor() {
     }
 }
 
-/// The whole matrix the review app counted, which takes a moment: run it with
-/// `--ignored` when the cage's shape changes.
-#[test]
-#[ignore = "1920 frames of the cage; run it when the figure changes"]
-fn the_peaks_stay_within_the_handoffs_own_counts() {
-    // `counts.json` in the handoff, at the neutral setting: the most this
-    // study draws in any of the review app's frames.
-    const PEAK_COMMANDS: usize = 784;
-    const QUADS: usize = 459;
-    const PATHS: usize = 325;
-    const POINTS: usize = 2777;
+/// How far apart two stage points are.
+fn apart(a: V3, b: V3) -> f32 {
+    let gap = sub(a, b);
+    dot(gap, gap).sqrt()
+}
 
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
+/// The stone's room at one instant: how far its corners stand from their middle,
+/// on average.
+fn spread(cage: &Cage) -> f32 {
+    let room: Vec<V3> = (0..CORNERS)
+        .filter(|&n| in_room(n))
+        .map(|n| cage.corners[n].at)
+        .collect();
+    let middle = scale(room.iter().fold([0.; 3], |sum, &p| add(sum, p)), 1. / 8.);
+    room.iter().map(|&p| apart(p, middle)).sum::<f32>() / 8.
+}
+
+/// The cage is one stiff thing in four dimensions: turning it keeps every
+/// strut as long as it was, however it is seen.
+#[test]
+fn turning_in_four_dimensions_bends_nothing() {
+    assert_eq!(struts().count(), 32);
+    for step in 0..60 {
+        let t = step as f32 / 60.;
+        for (from, to) in struts() {
+            let (a, b) = (turned(corner(from), t, 0.4), turned(corner(to), t, 0.4));
+            let long: f32 = a.iter().zip(&b).map(|(a, b)| (a - b).powi(2)).sum();
+            assert!(
+                (long.sqrt() - 2.).abs() < 1e-4,
+                "{from}-{to} at {t}: {long}"
+            );
+        }
+    }
+}
+
+/// The point of the design: the room starts inside every other corner of the
+/// cage and is outside them all half a loop later.
+#[test]
+fn the_innermost_room_becomes_the_outside() {
+    let reach = |t: f32, mine: bool| {
+        let cage = Cage::at(t, 0.);
+        let far = (0..CORNERS)
+            .filter(|&n| in_room(n) == mine)
+            .map(|n| apart(cage.corners[n].at, MIDDLE));
+        (far.clone().fold(f32::MAX, f32::min), far.fold(0., f32::max))
+    };
+    assert!(reach(0., true).1 < reach(0., false).0);
+    assert!(reach(0.5, true).0 > reach(0.5, false).1);
+    assert!(spread(&Cage::at(0.5, 0.)) > 2. * spread(&Cage::at(0., 0.)));
+}
+
+/// The stone is never let out: it stays nearer the middle of its room than any
+/// corner of the room does.
+#[test]
+fn the_stone_never_leaves_its_room() {
+    for step in 0..240 {
+        let cage = Cage::at(step as f32 / 240., 0.);
+        let held = cage.held().at;
+        for axis in 0..ROOM {
+            // On every axis some corner of the room lies either side of it.
+            let sides = |n: usize| cage.corners[n].at[axis] > held[axis];
+            let over = (0..CORNERS).filter(|&n| in_room(n) && sides(n)).count();
+            assert!((1..8).contains(&over), "out along {axis} at step {step}");
+        }
+    }
+}
+
+/// No corner jumps, across the loop's seam or anywhere else in it.
+#[test]
+fn no_corner_jumps_from_one_frame_to_the_next() {
+    const FRAMES: usize = 720;
+    for step in 0..FRAMES {
+        let now = Cage::at(step as f32 / FRAMES as f32, 0.);
+        let next = Cage::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0.);
+        for (n, (a, b)) in now.corners.iter().zip(&next.corners).enumerate() {
+            let moved = apart(a.at, b.at);
+            assert!(moved < 4., "corner {n} moved {moved} at {step}");
+        }
+    }
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded: the most
+/// shapes and points in any panel the review app checks.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
+    const DRAWS: usize = 1_700;
+    const POINTS: usize = 6_000;
+    let (mut most, mut longest) = (0, 0);
     for (w, h) in SIZES {
         for bands in occupancies(h) {
             for k in 0..96 {
                 let frame = frame(STUDY, w, h, k as f32 / 8., &bands, 0.5, false);
-                let (mut drawn, mut vertices) = (0, 0);
-                for draw in &frame.draws {
-                    if let Draw::Path { points, .. } = draw {
-                        drawn += 1;
-                        vertices += points.len();
-                    }
-                }
-                peak = peak.max(frame.draws.len());
-                quads = quads.max(frame.draws.len() - drawn);
-                paths = paths.max(drawn);
-                points = points.max(vertices);
+                let points: usize = frame
+                    .draws
+                    .iter()
+                    .map(|draw| match draw {
+                        Draw::Path { points, .. } => points.len(),
+                        Draw::Quad { .. } => 0,
+                    })
+                    .sum();
+                most = most.max(frame.draws.len());
+                longest = longest.max(points);
             }
         }
     }
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.02,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(paths, PATHS);
-    near(points, POINTS);
+    assert!(most <= DRAWS, "{most} draws");
+    assert!(longest <= POINTS, "{longest} points");
 }

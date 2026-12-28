@@ -34,10 +34,10 @@ const MANIFEST: [(usize, &str, &[Part]); 10] = [
     (3, "Rosetta", &[Part::Plate, Part::Hud, Part::Atmosphere]),
     (4, "Intercept", &[Part::Hud, Part::Atmosphere]),
     (5, "Flux Stack", &[Part::Plate, Part::Atmosphere]),
-    (6, "Sideband", &[Part::Plate]),
-    (7, "Hypercage", &[Part::Plate, Part::Hud]),
-    (8, "Mind Map", &[Part::Plate]),
-    (9, "Strata", &[Part::Plate]),
+    (6, "Sideband", &[Part::Plate, Part::Hud, Part::Atmosphere]),
+    (7, "Hypercage", &[Part::Plate, Part::Hud, Part::Atmosphere]),
+    (8, "Mind Map", &[Part::Plate, Part::Atmosphere]),
+    (9, "Strata", &[Part::Plate, Part::Atmosphere]),
 ];
 
 /// The frame study `i` draws in a `w` by `h` panel `seconds` into the loop, with
