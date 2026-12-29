@@ -24,7 +24,7 @@ Open that file in a browser. It works offline except for GitHub links. The catal
 
 ## Reuse and test gaps
 
-- The [command palette](../spaceport-gpui/src/palette.rs) and [theme picker](../spaceport-gpui/src/theme_picker.rs) both create `SearchInput` entities. Use that path for filter fields rather than copying the editing model.
+- The [command palette](../spaceport-gpui/src/palette.rs) and the [Settings theme search](../spaceport-gpui/src/settings_window/themes.rs) both create `SearchInput` entities. Use that path for filter fields rather than copying the editing model.
 - The [Settings scrollbar](../spaceport-settings-window/src/scrollbar.rs) owns the scroll handle and delegates thumb geometry to `Thumb::of`. Keep pointer capture and drag state with the host.
 - [Chat card controls](../spaceport-gpui/src/chat/view/widgets/components.rs) mix general marks with card-specific actions. Share the mark, not the submission path: a card toggle already draws `controls::switch_track` and keeps only the edit of the card's own form. Do not lift chart or table renderers until another surface needs them.
 - [Choice notes](CHOICES.md) compare the settings strip, the menu rows, a card choice and an ACP answer. Settings and cards both let you pick one value and share `choices::strip`. Menu actions and ACP answers stay separate.

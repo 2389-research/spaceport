@@ -71,8 +71,12 @@ pub(crate) fn key_bindings() -> [KeyBinding; 2] {
     ]
 }
 
+type Entry = fn(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>);
+
 #[derive(Default)]
 struct SettingsWindowHandle {
+    /// An explicit page request wins over an ordinary open in the same turn.
+    pending_entry: Option<(WeakEntity<SpaceportWindow>, Entry)>,
     window: Option<WindowHandle<SettingsWindow>>,
     model: Option<WeakEntity<SettingsWindow>>,
     /// Set while an open is in flight, which GPUI builds a turn later, so a
@@ -103,16 +107,45 @@ pub(crate) fn commit_edits_before_quit(cx: &mut App) {
 }
 
 pub(crate) fn open(source: WeakEntity<SpaceportWindow>, cx: &mut App) {
+    open_settings(source, None, cx);
+}
+
+/// Open Settings on the Theme page and focus its search, even when reopening.
+pub(crate) fn open_theme(source: WeakEntity<SpaceportWindow>, cx: &mut App) {
+    open_settings(source, Some(show_theme_search), cx);
+}
+
+fn open_settings(source: WeakEntity<SpaceportWindow>, entry: Option<Entry>, cx: &mut App) {
     cx.defer(move |cx| {
-        open_with(source, cx, |view, window, cx| {
-            view.initialize_theme_browser(window, cx);
-            view.initialize_controls(cx);
-            #[cfg(any(windows, target_os = "macos"))]
-            view.refresh_launch_at_login(None, cx);
-            view.reload(cx);
-            view.watch_config(cx);
-        })
+        open_with(
+            source,
+            cx,
+            |view, window, cx| {
+                view.initialize_theme_browser(window, cx);
+                view.initialize_controls(cx);
+                #[cfg(any(windows, target_os = "macos"))]
+                view.refresh_launch_at_login(None, cx);
+                view.reload(cx);
+                view.watch_config(cx);
+            },
+            entry,
+        );
     });
+}
+
+/// Puts the Theme page in front and the grid search's keys with it, on a
+/// fresh model whose page defaults there and on a retained one that may sit
+/// on another page. A navigation search hides the page under its results, so
+/// a Theme already selected still clears it before the grid shows.
+fn show_theme_search(
+    view: &mut SettingsWindow,
+    window: &mut Window,
+    cx: &mut Context<SettingsWindow>,
+) {
+    if view.section != Section::Theme || view.search_results.is_some() {
+        view.select_section(Section::Theme, window, cx);
+    }
+    view.focus_theme_search(window, cx);
 }
 
 /// The size of the box the window's root is drawn in, across and down: the
@@ -139,25 +172,40 @@ fn window_options(bounds: Bounds<Pixels>) -> WindowOptions {
     crate::aux_window::options(bounds, size(px(680.), px(560.)), &fl!("settings-title"))
 }
 
+fn activate(
+    handle: WindowHandle<SettingsWindow>,
+    source: WeakEntity<SpaceportWindow>,
+    entry: Option<Entry>,
+    cx: &mut App,
+) -> bool {
+    handle
+        .update(cx, |view, window, cx| {
+            view.retarget_source(source, cx);
+            if let Some(entry) = entry {
+                entry(view, window, cx);
+            }
+            window.activate_window();
+        })
+        .is_ok()
+}
+
 fn open_with(
     source: WeakEntity<SpaceportWindow>,
     cx: &mut App,
     initialize: impl FnOnce(&mut SettingsWindow, &mut Window, &mut Context<SettingsWindow>) + 'static,
+    // What an entry asks for once the window holds the model, fresh or
+    // retained: the theme entry selects its page and takes the search's keys.
+    entry: Option<Entry>,
 ) {
-    let (opening, existing) = {
-        let state = cx.default_global::<SettingsWindowHandle>();
-        (state.opening, state.window)
-    };
-    if opening {
+    let state = cx.default_global::<SettingsWindowHandle>();
+    if state.opening {
+        if let Some(entry) = entry {
+            state.pending_entry = Some((source, entry));
+        }
         return;
     }
-    if let Some(handle) = existing
-        && handle
-            .update(cx, |view, window, cx| {
-                view.retarget_source(source.clone(), cx);
-                window.activate_window();
-            })
-            .is_ok()
+    if let Some(handle) = state.window
+        && activate(handle, source.clone(), entry, cx)
     {
         return;
     }
@@ -194,6 +242,11 @@ fn open_with(
         });
         let focus = model.read(cx).focus.clone();
         window.focus(&focus, cx);
+        // An entry runs after the root has the keys, so the page it selects
+        // and the focus it takes win over the root.
+        if let Some(entry) = entry {
+            model.update(cx, |view, cx| entry(view, window, cx));
+        }
         cx.default_global::<SettingsWindowHandle>().model = Some(model.downgrade());
         model
     });
@@ -202,8 +255,14 @@ fn open_with(
         cx.update(move |cx| {
             let state = cx.default_global::<SettingsWindowHandle>();
             state.opening = false;
+            let pending = state.pending_entry.take();
             match outcome {
-                Ok(handle) => state.window = Some(handle),
+                Ok(handle) => {
+                    state.window = Some(handle);
+                    if let Some((source, entry)) = pending {
+                        activate(handle, source, Some(entry), cx);
+                    }
+                }
                 Err(_) => tracing::error!("Unable to open Settings window"),
             }
         });
@@ -296,7 +355,6 @@ struct SettingsWindow {
     layout_io: Option<layouts::LayoutIo>,
     remote_history: remote_history::RemoteHistory,
     theme_loading: bool,
-    theme_waiting: bool,
     theme_light: bool,
     theme_load_failed: bool,
     theme_cache: std::collections::VecDeque<(String, Theme)>,
@@ -401,7 +459,6 @@ impl SettingsWindow {
             layout_io: None,
             remote_history: Default::default(),
             theme_loading: false,
-            theme_waiting: false,
             theme_light: false,
             theme_load_failed: false,
             theme_cache: Default::default(),
@@ -513,8 +570,7 @@ impl SettingsWindow {
     }
 
     fn publish_appearance(&self, cx: &mut Context<Self>) {
-        // An in-flight load/save will publish its validated result. In
-        // particular, initial source chrome may still be a picker preview.
+        // An in-flight load/save will publish its validated result.
         if self.busy() {
             return;
         }
@@ -522,9 +578,8 @@ impl SettingsWindow {
         let keys_changed = previous.is_none_or(|previous| previous.keymap != self.keymap);
         let menus_changed = previous
             .is_some_and(|previous| crate::menus::changed(&previous.shown.config, &self.config));
-        // Future windows inherit an explicit Settings draft, but not the source
-        // window's cancellable hover preview. Logs follow live appearance.
-        let previewing = self.source_window.theme_page_open;
+        // Future windows inherit an explicit Settings draft. Logs follow live
+        // appearance.
         let mut appearance = crate::app::InitialAppearance {
             error: None,
             keymap: self.keymap.clone(),
@@ -538,9 +593,7 @@ impl SettingsWindow {
             drafts.apply_theme_draft(&mut appearance.shown.config, &mut appearance.shown.theme);
         }
         cx.set_global(appearance);
-        if !previewing {
-            crate::log_window::set_appearance(&self.config, &self.theme, cx);
-        }
+        crate::log_window::set_appearance(&self.config, &self.theme, cx);
         if keys_changed {
             crate::actions::rebind_keys(cx);
         } else if menus_changed {
@@ -738,6 +791,7 @@ impl SettingsWindow {
             crate::controls::Command::CloseWindow => self.close(window, cx),
             command if crate::window::run_window_command(command, window, cx) => {}
             crate::controls::Command::Settings => window.activate_window(),
+            crate::controls::Command::Themes => show_theme_search(self, window, cx),
             crate::controls::Command::NewWindow => {
                 if let Some(target) = self.additional_window_target(cx) {
                     crate::app::open_additional_window(target, cx);

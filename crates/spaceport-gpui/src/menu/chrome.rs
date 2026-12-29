@@ -19,9 +19,6 @@ use spaceport_menu::chrome::{Metrics, Text};
 impl SpaceportWindow {
     pub(crate) fn open_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         self.shift_taps.cancel();
-        if !self.cancel_theme_preview(cx) {
-            return false;
-        }
         // A gallery left open by an earlier page gives back the style it
         // previewed, as closing it would.
         self.cancel_ambient_preview(cx);
@@ -49,9 +46,6 @@ impl SpaceportWindow {
     }
 
     pub(crate) fn dismiss_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.cancel_theme_preview(cx) {
-            return;
-        }
         // A gallery closed here puts back the style it opened on and writes
         // nothing; a pick took the gallery first, so it keeps its own style.
         self.cancel_ambient_preview(cx);
@@ -172,7 +166,10 @@ impl SpaceportWindow {
             Item::About => self.open_about(window, cx),
             Item::Settings => self.open_preferences(window, cx),
             Item::Shortcuts => self.open_keybinds(window, cx),
-            Item::Themes => self.open_theme_picker(window, cx),
+            Item::Themes => {
+                self.dismiss_menu(window, cx);
+                crate::settings_window::open_theme(cx.weak_entity(), cx);
+            }
             // `command` refuses to act while a page is open, so the font
             // size rows apply here.
             Item::IncreaseFontSize => {

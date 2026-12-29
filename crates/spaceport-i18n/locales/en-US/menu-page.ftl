@@ -36,7 +36,6 @@ menu-page-tab = Tab
 menu-page-tab-or-pane = Tab or pane
 menu-page-tab-panes = Tab panes
 menu-page-rename-tab-or-pane = Rename tab or pane
-menu-page-themes = Themes
 menu-page-version-mismatch = Version mismatch
 menu-page-workspace = Workspace
 # $provider is an AI service, such as Claude or Codex.

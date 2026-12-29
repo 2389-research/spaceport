@@ -248,10 +248,10 @@ fn edit_menu_items_follow_focus(cx: &mut gpui::TestAppContext) {
     let search = cx.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.dismiss_menu(window, cx);
-            view.open_theme_picker(window, cx);
+            view.open_keybinds(window, cx);
         });
         cx.write_to_clipboard(ClipboardItem::new_string("nord".into()));
-        view.read(cx).menu.themes.as_ref().unwrap().search.clone()
+        view.read(cx).menu.keybinds_search.as_ref().unwrap().clone()
     });
     assert_eq!(available(cx), LABELS);
     choose("Paste", cx);
@@ -261,7 +261,7 @@ fn edit_menu_items_follow_focus(cx: &mut gpui::TestAppContext) {
     );
     view.read_with(cx, |view, _| {
         assert!(view.menu.input.is_none());
-        assert_eq!(view.menu.page, Some(Page::Themes));
+        assert_eq!(view.menu.page, Some(Page::Keybinds));
     });
 }
 

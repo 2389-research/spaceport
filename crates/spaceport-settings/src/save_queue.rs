@@ -1,3 +1,5 @@
+// ABOUTME: Serializes accepted Settings writes and drains them on shutdown.
+// ABOUTME: Advances queued edits only across the shared snapshots their writes own.
 //! The bounded queue behind Settings' saves: what a running write may leave
 //! pending, and the transitions that drain it.
 //!
@@ -291,12 +293,12 @@ impl<Q: PendingWrite> Lifecycle<Q> {
 /// The reload a write runs once it has landed, which reconciles it.
 pub type Load<L, E> = Box<dyn FnOnce() -> Result<L, E> + Send>;
 
-/// One write and the reload that reconciles it, queued or running.
-pub struct Request<L, E> {
+/// One write, its reconciliation read and the caller's daemon reload target.
+pub struct Request<L, E, Target = bool> {
     // keep-sorted start
     load: Load<L, E>,
     operation: Operation<E>,
-    shared: bool,
+    reload_target: Target,
     // keep-sorted end
 }
 
@@ -344,21 +346,21 @@ impl<E> Operation<E> {
     }
 }
 
-impl<L, E> Request<L, E> {
-    pub fn new(operation: Operation<E>, load: Load<L, E>, shared: bool) -> Self {
+impl<L, E, Target> Request<L, E, Target> {
+    pub fn new(operation: Operation<E>, load: Load<L, E>, reload_target: Target) -> Self {
         Self {
             load,
             operation,
-            shared,
+            reload_target,
         }
     }
 
-    pub fn into_parts(self) -> (Operation<E>, Load<L, E>, bool) {
-        (self.operation, self.load, self.shared)
+    pub fn into_parts(self) -> (Operation<E>, Load<L, E>, Target) {
+        (self.operation, self.load, self.reload_target)
     }
 }
 
-impl<L, E> PendingWrite for Request<L, E> {
+impl<L, E, Target> PendingWrite for Request<L, E, Target> {
     fn advance_shared(&mut self, write: &SharedWrite) {
         if let Operation::Shared { snapshot, .. } = &mut self.operation
             && (Arc::ptr_eq(snapshot, &write.before) || snapshot.same_snapshot(&write.before))

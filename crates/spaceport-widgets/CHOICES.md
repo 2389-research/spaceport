@@ -51,7 +51,7 @@ with no pixel change. Menu items keep their menu roles.
 
 **Keyboard.** The Settings and card choices lack their own focus stops. Tab skips a
 settings strip, arrows do nothing, and a card's keyboard path is the composer.
-Keep focus and key handling in the host. The tag and theme pickers and the
+Keep focus and key handling in the host. The tag and device-theme pickers and the
 [device picker](../spaceport-gpui/src/menu/devices/picker.rs#L650) use
 [`stepped`](../spaceport-menu/src/picker.rs#L91) to wrap from the last row to the first.
 In the [tag picker](../spaceport-menu/src/host/tags.rs#L74), pressing Enter on a tag

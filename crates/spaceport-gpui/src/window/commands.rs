@@ -365,10 +365,10 @@ impl SpaceportWindow {
     /// so writing that one field keeps the three in agreement; render
     /// re-measures the cell and the canvas resends the geometry.
     ///
-    /// A pending config load is deliberately left alone. Cancelling it the way
-    /// the theme picker does would strand the very first load, which has no
-    /// retry, on default fonts; a landing reload merely discards the
-    /// adjustment, which is what reloading is for.
+    /// A pending config load is deliberately left alone. Cancelling it would
+    /// strand the very first load, which has no retry, on default fonts; a
+    /// landing reload merely discards the adjustment, which is what reloading
+    /// is for.
     pub(crate) fn set_terminal_font_size(&mut self, size: f32, cx: &mut Context<Self>) {
         let size = size.clamp(*FONT_SIZE_RANGE.start(), *FONT_SIZE_RANGE.end());
         if size == self.config.terminal.size {

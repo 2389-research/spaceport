@@ -181,7 +181,6 @@ fn every_page_title_is_a_message_under_en_xa() {
             Page::RexTab,
             Page::Tab,
             Page::TabPanes,
-            Page::Themes,
             Page::Update,
             Page::VersionMismatch,
             Page::Workspace,

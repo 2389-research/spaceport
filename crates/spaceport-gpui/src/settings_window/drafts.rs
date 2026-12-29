@@ -1,9 +1,8 @@
 //! The one global the unsaved Settings drafts live in.
 //!
 //! `spaceport-settings` decides what a draft does to a load; this window keeps
-//! the drafts every window reads — the Settings pages, the theme picker and
-//! the main windows a preview reaches — so a choice made in one is fenced in
-//! the others' reloads.
+//! the drafts every window reads — the Settings pages and the main windows a
+//! preview reaches — so a choice made in one is fenced in the others' reloads.
 
 use crate::config::{Config, Theme};
 use gpui::{App, Global};

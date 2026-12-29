@@ -95,7 +95,6 @@ pub(crate) struct MenuState {
     pub(crate) keybinds_search: Option<Entity<crate::search_input::SearchInput>>,
     pub(super) shortcut_editor: Option<super::shortcut_editor::Editor>,
     pub(super) _keybinds_subscription: Option<Subscription>,
-    pub(crate) themes: Option<crate::theme_picker::ThemePicker>,
     /// The ambient gallery open beside the sidebar, and the style a dismissal
     /// puts back.
     pub(crate) ambient: Option<crate::ambient_picker::AmbientPicker>,
@@ -169,7 +168,6 @@ impl MenuState {
             keybinds_search: None,
             shortcut_editor: None,
             _keybinds_subscription: None,
-            themes: None,
             ambient: None,
             palette: None,
             palette_resume: None,

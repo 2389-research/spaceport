@@ -1,11 +1,13 @@
+// ABOUTME: Captures the source window's appearance and connection targets for Settings.
+// ABOUTME: Follows live changes without replacing the user's drafts.
 //! What Settings reads of the window it was opened from.
 //!
 //! Settings is opened from a main window and shows facts that window owns: the
 //! config, keymap and theme it started editing, Herdr's shared settings it
 //! loaded, the target a new window would connect to, whether its own
-//! integrations listing is in flight, whether its theme picker is open, and
-//! the hosts it is connected to. Settings reads them here instead of through
-//! the window entity, so no page or control holds that window.
+//! integrations listing is in flight, and the hosts it is connected to.
+//! Settings reads them here instead of through the window entity, so no page or
+//! control holds that window.
 //!
 //! The window observes its source (`SettingsWindow::source_changed`), and that
 //! callback follows the facts that keep changing. The appearance it starts from
@@ -53,12 +55,11 @@ pub(super) struct SourceWindow {
     pub(super) shared: Option<crate::herdr_settings::Settings>,
     /// The last observed target for "New window" once the source closes.
     pub(super) target: Option<ConnectTarget>,
+    /// The local daemon that accepts shared config reloads, even when inactive.
+    pub(super) local_target: Option<ConnectTarget>,
     /// Whether its own integrations listing is in flight, which fences
     /// retargeting away from it mid-listing.
     pub(super) integrations_busy: bool,
-    /// Whether its theme picker is open or saving: a hover preview is live, so
-    /// a published appearance must not reach the log window yet.
-    pub(super) theme_page_open: bool,
     /// The endpoints it is connected to, in window order.
     pub(super) hosts: Vec<SourceHost>,
     /// The focused pane's identity and room for the Session identity page's
@@ -75,8 +76,8 @@ impl SourceWindow {
             theme: window.theme.clone(),
             shared: window.settings.shared.clone(),
             target: window.legacy_new_window_target(),
+            local_target: local_target(window),
             integrations_busy: window.integrations.busy,
-            theme_page_open: theme_page_open(window),
             hosts: hosts(window),
             identity: source_identity(window),
         }
@@ -91,8 +92,8 @@ impl SourceWindow {
             theme: appearance.shown.theme.clone(),
             shared: None,
             target: None,
+            local_target: None,
             integrations_busy: false,
-            theme_page_open: false,
             hosts: Vec::new(),
             identity: None,
         }
@@ -105,8 +106,8 @@ impl SourceWindow {
     /// clone the identity maps or shape labels.
     pub(super) fn follow(&mut self, window: &SpaceportWindow, identity: bool) {
         self.target = window.legacy_new_window_target();
+        self.local_target = local_target(window);
         self.integrations_busy = window.integrations.busy;
-        self.theme_page_open = theme_page_open(window);
         self.hosts = hosts(window);
         self.identity = identity.then(|| source_identity(window)).flatten();
     }
@@ -115,10 +116,19 @@ impl SourceWindow {
     /// appearance and target it left behind stay readable.
     pub(super) fn release(&mut self) {
         self.integrations_busy = false;
-        self.theme_page_open = false;
+        self.local_target = None;
         self.hosts.clear();
         self.identity = None;
     }
+}
+
+fn local_target(window: &SpaceportWindow) -> Option<ConnectTarget> {
+    window
+        .endpoints
+        .iter()
+        .map(|endpoint| &endpoint.connection.target)
+        .find(|target| !target.is_remote())
+        .cloned()
 }
 
 /// The focused pane's identity for Settings' live preview, read without
@@ -130,10 +140,6 @@ fn source_identity(window: &SpaceportWindow) -> Option<SourceIdentity> {
         usable,
         obstacles,
     })
-}
-
-fn theme_page_open(window: &SpaceportWindow) -> bool {
-    window.menu.page == Some(crate::menu::Page::Themes) || window.theme_save_in_flight()
 }
 
 /// The endpoints that are connected, which are the hosts a page may colour or
