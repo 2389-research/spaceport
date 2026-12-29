@@ -80,8 +80,8 @@ pub(crate) struct ChatSearch {
     anchor: Option<ListOffset>,
     /// The newest answer drawn, beside the walk's own copy of it.
     answer: Option<Answer>,
-    /// The transcript stamp (snapshots, entry revisions) the copy was read from.
-    copy_stamp: (u64, Vec<(EntryId, u64)>),
+    /// The read stamp (attached, snapshots, entry revisions) the copy was read from.
+    copy_stamp: (bool, u64, Vec<(EntryId, u64)>),
     /// The field while the bar is open.
     field: Option<Field>,
     /// Whether the bar is open over the conversation.
@@ -311,7 +311,7 @@ impl ChatSearch {
         reading: Option<EntryId>,
         owner: Option<Conversation>,
         retained: Option<Copy>,
-        stamp: (u64, Vec<(EntryId, u64)>),
+        stamp: (bool, u64, Vec<(EntryId, u64)>),
     ) {
         self.anchor = Some(anchor);
         self.answer = None;
@@ -472,7 +472,7 @@ impl ChatSearch {
     /// read, so a step with nothing new to see copies nothing.
     fn reread(
         &mut self,
-        stamp: (u64, Vec<(EntryId, u64)>),
+        stamp: (bool, u64, Vec<(EntryId, u64)>),
         transcript: &Transcript,
         attached: bool,
         now_ms: u64,
@@ -506,7 +506,7 @@ impl ChatSearch {
         &mut self,
         toward: ChatStep,
         live: Option<&Conversation>,
-        stamp: (u64, Vec<(EntryId, u64)>),
+        stamp: (bool, u64, Vec<(EntryId, u64)>),
         transcript: &Transcript,
         attached: bool,
         now_ms: u64,
@@ -553,7 +553,7 @@ impl ChatSearch {
         &mut self,
         live: Option<&Conversation>,
         boot: Option<&str>,
-        stamp: (u64, Vec<(EntryId, u64)>),
+        stamp: (bool, u64, Vec<(EntryId, u64)>),
         transcript: &Transcript,
         attached: bool,
         now_ms: u64,
@@ -583,9 +583,7 @@ impl ChatSearch {
         self.retained = Some(copy);
         self.copy_stamp = stamp;
         self.owner = Some(owner);
-        if reason == Some(Refresh::Conversation) {
-            self.drop_answer();
-        }
+        self.drop_answer();
         self.refresh = None;
         self.refusal = None;
         self.ask_same_term(live)
@@ -763,7 +761,7 @@ impl SpaceportWindow {
         };
         let owner = live_owner(pane, boot.as_deref());
         let attached = pane.attached();
-        let stamp = (pane.session.snapshots(), pane.session.keys());
+        let stamp = (attached, pane.session.snapshots(), pane.session.keys());
         let retained = owner.as_ref().and_then(|owner| {
             RetainedConversation::read(
                 owner.clone(),
@@ -825,7 +823,7 @@ impl SpaceportWindow {
         };
         let live = live_owner(pane, boot.as_deref());
         let attached = pane.attached();
-        let stamp = (pane.session.snapshots(), pane.session.keys());
+        let stamp = (attached, pane.session.snapshots(), pane.session.keys());
         let entry = {
             let ChatPane {
                 search, session, ..
@@ -868,7 +866,7 @@ impl SpaceportWindow {
         let live = live_owner(pane, boot.as_deref());
         let attached = pane.attached();
         let read_boot = copy_boot(pane, boot.as_deref()).map(str::to_owned);
-        let stamp = (pane.session.snapshots(), pane.session.keys());
+        let stamp = (attached, pane.session.snapshots(), pane.session.keys());
         let started = {
             let ChatPane {
                 search, session, ..

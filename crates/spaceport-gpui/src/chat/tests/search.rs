@@ -979,7 +979,7 @@ fn a_superseded_ask_is_never_counted_or_stepped(cx: &mut TestAppContext) {
     assert_eq!(midway.hits, 0);
     let before = place(&view, cx);
     view.update(cx, |view, cx| {
-        view.step_chat_search(PANE, ChatStep::Next, cx);
+        view.step_chat_search(PANE, ChatStep::Previous, cx);
     });
     assert_eq!(shown(&view, cx).shown, None);
     assert_eq!(place(&view, cx), before);
