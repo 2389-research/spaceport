@@ -138,6 +138,16 @@ title, a workspace label or any terminal text never reaches it
 (`crates/spaceport-sidebar/src/ambient/fleet.rs`), so no scene can draw a word
 the rows do not.
 
+### The ambient lane
+
+A scene draws in the largest gap the rows leave. To give it a height of its own, drag
+the line above the device footer. The scene then keeps that height at the foot of the
+sidebar, and Workspaces and Agents share the rest. The height is from 56 to 400 pixels,
+and less in a short window. Double-click the line to go back to the gap.
+
+A click on the line changes nothing. While the style is `off`, the lane takes no space
+and has no line to drag. Its height is kept for the next style.
+
 ### What the scenes react to
 
 Garden, Weather, and every Alien Instruments, Exo Array, Duty Cycle, Far Reach, Night

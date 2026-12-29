@@ -37,29 +37,19 @@ impl SpaceportWindow {
             .aria_value(fl!("sidebar-ambient-lane-value", height = height as i64))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                cx.listener(|this, event: &MouseDownEvent, _, cx| {
                     cx.stop_propagation();
-                    this.sidebar_ambient_lane_modified = true;
                     if event.click_count == 2 {
+                        this.sidebar_ambient_lane_modified = true;
                         this.sidebar_drag = None;
                         this.sidebar_ambient_lane = None;
                         this.save_chrome();
                     } else {
-                        // The grip is drawn while the lane is dynamic too, so
-                        // pressing it locks the lane at the gap the scene is
-                        // filling now — the roomiest run the rows leave, what
-                        // a locked lane would have been — rather than at the
-                        // quiet room, which would read as the press losing the
-                        // scene.
-                        let measured = this.ambient_occupancy.occupied();
-                        let (top, bottom) = measured
-                            .map(|seen| {
-                                spaceport_sidebar::ambient::roomiest_gap(&seen.bands, seen.height)
-                            })
-                            .unwrap_or((0., 0.));
-                        let locked = (bottom - top).max(height);
-                        this.sidebar_ambient_lane = Some(locked.max(lane::MIN));
-                        this.sidebar_drag = Some(SidebarDrag::Lane);
+                        // The lane locks once the pointer drags: a click alone
+                        // leaves the scene the gap it fills now.
+                        this.sidebar_drag = Some(SidebarDrag::Lane {
+                            pressed: Some(f32::from(event.position.y)),
+                        });
                     }
                     cx.notify();
                 }),
@@ -86,7 +76,7 @@ impl SpaceportWindow {
             band = band.track_focus(&self.ambient_lane_focus);
         }
         Grip::new(Axis::Vertical, self.chrome_stop(Region::Sidebar, band))
-            .dragging(matches!(self.sidebar_drag, Some(SidebarDrag::Lane)))
+            .dragging(matches!(self.sidebar_drag, Some(SidebarDrag::Lane { .. })))
     }
 
     /// The line between the spaces and agents sections, dragged to share the

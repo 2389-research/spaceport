@@ -33,6 +33,8 @@ mod agents_header;
 #[cfg(test)]
 mod ambient_lane;
 #[cfg(test)]
+mod ambient_lane_sizing;
+#[cfg(test)]
 mod compact_agent_names;
 #[cfg(test)]
 mod compact_status;

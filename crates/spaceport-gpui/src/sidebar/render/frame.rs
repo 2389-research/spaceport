@@ -4,11 +4,9 @@
 //! their headings, the two lists, the footer, and the edges dragged to resize.
 
 use super::super::{
-    DEVICE_FOOTER_HEIGHT, SidebarDrag, agents_sort, label_text, line_height, resolve, search,
-    sidebar_width,
+    SidebarDrag, agents_sort, label_text, line_height, resolve, search, sidebar_width,
 };
 use super::header::header;
-use super::lane;
 use super::measure::SidebarMeasure;
 use super::rows::SidebarRows;
 use super::settle::SidebarSettled;
@@ -23,9 +21,7 @@ impl SpaceportWindow {
     /// pointer handlers that carry a drag on outside the panel.
     #[allow(
         clippy::too_many_lines,
-        reason = "2026-12-18: 380 lines; the ambient lane
-and its drag arm joined the frame. The next addition splits the lane into
-lane.rs instead."
+        reason = "2026-12-29: about 320 lines, down from 380 with the lane in lane.rs."
     )]
     pub(super) fn sidebar_frame(
         &self,
@@ -262,23 +258,10 @@ lane.rs instead."
             // The locked ambient lane sits at the panel's foot, above the device
             // footer: the sections share the rest by the split, and the scene
             // draws in the lane's own run. A dynamic lane claims no height and
-            // is not measured, so its frames read the gap the rows leave.
+            // is not measured, so its frames read the gap the rows leave. With no
+            // scene to draw there is no lane at all.
             .when(m.agents_panel, |sidebar| {
-                let lane = self.sidebar_ambient_lane.map(|chosen| {
-                    lane::clamped(chosen, self.ambient_lane_panel(m.rex), font, m.look)
-                });
-                let height = lane.unwrap_or(0.);
-                let body = div()
-                    .debug_selector(|| "sidebar-ambient-lane".into())
-                    .relative()
-                    .flex_none()
-                    .w_full()
-                    .h(px(height))
-                    .child(self.sidebar_ambient_lane_edge(theme, lane.unwrap_or(lane::MIN), cx));
-                match lane {
-                    Some(_) => sidebar.child(self.measured_lane(body)),
-                    None => sidebar.child(body),
-                }
+                sidebar.children(self.sidebar_ambient_lane_body(m.rex, cx))
             })
             .when(!m.rex, |sidebar| {
                 if self.device_footer_shown() {
@@ -340,46 +323,19 @@ lane.rs instead."
                                                 ));
                                             }
                                             SidebarDrag::Split => {
-                                                let footer = if !rex && this.device_footer_shown() {
-                                                    DEVICE_FOOTER_HEIGHT
-                                                } else {
-                                                    0.
-                                                };
-                                                let height =
-                                                    (f32::from(bounds.size.height) - 6. - footer)
-                                                        .max(1.);
-                                                this.sidebar_split = Some(
-                                                    ((f32::from(
-                                                        event.position.y - bounds.origin.y,
-                                                    ) - 3.)
-                                                        / height)
-                                                        .clamp(0.1, 0.9),
+                                                this.drag_sidebar_split(
+                                                    event.position.y,
+                                                    bounds,
+                                                    rex,
                                                 );
                                             }
-                                            SidebarDrag::Lane => {
-                                                let footer = if !rex && this.device_footer_shown() {
-                                                    DEVICE_FOOTER_HEIGHT
-                                                } else {
-                                                    0.
-                                                };
-                                                let panel = (f32::from(bounds.size.height)
-                                                    - footer)
-                                                    .max(1.);
-                                                let look = crate::sidebar::layout::for_config(
-                                                    &this.config,
-                                                    this.fill().mark(),
+                                            SidebarDrag::Lane { pressed } => {
+                                                this.drag_ambient_lane(
+                                                    pressed,
+                                                    event.position.y,
+                                                    bounds,
+                                                    rex,
                                                 );
-                                                // The lane's foot is the panel's foot,
-                                                // so its height is what the pointer
-                                                // leaves above it.
-                                                let chosen = panel
-                                                    - f32::from(event.position.y - bounds.origin.y);
-                                                this.sidebar_ambient_lane = Some(lane::clamped(
-                                                    chosen,
-                                                    panel,
-                                                    &this.config.sidebar,
-                                                    look,
-                                                ));
                                             }
                                         }
                                         cx.stop_propagation();
