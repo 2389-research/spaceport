@@ -50,7 +50,7 @@ use crate::identity::{
     allocator::{Allocator, Owner},
     collision::Suffixes,
     degrade::Governor,
-    display::{Density, Role},
+    display::{Density, Metrics, Role, Style},
     fit::{self, Fit},
     gesture,
     handoff::Handoff,
@@ -396,6 +396,12 @@ impl SpaceportWindow {
         self.identity.now = self.identity.now.max(at);
     }
 
+    /// The largest plate the selected treatment draws, which LY-03's corner
+    /// band protects: Callsign's 283 × 78 or Waybill's 376 × 103.
+    fn identity_plate(&self) -> Metrics {
+        Style::of(self.config.session_identity.treatment).metrics(Density::Expanded)
+    }
+
     /// The pane the corner anchors in: the focused pane of the frame on screen.
     fn identity_pane<'a>(&self, surface: &'a PaneSurfaceFrame) -> Option<&'a PaneSurfacePane> {
         let focused = self.live.snapshot.as_ref()?.focused_pane_id.clone()?;
@@ -419,7 +425,7 @@ impl SpaceportWindow {
             surface,
             surface.and_then(|surface| self.identity_pane(surface)),
         ) {
-            let band = corner_band(pane.inner_rect, metrics);
+            let band = corner_band(pane.inner_rect, metrics, self.identity_plate());
             if self
                 .find_bar_box(surface, metrics)
                 .is_some_and(|bar| overlaps(band, bar))
@@ -444,7 +450,7 @@ impl SpaceportWindow {
             return false;
         };
         let metrics = self.metrics();
-        let band = corner_band(pane.inner_rect, metrics);
+        let band = corner_band(pane.inner_rect, metrics, self.identity_plate());
         bar.current_hit(pane)
             .iter()
             .any(|hit| overlaps(band, hit_box(hit, metrics)))
@@ -457,11 +463,13 @@ impl SpaceportWindow {
     /// not this window's to name.
     fn prepare_identity(&mut self, pane: &PaneSurfacePane) -> Option<Commit> {
         let (owner, entries) = self.identity_owner(&pane.pane_id)?;
+        let treatment = self.config.session_identity.treatment;
         commit_from(
             owner,
             entries,
             &mut self.identity.suffixes,
             &mut self.identity.allocator,
+            treatment,
         )
     }
 
@@ -527,6 +535,7 @@ impl SpaceportWindow {
             &entries,
             &self.identity.suffixes,
             &self.identity.allocator,
+            self.config.session_identity.treatment,
         )
     }
 
@@ -542,7 +551,13 @@ impl SpaceportWindow {
         let (owner, entries) = self.identity_owner(&pane.pane_id)?;
         let mut suffixes = self.identity.suffixes.clone();
         let mut allocator = self.identity.allocator.clone();
-        let commit = commit_from(owner, entries, &mut suffixes, &mut allocator)?;
+        let commit = commit_from(
+            owner,
+            entries,
+            &mut suffixes,
+            &mut allocator,
+            self.config.session_identity.treatment,
+        )?;
         let metrics = self.metrics();
         let inner = pane.inner_rect;
         // The same corner and obstacles the window's own fit subtracts, so the
@@ -761,7 +776,7 @@ impl SpaceportWindow {
         // end of the pane, a divider between two other panes and a control in
         // the opposite corner do not move the badge, and LY-03's "same anchor"
         // stays one anchor (LY-01).
-        let band = corner_band(pane.inner_rect, metrics);
+        let band = corner_band(pane.inner_rect, metrics, self.identity_plate());
         obstacles.retain(|obstacle| overlaps(band, *obstacle));
         obstacles
     }
@@ -852,12 +867,14 @@ fn commit_from(
     mut entries: Vec<(Owner, Label)>,
     suffixes: &mut Suffixes,
     allocator: &mut Allocator,
+    treatment: spaceport_settings::Treatment,
 ) -> Option<Commit> {
     let index = entries.iter().position(|(each, _)| each == &owner)?;
     let suffix = suffixes.resolve(&entries).swap_remove(index);
     let label = entries.swap_remove(index).1;
     let slot = allocator.allocate(&owner);
     Some(Commit {
+        art: state::Art::of(&owner, slot, treatment),
         label,
         owner,
         slot,

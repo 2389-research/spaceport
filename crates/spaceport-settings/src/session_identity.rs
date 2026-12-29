@@ -36,7 +36,8 @@ pub struct SessionIdentity {
     pub starting_size: StartingSize,
     /// `tint`: where a tinted treatment's hue comes from.
     pub tint: Tint,
-    /// `treatment`: which of the 75 stable treatments the badge draws.
+    /// `treatment`: which of the 75 stable treatments the badge draws; 01
+    /// Callsign and 02 Waybill are drawn, and anything else shows Callsign.
     pub treatment: Treatment,
 }
 
@@ -133,9 +134,8 @@ impl<'de> Deserialize<'de> for Tint {
     }
 }
 
-/// One of the 75 stable treatment IDs (PRD §25). Callsign is 01, the only
-/// treatment this build draws, and what a treatment it cannot read falls back
-/// to.
+/// One of the 75 stable treatment IDs (PRD §25). This build draws 01 Callsign
+/// and 02 Waybill; any other treatment it can name falls back to Callsign.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Treatment(u8);
 

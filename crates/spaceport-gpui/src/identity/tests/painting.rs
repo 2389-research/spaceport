@@ -2,13 +2,14 @@
 // ABOUTME: A GPUI test: the shaped width is the window's, so the model stays pinned headless.
 use super::*;
 
+use crate::identity::waybill;
 use crate::window::identity::shaped;
 use display::{Density, Role};
 use fixtures::{FIRST, commit};
-use gpui::{Bounds, Pixels, TestAppContext, Window, div, prelude::*, px, size};
+use gpui::{Bounds, Pixels, TestAppContext, VisualTestContext, Window, div, prelude::*, px, size};
 use measure::{Inputs, Rect, place};
 use paint::Ink;
-use spaceport_settings::{ColorMode, Tint};
+use spaceport_settings::{ColorMode, Tint, Treatment};
 
 /// The size every part is measured and drawn at.
 const TEXT_SIZE: f32 = 12.;
@@ -206,4 +207,194 @@ fn the_sign_is_fitted_to_the_box_the_canvas_covers() {
     let placed = paint::mask_at(bounds, mask);
     assert_eq!(placed.width(), mask.width());
     assert_eq!(placed.height(), mask.height());
+}
+
+/// Waybill's ticket and folded tab in the real painter: the measured plate, the
+/// punched symbol at the mask box, the 88 px stub right of the seam with its
+/// ordinal and barcode, and the folded tab with no stub.
+#[gpui::test]
+fn waybill_draws_the_ticket_the_stub_and_the_folded_tab(cx: &mut TestAppContext) {
+    let treatment = Treatment::new(2).unwrap();
+    for density in [Density::Expanded, Density::Tab] {
+        let identity = commit(FIRST, "Sidebar rewrite", "tinyboi", Some(1), Some("KJ"))
+            .at_treatment(treatment);
+        draw_waybill(cx, identity, density);
+    }
+    assert_waybill_empty_slot(cx, treatment);
+}
+
+/// Draws one Waybill badge at `density` and checks its plate, symbol box and
+/// fitted parts, then the density's own stub or tab.
+fn draw_waybill(cx: &mut TestAppContext, identity: state::Commit, density: Density) {
+    let usable = Rect::new(0., 0., 800., 600.);
+    let (view, cx) = cx.add_window_view(move |window, _| {
+        let config = crate::config::Config::default();
+        let run = |role: Role, text: &str, at: f32| shaped(window, &config, role, text, at);
+        let placement = place(
+            &identity,
+            &Inputs {
+                advance: &run,
+                obstacles: &[],
+                rtl: false,
+                start: density,
+                text_size: TEXT_SIZE,
+                usable,
+            },
+        )
+        .unwrap();
+        Badge {
+            color_mode: ColorMode::Full,
+            placement,
+        }
+    });
+    cx.simulate_resize(size(px(800.), px(600.)));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let placed = view.read_with(cx, |badge, _| badge.placement.clone());
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .unwrap_or_else(|| panic!("{density:?}: no plate is drawn"));
+    let close = |left: Pixels, right: f32| (f32::from(left) - right).abs() <= 0.5;
+    assert!(close(plate.left(), placed.rect.left), "{density:?}");
+    assert!(close(plate.top(), placed.rect.top), "{density:?}");
+    assert!(close(plate.size.width, placed.rect.width()), "{density:?}");
+    assert!(
+        close(plate.size.height, placed.rect.height()),
+        "{density:?}"
+    );
+    // The punched symbol box is the measured mask, inside the plate; the
+    // plate's 1 px border insets every child by that pixel.
+    const BORDER: f32 = 1.;
+    let mark = cx
+        .debug_bounds("identity-mark")
+        .unwrap_or_else(|| panic!("{density:?}: no symbol box is drawn"));
+    assert_eq!(mark.size.width, px(placed.mask.width()), "{density:?}");
+    assert_eq!(mark.size.height, px(placed.mask.height()), "{density:?}");
+    assert!(
+        close(mark.left(), placed.mask.left + BORDER),
+        "{density:?}: {mark:?} against {:?}",
+        placed.mask
+    );
+    assert!(
+        close(mark.top(), placed.mask.top + BORDER),
+        "{density:?}: {mark:?} against {:?}",
+        placed.mask
+    );
+    assert!(mark.left() >= plate.left() && mark.right() <= plate.right());
+    assert!(mark.top() >= plate.top() && mark.bottom() <= plate.bottom());
+    let sign = cx
+        .debug_bounds("identity-sign")
+        .unwrap_or_else(|| panic!("{density:?}: the die cut is drawn"));
+    assert!(sign.left() >= mark.left() && sign.right() <= mark.right());
+    assert!(sign.top() >= mark.top() && sign.bottom() <= mark.bottom());
+    for part in &placed.display.line {
+        let selector = selector(part.role);
+        let drawn = cx
+            .debug_bounds(selector)
+            .unwrap_or_else(|| panic!("{density:?}: {selector} is not drawn"));
+        assert!(drawn.left() >= plate.left() && drawn.right() <= plate.right());
+        assert!(drawn.top() >= plate.top() && drawn.bottom() <= plate.bottom());
+    }
+    match density {
+        Density::Expanded => check_expanded_stub(cx, plate, &placed.rect),
+        Density::Tab => check_folded_tab(cx, plate, mark),
+    }
+}
+
+/// The expanded ticket's stub, its ordinal and barcode, and the main zone
+/// staying left of the seam.
+fn check_expanded_stub(cx: &mut VisualTestContext, plate: Bounds<Pixels>, rect: &Rect) {
+    const BORDER: f32 = 1.;
+    let close = |left: Pixels, right: f32| (f32::from(left) - right).abs() <= 0.5;
+    let stub = cx
+        .debug_bounds("identity-stub")
+        .expect("Waybill's expanded plate draws its stub");
+    assert_eq!(stub.size.width, px(waybill::STUB));
+    assert!(stub.left() >= plate.left() && stub.right() <= plate.right());
+    assert!(stub.top() >= plate.top() && stub.bottom() <= plate.bottom());
+    assert!(
+        close(stub.right(), rect.right - BORDER),
+        "{stub:?} against {rect:?}"
+    );
+    let ordinal = cx
+        .debug_bounds("identity-ordinal")
+        .expect("the stub draws the two-digit ordinal");
+    let barcode = cx
+        .debug_bounds("identity-barcode")
+        .expect("the stub draws the barcode");
+    for inside in [ordinal, barcode] {
+        assert!(
+            inside.left() >= stub.left() && inside.right() <= stub.right(),
+            "{inside:?} spills past {stub:?}"
+        );
+        assert!(
+            inside.top() >= stub.top() && inside.bottom() <= stub.bottom(),
+            "{inside:?} spills past {stub:?}"
+        );
+    }
+    let project = cx
+        .debug_bounds("identity-project")
+        .expect("the project line");
+    let host = cx.debug_bounds("identity-host").expect("the host line");
+    for main in [project, host] {
+        assert!(
+            main.right() <= stub.left(),
+            "{main:?} came past the seam at {stub:?}"
+        );
+    }
+}
+
+/// The folded tab: no stub, the 20 px die cut and the literal ordinal in the
+/// line.
+fn check_folded_tab(cx: &mut VisualTestContext, plate: Bounds<Pixels>, mark: Bounds<Pixels>) {
+    assert!(
+        cx.debug_bounds("identity-stub").is_none(),
+        "the folded tab drops the stub"
+    );
+    assert_eq!(mark.size.width, px(waybill::TAB.mark));
+    let ordinal = cx
+        .debug_bounds("identity-ordinal")
+        .expect("the tab keeps its literal ordinal");
+    assert!(ordinal.left() >= plate.left() && ordinal.right() <= plate.right());
+}
+
+/// A workspace that holds every slot has no die cut and no barcode, while the
+/// ticket and its text stay.
+fn assert_waybill_empty_slot(cx: &mut TestAppContext, treatment: Treatment) {
+    let usable = Rect::new(0., 0., 800., 600.);
+    let mut identity =
+        commit(FIRST, "Sidebar rewrite", "tinyboi", Some(1), Some("KJ")).at_treatment(treatment);
+    identity.art = state::Art::of(&identity.owner, None, treatment);
+    identity.slot = None;
+    let (_, cx) = cx.add_window_view(move |window, _| {
+        let config = crate::config::Config::default();
+        let run = |role: Role, text: &str, at: f32| shaped(window, &config, role, text, at);
+        let placement = place(
+            &identity,
+            &Inputs {
+                advance: &run,
+                obstacles: &[],
+                rtl: false,
+                start: Density::Expanded,
+                text_size: TEXT_SIZE,
+                usable,
+            },
+        )
+        .unwrap();
+        Badge {
+            color_mode: ColorMode::Full,
+            placement,
+        }
+    });
+    cx.simulate_resize(size(px(800.), px(600.)));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(cx.debug_bounds("identity-mark").is_some());
+    assert!(
+        cx.debug_bounds("identity-sign").is_none(),
+        "no accepted slot draws no die cut"
+    );
+    assert!(
+        cx.debug_bounds("identity-barcode").is_none(),
+        "no accepted slot draws no barcode"
+    );
+    assert!(cx.debug_bounds("identity-host").is_some());
 }

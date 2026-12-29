@@ -45,8 +45,9 @@ impl SettingsWindow {
             // Both sizes must fit the focused pane's room; a pane only the
             // tab fits keeps the page's sample, as the line under the preview
             // promises both sizes were drawn over the pane.
-            let expanded = measure::fit(&source.commit, &inputs, Density::Expanded)?;
-            let tab = measure::fit(&source.commit, &inputs, Density::Tab)?;
+            let commit = source.commit.at_treatment(identity.treatment);
+            let expanded = measure::fit(&commit, &inputs, Density::Expanded)?;
+            let tab = measure::fit(&commit, &inputs, Density::Tab)?;
             // The ink is the Settings window's own look — its theme and font
             // configuration, as the page around it — while the colour mode and
             // tint come from the draft: the preview shows what saving these

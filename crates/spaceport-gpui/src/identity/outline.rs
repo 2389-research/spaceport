@@ -128,12 +128,20 @@ impl Outline {
         pen.finish()
     }
 
-    /// These contours fitted into `mask`.
+    /// These contours fitted into `mask` in the 32-unit published sign view
+    /// box.
     pub(crate) fn fitted(&self, mask: Rect) -> Self {
-        let (scale, origin) = fit(mask);
+        self.fitted_in(mask, VIEW, Point::default())
+    }
+
+    /// These contours fitted into `mask`, reading the path data in a
+    /// `view`-unit box whose upper left corner is `origin` in the data's own
+    /// coordinates.
+    pub(crate) fn fitted_in(&self, mask: Rect, view: f32, origin: Point) -> Self {
+        let (scale, corner) = fit_in(mask, view, origin);
         let place = |point: Point| Point {
-            x: origin.x + point.x * scale,
-            y: origin.y + point.y * scale,
+            x: corner.x + point.x * scale,
+            y: corner.y + point.y * scale,
         };
         Self {
             subpaths: self
@@ -156,12 +164,19 @@ impl Outline {
 /// upper left corner lands on: the smaller of the two sides, so the shape keeps
 /// its proportions (VS-03), and the slack split evenly, so it stays centred.
 pub(crate) fn fit(mask: Rect) -> (f32, Point) {
-    let scale = mask.width().min(mask.height()) / VIEW;
-    let origin = Point {
-        x: mask.left + (mask.width() - VIEW * scale) / 2.,
-        y: mask.top + (mask.height() - VIEW * scale) / 2.,
+    fit_in(mask, VIEW, Point::default())
+}
+
+/// The scale a `view`-unit box whose upper left corner is `origin` in the
+/// data's coordinates is drawn at inside `mask`, and the point the box's upper
+/// left corner lands on.
+pub(crate) fn fit_in(mask: Rect, view: f32, origin: Point) -> (f32, Point) {
+    let scale = mask.width().min(mask.height()) / view;
+    let corner = Point {
+        x: mask.left + (mask.width() - view * scale) / 2. - origin.x * scale,
+        y: mask.top + (mask.height() - view * scale) / 2. - origin.y * scale,
     };
-    (scale, origin)
+    (scale, corner)
 }
 
 /// The pen while one sign's data is read: where it is, the open contour, and

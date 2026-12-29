@@ -31,8 +31,9 @@
 
 use unicode_segmentation::UnicodeSegmentation;
 
-use super::display::{Density, Display, Metrics, Part, Role};
+use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::state::Commit;
+use super::waybill;
 
 /// The inset from the usable area's top and right edges (PRD LY-01).
 pub(crate) const INSET: f32 = 12.;
@@ -137,6 +138,9 @@ pub(crate) fn visible_text(placement: &Placement) -> String {
         parts.push(project.as_str());
     }
     parts.extend(placement.display.line.iter().map(|part| part.text.as_str()));
+    if let Some(stub) = &placement.display.stub {
+        parts.push(stub.text.as_str());
+    }
     super::label::normalize(&parts.join(" "))
 }
 
@@ -267,24 +271,35 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
         && rect.top < obstacle.bottom
 }
 
-/// The expanded plate at the anchor: 283 × 78 with the project line elided to
-/// the column its 49 px mark leaves (PRD §26, LY-01).
+/// The expanded plate at the anchor: Callsign's 283 × 78 with the project line
+/// elided to the column its 49 px mark leaves, or Waybill's 376 × 103 ticket
+/// whose stub takes 88 px from the right (PRD §26, §27, LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
-    let mut metrics = Density::Expanded.metrics();
-    metrics.height = metrics
-        .height
-        .max(body_height(inputs.text_size) * 2. + 2. * metrics.inset + metrics.gap);
+    let style = Style::of(commit.art.treatment);
+    let mut metrics = style.metrics(Density::Expanded);
+    metrics.height = metrics.height.max(
+        body_height(style.project_size(inputs.text_size))
+            + body_height(inputs.text_size)
+            + metrics.gap
+            + 2. * metrics.inset,
+    );
     if metrics.width > free.width() || metrics.height > free.height() {
         return None;
     }
     if !within_ceilings(metrics, metrics.width, usable) {
         return None;
     }
-    let room = metrics.width - 2. * metrics.inset - metrics.mark - metrics.mark_gap;
+    let room = metrics.width - 2. * metrics.inset - style.stub() - metrics.mark - metrics.mark_gap;
     let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
     if let Some(project) = &display.project {
-        display.project =
-            Some(elide(project, room, inputs, Role::Project)).filter(|line| !line.is_empty());
+        display.project = Some(elide(
+            project,
+            room,
+            inputs,
+            Role::Project,
+            style.project_size(inputs.text_size),
+        ))
+        .filter(|line| !line.is_empty());
     }
     if !fit_line(&mut display.line, room, metrics, inputs) {
         return None;
@@ -298,6 +313,7 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
             metrics.width,
             metrics.height,
         ),
+        inputs.text_size,
     ))
 }
 
@@ -305,7 +321,7 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
 /// and tightened toward 112, with the silhouette in front of the initials (PRD
 /// §26, LY-01).
 fn tab(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
-    let mut metrics = Density::Tab.metrics();
+    let mut metrics = Style::of(commit.art.treatment).metrics(Density::Tab);
     metrics.height = metrics
         .height
         .max(body_height(inputs.text_size) + 2. * metrics.inset);
@@ -329,13 +345,14 @@ fn tab(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option
         display,
         metrics,
         Rect::new(free.right - width, free.top, width, metrics.height),
+        inputs.text_size,
     ))
 }
 
 /// The line height the app's body text takes at `text_size`: 20/14 of the
 /// interface size, as [`spaceport_settings::FontConfig::line_height`] states.
 /// AX-02 remeasures at 200% text scale, and a plate never clips its text.
-fn body_height(text_size: f32) -> f32 {
+pub(crate) fn body_height(text_size: f32) -> f32 {
     text_size * 20. / 14.
 }
 
@@ -346,18 +363,25 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
         && width * metrics.height <= usable.area() * AREA_SHARE
 }
 
-/// The placement of `display` on `rect`, with the mark's box centered in it on
-/// the side the interface reads from.
-fn placed(display: Display, metrics: Metrics, rect: Rect) -> Placement {
-    let lead = if display.rtl {
-        rect.right - metrics.inset - metrics.mark
+/// The placement of `display` on `rect`: Callsign's mark box centered on the
+/// side the interface reads from, or Waybill's punched symbol box placed in the
+/// expanded ticket's host row.
+fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
+    let style = Style::of(display.commit.art.treatment);
+    let mask = if style == Style::Waybill && display.density == Density::Expanded {
+        waybill::symbol_box(rect, metrics, text_size, display.rtl)
     } else {
-        rect.left + metrics.inset
+        let lead = if display.rtl {
+            rect.right - metrics.inset - metrics.mark
+        } else {
+            rect.left + metrics.inset
+        };
+        let top = rect.top + (metrics.height - metrics.mark) / 2.;
+        Rect::new(lead, top, metrics.mark, metrics.mark)
     };
-    let top = rect.top + (metrics.height - metrics.mark) / 2.;
     Placement {
         display,
-        mask: Rect::new(lead, top, metrics.mark, metrics.mark),
+        mask,
         rect,
     }
 }
@@ -403,7 +427,13 @@ fn fit_line(line: &mut Vec<Part>, room: f32, metrics: Metrics, inputs: &Inputs<'
         - line_width_without(line, index, metrics, inputs)
         - metrics.gap
         - isolation_overhead(Role::Host, inputs);
-    let host = elide(&line[index].text, budget, inputs, Role::Host);
+    let host = elide(
+        &line[index].text,
+        budget,
+        inputs,
+        Role::Host,
+        inputs.text_size,
+    );
     if host.is_empty() {
         line.remove(index);
     } else {
@@ -428,11 +458,11 @@ fn isolation_overhead(role: Role, inputs: &Inputs<'_>) -> f32 {
 /// with distinct ends"). The cut point is measured — the longest prefix and
 /// suffix that fit with their ellipsis — and the ends are whole grapheme
 /// clusters, so neither a glyph width nor a character count is assumed.
-fn elide(text: &str, room: f32, inputs: &Inputs<'_>, role: Role) -> String {
+fn elide(text: &str, room: f32, inputs: &Inputs<'_>, role: Role, size: f32) -> String {
     if room <= 0. || text.is_empty() {
         return String::new();
     }
-    if (inputs.advance)(role, text, inputs.text_size) <= room {
+    if (inputs.advance)(role, text, size) <= room {
         return text.to_owned();
     }
     let clusters: Vec<&str> = text.graphemes(true).collect();
@@ -461,7 +491,7 @@ fn elide(text: &str, room: f32, inputs: &Inputs<'_>, role: Role) -> String {
     while low < high {
         let middle = low + (high - low).div_ceil(2);
         let candidate = assembled(middle);
-        if (inputs.advance)(role, &candidate, inputs.text_size) <= room {
+        if (inputs.advance)(role, &candidate, size) <= room {
             low = middle;
         } else {
             high = middle - 1;

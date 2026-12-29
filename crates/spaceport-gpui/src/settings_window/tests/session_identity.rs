@@ -10,7 +10,7 @@ use spaceport_client::protocol::{
     ClientShellSnapshot, FrameData, PaneSurfaceFrame, PaneSurfacePane, SurfaceRect,
 };
 use spaceport_settings::session_identity_draft::SessionIdentityChange;
-use spaceport_settings::{Motion, SessionIdentity, StartingSize, Tint};
+use spaceport_settings::{Motion, SessionIdentity, StartingSize, Tint, Treatment};
 use spaceport_settings_window::pages::session_identity::Report;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -591,4 +591,67 @@ fn cx_update_weak(
     source: &WindowHandle<SpaceportWindow>,
 ) -> WeakEntity<SpaceportWindow> {
     cx.update(|cx| source.update(cx, |_, _, cx| cx.weak_entity()).unwrap())
+}
+
+/// Stepping the treatment to 02 previews Waybill's 376 × 103 ticket at the
+/// expanded size, and stepping back to 01 restores Callsign's 283 × 78 plate,
+/// without writing the file or changing the source window's own treatment.
+#[gpui::test]
+fn stepping_the_treatment_previews_waybill_and_returns_to_callsign(cx: &mut TestAppContext) {
+    let store = Store::new();
+    let source = source_with_focused_pane(cx);
+    let weak = cx_update_weak(cx, &source);
+    let io = store.io();
+    let (view, cx) = cx.add_window_view(move |window, cx| {
+        let mut view = SettingsWindow::new(weak, cx);
+        view.session_identity_io = Some(io);
+        view.section = Section::SessionIdentity;
+        window.focus(&view.focus, cx);
+        view
+    });
+    cx.simulate_resize(size(px(960.), px(1400.)));
+    draw(cx);
+    let callsign = cx
+        .debug_bounds("identity-preview-expanded")
+        .unwrap_or_else(|| panic!("Callsign's preview is painted"));
+    assert_eq!(callsign.size.width, px(283.));
+    assert_eq!(callsign.size.height, px(78.));
+    report(
+        &view,
+        cx,
+        Report::Preview(SessionIdentityChange::Treatment(Treatment::new(2).unwrap())),
+    );
+    draw(cx);
+    let waybill = cx
+        .debug_bounds("identity-preview-expanded")
+        .unwrap_or_else(|| panic!("Waybill's preview is painted"));
+    assert_eq!(waybill.size.width, px(376.));
+    assert_eq!(waybill.size.height, px(103.));
+    assert!(
+        cx.debug_bounds("identity-stub").is_some(),
+        "the preview draws Waybill's stub"
+    );
+    report(
+        &view,
+        cx,
+        Report::Preview(SessionIdentityChange::Treatment(Treatment::CALLSIGN)),
+    );
+    draw(cx);
+    let back = cx
+        .debug_bounds("identity-preview-expanded")
+        .unwrap_or_else(|| panic!("Callsign's preview is painted again"));
+    assert_eq!(back.size.width, px(283.));
+    assert_eq!(back.size.height, px(78.));
+    assert!(cx.debug_bounds("identity-stub").is_none());
+    assert!(
+        store.writes.lock().unwrap().is_empty(),
+        "a preview writes nothing"
+    );
+    assert_eq!(
+        source
+            .read_with(cx, |source, _| source.config.session_identity.treatment)
+            .unwrap_or_else(|_| panic!("the source window is alive")),
+        Treatment::CALLSIGN,
+        "the source window keeps its saved treatment"
+    );
 }

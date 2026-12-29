@@ -10,12 +10,15 @@ use crate::identity::allocator::{Assignment, Owner};
 use crate::identity::display::{Density, Display};
 use crate::identity::label::Label;
 use crate::identity::measure::{Placement, Rect};
-use crate::identity::state::Commit;
+use crate::identity::state::{Art, Commit};
 use spaceport_i18n::{Locale, Pseudo};
 
 /// The placement of one commit with `headline` at `density`.
 fn placement(headline: &str, density: Density) -> Placement {
+    let owner = Owner::new("spaceport-demo", "pane-k7");
+    let slot = Assignment::of(0);
     let commit = Commit {
+        art: Art::of(&owner, slot, spaceport_settings::Treatment::CALLSIGN),
         label: Label {
             compact: "SI".to_owned(),
             headline: headline.to_owned(),
@@ -23,8 +26,8 @@ fn placement(headline: &str, density: Density) -> Placement {
             tab: Some(7),
             unnamed: false,
         },
-        owner: Owner::new("spaceport-demo", "pane-k7"),
-        slot: Assignment::of(0),
+        owner,
+        slot,
         suffix: Some("K7".to_owned()),
     };
     Placement {

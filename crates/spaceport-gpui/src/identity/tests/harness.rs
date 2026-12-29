@@ -296,11 +296,15 @@ impl Harness {
         entries
             .into_iter()
             .zip(codes)
-            .map(|((owner, label), suffix)| Commit {
-                label,
-                owner: owner.clone(),
-                slot: self.slots.allocate(&owner),
-                suffix,
+            .map(|((owner, label), suffix)| {
+                let slot = self.slots.allocate(&owner);
+                Commit {
+                    art: state::Art::of(&owner, slot, spaceport_settings::Treatment::CALLSIGN),
+                    label,
+                    owner: owner.clone(),
+                    slot,
+                    suffix,
+                }
             })
             .collect()
     }
@@ -344,7 +348,13 @@ impl Harness {
             .into_iter()
             .map(|index| (self.owner(index), self.label(index)))
             .collect();
-        state::held_commit(&owner, &entries, &self.suffixes, &self.slots)
+        state::held_commit(
+            &owner,
+            &entries,
+            &self.suffixes,
+            &self.slots,
+            spaceport_settings::Treatment::CALLSIGN,
+        )
     }
 
     /// The label ID-01 reads for the pane at `index`.

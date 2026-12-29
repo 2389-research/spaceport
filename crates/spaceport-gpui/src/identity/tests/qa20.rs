@@ -22,8 +22,9 @@ use super::*;
 use allocator::{Assignment, Owner, SavedRecord};
 use display::{Density, Role};
 use harness::Harness;
-use permutation::{Inputs, TREATMENTS, Treatment};
+use permutation::{Inputs, TREATMENTS};
 use spaceport_client::protocol::AgentStatus;
+use spaceport_settings::Treatment;
 use state::State;
 
 /// What QA-20 compares for one owner across the whole sequence: the key its
@@ -93,7 +94,7 @@ fn qa20_every_treatment_assigns_twenty_distinct_forms() {
 
     for number in 1..=TREATMENTS {
         let treatment = Treatment::new(number).expect("a published treatment");
-        let permutation = treatment.permutation();
+        let permutation = permutation::permutation(treatment);
 
         // P is a permutation of five, so it covers every form exactly once.
         let mut sorted = permutation;

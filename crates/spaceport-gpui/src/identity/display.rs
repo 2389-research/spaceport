@@ -17,7 +17,10 @@
 //! the room it has by measuring it, so a word that reads in one list is never
 //! assumed to read in the other.
 
+use spaceport_settings::Treatment;
+
 use super::state::Commit;
+use super::waybill;
 
 /// The geometry the expanded plate draws at: 283 × 78, a 14 px inset, 13 px
 /// corners and a 49 px mark (PRD §26).
@@ -83,11 +86,63 @@ pub(crate) struct Metrics {
 }
 
 impl Density {
-    /// The geometry this density draws at.
+    /// The geometry this density draws Callsign at.
     pub(crate) fn metrics(self) -> Metrics {
         match self {
             Self::Expanded => EXPANDED,
             Self::Tab => TAB,
+        }
+    }
+}
+
+/// Which of the published treatments' drawings a badge paints (PRD §27): 02
+/// Waybill, and Callsign for 01 or any treatment this build does not draw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Style {
+    /// Treatment 01, Callsign: the washed plate with a 24-sign mark.
+    Callsign,
+    /// Treatment 02, Waybill: the ticket with the die-cut glyph and barcode.
+    Waybill,
+}
+
+impl Style {
+    /// The style `treatment` draws: Waybill for 02, and Callsign for every
+    /// other treatment (PRD EN-03).
+    pub(crate) fn of(treatment: Treatment) -> Self {
+        if treatment.id() == waybill::TREATMENT {
+            Self::Waybill
+        } else {
+            Self::Callsign
+        }
+    }
+
+    /// The geometry this style draws at `density`.
+    pub(crate) fn metrics(self, density: Density) -> Metrics {
+        match self {
+            Self::Callsign => density.metrics(),
+            Self::Waybill => match density {
+                Density::Expanded => waybill::EXPANDED,
+                Density::Tab => waybill::TAB,
+            },
+        }
+    }
+
+    /// The size the project line is shaped and drawn at, against the body's
+    /// `text_size`: Waybill doubles it (PRD §27), Callsign draws it at the body
+    /// size.
+    pub(crate) fn project_size(self, text_size: f32) -> f32 {
+        match self {
+            Self::Callsign => text_size,
+            Self::Waybill => text_size * waybill::PROJECT_SCALE,
+        }
+    }
+
+    /// The width the stub takes from the plate's right edge: Waybill's
+    /// perforation, and nothing for Callsign.
+    pub(crate) fn stub(self) -> f32 {
+        match self {
+            Self::Callsign => 0.,
+            Self::Waybill => waybill::STUB,
         }
     }
 }
@@ -156,6 +211,9 @@ pub(crate) struct Display {
     /// The project line the expanded plate draws, `None` in the folded tab,
     /// which keeps initials and never shrinks a whole title card into its tab.
     pub(crate) project: Option<String>,
+    /// Waybill's stub text: the two-digit ordinal centred above the barcode,
+    /// `None` in Callsign, in the folded tab, and where the label has no tab.
+    pub(crate) stub: Option<Part>,
     /// Whether the interface reads right to left, so the mark leads from the
     /// right of the plate. The plate itself stays at the physical upper right
     /// in every locale (LY-01).
@@ -165,7 +223,9 @@ pub(crate) struct Display {
 impl Display {
     /// The list `density` composes for `commit`, before anything is measured.
     pub(crate) fn of(commit: &Commit, density: Density, rtl: bool) -> Self {
+        let style = Style::of(commit.art.treatment);
         let mut line = Vec::new();
+        let mut stub = None;
         let project = match density {
             Density::Expanded => Some(commit.label.headline.clone()),
             Density::Tab => {
@@ -175,7 +235,14 @@ impl Display {
         };
         push(&mut line, Role::Host, &commit.label.host);
         if let Some(tab) = commit.label.tab {
-            push(&mut line, Role::Ordinal, &format!("#{tab}"));
+            if style == Style::Waybill && density == Density::Expanded {
+                stub = Some(Part {
+                    role: Role::Ordinal,
+                    text: format!("{tab:02}"),
+                });
+            } else {
+                push(&mut line, Role::Ordinal, &format!("#{tab}"));
+            }
         }
         if let Some(code) = &commit.suffix {
             push(&mut line, Role::Code, code);
@@ -186,6 +253,7 @@ impl Display {
             line,
             project,
             rtl,
+            stub,
         }
     }
 }

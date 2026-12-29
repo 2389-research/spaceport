@@ -52,10 +52,13 @@
 //! localizes `Switching…`, `Disconnected` and "Session unknown".
 
 use spaceport_client::protocol::AgentStatus;
+use spaceport_settings::Treatment;
 
 use super::allocator::{Allocator, Assignment, Owner};
 use super::collision::Suffixes;
+use super::hash;
 use super::label::Label;
+use super::permutation;
 
 /// Which of ID-03's five states the corner is in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,11 +133,39 @@ pub(crate) struct FrameProof<'a> {
     pub(crate) owner: &'a Owner,
 }
 
+/// One commit's resolved art: which treatment draws it, the owner hash `H`
+/// the barcode starts from, and the renderer inputs `R`, `F`, `C`, `E` and
+/// `D` once a slot is accepted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Art {
+    /// The owner hash `H`, from the scope and the opaque ID (PRD H-01).
+    pub(crate) hash: u32,
+    /// The renderer inputs, `None` when the workspace holds every slot.
+    pub(crate) inputs: Option<permutation::Inputs>,
+    /// The treatment the art is drawn with.
+    pub(crate) treatment: Treatment,
+}
+
+impl Art {
+    /// The art resolved for `owner` in `slot` at `treatment`.
+    pub(crate) fn of(owner: &Owner, slot: Option<Assignment>, treatment: Treatment) -> Self {
+        Self {
+            hash: hash::owner_hash(&owner.scope, &owner.id),
+            inputs: slot.map(|assignment| {
+                permutation::Inputs::of(&owner.scope, &owner.id, treatment, assignment)
+            }),
+            treatment,
+        }
+    }
+}
+
 /// One owner's identity as the window prepared it: every part of the mark, so
 /// the corner commits them as one value and never one owner's title with
 /// another's art (ID-03).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Commit {
+    /// The art the owner's treatment resolves to.
+    pub(crate) art: Art,
     /// The label ID-01 resolved for this owner.
     pub(crate) label: Label,
     /// The owner every other field belongs to.
@@ -144,6 +175,18 @@ pub(crate) struct Commit {
     pub(crate) slot: Option<Assignment>,
     /// The suffix ID-02 allocated this owner, `None` when its label needs none.
     pub(crate) suffix: Option<String>,
+}
+
+impl Commit {
+    /// This commit drawn at `treatment`: the same label, owner, slot and
+    /// suffix, with its art resolved anew. Nothing is allocated or probed, so a
+    /// Settings preview never changes what the window holds.
+    pub(crate) fn at_treatment(&self, treatment: Treatment) -> Self {
+        Self {
+            art: Art::of(&self.owner, self.slot, treatment),
+            ..self.clone()
+        }
+    }
 }
 
 /// Everything one decision reads, as plain data: the window supplies each field
@@ -291,12 +334,15 @@ pub(crate) fn held_commit(
     entries: &[(Owner, Label)],
     suffixes: &Suffixes,
     allocator: &Allocator,
+    treatment: Treatment,
 ) -> Option<Commit> {
     let (_, label) = entries.iter().find(|(each, _)| each == owner)?.clone();
+    let slot = allocator.assignment(owner);
     Some(Commit {
+        art: Art::of(owner, slot, treatment),
         label,
         owner: owner.clone(),
-        slot: allocator.assignment(owner),
+        slot,
         suffix: suffixes.held(owner).map(str::to_owned),
     })
 }
