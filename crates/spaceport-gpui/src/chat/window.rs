@@ -141,6 +141,7 @@ impl SpaceportWindow {
         changed |= self.chats.rewidth(self.config.chat.max_width);
         changed |= self.chats.relocale(crate::i18n::shown_locale());
         changed |= self.chats.poll(now);
+        changed |= self.poll_chat_searches();
         changed |= self.sync_chat_queue_focus(window, cx);
         // A connection that ended closed its pane's menu, and the search
         // field that held the keyboard went with it. A chat still drawn
@@ -229,7 +230,7 @@ impl SpaceportWindow {
         }
     }
 
-    fn restore_chat_input(
+    pub(super) fn restore_chat_input(
         &mut self,
         surface: super::Surface,
         input: Option<FocusHandle>,
@@ -389,6 +390,7 @@ impl SpaceportWindow {
     pub(crate) fn chat_focused(&self, window: &Window, cx: &App) -> bool {
         self.chats.panes().any(|pane| {
             pane.focus_handles(cx).any(|focus| focus.is_focused(window))
+                || pane.search.focused(window, cx)
                 || pane.menu_search_focused(window, cx)
                 || pane.widgets.focused(window, cx)
                 || pane.questions_focused(window, cx)
@@ -522,6 +524,18 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.chat_search_key(pane_id, event, window, cx) {
+            return;
+        }
+        // While the search field holds the keyboard, printable keys belong to
+        // it and the composer or mirror below takes none of them.
+        if self
+            .chats
+            .pane(pane_id)
+            .is_some_and(|pane| pane.search.focused(window, cx))
+        {
+            return;
+        }
         if self.chat_reader_key(pane_id, event, window, cx) {
             return;
         }
@@ -605,6 +619,9 @@ impl SpaceportWindow {
             window.prevent_default();
             return;
         }
+        if self.chat_search_key(pane_id, event, window, cx) {
+            return;
+        }
         if self.chat_reader_key(pane_id, event, window, cx) {
             return;
         }
@@ -634,7 +651,7 @@ impl SpaceportWindow {
             return;
         };
         // The menu's search field takes its own keys.
-        if pane.menu_search_focused(window, cx) {
+        if pane.menu_search_focused(window, cx) || pane.search.focused(window, cx) {
             return;
         }
         let Some(input) = pane.composer.clone() else {

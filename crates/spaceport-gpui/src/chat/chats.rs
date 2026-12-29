@@ -230,6 +230,10 @@ pub(crate) struct ChatPane {
     /// for its target. It happens once, so a later poll never offers the same
     /// words to a chat that has already given them back.
     pub(crate) restored: bool,
+    /// The open search over this chat's retained wording, with its reading
+    /// anchor and walk. A view-local reading gesture: it is rebuilt when the
+    /// bar opens and closed with it.
+    pub(crate) search: super::search::ChatSearch,
     /// Whether the table of running sub-agents and shells is open.
     pub(crate) running: crate::motion::Toggle,
     pub(crate) selection: super::selection::Selection,
@@ -385,6 +389,7 @@ impl ChatPane {
             receipts: Default::default(),
             restored: false,
             running: Default::default(),
+            search: Default::default(),
             selection: Default::default(),
             buttons: ComposerButtons::default(),
             session: Session::default(),
@@ -628,9 +633,21 @@ impl ChatPane {
 
     /// Redraws one entry, such as a thought folding open.
     pub(crate) fn remeasure(&self, id: EntryId) {
-        if let Some(index) = self.list_keys.iter().position(|(entry, _)| *entry == id) {
+        if let Some(index) = self.entry_index(id) {
             super::glide::splice_in_place(&self.list, index..index + 1, 1);
         }
+    }
+
+    /// Each entry of the list with its revision, in the list's own order, so a
+    /// search can find the row a hit names or the entry a reading anchor was
+    /// at.
+    pub(crate) fn entry_keys(&self) -> &[(EntryId, u64)] {
+        &self.list_keys
+    }
+
+    /// The list row of `id`, while the transcript still holds that entry.
+    pub(crate) fn entry_index(&self, id: EntryId) -> Option<usize> {
+        self.list_keys.iter().position(|(entry, _)| *entry == id)
     }
 
     /// Who this chat talks to and what owns its input, as the header states

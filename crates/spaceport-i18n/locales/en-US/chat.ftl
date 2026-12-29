@@ -361,3 +361,39 @@ chat-form-read-only = Read-only transcript
 chat-form-range = { $min } to { $max }
 chat-form-not-ready = The agent is not ready to receive this form
 chat-form-busy = Finish your current message before sending this form
+
+# Searching the conversation on screen. The count is which match of how many
+# the list shows, or how many were found while none is shown.
+chat-search-placeholder = Find in conversation
+chat-search-label = Search the conversation
+chat-search-match = { $current } of { $total }
+chat-search-found = { $total } found
+# The controls beside the field, named for a screen reader.
+chat-search-next = Next match
+chat-search-previous = Previous match
+chat-search-refresh = Search again
+chat-search-term-empty = Type something to search.
+# $chars is how many characters the term held, $limit how many it may hold.
+chat-search-term-long = The search is too long ({ $chars } characters); it can hold { $limit }.
+chat-search-no-match = No match for this search in the conversation.
+chat-search-no-conversation = This chat does not name a conversation yet, so it cannot be searched.
+# What a search could not read, each its own sentence and never shown as a
+# search that found nothing.
+chat-search-cutoff-no-record = No history is kept for this conversation yet, so nothing was searched.
+chat-search-cutoff-unobserved = The search covers only what this client read; earlier time was not observed.
+chat-search-cutoff-evicted = Older history was dropped, so the search covers only the part kept.
+chat-search-cutoff-restarted = The daemon restarted, so the search covers only history since then.
+chat-search-no-answer = Part of this conversation was read without a fresh answer from the program.
+# $count is the most matches one search keeps.
+chat-search-clipped = The search stopped at { $count } matches; the conversation may hold more.
+# Why the bar offers an explicit Refresh rather than a step.
+chat-search-refresh-evicted = This entry is no longer in the retained history.
+chat-search-refresh-rewritten = This entry changed since the search, so the match is gone.
+chat-search-refresh-conversation = The conversation or connection changed. Search again.
+chat-search-stopped = The search did not finish. Search again.
+# Why the copy could not be read for the reading at hand.
+chat-search-range-boot = The daemon restarted after this search began. Search again.
+chat-search-range-conversation = The retained copy is not this conversation. Search again.
+chat-search-range-elsewhere = The reading now names another host or pane. Search again.
+chat-search-range-empty = The search covers no retained history.
+chat-search-range-generation = The connection started again. Search again.

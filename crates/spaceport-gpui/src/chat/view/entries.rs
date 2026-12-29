@@ -300,6 +300,18 @@ impl SpaceportWindow {
             content,
         };
         let row = layout_for(self.config.chat.layout).row(row, &self.chat_look());
+        // The entry the search is showing carries a wash, so the person sees
+        // which row the count and excerpt belong to. Plain text only: the
+        // search never rewrites an entry's wording.
+        let row = if chat.search.shown_entry() == Some(entry.id) {
+            div()
+                .debug_selector(|| "chat-search-hit".into())
+                .bg(rgb(self.theme.primary_wash()))
+                .child(row)
+                .into_any_element()
+        } else {
+            row
+        };
         // The oldest entry kept, when the program dropped earlier ones, is
         // drawn under the boundary that says so: it scrolls with the
         // conversation, where the history it ends began.
