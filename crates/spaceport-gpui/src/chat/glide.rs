@@ -45,6 +45,10 @@ const MAX_FRAME_SECONDS: f32 = 0.05;
 const FRAME_SECONDS: f32 = 1. / 60.;
 /// Distances below this count as being at the end.
 const AT_END: f32 = 1.;
+/// Any upward movement above this noise floor leaves the end, so gentle
+/// trackpad scrolls (0.5–1 px per event) accumulate instead of being read as
+/// at the end and pulled back.
+const MOVED_UP: f32 = 1e-3;
 /// The least a step moves, so the end comes in finite time.
 const MIN_STEP: f32 = 0.5;
 /// More than this many viewports behind is closed at once, down to it, so
@@ -109,6 +113,9 @@ fn crossed(before: ListOffset, after: ListOffset) -> bool {
 pub(crate) struct Glide {
     /// Shared with the frame's [`Self::watch`], which reads it after layout.
     following: Rc<Cell<bool>>,
+    /// How far behind the end the last settled layout left the list, used to
+    /// tell whether a small scroll moved away from the end or back to it.
+    last_behind: Rc<Cell<f32>>,
     /// Whether the last layout left the list reading its end, for what
     /// render picks by it; see [`Self::following`].
     shown: Rc<Cell<bool>>,
@@ -151,6 +158,7 @@ impl Glide {
         });
         Self {
             following: Rc::new(Cell::new(true)),
+            last_behind: Rc::new(Cell::new(0.)),
             shown: Rc::new(Cell::new(true)),
             scrolled,
             before,
@@ -166,6 +174,7 @@ impl Glide {
     /// user asked to go there.
     pub(crate) fn reset(&mut self, list: &ListState) {
         self.following.set(true);
+        self.last_behind.set(0.);
         self.shown.set(true);
         self.scrolled.set(Scroll::Nothing);
         // The wheel that stashed a scroll to judge never got this layout, so
@@ -240,6 +249,7 @@ impl Glide {
     /// but is still away from its end.
     pub(crate) fn watch(&self, list: &ListState, held: bool) -> impl IntoElement + use<> {
         let following = self.following.clone();
+        let last_behind = self.last_behind.clone();
         let shown = self.shown.clone();
         let scrolled = self.scrolled.clone();
         let away = self.away.clone();
@@ -256,7 +266,7 @@ impl Glide {
                 }
                 let left = behind(&list);
                 if !held {
-                    settle(&following, &scrolled, left);
+                    settle(&following, &scrolled, &last_behind, left);
                 }
                 // What render picks by following must catch up with a scroll
                 // that changed it.
@@ -359,12 +369,22 @@ impl Glide {
 }
 
 /// Settles a user's scroll, `remaining` pixels from the end as laid out: it
-/// leaves the list following only at its end.
-fn settle(following: &Cell<bool>, scrolled: &Cell<Scroll>, remaining: f32) {
+/// leaves the list following only at its end, and any upward movement since
+/// the last layout leaves it even while `remaining` is under [`AT_END`].
+fn settle(
+    following: &Cell<bool>,
+    scrolled: &Cell<Scroll>,
+    last_behind: &Cell<f32>,
+    remaining: f32,
+) {
+    let previous = last_behind.replace(remaining);
     match scrolled.take() {
         Scroll::Nothing => {}
         Scroll::ToEnd => following.set(true),
-        Scroll::Away => following.set(remaining <= AT_END),
+        Scroll::Away => {
+            let moved_up = remaining > previous + MOVED_UP;
+            following.set(!moved_up && remaining <= AT_END);
+        }
     }
 }
 

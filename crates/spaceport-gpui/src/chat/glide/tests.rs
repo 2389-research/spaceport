@@ -50,15 +50,48 @@ fn scrolling_up_stops_following_until_back_at_the_end() {
     let step = glide.step(0., 100., 600., now).unwrap();
     // The user scrolled up.
     glide.user_scrolled();
-    settle(&glide.following, &glide.scrolled, 130. - step);
+    settle(
+        &glide.following,
+        &glide.scrolled,
+        &glide.last_behind,
+        130. - step,
+    );
     assert_eq!(glide.step(step - 30., 100., 600., now), None);
     // New output does not pull the list down while the user reads.
     assert_eq!(glide.step(step - 30., 400., 600., now), None);
     // The user scrolled back to the end: it follows again.
     glide.scrolled.set(Scroll::ToEnd);
-    settle(&glide.following, &glide.scrolled, 0.);
+    settle(&glide.following, &glide.scrolled, &glide.last_behind, 0.);
     assert_eq!(glide.step(400., 400., 600., now), None);
     assert!(glide.step(400., 450., 600., now).is_some());
+}
+
+/// A half-pixel upward trackpad scroll leaves the end at once: the list must
+/// not read it as still being at the end, or the next chunk pulls the reader
+/// back.
+#[test]
+fn a_small_upward_step_leaves_the_end_and_accumulates() {
+    let glide = glide();
+    let list = ListState::new(3, gpui::ListAlignment::Top, px(0.));
+    let up = ScrollDelta::Pixels(gpui::point(px(0.), px(0.5)));
+    for step in 1..=5 {
+        let remaining = step as f32 * 0.5;
+        glide.wheel_scrolled(&list, up);
+        settle(
+            &glide.following,
+            &glide.scrolled,
+            &glide.last_behind,
+            remaining,
+        );
+        assert!(
+            !glide.following.get(),
+            "step {step} ({remaining} px up) is away from the end"
+        );
+    }
+    // Coming back down to the end follows again.
+    glide.wheel_scrolled(&list, ScrollDelta::Pixels(gpui::point(px(0.), px(-0.5))));
+    settle(&glide.following, &glide.scrolled, &glide.last_behind, 0.);
+    assert!(glide.following.get(), "back at the end");
 }
 
 #[test]
@@ -108,7 +141,7 @@ fn a_scroll_toward_the_end_follows_though_output_landed_before_the_layout() {
     glide.scrolled.set(Scroll::ToEnd);
     // The reply grew after the flick reached the end as it stood then, which
     // leaves the list well above the end the layout reports.
-    settle(&glide.following, &glide.scrolled, 240.);
+    settle(&glide.following, &glide.scrolled, &glide.last_behind, 240.);
     assert!(glide.following.get());
     assert!(glide.step(100., 340., 600., Instant::now()).is_some());
 }
@@ -117,7 +150,12 @@ fn a_scroll_toward_the_end_follows_though_output_landed_before_the_layout() {
 fn a_scroll_that_stopped_short_of_the_end_leaves_following_as_it_was() {
     let following = glide();
     following.scrolled.set(Scroll::Nothing);
-    settle(&following.following, &following.scrolled, 240.);
+    settle(
+        &following.following,
+        &following.scrolled,
+        &following.last_behind,
+        240.,
+    );
     assert!(
         following.following.get(),
         "a reader heading toward the end keeps following"
@@ -126,7 +164,12 @@ fn a_scroll_that_stopped_short_of_the_end_leaves_following_as_it_was() {
     let reading = glide();
     reading.following.set(false);
     reading.scrolled.set(Scroll::Nothing);
-    settle(&reading.following, &reading.scrolled, 600.);
+    settle(
+        &reading.following,
+        &reading.scrolled,
+        &reading.last_behind,
+        600.,
+    );
     assert!(!reading.following.get(), "and one who left stays away");
     assert_eq!(
         reading.scrolled.get(),
@@ -233,7 +276,7 @@ fn scrolling_at_the_end_never_reads_as_leaving_it() {
         !record(&glide.shown, &glide.following, &glide.scrolled, 0.),
         "the layout keeps it as it reads"
     );
-    settle(&glide.following, &glide.scrolled, 0.);
+    settle(&glide.following, &glide.scrolled, &glide.last_behind, 0.);
     assert!(glide.following.get() && glide.following() && !glide.stopped());
     // Leaving the end reads as leaving it once laid out, and says so.
     glide.user_scrolled();
@@ -245,7 +288,7 @@ fn scrolling_at_the_end_never_reads_as_leaving_it() {
         200.
     ));
     assert!(!glide.following());
-    settle(&glide.following, &glide.scrolled, 200.);
+    settle(&glide.following, &glide.scrolled, &glide.last_behind, 200.);
     assert!(!glide.following.get());
 }
 
