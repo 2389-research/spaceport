@@ -947,3 +947,47 @@ fn the_find_commands_open_and_step_the_chat_search_then_fall_back_to_the_termina
         view.chats.pane(PANE).unwrap().search.is_open()
     }));
 }
+
+#[gpui::test]
+fn a_superseded_ask_is_never_counted_or_stepped(cx: &mut TestAppContext) {
+    let (view, _peer, program, _stream, cx) = opened(
+        cx,
+        tall(
+            20,
+            &[(4, "needle"), (9, "needle"), (12, "wrench"), (16, "wrench")],
+        ),
+    );
+    scroll_to(&view, 5, 0., cx);
+    open_search(&view, cx);
+    poll(&view, &program, cx);
+    type_term(&view, "needle", cx);
+    wait_for_answer(&view, &program, cx);
+    redraw(&view, cx);
+    cx.simulate_keystrokes("enter");
+    redraw(&view, cx);
+    assert_eq!(shown(&view, cx).shown, Some(EntryId(9)));
+
+    // A second term is asked and nothing has read the worker yet: the previous
+    // term's count, row wash and walk are gone at the ask, so neither the bar
+    // nor a step can draw or jump for the old answer while the new one scans.
+    type_term(&view, "wrench", cx);
+    let midway = shown(&view, cx);
+    assert_eq!(midway.term, "wrench");
+    assert_eq!(midway.count, None);
+    assert_eq!(midway.excerpt, None);
+    assert_eq!(midway.shown, None);
+    assert_eq!(midway.hits, 0);
+    let before = place(&view, cx);
+    view.update(cx, |view, cx| {
+        view.step_chat_search(PANE, ChatStep::Next, cx);
+    });
+    assert_eq!(shown(&view, cx).shown, None);
+    assert_eq!(place(&view, cx), before);
+
+    wait_for_answer(&view, &program, cx);
+    redraw(&view, cx);
+    let after = shown(&view, cx);
+    assert_eq!(after.hits, 2);
+    assert_eq!(after.shown, None);
+    assert_eq!(after.count, Some(fl!("chat-search-found", total = 2)));
+}

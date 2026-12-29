@@ -1,4 +1,4 @@
-// ABOUTME: Draws the chat view's search bar and its hit marker controls.
+// ABOUTME: Draws the chat view's search bar: field, count, excerpt, controls and notice.
 // ABOUTME: Plain text only: excerpts and notices are drawn, never executed.
 
 use super::{super::ChatStep, *};

@@ -80,6 +80,8 @@ pub(crate) struct ChatSearch {
     anchor: Option<ListOffset>,
     /// The newest answer drawn, beside the walk's own copy of it.
     answer: Option<Answer>,
+    /// The transcript stamp (snapshots, entry revisions) the copy was read from.
+    copy_stamp: (u64, Vec<(EntryId, u64)>),
     /// The field while the bar is open.
     field: Option<Field>,
     /// Whether the bar is open over the conversation.
@@ -277,9 +279,11 @@ impl ChatSearch {
         if self.search.is_searching() {
             return None;
         }
+        if matches!(self.search.state(), SearchState::Stopped) {
+            return Some(fl!("chat-search-stopped"));
+        }
         let Some(answer) = &self.answer else {
-            return matches!(self.search.state(), SearchState::Stopped)
-                .then(|| fl!("chat-search-stopped"));
+            return None;
         };
         let mut reasons = Vec::new();
         if let Some(cutoff) = answer.cutoff() {
@@ -307,9 +311,11 @@ impl ChatSearch {
         reading: Option<EntryId>,
         owner: Option<Conversation>,
         retained: Option<Copy>,
+        stamp: (u64, Vec<(EntryId, u64)>),
     ) {
         self.anchor = Some(anchor);
         self.answer = None;
+        self.copy_stamp = stamp;
         self.field = Some(field);
         self.open = true;
         self.owner = owner;
@@ -329,7 +335,9 @@ impl ChatSearch {
     /// ask never moves Escape's destination.
     fn ask(&mut self, term: String, live: Option<&Conversation>) {
         self.term = term;
-        self.shown = None;
+        // Drop the previous term's answer and walk so no step or count is
+        // drawn for it while this ask scans or stops. Anchors and copy stay.
+        self.drop_answer();
         self.refresh = None;
         self.refusal = None;
         if self.owner.is_none() {
@@ -460,8 +468,19 @@ impl ChatSearch {
 
     /// Re-reads the copy at hand from `transcript` under the same Owner and
     /// boot, so a step checks its hit against the wording the conversation has
-    /// now rather than what it had when the search ran.
-    fn reread(&mut self, transcript: &Transcript, attached: bool, now_ms: u64) {
+    /// now. Rebuilt only when `stamp` shows the transcript moved since the last
+    /// read, so a step with nothing new to see copies nothing.
+    fn reread(
+        &mut self,
+        stamp: (u64, Vec<(EntryId, u64)>),
+        transcript: &Transcript,
+        attached: bool,
+        now_ms: u64,
+    ) {
+        if stamp == self.copy_stamp {
+            return;
+        }
+        self.copy_stamp = stamp;
         let Some(copy) = &self.retained else {
             return;
         };
@@ -487,11 +506,12 @@ impl ChatSearch {
         &mut self,
         toward: ChatStep,
         live: Option<&Conversation>,
+        stamp: (u64, Vec<(EntryId, u64)>),
         transcript: &Transcript,
         attached: bool,
         now_ms: u64,
     ) -> Option<EntryId> {
-        self.reread(transcript, attached, now_ms);
+        self.reread(stamp, transcript, attached, now_ms);
         let (Some(live), Some(copy), Some(walk)) = (live, &self.retained, self.walk.as_mut())
         else {
             if self.walk.is_some() {
@@ -533,6 +553,7 @@ impl ChatSearch {
         &mut self,
         live: Option<&Conversation>,
         boot: Option<&str>,
+        stamp: (u64, Vec<(EntryId, u64)>),
         transcript: &Transcript,
         attached: bool,
         now_ms: u64,
@@ -544,9 +565,10 @@ impl ChatSearch {
         let Some(live) = live else {
             return false;
         };
+        let kept = self.owner.clone().filter(|owner| owner.holds(live));
         let owner = match reason {
             Some(Refresh::Conversation) => live.clone(),
-            _ => self.owner.clone().unwrap_or_else(|| live.clone()),
+            _ => kept.unwrap_or_else(|| live.clone()),
         };
         let Some(copy) = RetainedConversation::read(
             owner.clone(),
@@ -559,6 +581,7 @@ impl ChatSearch {
             return false;
         };
         self.retained = Some(copy);
+        self.copy_stamp = stamp;
         self.owner = Some(owner);
         if reason == Some(Refresh::Conversation) {
             self.drop_answer();
@@ -740,6 +763,7 @@ impl SpaceportWindow {
         };
         let owner = live_owner(pane, boot.as_deref());
         let attached = pane.attached();
+        let stamp = (pane.session.snapshots(), pane.session.keys());
         let retained = owner.as_ref().and_then(|owner| {
             RetainedConversation::read(
                 owner.clone(),
@@ -759,6 +783,7 @@ impl SpaceportWindow {
             reading,
             owner,
             retained,
+            stamp,
         );
         let focus = input.read(cx).focus.clone();
         window.focus(&focus, cx);
@@ -800,6 +825,7 @@ impl SpaceportWindow {
         };
         let live = live_owner(pane, boot.as_deref());
         let attached = pane.attached();
+        let stamp = (pane.session.snapshots(), pane.session.keys());
         let entry = {
             let ChatPane {
                 search, session, ..
@@ -807,6 +833,7 @@ impl SpaceportWindow {
             search.step(
                 toward,
                 live.as_ref(),
+                stamp,
                 session.transcript(),
                 attached,
                 now_ms,
@@ -832,7 +859,7 @@ impl SpaceportWindow {
 
     /// Asks the same term again over the copy rebuilt from the transcript at
     /// hand, after the bar named a reason to.
-    pub(crate) fn refresh_chat_search(&mut self, pane_id: &str, cx: &mut Context<Self>) {
+    pub(super) fn refresh_chat_search(&mut self, pane_id: &str, cx: &mut Context<Self>) {
         let boot = self.live.snapshot.as_ref().map(|s| s.boot_id.clone());
         let now_ms = super::now_ms();
         let Some(pane) = self.chats.pane_mut(pane_id) else {
@@ -841,6 +868,7 @@ impl SpaceportWindow {
         let live = live_owner(pane, boot.as_deref());
         let attached = pane.attached();
         let read_boot = copy_boot(pane, boot.as_deref()).map(str::to_owned);
+        let stamp = (pane.session.snapshots(), pane.session.keys());
         let started = {
             let ChatPane {
                 search, session, ..
@@ -848,6 +876,7 @@ impl SpaceportWindow {
             search.refresh(
                 live.as_ref(),
                 read_boot.as_deref(),
+                stamp,
                 session.transcript(),
                 attached,
                 now_ms,
