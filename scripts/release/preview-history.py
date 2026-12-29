@@ -22,6 +22,9 @@ WORKFLOWS = {
     'linux-preview.yml': re.compile(rf'Linux packages v?(\S+) at ({common.COMMIT})'),
 }
 DEFAULT_WORKFLOW = 'macos-preview.yml'
+# The events that can release a version. Pull requests also run the Linux
+# workflow, but only to check packaging, and far more often than releases do.
+EVENTS = ('push', 'workflow_dispatch')
 MAX_RUNS = 1000
 PER_PAGE = 100
 
@@ -33,21 +36,8 @@ def check(version, sha, run_id, attempt, read_page, title=TITLE):
         raise ValueError('Invalid preview version, commit or run ID')
     current = int(run_id)
     seen = set()
-    total = None
-    for page_number in range(1, MAX_RUNS // PER_PAGE + 1):
-        page = read_page(page_number)
-        count = page.get('total_count')
-        runs = page.get('workflow_runs')
-        if type(count) is not int or not 1 <= count <= MAX_RUNS or not isinstance(runs, list):
-            raise ValueError('Workflow history coverage uncertain or exceeds the 1000-run bound')
-        if total is not None and count != total:
-            raise ValueError('Workflow history changed during verification')
-        total = count
-        if len(runs) != min(PER_PAGE, total - len(seen)):
-            raise ValueError('Workflow history is truncated')
-        for run in runs:
-            if not isinstance(run, dict):
-                raise ValueError('Workflow history has a malformed record')
+    for event in EVENTS:
+        for run in history(event, read_page):
             identity = run.get('id')
             match = title.fullmatch(run.get('display_title', ''))
             if type(identity) is not int or identity in seen:
@@ -76,17 +66,37 @@ def check(version, sha, run_id, attempt, read_page, title=TITLE):
                     raise ValueError('Current workflow title does not match the selected preview')
             elif requested[0] == version:
                 raise ValueError(f'Preview version already reserved by workflow run {identity}')
-        if len(seen) == total:
-            if current not in seen:
-                raise ValueError('Current workflow missing from history')
-            return
+    if current not in seen:
+        raise ValueError('Current workflow missing from history')
+
+
+def history(event, read_page):
+    """Every run `event` started, or a refusal when the pages do not prove that."""
+    found = []
+    total = None
+    for page_number in range(1, MAX_RUNS // PER_PAGE + 1):
+        page = read_page(event, page_number)
+        count = page.get('total_count')
+        runs = page.get('workflow_runs')
+        if type(count) is not int or not 0 <= count <= MAX_RUNS or not isinstance(runs, list):
+            raise ValueError('Workflow history coverage uncertain or exceeds the 1000-run bound')
+        if total is not None and count != total:
+            raise ValueError('Workflow history changed during verification')
+        total = count
+        if len(runs) != min(PER_PAGE, total - len(found)):
+            raise ValueError('Workflow history is truncated')
+        if not all(isinstance(run, dict) for run in runs):
+            raise ValueError('Workflow history has a malformed record')
+        found += runs
+        if len(found) == total:
+            return found
     raise ValueError('Workflow history coverage uncertain')
 
 
-def read_page(page, workflow=DEFAULT_WORKFLOW):
+def read_page(event, page, workflow=DEFAULT_WORKFLOW):
     # GitHub documents id, display_title, total_count and this paged endpoint:
     # https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow
-    endpoint = f'repos/2389-research/spaceport/actions/workflows/{workflow}/runs?per_page={PER_PAGE}&page={page}'
+    endpoint = f'repos/2389-research/spaceport/actions/workflows/{workflow}/runs?event={event}&per_page={PER_PAGE}&page={page}'
     try:
         result = subprocess.run(['gh', 'api', endpoint], capture_output=True, timeout=30, check=False)
     except (OSError, subprocess.TimeoutExpired) as error:
@@ -113,6 +123,6 @@ if __name__ == '__main__':
     try:
         check(os.environ.get('VERSION', ''), os.environ.get('EXPECTED_SHA', ''),
               os.environ.get('GITHUB_RUN_ID', ''), os.environ.get('GITHUB_RUN_ATTEMPT', ''),
-              lambda page: read_page(page, workflow), WORKFLOWS[workflow])
+              lambda event, page: read_page(event, page, workflow), WORKFLOWS[workflow])
     except ValueError as error:
         sys.exit(str(error))

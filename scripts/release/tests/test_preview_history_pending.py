@@ -15,7 +15,7 @@ class PendingPreviewHistory(unittest.TestCase):
 
     def check(self, pending, version="20261109.1"):
         page = dict(total_count=2, workflow_runs=[fixtures.run(version=version), pending])
-        fixtures.history.check(version, fixtures.SHA, "20", "1", lambda _: page)
+        fixtures.history.check(version, fixtures.SHA, "20", "1", fixtures.pushed(page))
 
     def test_pending_tag_does_not_block_a_distinct_fresh_version(self):
         self.check(self.pending())
