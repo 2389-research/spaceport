@@ -422,14 +422,21 @@ fn a_press_and_a_release_on_one_creature_open_its_row(cx: &mut TestAppContext) {
     });
 }
 
-/// A blocked creature stands up well out of its spot, and a click on the head it
-/// shows there opens its row, even when it has sat down again by the time the
-/// button comes up.
-#[gpui::test]
-fn a_click_on_a_head_out_of_its_spot_opens_its_row(cx: &mut TestAppContext) {
+/// A tall window over a blocked creature, `p0`, and the top of the head it shows
+/// well out of its spot, in window pixels.
+fn head_out_of_its_spot(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<SpaceportWindow>,
+    Point<Pixels>,
+    &mut VisualTestContext,
+) {
     let (panel, cx) = drawn(&[AgentStatus::Blocked, AgentStatus::Idle], cx);
-    // A tall gap is a deep one, whose near creatures are drawn large.
+    // A tall gap is a deep one, whose near creatures are drawn large. The rows
+    // take a frame to report the room they leave, so measure once that settles.
     cx.simulate_resize(size(px(1000.), px(1_400.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    run_frames(cx, 2, Duration::from_millis(20));
     let spot = creature_at(&panel, "p0", cx);
     let place = panel_point(spot, cx);
     let playfield = garden::Playfield::default();
@@ -445,15 +452,31 @@ fn a_click_on_a_head_out_of_its_spot_opens_its_row(cx: &mut TestAppContext) {
         .unwrap();
     assert!(up > 13., "its head reaches only {up} pixels up");
     let head = point(spot.x, spot.y - px(up - 1.));
-    let opened = Some(crate::NavigationTarget::Pane("p0".into()));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    assert_eq!(creature_at(&panel, "p0", cx), spot, "the garden moved");
+    (panel, head, cx)
+}
 
+/// A blocked creature stands up well out of its spot, and a click on the head it
+/// shows there opens its row.
+#[gpui::test]
+fn a_click_on_a_head_out_of_its_spot_opens_its_row(cx: &mut TestAppContext) {
+    let (panel, head, cx) = head_out_of_its_spot(cx);
     cx.simulate_click(head, Modifiers::default());
     panel.read_with(cx, |panel, _| {
-        assert_eq!(panel.pending_navigation, opened);
+        assert_eq!(
+            panel.pending_navigation,
+            Some(crate::NavigationTarget::Pane("p0".into()))
+        );
         assert_eq!(panel.menu.page, None, "the click missed the creature");
     });
+}
 
-    panel.update(cx, |panel, _| panel.pending_navigation = None);
+/// A press on that head opens the row even when the creature has sat down again
+/// by the time the button comes up.
+#[gpui::test]
+fn a_creature_that_sits_down_under_the_button_opens_its_row(cx: &mut TestAppContext) {
+    let (panel, head, cx) = head_out_of_its_spot(cx);
     cx.simulate_mouse_down(head, MouseButton::Left, Modifiers::default());
     panel.update(cx, |panel, cx| {
         let mut listing = snapshot(2);
@@ -462,9 +485,16 @@ fn a_click_on_a_head_out_of_its_spot_opens_its_row(cx: &mut TestAppContext) {
         cx.notify();
     });
     cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let place = panel_point(head, cx);
+    let playfield = garden::Playfield::default();
+    playfield.note(creatures(&panel, cx).into());
+    assert_eq!(playfield.under(place), None, "it still stands there");
     cx.simulate_mouse_up(head, MouseButton::Left, Modifiers::default());
     panel.read_with(cx, |panel, _| {
-        assert_eq!(panel.pending_navigation, opened, "the creature sat down");
+        assert_eq!(
+            panel.pending_navigation,
+            Some(crate::NavigationTarget::Pane("p0".into()))
+        );
     });
 }
 
