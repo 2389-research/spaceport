@@ -50,7 +50,6 @@ pub mod study;
 pub use fleet::{Creature, Fleet, FleetCounts, Surroundings, Turn};
 pub use gap::GapTarget;
 pub use occupancy::Occupancy;
-pub use stage::gap as roomiest_gap;
 
 use self::draw::{Clip, Draw, Frame};
 use self::garden::Playfield;

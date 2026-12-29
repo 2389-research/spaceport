@@ -78,5 +78,9 @@ pub(crate) enum SidebarDrag {
     },
     Split,
     /// The locked ambient lane's height, dragged from its upper edge.
-    Lane,
+    Lane {
+        /// Where the pointer came down, until it has moved far enough to be a
+        /// drag rather than a click.
+        pressed: Option<f32>,
+    },
 }

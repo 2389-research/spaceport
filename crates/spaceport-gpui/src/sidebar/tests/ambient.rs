@@ -264,7 +264,14 @@ fn the_ambient_scene_adds_no_accessibility_nodes(cx: &mut TestAppContext) {
             .update(|window, _| window.debug_a11y_tree_json())
             .unwrap_or_else(|| panic!("accessibility was not activated"));
         let tree: serde_json::Value = serde_json::from_str(&tree).unwrap();
-        let nodes = tree["nodes"].as_object().expect("nodes").len();
+        let nodes = tree["nodes"].as_object().expect("nodes");
+        // The lane's grip is the one control that comes with a scene.
+        let grips = nodes
+            .values()
+            .filter(|node| node["aria"]["label"] == "Ambient lane height")
+            .count();
+        assert_eq!(grips, usize::from(style != Ambient::Off), "{style:?}");
+        let nodes = nodes.len() - grips;
         if style == Ambient::Off {
             off = Some(nodes);
         } else {

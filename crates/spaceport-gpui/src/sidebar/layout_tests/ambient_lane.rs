@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 /// A window drawing `ambient` with a long spaces list and many agents, and its
 /// ambient lane at `lane`; `None` leaves the lane dynamic.
-fn lane_window(
+pub(super) fn lane_window(
     lane: Option<f32>,
     ambient: Ambient,
     cx: &mut TestAppContext,
@@ -135,6 +135,9 @@ fn a_locked_lane_holds_its_height_while_both_sections_scroll_and_the_scene_draws
 #[gpui::test]
 fn the_grip_drags_the_lane_within_the_panel_and_a_double_click_unlocks_it(cx: &mut TestAppContext) {
     let (view, cx) = drawn_lane_window(Some(160.), Ambient::Lock, cx);
+    // Short enough that the rows stop the lane before its cap does.
+    cx.simulate_resize(size(px(800.), px(600.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
     let sidebar = cx.debug_bounds("sidebar").expect("the sidebar is drawn");
     let footer = cx
         .debug_bounds("device-footer")
@@ -147,6 +150,7 @@ fn the_grip_drags_the_lane_within_the_panel_and_a_double_click_unlocks_it(cx: &m
     let footer_line = line + 2. * look.density.footer_padding();
     let row = look.row_height(line);
     let ceiling = f32::from(panel) - 6. - 2. * heading - footer_line - 2. * row;
+    assert!(ceiling < 400., "the rows bind before the cap: {ceiling}");
 
     // The upper end keeps each section its heading and one row.
     let grip = cx
