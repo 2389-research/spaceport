@@ -58,10 +58,6 @@ const FAINT: (f32, f32) = (0.43, 0.53);
 /// over it readable.
 const POLYGON: f32 = 0.2212;
 
-/// The share a sway keeps at no load: a still fleet's figure drifts on the slow
-/// harmonic, and a busy one swings on the fast one.
-const SWAY: f32 = 0.22;
-
 /// Room at or under which a shallow gap's reclaim has its whole say. No span
 /// the handoff's tables compose is this short, so the figure is drawn at its
 /// full reclaim there and fades back to the room's own scale as the gap grows.
@@ -154,16 +150,6 @@ impl Census {
     /// fleet's [`DIM`], and a fully busy one's all of it.
     pub(crate) fn glow(&self) -> f32 {
         DIM + LIFT * self.load().sqrt()
-    }
-
-    /// The sway a figure's phases crossfade by at the loop's angle `q`: a slow
-    /// harmonic turned by `bias`, which crossfades into one that runs `turns`
-    /// times as fast as the fleet takes up the work. `turns` is a whole number
-    /// of turns in the loop, as every time term in a scene is, so the sway
-    /// closes with it.
-    pub(crate) fn sway(&self, q: f32, bias: f32, turns: u32) -> f32 {
-        let load = self.load();
-        SWAY * (1. - load) * (q + bias).sin() + load * (turns as f32 * q + bias).sin()
     }
 
     /// The opacity `a` is drawn at in `ink`: the glow lifts a faint structural

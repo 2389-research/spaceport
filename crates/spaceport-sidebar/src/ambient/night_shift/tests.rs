@@ -10,10 +10,10 @@ use crate::ambient::fleet::{Creature, Fleet};
 use crate::ambient::{FLOOR, LOOP};
 use spaceport_client::protocol::AgentStatus;
 
+mod budget;
 mod contract;
 mod fleet;
 mod ornaments;
-mod peaks;
 mod spans;
 mod watch;
 

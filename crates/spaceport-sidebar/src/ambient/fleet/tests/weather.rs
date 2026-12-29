@@ -1,11 +1,12 @@
 //! What the fleet weather promises: one node for each counted agent on a fixed
 //! lattice, in the ink of its state, the frame a pure function of its own
-//! arguments, the twelve-second loop closing with no seam, the floor first,
-//! nothing after it drawn outside the gap the rows leave, nothing above the
+//! arguments, the twelve-second loop closing with no seam, the floor first, no
+//! agent's weather drawn outside the gap the rows leave, nothing above the
 //! ambient ceiling — and a draw count that is the lattice's, never the fleet's.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use super::*;
+use crate::ambient::fleet::weather::Weather;
 use crate::ambient::{FLOOR, LOOP, MAX_ALPHA, stage::StageKind};
 use core::prelude::v1::test;
 
@@ -102,6 +103,12 @@ fn ink_of(draw: &Draw) -> Ink {
     }
 }
 
+/// Whether `draw` stands for an agent: it is in a status ink, where the country
+/// and the wind over it are in the study's own two.
+fn counts_an_agent(draw: &Draw) -> bool {
+    !matches!(ink_of(draw), Ink::Primary | Ink::Muted)
+}
+
 /// The opacity `draw` shows in `ink`, or none while it is drawn in another.
 fn tint(draw: &Draw, ink: Ink) -> Option<f32> {
     if ink_of(draw) == ink {
@@ -162,15 +169,19 @@ fn every_frame_lays_its_floor_first_and_never_moves_it() {
     }
 }
 
-/// The weather draws the floor and the figure and nothing else: no ornamental
-/// of the vocabulary, so `ambient_ornaments = "none"` leaves it as it is.
+/// Only the wind and the rain are ornaments, so `ambient_ornaments = "none"`
+/// keeps the country and every agent's weather.
 #[test]
-fn the_weather_draws_only_the_floor_and_the_figure() {
+fn ornaments_off_keeps_the_country_and_every_agents_weather() {
     for (name, fleet) in fleets() {
         for k in 0..24 {
             let drawn = frame(W, H, k as f32 / 2., BANDS, fleet);
             for draw in mark(&drawn) {
-                assert_eq!(draw.part(), Part::Figure, "{name}: {draw:?}");
+                assert!(
+                    draw.part() == Part::Figure
+                        || (draw.part() == Part::Atmosphere && !counts_an_agent(draw)),
+                    "{name}: {draw:?}"
+                );
             }
         }
     }
@@ -223,8 +234,9 @@ fn the_clip_is_the_gap_across_the_whole_panel() {
     }
 }
 
-/// Every draw after the floor lies inside the gap the frame is cut to, at every
-/// instant of the loop: no node, plume, mote or ring is ever drawn over a row.
+/// Every agent's weather lies inside the gap the frame is cut to, at every
+/// instant of the loop. The ground may run on past the gap's edge, where the
+/// painter's clip cuts it.
 #[test]
 fn no_node_is_drawn_over_a_row() {
     for (w, h, bands) in panels() {
@@ -234,7 +246,7 @@ fn no_node_is_drawn_over_a_row() {
                 let drawn = frame(w, h, seconds, &bands, fleet);
                 let clip = drawn.clip();
                 let at = format!("{w}x{h} {bands:?} {name} at {seconds}");
-                for draw in mark(&drawn) {
+                for draw in mark(&drawn).filter(|draw| counts_an_agent(draw)) {
                     let (left, right, top, bottom) = bounds(draw);
                     assert!(
                         left.is_finite()
@@ -289,7 +301,7 @@ fn no_draw_shows_more_than_the_ceiling() {
 
 /// A frame stays within the review app's draw ceiling at a sidebar's width and
 /// at a wide one, and the lattice is the real ceiling: no fleet, however large,
-/// draws more than a node's own handful of shapes per slot.
+/// draws more than the country and each slot's own weather.
 #[test]
 fn a_frame_stays_within_the_review_apps_draw_count() {
     for (w, h, bands) in panels() {
@@ -305,8 +317,8 @@ fn a_frame_stays_within_the_review_apps_draw_count() {
                     drawn.draws.len()
                 );
                 assert!(
-                    drawn.draws.len() <= 1 + SLOTS * 4,
-                    "{at} drew {} shapes, past the lattice's own handful",
+                    drawn.draws.len() <= 1_300 + SLOTS * 50,
+                    "{at} drew {} shapes, past the country and the lattice's own",
                     drawn.draws.len()
                 );
             }
@@ -327,7 +339,7 @@ fn every_state_lays_its_nodes_in_its_own_ink() {
     ] {
         for seconds in [0., 2.5, 7.75] {
             let drawn = frame(W, H, seconds, BANDS, counts_with(status, 3));
-            let marks: Vec<&Draw> = mark(&drawn).collect();
+            let marks: Vec<&Draw> = mark(&drawn).filter(|draw| counts_an_agent(draw)).collect();
             assert!(!marks.is_empty(), "{status:?} at {seconds} drew nothing");
             for draw in marks {
                 assert_eq!(ink_of(draw), ink, "{status:?} at {seconds}: {draw:?}");
@@ -448,11 +460,20 @@ fn a_part_full_fleet_spreads_over_the_lattice() {
 fn a_locked_lane_is_the_weather_s_gap() {
     let fleet = counted(1, 1, 1, 1, 0);
     let lane = (320., 400.);
-    let drawn = frame_retaining_in(W, H, 3., &[(0., 300.), (300., H)], fleet, None, Some(lane));
+    let drawn = frame_retaining_in(
+        W,
+        H,
+        3.,
+        &[(0., 300.), (300., H)],
+        fleet,
+        None,
+        Some(lane),
+        Mood::default(),
+    );
     assert_eq!((drawn.stage.top, drawn.stage.bottom), lane);
     assert!(drawn.draws.len() > 1, "the lane drew nothing");
     let clip = drawn.clip();
-    for draw in mark(&drawn) {
+    for draw in mark(&drawn).filter(|draw| counts_an_agent(draw)) {
         let (left, right, top, bottom) = bounds(draw);
         assert!(top >= clip.y - 0.01, "{draw:?}");
         assert!(bottom <= clip.y + clip.h + 0.01, "{draw:?}");
@@ -472,5 +493,59 @@ fn a_gap_under_the_quiet_room_draws_only_the_floor() {
         assert_eq!(drawn.clip().h, room, "{room}px of gap");
         assert_eq!(drawn.draws.len(), 1, "{room}px of gap drew a node");
         assert!(!drawn.stage.animate, "{room}px of gap ticked");
+    }
+}
+
+/// The country reads the fleet as pressure: a storm stands in a hollow, and a
+/// cyclone on ground it has drawn up.
+#[test]
+fn a_storm_presses_the_ground_and_a_cyclone_lifts_it() {
+    let half = (116., 170.);
+    let node = |status| Node { status, light: 0.6 };
+    for k in 0..24 {
+        let t = k as f32 / 24.;
+        let still = Weather::at(t, half, &[], Mood::default());
+        for cell in [0, 8, 15, 21] {
+            let storm = Weather::at(
+                t,
+                half,
+                &[(cell, node(AgentStatus::Blocked))],
+                Mood::default(),
+            );
+            let cyclone = Weather::at(
+                t,
+                half,
+                &[(cell, node(AgentStatus::Working))],
+                Mood::default(),
+            );
+            let at = storm.stands(0);
+            assert!(storm.relief(at) < still.relief(at) - 10., "{cell} at {t}");
+            assert!(cyclone.relief(at) > still.relief(at) + 5., "{cell} at {t}");
+        }
+    }
+}
+
+/// The ground never jumps: between two ticks it moves by less than a pixel.
+#[test]
+fn the_ground_moves_without_a_jump() {
+    let nodes = [(
+        3,
+        Node {
+            status: AgentStatus::Blocked,
+            light: 0.6,
+        },
+    )];
+    let tick = 1. / (30. * LOOP);
+    for k in 0..=360 {
+        let at = |n: i32| {
+            Weather::at(
+                (n as f32 * tick).fract(),
+                (116., 170.),
+                &nodes,
+                Mood::default(),
+            )
+            .relief((20., -30.))
+        };
+        assert!((at(k + 1) - at(k)).abs() < 1., "{k}");
     }
 }

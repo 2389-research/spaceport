@@ -1,0 +1,12 @@
+{
+  "id": "fenlight",
+  "name": "Fenlight",
+  "lede": "A marsh at last light, with a heron fishing between banks of cattails. It stalks, coils its neck and strikes, then lifts a fish out of the spreading rings and swallows it. Every agent is a firefly over the water, and a blocked one has landed on a reed.",
+  "depth": [
+    "The water is one flat plane that runs back to a far bank, so ripples and lily pads close up with distance.",
+    "The water is a true mirror: the heron's legs and the low fireflies are seen again below it.",
+    "The heron is solid, with a tube of a neck and two wings that open toward and away from you.",
+    "Reeds stand at five depths and slide past one another as the view turns."
+  ],
+  "beats": [["Standing", 0.4], ["Stalking", 2.2], ["Coiled", 4.4], ["Strike", 5.3], ["Fish up", 7.3], ["Rings spread", 8.4], ["Settled", 10.6]]
+}

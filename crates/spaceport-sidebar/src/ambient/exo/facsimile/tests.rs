@@ -1,26 +1,17 @@
-//! Facsimile's figure as the review app measures it: the same instant always
-//! draws the same frame, the figure keeps to the gap the rows leave, a gap too
-//! short for it keeps only the floor, and its peaks stay near the handoff's.
-//!
-//! Every case is one of the checks `check.cjs` makes of the face the scanner
-//! reconstructs, read here against the native frame rather than the browser's.
+//! Facsimile's figure: the same instant always draws the same frame, the figure
+//! keeps to the gap the rows leave, a gap too short for it keeps only the floor,
+//! and a frame keeps to the layer's budget. The copy is checked as one: every
+//! slab lands where the likeness says, and the eyes open only on a whole face.
 
 use super::super::{StageKind, frame};
 use super::*;
 use crate::ambient::draw::{Draw, Part};
+use crate::ambient::space::dot;
 use crate::ambient::stage::stage;
 use crate::ambient::{FLOOR, LOOP, MAX_ALPHA};
 
 /// The study's index in the review app's order.
 const STUDY: usize = 4;
-
-/// The peaks `counts.json` records for this study over the review app's whole
-/// matrix, at the neutral control: its most commands, of which the quads and
-/// the paths, and the most path vertices in any one frame.
-const PEAK_COMMANDS: usize = 648;
-const PEAK_QUADS: usize = 483;
-const PEAK_PATHS: usize = 165;
-const PEAK_POINTS: usize = 4678;
 
 /// The panels the review app checks every study in: the sidebar at its own
 /// width, a little wider, short and wide, tall and narrow, and large.
@@ -199,86 +190,53 @@ fn the_floor_comes_first() {
     }
 }
 
+/// Every slab is home, square and in its place for as long as the eyes are open.
 #[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
-    for (w, h) in SIZES {
-        for bands in occupancies(h) {
-            for k in 0..96 {
-                let frame = studied(w, h, k as f32 / 8., &bands);
-                let (mut drawn, mut vertices) = (0, 0);
-                for draw in &frame.draws {
-                    if let Draw::Path { points, .. } = draw {
-                        drawn += 1;
-                        vertices += points.len();
-                    }
-                }
-                peak = peak.max(frame.draws.len());
-                quads = quads.max(frame.draws.len() - drawn);
-                paths = paths.max(drawn);
-                points = points.max(vertices);
-            }
+fn the_eyes_open_only_on_a_whole_face() {
+    let mut awake = 0;
+    for step in 0..1200 {
+        let t = step as f32 / 1200.;
+        if open(t) < 0.02 {
+            continue;
+        }
+        awake += 1;
+        let copy = Copy::at(t, 0., 0.);
+        for k in 0..SLABS {
+            let (home, pose) = copy.carried(k);
+            assert_eq!(home, 1., "slab {k} is out at {t}");
+            let off = sub(pose.place([0.; 3]), copy.face.place([0.; 3]));
+            assert!(dot(off, off) < 1e-3, "slab {k} is {off:?} off at {t}");
         }
     }
-    // A screen, not a proof: an exact port lands on these, and a figure that
-    // has drifted past a percent is drawing something the handoff does not.
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.01,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, PEAK_QUADS);
-    near(paths, PEAK_PATHS);
-    near(points, PEAK_POINTS);
+    assert!(awake > 250, "the eyes were open for {awake} steps");
 }
 
-/// The whole review matrix -- every size, occupancy and phase of the loop --
-/// keeps its figure inside the gap and under the ceiling. Slow enough to run on
-/// request rather than with every `cargo test`.
+/// The table is bare at the loop's seam, so the next copy starts from nothing,
+/// and no slab jumps on its way there.
 #[test]
-#[ignore = "the review app's full 5x4x96 matrix"]
-fn the_full_review_matrix_stays_inside_its_bounds() {
+fn no_slab_jumps_and_none_is_left_at_the_seam() {
+    const FRAMES: usize = 720;
+    for k in 0..SLABS {
+        assert_eq!(landed(0., k), 0., "slab {k} is there at the start");
+        assert!(landed(1., k) < 1e-3, "slab {k} is there at the end");
+        for step in 0..FRAMES {
+            let at = |step: usize| landed(step as f32 / FRAMES as f32, k);
+            let moved = (at(step) - at(step + 1)).abs();
+            assert!(moved < 0.06, "slab {k} moves {moved} at {step}");
+        }
+    }
+    let (first, last) = (turn(0.), turn(1.));
+    assert!((first - last).abs() < 1e-3, "{first} then {last}");
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
     for (w, h) in SIZES {
         for bands in occupancies(h) {
-            let gap = stage(STUDY, w, h, &bands, false);
-            if !gap.animate {
-                continue;
-            }
-            for (lo, hi) in &bands {
-                assert!(
-                    gap.bottom <= *lo - 12. || gap.top >= hi + 12.,
-                    "{w}x{h} {bands:?} gave {gap:?}"
-                );
-            }
-            for k in 0..96 {
-                let frame = studied(w, h, k as f32 / 8., &bands);
-                assert!(!frame.draws.is_empty(), "{w}x{h} {bands:?}");
-                for draw in frame.draws.iter().skip(1) {
-                    match draw {
-                        Draw::Quad {
-                            x,
-                            y,
-                            w: wide,
-                            h: high,
-                            ..
-                        } => {
-                            assert!(
-                                *x >= 0.
-                                    && *y >= gap.top
-                                    && x + wide <= w + 0.001
-                                    && y + high <= gap.bottom + 0.001,
-                                "{w}x{h} {bands:?} at {k}: {draw:?}"
-                            );
-                        }
-                        Draw::Path { points, .. } => {
-                            for (x, y) in points {
-                                assert!(x.is_finite() && y.is_finite(), "{draw:?}");
-                            }
-                        }
-                    }
-                }
+            for k in 0..48 {
+                let drawn = studied(w, h, k as f32 / 4., &bands).draws.len();
+                assert!(drawn <= 2_000, "{w}x{h} at {k}: {drawn} draws");
             }
         }
     }

@@ -58,6 +58,29 @@ pub(crate) enum Memory {
     Unavailable,
 }
 
+impl Load {
+    /// How hard the host is working, from 0 to 1, for a scene to show: the
+    /// harder pressed of its processor and its memory. An ordinary machine's
+    /// background work and a well-used memory are 0, as is what went unreported.
+    pub(crate) fn strain(&self) -> f32 {
+        let share = |percent: f32, from: f32, to: f32| {
+            if percent.is_finite() {
+                ((percent - from) / (to - from)).clamp(0., 1.)
+            } else {
+                0.
+            }
+        };
+        let cpu = self.cpu.map_or(0., |percent| share(percent, 25., 95.));
+        let memory = match self.memory {
+            Memory::Percent(percent) => share(percent, 80., 98.),
+            Memory::Pressure(MemoryPressure::Warn) => 0.5,
+            Memory::Pressure(MemoryPressure::Critical) => 1.,
+            Memory::Pressure(MemoryPressure::Normal) | Memory::Unavailable => 0.,
+        };
+        cpu.max(memory)
+    }
+}
+
 /// The shell a host is sampled through.
 fn open(host: &Host) -> Result<Shell, Error> {
     match host {
@@ -213,7 +236,7 @@ impl HostLoad {
     }
 
     /// Shows `load` for `host` as if a sample had read it, with no worker.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "integration-test"))]
     pub(crate) fn seed(&mut self, host: Host, load: Load) {
         self.monitors.insert(
             host,

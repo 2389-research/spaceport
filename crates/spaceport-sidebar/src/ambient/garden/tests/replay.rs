@@ -364,7 +364,7 @@ const CHILD: &str = "SPACEPORT_GARDEN_REPLAY_DIGEST";
 ///
 /// Taken on macOS arm64, over the script's 300 ticks at the ambient rate.
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-const PINNED: Option<u64> = Some(0xa41d_d0eb_762c_711e);
+const PINNED: Option<u64> = Some(0x2b2a_dc8b_ecda_dc72);
 
 /// No pin on this target yet: the fresh-process test prints the digest it
 /// replays, and that number is this target's pin.

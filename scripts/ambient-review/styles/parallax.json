@@ -1,0 +1,12 @@
+{
+  "id": "parallax",
+  "name": "Parallax",
+  "lede": "A long hall of square gates winds and bends while the camera swings from side to side. Then the gates fall into line, one after another. A cube comes down the middle and past you, and each gate rings as it goes through.",
+  "depth": [
+    "The gates are solid frames, and the near ones hide what passes behind their beams.",
+    "The near gates slide across the far ones as the camera swings, and all of them nest when it finds the line.",
+    "The cube grows from a point at the far end until it passes you.",
+    "It reacts to machine load: the gates rattle, rings run down the hall without a rest, and light streams past the viewer."
+  ],
+  "beats": [["Winding", 0.5], ["Swinging across", 3], ["In line", 5.2], ["Cube comes", 6.4], ["Past you", 7.4], ["The ring returns", 8.2], ["Letting go", 10]]
+}

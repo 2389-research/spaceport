@@ -1,10 +1,12 @@
-//! Wayfinder's figure as the handoff measures it: the same instant always draws the
-//! same frame, the figure keeps to the gap the rows leave, a gap too short for
-//! it keeps only the floor, and its peaks stay within the handoff's counts.
+//! Wayfinder's figure: the same instant always draws the same frame, the figure
+//! keeps to the gap the rows leave, a gap too short for it keeps only the floor,
+//! and a frame keeps to the layer's budget. The compass is checked for what it
+//! says: the needle points at each waypoint as its route lands, and never jumps.
 
 use super::super::{StageKind, frame};
 use super::*;
 use crate::ambient::draw::{Draw, Part};
+use crate::ambient::space::{cross, dot};
 use crate::ambient::{FLOOR, LOOP};
 
 /// The study's index in the handoff's order.
@@ -122,54 +124,48 @@ fn a_gap_too_short_for_a_figure_keeps_only_the_floor() {
     }
 }
 
-/// The most this study draws in any frame the handoff measures.
-const PEAK_COMMANDS: usize = 1099;
-const QUADS: usize = 926;
-const PATHS: usize = 173;
-const POINTS: usize = 2658;
-
-/// The peak command count, quads, paths and path points every frame of the
-/// matrix holds, over every `step` phases.
-fn peaks(step: usize) -> (usize, usize, usize, usize) {
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
-    for (w, h, bands, k) in matrix(step) {
-        let drawn = frame(STUDY, w, h, k as f32 / 8., &bands, 0.5, false);
-        let (mut strokes, mut vertices) = (0, 0);
-        for draw in &drawn.draws {
-            if let Draw::Path { points, .. } = draw {
-                strokes += 1;
-                vertices += points.len();
-            }
-        }
-        peak = peak.max(drawn.draws.len());
-        quads = quads.max(drawn.draws.len() - strokes);
-        paths = paths.max(strokes);
-        points = points.max(vertices);
+/// The figure is a compass, so its needle has to be right: as a route lands,
+/// the needle lies over the meridian its waypoint is on.
+#[test]
+fn the_needle_points_at_each_waypoint_as_its_route_lands() {
+    for (leg, (_, lands)) in SWINGS.into_iter().enumerate() {
+        let compass = Compass::at(lands, 0., 0.);
+        let craft = compass.over(leg, 1.);
+        let needle = compass.frame.aim(round(1., compass.bearing, 0.));
+        let across = cross(compass.frame.facing(), needle);
+        assert!(dot(craft, needle) > 0., "leg {leg} lands behind the needle");
+        assert!(dot(craft, across).abs() < 0.05, "leg {leg} lands off it");
+        // And on the side of the globe the viewer can see.
+        assert!(craft[2] > 0., "leg {leg} lands out of sight at {craft:?}");
     }
-    (peak, quads, paths, points)
 }
 
-/// The handoff's counts, from the `counts.json` it ships beside the frames.
+/// The needle and the globe swing and turn without a jump, over the loop's seam
+/// too: the two close on whole turns.
 #[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    let (peak, quads, paths, points) = peaks(8);
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.25,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(paths, PATHS);
-    near(points, POINTS);
+fn nothing_on_the_compass_jumps_between_frames() {
+    const FRAMES: usize = 720;
+    for step in 0..FRAMES {
+        let now = Compass::at(step as f32 / FRAMES as f32, 0., 0.);
+        let next = Compass::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0., 0.);
+        for (a, b) in [
+            (
+                now.frame.aim(round(1., now.bearing, 0.)),
+                next.frame.aim(round(1., next.bearing, 0.)),
+            ),
+            (now.globe.aim([1., 0., 0.]), next.globe.aim([1., 0., 0.])),
+        ] {
+            let moved = dot(a, b).clamp(-1., 1.).acos();
+            assert!(moved < 0.16, "something moved {moved} at frame {step}");
+        }
+    }
 }
 
-/// The handoff's whole matrix, which the port matches frame for frame: the
-/// counts are exact here, not merely near, so a drift shows at once. Slow
-/// enough to be run by hand rather than on every edit.
+/// A frame is rebuilt every tick, so what it may hold is bounded.
 #[test]
-#[ignore = "the whole review matrix: every size, occupancy and phase"]
-fn the_whole_matrix_holds_the_handoffs_own_counts() {
-    assert_eq!(peaks(1), (PEAK_COMMANDS, QUADS, PATHS, POINTS));
+fn a_frame_keeps_to_the_layers_budget() {
+    for (w, h, bands, k) in matrix(4) {
+        let drawn = frame(STUDY, w, h, k as f32 / 8., &bands, 0.5, false).draws;
+        assert!(drawn.len() <= 1_900, "{w}x{h} {k}: {} draws", drawn.len());
+    }
 }

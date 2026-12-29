@@ -1,0 +1,12 @@
+{
+  "id": "colony",
+  "name": "Colony",
+  "lede": "A dish is packed with living columns round a tall queen. She swells, her nucleus draws out along a spindle, and she divides in two. The older half sinks back among the rest, and a wave of rising cells runs out to the rim.",
+  "depth": [
+    "Each cell is a column with a bevelled top, standing in the ground its neighbours leave it.",
+    "The dish tips toward you and away, and the queen hides the cells behind her.",
+    "Every cell moves out one place a loop, so the colony grows from the middle for ever.",
+    "It reacts to machine load: waves run out through the cells one after another, spores are thrown up, and the queen strikes at them."
+  ],
+  "beats": [["At rest", 1], ["Swelling", 3.6], ["Spindle", 5.4], ["Two queens", 6.2], ["Sinking back", 7.4], ["Wave at the rim", 8.6]]
+}

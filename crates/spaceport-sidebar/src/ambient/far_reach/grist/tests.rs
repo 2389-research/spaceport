@@ -1,35 +1,65 @@
-//! Grist as the handoff measures it: the peaks of its own draw list, and
-//! the grain falling from the hoppers turning with the loop and with the fleet.
+//! Grist's glass: grain is neither made nor lost, the thrown glass is the one
+//! the loop began with, the cups keep clear of each other, and a frame keeps to
+//! its budget.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-
-use super::super::frame;
-use super::super::tests::{peaks, shift, shot};
-
-/// The study's index in the handoff's order.
-const STUDY: usize = 7;
-
-/// The handoff's own counts for this study, from the `counts.json` it ships
-/// beside the frames: the most commands it draws, the quads and paths among
-/// them, and the points those paths are built from.
-const HANDOFF: [usize; 4] = [1625, 857, 800, 4736];
+use super::super::tests::depth::keeps_to_budget;
+use super::*;
+use crate::ambient::space::sub;
 
 #[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    peaks(STUDY, 8).held_to(HANDOFF);
+fn a_frame_keeps_to_the_layers_budget() {
+    keeps_to_budget(7, 4_800, 24_000);
+}
+
+/// What a stretch of a bulb holds, in bulbs.
+fn between((near, far): (f32, f32)) -> f32 {
+    held(far) - held(near)
 }
 
 #[test]
-fn the_figure_turns_with_the_loop() {
-    let opened = shot(STUDY, 240., 900., 0., &[]);
-    assert_ne!(opened, shot(STUDY, 240., 900., 3., &[]));
-    assert_ne!(opened, shot(STUDY, 240., 900., 6.9, &[]));
+fn no_grain_is_made_or_lost() {
+    for step in 0..240 {
+        let mill = Mill::at(step as f32 / 240., 0.5, 400.);
+        let above = held(level(FILL * (1. - mill.run())));
+        let all = above + between(mill.lower());
+        assert!((all - FILL).abs() < 0.01, "{all} at {step}");
+    }
 }
 
-/// The study is drawn from the fleet: a room with a shift in it is not the room
-/// a panel with nobody in it draws.
+/// Thrown over, the grain lies where the loop finds it: against the neck of what
+/// is now the upper bulb.
 #[test]
-fn the_room_draws_what_its_shift_is_doing() {
-    let drawn = frame(STUDY, 240., 640., 2., &[], &shift(13));
-    assert!(drawn.draws.len() > 1);
+fn the_glass_ends_the_loop_as_it_began() {
+    let (first, last) = (Mill::at(0., 0.5, 400.), Mill::at(0.9999, 0.5, 400.));
+    let (near, far) = last.lower();
+    assert!(near < 0.03, "{near} from the neck");
+    assert!((far - level(FILL)).abs() < 0.01);
+    for angle in [PI / 3., PI, 5. * PI / 3.] {
+        let gap = sub(
+            first.within(1., 1., 48., angle),
+            last.within(-1., 1., 48., -angle),
+        );
+        assert!(dot(gap, gap).sqrt() < 0.5, "a rod moved by {gap:?}");
+    }
+}
+
+#[test]
+fn the_stream_stops_before_the_glass_is_thrown() {
+    let ending = Mill::at(THROW.0 - 0.001, 0.5, 400.);
+    assert!(ending.thrown <= 0. && ending.run() >= 1.);
+}
+
+#[test]
+fn the_cups_keep_clear_of_each_other() {
+    let mill = Mill::at(0., 0.5, 290.);
+    for n in [2, 12, 24, 40] {
+        for a in 0..n {
+            for b in 0..a {
+                let ((at, size), (other, _)) = (mill.hook(a, n), mill.hook(b, n));
+                let gap = sub(at, other);
+                let gap = dot(gap, gap).sqrt();
+                assert!(gap > 2. * size, "cups {a} and {b} of {n}: {gap} for {size}");
+            }
+        }
+    }
 }

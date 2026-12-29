@@ -1,6 +1,7 @@
-//! Lexicon's figure as the review app measures it: the same instant always
-//! draws the same frame, the drums keep to the gap the rows leave, a gap too
-//! short for them keeps only the floor, and the peaks stay near the handoff's.
+//! Lexicon's figure: the same instant always draws the same frame, the figure
+//! keeps to the gap the rows leave, a gap too short for it keeps only the floor,
+//! and a frame keeps to the layer's budget. The drums are checked as a lock is:
+//! caught square to the gate before it shuts, and never moved by a jump.
 
 use super::super::frame;
 use super::*;
@@ -224,40 +225,48 @@ fn the_whole_matrix_holds_every_rule() {
     }
 }
 
+/// A frame is rebuilt every tick, so what it may hold is bounded.
 #[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    // `counts.json` in the handoff, at the neutral setting: the most this
-    // study draws in any of the review app's frames.
-    const PEAK_COMMANDS: usize = 730;
-    const QUADS: usize = 584;
-    const PATHS: usize = 146;
-    const POINTS: usize = 1436;
-
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
+fn a_frame_keeps_to_the_layers_budget() {
     for (w, h, bands) in gaps() {
-        for k in 0..96 {
-            let frame = drawn(w, h, k as f32 / 8., &bands);
-            let (mut strokes, mut vertices) = (0, 0);
-            for draw in &frame.draws {
-                if let Draw::Path { points, .. } = draw {
-                    strokes += 1;
-                    vertices += points.len();
-                }
-            }
-            peak = peak.max(frame.draws.len());
-            quads = quads.max(frame.draws.len() - strokes);
-            paths = paths.max(strokes);
-            points = points.max(vertices);
+        for k in 0..48 {
+            let count = drawn(w, h, k as f32 / 4., &bands).draws.len();
+            assert!(count <= 2_200, "{w}x{h} at {k}: {count} draws");
         }
     }
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.25,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(paths, PATHS);
-    near(points, POINTS);
+}
+
+/// The word is only read off drums that stand still: while the jaws are shut,
+/// each drum has its own plate square in the gate.
+#[test]
+fn the_gate_shuts_only_on_plates_that_are_square_to_it() {
+    let mut shut = 0;
+    for tick in 0..720 {
+        let t = tick as f32 / 720.;
+        if !(GATED.1..BACK.0).contains(&t) {
+            continue;
+        }
+        shut += 1;
+        let press = Press::at(t, 0., 0.);
+        for drum in 0..DRUMS {
+            let (_, square) = press.plate(drum, 0, 0.);
+            assert!(square > 0.9999, "drum {drum} is {square} square at {t}");
+        }
+    }
+    assert!(shut > 150, "the gate was shut for {shut} ticks");
+}
+
+/// No drum jumps, across the loop's seam or anywhere else in it.
+#[test]
+fn no_drum_jumps_between_two_ticks() {
+    const TICKS: usize = 720;
+    for tick in 0..TICKS {
+        let at = |tick: usize| Press::at((tick % TICKS) as f32 / TICKS as f32, 0., 0.);
+        let (now, next) = (at(tick), at(tick + 1));
+        for drum in 0..DRUMS {
+            let turned = next.rolled[drum] - now.rolled[drum];
+            let moved = turned.sin().atan2(turned.cos()).abs();
+            assert!(moved < 0.12, "drum {drum} moved {moved} at {tick}");
+        }
+    }
 }

@@ -1,93 +1,112 @@
-//! Pinion's frames against the handoff's own: the peaks its `counts.json` records
-//! for Pinion, and the resize contract its `palette.json` names — more length adds
-//! piston pairs, and width deepens the working stroke.
-//!
-//! The dump `core.js`'s `compare.cjs` reads is the family's one, in
-//! `ambient::tests::parity`. What Pinion promises by itself — the counts, the
-//! stations along the long edge and the pin a blocked agent holds short — is the
-//! tests beside it.
+//! Pinion's grip: a working pin stays on the hull as it rolls, a blocked one is
+//! always short of it, every other one draws back and then drives home, and
+//! nothing jumps.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-
-use super::super::frame;
-use super::super::tests::shift;
-use super::super::tests::support::{HANDOFF_COUNTS, counted, peaks_reach, peaks_within, unit};
+use super::super::tests::{shift, solid::keeps_to_budget};
 use super::*;
-use crate::ambient::draw::{Draw, Frame};
-use spaceport_client::protocol::AgentStatus;
+use crate::ambient::{bench::solid::seen, nearfield::frame};
 use spaceport_settings::AmbientOrnaments;
 
-/// Pinion's place in the handoff's order.
-const PINION: usize = 6;
+/// The gaps a sidebar leaves: tall, shallow and very wide.
+const GAPS: [(f32, f32); 3] = [(116., 236.), (116., 100.), (480., 150.)];
+const FRAMES: usize = 480;
 
-/// Pinion's row of the handoff's `counts.json`: the most commands it draws, the
-/// quads, paths, strokes and fills among them, the points those paths are built
-/// from, and the longest path.
-const HANDOFF: [usize; 7] = HANDOFF_COUNTS[PINION];
-
-/// Every peak the handoff counts for Pinion, against the handoff's own row and
-/// then against the family's draw ceiling.
-#[test]
-fn the_peaks_stay_within_the_handoffs_own_counts() {
-    peaks_within(PINION, HANDOFF);
+fn at(share: f32, e: f64, u: f64, gap: (f32, f32)) -> Dock {
+    Dock::at(share, 0.6, Story { u, e, luxe: 1. }, gap)
 }
 
-/// The peaks are the handoff's own order, not a quiet walk of the matrix.
-#[test]
-fn the_matrix_reaches_the_handoffs_own_order_of_magnitude() {
-    peaks_reach(PINION, HANDOFF);
+fn rolling(gap: (f32, f32)) -> impl Iterator<Item = Dock> {
+    (0..FRAMES).map(move |step| at(step as f32 / FRAMES as f32, 0., 0., gap))
 }
 
-/// Pinion's own resize contract: the long edge is what buys another piston pair,
-/// between the handoff's own floor and ceiling.
 #[test]
-fn a_longer_gap_adds_piston_pairs() {
-    let counted = counted();
-    let bench = |half| Bench::new(&counted, unit(), half, 1.);
-    assert!(stations(bench((116., 800.))) > stations(bench((116., 240.))));
-    assert_eq!(stations(bench((60., 20.))), 24);
-    assert_eq!(stations(bench((116., 20_000.))), 124);
+fn a_frame_keeps_to_the_layers_budget() {
+    keeps_to_budget(6, 3_000, 19_000);
 }
 
-/// A blocked pin sits short of the surface it feels for, so the outline the tips
-/// leave is not the one a working room leaves.
+/// A working pin's tip is on the hull's own surface, on the line it slides along.
 #[test]
-fn a_blocked_pin_sits_short_of_the_surface() {
-    let counted = counted();
-    let bench = Bench::new(&counted, unit(), (116., 232.), 1.);
-    let idle = lift(bench, 1.2, 0.3, 1., Some(AgentStatus::Idle));
-    let blocked = lift(bench, 1.2, 0.3, 1., Some(AgentStatus::Blocked));
-    assert!(
-        blocked > idle,
-        "a blocked pin reached {blocked} where an idle one reached {idle}"
-    );
-    // A station with no agent in it is bare machinery, drawn at the idle reach
-    // rather than at a blocked one.
-    assert_eq!(lift(bench, 1.2, 0.3, 1., None), idle);
+fn a_working_pin_rides_the_hull() {
+    for gap in GAPS {
+        for dock in rolling(gap).step_by(20) {
+            for pin in 0..2 * dock.pins {
+                let stand = dock.stand(pin);
+                let (side, f, aft) = stand;
+                let tip = dock.tip(stand, Some(AgentStatus::Working));
+                let skin = dock.skin(f, aft.atan2(side * tip));
+                let off = tip.hypot(aft) - skin;
+                // Past the nose the hull is thinner than the pins stand apart.
+                if skin > STAGGER + 6. {
+                    assert!(off.abs() < 1.2, "pin {pin} is {off} off in {gap:?}");
+                }
+            }
+        }
+    }
 }
 
-/// A longer panel draws more of the machine: what the extra piston pairs buy.
 #[test]
-fn a_longer_panel_draws_more_of_the_machine() {
-    let drawn = |h| frame(PINION, 300., h, 3., &[], &shift(13));
-    assert!(paths(&drawn(900.)) > paths(&drawn(600.)));
+fn a_blocked_pin_is_always_short_of_the_hull() {
+    for gap in GAPS {
+        for (step, dock) in rolling(gap).enumerate() {
+            let held = at(step as f32 / FRAMES as f32, 1., 0.5, gap);
+            for pin in (0..2 * dock.pins).step_by(7) {
+                let stand = dock.stand(pin);
+                let gap = held.tip(stand, Some(AgentStatus::Blocked))
+                    - held.touch(stand.1, stand.0, stand.2);
+                assert!(gap > SHORT - 1e-3, "pin {pin} reached to {gap}");
+            }
+        }
+    }
 }
 
-/// Ornaments off keeps the whole frame: every draw the study makes is the
-/// machine, so a config that turns the furniture off leaves the figure as drawn.
 #[test]
-fn ornaments_off_keeps_the_floor_and_the_figure() {
-    let drawn = frame(PINION, 232., 780., 3., &[], &shift(13));
+fn the_pins_draw_back_and_then_drive_home() {
+    let off = |u| {
+        let dock = at(0.33, 1., u, GAPS[0]);
+        let stand = dock.stand(21);
+        dock.tip(stand, None) - dock.touch(stand.1, stand.0, stand.2)
+    };
+    assert!(off(0.34) > HOVER + 4., "no wind-up: {}", off(0.34));
+    assert!(off(0.5).abs() < 1e-3, "not home: {}", off(0.5));
+    assert!((off(1.) - HOVER).abs() < 1e-3, "never let go");
+}
+
+#[test]
+fn no_pin_jumps_as_the_hull_rolls() {
+    for gap in GAPS {
+        let docks: Vec<_> = rolling(gap).collect();
+        for (step, dock) in docks.iter().enumerate() {
+            let next = &docks[(step + 1) % FRAMES];
+            for pin in 0..2 * dock.pins {
+                let stand = dock.stand(pin);
+                let moved = (dock.tip(stand, None) - next.tip(stand, None)).abs();
+                assert!(moved < 2.5, "pin {pin} jumped {moved} at {step}");
+            }
+        }
+    }
+}
+
+#[test]
+fn every_agent_has_a_pin_of_its_own() {
+    for gap in GAPS {
+        let dock = at(0., 0., 0., gap);
+        for n in [1, 13, 40] {
+            let marks: Vec<_> = (0..n).map(|j| seen(dock.mark(j, n)).0).collect();
+            for (j, a) in marks.iter().enumerate() {
+                for b in &marks[j + 1..] {
+                    let apart = (a.0 - b.0).hypot(a.1 - b.1);
+                    assert!(apart > 4., "two marks {apart} apart of {n} in {gap:?}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn ornaments_off_drops_only_the_dust() {
+    let drawn = frame(6, 232., 780., 4., &[], &shift(13));
     let mut kept = drawn.clone();
     kept.retain_parts(AmbientOrnaments::None);
-    assert_eq!(kept, drawn);
-}
-
-/// The paths `drawn` holds.
-fn paths(drawn: &Frame) -> usize {
-    drawn
-        .draws
-        .iter()
-        .filter(|draw| matches!(draw, Draw::Path { .. }))
-        .count()
+    let dropped = drawn.draws.len() - kept.draws.len();
+    assert!(dropped > 0 && dropped <= 30, "{dropped}");
 }

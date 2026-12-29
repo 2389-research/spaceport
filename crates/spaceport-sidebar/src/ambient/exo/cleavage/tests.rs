@@ -1,7 +1,7 @@
-//! Cleavage's figure as the review app measures it: the same instant always
-//! draws the same frame, the crystal keeps to the gap the rows leave, a gap too
-//! short for a figure keeps only the floor, and its peaks stay near the
-//! handoff's.
+//! Cleavage's figure: the same instant always draws the same frame, the figure
+//! keeps to the gap the rows leave, a gap too short for it keeps only the floor,
+//! and a frame keeps to the layer's budget. The cut is checked as a cut: the
+//! pieces make up the whole crystal, and they come back to where they were.
 
 use super::super::frame;
 use super::*;
@@ -84,15 +84,6 @@ fn check(w: f32, h: f32, bands: &[(f32, f32)], k: usize, drawn: &Frame) {
     }
 }
 
-/// The draws this study's own figure makes, without the readouts every study
-/// shares.
-fn figure(w: f32, seconds: f32, drawn: &Frame) -> Vec<Draw> {
-    let mut draws = Vec::new();
-    let mut g = G::new(STUDY, w, seconds, 0.5, drawn.stage, &mut draws);
-    plot(&mut g);
-    draws
-}
-
 #[test]
 fn the_same_instant_draws_the_same_frame_and_the_loop_closes() {
     let bands = [(0., 126.), (307., 433.)];
@@ -156,56 +147,6 @@ fn every_shape_keeps_to_the_gap_the_rows_leave() {
     }
 }
 
-/// The handoff's `counts.json` at the neutral setting, readouts included: the
-/// most any of the review app's frames draws. The shared channels are
-/// re-derived here rather than copied from `core.js`, so a quarter either way is
-/// what "near" means.
-#[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    const PEAK_COMMANDS: usize = 677;
-    const QUADS: usize = 424;
-    const POINTS: usize = 1646;
-    /// The paths the handoff's own commands make for this study alone: the
-    /// shared readouts would swamp a peak this small.
-    const STUDY_PATHS: usize = 188;
-
-    let (mut peak, mut quads, mut points, mut paths) = (0, 0, 0, 0);
-    for (w, h) in SIZES {
-        for bands in occupancies(h) {
-            for k in 0..96 {
-                let seconds = k as f32 / 8.;
-                let drawn = frame(STUDY, w, h, seconds, &bands, 0.5, false);
-                let (mut stroked, mut vertices) = (0, 0);
-                for draw in &drawn.draws {
-                    if let Draw::Path { points, .. } = draw {
-                        stroked += 1;
-                        vertices += points.len();
-                    }
-                }
-                let own = figure(w, seconds, &drawn);
-                peak = peak.max(drawn.draws.len());
-                quads = quads.max(drawn.draws.len() - stroked);
-                points = points.max(vertices);
-                paths = paths.max(
-                    own.iter()
-                        .filter(|draw| matches!(draw, Draw::Path { .. }))
-                        .count(),
-                );
-            }
-        }
-    }
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.25,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(points, POINTS);
-    near(paths, STUDY_PATHS);
-}
-
 /// The whole matrix the handoff checks — five sizes, four occupancies and the
 /// loop's ninety-six phases — behind a flag, because it is the slow one.
 #[test]
@@ -222,5 +163,80 @@ fn every_size_occupancy_and_phase_keeps_the_frame_sound() {
                 }
             }
         }
+    }
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
+    for (w, h) in SIZES {
+        for bands in occupancies(h) {
+            for k in 0..48 {
+                let drawn = frame(STUDY, w, h, k as f32 / 4., &bands, 0.5, false);
+                let count = drawn.draws.len();
+                assert!(count <= 2_200, "{w}x{h} at {k}: {count} draws");
+            }
+        }
+    }
+}
+
+/// Six times the volume of the solid that `faces` and `cap` close.
+fn volume(faces: &[Vec<V3>], cap: &[V3]) -> f32 {
+    let all: Vec<&[V3]> = faces.iter().map(Vec::as_slice).chain([cap]).collect();
+    let corners: Vec<V3> = all.iter().flat_map(|face| face.iter().copied()).collect();
+    let core = centre(&corners);
+    let cone = |face: &&[V3]| -> f32 {
+        (1..face.len().max(2) - 1)
+            .map(|n| {
+                let [a, b, c] = [face[0], face[n], face[n + 1]].map(|p| sub(p, core));
+                dot(a, cross(b, c)).abs()
+            })
+            .sum()
+    };
+    all.iter().map(cone).sum()
+}
+
+/// The two pieces are the whole crystal and no more, wherever it is cut.
+#[test]
+fn the_pieces_make_up_the_whole_crystal() {
+    let whole = volume(&faces().collect::<Vec<_>>(), &[]);
+    for m in [-1., 0., 1.] {
+        let crystal = Crystal::at(0.2, m, 0.);
+        let rim = crystal.section(0.);
+        assert!(rim.len() > 4, "the cut at {m} has {} corners", rim.len());
+        let halves = [Half::Lid, Half::Foot].map(|half| volume(&crystal.piece(half), &rim));
+        let sum = halves[0] + halves[1];
+        assert!((sum / whole - 1.).abs() < 1e-3, "{sum} of {whole} at {m}");
+        assert!(halves.iter().all(|half| *half > 0.25 * whole), "{halves:?}");
+    }
+}
+
+/// The lid swings up off the foot: no corner of it goes down through the cut.
+#[test]
+fn the_lid_never_swings_through_the_foot() {
+    for tick in 0..360 {
+        let crystal = Crystal::at(tick as f32 / 360., 0., 0.);
+        let looks = crystal.foot.aim(crystal.normal);
+        let cut = crystal.foot.place(crystal.middle);
+        for corner in crystal.piece(Half::Lid).into_iter().flatten() {
+            let above = dot(sub(crystal.lid.place(corner), cut), looks);
+            assert!(above > -0.5, "a corner is {above} above the cut at {tick}");
+        }
+    }
+}
+
+/// The halves are together again before the loop closes, and the crystal is
+/// where it began.
+#[test]
+fn the_pieces_come_back_to_where_they_were() {
+    let far = |a: V3, b: V3| {
+        let off = sub(a, b);
+        dot(off, off).sqrt()
+    };
+    let (began, ended) = (Crystal::at(0., 0., 0.), Crystal::at(1., 0., 0.));
+    for corner in faces().flatten() {
+        assert!(far(began.lid.place(corner), began.foot.place(corner)) < 0.01);
+        assert!(far(ended.lid.place(corner), ended.foot.place(corner)) < 0.01);
+        assert!(far(began.foot.place(corner), ended.foot.place(corner)) < 0.05);
     }
 }

@@ -1,0 +1,12 @@
+{
+  "id": "bunting",
+  "name": "Bunting",
+  "lede": "You look down a narrow street strung with signal flags. A gust comes up it from the far end, lifts the flags line by line, and fills a drooping carp streamer until it swims. Every agent is one flag.",
+  "depth": [
+    "The lines run from wall to wall, the first almost overhead and the last far down the street.",
+    "The gust reaches the far flags first and the near ones last, and petals fly past you with it.",
+    "Each flag is a sheet of cloth that hangs from its line, so the wind bends it toward you.",
+    "The carp is a hollow tube with a hooped mouth. It fills from the head and wags to the tail."
+  ],
+  "beats": [["Lull", 0.5], ["Far flags lift", 3.0], ["Carp fills", 4.0], ["Near flags stream", 5.0], ["Wind drops", 8.0], ["Carp droops", 10.0]]
+}

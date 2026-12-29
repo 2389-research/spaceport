@@ -8,7 +8,12 @@
 //! here, once, as each draw is made; nothing downstream moves a point, and the
 //! painter only adds the panel's own origin.
 
-use super::stage::{Stage, TAU, phase, sample};
+use super::{
+    census::Census,
+    fleet::Mood,
+    stage::{Stage, TAU, phase, sample},
+};
+use spaceport_client::protocol::AgentStatus;
 use spaceport_settings::AmbientOrnaments;
 
 /// The least a stroke is drawn at, in panel pixels: a hairline that survives a
@@ -211,6 +216,11 @@ pub struct G<'a> {
     /// The gap's height in local units.
     pub unit_h: f32,
     pub stage: Stage,
+    /// What the figure may react to beside the loop.
+    pub mood: Mood,
+    /// The marks of each state still to be drawn, by the state's own number: see
+    /// [`G::hear`].
+    left: [usize; 5],
     /// The panel's width in panel pixels, which a rect is clipped against.
     w: f32,
     /// The part every draw made right now carries, which [`G::part`] sets for
@@ -244,11 +254,31 @@ impl<'a> G<'a> {
             unit_w: w / stage.scale_x,
             unit_h: stage.room / stage.scale_y,
             stage,
+            mood: Mood::default(),
+            left: [0; 5],
             w,
             part: Part::Figure,
             out,
             scratch: Vec::new(),
         }
+    }
+
+    /// Has the figure react to `mood`, with `census` the marks it will draw.
+    pub(super) fn hear(&mut self, mood: Mood, census: &Census) {
+        self.mood = mood;
+        self.left = [0; 5];
+        for &status in census.slots() {
+            self.left[status as usize] += 1;
+        }
+    }
+
+    /// Told of each agent's mark as it is drawn, in `status`: the seconds since its
+    /// change when it is the mark of an agent that just changed. The last mark of
+    /// a state is its latest change, the one before it the change before.
+    pub(super) fn heard(&mut self, status: AgentStatus) -> Option<f32> {
+        let left = &mut self.left[status as usize];
+        *left = left.checked_sub(1)?;
+        self.mood.news.of(status).nth(*left)
     }
 
     /// `body` with every draw it makes carrying `part`, so a study or a

@@ -24,10 +24,10 @@ crates/spaceport-settings/src/sidebar_style.rs   the enum, its spellings and its
 crates/spaceport-settings/src/ambient_colours.rs the ambient_colour_studies list and the one colours rule
 crates/spaceport-sidebar/src/ambient.rs          the layer: loop, inks, floor, the painter
 crates/spaceport-sidebar/src/ambient/study.rs    which scene a style asks for: a study, the beacon, the garden or the weather
-crates/spaceport-sidebar/src/ambient/beacon.rs   the beacon: one lamp, lit only while an agent is blocked
+crates/spaceport-sidebar/src/ambient/beacon.rs   the beacon: a lamp lit only while an agent is blocked, and the lighthouse under it
 crates/spaceport-sidebar/src/ambient/fleet.rs    what a scene may read about the fleet; the fleet weather's lattice and frame
 crates/spaceport-sidebar/src/ambient/garden.rs   the garden: one creature for each agent
-crates/spaceport-sidebar/src/ambient/garden/    the playfield the garden takes the pointer with
+crates/spaceport-sidebar/src/ambient/garden/    the planted bed and its creatures, and the playfield that takes the pointer
 crates/spaceport-sidebar/src/ambient/stage.rs    the gap a study is laid out in; the loop arithmetic
 crates/spaceport-sidebar/src/ambient/occupancy.rs what the sidebar's parts report as occupied
 crates/spaceport-sidebar/src/ambient/palette.rs  the two hues each study was drawn in, dark and light
@@ -38,6 +38,8 @@ crates/spaceport-sidebar/src/ambient/far_reach/   the twenty Far Reach studies
 crates/spaceport-sidebar/src/ambient/night_shift/ the ten Night Shift studies
 crates/spaceport-sidebar/src/ambient/nearfield/  the ten Nearfield studies
 crates/spaceport-sidebar/src/ambient/draw.rs     the ordered draws a study makes
+crates/spaceport-sidebar/src/ambient/space.rs    the camera, light and solids a study in 3D is built from
+scripts/ambient-review/                          builds the live review page: each style beside the shipped one
 crates/spaceport-gpui/src/sidebar/view/ambient.rs  the view that paints the scene behind the rows
 crates/spaceport-gpui/src/sidebar/render/frame.rs  the sidebar frame; opens the occupancy measurement
 ```
@@ -114,14 +116,14 @@ picker groups them by.
 Scenes that read the fleet's own state rather than the handoff's instruments.
 The beacon answers one question — is anything blocked — the garden is the fleet
 as a place: one creature per agent, in the status its row announces — and the
-weather is the fleet as a field: one node per counted agent on a fixed lattice,
+weather is the fleet as a sky: one weather system per counted agent on a fixed lattice,
 in the ink its row's dot is drawn in.
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
-| Beacon | `beacon` | One small lamp in the gap, breathing in the blocked status ink while any agent is blocked, and nothing at all while none is. |
-| Garden | `garden` | One creature for each agent: working ones scurry and kick up dust, idle ones doze under a drifting z, blocked ones raise a paw under a ring that swells, and done ones fade. Hovering a creature rings it; clicking one opens its row. |
-| Fleet Weather | `weather` | One node for each counted agent on a fixed six-by-four lattice in the gap: working ones stream, blocked ones pulse a ring, idle ones drift and done ones fade. A fleet past the lattice folds its extra agents into the light of the slots their state holds. |
+| Beacon | `beacon` | A lighthouse on a rock in a night sea while any agent is blocked, its lamp and its two turning beams in the blocked status ink and nothing else in it. A gap under 72 px shows the lamp alone. Nothing at all is drawn while no agent is blocked. |
+| Garden | `garden` | A planted bed that runs back to a fence, with one creature for each agent: working ones run about and kick up dust, idle ones doze under a drifting z, blocked ones stand and wave a paw over a ring that swells, and done ones sit dim beside a sprout. A breeze crosses it once a loop. Hovering a creature rings it; clicking one opens its row. |
+| Fleet Weather | `weather` | A country in relief with one weather system for each counted agent: working ones are cyclones, blocked ones thunderheads that strike the ground, idle ones fair clouds and done ones suns gone down. Storms press hollows into the ground and cyclones lift it. A fleet past the 24 slots folds its extra agents into the light of the slots their state holds. |
 
 The fleet these scenes read comes from `SpaceportWindow::ambient_fleet`
 (`crates/spaceport-gpui/src/sidebar/order.rs`): each connected host's agents,
@@ -136,9 +138,84 @@ title, a workspace label or any terminal text never reaches it
 (`crates/spaceport-sidebar/src/ambient/fleet.rs`), so no scene can draw a word
 the rows do not.
 
-The lamp is one small mark in the gap between the rows: a three-pixel core held
-at the layer's full strength, and a glow around it that breathes three times a
-loop. It is laid out in panel pixels, so it keeps that size however wide the
+### What the scenes react to
+
+Garden, Weather, and every Alien Instruments, Exo Array, Duty Cycle, Far Reach, Night
+Shift and Nearfield style also react to the world about the agents. The
+`Surroundings` a fleet carries hold two signals, which
+`crates/spaceport-gpui/src/sidebar/surroundings.rs` reads from the window:
+
+- **Machine load** is the busiest watched machine, from 0 to 1. Processor use
+  counts from 25% and is full at 95%. Memory counts from 80% and is full at 98%.
+  On macOS a memory warning is half and critical is full. If `show_host_load` is
+  off, the load is 0. A scene takes 2.5 seconds to follow a new reading.
+- **An agent's last change of state** names the state before it and its age. A
+  change is marked for four seconds. An agent that was met in its state, or that
+  changed while the connection was down, has no change to mark.
+
+| Style | A change of state | A long stay | Machine load |
+| --- | --- | --- | --- |
+| Garden | The creature jumps, the bed bends away, and petals go up over finished work | Idle creatures sink into the grass from two minutes to three hours, finished work blooms from one to thirty minutes, and a blocked creature calls again after two minutes | Wind, and leaves on it |
+| Weather | Rings go out from the system the change added, if the map has room for it | None | A gale: more streams of wind, leaves on them, and a heavier swell in the ground |
+| Caldera | A fountain for finished work, and a ring of the blocked ink down the mountain | None | The lake boils, then throws rocks and draws lightning |
+| Xenotype | None | None | The wings flutter, the tendrils thrash, and arcs strike the wings |
+| Phase Lock | None | None | The vault shudders in its mounts, light streams off the core, and arcs jump between the rotors |
+| Flux Stack | None | None | The core burns through the whole loop, the decks rattle, and both ends vent |
+| Hypercage | None | None | The corners strain at their struts, light races down every one, and the stone strikes at the walls of its room |
+| Fold Engine | None | None | Waves run down the well, light spirals into it, and arcs strike up at the sheet |
+| Intercept | None | None | Small stones fall on the world in a shower, more of them the busier it is, and each rings the ground it hits |
+| Mind Map | None | None | Thoughts follow one another out to the folds without a rest, and light jumps between the halves |
+| Rosetta | None | None | The beams will not line up, light races along them, and arcs jump the gaps between |
+| Sideband | None | None | Both carriers pick up noise, the spectrum fills between its lines, and the gate sheds sparks |
+| Strata | None | None | The ground quakes, fire shows in its seams, and sparks are thrown up through the city |
+| Wayfinder | None | None | The needle shakes, craft fill the sky, fire runs along the coasts, and arcs strike from the card to the land |
+| Vigil | None | None | The eye goes bloodshot with light, its pupil trembles, its gaze darts, and sparks swarm round it |
+| Occultation | None | None | A solar storm: the corona and its loops of fire leap, and rings of aurora light the world's poles |
+| Parallax | None | None | The gates rattle, rings run down the hall without a rest, and light streams past the viewer |
+| Facsimile | None | None | The slabs slip out of true, scan lines race up the face, and the heads strike at it |
+| Splice | None | None | The molecule whips from side to side, is read end to end without a stop, and its bases tear loose |
+| Colony | None | None | Waves run out through the cells one after another, spores are thrown up, and the queen strikes at them |
+| Peristalsis | None | None | Spasms run down the bore, the cords fire without a stop, and light streams through it |
+| Switchyard | None | None | The table rattles, the meters swing to the top, and light pours along the tracks |
+| Lexicon | None | None | The drums chatter, letters lift off them, and the gate throws sparks |
+| Cymatics | None | None | The note is never let go: every lobe stands out further, and the drop spits beads |
+| Vector Hive | None | None | Cells open all over the comb by themselves, and the swarm flies round it |
+| Shipwright | None | None | The craft shudders, its engines never go out, and its seams weld and spark |
+| Flux Bridge | None | None | The magnets shake, the field ripples, and the bridge of light stands through the whole loop |
+| Knot Lab | None | None | Lumps are pumped round the cable, its crossings stay hot, and it leaks sparks |
+| Cleavage | None | None | Cracks of light cross every face, the stone trembles, and splinters fly off it |
+| Branchia | None | None | The blades snatch at the water between breaths, blood is driven down them beat after beat, and bubbles stream off |
+| Detent | None | None | The door is hammered from behind, its bolts rattle, and light bursts through its seams |
+| Caduceus | None | None | The whole culture boils, not only where the heater stands, and bubbles stream up the tube |
+| Sounding | None | None | A storm breaks over the valley: the water heaves, rain drives into it, and lightning finds it |
+| Selvage | None | None | The wind is in the lines: every stay sounds, and torn threads blow round the bank |
+| Umbra | None | None | The lamp burns white, light streams down the bench, and the shade and its shadow shudder |
+| Assay | None | None | Every side of the crystal flashes in its turn, the fan burns longer, and splinters of light fly off |
+| Far Reach, Night Shift, Nearfield | Rings go out from the agent's mark, three for a blocked one, and started or finished work throws sparks | None | None |
+
+These families draw a mark for each agent they count, so `ambient/herald.rs`
+draws the change on the mark it added. A new style there needs no code of its
+own if it draws its marks with `badge` or `token`. Caldera does this as well.
+Changes are kept apart by the state they came to, so work that finishes never
+hides an agent that blocks. The latest three of each state are marked.
+
+A figure that opens several bays shares the fleet between them. Decide how much
+detail it draws from the whole panel's agents, not one bay's.
+`ambient/tests/crowds.rs` holds crowds of each size and state to the shape budget.
+
+Beacon alone reacts to neither. It says whether an agent is blocked and nothing
+else. For the same reason load brings Weather no lightning: a bolt there means a
+blocked agent.
+
+Load changes how far things go and how bright they are. It never changes the
+speed, because every scene is a fixed loop and a new speed would make it jump.
+No other status ink may be brighter than the blocked one. Under reduced motion
+no change is marked, and the held frame is drawn again when the load changes.
+`ambient/tests/reactive.rs` pins these rules and the shape budget.
+
+The lamp is one small mark in the gap between the rows, at the top of the
+lighthouse where there is room for one: a three-pixel core held at the layer's
+full strength, and a glow around it that breathes four times a loop. It is laid out in panel pixels, so it keeps that size however wide the
 sidebar is, and a gap too short for it paints nothing at all — not even the
 floor — so a blocked agent never leaves the panel tinted with no mark to explain
 it. With nothing blocked the layer paints nothing either, and the panel reads
@@ -161,13 +238,20 @@ Every state keeps its shape at every instant — the dust of a working creature,
 the z of a dozing one, the paw and ring of a blocked one and the dimness of a
 done one are drawn whether the loop moves or is held — so a reduced-motion hold
 still reads as the fleet's own display, with a finished agent resting dimmer
-than a dozing one. Past 32 agents, or past what the gap has cells for, the
-garden shows each host's creatures in turn so no host fills the gap alone.
+than a dozing one. The bed is drawn in perspective from the panel back: a spot
+lower in the gap stands nearer, and every creature is still drawn exactly where
+the lattice puts it. It stands taller than its spot, and jumps, so the pointer is
+read against the body and head the frame drew. Where two overlap the front one
+answers, and where none is drawn the spot does. Past 32 agents, or past what the gap has cells for, the
+garden shows each host's creatures in turn so no host fills the gap alone, and
+no blocked agent is left out for one that is not.
 
 The one action is a click on a creature: it opens that agent's row, which is the
 visit the row's own click makes, so the garden is a pointer shortcut onto an
 action the list already has rather than a new surface. A click is a press and a
-release on the same creature, so a drag that began in the gap is nobody's. The
+release on the same creature, so a drag that began in the gap is nobody's. Both
+are read against the frame the press landed on, since a creature can jump away
+while the button is down. The
 gap has no hitbox of its own: the hover ring marks the creature under the
 pointer, drawn at two fifths of the layer's ceiling, and the pointing hand
 over the gap box is the ambient gallery's affordance (above). A click on empty
@@ -185,17 +269,20 @@ order: blocked agents first, so a blocked agent always has a slot however large
 the fleet is, then working, idle, done and the unnamed state. Slots fill by a
 stride of seven through the twenty-four, coprime with the count, so a part-full
 fleet opens across every row rather than stacking at the top of the gap. Each
-node is drawn in the status ink its row's dot is drawn in: a working node
-streams a faint plume and two rising motes, a blocked node holds still under a
-ring that beats twice a loop, an idle node drifts a two-pixel circle once a loop,
-a done node fades through the loop and rests dimmer than a dozing node at every
-instant, and an agent whose state the daemon has not named rests still. A fleet
+system is drawn in the status ink its row's dot is drawn in, and distance never
+dims it. A working agent is a cyclone with its foot on the ground. A blocked one
+is a thunderhead whose bolt flares three times a loop, over the ring its strike
+sends out. An idle one is a fair cloud drifting on a slow circle. A done one is a
+small sun gone down, dimmer than an idle cloud at every instant. An agent whose
+state the daemon has not named is a bank of fog. The ground is relief that the
+fleet shapes: a storm presses a hollow into it and a cyclone draws it up. A fleet
 past the lattice fills every slot and folds the agents left out into the light
-of the slots their state holds, so the draw count is the lattice's own — at most
-a node's handful of shapes per slot — whatever the size of the house. Empty
-slots draw nothing, and a fleet with no agent in it draws the floor alone. Every
-shape is the figure: the weather has no ornamentals for `ambient_ornaments` to
-drop. The reviewed mockup, its shipped addendum and the state strip are at
+of the slots their state holds, so the draw count is the lattice's own whatever
+the size of the house. Empty slots draw no weather, and a fleet with no agent in
+it draws the floor alone. The wind and the rain are the ornaments
+`ambient_ornaments` drops. The figure is drawn in
+`crates/spaceport-sidebar/src/ambient/fleet/weather.rs`. The flat design it
+replaced is at
 [spaceport-ambient-fleet-weather](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-fleet-weather/)
 (card #1246).
 
@@ -205,16 +292,16 @@ Ten invented information displays, from the Alien Instruments handoff.
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
-| Phase Lock | `lock` | Three segmented rotors hunt for the same bearing, and when they align an iris closes around the central seal. |
-| Xenotype | `xenotype` | A scan plane moves through a translucent four-winged specimen, and each membrane lights where it intersects the plane. |
-| Fold Engine | `fold` | A navigation computer folds a survey grid into a gravitational sink, and a probe falls through the mesh and returns on the far side. |
-| Rosetta | `rosetta` | A vertical writing system resolves into one large, shifting ideograph, and the keys around it show fragments of its construction. |
-| Intercept | `intercept` | A cluster of tracks converges in three dimensions, and drop lines show each contact's altitude above the swept plane. |
-| Flux Stack | `flux` | An exploded reactor turns around a suspended core, its decks sliding together while the fuel column pulses. |
-| Sideband | `sideband` | Two carrier waves beat against each other, and their interference pattern appears in the spectrum beneath them. |
-| Hypercage | `hypercage` | A four-dimensional cage turns through itself, and its interior cells pass through the outer frame to expose the next projection. |
-| Mind Map | `mind` | A bifurcating neural circuit traces a signal through two lobes, and the illuminated path splits and returns to the spine. |
-| Strata | `strata` | A survey front crosses an isometric city of data columns, and the tall returns lift out of the field to leave a moving section trace. |
+| Phase Lock | `lock` | A vault in depth: three solid rotors tumble inside one another as gimbals until each is caught in line, bolts slide through their gaps, a shutter seals the core, and the lock fires along its axis. |
+| Xenotype | `xenotype` | A living specimen turns in a scanner and beats its four wings. The scan plane cuts it as it passes: the halves draw apart, the section lies open with the organs in it, and glowing slices trail behind. |
+| Fold Engine | `fold` | A flat star chart folds into a closed solid so a route's two ends meet, a probe steps across, and it opens again. |
+| Rosetta | `rosetta` | Ten tumbling beams line up three times a loop, from the viewer's side only, as three different ideographs. |
+| Intercept | `intercept` | A burning body falls toward a turning world, and three darts climb to meet it where it bursts. |
+| Flux Stack | `flux` | Six decks drop round a suspended core, line up into one window it burns through, then spring open. |
+| Sideband | `sideband` | Two carrier pipes wound round one line swell where they are in step, and each swell raises the spectrum below. |
+| Hypercage | `hypercage` | A cage turning in four dimensions carries a stone's room from the smallest inside to the whole outside and back. |
+| Mind Map | `mind` | A thought climbs the stem of a glass brain, forks to the cortex, breaks over the folds and goes home as the halves part and close. |
+| Strata | `strata` | A survey reads a block of ground with a city on top, then its layers draw apart and a drill finds a buried stone. |
 
 ### Exo Array
 
@@ -222,41 +309,40 @@ Sixteen instruments in four groups of four, from the Exo Array handoff.
 
 | Group | Style | Config spelling | What it draws |
 | --- | --- | --- | --- |
-| Optics | Wayfinder | `wayfinder` | A survey globe turns beneath three arcing routes, and tracking points pass over the illuminated coastlines. |
-| Optics | Vigil | `vigil` | A synthetic iris samples the field in narrow radial strips, and two calipers measure the pupil as it contracts. |
-| Optics | Occultation | `occultation` | A dark transit cuts a sharp crescent out of the illuminated disc, and a comb below records how much light remains. |
-| Optics | Parallax | `parallax` | Successive frames of a rotating corridor converge on a distant vanishing point, and depth marks travel toward the observer. |
-| Xenobiology | Facsimile | `facsimile` | A biometric scanner reconstructs a long, unfamiliar face out of stacked sections that turn with the loop. |
-| Xenobiology | Splice | `splice` | Two linked molecular rails wind round a common axis while a reader advances along their rungs. |
-| Xenobiology | Colony | `colony` | A field of moving nuclei repartitions a translucent membrane, each nucleus keeping the convex cell its distance to every neighbour gives it. |
-| Xenobiology | Peristalsis | `peristalsis` | A chain of articulated plates bends round a travelling contraction, and light races along the nerve cords either side of it. |
-| Signals | Switchyard | `switchyard` | Packets cross a dense bundle of curved signal paths between two banks of sockets, and the output meters answer each arrival. |
-| Signals | Lexicon | `lexicon` | Three curved drums carry a constructed alphabet past a reading gate, and one glyph from each drum is enlarged along the centreline. |
-| Signals | Cymatics | `cymatics` | A rosette of standing waves splits into lobes and recombines, while a second trace shows the counter-rotating harmonic. |
-| Signals | Vector Hive | `hive` | A wave of activations crosses an addressable hexagonal array, and a second front intersects it and lights the coincidence cells. |
-| Engineering | Shipwright | `shipwright` | An exploded plan drawing of a survey craft, its paired structures sliding out along their guides around the hull's centreline. |
-| Engineering | Flux Bridge | `bridge` | Field lines arc between two opposed magnetic poles, and a charge runs along each line. |
-| Engineering | Knot Lab | `knot` | A closed trefoil cable winds over and under itself, turned in three dimensions so the crossings read as depth. |
-| Engineering | Cleavage | `cleavage` | A faceted mineral turns inside a scanning frame, and a narrow band of light marks the section plane where it crosses the surface. |
+| Optics | Wayfinder | `wayfinder` | A globe with raised land sits in a compass ring while the needle hunts out three bearings, and a route lands on each waypoint. |
+| Optics | Vigil | `vigil` | An armoured mechanical eye follows a spark, its pupil narrows between calipers, and its plated lids snap shut on it. |
+| Optics | Occultation | `occultation` | A ringed world orbits its star as the camera sinks into the orbit, until a total eclipse points its shadow at the viewer. |
+| Optics | Parallax | `parallax` | A winding hall of square gates falls into line, and a cube runs down it past the viewer. |
+| Xenobiology | Facsimile | `facsimile` | Two climbing heads build a face slab by slab; it opens its eyes, looks and blinks, then slides apart. |
+| Xenobiology | Splice | `splice` | Jaws read down a double helix and cut it, and a new turn swings in and is welded home. |
+| Xenobiology | Colony | `colony` | A dish of living columns surrounds a queen who swells and divides, sending a wave out to the rim. |
+| Xenobiology | Peristalsis | `peristalsis` | A look down a gullet as a lump drops past and the folds clench behind it and drive it down. |
+| Signals | Switchyard | `switchyard` | Packets run onto a turntable that lifts, half-turns and sends them out to the opposite bank. |
+| Signals | Lexicon | `lexicon` | Three glyph drums are caught in turn, and their glyphs stand up as solid letters for a sheet of light to read. |
+| Signals | Cymatics | `cymatics` | A drop held between two horns rings into lobes, then a star that throws off five beads and takes them back. |
+| Signals | Vector Hive | `hive` | Two calls cross a curved comb, and darts leave where they meet, circle behind it and dive into the opposite cells. |
+| Engineering | Shipwright | `shipwright` | A survey craft's parts slide home one by one, then it lights its engines and rolls over. |
+| Engineering | Flux Bridge | `bridge` | Two magnets hold a barrel of field and turning charges until a bridge of light strikes between them. |
+| Engineering | Knot Lab | `knot` | A jointed trefoil cable swells until its crossings press together, then springs loose. |
+| Engineering | Cleavage | `cleavage` | A plane of light reads a crystal, strikes, and opens it like a geode with its seed rising. |
 
 ### Duty Cycle
 
 Seven decorative studies of crews on watch, from the Duty Cycle handoff. Each
-is a figure drawn from the loop alone: none of them reads the fleet, so a
-window showing one reads no snapshot for it. The handoff's three watch-count
+shows no agent. It reads only the machine load that comes with the fleet. The handoff's three watch-count
 instruments — Dunnage, Muster and Brood — belong to the Night Shift, which
-supersedes them, so the seven keep the indices, the spans and the counts the
-handoff measured them at and the three slots stay empty.
+supersedes them, so the seven keep the handoff's indices and spans and the
+three slots stay empty.
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
-| Branchia | `branchia` | A gill graft opens rib by rib, each a little later than its neighbour, and two return vessels fill with the lag between the banks. |
-| Detent | `detent` | Three shoes follow an iris seal as it opens, and the short bright arcs mark the travel left in each bearing. |
-| Caduceus | `caduceus` | A collar travels along a twisted specimen and widens as the warming front passes, the extra combs showing where the culture has separated. |
-| Sounding | `sounding` | A stylus rides a pressure wave across a bed of silt, and the lateral traces record the two banks it passes between. |
-| Selvage | `selvage` | A tension pulse travels between two opposed combs, the brightest filament following the carriage. |
-| Umbra | `umbra` | An occulting plate rocks across a lamp, and petals of scattered light reveal the unclean edge of the shade. |
-| Assay | `assay` | A thin sheet of light crosses a tilted lattice, and each facet sends a sample to the receiving comb. |
+| Branchia | `branchia` | A gill graft on a bowed arch: two ranks of thin blades part and close in a wave, and blood runs out along each blade and home again. |
+| Detent | `detent` | An airlock door seen off its axis: the bolts draw, three thick shoes slide behind the housing, and a lit tunnel shows until they come home. |
+| Caduceus | `caduceus` | Two solid strands turn in a leaning glass tube, and a heater ring that travels its length swells them apart and parts the rungs. |
+| Sounding | `sounding` | A sonar bell is towed over a drowned valley, its fan lighting one line of the bed at a time, and poles hold each depth until it passes again. |
+| Selvage | `selvage` | Straight stays strung between two hoops wind down to a waist and open again while a shuttle rides round them with its thread. |
+| Umbra | `umbra` | A lamp shines past a swinging shade onto a far screen, where the shadow and its fringes slide until a bright point shows in the middle of the dark. |
+| Assay | `assay` | A beam breaks inside a turning salt crystal, and its fan sweeps a ring of receivers that rise to meet it. |
 
 ### Far Reach
 
@@ -274,26 +360,26 @@ handoff's own review does; a live sidebar draws the connected hosts' census.
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
-| Pelagia | `pelagia` | Lantern jellies drift through a brine tank, and the fleet's work contracts their bells, the tendrils following a beat later while small rim lights record the occupants. |
-| Tempest | `tempest` | A gas giant turns under a squall, each counted agent a place on its orbit, and more work tightens the cloud bands and spins up the storm eye. |
-| Snowpack | `snowpack` | A snowfield of ridged drifts under a flat sun, marked stakes crossing it and the fleet setting the wind that carries the snow. |
-| Roost | `roost` | A flock on suspended wires, each agent a bird whose flight mark counts the room: workers leave the perch, and blocked birds hold close to the wire. |
-| Fenlight | `fenlight` | Marsh reeds stand in banks over water, each agent a firefly above them, and the water records each passing light as a short chain of glints. |
-| Hotwork | `hotwork` | An articulated welding arm follows a bead across a ribbed hull, each station taking every nth mark, with the seam heating and throwing sparks as the fleet works. |
-| Brocade | `brocade` | A loom whose every warp thread carries a job, the shed opening wider with load while a shuttle draws the next bright course across the growing weave. |
-| Grist | `grist` | A mill of measuring glasses, each fed from its own hopper and taking its own share of the fleet, the busy shifts widening the stream and releasing more grain. |
-| Rinse | `rinse` | A chain of cradles carries sealed sample jars under a spray bar, each counted agent a jar, and the jets reach further the harder the fleet is washing. |
-| Resonance | `resonance` | A bed of magnetic fluid under ferrite pole pieces, its surface growing peaks beneath the loudest actuators as the fleet's work rises; no microphone is read. |
-| Carillon | `carillon` | Suspended watch bells rock on a shared frame, a working shift driving their clappers out of phase while bright arcs show a strike without a sound. |
-| Stacks | `stacks` | The flight logs reshelved, each agent owning a volume of its own: a working spine rises out of the shelf and twin clasps mark a blocked return. |
-| Bunting | `bunting` | The signal flags dry on their lines, each flag one agent's assignment in folds and stitching, and a working shift stiffens the wind to lift the free hems. |
-| Stillwater | `stillwater` | A cistern skimmed by reed lamps, each agent floating one, with the work laying rings and wakes between the lily pads and a pair of bars marking a blocked lamp. |
-| Concourse | `concourse` | Passenger marks climb alternating banks of moving stairs, the step lights chasing faster at rush hour while blocked passengers hold still and light the gates. |
-| Regatta | `regatta` | A spread of foil sails catches the stellar wind, each vessel's mast carrying its own share of the crew, and more work bows the battens and tugs the rigging. |
-| Buoyancy | `buoyancy` | Gas bags rise, roll and tow their gondolas, each bag taking every nth mark on external stays, and work heats the burner while a blocked crew keeps its ballast suspended. |
-| Seine | `seine` | A weighted diamond net stretches between two winches, every agent a catch in its own cell, and a full shift draws the belly in and sends bubbles to the surface. |
-| Auger | `auger` | A cutter sinks through exposed rock, the flutes turning faster and loosening chips as the fleet works, and the stop collar lights above the bit while a job is blocked. |
-| Pennon | `pennon` | A jointed sky dragon flies on the gap's long axis, a busy watch sending a stronger bend down its body and opening its fins, the fleet's marks beside it. |
+| Pelagia | `pelagia` | Lantern jellies climb a brine tank on closing bells, their tentacles a stroke behind; each agent is a light on a rim. |
+| Tempest | `tempest` | A storm comes round the limb of a ringed giant, towers out of the cloud and throws lightning; each agent is a satellite on watch. |
+| Snowpack | `snowpack` | A cut slice of mountain cracks, lets its slab slide off the edge and snows itself full again; each agent is a stake in the snow. |
+| Roost | `roost` | A flock leaves its wires on a gust, wheels round a utility pole and lands again; each agent is a bird. |
+| Fenlight | `fenlight` | A heron stalks and strikes in a mirror-flat marsh; each agent is a firefly. |
+| Hotwork | `hotwork` | A jointed robot arm welds two seams of a turning hull; each agent is a part on the rack. |
+| Brocade | `brocade` | A loom weaves patterned cloth, twelve picks a loop; each agent is a bobbin. |
+| Grist | `grist` | A great hourglass runs out and is thrown end over end; each agent is a measuring cup. |
+| Rinse | `rinse` | Jars ride a double chain past spray jets and through a glass bath; each jar is an agent. |
+| Resonance | `resonance` | A coil pulls magnetic fluid into a crown of spikes, then drops it in rings; the agents stand on the rim. |
+| Carillon | `carillon` | A great bell swings in an open timber tower above tiers of small bells; each agent is a small bell's clapper. |
+| Stacks | `stacks` | A library of solid shelves round a reading lectern; each agent is a mark on a book. |
+| Bunting | `bunting` | One gust comes up a narrow street, lifts lines of signal flags and fills a carp streamer until it swims; each agent is a flag. |
+| Stillwater | `stillwater` | A drop falls into a drowned cistern, and its rings lift every floating lamp; each agent is a lamp. |
+| Concourse | `concourse` | Twin escalators zigzag up a deep hall round a glass lift; each agent is a passenger, and blocked ones wait at shut gates. |
+| Regatta | `regatta` | Small boats race over a faceted sea behind a foiling yacht that rounds a mark and throws its sails across; each agent is a boat, and a blocked one has capsized. |
+| Buoyancy | `buoyancy` | A gondola under a cluster of gas bags climbs through cloud, bounding when the burner fires; each agent is a bag, and a blocked one hangs low with an iron weight. |
+| Seine | `seine` | Seen from under water, a round net is drawn shut on a school of fish, hauled up and let go; each agent is a fish, and a blocked one is caught in the mesh. |
+| Auger | `auger` | A great screw bores down through cut-open ground and breaks into a crystal pocket; each agent rides a cage on a cable, and a blocked one hangs askew. |
+| Pennon | `pennon` | A jointed sky dragon chases a burning pearl, bites it and lights up from head to tail; each agent is a pennon on its back, and a blocked one has torn loose. |
 
 ### Night Shift
 
@@ -310,47 +396,47 @@ poses, because a still of an empty fleet would be the floor alone.
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
-| Rainfall | `rainfall` | Five residential towers over a distant skyline, one lit apartment for every agent the fleet lists, and a rain that falls harder as the fleet takes up work. |
-| Nightline | `nightline` | A cable shuttle crossing a ring ferry's shaft, one lit window for every passenger the fleet lists, the brake lamps and the barrier down whenever anyone is blocked. |
-| Shoal | `shoal` | A school of glass rays in a dark water column, one ray for every agent the fleet lists, each banking on two articulated fins. |
-| Dunnage | `dunnage` | A folding barge's manifest split across an articulated rack, one crate for every agent the fleet lists, with a crane travelling to the next bay. |
-| Landfall | `landfall` | A watch tower on a headland sweeps its beam across an anchorage, one tender for every agent the fleet lists. |
-| Muster | `muster` | A relay carrier seen from above, its forks read clockwise from the crown, with one berth for every agent the fleet lists. |
-| Brood | `brood` | A hive ferry's incubation trays, each occupied cup counting one agent the fleet lists, with the clutch drawn in that agent's own state. |
-| Dispatch | `dispatch` | A continuous fanfold of pressure-printed receipts, one embossed mark for every assignment the fleet lists, the printhead running further down the paper as the load rises. |
-| Orchard | `orchard` | A trellised fruit tree carries one graft for every agent the fleet lists, its crown and taproot sharing one stem. |
-| Galley | `galley` | A line of stockpots on a foundry tender's range, one dumpling in the broth for every agent the fleet lists, the vats heating as they work. |
+| Rainfall | `rainfall` | A rainy city block seen from the air, with a lit apartment for each agent and one lightning strike a loop. |
+| Nightline | `nightline` | Cable cars cross a deep shaft toward you, with the agents in their windows. |
+| Shoal | `shoal` | Rays wheel round a column of water and close ranks as something huge passes below. |
+| Dunnage | `dunnage` | A crane lifts, turns and resets one crate on a canal barge that carries a crate for each agent. |
+| Landfall | `landfall` | A lighthouse sweeps two beams over a night anchorage with a sailing tender for each agent. |
+| Muster | `muster` | A roll call runs down a relay carrier's star decks, and each arm's pods rise to answer. |
+| Brood | `brood` | A nurse lamp circles a bowl of comb, and the egg cups rise to its warmth. |
+| Dispatch | `dispatch` | A stamp rides down a pleated fanfold manifest and seals each fold. |
+| Orchard | `orchard` | A gust bends a lantern-hung tree on a floating island and carries off its petals. |
+| Galley | `galley` | Ladles stir stockpots of dumplings and lift once to taste. |
 
 ### Nearfield
 
 Ten machines aboard a ship that works the room's agents into its own figure,
 from the Nearfield handoff. Every one reads the fleet's census and nothing else
 about it — how many agents stand in each state, never which agent or which pane
-— and the census is a station on the machine: a gauge slider's cutter, a pin
-that feels for a dent, a chit punched for one row. Each mark carries the ink its
+— and the census is a station on the machine: a valve on a ring, a pin
+that feels for a dent, a chit on a tape. Each mark carries the ink its
 row's own dot draws and a structural keyline as well, so a single-ink panel
 still tells a blocked agent from a working one by shape, and a fleet with no
 agent in it draws the floor alone. How hard the fleet works raises the glow a
 faint structural mark is drawn at and quickens each figure's sway, and a working
 or finished agent opens the family's one reveal, a four-second action each study
-places at its own second of the loop. The handoff marks no ornament groups of
-its own: every shape a study draws is the machine and is tagged `figure`, except
-Keel's drifting motes, which are the bench's haze and are tagged `atmosphere`.
+places at its own second of the loop. What drifts
+round a machine — dust, stars, smoke — is tagged `atmosphere`, and everything else
+a study draws is tagged `figure`.
 The picker draws each of them against the same small synthetic fleet the garden
 poses, because a still of an empty fleet would be the floor alone.
 
 | Style | Config spelling | What it draws |
 | --- | --- | --- |
-| Keel | `keel` | A height field rolls about a point just above its middle, its ladder staying plumb as the terrain banks and a dial turning with the roll, while the approach lights run out of the notch. |
-| Sounder | `sounder` | A transducer casts a fan of returns up into the ice overhead, and the scale down its sounding cable is the fleet's own: one mark per agent the fleet lists. |
-| Cantor | `cantor` | Two drives pull a sheet of light in perpendicular directions, so the trace stands between the oscillators at every point of the surface. |
-| Flashover | `flashover` | Two serrated conductors face each other with filaments jumping between their teeth, forking thicker and further as the fleet takes up work. |
-| Transfer | `transfer` | Two reservoirs deform under one tide, a stream of nested spirals piped out of the middle of the pair into the receiving tank. |
-| Chit | `chit` | A continuous punched strip turns over in space, one row for each agent the fleet lists, a blocked chit gaining two square punches of its own. |
-| Pinion | `pinion` | Two opposed banks of piston probes reach across the gap for a swept hull, a working pin extending further and a blocked one sitting short of the surface. |
-| Caldera | `caldera` | A bed of crest profiles is projected from the back of the room to its front, its relief sharpening as the fleet works, with the fleet's own scale along the receiving edge. |
-| Cascade | `cascade` | A rank of hinged relay faces stands up down each mail track as a moving wave reaches it, a blocked door staying shut whatever the wave does. |
-| Ward | `ward` | A key blank in a control track, with a gauge station either side of it and a cutter following each tooth: a working station bites in and a blocked one parks clear of the blade. |
+| Keel | `keel` | The fleet flies a winding gorge in formation behind a lead ship that leans into each bend and threads every gate, one escort for each agent. |
+| Sounder | `sounder` | Seen from under the ice, a pod turns a blade of sound across a floe hung with spires, and one ping makes them all answer; each agent is a lamp on the rim. |
+| Cantor | `cantor` | Two crossed bars carry a pen through a glass case, and it leaves a ribbon of light that folds over itself; each agent is a stud on the front of the case. |
+| Flashover | `flashover` | Arcs climb between two leaning insulator towers and tear off the top, then both crowns flash over to the ring round them; each agent is a terminal on a tower. |
+| Transfer | `transfer` | Two glass tanks refuel each other through a coiled boom, and the liquid slops as the flow turns; each agent is a valve on the ring between them. |
+| Chit | `chit` | A loop of punched tape with half a turn in it runs round two reels and through a press; each agent's chit rides it once round. |
+| Pinion | `pinion` | Two banks of pins ride a twisted hull as it rolls; a working agent's pin sparks on it and a blocked one is held short. |
+| Caldera | `caldera` | You look down into a crater whose lake of fire holds a creature that rears up and breathes fire; the agents are beacons on its banks and rim. |
+| Cascade | `cascade` | Letters tumble down a stair of mailboxes from lid to lid, and a blocked agent's box is barred shut. |
+| Ward | `ward` | Two wheels cut a steel key, the jaws turn it over and a blank follows it in; a blocked agent's tooth is clamped and left whole. |
 
 ## What a fleet scene reads
 
@@ -474,9 +560,8 @@ vocabulary is the enum's, and every draw carries one.
 floor and the figure. The filter is the last step before the painter cuts the
 frame to its clip (`Frame::retain_parts`), so a dropped shape never reaches the
 canvas, and `all` returns before it looks at the list, so today's frame stays
-byte-for-byte the one the study drew. Not every study draws every part: a
-study the handoff gave no furniture — Brocade, Seine and Shoal — reads the
-same either way, and so does Brood in a panel whose incubators are linked.
+byte-for-byte the one the study drew. Not every study draws every part: one
+with no furniture, such as Brocade, reads the same either way.
 **Frames and readouts**, the row under Ambient in Settings → Sidebar, lists
 the two as **All** and **None**; the config spells them `all`, the default,
 and `none`, so `spaceport config set sidebar.ambient_ornaments none` is the
@@ -488,7 +573,7 @@ The handoff's own review keeps the same tags: its `core.js` calls
 `paint.js` drops those ranges when its **Ornaments** chip is off. The port owns
 that contract in Rust rather than in a package's free-form names — `G::part`
 tags each draw as it is pushed, and the parity dump carries draws and not
-parts, so `all` stays the frame the handoff draws. The mockups below carry the
+parts. The mockups below carry the
 choice as that one **Ornaments** chip, pressed for `all` and unpressed for
 `none`, on the fleet-wide review and on each of the Duty Cycle, Far Reach and
 Night Shift pages.
@@ -648,7 +733,7 @@ so a test can pin the shapes rather than the pixels.
   only whitespace across the panel, and a 332 px sidebar with a short gap draws
   about 92% of its width rather than 46%.
 - A study draws an ordered list of quads, strokes and fills, so the cost is the
-  bounded number of shapes the handoff's `counts.json` caps.
+  bounded number of shapes each style's own budget test caps.
 - Every ink comes from the theme — the primary accent and the muted ink — or,
   from the study's own authored pair when the study is listed in
   `ambient_colour_studies` or `ambient_colours = "own"`. The status inks the
@@ -662,12 +747,9 @@ so a test can pin the shapes rather than the pixels.
 - While a style is on, the ambient view repaints a frame per tick; the cached
   sidebar rows are not rebuilt. The scene's own cost is its geometry and path
   build, measured per frame in `crates/spaceport-sidebar/tests/ambient_cost.rs`
-  (mean 0.75 ms over the studies it walked at 232x780; Mind Map 1.87 ms, Cymatics
-  1.50 ms). The harness walks every style, so the garden's row is measured and
-  not estimated: twelve creatures cost 38 draws and 0.007 ms a frame, and a
-  pointer over one adds one ring. The fleet weather's row is measured the same
-  way: the harness's mixed twelve agents cost 30 draws and 0.018 ms a frame at
-  232x780, and an empty house draws its floor alone.
+  (mean 0.52 ms over every style at 232x780; the slowest are Fenlight at
+  1.06 ms and Stillwater at 1.04 ms). The harness walks every style with a mixed
+  fleet of twelve, the garden's with a pointer over a creature.
 
 ## Sources, mockups and tests
 
@@ -701,17 +783,12 @@ What the checks cover:
 
 - `cargo test -p spaceport-sidebar --lib` covers the stage and gap
   arithmetic, the floor and clipping of every study, the 12 s seam, the same
-  arguments giving the same frame, and each study's peak draw count against the
-  handoff's `counts.json` (for example
-  `ambient::alien::lock::tests::the_peaks_stay_near_the_handoffs_own_counts`).
-  For the three new families the maxima are pinned by study: the Duty Cycle's
-  seven check their quads, paths, path vertices, command count and longest path
-  (`ambient::duty_cycle::tests::every_frame_stays_within_the_handoffs_counts`),
-  each of the Far Reach's twenty its command, quad, path and vertex counts
-  (`ambient::far_reach::regatta::tests::the_peaks_stay_near_the_handoffs_own_counts`
-  is one), and the Night Shift's ten the same four counts
-  (`ambient::night_shift::tests::peaks`, whose hand-run sweep is the wider one
-  the handoff counted).
+  arguments giving the same frame, and each style's draws and points against a
+  budget of its own (for example
+  `ambient::alien::lock::tests::a_frame_keeps_to_the_layers_budget`). Every
+  budget sits inside the layer's: 3,000 draws in a panel under 400 px wide and
+  6,000 in a wider one. The fleet families also follow each agent's mark through
+  the loop and hold it inside the gap, with as many as forty agents.
   It also pins the ported colours: every study's four values against the
   handoff's own table, the side the panel's light picks, that every style
   draws the theme's inks under the default setting, and that the rescue moves
@@ -721,14 +798,14 @@ What the checks cover:
   either reference side is untouched
   (`ambient::palette::tests`, `ambient::tests::every_style_draws_the_theme_s_inks_by_default`).
   The beacon's own tests (`ambient::beacon::tests`) pin its four promises: a
-  clear fleet draws the frame an off layer makes, any blocked agent lights one
-  bounded mark, the frame a reduced-motion hold keeps is the full mark, and the
+  clear fleet draws the frame an off layer makes, any blocked agent lights the
+  lamp inside the gap, the frame a reduced-motion hold keeps is the full mark, and the
   count only asks whether anything is blocked.
 - `cargo test -p spaceport-sidebar --lib ambient::fleet` pins the fleet reading
   and the fleet weather: the counts read the states and nothing else, the same
   arguments give the same frame and the twelve-second loop closes, the floor is
-  first, nothing after it is drawn outside the gap or above the ambient ceiling,
-  the weather draws only the floor and the figure, an empty fleet or a quiet
+  first, no agent's weather is drawn outside the gap, nothing passes the ambient
+  ceiling, only the wind and the rain are ornaments, an empty fleet or a quiet
   panel keeps the floor alone, every state lays its nodes in its own ink and
   keeps its shape through the loop with a finished node dimmer than a dozing
   one, the lattice caps its nodes at 24 with blocked first and folds the rest
@@ -774,7 +851,27 @@ What the checks cover:
   filter and keys, and the inks a thumbnail is painted in under either setting;
   the window-level tests open it, filter, pick and close.
 
+### Styles redesigned in 3D
+
+Doctor Biz decided on 2026-12-27 that the 3D version of a style is its design.
+All seventy-six styles are redesigned in 3D, on the camera and solids in
+`crates/spaceport-sidebar/src/ambient/space.rs`. Do not hold one to the flat
+geometry its handoff package describes.
+
+- The [3D review page](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-3d/)
+  runs each style live beside the version it replaced. Build it with
+  `scripts/ambient-review/build.sh`.
+- The mockups above show the flat designs.
+- The handoff packages still describe the flat designs. Their fixtures need
+  regenerating from the 3D versions before parity means anything again.
+- A style that reads the fleet keeps what it says about the agents.
+
 ### Golden parity with the handoff's comparator
+
+**Every style this covers has since been redesigned in 3D, so a run against the
+original packages now fails by design.** Use it only with a package whose
+`core.js` and fixtures were rewritten to match the 3D version. The rest of this
+section describes how the comparison works.
 
 The Duty Cycle, Far Reach, Night Shift and Nearfield ports are checked against
 the handoff's own geometry rather than against a translation of it.
@@ -834,15 +931,13 @@ cargo test --release --locked -p spaceport-sidebar --test ambient_cost \
 
 The Nearfield's ten have their own row-per-study measurement beside it,
 `what_a_frame_of_each_nearfield_study_costs`, taken per study as the family
-landed; Keel is the family's slowest at 0.69 ms mean at 232 x 780.
+landed; Chit is the family's slowest at 0.84 ms mean at 232 x 780.
 
 The budget is the handoff's own, about 2 ms a frame at 232 x 780, which at the
 ambient rate is a little over a tenth of one core. The measurement asserts
 nothing about time — a busy machine must not fail a build — so the report is what
-is read. On the machine that ported the families the slowest study was
-`Sounding`, at 0.85 ms on a quiet run and 1.29 ms with the machine loaded, with
-`Selvage` and `Tempest` next and every other study under a millisecond: the
-smallest headroom any of the thirty-seven left was 0.71 ms of the 2 ms budget.
+is read. On an otherwise quiet run on 2026-12-28 the slowest of the thirty-seven
+was `Stillwater`, at 1.07 ms, which leaves 0.93 ms of the 2 ms budget.
 A study that comes near it is one to cache its fixed geometry for before tuning
 anything else.
 
@@ -871,11 +966,10 @@ cargo test --release --locked -p spaceport-sidebar --test ambient_cost \
   what_a_frame_of_the_fleet_weather_costs -- --ignored --nocapture
 ```
 
-On the machine that landed it the empty house drew its floor alone (1 draw,
-0.0001 ms), one agent of every state 10 draws at 0.0004 ms, the harness's mixed
-twelve 30 draws at 0.0008 ms, a full twenty-four-slot lattice 63 draws at
-0.0011 ms and a sixty-four-agent fleet 93 draws at 0.0013 ms — a small fraction
-of the 2 ms budget and far under the 3,000-draw ceiling.
+On the machine that built the 3D version, the empty house drew its floor alone
+(0.0001 ms). One agent of every state took 0.12 ms and 815 draws, and the mixed
+twelve 0.20 ms and 1,097. A full lattice took 0.39 ms and 1,439, and a fleet of
+sixty-four 0.48 ms and 1,515. The budget is 2 ms and 3,000 draws.
 
 ## Current caveats
 

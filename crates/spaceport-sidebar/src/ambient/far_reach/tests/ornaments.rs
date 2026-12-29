@@ -7,21 +7,19 @@ use super::*;
 use crate::ambient::draw::Part;
 
 /// The part the family shares rather than any study's manifest owning it: the
-/// haze the bench's `dust` lays over a room, which any scene may draw. A frame
-/// holds it only where the study draws it, so a scene that lays a haze of its own
-/// names the part in its row — Buoyancy's debris field is the same atmosphere,
-/// drawn by the study.
+/// clouds, haze and weather about a figure, which any scene may draw. Buoyancy
+/// names it in its row all the same, since the cloud deck is part of its story.
 const ATMOSPHERE: Part = Part::Atmosphere;
 
 /// Each of the twenty studies in the handoff's order, with its name and the
 /// ornamental parts it tags its own dressing with: the furniture it draws about
 /// its figure rather than the figure itself. A row with no part lists a study
-/// whose figure is its whole frame — of these, Brocade, Stillwater, Concourse and
+/// whose figure is its whole frame — of these, Brocade and
 /// Seine draw nothing else at all, while Pelagia, Regatta and Pennon lay the
 /// family's atmosphere over theirs and so keep a row of nothing but their figure.
 const MANIFEST: [(usize, &str, &[Part]); 20] = [
     (0, "Pelagia", &[]),
-    (1, "Tempest", &[Part::Plate, Part::Hud]),
+    (1, "Tempest", &[Part::Plate]),
     (2, "Snowpack", &[Part::Plate, Part::Hud]),
     (3, "Roost", &[Part::Plate]),
     (4, "Fenlight", &[Part::Plate]),
@@ -30,11 +28,11 @@ const MANIFEST: [(usize, &str, &[Part]); 20] = [
     (7, "Grist", &[Part::Plate, Part::Hud]),
     (8, "Rinse", &[Part::Plate, Part::Hud]),
     (9, "Resonance", &[Part::Plate, Part::Hud]),
-    (10, "Carillon", &[Part::Hud]),
-    (11, "Stacks", &[Part::Plate]),
-    (12, "Bunting", &[Part::Hud]),
-    (13, "Stillwater", &[]),
-    (14, "Concourse", &[]),
+    (10, "Carillon", &[Part::Atmosphere]),
+    (11, "Stacks", &[Part::Plate, Part::Atmosphere]),
+    (12, "Bunting", &[Part::Atmosphere]),
+    (13, "Stillwater", &[Part::Atmosphere]),
+    (14, "Concourse", &[Part::Atmosphere]),
     (15, "Regatta", &[]),
     (16, "Buoyancy", &[Part::Atmosphere, Part::Hud]),
     (17, "Seine", &[]),
@@ -43,9 +41,9 @@ const MANIFEST: [(usize, &str, &[Part]); 20] = [
 ];
 
 /// The studies that tag nothing at all, neither dressing of their own nor the
-/// family's atmosphere: Brocade, Stillwater, Concourse and Seine. Their whole
+/// family's atmosphere: Brocade and Seine. Their whole
 /// frame is the floor and the figure, so the ornament config leaves it standing.
-const UNDRESSED: [usize; 4] = [6, 13, 14, 17];
+const UNDRESSED: [usize; 2] = [6, 17];
 
 /// The manifest names a study at each index the family ports, so a table that
 /// lost a row or named one twice shows here rather than in a study no test
@@ -158,8 +156,8 @@ fn dressed(i: usize, w: f32, h: f32, bands: &[(f32, f32)]) -> bool {
             .any(|draw| !matches!(draw.part(), Part::Floor | Part::Figure))
 }
 
-/// A study with no tagged furniture never dresses a frame: Brocade, Stillwater,
-/// Concourse and Seine draw their figure on the floor and nothing else at any
+/// A study with no tagged furniture never dresses a frame: Brocade
+/// and Seine draw their figure on the floor and nothing else at any
 /// size, so turning the ornamentals off takes nothing away. Every other study
 /// dresses at least one frame, which is what its manifest names. The list above is
 /// held to the frames, so a study that lost or gained a tag shows here too.

@@ -1,7 +1,7 @@
-//! Flux Bridge's figure as the review app measures it: the same instant always
-//! draws the same frame, the field keeps to the gap the rows leave, a gap too
-//! short for a figure keeps only the floor, and its peaks stay near the
-//! handoff's.
+//! Flux Bridge's figure: the same instant always draws the same frame, the
+//! figure keeps to the gap the rows leave, a gap too short for it keeps only the
+//! floor, and a frame keeps to the layer's budget. The field is checked as one:
+//! every line runs from pole to pole, and the charges turn back at the throats.
 
 use super::super::frame;
 use super::*;
@@ -84,15 +84,6 @@ fn check(w: f32, h: f32, bands: &[(f32, f32)], k: usize, drawn: &Frame) {
     }
 }
 
-/// The draws this study's own figure makes, without the readouts every study
-/// shares.
-fn figure(w: f32, seconds: f32, drawn: &Frame) -> Vec<Draw> {
-    let mut draws = Vec::new();
-    let mut g = G::new(STUDY, w, seconds, 0.5, drawn.stage, &mut draws);
-    plot(&mut g);
-    draws
-}
-
 #[test]
 fn the_same_instant_draws_the_same_frame_and_the_loop_closes() {
     let bands = [(0., 126.), (307., 433.)];
@@ -157,56 +148,6 @@ fn every_shape_keeps_to_the_gap_the_rows_leave() {
     }
 }
 
-/// The handoff's `counts.json` at the neutral setting, readouts included: the
-/// most any of the review app's frames draws. The shared channels are
-/// re-derived here rather than copied from `core.js`, so a quarter either way is
-/// what "near" means.
-#[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    const PEAK_COMMANDS: usize = 662;
-    const QUADS: usize = 521;
-    const POINTS: usize = 3378;
-    /// The paths the handoff's own commands make for this study alone: the
-    /// shared readouts would swamp a peak this small.
-    const STUDY_PATHS: usize = 103;
-
-    let (mut peak, mut quads, mut points, mut paths) = (0, 0, 0, 0);
-    for (w, h) in SIZES {
-        for bands in occupancies(h) {
-            for k in 0..96 {
-                let seconds = k as f32 / 8.;
-                let drawn = frame(STUDY, w, h, seconds, &bands, 0.5, false);
-                let (mut stroked, mut vertices) = (0, 0);
-                for draw in &drawn.draws {
-                    if let Draw::Path { points, .. } = draw {
-                        stroked += 1;
-                        vertices += points.len();
-                    }
-                }
-                let own = figure(w, seconds, &drawn);
-                peak = peak.max(drawn.draws.len());
-                quads = quads.max(drawn.draws.len() - stroked);
-                points = points.max(vertices);
-                paths = paths.max(
-                    own.iter()
-                        .filter(|draw| matches!(draw, Draw::Path { .. }))
-                        .count(),
-                );
-            }
-        }
-    }
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.25,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(points, POINTS);
-    near(paths, STUDY_PATHS);
-}
-
 /// The whole matrix the handoff checks — five sizes, four occupancies and the
 /// loop's ninety-six phases — behind a flag, because it is the slow one.
 #[test]
@@ -223,5 +164,65 @@ fn every_size_occupancy_and_phase_keeps_the_frame_sound() {
                 }
             }
         }
+    }
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
+    for (w, h) in SIZES {
+        for bands in occupancies(h) {
+            for k in 0..48 {
+                let drawn = frame(STUDY, w, h, k as f32 / 4., &bands, 0.5, false);
+                let count = drawn.draws.len();
+                assert!(count <= 2_200, "{w}x{h} at {k}: {count} draws");
+            }
+        }
+    }
+}
+
+/// A charge never gets out of the bottle: it is turned back inside the throats,
+/// however hard the magnets drive it.
+#[test]
+fn every_charge_is_turned_back_before_it_can_leave() {
+    let mut nearest = 0_f32;
+    for tick in 0..360 {
+        let t = tick as f32 / 360.;
+        let bottle = Bottle::at(t, 0., 0.);
+        let axis = bottle.pose.facing();
+        for n in 0..CHARGES {
+            let off = sub(bottle.wound(n, t), bottle.pose.at);
+            let along = off[0] * axis[0] + off[1] * axis[1] + off[2] * axis[2];
+            nearest = nearest.max(along.abs() / bottle.pole);
+        }
+    }
+    assert!((0.9..1.).contains(&nearest), "a charge reached {nearest}");
+}
+
+/// The field is one surface: narrow at each throat, widest in the middle, and
+/// with no step in it where the barrel becomes the plume.
+#[test]
+fn the_field_narrows_into_each_throat_and_has_no_step() {
+    let bottle = Bottle::at(0.1, 0., 0.);
+    assert!(bottle.wide(1.) < 0.3 * bottle.wide(0.));
+    assert!(bottle.wide(PAST) > bottle.wide(1.));
+    for step in 0..400 {
+        let f = PAST * step as f32 / 400.;
+        let next = bottle.wide(f + PAST / 400.);
+        let moved = (next - bottle.wide(f)).abs();
+        assert!(moved < 0.6, "the field steps {moved} at {f}");
+        assert_eq!(bottle.wide(f), bottle.wide(-f));
+    }
+}
+
+/// The charges and the magnets are where they began when the loop closes.
+#[test]
+fn the_bottle_has_no_seam_where_the_loop_closes() {
+    let (began, ended) = (Bottle::at(0., 0., 0.), Bottle::at(1., 0., 0.));
+    assert!((began.pole - ended.pole).abs() < 0.05);
+    for n in 0..CHARGES {
+        let off = sub(began.wound(n, 0.), ended.wound(n, 1.));
+        let off = off[0].hypot(off[1]).hypot(off[2]);
+        assert!(off < 0.3, "charge {n} is {off} out");
     }
 }

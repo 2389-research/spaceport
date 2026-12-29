@@ -6,8 +6,8 @@
 //! Seven studies are ported. The three the handoff gives a fleet to are not: the
 //! Night Shift supersedes them, so the table keeps their slots empty and every
 //! study keeps the index, the span and the counts the handoff measured it at. The
-//! seven here are decorative — a figure drawn from the loop alone — so none of
-//! them reads the fleet, and all are drawn at the review's neutral control.
+//! seven here are decorative: each shows no agent, and reads only how hard the
+//! machines are working. All are drawn at the review's neutral control.
 //!
 //! Each study is ported into its own module beside this one and named in
 //! [`INSTRUMENTS`], so a study can be read beside its original. What all of them
@@ -16,6 +16,7 @@
 
 use super::{
     draw::{G, Part},
+    fleet::Mood,
     stage,
 };
 
@@ -78,7 +79,18 @@ pub fn frame(
     control: f32,
     off: bool,
 ) -> Frame {
-    frame_retaining_in(i, w, h, seconds, bands, control, off, None, None)
+    frame_retaining_in(
+        i,
+        w,
+        h,
+        seconds,
+        bands,
+        control,
+        off,
+        None,
+        None,
+        Mood::default(),
+    )
 }
 
 /// The same frame, keeping `retained` — the gap the ambient layer last drew a
@@ -86,7 +98,7 @@ pub fn frame(
 /// roomiest run the rows leave.
 #[allow(
     clippy::too_many_arguments,
-    reason = "2026-12-18: the frame's seven inputs are the handoff's contract; the retained gap is the eighth"
+    reason = "2026-12-28: the frame's seven inputs are the handoff's contract; the retained gap, the locked lane and the mood are the rest"
 )]
 pub(super) fn frame_retaining_in(
     i: usize,
@@ -98,6 +110,7 @@ pub(super) fn frame_retaining_in(
     off: bool,
     retained: Option<(f32, f32)>,
     lane: Option<(f32, f32)>,
+    mood: Mood,
 ) -> Frame {
     // An index past the table is not a study: it lays out at the first one's span
     // rather than panicking on a caller's arithmetic.
@@ -129,6 +142,7 @@ pub(super) fn frame_retaining_in(
         return Frame { stage, draws };
     }
     let mut g = G::new(i, w, seconds, control, stage, &mut draws);
+    g.mood = mood;
     margins::draw(&mut g);
     if let Some(Some(plot)) = INSTRUMENTS.get(i) {
         plot(&mut g);

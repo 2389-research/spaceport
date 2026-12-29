@@ -1,0 +1,37 @@
+{
+  "id": "transfer",
+  "name": "Transfer",
+  "lede": "Two glass tanks refuel each other in orbit. One drains through a coiled boom into the other, then drinks it all back. The liquid stands level in each and slops when the flow turns.",
+  "depth": [
+    "The ring passes behind the boom at the back and in front of the lower tank.",
+    "What one tank loses, the other gains.",
+    "While anyone is blocked, the gate at the hub closes on the boom.",
+    "Each agent is a valve on the ring, blocked ones at the front."
+  ],
+  "beats": [
+    [
+      "Upper tank full",
+      0
+    ],
+    [
+      "Draining down",
+      2
+    ],
+    [
+      "The coupling fires",
+      3.5
+    ],
+    [
+      "Lower tank full",
+      6
+    ],
+    [
+      "Drinking it back",
+      8
+    ],
+    [
+      "Wings turn edge on",
+      10
+    ]
+  ]
+}

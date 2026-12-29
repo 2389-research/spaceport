@@ -1,7 +1,6 @@
 //! What every Nearfield study shares beyond the bench: the reveal envelope the
-//! handoff calls `story`, the staggered one it calls `relay`, the bays a roomy
-//! gap earns a study that opens more than one module, and the scale a lengthwise
-//! machine lays its marks out along.
+//! handoff calls `story`, the staggered one it calls `relay`, and the bays a
+//! roomy gap earns a study that opens more than one module.
 //!
 //! The reveal is the family's one fanfare. A working count or a done count over
 //! the fleet opens it once per loop for as long as the population qualifies, and
@@ -9,11 +8,8 @@
 //! there to draw, and nothing claims that a job just finished. The simulation is
 //! decorative and cannot infer a completion from a snapshot, so it does not try.
 
-// `story` and `register` are Ward's; `relay`, `bays` and `modules` are the
-// handoff's helpers for the paired banks and multi-module layouts of Sounder,
-// Cantor, Flashover and Transfer, which slice 3 draws.
 use super::REVEALS;
-use crate::ambient::bench::{Bench, Slice, Stock, clamp, count, ramp, ticks};
+use crate::ambient::bench::{Bench, Slice, clamp, count, ramp};
 use crate::ambient::draw::G;
 use spaceport_client::protocol::AgentStatus;
 
@@ -33,9 +29,6 @@ const LIFT: (f64, f64) = (0., 0.15);
 /// The most a relay offsets a bay's reveal by, in loop seconds: the middle bay
 /// leads, and the far ends are still opening or settling.
 const RELAY: f64 = 0.315;
-
-/// The stock width a module of the family's bays is drawn for, in local units.
-const MODULE: f64 = 207.;
 
 /// The reveal envelope of one frame: how far through its action the loop stands,
 /// how open the fanfare is, and how much of the panel's detail the study draws.
@@ -98,15 +91,6 @@ pub(super) struct Bay<'a> {
     pub(super) c: Slice<'a>,
 }
 
-impl Bay<'_> {
-    /// The module's own bench: the gap's, carried to the module's origin at the
-    /// scale its own room gives it. A bay narrower than [`MODULE`] draws its
-    /// figure smaller rather than letting it spill into its neighbours.
-    pub(super) fn bench<'b>(&self, gap: Bench<'b>) -> Bench<'b> {
-        gap.inset((self.x, self.y), (self.step - 2.).min(MODULE) / MODULE)
-    }
-}
-
 /// The bays a study with `pitch`-tall modules fits along the gap's major axis, up
 /// to `max`: a taller room or a wider panel buys another module at a whole
 /// threshold, so extra space changes the figure's topology in steps rather than
@@ -133,33 +117,6 @@ pub(super) fn bays(bench: Bench<'_>, pitch: f64, max: usize) -> Vec<Bay<'_>> {
             }
         })
         .collect()
-}
-
-/// Draw `body` in each module of a study that opens several: `core.js`'s
-/// `modules()`, which fills the gap's major axis with linked bays and hands each
-/// one its own frame and its own share of the fleet.
-pub(super) fn modules(
-    g: &mut G,
-    bench: Bench,
-    pitch: f64,
-    limit: usize,
-    mut body: impl FnMut(&mut G, Bench, &Bay<'_>),
-) {
-    for bay in bays(bench, pitch, limit) {
-        let within = bay.bench(bench);
-        body(g, within, &bay);
-    }
-}
-
-/// The scale a lengthwise machine lays down its own axis: one mark per counted
-/// agent, spread down the machine, each a little smaller the more of them the
-/// fleet holds. `core.js`'s `register()`.
-pub(super) fn register(g: &mut G, bench: Bench) {
-    let stock = Stock::of(bench);
-    let r = 3.15f64.min(stock.len / bench.mark_count().max(1) as f64 * 0.84);
-    ticks(g, bench, bench.marks(), r, |_, _, t, _| {
-        stock.at(stock.wide - 2.5, (2. * t - 1.) * stock.len * 0.98)
-    });
 }
 
 /// How many agents the fleet reports finished, over the whole fleet: the second

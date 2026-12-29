@@ -2,10 +2,10 @@
 //! living in the gap the sidebar's rows leave, drawn in the status inks the rows
 //! draw their own marks in.
 //!
-//! The garden is the fleet as a place rather than as a list: a working agent
-//! scurries about its spot and kicks up dust, an idle one dozes under a drifting
-//! z, a blocked one sits up and raises a paw under a ring that swells, and a done
-//! one fades where it sits. What each creature says is the state the rows already
+//! The garden is the fleet as a place rather than as a list: a planted bed under
+//! a breeze, where a working agent runs about its spot and kicks up dust, an idle
+//! one dozes under a drifting z, a blocked one stands up and waves a paw over a
+//! ring that swells, and a done one sits dim beside a sprout it has grown. What each creature says is the state the rows already
 //! announce and nothing else: the frame reads a [`Fleet`], which carries a status
 //! and the row an agent stands for, so no name, title or terminal text ever
 //! reaches it.
@@ -31,7 +31,7 @@
 
 use super::{
     Frame,
-    draw::{self, Clip, Draw, Ink, Part},
+    draw::{self, Clip, Draw, G, Ink, Part},
     fleet::{Creature, Fleet},
     stage::{self, Stage, TAU},
 };
@@ -41,6 +41,8 @@ use std::rc::Rc;
 
 pub use playfield::Playfield;
 
+mod bed;
+mod moods;
 mod playfield;
 
 /// The most creatures the garden draws, whatever the fleet's size: a room with
@@ -57,26 +59,23 @@ const SPAN: f32 = 120.;
 /// sits against a row above or below.
 const EDGE: f32 = 12.;
 
-/// Half the side of a creature's body, in panel pixels.
-const BODY: f32 = 4.;
-
 /// How near the pointer has to be to a creature's spot to be on it, in panel
-/// pixels: a little wider than the body it marks, and no more, so a click lands
-/// on the creature it looks like it landed on.
-const HIT: f32 = 6.;
+/// pixels: as wide as the creature drawn there, so a click lands on the creature
+/// it looks like it landed on.
+const HIT: f32 = 11.;
 
 /// The side of one cell of the lattice the creatures are placed on, in panel
 /// pixels: two holds, so no two creatures' holds overlap however full the gap
 /// is and no pair of them merges into one blob.
 const PITCH: f32 = HIT * 2.;
 
-/// How far a working creature scurries from its spot, in panel pixels: half of
-/// what a cell has to spare about a body, so two neighbours' bodies never
-/// overlap even at the instant they pass each other.
-const SCURRY: f32 = 2.;
+/// How far a click lifts a creature off its spot, in panel pixels: less than a
+/// cell has to spare, so a nudged creature keeps clear of its neighbour.
+const HOP: f32 = 4.;
 
-/// How far a blocked creature's paw reaches above its body.
-const PAW: f32 = 4.6;
+/// The review control the garden is drawn at. It reads none: the fleet and the
+/// pointer are what move it.
+const CONTROL: f32 = 0.5;
 
 /// How long a click takes to settle, in the loop's seconds: the frames after it
 /// draw the nudge or the ripple at a share of its strength, and none of it is
@@ -86,15 +85,12 @@ const SETTLE: f32 = 1.;
 /// The radius the ring a click leaves in empty gap widens to before it has
 /// settled, in panel pixels: wider than a creature's own reach, so a ripple is
 /// not mistaken for one.
-const RIPPLE: f32 = 11.;
+const RIPPLE: f32 = 20.;
 
 /// The radius of a blocked creature's ring, and of the ring a hovered creature
 /// carries.
-const RING: f32 = 7.;
-const HOVER: f32 = 9.5;
-
-/// A dust mote's side, in panel pixels.
-const DUST: f32 = 1.2;
+const RING: f32 = 8.;
+const HOVER: f32 = 11.;
 
 /// How many steps a ring is sampled in, as the blocked beacon's rings are.
 const STEPS: usize = 14;
@@ -171,12 +167,26 @@ pub struct Glyph {
     pub pane: SharedString,
     /// The middle of its spot, in panel pixels.
     pub at: (f32, f32),
+    /// Its body and its head as the frame drew them. A creature stands taller than
+    /// its spot and jumps, so its head can be over the spot of the one behind.
+    drawn: Vec<bed::Oval>,
 }
 
 impl Glyph {
     /// Whether `point`, in panel pixels, is on this creature's spot.
     pub fn holds(&self, point: (f32, f32)) -> bool {
         near(self.at, point)
+    }
+
+    /// Whether `point`, in panel pixels, is on the creature itself.
+    fn shows(&self, point: (f32, f32)) -> bool {
+        self.drawn.iter().any(|oval| oval.holds(point))
+    }
+
+    /// How near the viewer it stands: a creature lower on the panel is drawn over
+    /// the ones above it.
+    fn front(&self) -> f32 {
+        self.at.1
     }
 }
 
@@ -185,14 +195,26 @@ fn near(place: (f32, f32), point: (f32, f32)) -> bool {
     away(place, point) <= HIT * HIT
 }
 
-/// The creature of `glyphs` that holds `point`, in panel pixels: the nearest
-/// one, so two creatures close together answer for the one the pointer is on.
-fn nearest(glyphs: &[Glyph], point: (f32, f32)) -> Option<usize> {
-    glyphs
+/// The creature of `glyphs` that `point`, in panel pixels, picks: the one drawn
+/// there, the front one where two overlap, and where none is drawn the one whose
+/// spot it is.
+fn picked(glyphs: &[Glyph], point: (f32, f32)) -> Option<usize> {
+    let nearer =
+        |left: &Glyph, right: &Glyph| away(right.at, point).total_cmp(&away(left.at, point));
+    let drawn = glyphs
         .iter()
         .enumerate()
-        .filter(|(_, glyph)| glyph.holds(point))
-        .min_by(|left, right| away(left.1.at, point).total_cmp(&away(right.1.at, point)))
+        .filter(|(_, glyph)| glyph.shows(point));
+    let front = drawn.max_by(|(_, left), (_, right)| {
+        let front = left.front().total_cmp(&right.front());
+        front.then_with(|| nearer(left, right))
+    });
+    let spots = glyphs
+        .iter()
+        .enumerate()
+        .filter(|(_, glyph)| glyph.holds(point));
+    front
+        .or_else(|| spots.max_by(|(_, left), (_, right)| nearer(left, right)))
         .map(|(index, _)| index)
 }
 
@@ -283,16 +305,6 @@ pub fn played_in(
     }
     let clip = frame.clip();
     let cast = cast(fleet, clip);
-    let glyphs: Rc<[Glyph]> = cast
-        .iter()
-        .map(|(creature, place)| Glyph {
-            endpoint: creature.endpoint.clone(),
-            pane: creature.pane.clone(),
-            at: *place,
-        })
-        .collect();
-    // The creature under the pointer, if one is.
-    let hovered = input.at.and_then(|point| nearest(&glyphs, point));
     // The click the frame is still settling and how much of it is left: one that
     // has settled draws the garden as it stands.
     let settling = input
@@ -300,18 +312,32 @@ pub fn played_in(
         .as_ref()
         .map(|touch| (touch, touch.left(seconds)))
         .filter(|(_, left)| *left > 0.);
-    let t = stage::phase(seconds);
-    for (index, (creature, place)) in cast.iter().enumerate() {
-        pose(
-            &stage,
-            nudged(*place, settling, &creature.pane),
+    let mut residents: Vec<bed::Resident> = cast
+        .iter()
+        .map(|(creature, place)| bed::Resident {
             creature,
-            hash_of(&creature.pane, SPIN),
-            t,
-            hovered == Some(index),
-            &mut frame.draws,
-        );
+            turn: fleet.turn_of(creature),
+            at: nudged(*place, settling, &creature.pane),
+            hovered: false,
+        })
+        .collect();
+    let mut g = G::new(0, w, seconds, CONTROL, stage, &mut frame.draws);
+    g.mood = fleet.mood();
+    let glyphs: Rc<[Glyph]> = cast
+        .iter()
+        .zip(bed::outlines(clip, g.t, &residents))
+        .map(|((creature, place), drawn)| Glyph {
+            endpoint: creature.endpoint.clone(),
+            pane: creature.pane.clone(),
+            at: *place,
+            drawn,
+        })
+        .collect();
+    // The creature under the pointer, if one is.
+    if let Some(index) = input.at.and_then(|point| picked(&glyphs, point)) {
+        residents[index].hovered = true;
     }
+    bed::plot(&mut g, clip, &residents);
     // A click clear of every creature draws after them all, so its ring reads
     // over the garden rather than under it.
     if let Some((Touch::Ripple { place, .. }, left)) = settling {
@@ -399,17 +425,11 @@ pub fn preview_fleet() -> Fleet {
 /// creature whose cell another one already holds takes the next free cell past
 /// it, which only happens when two panes hash to the same cell.
 fn cast(fleet: &Fleet, clip: Clip) -> Vec<(&Creature, (f32, f32))> {
-    let inner = ((clip.w - EDGE * 2.).max(0.), (clip.h - EDGE * 2.).max(0.));
-    // Whole cells only, so every spot is inside the room the frame is cut to.
-    let across = ((inner.0 / PITCH).floor() as usize).max(1);
-    let down = ((inner.1 / PITCH).floor() as usize).max(1);
+    let (across, down) = cells_of(clip);
     let cells = across * down;
     let mut taken = vec![false; cells];
     let mut cast = Vec::new();
-    for creature in in_turns(fleet.agents())
-        .into_iter()
-        .take(MAX_CREATURES.min(cells))
-    {
+    for creature in shown(fleet.agents(), MAX_CREATURES.min(cells)) {
         let asked = cell_of(&creature.pane, across, down);
         // The next free cell past the one it asked for: a free cell is always
         // within the turn, because no more creatures than cells are taken.
@@ -424,6 +444,17 @@ fn cast(fleet: &Fleet, clip: Clip) -> Vec<(&Creature, (f32, f32))> {
         cast.push((creature, at_cell(clip, cell, across)));
     }
     cast
+}
+
+/// The `most` agents a gap has room for, each host's in turn. A blocked agent is
+/// never passed over for one that is not: it is the one that asks for something.
+fn shown(agents: &[Creature], most: usize) -> Vec<&Creature> {
+    let mut agents = in_turns(agents);
+    if agents.len() > most {
+        agents.sort_by_key(|agent| agent.status != AgentStatus::Blocked);
+        agents.truncate(most);
+    }
+    agents
 }
 
 /// `agents`, each host's in turn rather than one host's all at once, so a fleet
@@ -457,6 +488,16 @@ fn cell_of(pane: &str, across: usize, down: usize) -> usize {
     let column = (hash_of(pane, ACROSS) * across as f32) as usize;
     let row = (hash_of(pane, DOWN) * down as f32) as usize;
     row * across + column
+}
+
+/// How many cells the lattice over `clip` has across and down: whole ones only,
+/// so every spot is inside the room the frame is cut to.
+fn cells_of(clip: Clip) -> (usize, usize) {
+    let inner = ((clip.w - EDGE * 2.).max(0.), (clip.h - EDGE * 2.).max(0.));
+    (
+        ((inner.0 / PITCH).floor() as usize).max(1),
+        ((inner.1 / PITCH).floor() as usize).max(1),
+    )
 }
 
 /// The middle of `cell` of an `across`-wide lattice in `clip`, in panel pixels.
@@ -495,120 +536,9 @@ fn ripple(stage: &Stage, clip: Clip, place: (f32, f32), left: f32, out: &mut Vec
 fn nudged(place: (f32, f32), settling: Option<(&Touch, f32)>, pane: &SharedString) -> (f32, f32) {
     match settling {
         Some((Touch::Nudge { pane: nudged, .. }, left)) if nudged == pane => {
-            (place.0, place.1 - SCURRY * left)
+            (place.0, place.1 - HOP * left)
         }
         _ => place,
-    }
-}
-
-/// One creature at `place`, drawn for the state it carries: a working one
-/// scurries about its spot, an idle one dozes under a drifting z, a blocked one
-/// raises a paw beneath a ring that swells, and a done one fades where it sits.
-///
-/// `spin` is the creature's own share of the loop, so no two of them move in
-/// step, and `t` is how far through the loop the frame is. Every state keeps its
-/// own shape at every instant — the dust of a working creature, the z of a
-/// dozing one, the paw and ring of a blocked one and the dimness of a done one
-/// are drawn whether the loop moves or is held — which is what lets a still
-/// garden read as the fleet's own display.
-fn pose(
-    stage: &Stage,
-    place: (f32, f32),
-    creature: &Creature,
-    spin: f32,
-    t: f32,
-    hovered: bool,
-    out: &mut Vec<Draw>,
-) {
-    let turn = TAU * (t + spin);
-    // Where the creature's body is this instant: a working one is part way
-    // along its scurry, and every other one is where it lives.
-    let scurry = if creature.status == AgentStatus::Working {
-        SCURRY * turn.sin()
-    } else {
-        0.
-    };
-    let body = (place.0 + scurry, place.1);
-    // Every time term below is a whole number of turns of the loop, so the
-    // creature is at the loop's start exactly where the wrap left it: a
-    // half-turn term inverts there, which reads as a pop every twelve seconds.
-    let light = match creature.status {
-        AgentStatus::Working | AgentStatus::Blocked => 0.55,
-        AgentStatus::Idle => 0.34 * (0.8 + 0.2 * turn.cos()),
-        // A done creature fades through the loop rather than blinking out: it
-        // is at its dimmest at the loop's start, which is the frame a
-        // reduced-motion hold keeps, so finished work rests below resting work.
-        AgentStatus::Done => 0.16 + 0.15 * (0.5 - 0.5 * (TAU * t).cos()),
-        AgentStatus::Unknown => 0.3,
-    };
-    let ink = match creature.status {
-        AgentStatus::Working => Ink::Working,
-        AgentStatus::Blocked => Ink::Blocked,
-        AgentStatus::Idle => Ink::Idle,
-        AgentStatus::Done => Ink::Done,
-        AgentStatus::Unknown => Ink::Unknown,
-    };
-    if hovered {
-        ring(place, HOVER, shade(stage, 0.4), Ink::Primary, out);
-    }
-    match creature.status {
-        AgentStatus::Working => {
-            // Dust behind the scurry, on its way back to the spot it lives on.
-            for (back, lift) in [(1.6, 0.9), (2.5, -0.7)] {
-                let mote = (place.0 - scurry * back, place.1 + lift);
-                quad(mote, DUST, shade(stage, 0.3), Ink::Working, out);
-            }
-        }
-        AgentStatus::Idle => zee(body, shade(stage, 0.5), Ink::Idle, out),
-        AgentStatus::Blocked => {
-            ring(
-                body,
-                RING * (1. + 0.12 * turn.sin()),
-                shade(stage, 0.25 + 0.12 * (0.5 + 0.5 * turn.sin())),
-                Ink::Blocked,
-                out,
-            );
-            let paw = (body.0 + 0.5 * BODY, body.1 - 0.5 * BODY);
-            stroke(
-                &[(paw.0, paw.1), (paw.0, body.1 - PAW)],
-                1.2,
-                shade(stage, 0.6),
-                Ink::Blocked,
-                out,
-            );
-            quad(
-                (paw.0, body.1 - PAW),
-                DUST,
-                shade(stage, 0.6),
-                Ink::Blocked,
-                out,
-            );
-        }
-        AgentStatus::Done | AgentStatus::Unknown => {}
-    }
-    quad(
-        body,
-        BODY * 2.,
-        shade(stage, if hovered { 1. } else { light }),
-        ink,
-        out,
-    );
-}
-
-/// The z a dozing creature breathes out, above and to one side of its body:
-/// three strokes, drawn in the ink of the state it dozes in.
-fn zee(body: (f32, f32), alpha: f32, ink: Ink, out: &mut Vec<Draw>) {
-    let (x, y) = (body.0 + BODY + 1.4, body.1 - BODY - 5.2);
-    let zee = [(0., 0.), (2.6, 0.), (0., 2.6), (2.6, 2.6)];
-    for (from, to) in [(0, 1), (1, 2), (2, 3)] {
-        let (from, to) = (zee[from], zee[to]);
-        stroke(
-            &[(x + from.0, y + from.1), (x + to.0, y + to.1)],
-            1.2,
-            alpha,
-            ink,
-            out,
-        );
     }
 }
 
@@ -617,36 +547,6 @@ fn zee(body: (f32, f32), alpha: f32, ink: Ink, out: &mut Vec<Draw>) {
 /// crowded one.
 fn shade(stage: &Stage, light: f32) -> f32 {
     crate::ambient::MAX_ALPHA * light.clamp(0., 1.) * stage.strength
-}
-
-/// A square `side` pixels across centred on `at`.
-fn quad(at: (f32, f32), side: f32, alpha: f32, ink: Ink, out: &mut Vec<Draw>) {
-    if alpha <= 0.001 {
-        return;
-    }
-    out.push(Draw::Quad {
-        x: at.0 - side / 2.,
-        y: at.1 - side / 2.,
-        w: side,
-        h: side,
-        ink,
-        alpha,
-        part: Part::Figure,
-    });
-}
-
-/// A line through `points`, `width` pixels wide.
-fn stroke(points: &[(f32, f32)], width: f32, alpha: f32, ink: Ink, out: &mut Vec<Draw>) {
-    if alpha <= 0.001 {
-        return;
-    }
-    out.push(Draw::Path {
-        points: points.to_vec(),
-        width,
-        ink,
-        alpha,
-        part: Part::Figure,
-    });
 }
 
 /// The area `radius` pixels about `at` encloses, as one filled ring.

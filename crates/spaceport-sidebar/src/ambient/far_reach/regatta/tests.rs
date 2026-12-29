@@ -1,35 +1,68 @@
-//! Regatta as the handoff measures it: the peaks of its own draw list, and
-//! the flotilla bowing its sails outward turning with the loop and with the fleet.
+//! Regatta's race: the yacht heels to leeward on either tack and rounds the mark
+//! without touching it, the sails cross the keel only in a tack, nothing jumps
+//! between ticks, and a frame keeps to its budget.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+use super::super::tests::depth::keeps_to_budget;
+use super::*;
+use crate::ambient::space::{dot, sub};
 
-use super::super::frame;
-use super::super::tests::{peaks, shift, shot};
+const TALL: (f32, f32) = (116., 236.);
 
-/// The study's index in the handoff's order.
-const STUDY: usize = 15;
-
-/// The handoff's own counts for this study, from the `counts.json` it ships
-/// beside the frames: the most commands it draws, the quads and paths among
-/// them, and the points those paths are built from.
-const HANDOFF: [usize; 4] = [903, 305, 678, 8372];
-
-#[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    peaks(STUDY, 8).held_to(HANDOFF);
+fn apart(a: V3, b: V3) -> f32 {
+    dot(sub(a, b), sub(a, b)).sqrt()
 }
 
 #[test]
-fn the_figure_turns_with_the_loop() {
-    let opened = shot(STUDY, 240., 900., 0., &[]);
-    assert_ne!(opened, shot(STUDY, 240., 900., 3., &[]));
-    assert_ne!(opened, shot(STUDY, 240., 900., 6.9, &[]));
+fn a_frame_keeps_to_the_layers_budget() {
+    keeps_to_budget(15, 2_300, 12_000);
 }
 
-/// The study is drawn from the fleet: a room with a shift in it is not the room
-/// a panel with nobody in it draws.
+/// The wind blows down the course, so whichever way the yacht points, its mast
+/// leans and its sails belly toward the viewer.
 #[test]
-fn the_room_draws_what_its_shift_is_doing() {
-    let drawn = frame(STUDY, 240., 640., 2., &[], &shift(13));
-    assert!(drawn.draws.len() > 1);
+fn the_yacht_leans_away_from_the_wind_on_either_tack() {
+    for t in [0.25, 0.75] {
+        let yacht = Race::at(t, TALL, 12).yacht();
+        let (foot, head) = (yacht.at(0., 0., 10.), yacht.at(0., 0., 170.));
+        let across = head[0] - foot[0];
+        assert!(across * yacht.side > 10., "{across} at {t}");
+        let (luff, leech) = (yacht.main(0., 0.3), yacht.main(1., 0.3));
+        let belly = yacht.main(0.5, 0.3)[2] - (luff[2] + leech[2]) / 2.;
+        assert!(belly > 4., "{belly} at {t}");
+    }
+}
+
+#[test]
+fn the_yacht_rounds_the_mark_without_touching_it() {
+    let mut nearest = f32::MAX;
+    for step in 0..240 {
+        let race = Race::at(step as f32 / 240., TALL, 12);
+        let ahead = race.laid();
+        if ahead < 40. {
+            continue;
+        }
+        let mark = race.place(race.across(ROUND) + BERTH * race.k, 0., ahead);
+        let yacht = race.yacht();
+        for fore in [-50., -20., 0., 20., 40., 60.] {
+            nearest = nearest.min(apart(mark, yacht.at(fore, 0., 0.)));
+        }
+    }
+    assert!((16. ..60.).contains(&nearest), "{nearest} from the mark");
+}
+
+#[test]
+fn nothing_jumps_between_ticks() {
+    const FRAMES: usize = 720;
+    for step in 0..FRAMES {
+        let at = |step: usize| Race::at((step % FRAMES) as f32 / FRAMES as f32, TALL, 12).yacht();
+        let (now, next) = (at(step), at(step + 1));
+        for (from, to) in [
+            (now.at(0., 0., 178.), next.at(0., 0., 178.)),
+            (now.main(1., 0.), next.main(1., 0.)),
+            (now.jib(1., 0.), next.jib(1., 0.)),
+        ] {
+            let moved = apart(from, to);
+            assert!(moved < 7., "{moved} at {step}");
+        }
+    }
 }

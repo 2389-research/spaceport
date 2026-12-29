@@ -1,286 +1,416 @@
-//! Chit: a continuous punched strip turning over in space, one row for each agent
-//! in the fleet, with a wing of perforated foil splitting away on the reveal.
+//! Chit: a loop of punched tape runs round two reels and through a press.
 //!
-//! Torsion runs along the stock rather than stepping it, so the strip twists as
-//! it feeds: length buys more twists and a longer paper trail, and width opens the
-//! strip and spreads its punch columns. Each row is punched from its own agent's
-//! state — a blocked chit gains two square punches of its own — and the head
-//! rides the strip's leading edge. The confetti the reveal throws off is the same
-//! square the punches are cut with.
+//! The tape is joined to itself with half a turn in it, so it has one side: a
+//! chit that leaves the press on the near run comes back the other way up. The
+//! press nips at every few rows as they pass. On the reveal it draws back and
+//! slams, a wave runs both ways along the tape, a ribbon of foil peels off
+//! below the press, and the squares it cut tumble out.
+//!
+//! Each counted agent is a chit on the tape and rides it once round in a loop,
+//! blocked first. A blocked chit is punched with two square holes of its own.
+//! The holes are cut through: what lies behind the tape shows in them.
 
-use super::support::story;
-use crate::ambient::bench::{
-    Bench, SIGN, Stock, TURN, count, dot, fill, line, mark, path, plate, polygon, ray, sample,
-    seed, turn,
+use super::support::{Story, story};
+use crate::ambient::{
+    bench::{
+        Bench, show,
+        solid::{badge, glow, mix},
+    },
+    draw::{G, Ink, Part},
+    space::{Finish, Pose, Space, V3, add, scale},
+    stage::{TAU, fract, hash, ramp},
 };
-use crate::ambient::draw::{G, Ink};
+use core::f32::consts::PI;
 use spaceport_client::protocol::AgentStatus;
 
-/// The punches a row can carry.
-const PUNCHES: usize = 6;
-/// How many of the strip's edges hold the folded trail.
-const EDGES: [f64; 3] = [0.75, 0.98, 1.04];
-/// The squares the reveal throws off the strip.
-const CONFETTI: usize = 36;
-
-/// The twists along the stock: `core.js`'s `n`, which the length is what buys.
-fn twists(bench: Bench) -> usize {
-    count(Stock::of(bench).len / 108. + 0.34, 1, 7)
-}
-
-/// The rows the strip carries: one for each counted agent, and enough more that a
-/// short strip still reads as a strip rather than a single face.
-fn rows(bench: Bench) -> usize {
-    bench
-        .mark_count()
-        .max(count(Stock::of(bench).len / 7., 14, 100))
-}
+/// The length of tape one row takes, and the fewest and most rows on it.
+const ROW: f32 = 10.6;
+const ROWS: (usize, usize) = (48, 124);
+/// The most rows there may be to spare for each agent's chit.
+const STEPS: usize = 5;
+/// The strokes the press makes in a loop.
+const STROKES: f32 = 12.;
+/// The squares the slam throws out.
+const CONFETTI: i32 = 44;
+/// The part of the reveal the slam falls on.
+const SLAM: f32 = 0.42;
 
 pub(super) fn plot(g: &mut G, bench: Bench) {
-    let story = story(g, bench);
-    let rig = Rig::of(g, bench, story.e);
-    trail(g, bench, rig);
-    for row in 0..rig.rows {
-        face(g, bench, rig, row);
+    let half = (bench.across() as f32, bench.down() as f32);
+    let tape = Tape::at(g.t, bench.load() as f32, story(g, bench), half);
+    let marks = bench.marks();
+    let n = marks.len();
+    let mut chits = vec![None; tape.rows];
+    for j in 0..n {
+        chits[tape.berth(j, n)] = Some(marks.get(j));
     }
-    head(g, bench, rig);
-    if rig.e > 0.002 {
-        confetti(g, bench, rig);
+    let mut space = Space::behind(Vec::new());
+    tape.dust(&mut space);
+    for end in [-1., 1.] {
+        tape.reel(&mut space, end);
+    }
+    for (row, &chit) in chits.iter().enumerate() {
+        tape.row(&mut space, row, chit);
+    }
+    tape.press(&mut space);
+    tape.foil(&mut space);
+    tape.confetti(&mut space);
+    let beat = 0.5 + 0.5 * (4. * TAU * g.t).sin();
+    let r = if n > 24 { 3.6 } else { 4.8 };
+    for j in 0..n {
+        glow(&mut space, tape.chit(j, n), r, marks.get(j), beat);
+    }
+    show(g, bench, space);
+    for j in 0..n {
+        badge(g, bench, tape.chit(j, n), r, marks.get(j));
     }
 }
 
-/// One frame's strip: the twist that runs along it, the rows it carries, and the
-/// head that rides its leading edge.
-#[derive(Clone, Copy)]
-struct Rig {
-    stock: Stock,
-    /// How many twists the length buys.
-    twists: usize,
-    /// How many rows the strip carries.
+/// The loop of tape at one instant.
+///
+/// Its own axes are X across the tape, Y along its two runs and Z out through the
+/// near one.
+struct Tape {
+    t: f32,
+    load: f32,
+    /// How open the reveal is, and how far through it the press is.
+    open: f32,
+    u: f32,
+    view: Pose,
+    /// Half the length of a run, the radius of a reel, and half the tape's width.
+    run: f32,
+    reel: f32,
+    wide: f32,
     rows: usize,
-    /// The loop's angle.
-    q: f64,
-    /// How open the reveal is, in 0..1.
-    e: f64,
-    /// How hard the fleet is working, which deepens the twist.
-    load: f64,
-    /// Where the strip's leading edge stands, along it.
-    head: f64,
 }
 
-impl Rig {
-    /// The strip the frame draws in `bench`, with the reveal `e` open.
-    fn of(g: &G, bench: Bench, e: f64) -> Self {
-        let q = turn(g);
+impl Tape {
+    fn at(t: f32, load: f32, story: Story, half: (f32, f32)) -> Self {
+        let tall = half.1 >= half.0;
+        let (long, short) = if tall { (half.1, half.0) } else { half };
+        let short = short.min(0.8 * long);
+        let reel = 0.5 * short;
+        let run = 0.88 * long - reel;
+        let lap = 4. * run + TAU * reel;
+        let q = TAU * t;
+        let base = if tall {
+            Pose::FRONT.turned([1., 0., 0.], 0.1 * (q + 1.).sin())
+        } else {
+            Pose::FRONT.turned([0., 0., 1.], 0.25 * TAU)
+        };
         Self {
-            stock: Stock::of(bench),
-            twists: twists(bench),
-            rows: rows(bench),
-            q,
-            e,
-            load: bench.load(),
-            head: 0.62 * bench.sway(q, 0.3, 2),
+            t,
+            load,
+            open: story.e as f32,
+            u: story.u as f32,
+            view: base
+                .standing_at(if tall {
+                    [0.07 * short, 0., 0.]
+                } else {
+                    [0., 0.07 * short, 0.]
+                })
+                .turned([0., 1., 0.], -0.74 - 0.16 * q.sin()),
+            run,
+            reel,
+            wide: 0.37 * short,
+            rows: ((lap / ROW) as usize).clamp(ROWS.0, ROWS.1),
         }
     }
 
-    /// A point on the strip: `v` across it from the feed edge, `t` along it from
-    /// the tail to the head. The twist turns the strip's own normal as the feed
-    /// runs, and the fleet's work deepens it. `core.js`'s `p`.
-    fn at(self, v: f64, t: f64) -> (f64, f64) {
-        let (len, wide) = (self.stock.len, self.stock.wide);
-        let angle = t * self.twists as f64 * 0.92 * std::f64::consts::PI + self.q;
-        let twist = angle.cos() * (0.55 + 0.71 * self.load + 0.13 * self.e);
-        self.stock.at(
-            wide * (0.24 * angle.sin() + 0.61 * v * twist.cos()),
-            len * t + 18f64.min(len * 0.052) * v * twist.sin(),
-        )
+    /// The length of the tape, once round.
+    fn lap(&self) -> f32 {
+        4. * self.run + TAU * self.reel
     }
 
-    /// The face of the row at `t`, from `l` to `r` across the strip and `x` rows
-    /// wide.
-    fn face(self, t: f64, l: f64, r: f64, x: f64) -> [(f64, f64); 4] {
-        let half = 0.97 / self.rows as f64;
-        [
-            self.at(l, t - half * x),
-            self.at(r, t - half * x),
-            self.at(r, t + half * x),
-            self.at(l, t + half * x),
-        ]
+    /// Where the press stands along the tape, as a share of it: on the near run,
+    /// a third of the way down.
+    fn press_at(&self) -> f32 {
+        0.62 * self.run / self.lap()
     }
-}
 
-/// The perforated trail down each edge of the strip.
-fn trail(g: &mut G, bench: Bench, rig: Rig) {
-    for side in SIGN {
-        for v in EDGES {
-            let (a, width, ink) = if v > 0.9 {
-                (0.58, 1.9, Ink::Primary)
-            } else {
-                (0.41, 1.1, Ink::Muted)
-            };
-            path(
-                g,
-                bench,
-                &sample(44 * rig.twists, |t, _| rig.at(side * v, 1.94 * t - 0.97)),
-                a,
-                width,
-                ink,
-            );
+    /// The tape's own middle at a share `s` of the way round from the top of the
+    /// near run, and the way it runs there.
+    fn track(&self, s: f32) -> (V3, V3) {
+        let along = fract(s) * self.lap();
+        let (run, r) = (self.run, self.reel);
+        let (straight, bend) = (2. * run, PI * r);
+        if along < straight {
+            ([0., along - run, r], [0., 1., 0.])
+        } else if along < straight + bend {
+            let (sin, cos) = ((along - straight) / r).sin_cos();
+            ([0., run + r * sin, r * cos], [0., cos, -sin])
+        } else if along < 2. * straight + bend {
+            ([0., run - (along - straight - bend), -r], [0., -1., 0.])
+        } else {
+            let (sin, cos) = ((along - 2. * straight - bend) / r).sin_cos();
+            ([0., -run - r * sin, -r * cos], [0., -cos, sin])
         }
     }
-}
 
-/// One row of the strip: its face, the punch columns at either margin, the punches
-/// its own agent's state cuts, and the counterfoil that splits away on the reveal.
-fn face(g: &mut G, bench: Bench, rig: Rig, row: usize) {
-    let Rig {
-        stock,
-        twists,
-        rows,
-        q,
-        e,
-        ..
-    } = rig;
-    let len = stock.len;
-    let t = (row as f64 + 0.5) * 1.94 / rows as f64 - 0.97;
-    let half = 0.97 / rows as f64;
-    let held = bench.slot(row);
-    fill(
-        g,
-        bench,
-        &rig.face(t, -1., 1., 0.99),
-        0.11 + 0.09 * (t * twists as f64 * std::f64::consts::PI + q).cos(),
-        Ink::Primary,
-    );
-    if row.is_multiple_of(4) {
-        line(
-            g,
-            bench,
-            rig.at(-1., t - half),
-            rig.at(1., t - half),
-            0.26,
-            1.1,
-            Ink::Primary,
-        );
+    /// How far over the tape is turned at a share `s` of the way round: half a
+    /// turn each time round, all of it on the far run.
+    fn turn(&self, s: f32) -> f32 {
+        let along = fract(s) * self.lap();
+        let start = 2. * self.run + PI * self.reel;
+        PI * (s.floor() + ramp(start, start + 2. * self.run, along))
     }
-    // The punch columns at either margin of the face.
-    for side in SIGN {
-        plate(
-            g,
-            bench,
-            &rig.face(t, 0.82 * side, 0.93 * side, 0.39),
-            0.16,
-            0.55,
-            Ink::Muted,
-            1.,
-        );
+
+    /// How far the slam throws the tape off its line at a share `s` of the way
+    /// round: a wave that leaves the press both ways and dies down.
+    fn wave(&self, s: f32) -> f32 {
+        let away = (fract(s - self.press_at() + 0.5) - 0.5).abs() * self.lap();
+        let front = 560. * (self.u - SLAM).max(0.);
+        let packet = ramp(front - 110., front - 30., away) * (1. - ramp(front - 30., front, away));
+        9. * self.open * packet * (TAU * (away - front) / 62.).sin()
     }
-    if let Some(status) = held {
-        for punch in 0..PUNCHES {
-            if punched(status, row, punch) {
-                let l = -0.44 + punch as f64 * 0.193;
-                plate(
-                    g,
-                    bench,
-                    &rig.face(t, l, l + 0.123, 0.47),
-                    0.21,
-                    0.58,
-                    Ink::Muted,
-                    1.22,
-                );
+
+    /// The stage's point `v` across the tape, -1 to 1, at a share `s` of the way
+    /// round, `off` its outer face.
+    fn point(&self, s: f32, v: f32, off: f32) -> V3 {
+        let (at, way) = self.track(s);
+        let out = [0., -way[2], way[1]];
+        let (sin, cos) = self.turn(s).sin_cos();
+        let across = add([cos, 0., 0.], scale(out, sin));
+        let up = add([-sin, 0., 0.], scale(out, cos));
+        let off = off + self.wave(s);
+        self.view
+            .place(add(at, add(scale(across, v * self.wide), scale(up, off))))
+    }
+
+    /// The share of the way round that `row` has reached.
+    fn gone(&self, row: f32) -> f32 {
+        row / self.rows as f32 + self.t
+    }
+
+    /// The row agent `j` of `n` has its chit on.
+    fn berth(&self, j: usize, n: usize) -> usize {
+        // A small fleet keeps together, so it is read as one run of chits.
+        let step = (self.rows as f32 / n.max(1) as f32).min(STEPS as f32);
+        (j as f32 * step) as usize % self.rows
+    }
+
+    /// Where the mark of agent `j` of `n` is.
+    fn chit(&self, j: usize, n: usize) -> V3 {
+        self.point(self.gone(self.berth(j, n) as f32 + 0.5), 0., 0.)
+    }
+
+    /// The holes across half of a row, as shares of the way out: the feed hole,
+    /// then the row's own. The other half has the same, so the tape meets itself
+    /// where it is joined.
+    fn holes(row: usize, chit: Option<AgentStatus>) -> Vec<(f32, f32)> {
+        const FEED: (f32, f32) = (0.76, 0.9);
+        const INNER: (f32, f32) = (0.24, 0.4);
+        const OUTER: (f32, f32) = (0.48, 0.64);
+        let seed = hash(row as i32, 71);
+        match chit {
+            Some(AgentStatus::Blocked) => vec![(0.3, 0.64), FEED],
+            Some(_) if seed < 0.5 => vec![OUTER, FEED],
+            Some(_) => vec![FEED],
+            None if seed < 0.3 => vec![INNER, FEED],
+            None if seed < 0.55 => vec![OUTER, FEED],
+            None if seed < 0.72 => vec![INNER, OUTER, FEED],
+            None => vec![FEED],
+        }
+    }
+
+    /// One row: the paper left round its holes, their bright rims, and the tape's
+    /// two edges.
+    fn row(&self, space: &mut Space, row: usize, chit: Option<AgentStatus>) {
+        let s = |f: f32| self.gone(row as f32 + f);
+        let quad = |v: (f32, f32), f: (f32, f32)| {
+            [
+                self.point(s(f.0), v.0, 0.),
+                self.point(s(f.0), v.1, 0.),
+                self.point(s(f.1), v.1, 0.),
+                self.point(s(f.1), v.0, 0.),
+            ]
+        };
+        let holes = Self::holes(row, chit);
+        let hot = self.heat(s(0.5));
+        let paper = 0.25;
+        space.sheet(&quad((-1., 1.), (0., 0.26)), paper, Ink::Primary);
+        let first = holes[0].0;
+        space.sheet(&quad((-first, first), (0.26, 1.)), paper, Ink::Primary);
+        for side in [-1., 1.] {
+            for (k, hole) in holes.iter().enumerate() {
+                let next = holes.get(k + 1).map_or(1., |next| next.0);
+                let left = quad((side * hole.1, side * next), (0.26, 1.));
+                space.sheet(&left, paper, Ink::Primary);
+                let [a, b, c, d] = quad((side * hole.0, side * hole.1), (0.26, 1.));
+                let a_rim = if k + 1 == holes.len() { 0.34 } else { 0.56 };
+                space.line(&[a, b, c, d, a], a_rim, 0.9, Ink::Muted);
+            }
+            let edge = [self.point(s(0.), side, 0.), self.point(s(1.), side, 0.)];
+            space.line(&edge, 0.6, 1.7 + 0.8 * hot, Ink::Primary);
+        }
+        if chit.is_some() {
+            for f in [0.02, 1.08] {
+                let rule = [self.point(s(f), -1., 0.), self.point(s(f), 1., 0.)];
+                space.line(&rule, 0.44, 0.9, Ink::Primary);
             }
         }
-        mark(
-            g,
-            bench,
-            rig.at(-0.604, t),
-            3.4f64.min(0.62 * len / rows as f64),
-            status,
-            1.,
-        );
     }
-    // Every other row's counterfoil splits away from the strip on the reveal.
-    if e > 0.002 && row.is_multiple_of(2) {
-        for side in SIGN {
-            let f = 1. + e * (0.17 + 0.26 * (row as f64 * 0.5 + q).sin().powi(2));
-            let wing = [
-                rig.at(side, t - half),
-                rig.at(side * f, t - 1.5 * half),
-                rig.at(side * f, t + 0.27 * half),
-                rig.at(side, t + half),
+
+    /// How brightly the tape still shows the wave at a share `s` of the way round.
+    fn heat(&self, s: f32) -> f32 {
+        (self.wave(s).abs() / 6.).min(1.)
+    }
+
+    /// One of the two reels: a rim either side, spokes, and the hub.
+    fn reel(&self, space: &mut Space, end: f32) {
+        const SPOKES: usize = 6;
+        let r = self.reel - 3.;
+        let hub = self
+            .view
+            .moved([0., end * self.run, 0.])
+            .turned([0., 1., 0.], 0.25 * TAU);
+        // The reel turns as the tape does, to the nearest whole spoke.
+        let turns = (self.lap() / (TAU * self.reel) * SPOKES as f32).round() / SPOKES as f32;
+        let turned = -TAU * turns * self.t;
+        let deep = 0.72 * self.wide;
+        let steel = Finish {
+            ink: Ink::Muted,
+            face: 0.2,
+            edge: 0.42,
+            width: 1.,
+        };
+        space.lathe(&hub, &[(7., -deep - 3.), (7., deep + 3.)], 8, steel);
+        for z in [-deep, deep] {
+            space.arc(&hub, (r, z), (0., TAU), 0.46, 1.5, Ink::Muted);
+            space.arc(&hub, (0.8 * r, z), (0., TAU), 0.28, 0.9, Ink::Muted);
+            for spoke in 0..SPOKES {
+                let angle = turned + TAU * spoke as f32 / SPOKES as f32;
+                let at = |r: f32, aside: f32| {
+                    let (sin, cos) = angle.sin_cos();
+                    hub.place([r * cos - aside * sin, r * sin + aside * cos, z])
+                };
+                let arm = [
+                    at(7., -3.4),
+                    at(0.8 * r, -1.6),
+                    at(0.8 * r, 1.6),
+                    at(7., 3.4),
+                ];
+                space.sheet(&arm, 0.24, Ink::Muted);
+                space.line(&[arm[0], arm[1]], 0.42, 1., Ink::Muted);
+                space.line(&[arm[2], arm[3]], 0.42, 1., Ink::Muted);
+            }
+        }
+    }
+
+    /// How far the ram stands off the tape.
+    fn lift(&self) -> f32 {
+        let nip = 0.5 + 0.5 * (TAU * STROKES * self.t).cos();
+        let idle = (6. + 5. * self.load) * nip.powf(0.6);
+        // It draws well back, then comes down all at once and holds.
+        let back = ramp(0.08, SLAM - 0.06, self.u) * (1. - ramp(SLAM - 0.05, SLAM, self.u));
+        let held = ramp(SLAM - 0.05, SLAM, self.u) * (1. - ramp(0.62, 0.8, self.u));
+        idle * (1. - self.open * held) + 30. * self.open * back
+    }
+
+    /// The press: a bed behind the tape, a ram before it with its row of pins,
+    /// and the two posts the ram slides on.
+    fn press(&self, space: &mut Space) {
+        let (at, _) = self.track(self.press_at());
+        let wide = self.wide + 11.;
+        let steel = Finish {
+            ink: Ink::Muted,
+            face: 0.25,
+            edge: 0.6,
+            width: 1.3,
+        };
+        let piece = |x: f32, z: f32| self.view.moved(add(at, [x, 0., z]));
+        let lift = self.lift();
+        space.block(&piece(0., -11.), [wide, 9., 5.], steel);
+        for side in [-1., 1.] {
+            space.block(&piece(side * wide, 13.), [3.2, 3.2, 27.], steel);
+        }
+        space.block(&piece(0., 12. + lift), [wide + 5., 9., 6.5], steel);
+        for pin in 0..4 {
+            let x = self.wide * (0.5 * pin as f32 - 0.75);
+            let ends = [piece(x, 6. + lift).at, piece(x, 1. + lift).at];
+            space.line(&ends, 0.58, 2.6, Ink::Muted);
+        }
+        let struck = ramp(SLAM - 0.01, SLAM + 0.02, self.u) * (1. - ramp(SLAM, 0.72, self.u));
+        let flash = self.open * struck;
+        if flash > 0.01 {
+            for side in [-1., 1.] {
+                let at = piece(side * self.wide, 1.).at;
+                space.lamp(at, 7. + 7. * flash, 0.6 * flash, Ink::Primary);
+            }
+        }
+    }
+
+    /// The foil the slam peels off the tape below the press: held at the press
+    /// and curling away toward its free end.
+    fn foil(&self, space: &mut Space) {
+        const CUTS: usize = 16;
+        let loose = self.open * ramp(SLAM, SLAM + 0.22, self.u);
+        if loose <= 0.01 {
+            return;
+        }
+        let long = (1.15 * self.run).min(190.) / self.lap();
+        let at = |cut: usize, v: f32| {
+            let f = cut as f32 / CUTS as f32;
+            let flutter = 5. * (TAU * (1.4 * f - 9. * self.t)).sin() * f;
+            let off = loose * (64. * f.powf(1.7) + flutter);
+            self.point(self.press_at() + long * f, v * (1. - 0.25 * f), 2. + off)
+        };
+        for cut in 0..CUTS {
+            let fade = loose * mix(1., 0.55, cut as f32 / CUTS as f32);
+            let piece = [at(cut, -1.), at(cut, 1.), at(cut + 1, 1.), at(cut + 1, -1.)];
+            space.sheet(&piece, 0.25 * fade, Ink::Muted);
+            space.line(&[piece[0], piece[3]], 0.6 * fade, 1.4, Ink::Muted);
+            space.line(&[piece[1], piece[2]], 0.6 * fade, 1.4, Ink::Muted);
+        }
+        space.line(&[at(CUTS, -1.), at(CUTS, 1.)], 0.5 * loose, 1.4, Ink::Muted);
+    }
+
+    /// The squares the slam cut, tumbling out and down.
+    fn confetti(&self, space: &mut Space) {
+        let since = (self.u - SLAM).max(0.) * 4.;
+        if since <= 0. || self.open <= 0.01 {
+            return;
+        }
+        let (at, _) = self.track(self.press_at());
+        for n in 0..CONFETTI {
+            let seed = |k: i32| hash(n, k + 50);
+            let aside = 2. * seed(1) - 1.;
+            let from = self.view.place(add(at, [aside * self.wide, 0., 8.]));
+            let speed = mix(30., 78., seed(2));
+            let angle = TAU * seed(3);
+            let flown = 1. - (-1.7 * since).exp();
+            let thrown = [
+                speed * angle.cos() * flown,
+                speed * (0.8 * angle.sin() - 0.5) * flown + 24. * since * since,
+                mix(10., 70., seed(4)) * flown,
             ];
-            fill(g, bench, &wing, 0.19 * e, Ink::Muted);
-            path(g, bench, &wing, 0.57 * e, 1.7, Ink::Muted);
+            let pose = Pose::FRONT
+                .standing_at(add(from, thrown))
+                .turned([0., 0., 1.], TAU * seed(5))
+                .turned([1., 0., 0.], TAU * (seed(6) + (0.4 + seed(7)) * since));
+            let r = mix(2., 3.8, seed(8));
+            let square =
+                [[-r, -r, 0.], [r, -r, 0.], [r, r, 0.], [-r, r, 0.]].map(|p| pose.place(p));
+            let ink = if n % 3 == 0 { Ink::Primary } else { Ink::Muted };
+            space.sheet(&square, 0.25 * self.open, ink);
+            let [a, b, c, d] = square;
+            space.line(&[a, b, c, d, a], 0.58 * self.open, 1., ink);
         }
     }
-}
 
-/// The head, riding the strip's leading edge.
-fn head(g: &mut G, bench: Bench, rig: Rig) {
-    let (len, wide) = (rig.stock.len, rig.stock.wide);
-    for side in SIGN {
-        let t = rig.head + side * 0.039;
-        ray(
-            g,
-            bench,
-            &[rig.stock.at(-wide, t * len), rig.stock.at(wide, t * len)],
-            0.58,
-            1.7,
-            Ink::Muted,
-        );
-        for v in SIGN {
-            dot(
-                g,
-                bench,
-                rig.stock.at(v * (wide - 4.), t * len),
-                8.,
-                0.6,
-                Ink::Primary,
-            );
-        }
+    /// Paper dust in the light, turning slowly round with the tape.
+    fn dust(&self, space: &mut Space) {
+        space.part(Part::Atmosphere, |space| {
+            for n in 0..26 {
+                let seed = |k: i32| hash(n, k + 80);
+                let angle = TAU * (seed(1) + self.t);
+                let r = self.reel * mix(1.1, 1.9, seed(2));
+                let y = (self.run + self.reel) * (2. * seed(3) - 1.);
+                let at = self.view.place([r * angle.cos(), y, r * angle.sin()]);
+                space.dot(at, 1.3 + 1.4 * seed(4), 0.42, Ink::Muted);
+            }
+        });
     }
-}
-
-/// The shower of square confetti the punch throws off.
-fn confetti(g: &mut G, bench: Bench, rig: Rig) {
-    let (len, wide) = (rig.stock.len, rig.stock.wide);
-    for i in 0..CONFETTI {
-        let angle = seed(i as i32, 2) * TURN + rig.q;
-        let (x, y) = rig.stock.at(
-            wide * 0.88 * angle.sin(),
-            rig.head * len + angle.cos() * (15. + 47. * seed(i as i32, 5)) * rig.e,
-        );
-        path(
-            g,
-            bench,
-            &polygon((x, y), 2. + 3. * seed(i as i32, 1), 4, angle * 4.),
-            rig.e * 0.59,
-            1.8,
-            if i % 2 != 0 { Ink::Muted } else { Ink::Primary },
-        );
-    }
-}
-
-/// The handoff's own index of a status, which a chit's punches are derived from:
-/// the order the census counts in, blocked first.
-fn code(status: AgentStatus) -> i32 {
-    match status {
-        AgentStatus::Blocked => 0,
-        AgentStatus::Working => 1,
-        AgentStatus::Idle => 2,
-        AgentStatus::Done => 3,
-        AgentStatus::Unknown => 4,
-    }
-}
-
-/// Whether the punch at `punch` of `row` is cut: a blocked chit gains two square
-/// punches of its own, and every other one is punched from its row and the state
-/// its agent stands in. `core.js`'s punch test.
-fn punched(status: AgentStatus, row: usize, punch: usize) -> bool {
-    if status == AgentStatus::Blocked {
-        return punch == 2 || punch == 3;
-    }
-    (row as i32 * 11 + code(status) * 7 + 13) & (1 << punch) != 0
 }
 
 #[cfg(test)]

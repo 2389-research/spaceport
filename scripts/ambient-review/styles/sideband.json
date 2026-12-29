@@ -1,0 +1,12 @@
+{
+  "id": "sideband",
+  "name": "Sideband",
+  "lede": "Two carrier waves wind round one line and come toward you through a gate. In step they swell into one wide coil. Out of step they shrink to a tight braid. Each swell that passes the gate throws up the bars of the spectrum below.",
+  "depth": [
+    "The carriers are round pipes that pass in front of and behind each other.",
+    "The line runs from far on the left to near on the right, so the coils grow as they come.",
+    "The bars stand on a curved floor and part as the two waves drift out of tune.",
+    "It reacts to machine load: both carriers pick up noise, the spectrum fills between its lines, and the gate sheds sparks."
+  ],
+  "beats": [["In tune", 0], ["Tight braid", 1.5], ["Drifting apart", 3], ["Sidebands stand", 6], ["Swells ride by", 7.5], ["Back in tune", 11.4]]
+}

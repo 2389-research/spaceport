@@ -499,6 +499,21 @@ fn what_a_frame_of_each_nearfield_study_costs() {
 fn what_a_tick_of_each_cartridge_costs() {
     let panel = &PANELS[0];
     let fleet = fleet();
+    // The pointer crosses at the height a creature stands at, so it meets one.
+    let level = garden::played(
+        &fleet,
+        panel.width,
+        panel.height,
+        0.,
+        panel.bands,
+        garden::Input::default(),
+        None,
+    )
+    .glyphs
+    .first()
+    .expect("a fleet with agents has creatures")
+    .at
+    .1;
     let mut best = f64::MAX;
     let mut draws = 0;
     let mut hovered = 0;
@@ -506,7 +521,7 @@ fn what_a_tick_of_each_cartridge_costs() {
         let mut elapsed = 0.;
         for tick in 0..TICKS {
             let seconds = tick as f32 / AMBIENT_MAX_FPS;
-            let at = pointer_at(panel, tick);
+            let at = pointer_at(panel, level, tick);
             let started = Instant::now();
             let played = garden::played(
                 &fleet,
@@ -542,15 +557,13 @@ fn what_a_tick_of_each_cartridge_costs() {
 }
 
 /// Where the pointer is `tick` ticks into the loop, in `panel`: it crosses the
-/// panel's width once a second at the height its rows leave for a figure, so
-/// every tick pays for the hit test and the hover ring a pointer in the gap
-/// costs. The test counts the ticks whose creature the pointer is on and fails
-/// when the sweep never hovers one, so a bands or layout edit that moves the
-/// spots away from this fixed height shows up here instead of silently
-/// measuring a no-hover tick.
-fn pointer_at(panel: &Panel, tick: usize) -> (f32, f32) {
+/// panel's width once a second at `level`, so every tick pays for the hit test
+/// and the hover ring a pointer in the gap costs. The test counts the ticks whose
+/// creature the pointer is on and fails when the sweep never hovers one, instead
+/// of silently measuring a no-hover tick.
+fn pointer_at(panel: &Panel, level: f32, tick: usize) -> (f32, f32) {
     let across = (tick % CROSS) as f32 / CROSS as f32;
-    (12. + across * (panel.width - 24.), panel.height / 2.)
+    (12. + across * (panel.width - 24.), level)
 }
 
 /// The fleets the fleet weather is measured over: an empty house, one agent of
@@ -598,9 +611,10 @@ fn weather_fleets() -> [(&'static str, FleetCounts); 5] {
 /// the animation through its own entry point, with the counts the caller builds
 /// from the fleet.
 ///
-/// Each row reports the draws one frame made, so the lattice's own ceiling — a
-/// node's handful of shapes per slot, whatever the fleet's size — is read beside
-/// the time it cost.
+/// Each row reports the draws one frame made, so the lattice's own ceiling — the
+/// country and one weather system per slot, whatever the fleet's size — is read
+/// beside the time it cost. The weather is a whole figure, so it answers to a
+/// study's budget.
 #[test]
 #[ignore = "a measurement, not a regression: run with --release --ignored --nocapture"]
 fn what_a_frame_of_the_fleet_weather_costs() {
@@ -621,7 +635,7 @@ fn what_a_frame_of_the_fleet_weather_costs() {
             best = best.min(elapsed / PHASES as f64);
         }
         eprintln!(
-            "COST weather={name} agents={} frame={best:.4}ms budget={TICK_BUDGET_MS:.3}ms \
+            "COST weather={name} agents={} frame={best:.4}ms budget={STUDY_BUDGET_MS:.3}ms \
              core60={:.2}% draws={draws}",
             counts.total(),
             best * 60. / 10.,

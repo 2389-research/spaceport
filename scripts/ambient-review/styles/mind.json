@@ -1,0 +1,12 @@
+{
+  "id": "mind",
+  "name": "Mind Map",
+  "lede": "One thought, followed through a brain of clear glass. It climbs the stem, forks from the core through both halves and breaks over the folds. Then it goes home the way it came.",
+  "depth": [
+    "The circuit is inside the glass: every branch ends just under the folds it lights.",
+    "The two halves swing open round the core and carry their branches with them.",
+    "The far side of the cortex shows faintly through the near side.",
+    "It reacts to machine load: thoughts follow one another out to the folds without a rest, and light jumps between the halves."
+  ],
+  "beats": [["At rest", 0], ["Up the stem", 1.5], ["Through the core", 2.4], ["Out at the tips", 3.2], ["Over the folds", 4.2], ["Homeward", 9.6], ["Halves close", 10.8]]
+}

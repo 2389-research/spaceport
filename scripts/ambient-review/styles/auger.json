@@ -1,0 +1,12 @@
+{
+  "id": "auger",
+  "name": "Auger",
+  "lede": "A great screw bores down through ground that has been cut open. It grinds and throws sparks on a hard cap, breaks through and drops into a pocket of crystal, and its flight lifts the spoil away. Every agent has a cage on the cables beside the bore, and a blocked one has slipped a cable and hangs askew.",
+  "depth": [
+    "The seams on the cut face run on round the wall of the bore behind the screw.",
+    "The flight is one wound blade, so its near turns pass in front of the shaft and its far turns pass behind it.",
+    "The pocket is a round hollow in the rock, with crystals that grow in from its far wall.",
+    "Lumps of spoil ride up on the flight as it turns under them."
+  ],
+  "beats": [["Boring down", 1.5], ["On the hard cap", 4.4], ["Breaks through", 6.2], ["In the crystal", 7.2], ["Boring on", 9.0], ["Pocket left above", 11.0]]
+}

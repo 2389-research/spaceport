@@ -1,0 +1,12 @@
+{
+  "id": "beacon",
+  "name": "Beacon",
+  "lede": "When an agent is blocked, a lighthouse lights up on a rock in a night sea. Two red beams sweep round it and catch the water. When nothing is blocked, the panel stays empty, exactly as before.",
+  "depth": [
+    "The tower, rock and gallery are solid, and the sea runs from the horizon to your feet.",
+    "Each beam is a hollow cone that swings toward you and away.",
+    "The red lands on the wave crests that the beam is really pointing at.",
+    "Red is only ever the alarm. The scenery stays in the theme's own two colours."
+  ],
+  "beats": [["Beams out to the sides", 0], ["A beam passes you", 2.1], ["Swinging away", 2.6], ["Out to the sides again", 3]]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "rainfall",
+  "name": "Rainfall",
+  "lede": "Five towers stand on a slab of street in a storm, with one lit apartment for each agent. Lightning finds the tallest mast and the idle windows go dark. The lights climb back floor by floor, but the agents' apartments never lose power.",
+  "depth": [
+    "The towers are solid blocks with lit walls. A near tower dims what stands behind it.",
+    "Rain falls through the whole volume, so some drops pass in front of the block and some are lost behind it.",
+    "A tram rides a ring around the towers and disappears behind them for half its run.",
+    "The whole slab swings slowly, and water runs off its near edges."
+  ],
+  "beats": [["Steady rain", 1.5], ["Tram goes behind", 3.6], ["Lightning", 6.0], ["Blackout", 6.9], ["Lights climb back", 8.8], ["Tram in front", 10.0]]
+}

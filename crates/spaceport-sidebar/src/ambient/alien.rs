@@ -15,6 +15,7 @@
 
 use super::{
     draw::{G, Part},
+    fleet::Mood,
     readouts, stage,
 };
 
@@ -90,15 +91,26 @@ pub(super) fn frame_retaining(
     off: bool,
     retained: Option<(f32, f32)>,
 ) -> Frame {
-    frame_retaining_in(i, w, h, seconds, bands, control, off, retained, None)
+    frame_retaining_in(
+        i,
+        w,
+        h,
+        seconds,
+        bands,
+        control,
+        off,
+        retained,
+        None,
+        Mood::default(),
+    )
 }
 
 /// The same frame in the fixed `lane` gap a locked ambient lane gives, in panel
 /// pixels from the panel's top edge, rather than in the roomiest run the rows
-/// leave.
+/// leave, reacting to `mood`.
 #[allow(
     clippy::too_many_arguments,
-    reason = "2026-12-18: the frame's seven inputs are the handoff's contract; the retained gap and the locked lane are the eighth and ninth"
+    reason = "2026-12-28: the frame's seven inputs are the handoff's contract; the retained gap, the locked lane and the mood are the rest"
 )]
 pub(super) fn frame_retaining_in(
     i: usize,
@@ -110,6 +122,7 @@ pub(super) fn frame_retaining_in(
     off: bool,
     retained: Option<(f32, f32)>,
     lane: Option<(f32, f32)>,
+    mood: Mood,
 ) -> Frame {
     let stage = stage::stage_retaining_in(i, w, h, bands, off, retained, lane);
     let mut draws = Vec::new();
@@ -131,6 +144,7 @@ pub(super) fn frame_retaining_in(
         return Frame { stage, draws };
     }
     let mut g = G::new(i, w, seconds, control, stage, &mut draws);
+    g.mood = mood;
     readouts::draw(&mut g);
     if let Some(Some(plot)) = INSTRUMENTS.get(i) {
         plot(&mut g);

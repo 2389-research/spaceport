@@ -422,6 +422,52 @@ fn a_press_and_a_release_on_one_creature_open_its_row(cx: &mut TestAppContext) {
     });
 }
 
+/// A blocked creature stands up well out of its spot, and a click on the head it
+/// shows there opens its row, even when it has sat down again by the time the
+/// button comes up.
+#[gpui::test]
+fn a_click_on_a_head_out_of_its_spot_opens_its_row(cx: &mut TestAppContext) {
+    let (panel, cx) = drawn(&[AgentStatus::Blocked, AgentStatus::Idle], cx);
+    // A tall gap is a deep one, whose near creatures are drawn large.
+    cx.simulate_resize(size(px(1000.), px(1_400.)));
+    let spot = creature_at(&panel, "p0", cx);
+    let place = panel_point(spot, cx);
+    let playfield = garden::Playfield::default();
+    playfield.note(creatures(&panel, cx).into());
+    // The highest point over its spot that is still the creature.
+    let up = (0..40)
+        .rev()
+        .map(|up| up as f32)
+        .find(|up| {
+            let under = playfield.under((place.0, place.1 - up));
+            under.is_some_and(|glyph| glyph.pane == "p0")
+        })
+        .unwrap();
+    assert!(up > 13., "its head reaches only {up} pixels up");
+    let head = point(spot.x, spot.y - px(up - 1.));
+    let opened = Some(crate::NavigationTarget::Pane("p0".into()));
+
+    cx.simulate_click(head, Modifiers::default());
+    panel.read_with(cx, |panel, _| {
+        assert_eq!(panel.pending_navigation, opened);
+        assert_eq!(panel.menu.page, None, "the click missed the creature");
+    });
+
+    panel.update(cx, |panel, _| panel.pending_navigation = None);
+    cx.simulate_mouse_down(head, MouseButton::Left, Modifiers::default());
+    panel.update(cx, |panel, cx| {
+        let mut listing = snapshot(2);
+        listing.agents[0].agent_status = AgentStatus::Idle;
+        panel.live.snapshot = Some(Arc::new(listing));
+        cx.notify();
+    });
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    cx.simulate_mouse_up(head, MouseButton::Left, Modifiers::default());
+    panel.read_with(cx, |panel, _| {
+        assert_eq!(panel.pending_navigation, opened, "the creature sat down");
+    });
+}
+
 /// A press inside the gap reaches the cartridge with its own place, and the
 /// release that ends it is the playfield's other edge: a press and a release
 /// there and back is a ripple where it landed and opens the gallery, and the

@@ -1,121 +1,91 @@
-//! Keel's frames against the handoff's own: the peaks its `counts.json` records
-//! for Keel, and the resize contract its `palette.json` names — height opens a
-//! longer approach, and width a wider rim.
-//!
-//! The dump `core.js`'s `compare.cjs` reads is the family's one, in
-//! `ambient::tests::parity`. What Keel promises by itself — the counts, the
-//! field's own layout and the posts a blocked job lowers — is the tests beside
-//! it.
+//! Keel's flight: the rock and the gates come on without a jump, the lead clears
+//! every gate, it leans into the bend it is about to take, and the formation
+//! keeps its order.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-
-use super::super::frame;
-use super::super::tests::support::{HANDOFF_COUNTS, counted, peaks_reach, peaks_within, unit};
-use super::super::tests::{shift, uniform};
+use super::super::tests::{fleet, solid::keeps_to_budget, support::ink};
 use super::*;
-use crate::ambient::draw::{Draw, Frame, Part};
-use spaceport_client::protocol::AgentStatus;
-use spaceport_settings::AmbientOrnaments;
+use crate::ambient::{bench::solid::seen, nearfield::frame};
 
-/// Keel's place in the handoff's order.
-const KEEL: usize = 0;
+/// The gaps a sidebar leaves: tall, shallow and very wide.
+const GAPS: [(f32, f32); 3] = [(116., 236.), (136., 112.), (480., 128.)];
 
-/// Keel's row of the handoff's `counts.json`: the most commands it draws, the
-/// quads, paths, strokes and fills among them, the points those paths are built
-/// from, and the longest path.
-const HANDOFF: [usize; 7] = HANDOFF_COUNTS[KEEL];
+fn at(step: usize, of: usize, gap: (f32, f32)) -> Run {
+    Run::at(step as f32 / of as f32, 0.6, 0., gap)
+}
 
-/// Every peak the handoff counts for Keel, against the handoff's own row and then
-/// against the family's draw ceiling.
 #[test]
-fn the_peaks_stay_within_the_handoffs_own_counts() {
-    peaks_within(KEEL, HANDOFF);
+fn a_frame_keeps_to_the_layers_budget() {
+    keeps_to_budget(0, 1_800, 9_000);
 }
 
-/// The peaks are the handoff's own order, not a quiet walk of the matrix.
+/// The gorge repeats a whole number of times a loop, so the last row runs into
+/// the first.
 #[test]
-fn the_matrix_reaches_the_handoffs_own_order_of_magnitude() {
-    peaks_reach(KEEL, HANDOFF);
+fn the_gorge_has_no_seam() {
+    for aside in [-200., -70., 0., 90., 300.] {
+        assert_eq!(Run::rise(aside, 0), Run::rise(aside, PERIOD * LAPS));
+    }
+    assert!(PERIOD.is_multiple_of(GATE), "a gate would jump at the seam");
+    let (last, first) = (Run::bend((PERIOD * LAPS) as f32), Run::bend(0.));
+    assert!((last - first).abs() < 1e-2);
 }
 
-/// Keel's own resize contract: the field is cut into one contour per profile down
-/// the gap, so a taller gap opens a longer approach, and each profile is sampled
-/// across it, so a wider one extends the rim.
 #[test]
-fn a_taller_gap_opens_a_longer_approach_and_a_wider_one_a_wider_rim() {
-    let counted = counted();
-    let bench = |half| Bench::new(&counted, unit(), half, 1.);
-    assert!(
-        profiles(bench((116., 800.))) > profiles(bench((116., 240.))),
-        "a taller gap measured no more of the field"
-    );
-    assert!(
-        samples(bench((200., 300.))) > samples(bench((116., 300.))),
-        "a wider gap sampled no more of the rim"
-    );
-    // Both counts are held between the handoff's own floor and ceiling whatever
-    // the gap holds.
-    assert_eq!(profiles(bench((116., 20.))), 20);
-    assert_eq!(profiles(bench((116., 20_000.))), 86);
-    assert_eq!(samples(bench((10., 300.))), 42);
-    assert_eq!(samples(bench((10_000., 300.))), 120);
+fn the_lead_flies_between_the_posts_of_every_gate() {
+    for gap in GAPS {
+        for step in 0..480 {
+            let run = at(step, 480, gap);
+            let pose = run.ship();
+            let middle = run.ground(Run::bend(run.row(LEAD)), 40., LEAD)[0];
+            for tip in [-TIP[0], TIP[0]] {
+                let aside = pose.place([tip, TIP[1], TIP[2]])[0] - middle;
+                assert!(aside.abs() < 60., "a wing strikes at {step}: {aside}");
+            }
+        }
+    }
 }
 
-/// A blocked job lowers a pair of fence posts either side of the gorge: the ink
-/// says a row is blocked, and a working room draws none of it.
 #[test]
-fn a_blocked_job_lowers_a_pair_of_fence_posts() {
-    let drawn = |status| frame(KEEL, 232., 780., 3., &[], &uniform(13, status));
-    assert!(ink(&drawn(AgentStatus::Blocked), Ink::Blocked) > 0);
-    assert_eq!(ink(&drawn(AgentStatus::Working), Ink::Blocked), 0);
+fn the_lead_leans_into_the_bend_it_is_about_to_take() {
+    for step in 0..240 {
+        let run = at(step, 240, GAPS[0]);
+        let row = run.row(LEAD);
+        let ahead = Run::bend(row + 3.5) - Run::bend(row + 0.5);
+        if ahead.abs() > 4. {
+            assert_eq!(run.bank() > 0., ahead > 0., "leans out of it at {step}");
+        }
+    }
 }
 
-/// A taller gap draws more of the field than a shorter one, which is what the
-/// counted contours above buy on the panel.
 #[test]
-fn a_taller_panel_draws_more_of_the_field() {
-    let drawn = |h| frame(KEEL, 232., h, 3., &[], &shift(13));
-    assert!(paths(&drawn(1600.)) > paths(&drawn(900.)));
+fn no_escort_jumps_or_touches_its_neighbour() {
+    const FRAMES: usize = 720;
+    for gap in GAPS {
+        for step in 0..FRAMES {
+            let (run, next) = (at(step, FRAMES, gap), at(step + 1, FRAMES, gap));
+            let places: Vec<_> = (0..12).map(|j| seen(run.post(j, 12)).0).collect();
+            for (j, &(x, y)) in places.iter().enumerate() {
+                let (u, v) = seen(next.post(j, 12)).0;
+                assert!((u - x).hypot(v - y) < 4., "escort {j} jumped at {step}");
+                for (k, &(u, v)) in places.iter().enumerate().skip(j + 1) {
+                    assert!((u - x).hypot(v - y) > 6., "{j} touches {k} at {step}");
+                }
+            }
+        }
+    }
 }
 
-/// Ornaments off leaves Keel's field on the floor: the motes behind it are the
-/// bench's haze, and everything the study draws as the machine is the figure.
+/// The gates' lamps answer for the whole fleet: they burn in the blocked ink
+/// while anyone is blocked, and in none of it otherwise.
 #[test]
-fn ornaments_off_keeps_the_field_and_the_floor() {
-    let drawn = frame(KEEL, 232., 780., 3., &[], &shift(13));
-    let mut kept = drawn.clone();
-    kept.retain_parts(AmbientOrnaments::None);
-    assert_eq!(kept.draws[0].part(), Part::Floor);
-    assert!(kept.draws.len() > 1, "the field went with the haze");
-    assert!(
-        kept.draws
-            .iter()
-            .all(|draw| matches!(draw.part(), Part::Floor | Part::Figure)),
-        "{:?} survived ornaments off",
-        kept.draws.iter().map(Draw::part).collect::<Vec<_>>()
-    );
-    assert!(
-        kept.draws.len() < drawn.draws.len(),
-        "the haze stayed in the field's frame"
-    );
-}
-
-/// The draws of `drawn` that carry `ink`.
-fn ink(drawn: &Frame, want: Ink) -> usize {
-    drawn
-        .draws
-        .iter()
-        .filter(|draw| match draw {
-            Draw::Quad { ink, .. } | Draw::Path { ink, .. } => *ink == want,
-        })
-        .count()
-}
-
-/// The paths `drawn` holds.
-fn paths(drawn: &Frame) -> usize {
-    drawn
-        .draws
-        .iter()
-        .filter(|draw| matches!(draw, Draw::Path { .. }))
-        .count()
+fn a_blocked_agent_lights_the_gates() {
+    let count = |statuses: &[AgentStatus]| {
+        let drawn = frame(0, 232., 780., 3., &[], &fleet(statuses));
+        let blocked = drawn.draws.iter().filter(|d| ink(d) == Ink::Blocked);
+        blocked.count()
+    };
+    assert_eq!(count(&[AgentStatus::Working; 3]), 0);
+    let one = count(&[AgentStatus::Blocked]);
+    let two = count(&[AgentStatus::Blocked; 2]);
+    assert!(one > two - one, "the gates kept their own ink");
 }

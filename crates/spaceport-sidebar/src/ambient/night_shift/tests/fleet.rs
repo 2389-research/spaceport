@@ -146,3 +146,60 @@ fn a_busy_fleet_draws_brighter_structure_than_a_still_one() {
         assert!(sum(&busy) > sum(&light), "{i}");
     }
 }
+
+/// How many marks of `status` a frame shows inside its gap, told by the stroke
+/// only a mark draws in that status ink: a figure tints its faces and its lamps,
+/// and leaves its strokes in its own inks.
+fn marks(drawn: &Frame, status: AgentStatus) -> usize {
+    let (wanted, corners, each) = match status {
+        AgentStatus::Blocked => (Ink::Blocked, 2, 2),
+        AgentStatus::Working => (Ink::Working, 3, 1),
+        AgentStatus::Idle => (Ink::Idle, 2, 1),
+        AgentStatus::Done => (Ink::Done, 5, 1),
+        AgentStatus::Unknown => (Ink::Unknown, 0, 1),
+    };
+    let clip = drawn.clip();
+    let shown = drawn.draws.iter().filter(|draw| match draw {
+        Draw::Path {
+            points,
+            width,
+            ink,
+            alpha,
+            ..
+        } => {
+            let (x, y) = points
+                .iter()
+                .fold((0., 0.), |sum, p| (sum.0 + p.0, sum.1 + p.1));
+            let n = points.len() as f32;
+            let within =
+                (0. ..=clip.w).contains(&(x / n)) && (clip.y..=clip.y + clip.h).contains(&(y / n));
+            // The study's own strength fades a mark in a short gap, and no more.
+            let bright = *alpha >= 0.5 * drawn.stage.strength;
+            *width > 0. && *ink == wanted && points.len() == corners && within && bright
+        }
+        Draw::Quad { ink, .. } => corners == 0 && *ink == wanted,
+    });
+    shown.count() / each
+}
+
+/// Every counted agent has exactly one mark in its own ink and shape, inside the
+/// gap and at full opacity, all through the loop and in every shape of panel.
+#[test]
+fn every_counted_agent_keeps_one_readable_mark_all_through_the_loop() {
+    for i in studies() {
+        for (w, h) in [(232., 484.), (232., 210.), (380., 484.), (900., 780.)] {
+            for (status, n) in STATES.into_iter().zip([13, 40, 9, 24, 1]) {
+                let fleet = uniform(n, status);
+                for k in 0..24 {
+                    let seconds = 0.5 * k as f32;
+                    let drawn = frame(i, w, h, seconds, &[], &fleet);
+                    assert_eq!(
+                        marks(&drawn, status),
+                        n,
+                        "{i} in {w}x{h} at {seconds}: {status:?}"
+                    );
+                }
+            }
+        }
+    }
+}

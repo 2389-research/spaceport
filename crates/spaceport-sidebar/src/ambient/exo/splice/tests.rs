@@ -1,27 +1,17 @@
-//! Splice's figure as the review app measures it: the same instant always
-//! draws the same frame, the figure keeps to the gap the rows leave, a gap too
-//! short for it keeps only the floor, and its peaks stay near the handoff's.
-//!
-//! Every case is one of the checks `check.cjs` makes of the braided molecule
-//! and its reader, read here against the native frame rather than the
-//! browser's.
+//! Splice's figure: the same instant always draws the same frame, the figure
+//! keeps to the gap the rows leave, a gap too short for it keeps only the floor,
+//! and a frame keeps to the layer's budget. The splice is checked as one: the cut
+//! loses nothing, the joints meet, and the molecule ends as it began.
 
 use super::super::{StageKind, frame};
 use super::*;
 use crate::ambient::draw::{Draw, Part};
+use crate::ambient::space::dot;
 use crate::ambient::stage::stage;
 use crate::ambient::{FLOOR, LOOP, MAX_ALPHA};
 
 /// The study's index in the review app's order.
 const STUDY: usize = 5;
-
-/// The peaks `counts.json` records for this study over the review app's whole
-/// matrix, at the neutral control: its most commands, of which the quads and
-/// the paths, and the most path vertices in any one frame.
-const PEAK_COMMANDS: usize = 767;
-const PEAK_QUADS: usize = 577;
-const PEAK_PATHS: usize = 190;
-const PEAK_POINTS: usize = 2344;
 
 /// The panels the review app checks every study in: the sidebar at its own
 /// width, a little wider, short and wide, tall and narrow, and large.
@@ -200,86 +190,84 @@ fn the_floor_comes_first() {
     }
 }
 
+/// How far apart two points are.
+fn apart(a: V3, b: V3) -> f32 {
+    let off = add(a, scale(b, -1.));
+    dot(off, off).sqrt()
+}
+
+/// Once the ends have closed, each meets the new turn on both rails, and they
+/// stay met for the rest of the loop.
 #[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
-    for (w, h) in SIZES {
-        for bands in occupancies(h) {
-            for k in 0..96 {
-                let frame = studied(w, h, k as f32 / 8., &bands);
-                let (mut drawn, mut vertices) = (0, 0);
-                for draw in &frame.draws {
-                    if let Draw::Path { points, .. } = draw {
-                        drawn += 1;
-                        vertices += points.len();
-                    }
-                }
-                peak = peak.max(frame.draws.len());
-                quads = quads.max(frame.draws.len() - drawn);
-                paths = paths.max(drawn);
-                points = points.max(vertices);
+fn the_joints_meet_and_stay_met() {
+    for step in 0..=60 {
+        let t = JOINS + (1. - JOINS) * step as f32 / 60.;
+        let molecule = Molecule::at(t, 0., 0.);
+        for rail in 0..2 {
+            for (length, joint) in [(Length::Upper, -molecule.turn), (Length::Lower, 0.)] {
+                let old = molecule.site(length, joint, rail, 1.);
+                let new = molecule.site(Length::Fresh, joint, rail, 1.);
+                let gap = apart(old, new);
+                assert!(gap < 0.05, "{length:?} is {gap} from its joint at {t}");
             }
         }
     }
-    // A screen, not a proof: an exact port lands on these, and a figure that
-    // has drifted past a percent is drawing something the handoff does not.
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.01,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, PEAK_QUADS);
-    near(paths, PEAK_PATHS);
-    near(points, PEAK_POINTS);
 }
 
-/// The whole review matrix -- every size, occupancy and phase of the loop --
-/// keeps its figure inside the gap and under the ceiling. Slow enough to run on
-/// request rather than with every `cargo test`.
+/// The new turn is one whole turn, so the rejoined molecule lies exactly where
+/// the uncut one did and the loop has no seam.
 #[test]
-#[ignore = "the review app's full 5x4x96 matrix"]
-fn the_full_review_matrix_stays_inside_its_bounds() {
+fn the_molecule_ends_as_it_began() {
+    let (began, ended) = (Molecule::at(0., 0., 0.), Molecule::at(1., 0., 0.));
+    for n in 0..60 {
+        let along = ENDS.0 + (ENDS.1 - ENDS.0) * n as f32 / 59.;
+        let length = if along < 0. {
+            Length::Upper
+        } else {
+            Length::Lower
+        };
+        let now = if along < -TURN {
+            Length::Upper
+        } else if along < 0. {
+            Length::Fresh
+        } else {
+            Length::Lower
+        };
+        for rail in 0..2 {
+            let gap = apart(
+                began.site(length, along, rail, 1.),
+                ended.site(now, along, rail, 1.),
+            );
+            assert!(gap < 0.05, "the site at {along} is {gap} off");
+        }
+    }
+    assert!((began.jaw() - ended.jaw()).abs() < 1e-3);
+}
+
+/// The lengths never run into each other: the new turn has room on both sides
+/// all the way in.
+#[test]
+fn the_new_turn_comes_in_with_room_to_spare() {
+    for step in 0..200 {
+        let t = COMES.0 + (SHUTS - COMES.0) * step as f32 / 200.;
+        let molecule = Molecule::at(t, 0., 0.);
+        if molecule.away() > 0.6 {
+            continue;
+        }
+        let above = -molecule.turn - molecule.extent(Length::Upper).1;
+        let below = molecule.extent(Length::Lower).0;
+        assert!(above > 10. && below > 8., "{above} and {below} at {t}");
+    }
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
     for (w, h) in SIZES {
         for bands in occupancies(h) {
-            let gap = stage(STUDY, w, h, &bands, false);
-            if !gap.animate {
-                continue;
-            }
-            for (lo, hi) in &bands {
-                assert!(
-                    gap.bottom <= *lo - 12. || gap.top >= hi + 12.,
-                    "{w}x{h} {bands:?} gave {gap:?}"
-                );
-            }
-            for k in 0..96 {
-                let frame = studied(w, h, k as f32 / 8., &bands);
-                assert!(!frame.draws.is_empty(), "{w}x{h} {bands:?}");
-                for draw in frame.draws.iter().skip(1) {
-                    match draw {
-                        Draw::Quad {
-                            x,
-                            y,
-                            w: wide,
-                            h: high,
-                            ..
-                        } => {
-                            assert!(
-                                *x >= 0.
-                                    && *y >= gap.top
-                                    && x + wide <= w + 0.001
-                                    && y + high <= gap.bottom + 0.001,
-                                "{w}x{h} {bands:?} at {k}: {draw:?}"
-                            );
-                        }
-                        Draw::Path { points, .. } => {
-                            for (x, y) in points {
-                                assert!(x.is_finite() && y.is_finite(), "{draw:?}");
-                            }
-                        }
-                    }
-                }
+            for k in 0..48 {
+                let drawn = studied(w, h, k as f32 / 4., &bands).draws.len();
+                assert!(drawn <= 2_000, "{w}x{h} at {k}: {drawn} draws");
             }
         }
     }

@@ -1,0 +1,12 @@
+{
+  "id": "facsimile",
+  "name": "Facsimile",
+  "lede": "Two heads climb beside a turntable and throw fans of light across it. Slab by slab, a long unfamiliar face is laid down from the chin to the crown. Its eyes open, look about, find you and blink, and then the copy slides apart.",
+  "depth": [
+    "The face is a stack of solid slabs, each cut from one surface with a nose, a brow and sunken eyes.",
+    "Each slab swings in from the side toward you before it drops into place.",
+    "The table turns the copy from profile to full face as it is built.",
+    "It reacts to machine load: the slabs slip out of true, scan lines race up the face, and the heads strike at it."
+  ],
+  "beats": [["Bare table", 0.2], ["Laying slabs", 2.4], ["Crown closes", 5.3], ["Eyes open", 6.4], ["Blink", 8.1], ["Coming apart", 10.4]]
+}

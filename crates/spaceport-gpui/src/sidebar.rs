@@ -23,6 +23,7 @@ mod row;
 mod search;
 mod slide;
 mod sticky;
+mod surroundings;
 mod tag_groups;
 mod tokens;
 mod view;

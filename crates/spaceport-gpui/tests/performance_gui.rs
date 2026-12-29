@@ -47,6 +47,53 @@ fn reference_terminal_sidebar_performance() -> Result<()> {
     run(Algorithm::Reference)
 }
 
+/// Prints what one tick of each ambient style costs; it holds no style to a
+/// time, because a busy machine must not fail it.
+#[test]
+#[ignore = "opens a native window and measures every ambient style; run explicitly in release mode"]
+fn ambient_paint_cost() -> Result<()> {
+    if cfg!(debug_assertions) {
+        bail!("run the native benchmark with --release");
+    }
+    let mut fixture = Fixture {
+        sandbox: Sandbox::new(),
+        child: None,
+    };
+    let mut command = fixture
+        .sandbox
+        .command(env!("CARGO_BIN_EXE_spaceport"), "gui.log");
+    command.env("HERDR_PERF_AMBIENT", "1");
+    // The sandbox clears the environment, so each option is handed on by name.
+    for option in ["HERDR_PERF_AMBIENT_BUSY", "HERDR_PERF_AMBIENT_CAPTURE"] {
+        if let Some(value) = std::env::var_os(option) {
+            command.env(option, value);
+        }
+    }
+    let child = fixture.child.insert(
+        command
+            .arg("--performance-test")
+            .spawn()
+            .context("spawning native ambient fixture")?,
+    );
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().context("polling ambient fixture")? {
+            break Some(status);
+        }
+        if start.elapsed() > Duration::from_secs(900) {
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    let log = fs::read_to_string(fixture.sandbox.dir.join("gui.log"))
+        .context("reading ambient fixture log")?;
+    eprintln!("{log}");
+    let status = status.context("ambient fixture timed out")?;
+    assert!(status.success(), "ambient fixture failed: {status}");
+    assert!(log.contains("PERF ambient done"));
+    Ok(())
+}
+
 fn run(algorithm: Algorithm) -> Result<()> {
     if cfg!(debug_assertions) {
         bail!("run the native benchmark with --release");

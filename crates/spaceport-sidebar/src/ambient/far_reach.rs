@@ -35,6 +35,8 @@ mod bunting;
 mod buoyancy;
 mod carillon;
 mod concourse;
+mod deck;
+mod depth;
 mod fenlight;
 mod grist;
 mod hotwork;
@@ -170,6 +172,7 @@ pub(super) fn frame_retaining_in(
         // the bench carries for one that does.
         let bench = Bench::new(&census, unit, half, 1.);
         let mut g = G::new(i, w, seconds, CONTROL, stage, &mut draws);
+        g.hear(fleet.mood(), &census);
         if let Some(plot) = STUDIES.get(i).copied().flatten() {
             plot(&mut g, bench);
         }

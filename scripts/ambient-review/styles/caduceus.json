@@ -1,0 +1,29 @@
+{
+  "id": "caduceus",
+  "name": "Caduceus",
+  "lede": "A twisted specimen turns in a glass tube. A heater ring travels its length. Where it stands, the strands swell apart and the rungs part and glow.",
+  "depth": [
+    "Both strands are solid cords, and each passes in front of the other.",
+    "The specimen threads through the heater's ring.",
+    "The tube leans and nods, so you see into one end and then more of its side.",
+    "It reacts to machine load: the whole culture boils, not only where the heater stands, and bubbles stream up the tube."
+  ],
+  "beats": [
+    [
+      "Heater in the middle",
+      0
+    ],
+    [
+      "At the top",
+      3
+    ],
+    [
+      "Middle again",
+      6
+    ],
+    [
+      "At the bottom",
+      9
+    ]
+  ]
+}

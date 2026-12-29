@@ -1,7 +1,9 @@
 //! Strata's figure as the review app measures it: the same instant always draws
 //! the same frame, one height field lifts both the towers and the section
 //! trace, the city keeps to the gap the rows leave, a gap too short for it
-//! keeps only the floor, and its peaks stay on the handoff's.
+//! keeps only the floor, and a frame keeps to the layer's budget. The
+//! block is checked as ground: it shuts without a gap, it opens without the
+//! layers running into each other, and the drill reaches what is buried.
 
 use super::super::{StageKind, frame};
 use super::*;
@@ -52,22 +54,6 @@ fn the_front_sweeps_and_the_control_raises_the_field() {
     }
     for control in [0., 1.] {
         assert_ne!(panel, frame(STUDY, 240., 640., 0., &[], control, false));
-    }
-}
-
-/// The towers and the section trace read one field: at the ridge the field's
-/// own pulse peaks on, a higher gain lifts the point, and every lattice point
-/// the city draws has a height of its own.
-#[test]
-fn the_gain_lifts_the_same_field_the_front_reads() {
-    for q in [0., 1.7, 4.4f32] {
-        let ridge = (1.5 * q.sin(), 2. * q.cos());
-        let low = height(q, -1., ridge.0, ridge.1);
-        let high = height(q, 1., ridge.0, ridge.1);
-        assert!(high > low + 40., "{q}: {high} against {low}");
-        // The trace's own points are the field's heights, so a taller return
-        // sits higher on the panel than a shorter one.
-        assert!(at(0., 0., high).1 < at(0., 0., low).1);
     }
 }
 
@@ -180,46 +166,113 @@ fn a_gap_too_short_for_a_figure_keeps_only_the_floor() {
     }
 }
 
-/// The whole matrix the review app counted, which takes a moment: run it with
-/// `--ignored` when the city's shape changes. Strata draws the handoff's most
-/// paths, so its budget is the tightest of the ten.
-#[test]
-#[ignore = "1920 frames of the city; run it when the figure changes"]
-fn the_peaks_stay_within_the_handoffs_own_counts() {
-    // `counts.json` in the handoff, at the neutral setting: the most this
-    // study draws in any of the review app's frames.
-    const PEAK_COMMANDS: usize = 1785;
-    const QUADS: usize = 559;
-    const PATHS: usize = 1226;
-    const POINTS: usize = 4554;
+/// Every place the ground is sampled for these checks, across it and into it.
+fn places() -> impl Iterator<Item = (f32, f32)> {
+    (-8..=8).flat_map(|i| (-8..=8).map(move |j| (WIDE * i as f32 / 8., DEEP * j as f32 / 8.)))
+}
 
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
+/// How far below the block's middle a point stands, in the block's own frame.
+fn depth(ground: &Ground, p: V3) -> f32 {
+    crate::ambient::space::dot(
+        sub(p, ground.pose.place([0.; 3])),
+        ground.pose.aim([0., 1., 0.]),
+    )
+}
+
+/// Shut, each layer lies exactly on the next, and every one has some thickness
+/// everywhere, whatever the gain of the relief.
+#[test]
+fn the_shut_block_has_no_gaps_and_no_layer_wears_through() {
+    for m in [-1., 0., 1.] {
+        let ground = Ground::at(0., m, 0.);
+        for (x, z) in places() {
+            for layer in 0..LAYERS {
+                let top = ground.surface(layer, layer, x, z);
+                let foot = ground.surface(layer + 1, layer, x, z);
+                let thick = depth(&ground, foot) - depth(&ground, top);
+                assert!(thick > 1., "layer {layer} is {thick} thick at {x},{z}");
+                if layer + 1 < LAYERS {
+                    assert_eq!(foot, ground.surface(layer + 1, layer + 1, x, z));
+                }
+            }
+        }
+    }
+}
+
+/// The layers never pass through each other on the way out or back, and the
+/// gap over the stone is the widest once they are apart.
+#[test]
+fn the_layers_part_in_order_and_widest_over_the_stone() {
+    let gap = |t: f32, layer: usize| {
+        let ground = Ground::at(t, 0., 0.);
+        ground.moved(layer + 1)[1] - ground.moved(layer)[1]
+    };
+    for step in 0..=120 {
+        for layer in 0..LAYERS - 1 {
+            assert!(gap(step as f32 / 120., layer) >= 0.);
+        }
+    }
+    let widest = gap(0.6, LAYERS - 2);
+    assert!(widest > STONE, "{widest}");
+    assert!((0..LAYERS - 2).all(|layer| gap(0.6, layer) < widest));
+}
+
+/// The survey is over before the block opens, the drill goes down only once it
+/// is open, and the stone lights only once the drill is down.
+#[test]
+fn the_dig_happens_in_order() {
+    for step in 0..=240 {
+        let ground = Ground::at(step as f32 / 240., 0., 0.);
+        assert!(ground.sheet().is_none() || ground.open < 0.01);
+        assert!(ground.bore == 0. || ground.open > 0.95);
+        assert!(ground.found() < 0.5 || ground.open > 0.4);
+    }
+    assert!(Ground::at(0.5, 0., 0.).found() == 0.);
+    assert!(Ground::at(0.62, 0., 0.).bore > 0.99 && Ground::at(0.62, 0., 0.).found() > 0.99);
+}
+
+/// The gain lifts the hill and the towers on it together.
+#[test]
+fn the_control_raises_the_ground_and_the_city() {
+    let hill = |m: f32| {
+        let ground = Ground::at(0., m, 0.);
+        let level = [
+            ground.pose.place([0., EDGES[0], 0.]),
+            ground.surface(0, 0, 0., 0.),
+        ];
+        (
+            depth(&ground, level[0]) - depth(&ground, level[1]),
+            ground.gain,
+        )
+    };
+    assert!(hill(1.).0 > hill(0.).0 && hill(0.).0 > hill(-1.).0);
+    assert!(hill(-1.).1 > 0.4);
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded: the most
+/// shapes and points in any panel the review app checks.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
+    const DRAWS: usize = 1_900;
+    const POINTS: usize = 7_500;
+    let (mut most, mut longest) = (0, 0);
     for (w, h) in SIZES {
         for bands in occupancies(h) {
             for k in 0..96 {
                 let frame = frame(STUDY, w, h, k as f32 / 8., &bands, 0.5, false);
-                let (mut drawn, mut vertices) = (0, 0);
-                for draw in &frame.draws {
-                    if let Draw::Path { points, .. } = draw {
-                        drawn += 1;
-                        vertices += points.len();
-                    }
-                }
-                peak = peak.max(frame.draws.len());
-                quads = quads.max(frame.draws.len() - drawn);
-                paths = paths.max(drawn);
-                points = points.max(vertices);
+                let points: usize = frame
+                    .draws
+                    .iter()
+                    .map(|draw| match draw {
+                        Draw::Path { points, .. } => points.len(),
+                        Draw::Quad { .. } => 0,
+                    })
+                    .sum();
+                most = most.max(frame.draws.len());
+                longest = longest.max(points);
             }
         }
     }
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.02,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(paths, PATHS);
-    near(points, POINTS);
+    assert!(most <= DRAWS, "{most} draws");
+    assert!(longest <= POINTS, "{longest} points");
 }

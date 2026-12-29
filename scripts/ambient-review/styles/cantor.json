@@ -1,0 +1,37 @@
+{
+  "id": "cantor",
+  "name": "Cantor",
+  "lede": "Two crossed bars slide at different speeds and carry a pen between them. The pen pulls a ribbon of light through a glass case, and the ribbon folds over itself. Then the whole figure lights at once.",
+  "depth": [
+    "The ribbon loops toward you and away, passing in front of itself.",
+    "The pen always sits exactly where the two bars cross.",
+    "A busier fleet opens the ribbon wider.",
+    "Each agent is a stud along the front of the case."
+  ],
+  "beats": [
+    [
+      "Pen crossing the middle",
+      0
+    ],
+    [
+      "Pen near the top",
+      2
+    ],
+    [
+      "Pen at the foot",
+      4
+    ],
+    [
+      "Whole figure lights",
+      5.5
+    ],
+    [
+      "Fading behind the pen",
+      7
+    ],
+    [
+      "Case turned right",
+      9.5
+    ]
+  ]
+}

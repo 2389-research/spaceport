@@ -1,0 +1,12 @@
+{
+  "id": "galley",
+  "name": "Galley",
+  "lede": "Two stockpots simmer in a night kitchen, with a dumpling in the broth for each agent. The ladle stirs and everything turns with it. Then the cook lifts a ladleful to taste and lets it drip back.",
+  "depth": [
+    "You look over the cook's shoulder into deep round pots with their far walls showing.",
+    "Dumplings are pinched domes that ride the swirl, so each one passes near and far.",
+    "The ladle rises out of the broth toward you, and steam stands over the pot.",
+    "The fire burns higher as the fleet works. A blocked dumpling makes the lid rattle."
+  ],
+  "beats": [["Far pot tastes", 1.7], ["Both ladles stir", 4.0], ["Near ladle lifts", 7.6], ["It drips back", 8.8], ["Stirring again", 10.8]]
+}

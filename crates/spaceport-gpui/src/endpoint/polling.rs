@@ -143,13 +143,10 @@ impl SpaceportWindow {
     /// from the one its last frame drew. A style that holds its first frame
     /// under reduced motion has no other frame to take, so without this a
     /// creature whose row went away would keep sitting in the gap and a click on
-    /// it would open a pane that is gone. Only a scene that reads the fleet pays
+    /// it would open a pane that is gone. Only a window that shows a scene pays
     /// for the read, and only a tick that changed something makes it.
     pub(crate) fn see_ambient_fleet(&mut self, cx: &mut Context<Self>) {
-        let reads_fleet = self.ambient_layer_shown()
-            && spaceport_sidebar::ambient::study::scene(self.config.sidebar_style.ambient)
-                .is_some_and(spaceport_sidebar::ambient::study::Scene::reads_fleet);
-        if !reads_fleet {
+        if !self.ambient_layer_shown() {
             return;
         }
         let fleet = self.ambient_fleet();

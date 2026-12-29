@@ -1,35 +1,51 @@
-//! Rinse as the handoff measures it: the peaks of its own draw list, and
-//! the chain carrying its jars past the spray turning with the loop and with the fleet.
+//! Rinse's washer: the chain is one closed path of whole links, every agent has a
+//! hook of its own in the fleet's order, nothing jumps between ticks, and a frame
+//! keeps to its budget.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+use super::super::tests::depth::keeps_to_budget;
+use super::*;
 
-use super::super::frame;
-use super::super::tests::{peaks, shift, shot};
-
-/// The study's index in the handoff's order.
-const STUDY: usize = 8;
-
-/// The handoff's own counts for this study, from the `counts.json` it ships
-/// beside the frames: the most commands it draws, the quads and paths among
-/// them, and the points those paths are built from.
-const HANDOFF: [usize; 4] = [631, 161, 510, 2696];
+const GAPS: [(f32, f32); 4] = [(116., 236.), (136., 112.), (116., 444.), (500., 128.)];
 
 #[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    peaks(STUDY, 8).held_to(HANDOFF);
+fn a_frame_keeps_to_the_layers_budget() {
+    keeps_to_budget(8, 4_800, 24_000);
 }
 
 #[test]
-fn the_figure_turns_with_the_loop() {
-    let opened = shot(STUDY, 240., 900., 0., &[]);
-    assert_ne!(opened, shot(STUDY, 240., 900., 3., &[]));
-    assert_ne!(opened, shot(STUDY, 240., 900., 6.9, &[]));
+fn the_chain_is_closed_and_every_link_is_the_same_length() {
+    for half in GAPS {
+        let washer = Washer::at(0.3, 0.5, half, 12);
+        for n in 0..washer.links {
+            let [(a, b), (c, d)] = [n, n + 1].map(|n| washer.round(n as f32 / washer.links as f32));
+            let long = (a - c).hypot(b - d);
+            // A link bent round a wheel spans a chord of it.
+            assert!(
+                (long - washer.link).abs() < 0.02 * washer.link,
+                "link {n} is {long} of {} in {half:?}",
+                washer.link
+            );
+        }
+    }
 }
 
-/// The study is drawn from the fleet: a room with a shift in it is not the room
-/// a panel with nobody in it draws.
 #[test]
-fn the_room_draws_what_its_shift_is_doing() {
-    let drawn = frame(STUDY, 240., 640., 2., &[], &shift(13));
-    assert!(drawn.draws.len() > 1);
+fn every_agent_has_a_hook_of_its_own_in_order() {
+    for n in [1, 3, 11, 12, 13, 40] {
+        let washer = Washer::at(0., 0.5, GAPS[0], n);
+        let riders: Vec<usize> = (0..washer.hooks).filter_map(|h| washer.rider(h)).collect();
+        assert_eq!(riders, (0..n).collect::<Vec<_>>());
+    }
+}
+
+#[test]
+fn the_chain_never_jumps() {
+    const FRAMES: usize = 1_440;
+    for step in 0..FRAMES {
+        let at = |step: usize| Washer::at((step % FRAMES) as f32 / FRAMES as f32, 0.5, GAPS[0], 12);
+        let (now, next) = (at(step), at(step + 1));
+        let by = fract(next.gone().0 - now.gone().0 + 0.5) - 0.5;
+        assert!((-1e-4..0.004).contains(&by), "{by} at {step}");
+        assert!((now.pressure() - next.pressure()).abs() < 0.2, "at {step}");
+    }
 }

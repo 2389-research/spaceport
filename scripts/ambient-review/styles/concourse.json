@@ -1,0 +1,11 @@
+{
+  "id": "concourse",
+  "name": "Concourse",
+  "lede": "Twin escalators zigzag up a deep hall, and a glass lift climbs between them a floor at a time. Every agent is a passenger riding up one flight and down the other. A blocked one stands still behind a shut gate.",
+  "depth": [
+    "The flights up are nearest you, the flights down are at the back, and the lift passes between the two.",
+    "Each step is a solid tread and riser, and it moves at the pace of the passenger it carries.",
+    "The lift lights each floor as it stops there, and its counterweight goes the other way."
+  ],
+  "beats": [["Lift waits", 0.2], ["First floor", 2.6], ["Second floor", 5.0], ["Top floor", 8.0], ["Lift glides down", 10.2]]
+}

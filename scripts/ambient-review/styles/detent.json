@@ -1,0 +1,37 @@
+{
+  "id": "detent",
+  "name": "Detent",
+  "lede": "An airlock door unlocks, opens and shuts. The bolts draw, three heavy shoes slide back behind the housing, and you look down a lit tunnel until they come home.",
+  "depth": [
+    "The housing, the shoes and the bolts are thick, and you see their sides.",
+    "The shoes slide behind the housing, not over it.",
+    "The tunnel's ribs run away from you down the door's own axis.",
+    "It reacts to machine load: the door is hammered from behind, its bolts rattle, and light bursts through its seams."
+  ],
+  "beats": [
+    [
+      "Bolted shut",
+      0.4
+    ],
+    [
+      "Bolts draw",
+      1.4
+    ],
+    [
+      "Shoes slide back",
+      3.2
+    ],
+    [
+      "Open, tunnel lit",
+      6
+    ],
+    [
+      "Shoes come home",
+      9
+    ],
+    [
+      "Bolts drop",
+      10.7
+    ]
+  ]
+}

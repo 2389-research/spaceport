@@ -1,6 +1,7 @@
 //! Sideband's figure as the review app measures it: the same instant always
 //! draws the same frame, the figure keeps to the gap the rows leave, a gap too
-//! short for it keeps only the floor, and its peaks stay near the handoff's.
+//! short for it keeps only the floor, and a frame keeps to the layer's budget.
+//! The coils and the spectrum are checked against the one beat they both read.
 
 use super::super::{StageKind, frame};
 use super::*;
@@ -138,43 +139,92 @@ fn nothing_shows_more_than_the_ambient_layers_ceiling() {
     }
 }
 
-#[test]
-#[ignore = "the review app's whole matrix; run with --ignored"]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    // `counts.json` in the handoff, at the neutral setting: the most this
-    // study draws in any of the review app's frames.
-    const PEAK_COMMANDS: usize = 1017;
-    const QUADS: usize = 893;
-    const PATHS: usize = 124;
-    const POINTS: usize = 4720;
+/// How far apart two stage points are.
+fn apart(a: V3, b: V3) -> f32 {
+    let gap = sub(a, b);
+    dot(gap, gap).sqrt()
+}
 
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
+/// The point of the design: where the carriers are in step they lie side by
+/// side in one wide coil, and where they are out of step they stand on either
+/// side of the line in a tight one.
+#[test]
+fn the_carriers_swell_where_they_are_in_step() {
+    let beat = Beat::at(0.5, 0., 0.);
+    let line = |s: f32| beat.line.place([0., 0., s * beat.length]);
+    let (mut loud, mut quiet) = (0, 0);
+    for step in 0..=1000 {
+        let s = step as f32 / 1000.;
+        let coils = [Carrier::First, Carrier::Second].map(|carrier| beat.coil(carrier, s));
+        let (reach, gap) = (apart(coils[0], line(s)), apart(coils[0], coils[1]));
+        if beat.swell(s) > 0.999 {
+            loud += 1;
+            assert!(reach > 0.98 * WIDE, "a loud coil is only {reach} wide");
+            assert!(gap < 2. * THICK, "in step they are {gap} apart");
+        } else if beat.swell(s) < 0.001 {
+            quiet += 1;
+            assert!(reach < 1.1 * TIGHT, "a quiet coil is {reach} wide");
+            assert!(gap > reach, "out of step they are {gap} apart");
+        }
+    }
+    assert!(loud > 10 && quiet > 10, "{loud} loud and {quiet} quiet");
+}
+
+/// In tune there is one bar, and out of tune the carriers stand apart with
+/// sidebands outside them while a swell is in the gate.
+#[test]
+fn the_spectrum_parts_as_the_second_carrier_drifts() {
+    let tuned = Beat::at(0., 0., 0.);
+    assert_eq!(tuned.drift, 0.);
+    assert!(tuned.energy(0.) > 0.95 && tuned.energy(0.3) < 0.06);
+    let parted = Beat::at(0.5, 0., 0.);
+    assert!(parted.swell(GATE) > 0.99);
+    assert!(parted.energy(0.) < 0.1);
+    assert!(parted.energy(0.3) > 0.95 && parted.energy(-0.3) > 0.95);
+    assert!(parted.energy(0.6) > 0.5 && parted.energy(0.45) < 0.2);
+}
+
+/// Neither carrier jumps, across the loop's seam or as the tuning drifts.
+#[test]
+fn no_carrier_jumps_from_one_frame_to_the_next() {
+    const FRAMES: usize = 720;
+    for step in 0..FRAMES {
+        let now = Beat::at(step as f32 / FRAMES as f32, 0., 0.);
+        let next = Beat::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0., 0.);
+        for carrier in [Carrier::First, Carrier::Second] {
+            for n in 0..=20 {
+                let s = n as f32 / 20.;
+                let moved = apart(now.coil(carrier, s), next.coil(carrier, s));
+                assert!(moved < 6., "{carrier:?} moved {moved} at {step}");
+            }
+        }
+    }
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded: the most
+/// shapes and points in any panel the review app checks.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
+    const DRAWS: usize = 2_050;
+    const POINTS: usize = 9_000;
+    let (mut most, mut longest) = (0, 0);
     for (w, h) in SIZES {
         for bands in occupancies(h) {
             for k in 0..96 {
                 let frame = frame(STUDY, w, h, k as f32 / 8., &bands, 0.5, false);
-                let (mut drawn, mut vertices) = (0, 0);
-                for draw in &frame.draws {
-                    if let Draw::Path { points, .. } = draw {
-                        drawn += 1;
-                        vertices += points.len();
-                    }
-                }
-                peak = peak.max(frame.draws.len());
-                quads = quads.max(frame.draws.len() - drawn);
-                paths = paths.max(drawn);
-                points = points.max(vertices);
+                let points: usize = frame
+                    .draws
+                    .iter()
+                    .map(|draw| match draw {
+                        Draw::Path { points, .. } => points.len(),
+                        Draw::Quad { .. } => 0,
+                    })
+                    .sum();
+                most = most.max(frame.draws.len());
+                longest = longest.max(points);
             }
         }
     }
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.25,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(paths, PATHS);
-    near(points, POINTS);
+    assert!(most <= DRAWS, "{most} draws");
+    assert!(longest <= POINTS, "{longest} points");
 }

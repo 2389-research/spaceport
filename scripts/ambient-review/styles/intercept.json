@@ -1,0 +1,12 @@
+{
+  "id": "intercept",
+  "name": "Intercept",
+  "lede": "A burning body winds down out of deep space toward a turning world. Three darts leave the ground one after another and climb to meet it. All four tracks end at one point, and the burst scatters pieces that fall back.",
+  "depth": [
+    "The world is a lit ball. Traffic that goes behind it is hidden.",
+    "The body starts far off and small, and grows as it comes toward you.",
+    "Every craft hangs on a line to the ground, so you can see how high it flies.",
+    "It reacts to machine load: small stones fall on the world in a shower, more of them the busier it is, and each rings the ground it hits."
+  ],
+  "beats": [["Falling in", 0.6], ["First launch", 3], ["Three darts up", 4.8], ["Closing", 6.6], ["Burst", 7.5], ["Pieces fall", 9], ["The next one", 11.4]]
+}

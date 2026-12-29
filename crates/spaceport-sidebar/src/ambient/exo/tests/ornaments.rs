@@ -23,22 +23,26 @@ const PREAMBLE: [Part; 6] = [
 /// its figure rather than the figure itself. A row with no part lists a study
 /// whose whole frame is its figure.
 const MANIFEST: [(usize, &str, &[Part]); 16] = [
-    (0, "Wayfinder", &[Part::Plate]),
-    (1, "Vigil", &[Part::Plate, Part::Hud]),
-    (2, "Occultation", &[Part::Plate, Part::Hud]),
-    (3, "Parallax", &[Part::Hud]),
-    (4, "Facsimile", &[Part::Plate, Part::Hud]),
-    (5, "Splice", &[Part::Plate, Part::Hud]),
-    (6, "Colony", &[Part::Plate]),
-    (7, "Peristalsis", &[]),
-    (8, "Switchyard", &[Part::Plate, Part::Hud]),
-    (9, "Lexicon", &[Part::Plate, Part::Hud]),
-    (10, "Cymatics", &[Part::Plate]),
-    (11, "Vector Hive", &[Part::Plate]),
-    (12, "Shipwright", &[Part::Plate, Part::Hud]),
-    (13, "Flux Bridge", &[Part::Hud]),
-    (14, "Knot Lab", &[Part::Plate]),
-    (15, "Cleavage", &[Part::Plate, Part::Hud]),
+    (0, "Wayfinder", &[Part::Plate, Part::Hud, Part::Atmosphere]),
+    (1, "Vigil", &[Part::Plate, Part::Atmosphere]),
+    (2, "Occultation", &[Part::Hud, Part::Atmosphere]),
+    (3, "Parallax", &[Part::Hud, Part::Atmosphere]),
+    (4, "Facsimile", &[Part::Plate, Part::Atmosphere]),
+    (5, "Splice", &[Part::Atmosphere]),
+    (6, "Colony", &[Part::Plate, Part::Atmosphere]),
+    (7, "Peristalsis", &[Part::Atmosphere]),
+    (8, "Switchyard", &[Part::Plate, Part::Hud, Part::Atmosphere]),
+    (9, "Lexicon", &[Part::Plate, Part::Hud, Part::Atmosphere]),
+    (10, "Cymatics", &[Part::Hud, Part::Atmosphere]),
+    (11, "Vector Hive", &[Part::Hud, Part::Atmosphere]),
+    (
+        12,
+        "Shipwright",
+        &[Part::Plate, Part::Hud, Part::Atmosphere],
+    ),
+    (13, "Flux Bridge", &[Part::Atmosphere]),
+    (14, "Knot Lab", &[Part::Hud, Part::Atmosphere]),
+    (15, "Cleavage", &[Part::Plate, Part::Hud, Part::Atmosphere]),
 ];
 
 /// The frame study `i` draws in a `w` by `h` panel `seconds` into the loop, with

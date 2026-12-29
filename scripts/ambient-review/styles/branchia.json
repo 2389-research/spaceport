@@ -1,0 +1,33 @@
+{
+  "id": "branchia",
+  "name": "Branchia",
+  "lede": "A gill graft hangs alive on its arch. Two ranks of thin blades part and close in a wave, and blood runs out along each blade and home again.",
+  "depth": [
+    "The arch bows away from you, and every blade is a leaf standing off it.",
+    "The two ranks open like the pages of a book.",
+    "As the arch turns, one rank passes in front of the other.",
+    "It reacts to machine load: the blades snatch at the water between breaths, blood is driven down them beat after beat, and bubbles stream off."
+  ],
+  "beats": [
+    [
+      "Facing you",
+      0
+    ],
+    [
+      "Turned right, one rank edge-on",
+      3
+    ],
+    [
+      "Breath halfway down",
+      4.5
+    ],
+    [
+      "Facing you again",
+      6
+    ],
+    [
+      "Turned left",
+      9
+    ]
+  ]
+}

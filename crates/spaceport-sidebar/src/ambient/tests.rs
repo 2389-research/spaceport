@@ -3,8 +3,12 @@ use super::*;
 use core::prelude::v1::test;
 use spaceport_settings::{Ambient, AmbientColours, AmbientOrnaments, Theme};
 
+mod budget;
+mod crowds;
 mod ornaments;
+mod painting;
 mod parity;
+mod reactive;
 
 const INK: Ink = Ink {
     star: 0x827e91,

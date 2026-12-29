@@ -1,0 +1,13 @@
+{
+  "id": "garden",
+  "name": "Garden",
+  "lede": "The fleet lives in a planted garden. Working agents run about and kick up dust, idle ones curl up and doze, blocked ones stand up and wave a paw, and done ones sit beside a sprout. In the app you can still hover and click them.",
+  "depth": [
+    "The mown stripes run away to a fence, and everything shrinks and fades with distance.",
+    "Each creature has a lit body, and it stands in front of what grows behind it.",
+    "A breeze crosses the garden once a loop. Grass bends under it and flowers open.",
+    "Every creature still stands exactly where the pointer looks for it.",
+    "It reacts: an agent that finishes, starts or gets blocked jumps, and the grass bends away from it. Sleepers sink into the grass over hours, finished work blooms, and machine load is the wind."
+  ],
+  "beats": [["Still morning", 1], ["Breeze arrives in front", 4], ["Breeze crosses the middle", 6], ["Breeze reaches the fence", 8], ["Settling", 10.5]]
+}

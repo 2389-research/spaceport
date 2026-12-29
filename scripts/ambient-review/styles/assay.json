@@ -1,0 +1,29 @@
+{
+  "id": "assay",
+  "name": "Assay",
+  "lede": "One beam goes into a turning salt crystal and comes out as a fan of lines. The fan sweeps over a ring of receivers, and they rise to meet it.",
+  "depth": [
+    "The crystal is a cut solid with an older crystal inside it.",
+    "Faces flash as they turn square to the beam.",
+    "The receivers stand round the table's front edge, nearer to you than the crystal.",
+    "It reacts to machine load: every side of the crystal flashes in its turn, the fan burns longer, and splinters of light fly off."
+  ],
+  "beats": [
+    [
+      "Fan starts",
+      0.4
+    ],
+    [
+      "Middle of a sweep",
+      1
+    ],
+    [
+      "Dark between sweeps",
+      2
+    ],
+    [
+      "Next sweep",
+      3
+    ]
+  ]
+}

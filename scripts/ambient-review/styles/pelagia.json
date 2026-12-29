@@ -1,0 +1,12 @@
+{
+  "id": "pelagia",
+  "name": "Pelagia",
+  "lede": "Lantern jellies swim up through a brine tank. Each bell snaps shut, climbs, and falls open as it glides, and its tentacles follow a stroke later. Every agent is a light on a rim.",
+  "depth": [
+    "The bell is a turned shell with lit panels, and it leans so you see over its crown and then along its rim.",
+    "Tentacles and arms hang from where the bell was a moment ago, so they trail its path through the tank.",
+    "Each stroke throws a turning ring of brine down the bell's own axis.",
+    "Jellies drift toward you and away, and the far side of a rim shows through the shell."
+  ],
+  "beats": [["First stroke", 0.8], ["Glide", 3.2], ["Second stroke", 4.8], ["Glide", 7.2], ["Third stroke", 8.8], ["Glide", 11.2]]
+}

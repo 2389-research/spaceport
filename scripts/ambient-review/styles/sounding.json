@@ -1,0 +1,29 @@
+{
+  "id": "sounding",
+  "name": "Sounding",
+  "lede": "A sonar bell is towed over a drowned valley. Its fan of sound lights one line of the bed at a time, and poles hold each depth until the bell passes again.",
+  "depth": [
+    "The valley is a cut block, with its layers showing on the sides.",
+    "The bell hangs from a boat on a moving surface above.",
+    "The fan always lands on the bed's real shape, over the flanks and the seamount.",
+    "It reacts to machine load: a storm breaks over the valley: the water heaves, rain drives into it, and lightning finds it."
+  ],
+  "beats": [
+    [
+      "Over the channel",
+      0
+    ],
+    [
+      "Near end",
+      3
+    ],
+    [
+      "Back over the seamount",
+      6.5
+    ],
+    [
+      "Far end",
+      9
+    ]
+  ]
+}

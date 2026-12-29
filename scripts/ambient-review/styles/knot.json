@@ -1,0 +1,12 @@
+{
+  "id": "knot",
+  "name": "Knot Lab",
+  "lede": "A jointed cable is tied in a trefoil with no end to it, and a bright lump runs round it. The cable swells and draws up until its three crossings press together and throw sparks. Then it is let go, and springs loose with a ring of light.",
+  "depth": [
+    "The cable is a solid tube, and each strand hides the one it passes over.",
+    "The knot tumbles as it turns, so every crossing is seen from above and from the side.",
+    "At its tightest the strands touch, and a test holds them from running through each other.",
+    "It reacts to machine load: lumps are pumped round the cable, its crossings stay hot, and it leaks sparks."
+  ],
+  "beats": [["Slack", 1.6], ["Swelling", 4.2], ["Drawn tight", 6.6], ["Let go", 8.1], ["Springing loose", 8.5], ["Slack again", 10.6]]
+}

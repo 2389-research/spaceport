@@ -164,6 +164,7 @@ pub(super) fn frame_retaining_in(
     let fine = f64::from(stage::ramp(88., 188., stage.room) * stage::ramp(76., 175., w));
     let bench = Bench::new(&census, unit, half, fine);
     let mut g = G::new(i, w, seconds, CONTROL, stage, &mut draws);
+    g.hear(fleet.mood(), &census);
     if let Some(Some(plot)) = STUDIES.get(i) {
         plot(&mut g, bench);
     }

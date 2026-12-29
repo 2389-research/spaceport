@@ -1,9 +1,8 @@
-//! Colony's figure as the review app measures it: the same instant always
-//! draws the same frame, the figure keeps to the gap the rows leave, a gap too
-//! short for it keeps only the floor, and its peaks stay near the handoff's.
-//!
-//! Every case is one of the checks `check.cjs` makes of the membrane's weighted
-//! cells, read here against the native frame rather than the browser's.
+//! Colony's figure: the same instant always draws the same frame, the figure
+//! keeps to the gap the rows leave, a gap too short for it keeps only the floor,
+//! and a frame keeps to the layer's budget. The colony is checked as one: its
+//! cells share out the whole dish, and the one that has divided is the one the
+//! loop began with.
 
 use super::super::{StageKind, frame};
 use super::*;
@@ -13,14 +12,6 @@ use crate::ambient::{FLOOR, LOOP, MAX_ALPHA};
 
 /// The study's index in the review app's order.
 const STUDY: usize = 6;
-
-/// The peaks `counts.json` records for this study over the review app's whole
-/// matrix, at the neutral control: its most commands, of which the quads and
-/// the paths, and the most path vertices in any one frame.
-const PEAK_COMMANDS: usize = 888;
-const PEAK_QUADS: usize = 525;
-const PEAK_PATHS: usize = 363;
-const PEAK_POINTS: usize = 3840;
 
 /// The panels the review app checks every study in: the sidebar at its own
 /// width, a little wider, short and wide, tall and narrow, and large.
@@ -199,86 +190,75 @@ fn the_floor_comes_first() {
     }
 }
 
-#[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
-    for (w, h) in SIZES {
-        for bands in occupancies(h) {
-            for k in 0..96 {
-                let frame = studied(w, h, k as f32 / 8., &bands);
-                let (mut drawn, mut vertices) = (0, 0);
-                for draw in &frame.draws {
-                    if let Draw::Path { points, .. } = draw {
-                        drawn += 1;
-                        vertices += points.len();
-                    }
-                }
-                peak = peak.max(frame.draws.len());
-                quads = quads.max(frame.draws.len() - drawn);
-                paths = paths.max(drawn);
-                points = points.max(vertices);
-            }
-        }
-    }
-    // A screen, not a proof: an exact port lands on these, and a figure that
-    // has drifted past a percent is drawing something the handoff does not.
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.01,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, PEAK_QUADS);
-    near(paths, PEAK_PATHS);
-    near(points, PEAK_POINTS);
+/// The area a cell's ground covers.
+fn area(ground: &[(f32, f32)]) -> f32 {
+    let next = |n: usize| ground[(n + 1) % ground.len()];
+    let twice: f32 = (0..ground.len())
+        .map(|n| ground[n].0 * next(n).1 - next(n).0 * ground[n].1)
+        .sum();
+    twice.abs() / 2.
 }
 
-/// The whole review matrix -- every size, occupancy and phase of the loop --
-/// keeps its figure inside the gap and under the ceiling. Slow enough to run on
-/// request rather than with every `cargo test`.
+/// The cells leave no ground over and claim none twice, through the division
+/// and wherever the review control is.
 #[test]
-#[ignore = "the review app's full 5x4x96 matrix"]
-fn the_full_review_matrix_stays_inside_its_bounds() {
+fn the_cells_share_out_the_whole_dish() {
+    let dish: Vec<(f32, f32)> = (0..EDGE).map(|n| rim(n, 1.)).collect();
+    let whole = area(&dish);
+    for step in 0..120 {
+        for m in [-1., 0., 1.] {
+            let colony = Colony::at(step as f32 / 120., m, 0.);
+            let held: f32 = colony.cells().iter().map(|cell| area(&cell.ground)).sum();
+            let off = (held - whole).abs() / whole;
+            assert!(off < 0.002, "{off} of the dish is lost at {step} with {m}");
+        }
+    }
+}
+
+/// Every cell ends the loop in the next one's place, holding what that one held,
+/// and the last has been crowded out: the colony has no seam.
+#[test]
+fn each_cell_ends_where_the_next_began() {
+    let (began, ended) = (Colony::at(0., 0., 0.), Colony::at(1., 0., 0.));
+    assert_eq!(began.nuclei.len(), CELLS);
+    assert_eq!(ended.nuclei.len(), CELLS + 1);
+    for (n, (a, b)) in began.nuclei.iter().zip(&ended.nuclei).enumerate() {
+        let off = (a.at.0 - b.at.0).hypot(a.at.1 - b.at.1);
+        assert!(off < 0.02, "place {n} is {off} off");
+        assert!((a.queen - b.queen).abs() < 1e-3, "place {n} changes rank");
+        let taller = (began.height(a) - ended.height(b)).abs();
+        assert!(taller < 0.02, "place {n} is {taller} off its height");
+        let gained = area(&began.ground(n)) - area(&ended.ground(n));
+        assert!(gained.abs() < 1., "place {n} gains {gained}");
+    }
+    assert!(
+        ended.ground(CELLS).is_empty(),
+        "the last cell is still there"
+    );
+}
+
+/// The queen really divides: for a while two of her stand side by side.
+#[test]
+fn two_queens_stand_apart_in_the_middle_of_a_division() {
+    let colony = Colony::at(0.5, 0., 0.);
+    let queens: Vec<Cell> = colony
+        .cells()
+        .into_iter()
+        .filter(|c| c.nucleus.queen > 0.6)
+        .collect();
+    assert_eq!(queens.len(), 2);
+    let (a, b) = (queens[0].nucleus.at, queens[1].nucleus.at);
+    assert!((a.0 - b.0).hypot(a.1 - b.1) > 30., "{a:?} and {b:?}");
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
     for (w, h) in SIZES {
         for bands in occupancies(h) {
-            let gap = stage(STUDY, w, h, &bands, false);
-            if !gap.animate {
-                continue;
-            }
-            for (lo, hi) in &bands {
-                assert!(
-                    gap.bottom <= *lo - 12. || gap.top >= hi + 12.,
-                    "{w}x{h} {bands:?} gave {gap:?}"
-                );
-            }
-            for k in 0..96 {
-                let frame = studied(w, h, k as f32 / 8., &bands);
-                assert!(!frame.draws.is_empty(), "{w}x{h} {bands:?}");
-                for draw in frame.draws.iter().skip(1) {
-                    match draw {
-                        Draw::Quad {
-                            x,
-                            y,
-                            w: wide,
-                            h: high,
-                            ..
-                        } => {
-                            assert!(
-                                *x >= 0.
-                                    && *y >= gap.top
-                                    && x + wide <= w + 0.001
-                                    && y + high <= gap.bottom + 0.001,
-                                "{w}x{h} {bands:?} at {k}: {draw:?}"
-                            );
-                        }
-                        Draw::Path { points, .. } => {
-                            for (x, y) in points {
-                                assert!(x.is_finite() && y.is_finite(), "{draw:?}");
-                            }
-                        }
-                    }
-                }
+            for k in 0..48 {
+                let drawn = studied(w, h, k as f32 / 4., &bands).draws.len();
+                assert!(drawn <= 2_000, "{w}x{h} at {k}: {drawn} draws");
             }
         }
     }

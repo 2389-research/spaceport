@@ -1,0 +1,12 @@
+{
+  "id": "dunnage",
+  "name": "Dunnage",
+  "lede": "You look down from a crane onto a barge in a night canal, with one crate on deck for each agent. The gantry rolls to the first crate on the manifest, lifts it toward you, turns it once in the scanning light and sets it back.",
+  "depth": [
+    "The barge runs away from you, so near crates are larger than far ones.",
+    "The gantry stands between you and the deck. A lifted crate grows as it rises to meet you.",
+    "Crates are solid boxes with lit lids. Working ones stir on the swell and blocked ones stand tallest.",
+    "The barge is jointed, so its deck flexes as it rides the water."
+  ],
+  "beats": [["Gantry rolls in", 0.9], ["Hook goes down", 2.4], ["Lift", 4.0], ["Turning in the light", 6.1], ["Set down", 8.6], ["Gantry leaves", 11.2]]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "hotwork",
+  "name": "Hotwork",
+  "lede": "A robot arm welds a pressure hull. The hull turns once on its rollers under the torch, the arc breaks, and the arm lifts over to the second seam and welds that. Every agent is a part on the rack in front, and working parts jog on their jigs.",
+  "depth": [
+    "The arm is a real linkage: turntable, shoulder, elbow and wrist bend to keep the torch on the seam.",
+    "The hull is a solid drum with hatches and bolted ends that go round with it, and it hides the foot of the arm.",
+    "Sparks fly out in every direction, fall and bounce on the floor.",
+    "The bead is brightest at the torch and cools as the hull carries it away from you."
+  ],
+  "beats": [["Arc strikes", 0.5], ["First seam", 3], ["Arm crosses", 5.7], ["Second seam", 8], ["Seam closed", 10.8], ["Arm returns", 11.5]]
+}

@@ -1,6 +1,7 @@
-//! Parallax's figure as the handoff measures it: the same instant always draws the
-//! same frame, the figure keeps to the gap the rows leave, a gap too short for
-//! it keeps only the floor, and its peaks stay within the handoff's counts.
+//! Parallax's figure: the same instant always draws the same frame, the figure
+//! keeps to the gap the rows leave, a gap too short for it keeps only the floor,
+//! and a frame keeps to the layer's budget. The hall is checked for the one thing
+//! it does: its gates line up, and only then does the cube go through them.
 
 use super::super::{StageKind, frame};
 use super::*;
@@ -122,54 +123,69 @@ fn a_gap_too_short_for_a_figure_keeps_only_the_floor() {
     }
 }
 
-/// The most this study draws in any frame the handoff measures.
-const PEAK_COMMANDS: usize = 709;
-const QUADS: usize = 605;
-const PATHS: usize = 104;
-const POINTS: usize = 1333;
-
-/// The peak command count, quads, paths and path points every frame of the
-/// matrix holds, over every `step` phases.
-fn peaks(step: usize) -> (usize, usize, usize, usize) {
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
-    for (w, h, bands, k) in matrix(step) {
-        let drawn = frame(STUDY, w, h, k as f32 / 8., &bands, 0.5, false);
-        let (mut strokes, mut vertices) = (0, 0);
-        for draw in &drawn.draws {
-            if let Draw::Path { points, .. } = draw {
-                strokes += 1;
-                vertices += points.len();
-            }
+/// Every gate is square to the viewer and in line with the rest for as long as
+/// the cube is in the hall, so it goes through them all.
+#[test]
+fn the_gates_are_in_line_while_the_cube_runs() {
+    for step in 0..=40 {
+        let t = RUNS.0 + (RUNS.1 - RUNS.0) * step as f32 / 40.;
+        let hall = Hall::at(t, 0., 0.);
+        for k in 0..GATES {
+            let stand = hall.stand(hall.depth(k));
+            let [x, y, _] = stand.place([0.; 3]);
+            assert!(x.hypot(y) < 1., "gate {k} is off the line at {t}");
+            let level = stand.aim([1., 0., 0.]);
+            assert!(level[0] > 0.999, "gate {k} is wound at {t}: {level:?}");
         }
-        peak = peak.max(drawn.draws.len());
-        quads = quads.max(drawn.draws.len() - strokes);
-        paths = paths.max(strokes);
-        points = points.max(vertices);
     }
-    (peak, quads, paths, points)
 }
 
-/// The handoff's counts, from the `counts.json` it ships beside the frames.
+/// While the hall is slack the camera's swing shows its depth: the far end
+/// crosses the near one both ways.
 #[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    let (peak, quads, paths, points) = peaks(8);
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.25,
-            "{found} against the handoff's {handoff}"
-        );
+fn the_far_gates_slide_across_the_near_ones() {
+    let lead = |t: f32| {
+        let hall = Hall::at(t, 0., 0.);
+        let x = |k: usize| hall.stand(hall.depth(k)).place([0.; 3])[0];
+        x(GATES - 1) - x(1)
     };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(paths, PATHS);
-    near(points, POINTS);
+    let leads: Vec<f32> = (0..24).map(|n| lead(n as f32 / 24.)).collect();
+    assert!(leads.iter().any(|&lead| lead > 60.), "{leads:?}");
+    assert!(leads.iter().any(|&lead| lead < -60.), "{leads:?}");
 }
 
-/// The handoff's whole matrix, which the port matches frame for frame: the
-/// counts are exact here, not merely near, so a drift shows at once. Slow
-/// enough to be run by hand rather than on every edit.
+/// A gate moves a little each frame, over the loop's seam too, and has faded by
+/// the time the next one takes its place in the count.
 #[test]
-#[ignore = "the whole review matrix: every size, occupancy and phase"]
-fn the_whole_matrix_holds_the_handoffs_own_counts() {
-    assert_eq!(peaks(1), (PEAK_COMMANDS, QUADS, PATHS, POINTS));
+fn no_gate_jumps_where_it_can_be_seen() {
+    const FRAMES: usize = 720;
+    for step in 0..FRAMES {
+        let now = Hall::at(step as f32 / FRAMES as f32, 0., 0.);
+        let next = Hall::at(((step + 1) % FRAMES) as f32 / FRAMES as f32, 0., 0.);
+        let handed = fract(next.advance) < fract(now.advance);
+        for k in 0..GATES - 1 {
+            // A gate that has come a whole step answers to the next number down.
+            let (a, b) = (now.depth(k + usize::from(handed)), next.depth(k));
+            let corner = |hall: &Hall, depth: f32| hall.stand(depth).place([HALF, HALF, 0.]);
+            let (from, to) = (corner(&now, a), corner(&next, b));
+            let moved: f32 = (0..3).map(|n| (from[n] - to[n]).powi(2)).sum();
+            assert!(moved.sqrt() < 5., "gate {k} moved {moved} at {step}");
+        }
+        if handed {
+            assert!(
+                Hall::shown(now.depth(0)) < 0.01,
+                "a gate vanishes at {step}"
+            );
+            assert!(Hall::shown(next.depth(GATES - 1)) < 0.01, "one appears");
+        }
+    }
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
+    for (w, h, bands, k) in matrix(4) {
+        let drawn = frame(STUDY, w, h, k as f32 / 8., &bands, 0.5, false).draws;
+        assert!(drawn.len() <= 1_900, "{w}x{h} {k}: {} draws", drawn.len());
+    }
 }

@@ -1,0 +1,37 @@
+{
+  "id": "sounder",
+  "name": "Sounder",
+  "lede": "You are under the ice, looking up. A pod turns a blade of sound across the ceiling, and each spire lights as the blade passes. Then it sends one great ping and every spire answers.",
+  "depth": [
+    "The floe hangs over you with its spires pointing down at you.",
+    "The blade is a sheet from the pod to the ice, and it follows the ice's real shape.",
+    "Each agent is a lamp hung round the rim, blocked ones nearest you.",
+    "A taller gap lets the pod down deeper."
+  ],
+  "beats": [
+    [
+      "Blade across the ice",
+      0
+    ],
+    [
+      "Blade edge-on",
+      3
+    ],
+    [
+      "Ping leaves the pod",
+      6
+    ],
+    [
+      "Ping reaches the ice",
+      6.8
+    ],
+    [
+      "Every spire answers",
+      7.4
+    ],
+    [
+      "Quiet again",
+      10
+    ]
+  ]
+}

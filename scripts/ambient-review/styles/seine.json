@@ -1,0 +1,12 @@
+{
+  "id": "seine",
+  "name": "Seine",
+  "lede": "A purse net hangs in the sea below a boat, seen from under the water, with a school wheeling inside it. The purse line draws its foot shut, the winch hauls the bag up until the school boils, and then the net is let go and sinks back open. Every agent is a fish, and a blocked one is caught by the gills in the near wall.",
+  "depth": [
+    "The net is a full round wall, so the school passes behind its near mesh and in front of its far mesh.",
+    "You look up at the underside of the sea, which runs away over the boat's planked bottom.",
+    "Each fish is a solid body that bends as it swims and turns its flank to you as it comes round.",
+    "The foot closes first and the rest of the wall is drawn in after it, so the net becomes a bag."
+  ],
+  "beats": [["Net open", 0.6], ["Purse line taut", 2.6], ["Foot drawn in", 4.0], ["Hauled up", 6.2], ["School boils", 7.8], ["Let go", 9.2], ["Sinking open", 10.6]]
+}

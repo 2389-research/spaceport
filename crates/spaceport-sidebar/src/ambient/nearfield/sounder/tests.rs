@@ -1,192 +1,83 @@
-//! Sounder's frames against the handoff's own: its row of `counts.json`, and the
-//! promise its resize guidance makes — extra length buys adjacent sweeps rather
-//! than a taller fan.
-//!
-//! The dump `core.js`'s `compare.cjs` reads is the family's one, in
-//! `ambient::tests::parity`. What Sounder promises by itself — the counts and the
-//! shapes only its own index draws — is the tests beside it.
+//! Sounder's dive: a blade lights a spire as it crosses it and leaves it to fade,
+//! the ping is answered only once it has reached the ice, the pod keeps to its
+//! gap, and no two lamps on the rim touch.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+use super::super::tests::{shift, solid::keeps_to_budget};
+use super::*;
+use crate::ambient::{bench::solid::seen, nearfield::frame};
 
-use super::super::frame;
-use super::super::tests::support::{HANDOFF_COUNTS, ink};
-use super::super::tests::{Peaks, shift, uniform};
-use crate::ambient::draw::{Draw, Frame, Ink};
-use spaceport_client::protocol::AgentStatus;
+const QUIET: (f32, f32) = (0., 0.);
 
-/// Sounder's place in the handoff's order.
-const SOUNDER: usize = 1;
+fn at(share: f32, load: f32) -> Floe {
+    Floe::at(share, load, QUIET, (0, 226.))
+}
 
-/// Sounder's row of the handoff's `counts.json`: the most commands it draws, the
-/// quads, paths, strokes and fills among them, the points those paths are built
-/// from, and the longest path.
-const HANDOFF: [usize; 7] = HANDOFF_COUNTS[SOUNDER];
-
-/// The strict ceilings the slice holds the family to, whatever the handoff's own
-/// maxima: a study that crossed one of these would cost the sidebar more than a
-/// frame of it is worth.
-const CEILING: (usize, usize) = (2_000, 20_000);
-
-/// The range arcs each sweep carries, and the steps each one is cut into.
-const RANGES: usize = 7;
-const RANGE_STEPS: usize = 48;
-
-/// Every peak the handoff counts for Sounder, named in [`HANDOFF`]'s order,
-/// against the handoff's own and then against the ceilings.
 #[test]
-fn the_peaks_stay_within_the_handoffs_own_counts() {
-    let peaks = Peaks::of(SOUNDER, 4);
-    for (found, handoff, what) in [
-        (peaks.commands, HANDOFF[0], "commands"),
-        (peaks.quads, HANDOFF[1], "quads"),
-        (peaks.paths, HANDOFF[2], "paths"),
-        (peaks.strokes, HANDOFF[3], "strokes"),
-        (peaks.fills, HANDOFF[4], "fills"),
-        (peaks.vertices, HANDOFF[5], "vertices"),
-        (peaks.longest, HANDOFF[6], "longest path"),
-    ] {
-        assert!(
-            found <= handoff,
-            "{found} {what} against the handoff's {handoff}"
-        );
+fn a_frame_keeps_to_the_layers_budget() {
+    keeps_to_budget(1, 5_000, 24_000);
+}
+
+#[test]
+fn a_spire_lights_as_the_blade_crosses_it_and_then_fades() {
+    let floe = at(0.4, 0.);
+    let just = floe.fresh(floe.bearing() - 0.1);
+    let later = floe.fresh(floe.bearing() - 1.8);
+    let ahead = floe.fresh(floe.bearing() + 0.4);
+    assert!(
+        just > 0.8 && later < just && later > 0.,
+        "{just} then {later}"
+    );
+    assert_eq!(ahead, 0., "lit before the blade reached it");
+}
+
+#[test]
+fn a_busy_fleet_turns_a_second_blade() {
+    let behind = |load| {
+        let floe = at(0.4, load);
+        floe.fresh(floe.bearing() + 0.5 * TAU - 0.1)
+    };
+    assert!(behind(1.) > 0.5 && behind(0.) < 0.05);
+}
+
+#[test]
+fn the_ice_answers_only_once_the_ping_has_reached_it() {
+    let answer = |u| Floe::at(0.4, 0., (1., u), (0, 226.)).answered();
+    assert_eq!(answer(0.4), 0.);
+    assert!(answer(0.52) > 0.9);
+    assert_eq!(answer(0.9), 0.);
+}
+
+#[test]
+fn the_pod_and_the_floe_keep_to_the_room() {
+    for high in [252., 300., 400.] {
+        for step in 0..48 {
+            let floe = Floe::at(step as f32 / 48., 1., QUIET, (0, high));
+            let pod = seen(floe.pose.place(add(floe.hung(), [0., 0., 12.]))).0.1 as f32;
+            let far = seen(floe.under(1., -0.25 * TAU)).0.1 as f32;
+            assert!(
+                pod < 0.5 * high && far > -0.51 * high,
+                "{far}..{pod} in {high}"
+            );
+        }
     }
-    assert!(
-        peaks.commands < CEILING.0,
-        "{} commands against the {CEILING:?} ceiling",
-        peaks.commands
-    );
-    assert!(
-        peaks.vertices < CEILING.1,
-        "{} vertices against the {CEILING:?} ceiling",
-        peaks.vertices
-    );
 }
 
-/// The peaks are the handoff's own order, not a quiet walk of the matrix: a frame
-/// of Sounder draws well over half of what the handoff counts for it.
 #[test]
-fn the_matrix_reaches_the_handoffs_own_order_of_magnitude() {
-    let peaks = Peaks::of(SOUNDER, 8);
-    assert!(
-        peaks.commands * 2 > HANDOFF[0],
-        "{} commands is a narrower walk than the handoff's {}",
-        peaks.commands,
-        HANDOFF[0]
-    );
+fn no_two_lamps_touch() {
+    for n in [5, 13, 24, 40] {
+        let floe = at(0.3, 0.5);
+        let lamps: Vec<_> = (0..n).map(|j| seen(floe.lamp(j, n)).0).collect();
+        for (j, a) in lamps.iter().enumerate() {
+            for (k, b) in lamps.iter().enumerate().skip(j + 1) {
+                let apart = (a.0 - b.0).hypot(a.1 - b.1);
+                assert!(apart > 6., "{j} and {k} of {n} are {apart} apart");
+            }
+        }
+    }
 }
 
-/// The range arcs a frame draws: one fan of them per sweep.
-fn arcs(drawn: &Frame) -> usize {
-    drawn
-        .draws
-        .iter()
-        .filter(|draw| {
-            matches!(draw, Draw::Path { points, width, .. }
-                if *width > 0. && points.len() == RANGE_STEPS + 1)
-        })
-        .count()
-}
-
-/// The sweep a taller panel buys draws another fan of range arcs, and the range
-/// arcs come seven to a sweep: length adds adjacent soundings rather than a
-/// taller single fan.
 #[test]
-fn a_longer_sounding_cable_buys_another_sweep() {
-    let sidebar = arcs(&frame(SOUNDER, 232., 640., 3., &[], &shift(13)));
-    let taller = arcs(&frame(SOUNDER, 232., 900., 3., &[], &shift(13)));
-    assert_eq!(sidebar % RANGES, 0, "{sidebar} arcs are not whole fans");
-    assert_eq!(taller % RANGES, 0, "{taller} arcs are not whole fans");
-    assert_eq!(
-        taller / RANGES,
-        sidebar / RANGES + 1,
-        "the taller gap bought {} sweeps, not one more than {}",
-        taller / RANGES,
-        sidebar / RANGES
-    );
-}
-
-/// The sounding cable runs the whole machine, once, whatever the sweeps do.
-#[test]
-fn the_sounding_cable_runs_the_whole_machine() {
-    let drawn = frame(SOUNDER, 232., 640., 3., &[], &shift(13));
-    let cables = drawn
-        .draws
-        .iter()
-        .filter(|draw| {
-            matches!(draw, Draw::Path { points, .. } if points.len() == 2 && ink(draw) == Ink::Muted)
-        })
-        .count();
-    // Two-point muted strokes are the cable and the bearing scale round each
-    // fan; the cable is one of them, drawn before the first sweep.
-    assert!(cables > 1, "{cables} muted lines");
-    assert_eq!(ink(&drawn.draws[1]), Ink::Muted, "the cable is drawn first");
-}
-
-/// A blocked reading leaves its cut in the depth line: the blocked ink reaches
-/// the fan, and a room with nothing blocked draws none of it.
-#[test]
-fn a_blocked_reading_cuts_the_depth_line() {
-    let blocked = frame(
-        SOUNDER,
-        232.,
-        780.,
-        3.,
-        &[],
-        &uniform(20, AgentStatus::Blocked),
-    );
-    let idle = frame(
-        SOUNDER,
-        232.,
-        780.,
-        3.,
-        &[],
-        &uniform(20, AgentStatus::Idle),
-    );
-    let cuts = |drawn: &Frame| {
-        drawn
-            .draws
-            .iter()
-            .filter(|draw| ink(draw) == Ink::Blocked)
-            .count()
-    };
-    assert_eq!(cuts(&idle), 0, "an idle room drew a cut");
-    assert!(cuts(&blocked) > 0, "a blocked reading drew no cut");
-    assert_ne!(blocked, idle, "the census did not reach the fan");
-}
-
-/// The reveal is the second pulse: a working room sends one out and draws more
-/// light through it than a still one at the same instant.
-#[test]
-fn the_working_room_sends_a_second_pulse() {
-    let still = frame(
-        SOUNDER,
-        232.,
-        780.,
-        7.,
-        &[],
-        &uniform(20, AgentStatus::Idle),
-    );
-    let working = frame(
-        SOUNDER,
-        232.,
-        780.,
-        7.,
-        &[],
-        &uniform(20, AgentStatus::Working),
-    );
-    let light = |drawn: &Frame| {
-        drawn
-            .draws
-            .iter()
-            .skip(1)
-            .map(|draw| match draw {
-                Draw::Quad { alpha, .. } | Draw::Path { alpha, .. } => *alpha,
-            })
-            .sum::<f32>()
-    };
-    assert_ne!(still, working);
-    assert!(
-        light(&working) > light(&still),
-        "the pulse drew less light than the still room"
-    );
+fn a_longer_gap_opens_another_floe() {
+    let drawn = |h| frame(1, 232., h, 3., &[], &shift(13)).draws.len();
+    assert!(drawn(1_600.) > drawn(480.) + 500);
 }

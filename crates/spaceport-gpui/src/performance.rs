@@ -7,6 +7,8 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+#[path = "performance_ambient.rs"]
+mod ambient;
 #[cfg(target_os = "macos")]
 #[path = "performance_native.rs"]
 mod native;
@@ -103,6 +105,10 @@ pub fn start(handle: WindowHandle<SpaceportWindow>, cx: &mut App) {
     // AppKit termination can exit(0) inside cx.quit(), before main returns its
     // ExitCode. This daemon-free driver must exit explicitly on pass AND fail.
     smoke::EXIT_CODE.store(1, std::sync::atomic::Ordering::SeqCst);
+    if std::env::var_os("HERDR_PERF_AMBIENT").is_some() {
+        ambient::start(handle, cx);
+        return;
+    }
     let uncached = std::env::var_os("HERDR_PERF_UNCACHED").is_some();
     let budget = match std::env::var("HERDR_PERF_P95_MS") {
         Ok(value) => value.parse::<f64>().unwrap_or(f64::NAN),

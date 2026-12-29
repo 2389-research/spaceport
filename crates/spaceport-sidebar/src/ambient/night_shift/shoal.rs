@@ -1,185 +1,270 @@
-//! Shoal: a school of glass rays in a dark water column, one ray for each agent
-//! the fleet lists.
+//! Shoal: a school of glass rays wheeling round a column of dark water, one ray
+//! for each agent the fleet lists.
 //!
-//! A ray turns by banking its two articulated fins, so opposite banks reveal
-//! different lengths of the near and far membrane. Working rays beat both fins
-//! and trail light; a blocked ray folds its wings and carries two bars; a
-//! finished one trails a diamond. The formation changes depth and spacing with
-//! the water column it is given.
+//! The rays spiral about the column, so each passes in front of it and behind it
+//! once a loop. Halfway through, something far larger goes by in the deep: the
+//! school draws in, and a roll runs down it from ray to ray before it opens out
+//! again. Working rays beat their wings faster and trail a wake, a blocked one
+//! swims with its wings folded, and every ray carries its agent's mark on its
+//! back.
 
-use super::super::draw::{G, Ink};
-use super::super::stage::{self, TAU, sample};
-use super::bench::Bench;
-use super::support::{SIDES, count, ink, mark, peak, tinted_fill, tinted_path};
+use super::super::{
+    draw::{G, Ink, Part},
+    space::{Pose, Space, V3},
+    stage::{TAU, fract, hash, ramp},
+};
+use super::{
+    bench::Bench,
+    stand::{Lot, deck, finish, lots, token},
+    support::{SIDES, ink},
+};
+use core::f32::consts::PI;
+use spaceport_client::protocol::AgentStatus;
 
-/// The most rays a column lays out across, and the most columns it lays out
-/// down: a full fleet fills a square of marks rather than one long ribbon.
-const WIDE: f32 = 22.;
-
-/// The currents a column shows before the rays hide them.
-const CURRENTS: usize = 11;
-
-/// The motes of silt in the water, before the count grows with the column.
-const MOTES: f32 = 280.;
+/// The room one school is composed for, and the most a gap earns.
+const LOT: (f32, f32) = (250., 560.);
+const MOST: f32 = 3.;
+/// The radius the school wheels at, and the share it draws in by when it is
+/// startled.
+const WHEEL: f32 = 74.;
+const DRAWN_IN: f32 = 0.3;
+/// The turn between one ray and the next down the school: the golden angle, so no
+/// two are ever stacked.
+const TWIST: f32 = 2.4;
+/// When the roll starts at the top of the school, how much later it reaches the
+/// foot, and how long one ray takes over it.
+const ROLLS: f32 = 0.46;
+const PASSES: f32 = 0.2;
+const ROLL: f32 = 0.11;
+/// Half a ray's span, in its own units, and the steps a wing is drawn in.
+const SPAN: f32 = 23.;
+const PANELS: usize = 4;
 
 pub(super) fn plot(b: &Bench, g: &mut G) {
-    let (x_max, y_max) = (b.x, b.y);
-    let n = b.c.slots().len();
-    let cols = count(
-        (n as f32 * x_max / y_max).sqrt() + 0.65,
-        1.,
-        WIDE.min(n as f32),
-    );
-    let rows = (n as f32 / cols).ceil();
-    let dx = (2. * x_max - 22.) / cols;
-    let dy = (2. * y_max - 20.) / rows;
-    currents(b, g, x_max, y_max);
-    motes(b, g, x_max, y_max);
-    for j in 0..n {
-        ray(b, g, (j, n), (cols, rows), (dx, dy));
+    for lot in lots(b, LOT, MOST) {
+        let mut space = Space::behind(Vec::new());
+        water(&mut space, g.t, &lot);
+        leviathan(&mut space, g.t);
+        school(&mut space, g.t, &lot);
+        b.within(lot.at, 1.).show(g, space);
     }
 }
 
-/// The current lines the school swims in: eleven flows, a third of them in the
-/// muted ink, that thicken as the fleet takes up work.
-fn currents(b: &Bench, g: &mut G, x_max: f32, y_max: f32) {
-    for j in 0..CURRENTS {
-        let j = j as f32;
-        let flow = sample(46, |t, _| {
-            (
-                x_max * (2. * t - 1.),
-                y_max
-                    * (0.65 * (t * 4.4 + j * 0.21).sin() + 0.075 * (t * 17. + b.q).sin() - 0.24
-                        + j * 0.047),
-            )
-        });
-        let ink = if !(j as usize).is_multiple_of(3) {
-            Ink::Primary
-        } else {
-            Ink::Muted
+/// How a ray holds itself: how fast it beats, how far, and how high it carries
+/// its wings.
+#[derive(Clone, Copy)]
+struct Stroke {
+    beats: f32,
+    reach: f32,
+    folded: f32,
+}
+
+impl Stroke {
+    fn of(status: AgentStatus) -> Self {
+        let (beats, reach, folded) = match status {
+            AgentStatus::Blocked => (2., 0.08, 1.),
+            AgentStatus::Working => (9., 0.42, 0.),
+            AgentStatus::Idle => (4., 0.24, 0.),
+            AgentStatus::Done => (3., 0.3, 0.),
+            AgentStatus::Unknown => (3., 0.16, 0.),
         };
-        b.path(g, &flow, 0.058 + 0.16 * b.load, 0.73, ink);
+        Self {
+            beats,
+            reach,
+            folded,
+        }
     }
 }
 
-/// The silt in the water: fixed motes drifting on the loop, each with its own
-/// phase, so the column reads as water rather than as a grid.
-fn motes(b: &Bench, g: &mut G, x_max: f32, y_max: f32) {
-    // The handoff walks this count as a fraction of a mote, so the last one it
-    // starts is the one that turns it over: the loop runs to the ceiling.
-    let count = (58. + y_max * 0.4 + x_max * 0.3).min(MOTES).ceil() as usize;
-    for m in 0..count {
-        let m = m as i32;
-        let y = (2. * stage::hash(m, 8) - 1.) * y_max;
-        let x = (stage::hash(m, 4) * 2. - 1.) * x_max;
-        b.dot(
-            g,
-            (
-                x + (b.q + m as f32).sin() * 6.,
-                y + (2. * b.q + m as f32).cos() * b.load * 6.,
-            ),
-            1.3 + 0.8 * b.load,
-            0.12 + 0.21 * peak(f64::from(b.q) + f64::from(m)),
+/// Every ray of the school, the blocked ones highest.
+fn school(space: &mut Space, t: f32, lot: &Lot) {
+    let n = lot.c.total();
+    let size = ((464. * lot.half.1 / n.max(1) as f32).sqrt() / 52.).clamp(0.66, 2.1);
+    for (j, &status) in lot.c.slots().iter().enumerate() {
+        let down = (j as f32 + 0.5) / n as f32;
+        let pose = swimmer(t, j, down, 0.9 * lot.half.1 - 42.);
+        let stroke = Stroke::of(status);
+        let beat = stroke.beats * TAU * t + 1.7 * j as f32;
+        ray(space, &pose, size, (stroke, beat, PANELS), Some(status));
+        if status == AgentStatus::Working {
+            wake(space, &pose, size, fract(3. * t + hash(j as i32, 2)));
+        }
+        let back = Pose::FRONT.moved(pose.place([0., 0., 5. * size]));
+        token(space, &back, (5. * size).clamp(4.2, 8.), status, 1.);
+    }
+}
+
+/// Where ray `j`, `down` of the way to the foot of the school, is at `t`, and how
+/// it is heading.
+fn swimmer(t: f32, j: usize, down: f32, high: f32) -> Pose {
+    let startled = ramp(0.36, 0.5, t) * (1. - ramp(0.68, 0.92, t));
+    let angle = TWIST * j as f32 + TAU * t + 0.35 * (TAU * t).sin();
+    let r = WHEEL * (1. - DRAWN_IN * startled) * (0.86 + 0.28 * hash(j as i32, 9));
+    let level = high * (0.93 - 2. * down) + 6. * (2. * TAU * t + j as f32).sin();
+    let from = ROLLS + PASSES * down;
+    let roll = TAU * ramp(from, from + ROLL, t);
+    // The wheel is seen from just above its level, and each ray from well above
+    // its own, so its back and its mark are turned to the viewer all the way round.
+    let at = deck([0., 0., 0.], 0.3, 0.).place([r * angle.cos(), r * angle.sin(), level]);
+    deck(at, 0.95, 0.)
+        .turned([0., 0., 1.], angle + PI / 2.)
+        .turned([1., 0., 0.], roll - 0.24 - 0.2 * startled)
+}
+
+/// One ray, `size` times its own units: two wings that beat from the root out, a
+/// ridged back between them, its horns and its tail. One with no status is drawn
+/// in the figure's own ink.
+fn ray(
+    space: &mut Space,
+    pose: &Pose,
+    size: f32,
+    (stroke, beat, panels): (Stroke, f32, usize),
+    status: Option<AgentStatus>,
+) {
+    let skin = status.map_or(Ink::Primary, ink);
+    let put = |p: V3| pose.place([p[0] * size, p[1] * size, p[2] * size]);
+    for side in SIDES {
+        // A wing's leading and trailing edge, `out` of the way to its tip.
+        let edge = |out: f32| {
+            let lag = beat - 1.5 * out;
+            let bend = out.powf(1.5) * (stroke.reach * lag.sin() + 0.1);
+            let lift = bend * (1. - stroke.folded) + 1.15 * out * stroke.folded;
+            let y = side * (3. + (SPAN - 3.) * out * lift.cos());
+            let z = (SPAN - 3.) * out * lift.sin() + 1.5;
+            [
+                put([12. - 16. * out.powf(1.4), y, z]),
+                put([-10. + 5.5 * (PI * out).sin() + 4. * out, y, z]),
+            ]
+        };
+        let edges: Vec<[V3; 2]> = (0..=panels)
+            .map(|n| edge(n as f32 / panels as f32))
+            .collect();
+        for pair in edges.windows(2) {
+            space.sheet(
+                &[pair[0][0], pair[1][0], pair[1][1], pair[0][1]],
+                0.34,
+                skin,
+            );
+        }
+        let [lead, trail] = [0, 1].map(|e| edges.iter().map(|pair| pair[e]).collect::<Vec<V3>>());
+        space.line(&lead, 0.6, 1.5, Ink::Primary);
+        space.line(&trail, 0.42, 1., Ink::Primary);
+        for rib in edges.iter().skip(1).take(panels - 2) {
+            space.line(rib, 0.24, 0.8, Ink::Primary);
+        }
+        let horn = [
+            [12., 3. * side, 1.5],
+            [16., 3.6 * side, 1.],
+            [18., 2. * side, 0.],
+        ];
+        space.line(&horn.map(put), 0.52, 1.3, Ink::Primary);
+        let flank = [
+            put([13., 0., 2.4]),
+            put([4., 4.4 * side, 2.]),
+            put([-11., 0., 1.6]),
+            put([0., 0., 5.]),
+        ];
+        space.sheet(&flank, 0.4, skin);
+        let keel = [flank[0], flank[1], flank[2]];
+        space.line(&keel, 0.4, 0.9, Ink::Primary);
+    }
+    let tail: [V3; 7] = core::array::from_fn(|n| {
+        let back = n as f32 / 6.;
+        let swing = 5. * back * (beat - 3. * back).sin();
+        put([-11. - 25. * back, swing, 1.6 + 2. * back])
+    });
+    space.line(&tail, 0.5, 1.1, Ink::Primary);
+}
+
+/// The wake a working ray leaves off its wing tips.
+fn wake(space: &mut Space, pose: &Pose, size: f32, gone: f32) {
+    for side in SIDES {
+        let at = |back: f32| pose.place([-(8. + back) * size, 0.82 * side * SPAN * size, 1.]);
+        let start = 30. * gone;
+        space.line(
+            &[at(start), at(start + 11.)],
+            0.5 * (1. - gone),
+            1.1,
             Ink::Muted,
         );
     }
 }
 
-/// One ray: its tail, its two banked wings, the membrane over its body, and the
-/// mark its own agent's status is drawn as.
-fn ray(
-    b: &Bench,
-    g: &mut G,
-    (j, n): (usize, usize),
-    (cols, rows): (f32, f32),
-    (dx, dy): (f32, f32),
-) {
-    let row = (j as f32 / cols).floor();
-    let col = j as f32 % cols;
-    let k = b.c.slots().get(j).copied();
-    let working = k == Some(spaceport_client::protocol::AgentStatus::Working);
-    let blocked = k == Some(spaceport_client::protocol::AgentStatus::Blocked);
-    let x = dx * (col - (cols.min(n as f32 - row * cols) - 1.) * 0.5);
-    let y = dy * (row - (rows - 1.) * 0.5);
-    let u = stage::hash(j as i32, 3) * TAU;
-    let r = (dx * 0.54).min(dy * 0.48).min(74.) * (0.57 + 0.47 * stage::hash(j as i32, 26));
-    let heading =
-        -0.64 + 0.55 * (b.q + y * 0.017).sin() + 0.26 * u.cos() + 0.37 * (x * 0.027 + b.q).cos();
-    let cx = x + dx * (0.14 * (row * 1.7 + b.q).sin() + 0.085 * u.cos());
-    let cy = y + dy
-        * (0.19 * (col * 1.46 + row * 0.7 + b.q).sin()
-            + 0.09 * u.sin()
-            + 0.087 * b.sway(j as f32, 2));
-    let (sin, cos) = heading.sin_cos();
-    let pt = |a: f32, b: f32| (cx + r * (a * cos - b * sin), cy + r * (b * cos + a * sin));
-    let flap = if working {
-        0.37 * (3. * b.q + u).sin() + 0.24 * (5. * b.q + u).sin()
-    } else {
-        0.14 * (b.q + u).sin()
+/// The huge ray that crosses in the deep, there for the middle of the loop only.
+fn leviathan(space: &mut Space, t: f32) {
+    let gone = (t - 0.3) / 0.44;
+    if !(0. ..1.).contains(&gone) {
+        return;
+    }
+    let pose = deck(
+        [360. - 720. * gone, 50. - 70. * gone, -112.],
+        1.12,
+        PI - 0.12,
+    )
+    .turned([1., 0., 0.], 0.16 * (TAU * gone).sin());
+    let stroke = Stroke {
+        beats: 1.,
+        reach: 0.4,
+        folded: 0.,
     };
-    let tail = sample(9, |t, _| {
-        pt(
-            -0.19 - 1.15 * t,
-            0.25 * (t * 5. + u + b.q).sin() * (t * t) * (0.38 + b.load),
-        )
+    space.part(Part::Atmosphere, |space| {
+        ray(space, &pose, 5.6, (stroke, 2. * TAU * t, 9), None);
     });
-    tinted_path(b, g, &tail, 0.46, 0.95, k);
-    for s in SIDES {
-        let wing = if blocked { 0.43 } else { 0.85 } + s * flap * 0.58;
-        let fin = [
-            pt(0.82, 0.),
-            pt(0.47, s * 0.24),
-            pt(0.03, s * wing * 0.8),
-            pt(-0.58 - flap * 0.27, s * wing),
-            pt(-0.27, s * 0.44),
-            pt(-0.54, s * 0.15),
-            pt(-0.11, 0.),
-        ];
-        tinted_fill(b, g, &fin, if s < 0. { 0.18 } else { 0.105 }, k);
-        b.path(g, &fin, 0.33, 1.85, Ink::Primary);
-        tinted_path(b, g, &fin, 0.54, 1., k);
-        for m in 1..=3 {
-            let f = m as f32 / 4.;
-            tinted_path(
-                b,
-                g,
-                &[
-                    pt(0.49 - f * 0.48, s * 0.19 * f),
-                    pt(-0.1 - f * 0.39, s * wing * (0.78 + 0.2 * f)),
-                ],
-                0.27,
-                0.7,
-                k,
-            );
-        }
-        tinted_path(
-            b,
-            g,
-            &[pt(0.35, 0.), pt(-0.49, s * wing * 0.9)],
-            0.34,
-            0.82,
-            k,
-        );
-        if working {
-            b.line(g, pt(0.12, 0.), pt(-0.25, s * 0.48), 0.36, 0.88, Ink::Muted);
-        }
-    }
-    let body = [
-        pt(0.55, 0.),
-        pt(0.05, -0.24),
-        pt(-0.32, 0.),
-        pt(0.05, 0.24),
-        pt(0.55, 0.),
-    ];
-    b.path(g, &body, 0.46, 0.83, Ink::Primary);
-    if let Some(status) = k {
-        mark(b, g, (cx, cy), 5f32.min(r * 0.21), status, 1.);
-    }
-    b.dot(g, pt(0.59, 0.), 2.2, 0.6, Ink::Primary);
-    if working {
-        if let Some(status) = k {
-            b.light(g, tail[9], 3.5, 0.47, ink(status));
-        }
-        b.path(g, &tail, 0.45 * b.load, 1.15, Ink::Muted);
-    }
 }
+
+/// The water the school hangs in: its bright surface overhead, the shafts of
+/// light that come down through it, the column of bubbles they wheel about and
+/// the silt.
+fn water(space: &mut Space, t: f32, lot: &Lot) {
+    let q = TAU * t;
+    let high = lot.half.1;
+    space.part(Part::Atmosphere, |space| {
+        space.drape(
+            (8, 4),
+            |across, back| {
+                let (x, z) = (300. * (across - 0.5), 130. - 270. * back);
+                let swell = (0.04 * x + q).sin() + (0.05 * z - 2. * q).sin();
+                [x, -high * 0.86 + 4. * swell, z]
+            },
+            finish(Ink::Primary, 0.12, 0.17, 0.8),
+        );
+        for shaft in 0..4 {
+            let n = shaft as f32;
+            let x = -80. + 52. * n + 12. * (q + n).sin();
+            let z = -70. + 30. * (n % 2.);
+            let lit = 0.15 + 0.1 * (q + 2. * n).sin();
+            // Each shaft is lost a little more to the water at every step down.
+            const STEPS: usize = 5;
+            let across = |step: usize| {
+                let down = step as f32 / STEPS as f32;
+                let y = high * (1.7 * down - 0.86);
+                [[x + 26. * down, y, z], [x + 13. + 60. * down, y, z]]
+            };
+            for step in 0..STEPS {
+                let ([a, b], [c, d]) = (across(step), across(step + 1));
+                let left = 1. - step as f32 / STEPS as f32;
+                space.face(&[a, b, d, c], [-0.44, -0.6, 0.67], lit * left, Ink::Primary);
+            }
+        }
+        for n in 0..34 {
+            let rise = fract((1. + (n % 2) as f32) * t + hash(n, 21));
+            let angle = 5. * rise + TAU * hash(n, 22);
+            let r = 5. + 13. * hash(n, 23);
+            let at = [r * angle.cos(), high * (1. - 1.86 * rise), r * angle.sin()];
+            let a = 0.5 * ramp(0., 0.1, rise) * (1. - ramp(0.9, 1., rise));
+            space.dot(at, 1.2 + 1.9 * hash(n, 24), a, Ink::Muted);
+        }
+        for n in 0..70 {
+            let drift = 9. * (q + TAU * hash(n, 25)).sin();
+            let at = [
+                124. * (2. * hash(n, 26) - 1.) + drift,
+                high * (2. * hash(n, 27) - 1.) + 0.5 * drift,
+                90. * (2. * hash(n, 28) - 1.),
+            ];
+            space.dot(at, 1. + 0.8 * hash(n, 29), 0.3, Ink::Primary);
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests;

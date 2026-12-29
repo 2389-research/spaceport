@@ -1,0 +1,12 @@
+{
+  "id": "roost",
+  "name": "Roost",
+  "lede": "A line of poles marches away over the fields, and every agent is a bird on its wires. A gust comes up the line, the working birds go up with it, wheel round the pole and land where they started. Blocked birds never leave the wire.",
+  "depth": [
+    "The wires run from close by on the left to far away on the right, and each pole stands smaller than the last.",
+    "Birds are solid: a body, a fanned tail and two jointed wings that beat, bank and fold.",
+    "The flock passes in front of the moon and round behind the near pole.",
+    "The view turns a little, so the crossarms swing past one another."
+  ],
+  "beats": [["At roost", 0.4], ["Gust", 1.8], ["Going up", 2.8], ["Wheeling", 5.5], ["Coming in", 8.6], ["Home", 10.4]]
+}

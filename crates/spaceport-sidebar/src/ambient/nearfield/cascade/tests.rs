@@ -1,112 +1,113 @@
-//! Cascade's frames against the handoff's own: the peaks its `counts.json` records
-//! for Cascade, and the resize contract its `palette.json` names — the track count
-//! comes from the short edge, and the long edge buys hinges.
-//!
-//! The dump `core.js`'s `compare.cjs` reads is the family's one, in
-//! `ambient::tests::parity`. What Cascade promises by itself — the counts, the
-//! lanes and the lock a blocked agent keeps shut — is the tests beside it.
+//! Cascade's post: a letter lands on a lid as the lid kicks, a barred lid never
+//! moves, the reveal opens the stair from the top down, and every box has one
+//! agent at most.
 
-#![allow(clippy::unwrap_used, clippy::expect_used)]
-
-use super::super::frame;
-use super::super::tests::shift;
-use super::super::tests::support::{HANDOFF_COUNTS, counted, peaks_reach, peaks_within, unit};
+use super::super::tests::{shift, solid::keeps_to_budget};
 use super::*;
-use crate::ambient::draw::{Draw, Frame};
-use spaceport_client::protocol::AgentStatus;
+use crate::ambient::{
+    bench::solid::seen,
+    nearfield::frame,
+    space::{dot, sub},
+};
 use spaceport_settings::AmbientOrnaments;
 
-/// Cascade's place in the handoff's order.
-const CASCADE: usize = 8;
+/// The gaps a sidebar leaves: tall, shallow and very wide.
+const GAPS: [(f32, f32); 3] = [(116., 236.), (116., 100.), (480., 150.)];
+const FRAMES: usize = 1_440;
 
-/// Cascade's row of the handoff's `counts.json`: the most commands it draws, the
-/// quads, paths, strokes and fills among them, the points those paths are built
-/// from, and the longest path.
-const HANDOFF: [usize; 7] = HANDOFF_COUNTS[CASCADE];
-
-/// Every peak the handoff counts for Cascade, against the handoff's own row and
-/// then against the family's draw ceiling.
-#[test]
-fn the_peaks_stay_within_the_handoffs_own_counts() {
-    peaks_within(CASCADE, HANDOFF);
+fn at(share: f32, e: f64, u: f64, gap: (f32, f32)) -> Stair {
+    Stair::at(share, 0.6, Story { u, e, luxe: 1. }, gap, 13)
 }
 
-/// The peaks are the handoff's own order, not a quiet walk of the matrix.
 #[test]
-fn the_matrix_reaches_the_handoffs_own_order_of_magnitude() {
-    peaks_reach(CASCADE, HANDOFF);
+fn a_frame_keeps_to_the_layers_budget() {
+    keeps_to_budget(8, 3_600, 16_000);
 }
 
-/// Cascade's own resize contract: the lanes split the short edge, so a gap laid
-/// out either way holds lanes of the same width, and the long edge is spent on
-/// hinges down every lane.
+/// The lid under a letter is down as it lands and springs up behind it.
 #[test]
-fn the_lanes_split_the_short_edge_and_the_long_one_buys_hinges() {
-    let counted = counted();
-    let bench = |half| Bench::new(&counted, unit(), half, 1.);
-    let down = bench((116., 232.));
-    let across = bench((232., 116.));
-    // A count taken from the long edge would give these two gaps different lanes.
-    let lane = |laid: Bench| 2. * Stock::of(laid).wide / lanes(laid) as f64;
-    assert!(
-        (lane(down) - lane(across)).abs() < 1e-9,
-        "the lane's own width: {} against {}",
-        lane(down),
-        lane(across)
-    );
-    assert!(hinges(bench((116., 800.)), 3) > hinges(bench((116., 240.)), 3));
-    // A lane never holds fewer hinges than the agents standing on it need, and
-    // the handoff's own floor and ceiling hold whatever the room does.
-    assert_eq!(hinges(bench((116., 20.)), 1), 13);
-    assert_eq!(hinges(bench((116., 20_000.)), 5), 41);
-    // A panel that keeps none of its own detail holds the fewest lanes.
-    assert_eq!(lanes(Bench::new(&counted, unit(), (116., 232.), 0.)), 3);
-    assert_eq!(lanes(bench((116., 232.))), 5);
-}
-
-/// A blocked lock stays shut whatever the wave does, and the reveal stands the
-/// whole rank upright: the two halves of the face's own throw.
-#[test]
-fn a_blocked_lock_stays_shut() {
-    let counted = counted();
-    let bench = Bench::new(&counted, unit(), (116., 232.), 1.);
-    for phase in [0., 1.4, 3.9, 5.2] {
-        let q = phase;
-        assert_eq!(
-            open(bench, q, 0.4, 1, Some(AgentStatus::Blocked), 0.),
-            0.,
-            "a blocked lock opened at {phase}"
-        );
-        assert!(
-            open(bench, q, 0.4, 1, Some(AgentStatus::Idle), 1.) == 1.,
-            "the reveal did not stand the rank up at {phase}"
-        );
+fn a_lid_kicks_the_letter_that_lands_on_it() {
+    for step in 0..FRAMES {
+        let stair = at(step as f32 / FRAMES as f32, 0., 0., GAPS[0]);
+        for flight in 0..stair.flights {
+            for letter in stair.letters(flight) {
+                let (on, since) = (letter.floor(), letter - letter.floor());
+                if on < 0. || on >= stair.steps as f32 {
+                    continue;
+                }
+                let up = stair.lid(on as usize, flight, None);
+                if since < 0.02 {
+                    assert!(up < 0.1, "the lid was up already: {up}");
+                } else if (0.2..0.4).contains(&since) {
+                    assert!(up > 0.7 * KICK, "no kick at {since}: {up}");
+                }
+            }
+        }
     }
 }
 
-/// A longer lane draws more than a shorter one: what the extra hinges buy on the
-/// panel.
+/// One hop ends where the next begins, lying as flat as it left.
 #[test]
-fn a_longer_panel_draws_more_hinges() {
-    let drawn = |h| frame(CASCADE, 300., h, 3., &[], &shift(13));
-    assert!(paths(&drawn(900.)) > paths(&drawn(600.)));
+fn a_letter_goes_from_lid_to_lid_without_a_break() {
+    let stair = at(0.3, 0., 0., GAPS[0]);
+    let how = (20., 1.);
+    let landed = stair.flight((2., 1), 1., how);
+    let leaves = stair.flight((3., 1), 0., how);
+    let gap = sub(landed.at, leaves.at);
+    assert!(dot(gap, gap) < 1e-4, "{gap:?}");
+    assert!(dot(landed.facing(), leaves.facing()) > 0.999);
 }
 
-/// Ornaments off keeps the whole frame: every draw the study makes is the
-/// machine, so a config that turns the furniture off leaves the figure as drawn.
 #[test]
-fn ornaments_off_keeps_the_floor_and_the_figure() {
-    let drawn = frame(CASCADE, 232., 780., 3., &[], &shift(13));
+fn a_barred_lid_stays_shut() {
+    for step in 0..240 {
+        let stair = at(step as f32 / 240., 1., step as f64 / 240., GAPS[0]);
+        for place in 0..stair.steps {
+            assert_eq!(stair.lid(place, 1, Some(AgentStatus::Blocked)), 0.);
+        }
+    }
+}
+
+#[test]
+fn the_reveal_runs_down_the_stair_and_shuts_after_it() {
+    let lid = |u, step| at(0.42, 1., u, GAPS[0]).wave(step);
+    assert!(lid(0.36, 0) > 0.1 && lid(0.36, 8) < 0., "not from the top");
+    assert!(lid(1., 8) > 1., "the last lid is still open");
+}
+
+#[test]
+fn every_agent_has_a_box_of_its_own_in_the_gap() {
+    for gap in GAPS {
+        for n in [1, 13, 40] {
+            for step in 0..24 {
+                let story = Story {
+                    u: 0.,
+                    e: 0.,
+                    luxe: 1.,
+                };
+                let stair = Stair::at(step as f32 / 24., 0.5, story, gap, n);
+                let mut boxes: Vec<_> = (0..n).map(|j| stair.berth(j, n)).collect();
+                boxes.dedup();
+                assert_eq!(boxes.len(), n);
+                assert!(boxes.iter().all(|&b| b < stair.steps * stair.flights));
+                for j in 0..n {
+                    let (x, y) = seen(stair.mark(j, n)).0;
+                    let (wide, high) = (f64::from(gap.0) - 5., f64::from(gap.1) - 5.);
+                    assert!(
+                        x.abs() < wide && y.abs() < high,
+                        "{j} of {n} at {x}, {y} in {gap:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn ornaments_off_drops_only_the_scraps() {
+    let drawn = frame(8, 232., 780., 5., &[], &shift(13));
     let mut kept = drawn.clone();
     kept.retain_parts(AmbientOrnaments::None);
-    assert_eq!(kept, drawn);
-}
-
-/// The paths `drawn` holds.
-fn paths(drawn: &Frame) -> usize {
-    drawn
-        .draws
-        .iter()
-        .filter(|draw| matches!(draw, Draw::Path { .. }))
-        .count()
+    let dropped = drawn.draws.len() - kept.draws.len();
+    assert!(dropped > 0 && dropped <= 30, "{dropped}");
 }

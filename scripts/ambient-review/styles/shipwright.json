@@ -1,0 +1,12 @@
+{
+  "id": "shipwright",
+  "name": "Shipwright",
+  "lede": "A survey craft hangs in pieces over its own plan. Engines, wings, nose, fin, canopy and hatch slide home along their guides, each with a burst of sparks. The craft lights its engines and rolls right over in a trial burn, then comes apart again.",
+  "depth": [
+    "The hull, wings and engines are solids, and the craft shows its back, side and belly as it rolls.",
+    "The camera drops behind the engines for the burn, so the plumes come toward you.",
+    "The craft and its wings throw a shadow on the plan far below.",
+    "It reacts to machine load: the craft shudders, its engines never go out, and its seams weld and spark."
+  ],
+  "beats": [["In pieces", 0.4], ["Wings seat", 2.8], ["Canopy seats", 4.8], ["Whole", 5.7], ["Burn and roll", 7], ["Out of the roll", 8.8], ["Coming apart", 10.6]]
+}

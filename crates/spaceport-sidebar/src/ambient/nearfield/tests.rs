@@ -471,21 +471,21 @@ fn every_ported_study_sits_at_the_handoffs_own_index() {
     }
 }
 
-/// Ornaments off keeps the floor and the figure: every draw Ward makes is one of
-/// the two, so a config that turns the furniture off leaves its frame exactly as
-/// the study drew it.
+/// Ornaments off keeps the floor and the whole figure of every study, in the order
+/// it was drawn, and drops nothing but the haze round it.
 #[test]
 fn ornaments_off_keeps_the_floor_and_the_figure() {
-    let drawn = shot(STUDIES.len() - 1, 240., 900., 3., &[]);
-    let mut kept = drawn.clone();
-    kept.retain_parts(AmbientOrnaments::None);
-    assert_eq!(kept, drawn);
-    for draw in &kept.draws {
-        assert!(
-            matches!(draw.part(), Part::Floor | Part::Figure),
-            "{:?} survived ornaments off",
-            draw.part()
-        );
+    for i in ported() {
+        let drawn = shot(i, 240., 900., 3., &[]);
+        let mut kept = drawn.clone();
+        kept.retain_parts(AmbientOrnaments::None);
+        let (figure, haze): (Vec<_>, Vec<_>) = drawn
+            .draws
+            .into_iter()
+            .partition(|draw| matches!(draw.part(), Part::Floor | Part::Figure));
+        assert_eq!(kept.draws, figure, "{i}");
+        let tagged = haze.iter().all(|draw| draw.part() == Part::Atmosphere);
+        assert!(tagged, "{i} dropped more than its haze");
     }
 }
 
@@ -533,4 +533,5 @@ fn a_tiny_panel_or_gap_draws_without_panicking() {
 }
 
 mod census;
+pub(super) mod solid;
 pub(super) mod support;

@@ -1,10 +1,12 @@
-//! Switchyard's figure as the review app measures it: the same instant always
-//! draws the same frame, the figure keeps to the gap the rows leave, a gap too
-//! short for it keeps only the floor, and its peaks stay near the handoff's.
+//! Switchyard's figure: the same instant always draws the same frame, the figure
+//! keeps to the gap the rows leave, a gap too short for it keeps only the floor,
+//! and a frame keeps to the layer's budget. The exchange is checked as one: the
+//! half turn puts every packet where its new track begins, and no packet jumps.
 
 use super::super::frame;
 use super::*;
 use crate::ambient::draw::{Draw, Frame, Part};
+use crate::ambient::space::{dot, sub};
 use crate::ambient::{FLOOR, LOOP, MAX_ALPHA};
 
 /// The study's index in the review app's order.
@@ -224,40 +226,73 @@ fn the_whole_matrix_holds_every_rule() {
     }
 }
 
-#[test]
-fn the_peaks_stay_near_the_handoffs_own_counts() {
-    // `counts.json` in the handoff, at the neutral setting: the most this
-    // study draws in any of the review app's frames.
-    const PEAK_COMMANDS: usize = 657;
-    const QUADS: usize = 472;
-    const PATHS: usize = 185;
-    const POINTS: usize = 2535;
+/// How far apart two points of the stage are.
+fn apart(a: V3, b: V3) -> f32 {
+    let off = sub(a, b);
+    dot(off, off).sqrt()
+}
 
-    let (mut peak, mut quads, mut paths, mut points) = (0, 0, 0, 0);
-    for (w, h, bands) in gaps() {
-        for k in 0..96 {
-            let frame = drawn(w, h, k as f32 / 8., &bands);
-            let (mut strokes, mut vertices) = (0, 0);
-            for draw in &frame.draws {
-                if let Draw::Path { points, .. } = draw {
-                    strokes += 1;
-                    vertices += points.len();
-                }
-            }
-            peak = peak.max(frame.draws.len());
-            quads = quads.max(frame.draws.len() - strokes);
-            paths = paths.max(strokes);
-            points = points.max(vertices);
+/// A packet starts the loop in its own bank and ends it in the socket opposite,
+/// on the other hand, for the table has turned it round.
+#[test]
+fn every_packet_changes_places_with_the_one_opposite() {
+    let (began, ended) = (Yard::at(0., 0., 0.), Yard::at(1., 0., 0.));
+    for bank in 0..BANKS.len() {
+        for lane in lanes() {
+            let (leg, home) = ended.packet(bank, lane);
+            assert_eq!(leg, Leg::Leaving);
+            let (_, opposite) = began.packet(1 - bank, -lane);
+            let off = apart(home.at, opposite.at);
+            assert!(off < 0.5, "{bank}/{lane} ends {off} from its socket");
         }
     }
-    let near = |found: usize, handoff: usize| {
-        assert!(
-            (found as f32 - handoff as f32).abs() <= handoff as f32 * 0.25,
-            "{found} against the handoff's {handoff}"
-        );
-    };
-    near(peak, PEAK_COMMANDS);
-    near(quads, QUADS);
-    near(paths, PATHS);
-    near(points, POINTS);
+}
+
+/// Nothing jumps: not as a packet boards the table, rides it or leaves it.
+#[test]
+fn no_packet_jumps_between_two_ticks() {
+    const TICKS: usize = 1440;
+    for bank in 0..BANKS.len() {
+        for lane in lanes() {
+            for tick in 0..TICKS {
+                let at = |tick: usize| {
+                    let yard = Yard::at(tick as f32 / TICKS as f32, 0., 0.);
+                    yard.packet(bank, lane).1.at
+                };
+                let moved = apart(at(tick), at(tick + 1));
+                assert!(moved < 3., "{bank}/{lane} moved {moved} at {tick}");
+            }
+        }
+    }
+}
+
+/// The table turns only while it is clear of its well, with every packet aboard.
+#[test]
+fn the_table_turns_only_with_every_packet_aboard() {
+    let mut turning = 0;
+    for tick in 0..720 {
+        let t = tick as f32 / 720.;
+        let off = turn(t).abs().min((turn(t) - PI).abs());
+        if off < 0.12 {
+            continue;
+        }
+        turning += 1;
+        assert!(lift(t) > 0.9, "the table turns in its well at {t}");
+        let yard = Yard::at(t, 0., 0.);
+        for lane in lanes() {
+            assert_eq!(yard.packet(0, lane).0, Leg::Aboard, "{lane} at {t}");
+        }
+    }
+    assert!(turning > 80, "it turned for {turning} ticks");
+}
+
+/// A frame is rebuilt every tick, so what it may hold is bounded.
+#[test]
+fn a_frame_keeps_to_the_layers_budget() {
+    for (w, h, bands) in gaps() {
+        for k in 0..48 {
+            let count = drawn(w, h, k as f32 / 4., &bands).draws.len();
+            assert!(count <= 2_200, "{w}x{h} at {k}: {count} draws");
+        }
+    }
 }
