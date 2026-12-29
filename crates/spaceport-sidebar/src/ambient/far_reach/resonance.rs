@@ -12,7 +12,7 @@
 
 use super::{
     depth::{badge, fitted, glow, mix},
-    support::{Bay, bays},
+    support::{Bay, bays, crowded},
 };
 use crate::ambient::{
     bench::{Bench, show},
@@ -44,7 +44,9 @@ const DROP: (f32, f32, f32) = (0.5, 0.55, 0.7);
 const NEAR: f32 = 86.;
 
 pub(super) fn plot(g: &mut G, bench: Bench) {
-    for bay in bays(bench, 330., 2) {
+    let bays = bays(bench, 330., 2);
+    let crowded = crowded(bench, bays.len(), 24);
+    for bay in bays {
         let size = fitted(bench, &bay, (238., 282.));
         let room = if bench.down() >= bench.across() {
             bay.step
@@ -52,7 +54,10 @@ pub(super) fn plot(g: &mut G, bench: Bench) {
             2. * bench.down()
         } / size;
         let t = fract(g.t + 0.45 * bay.i as f32);
-        let field = Field::at(t, bench.load() as f32, room as f32);
+        let field = Field {
+            crowded,
+            ..Field::at(t, bench.load() as f32, room as f32)
+        };
         field.draw(g, bench.inset((bay.x, bay.y), size), bay);
     }
 }
@@ -66,6 +71,9 @@ struct Field {
     /// How high the coil's face hangs over the pool, and its carriage over that.
     coil: f32,
     carriage: f32,
+    /// Whether the pickups are so many that the field and its scale are drawn with
+    /// every other line.
+    crowded: bool,
 }
 
 /// One spike: where it stands from the middle of the pool, and which ring it is
@@ -112,7 +120,13 @@ impl Field {
                 .turned([0., 1., 0.], 0.2 * (q + 2.).sin()),
             coil: mix(NEAR + 26. + 0.36 * spare, NEAR, down),
             carriage,
+            crowded: false,
         }
+    }
+
+    /// How many of the field's lines and its scale's ticks one is drawn for.
+    fn every(&self) -> usize {
+        if self.crowded { 2 } else { 1 }
     }
 
     /// A point `up` over the pool.
@@ -220,14 +234,14 @@ impl Field {
             for n in 0..3 {
                 let r = 84. + 22. * n as f32;
                 space.curve(
-                    (40, 5),
+                    (40, 10),
                     |f| self.ring(r, TAU * f, -46.),
                     0.5,
                     1.,
                     Ink::Muted,
                 );
             }
-            for n in 0..20 {
+            for n in (0..20).step_by(self.every()) {
                 let angle = TAU * n as f32 / 20.;
                 let ray = [84., 128.].map(|r| self.ring(r, angle, -46.));
                 space.line(&ray, 0.4, 1., Ink::Muted);
@@ -235,7 +249,7 @@ impl Field {
         });
         space.part(Part::Hud, |space| {
             let read = clamp(self.power() * (0.8 + 0.2 * (9. * TAU * self.t).sin() * self.load));
-            for n in 0..36 {
+            for n in (0..36).step_by(self.every()) {
                 let f = n as f32 / 35.;
                 let angle = mix(-0.36, 0.36, f) * TAU;
                 let lit = f <= read && read > 0.01;
@@ -267,7 +281,13 @@ impl Field {
         ];
         space.lathe(&up, &bowl, 20, Self::finish(Ink::Primary, 0.2, 0.34));
         for (r, a) in [(RIM + 2., 0.62), (RIM - 4., 0.5)] {
-            space.curve((40, 5), |f| self.ring(r, TAU * f, 4.), a, 1.6, Ink::Primary);
+            space.curve(
+                (40, 10),
+                |f| self.ring(r, TAU * f, 4.),
+                a,
+                1.6,
+                Ink::Primary,
+            );
         }
     }
 
@@ -292,7 +312,7 @@ impl Field {
             // A crest catches the light and a trough loses it.
             let a = 0.24 + 0.1 * clamp(up.abs() / 3.) + 0.07 * up.clamp(0., 5.);
             space.curve(
-                (36, 9),
+                (36, 12),
                 |f| self.ring(r, TAU * f, up),
                 a,
                 1.1 + 0.16 * up.max(0.),
@@ -405,7 +425,7 @@ impl Field {
             let r = mix(9., 6., slack) + 3. * (PI * f).sin();
             self.p(r * angle.cos(), mix(face + 50., head, f), r * angle.sin())
         };
-        space.curve((90, 15), cable, 0.55, 1.6, Ink::Muted);
+        space.curve((90, 30), cable, 0.55, 1.6, Ink::Muted);
         space.block(&self.view.moved([0., -head - 4., 0.]), [30., 5., 14.], iron);
     }
 
@@ -417,7 +437,7 @@ impl Field {
             return;
         }
         space.part(Part::Atmosphere, |space| {
-            for n in 0..12 {
+            for n in (0..12).step_by(self.every()) {
                 let angle = TAU * (n as f32 / 12. + self.t / 6.);
                 for (shell, wide, foot) in [(0, 46., 40.), (1, 84., 74.)] {
                     let from = if shell == 0 { 10. } else { 36. };
@@ -433,7 +453,7 @@ impl Field {
                         self.ring(r, angle, up)
                     };
                     let hum = 0.8 + 0.2 * (9. * TAU * self.t + n as f32).sin();
-                    space.curve((12, 6), at, 0.34 * live * hum, 1., Ink::Muted);
+                    space.curve((12, 12), at, 0.34 * live * hum, 1., Ink::Muted);
                     let f = fract(7. * self.t + hash(n, 3 + shell));
                     space.dot(at(f), 2.6, 0.9 * live * (PI * f).sin(), Ink::Muted);
                 }

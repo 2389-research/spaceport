@@ -12,7 +12,7 @@
 
 use super::{
     depth::{badge, fitted, glow, mix},
-    support::{Bay, bays},
+    support::{Bay, bays, crowded},
 };
 use crate::ambient::{
     bench::{Bench, show},
@@ -38,7 +38,9 @@ const SLICES: usize = 40;
 const GRAINS: i32 = 80;
 
 pub(super) fn plot(g: &mut G, bench: Bench) {
-    for bay in bays(bench, 340., 2) {
+    let bays = bays(bench, 340., 2);
+    let crowded = crowded(bench, bays.len(), 12);
+    for bay in bays {
         let size = fitted(bench, &bay, (216., 286.));
         let room = if bench.down() >= bench.across() {
             bay.step
@@ -47,7 +49,10 @@ pub(super) fn plot(g: &mut G, bench: Bench) {
         } / size;
         // The loop opens with the glass already running.
         let t = fract(g.t + 0.06 + 0.45 * bay.i as f32);
-        let mill = Mill::at(t, bench.load() as f32, room as f32);
+        let mill = Mill {
+            crowded,
+            ..Mill::at(t, bench.load() as f32, room as f32)
+        };
         mill.draw(g, bench.inset((bay.x, bay.y), size), bay);
     }
 }
@@ -92,6 +97,8 @@ struct Mill {
     load: f32,
     /// Half the glass's length.
     half: f32,
+    /// Whether the cups are too many to draw in full.
+    crowded: bool,
     view: Pose,
     /// How far the glass has been thrown over, and the pose that gives it: its
     /// own Z runs up the glass.
@@ -115,6 +122,7 @@ impl Mill {
             t,
             load,
             half,
+            crowded: false,
             view,
             thrown,
             glass: view.turned([1., 0., 0.], 0.5 * PI + PI * thrown + rock),
@@ -207,7 +215,7 @@ impl Mill {
                     let (sin, cos) = (TAU * f).sin_cos();
                     self.p([r * cos, foot + 6., 0.8 * r * sin])
                 };
-                space.curve((40, 5), round, 0.5, 1., Ink::Muted);
+                space.curve((40, 10), round, 0.5, 1., Ink::Muted);
             }
             for n in 0..16 {
                 let (sin, cos) = (TAU * n as f32 / 16.).sin_cos();
@@ -283,7 +291,7 @@ impl Mill {
         // Placed evenly about the axle, so the cage is the same thrown over.
         for angle in [PI / 3., PI, 5. * PI / 3.] {
             let rod = |f: f32| self.within(1., f, 48., angle);
-            space.curve((8, 1), |f| rod(2. * f - 1.), 0.6, 2.6, Ink::Primary);
+            space.curve((8, 2), |f| rod(2. * f - 1.), 0.6, 2.6, Ink::Primary);
             for f in [-0.5, 0.5] {
                 space.dot(rod(f), 5., 0.6, Ink::Primary);
             }
@@ -323,7 +331,7 @@ impl Mill {
                     let middle = self.within(side, f, 0., 0.);
                     add(middle, scale(out, hand * (bore(f) + 1.2)))
                 };
-                space.curve((24, 6), outline, 0.85 * side_on, 1.7, Ink::Muted);
+                space.curve((24, 8), outline, 0.85 * side_on, 1.7, Ink::Muted);
             }
             let gleam = |f: f32| {
                 let u = mix(0.42, 0.86, f);
@@ -333,7 +341,7 @@ impl Mill {
                     add(scale(out, -0.68 * bore(u)), [0., 0., 0.66 * bore(u)]),
                 )
             };
-            space.curve((8, 2), gleam, 0.6 * side_on, 2.6, Ink::Muted);
+            space.curve((8, 4), gleam, 0.6 * side_on, 2.6, Ink::Muted);
             for u in [0.3, 0.62, 0.98] {
                 let ring = self.glass.moved([0., 0., side * u * self.half]);
                 space.arc(&ring, (bore(u) + 1., 0.), (0., TAU), 0.3, 0.9, Ink::Muted);
@@ -531,14 +539,13 @@ impl Mill {
             (1.16 * size, 1.8 * size),
         ];
         // A crowd's cups are seen small, so they keep only their sides.
-        let crowded = n > 16;
-        let (profile, sides) = if crowded {
-            (&full[1..3], 6)
+        let (profile, sides) = if self.crowded {
+            (&full[1..3], 5)
         } else {
             (&full[..], 10)
         };
         space.lathe(&up, profile, sides, tin);
-        if heap > 0.05 && !crowded {
+        if heap > 0.05 && !self.crowded {
             let brim = 1.7 * size;
             let pile = [
                 (size, brim),

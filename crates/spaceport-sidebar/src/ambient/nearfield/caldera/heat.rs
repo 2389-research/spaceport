@@ -56,10 +56,13 @@ impl Crater {
                 self.lightning(space);
             });
         }
-        match self.news {
-            Some((AgentStatus::Done, age)) => self.fountain(space, age),
-            Some((AgentStatus::Blocked, age)) => self.alarm(space, age),
-            _ => {}
+        // One of each at a time: a second would fill the lake or the mountain.
+        let latest = |status| self.news.of(status).next();
+        if let Some(age) = latest(AgentStatus::Done) {
+            self.fountain(space, age);
+        }
+        if let Some(age) = latest(AgentStatus::Blocked) {
+            self.alarm(space, age);
         }
     }
 

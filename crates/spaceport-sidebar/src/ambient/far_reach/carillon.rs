@@ -63,6 +63,8 @@ struct Tower {
     /// How many small bells hang, and the tiers they hang on.
     n: usize,
     tiers: usize,
+    /// Whether the towers of the panel hang a crowd between them.
+    crowded: bool,
     pose: Pose,
 }
 
@@ -84,6 +86,7 @@ impl Tower {
             cast,
             n,
             tiers,
+            crowded: berth.bench.marks().len() > 24,
             pose: Pose::FRONT
                 .turned([1., 0., 0.], 0.2 + 0.05 * (q + 0.7).sin())
                 .turned([0., 1., 0.], 0.3 * q.sin()),
@@ -244,7 +247,7 @@ impl Tower {
         let from = self.pose.place([72., self.beam(), -r]);
         let foot = self.pose.place([72., self.tall - 16. + drawn, -r]);
         let at = |f: f32| [0, 1, 2].map(|k| mix(from[k], foot[k], f));
-        space.curve((8, 1), at, 0.45, 1.2, Ink::Muted);
+        space.curve((8, 4), at, 0.45, 1.2, Ink::Muted);
         for knot in 0..4 {
             let f = 0.94 - 0.02 * knot as f32;
             space.dot(at(f), 4., 0.55, Ink::Muted);
@@ -353,12 +356,11 @@ impl Tower {
         space.lathe(&pose, &cast, sides, finish(Ink::Primary, 0.24, 0.5, 1.));
         let cord = [pose.place([0., 0., 1.6 * r]), self.tag(j)];
         space.line(&cord, 0.46, 1., Ink::Muted);
-        space.line(
-            &[pose.at, pose.place([0., 0., -0.16 * r])],
-            0.5,
-            1.6,
-            Ink::Muted,
-        );
+        // In a crowd the loop it hangs by is too small to see.
+        if !self.crowded {
+            let hanger = [pose.at, pose.place([0., 0., -0.16 * r])];
+            space.line(&hanger, 0.5, 1.6, Ink::Muted);
+        }
     }
 
     /// The hoops each stroke throws down the tower, widening as they fall.
@@ -384,7 +386,8 @@ impl Tower {
     /// Dust shaken from the beams at every stroke, and the light it hangs in.
     fn motes(&self, space: &mut Space) {
         space.part(Part::Atmosphere, |space| {
-            for n in 0..34 {
+            let motes = if self.crowded { 14 } else { 34 };
+            for n in 0..motes {
                 let seed = |k: i32| hash(n + 50 * self.i as i32, k + 3);
                 let fall = fract(seed(1) + self.t);
                 let at = [

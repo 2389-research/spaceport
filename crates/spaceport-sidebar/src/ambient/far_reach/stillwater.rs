@@ -293,7 +293,11 @@ impl Pool {
         let most = if self.packed() { 18 } else { 32 };
         let across = ((self.wide / 8.) as usize).clamp(14, most);
         // A crowd's lamps take the room in the frame's budget a row would.
-        let rows = if self.n > 20 { 15 } else { 16 };
+        let rows = match self.n {
+            0..=20 => 16,
+            21..=30 => 15,
+            _ => 12,
+        };
         let along = ((self.long / 8.) as usize).clamp(12, rows);
         let at = |u: f32, v: f32| {
             let (x, y) = (self.wide * (2. * u - 1.), self.long * (2. * v - 1.));
@@ -575,7 +579,8 @@ impl Pool {
                     space.sheet(&wall, a * breath, Ink::Muted);
                 }
             }
-            for n in 0..20 {
+            let motes = if self.n > 30 { 10 } else { 20 };
+            for n in 0..motes {
                 let seed = |k: i32| hash(n, k + 70);
                 let fall = fract(seed(1) + self.t);
                 let turn = TAU * (seed(2) + self.t);

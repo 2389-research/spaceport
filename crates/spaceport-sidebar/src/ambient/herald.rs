@@ -1,8 +1,9 @@
 //! The moment an agent changes state, on the mark a study draws it as: rings go
 //! out from the mark in its new ink, and work that finished or began throws
 //! sparks. A study marks a count and never a particular agent, so the moment is
-//! shown on the last mark of the state the agent came to, which is the one the
-//! change added.
+//! shown on the last marks of the state the agents came to, which are the ones the
+//! changes added. Each state's changes are marked apart, so work that finishes
+//! never hides an agent that blocks.
 //!
 //! It is drawn where the mark is, over the figure, and says nothing the mark
 //! does not say already.

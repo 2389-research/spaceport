@@ -29,12 +29,19 @@ const TURNED: f32 = 0.34;
 /// The steps a firefly's trail is drawn in, and how much of the loop it spans.
 const TRAIL: usize = 12;
 const TAIL: f32 = 0.13;
+/// The most fireflies whose reeds are drawn with their blades, in a sidebar and in
+/// a wider panel.
+const BLADED: (usize, usize) = (12, 24);
 
 pub(super) fn plot(g: &mut G, bench: Bench) {
     let marks = bench.marks();
     let n = marks.len();
     let half = (bench.across() as f32, bench.down() as f32);
-    let fen = Fen::at(g.t, bench.load() as f32, half, n);
+    let most = if bench.narrow() { BLADED.0 } else { BLADED.1 };
+    let fen = Fen {
+        bladed: n <= most,
+        ..Fen::at(g.t, bench.load() as f32, half, n)
+    };
     let mut space = Space::behind(Vec::new());
     fen.shore(&mut space);
     fen.water(&mut space);
@@ -64,6 +71,8 @@ struct Fen {
     load: f32,
     half: (f32, f32),
     n: usize,
+    /// Whether the reeds the blocked land on are drawn with their blades.
+    bladed: bool,
     /// How far below the eye the water lies.
     water: f32,
     /// The slow turn of the view over the marsh.
@@ -86,6 +95,7 @@ impl Fen {
             load,
             half,
             n,
+            bladed: true,
             water: 0.56 * half.1,
             view: Pose::FRONT
                 .moved([0., 0., -90.])
@@ -409,7 +419,7 @@ impl Fen {
     fn light(&self, space: &mut Space, j: usize, at: V3, status: AgentStatus) {
         let ink = status_ink(status);
         if status == AgentStatus::Blocked {
-            self.reed(space, self.landed(j), self.n <= 24);
+            self.reed(space, self.landed(j), self.bladed);
         }
         if matches!(status, AgentStatus::Working | AgentStatus::Done) {
             let steps = if self.n > 24 { TRAIL / 2 } else { TRAIL };

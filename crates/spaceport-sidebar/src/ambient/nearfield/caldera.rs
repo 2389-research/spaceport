@@ -17,10 +17,10 @@ use crate::ambient::{
         solid::{badge, fitted, glow, mix, seen},
     },
     draw::{G, Ink, Part},
+    fleet::News,
     space::{Cover, Finish, Pose, Space, V3, add, cross, dot, round, scale, sub, unit},
     stage::{TAU, clamp, fract, hash, ramp},
 };
-use spaceport_client::protocol::AgentStatus;
 
 mod heat;
 
@@ -86,10 +86,10 @@ pub(super) fn plot(g: &mut G, bench: Bench) {
 struct Crater {
     t: f32,
     load: f32,
-    /// How hard the machines are working, from 0 to 1, and the state an agent just
-    /// came to with the seconds since.
+    /// How hard the machines are working, from 0 to 1, and the agents that just
+    /// changed state.
     heat: f32,
-    news: Option<(AgentStatus, f32)>,
+    news: News,
     /// The craters that share what the heat throws up.
     craters: usize,
     /// How far the creature has reared up, and how far through the reveal it is.
@@ -110,7 +110,7 @@ impl Crater {
             t: fract(t + 0.31 * i as f32),
             load,
             heat: 0.,
-            news: None,
+            news: News::default(),
             craters: 1,
             rear,
             u,
@@ -258,7 +258,7 @@ impl Crater {
             }
         }
         // Slabs of crust that turn with the lake.
-        for n in 0..11 {
+        for n in (0..11).step_by(self.craters) {
             let seed = |k: i32| hash(n + 20 * self.i as i32, k + 5);
             let bearing = TAU * (seed(1) + self.t);
             let r = LAKE * mix(0.3, 0.86, seed(2).sqrt());
@@ -297,8 +297,12 @@ impl Crater {
         for n in 0..STEPS {
             let cell = [at(n, -1.), at(n, 1.), at(n + 1, 1.), at(n + 1, -1.)];
             space.sheet(&cell, 0.25, Ink::Muted);
-            space.line(&[cell[0], cell[3]], 0.6, 1.6, Ink::Muted);
-            space.line(&[cell[1], cell[2]], 0.6, 1.6, Ink::Muted);
+        }
+        for n in (0..STEPS).step_by(3) {
+            for bank in [-1., 1.] {
+                let run = [n, n + 1, n + 2, n + 3].map(|n| at(n, bank));
+                space.line(&run, 0.6, 1.6, Ink::Muted);
+            }
         }
         // Threads of brighter fire, each in a lane of its own.
         for n in 0..16 {
@@ -521,7 +525,7 @@ impl Crater {
         if gape <= 0.01 {
             return;
         }
-        for n in 0..38 {
+        for n in (0..38).step_by(self.craters) {
             let seed = |k: i32| hash(n, k + 60);
             let f = fract(seed(1) + 14. * self.t);
             let spread = 0.5 * seed(2).sqrt();
@@ -635,7 +639,8 @@ impl Crater {
     /// Embers going up from the lake.
     fn embers(&self, space: &mut Space) {
         space.part(Part::Atmosphere, |space| {
-            for n in 0..24 {
+            // Craters that share a panel share its shapes.
+            for n in (0..24).step_by(self.craters) {
                 let seed = |k: i32| hash(n + 40 * self.i as i32, k + 90);
                 let up = fract(seed(1) + self.t * (1 + n % 3) as f32);
                 let r = LAKE * seed(2).sqrt() * (1. + 0.6 * up);

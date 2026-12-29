@@ -18,12 +18,19 @@ const STATES: [AgentStatus; 5] = [
 ];
 
 fn agents(count: usize) -> Fleet {
+    let states: Vec<AgentStatus> = STATES.iter().copied().cycle().take(count).collect();
+    fleet_of(&states)
+}
+
+fn fleet_of(states: &[AgentStatus]) -> Fleet {
     Fleet::new(
-        (0..count)
-            .map(|n| Creature {
+        states
+            .iter()
+            .enumerate()
+            .map(|(n, &status)| Creature {
                 endpoint: "local".into(),
                 pane: format!("p{n}").into(),
-                status: STATES[n % STATES.len()],
+                status,
             })
             .collect(),
     )
@@ -313,16 +320,72 @@ fn a_load_that_is_no_share_is_held_to_one() {
 }
 
 #[test]
-fn the_latest_change_is_the_one_a_figure_marks() {
-    let fleet = agents(3).among(Surroundings {
+fn changes_are_heard_by_state_latest_first() {
+    let states = [
+        AgentStatus::Done,
+        AgentStatus::Blocked,
+        AgentStatus::Done,
+        AgentStatus::Idle,
+    ];
+    let changed = |age| turn(Some(AgentStatus::Working), age);
+    let fleet = fleet_of(&states).among(Surroundings {
         load: 0.,
-        turns: vec![
-            turn(Some(AgentStatus::Working), 2.),
-            None,
-            turn(Some(AgentStatus::Blocked), 0.5),
-        ],
+        turns: vec![changed(2.), changed(1.), changed(0.5), None],
     });
-    assert_eq!(fleet.mood().news, Some((AgentStatus::Working, 0.5)));
+    let news = fleet.mood().news;
+    assert_eq!(news.of(AgentStatus::Done).collect::<Vec<_>>(), [0.5, 2.]);
+    assert_eq!(news.of(AgentStatus::Blocked).collect::<Vec<_>>(), [1.]);
+    assert_eq!(news.of(AgentStatus::Idle).count(), 0);
+
+    let turns = (0..9).rev().map(|n| changed(0.1 * n as f32)).collect();
+    let crowd = fleet_of(&[AgentStatus::Done; 9]).among(Surroundings { load: 0., turns });
+    let heard: Vec<f32> = crowd.mood().news.of(AgentStatus::Done).collect();
+    assert_eq!(heard, [0., 0.1, 0.2], "a crowd is heard by its latest");
+}
+
+/// How many shapes the changes of `states` add to a frame of `style`, each agent
+/// having come to its state the seconds ago that `ages` says.
+fn added(style: Ambient, states: &[AgentStatus], ages: &[Option<f32>]) -> usize {
+    let fleet = fleet_of(states);
+    let calm = drawn(style, &fleet, 3.).draws.len();
+    let turns = ages
+        .iter()
+        .map(|age| age.and_then(|age| turn(Some(AgentStatus::Working), age)))
+        .collect();
+    let changed = fleet.among(Surroundings { load: 0., turns });
+    drawn(style, &changed, 3.).draws.len() - calm
+}
+
+/// Work that finishes as another agent blocks leaves both to be seen, whichever
+/// the daemon lists first and whichever came a little before the other.
+#[test]
+fn no_change_hides_another() {
+    let (done, blocked, busy) = (
+        AgentStatus::Done,
+        AgentStatus::Blocked,
+        AgentStatus::Working,
+    );
+    for style in marking().chain([Ambient::Weather]) {
+        for states in [
+            [busy, done, blocked, busy, busy],
+            [busy, blocked, done, busy, busy],
+            [busy, done, done, busy, busy],
+            [busy, blocked, blocked, busy, busy],
+        ] {
+            for (first, second) in [(0.5, 0.5), (0.5, 0.9), (0.9, 0.5)] {
+                let one = added(style, &states, &[None, Some(first)]);
+                let other = added(style, &states, &[None, None, Some(second)]);
+                let both = added(style, &states, &[None, Some(first), Some(second)]);
+                let what = format!("{style:?}: {states:?} {first} and {second} s ago");
+                assert!(one > 0 && other > 0, "{what}: {one} and {other}");
+                // Caldera's mountain answers only the latest of each state, so two
+                // alike add less there than they do apart.
+                if style != Ambient::Caldera || states[1] != states[2] {
+                    assert_eq!(both, one + other, "{what}");
+                }
+            }
+        }
+    }
 }
 
 #[test]

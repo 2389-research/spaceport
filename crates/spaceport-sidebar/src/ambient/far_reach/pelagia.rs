@@ -227,7 +227,7 @@ impl Jelly {
             } else {
                 (0.36, 0.9, Ink::Primary)
             };
-            space.curve((15, 3), at, a, width, ink);
+            space.curve((15, 5), at, a, width, ink);
             // A stinging bead runs down each one with the stroke.
             let bead = at(fract(self.stroke() + seed(4)));
             space.dot(bead, 2.2, 0.55, Ink::Muted);

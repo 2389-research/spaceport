@@ -20,6 +20,18 @@ pub(super) struct Bay<'a> {
     pub(super) marks: Slice<'a>,
 }
 
+/// Whether agents are drawn plainly, given the `modules` that share them. One
+/// module draws sixteen in full; several in a sidebar draw `shared` between them,
+/// since each has a figure of its own to pay for.
+pub(super) fn crowded(bench: Bench, modules: usize, shared: usize) -> bool {
+    let agents = bench.marks().len();
+    if modules > 1 && bench.narrow() {
+        agents > shared
+    } else {
+        agents.div_ceil(modules) > 16
+    }
+}
+
 /// The `2*along/pitch` modules a gap's long axis holds, `max` at most and one at
 /// least: each takes its own [`Bay::marks`], so a fleet is shared out between
 /// them and never copied.

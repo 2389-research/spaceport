@@ -218,9 +218,9 @@ pub struct G<'a> {
     pub stage: Stage,
     /// What the figure may react to beside the loop.
     pub mood: Mood,
-    /// The marks still to be drawn before the one that just changed: see
+    /// The marks of each state still to be drawn, by the state's own number: see
     /// [`G::hear`].
-    until: usize,
+    left: [usize; 5],
     /// The panel's width in panel pixels, which a rect is clipped against.
     w: f32,
     /// The part every draw made right now carries, which [`G::part`] sets for
@@ -255,7 +255,7 @@ impl<'a> G<'a> {
             unit_h: stage.room / stage.scale_y,
             stage,
             mood: Mood::default(),
-            until: 0,
+            left: [0; 5],
             w,
             part: Part::Figure,
             out,
@@ -266,24 +266,19 @@ impl<'a> G<'a> {
     /// Has the figure react to `mood`, with `census` the marks it will draw.
     pub(super) fn hear(&mut self, mood: Mood, census: &Census) {
         self.mood = mood;
-        self.until = mood.news.map_or(0, |(status, _)| {
-            census
-                .slots()
-                .iter()
-                .filter(|&&slot| slot == status)
-                .count()
-        });
+        self.left = [0; 5];
+        for &status in census.slots() {
+            self.left[status as usize] += 1;
+        }
     }
 
     /// Told of each agent's mark as it is drawn, in `status`: the seconds since its
-    /// change when it is the mark of the agent that just changed.
+    /// change when it is the mark of an agent that just changed. The last mark of
+    /// a state is its latest change, the one before it the change before.
     pub(super) fn heard(&mut self, status: AgentStatus) -> Option<f32> {
-        let (changed, age) = self.mood.news?;
-        if changed != status || self.until == 0 {
-            return None;
-        }
-        self.until -= 1;
-        (self.until == 0).then_some(age)
+        let left = &mut self.left[status as usize];
+        *left = left.checked_sub(1)?;
+        self.mood.news.of(status).nth(*left)
     }
 
     /// `body` with every draw it makes carrying `part`, so a study or a

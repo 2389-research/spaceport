@@ -87,8 +87,34 @@ pub(super) const NEWS: f32 = 4.;
 pub struct Mood {
     /// [`Surroundings::load`], held between 0 and 1.
     pub load: f32,
-    /// The state the latest agent to change came to, and the seconds since.
-    pub news: Option<(AgentStatus, f32)>,
+    /// The changes of state that are still news.
+    pub news: News,
+}
+
+/// The most agents of one state whose changes are marked at once. A whole fleet
+/// can change in one snapshot, and each mark takes shapes from the frame.
+pub(super) const HEARD: usize = 3;
+
+/// The changes that are still news, kept apart by the state the agents came to so
+/// that none hides another: the seconds since each, latest first.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct News([[Option<f32>; HEARD]; 5]);
+
+impl News {
+    /// Adds an agent that came to `status` `age` seconds ago.
+    fn add(&mut self, status: AgentStatus, age: f32) {
+        let mut age = Some(age);
+        for kept in &mut self.0[status as usize] {
+            if kept.is_none_or(|kept| age.is_some_and(|age| age < kept)) {
+                core::mem::swap(kept, &mut age);
+            }
+        }
+    }
+
+    /// The seconds since each change to `status`, latest first.
+    pub(super) fn of(self, status: AgentStatus) -> impl Iterator<Item = f32> {
+        self.0[status as usize].into_iter().flatten()
+    }
 }
 
 impl Fleet {
@@ -150,12 +176,12 @@ impl Fleet {
 
     /// What a study's figure may react to.
     pub(super) fn mood(&self) -> Mood {
-        let news = self
-            .agents
-            .iter()
-            .enumerate()
-            .filter_map(|(index, agent)| Some((agent.status, self.turn(index)?.news()?)))
-            .min_by(|a, b| a.1.total_cmp(&b.1));
+        let mut news = News::default();
+        for (index, agent) in self.agents.iter().enumerate() {
+            if let Some(age) = self.turn(index).and_then(Turn::news) {
+                news.add(agent.status, age);
+            }
+        }
         let load = self.surroundings.load;
         Mood {
             load: if load.is_finite() {

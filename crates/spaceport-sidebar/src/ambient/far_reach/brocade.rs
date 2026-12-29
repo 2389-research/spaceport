@@ -12,7 +12,7 @@
 
 use super::{
     depth::{badge, fitted, glow, mix},
-    support::{Bay, bays},
+    support::{Bay, bays, crowded},
 };
 use crate::ambient::{
     bench::{Bench, show},
@@ -47,7 +47,9 @@ const CREEL: f32 = -30.;
 const FLOATS: usize = 42;
 
 pub(super) fn plot(g: &mut G, bench: Bench) {
-    for bay in bays(bench, 340., 2) {
+    let bays = bays(bench, 340., 2);
+    let crowded = crowded(bench, bays.len(), 16);
+    for bay in bays {
         let size = fitted(bench, &bay, (212., 308.));
         let room = if bench.down() >= bench.across() {
             bay.step
@@ -56,7 +58,10 @@ pub(super) fn plot(g: &mut G, bench: Bench) {
         } / size;
         // The second loom runs half a pick behind the first.
         let t = fract(g.t + bay.i as f32 * 2.5 / PICKS as f32);
-        let loom = Loom::at(t, bench.load() as f32, room as f32, bay.marks.len());
+        let loom = Loom {
+            crowded,
+            ..Loom::at(t, bench.load() as f32, room as f32, bay.marks.len())
+        };
         loom.draw(g, bench.inset((bay.x, bay.y), size), bay);
     }
 }
@@ -76,6 +81,8 @@ struct Loom {
     /// The creel's columns and the pitch its bobbins stand at.
     columns: usize,
     pitch: f32,
+    /// Whether the bobbins are too many to draw in full.
+    crowded: bool,
 }
 
 impl Loom {
@@ -107,6 +114,7 @@ impl Loom {
             lift,
             columns,
             pitch,
+            crowded: false,
         }
     }
 
@@ -352,7 +360,7 @@ impl Loom {
             }
         }
         for x in [-CLOTH, CLOTH] {
-            space.curve((24, 4), |f| self.cloth(x, long * f), 0.6, 1.5, Ink::Primary);
+            space.curve((24, 8), |f| self.cloth(x, long * f), 0.6, 1.5, Ink::Primary);
         }
     }
 
@@ -370,7 +378,7 @@ impl Loom {
             let at = self.view.moved([0., y, lean(y)]);
             space.block(&at, [half, 3., deep], Self::wood(0.22, 0.6));
         }
-        for n in 0..=26 {
+        for n in (0..=26).step_by(if self.crowded { 2 } else { 1 }) {
             let x = CLOTH * (n as f32 / 13. - 1.);
             let dent = [self.p([x, -31., lean(-31.)]), self.p([x, 16., lean(16.)])];
             space.line(&dent, 0.3, 0.8, Ink::Primary);
@@ -465,9 +473,8 @@ impl Loom {
             (wide, long),
         ];
         // A crowded creel is seen small, so its bobbins keep only their outline.
-        let crowded = n > 16;
-        let (profile, sides) = if crowded {
-            (&full[2..5], 6)
+        let (profile, sides) = if self.crowded {
+            (&full[2..5], 5)
         } else {
             (&full[..], 9)
         };
@@ -485,7 +492,7 @@ impl Loom {
         } else {
             0.
         };
-        for k in 0..if crowded { 1 } else { 3 } {
+        for k in 0..if self.crowded { 1 } else { 3 } {
             let angle = TAU * (turns * self.t + own + k as f32 / 3.);
             let notch = [0.66, 0.92]
                 .map(|f| axle.place([f * wide * angle.cos(), f * wide * angle.sin(), long + 0.3]));
@@ -511,7 +518,7 @@ impl Loom {
         if status == AgentStatus::Blocked {
             // Broken: a short end hangs from the bobbin and sways.
             let end = |f: f32| self.p([from[0] + 4. * f * f * q.sin(), from[1] + 24. * f, from[2]]);
-            space.curve((6, 3), end, 0.6, 1.2, Ink::Primary);
+            space.curve((6, 6), end, 0.6, 1.2, Ink::Primary);
             return;
         }
         let slack = if status == AgentStatus::Working {
@@ -524,7 +531,7 @@ impl Loom {
             let p = add(scale(from, 1. - f), scale(to, f));
             self.p(add(p, [0., 0., slack * hang]))
         };
-        space.curve((8, 4), at, 0.5, 0.9, Ink::Primary);
+        space.curve((8, 8), at, 0.5, 0.9, Ink::Primary);
     }
 }
 

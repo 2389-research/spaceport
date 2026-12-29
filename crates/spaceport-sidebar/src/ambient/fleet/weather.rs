@@ -15,7 +15,7 @@
 //! they pass behind anything. The machines' load is the wind: more streams of it, and
 //! leaves on them. It brings no lightning, since a bolt means a blocked agent.
 
-use super::{COLUMNS, Node, ROWS, SPIN};
+use super::{COLUMNS, Node, ORDER, ROWS, SPIN};
 use crate::ambient::{
     census::Unit,
     draw::{G, Ink, Part},
@@ -285,17 +285,22 @@ impl Weather {
         });
     }
 
-    /// The system of the agent that changed state last, ringing. A system stands
-    /// for a count, so it is the last of its state, which the change added.
+    /// The systems of the agents that just changed state, ringing. A system stands
+    /// for a count, so they are the last of their state, which the changes added.
     fn news(&self, space: &mut Space) {
-        let Some((status, age)) = self.mood.news else {
-            return;
-        };
-        let Some(system) = self.systems.iter().rfind(|system| system.status == status) else {
-            return;
-        };
+        for status in ORDER {
+            let systems = self.systems.iter().rev();
+            let systems = systems.filter(|system| system.status == status);
+            for (system, age) in systems.zip(self.mood.news.of(status)) {
+                self.ring(space, system, age);
+            }
+        }
+    }
+
+    /// The rings and sparks of a system whose agent changed `age` seconds ago.
+    fn ring(&self, space: &mut Space, system: &System, age: f32) {
         let middle = self.over(system.at, 12. * system.size);
-        for stroke in herald::strokes((0., 0.), 5. * system.size, status, age) {
+        for stroke in herald::strokes((0., 0.), 5. * system.size, system.status, age) {
             let points: Vec<V3> = stroke
                 .points
                 .iter()

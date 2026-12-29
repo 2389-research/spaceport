@@ -196,6 +196,12 @@ Shift and Nearfield style also react to the world about the agents. The
 These families draw a mark for each agent they count, so `ambient/herald.rs`
 draws the change on the mark it added. A new style there needs no code of its
 own if it draws its marks with `badge` or `token`. Caldera does this as well.
+Changes are kept apart by the state they came to, so work that finishes never
+hides an agent that blocks. The latest three of each state are marked.
+
+A figure that opens several bays shares the fleet between them. Decide how much
+detail it draws from the whole panel's agents, not one bay's.
+`ambient/tests/crowds.rs` holds crowds of each size and state to the shape budget.
 
 Beacon alone reacts to neither. It says whether an agent is blocked and nothing
 else. For the same reason load brings Weather no lightning: a bolt there means a
@@ -234,14 +240,18 @@ done one are drawn whether the loop moves or is held — so a reduced-motion hol
 still reads as the fleet's own display, with a finished agent resting dimmer
 than a dozing one. The bed is drawn in perspective from the panel back: a spot
 lower in the gap stands nearer, and every creature is still drawn exactly where
-the lattice puts it, so the pointer finds it there. Past 32 agents, or past what the gap has cells for, the
+the lattice puts it. It stands taller than its spot, and jumps, so the pointer is
+read against the body and head the frame drew. Where two overlap the front one
+answers, and where none is drawn the spot does. Past 32 agents, or past what the gap has cells for, the
 garden shows each host's creatures in turn so no host fills the gap alone, and
 no blocked agent is left out for one that is not.
 
 The one action is a click on a creature: it opens that agent's row, which is the
 visit the row's own click makes, so the garden is a pointer shortcut onto an
 action the list already has rather than a new surface. A click is a press and a
-release on the same creature, so a drag that began in the gap is nobody's. The
+release on the same creature, so a drag that began in the gap is nobody's. Both
+are read against the frame the press landed on, since a creature can jump away
+while the button is down. The
 gap has no hitbox of its own: the hover ring marks the creature under the
 pointer, drawn at two fifths of the layer's ceiling, and the pointing hand
 over the gap box is the ambient gallery's affordance (above). A click on empty

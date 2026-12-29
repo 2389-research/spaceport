@@ -20,8 +20,11 @@ use spaceport_client::protocol::AgentStatus;
 /// wide its front is.
 const FRONT: f32 = 62.;
 const WIDTH: f32 = 15.;
-/// The petals and clods a moment throws up.
+/// The petals or clods a moment throws up, and the most the bed throws up at once:
+/// creatures that change together share them, down to a few each.
 const THROWN: usize = 16;
+const THROWN_AT_ONCE: usize = 128;
+const THROWN_LEAST: usize = 4;
 /// The leaves the wind carries when it is strongest.
 const LEAVES: usize = 14;
 
@@ -109,21 +112,27 @@ impl Bed {
             }
         }
         match status {
-            AgentStatus::Done => Self::petals(space, foot, age),
-            AgentStatus::Working => Self::clods(space, foot, age),
+            AgentStatus::Done => self.petals(space, foot, age),
+            AgentStatus::Working => self.clods(space, foot, age),
             _ => {}
         }
     }
 
+    /// How many petals or clods each creature that just changed throws up.
+    fn thrown(&self) -> usize {
+        (THROWN_AT_ONCE / self.gusts.len().max(1)).clamp(THROWN_LEAST, THROWN)
+    }
+
     /// Petals thrown up over finished work, which flutter down.
-    fn petals(space: &mut Space, foot: V3, age: f32) {
-        for n in 0..THROWN {
+    fn petals(&self, space: &mut Space, foot: V3, age: f32) {
+        let thrown = self.thrown();
+        for n in 0..thrown {
             let seed = |k: i32| hash(n as i32, k + 320);
             let f = age / (1.7 + 0.9 * seed(1));
             if f >= 1. {
                 continue;
             }
-            let angle = TAU * (n as f32 + seed(2)) / THROWN as f32;
+            let angle = TAU * (n as f32 + seed(2)) / thrown as f32;
             let out = (12. + 20. * seed(3)) * (1. - (1. - f).powi(2));
             // Up at once, then slowly down.
             let up = 16. + (22. + 14. * seed(4)) * (1. - (1. - 2.4 * f).powi(2)).max(-0.7);
@@ -150,14 +159,15 @@ impl Bed {
     }
 
     /// Dust kicked out as a creature sets off to work.
-    fn clods(space: &mut Space, foot: V3, age: f32) {
-        for n in 0..THROWN {
+    fn clods(&self, space: &mut Space, foot: V3, age: f32) {
+        let thrown = self.thrown();
+        for n in 0..thrown {
             let seed = |k: i32| hash(n as i32, k + 340);
             let f = age / (0.7 + 0.5 * seed(1));
             if f >= 1. {
                 continue;
             }
-            let angle = TAU * (n as f32 + seed(2)) / THROWN as f32;
+            let angle = TAU * (n as f32 + seed(2)) / thrown as f32;
             let out = 5. + 22. * f * (0.5 + seed(3));
             let up = 26. * seed(4) * f * (1. - f);
             let at = Self::over(Self::along(foot, out * angle.cos(), out * angle.sin()), up);
