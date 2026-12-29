@@ -6,7 +6,9 @@ use crate::identity::waybill;
 use crate::window::identity::shaped;
 use display::{Density, Role};
 use fixtures::{FIRST, commit};
-use gpui::{Bounds, Pixels, TestAppContext, VisualTestContext, Window, div, prelude::*, px, size};
+use gpui::{
+    Bounds, Pixels, Rgba, TestAppContext, VisualTestContext, Window, div, prelude::*, px, rgb, size,
+};
 use measure::{Inputs, Rect, place};
 use paint::Ink;
 use spaceport_settings::{ColorMode, Tint, Treatment};
@@ -281,6 +283,7 @@ fn draw_waybill(cx: &mut TestAppContext, identity: state::Commit, density: Densi
     );
     assert!(mark.left() >= plate.left() && mark.right() <= plate.right());
     assert!(mark.top() >= plate.top() && mark.bottom() <= plate.bottom());
+    assert_symbol_box_not_tiled(cx, &placed, mark, density);
     let sign = cx
         .debug_bounds("identity-sign")
         .unwrap_or_else(|| panic!("{density:?}: the die cut is drawn"));
@@ -399,19 +402,72 @@ fn assert_waybill_empty_slot(cx: &mut TestAppContext, treatment: Treatment) {
     assert!(cx.debug_bounds("identity-host").is_some());
 }
 
-/// The other three cuts draw through the real painter too: the fixture rows
-/// whose dye gives C=1, C=2 and C=3 at treatment 02 put the block with its
-/// knocked-out form, the side rails and the horizontal rules in the symbol
-/// box.
+/// The symbol box is never filled with a stock tile of its own: in the folded
+/// tab the reverse die cut reveals the tab ground, not a square of stock (PRD
+/// §27), so no solid quad carrying the stock colour is painted at the mark box.
+fn assert_symbol_box_not_tiled(
+    cx: &mut VisualTestContext,
+    placed: &measure::Placement,
+    mark: Bounds<Pixels>,
+    density: Density,
+) {
+    let stock = {
+        let config = crate::config::Config::default();
+        let theme = crate::config::Theme::default();
+        let ink = Ink {
+            color_mode: ColorMode::Full,
+            mono: &config.terminal,
+            project: &config.sidebar,
+            text_size: TEXT_SIZE,
+            theme: &theme,
+            opaque: false,
+            tint: Tint::Theme,
+        };
+        paint::reading(placed, &ink).stock
+    };
+    let tiled = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let wanted = mark.scale(scale);
+        let slack = px(1.5).scale(scale);
+        let close = |drawn: f32, want: f32| (drawn - want).abs() <= slack.0;
+        let stock = rgb(stock);
+        window.painted_quads().into_iter().any(|quad| {
+            close(quad.bounds.origin.x.0, wanted.origin.x.0)
+                && close(quad.bounds.origin.y.0, wanted.origin.y.0)
+                && close(quad.bounds.size.width.0, wanted.size.width.0)
+                && close(quad.bounds.size.height.0, wanted.size.height.0)
+                && quad.background.as_solid().is_some_and(|colour| {
+                    let got = Rgba::from(colour);
+                    (got.r - stock.r).abs() <= 2. / 255.
+                        && (got.g - stock.g).abs() <= 2. / 255.
+                        && (got.b - stock.b).abs() <= 2. / 255.
+                        && got.a > 0.5
+                })
+        })
+    });
+    assert!(
+        !tiled,
+        "{density:?}: the symbol box is filled with a stock tile"
+    );
+}
+
+/// The other three cuts draw through the real painter too, in the expanded
+/// ticket and the folded tab: the fixture rows whose dye gives C=1, C=2 and
+/// C=3 at treatment 02 put the block with its knocked-out form, the side rails
+/// and the horizontal rules in the symbol box. The folded tab is the path the
+/// stock-tile guard in `draw_waybill` covers (PRD §27: a reverse cut reveals
+/// the ticket ground).
 #[gpui::test]
 fn waybill_draws_the_reverse_block_and_rails_and_rules(cx: &mut TestAppContext) {
     let treatment = Treatment::new(2).unwrap();
     // Row 02 (dye 1), row 03 (dye 2) and row 05 (dye 3) read cuts 1, 2 and 3.
-    for index in [1_usize, 2, 4] {
-        let identity = commit(index, "Sidebar rewrite", "tinyboi", Some(1), Some("KJ"))
-            .at_treatment(treatment);
-        let cut = identity.art.inputs.expect("the fixture holds a slot").cut;
-        assert!(cut > 0, "row {index} reads cut {cut}");
-        draw_waybill(cx, identity, Density::Expanded);
+    for (index, expected) in [(1_usize, 1), (2, 2), (4, 3)] {
+        for density in [Density::Expanded, Density::Tab] {
+            let identity = commit(index, "Sidebar rewrite", "tinyboi", Some(1), Some("KJ"))
+                .at_treatment(treatment);
+            let cut = identity.art.inputs.expect("the fixture holds a slot").cut;
+            assert_eq!(cut, expected, "row {:02} reads cut {cut}", index + 1);
+            draw_waybill(cx, identity, density);
+        }
     }
 }
