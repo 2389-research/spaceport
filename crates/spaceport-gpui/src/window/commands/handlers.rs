@@ -300,7 +300,13 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Run {
-        self.open_find(window, cx);
+        // A chat view on screen searches its own conversation; everything else
+        // keeps the terminal's scrollback find bar.
+        if let Some(pane_id) = self.focused_chat_pane(window, cx) {
+            self.open_chat_search(&pane_id, window, cx);
+        } else {
+            self.open_find(window, cx);
+        }
         Run::Done
     }
 
@@ -310,6 +316,20 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Run {
+        if let Some(pane_id) = self.focused_chat_pane(window, cx)
+            && self
+                .chats
+                .pane(&pane_id)
+                .is_some_and(|pane| pane.search.is_open())
+        {
+            let toward = if command == Command::FindNext {
+                crate::chat::ChatStep::Next
+            } else {
+                crate::chat::ChatStep::Previous
+            };
+            self.step_chat_search(&pane_id, toward, cx);
+            return Run::Done;
+        }
         let back = command == Command::FindPrevious;
         if self.find.is_some() {
             // The bar's next match is the next older one, as Enter.

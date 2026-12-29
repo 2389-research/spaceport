@@ -37,6 +37,7 @@ pub(crate) use question_form::Reading;
 mod queue;
 mod reader;
 mod rich;
+mod search;
 mod selection;
 mod start;
 mod terminal;
@@ -47,6 +48,7 @@ mod window;
 
 pub(crate) use chats::{ChatInput, Chats, LauncherDeck, Toward};
 pub(crate) use identity::host_label;
+pub(crate) use search::ChatStep;
 // The attach side and the model below the views, at the paths the rest of the
 // chat reads them at. A refused delivery words itself; only the tests name the
 // type.

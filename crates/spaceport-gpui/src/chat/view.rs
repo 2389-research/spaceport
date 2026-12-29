@@ -17,6 +17,7 @@ mod pinned;
 mod rail;
 mod rich;
 pub(crate) mod running;
+mod search;
 pub(crate) mod selection;
 mod settings;
 mod summary;
@@ -432,6 +433,7 @@ impl SpaceportWindow {
                 }
             }))
             .child(self.render_chat_header(chat, rail::fits(bounds), cx))
+            .children(self.render_chat_search(chat, cx))
             .child(
                 div()
                     .flex_1()

@@ -66,6 +66,7 @@ mod reading;
 mod recall;
 mod relocale;
 mod running;
+mod search;
 mod selection;
 mod source;
 #[cfg(unix)]
