@@ -14,9 +14,14 @@ def run(run_id=20, version='20261109.1'):
     return dict(id=run_id, display_title=f'macOS preview {version} at {SHA}')
 
 
+def pushed(*pages):
+    """Reads `pages` as the runs tags started, with none started by hand."""
+    return lambda event, page: pages[page - 1] if event == 'push' else dict(total_count=0, workflow_runs=[])
+
+
 class PreviewHistoryTests(unittest.TestCase):
     def check(self, pages, attempt='1'):
-        return history.check('20261109.1', SHA, '20', attempt, lambda page: pages[page - 1])
+        return history.check('20261109.1', SHA, '20', attempt, pushed(*pages))
 
     def test_current_run_and_distinct_counter_are_allowed(self):
         self.check([dict(total_count=2, workflow_runs=[run(), run(19, '20261109.10')])])
@@ -64,7 +69,7 @@ class PreviewHistoryTests(unittest.TestCase):
                 self.check([page])
 
     def test_api_unavailable_propagates_failure(self):
-        def unavailable(_):
+        def unavailable(_event, _page):
             raise ValueError('GitHub history unavailable')
         with self.assertRaisesRegex(ValueError, 'unavailable'):
             history.check('20261109.1', SHA, '20', '1', unavailable)
@@ -72,9 +77,9 @@ class PreviewHistoryTests(unittest.TestCase):
     def test_each_workflow_reserves_against_its_own_titles(self):
         linux = dict(run(), display_title=f'Linux packages 20261109.1 at {SHA}')
         macos = dict(run(), display_title=f'macOS preview 20261109.1 at {SHA}')
-        history.check('20261109.1', SHA, '20', '1', lambda _p: dict(total_count=1, workflow_runs=[linux]), history.WORKFLOWS['linux-preview.yml'])
-        history.check('20261109.1', SHA, '20', '1', lambda _p: dict(total_count=1, workflow_runs=[macos]), history.WORKFLOWS['macos-preview.yml'])
+        history.check('20261109.1', SHA, '20', '1', pushed(dict(total_count=1, workflow_runs=[linux])), history.WORKFLOWS['linux-preview.yml'])
+        history.check('20261109.1', SHA, '20', '1', pushed(dict(total_count=1, workflow_runs=[macos])), history.WORKFLOWS['macos-preview.yml'])
         # A version reserved by the other route's title shape is not a
         # reservation here: each workflow reads only its own history.
         with self.assertRaisesRegex(ValueError, 'unrecognized record'):
-            history.check('20261109.1', SHA, '20', '1', lambda _p: dict(total_count=1, workflow_runs=[macos]), history.WORKFLOWS['linux-preview.yml'])
+            history.check('20261109.1', SHA, '20', '1', pushed(dict(total_count=1, workflow_runs=[macos])), history.WORKFLOWS['linux-preview.yml'])

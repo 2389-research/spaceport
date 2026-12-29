@@ -146,6 +146,8 @@ printed in the job summary, so a thin release always carries its excuse.
 A read-only history check rejects reruns and any earlier run using the exact
 version, even if that run failed before signing. It requires complete, unchanged
 history within 1,000 runs and refuses API failure, truncation or unknown titles.
+It reads only runs from tags and manual dispatches. Pull request runs cannot
+release a version, so they do not count toward that limit.
 Malformed version tags cannot sign and do not reserve a valid version. The
 serialized workflow checks again before signing. Inspect retained notarization
 receipts after a failure; never rerun, move or delete a used tag to force another
