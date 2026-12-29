@@ -165,7 +165,8 @@ pub(crate) struct Bar {
 /// The barcode bars for the owner hash `hash` (PRD §27): the state starts at
 /// `1 + H mod 2147483646`, each bar advances `n = n × 16807 mod 2147483647`,
 /// draws `1 + n mod 3` px and leaves `1 + (n >> 3) mod 3` px before the next.
-/// The last bar is cut at the 62 px edge, so the bars span the box exactly.
+/// A bar that would cross the 62 px box is clipped to what remains, so the
+/// formula's trailing gap can end the last bar 1–2 px short of the edge.
 pub(crate) fn barcode(hash: u32) -> Vec<Bar> {
     let mut n = 1 + u64::from(hash) % BARCODE_SPAN;
     let mut bars = Vec::new();
@@ -260,7 +261,7 @@ fn expanded(
     let row_h = host_row_height(metrics, ink.text_size);
     let main_width = rect.width() - STUB;
     let content_width = main_width - 2. * metrics.inset;
-    let symbol = symbol(display, placement.mask, reading, false);
+    let symbol = symbol(display, placement.mask, reading);
     let parts: Vec<AnyElement> = display
         .line
         .iter()
@@ -279,13 +280,18 @@ fn expanded(
         host_row.child(symbol).children(parts)
     };
     let project = match &display.project {
-        Some(project) => project_line(
-            project,
-            reading,
-            ink,
-            Style::Waybill.project_size(ink.text_size),
-            project_h,
-        ),
+        Some(project) => div()
+            .flex()
+            .w(px(content_width))
+            .when(display.rtl, |row| row.justify_end())
+            .child(project_line(
+                project,
+                reading,
+                ink,
+                Style::Waybill.project_size(ink.text_size),
+                project_h,
+            ))
+            .into_any_element(),
         None => div().flex_none().h(px(project_h)).into_any_element(),
     };
     let column = div()
@@ -321,7 +327,7 @@ fn tab(
 ) -> AnyElement {
     let display = &placement.display;
     let rect = placement.rect;
-    let symbol = symbol(display, placement.mask, reading, true);
+    let symbol = symbol(display, placement.mask, reading);
     let line = div().flex().items_center().gap(px(metrics.gap)).children(
         display
             .line
@@ -393,15 +399,16 @@ fn stub(placement: &Placement, reading: Reading, ink: &Ink<'_>) -> AnyElement {
     column.into_any_element()
 }
 
-/// The stub's ordinal: the two-digit literal in the mono face, bold at twice
-/// the body size.
+/// The stub's ordinal: the two-digit literal in the mono face at twice the
+/// body size, in the configured mono weight the measure step reads for the
+/// mono roles.
 fn stub_ordinal(part: &Part, reading: Reading, ink: &Ink<'_>) -> AnyElement {
     div()
         .debug_selector(|| "identity-ordinal".into())
         .flex_none()
         .text_size(px(Style::Waybill.project_size(ink.text_size)))
         .text_font(ink.mono)
-        .font_weight(FontWeight::BOLD)
+        .font_weight(crate::config::font_for(ink.mono).weight)
         .text_color(rgb(reading.text))
         .whitespace_nowrap()
         .child(crate::sidebar::label_text(&part.shaped()))
@@ -425,7 +432,7 @@ fn project_line(
         .items_center()
         .text_size(px(size))
         .text_font(ink.project)
-        .font_weight(FontWeight::BOLD)
+        .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(reading.text))
         .whitespace_nowrap()
         .child(crate::sidebar::label_text(project))
@@ -453,25 +460,19 @@ fn barcode_element(hash: u32, ink: u32) -> AnyElement {
         .into_any_element()
 }
 
-/// The punched symbol box at `mask`: the die cut for the commit's renderer
-/// inputs in `reading.text`, knocked out in the plate ground or the box's own
-/// stock. The box itself is boxed in the folded tab and bare in the expanded
-/// ticket; with no accepted slot it draws no glyph.
-fn symbol(display: &Display, mask: Rect, reading: Reading, boxed: bool) -> AnyElement {
+/// The punched symbol at `mask`: the die cut for the commit's renderer inputs
+/// in `reading.text`, knocked out in the plate ground — the ticket's own paper
+/// in the expanded plate and the tab ground in the folded tab (PRD §27). With
+/// no accepted slot it draws no glyph, and the box is never filled with a
+/// stock tile of its own.
+fn symbol(display: &Display, mask: Rect, reading: Reading) -> AnyElement {
     let box_ = div()
         .debug_selector(|| "identity-mark".into())
         .flex_none()
         .w(px(mask.width()))
         .h(px(mask.height()))
         .overflow_hidden();
-    let box_ = if boxed {
-        box_.rounded(px(crate::config::corners::SMALL))
-            .bg(rgb(reading.stock))
-    } else {
-        box_
-    };
-    let knockout = if boxed { reading.stock } else { reading.ground };
-    match glyph(display, mask, reading.text, knockout) {
+    match glyph(display, mask, reading.text, reading.ground) {
         Some(glyph) => box_.child(glyph),
         None => box_,
     }

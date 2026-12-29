@@ -227,6 +227,19 @@ fn the_barcode_is_deterministic_spans_62_px_and_follows_the_formula() {
             assert!((1. ..=3.).contains(&gap), "gap {index} is {gap}");
         }
     }
+    // Every fixture's layout stays inside the box; the formula's trailing gap
+    // can leave the last bar 1–2 px short of the edge, and at least one
+    // fixture does end short, so the bare span is never assumed.
+    let mut short = 0;
+    for fixture in &fixtures::FIXTURES {
+        let laid = waybill::barcode(fixture.hash);
+        let last = laid.last().expect("a barcode has bars");
+        assert!(last.x + last.width <= waybill::BARCODE_WIDTH);
+        if last.x + last.width < waybill::BARCODE_WIDTH {
+            short += 1;
+        }
+    }
+    assert!(short > 0, "no fixture barcode ends short of the 62 px box");
 }
 
 #[test]
@@ -354,6 +367,105 @@ fn an_empty_workspace_composes_text_with_no_symbol_or_barcode() {
     assert!(words.contains("tinyboi"), "{words:?}");
     assert!(words.contains("kj"), "{words:?}");
     assert!(words.contains("01"), "{words:?}");
+}
+
+#[test]
+fn the_waybill_symbol_box_mirrors_under_rtl() {
+    let identity = waybill_identity();
+    let room = |rtl: bool| Inputs {
+        advance: &advance,
+        obstacles: &[],
+        rtl,
+        start: Density::Expanded,
+        text_size: TEXT_SIZE,
+        usable: Rect::new(0., 0., 1200., 720.),
+    };
+    let ltr = place(&identity, &room(false)).expect("the ticket fits");
+    let rtl = place(&identity, &room(true)).expect("the ticket fits");
+    // The plate stays at the physical upper right in every locale.
+    assert_eq!(ltr.rect, rtl.rect);
+    assert_eq!(ltr.mask.left, ltr.rect.left + waybill::EXPANDED.inset);
+    assert_eq!(
+        rtl.mask.left,
+        rtl.rect.right - waybill::STUB - waybill::EXPANDED.inset - waybill::EXPANDED.mark
+    );
+    assert_eq!(ltr.mask.top, rtl.mask.top);
+    assert!(
+        rtl.mask.right <= rtl.rect.right - waybill::STUB,
+        "the mirrored symbol stays left of the seam"
+    );
+}
+
+#[test]
+fn waybill_grows_its_ticket_at_two_hundred_percent_text() {
+    let identity = waybill_identity();
+    let big = TEXT_SIZE * 2.;
+    let inputs = Inputs {
+        advance: &advance,
+        obstacles: &[],
+        rtl: false,
+        start: Density::Expanded,
+        text_size: big,
+        usable: Rect::new(0., 0., 1200., 720.),
+    };
+    let placement = place(&identity, &inputs).expect("the grown ticket still fits");
+    let height = measure::body_height(big * waybill::PROJECT_SCALE)
+        + measure::body_height(big)
+        + waybill::EXPANDED.gap
+        + 2. * waybill::EXPANDED.inset;
+    assert!(
+        (placement.rect.height() - height).abs() < 0.01,
+        "{} against {height}",
+        placement.rect.height()
+    );
+    assert!(placement.rect.height() > waybill::EXPANDED.height);
+    assert_eq!(placement.rect.width(), waybill::EXPANDED.width);
+    // The symbol box and the content still sit inside the grown plate.
+    assert_eq!(placement.mask.width(), waybill::EXPANDED.mark);
+    assert!(placement.mask.top >= placement.rect.top);
+    assert!(placement.mask.bottom <= placement.rect.bottom);
+    // The tab grows with the body line too.
+    let tab = Inputs {
+        start: Density::Tab,
+        ..inputs
+    };
+    let tab = place(&identity, &tab).expect("the tab still fits");
+    assert!(tab.rect.height() > waybill::TAB.height);
+}
+
+#[test]
+fn the_waybill_view_box_maps_its_negative_origin_into_the_mask() {
+    // Form 0 (three bars) spans x 0..22 and y 2..20 in the atlas's own
+    // coordinates, drawn in a 30-unit box whose corner is (-3, -4).
+    let id = waybill::shape_id(0, 0, waybill::Shape::Form).expect("a published shape");
+    let data = waybill::path_data(id).expect("the atlas holds the shape");
+    let fitted = outline::Outline::parse(data)
+        .expect("the form parses")
+        .fitted_in(
+            Rect::new(10., 20., 30., 30.),
+            waybill::VIEW,
+            waybill::ORIGIN,
+        );
+    let mut points = Vec::new();
+    for subpath in &fitted.subpaths {
+        points.push(subpath.start);
+        for segment in &subpath.segments {
+            points.push(segment.to());
+        }
+    }
+    let min_x = points.iter().map(|p| p.x).fold(f32::MAX, f32::min);
+    let max_x = points.iter().map(|p| p.x).fold(f32::MIN, f32::max);
+    let min_y = points.iter().map(|p| p.y).fold(f32::MAX, f32::min);
+    let max_y = points.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+    // At scale 1 the box's corner (10, 20) sits 3 px right and 4 px down of
+    // the mask's left/top, so the bars land at x 13..35 and y 26..44.
+    assert!((min_x - 13.).abs() < 1e-3, "min x {min_x}");
+    assert!((max_x - 35.).abs() < 1e-3, "max x {max_x}");
+    assert!((min_y - 26.).abs() < 1e-3, "min y {min_y}");
+    assert!((max_y - 44.).abs() < 1e-3, "max y {max_y}");
+    for point in &points {
+        assert!((10. ..=40.).contains(&point.x) && (20. ..=50.).contains(&point.y));
+    }
 }
 
 #[test]

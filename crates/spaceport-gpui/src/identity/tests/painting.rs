@@ -398,3 +398,20 @@ fn assert_waybill_empty_slot(cx: &mut TestAppContext, treatment: Treatment) {
     );
     assert!(cx.debug_bounds("identity-host").is_some());
 }
+
+/// The other three cuts draw through the real painter too: the fixture rows
+/// whose dye gives C=1, C=2 and C=3 at treatment 02 put the block with its
+/// knocked-out form, the side rails and the horizontal rules in the symbol
+/// box.
+#[gpui::test]
+fn waybill_draws_the_reverse_block_and_rails_and_rules(cx: &mut TestAppContext) {
+    let treatment = Treatment::new(2).unwrap();
+    // Row 02 (dye 1), row 03 (dye 2) and row 05 (dye 3) read cuts 1, 2 and 3.
+    for index in [1_usize, 2, 4] {
+        let identity = commit(index, "Sidebar rewrite", "tinyboi", Some(1), Some("KJ"))
+            .at_treatment(treatment);
+        let cut = identity.art.inputs.expect("the fixture holds a slot").cut;
+        assert!(cut > 0, "row {index} reads cut {cut}");
+        draw_waybill(cx, identity, Density::Expanded);
+    }
+}
