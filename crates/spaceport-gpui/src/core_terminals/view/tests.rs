@@ -6,6 +6,7 @@ use gpui::{AppContext as _, Bounds, Point, TestAppContext, px, size};
 use std::prelude::v1::test;
 
 mod accessibility;
+mod composition;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod held_input;
 mod history_expired;
