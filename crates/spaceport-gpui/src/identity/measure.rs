@@ -247,7 +247,7 @@ fn give(rect: Rect, obstacle: &Rect) -> Rect {
 }
 
 /// Whether the two rectangles share any area at all.
-fn overlaps(left: &Rect, right: &Rect) -> bool {
+pub(crate) fn overlaps(left: &Rect, right: &Rect) -> bool {
     left.left < right.right
         && right.left < left.right
         && left.top < right.bottom
@@ -277,12 +277,7 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
-    metrics.height = metrics.height.max(
-        body_height(style.project_size(inputs.text_size))
-            + body_height(inputs.text_size)
-            + metrics.gap
-            + 2. * metrics.inset,
-    );
+    metrics.height = expanded_height(style, inputs.text_size);
     if metrics.width > free.width() || metrics.height > free.height() {
         return None;
     }
@@ -290,11 +285,30 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         return None;
     }
     let room = metrics.width - 2. * metrics.inset - style.stub() - metrics.mark - metrics.mark_gap;
+    // Waybill's project row has no symbol in front of it, so it takes the whole
+    // main zone; the host row keeps the room the symbol and its gap leave.
+    let project_room = match style {
+        Style::Waybill => metrics.width - 2. * metrics.inset - style.stub(),
+        Style::Callsign => room,
+    };
     let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
+    // Waybill's stub carries the authoritative tab number, so it is measured at
+    // the size it is painted at: an ordinal that cannot fit the stub refuses
+    // the expanded rung and lets the caller fold to the tab.
+    if let Some(stub) = &display.stub {
+        let ordinal = (inputs.advance)(
+            stub.role,
+            &stub.shaped(),
+            style.project_size(inputs.text_size),
+        );
+        if ordinal > style.stub() - waybill::STUB_PADDING {
+            return None;
+        }
+    }
     if let Some(project) = &display.project {
         display.project = Some(elide(
             project,
-            room,
+            project_room,
             inputs,
             Role::Project,
             style.project_size(inputs.text_size),
@@ -354,6 +368,31 @@ fn tab(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option
 /// AX-02 remeasures at 200% text scale, and a plate never clips its text.
 pub(crate) fn body_height(text_size: f32) -> f32 {
     text_size * 20. / 14.
+}
+
+/// The expanded plate's height at `text_size`: the style's own height or the
+/// two-line content grown with the text, whichever is taller. The corner band
+/// reads this so a grown plate is still protected (LY-01, AX-02).
+pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
+    let metrics = style.metrics(Density::Expanded);
+    metrics.height.max(
+        body_height(style.project_size(text_size))
+            + body_height(text_size)
+            + metrics.gap
+            + 2. * metrics.inset,
+    )
+}
+
+/// The box the badge could occupy at the corner anchor (`right` and `top` in
+/// logical pixels) for `plate`, its inset included: what LY-03 and LY-01
+/// subtract a surface from only when the corner would draw over it.
+pub(crate) fn corner_band(right: f32, top: f32, plate: Metrics) -> Rect {
+    Rect::new(
+        right - plate.width - INSET,
+        top,
+        plate.width + INSET,
+        plate.height + INSET,
+    )
 }
 
 /// Whether a `width`-wide plate of `metrics` is inside LY-01's ceilings: 40% of

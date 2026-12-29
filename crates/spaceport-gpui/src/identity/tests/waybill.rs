@@ -324,6 +324,11 @@ fn waybill_colours_hold_their_contrast_in_every_mode_and_field() {
                     ratio(reading.text, reading.stock) >= palette::TEXT_CONTRAST,
                     "{mode:?} dye {dye} {field:?}: text on the stub"
                 );
+                let stub_ink = waybill::stub_ink(reading);
+                assert!(
+                    ratio(stub_ink, reading.stock) >= palette::TEXT_CONTRAST,
+                    "{mode:?} dye {dye} {field:?}: the stub's own ink on its stock"
+                );
                 assert!(
                     ratio(reading.mark, reading.ground) >= palette::GRAPHIC_CONTRAST,
                     "{mode:?} dye {dye} {field:?}: mark on ground"
@@ -350,6 +355,87 @@ fn waybill_colours_hold_their_contrast_in_every_mode_and_field() {
             }
         }
     }
+}
+
+#[test]
+fn a_stub_ordinal_too_wide_for_the_stub_folds_the_ticket_to_its_tab() {
+    let treatment = Treatment::new(2).unwrap();
+    // A three-digit tab number at 200% text: 3 × 24 × 2 × 0.6 = 86.4 px, past
+    // the room the 88 px stub leaves its ordinal.
+    let identity =
+        commit(FIRST, "Sidebar rewrite", "tinyboi", Some(100), Some("KJ")).at_treatment(treatment);
+    let inputs = Inputs {
+        advance: &advance,
+        obstacles: &[],
+        rtl: false,
+        start: Density::Expanded,
+        text_size: TEXT_SIZE * 2.,
+        usable: Rect::new(0., 0., 1200., 720.),
+    };
+    let folded = place(&identity, &inputs).expect("the folded tab still fits");
+    assert_eq!(
+        folded.display.density,
+        Density::Tab,
+        "an ordinal that cannot fit the stub refuses the expanded ticket"
+    );
+    // At the default size the same ticket fits its stub.
+    let default = Inputs {
+        text_size: TEXT_SIZE,
+        ..inputs
+    };
+    let expanded = place(&identity, &default).expect("the ticket fits at 100%");
+    assert_eq!(expanded.display.density, Density::Expanded);
+}
+
+#[test]
+fn a_waybill_title_takes_the_whole_main_zone_rather_than_the_host_rows_room() {
+    let treatment = Treatment::new(2).unwrap();
+    // 17 characters at 24 px's 0.6 advance is 244.8 px: inside Waybill's
+    // project row (376 − 34 − 88 = 254) but past the 224 px the host row keeps
+    // for its symbol and gap.
+    let title = "abcdefghijklmnopq";
+    assert_eq!(title.chars().count(), 17);
+    let identity = commit(FIRST, title, "tinyboi", Some(1), Some("KJ")).at_treatment(treatment);
+    let expanded = placed(&identity, Density::Expanded);
+    assert_eq!(expanded.display.project.as_deref(), Some(title));
+}
+
+#[test]
+fn the_corner_band_grows_with_the_text_and_covers_the_whole_ticket() {
+    let style = Style::Waybill;
+    let tall = measure::expanded_height(style, 18.);
+    assert!(
+        tall > waybill::EXPANDED.height,
+        "the plate grows at 18 px text: {tall}"
+    );
+    let mut plate = style.metrics(Density::Expanded);
+    plate.height = tall;
+    let band = measure::corner_band(1200., 0., plate);
+    assert_eq!(band.width(), waybill::EXPANDED.width + measure::INSET);
+    assert_eq!(band.height(), tall + measure::INSET);
+    // A caret at y = 120 meets the grown ticket where the fixed band missed it.
+    let obstacle = Rect::new(1120., 120., 8., 20.);
+    assert!(measure::overlaps(&band, &obstacle));
+    plate.height = waybill::EXPANDED.height;
+    let fixed = measure::corner_band(1200., 0., plate);
+    assert!(!measure::overlaps(&fixed, &obstacle));
+}
+
+#[test]
+fn the_stub_ink_reads_on_its_own_stock_when_the_plate_falls_back() {
+    // No accepted slot and a dark theme whose selection colour is light: the
+    // Reading derives its text against the ground while the stub's stock is
+    // `theme.active`.
+    let mut theme = Theme::builtin("Default").expect("the default theme");
+    theme.active = 0xffffff;
+    let reading = Reading::of(None, Field::Deep, &theme);
+    let ink = waybill::stub_ink(reading);
+    let against = ratio(ink, reading.stock);
+    assert!(
+        against >= palette::TEXT_CONTRAST,
+        "stub ink {ink:06x} on {} is {against:.2}",
+        reading.stock
+    );
 }
 
 #[test]

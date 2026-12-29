@@ -55,7 +55,7 @@ use crate::identity::{
     gesture,
     handoff::Handoff,
     label::{self, Label, Source, Words},
-    measure::{Placement, Rect},
+    measure::{self, Placement, Rect},
     owner,
     paint::{self, Ink},
     state::{self, Claim, Commit, Connection, Corner, FrameProof, Shown, Signals},
@@ -63,6 +63,22 @@ use crate::identity::{
 use crate::terminal::{CellMetrics, Selection};
 use crate::terminal_painter::Highlight;
 use geometry::{box_of, card_column, corner_band, overlaps};
+
+/// What Settings' session-identity preview reads of the source window: the
+/// focused pane's identity, the room it leaves, the surfaces that could hold
+/// the corner before the style's band filters them, and the corner anchor.
+pub(crate) struct Preview {
+    /// The anchor's right edge, in logical pixels.
+    pub(crate) anchor_right: f32,
+    /// The anchor's top edge, in logical pixels.
+    pub(crate) anchor_top: f32,
+    /// The identity the focused pane holds now.
+    pub(crate) commit: Commit,
+    /// Every surface that could stand in the corner, unfiltered.
+    pub(crate) reserved: Vec<Rect>,
+    /// The pane's usable bounds, in logical pixels.
+    pub(crate) usable: Rect,
+}
 
 /// What this window holds of the identity layer: the slots and suffixes it
 /// accepted, the owner the corner last committed, the fold it draws and the
@@ -397,9 +413,13 @@ impl SpaceportWindow {
     }
 
     /// The largest plate the selected treatment draws, which LY-03's corner
-    /// band protects: Callsign's 283 × 78 or Waybill's 376 × 103.
+    /// band protects: Callsign's 283 × 78 or Waybill's 376 × 103, grown when
+    /// the text scale makes its two lines taller.
     fn identity_plate(&self) -> Metrics {
-        Style::of(self.config.session_identity.treatment).metrics(Density::Expanded)
+        let style = Style::of(self.config.session_identity.treatment);
+        let mut plate = style.metrics(Density::Expanded);
+        plate.height = measure::expanded_height(style, self.config.ui.size);
+        plate
     }
 
     /// The pane the corner anchors in: the focused pane of the frame on screen.
@@ -545,7 +565,7 @@ impl SpaceportWindow {
     /// allocates nothing here, binds no owner and writes no preference; `None`
     /// where no presented surface has a focused pane hosting an agent, or the
     /// endpoint is not this window's to name.
-    pub(crate) fn identity_preview(&self) -> Option<(Commit, Rect, Vec<Rect>)> {
+    pub(crate) fn identity_preview(&self) -> Option<Preview> {
         let surface = self.live.surface.as_deref()?;
         let pane = self.identity_pane(surface)?;
         let (owner, entries) = self.identity_owner(&pane.pane_id)?;
@@ -563,21 +583,25 @@ impl SpaceportWindow {
         // The same corner and obstacles the window's own fit subtracts, so the
         // preview folds or hides where the pane's badge would. Settings has no
         // window text system to shape the composition with, so it measures the
-        // cells the grid gives each grapheme.
+        // cells the grid gives each grapheme. The reserved surfaces go out
+        // unfiltered: the preview keeps the corner band of the treatment the
+        // draft shows, which may not be the saved one.
         let corner = self.corner(Some(surface));
         let composition =
             |text: &str| unicode_width::UnicodeWidthStr::width(text) as f32 * metrics.width;
-        let obstacles = self.identity_obstacles(surface, pane, corner, metrics, &composition);
-        Some((
+        let reserved = self.reserved(surface, pane, corner, metrics, &composition);
+        Some(Preview {
+            anchor_right: f32::from(inner.x.saturating_add(inner.width)) * metrics.width,
+            anchor_top: f32::from(inner.y) * metrics.height,
             commit,
-            Rect::new(
+            reserved,
+            usable: Rect::new(
                 f32::from(inner.x) * metrics.width,
                 f32::from(inner.y) * metrics.height,
                 f32::from(inner.width) * metrics.width,
                 f32::from(inner.height) * metrics.height,
             ),
-            obstacles,
-        ))
+        })
     }
 
     #[cfg(test)]

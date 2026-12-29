@@ -20,8 +20,9 @@ use super::display::{Density, Display, Metrics, Part, Style};
 use super::measure::{self, Placement, Rect};
 use super::outline;
 use super::paint::Ink;
-use super::palette::Reading;
+use super::palette::{self, Reading};
 use super::sign;
+use spaceport_settings::contrast::ink_on_chrome;
 
 /// The treatment ID Waybill draws (PRD §27).
 pub(crate) const TREATMENT: u8 = 2;
@@ -60,6 +61,9 @@ pub(crate) const TAB: Metrics = Metrics {
 
 /// The perforation's distance from the plate's right edge: the stub's width.
 pub(crate) const STUB: f32 = 88.;
+
+/// The room the stub's ordinal keeps clear of the stub's own edges.
+pub(crate) const STUB_PADDING: f32 = 2.;
 
 /// The stub's inset from the plate's top and bottom edges.
 const STUB_INSET: f32 = 5.;
@@ -358,20 +362,29 @@ fn tab(
         .into_any_element()
 }
 
+/// The ink the stub's ordinal and barcode take: `reading.text` held to
+/// [`palette::TEXT_CONTRAST`] over the stub's own stock. `Reading::text` is
+/// derived against the plate's ground, and the fallback palette (no accepted
+/// slot, or an opaque plate) can put the stock far from it.
+pub(crate) fn stub_ink(reading: Reading) -> u32 {
+    ink_on_chrome(reading.text, [reading.stock; 3], palette::TEXT_CONTRAST)
+}
+
 /// The stub right of the perforation: the two-digit ordinal above the barcode,
 /// bottom-aligned and centred on the stock in the column (PRD §27).
 fn stub(placement: &Placement, reading: Reading, ink: &Ink<'_>) -> AnyElement {
     let display = &placement.display;
     let height = placement.rect.height() - 2. * STUB_INSET;
+    let ink_colour = stub_ink(reading);
     let ordinal = display
         .stub
         .as_ref()
-        .map(|part| stub_ordinal(part, reading, ink));
+        .map(|part| stub_ordinal(part, ink, ink_colour));
     let barcode = display
         .commit
         .art
         .inputs
-        .map(|_| barcode_element(display.commit.art.hash, reading.text));
+        .map(|_| barcode_element(display.commit.art.hash, ink_colour));
     let column = div()
         .debug_selector(|| "identity-stub".into())
         .absolute()
@@ -402,14 +415,14 @@ fn stub(placement: &Placement, reading: Reading, ink: &Ink<'_>) -> AnyElement {
 /// The stub's ordinal: the two-digit literal in the mono face at twice the
 /// body size, in the configured mono weight the measure step reads for the
 /// mono roles.
-fn stub_ordinal(part: &Part, reading: Reading, ink: &Ink<'_>) -> AnyElement {
+fn stub_ordinal(part: &Part, ink: &Ink<'_>, ink_colour: u32) -> AnyElement {
     div()
         .debug_selector(|| "identity-ordinal".into())
         .flex_none()
         .text_size(px(Style::Waybill.project_size(ink.text_size)))
         .text_font(ink.mono)
         .font_weight(crate::config::font_for(ink.mono).weight)
-        .text_color(rgb(reading.text))
+        .text_color(rgb(ink_colour))
         .whitespace_nowrap()
         .child(crate::sidebar::label_text(&part.shaped()))
         .into_any_element()

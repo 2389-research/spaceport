@@ -70,13 +70,10 @@ pub(super) fn corner_band(
     metrics: CellMetrics,
     plate: Metrics,
 ) -> Rect {
-    Rect::new(
-        f32::from(inner.x.saturating_add(inner.width)) * metrics.width
-            - plate.width
-            - measure::INSET,
+    measure::corner_band(
+        f32::from(inner.x.saturating_add(inner.width)) * metrics.width,
         f32::from(inner.y) * metrics.height,
-        plate.width + measure::INSET,
-        plate.height + measure::INSET,
+        plate,
     )
 }
 
