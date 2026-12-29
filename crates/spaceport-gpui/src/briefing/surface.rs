@@ -62,6 +62,7 @@ use super::{
     keys,
     list::{Chosen, List},
     open::Refusal as OpenRefusal,
+    question,
     return_path::{DesktopVisit, Reading, Returned, Spot},
     roster_detail::{
         Refusal as RowRefusal, RosterDetail, RosterDetailLook, RosterFrame, RowAction,
@@ -90,7 +91,7 @@ type DrawnFrame = (Vec<(Key, Bounds<Pixels>)>, Option<Bounds<Pixels>>);
 /// its rows keep.
 pub(crate) struct BriefingSurface {
     /// The catalog ID of the endpoint whose reading this surface draws.
-    endpoint: String,
+    pub(super) endpoint: String,
     /// The scroll position of the roster and detail column, kept so a leave
     /// can observe the reading position and a return can put it back.
     scroll: ScrollHandle,
@@ -156,6 +157,11 @@ impl BriefingSurface {
             #[cfg(test)]
             clock_ms: None,
         }
+    }
+
+    /// The stable key of the row this surface chose, while one is chosen.
+    pub(super) fn selected_key(&self) -> Option<&Key> {
+        self.visit.selection().map(Selection::key)
     }
 
     /// The time this surface words its rows' ages at.
@@ -567,11 +573,13 @@ impl SpaceportWindow {
 
     /// The keys the open Briefing surface answers: Escape closes it, Tab moves
     /// between its controls, and the open-terminal chord opens the chosen row's
-    /// existing terminal from the detail. The chord belongs to the surface only
-    /// while a row is chosen: with no chosen row there is no pane to open, so
-    /// the key falls through instead of being swallowed. Every other key is left
-    /// to the window's own handlers, and the terminal it covers is not drawn to
-    /// read them.
+    /// existing terminal from the detail. While a question's review is held,
+    /// Enter confirms it once and Escape returns to editing without leaving
+    /// Briefing; both ignore held keys the way every other control does. The
+    /// chord belongs to the surface only while a row is chosen: with no chosen
+    /// row there is no pane to open, so the key falls through instead of being
+    /// swallowed. Every other key is left to the window's own handlers, and
+    /// the terminal it covers is not drawn to read them.
     fn briefing_surface_key(
         &mut self,
         event: &KeyDownEvent,
@@ -594,6 +602,17 @@ impl SpaceportWindow {
             return;
         }
         let modifiers = event.keystroke.modifiers;
+        if self.briefing_draft.review_held()
+            && modifiers == Modifiers::default()
+            && event.keystroke.key == "escape"
+        {
+            if !event.is_held {
+                self.edit_briefing_question(cx);
+            }
+            cx.stop_propagation();
+            window.prevent_default();
+            return;
+        }
         match (modifiers, event.keystroke.key.as_str()) {
             (plain, "escape") if plain == Modifiers::default() => {
                 self.close_briefing(window, cx);
@@ -630,6 +649,7 @@ impl SpaceportWindow {
         }) {
             self.briefing_surface = None;
         }
+        let question = question::window_block(self, cx);
         let Self {
             briefing_surface,
             endpoints,
@@ -653,6 +673,7 @@ impl SpaceportWindow {
             now_ms,
             theme: &*theme,
             ui: &config.ui,
+            question,
         };
         let controls = briefing_controls(theme, &host, chosen.as_deref(), detail_shown, cx);
         let mut body = div()
@@ -685,7 +706,7 @@ impl SpaceportWindow {
         };
         let roster = surface.roster.render(
             &frame,
-            &look,
+            look,
             |key| endpoint.briefing_name(key),
             |host: &mut SpaceportWindow, action, _window, cx| {
                 let _ = host.apply_briefing_row(action, cx);

@@ -134,7 +134,11 @@ fn cmd_w_on_a_core_pane_asks_before_closing_it(cx: &mut TestAppContext) {
                 Some("Spaceport can't tell whether anything is still running here."),
                 "nothing has reported on the terminal yet"
             );
-            assert!(!close.confirm_selected, "Cancel is the safe default");
+            assert_eq!(
+                close.focused(),
+                CloseStop::Cancel,
+                "Cancel is the safe default"
+            );
         })
     });
     assert_eq!(
@@ -228,7 +232,8 @@ fn confirming_the_core_close_takes_only_that_pane_out_of_the_tab(cx: &mut TestAp
         view.update(cx, |view, cx| {
             view.command(Command::ClosePane, window, cx);
             asking(view, tab, &id("t1"));
-            // Tab moves the buttons to Close; Enter then confirms.
+            // Tab walks Cancel -> checkbox -> Close; Enter on Close confirms.
+            view.close_confirmation_key(&key("tab"), window, cx);
             view.close_confirmation_key(&key("tab"), window, cx);
             view.close_confirmation_key(&key("enter"), window, cx);
             assert!(view.menu.page.is_none());
@@ -264,6 +269,7 @@ fn a_core_tab_asks_before_its_last_pane_closes_the_tab(cx: &mut TestAppContext) 
         view.update(cx, |view, cx| {
             view.command(Command::ClosePane, window, cx);
             asking(view, tab, &id("t1"));
+            view.close_confirmation_key(&key("tab"), window, cx);
             view.close_confirmation_key(&key("tab"), window, cx);
             view.close_confirmation_key(&key("enter"), window, cx);
         })
@@ -306,6 +312,7 @@ fn only_when_busy_is_offered_and_moves_nothing_until_the_close_goes(cx: &mut Tes
             view.command(Command::ClosePane, window, cx);
             asking(view, tab, &id("t1"));
             assert!(!view.menu.close.as_ref().unwrap().only_when_busy);
+            view.close_confirmation_key(&key("tab"), window, cx);
             view.close_confirmation_key(&key("space"), window, cx);
             assert!(view.menu.close.as_ref().unwrap().only_when_busy);
             assert_eq!(view.menu.page, Some(Page::ConfirmClose));
@@ -371,6 +378,7 @@ fn only_when_busy_is_not_saved_when_no_core_ends_the_terminal(cx: &mut TestAppCo
         view.update(cx, |view, cx| {
             view.command(Command::ClosePane, window, cx);
             asking(view, tab, &id("t1"));
+            view.close_confirmation_key(&key("tab"), window, cx);
             view.close_confirmation_key(&key("space"), window, cx);
             assert!(view.menu.close.as_ref().unwrap().only_when_busy);
             // No Core answers this window, so the pane closes here and its
@@ -390,6 +398,7 @@ fn only_when_busy_is_saved_when_the_tab_close_queues_the_end(cx: &mut TestAppCon
         view.update(cx, |view, cx| {
             view.command(Command::ClosePane, window, cx);
             asking(view, tab, &id("t1"));
+            view.close_confirmation_key(&key("tab"), window, cx);
             view.close_confirmation_key(&key("space"), window, cx);
             // The last pane closes its tab, and the store ends the terminal it
             // proved, retrying until the Core takes it.
@@ -418,6 +427,7 @@ fn only_when_busy_is_not_saved_for_a_terminal_the_store_cannot_end(cx: &mut Test
         view.update(cx, |view, cx| {
             view.command(Command::ClosePane, window, cx);
             asking(view, tab, &id("pane-a"));
+            view.close_confirmation_key(&key("tab"), window, cx);
             view.close_confirmation_key(&key("space"), window, cx);
             assert_eq!(view.send_close(window, cx), None);
         })

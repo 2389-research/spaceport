@@ -14,7 +14,7 @@ use crate::multiline_input::MultilineInput;
 use crate::search_input::SearchInput;
 use gpui::{App, Entity, FocusHandle, ListAlignment, ListState, Window, px};
 use spaceport_chat_core::briefing_delivery::Answers;
-use spaceport_chat_protocol::{Change, Cursor, EntryId, ServerMessage};
+use spaceport_chat_protocol::{Change, CommandId, Cursor, EntryId, ServerMessage};
 use std::{
     collections::HashSet,
     time::{Duration, Instant},
@@ -23,6 +23,8 @@ use std::{
 mod connection;
 mod drafts;
 mod retained;
+#[cfg(test)]
+mod test_support;
 
 use connection::Phase;
 use retained::{Retained, shelve};
@@ -155,7 +157,7 @@ pub(crate) struct Recall {
     /// it. Editing the words leaves it as it is: only the payload that was
     /// shown is spent with the edit, and one refused after the browse began
     /// was never shown, so nothing here names it.
-    pub(crate) payload: Option<spaceport_chat_protocol::CommandId>,
+    pub(crate) payload: Option<CommandId>,
     /// The words the browse put in the composer.
     pub(crate) text: String,
 }
@@ -210,6 +212,9 @@ pub(crate) struct ChatPane {
     pub(crate) prepared: Prepared,
     /// Drafts of the structured questions the agent is waiting on.
     pub(crate) questions: super::question_form::Forms,
+    /// Queued prompts as the window shows them: which is open in place and
+    /// the keyboard handles of each row and its Copy control.
+    pub(crate) queue: super::queue::Queue,
     /// Whether the plan and changed files show beside the entries.
     pub(crate) rail: bool,
     /// A read-only overlay owns the keyboard without installing an input handler.
@@ -312,7 +317,8 @@ impl ChatPane {
     }
 
     /// Every handle through which the chat holds the keyboard: its composer,
-    /// its inert mirror focus, its selectable text, and a picture shown large.
+    /// its inert mirror focus, its selectable text, a queued prompt's row and
+    /// Copy control, and a picture shown large.
     pub(crate) fn focus_handles<'a>(
         &'a self,
         cx: &'a App,
@@ -322,6 +328,7 @@ impl ChatPane {
             .map(|input| input.read(cx).focus.clone())
             .chain(self.read_only_focus.iter().cloned())
             .chain(self.text_focus.iter().cloned())
+            .chain(self.queue.handles())
             .chain(self.viewer.iter().map(|viewer| viewer.focus().clone()))
     }
 
@@ -371,6 +378,7 @@ impl ChatPane {
             phase: Phase::Due,
             prepared,
             questions: Default::default(),
+            queue: Default::default(),
             rail: true,
             read_only_focus: None,
             recall: None,
@@ -534,6 +542,9 @@ impl ChatPane {
         for outcome in polled.writes {
             changed |= self.session.delivered(outcome);
         }
+        let queued = &self.session.transcript().queued;
+        self.queue
+            .retain(|id| queued.iter().any(|prompt| prompt.id == id));
         // What the program answered settles with the owner that made it: the
         // payload's record, or the answer a chat handed over.
         changed |= self.settle_concluded();

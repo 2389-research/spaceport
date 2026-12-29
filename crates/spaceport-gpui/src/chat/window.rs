@@ -20,7 +20,7 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 use spaceport_chat_core::status::Primary;
-use spaceport_chat_protocol::{Attachment, Command, MAX_PROMPT_SIZE, Status, assist};
+use spaceport_chat_protocol::{Attachment, Command, CommandId, MAX_PROMPT_SIZE, Status, assist};
 use std::time::Instant;
 
 impl SpaceportWindow {
@@ -141,6 +141,7 @@ impl SpaceportWindow {
         changed |= self.chats.rewidth(self.config.chat.max_width);
         changed |= self.chats.relocale(crate::i18n::shown_locale());
         changed |= self.chats.poll(now);
+        changed |= self.sync_chat_queue_focus(window, cx);
         // A connection that ended closed its pane's menu, and the search
         // field that held the keyboard went with it. A chat still drawn
         // takes it in its input; otherwise what the pane shows instead does:
@@ -289,15 +290,38 @@ impl SpaceportWindow {
         pane.input_focus(cx)
     }
 
+    /// Gives every waiting queued prompt the keyboard handles of its row and
+    /// its Copy control, and drops the handles of prompts that left. A control
+    /// whose prompt leaves hands the keyboard back to the chat's own input.
+    fn sync_chat_queue_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let mut changed = false;
+        for pane in self.chats.panes_mut() {
+            let queued: Vec<CommandId> = pane
+                .session
+                .transcript()
+                .queued
+                .iter()
+                .map(|prompt| prompt.id)
+                .collect();
+            let (synced, lost) = pane.queue.sync(&queued, window, cx);
+            changed |= synced;
+            if lost && let Some(focus) = pane.input_focus(cx) {
+                window.focus(&focus, cx);
+                changed = true;
+            }
+        }
+        changed
+    }
+
     /// A visible chat owns the keyboard through its composer or inert mirror
     /// focus. Give it back once Herdr's focus moves on or a popup covers it.
     fn follow_chat_focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // A question form holding the keyboard keeps it: the next keystroke
-        // belongs to the field the person is writing in.
+        // A question form or a queued prompt's control holding the keyboard
+        // keeps it: the next keystroke belongs to the person there.
         if self
             .chats
             .panes()
-            .any(|pane| pane.questions_focused(window, cx))
+            .any(|pane| pane.questions_focused(window, cx) || pane.queue.focused(window))
         {
             return;
         }
@@ -309,10 +333,27 @@ impl SpaceportWindow {
             .panes()
             .filter(|pane| pane.target.surface == super::Surface::Herdr)
             .find_map(|pane| {
-                pane.focus_handles(cx)
-                    .find(|focus| focus.is_focused(window))
+                let focus = pane
+                    .focus_handles(cx)
+                    .find(|focus| focus.is_focused(window))?;
+                Some((focus, &pane.target.pane_id))
             });
-        match (holding, target) {
+        // A click or a selection in another chat gives it the keyboard at
+        // once and asks Herdr to focus its pane. Until Herdr answers, its
+        // focused pane is still the old one: keep the keyboard where the user
+        // put it, or Cmd-C would go to the old pane's composer. A chat that
+        // ended in the meantime is not on screen, so its keys go back to the
+        // window at the next tick as before.
+        if let Some((_, pane_id)) = &holding
+            && self
+                .chats
+                .pane(pane_id)
+                .is_some_and(|pane| pane.available())
+            && self.chat_focus_landing(pane_id)
+        {
+            return;
+        }
+        match (holding.map(|(focus, _)| focus), target) {
             (Some(holding), target) if target.as_ref() != Some(&holding) => {
                 let focus = target.unwrap_or_else(|| self.focus.clone());
                 window.focus(&focus, cx);
@@ -328,6 +369,21 @@ impl SpaceportWindow {
         }
     }
 
+    /// Whether a focus change to `pane_id` is on its way to Herdr and has
+    /// not failed: the barrier is sent or acknowledged, or the queue was full
+    /// and still holds the same destination to send again.
+    fn chat_focus_landing(&self, pane_id: &str) -> bool {
+        use crate::state::activation::Fence;
+        let focus = match &self.live.activation {
+            Fence::Sent { request, .. } | Fence::Acknowledged { request, .. } => {
+                request.focus.as_ref()
+            }
+            Fence::Retry { focus, .. } => focus.as_ref(),
+            _ => None,
+        };
+        matches!(focus, Some(crate::NavigationTarget::Pane(id)) if id.as_str() == pane_id)
+    }
+
     /// Whether a chat owns the keyboard, so its hidden terminal cannot act
     /// on a keystroke bubbling out of the overlay or one of its fields.
     pub(crate) fn chat_focused(&self, window: &Window, cx: &App) -> bool {
@@ -336,6 +392,7 @@ impl SpaceportWindow {
                 || pane.menu_search_focused(window, cx)
                 || pane.widgets.focused(window, cx)
                 || pane.questions_focused(window, cx)
+                || pane.queue.focused(window)
         })
     }
 
@@ -468,11 +525,12 @@ impl SpaceportWindow {
         if self.chat_reader_key(pane_id, event, window, cx) {
             return;
         }
-        // A question form owns the keyboard while one of its controls does.
+        // A question form or a queued prompt's control owns the keyboard while
+        // one of its controls does.
         if self
             .chats
             .pane(pane_id)
-            .is_some_and(|pane| pane.questions_focused(window, cx))
+            .is_some_and(|pane| pane.questions_focused(window, cx) || pane.queue.focused(window))
         {
             return;
         }
@@ -555,6 +613,7 @@ impl SpaceportWindow {
         }
         if self.chats.pane(pane_id).is_some_and(|pane| {
             pane.questions_focused(window, cx)
+                || pane.queue.focused(window)
                 || pane.widgets.focused(window, cx)
                 || pane.input() != ChatInput::Composer
         }) {

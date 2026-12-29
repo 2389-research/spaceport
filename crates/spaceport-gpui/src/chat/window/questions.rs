@@ -242,7 +242,7 @@ impl SpaceportWindow {
     /// target, the provider conversation its transcript names, the stream
     /// epoch its cursor carries, the process or program holding it, and the
     /// request that transcript still waits on.
-    fn chat_reading(&self, chat: &ChatPane, question: &Question) -> Option<Reading> {
+    pub(crate) fn chat_reading(&self, chat: &ChatPane, question: &Question) -> Option<Reading> {
         let generation = chat.generation();
         let pending = Pending::read(generation, chat.session.transcript());
         let session_id = pending.session()?.to_owned();

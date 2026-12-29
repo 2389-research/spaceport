@@ -255,7 +255,7 @@ impl SpaceportWindow {
 
     /// What closing the dialog's target would lose now. The dialog asks on
     /// every draw, so a status that changes while it is open changes this too.
-    pub(super) fn close_warning(&self, close: &CloseConfirmation, cx: &App) -> Option<String> {
+    pub(crate) fn close_warning(&self, close: &CloseConfirmation, cx: &App) -> Option<String> {
         match &close.target {
             CloseTarget::Herdr(herdr) => herdr.warning(self.live.snapshot.as_ref()?),
             CloseTarget::Core { .. } | CloseTarget::CoreTab { .. } => {

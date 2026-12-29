@@ -260,6 +260,6 @@ impl Render for RosterDetailShot {
                 self.roster_list
                     .render(&list, &look, name, |_, _, _, _| {}, |_, _, _, _| {}, cx),
             )
-            .child(draw_detail(&self.detail, &detail_look, &named, self.now_ms))
+            .child(draw_detail(&self.detail, &detail_look, &named, self.now_ms, None))
     }
 }

@@ -250,6 +250,9 @@ and changes nothing. It says which sessions exist and what their daemons report
 about them, never what their terminals contain: for that, `herdr pane read`
 still owns the scrollback.
 
+To point an installed agent at this roster and at the chat refusals it must
+honour, paste [the manager-agent brief](manager-agent-brief.md) to it.
+
 A session is a pane of a connected host. Each row answers with an opaque
 `target`, the window it came from, the host and its label, the daemon boot and
 snapshot revision it was read as of, the pane, the workspace and tab labels the

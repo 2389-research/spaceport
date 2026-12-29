@@ -8,6 +8,7 @@ use std::sync::Arc;
 mod core_owner;
 mod core_pane;
 mod en_xa;
+mod focus;
 mod interrupts;
 mod labels;
 mod pane_name;
@@ -115,7 +116,7 @@ fn tab_icon_bounds_and_inactive_cross_confirmation(cx: &mut TestAppContext) {
             assert!(view.menu.page == Some(Page::ConfirmClose));
             let close = view.menu.close.as_ref().unwrap();
             assert_eq!(close.herdr_tab(), Some("inactive"));
-            assert!(!close.confirm_selected);
+            assert_eq!(close.focused(), CloseStop::Cancel);
             assert_eq!(
                 close.request(view.live.snapshot.as_ref().unwrap()).unwrap(),
                 (Method::TabClose, json!({"tab_id": "inactive"}))
@@ -224,7 +225,7 @@ fn explicit_pane_close_retains_inactive_target_and_membership() {
     pane.pane_id = "inactive".into();
     snapshot.panes.push(pane);
     let close = CloseConfirmation::capture_pane(&snapshot, "inactive").unwrap();
-    assert!(!close.confirm_selected);
+    assert_eq!(close.focused(), CloseStop::Cancel);
     snapshot.focused_pane_id = None;
     assert_eq!(
         close.request(&snapshot).unwrap(),
@@ -259,7 +260,7 @@ fn explicit_tab_close_does_not_follow_focus() -> anyhow::Result<()> {
     snapshot.tabs.push(inactive);
     let close = CloseConfirmation::capture_tab(&snapshot, "inactive")
         .ok_or_else(|| anyhow::anyhow!("missing tab"))?;
-    assert!(!close.confirm_selected);
+    assert_eq!(close.focused(), CloseStop::Cancel);
     assert_eq!(
         close.request(&snapshot)?,
         (Method::TabClose, json!({"tab_id":"inactive"}))
@@ -276,7 +277,11 @@ fn close_retains_original_target_and_rejects_replaced_sessions() -> anyhow::Resu
     for command in [Command::ClosePane, Command::CloseTab] {
         let close = CloseConfirmation::capture(command, &snapshot)
             .ok_or_else(|| anyhow::anyhow!("missing target"))?;
-        assert!(!close.confirm_selected, "Cancel is the safe default");
+        assert_eq!(
+            close.focused(),
+            CloseStop::Cancel,
+            "Cancel is the safe default"
+        );
         let expected = close.request(&snapshot)?;
         let original = snapshot.clone();
         snapshot.focused_pane_id = None;

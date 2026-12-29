@@ -34,7 +34,7 @@ fn an_end_asks_for_confirmation_and_a_cancel_asks_nothing(cx: &mut gpui::TestApp
             };
             assert_eq!(close.label(), "FixtureAlpha");
             // Cancel is the default, so Enter asks Rex nothing.
-            assert!(!close.confirm_selected());
+            assert_eq!(close.focused(), crate::close_modal::CloseStop::Cancel);
             assert_eq!(close.note(), fl!("close-modal-rex-session-note"));
             assert!(Monitor::current(cx).operation().ticket().is_none());
             assert_eq!(

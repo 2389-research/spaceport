@@ -89,6 +89,7 @@ pub(crate) fn render(
     look: &DetailLook<'_>,
     name: &str,
     now_ms: u64,
+    question: Option<AnyElement>,
 ) -> impl IntoElement {
     let catchup = detail.catchup();
     let named = if name.is_empty() {
@@ -113,6 +114,12 @@ pub(crate) fn render(
         .text_size(px(look.ui.size))
         .text_color(rgb(look.theme.foreground))
         .child(heading(look, &named, &label));
+    // The original question the chosen row's chat waits on, verbatim and read
+    // only, before anything this client words itself — the retained banner
+    // included, and then the catch-up facts it prepared.
+    if let Some(question) = question {
+        section = section.child(question);
+    }
     // The link stopped refreshing, so every fact below is what the device last
     // reported rather than what it says now.
     if look.link == Link::Retained {

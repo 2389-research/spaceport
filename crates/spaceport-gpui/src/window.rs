@@ -178,6 +178,10 @@ pub(crate) struct SpaceportWindow {
     /// cursor. Kept apart from every pane view's own, which share the painter.
     pub(crate) blink_asked: terminal_painter::BlinkAsked,
     pub(crate) bounds: Bounds<Pixels>,
+    /// Briefing's own answer draft for the chosen row's pending question, kept
+    /// on the window so a terminal trip does not drop it; see
+    /// [`crate::briefing::question`].
+    pub(crate) briefing_draft: crate::briefing::question::Draft,
     /// The visit this window left for a terminal, kept for the person's return
     /// to Briefing; see [`crate::briefing::return_path`].
     pub(crate) briefing_return: crate::briefing::return_path::DesktopReturn,
