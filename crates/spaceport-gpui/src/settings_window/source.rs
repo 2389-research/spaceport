@@ -23,13 +23,17 @@ use spaceport_keymap::Keymap;
 /// The focused pane's identity and the room it leaves, read for the Session
 /// identity page's live preview.
 pub(super) struct SourceIdentity {
+    /// The corner anchor's right edge, in logical pixels.
+    pub(super) anchor_right: f32,
+    /// The corner anchor's top edge, in logical pixels.
+    pub(super) anchor_top: f32,
     /// The label, host, tab, code and art the focused pane would draw.
     pub(super) commit: Commit,
+    /// Every surface that could stand in the corner, before a style's band
+    /// filters them: the preview filters with the treatment it is showing.
+    pub(super) reserved: Vec<Rect>,
     /// The pane's usable bounds in logical pixels.
     pub(super) usable: Rect,
-    /// The rectangles other surfaces hold in the corner, as the window's own
-    /// fit subtracts them.
-    pub(super) obstacles: Vec<Rect>,
 }
 
 /// One connected endpoint, as the pages that list hosts show it.
@@ -134,11 +138,13 @@ fn local_target(window: &SpaceportWindow) -> Option<ConnectTarget> {
 /// The focused pane's identity for Settings' live preview, read without
 /// allocating in the window's map or writing anything.
 fn source_identity(window: &SpaceportWindow) -> Option<SourceIdentity> {
-    let (commit, usable, obstacles) = window.identity_preview()?;
+    let preview = window.identity_preview()?;
     Some(SourceIdentity {
-        commit,
-        usable,
-        obstacles,
+        anchor_right: preview.anchor_right,
+        anchor_top: preview.anchor_top,
+        commit: preview.commit,
+        reserved: preview.reserved,
+        usable: preview.usable,
     })
 }
 

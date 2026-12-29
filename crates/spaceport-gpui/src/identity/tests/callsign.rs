@@ -7,7 +7,7 @@ use fixtures::{FIRST, commit};
 use measure::{Inputs, Rect, place};
 use palette::{DYES, Field, Wash};
 use signs::SIGNS;
-use spaceport_settings::{ColorMode, Tint};
+use spaceport_settings::{ColorMode, Tint, Treatment};
 
 /// The size every part of a display list is shaped at in these tests.
 const TEXT_SIZE: f32 = 12.;
@@ -23,8 +23,8 @@ fn the_callsign_sheet_fixture_is_row_one_of_the_published_table() {
     assert_eq!(SIGNS[usize::from(fixture.sign)].name, "Bolt");
     assert_eq!(DYES[usize::from(fixture.dye)], 0xED4816);
     // P = [2, 4, 3, 1, 0] for treatment 01, so R=0 reads F=2, C=0, E=2.
-    let treatment = permutation::Treatment::new(1).unwrap();
-    assert_eq!(treatment.permutation(), [2, 4, 3, 1, 0]);
+    let treatment = Treatment::new(1).unwrap();
+    assert_eq!(permutation::permutation(treatment), [2, 4, 3, 1, 0]);
     let inputs = permutation::Inputs::of(fixtures::SCOPE, fixture.id, treatment, expected(FIRST));
     assert_eq!((inputs.form, inputs.cut, inputs.index), (2, 0, 2));
     assert_eq!(inputs.detail, 315_680_141);

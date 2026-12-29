@@ -10,12 +10,23 @@ use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use spaceport_client::protocol::{
     ClientShellSnapshot, FrameData, PaneSurfaceFrame, PaneSurfacePane, SurfaceRect,
 };
+use spaceport_settings::Treatment;
 
 /// A window whose identity is switched on, drawing one agent pane that fills a
 /// `cols` × `rows` frame.
 fn window(
     cols: u16,
     rows: u16,
+    cx: &mut TestAppContext,
+) -> (Entity<SpaceportWindow>, &mut VisualTestContext) {
+    window_with(cols, rows, Treatment::CALLSIGN, cx)
+}
+
+/// The same window drawing the identity in `treatment`.
+fn window_with(
+    cols: u16,
+    rows: u16,
+    treatment: Treatment,
     cx: &mut TestAppContext,
 ) -> (Entity<SpaceportWindow>, &mut VisualTestContext) {
     let (view, cx) = cx.add_window_view(move |window, cx| {
@@ -27,6 +38,7 @@ fn window(
         view.live.snapshot = Some(Arc::new(shown.clone()));
         view.live.surface = Some(Arc::new(surface(&shown, cols, rows)));
         view.config.session_identity.enabled = true;
+        view.config.session_identity.treatment = treatment;
         view.active = true;
         view
     });
@@ -133,6 +145,67 @@ fn the_badge_hangs_at_the_focused_panes_corner(cx: &mut TestAppContext) {
     let sign = cx.debug_bounds("identity-sign").expect("the sign");
     assert_eq!(sign, mark);
     assert!(mark.left() >= plate.left() && mark.right() <= plate.right());
+}
+
+/// A window configured to Waybill draws its ticket at the same anchor, inside
+/// LY-01's 40% height and 12% area ceilings, and folds to the 20 px die cut.
+#[gpui::test]
+fn waybill_draws_its_ticket_at_the_anchor_and_its_twenty_px_tab_glyph(cx: &mut TestAppContext) {
+    // 140 × 45 cells leaves the 376 × 103 ticket inside LY-01's ceilings: the
+    // 103 px height needs 257.5 px of usable height, and the plate needs
+    // 322,733 px² of usable area.
+    let (view, cx) = window_with(140, 45, Treatment::new(2).unwrap(), cx);
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the Waybill ticket is drawn over the focused pane");
+    assert!(
+        cx.debug_bounds("identity-full").is_some(),
+        "a pane with this much room draws the expanded ticket"
+    );
+    let corner = cells(&view, cx);
+    let cell_width = view.read_with(cx, |view, _| view.cell_width);
+    let pane_right = corner.origin.x + px(140. * cell_width);
+    assert_eq!(
+        plate.right(),
+        pane_right - px(12.),
+        "the anchor is unchanged"
+    );
+    assert_eq!(plate.top(), corner.origin.y + px(12.));
+    assert_eq!(plate.size.width, px(376.));
+    assert_eq!(plate.size.height, px(103.));
+    let mark = cx
+        .debug_bounds("identity-mark")
+        .expect("the punched symbol");
+    assert_eq!(mark.size.width, px(22.));
+    assert!(mark.left() >= plate.left() && mark.right() <= plate.right());
+    assert!(
+        cx.debug_bounds("identity-sign").is_some(),
+        "the die cut is drawn"
+    );
+    assert!(
+        cx.debug_bounds("identity-stub").is_some(),
+        "the stub is drawn"
+    );
+    assert!(
+        cx.debug_bounds("identity-barcode").is_some(),
+        "the stub draws the barcode"
+    );
+    // Folding to the tab keeps the 2-D die cut at 20 px and drops the stub.
+    reframe(&view, 30, 8, cx);
+    advance(&view, crate::identity::handoff::FOLD, cx);
+    assert!(
+        cx.debug_bounds("identity-tab").is_some(),
+        "the folded tab is drawn"
+    );
+    let tab_mark = cx
+        .debug_bounds("identity-mark")
+        .expect("the folded tab draws its die cut");
+    assert_eq!(tab_mark.size.width, px(20.));
+    assert_eq!(tab_mark.size.height, px(20.));
+    assert!(
+        cx.debug_bounds("identity-stub").is_none(),
+        "the folded tab drops the stub"
+    );
 }
 
 #[gpui::test]

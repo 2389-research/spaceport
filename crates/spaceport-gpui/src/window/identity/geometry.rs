@@ -13,7 +13,7 @@
 //! what fits beside it.
 
 use super::SpaceportWindow;
-use crate::identity::display::Density;
+use crate::identity::display::Metrics;
 use crate::identity::measure::{self, Rect};
 use crate::terminal::CellMetrics;
 use crate::window::find::{BAR_BUTTON, BAR_INSET, BAR_PADDING, BAR_WIDTH};
@@ -64,19 +64,16 @@ impl SpaceportWindow {
 
 /// The box the badge could occupy in `pane` at its largest rung, insets
 /// included: what LY-03 and LY-01 subtract a surface from only when the corner
-/// would draw over it.
+/// would draw over it. `plate` is the selected style's expanded geometry.
 pub(super) fn corner_band(
     inner: spaceport_client::protocol::SurfaceRect,
     metrics: CellMetrics,
+    plate: Metrics,
 ) -> Rect {
-    let plate = Density::Expanded.metrics();
-    Rect::new(
-        f32::from(inner.x.saturating_add(inner.width)) * metrics.width
-            - plate.width
-            - measure::INSET,
+    measure::corner_band(
+        f32::from(inner.x.saturating_add(inner.width)) * metrics.width,
         f32::from(inner.y) * metrics.height,
-        plate.width + measure::INSET,
-        plate.height + measure::INSET,
+        plate,
     )
 }
 

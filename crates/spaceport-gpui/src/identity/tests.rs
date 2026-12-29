@@ -25,6 +25,7 @@ mod requests;
 mod slots;
 mod states;
 mod treatments;
+mod waybill;
 
 /// The assignment the PRD's §12 table states for row `index` of the golden
 /// fixtures, counted from zero in the table's order.

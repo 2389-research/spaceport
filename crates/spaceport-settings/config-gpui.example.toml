@@ -610,8 +610,8 @@ size = 12
 # [session_identity]
 # Whether a pane draws the badge: off until a person turns it on.
 # enabled = false
-# The treatment's stable ID, 1 to 75; 1 is Callsign. Anything else shows
-# Callsign.
+# The treatment's stable ID, 1 to 75; 1 is Callsign and 2 is Waybill. Any
+# other treatment shows Callsign.
 # treatment = 1
 # How large a window first draws the badge: "expanded", the full badge at
 # whatever size fits the pane, or "tab", the folded one.

@@ -3,7 +3,8 @@
 use super::*;
 
 use fixtures::{FIRST, FIXTURES, SCOPE};
-use permutation::{Inputs, TREATMENTS, Treatment};
+use permutation::{Inputs, TREATMENTS};
+use spaceport_settings::Treatment;
 
 /// The permutation every printed sheet states, treatment 01 through 75, in
 /// the PRD's sheet order. `24310` is `[2, 4, 3, 1, 0]`.
@@ -20,8 +21,7 @@ const SHEETS: [&str; 75] = [
 
 /// A treatment's permutation as its sheet prints it: five digits, in order.
 fn printed(treatment: Treatment) -> String {
-    treatment
-        .permutation()
+    permutation::permutation(treatment)
         .iter()
         .map(|digit| char::from(b'0' + digit))
         .collect()
@@ -147,7 +147,7 @@ fn every_sheet_prints_the_permutation_the_generator_draws() {
 #[test]
 fn every_permutation_is_a_permutation_of_five() {
     for number in 1..=TREATMENTS {
-        let mut seen = Treatment::new(number).unwrap().permutation();
+        let mut seen = permutation::permutation(Treatment::new(number).unwrap());
         seen.sort_unstable();
         assert_eq!(seen, [0, 1, 2, 3, 4], "treatment {number:02}");
     }
@@ -156,8 +156,8 @@ fn every_permutation_is_a_permutation_of_five() {
 #[test]
 fn a_treatment_is_numbered_one_through_seventy_five() {
     assert!(Treatment::new(0).is_none());
-    assert_eq!(Treatment::new(1).unwrap().number(), 1);
-    assert_eq!(Treatment::new(TREATMENTS).unwrap().number(), 75);
+    assert_eq!(Treatment::new(1).unwrap().id(), 1);
+    assert_eq!(Treatment::new(TREATMENTS).unwrap().id(), 75);
     assert!(Treatment::new(TREATMENTS + 1).is_none());
     assert!(Treatment::new(u8::MAX).is_none());
 }

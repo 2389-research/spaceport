@@ -180,7 +180,10 @@ pub(super) fn commit(
     tab: Option<usize>,
     code: Option<&str>,
 ) -> state::Commit {
+    let owner = owner(index);
+    let slot = allocator::Assignment::of(FIXTURES[index].slot);
     state::Commit {
+        art: state::Art::of(&owner, slot, spaceport_settings::Treatment::CALLSIGN),
         label: label::Label {
             compact: label::compact(headline, None),
             headline: headline.to_owned(),
@@ -188,8 +191,8 @@ pub(super) fn commit(
             tab,
             unnamed: false,
         },
-        owner: owner(index),
-        slot: allocator::Assignment::of(FIXTURES[index].slot),
+        owner,
+        slot,
         suffix: code.map(str::to_owned),
     }
 }

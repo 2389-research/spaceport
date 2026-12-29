@@ -18,7 +18,7 @@ use crate::identity::{
     display::{Density, Role},
     hash,
     measure::{self, Inputs, Placement, Rect},
-    state::{Commit, Corner},
+    state::{Art, Commit, Corner},
 };
 
 impl SpaceportWindow {
@@ -117,6 +117,7 @@ impl SpaceportWindow {
                 continue;
             }
             let other = Commit {
+                art: Art::of(&owner, None, commit.art.treatment),
                 label,
                 owner: owner.clone(),
                 slot: None,

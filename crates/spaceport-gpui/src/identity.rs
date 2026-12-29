@@ -1,5 +1,5 @@
-// ABOUTME: The session identity's model: owner keys, labels, states, requests, the two sizes and Callsign's art.
-// ABOUTME: Holds GPUI types only in `sign` and `paint`, which draw what the model already decided.
+// ABOUTME: The session identity's model: owner keys, labels, states, requests, the two sizes and the art.
+// ABOUTME: Holds GPUI types only in `sign`, `paint` and `waybill`, which draw what the model already decided.
 //!
 //! The session identity of PRD Draft 2.0 (§04, §05, §09, §10–§12, §15, §26) as
 //! logic and Callsign's painter: no preference, no window and no motion. Each
@@ -70,6 +70,12 @@
 //!   decides nothing — every colour, size and form was decided before it was
 //!   called — and it moves nothing: the reveal, the fold handoff and the working
 //!   bars are later slices'.
+//! - [`waybill`] is treatment 02's drawing (PRD §27): a 376 × 103 px ticket
+//!   with an 88 px stub carrying the two-digit ordinal above a 62 × 15 px
+//!   barcode, and a 20 px die cut in the folded tab. Its marks are frozen:
+//!   every glyph and bar comes from the owner's hash and the renderer inputs.
+//!   [`display::Style`] selects it for treatment 02 and Callsign for every
+//!   other treatment.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -151,3 +157,6 @@ pub(crate) mod signs;
 pub(crate) mod state;
 #[cfg(test)]
 mod tests;
+/// Treatment 02's ticket: its geometry, die-cut atlas, deterministic barcode
+/// and painted body (#1380).
+pub(crate) mod waybill;

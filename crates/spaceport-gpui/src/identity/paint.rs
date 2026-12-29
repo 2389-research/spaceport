@@ -30,7 +30,7 @@ use spaceport_settings::contrast::ink as contrast_ink;
 use spaceport_settings::{ColorMode, FontConfig, Theme, Tint};
 use spaceport_widgets::fonts::StyledFont;
 
-use super::display::{Density, Role};
+use super::display::{Density, Metrics, Role, Style};
 use super::measure::{Placement, Rect};
 use super::palette::{Field, GRAPHIC_CONTRAST, Reading, Wash};
 use super::sign;
@@ -78,7 +78,8 @@ pub(crate) fn badge(
     ink: &Ink<'_>,
 ) -> Stateful<Div> {
     let display = &placement.display;
-    let metrics = display.density.metrics();
+    let style = Style::of(display.commit.art.treatment);
+    let metrics = style.metrics(display.density);
     let rect = placement.rect;
     // The box the plate is cut to. The handoff grows and folds the shape around
     // the anchor both plates share, so the words keep the plate's own geometry
@@ -89,6 +90,38 @@ pub(crate) fn badge(
     let reading = reading(placement, ink);
     let ground = reading.ground;
     let edge = reading.edge;
+    let body = match style {
+        Style::Callsign => callsign_body(placement, metrics, reading, ink, plate),
+        Style::Waybill => super::waybill::body(placement, metrics, reading, ink, plate),
+    };
+    div()
+        .id("identity-badge")
+        .debug_selector(|| "identity-badge".into())
+        .absolute()
+        .left(px(plate.left))
+        .top(px(plate.top))
+        .w(px(plate.width()))
+        .h(px(plate.height()))
+        .overflow_hidden()
+        .rounded(px(metrics.corners))
+        .border_1()
+        .border_color(rgb(edge))
+        .bg(rgb(ground))
+        .children(smeared(trail, plate, edge))
+        .child(body)
+}
+
+/// The Callsign body inside the plate: the 24-sign mark in its opaque stock
+/// box, leading the column that carries the project line and the fitted list.
+fn callsign_body(
+    placement: &Placement,
+    metrics: Metrics,
+    reading: Reading,
+    ink: &Ink<'_>,
+    plate: Rect,
+) -> AnyElement {
+    let display = &placement.display;
+    let rect = placement.rect;
     let mark = mark(
         metrics.mark,
         crate::config::corners::SMALL,
@@ -123,7 +156,7 @@ pub(crate) fn badge(
     } else {
         contents.child(mark).child(column)
     };
-    let words = div()
+    div()
         .absolute()
         .left(px(rect.left - plate.left))
         .top(px(rect.top - plate.top))
@@ -132,22 +165,8 @@ pub(crate) fn badge(
         .flex()
         .items_center()
         .px(px(metrics.inset))
-        .child(contents);
-    div()
-        .id("identity-badge")
-        .debug_selector(|| "identity-badge".into())
-        .absolute()
-        .left(px(plate.left))
-        .top(px(plate.top))
-        .w(px(plate.width()))
-        .h(px(plate.height()))
-        .overflow_hidden()
-        .rounded(px(metrics.corners))
-        .border_1()
-        .border_color(rgb(edge))
-        .bg(rgb(ground))
-        .children(smeared(trail, plate, edge))
-        .child(words)
+        .child(contents)
+        .into_any_element()
 }
 
 /// The moving edge's trail (MT-02's first decoration): the shape's leading edges
@@ -292,7 +311,7 @@ pub(super) fn mask_at(bounds: Bounds<Pixels>, mask: Rect) -> Rect {
 /// One part of the display list, in the face its fact is drawn in: the host and
 /// the code quieter than the ordinal and the initials, both at AX-02's text
 /// contrast over the plate they sit on.
-fn part_of(role: Role, content: &str, reading: Reading, ink: &Ink<'_>) -> AnyElement {
+pub(super) fn part_of(role: Role, content: &str, reading: Reading, ink: &Ink<'_>) -> AnyElement {
     let colour = match role {
         Role::Code | Role::Host => reading.muted,
         Role::Initials | Role::Ordinal | Role::Project => reading.text,

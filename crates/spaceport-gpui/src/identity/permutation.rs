@@ -14,6 +14,8 @@
 //! exactly once. `D` is the detail seed for the same owner at the same
 //! treatment.
 
+use spaceport_settings::Treatment;
+
 use super::allocator::Assignment;
 use super::hash::detail_seed;
 
@@ -33,39 +35,18 @@ const GENERATOR_MULTIPLIER: u64 = 16_807;
 /// the stream never reaches zero and visits every non-zero residue.
 const GENERATOR_MODULUS: u64 = 2_147_483_647;
 
-/// One of the 75 published treatments, 1 through 75 (PRD §10).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct Treatment(u8);
-
-impl Treatment {
-    /// The treatment numbered `number`, or `None` outside 1 through 75.
-    pub(crate) const fn new(number: u8) -> Option<Self> {
-        if number >= 1 && number <= TREATMENTS {
-            Some(Self(number))
-        } else {
-            None
-        }
+/// The permutation `P` that `treatment` draws (PRD H-03). Every client can
+/// use the same constant table instead; this is the derivation it comes from.
+pub(crate) fn permutation(treatment: Treatment) -> [u8; 5] {
+    let mut permutation = [0, 1, 2, 3, 4];
+    let mut n = GENERATOR_START + GENERATOR_STEP * u64::from(treatment.id() - 1);
+    for i in (1..=4usize).rev() {
+        n = (n * GENERATOR_MULTIPLIER) % GENERATOR_MODULUS;
+        let u = (n - 1) as f64 / (GENERATOR_MODULUS - 1) as f64;
+        let j = (u * (i + 1) as f64).floor() as usize;
+        permutation.swap(i, j);
     }
-
-    /// The published number, 1 through 75.
-    pub(crate) const fn number(self) -> u8 {
-        self.0
-    }
-
-    /// The permutation `P` this treatment draws (PRD H-03). Every client can
-    /// use the same constant table instead; this is the derivation it comes
-    /// from.
-    pub(crate) fn permutation(self) -> [u8; 5] {
-        let mut permutation = [0, 1, 2, 3, 4];
-        let mut n = GENERATOR_START + GENERATOR_STEP * u64::from(self.0 - 1);
-        for i in (1..=4usize).rev() {
-            n = (n * GENERATOR_MULTIPLIER) % GENERATOR_MODULUS;
-            let u = (n - 1) as f64 / (GENERATOR_MODULUS - 1) as f64;
-            let j = (u * (i + 1) as f64).floor() as usize;
-            permutation.swap(i, j);
-        }
-        permutation
-    }
+    permutation
 }
 
 /// What one draw reads for an owner at one treatment (PRD H-05).
@@ -87,13 +68,13 @@ impl Inputs {
     /// The renderer inputs for `scope` and `id` at `treatment`, reading the
     /// dye index of the owner's accepted `assignment`.
     pub(crate) fn of(scope: &str, id: &str, treatment: Treatment, assignment: Assignment) -> Self {
-        let permutation = treatment.permutation();
+        let order = permutation(treatment);
         let dye = assignment.dye;
-        let form = permutation[usize::from(dye % 5)];
+        let form = order[usize::from(dye % 5)];
         let cut = (dye / 5 + dye % 5) % 4;
         Self {
             cut,
-            detail: detail_seed(scope, id, treatment.number()),
+            detail: detail_seed(scope, id, treatment.id()),
             dye,
             form,
             index: form + 5 * cut,

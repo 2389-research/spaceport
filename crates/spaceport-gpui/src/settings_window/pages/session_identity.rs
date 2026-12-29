@@ -7,7 +7,7 @@
 // i18n: migrated
 use super::{PageState, SettingsWindow};
 use crate::identity::{
-    display::{Density, Role},
+    display::{Density, Role, Style},
     measure::{self, Inputs, Placement},
     paint::{self, Ink},
 };
@@ -36,9 +36,23 @@ impl SettingsWindow {
             let source = self.source_window.identity.as_ref()?;
             let advance =
                 |role: Role, text: &str, at: f32| shaped(window, &self.config, role, text, at);
+            // The commit the draft treatment draws, and the corner band that
+            // treatment protects: the saved treatment's band may be smaller, so
+            // the reserved surfaces are filtered with the draft's own.
+            let commit = source.commit.at_treatment(identity.treatment);
+            let style = Style::of(identity.treatment);
+            let mut plate = style.metrics(Density::Expanded);
+            plate.height = measure::expanded_height(style, self.config.ui.size);
+            let band = measure::corner_band(source.anchor_right, source.anchor_top, plate);
+            let obstacles: Vec<measure::Rect> = source
+                .reserved
+                .iter()
+                .copied()
+                .filter(|obstacle| measure::overlaps(&band, obstacle))
+                .collect();
             let inputs = Inputs {
                 advance: &advance,
-                obstacles: &source.obstacles,
+                obstacles: &obstacles,
                 rtl: crate::direction::is_rtl(),
                 start: Density::Expanded,
                 text_size: self.config.ui.size,
@@ -47,8 +61,8 @@ impl SettingsWindow {
             // Both sizes must fit the focused pane's room; a pane only the
             // tab fits keeps the page's sample, as the line under the preview
             // promises both sizes were drawn over the pane.
-            let expanded = measure::fit(&source.commit, &inputs, Density::Expanded)?;
-            let tab = measure::fit(&source.commit, &inputs, Density::Tab)?;
+            let expanded = measure::fit(&commit, &inputs, Density::Expanded)?;
+            let tab = measure::fit(&commit, &inputs, Density::Tab)?;
             // The ink is the Settings window's own look — its theme and font
             // configuration, as the page around it — while the colour mode and
             // tint come from the draft: the preview shows what saving these

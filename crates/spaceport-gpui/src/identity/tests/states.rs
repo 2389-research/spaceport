@@ -6,7 +6,8 @@ use allocator::Owner;
 use label::Label;
 use spaceport_client::protocol::AgentStatus;
 use spaceport_endpoint::LOCAL;
-use state::{Claim, Commit, Connection, Corner, FrameProof, Shown, Signals, State, claim};
+use spaceport_settings::Treatment;
+use state::{Art, Claim, Commit, Connection, Corner, FrameProof, Shown, Signals, State, claim};
 
 /// The owner of the Core terminal at `address` on this machine's daemon.
 fn pane(address: &str) -> Owner {
@@ -16,7 +17,9 @@ fn pane(address: &str) -> Owner {
 /// The identity the window prepared for `owner`, whose headline is `headline`:
 /// every part of the mark belonging to that one owner.
 fn prepared(owner: &Owner, headline: &str) -> Commit {
+    let slot = allocator::Assignment::of(0);
     Commit {
+        art: Art::of(owner, slot, Treatment::CALLSIGN),
         label: Label {
             compact: "SC".to_owned(),
             headline: headline.to_owned(),
@@ -25,7 +28,7 @@ fn prepared(owner: &Owner, headline: &str) -> Commit {
             unnamed: false,
         },
         owner: owner.clone(),
-        slot: allocator::Assignment::of(0),
+        slot,
         suffix: None,
     }
 }

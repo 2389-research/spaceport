@@ -220,9 +220,10 @@ fn the_find_corner_reserves_the_bar_it_draws(cx: &mut TestAppContext) {
             "{cols} cols: the bar drew {} wide, not {expected_width}",
             drawn.width()
         );
-        let (_, _, obstacles) = view
+        let preview = view
             .read_with(cx, |view, _| view.identity_preview())
             .expect("a focused agent pane holds an identity");
+        let obstacles = preview.reserved;
         assert!(
             obstacles.iter().any(|reserved| close(*reserved, drawn)),
             "{cols} cols: {obstacles:?} does not reserve the drawn bar {drawn:?}"
@@ -243,8 +244,8 @@ fn a_notice_reads_the_commit_the_corner_already_holds(cx: &mut TestAppContext) {
         let notice = view
             .identity_commit_for(&endpoint, "p0")
             .expect("the corner's own commit");
-        let (preview, _, _) = view.identity_preview().expect("a focused agent pane");
-        assert_eq!(notice, preview);
+        let preview = view.identity_preview().expect("a focused agent pane");
+        assert_eq!(notice, preview.commit);
         assert!(
             view.identity_commit_for(&endpoint, "no-such-pane")
                 .is_none()
@@ -418,9 +419,10 @@ fn the_composition_obstacle_is_the_shaped_width_at_the_caret(cx: &mut TestAppCon
         preview_width,
         cell_height,
     );
-    let (_, _, preview) = view
+    let preview = view
         .read_with(cx, |view, _| view.identity_preview())
-        .expect("a focused agent pane holds an identity");
+        .expect("a focused agent pane holds an identity")
+        .reserved;
     assert!(
         preview.iter().any(|rect| close(*rect, preview_expected)),
         "the preview obstacle {preview:?} is not the cell-width composition {preview_expected:?}"
