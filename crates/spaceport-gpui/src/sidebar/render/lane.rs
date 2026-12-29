@@ -93,9 +93,10 @@ impl SpaceportWindow {
         self.sidebar_split = Some((top / shared).clamp(0.1, 0.9));
     }
 
-    /// Puts the lane's upper edge under the pointer at `y`, once it has left
-    /// where it was `pressed`. The lane's foot is the panel's foot, so its
-    /// height is what the pointer leaves above it.
+    /// Puts the middle of the lane's grip under the pointer at `y`, once it has
+    /// left where it was `pressed`. The lane's foot is the panel's foot, so its
+    /// height is what lies below the grip. A lane that was dynamic starts at
+    /// [`MIN`] and waits there until the pointer is above it.
     pub(super) fn drag_ambient_lane(
         &mut self,
         pressed: Option<f32>,
@@ -108,7 +109,7 @@ impl SpaceportWindow {
         }
         self.sidebar_drag = Some(SidebarDrag::Lane { pressed: None });
         let panel = self.above_footer(bounds.size.height.into(), rex);
-        let chosen = panel - f32::from(y - bounds.origin.y);
+        let chosen = panel - f32::from(y - bounds.origin.y) - GRIP / 2.;
         self.sidebar_ambient_lane = Some(self.fitted_lane(chosen, rex));
         self.sidebar_ambient_lane_modified = true;
     }
@@ -143,7 +144,7 @@ impl SpaceportWindow {
         // height on screen.
         let current = self.fitted_lane(self.sidebar_ambient_lane.unwrap_or(MIN), rex);
         let next = self.fitted_lane(current + delta, rex);
-        if self.sidebar_ambient_lane == Some(next) {
+        if self.sidebar_ambient_lane.is_some() && next == current {
             return;
         }
         self.sidebar_ambient_lane = Some(next);

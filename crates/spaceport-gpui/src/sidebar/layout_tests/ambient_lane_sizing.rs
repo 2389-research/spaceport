@@ -73,6 +73,10 @@ fn a_locked_lane_takes_no_height_while_no_scene_draws(cx: &mut gpui::TestAppCont
 #[gpui::test]
 fn a_stored_lane_past_the_cap_steps_from_the_cap(cx: &mut gpui::TestAppContext) {
     let (view, cx) = tall_window(Some(STORED_LANE), Ambient::Lock, cx);
+    // A step up shows nothing new, so it does not forget the taller height.
+    view.update(cx, |view, _| view.adjust_ambient_lane(16., false));
+    let kept = view.read_with(cx, |view, _| view.sidebar_ambient_lane);
+    assert_eq!(kept, Some(STORED_LANE));
     view.update(cx, |view, _| view.adjust_ambient_lane(-16., false));
     let stepped = view.read_with(cx, |view, _| view.sidebar_ambient_lane);
     assert_eq!(stepped, Some(384.));
@@ -138,7 +142,10 @@ fn a_click_on_the_grip_locks_nothing_and_a_drag_does(cx: &mut gpui::TestAppConte
     cx.simulate_mouse_move(up, MouseButton::Left, Modifiers::default());
     settle(cx);
     let locked = height("sidebar-ambient-lane", cx);
-    assert!((190. ..=210.).contains(&locked), "{locked}");
+    assert!(
+        (locked - 200.).abs() < 0.5,
+        "the edge moved {locked} for a 200 px drag"
+    );
     cx.simulate_mouse_move(grip, MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_up(grip, MouseButton::Left, Modifiers::default());
     let lowest = view.read_with(cx, |view, _| view.sidebar_ambient_lane);
