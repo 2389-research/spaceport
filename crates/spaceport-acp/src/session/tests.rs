@@ -16,6 +16,7 @@ mod attach;
 mod attachments;
 mod auto_accept;
 mod bounds;
+mod chunk_cost;
 mod closing;
 mod commands;
 mod contract;
