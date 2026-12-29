@@ -167,12 +167,26 @@ pub struct Glyph {
     pub pane: SharedString,
     /// The middle of its spot, in panel pixels.
     pub at: (f32, f32),
+    /// Its body and its head as the frame drew them. A creature stands taller than
+    /// its spot and jumps, so its head can be over the spot of the one behind.
+    drawn: Vec<bed::Oval>,
 }
 
 impl Glyph {
     /// Whether `point`, in panel pixels, is on this creature's spot.
     pub fn holds(&self, point: (f32, f32)) -> bool {
         near(self.at, point)
+    }
+
+    /// Whether `point`, in panel pixels, is on the creature itself.
+    fn shows(&self, point: (f32, f32)) -> bool {
+        self.drawn.iter().any(|oval| oval.holds(point))
+    }
+
+    /// How near the viewer it stands: a creature lower on the panel is drawn over
+    /// the ones above it.
+    fn front(&self) -> f32 {
+        self.at.1
     }
 }
 
@@ -181,14 +195,26 @@ fn near(place: (f32, f32), point: (f32, f32)) -> bool {
     away(place, point) <= HIT * HIT
 }
 
-/// The creature of `glyphs` that holds `point`, in panel pixels: the nearest
-/// one, so two creatures close together answer for the one the pointer is on.
-fn nearest(glyphs: &[Glyph], point: (f32, f32)) -> Option<usize> {
-    glyphs
+/// The creature of `glyphs` that `point`, in panel pixels, picks: the one drawn
+/// there, the front one where two overlap, and where none is drawn the one whose
+/// spot it is.
+fn picked(glyphs: &[Glyph], point: (f32, f32)) -> Option<usize> {
+    let nearer =
+        |left: &Glyph, right: &Glyph| away(right.at, point).total_cmp(&away(left.at, point));
+    let drawn = glyphs
         .iter()
         .enumerate()
-        .filter(|(_, glyph)| glyph.holds(point))
-        .min_by(|left, right| away(left.1.at, point).total_cmp(&away(right.1.at, point)))
+        .filter(|(_, glyph)| glyph.shows(point));
+    let front = drawn.max_by(|(_, left), (_, right)| {
+        let front = left.front().total_cmp(&right.front());
+        front.then_with(|| nearer(left, right))
+    });
+    let spots = glyphs
+        .iter()
+        .enumerate()
+        .filter(|(_, glyph)| glyph.holds(point));
+    front
+        .or_else(|| spots.max_by(|(_, left), (_, right)| nearer(left, right)))
         .map(|(index, _)| index)
 }
 
@@ -279,16 +305,6 @@ pub fn played_in(
     }
     let clip = frame.clip();
     let cast = cast(fleet, clip);
-    let glyphs: Rc<[Glyph]> = cast
-        .iter()
-        .map(|(creature, place)| Glyph {
-            endpoint: creature.endpoint.clone(),
-            pane: creature.pane.clone(),
-            at: *place,
-        })
-        .collect();
-    // The creature under the pointer, if one is.
-    let hovered = input.at.and_then(|point| nearest(&glyphs, point));
     // The click the frame is still settling and how much of it is left: one that
     // has settled draws the garden as it stands.
     let settling = input
@@ -296,18 +312,31 @@ pub fn played_in(
         .as_ref()
         .map(|touch| (touch, touch.left(seconds)))
         .filter(|(_, left)| *left > 0.);
-    let residents: Vec<bed::Resident> = cast
+    let mut residents: Vec<bed::Resident> = cast
         .iter()
-        .enumerate()
-        .map(|(index, (creature, place))| bed::Resident {
+        .map(|(creature, place)| bed::Resident {
             creature,
             turn: fleet.turn_of(creature),
             at: nudged(*place, settling, &creature.pane),
-            hovered: hovered == Some(index),
+            hovered: false,
         })
         .collect();
     let mut g = G::new(0, w, seconds, CONTROL, stage, &mut frame.draws);
     g.mood = fleet.mood();
+    let glyphs: Rc<[Glyph]> = cast
+        .iter()
+        .zip(bed::outlines(clip, g.t, &residents))
+        .map(|((creature, place), drawn)| Glyph {
+            endpoint: creature.endpoint.clone(),
+            pane: creature.pane.clone(),
+            at: *place,
+            drawn,
+        })
+        .collect();
+    // The creature under the pointer, if one is.
+    if let Some(index) = input.at.and_then(|point| picked(&glyphs, point)) {
+        residents[index].hovered = true;
+    }
     bed::plot(&mut g, clip, &residents);
     // A click clear of every creature draws after them all, so its ring reads
     // over the garden rather than under it.

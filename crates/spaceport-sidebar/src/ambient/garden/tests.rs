@@ -2,6 +2,7 @@
 use super::*;
 use core::prelude::v1::test;
 
+mod aim;
 mod replay;
 
 /// A panel the garden is pinned in, and the bands its rows leave: the gap
@@ -674,8 +675,12 @@ fn a_click_on_a_creature_nudges_it_and_settles() {
     let fleet = fleet_of(&[AgentStatus::Idle, AgentStatus::Idle]);
     let rest = played(&fleet, W, H, 0., BANDS, Input::default(), None);
     let nudged = played(&fleet, W, H, 0., BANDS, clicked(nudge("p0")), None);
+    let places = |garden: &Garden| -> Vec<(f32, f32)> {
+        garden.glyphs.iter().map(|glyph| glyph.at).collect()
+    };
     assert_eq!(
-        nudged.glyphs, rest.glyphs,
+        places(&nudged),
+        places(&rest),
         "the click moved a creature from its place"
     );
     let (before, after) = (

@@ -20,11 +20,11 @@
 //! clear of every creature. A press in empty gap that wanders is a drag, and a
 //! drag leaves neither.
 
-use super::{Glyph, Input, Touch, near, nearest};
+use super::{Glyph, Input, Touch, near, picked};
 use crate::ambient::draw::Clip;
 use gpui::{
     App, Bounds, DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
-    Point, SharedString, Window,
+    Point, Window,
 };
 use std::{
     cell::{Cell, RefCell},
@@ -39,10 +39,10 @@ type Moved = dyn Fn(&mut App);
 type Picked = dyn Fn(&str, &str, &mut Window, &mut App);
 
 /// The click a release that landed on `place` leaves the garden, at `since`
-/// seconds of the loop: the creature whose spot holds the place is nudged, and a
+/// seconds of the loop: the creature the place picks is nudged, and a
 /// place clear of every creature ripples instead.
 pub(super) fn touch_of(glyphs: &[Glyph], place: (f32, f32), since: f32) -> Touch {
-    match nearest(glyphs, place) {
+    match picked(glyphs, place) {
         Some(index) => Touch::Nudge {
             pane: glyphs[index].pane.clone(),
             since,
@@ -63,9 +63,9 @@ pub struct Playfield {
     /// press is held inside the gap, so a release cannot pair with one that
     /// landed on a row.
     press: Rc<Cell<Option<(f32, f32)>>>,
-    /// The pane whose creature the press began on, or `None` while no press is
-    /// held on one: a click is a press and a release on the same creature.
-    holding: Rc<Cell<Option<SharedString>>>,
+    /// The creatures as they were drawn when the press landed. The release is read
+    /// against them, since a creature may jump away while the button is down.
+    pressed: Rc<RefCell<Rc<[Glyph]>>>,
     /// Where the last release landed, in panel pixels: the release edge.
     release: Rc<Cell<Option<(f32, f32)>>>,
     /// The click the frames after it draw, or `None` while nothing has landed:
@@ -89,7 +89,7 @@ impl Playfield {
         Self {
             at: Rc::new(Cell::new(None)),
             press: Rc::new(Cell::new(None)),
-            holding: Rc::new(Cell::new(None)),
+            pressed: Rc::new(RefCell::new(Rc::from(Vec::new()))),
             release: Rc::new(Cell::new(None)),
             touch: Rc::new(RefCell::new(None)),
             now: Rc::new(Cell::new(0.)),
@@ -166,11 +166,10 @@ impl Playfield {
         self.glyphs.borrow().clone()
     }
 
-    /// The creature under `point`, in panel pixels: the nearest one whose spot
-    /// holds it.
+    /// The creature under `point`, in panel pixels, where the last frame drew it.
     pub fn under(&self, point: (f32, f32)) -> Option<Glyph> {
         let glyphs = self.glyphs.borrow();
-        nearest(&glyphs, point).map(|index| glyphs[index].clone())
+        picked(&glyphs, point).map(|index| glyphs[index].clone())
     }
 
     /// Takes the pointer for one frame: `gap` is the box the frame is cut to, in
@@ -209,10 +208,7 @@ impl Playfield {
             // on one, so the release can tell a click from a drag.
             let at = held.panel_point(gap, clip, event.position);
             held.press.set(at);
-            held.holding.set(
-                at.and_then(|point| held.under(point))
-                    .map(|glyph| glyph.pane),
-            );
+            *held.pressed.borrow_mut() = held.noted();
         });
         let released = self.clone();
         window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
@@ -239,20 +235,20 @@ impl Playfield {
         // outlives its own pair.
         let landed = self.panel_point(gap, clip, position);
         let press = self.press.take();
-        let holding = self.holding.take();
         self.release.set(landed);
         let Some(landed) = landed else {
             return;
         };
-        let glyph = self.under(landed);
+        let glyphs = self.pressed.borrow().clone();
+        let under = |point| picked(&glyphs, point);
         // A click is a press and a release on the same creature: a release over
         // a row is the row's, one over another creature is not the press's to
         // take, and one in empty gap opens no row. The same empty-gap click is
         // the ambient gallery's target too, which opens it beside the ripple.
-        if let (Some(holding), Some(glyph)) = (holding, &glyph)
-            && glyph.pane == holding
+        if let Some(index) = press.and_then(under)
+            && under(landed) == Some(index)
         {
-            (self.picked)(&glyph.endpoint, &glyph.pane, window, cx);
+            (self.picked)(&glyphs[index].endpoint, &glyphs[index].pane, window, cx);
         }
         // A click stays where it landed. A press that wandered further than a
         // creature is held is a drag, and a drag leaves the garden as it was.
@@ -266,7 +262,6 @@ impl Playfield {
         if cx.reduce_motion() {
             return;
         }
-        let glyphs = self.glyphs.borrow();
         let touch = touch_of(&glyphs, landed, self.now.get());
         *self.touch.borrow_mut() = Some(touch);
     }

@@ -48,6 +48,22 @@ pub(super) struct Resident<'a> {
     pub hovered: bool,
 }
 
+/// An oval a creature's body or head is drawn as, in panel pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Oval {
+    pub at: (f32, f32),
+    /// How far it reaches across and down from its middle.
+    pub reach: (f32, f32),
+}
+
+impl Oval {
+    pub(super) fn holds(self, point: (f32, f32)) -> bool {
+        let across = (point.0 - self.at.0) / self.reach.0;
+        let down = (point.1 - self.at.1) / self.reach.1;
+        across * across + down * down <= 1.
+    }
+}
+
 /// How a creature holds itself: the size of its body and its head, and how much
 /// of them shows.
 struct Bearing {
@@ -56,6 +72,23 @@ struct Bearing {
     head: f32,
     light: f32,
     ink: Ink,
+}
+
+impl Bearing {
+    /// Where the head is, for a body standing in `pose`.
+    fn skull(&self, pose: &Pose) -> Pose {
+        pose.moved([0., -self.tall - 0.35 * self.head, 0.4 * self.wide])
+    }
+
+    /// The middle of the body and of the head, and how far each reaches across and
+    /// down: the outlines the creature is drawn in. An egg or a sleeper has no
+    /// head of its own.
+    fn outlines(&self, pose: &Pose) -> impl Iterator<Item = (V3, (f32, f32))> {
+        let high = 0.5 * self.tall * LEAN.cos() + 0.35 * self.wide * LEAN.sin();
+        let body = (pose.place([0., -0.5 * self.tall, 0.]), (self.wide, high));
+        let head = (self.skull(pose).place([0.; 3]), (self.head, self.head));
+        core::iter::once(body).chain((self.head > 0.).then_some(head))
+    }
 }
 
 /// The bed at one instant, in panel pixels about the middle of the gap.
@@ -71,6 +104,18 @@ pub(super) struct Bed {
 }
 
 impl Bed {
+    /// The bed in the gap `clip`, `t` of the way through the loop, with no wind and
+    /// nobody new in it.
+    fn still(clip: Clip, t: f32) -> Self {
+        Self {
+            middle: (clip.x + clip.w / 2., clip.y + clip.h / 2.),
+            half: (clip.w / 2., clip.h / 2.),
+            t,
+            load: 0.,
+            gusts: Vec::new(),
+        }
+    }
+
     /// The stage's point that is drawn at a place on the panel, on the ground.
     pub(super) fn ground(&self, (x, y): (f32, f32)) -> V3 {
         let (x, y) = (x - self.middle.0, y - self.middle.1);
@@ -322,45 +367,118 @@ impl Bed {
 
     /// One creature, doing what its state does.
     fn resident(&self, space: &mut Space, resident: &Resident) {
-        let spin = hash_of(&resident.creature.pane, SPIN);
-        let turn = TAU * (self.t + spin);
-        // The spot is the creature's middle, so its feet are a little below it.
-        let foot = self.ground((resident.at.0, resident.at.1 + 6.));
+        let turn = self.turn(resident);
+        let (ground, foot) = self.footing(resident);
         let turn_of = resident.turn;
-        self.moment(space, foot, resident.creature.status, turn_of);
-        let ground = foot;
-        let foot = Self::over(foot, moods::bounce(turn_of));
+        self.moment(space, ground, resident.creature.status, turn_of);
         if resident.hovered {
             Self::hoop(space, foot, HOVER, (0.6, 1.4), Ink::Primary);
         }
-        let shown = |light: f32| if resident.hovered { 0.6 } else { light };
+        let (pose, bearing) = self.posture(resident);
+        Self::body(space, &pose, &bearing);
+        let light = bearing.light;
         match resident.creature.status {
-            AgentStatus::Working => self.scurry(space, foot, turn, shown(0.52)),
+            AgentStatus::Working => Self::scurry(space, foot, turn, light),
             AgentStatus::Idle => {
-                let light = 0.36 * (0.86 + 0.14 * turn.cos());
                 let deep = moods::drowse(turn_of);
-                self.doze(space, foot, turn, shown(light * (1. - 0.2 * deep)), deep);
+                Self::doze(space, foot, turn, light, deep);
                 self.overgrow(space, ground, deep);
             }
-            AgentStatus::Blocked => self.wave(space, foot, turn, shown(0.56)),
+            AgentStatus::Blocked => Self::wave(space, foot, &pose, turn, light),
             AgentStatus::Done => {
-                // At its dimmest at the loop's start, which is the frame a
-                // reduced-motion hold keeps, so finished work rests below idle.
-                let light = 0.2 + 0.08 * (0.5 - 0.5 * (TAU * self.t).cos());
                 let sprout = (moods::grown(turn_of), moods::bloom(turn_of));
-                self.settle(space, foot, turn, shown(light), sprout);
+                Self::settle(space, foot, turn, light, sprout);
+            }
+            AgentStatus::Unknown => {}
+        }
+    }
+
+    /// Where a creature is through a loop of its own, as an angle.
+    fn turn(&self, resident: &Resident) -> f32 {
+        TAU * (self.t + hash_of(&resident.creature.pane, SPIN))
+    }
+
+    /// The ground a creature stands on, and where its feet are: off the ground
+    /// while it jumps.
+    fn footing(&self, resident: &Resident) -> (V3, V3) {
+        // The spot is the creature's middle, so its feet are a little below it.
+        let ground = self.ground((resident.at.0, resident.at.1 + 6.));
+        (ground, Self::over(ground, moods::bounce(resident.turn)))
+    }
+
+    /// How a creature stands and holds itself, doing what its state does.
+    fn posture(&self, resident: &Resident) -> (Pose, Bearing) {
+        let turn = self.turn(resident);
+        let (_, foot) = self.footing(resident);
+        let (pose, mut bearing) = match resident.creature.status {
+            AgentStatus::Working => {
+                let run = 3. * turn;
+                let hop = 2. * (0.5 - 0.5 * (4. * run).cos());
+                let bearing = Bearing {
+                    wide: 4.9,
+                    tall: 8.,
+                    head: 4.,
+                    light: 0.52,
+                    ink: Ink::Working,
+                };
+                let at = Self::over(Self::round_about(foot, run), hop);
+                (Self::stand(at, -run), bearing)
+            }
+            AgentStatus::Idle => {
+                let breath = (2. * turn).sin();
+                let deep = moods::drowse(resident.turn);
+                let bearing = Bearing {
+                    wide: 6.8 + 0.3 * breath + 0.9 * deep,
+                    tall: (6.6 + 0.6 * breath) * (1. - 0.28 * deep),
+                    head: 0.,
+                    light: 0.36 * (0.86 + 0.14 * turn.cos()) * (1. - 0.2 * deep),
+                    ink: Ink::Idle,
+                };
+                (Self::stand(foot, 0.9), bearing)
+            }
+            AgentStatus::Blocked => {
+                let bearing = Bearing {
+                    wide: 4.8,
+                    tall: 11.5,
+                    head: 4.4,
+                    light: 0.56,
+                    ink: Ink::Blocked,
+                };
+                (Self::stand(foot, 0.22 * (2. * turn).cos()), bearing)
+            }
+            AgentStatus::Done => {
+                let bearing = Bearing {
+                    wide: 5.4,
+                    tall: 8.,
+                    head: 3.9,
+                    // At its dimmest at the loop's start, which is the frame a
+                    // reduced-motion hold keeps, so finished work rests below idle.
+                    light: 0.2 + 0.08 * (0.5 - 0.5 * (TAU * self.t).cos()),
+                    ink: Ink::Done,
+                };
+                (Self::stand(foot, -0.35), bearing)
             }
             AgentStatus::Unknown => {
                 let egg = Bearing {
                     wide: 5.4,
                     tall: 11.5,
                     head: 0.,
-                    light: shown(0.3),
+                    light: 0.3,
                     ink: Ink::Unknown,
                 };
-                Self::body(space, &Self::stand(foot, 0.), &egg);
+                (Self::stand(foot, 0.), egg)
             }
+        };
+        if resident.hovered {
+            bearing.light = 0.6;
         }
+        (pose, bearing)
+    }
+
+    /// The point of the small round a working creature runs about its spot.
+    fn round_about(foot: V3, angle: f32) -> V3 {
+        let (sin, cos) = angle.sin_cos();
+        Self::along(foot, 2.4 * cos, 2.4 * sin)
     }
 
     /// A flat ring on the ground about `foot`.
@@ -403,15 +521,14 @@ impl Bed {
                 .collect();
             space.line(&points, light, 1.1, ink);
         };
-        let middle = pose.place([0., -0.5 * tall, 0.]);
-        let high = 0.5 * tall * LEAN.cos() + 0.35 * wide * LEAN.sin();
-        outline(space, middle, (wide, high));
+        for (middle, reach) in bearing.outlines(pose) {
+            outline(space, middle, reach);
+        }
         if head <= 0. {
             return;
         }
-        let skull = pose.moved([0., -tall - 0.35 * head, 0.4 * wide]);
+        let skull = bearing.skull(pose);
         space.ball(&skull, head, 7, skin);
-        outline(space, skull.place([0.; 3]), (head, head));
         for side in [-1., 1.] {
             let ear = [(0.35, -0.8), (0.75, -1.9), (0.95, -0.55)]
                 .map(|(x, y)| skull.place([side * head * x, head * y, 0.]));
@@ -425,28 +542,11 @@ impl Bed {
 
     /// Working: running a small round about its spot, looking where it goes and
     /// kicking up dust.
-    fn scurry(&self, space: &mut Space, foot: V3, turn: f32, light: f32) {
+    fn scurry(space: &mut Space, foot: V3, turn: f32, light: f32) {
         let run = 3. * turn;
-        let around = |angle: f32| {
-            let (sin, cos) = angle.sin_cos();
-            Self::along(foot, 2.4 * cos, 2.4 * sin)
-        };
-        let hop = 2. * (0.5 - 0.5 * (4. * run).cos());
-        let pose = Self::stand(Self::over(around(run), hop), -run);
-        Self::body(
-            space,
-            &pose,
-            &Bearing {
-                wide: 4.9,
-                tall: 8.,
-                head: 4.,
-                light,
-                ink: Ink::Working,
-            },
-        );
         for puff in 1..=3 {
             let back = puff as f32;
-            let at = Self::over(around(run - 0.55 * back), 0.8 * back);
+            let at = Self::over(Self::round_about(foot, run - 0.55 * back), 0.8 * back);
             space.dot(
                 at,
                 1. + 0.5 * back,
@@ -458,19 +558,7 @@ impl Bed {
 
     /// Idle: curled up low and breathing, with a z drifting off it. The deeper it
     /// sleeps, from 0 to 1, the flatter it lies and the larger the z.
-    fn doze(&self, space: &mut Space, foot: V3, turn: f32, light: f32, deep: f32) {
-        let breath = (2. * turn).sin();
-        Self::body(
-            space,
-            &Self::stand(foot, 0.9),
-            &Bearing {
-                wide: 6.8 + 0.3 * breath + 0.9 * deep,
-                tall: (6.6 + 0.6 * breath) * (1. - 0.28 * deep),
-                head: 0.,
-                light,
-                ink: Ink::Idle,
-            },
-        );
+    fn doze(space: &mut Space, foot: V3, turn: f32, light: f32, deep: f32) {
         let tail = [(6.5, 0.8), (8.4, 3.1), (6., 5.5), (3.4, 4.4)]
             .map(|(x, up)| Self::over(add(foot, [x, 0., 1.]), up));
         space.line(&tail, light, 1.2, Ink::Idle);
@@ -492,7 +580,7 @@ impl Bed {
     }
 
     /// Blocked: up on its hind legs over a ring that swells, waving a paw.
-    fn wave(&self, space: &mut Space, foot: V3, turn: f32, light: f32) {
+    fn wave(space: &mut Space, foot: V3, pose: &Pose, turn: f32, light: f32) {
         let beat = 0.5 + 0.5 * (2. * turn).sin();
         Self::hoop(
             space,
@@ -500,19 +588,6 @@ impl Bed {
             RING * (0.86 + 0.24 * beat),
             (light * (0.6 + 0.4 * beat), 1.5),
             Ink::Blocked,
-        );
-        let sway = 0.22 * (2. * turn).cos();
-        let pose = Self::stand(foot, sway);
-        Self::body(
-            space,
-            &pose,
-            &Bearing {
-                wide: 4.8,
-                tall: 11.5,
-                head: 4.4,
-                light,
-                ink: Ink::Blocked,
-            },
         );
         let swing = 0.5 * (6. * turn).sin();
         let shoulder = [3.4, -9., 2.];
@@ -527,18 +602,7 @@ impl Bed {
 
     /// Done: sitting quietly, dim, beside a sprout it has grown. The sprout is up
     /// as far as `up` says, from 0 to 1, and as far into bloom as `bloom` does.
-    fn settle(&self, space: &mut Space, foot: V3, turn: f32, light: f32, (up, bloom): (f32, f32)) {
-        Self::body(
-            space,
-            &Self::stand(foot, -0.35),
-            &Bearing {
-                wide: 5.4,
-                tall: 8.,
-                head: 3.9,
-                light,
-                ink: Ink::Done,
-            },
-        );
+    fn settle(space: &mut Space, foot: V3, turn: f32, light: f32, (up, bloom): (f32, f32)) {
         let sway = 0.6 * turn.sin();
         let root = add(foot, [8.6, 0., 0.]);
         let top = Self::over(add(root, [sway, 0., 0.]), (9. + 4. * bloom) * up);
@@ -557,15 +621,30 @@ impl Bed {
     }
 }
 
+/// The body and the head each of `residents` is drawn with in the gap `clip`, `t`
+/// of the way through the loop.
+pub(super) fn outlines(clip: Clip, t: f32, residents: &[Resident]) -> Vec<Vec<Oval>> {
+    let bed = Bed::still(clip, t);
+    let oval = |(at, reach): (V3, (f32, f32))| {
+        let size = near(at[2]);
+        Oval {
+            at: (bed.middle.0 + at[0] * size, bed.middle.1 + at[1] * size),
+            reach: (reach.0 * size, reach.1 * size),
+        }
+    };
+    residents
+        .iter()
+        .map(|resident| {
+            let (pose, bearing) = bed.posture(resident);
+            bearing.outlines(&pose).map(oval).collect()
+        })
+        .collect()
+}
+
 /// Draws the bed and its `residents` into the gap `clip` of the panel.
 pub(super) fn plot(g: &mut G, clip: Clip, residents: &[Resident]) {
-    let mut bed = Bed {
-        middle: (clip.x + clip.w / 2., clip.y + clip.h / 2.),
-        half: (clip.w / 2., clip.h / 2.),
-        t: g.t,
-        load: g.mood.load,
-        gusts: Vec::new(),
-    };
+    let mut bed = Bed::still(clip, g.t);
+    bed.load = g.mood.load;
     bed.gusts = residents
         .iter()
         .filter_map(|one| Some((bed.ground((one.at.0, one.at.1 + 6.)), one.turn?.news()?)))
