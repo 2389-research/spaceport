@@ -265,11 +265,11 @@ pub(crate) fn prepare_sphere<V: 'static>(key: Sphere, window: &Window, cx: &mut 
         return;
     }
     let work = cx.background_executor().spawn(async move {
+        // The build ends the claim it was for, however it ends.
         orrery::build(painter, key);
     });
     cx.spawn_in(window, async move |this, cx| {
         let _ = work.await;
-        orrery::release(painter, key);
         let _ = this.update(cx, |_, cx| cx.notify());
     })
     .detach();

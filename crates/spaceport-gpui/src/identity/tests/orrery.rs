@@ -948,3 +948,33 @@ fn a_missing_globe_is_claimed_once_and_held_once_built() {
     );
     orrery::release(window, key);
 }
+
+#[test]
+fn a_finished_build_ends_the_claim_itself() {
+    // The build hands the claim back itself, whether or not the window's
+    // foreground task is still there to do it: a key whose build finished is
+    // never left in `building`, so a window can claim its orb again instead of
+    // drawing the flat disc for good.
+    let window = 11;
+    let key = orrery::Sphere {
+        bands: [7; 7],
+        detail: 1,
+        form: 0,
+        side: 8,
+    };
+    orrery::clear_window(window);
+    assert!(
+        orrery::claim(window, key),
+        "the first miss claims the build"
+    );
+    assert!(orrery::building(window, key), "the key is building");
+    let built = orrery::build(window, key);
+    assert!(
+        !orrery::building(window, key),
+        "a finished build ends the claim it was for"
+    );
+    let got = orrery::cached(window, key).expect("the globe is held now");
+    assert!(Arc::ptr_eq(&built, &got));
+    orrery::release(window, key);
+    orrery::clear_window(window);
+}

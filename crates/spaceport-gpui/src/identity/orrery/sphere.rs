@@ -230,7 +230,21 @@ pub(crate) fn cached(window: u64, key: Sphere) -> Option<Arc<RenderImage>> {
 /// Builds `key`'s raster from the sheet's formula and holds it for `window`
 /// while both of [`super::cache`]'s ceilings allow it (PRD §28, MT-02): what
 /// the background executor runs for the miss [`cached`] answered.
+///
+/// The build ends the claim [`claim`] took itself, however it ends — normally
+/// or by unwinding — so no caller has to, and a build that dies never leaves
+/// the key in `building` for good. That is what keeps a window's orb from
+/// staying the flat disc forever.
 pub(crate) fn build(window: u64, key: Sphere) -> Arc<RenderImage> {
+    struct Claimed(u64, Sphere);
+    impl Drop for Claimed {
+        fn drop(&mut self) {
+            release(self.0, self.1);
+        }
+    }
+    // Declared before the lock below, so the lock is released first: `Drop`
+    // runs in reverse order of declaration and `release` takes the lock again.
+    let _claimed = Claimed(window, key);
     let built = Arc::new(texture(shaded_sphere(
         u32::from(key.side),
         key.detail,
@@ -284,6 +298,17 @@ pub(crate) fn clear_window(window: u64) {
     spheres.budget.forget(window);
     spheres.held.retain(|(held, _), _| *held != window);
     spheres.building.retain(|(held, _)| *held != window);
+}
+
+/// Whether a build of `key` for `window` is in flight: the claim [`claim`]
+/// took that no [`release`] has ended yet.
+#[cfg(test)]
+pub(crate) fn building(window: u64, key: Sphere) -> bool {
+    spheres()
+        .lock()
+        .unwrap_or_else(|held| held.into_inner())
+        .building
+        .contains(&(window, key))
 }
 
 /// How many spheres the store holds for `window`: what one window's entry
