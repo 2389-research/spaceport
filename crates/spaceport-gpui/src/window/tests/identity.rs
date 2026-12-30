@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::controls::Command;
+use crate::identity::display::Density;
 use crate::sidebar::layout_tests::{fixture_window, full_draw, snapshot};
 use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
 use spaceport_client::protocol::{
@@ -133,7 +134,7 @@ fn the_badge_hangs_at_the_focused_panes_corner(cx: &mut TestAppContext) {
     let corner = cells(&view, cx);
     let cell_width = view.read_with(cx, |view, _| view.cell_width);
     let pane_right = corner.origin.x + px(100. * cell_width);
-    let expanded = crate::identity::display::Density::Expanded.metrics();
+    let expanded = Density::Expanded.metrics();
     assert_eq!(plate.right(), pane_right - px(12.));
     assert_eq!(plate.top(), corner.origin.y + px(12.));
     assert_eq!(plate.size.width, px(expanded.width));
@@ -442,20 +443,36 @@ fn a_silk_plate_spins_only_with_art_under_a_working_agent(cx: &mut TestAppContex
     let silk = Treatment::new(5).unwrap();
     let (view, cx) = window_with(140, 45, silk, cx);
     assert!(
-        view.read_with(cx, |view, _| view.identity_spinning(silk, true, false)),
+        view.read_with(cx, |view, _| view.identity_spinning(
+            silk,
+            Density::Expanded,
+            true,
+            false
+        )),
         "a working agent's Silk plate with art spins"
     );
     assert!(
-        !view.read_with(cx, |view, _| view.identity_spinning(silk, false, false)),
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            silk,
+            Density::Expanded,
+            false,
+            false
+        )),
         "a plate with no accepted slot draws no ribbon to move"
     );
     assert!(
-        !view.read_with(cx, |view, _| view.identity_spinning(silk, true, true)),
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            silk,
+            Density::Expanded,
+            true,
+            true
+        )),
         "a covered badge asks for no frames"
     );
     assert!(
         !view.read_with(cx, |view, _| view.identity_spinning(
             Treatment::CALLSIGN,
+            Density::Expanded,
             true,
             false
         )),
@@ -464,6 +481,7 @@ fn a_silk_plate_spins_only_with_art_under_a_working_agent(cx: &mut TestAppContex
     assert!(
         !view.read_with(cx, |view, _| view.identity_spinning(
             Treatment::new(2).unwrap(),
+            Density::Expanded,
             true,
             false
         )),
@@ -484,24 +502,89 @@ fn an_orrery_spins_only_with_art_under_a_working_agent(cx: &mut TestAppContext) 
     let orrery = Treatment::new(3).unwrap();
     let (view, cx) = window_with(140, 45, orrery, cx);
     assert!(
-        view.read_with(cx, |view, _| view.identity_spinning(orrery, true, false)),
+        view.read_with(cx, |view, _| view.identity_spinning(
+            orrery,
+            Density::Expanded,
+            true,
+            false
+        )),
         "a working agent's Orrery plate with art spins"
     );
     assert!(
-        !view.read_with(cx, |view, _| view.identity_spinning(orrery, false, false)),
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            orrery,
+            Density::Expanded,
+            false,
+            false
+        )),
         "a plate with no accepted slot draws no art to move"
     );
     assert!(
-        !view.read_with(cx, |view, _| view.identity_spinning(orrery, true, true)),
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            orrery,
+            Density::Expanded,
+            true,
+            true
+        )),
         "a covered badge asks for no frames"
     );
     assert!(
         !view.read_with(cx, |view, _| view.identity_spinning(
             Treatment::CALLSIGN,
+            Density::Expanded,
             true,
             false
         )),
         "Callsign and Waybill draw no moving art"
+    );
+}
+
+/// A Sprite plate moves only while it is expanded and has a creature: its
+/// folded tab draws no motion, and a covered badge or a plate with no accepted
+/// slot asks for no frames (ID-05, MT-02, PRD §29).
+#[gpui::test]
+fn a_sprite_plate_spins_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let sprite = Treatment::new(4).unwrap();
+    let (view, cx) = window_with(140, 45, sprite, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            sprite,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Sprite plate with a creature moves"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            sprite,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws no motion"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            sprite,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted slot draws no creature to move"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            sprite,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the creature its next frame"
     );
 }
 

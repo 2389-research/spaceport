@@ -14,15 +14,15 @@ use paint::Ink;
 use spaceport_settings::{ColorMode, Tint, Treatment};
 
 /// The size every part is measured and drawn at.
-const TEXT_SIZE: f32 = 12.;
+pub(super) const TEXT_SIZE: f32 = 12.;
 
 /// One badge on an empty plate, drawn where the measure step placed it, in one
 /// colour mode.
-struct Badge {
+pub(super) struct Badge {
     /// Whether the treatment's own motion runs this frame (ID-05, MT-02).
-    animates: bool,
-    color_mode: ColorMode,
-    placement: measure::Placement,
+    pub(super) animates: bool,
+    pub(super) color_mode: ColorMode,
+    pub(super) placement: measure::Placement,
 }
 
 impl Render for Badge {
@@ -47,7 +47,7 @@ impl Render for Badge {
 }
 
 /// The debug selector one part of a display list is read back by.
-fn selector(role: Role) -> &'static str {
+pub(super) fn selector(role: Role) -> &'static str {
     match role {
         Role::Code => "identity-code",
         Role::Host => "identity-host",

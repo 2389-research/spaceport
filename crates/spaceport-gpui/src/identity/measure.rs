@@ -34,6 +34,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::orrery;
 use super::silk;
+use super::sprite;
 use super::state::Commit;
 use super::waybill;
 
@@ -276,7 +277,8 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// The expanded plate at the anchor: Callsign's 283 × 78 with the project line
 /// elided to the column its 49 px mark leaves, Waybill's 376 × 103 ticket whose
 /// stub takes 88 px from the right, Orrery's 381 × 118 dark sky whose art zone
-/// takes 143 px from the left, or Silk's 405 × 118 frosted plate whose ribbon
+/// takes 143 px from the left, Sprite's 368 × 103 stepped chassis with its
+/// 100 px art zone on the left, or Silk's 405 × 118 frosted plate whose ribbon
 /// leaves 22 px ahead of its title (PRD §26–§30, LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
@@ -293,7 +295,7 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
     // main zone; the host row keeps the room the symbol and its gap leave.
     let project_room = match style {
         Style::Waybill => metrics.width - 2. * metrics.inset - style.stub(),
-        Style::Callsign | Style::Orrery | Style::Silk => room,
+        Style::Callsign | Style::Orrery | Style::Sprite | Style::Silk => room,
     };
     let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
     // Waybill's stub carries the authoritative tab number, so it is measured at
@@ -310,14 +312,38 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         }
     }
     if let Some(project) = &display.project {
-        display.project = Some(elide(
-            project,
-            project_room,
-            inputs,
-            Role::Project,
-            style.project_size(inputs.text_size),
-        ))
-        .filter(|line| !line.is_empty());
+        let project_size = style.project_size(inputs.text_size);
+        let fitted = if style == Style::Sprite {
+            // A Sprite title the bitmap font carries is measured in whole
+            // glyph cells; one it cannot carry falls back to the shaped width
+            // the rest of the app measures.
+            let sprite_advance = |role: Role, text: &str, at: f32| -> f32 {
+                if role == Role::Project
+                    && let Some(width) = sprite::bitmap_width(text, at)
+                {
+                    return width;
+                }
+                (inputs.advance)(role, text, at)
+            };
+            let sprite_inputs = Inputs {
+                advance: &sprite_advance,
+                obstacles: inputs.obstacles,
+                rtl: inputs.rtl,
+                start: inputs.start,
+                text_size: inputs.text_size,
+                usable: inputs.usable,
+            };
+            elide(
+                project,
+                project_room,
+                &sprite_inputs,
+                Role::Project,
+                project_size,
+            )
+        } else {
+            elide(project, project_room, inputs, Role::Project, project_size)
+        };
+        display.project = Some(fitted).filter(|line| !line.is_empty());
     }
     if !fit_line(&mut display.line, room, metrics, inputs) {
         return None;
@@ -408,9 +434,10 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 
 /// The placement of `display` on `rect`: Callsign's mark box centered on the
 /// side the interface reads from, Waybill's punched symbol box placed in the
-/// expanded ticket's host row, Orrery's globe and its folded tab's orb box, or
-/// Silk's ribbon canvas and the tab's 22 px art box, which stay on the physical
-/// left in every locale (PRD §27–§30).
+/// expanded ticket's host row, Orrery's globe and its folded tab's orb box,
+/// Sprite's creature zone and its folded tab's art box, or Silk's ribbon canvas
+/// and the tab's 22 px art box, which stay on the physical left in every locale
+/// (PRD §27–§30).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -422,6 +449,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
             orrery::orb_box(rect, cut)
         }
         (Style::Orrery, Density::Tab) => orrery::tab_orb_box(rect, metrics),
+        (Style::Sprite, Density::Expanded) => sprite::art_box(rect),
+        (Style::Sprite, Density::Tab) => sprite::tab_art_box(rect, metrics),
         (Style::Silk, Density::Expanded) => silk::ribbon_box(rect),
         (Style::Silk, Density::Tab) => silk::tab_ribbon_box(rect, metrics),
         _ => {

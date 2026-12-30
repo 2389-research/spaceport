@@ -140,10 +140,10 @@ fn the_waybill_geometry_pins_the_ticket_and_the_folded_tab() {
 }
 
 #[test]
-fn style_of_maps_two_to_waybill_three_to_orrery_five_to_silk_and_the_rest_to_callsign() {
-    // Treatment 02 is Waybill, 03 is Orrery and 05 is Silk; 01, 04 (Sprite's
-    // until #1382 lands) and the treatments past the published drawings keep
-    // Callsign.
+fn style_of_maps_two_to_waybill_three_to_orrery_four_to_sprite_five_to_silk_and_the_rest_to_callsign()
+ {
+    // Treatment 02 is Waybill, 03 is Orrery, 04 is Sprite and 05 is Silk; 01
+    // and the treatments past the published drawings keep Callsign.
     assert_eq!(
         (
             Style::of(Treatment::new(2).unwrap()),
@@ -156,7 +156,7 @@ fn style_of_maps_two_to_waybill_three_to_orrery_five_to_silk_and_the_rest_to_cal
             Style::Waybill,
             Style::Callsign,
             Style::Orrery,
-            Style::Callsign,
+            Style::Sprite,
             Style::Silk
         )
     );

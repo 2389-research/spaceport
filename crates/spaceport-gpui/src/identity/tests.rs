@@ -25,6 +25,8 @@ mod qa20;
 mod requests;
 mod silk;
 mod slots;
+mod sprite;
+mod sprite_painting;
 mod states;
 mod treatments;
 mod waybill;

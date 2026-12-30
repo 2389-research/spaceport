@@ -39,6 +39,15 @@ fn window(
         window.focus(&focus, cx);
     });
     cx.simulate_resize(size(px(1_200.), px(720.)));
+    // The window's own clock is moved well ahead of the wall clock first, so
+    // the gaps the frames below time are the steps given here and never how
+    // long a slow run took between two draws: a loaded runner's real gaps
+    // would otherwise shed MT-02's rungs to Frozen and snap a travel the test
+    // watches move.
+    view.update(cx, |view, _| {
+        let ahead = view.identity_now() + Duration::from_secs(3_600);
+        view.identity_advance_to(ahead);
+    });
     draw(cx);
     (view, cx)
 }

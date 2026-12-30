@@ -1,5 +1,5 @@
 // ABOUTME: The session identity's model: owner keys, labels, states, requests, the two sizes and the art.
-// ABOUTME: Holds GPUI types only in `sign`, `paint` and `waybill`, which draw what the model already decided.
+// ABOUTME: Holds GPUI types only in `sign`, `paint`, `waybill` and `sprite`, which draw what the model already decided.
 //!
 //! The session identity of PRD Draft 2.0 (§04, §05, §09, §10–§12, §15, §26) as
 //! logic and Callsign's painter: no preference, no window and no motion. Each
@@ -74,8 +74,16 @@
 //!   with an 88 px stub carrying the two-digit ordinal above a 62 × 15 px
 //!   barcode, and a 20 px die cut in the folded tab. Its marks are frozen:
 //!   every glyph and bar comes from the owner's hash and the renderer inputs.
-//!   [`display::Style`] selects it for treatment 02 and Callsign for every
-//!   other treatment.
+//!   [`display::Style`] selects it for treatment 02, and Callsign for every
+//!   other treatment this build does not draw.
+//! - [`orrery`] is treatment 03's drawing (PRD §28): a 381 × 118 px dark sky
+//!   with a ringed globe and its folded tab's orb.
+//! - [`sprite`] is treatment 04's drawing (PRD §29): a 368 × 103 px stepped
+//!   dark chassis with a mirrored 21-cell creature on the physical left,
+//!   5 × 7 bitmap project lettering (native shaping for a whole unsupported
+//!   run) and a monospaced host line. It bobs by one cell and blinks for
+//!   180 ms every 3.8 s while the agent works, and freezes with eyes open
+//!   otherwise.
 //! - [`silk`] is treatment 05's drawing (PRD §30): a 405 × 118 px frosted
 //!   plate with a ribbon of cubic curves and the folded tab's sine strokes.
 //!
@@ -158,6 +166,9 @@ pub(crate) mod signs;
 /// Treatment 05's silk: the frosted plate, the ribbon of cubic curves and the
 /// folded tab's sine strokes (#1383).
 pub(crate) mod silk;
+/// Treatment 04's pixel companion: its stepped chassis, cell tables and bitmap
+/// project lettering (#1382).
+pub(crate) mod sprite;
 #[allow(
     dead_code,
     reason = "2026-12-21: B3 draws a bound identity; ID-03's neutral, disconnected and unknown tabs need words the app has not added yet"
