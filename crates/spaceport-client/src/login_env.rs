@@ -101,7 +101,7 @@ mod unix {
             fd::OwnedFd,
             unix::{ffi::OsStringExt, net::UnixStream, process::CommandExt},
         },
-        process::Stdio,
+        process::{Child, Stdio},
         sync::{
             OnceLock,
             atomic::{AtomicU64, Ordering},
@@ -174,6 +174,34 @@ mod unix {
         }
     }
 
+    /// Starts `shell` in its own process group with `script` as its command,
+    /// answering the child and the readable end of the socket its stdout
+    /// writes to. The writer moves into the child, so the socket sees end of
+    /// file only when the shell and every descendant holding it are gone.
+    fn spawn_shell(shell: &OsStr, script: &str) -> io::Result<(Child, UnixStream)> {
+        let (reader, writer) = UnixStream::pair()?;
+        reader.set_nonblocking(true)?;
+        let child = crate::new_command(shell)
+            .args(["-l", "-i", "-c"])
+            .arg(script)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .stdout(Stdio::from(OwnedFd::from(writer)))
+            .process_group(0)
+            .spawn()?;
+        Ok((child, reader))
+    }
+
+    /// Kills the shell in `child` and every process in its group, then reaps it.
+    /// A login shell's rc files can leave children holding stdout open, so the
+    /// whole group goes rather than the one process the spawn handed back.
+    fn kill_group(child: &mut Child) {
+        if let Some(pid) = rustix::process::Pid::from_raw(child.id() as i32) {
+            let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
+        }
+        let _ = child.wait();
+    }
+
     fn capture(shell: &OsStr, timeout: Duration, limit: usize) -> Result<Environment, ProbeError> {
         let id = format!(
             "herdr-login-{}-{}",
@@ -183,16 +211,7 @@ mod unix {
         let start = format!("{id}-start");
         let end = format!("{id}-end");
         let script = format!("printf '{start}\\0'; /usr/bin/env -0; printf '{end}\\0'");
-        let (mut reader, writer) = UnixStream::pair()?;
-        reader.set_nonblocking(true)?;
-        let mut child = crate::new_command(shell)
-            .args(["-l", "-i", "-c"])
-            .arg(script)
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .stdout(Stdio::from(OwnedFd::from(writer)))
-            .process_group(0)
-            .spawn()?;
+        let (mut child, mut reader) = spawn_shell(shell, &script)?;
         let deadline = Instant::now() + timeout;
         let result = (|| {
             let mut output = Vec::new();
@@ -244,11 +263,7 @@ mod unix {
             }
         })();
         if result.is_err() {
-            // rc files can leave children holding stdout open; kill the whole group.
-            if let Some(pid) = rustix::process::Pid::from_raw(child.id() as i32) {
-                let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
-            }
-            let _ = child.wait();
+            kill_group(&mut child);
         }
         result
     }
@@ -308,6 +323,13 @@ mod unix {
     mod tests {
         use super::*;
 
+        /// How long a probe may take in these tests. They assert what the
+        /// probe answers, never how long it took, and a machine under heavy
+        /// load can take seconds to fork, exec and start `/bin/sh`: a short
+        /// deadline lets load decide the result (issue #1823), so the probe
+        /// waits far longer than any loaded start needs.
+        const STARTUP: Duration = Duration::from_secs(30);
+
         fn shell(contents: &str) -> (tempfile::TempDir, std::path::PathBuf) {
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("shell");
@@ -321,7 +343,7 @@ mod unix {
             let (_dir, path) = shell(
                 "[ \"$1 $2 $3\" = '-l -i -c' ] || exit 9\nprintf '\\033]1337;noise\\007hello\\n'\nexport LOGIN_ENV_TEST='value=with spaces'\neval \"$4\"\nprintf 'logout noise'",
             );
-            let env = probe(path.as_os_str(), false, false, Duration::from_secs(2)).unwrap();
+            let env = probe(path.as_os_str(), false, false, STARTUP).unwrap();
             assert!(env.contains(&("LOGIN_ENV_TEST".into(), "value=with spaces".into())));
             assert!(env.iter().all(|(key, _)| allowed(key)));
         }
@@ -430,14 +452,14 @@ mod unix {
         fn failed_missing_and_malformed_shells_return_none() {
             for script in ["eval \"$4\"; exit 7", "printf noise"] {
                 let (_dir, path) = shell(script);
-                assert!(probe(path.as_os_str(), false, false, Duration::from_secs(2)).is_none());
+                assert!(probe(path.as_os_str(), false, false, STARTUP).is_none());
             }
             assert!(
                 probe(
                     OsStr::new("/nonexistent/herdr-login-shell"),
                     false,
                     false,
-                    Duration::from_secs(2)
+                    STARTUP
                 )
                 .is_none()
             );
@@ -448,10 +470,10 @@ mod unix {
             // macOS 15's head has no -c option; dd supports byte-sized fixtures there.
             let (_dir, path) = shell("/bin/dd if=/dev/zero bs=1024 count=2");
             // Exercise the size bound independently of CI's bulk-output throughput.
-            let error = capture(path.as_os_str(), Duration::from_secs(2), 1024).unwrap_err();
+            let error = capture(path.as_os_str(), STARTUP, 1024).unwrap_err();
             assert!(matches!(error, ProbeError::Output), "{error:?}");
             assert!(
-                matches!(capture(OsStr::new("/nonexistent/herdr-login-shell"), Duration::from_secs(2), LIMIT), Err(ProbeError::Io(error)) if error.kind() == io::ErrorKind::NotFound)
+                matches!(capture(OsStr::new("/nonexistent/herdr-login-shell"), STARTUP, LIMIT), Err(ProbeError::Io(error)) if error.kind() == io::ErrorKind::NotFound)
             );
         }
 
@@ -459,24 +481,41 @@ mod unix {
         fn terminal_launch_does_not_execute_shell() {
             let (dir, path) = shell("touch \"$0.ran\"");
             for (tty, term) in [(true, false), (false, true), (true, true)] {
-                assert!(probe(path.as_os_str(), tty, term, Duration::from_secs(2)).is_none());
+                assert!(probe(path.as_os_str(), tty, term, STARTUP).is_none());
             }
             assert!(!dir.path().join("shell.ran").exists());
+        }
+
+        #[test]
+        fn a_shell_that_never_finishes_times_out() {
+            let (_dir, path) = shell("/bin/sleep 60");
+            let start = Instant::now();
+            assert!(probe(path.as_os_str(), false, false, Duration::from_millis(150)).is_none());
+            // The timeout, not a stuck run, ends the probe.
+            assert!(start.elapsed() < Duration::from_secs(10));
         }
 
         #[test]
         fn timeout_kills_shell_and_descendant_group() {
             let (dir, path) =
                 shell("/bin/sleep 60 &\nprintf '%s %s' \"$$\" \"$!\" > \"$0.pids\"\nwait");
-            let start = Instant::now();
-            // Room for a loaded machine to start the shell and record its pids
-            // before the timeout fires; the sleep outlasts it either way.
-            assert!(probe(path.as_os_str(), false, false, Duration::from_secs(3)).is_none());
-            assert!(start.elapsed() < Duration::from_secs(10));
-            let pids = std::fs::read_to_string(dir.path().join("shell.pids")).unwrap();
+            // Spawn the same way `capture` does, then wait for the shell's own
+            // signal that it and its background child are running, instead of
+            // racing a short wall-clock timeout against a loaded machine.
+            let (mut child, _reader) = spawn_shell(path.as_os_str(), "unused").unwrap();
+            let pids_path = dir.path().join("shell.pids");
+            let deadline = Instant::now() + Duration::from_secs(30);
+            let pids = loop {
+                if let Ok(pids) = std::fs::read_to_string(&pids_path) {
+                    break pids;
+                }
+                assert!(Instant::now() < deadline, "the shell never wrote its pids");
+                std::thread::sleep(Duration::from_millis(10));
+            };
+            kill_group(&mut child);
             for pid in pids.split_whitespace() {
                 let pid = pid.parse().unwrap();
-                let deadline = Instant::now() + Duration::from_secs(2);
+                let deadline = Instant::now() + Duration::from_secs(10);
                 loop {
                     // Orphaned children may remain zombies until the system reaps them.
                     if crate::test_process::is_dead(pid).unwrap() {
