@@ -154,14 +154,17 @@ impl SpaceportWindow {
         exceptions.extend(self.release_notes_item());
         vec![
             MenuSection {
+                id: "navigation",
                 heading: fl!("menu-chrome-section-navigation"),
                 items: vec![Item::Workspaces],
             },
             MenuSection {
+                id: "application",
                 heading: fl!("menu-chrome-section-application"),
                 items: application,
             },
             MenuSection {
+                id: "no-command",
                 heading: fl!("menu-chrome-section-no-command"),
                 items: exceptions,
             },
@@ -292,6 +295,8 @@ impl SpaceportWindow {
 
 /// One group of the footer menu: the heading it draws and the rows under it.
 pub(super) struct MenuSection {
+    /// The heading's own stable name, which its element id is built from.
+    pub id: &'static str,
     /// The heading above the rows, as the app words it.
     pub heading: String,
     /// The rows in draw order.

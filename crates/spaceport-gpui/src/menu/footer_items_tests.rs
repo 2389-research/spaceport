@@ -3,7 +3,7 @@
 //! The in-window app menu's rows. Their order is what users see, and their
 //! `menu-{selector}` debug selectors are what tests and native checks find
 //! them by, so both are pinned here.
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used)]
 
 use super::chrome::Item;
 use crate::{
@@ -183,9 +183,9 @@ fn the_menu_groups_its_rows_under_the_catalogs_headings(cx: &mut gpui::TestAppCo
     });
     let tree = cx
         .update(|window, _| window.debug_a11y_tree_json())
-        .expect("accessibility was activated");
+        .unwrap();
     let tree: serde_json::Value = serde_json::from_str(&tree).unwrap();
-    let nodes = tree["nodes"].as_object().expect("nodes");
+    let nodes = tree["nodes"].as_object().unwrap();
     for (heading, _) in &sections {
         let node = nodes
             .values()
@@ -219,7 +219,7 @@ fn the_menu_rows_announce_their_command_shortcut_or_their_reason(cx: &mut gpui::
                             .join(" ")
                     ),
                     (Some(name), None) => name.to_owned(),
-                    _ => item.why().expect("a row with no command says why"),
+                    _ => item.why().unwrap(),
                 };
                 (item.label(), description, keys)
             })
@@ -231,9 +231,9 @@ fn the_menu_rows_announce_their_command_shortcut_or_their_reason(cx: &mut gpui::
     });
     let tree = cx
         .update(|window, _| window.debug_a11y_tree_json())
-        .expect("accessibility was activated");
+        .unwrap();
     let tree: serde_json::Value = serde_json::from_str(&tree).unwrap();
-    let nodes = tree["nodes"].as_object().expect("nodes");
+    let nodes = tree["nodes"].as_object().unwrap();
     for (label, description, keys) in &rows {
         let node = nodes
             .values()
@@ -312,7 +312,7 @@ fn the_selected_row_scrolls_into_view_in_a_short_window(cx: &mut gpui::TestAppCo
     });
     let rows = view.read_with(cx, |view, _| view.menu_items());
     let last: &'static str = format!("menu-{}", rows.last().unwrap().selector()).leak();
-    let panel = cx.debug_bounds("menu-panel").expect("the menu is drawn");
+    let panel = cx.debug_bounds("menu-panel").unwrap();
     let before = cx.debug_bounds(last).map(|bounds| bounds.bottom());
     assert!(
         before.is_none_or(|bottom| bottom > panel.bottom()),
@@ -322,10 +322,72 @@ fn the_selected_row_scrolls_into_view_in_a_short_window(cx: &mut gpui::TestAppCo
         cx.simulate_keystrokes("down");
     }
     cx.update(|window, cx| window.draw(cx).clear(cx));
-    let panel = cx.debug_bounds("menu-panel").expect("the menu is drawn");
-    let row = cx.debug_bounds(last).expect("the last row is drawn");
+    let panel = cx.debug_bounds("menu-panel").unwrap();
+    let row = cx.debug_bounds(last).unwrap();
     assert!(
         row.top() >= panel.top() && row.bottom() <= panel.bottom(),
         "the last row stays in view: {row:?} in {panel:?}"
     );
+}
+
+/// In a window drawing a Rex surface the footer's command rows run through the
+/// same route a key press does: Detach is "Elsewhere" there, so the row closes
+/// the panel and leaves the Herdr connection alone.
+#[gpui::test]
+fn a_rex_window_refuses_the_detach_row_like_a_key_press(cx: &mut gpui::TestAppContext) {
+    let peer = crate::window::MockPeer::new();
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let mut monitor = crate::rex::tests::spaces::rex_device();
+        monitor.publish(crate::rex::tests::spaces::workspace_sample());
+        monitor.register(cx);
+        cx.set_global(crate::menu::devices::RexDevices::default());
+        fixture_window(window, cx)
+    });
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    view.update(cx, |view, _| {
+        view.endpoints[0].connection.handle = Some(peer.client.handle.clone());
+    });
+    draw(cx);
+    assert!(view.read_with(cx, |view, cx| view.rex_visible(cx)));
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.menu_items().contains(&Item::Detach),
+            "the detach row is offered while the connection is held"
+        );
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_menu(window, cx);
+            view.activate_menu(Item::Detach, window, cx);
+        });
+    });
+    view.read_with(cx, |view, _| {
+        assert!(view.menu.page.is_none(), "the panel closes on the row");
+        assert!(
+            view.endpoints[0].connection.handle.is_some(),
+            "Detach is refused in a Rex window, as its shortcut is"
+        );
+    });
+
+    // Control: the same row with no Rex surface detaches the held connection.
+    let peer = crate::window::MockPeer::new();
+    let (view, cx) = cx.add_window_view(fixture_window);
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    view.update(cx, |view, _| {
+        view.endpoints[0].connection.handle = Some(peer.client.handle.clone());
+    });
+    assert!(!view.read_with(cx, |view, cx| view.rex_visible(cx)));
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_menu(window, cx);
+            view.activate_menu(Item::Detach, window, cx);
+        });
+    });
+    view.read_with(cx, |view, _| {
+        assert!(view.menu.page.is_none(), "the panel closes on the row");
+        assert!(
+            view.endpoints[0].connection.handle.is_none(),
+            "Detach runs with no Rex surface"
+        );
+    });
 }

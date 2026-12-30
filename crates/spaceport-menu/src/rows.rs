@@ -119,7 +119,7 @@ pub fn line(text: &Text, theme: &Theme, row: &Row, selected: bool) -> Stateful<D
     let label = row_label(row);
     let line = match &row.sub {
         Some(sub) => line.child(sub_column(text, theme, label, sub)),
-        None => line.child(label),
+        None => line.child(label.flex_grow(1.)),
     };
     let line = match &row.detail {
         Some(detail) => line.child(detail_line(theme, detail)),
@@ -135,11 +135,7 @@ pub fn line(text: &Text, theme: &Theme, row: &Row, selected: bool) -> Stateful<D
 
 /// The row's label, with a page's own selector where it reads one.
 fn row_label(row: &Row) -> Div {
-    let label = div()
-        .min_w_0()
-        .truncate()
-        .flex_grow(1.)
-        .child(row.label.clone());
+    let label = div().min_w_0().truncate().child(row.label.clone());
     match &row.label_selector {
         Some(selector) => {
             let selector = selector.clone();
@@ -209,10 +205,12 @@ fn shortcut_caps(text: &Text, theme: &Theme, row: &Row, shortcut: &str) -> Div {
         }))
 }
 
-/// A section's heading, above the rows that list under it.
-pub fn heading(text: &Text, theme: &Theme, heading: &str) -> Stateful<Div> {
+/// A section's heading, above the rows that list under it. `id` is the
+/// heading's own stable name, so its element id reads the same in every
+/// language.
+pub fn heading(text: &Text, theme: &Theme, id: &str, heading: &str) -> Stateful<Div> {
     div()
-        .id(SharedString::from(format!("menu-heading-{heading}")))
+        .id(SharedString::from(format!("menu-heading-{id}")))
         .pt(px(9.))
         .pb(px(3.))
         .px(px(8.))

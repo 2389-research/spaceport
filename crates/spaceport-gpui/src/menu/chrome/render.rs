@@ -293,7 +293,9 @@ impl SpaceportWindow {
         let mut children: Vec<AnyElement> = Vec::new();
         let mut index = 0usize;
         for section in self.menu_sections() {
-            children.push(rows::heading(&text, &self.theme, &section.heading).into_any_element());
+            children.push(
+                rows::heading(&text, &self.theme, section.id, &section.heading).into_any_element(),
+            );
             for item in section.items {
                 let row = self.menu_row(item);
                 let drawn = rows::line(&text, &self.theme, &row, self.menu.selected == Some(index));
