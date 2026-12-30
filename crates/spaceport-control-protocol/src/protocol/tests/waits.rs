@@ -42,6 +42,12 @@ fn parking() -> Vec<Request> {
             instance: Some(3),
             wait_seconds: 1,
         })),
+        Request::Rex(call(RexOp::ProposeDevice {
+            alias: "alex@lab".into(),
+            label: "Lab".into(),
+            expected_host_id: "machine".into(),
+            expected_account: "alex".into(),
+        })),
     ];
     for switch in [Switch::On, Switch::Off, Switch::Toggle] {
         for seconds in [None, Some(60)] {

@@ -174,6 +174,87 @@ fn only_a_probe_waits() {
 }
 
 #[test]
+fn a_proposed_device_waits_for_the_person_to_answer_it() {
+    let op = || RexOp::ProposeDevice {
+        alias: "alex@lab".into(),
+        label: "Lab".into(),
+        expected_host_id: "machine".into(),
+        expected_account: "alex".into(),
+    };
+    assert_eq!(
+        Request::Rex(call(op())).wait_seconds(),
+        PROPOSE_WAIT_SECONDS
+    );
+    assert_eq!(
+        serde_json::to_string(&Request::Rex(call(op()))).unwrap(),
+        r#"{"method":"rex","caller":{"pane_id":null,"workspace_id":null,"daemon_socket":null},"op":{"op":"propose_device","alias":"alex@lab","label":"Lab","expected_host_id":"machine","expected_account":"alex"}}"#
+    );
+    let parsed: Request = serde_json::from_str(
+        r#"{"method":"rex","caller":{},"op":{"op":"propose_device","alias":"alex@lab","label":"Lab","expected_host_id":"machine","expected_account":"alex"}}"#,
+    )
+    .unwrap();
+    assert_eq!(parsed, Request::Rex(call(op())));
+    // A caller names the destination and its expectation, and no connection
+    // command, credential or extra field is accepted.
+    for invalid in [
+        r#"{"op":"propose_device","alias":"alex@lab","label":"Lab","expected_host_id":"machine"}"#,
+        r#"{"op":"propose_device","alias":"alex@lab","label":"Lab","expected_host_id":"machine","expected_account":"alex","command":"ssh -o StrictHostKeyChecking=no lab"}"#,
+        r#"{"op":"propose_device","alias":7,"label":"Lab","expected_host_id":"machine","expected_account":"alex"}"#,
+        r#"{"op":"propose_device"}"#,
+    ] {
+        let request = format!(r#"{{"method":"rex","caller":{{}},"op":{invalid}}}"#);
+        assert!(
+            serde_json::from_str::<Request>(&request).is_err(),
+            "{request}"
+        );
+    }
+}
+
+#[test]
+fn every_propose_outcome_has_its_own_word_and_a_report_skips_missing_fields() {
+    let outcomes: std::collections::BTreeSet<String> = [
+        ProposeOutcome::PendingConfirmation,
+        ProposeOutcome::AlreadyVerified,
+        ProposeOutcome::Unavailable,
+        ProposeOutcome::Conflict,
+        ProposeOutcome::Cancelled,
+        ProposeOutcome::Enrolled,
+    ]
+    .into_iter()
+    .map(|outcome| serde_json::to_string(&outcome).unwrap())
+    .collect();
+    assert_eq!(outcomes.len(), 6);
+    assert!(outcomes.contains(r#""pending_confirmation""#));
+    assert!(outcomes.contains(r#""already_verified""#));
+    assert!(outcomes.contains(r#""enrolled""#));
+    let pending = ProposeReport {
+        outcome: ProposeOutcome::PendingConfirmation,
+        label: Some("Lab".into()),
+        target: Some("alex@lab".into()),
+        host_id: Some("machine".into()),
+        account: Some("alex".into()),
+        message: None,
+    };
+    let text = serde_json::to_string(&Response::Rex {
+        reply: serde_json::to_value(&pending).unwrap(),
+    })
+    .unwrap();
+    assert!(!text.contains("message"), "{text}");
+    assert_eq!(
+        serde_json::from_str::<ProposeReport>(r#"{"outcome":"cancelled"}"#).unwrap(),
+        ProposeReport {
+            outcome: ProposeOutcome::Cancelled,
+            label: None,
+            target: None,
+            host_id: None,
+            account: None,
+            message: None,
+        }
+    );
+    assert!(serde_json::from_str::<ProposeReport>(r#"{"outcome":"connected"}"#).is_err());
+}
+
+#[test]
 fn a_report_round_trips_and_names_no_address() {
     let report = DoctorReport {
         schema: DOCTOR_SCHEMA,

@@ -123,6 +123,12 @@ impl SpaceportWindow {
             target,
         } = landing;
         let person = keys == Keys::Person;
+        if add {
+            // A device this add saved finishes the proposal that asked for it,
+            // recorded before dismissing the dialog reads as a cancellation.
+            cx.global_mut::<Devices>()
+                .settle_saved(self.window_id, &target);
+        }
         if person && (add || self.menu.page == Some(super::super::Page::Devices)) {
             self.dismiss_menu(window, cx);
         }

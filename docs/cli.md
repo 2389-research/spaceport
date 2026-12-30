@@ -484,7 +484,8 @@ the request may still be running; neither is a reason to launch again, so
 for New Workspace, and `rex receipt` reports it afterwards.
 
 `spaceport rex devices` reads and changes the saved Rex device catalog in
-this machine's private `rex-hosts.json`, without asking the running app. `list`
+this machine's private `rex-hosts.json`. Every verb but `propose` works
+without asking the running app. `list`
 prints each saved label, its address, whether the device is enabled and whether
 it connects by itself, in the order Spaceport opens them. `show DEVICE` adds the
 account and server ID the address was verified against and whether the device's
@@ -530,6 +531,31 @@ forgotten or disabled here stays connected in a window that already had it
 until you disconnect it there or restart. Switching a device off in the app's
 own panel ends its connection there, through the same Disconnect path. No device command starts, stops or reconnects
 a server, and none stops a shell.
+
+`propose ALIAS --label LABEL --expected-host-id ID --expected-account ACCOUNT`
+asks the running app to show its Add Device confirmation for an SSH alias this
+Spaceport does not save yet, and needs Spaceport running. The app opens `ALIAS`
+itself, verifies it over both SSH channels under the existing host-key policy,
+and refuses an address that does not answer as server ID `ID` under account
+`ACCOUNT`; the command line never dials. The person sees the verified
+destination in the Add Device form and accepts it there or cancels it with
+Escape or Close, without retyping it. Nothing is saved unless they accept, and
+accepting runs the same verified add path, so a first trust stays in the app.
+The answer is one of `pending_confirmation` (the form is still open),
+`already_verified` (the catalog already holds this target under this label and
+identity, and a disabled or disconnected device stays so), `unavailable` (the
+address could not be verified or the catalog could not be read), `conflict`
+(another saved device holds the target or label, or the address did not answer
+as the expected identity), `cancelled` (the person closed the form) or
+`enrolled` (the person accepted and the device was saved). Every outcome exits
+0, and `--json` carries `outcome`, `label`, `target`, `host_id`, `account` and
+`message` as they stand. A repeated request for the same open proposal focuses
+the same form and waits for the same answer; while another dialog is open the
+proposal is refused as busy (exit 6). A malformed `ALIAS` or `LABEL` is
+refused as `conflict` with `message`, carrying the parsed `target` when the
+alias parsed and no unparsed field; conflicts from the catalog name the label
+and target. Exits 8 when Rex is disabled. No command answers a first trust, no
+connection command is accepted, and no credential is logged.
 
 `rex list` reads the running app's last Rex observation. It never starts Rex,
 joins a session or requests a refresh. Rex is off by default, and a run with
@@ -1039,7 +1065,7 @@ One JSON request line, one JSON response line, then the socket closes. Every
 request but `status` is `{"method", "caller", "op"}`, where `caller` carries
 the pane, workspace, daemon socket, and window, and `op` is tagged with
 `"op"`. `status` carries those caller fields beside `"method": "status"`
-instead, with no `op`. It reports the protocol version, currently 56.
+instead, with no `op`. It reports the protocol version, currently 57.
 Requests and responses are bounded to 256 KiB. A request that waits says for
 how long (at most 600 seconds), and the app answers at most a few requests at
 a time.

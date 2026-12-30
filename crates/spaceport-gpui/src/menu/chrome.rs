@@ -18,6 +18,10 @@ use spaceport_menu::chrome::{Metrics, Text};
 
 impl SpaceportWindow {
     pub(crate) fn open_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // Replacing an open proposal form with another page cancels the
+        // proposal instead of stranding its request until the wait runs out.
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        self.cancel_proposal(cx);
         self.shift_taps.cancel();
         // A gallery left open by an earlier page gives back the style it
         // previewed, as closing it would.
@@ -56,6 +60,11 @@ impl SpaceportWindow {
         {
             crate::rex::Monitor::current_mut(cx).resume_page = None;
         }
+        // A proposed device whose Add Device dialog closes unanswered is
+        // cancelled: the request that proposed it is told so and the catalog
+        // stays as it was.
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        self.cancel_proposal(cx);
         // Whatever the pointer was resting on, this dismissal ends that intent.
         self.hover = None;
         self.hover_menu = None;

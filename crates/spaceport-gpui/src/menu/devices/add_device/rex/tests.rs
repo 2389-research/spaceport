@@ -12,6 +12,8 @@ mod multi_window;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod presets;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+mod propose;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod readdress_confirm;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod readdress_layout;

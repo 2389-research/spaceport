@@ -1,17 +1,22 @@
 //! `rex devices`: the saved Rex devices, read and changed from the catalog
 //! file itself. No app is needed, so every answer describes what is on disk.
-use super::super::{Context, Output};
+use super::super::{Context, Output, unexpected};
 use super::transport;
 use crate::{
     cli::control::RexDevicesCommand,
+    control::protocol::{
+        Request, Response, RexOp,
+        rex::{ProposeOutcome, ProposeReport},
+    },
     rex::{
         doctor::transport_of,
         hosts::{self, Host, Mutation},
     },
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::fmt::Write as _;
 
-pub(crate) fn run(command: RexDevicesCommand, _context: &Context) -> crate::Result<Output> {
+pub(crate) fn run(command: RexDevicesCommand, context: &Context) -> crate::Result<Output> {
     match command {
         RexDevicesCommand::List => list(),
         RexDevicesCommand::Show { device } => show(&device),
@@ -21,7 +26,78 @@ pub(crate) fn run(command: RexDevicesCommand, _context: &Context) -> crate::Resu
         RexDevicesCommand::Disable { device } => set_enabled(&device, false),
         RexDevicesCommand::Enable { device } => set_enabled(&device, true),
         RexDevicesCommand::Move { device, up } => move_device(&device, up),
+        RexDevicesCommand::Propose {
+            alias,
+            expected_account,
+            expected_host_id,
+            label,
+        } => propose(
+            &alias,
+            &label,
+            &expected_host_id,
+            &expected_account,
+            context,
+        ),
         RexDevicesCommand::Readdress { device, address } => readdress(&device, &address),
+    }
+}
+
+/// `rex devices propose`: ask the running app to show its Add Device
+/// confirmation for a verified SSH alias, and print what became of it. Every
+/// outcome is a successful read, like `rex receipt`, because it is what the
+/// app recorded and not a verdict on the caller.
+fn propose(
+    alias: &str,
+    label: &str,
+    expected_host_id: &str,
+    expected_account: &str,
+    context: &Context,
+) -> crate::Result<Output> {
+    let request = RexOp::ProposeDevice {
+        alias: alias.to_owned(),
+        label: label.to_owned(),
+        expected_host_id: expected_host_id.to_owned(),
+        expected_account: expected_account.to_owned(),
+    };
+    match context.call(Request::Rex, request)? {
+        Response::Rex { reply } => proposal_output(reply),
+        Response::Done { message } => Ok(Output::message(message)),
+        response => Err(unexpected(response)),
+    }
+}
+
+/// The proposal report as a person reads it: the outcome, the destination
+/// when the app verified it, and the reason when the outcome names one.
+pub(crate) fn proposal_output(json: serde_json::Value) -> crate::Result<Output> {
+    let report = ProposeReport::deserialize(&json).map_err(crate::control::Error::Json)?;
+    let mut text = format!("Rex device proposal  {}", outcome_word(report.outcome));
+    if let Some(label) = &report.label {
+        let _ = write!(text, "\n  label  {label}");
+    }
+    if let Some(target) = &report.target {
+        let _ = write!(text, "\n  target  {target}");
+    }
+    if let Some(account) = &report.account {
+        let _ = write!(text, "\n  account  {account}");
+    }
+    if let Some(host_id) = &report.host_id {
+        let _ = write!(text, "\n  host id  {host_id}");
+    }
+    if let Some(message) = &report.message {
+        let _ = write!(text, "\n  {message}");
+    }
+    Output::data(text, &report)
+}
+
+/// The word a proposal outcome prints, the same one the JSON carries.
+fn outcome_word(outcome: ProposeOutcome) -> &'static str {
+    match outcome {
+        ProposeOutcome::AlreadyVerified => "already_verified",
+        ProposeOutcome::Cancelled => "cancelled",
+        ProposeOutcome::Conflict => "conflict",
+        ProposeOutcome::Enrolled => "enrolled",
+        ProposeOutcome::PendingConfirmation => "pending_confirmation",
+        ProposeOutcome::Unavailable => "unavailable",
     }
 }
 
