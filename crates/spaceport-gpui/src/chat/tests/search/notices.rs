@@ -317,25 +317,29 @@ fn a_search_whose_ask_stopped_says_so_rather_than_that_nothing_matched(cx: &mut 
 
 #[::std::prelude::v1::test]
 fn every_refusal_reason_keeps_its_own_sentence() {
-    // The bar names each refusal the shared ranges module can raise. Two of them
-    // cannot be reached from this view — `Boot` (a copy is only retained under
-    // the boot the reading names at that moment, so a boot that moved draws the
-    // place-moved sentence first) and `EmptyRange` (an empty copy answers with
-    // `Cutoff::NoRecord` instead) — and they stay mapped and distinct so a later
-    // cleanup cannot quietly hand the reader a sentence about something else.
+    // Exactly the arms `refusal_text` matches: the two term refusals, and the
+    // five range reasons the shared ranges module can raise. Two of the range
+    // reasons cannot be reached from this view — `Boot` (a copy is only retained
+    // under the boot the reading names at that moment, so a boot that moved
+    // draws the place-moved sentence first) and `EmptyRange` (an empty copy
+    // answers with `Cutoff::NoRecord` instead) — and they stay mapped and
+    // distinct so a later cleanup cannot quietly hand the reader a sentence
+    // about something else.
     use crate::chat::search::refusal_text;
     use spaceport_chat_core::briefing_search::Refused;
     use spaceport_client::briefing_ranges::Refusal;
 
     let sentences: Vec<String> = [
-        Refusal::Boot,
-        Refusal::Conversation,
-        Refusal::Elsewhere,
-        Refusal::EmptyRange,
-        Refusal::Generation,
+        Refused::EmptyTerm,
+        Refused::LongTerm { chars: 1 },
+        Refused::Range(Refusal::Boot),
+        Refused::Range(Refusal::Conversation),
+        Refused::Range(Refusal::Elsewhere),
+        Refused::Range(Refusal::EmptyRange),
+        Refused::Range(Refusal::Generation),
     ]
     .into_iter()
-    .map(|reason| refusal_text(&Refused::Range(reason)))
+    .map(|refused| refusal_text(&refused))
     .collect();
     for sentence in &sentences {
         assert!(!sentence.is_empty(), "every refusal keeps a sentence");
