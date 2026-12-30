@@ -231,11 +231,11 @@ Orrery is Spaceport's expressive session-identity treatment; exporting it to the
 
 **Telemetry scope:** custom counters and a new logging/analytics subsystem are not MVP deliverables and have no implementation ticket. SD10 covers redaction of ordinary bounded adapter diagnostics; SD11 records local test measurements only.
 
-**External Decker breakdown (not Spaceport implementation tickets):** D1/M transient button/strip frames without config writes, with expiry and displayed-generation acknowledgment; D2/M bounded knob/button events tagged with frame/connection generation; D3/M ownership, reconnect and cleanup qualification on a real Stream Deck+. Upstream maintainer acceptance and issue/version links are required before SD08 promotion; no Decker repository changes are authorized.
+**External Decker breakdown (not Spaceport implementation tickets; filed 2026-12-30 as [decker#1](https://github.com/2389-research/decker/issues/1), [decker#2](https://github.com/2389-research/decker/issues/2), [decker#3](https://github.com/2389-research/decker/issues/3)):** D1/M transient button/strip frames without config writes, with expiry and displayed-generation acknowledgment; D2/M bounded knob/button events tagged with frame/connection generation; D3/M ownership, reconnect and cleanup qualification on a real Stream Deck+. Upstream maintainer acceptance and issue/version links are required before SD08 promotion; no Decker repository changes are authorized.
 
 ## 12. Open risks and decisions
 
-- **External Decker gap:** D1–D3 are unassigned; SD08 and later live surfaces remain blocked until a compatible build is pinned and accepted.
+- **External Decker gap:** D1–D3 are filed as decker#1–#3 and unassigned; SD08 and later live surfaces remain blocked until a compatible build is pinned and accepted.
 - **Persistent companion:** not approved; only revisit if bounded argv calls prove insufficient, and only through a recorded maintainer architecture decision.
 - **Coverage:** Core has no universal agent roster; SD01's capability matrix decides what each runtime may show. Unsupported must never become a blank success.
 - **Restore ownership:** focus preset restore faces concurrent/ABA changes; without a native revision/CAS contract it requires explicit user-confirmed restore and may refuse.

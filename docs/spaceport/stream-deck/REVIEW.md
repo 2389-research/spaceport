@@ -81,6 +81,6 @@ The pack canon check reported no drift. Pack board-lint was clear but applies to
 
 The repository's `scripts/check-board-sync.py` reported one unrelated existing mismatch: Done card `g1449` points to an open issue. This task did not change or close it. No uncarded issue from this planning set was reported.
 
-Decker D1–D3 remain suggested upstream work, not filed or implemented by this request. Runtime coverage, native proof and architectural exceptions remain explicit promotion gates.
+Decker D1–D3 are filed upstream as [decker#1](https://github.com/2389-research/decker/issues/1), [decker#2](https://github.com/2389-research/decker/issues/2) and [decker#3](https://github.com/2389-research/decker/issues/3) (2026-12-30); not implemented. Upstream acceptance and pinned version links remain the SD08/SD11/SD24 gate. Runtime coverage, native proof and architectural exceptions remain explicit promotion gates.
 
 Historical note: the initial planning pass left repository sources uncommitted in branch `docs/stream-deck-mission-control`, worktree `.worktrees/stream-deck-prd`; the repository requires explicit permission for commits/pushes/PRs, and none was requested or performed then. The later handoff pass was authorized to commit the planning sources and promote SD01/SD02. Repository sources are canonical; artifact copies and GitHub issues are the shared review and task surfaces.

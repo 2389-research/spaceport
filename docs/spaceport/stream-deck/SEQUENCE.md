@@ -44,7 +44,7 @@ SD11 / #1872 and SD23 / #1885 also depend on SD26 / #1891. The original table ab
 
 ## Phase gates
 
-0. **Decide:** SD01 and SD02 are Ready for studies only; SD03 waits on SD01. SD01–03 settle runtime coverage, physical mapping and Decker ownership. Physical checks are an operator-assisted hardware trial on Clint's Mac indigo (connected Stream Deck+ verified 2026-12-30) and require access to that machine and operator participation. SD02 may temporarily display synthetic, privacy-safe fixtures through Decker and restore the prior display/profile; no live-session control or persistent profile changes. No integration implementation is authorized. External D1–D3 remain upstream proposals, not bundled Spaceport changes.
+0. **Decide:** SD01 and SD02 are Ready for studies only; SD03 waits on SD01. SD01–03 settle runtime coverage, physical mapping and Decker ownership. Physical checks are an operator-assisted hardware trial on Clint's Mac indigo (connected Stream Deck+ verified 2026-12-30) and require access to that machine and operator participation. SD02 may temporarily display synthetic, privacy-safe fixtures through Decker and restore the prior display/profile; no live-session control or persistent profile changes. No integration implementation is authorized. External D1–D3 are filed upstream (decker#1–#3), not bundled Spaceport changes.
 1. **Navigate:** SD04 plus SD06 CLI proof can proceed without the new upstream interface. SD08/SD11/SD24 cannot promote until Decker D1–D3 are accepted with pinned issue/version links. SD03 records upstream acceptance or a no-go; no-go blocks live-display work without blocking static controls. SD11 rendering metrics apply only to the qualified build; SD24 extends the SD04 installer for that MVP.
 2. **Catch up:** Briefing SD12→13 and opt-in Rex SD14→15 can proceed independently after the pilot.
 3. **Control deliberately:** SD16→17 (chat), SD18 (hosts), SD19/20 (comfort controls), then SD21 (focus restoration). Each needs separate promotion.
@@ -52,9 +52,9 @@ SD11 / #1872 and SD23 / #1885 also depend on SD26 / #1891. The original table ab
 
 ## Suggested upstream Decker breakdown (not Spaceport implementation tickets)
 
-- **D1 / M:** render transient button/strip frames without config writes; expire stale frames and acknowledge displayed generation.
-- **D2 / M:** deliver bounded knob/button events tagged with frame/connection generation; suppress stale actions and keep the device loop responsive.
-- **D3 / M:** qualify ownership, reconnect and cleanup on a real Stream Deck+; publish a compatible version and tests.
+- **D1 / M** ([decker#1](https://github.com/2389-research/decker/issues/1)): render transient button/strip frames without config writes; expire stale frames and acknowledge displayed generation.
+- **D2 / M** ([decker#2](https://github.com/2389-research/decker/issues/2)): deliver bounded knob/button events tagged with frame/connection generation; suppress stale actions and keep the device loop responsive.
+- **D3 / M** ([decker#3](https://github.com/2389-research/decker/issues/3)): qualify ownership, reconnect and cleanup on a real Stream Deck+; publish a compatible version and tests.
 
 Upstream maintainer acceptance and exact issue/version links are required before SD08 promotion. No changes to the Decker repository are authorized by this plan.
 
