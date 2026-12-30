@@ -3,20 +3,23 @@
 //! Opt-in native footer menu frames, reached only through `--sidebar-test`.
 //!
 //! The footer menu opens from the sidebar's own button and nowhere else: no
-//! command, shortcut or CLI verb reaches it. So this fixture calls the
-//! window's own `open_menu`, the entry that button's click handler takes, on
-//! the real [`SpaceportWindow`] this run owns, and saves what it paints.
+//! command, shortcut or CLI verb reaches it. So this fixture opens it the way
+//! a person does — it reads the sidebar's `menu` label back from the painted
+//! frames, clicks the button at that label's own centre, and lets the button's
+//! handler set the anchor and open the menu on the real [`SpaceportWindow`]
+//! this run owns — and then waits for the panel's enter animation before it
+//! saves what the window paints.
 //!
 //! Nothing here connects to a daemon, starts an observer, SSH or shell, or
 //! opens a terminal: every host, pane, title and time below is invented. The
-//! connected frame installs one synthetic snapshot carrying release notes into
+//! connected frames install one synthetic snapshot carrying release notes into
 //! the endpoint, and the never-connected frame draws the window before any
 //! snapshot arrives. The harness that asks for the frames runs it in a
 //! disposable sandbox, so this window reads only that sandbox.
 //!
 //! The capture is fail-closed like the Briefing frames: the run must name an
 //! absolute directory, and a relative value saves nothing and fails.
-use crate::{SpaceportWindow, smoke::*, state::ConnectionStatus};
+use crate::{i18n::fl, menu::Page, sidebar::layout_tests::PaintedProbes, smoke::*, state::ConnectionStatus};
 use anyhow::{Context as _, Result, bail};
 use gpui::*;
 use image::RgbaImage;
@@ -42,11 +45,24 @@ const HEIGHT: f32 = 820.;
 /// the keyboard has to bring the selected row into view.
 const SHORT_HEIGHT: f32 = 320.;
 
+/// How long the menu's enter animation (`spaceport_motion::ENTER`, 180 ms) is
+/// given to finish before a frame is drawn. A panel still sliding in is drawn
+/// at its partial opacity, so a frame taken during it shows the window behind
+/// through the panel.
+const APPEAR_SETTLE: Duration = Duration::from_millis(400);
+
+/// Where the fixture puts the sidebar's workspace/agents split, so the footer
+/// menu button sits near the bottom of the window (the sidebar's own clamp is
+/// 0.1 to 0.9).
+const SIDEBAR_SPLIT: f32 = 0.9;
+
 /// The version the connected frame's synthetic release notes name.
 const NOTES_VERSION: &str = "0.12.52";
 
 /// Entry: draw the footer menu in this run's own window and save its frames.
 pub(crate) fn start(handle: WindowHandle<SpaceportWindow>, cx: &mut App) {
+    // The painted-label probes the click is aimed through.
+    cx.set_global(PaintedProbes::default());
     cx.spawn(async move |cx| {
         conclude(
             "FOOTER MENU native",
@@ -60,6 +76,17 @@ pub(crate) fn start(handle: WindowHandle<SpaceportWindow>, cx: &mut App) {
 /// Saves each frame the run asked for, in the order the harness asserts.
 async fn shoot(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<()> {
     let root = capture_root()?;
+    // The footer menu opens beside its button and is capped by the room on
+    // that side of it. At the default split the button sits at mid-height and
+    // the panel has room for about two thirds of its rows; dragging the
+    // sidebar split down, as a person does when their workspace list is long,
+    // puts the button near the bottom where the whole panel fits above it.
+    with_root(handle, cx, |view, _window, cx| -> Result<()> {
+        view.update(cx, |view, _cx| {
+            view.sidebar_split = Some(SIDEBAR_SPLIT);
+        });
+        Ok(())
+    })?;
     let frames = [
         (FRAME_NEVER_CONNECTED, never_connected(handle, cx).await?),
         (FRAME_CONNECTED_NOTES, connected_notes(handle, cx).await?),
@@ -84,19 +111,15 @@ async fn never_connected(
     cx: &mut AsyncApp,
 ) -> Result<RgbaImage> {
     resized(handle, cx, WIDTH, HEIGHT).await?;
-    with_root(handle, cx, |view, window, cx| -> Result<RgbaImage> {
-        view.update(cx, |view, cx| {
+    with_root(handle, cx, |view, _window, cx| -> Result<()> {
+        view.update(cx, |view, _cx| {
             view.live.snapshot = None;
             view.live.status = ConnectionStatus::Disconnected;
-            view.menu.anchor = footer_anchor(HEIGHT);
-            if !view.open_menu(window, cx) {
-                bail!("the window refused to open the footer menu");
-            }
-            Ok::<(), anyhow::Error>(())
-        })?;
-        settle(window, cx);
-        window.render_to_image()
-    })
+        });
+        Ok(())
+    })?;
+    open_from_the_sidebar_button(handle, cx).await?;
+    render(handle, cx)
 }
 
 /// The frame the window paints with a connected snapshot whose daemon has
@@ -105,10 +128,42 @@ async fn connected_notes(
     handle: WindowHandle<SpaceportWindow>,
     cx: &mut AsyncApp,
 ) -> Result<RgbaImage> {
-    let snapshot = synthetic_snapshot_with_notes();
     resized(handle, cx, WIDTH, HEIGHT).await?;
-    with_root(handle, cx, |view, window, cx| -> Result<RgbaImage> {
-        view.update(cx, |view, cx| {
+    install_connected_snapshot(handle, cx)?;
+    open_from_the_sidebar_button(handle, cx).await?;
+    render(handle, cx)
+}
+
+/// The frame a short window paints after one keyboard move to the last row:
+/// the selection the keyboard took is scrolled into view with its focus ring.
+async fn last_row(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<RgbaImage> {
+    resized(handle, cx, WIDTH, SHORT_HEIGHT).await?;
+    install_connected_snapshot(handle, cx)?;
+    open_from_the_sidebar_button(handle, cx).await?;
+    // An up move from no selection wraps to the last row, which the keyboard
+    // then scrolls into view inside the short panel.
+    let event = KeyDownEvent {
+        keystroke: spaceport_keymap::parse_keystroke("up")
+            .map_err(|error| anyhow::anyhow!("the up keystroke did not parse: {error}"))?,
+        is_held: false,
+        prefer_character_input: false,
+    };
+    with_root(handle, cx, |_, window, cx| -> Result<()> {
+        window.dispatch_event(PlatformInput::KeyDown(event), cx);
+        Ok(())
+    })?;
+    render(handle, cx)
+}
+
+/// Installs the synthetic connected snapshot: into the endpoint, as its event
+/// reader would, and into the window's own copy of the reading.
+fn install_connected_snapshot(
+    handle: WindowHandle<SpaceportWindow>,
+    cx: &mut AsyncApp,
+) -> Result<()> {
+    let snapshot = synthetic_snapshot_with_notes();
+    with_root(handle, cx, |view, _window, cx| -> Result<()> {
+        view.update(cx, |view, _cx| -> Result<()> {
             if view.endpoints.is_empty() {
                 bail!("the fixture window has no endpoint to read");
             }
@@ -120,46 +175,85 @@ async fn connected_notes(
             }
             view.live.snapshot = Some(Arc::new(snapshot.clone()));
             view.live.status = ConnectionStatus::Connected;
-            view.menu.anchor = footer_anchor(HEIGHT);
-            if !view.open_menu(window, cx) {
-                bail!("the window refused to open the footer menu");
-            }
-            Ok::<(), anyhow::Error>(())
-        })?;
-        settle(window, cx);
-        window.render_to_image()
+            Ok(())
+        })
     })
 }
 
-/// The frame a short window paints after one keyboard move to the last row:
-/// the selection the keyboard took is scrolled into view with its focus ring.
-async fn last_row(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<RgbaImage> {
-    let snapshot = synthetic_snapshot_with_notes();
-    resized(handle, cx, WIDTH, SHORT_HEIGHT).await?;
+/// Draws the window once, reads where the sidebar painted its `menu` label,
+/// clicks that label's centre with the window's own mouse events, and checks
+/// that the footer menu is what the click opened.
+///
+/// The click is the button's own path: its handler sets `menu.anchor` to the
+/// click position and calls the window's `open_menu`. No coordinate is
+/// assumed here beyond the painted label itself.
+async fn open_from_the_sidebar_button(
+    handle: WindowHandle<SpaceportWindow>,
+    cx: &mut AsyncApp,
+) -> Result<()> {
+    // The label the sidebar paints on its footer menu button.
+    let label = fl!("sidebar-menu");
+    let centre = with_root(handle, cx, |view, window, cx| -> Result<Point<Pixels>> {
+        // A frame after the first starts with the last frame's menu still
+        // open: a click on the button would land in its panel and run a row,
+        // so close it first, as a person would have.
+        view.update(cx, |view, cx| view.dismiss_menu(window, cx));
+        clear_probes(cx);
+        draw(window, cx);
+        let painted = probe(cx, &label)?;
+        Ok(painted.bounds.center())
+    })?;
+    with_root(handle, cx, |view, window, cx| -> Result<()> {
+        for event in [
+            PlatformInput::MouseDown(MouseDownEvent {
+                position: centre,
+                button: MouseButton::Left,
+                modifiers: Modifiers::none(),
+                click_count: 1,
+                first_mouse: false,
+            }),
+            PlatformInput::MouseUp(MouseUpEvent {
+                position: centre,
+                button: MouseButton::Left,
+                modifiers: Modifiers::none(),
+                click_count: 1,
+            }),
+        ] {
+            window.dispatch_event(event, cx);
+        }
+        let opened = view.read_with(cx, |view, _| view.menu.page) == Some(Page::Menu);
+        if !opened {
+            bail!("the click at the sidebar menu label did not open the footer menu");
+        }
+        // Move the pointer off the panel, so no row carries the hover fill the
+        // click left under it in the saved frame.
+        window.dispatch_event(
+            PlatformInput::MouseMove(MouseMoveEvent {
+                position: point(px(900.), px(20.)),
+                pressed_button: None,
+                modifiers: Modifiers::none(),
+            }),
+            cx,
+        );
+        Ok(())
+    })?;
+    // The panel fades in over about 180 ms; a frame taken during it shows the
+    // window behind the panel through it.
+    cx.background_executor().timer(APPEAR_SETTLE).await;
+    Ok(())
+}
+
+/// Draws the settled frame and hands back its pixels.
+fn render(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<RgbaImage> {
     with_root(handle, cx, |view, window, cx| -> Result<RgbaImage> {
-        view.update(cx, |view, cx| {
-            if view.endpoints.is_empty() {
-                bail!("the fixture window has no endpoint to read");
-            }
-            view.endpoints[0].install_snapshot_for_capture(snapshot.clone());
-            view.live.snapshot = Some(Arc::new(snapshot.clone()));
-            view.live.status = ConnectionStatus::Connected;
-            view.menu.anchor = footer_anchor(SHORT_HEIGHT);
-            if !view.open_menu(window, cx) {
-                bail!("the window refused to open the footer menu");
-            }
-            Ok::<(), anyhow::Error>(())
-        })?;
-        // An up move from no selection wraps to the last row, which the
-        // keyboard then scrolls into view inside the short panel.
-        let event = KeyDownEvent {
-            keystroke: spaceport_keymap::parse_keystroke("up")
-                .map_err(|error| anyhow::anyhow!("the up keystroke did not parse: {error}"))?,
-            is_held: false,
-            prefer_character_input: false,
-        };
-        window.dispatch_event(PlatformInput::KeyDown(event), cx);
-        settle(window, cx);
+        // The capture window is a real key window on the desktop while it
+        // runs: typing that reaches it while nothing is connected draws the
+        // window's own "input not sent" flash. Clear it so the frame shows
+        // the menu, not somebody's stray keystroke.
+        view.update(cx, |view, _cx| view.flash = None);
+        for _ in 0..2 {
+            draw(window, cx);
+        }
         window.render_to_image()
     })
 }
@@ -186,18 +280,6 @@ async fn resized(
         if Instant::now() > deadline {
             bail!("the window did not resize to {want:?}: it is {now:?}");
         }
-    }
-}
-
-/// Where the sidebar's footer menu button sits: the bottom left of the window.
-fn footer_anchor(height: f32) -> Point<Pixels> {
-    point(px(56.), px(height - 30.))
-}
-
-/// Lays the menu out and settles a frame the keyboard scrolled inside it.
-fn settle(window: &mut Window, cx: &mut App) {
-    for _ in 0..3 {
-        draw(window, cx);
     }
 }
 
