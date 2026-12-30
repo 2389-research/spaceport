@@ -65,3 +65,42 @@ fn the_ambient_scene_runs_at_a_sidebar_effect_rate() {
         assert!(AMBIENT_MAX_FPS <= MARK_MAX_FPS);
     };
 }
+
+/// A wait the executor timed raw spans its full length in the motion clock
+/// while slow motion is off, and a tenth of it while the switch is on: the
+/// conversion `ticks` makes, so a governor can measure a frame's cost against
+/// the wait the corner asked for (MT-02).
+///
+/// This is the one test in this binary that touches the process-wide switch;
+/// the others call only the pure helpers, so it cannot race them.
+#[test]
+fn a_raw_wait_is_ticks_in_the_motion_clock_off_and_under_slow_motion() {
+    // Restore the switch even if an assertion fails, so nothing later in this
+    // process inherits slow motion.
+    struct Restore;
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            set_slow(false);
+        }
+    }
+    let _restore = Restore;
+    let wait = Duration::from_millis(100);
+    set_slow(false);
+    assert_eq!(
+        ticks(wait),
+        wait,
+        "slow motion off: a raw wait is its own length in the motion clock"
+    );
+    set_slow(true);
+    assert_eq!(
+        ticks(wait),
+        Duration::from_millis(10),
+        "slow motion on: a raw wait is a tenth of its length in the motion clock"
+    );
+    set_slow(false);
+    assert_eq!(
+        ticks(wait),
+        wait,
+        "switching slow motion off returns the motion clock to real time"
+    );
+}

@@ -222,11 +222,13 @@ fn a_reduced_cadence_reclaims_its_rung_again() {
 }
 
 #[test]
-fn a_raw_wait_is_read_in_the_motion_clock_under_slow_animations() {
-    // Slow Animations makes the motion clock serve a tenth of the real time: a
-    // raw executor wait of FRAMES spans a tenth of it in the clock the governor
-    // reads. The frame's own cost is still measured there, so a frame that took
-    // 500 ms of real time (50 ms of motion) is heavy and sheds.
+fn a_wait_in_the_motion_clock_is_not_load_and_a_heavy_frame_still_sheds() {
+    // The wait the corner asked for is passed to the governor in the motion
+    // clock's own units: under Slow Animations a raw wait of FRAMES spans a
+    // tenth of it (spaceport_motion::ticks, pinned in the motion crate's own
+    // tests — the slow switch is process-wide and this binary must not flip
+    // it). Here `asked` is that tenth by hand: a frame that costs 2 ms holds
+    // at Full, and one that costs 50 ms of the same clock is heavy and sheds.
     let asked = FRAMES / 10;
     let (_, light) = waited(
         &mut Governor::default(),
