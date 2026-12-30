@@ -4,6 +4,14 @@
 //! isolated from the panes beneath, and what the page bodies and handlers it
 //! draws are. The geometry and the paint are `spaceport_menu::chrome`'s; this
 //! is what only the window knows.
+//!
+//! A footer-menu row that names a catalog command closes the panel and runs
+//! that command through the window's own dispatcher, exactly as its shortcut
+//! does. So the row and the key agree in a window showing a Rex workspace: the
+//! two rows whose command the Rex route refuses (`Detach` and `Reconnect`,
+//! `Route::Refused(Refusal::Elsewhere)`) do nothing there, and the row says so
+//! in its accessible description. Hiding those rows in that window is a
+//! follow-up (`#1876`), not this shell's behaviour.
 
 // i18n: migrated
 mod keys;

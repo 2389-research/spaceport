@@ -287,9 +287,13 @@ impl SpaceportWindow {
     /// The app menu's rows, grouped under their headings. A row that names a
     /// catalog command shows the command's own name under its label and its
     /// shortcut caps beside it; a row with no command says so and carries the
-    /// reason as its description.
+    /// reason as its description. A command row the Rex route refuses while a
+    /// Rex workspace is shown carries that refusal in its description too.
     fn menu_item_list(&self, panel: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
         let text = text(&self.config.ui);
+        // Whether a Rex workspace is visible to refuse a row's command, asked
+        // once for the whole list.
+        let rex = self.rex_visible(cx);
         let mut children: Vec<AnyElement> = Vec::new();
         let mut index = 0usize;
         for section in self.menu_sections() {
@@ -297,7 +301,7 @@ impl SpaceportWindow {
                 rows::heading(&text, &self.theme, section.id, &section.heading).into_any_element(),
             );
             for item in section.items {
-                let row = self.menu_row(item);
+                let row = self.menu_row(item, rex);
                 let drawn = rows::line(&text, &self.theme, &row, self.menu.selected == Some(index));
                 let row_index = index;
                 index += 1;
@@ -327,7 +331,7 @@ impl SpaceportWindow {
     /// One footer menu row as `rows` paints it: the label, the command name
     /// (or the exception's line) under it, the shortcut caps, and the words a
     /// reader hears.
-    fn menu_row(&self, item: Item) -> Row {
+    fn menu_row(&self, item: Item, rex: bool) -> Row {
         let (sub_text, accent, why) = match item.command_name() {
             Some(name) => (name.to_owned(), false, None),
             None => (fl!("menu-chrome-no-command"), true, item.why()),
@@ -347,6 +351,20 @@ impl SpaceportWindow {
                 (Some(name), None) => Some(name.to_owned()),
                 _ => None,
             });
+        // A row whose command this window refuses while a Rex workspace is
+        // shown says so: the row then does nothing, exactly as its shortcut
+        // does, which never reaches the Herdr host behind a Rex workspace.
+        let spoken = spoken.map(|spoken| {
+            let refused = item.command().is_some_and(|command| {
+                rex && crate::rex::route(command)
+                    == crate::rex::Route::Refused(crate::rex::Refusal::Elsewhere)
+            });
+            if refused {
+                format!("{spoken} — {}", fl!("menu-chrome-rex-refused"))
+            } else {
+                spoken
+            }
+        });
         Row {
             label: item.label(),
             selector: format!("menu-{}", item.selector()),
