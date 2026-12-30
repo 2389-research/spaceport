@@ -167,12 +167,21 @@ impl SpaceportWindow {
     /// Asks the chat search over `pane_id` for the field's newest `term`.
     fn set_chat_search_term(&mut self, pane_id: &str, term: String, cx: &mut Context<Self>) {
         let boot = self.live.snapshot.as_ref().map(|s| s.boot_id.clone());
+        let now_ms = crate::chat::now_ms();
         let changed = {
             let Some(pane) = self.chats.pane_mut(pane_id) else {
                 return;
             };
             let live = live_owner(pane, boot.as_deref());
-            let ChatPane { search, .. } = pane;
+            let attached = pane.attached();
+            let stamp = (attached, pane.session.snapshots(), pane.session.keys());
+            let ChatPane {
+                search, session, ..
+            } = pane;
+            // A term typed after replies arrived searches the conversation as
+            // it is now, not the copy read when the bar opened: the copy is read
+            // again first, and only when the transcript moved since then.
+            search.reread(stamp, session.transcript(), attached, now_ms);
             search.ask(term, live.as_ref());
             true
         };

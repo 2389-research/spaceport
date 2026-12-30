@@ -374,3 +374,45 @@ fn a_search_opened_on_an_empty_conversation_walks_after_a_refresh(cx: &mut TestA
     );
     assert_eq!(place(&view, cx).item_ix, 11);
 }
+
+#[gpui::test]
+fn a_new_term_after_new_replies_searches_the_copy_read_now(cx: &mut TestAppContext) {
+    let (view, _peer, program, mut stream, cx) = opened(cx, tall(20, &[(2, "needle")]));
+    scroll_to(&view, 0, 0., cx);
+    open_search(&view, cx);
+    poll(&view, &program, cx);
+    type_term(&view, "needle", cx);
+    wait_for_answer(&view, &program, cx);
+    assert_eq!(shown(&view, cx).hits, 1);
+
+    // A reply arrives carrying wording the copy read when the bar opened never
+    // saw.
+    let mut entries = tall(20, &[(2, "needle")]);
+    entries.push(said(21, "One more answer holds a walnut."));
+    send(
+        &mut stream,
+        &conversation(
+            cursor(1, 1),
+            entries,
+            Status::Idle,
+            false,
+            Some(CONVERSATION),
+        ),
+    );
+    wait_for_transcript(
+        &view,
+        &program,
+        |transcript| transcript.entries.len() == 21,
+        cx,
+    );
+    redraw(&view, cx);
+
+    // The new term searches the conversation as it is now, without the person
+    // having to ask for a Refresh first.
+    type_term(&view, "walnut", cx);
+    wait_for_answer(&view, &program, cx);
+    redraw(&view, cx);
+    let found = shown(&view, cx);
+    assert_eq!(found.hits, 1, "the reply that arrived is searched");
+    assert_eq!(found.count, Some(fl!("chat-search-found", total = 1)));
+}
