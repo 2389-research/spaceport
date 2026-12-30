@@ -2,7 +2,7 @@
 // ABOUTME: A GPUI test: the shaped width is the window's, so the model stays pinned headless.
 use super::*;
 
-use crate::identity::{orrery, waybill};
+use crate::identity::{orrery, silk, waybill};
 use crate::window::identity::shaped;
 use display::{Density, Role};
 use fixtures::{FIRST, commit};
@@ -697,5 +697,240 @@ fn assert_orrery_empty_slot(cx: &mut TestAppContext, treatment: Treatment) {
         "no accepted slot seeds no star field"
     );
     assert!(cx.debug_bounds("identity-orrery-rings").is_none());
+    assert!(cx.debug_bounds("identity-host").is_some());
+}
+
+/// Silk in the real painter: the measured frosted plate, the ribbon's canvas
+/// covering it, the words 22 px past the lead in the expanded plate, and the
+/// folded tab's 22 px art box.
+#[gpui::test]
+fn silk_draws_the_plate_the_ribbon_and_the_folded_tab(cx: &mut TestAppContext) {
+    let treatment = Treatment::new(5).unwrap();
+    for density in [Density::Expanded, Density::Tab] {
+        let identity = commit(FIRST, "Sidebar rewrite", "tinyboi", Some(1), Some("KJ"))
+            .at_treatment(treatment);
+        check_silk(cx, identity, density);
+    }
+    assert_silk_empty_slot(cx, treatment);
+}
+
+/// Draws one Silk badge at `density` in `color_mode`, answering the placement,
+/// the plate the window painted and the context its window is drawn in.
+fn draw_silk(
+    cx: &mut TestAppContext,
+    identity: state::Commit,
+    density: Density,
+    color_mode: ColorMode,
+    animates: bool,
+) -> (&mut VisualTestContext, measure::Placement, Bounds<Pixels>) {
+    let usable = Rect::new(0., 0., 800., 600.);
+    let (view, cx) = cx.add_window_view(move |window, _| {
+        let config = crate::config::Config::default();
+        let run = |role: Role, text: &str, at: f32| shaped(window, &config, role, text, at);
+        let placement = place(
+            &identity,
+            &Inputs {
+                advance: &run,
+                obstacles: &[],
+                rtl: false,
+                start: density,
+                text_size: TEXT_SIZE,
+                usable,
+            },
+        )
+        .unwrap();
+        Badge {
+            animates,
+            color_mode,
+            placement,
+        }
+    });
+    cx.simulate_resize(size(px(800.), px(600.)));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let placed = view.read_with(cx, |badge, _| badge.placement.clone());
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .unwrap_or_else(|| panic!("{density:?}: no plate is drawn"));
+    (cx, placed, plate)
+}
+
+/// The Silk plate, its ribbon canvas and its art box at `density`.
+fn check_silk(cx: &mut TestAppContext, identity: state::Commit, density: Density) {
+    let (cx, placed, plate) = draw_silk(cx, identity, density, ColorMode::Full, false);
+    let close = |left: Pixels, right: f32| (f32::from(left) - right).abs() <= 0.5;
+    assert!(close(plate.left(), placed.rect.left), "{density:?}");
+    assert!(close(plate.top(), placed.rect.top), "{density:?}");
+    assert!(close(plate.size.width, placed.rect.width()), "{density:?}");
+    assert!(
+        close(plate.size.height, placed.rect.height()),
+        "{density:?}"
+    );
+    check_silk_roles(&placed, density);
+    // The ribbon's mask is the canvas the measure step returned: the whole
+    // plate inside its border, or the folded tab's 22 px art box.
+    let mark = cx
+        .debug_bounds("identity-mark")
+        .unwrap_or_else(|| panic!("{density:?}: no ribbon box is drawn"));
+    assert_eq!(mark.size.width, px(placed.mask.width()), "{density:?}");
+    assert_eq!(mark.size.height, px(placed.mask.height()), "{density:?}");
+    assert!(
+        close(mark.left(), placed.mask.left),
+        "{density:?}: {mark:?}"
+    );
+    assert!(close(mark.top(), placed.mask.top), "{density:?}: {mark:?}");
+    assert!(mark.left() >= plate.left() && mark.right() <= plate.right());
+    assert!(mark.top() >= plate.top() && mark.bottom() <= plate.bottom());
+    // The ribbon's canvas fills the mask box.
+    let ribbon = cx
+        .debug_bounds("identity-silk")
+        .unwrap_or_else(|| panic!("{density:?}: the ribbon is not drawn"));
+    assert_eq!(ribbon, mark, "{density:?}");
+    assert!(
+        cx.debug_bounds("identity-stub").is_none(),
+        "Silk draws no stub"
+    );
+    // Every part the measure step fitted is drawn inside the plate, clear of
+    // the expanded plate's 22 px lead and the folded tab's art box.
+    for part in &placed.display.line {
+        let selector = selector(part.role);
+        let drawn = cx
+            .debug_bounds(selector)
+            .unwrap_or_else(|| panic!("{density:?}: {selector} is not drawn"));
+        assert!(drawn.left() >= plate.left() && drawn.right() <= plate.right());
+        assert!(drawn.top() >= plate.top() && drawn.bottom() <= plate.bottom());
+        if density == Density::Expanded {
+            assert!(
+                f32::from(drawn.left()) >= placed.rect.left + silk::TEXT_LEAD,
+                "{selector} at {drawn:?} stands in the ribbon's lead"
+            );
+        } else {
+            assert!(
+                drawn.left() >= mark.right(),
+                "{selector} at {drawn:?} spills into the tab's art box"
+            );
+        }
+    }
+    if density == Density::Expanded {
+        let project = cx
+            .debug_bounds("identity-project")
+            .expect("the expanded plate draws its project line");
+        assert!(project.right() <= plate.right());
+        assert!(
+            f32::from(project.left()) >= placed.rect.left + silk::TEXT_LEAD,
+            "the project line stands in the ribbon's lead"
+        );
+    } else {
+        let ordinal = cx
+            .debug_bounds("identity-ordinal")
+            .expect("the tab keeps its literal ordinal in the line");
+        assert!(
+            ordinal.left() >= mark.right(),
+            "the words clear the art box"
+        );
+    }
+}
+
+/// Silk's list is Callsign's: the folded tab composes the initials, the host,
+/// the ordinal and the code, and the expanded plate states the project line
+/// above the host with no stub (PRD §30).
+fn check_silk_roles(placed: &measure::Placement, density: Density) {
+    let roles: Vec<Role> = placed.display.line.iter().map(|part| part.role).collect();
+    assert!(
+        placed.display.stub.is_none(),
+        "{density:?}: Silk has no stub"
+    );
+    if density == Density::Tab {
+        assert_eq!(
+            roles,
+            vec![Role::Initials, Role::Host, Role::Ordinal, Role::Code],
+            "the folded tab keeps Callsign's list"
+        );
+    } else {
+        assert_eq!(roles, vec![Role::Host, Role::Ordinal, Role::Code]);
+        assert!(
+            placed.display.project.is_some(),
+            "the expanded plate draws its project line"
+        );
+    }
+}
+
+/// One colour mode's drawn Silk: the plate, the ribbon box and the canvas.
+type DrawnSilk = (ColorMode, Bounds<Pixels>, Bounds<Pixels>, Bounds<Pixels>);
+
+/// The colour modes re-derive the ribbon's inks and move nothing structural:
+/// the plate, the mask and the canvas stand where they did.
+#[gpui::test]
+fn silk_draws_the_same_geometry_in_every_colour_mode(cx: &mut TestAppContext) {
+    let treatment = Treatment::new(5).unwrap();
+    let mut drawn: Vec<DrawnSilk> = Vec::new();
+    for mode in [ColorMode::Full, ColorMode::Monochrome, ColorMode::Tinted] {
+        let identity = commit(FIRST, "Sidebar rewrite", "tinyboi", Some(1), Some("KJ"))
+            .at_treatment(treatment);
+        let (cx, placed, plate) = draw_silk(cx, identity, Density::Expanded, mode, false);
+        let mark = cx
+            .debug_bounds("identity-mark")
+            .unwrap_or_else(|| panic!("{mode:?}: no ribbon box is drawn"));
+        let ribbon = cx
+            .debug_bounds("identity-silk")
+            .unwrap_or_else(|| panic!("{mode:?}: no ribbon is drawn"));
+        assert_eq!(mark.size.width, px(placed.mask.width()), "{mode:?}");
+        drawn.push((mode, plate, mark, ribbon));
+    }
+    for mode in [ColorMode::Monochrome, ColorMode::Tinted] {
+        let found = |want: ColorMode| {
+            drawn
+                .iter()
+                .find(|(mode, ..)| *mode == want)
+                .map(|(_, plate, mark, ribbon)| (*plate, *mark, *ribbon))
+                .unwrap()
+        };
+        let (full_plate, full_mark, full_ribbon) = found(ColorMode::Full);
+        let (plate, mark, ribbon) = found(mode);
+        assert_eq!(plate, full_plate, "{mode:?}");
+        assert_eq!(mark, full_mark, "{mode:?}");
+        assert_eq!(ribbon, full_ribbon, "{mode:?}");
+    }
+}
+
+/// The ribbon's canvas asks for no frame of its own: the corner schedules the
+/// ribbon's frames at the cadence MT-02 allows, as it does a travel's (pinned
+/// in `window/tests/identity.rs`).
+#[gpui::test]
+fn a_silk_canvas_asks_for_no_frame_of_its_own(cx: &mut TestAppContext) {
+    let treatment = Treatment::new(5).unwrap();
+    let identity =
+        commit(FIRST, "Sidebar rewrite", "tinyboi", Some(1), Some("KJ")).at_treatment(treatment);
+    for animates in [false, true] {
+        let (cx, _, _) = draw_silk(
+            cx,
+            identity.clone(),
+            Density::Expanded,
+            ColorMode::Full,
+            animates,
+        );
+        let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+        assert_eq!(
+            asked, 0,
+            "animates={animates}: a canvas asks for no frame of its own"
+        );
+    }
+}
+
+/// A workspace that holds every slot has no accepted dye: the plate, its words
+/// and the ribbon's box stay, and no ribbon is drawn.
+fn assert_silk_empty_slot(cx: &mut TestAppContext, treatment: Treatment) {
+    let mut identity =
+        commit(FIRST, "Sidebar rewrite", "tinyboi", Some(1), Some("KJ")).at_treatment(treatment);
+    identity.art = state::Art::of(&identity.owner, None, treatment);
+    identity.slot = None;
+    let (cx, _, _) = draw_silk(cx, identity, Density::Expanded, ColorMode::Full, false);
+    assert!(
+        cx.debug_bounds("identity-mark").is_some(),
+        "the ribbon box is still measured"
+    );
+    assert!(
+        cx.debug_bounds("identity-silk").is_none(),
+        "no accepted slot draws no ribbon"
+    );
     assert!(cx.debug_bounds("identity-host").is_some());
 }

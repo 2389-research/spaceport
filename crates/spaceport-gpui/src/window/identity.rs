@@ -424,8 +424,8 @@ impl SpaceportWindow {
     }
 
     /// The largest plate the selected treatment draws, which LY-03's corner
-    /// band protects: Callsign's 283 × 78, Waybill's 376 × 103 or Orrery's 381 ×
-    /// 118, grown when the text scale makes its two lines taller.
+    /// band protects: Callsign's 283 × 78, Waybill's 376 × 103, Orrery's 381 ×
+    /// 118 or Silk's 405 × 118, grown when the text scale makes its lines taller.
     fn identity_plate(&self) -> Metrics {
         let style = Style::of(self.config.session_identity.treatment);
         let mut plate = style.metrics(Density::Expanded);

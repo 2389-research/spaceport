@@ -638,6 +638,60 @@ fn stepping_the_treatment_previews_orrery(cx: &mut TestAppContext) {
     );
 }
 
+/// Stepping the treatment to 05 previews Silk's 405 × 118 frosted plate with
+/// its ribbon and its 22 px folded tab, without writing the file or changing
+/// the source window's own treatment.
+#[gpui::test]
+fn stepping_the_treatment_previews_silk(cx: &mut TestAppContext) {
+    let store = Store::new();
+    let source = source_with_focused_pane(cx);
+    let weak = cx_update_weak(cx, &source);
+    let io = store.io();
+    let (view, cx) = cx.add_window_view(move |window, cx| {
+        let mut view = SettingsWindow::new(weak, cx);
+        view.session_identity_io = Some(io);
+        view.section = Section::SessionIdentity;
+        window.focus(&view.focus, cx);
+        view
+    });
+    cx.simulate_resize(size(px(960.), px(1400.)));
+    draw(cx);
+    report(
+        &view,
+        cx,
+        Report::Preview(SessionIdentityChange::Treatment(Treatment::new(5).unwrap())),
+    );
+    draw(cx);
+    let silk = cx
+        .debug_bounds("identity-preview-expanded")
+        .unwrap_or_else(|| panic!("Silk's plate is painted"));
+    assert_eq!(silk.size.width, px(405.));
+    assert_eq!(silk.size.height, px(118.));
+    assert!(
+        cx.debug_bounds("identity-silk").is_some(),
+        "the preview draws the ribbon"
+    );
+    assert!(
+        cx.debug_bounds("identity-stub").is_none(),
+        "Silk draws no stub"
+    );
+    let tab = cx
+        .debug_bounds("identity-preview-tab")
+        .unwrap_or_else(|| panic!("the folded tab is painted"));
+    assert_eq!(tab.size.height, px(32.));
+    assert!(
+        store.writes.lock().unwrap().is_empty(),
+        "a preview writes nothing"
+    );
+    assert_eq!(
+        source
+            .read_with(cx, |source, _| source.config.session_identity.treatment)
+            .unwrap_or_else(|_| panic!("the source window is alive")),
+        Treatment::CALLSIGN,
+        "the source window keeps its saved treatment"
+    );
+}
+
 /// The source window's `WeakEntity`, for a fixture closure that runs after the
 /// test's source window is created.
 fn cx_update_weak(

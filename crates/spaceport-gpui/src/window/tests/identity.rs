@@ -378,6 +378,104 @@ fn orrery_draws_its_sky_at_the_anchor_and_its_twenty_eight_px_orb(cx: &mut TestA
     );
 }
 
+/// Silk's frosted plate in a window: the 405 × 118 plate stands at the same
+/// anchor inside LY-01's ceilings, its ribbon canvas is the plate inside the
+/// border, and folding keeps the 22 px art box with no stub.
+#[gpui::test]
+fn silk_draws_its_ribbon_at_the_anchor_and_its_twenty_two_px_tab(cx: &mut TestAppContext) {
+    let (view, cx) = window_with(140, 45, Treatment::new(5).unwrap(), cx);
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the Silk plate is drawn over the focused pane");
+    assert!(
+        cx.debug_bounds("identity-full").is_some(),
+        "a pane with this much room draws the expanded plate"
+    );
+    let corner = cells(&view, cx);
+    let cell_width = view.read_with(cx, |view, _| view.cell_width);
+    let pane_right = corner.origin.x + px(140. * cell_width);
+    assert_eq!(
+        plate.right(),
+        pane_right - px(12.),
+        "the anchor is unchanged"
+    );
+    assert_eq!(plate.top(), corner.origin.y + px(12.));
+    assert_eq!(plate.size.width, px(405.));
+    assert_eq!(plate.size.height, px(118.));
+    // The ribbon's canvas is the plate inside its 1 px border.
+    let mark = cx.debug_bounds("identity-mark").expect("the ribbon box");
+    assert_eq!(mark.size.width, px(403.));
+    assert_eq!(mark.size.height, px(116.));
+    assert!(mark.left() >= plate.left() && mark.right() <= plate.right());
+    assert!(
+        cx.debug_bounds("identity-silk").is_some(),
+        "the ribbon is drawn"
+    );
+    assert!(
+        cx.debug_bounds("identity-stub").is_none(),
+        "Silk draws no stub"
+    );
+    // Folding to the tab keeps the 22 px art box and its strokes.
+    reframe(&view, 30, 8, cx);
+    advance(&view, crate::identity::handoff::FOLD, cx);
+    assert!(
+        cx.debug_bounds("identity-tab").is_some(),
+        "the folded tab is drawn"
+    );
+    let tab_art = cx
+        .debug_bounds("identity-mark")
+        .expect("the folded tab draws its art box");
+    assert_eq!(tab_art.size.width, px(22.));
+    assert_eq!(tab_art.size.height, px(22.));
+    assert!(
+        cx.debug_bounds("identity-silk").is_some(),
+        "the folded tab draws its strokes"
+    );
+    assert!(cx.debug_bounds("identity-stub").is_none());
+}
+
+/// Only an Orrery or Silk plate with art to move spins: a covered badge, a
+/// plate with no dyed slot and every other treatment ask for no frames of
+/// their own (ID-05, MT-02, PRD §28, §30).
+#[gpui::test]
+fn a_silk_plate_spins_only_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let silk = Treatment::new(5).unwrap();
+    let (view, cx) = window_with(140, 45, silk, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(silk, true, false)),
+        "a working agent's Silk plate with art spins"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(silk, false, false)),
+        "a plate with no accepted slot draws no ribbon to move"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(silk, true, true)),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            Treatment::CALLSIGN,
+            true,
+            false
+        )),
+        "Callsign asks for no frames"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            Treatment::new(2).unwrap(),
+            true,
+            false
+        )),
+        "Waybill asks for no frames"
+    );
+    // The corner asks for the ribbon's next frame at the cadence MT-02 allows.
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the ribbon its next frame"
+    );
+}
+
 /// Only an Orrery plate with art to move spins: a covered badge, a plate with
 /// no dyed slot and every other treatment ask for no frames of their own
 /// (ID-05, MT-02, PRD §28).

@@ -23,6 +23,7 @@ mod owners;
 mod painting;
 mod qa20;
 mod requests;
+mod silk;
 mod slots;
 mod states;
 mod treatments;

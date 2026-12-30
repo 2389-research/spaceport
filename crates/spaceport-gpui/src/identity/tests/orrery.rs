@@ -107,6 +107,7 @@ fn the_orrery_plate_pins_the_381_by_118_dark_sky() {
     // A 67 px nose and 10 px trailing corners, a 7 px gap, and no mark beside
     // the text: the art zone is the plate's lead.
     assert_eq!((expanded.corners_left, expanded.corners_right), (67., 10.));
+    assert_eq!(expanded.corners_bottom_right, 10.);
     assert_eq!(expanded.gap, 7.);
     assert_eq!(expanded.inset, orrery::TEXT_LEAD);
     assert_eq!(orrery::TEXT_LEAD, 143.);
@@ -131,6 +132,7 @@ fn the_folded_tab_keeps_the_28_px_orb_and_the_nose_corners() {
     assert_eq!(tab.inset, 6.);
     assert_eq!((tab.mark, tab.mark_gap), (28., 6.));
     assert_eq!((tab.corners_left, tab.corners_right), (20., 5.));
+    assert_eq!(tab.corners_bottom_right, 5.);
     assert_eq!(Style::Orrery.metrics(Density::Tab), orrery::TAB);
     assert_eq!(Style::Orrery.lead(), orrery::TEXT_LEAD);
     assert_eq!(Style::Orrery.trail(), orrery::TEXT_TRAIL);

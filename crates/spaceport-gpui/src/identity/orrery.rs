@@ -79,6 +79,7 @@ pub(crate) const V_PAD: f32 = 12.;
 /// a 7 px gap and no mark beside the text, because the art zone is its lead
 /// (PRD §28). The width is fixed, so the narrowest and widest plates are one.
 pub(crate) const EXPANDED: Metrics = Metrics {
+    corners_bottom_right: 10.,
     corners_left: 67.,
     corners_right: 10.,
     gap: 7.,
@@ -94,6 +95,7 @@ pub(crate) const EXPANDED: Metrics = Metrics {
 /// Orrery's folded tab: Callsign's tab with the 28 px orb leading the line in
 /// place of the mark, and the art zone's own 20 px and 5 px corners (PRD §28).
 pub(crate) const TAB: Metrics = Metrics {
+    corners_bottom_right: 5.,
     corners_left: 20.,
     corners_right: 5.,
     gap: 4.,

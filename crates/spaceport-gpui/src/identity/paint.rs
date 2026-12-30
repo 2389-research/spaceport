@@ -22,10 +22,10 @@
 //! no dye: the plate falls back to the theme's own surface and edge, which is
 //! the art H-06 keeps for it.
 //!
-//! Which field a treatment's plate stands on is the treatment's own: Callsign and
-//! Waybill keep the polarity of the interface, and Orrery always draws its dark
-//! sky (PRD §28), so the material is derived on [`Field::Deep`] whichever theme
-//! the window is in.
+//! Which field a treatment's plate stands on is the treatment's own: Callsign,
+//! Waybill and Silk keep the polarity of the interface, and Orrery always draws
+//! its dark sky (PRD §28), so its material is derived on [`Field::Deep`]
+//! whichever theme the window is in.
 
 use gpui::{
     AnyElement, Bounds, BoxShadow, Div, FontWeight, Pixels, Stateful, canvas, div, point,
@@ -103,6 +103,7 @@ pub(crate) fn badge(
         Style::Callsign => callsign_body(placement, metrics, reading, ink, plate),
         Style::Waybill => super::waybill::body(placement, metrics, reading, ink, plate),
         Style::Orrery => super::orrery::body(placement, metrics, reading, ink, plate),
+        Style::Silk => super::silk::body(placement, metrics, reading, ink, plate),
     };
     div()
         .id("identity-badge")
@@ -116,7 +117,7 @@ pub(crate) fn badge(
         .rounded_tl(px(metrics.corners_left))
         .rounded_tr(px(metrics.corners_right))
         .rounded_bl(px(metrics.corners_left))
-        .rounded_br(px(metrics.corners_right))
+        .rounded_br(px(metrics.corners_bottom_right))
         .border_1()
         .border_color(rgb(edge))
         .bg(rgb(ground))
@@ -228,7 +229,9 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
     match Style::of(placement.display.commit.art.treatment) {
         Style::Orrery => Field::Deep,
-        Style::Callsign | Style::Waybill => Field::of(crate::caption::dark(ink.theme)),
+        Style::Callsign | Style::Waybill | Style::Silk => {
+            Field::of(crate::caption::dark(ink.theme))
+        }
     }
 }
 

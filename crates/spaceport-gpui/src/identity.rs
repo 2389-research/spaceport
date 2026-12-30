@@ -76,6 +76,8 @@
 //!   every glyph and bar comes from the owner's hash and the renderer inputs.
 //!   [`display::Style`] selects it for treatment 02 and Callsign for every
 //!   other treatment.
+//! - [`silk`] is treatment 05's drawing (PRD §30): a 405 × 118 px frosted
+//!   plate with a ribbon of cubic curves and the folded tab's sine strokes.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -153,6 +155,9 @@ pub(crate) mod sign;
     reason = "2026-12-21: B2 indexes the 24 signs a slot assigns; the atlas names are read by the QA-20 artwork proofs"
 )]
 pub(crate) mod signs;
+/// Treatment 05's silk: the frosted plate, the ribbon of cubic curves and the
+/// folded tab's sine strokes (#1383).
+pub(crate) mod silk;
 #[allow(
     dead_code,
     reason = "2026-12-21: B3 draws a bound identity; ID-03's neutral, disconnected and unknown tabs need words the app has not added yet"

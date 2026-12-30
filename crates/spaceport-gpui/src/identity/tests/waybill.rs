@@ -120,6 +120,7 @@ fn the_waybill_geometry_pins_the_ticket_and_the_folded_tab() {
     assert_eq!(expanded.width, 376.);
     assert_eq!(expanded.height, 103.);
     assert_eq!((expanded.corners_left, expanded.corners_right), (5., 5.));
+    assert_eq!(expanded.corners_bottom_right, 5.);
     assert_eq!(expanded.inset, 17.);
     assert_eq!(expanded.mark, 22.);
     assert_eq!(expanded.mark_gap, 8.);
@@ -139,21 +140,24 @@ fn the_waybill_geometry_pins_the_ticket_and_the_folded_tab() {
 }
 
 #[test]
-fn style_of_maps_two_to_waybill_three_to_orrery_and_the_rest_to_callsign() {
-    // Treatment 02 is Waybill, 03 is Orrery; 01 and the treatments past the
-    // published drawings keep Callsign.
+fn style_of_maps_two_to_waybill_three_to_orrery_five_to_silk_and_the_rest_to_callsign() {
+    // Treatment 02 is Waybill, 03 is Orrery and 05 is Silk; 01, 04 (Sprite's
+    // until #1382 lands) and the treatments past the published drawings keep
+    // Callsign.
     assert_eq!(
         (
             Style::of(Treatment::new(2).unwrap()),
             Style::of(Treatment::CALLSIGN),
             Style::of(Treatment::new(3).unwrap()),
             Style::of(Treatment::new(4).unwrap()),
+            Style::of(Treatment::new(5).unwrap()),
         ),
         (
             Style::Waybill,
             Style::Callsign,
             Style::Orrery,
-            Style::Callsign
+            Style::Callsign,
+            Style::Silk
         )
     );
     assert_eq!(Style::Waybill.metrics(Density::Expanded), waybill::EXPANDED);

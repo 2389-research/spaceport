@@ -8,9 +8,9 @@
 //! host, its ordinal and the pane's code on one line, with the mark's
 //! silhouette leading (PRD §26).
 //!
-//! The two lists are the treatment's own: Callsign, Waybill and Orrery differ in
-//! geometry and art (PRD §26–§28) and state the same facts in the same order,
-//! so the list a painter draws is composed here once.
+//! The two lists are the treatment's own: Callsign, Waybill, Orrery and Silk
+//! differ in geometry and art (PRD §26–§30) and state the same facts in the
+//! same order, so the list a painter draws is composed here once.
 //!
 //! Both lists read one [`Commit`] — the label ID-01 resolved, the suffix ID-02
 //! allocated, the accepted slot and the owner — which A3 prepared. Nothing here
@@ -24,12 +24,14 @@
 use spaceport_settings::Treatment;
 
 use super::orrery;
+use super::silk;
 use super::state::Commit;
 use super::waybill;
 
 /// The geometry the expanded plate draws at: 283 × 78, a 14 px inset, 13 px
 /// corners and a 49 px mark (PRD §26).
 const EXPANDED: Metrics = Metrics {
+    corners_bottom_right: 13.,
     corners_left: 13.,
     corners_right: 13.,
     gap: 4.,
@@ -46,6 +48,7 @@ const EXPANDED: Metrics = Metrics {
 /// tightening to 112, with the 19 px silhouette in front of the initials (PRD
 /// §26, LY-01). The 8 px corners are the app's control radius.
 const TAB: Metrics = Metrics {
+    corners_bottom_right: crate::config::corners::CONTROL,
     corners_left: crate::config::corners::CONTROL,
     corners_right: crate::config::corners::CONTROL,
     gap: 4.,
@@ -71,10 +74,14 @@ pub(crate) enum Density {
 /// The geometry one density draws at, in logical pixels (PRD §26, LY-01).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Metrics {
+    /// The plate's lower-right corner radius: Silk sweeps it to 65 px (PRD
+    /// §30); equal to `corners_right` where both trailing corners match.
+    pub(crate) corners_bottom_right: f32,
     /// The plate's leading corner radius: the two left corners, which Orrery
     /// rounds to a 67 px nose (PRD §28).
     pub(crate) corners_left: f32,
-    /// The plate's trailing corner radius: the two right corners.
+    /// The plate's trailing corner radius: the upper-right corner, and the
+    /// lower-right one where `corners_bottom_right` does not differ.
     pub(crate) corners_right: f32,
     /// The gap between two parts of one line.
     pub(crate) gap: f32,
@@ -105,9 +112,9 @@ impl Density {
     }
 }
 
-/// Which of the published treatments' drawings a badge paints (PRD §27, §28):
-/// 02 Waybill, 03 Orrery, and Callsign for 01 or any treatment this build does
-/// not draw.
+/// Which of the published treatments' drawings a badge paints (PRD §27–§30):
+/// 02 Waybill, 03 Orrery, 05 Silk, and Callsign for 01 or any treatment this
+/// build does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
     /// Treatment 01, Callsign: the washed plate with a 24-sign mark.
@@ -116,15 +123,19 @@ pub(crate) enum Style {
     Waybill,
     /// Treatment 03, Orrery: the dark sky with the ringed globe.
     Orrery,
+    /// Treatment 05, Silk: the frosted plate with a ribbon of cubic curves.
+    Silk,
 }
 
 impl Style {
-    /// The style `treatment` draws: Waybill for 02, Orrery for 03, and Callsign
-    /// for every other treatment (PRD EN-03).
+    /// The style `treatment` draws: Waybill for 02, Orrery for 03, Silk for 05,
+    /// and Callsign for every other treatment (PRD EN-03). Treatment 04,
+    /// Sprite, belongs to #1382 and falls back to Callsign until it lands.
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
             orrery::TREATMENT => Self::Orrery,
+            silk::TREATMENT => Self::Silk,
             _ => Self::Callsign,
         }
     }
@@ -141,57 +152,66 @@ impl Style {
                 Density::Expanded => orrery::EXPANDED,
                 Density::Tab => orrery::TAB,
             },
+            Self::Silk => match density {
+                Density::Expanded => silk::EXPANDED,
+                Density::Tab => silk::TAB,
+            },
         }
     }
 
     /// The size the project line is shaped and drawn at, against the body's
-    /// `text_size`: Waybill and Orrery double it (PRD §27, §28), Callsign draws
-    /// it at the body size.
+    /// `text_size`: Waybill and Orrery double it (PRD §27, §28), Silk draws it
+    /// at 2.47× the body (PRD §30), and Callsign draws it at the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
             Self::Waybill => text_size * waybill::PROJECT_SCALE,
             Self::Orrery => text_size * orrery::PROJECT_SCALE,
+            Self::Silk => text_size * silk::PROJECT_SCALE,
         }
     }
 
     /// The width the stub takes from the plate's right edge: Waybill's
-    /// perforation, and nothing for Callsign and Orrery.
+    /// perforation, and nothing for Callsign, Orrery and Silk.
     pub(crate) fn stub(self) -> f32 {
         match self {
-            Self::Callsign | Self::Orrery => 0.,
+            Self::Callsign | Self::Orrery | Self::Silk => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
 
     /// The inset between the expanded plate's leading edge and the text it
-    /// carries: the plate's own inset, or Orrery's 143 px lead past the art
-    /// zone (PRD §28).
+    /// carries: the plate's own inset, Orrery's 143 px lead past the art zone
+    /// (PRD §28) or Silk's 22 px lead ahead of its project line (PRD §30).
     pub(crate) fn lead(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
             Self::Orrery => orrery::TEXT_LEAD,
+            Self::Silk => silk::TEXT_LEAD,
         }
     }
 
     /// The room the expanded plate keeps between its text and its trailing
     /// edge: its inset and the mark beside the text, Waybill's perforated stub
-    /// included, or Orrery's 12 px right inset (PRD §28).
+    /// included, or Orrery's and Silk's 12 px right inset (PRD §28, §30).
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
             Self::Callsign => metrics.inset + metrics.mark + metrics.mark_gap,
             Self::Waybill => metrics.inset + waybill::STUB + metrics.mark + metrics.mark_gap,
             Self::Orrery => orrery::TEXT_TRAIL,
+            Self::Silk => silk::TEXT_TRAIL,
         }
     }
 
     /// The padding the expanded plate keeps above and below its two lines: the
-    /// plate's inset, except Orrery, whose inset is the text lead (PRD §28).
+    /// plate's inset, except Orrery's and Silk's 12 px, whose insets are their
+    /// text leads (PRD §28, §30).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
             Self::Orrery => orrery::V_PAD,
+            Self::Silk => silk::V_PAD,
         }
     }
 }
