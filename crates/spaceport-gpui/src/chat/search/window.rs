@@ -18,46 +18,42 @@ use spaceport_chat_protocol::EntryId;
 use spaceport_client::briefing_ranges::Origin;
 
 /// Puts the list back at the reading position `anchor`, named by the entry
-/// `reading` the list had at its top. When that entry is still where it was
-/// the exact offset returns; when it moved it follows, and when it is gone the
-/// list clamps to the nearest later entry at the top, never to a hit.
+/// `reading` the list had at its top. The entry decides where the person
+/// returns, wherever the list has moved it since the bar opened, and the offset
+/// into it returns with it. When that entry is gone the list clamps to the
+/// nearest later entry at the top, and failing that to the end of the list,
+/// never to a hit. With no entry named, the saved top returns while the list
+/// still holds that many rows.
 fn restore_anchor(
     list: &ListState,
     keys: &[(EntryId, u64)],
     anchor: ListOffset,
     reading: Option<EntryId>,
 ) {
-    let exact = if anchor.item_ix >= keys.len() {
-        None
-    } else {
-        keys.get(anchor.item_ix).and_then(|(id, _)| {
-            if reading.is_none_or(|reading| *id == reading) {
-                Some(anchor)
-            } else {
-                reading
-                    .and_then(|reading| keys.iter().position(|(id, _)| *id == reading))
-                    .map(|item_ix| ListOffset {
-                        item_ix,
-                        offset_in_item: anchor.offset_in_item,
-                    })
-            }
-        })
-    };
-    let place = exact.unwrap_or_else(|| {
-        if anchor.item_ix >= keys.len() {
-            return ListOffset {
-                item_ix: keys.len(),
-                offset_in_item: px(0.),
-            };
+    let listed =
+        |at: Option<EntryId>| at.and_then(|id| keys.iter().position(|(key, _)| *key == id));
+    let place = if let Some(item_ix) = listed(reading) {
+        // The entry the person was reading, at the offset into it the list had.
+        ListOffset {
+            item_ix,
+            offset_in_item: anchor.offset_in_item,
         }
-        let item_ix = reading
-            .and_then(|reading| keys.iter().position(|(id, _)| *id >= reading))
-            .unwrap_or(anchor.item_ix.min(keys.len()));
+    } else if let Some(item_ix) =
+        reading.and_then(|reading| keys.iter().position(|(key, _)| *key >= reading))
+    {
+        // The nearest later entry the program still lists takes its place.
         ListOffset {
             item_ix,
             offset_in_item: px(0.),
         }
-    });
+    } else if reading.is_none() && anchor.item_ix < keys.len() {
+        anchor
+    } else {
+        ListOffset {
+            item_ix: keys.len(),
+            offset_in_item: px(0.),
+        }
+    };
     list.scroll_to(place);
 }
 

@@ -285,3 +285,42 @@ fn a_conversation_no_longer_named_never_shows_the_old_answer(cx: &mut TestAppCon
     assert_eq!(asked.count, None);
     assert_eq!(asked.refresh, Some(Refresh::Conversation));
 }
+
+#[gpui::test]
+fn escape_follows_the_reading_entry_after_the_program_dropped_older_ones(cx: &mut TestAppContext) {
+    let (view, _peer, program, mut stream, cx) = opened(cx, tall(20, &[(19, "needle")]));
+    scroll_to(&view, 10, 7., cx);
+    let anchor = place(&view, cx);
+    assert_eq!((anchor.item_ix, anchor.offset_in_item), (10, px(7.)));
+    open_search(&view, cx);
+    poll(&view, &program, cx);
+    type_term(&view, "needle", cx);
+    wait_for_answer(&view, &program, cx);
+
+    // The program drops the oldest ten entries while the bar is open: the entry
+    // the person was reading is still listed, at the top now, and the saved row
+    // names the end of a list that is no longer that long.
+    send(
+        &mut stream,
+        &conversation(
+            cursor(1, 1),
+            tall(20, &[(19, "needle")])[10..].to_vec(),
+            Status::Idle,
+            true,
+            Some(CONVERSATION),
+        ),
+    );
+    wait_for_transcript(
+        &view,
+        &program,
+        |transcript| transcript.entries.len() == 10,
+        cx,
+    );
+    redraw(&view, cx);
+
+    cx.simulate_keystrokes("escape");
+    redraw(&view, cx);
+    let back = place(&view, cx);
+    assert_eq!(back.item_ix, 0, "the entry the person was reading");
+    assert_eq!(back.offset_in_item, px(7.), "at the offset into it");
+}
