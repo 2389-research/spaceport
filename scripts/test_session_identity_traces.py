@@ -344,6 +344,7 @@ class MainTest(unittest.TestCase):
         written = []
         patches = [
             mock.patch.object(traces, "install_signal_handlers", lambda: None),
+            mock.patch.object(traces.shutil, "which", lambda tool: f"/usr/bin/{tool}"),
             mock.patch.object(traces, "git_value", lambda *_a: "stub"),
             mock.patch.object(traces, "file_sha256", lambda *_a: "00"),
             mock.patch.object(traces, "read_build_info", lambda *_a: "stub"),
