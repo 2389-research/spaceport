@@ -275,12 +275,15 @@ fn texture(mut pixels: RgbaImage) -> RenderImage {
     RenderImage::new(vec![image::Frame::new(pixels)])
 }
 
-/// Forgets every sphere the process holds, so a store that has grown under a
-/// long session starts again from nothing.
+/// Forgets every sphere `window` holds and every claim it has in flight, so a
+/// test starts its own window's store from nothing without clearing another
+/// window's rasters (which a test running beside it may be painting).
 #[cfg(test)]
-pub(crate) fn clear() {
+pub(crate) fn clear_window(window: u64) {
     let mut spheres = spheres().lock().unwrap_or_else(|held| held.into_inner());
-    *spheres = Spheres::default();
+    spheres.budget.forget(window);
+    spheres.held.retain(|(held, _), _| *held != window);
+    spheres.building.retain(|(held, _)| *held != window);
 }
 
 /// How many spheres the store holds for `window`: what one window's entry

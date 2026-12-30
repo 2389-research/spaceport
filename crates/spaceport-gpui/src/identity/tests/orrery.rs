@@ -782,7 +782,7 @@ fn the_sphere_store_is_bounded_and_clears() {
     assert!(orrery::held_for(window) <= crate::identity::cache::ENTRIES);
     // Clearing empties the store: the same key builds again rather than
     // answering the raster that was held before it.
-    orrery::clear();
+    orrery::clear_window(window);
     let again = orrery::raster(window, key);
     assert!(
         !Arc::ptr_eq(&once, &again),
@@ -920,7 +920,7 @@ fn a_missing_globe_is_claimed_once_and_held_once_built() {
         form: 0,
         side: 8,
     };
-    orrery::clear();
+    orrery::clear_window(window);
     assert!(
         orrery::claim(window, key),
         "the first miss claims the build"
@@ -941,7 +941,7 @@ fn a_missing_globe_is_claimed_once_and_held_once_built() {
     let got = orrery::cached(window, key).expect("the globe is held now");
     assert!(Arc::ptr_eq(&built, &got));
     orrery::release(window, key);
-    orrery::clear();
+    orrery::clear_window(window);
     assert!(
         orrery::claim(window, key),
         "a cleared store lets the globe be built again"
