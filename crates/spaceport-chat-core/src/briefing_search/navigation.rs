@@ -54,14 +54,16 @@
 //! again while the search is open.
 //!
 //! What the copy can tell is that the offsets a hit names still fall inside the
-//! wording it keeps for that entry, on character boundaries. Wording rewritten
-//! since the search that still holds those offsets is not told apart from what
-//! the search read, so a view that must be certain compares the excerpt it
-//! draws.
+//! wording it keeps for that entry, on character boundaries, and what line the
+//! hit would draw from it: the excerpt the hit carries is read again from the
+//! wording at hand, so an entry rewritten to text of the same length, which
+//! still holds those offsets, is refused rather than shown with the line the
+//! search read.
 //!
 //! Nothing here reads a clock, a socket, a daemon or a store, executes an
 //! escape, follows a path, or writes copy.
 
+use super::matching::excerpt;
 use super::{Answer, Hit, Owner, RetainedConversation};
 use spaceport_chat_protocol::EntryId;
 
@@ -312,12 +314,20 @@ where
 }
 
 /// The step that shows `hit`, while the copy at hand still keeps the wording it
-/// names.
+/// names and the line the hit would draw from it.
 fn show<H, T, C>(hit: &Hit, retained: &RetainedConversation<H, T, C>) -> Step {
     let Some(wording) = retained.wording(hit.entry()) else {
         return Step::Refresh(Refresh::Evicted(hit.entry()));
     };
     if wording.get(hit.start()..hit.end()).is_none() {
+        return Step::Refresh(Refresh::Rewritten(hit.entry()));
+    }
+    // The offsets alone do not tell wording rewritten since the search from the
+    // wording it read: an entry rewritten to text of the same length still
+    // holds them. The line the hit draws is read again from the wording at hand,
+    // as the scan read it, so a line that changed refuses the hit instead of
+    // showing wording the person never searched.
+    if excerpt(wording, hit.start()) != hit.excerpt() {
         return Step::Refresh(Refresh::Rewritten(hit.entry()));
     }
     Step::Show(hit.clone())

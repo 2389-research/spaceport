@@ -322,6 +322,23 @@ fn a_refused_step_leaves_the_place_where_it_was() {
 }
 
 #[test]
+fn a_hit_whose_wording_was_rewritten_to_the_same_length_asks_again() {
+    let searched = record("conversation", &[(1, "the beta release")]);
+    let live = owner("conversation", 1);
+    let mut walk = begin(1, found(vec![hit(&searched, 1, "beta")]));
+    // The same entry, rewritten since the search read it, to wording of the
+    // same length that still holds the bytes the hit names. The offsets still
+    // index the entry, but the line the hit would draw is not the line the
+    // search read.
+    let rewritten = record("conversation", &[(1, "the beta releasX")]);
+    assert_eq!(
+        walk.next(&live, &rewritten),
+        Step::Refresh(Refresh::Rewritten(EntryId(1)))
+    );
+    assert_eq!(walk.place(&live, &rewritten), Step::Nothing);
+}
+
+#[test]
 fn a_hit_whose_wording_changed_under_it_asks_again() {
     let searched = record("conversation", &[(1, "the beta release")]);
     let live = owner("conversation", 1);

@@ -338,9 +338,14 @@ impl ChatSearch {
         self.refresh = None;
         self.refusal = None;
         if self.owner.is_none() {
+            // Nothing names the conversation this search answers for, so the
+            // search is dropped as well as its answer: an answer it still held
+            // would come back on the next tick as this term's.
+            self.search = RetainedSearch::default();
             return;
         }
         let Some(live) = live else {
+            self.search = RetainedSearch::default();
             self.refresh = Some(Refresh::Conversation);
             return;
         };
@@ -380,8 +385,13 @@ impl ChatSearch {
             return false;
         }
         let mut changed = false;
-        if let Some(live) = live {
-            changed |= self.search.poll(live);
+        match live {
+            Some(live) => changed |= self.search.poll(live),
+            // Nothing names the conversation this search answers for, so the
+            // search is dropped with its answer: one a previous ask found would
+            // otherwise read back as this tick's, and the count beside the
+            // field would claim hits nothing proves.
+            None => changed |= self.forget_search(),
         }
         if matches!(self.search.state(), SearchState::Idle)
             && !self.term.is_empty()
@@ -396,6 +406,16 @@ impl ChatSearch {
         }
         changed |= self.absorb(live);
         changed
+    }
+
+    /// Drops the search and the answer it found, so nothing it held is read
+    /// back as an answer for a conversation the live reading no longer proves.
+    /// Says whether it held anything to drop.
+    fn forget_search(&mut self) -> bool {
+        let held = self.search.answer().is_some() || self.answer.is_some();
+        self.search = RetainedSearch::default();
+        self.drop_answer();
+        held
     }
 
     /// Takes the newest answer the search holds and re-reads where the walk
@@ -422,7 +442,18 @@ impl ChatSearch {
     /// Kicks off the walk on the first answer and keeps its place across a
     /// later one, in the conversation the copy was retained for.
     fn start_or_replace_walk(&mut self, answer: Answer) {
-        let (Some(owner), Some(reading)) = (self.owner.clone(), self.reading) else {
+        let Some(owner) = self.owner.clone() else {
+            self.walk = None;
+            self.walk_owner = None;
+            return;
+        };
+        // A bar opened on a conversation whose list held nothing has no entry
+        // the person was reading, so the walk begins at the newest hit the
+        // answer found: the reply that arrived while the bar was open.
+        let Some(reading) = self
+            .reading
+            .or_else(|| answer.hits().last().map(Hit::entry))
+        else {
             self.walk = None;
             self.walk_owner = None;
             return;
