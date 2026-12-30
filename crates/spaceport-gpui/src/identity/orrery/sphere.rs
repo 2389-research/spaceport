@@ -283,12 +283,15 @@ pub(crate) fn clear() {
     *spheres = Spheres::default();
 }
 
-/// How many spheres the store holds: its own count.
+/// How many spheres the store holds for `window`: what one window's entry
+/// ceiling (`cache::ENTRIES`) is counted against.
 #[cfg(test)]
-pub(crate) fn held() -> usize {
+pub(crate) fn held_for(window: u64) -> usize {
     spheres()
         .lock()
         .unwrap_or_else(|held| held.into_inner())
         .held
-        .len()
+        .keys()
+        .filter(|(held, _)| *held == window)
+        .count()
 }

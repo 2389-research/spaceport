@@ -171,30 +171,6 @@ impl SpaceportWindow {
         self.identity.waiting
     }
 
-    /// Has the globe's raster built off the UI thread (MT-02): the orb's
-    /// canvas paints a flat disc until the raster lands and the window then
-    /// draws the globe itself. A key already held or being built asks nothing.
-    pub(super) fn prepare_identity_sphere(
-        &mut self,
-        key: Sphere,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) {
-        let painter = window.window_handle().window_id().as_u64();
-        if !orrery::claim(painter, key) {
-            return;
-        }
-        let work = cx.background_executor().spawn(async move {
-            orrery::build(painter, key);
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            let _ = work.await;
-            orrery::release(painter, key);
-            let _ = this.update(cx, |_, cx| cx.notify());
-        })
-        .detach();
-    }
-
     /// The badge's click handler: the keyboard's Enter or Space toggles the
     /// fold (AX-01), while the pointer's press and release are the window's own
     /// gesture, so a pointer click arrives with no work to do.
@@ -222,8 +198,10 @@ impl SpaceportWindow {
     /// `spaceport_motion::MARK_MAX_FPS` while a travel moves, at [`SPIN_FRAMES`]
     /// while a plate only spins, and through `motion::duration` once the cadence
     /// is reduced so the window's Slow Animations switch stretches that wait as
-    /// it stretches every other motion. The wait it asks for is kept so the
-    /// governor can read the next frame's cost against it (MT-02).
+    /// it stretches every other motion. The wait it asks for is kept in the
+    /// motion clock's own units, which is the clock the governor times a frame
+    /// against (MT-02): a wait stretched through `motion::duration` is `wait`
+    /// motion seconds, and one the executor times raw spans [`ticks`] of it.
     fn ask_for_frame(
         &mut self,
         level: Level,
@@ -240,21 +218,27 @@ impl SpaceportWindow {
         // At the full cadence the wait is the mark cap's own interval — sixty a
         // second, as every repeating mark is capped — and is not stretched with
         // the motion clock: Slow Animations slows the art, not the cadence. A
-        // plate that only spins asks at PRD §21's linework rate instead. Once
-        // the cadence is reduced the wait is the level's own, stretched with
-        // everything else, or a slowed travel would draw ten frames for every
-        // one the reduced cadence asks for.
-        let wait = if moving {
-            level.interval()
+        // plate that only spins asks at PRD §21's linework rate instead, also
+        // raw while the level is at its full cadence. Once the cadence is
+        // reduced the wait is the level's own, stretched with everything else,
+        // or a slowed travel would draw ten frames for every one the reduced
+        // cadence asks for.
+        let (delay, asked) = if level.interval() == FRAMES {
+            let raw = if moving {
+                Duration::from_secs_f32(1. / spaceport_motion::MARK_MAX_FPS)
+            } else {
+                SPIN_FRAMES
+            };
+            (raw, crate::motion::ticks(raw))
         } else {
-            SPIN_FRAMES
+            let wait = if moving {
+                level.interval()
+            } else {
+                SPIN_FRAMES
+            };
+            (crate::motion::duration(wait), wait)
         };
-        let delay = if wait == FRAMES {
-            Duration::from_secs_f32(1. / spaceport_motion::MARK_MAX_FPS)
-        } else {
-            crate::motion::duration(wait)
-        };
-        self.identity.asked = delay;
+        self.identity.asked = asked;
         cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(delay).await;
             let _ = this.update(cx, |this, cx| {
@@ -268,4 +252,25 @@ impl SpaceportWindow {
         })
         .detach();
     }
+}
+
+/// Has a globe's raster built off the UI thread (MT-02): the orb's canvas
+/// paints a flat disc until the raster lands and the window then draws the
+/// globe itself. A key already held or being built asks nothing. Shared by the
+/// corner and Settings' preview, which paints the same globes in another
+/// window.
+pub(crate) fn prepare_sphere<V: 'static>(key: Sphere, window: &Window, cx: &mut Context<V>) {
+    let painter = window.window_handle().window_id().as_u64();
+    if !orrery::claim(painter, key) {
+        return;
+    }
+    let work = cx.background_executor().spawn(async move {
+        orrery::build(painter, key);
+    });
+    cx.spawn_in(window, async move |this, cx| {
+        let _ = work.await;
+        orrery::release(painter, key);
+        let _ = this.update(cx, |_, cx| cx.notify());
+    })
+    .detach();
 }

@@ -9,6 +9,7 @@ use super::{PageState, SettingsWindow};
 use crate::identity::{
     display::{Density, Role, Style},
     measure::{self, Inputs, Placement},
+    orrery,
     paint::{self, Ink},
 };
 use crate::search_input::SearchInput;
@@ -29,6 +30,10 @@ impl SettingsWindow {
         cx: &mut Context<Self>,
     ) -> Div {
         let view = cx.entity().downgrade();
+        // The globes this render's previews draw, recorded as the page asks for
+        // them: their rasters are built off the UI thread once this render
+        // returns (MT-02), where the context to spawn and repaint is in hand.
+        let globes: std::cell::RefCell<Vec<orrery::Sphere>> = std::cell::RefCell::default();
         // The focused pane's identity, read without allocating in the source
         // window's map, painted with the draft values in force at both sizes
         // and the look this window draws with.
@@ -79,6 +84,12 @@ impl SettingsWindow {
                 // window's own corner: its plates are frozen (ID-05).
                 animates: false,
             };
+            for plate in [&expanded, &tab] {
+                let reading = paint::reading(plate, &ink);
+                if let Some(key) = orrery::sphere_key(plate, reading, plate.rect) {
+                    globes.borrow_mut().push(key);
+                }
+            }
             Some(Preview {
                 expanded: preview_badge(expanded, &ink, "identity-preview-expanded"),
                 tab: preview_badge(tab, &ink, "identity-preview-tab"),
@@ -89,7 +100,7 @@ impl SettingsWindow {
                 .as_ref()
                 .map(|edit| (edit.input.clone().into_any_element(), edit.invalid))
         };
-        session_identity::session_identity(
+        let drawn = session_identity::session_identity(
             page.look,
             Values {
                 committed: self.session_identity.committed(),
@@ -103,7 +114,12 @@ impl SettingsWindow {
                     this.answer_session_identity(report, window, cx)
                 });
             },
-        )
+        );
+        // Each globe the preview drew is a raster: have it built.
+        for key in globes.into_inner() {
+            crate::window::identity::handoff::prepare_sphere(key, window, cx);
+        }
+        drawn
     }
 
     /// Answers what one of the page's controls reported.

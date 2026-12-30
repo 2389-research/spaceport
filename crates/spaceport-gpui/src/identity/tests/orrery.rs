@@ -759,13 +759,14 @@ fn the_sphere_store_is_bounded_and_clears() {
             first = Some(sphere);
         }
     }
-    let held = orrery::held();
+    // `ENTRIES` is a window's ceiling, so what is counted here is window 7's:
+    // the store is the process's and other tests hold spheres beside this one.
+    let held = orrery::held_for(window);
     assert!(held > 0, "a sphere is held");
     assert!(
         held <= crate::identity::cache::ENTRIES,
         "the store grew past its entry ceiling: {held}"
     );
-    assert!(orrery::held() <= crate::identity::cache::ENTRIES);
     // A key used twice is charged once and rebuilds nothing: the store is the
     // process's, so another test's spheres may be held beside this one and the
     // checks here are the allocation and the ceilings, not an exact count.
@@ -778,7 +779,7 @@ fn the_sphere_store_is_bounded_and_clears() {
     let once = orrery::raster(window, key);
     let twice = orrery::raster(window, key);
     assert!(Arc::ptr_eq(&once, &twice), "the second use is the held one");
-    assert!(orrery::held() <= crate::identity::cache::ENTRIES);
+    assert!(orrery::held_for(window) <= crate::identity::cache::ENTRIES);
     // Clearing empties the store: the same key builds again rather than
     // answering the raster that was held before it.
     orrery::clear();
@@ -905,4 +906,45 @@ fn orrery_continuity_keeps_the_owners_art_across_the_window() {
     // Removing the neighbour leaves the survivor's sky untouched.
     assert!(window.remove(right));
     assert_eq!(art(&mut window), before);
+}
+
+#[test]
+fn a_missing_globe_is_claimed_once_and_held_once_built() {
+    // What the window's background build and the orb's canvas agree on: the
+    // canvas only asks `cached` (never builds), the window claims the miss,
+    // builds off the thread, and the next look finds what it built.
+    let window = 9;
+    let key = orrery::Sphere {
+        bands: [7; 7],
+        detail: 1,
+        form: 0,
+        side: 8,
+    };
+    orrery::clear();
+    assert!(
+        orrery::claim(window, key),
+        "the first miss claims the build"
+    );
+    assert!(
+        !orrery::claim(window, key),
+        "another frame while it builds claims nothing"
+    );
+    assert!(
+        orrery::cached(window, key).is_none(),
+        "the canvas has nothing to paint yet"
+    );
+    let built = orrery::build(window, key);
+    assert!(
+        !orrery::claim(window, key),
+        "a held globe is claimed no more"
+    );
+    let got = orrery::cached(window, key).expect("the globe is held now");
+    assert!(Arc::ptr_eq(&built, &got));
+    orrery::release(window, key);
+    orrery::clear();
+    assert!(
+        orrery::claim(window, key),
+        "a cleared store lets the globe be built again"
+    );
+    orrery::release(window, key);
 }

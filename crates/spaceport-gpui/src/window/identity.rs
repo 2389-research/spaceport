@@ -37,7 +37,7 @@ use spaceport_settings::{Motion, StartingSize};
 mod actions;
 mod elision;
 mod geometry;
-mod handoff;
+pub(crate) mod handoff;
 mod interaction;
 #[cfg(test)]
 mod tests;
@@ -322,7 +322,7 @@ impl SpaceportWindow {
             self.chrome_stop_ring(crate::window::chrome_focus::Region::Identity, badge, ring);
         let tooltip = self.identity_tooltip(&placement, self.identity.now);
         if let Some(key) = orrery::sphere_key(&placement, reading, drawn.clip) {
-            self.prepare_identity_sphere(key, window, cx);
+            handoff::prepare_sphere(key, window, cx);
         }
         Some((
             drawn.plate(),

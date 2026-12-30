@@ -220,3 +220,32 @@ fn a_reduced_cadence_reclaims_its_rung_again() {
         assert_eq!(level, expected);
     }
 }
+
+#[test]
+fn a_raw_wait_is_read_in_the_motion_clock_under_slow_animations() {
+    // Slow Animations makes the motion clock serve a tenth of the real time: a
+    // raw executor wait of FRAMES spans a tenth of it in the clock the governor
+    // reads. The frame's own cost is still measured there, so a frame that took
+    // 500 ms of real time (50 ms of motion) is heavy and sheds.
+    let asked = FRAMES / 10;
+    let (_, light) = waited(
+        &mut Governor::default(),
+        start(),
+        asked,
+        Duration::from_millis(2),
+        LIGHT * 2,
+    );
+    assert_eq!(light, Level::Full, "a light frame holds at Full");
+    let (_, heavy) = waited(
+        &mut Governor::default(),
+        start(),
+        asked,
+        Duration::from_millis(50),
+        HEAVY,
+    );
+    assert_eq!(
+        heavy,
+        Level::NoTrail,
+        "a heavy frame still sheds under slow motion"
+    );
+}

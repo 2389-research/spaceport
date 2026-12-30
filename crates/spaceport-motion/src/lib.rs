@@ -76,6 +76,14 @@ pub fn duration(length: Duration) -> Duration {
     stretch(length, is_slow())
 }
 
+/// How much of the clock [`now`] reads a real-time wait of `real` spans: `real`,
+/// or a tenth of it while slow motion is on. A wait the executor timed raw,
+/// rather than one stretched through [`duration`], advances that clock by this
+/// much.
+pub fn ticks(real: Duration) -> Duration {
+    real / if is_slow() { FACTOR } else { 1 }
+}
+
 /// How far a motion that began at `since` has come at `now`, eased out, or
 /// `None` once it is done.
 pub fn progress(since: Instant, now: Instant, length: Duration) -> Option<f32> {

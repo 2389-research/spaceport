@@ -9,7 +9,7 @@ use gpui::{
     AnimationElement, AnimationExt, Div, ElementId, IntoElement, ParentElement, Pixels, Styled, div,
 };
 pub(crate) use spaceport_motion::{
-    ENTER, LEAVE, Toggle, duration, is_slow, now, progress, set_slow,
+    ENTER, LEAVE, Toggle, duration, is_slow, now, progress, set_slow, ticks,
 };
 pub(crate) use spaceport_widgets::motion::pop_in;
 use std::{cell::Cell, rc::Rc, time::Instant};
