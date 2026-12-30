@@ -3,6 +3,8 @@
 # ABOUTME: Keeps platform build, test, and signing contracts explicit.
 """Offline CI workflow and dependency-target contract tests."""
 
+import subprocess
+import tempfile
 from pathlib import Path
 import re
 import sys
@@ -179,9 +181,59 @@ class ReleaseTargets(unittest.TestCase):
         self.assertEqual(set(tomllib.loads((ROOT / "deny.toml").read_text())["graph"]["targets"]), targets)
         self.assertEqual(set(tomllib.loads((ROOT / "scripts/release/about.toml").read_text())["targets"]), targets)
 
+    def test_the_commits_job_checks_the_pull_request_title(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        sections = re.split(r"^  ([a-z-]+):\n", workflow.split("\njobs:\n", 1)[1], flags=re.M)
+        jobs = dict(zip(sections[1::2], sections[2::2]))
+        commits = jobs["commits"]
+        # A squash merge writes the pull request title as the subject, so the
+        # title is measured where the branch's commits are.
+        self.assertIn("      - name: Check the pull request title the squash merge will use\n",
+                      commits)
+        self.assertIn("        if: github.event_name == 'pull_request'\n", commits)
+        self.assertIn("          TITLE: ${{ github.event.pull_request.title }}\n", commits)
+        self.assertIn("check-commit-messages.py message", commits)
+
     def test_no_workflow_reaches_azure_signing(self):
         for workflow in (ROOT / ".github/workflows").glob("*.yml"):
             self.assertNotIn("azure/", workflow.read_text(), workflow.name)
+
+
+class PullRequestTitles(unittest.TestCase):
+    """The pull request title a squash merge writes as its subject is a message."""
+
+    def check(self, title):
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as handle:
+            handle.write(title + "\n")
+            path = Path(handle.name)
+        try:
+            return subprocess.run(
+                [sys.executable, str(ROOT / "scripts/release/check-commit-messages.py"),
+                 "message", str(path)],
+                capture_output=True, text=True, check=False)
+        finally:
+            path.unlink()
+
+    def test_the_title_that_turned_main_red_is_refused(self):
+        # #1896's squash subject: 88 characters once GitHub's " (#1896)" suffix
+        # is stripped, which is why main's Commit messages job failed.
+        result = self.check(
+            "docs(stream-deck): land the Mission Control planning handoff; "
+            "pin upstream Decker issues (#1896)")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("The subject is 88 characters; keep it within 80.", result.stderr)
+
+    def test_a_title_within_the_limit_is_accepted(self):
+        result = self.check(
+            "docs(stream-deck): land the Mission Control handoff; pin upstream notes (#1905)")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_a_title_one_character_over_the_limit_is_refused(self):
+        result = self.check(
+            "docs(stream-deck): land the Mission Control handoff; "
+            "pin the upstream Decker issues")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("The subject is 83 characters; keep it within 80.", result.stderr)
 
 
 if __name__ == "__main__":
