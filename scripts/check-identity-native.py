@@ -1,0 +1,418 @@
+#!/usr/bin/env python3
+"""Capture the real native session-identity badge on a private X server, never the desktop.
+
+Requires a build with `--features "integration-test spaceport-keymap/test-support"`,
+Xvfb, xdotool and ImageMagick. The fixture is daemon-free: it draws a synthetic
+snapshot and one focused agent pane, so no terminal, agent or daemon is
+contacted. Run under a CPU/memory cap on shared workstations.
+
+Each frame gets its own Xvfb, sandbox HOME/XDG directories and scale factor
+(`GPUI_X11_SCALE_FACTOR`). The window is captured by its own X11 window id, so
+the PNG's pixel size follows the scale factor; a blank frame fails the run.
+"""
+
+import argparse
+from dataclasses import dataclass
+import os
+from pathlib import Path
+import select
+import subprocess
+import tempfile
+import time
+
+LOGICAL_WIDTH = 1100
+LOGICAL_HEIGHT = 720
+HOLD_MS = 6000
+READY_TIMEOUT = 60
+
+
+@dataclass(frozen=True)
+class Frame:
+    treatment: str
+    treatment_id: int
+    density: str
+    color: str
+    motion: str
+    theme: str
+    scale: float
+
+    @property
+    def name(self):
+        return (
+            f"{self.treatment}-{self.density}-{self.color}-{self.motion}"
+            f"-{self.theme}-{self.scale:g}x"
+        )
+
+
+# The matrix: Callsign as the before/fallback, Sprite across density, colour,
+# theme and scale, and the other three drawings expanded. Every frame names its
+# motion explicitly: the shipping default follows system motion, and one frame
+# pins the still reference.
+DEFAULT_MATRIX = (
+    Frame("01-callsign", 1, "expanded", "full", "system", "dark", 1.0),
+    Frame("04-sprite", 4, "expanded", "full", "system", "dark", 1.0),
+    Frame("04-sprite", 4, "expanded", "full", "system", "light", 1.0),
+    Frame("04-sprite", 4, "tab", "full", "system", "dark", 1.0),
+    Frame("04-sprite", 4, "tab", "full", "system", "light", 1.0),
+    Frame("04-sprite", 4, "expanded", "mono", "system", "dark", 1.0),
+    Frame("04-sprite", 4, "tab", "mono", "system", "dark", 1.5),
+    Frame("04-sprite", 4, "tab", "mono", "system", "dark", 2.0),
+    Frame("04-sprite", 4, "expanded", "full", "still", "dark", 1.0),
+    Frame("03-orrery", 3, "expanded", "full", "system", "dark", 1.0),
+    Frame("05-silk", 5, "expanded", "full", "system", "dark", 1.0),
+    Frame("02-waybill", 2, "expanded", "full", "system", "dark", 1.0),
+)
+
+
+def stop(process):
+    """Only stop children created and retained by this invocation."""
+    if process is None or process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=5)
+
+
+def log_tail(path, limit=4000):
+    if not path.exists():
+        return "(no log)"
+    return path.read_text(errors="replace")[-limit:]
+
+
+def sandbox_env(sandbox):
+    """A cleared environment with private HOME/XDG paths and no real daemon."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("HERDR_")}
+    for key in ("WAYLAND_DISPLAY", "SSH_AUTH_SOCK"):
+        env.pop(key, None)
+    for key in list(env):
+        if key.startswith("DBUS_"):
+            del env[key]
+    env["HOME"] = str(sandbox)
+    for key in [
+        "XDG_CONFIG_HOME",
+        "XDG_STATE_HOME",
+        "XDG_CACHE_HOME",
+        "XDG_DATA_HOME",
+        "XDG_RUNTIME_DIR",
+    ]:
+        path = sandbox / key.lower()
+        path.mkdir(mode=0o700)
+        env[key] = str(path)
+    env["HERDR_CONFIG_PATH"] = str(sandbox / "daemon.toml")
+    env["LP_NUM_THREADS"] = "2"
+    env["RAYON_NUM_THREADS"] = "2"
+    return env
+
+
+def run_checked(command, env, what, timeout=20):
+    result = subprocess.run(command, env=env, capture_output=True, text=True, timeout=timeout)
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"{what} failed ({result.returncode}): {result.stderr.strip() or result.stdout.strip()}"
+        )
+    return result.stdout
+
+
+def parse_geometry(text):
+    values = {}
+    for line in text.splitlines():
+        key, separator, value = line.partition("=")
+        if separator:
+            values[key.strip()] = value.strip()
+    return values
+
+
+def find_window(env, pid, expected_width, expected_height):
+    """The fixture's own visible top-level X11 window, found by its PID."""
+    ids = []
+    for only_visible in (True, False):
+        command = ["xdotool", "search"]
+        if only_visible:
+            command.append("--onlyvisible")
+        command.extend(["--pid", str(pid)])
+        stdout = run_checked(command, env, "xdotool search", timeout=10)
+        ids = [line.strip() for line in stdout.splitlines() if line.strip().isdigit()]
+        if ids:
+            break
+    if not ids:
+        raise RuntimeError(f"no X11 window belongs to pid {pid}")
+    candidates = []
+    for window_id in ids:
+        stdout = run_checked(
+            ["xdotool", "getwindowgeometry", "--shell", window_id],
+            env,
+            "xdotool getwindowgeometry",
+            timeout=10,
+        )
+        values = parse_geometry(stdout)
+        width = int(values.get("WIDTH", "0"))
+        height = int(values.get("HEIGHT", "0"))
+        if width > 0 and height > 0:
+            candidates.append((window_id, width, height))
+    for candidate in candidates:
+        if abs(candidate[1] - expected_width) <= 2 and abs(candidate[2] - expected_height) <= 2:
+            return candidate
+    if candidates:
+        return max(candidates, key=lambda candidate: candidate[1] * candidate[2])
+    raise RuntimeError(f"no sized X11 window for pid {pid}: {ids}")
+
+
+def check_ready(line, frame):
+    tokens = set(line.split())
+    expected = {
+        "treatment": str(frame.treatment_id),
+        "density": frame.density,
+        "color": frame.color,
+        "motion": frame.motion,
+        "theme": frame.theme,
+        "scale": f"{frame.scale:g}",
+    }
+    for key, value in expected.items():
+        if f"{key}={value}" not in tokens:
+            raise RuntimeError(f"READY line does not name {key}={value}: {line}")
+
+
+def inspect_png(path):
+    stdout = run_checked(
+        [
+            "magick",
+            "identify",
+            "-format",
+            "%w %h %k %[fx:mean] %[fx:standard_deviation]",
+            str(path),
+        ],
+        None,
+        "magick identify",
+        timeout=30,
+    )
+    parts = stdout.split()
+    if len(parts) != 5:
+        raise RuntimeError(f"unexpected identify output for {path}: {stdout!r}")
+    width, height, colors = int(parts[0]), int(parts[1]), int(parts[2])
+    mean, deviation = float(parts[3]), float(parts[4])
+    return width, height, colors, mean, deviation
+
+
+def capture(args, frame, output_dir):
+    name = frame.name
+    logs = output_dir / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    app_log = logs / f"{name}.log"
+    xvfb_log = logs / f"{name}.xvfb.log"
+    output = output_dir / f"{name}.png"
+    output.unlink(missing_ok=True)
+    expected_width = round(LOGICAL_WIDTH * frame.scale)
+    expected_height = round(LOGICAL_HEIGHT * frame.scale)
+    screen_width = max(1600, expected_width + 320)
+    screen_height = max(1000, expected_height + 320)
+    reader, writer = os.pipe()
+    server = app = None
+    try:
+        with tempfile.TemporaryDirectory(prefix="herdr-identity-") as temporary:
+            sandbox = Path(temporary)
+            env = sandbox_env(sandbox)
+            env.update(
+                {
+                    "GPUI_X11_SCALE_FACTOR": f"{frame.scale}",
+                    "HERDR_TEST_IDENTITY_SHOT": "1",
+                    "HERDR_TEST_IDENTITY_TREATMENT": str(frame.treatment_id),
+                    "HERDR_TEST_IDENTITY_DENSITY": frame.density,
+                    "HERDR_TEST_IDENTITY_COLOR": frame.color,
+                    "HERDR_TEST_IDENTITY_MOTION": frame.motion,
+                    "HERDR_TEST_IDENTITY_THEME": frame.theme,
+                    "HERDR_TEST_IDENTITY_SIZE": f"{LOGICAL_WIDTH}x{LOGICAL_HEIGHT}",
+                    "HERDR_TEST_IDENTITY_HOLD_MS": str(HOLD_MS),
+                }
+            )
+            server_env = {
+                k: v
+                for k, v in os.environ.items()
+                if k not in ("DISPLAY", "WAYLAND_DISPLAY")
+            }
+            with xvfb_log.open("w") as server_output:
+                server = subprocess.Popen(
+                    [
+                        str(args.xvfb),
+                        "-displayfd",
+                        str(writer),
+                        "-screen",
+                        "0",
+                        f"{screen_width}x{screen_height}x24",
+                        "-nolisten",
+                        "tcp",
+                        "-ac",
+                        "-noreset",
+                    ],
+                    pass_fds=(writer,),
+                    stdout=server_output,
+                    stderr=subprocess.STDOUT,
+                    env=server_env,
+                )
+                os.close(writer)
+                writer = None
+                if not select.select([reader], [], [], 10)[0]:
+                    raise RuntimeError("private X server did not become ready")
+                number = os.read(reader, 32).decode().strip()
+                if not number.isdigit():
+                    raise RuntimeError("private X server returned an invalid display")
+                env["DISPLAY"] = f":{number}"
+                with app_log.open("w") as app_output:
+                    app = subprocess.Popen(
+                        [str(args.binary), "--sidebar-test"],
+                        env=env,
+                        stdout=app_output,
+                        stderr=subprocess.STDOUT,
+                    )
+                    deadline = time.monotonic() + READY_TIMEOUT
+                    ready = None
+                    while ready is None:
+                        text = app_log.read_text(errors="replace")
+                        for line in text.splitlines():
+                            if line.startswith("IDENTITY native READY "):
+                                ready = line
+                                break
+                        if ready is not None:
+                            break
+                        if app.poll() is not None:
+                            raise RuntimeError(f"fixture exited {app.returncode} before READY")
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError(f"fixture did not print READY within {READY_TIMEOUT}s")
+                        time.sleep(0.1)
+                check_ready(ready, frame)
+                window_id, width, height = find_window(
+                    env, app.pid, expected_width, expected_height
+                )
+                run_checked(
+                    ["xdotool", "windowmove", window_id, "0", "0"],
+                    env,
+                    "xdotool windowmove",
+                    timeout=10,
+                )
+                geometry = parse_geometry(
+                    run_checked(
+                        ["xdotool", "getwindowgeometry", "--shell", window_id],
+                        env,
+                        "xdotool getwindowgeometry",
+                        timeout=10,
+                    )
+                )
+                width = int(geometry.get("WIDTH", width))
+                height = int(geometry.get("HEIGHT", height))
+                if abs(width - expected_width) > 1 or abs(height - expected_height) > 1:
+                    raise RuntimeError(
+                        f"window {window_id} is {width}x{height}, expected "
+                        f"{expected_width}x{expected_height} at scale {frame.scale:g}"
+                    )
+                run_checked(
+                    [
+                        "magick",
+                        "import",
+                        "-display",
+                        env["DISPLAY"],
+                        "-window",
+                        window_id,
+                        str(output),
+                    ],
+                    env,
+                    "magick import",
+                    timeout=20,
+                )
+                status = app.wait(timeout=HOLD_MS / 1000 + 30)
+                if status != 0 or "IDENTITY native PASS" not in app_log.read_text(errors="replace"):
+                    raise RuntimeError(f"fixture did not pass (exit {status})")
+        if not output.is_file() or output.stat().st_size == 0:
+            raise RuntimeError(f"capture is empty: {output}")
+        png_width, png_height, colors, mean, deviation = inspect_png(output)
+        if abs(png_width - expected_width) > 1 or abs(png_height - expected_height) > 1:
+            raise RuntimeError(
+                f"PNG is {png_width}x{png_height}, expected {expected_width}x{expected_height}"
+            )
+        if colors < 16 or mean < 0.002 or deviation < 0.005:
+            raise RuntimeError(
+                f"capture looks blank: colors={colors} mean={mean:.4f} deviation={deviation:.4f}"
+            )
+        print(
+            f"Captured {name}: {output} ({png_width}x{png_height}, "
+            f"colors={colors} mean={mean:.4f} deviation={deviation:.4f})",
+            flush=True,
+        )
+        return png_width, png_height
+    except Exception as error:
+        raise RuntimeError(
+            f"{name} failed: {error}\n--- app log tail ---\n{log_tail(app_log)}"
+            f"\n--- xvfb log tail ---\n{log_tail(xvfb_log, 1000)}"
+        ) from error
+    finally:
+        stop(app)
+        stop(server)
+        os.close(reader)
+        if writer is not None:
+            os.close(writer)
+
+
+def verify_scale_ladder(results):
+    """The same frame at 1x, 1.5x and 2x must grow with its scale factor."""
+    families = {}
+    for frame, width, height in results:
+        key = (frame.treatment, frame.density, frame.color, frame.motion, frame.theme)
+        families.setdefault(key, []).append((frame.scale, width, height))
+    for key, entries in families.items():
+        entries.sort()
+        base_scale, base_width, base_height = entries[0]
+        for scale, width, height in entries[1:]:
+            expected_width = base_width * scale / base_scale
+            expected_height = base_height * scale / base_scale
+            if abs(width - expected_width) > 2 or abs(height - expected_height) > 2:
+                raise RuntimeError(
+                    f"scale ladder {key}: {scale:g}x is {width}x{height}, expected "
+                    f"{expected_width:.0f}x{expected_height:.0f} from "
+                    f"{base_scale:g}x {base_width}x{base_height}"
+                )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--binary", type=Path, default=Path("target/debug/spaceport"))
+    parser.add_argument("--output", type=Path, default=Path("target/identity-native"))
+    parser.add_argument("--xvfb", type=Path, default=Path("/usr/bin/Xvfb"))
+    parser.add_argument(
+        "--max-scale",
+        type=float,
+        default=2.0,
+        help="Skip frames above this scale factor (default 2.0)",
+    )
+    parser.add_argument(
+        "--frames",
+        help="Comma-separated frame names (without .png) to capture instead of the matrix",
+    )
+    args = parser.parse_args()
+    args.binary = args.binary.resolve()
+    if not args.binary.is_file():
+        parser.error(f"--binary does not name a file: {args.binary}")
+    if args.max_scale <= 0:
+        parser.error("--max-scale must be positive")
+    output_dir = args.output.resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    frames = [frame for frame in DEFAULT_MATRIX if frame.scale <= args.max_scale]
+    if args.frames:
+        wanted = {name.strip() for name in args.frames.split(",") if name.strip()}
+        known = {frame.name for frame in DEFAULT_MATRIX}
+        unknown = wanted - known
+        if unknown:
+            parser.error(f"unknown --frames: {', '.join(sorted(unknown))}")
+        frames = [frame for frame in DEFAULT_MATRIX if frame.name in wanted]
+    if not frames:
+        parser.error("no frames selected")
+    results = []
+    for frame in frames:
+        width, height = capture(args, frame, output_dir)
+        results.append((frame, width, height))
+    verify_scale_ladder(results)
+    print(f"Captured {len(results)} frame(s) in {output_dir}", flush=True)
+
+
+if __name__ == "__main__":
+    main()
