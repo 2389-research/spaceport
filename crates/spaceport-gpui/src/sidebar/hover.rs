@@ -4,7 +4,7 @@
 //! whole behavior is behind the `features.sidebar_hover_menu` config flag, off
 //! by default: without it, only a right click opens a row's menu.
 
-use super::{HOVER_MENU_DELAY, HOVER_MENU_SLOP, HoverMenu, HoverRest};
+use super::{HOVER_MENU_DELAY, HOVER_MENU_SLOP, HoverMenu, HoverRest, HoverVoid};
 use crate::SpaceportWindow;
 use gpui::{Context, Pixels, Point, Window, px};
 use std::time::Instant;
@@ -48,12 +48,21 @@ impl SpaceportWindow {
     /// dwell; leaving the row it recorded abandons it.
     pub(crate) fn hover_workspace(&mut self, workspace: &str, hovered: bool, window: &Window) {
         if !hovered {
-            if self
-                .hover
-                .as_ref()
-                .is_some_and(|hover| hover.workspace == workspace)
-            {
-                self.hover = None;
+            let scroll = self.sidebar_scroll[0].offset();
+            if let Some(hover) = self.hover.take() {
+                if hover.workspace == workspace {
+                    // A scroll moved the list while the row was claimed: the row
+                    // that slid under the still pointer is not entered either,
+                    // so the leave records the void the entry will read.
+                    if hover.scroll != scroll {
+                        self.hover_scrolled = Some(HoverVoid {
+                            position: hover.position,
+                            scroll,
+                        });
+                    }
+                } else {
+                    self.hover = Some(hover);
+                }
             }
             return;
         }
@@ -82,10 +91,36 @@ impl SpaceportWindow {
         // pointer to move over it. Only an entry at the spot the pointer stood
         // still on is that row; one past the slop is the pointer's own arrival,
         // so the row it walks onto after a scroll counts from being entered.
+        // A scroll that happened since the claim or the void was recorded moves
+        // rows under a pointer that did not move: the row now under it was not
+        // entered by the pointer, so the void records where the pointer stood
+        // when the list moved (its claim's or void's own spot), not where an
+        // entry reports it. A scroll does not hand a clicked row's veto back,
+        // but the row it slid under still waits for a move like any other.
+        let scroll = self.sidebar_scroll[0].offset();
+        let scrolled = match &self.hover {
+            Some(hover) => hover.scroll != scroll,
+            None => self
+                .hover_scrolled
+                .as_ref()
+                .is_some_and(|void| void.scroll != scroll),
+        };
+        if scrolled {
+            let at = self
+                .hover
+                .as_ref()
+                .map(|hover| hover.position)
+                .or_else(|| self.hover_scrolled.as_ref().map(|void| void.position))
+                .unwrap_or(position);
+            self.hover_scrolled = Some(HoverVoid {
+                position: at,
+                scroll,
+            });
+        }
         let moved = self
             .hover_scrolled
             .take()
-            .is_none_or(|scrolled| drifted(scrolled, position));
+            .is_none_or(|void| drifted(void.position, position));
         self.hover = Some(HoverRest {
             workspace: workspace.to_owned(),
             position,
@@ -129,7 +164,8 @@ impl SpaceportWindow {
         // waiting for one.
         if self
             .hover_scrolled
-            .is_some_and(|scrolled| drifted(scrolled, position))
+            .as_ref()
+            .is_some_and(|void| drifted(void.position, position))
         {
             self.hover_scrolled = None;
         }
@@ -143,18 +179,31 @@ impl SpaceportWindow {
             return;
         }
         let scroll = self.sidebar_scroll[0].offset();
+        // Scrolling slides other rows under a still pointer, so the row it
+        // entered can no longer speak for what it covers. Whatever it now
+        // covers is not entered either: it waits for the pointer to move. That
+        // holds whether the claim is armed, pressed or already gone — a scroll
+        // with nothing armed still moves rows under the pointer — and the void
+        // moves to this scroll's own offset so a later scroll is not read as
+        // the same one. A scroll does not hand a clicked row's veto back, so a
+        // pressed claim stays until the pointer leaves it.
+        let scrolled = match &self.hover {
+            Some(hover) => hover.scroll != scroll,
+            None => self
+                .hover_scrolled
+                .as_ref()
+                .is_some_and(|void| void.scroll != scroll),
+        };
+        if scrolled {
+            if !self.hover.as_ref().is_some_and(|hover| hover.pressed) {
+                self.hover = None;
+            }
+            self.hover_scrolled = Some(HoverVoid { position, scroll });
+        }
         let Some(hover) = &mut self.hover else {
             return;
         };
         if hover.pressed {
-            return;
-        }
-        // Scrolling slides other rows under a still pointer, so the row it
-        // entered can no longer speak for what it covers. Whatever it now
-        // covers is not entered either: it waits for the pointer to move.
-        if hover.scroll != scroll {
-            self.hover = None;
-            self.hover_scrolled = Some(position);
             return;
         }
         // Drifting inside the row is not a rest: the dwell starts again from

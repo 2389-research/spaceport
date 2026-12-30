@@ -715,3 +715,57 @@ fn a_press_on_the_row_a_scroll_slid_under_ends_the_void(cx: &mut gpui::TestAppCo
         );
     });
 }
+
+/// A press on a row, then a scroll that slides another row under the still
+/// pointer: the row that slid under was never entered by the pointer, so its
+/// menu waits for a move like any other row a scroll slid under.
+#[gpui::test]
+fn a_press_then_a_scroll_does_not_enter_the_row_it_slides_under(cx: &mut gpui::TestAppContext) {
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        crate::bind_keys(cx);
+        let mut view = fixture_window(window, cx);
+        view.live.status = crate::state::ConnectionStatus::Connected;
+        view.active = true;
+        view.config.features.sidebar_hover_menu = true;
+        view
+    });
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            view.live.snapshot = Some(Arc::new(snapshot(30)));
+        });
+    });
+    cx.simulate_resize(size(px(900.), px(700.)));
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    let poll = |view: &Entity<SpaceportWindow>,
+                cx: &mut gpui::VisualTestContext,
+                elapsed: std::time::Duration| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                view.poll_hover_menu(std::time::Instant::now() + elapsed, window, cx)
+            });
+        });
+    };
+    let rested = cx.debug_bounds("row-herdr").unwrap().center();
+    cx.simulate_mouse_move(rested, None, Modifiers::default());
+    cx.update(|window, cx| {
+        view.update(cx, |view, _| view.hover_workspace("w0", true, window));
+        view.update(cx, |view, _| view.press_hovered_workspace("w0", rested));
+    });
+    // The list scrolls while the pressed claim is armed.
+    cx.update(|_, cx| {
+        view.read(cx).sidebar_scroll[0].set_offset(point(px(0.), px(-40.)));
+    });
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    poll(&view, cx, std::time::Duration::ZERO);
+    // The next row slid under the still pointer and reports an entry.
+    cx.update(|window, cx| {
+        view.update(cx, |view, _| view.hover_workspace("w1", true, window));
+    });
+    poll(&view, cx, super::super::HOVER_MENU_DELAY);
+    view.read_with(cx, |view, _| {
+        assert!(
+            view.menu.page.is_none(),
+            "a row slid under a pressed, still pointer opened its menu"
+        );
+    });
+}

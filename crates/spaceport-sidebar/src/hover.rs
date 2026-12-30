@@ -27,6 +27,18 @@ pub struct HoverRest {
     pub pressed: bool,
 }
 
+/// A scroll that voided a dwell before the pointer entered a row through it.
+/// The row the list slid under a still pointer is not entered, so its menu
+/// waits for the pointer to move over it. The offset is the one the void
+/// belongs to: a later scroll moves rows under the pointer again, and the wait
+/// moves with them rather than staying where an earlier scroll left it.
+pub struct HoverVoid {
+    /// Where the pointer stood when the list scrolled under it.
+    pub position: Point<Pixels>,
+    /// Where the list stood then, so a later scroll is not the same one.
+    pub scroll: Point<Pixels>,
+}
+
 /// A menu the pointer opened by resting. It closes again as soon as the pointer
 /// moves anywhere but into it, so a menu nobody asked for needs no click to go.
 pub struct HoverMenu {
