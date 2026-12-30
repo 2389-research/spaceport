@@ -302,7 +302,7 @@
       "kind": "live",
       "command": "SPACEPORT_REX_TEST_BINARY=/absolute/path/to/rex cargo test --locked -p spaceport-rex-client --all-features --test rex_fixture -- --exact --ignored restarting_the_fixture_reconciles_the_sessions_it_holds --nocapture",
       "proofs": [],
-      "reason": "Needs a Rex binary named by SPACEPORT_REX_TEST_BINARY on a disposable fixture; the test is built and ignored, and no server ran for this slice.",
+      "reason": "Needs a Rex binary named by SPACEPORT_REX_TEST_BINARY on a disposable fixture. The no-restore live half passed on lab-rex (Ubuntu 24.04, Linux x86_64) over the local Unix socket on 2026-12-30 (evidence/lab-rex-gate-20261230.md); the test stays ignored and the --restore=true half is not built yet.",
       "expect": "After the fixture restarts, the client ends the old observation, targets no stale session, and lists only the session it asked the restarted server for."
     },
     {
