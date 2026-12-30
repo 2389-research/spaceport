@@ -31,7 +31,7 @@ pub(crate) struct Counts {
 }
 impl Global for Counts {}
 
-fn surface() -> PaneSurfaceFrame {
+pub(crate) fn surface() -> PaneSurfaceFrame {
     let lines = [
         "$ cargo test --workspace  # verify sidebar rendering and terminal grid",
         "Inspecting src/main.rs: cached transcript paint, unchanged cells, exact colors.",

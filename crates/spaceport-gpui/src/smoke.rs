@@ -69,6 +69,8 @@ macro_rules! fixtures {
 
 fixtures! {
     // keep-sorted start
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    ambient_trim: "smoke_ambient_trim.rs", Some("HERDR_TEST_AMBIENT_TRIM_SHOT");
     #[cfg(target_os = "macos")]
     briefing_return: "smoke_briefing_return.rs", Some("HERDR_TEST_BRIEFING_RETURN_SHOT");
     #[cfg(target_os = "macos")]
