@@ -150,8 +150,12 @@ async fn last_row(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> R
     };
     with_root(handle, cx, |_, window, cx| -> Result<()> {
         window.dispatch_event(PlatformInput::KeyDown(event), cx);
+        // Draw the frame the key produced before waiting: a scroll that eases
+        // is timed from the frame that first sees the new selection.
+        draw(window, cx);
         Ok(())
     })?;
+    cx.background_executor().timer(APPEAR_SETTLE).await;
     render(handle, cx)
 }
 
@@ -235,6 +239,10 @@ async fn open_from_the_sidebar_button(
             }),
             cx,
         );
+        // The panel's enter animation starts at the first frame that draws it
+        // open, not when `open_menu` ran: draw that frame here, so the wait
+        // below is measured from the moment the animation began.
+        draw(window, cx);
         Ok(())
     })?;
     // The panel fades in over about 180 ms; a frame taken during it shows the
