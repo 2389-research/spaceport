@@ -19,7 +19,7 @@ fn frames(load: &mut Governor, now: Instant, gap: Duration, count: u32) -> (Inst
     let mut at = now;
     for _ in 0..=count {
         at += gap;
-        load.observe(at, Duration::ZERO);
+        let _ = load.observe(at, Duration::ZERO);
     }
     (at, load.level())
 }
@@ -35,7 +35,7 @@ fn waited(
     let mut at = now;
     for _ in 0..=count {
         at += wait + cost;
-        load.observe(at, wait);
+        let _ = load.observe(at, wait);
     }
     (at, load.level())
 }
@@ -151,7 +151,7 @@ fn a_settled_corner_starts_its_next_travel_untimed() {
     load.settle();
     // The first frame of the next travel has no frame before it in that travel,
     // so it reads no gap and cannot shed a second rung on its own.
-    load.observe(at + Duration::from_secs(5), Duration::ZERO);
+    let _ = load.observe(at + Duration::from_secs(5), Duration::ZERO);
     assert_eq!(
         load.level(),
         Level::NoTrail,
