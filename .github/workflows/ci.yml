@@ -111,6 +111,7 @@ jobs:
           python3 scripts/test_briefing_evaluation.py
           python3 scripts/test_briefing_pair_baseline.py
           python3 scripts/test_session_identity_pilot.py
+          python3 scripts/test_session_identity_traces.py
           PYTHONPATH=scripts python3 -m unittest scripts.test_rich_chat_native_input
           python3 -m unittest \
             scripts.test_vibes_fixtures \
