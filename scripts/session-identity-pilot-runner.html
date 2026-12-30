@@ -138,9 +138,11 @@ function beginTiming() {
 function commit(index) {
   if (answered || paintedAt === null) return;
   if (index !== null && !armed) return;
+  const now = performance.now();
+  // A click that lands after the five-second deadline is a timeout, not an answer.
+  const timeout = index === null || now - paintedAt >= TIMEOUT_MS;
   answered = true;
   clearTimers();
-  const timeout = index === null;
   const response = timeout ? "" : current.options[index].code;
   records.push({
     participant: plan.participant,
@@ -151,7 +153,7 @@ function commit(index) {
     monochrome: current.monochrome ? "true" : "false",
     target_code: current.target.code,
     response_code: response,
-    elapsed_ms: timeout ? TIMEOUT_MS : Math.max(0, Math.round(performance.now() - paintedAt)),
+    elapsed_ms: timeout ? TIMEOUT_MS : Math.max(0, Math.round(now - paintedAt)),
     timeout: timeout ? "true" : "false",
     error: (!timeout && response !== current.target.code) ? "true" : "false"
   });

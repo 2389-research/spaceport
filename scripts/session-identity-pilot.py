@@ -385,6 +385,7 @@ def parse_ms(value: str) -> int | None:
 def scored(paths: list[Path]) -> list[dict]:
     """Every scored response row, with practice trials (block 0) dropped."""
     records = []
+    seen: set[tuple[str, str]] = set()
     for path in paths:
         with path.open(newline="", encoding="utf-8") as handle:
             reader = csv.DictReader(handle)
@@ -413,6 +414,21 @@ def scored(paths: list[Path]) -> list[dict]:
                     raise SystemExit(f"{path.name}: unknown condition {record['condition']!r}")
                 if record["subset"] not in SUBSETS:
                     raise SystemExit(f"{path.name}: unknown subset {record['subset']!r}")
+                # An unanswered row is a recording gap, not a wrong answer: the
+                # sheet marks a timeout or an error explicitly, so a blank
+                # response with no timeout is refused rather than counted.
+                if not record["response_code"] and not record["timeout"] and not record["error"]:
+                    raise SystemExit(
+                        f"{path.name}: trial {record['trial']} has no response, timeout or "
+                        "error; record the outcome before analysing"
+                    )
+                key = (record["participant"], record["trial"])
+                if key in seen:
+                    raise SystemExit(
+                        f"{path.name}: duplicate response for participant "
+                        f"{record['participant']} trial {record['trial']}"
+                    )
+                seen.add(key)
                 records.append(record)
     return records
 

@@ -466,6 +466,37 @@ class AnalysisTests(unittest.TestCase):
         self.assertIn("Expanded Callsign", gates["correctness"]["measured"])
         self.assertEqual(gates["compact"]["verdict"], "pass")
 
+    def test_an_unanswered_row_is_refused_not_counted_as_an_error(self):
+        with tempfile.TemporaryDirectory(prefix="pilot-bad-") as name:
+            path = Path(name) / "P1.csv"
+            with path.open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.DictWriter(handle, fieldnames=list(pilot.SHEET_COLUMNS))
+                writer.writeheader()
+                row = {column: "" for column in pilot.SHEET_COLUMNS}
+                row.update({"participant": "P1", "block": "1", "trial": "S01",
+                            "condition": "sidebar", "subset": "same-name-hosts",
+                            "monochrome": "false", "target_code": "K7"})
+                writer.writerow(row)
+            with self.assertRaises(SystemExit) as raised:
+                pilot.scored([path])
+            self.assertIn("no response, timeout or error", str(raised.exception))
+
+    def test_a_duplicate_trial_response_is_refused(self):
+        with tempfile.TemporaryDirectory(prefix="pilot-dup-") as name:
+            path = Path(name) / "P2.csv"
+            with path.open("w", newline="", encoding="utf-8") as handle:
+                writer = csv.DictWriter(handle, fieldnames=list(pilot.SHEET_COLUMNS))
+                writer.writeheader()
+                row = {"participant": "P2", "block": "1", "trial": "S01", "condition": "sidebar",
+                       "subset": "same-name-hosts", "monochrome": "false", "target_code": "K7",
+                       "response_code": "K7", "elapsed_ms": "900", "timeout": "false",
+                       "error": "false"}
+                writer.writerow(row)
+                writer.writerow(row)
+            with self.assertRaises(SystemExit) as raised:
+                pilot.scored([path])
+            self.assertIn("duplicate response", str(raised.exception))
+
     def test_a_hand_marked_error_is_never_counted_correct(self):
         records = [dict(record) for record in records_from(self.plan, condition_times())]
         marked = next(record for record in records if record["condition"] == "expanded")
