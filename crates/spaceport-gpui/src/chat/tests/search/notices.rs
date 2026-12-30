@@ -225,3 +225,69 @@ fn a_term_asked_under_another_generation_states_why_the_copy_cannot_be_read(
     assert_eq!(refused.hits, 0);
     assert_eq!(refused.notice, Some(fl!("chat-search-range-generation")));
 }
+
+#[gpui::test]
+fn a_term_asked_after_the_daemon_restarted_states_that_the_place_moved(cx: &mut TestAppContext) {
+    let (view, _peer, program, _stream, cx) = opened(cx, tall(20, &[(2, "needle")]));
+    scroll_to(&view, 0, 0., cx);
+    open_search(&view, cx);
+    poll(&view, &program, cx);
+    type_term(&view, "needle", cx);
+    wait_for_answer(&view, &program, cx);
+    assert_eq!(shown(&view, cx).hits, 1);
+
+    // The daemon starts again on the same pane: the place the chat names is a
+    // place in another boot now, so the copy at hand, read in the boot that
+    // ended, may not be read over for a term asked now.
+    view.update(cx, |view, _| {
+        let snapshot = Arc::make_mut(view.live.snapshot.as_mut().unwrap());
+        snapshot.boot_id = "boot-2".into();
+    });
+    type_term(&view, "wording", cx);
+    poll(&view, &program, cx);
+    redraw(&view, cx);
+    let refused = shown(&view, cx);
+    assert_eq!(refused.hits, 0);
+    assert_eq!(refused.notice, Some(fl!("chat-search-range-elsewhere")));
+}
+
+#[gpui::test]
+fn a_term_asked_for_another_conversation_states_the_copy_is_not_its_own(cx: &mut TestAppContext) {
+    let (view, _peer, program, mut stream, cx) = opened(cx, tall(20, &[(2, "needle")]));
+    scroll_to(&view, 0, 0., cx);
+    open_search(&view, cx);
+    poll(&view, &program, cx);
+    type_term(&view, "needle", cx);
+    wait_for_answer(&view, &program, cx);
+    assert_eq!(shown(&view, cx).hits, 1);
+
+    // The pane names another conversation at the same place, so the copy the
+    // first term read is not this conversation's to search.
+    send(
+        &mut stream,
+        &conversation(
+            cursor(1, 1),
+            tall(20, &[(2, "needle")]),
+            Status::Idle,
+            false,
+            Some("conversation-2"),
+        ),
+    );
+    wait_for_transcript(
+        &view,
+        &program,
+        |transcript| {
+            transcript
+                .session
+                .as_ref()
+                .is_some_and(|session| session.id == "conversation-2")
+        },
+        cx,
+    );
+    type_term(&view, "wording", cx);
+    poll(&view, &program, cx);
+    redraw(&view, cx);
+    let refused = shown(&view, cx);
+    assert_eq!(refused.hits, 0);
+    assert_eq!(refused.notice, Some(fl!("chat-search-range-conversation")));
+}
