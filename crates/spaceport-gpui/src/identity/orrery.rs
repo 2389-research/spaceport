@@ -4,7 +4,9 @@
 //! Treatment 03, Orrery (PRD §28): a 381 × 118 px dark sky clipped to a rounded
 //! nose — 67 px left corners, 10 px right — with the art on the physical left
 //! and the words 143 px past it. A value-noise globe sits at 18% of the plate's
-//! width, centred 59 px down; twelve tilted elliptical rings pass behind it and
+//! width, centred vertically (59 px down at the sheet's 118 px height, and
+//! following a plate that has grown for larger text); twelve tilted elliptical
+//! rings pass behind it and
 //! in front of it; the dye `R` shades the terminator and the bands.
 //!
 //! The session hash picks the rest: `F` tilts the rings and picks their stride
@@ -12,14 +14,16 @@
 //! three fixed moons it has, and `D` seeds the surface noise and the star field.
 //! One small satellite travels the ring plane at 0.74 rad/s and leaves a fading
 //! trail; the identifying moons stay where they are. The shaded globe is a
-//! raster, held independently of the orbital phase in a bounded store charged to
-//! MT-02's ceilings.
+//! raster, turned with `F`'s tilt as the sheet blits it, held independently of
+//! the orbital phase in a bounded store charged to MT-02's ceilings. The corner
+//! asks for the satellite's frames itself, at the cadence MT-02's level allows
+//! and no faster than sixty a second, as the handoff's travel does.
 //!
 //! A working agent in the window the reader is looking at moves the satellite
 //! (ID-05); any other plate is frozen at the satellite's resting angle. The
-//! folded tab recomposes the same drawing on a 32-unit box: the star field goes
-//! and the rings thicken, while the moons, the tilt and the relative disc size
-//! stay.
+//! folded tab recomposes the same drawing on the sheet's 32-unit box reduced
+//! into the tab's 28 px orb box: the star field goes and the rings thicken,
+//! while the moons, the tilt and the relative disc size stay.
 //!
 //! The plate is always dark: this treatment's material is derived on
 //! [`Field::Deep`](super::palette::Field::Deep) whichever theme the window is
@@ -53,7 +57,9 @@ pub(crate) use sphere::{Sphere, bands, raster, side};
 pub(crate) const TREATMENT: u8 = 3;
 
 /// The size the project line is shaped at, against the body's `text_size`: the
-/// sheet's 31 px against its 16 px host (PRD §28).
+/// sheet draws it at 31 px against its 16 px host, just under twice the body
+/// (PRD §28), and the app keeps it at twice the body size so it follows the
+/// reader's text scale.
 pub(crate) const PROJECT_SCALE: f32 = 2.;
 
 /// The text lead the expanded plate gives the art zone: the globe, its rings and
@@ -105,9 +111,6 @@ const PLATE_WIDTH: f32 = 381.;
 
 /// Where the orb stands across the plate, as a share of its width (PRD §28).
 pub(crate) const ORB_X: f32 = 0.18;
-
-/// Where the orb stands down the plate, in logical pixels (PRD §28).
-pub(crate) const ORB_Y: f32 = 59.;
 
 /// `C` gives the globe's radius (PRD §28).
 pub(crate) const RADII: [f32; 4] = [36., 26., 40., 23.];
@@ -186,9 +189,11 @@ const SEED_SPAN: f64 = 2_147_483_646.;
 pub(crate) struct Seed(u64);
 
 impl Seed {
-    /// The generator seeded with `seed`.
+    /// The generator seeded with `seed`. Zero is the one fixed point of the
+    /// sheet's multiplicative generator — every later value would be the same
+    /// negative fraction — so a `D` of 0 starts the sequence at 1 instead.
     pub(crate) fn of(seed: u32) -> Self {
-        Self(u64::from(seed))
+        Self(u64::from(seed.max(1)))
     }
 
     /// The next value in `[0, 1)`.
@@ -304,11 +309,14 @@ pub(crate) fn stars(detail: u32, width: f32, height: f32) -> Vec<Star> {
 }
 
 /// The orb's box in the expanded plate: the disc the globe fills, centred at
-/// [`ORB_X`] of the plate's width and [`ORB_Y`] down, [`globe_radius`] in radius
-/// (PRD §28).
+/// [`ORB_X`] of the plate's width and vertically on the plate — 59 px down at
+/// its 118 px height — [`globe_radius`] in radius (PRD §28).
 pub(crate) fn orb_box(rect: Rect, cut: u8) -> Rect {
     let radius = globe_radius(cut);
-    let centre = (rect.left + rect.width() * ORB_X, rect.top + ORB_Y);
+    let centre = (
+        rect.left + rect.width() * ORB_X,
+        rect.top + rect.height() / 2.,
+    );
     Rect::new(
         centre.0 - radius,
         centre.1 - radius,
@@ -369,13 +377,14 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
-    /// The expanded plate's frame: the orb at [`ORB_X`] of the plate's width and
-    /// [`ORB_Y`] down, drawn at the sheet's own scale.
+    /// The expanded plate's frame: the orb at [`ORB_X`] of the plate's width,
+    /// centred vertically on the plate it is drawn on, at the sheet's own scale.
+    /// At the sheet's 118 px height that centre is its 59 px.
     pub(crate) fn expanded(area: Rect) -> Self {
         Self {
             area,
             x: area.left + area.width() * ORB_X,
-            y: area.top + ORB_Y,
+            y: area.top + area.height() / 2.,
             unit: area.width() / PLATE_WIDTH,
         }
     }
@@ -473,8 +482,6 @@ pub(crate) fn ring_path(frame: Frame, tilt: f32, ring: Ring, front: bool) -> Opt
 /// way the satellite is round its ellipse.
 #[derive(Clone, Debug)]
 struct Sketch {
-    /// Whether the satellite's orbit runs this frame (ID-05, MT-02).
-    animates: bool,
     /// The seven stops of the sphere's shading.
     bands: [u32; BANDS],
     /// The stars', moons' and satellite's ink.
@@ -517,7 +524,6 @@ fn sketch(placement: &Placement, reading: Reading, ink: &Ink<'_>, plate: Rect) -
         Density::Tab => Frame::tab(area, Style::Orrery.metrics(Density::Tab)),
     };
     Some(Sketch {
-        animates: ink.animates,
         bands: bands(reading),
         bright: reading.text,
         cut: inputs.cut,
@@ -655,9 +661,6 @@ fn layer(
 /// §28).
 fn back(scene: Sketch, plate: Rect) -> AnyElement {
     layer("identity-orrery", plate, move |bounds, window| {
-        if scene.animates {
-            window.request_animation_frame();
-        }
         let (ox, oy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
         for star in &scene.stars {
             let alpha = (star.alpha.clamp(0., 1.) * 255.) as u8;
@@ -685,9 +688,6 @@ fn back(scene: Sketch, plate: Rect) -> AnyElement {
 /// §28).
 fn front(scene: Sketch, plate: Rect) -> AnyElement {
     layer("identity-orrery-rings", plate, move |bounds, window| {
-        if scene.animates {
-            window.request_animation_frame();
-        }
         let (ox, oy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
         let frame = scene.frame.at(ox, oy);
         for ring in &scene.rings {
@@ -747,6 +747,7 @@ fn orb(scene: Option<Sketch>, mask: Rect) -> AnyElement {
                         let key = Sphere {
                             bands: scene.bands,
                             detail: scene.detail,
+                            form: scene.form,
                             side: side(radius),
                         };
                         let painter = window.window_handle().window_id().as_u64();

@@ -140,7 +140,7 @@ fn the_folded_tab_keeps_the_28_px_orb_and_the_nose_corners() {
 #[test]
 fn the_sheet_tables_pin_the_orb_the_moons_and_the_satellite() {
     assert_eq!(orrery::ORB_X, 0.18);
-    assert_eq!(orrery::ORB_Y, 59.);
+    assert_eq!(orrery::EXPANDED.height / 2., 59.);
     assert_eq!(orrery::RADII, [36., 26., 40., 23.]);
     assert_eq!(orrery::TILTS, [-0.16, 1.23, -0.88, -1.49, 0.62]);
     assert_eq!(orrery::STRIDES, [6, 2, 4, 1, 3]);
@@ -210,6 +210,11 @@ fn the_globe_radius_and_the_moons_follow_the_cut_and_stay_on_the_plate() {
         assert!((box_.left - (frame.x - radius)).abs() < 1e-4, "cut {cut}");
         assert!((box_.top - (59. - radius)).abs() < 1e-4, "cut {cut}");
     }
+    // A plate grown for larger text keeps the orb centred vertically on it, and
+    // its box follows.
+    let tall = Rect::new(0., 0., 381., 133.86);
+    assert!((orrery::Frame::expanded(tall).y - tall.height() / 2.).abs() < 1e-3);
+    assert!((orrery::orb_box(tall, 1).top - (tall.height() / 2. - 26.)).abs() < 1e-3);
     // The moons sit on the 50 px ring at the sheet's own angles, turned by the
     // tilt with the rings and kept inside the plate.
     for form in 0..5u8 {
@@ -648,17 +653,63 @@ fn the_globe_raster_is_deterministic_and_depends_on_the_seed_and_the_bands() {
     let theme = Theme::builtin("Default").expect("the default theme");
     let reading = deep(0, ColorMode::Full, &theme);
     let bands = orrery::bands(reading);
-    let one = orrery::shaded_sphere(24, 1_441_777_707, bands);
-    let two = orrery::shaded_sphere(24, 1_441_777_707, bands);
+    let one = orrery::shaded_sphere(24, 1_441_777_707, bands, 3);
+    let two = orrery::shaded_sphere(24, 1_441_777_707, bands, 3);
     assert_eq!(one, two, "the sphere is one raster for its own key");
-    let other_seed = orrery::shaded_sphere(24, 1_441_777_708, bands);
+    let other_seed = orrery::shaded_sphere(24, 1_441_777_708, bands, 3);
     assert_ne!(one, other_seed, "D seeds the surface noise");
     let other_bands = orrery::bands(deep(5, ColorMode::Full, &theme));
     assert_ne!(
         one,
-        orrery::shaded_sphere(24, 1_441_777_707, other_bands),
+        orrery::shaded_sphere(24, 1_441_777_707, other_bands, 3),
         "the dye shades the terminator and the bands"
     );
+    // F turns the whole drawing, the lit globe included, so the shading turns
+    // with the ring plane: upright at tilt 0 and turned at the fixture's F = 3.
+    assert_ne!(
+        orrery::shaded_sphere(24, 1_441_777_707, bands, 0),
+        one,
+        "F tilts the shading"
+    );
+    let quadrants = |raster: &image::RgbaImage| -> [f32; 4] {
+        let side = raster.width();
+        let mut sums = [0f32; 4];
+        let mut counts = [0f32; 4];
+        for j in 0..side {
+            for i in 0..side {
+                let pixel = raster.get_pixel(i, j).0;
+                if pixel[3] == 0 {
+                    continue;
+                }
+                let quadrant = ((j >= side / 2) as usize) * 2 + (i >= side / 2) as usize;
+                let rgb =
+                    u32::from(pixel[0]) << 16 | u32::from(pixel[1]) << 8 | u32::from(pixel[2]);
+                sums[quadrant] += luminance(rgb);
+                counts[quadrant] += 1.;
+            }
+        }
+        std::array::from_fn(|quadrant| sums[quadrant] / counts[quadrant])
+    };
+    let brightest = |lums: [f32; 4]| {
+        let mut best = 0;
+        for quadrant in 1..4 {
+            if lums[quadrant] > lums[best] {
+                best = quadrant;
+            }
+        }
+        best
+    };
+    // Quadrants are 0 upper-left, 1 upper-right, 2 lower-left, 3 lower-right.
+    // At tilt 0 the sheet's light comes from the upper left; at F = 3's
+    // -1.49 rad it has turned to the lower left, as the rotated blit draws it.
+    let upright = orrery::shaded_sphere(48, 1_441_777_707, bands, 0);
+    assert_eq!(
+        brightest(quadrants(&upright)),
+        0,
+        "tilt 0 lights upper left"
+    );
+    let tilted = orrery::shaded_sphere(48, 1_441_777_707, bands, 3);
+    assert_eq!(brightest(quadrants(&tilted)), 2, "F = 3 lights lower left");
     // The raster is transparent off the disc and opaque on it.
     assert_eq!(one.get_pixel(0, 0).0[3], 0, "the corner is off the sphere");
     assert_eq!(one.get_pixel(12, 12).0[3], 255, "the centre is on it");
@@ -688,6 +739,7 @@ fn the_sphere_store_is_bounded_and_clears() {
         let key = orrery::Sphere {
             bands: [dye; 7],
             detail: dye,
+            form: 0,
             side: 8,
         };
         let sphere = orrery::raster(window, key);
@@ -706,6 +758,7 @@ fn the_sphere_store_is_bounded_and_clears() {
     let key = orrery::Sphere {
         bands: orrery::bands(deep(0, ColorMode::Full, &theme)),
         detail: 1_441_777_707,
+        form: 3,
         side: 8,
     };
     let once = orrery::raster(window, key);
@@ -716,6 +769,86 @@ fn the_sphere_store_is_bounded_and_clears() {
     // Clearing empties the store.
     orrery::clear();
     assert_eq!(orrery::held(), 0, "the store starts again from nothing");
+}
+
+/// The production path picks the deep field for Orrery on both themes, and the
+/// sphere cache keys on every pixel-affecting input (PRD §28).
+#[test]
+fn the_production_reading_takes_orrery_to_the_deep_field_on_both_themes() {
+    let config = crate::config::Config::default();
+    let placement = placed(&orrery_identity("Sidebar rewrite"), Density::Expanded);
+    let dye = placement
+        .display
+        .commit
+        .art
+        .inputs
+        .expect("the fixture holds a dye")
+        .dye;
+    for name in ["Default", "Catppuccin Latte"] {
+        let theme = Theme::builtin(name).expect(name);
+        let ink = paint::Ink {
+            color_mode: ColorMode::Full,
+            mono: &config.terminal,
+            project: &config.sidebar,
+            text_size: TEXT_SIZE,
+            theme: &theme,
+            opaque: false,
+            tint: Tint::Theme,
+            animates: false,
+        };
+        let reading = paint::reading(&placement, &ink);
+        assert_eq!(
+            reading,
+            deep(dye, ColorMode::Full, &theme),
+            "{name}: the production reading is the deep field's"
+        );
+        assert!(
+            luminance(reading.ground) < 0.2,
+            "{name}: the Orrery sky is dark whichever theme the window is in"
+        );
+        assert!(
+            ratio(reading.text, reading.ground) >= palette::TEXT_CONTRAST,
+            "{name}: the words read on the dark sky"
+        );
+        // With no accepted slot (or MT-02's opaque step) the plate keeps the
+        // same rule: the reading still holds its contrast on the dark field.
+        let mut empty = placement.clone();
+        empty.display.commit.slot = None;
+        let bare = paint::reading(&empty, &ink);
+        assert!(
+            ratio(bare.text, bare.ground) >= palette::TEXT_CONTRAST,
+            "{name}: the empty plate's words still read"
+        );
+        assert!(
+            luminance(bare.ground) < 0.5,
+            "{name}: the empty Orrery plate answers the deep field too"
+        );
+    }
+}
+
+/// The seed zero is the multiplicative generator's fixed point; the sheet's D
+/// is a 32-bit hash that can land on it, so it starts at one instead.
+#[test]
+fn a_zero_detail_seed_still_draws_a_star_field_and_a_surface() {
+    let mut seed = orrery::Seed::of(0);
+    let values: Vec<f32> = (0..8).map(|_| seed.next()).collect();
+    assert!(
+        values.iter().all(|value| (0. ..=1.).contains(value)),
+        "a zero seed stays in [0, 1): {values:?}"
+    );
+    assert!(
+        values.windows(2).any(|pair| pair[0] != pair[1]),
+        "a zero seed is not one repeated value: {values:?}"
+    );
+    let drawn = orrery::stars(0, 381., 118.);
+    assert_eq!(drawn.len(), orrery::STARS);
+    assert!(
+        drawn.iter().all(|star| (0. ..=381.).contains(&star.x)
+            && (0. ..=118.).contains(&star.y)
+            && star.side > 0.
+            && (0. ..=1.).contains(&star.alpha)),
+        "every star of a zero seed lands on the plate"
+    );
 }
 
 #[test]

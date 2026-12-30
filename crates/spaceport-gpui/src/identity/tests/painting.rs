@@ -652,28 +652,28 @@ fn orrery_draws_the_same_geometry_in_every_colour_mode(cx: &mut TestAppContext) 
     }
 }
 
-/// A working agent in the window the reader is looking at asks for the next
-/// frame; a frozen plate asks for none of its own (ID-05, MT-02).
+/// The plate's own canvases ask for no frame of their own: the corner schedules
+/// the satellite's frames at the cadence MT-02 allows, as it does a travel's
+/// (pinned in `window/tests/identity.rs`).
 #[gpui::test]
-fn a_frozen_orrery_asks_for_no_frame_and_a_working_one_asks_for_a_frame(cx: &mut TestAppContext) {
+fn an_orrery_canvas_asks_for_no_frame_of_its_own(cx: &mut TestAppContext) {
     let treatment = Treatment::new(3).unwrap();
     let identity =
         commit(FIRST, "Sidebar rewrite", "tinyboi", Some(1), Some("KJ")).at_treatment(treatment);
-    let (cx, _, _) = draw_orrery(
-        cx,
-        identity.clone(),
-        Density::Expanded,
-        ColorMode::Full,
-        false,
-    );
-    let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
-    assert_eq!(asked, 0, "a frozen satellite asks for no frame of its own");
-    let (cx, _, _) = draw_orrery(cx, identity, Density::Expanded, ColorMode::Full, true);
-    let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
-    assert!(
-        asked > 0,
-        "a working agent's satellite asks for the next frame"
-    );
+    for animates in [false, true] {
+        let (cx, _, _) = draw_orrery(
+            cx,
+            identity.clone(),
+            Density::Expanded,
+            ColorMode::Full,
+            animates,
+        );
+        let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+        assert_eq!(
+            asked, 0,
+            "animates={animates}: a canvas asks for no frame of its own"
+        );
+    }
 }
 
 /// A workspace that holds every slot has no accepted dye: the plate and its

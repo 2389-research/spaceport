@@ -124,10 +124,13 @@ pub(crate) struct Identity {
     /// The plate the last frame drew, when it drew one: what the pointer presses
     /// and the tooltip describes.
     shown: Option<Placement>,
+    /// Whether the plate's own art runs this frame: the Orrery satellite, which
+    /// asks for the corner's frames as a travel does (PRD §28).
+    spinning: bool,
     /// The suffixes this window allocated its labels (ID-02).
     suffixes: Suffixes,
-    /// Whether a frame of a travelling handoff is already asked for on the
-    /// executor, at the reduced cadence (MT-02).
+    /// Whether a frame of a travelling handoff or a spinning plate is already
+    /// asked for on the executor (MT-02).
     waiting: bool,
 }
 
@@ -149,6 +152,7 @@ impl Default for Identity {
             now: crate::motion::now(),
             plate: None,
             shown: None,
+            spinning: false,
             suffixes: Suffixes::new(),
             waiting: false,
         }
@@ -268,12 +272,19 @@ impl SpaceportWindow {
         // nothing is looking at asks for no frames of its own: a covered corner
         // that still travels a little is never asked to move.
         let covered = self.identity.control.covered(self.selection_dragging());
+        // Whether the plate's own art runs this frame: Orrery's satellite moves
+        // for a working agent in the active window and asks for the corner's
+        // frames as a travel does (ID-05, MT-02, PRD §28).
+        let spinning = self.identity.animates
+            && !covered
+            && Style::of(placement.display.commit.art.treatment) == Style::Orrery;
         // MT-01: the plate the corner draws is the one the ladder measured,
         // unless the handoff is taking it to that one from the size before.
         let drawn = self.step_identity_handoff(
             &placement,
             self.active && !reduced_motion,
             !covered,
+            spinning,
             window,
             cx,
         );
@@ -414,8 +425,8 @@ impl SpaceportWindow {
     }
 
     /// The largest plate the selected treatment draws, which LY-03's corner
-    /// band protects: Callsign's 283 × 78 or Waybill's 376 × 103, grown when
-    /// the text scale makes its two lines taller.
+    /// band protects: Callsign's 283 × 78, Waybill's 376 × 103 or Orrery's 381 ×
+    /// 118, grown when the text scale makes its two lines taller.
     fn identity_plate(&self) -> Metrics {
         let style = Style::of(self.config.session_identity.treatment);
         let mut plate = style.metrics(Density::Expanded);

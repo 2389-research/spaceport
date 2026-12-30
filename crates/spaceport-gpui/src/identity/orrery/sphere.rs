@@ -7,8 +7,9 @@
 //! Tinted re-derive the whole globe from the design's tonal values.
 //!
 //! The raster is cached per window, keyed by everything its pixels depend on —
-//! the noise seed `D`, the band ramp and the side it is built at — and by
-//! nothing about the orbital phase, so a moving satellite never rebuilds it. The
+//! the noise seed `D`, the band ramp, the tilt of `F`'s ring plane and the side
+//! it is built at — and by nothing about the orbital phase, so a moving
+//! satellite never rebuilds it. The
 //! store is charged to [`cache::Budget`] in the raster's own bytes, CPU and GPU
 //! alike (MT-02), and [`clear`] empties it.
 
@@ -20,7 +21,7 @@ use gpui::RenderImage;
 use image::RgbaImage;
 
 use crate::identity::cache::{Budget, Cost};
-use crate::identity::orrery::Seed;
+use crate::identity::orrery::{Seed, tilt};
 use crate::identity::palette::{self, Reading};
 
 /// The sphere raster's device scale, and the longest side it is built at: 2×
@@ -39,9 +40,11 @@ const LATTICE: usize = 256 * 256;
 pub(super) const BANDS: usize = 7;
 
 /// The seven stops the sphere's shading ramps through, from the unlit limb to
-/// the lit one: the sheet's `mix(deep, black, .68)`, `deep`, `c`, `a`, `b`,
-/// `mix(b, white, .77)` and white, read off the plate's own [`Reading`] so Mono
-/// and Tinted re-derive the whole globe (PRD §28).
+/// the lit one: the unlit stop is the plate's own stock (the design's `deep`)
+/// mixed half way to black, then the stock, the second ink, the dye, the soft
+/// ink, the soft ink mixed three quarters to white, and white — read off the
+/// plate's own [`Reading`] so Mono and Tinted re-derive the whole globe
+/// (PRD §28).
 pub(crate) fn bands(reading: Reading) -> [u32; BANDS] {
     [
         palette::blend(reading.stock, BLACK, 0.5),
@@ -98,11 +101,14 @@ fn mix(a: u32, b: u32, t: f32) -> [u8; 3] {
 
 /// The shaded sphere (PRD §28): a `side` × `side` raster of the sheet's globe,
 /// in RGBA with a transparent rim — the sphere's own disc is what is drawn, and
-/// the window's channels are the caller's swap.
-pub(crate) fn shaded_sphere(side: u32, detail: u32, bands: [u32; BANDS]) -> RgbaImage {
+/// the window's channels are the caller's swap. The raster turns with `form`'s
+/// tilt, as the sheet rotates the whole drawing before blitting the globe, so
+/// the lit side sits where the tilted ring plane puts it.
+pub(crate) fn shaded_sphere(side: u32, detail: u32, bands: [u32; BANDS], form: u8) -> RgbaImage {
     let mut seed = Seed::of(detail);
     let lattice = lattice(&mut seed);
     let half = side as f32 / 2.;
+    let (sin, cos) = tilt(form).sin_cos();
     let mut pixels = RgbaImage::new(side, side);
     for j in 0..side {
         for i in 0..side {
@@ -113,7 +119,15 @@ pub(crate) fn shaded_sphere(side: u32, detail: u32, bands: [u32; BANDS]) -> Rgba
                 continue;
             }
             let z = disc.sqrt();
-            let [red, green, blue] = shade(&lattice, &mut seed, bands, [x, y, z]);
+            // Sample the sphere at the point the rotated blit would read here:
+            // the raster turns by `tilt`, so the pixel reads the sphere turned
+            // back by the same angle.
+            let [red, green, blue] = shade(
+                &lattice,
+                &mut seed,
+                bands,
+                [x * cos + y * sin, -x * sin + y * cos, z],
+            );
             pixels.put_pixel(i, j, image::Rgba([red, green, blue, 255]));
         }
     }
@@ -144,15 +158,18 @@ fn shade(lattice: &[f32], seed: &mut Seed, bands: [u32; BANDS], point: [f32; 3])
     mix(bands[stop], bands[stop + 1], t - stop as f32)
 }
 
-/// What one cached sphere is: the noise seed, the band ramp and the raster's
-/// side. Every pixel the sphere draws depends on these and nothing about the
-/// orbital phase does, so a moving satellite never rebuilds it (PRD §28).
+/// What one cached sphere is: the noise seed, the band ramp, the tilt its
+/// shading turns with and the raster's side. Every pixel the sphere draws
+/// depends on these and nothing about the orbital phase does, so a moving
+/// satellite never rebuilds it (PRD §28).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Sphere {
     /// The plate's seven band stops.
     pub(crate) bands: [u32; BANDS],
     /// `D`, the noise seed.
     pub(crate) detail: u32,
+    /// `F`, the tilt the sphere's shading turns with.
+    pub(crate) form: u8,
     /// The raster's side in pixels.
     pub(crate) side: u16,
 }
@@ -185,6 +202,7 @@ pub(crate) fn raster(window: u64, key: Sphere) -> Arc<RenderImage> {
             u32::from(key.side),
             key.detail,
             key.bands,
+            key.form,
         )));
         let charged = spheres.budget.charge(window, key, cost(key));
         for (window, gone) in charged.dropped {

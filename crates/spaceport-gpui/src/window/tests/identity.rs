@@ -208,6 +208,77 @@ fn waybill_draws_its_ticket_at_the_anchor_and_its_twenty_px_tab_glyph(cx: &mut T
     );
 }
 
+/// A working agent's Orrery asks for the next frame on its own, at the cadence
+/// MT-02's level allows: the mark interval while the load is light, the slow
+/// one once the corner has shed to it (stretched through the motion clock), and
+/// no frame once the level is frozen.
+#[gpui::test]
+fn the_orrery_satellites_frames_feed_the_governor_and_stop_when_frozen(cx: &mut TestAppContext) {
+    use crate::identity::degrade::Level;
+    use std::time::Duration;
+    let (view, cx) = window_with(140, 45, Treatment::new(3).unwrap(), cx);
+    let level = |view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext| {
+        view.read_with(cx, |view, _| view.identity_level())
+    };
+    assert!(
+        view.read_with(cx, |view, _| view.identity_animates()),
+        "the fixture's working agent lets the satellite run"
+    );
+    // A posed full level draws once with no frame before it to time, so the
+    // start of the run does not depend on how slowly the first frame came.
+    view.update(cx, |view, _| view.identity_pose_level(Level::Full));
+    draw(cx);
+    assert_eq!(level(&view, cx), Level::Full);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the satellite its next frame"
+    );
+    // A spinning plate's frames are timed like a travel's: gaps past each rung's
+    // threshold shed it one rung at a time, down to frozen.
+    let mut rungs = vec![level(&view, cx)];
+    for gap in [60_u64, 120] {
+        for _ in 0..12 {
+            advance(&view, Duration::from_millis(gap), cx);
+            let now = level(&view, cx);
+            if rungs.last() != Some(&now) {
+                rungs.push(now);
+            }
+            if now == Level::Frozen {
+                break;
+            }
+        }
+        if level(&view, cx) == Level::Frozen {
+            break;
+        }
+    }
+    assert_eq!(
+        rungs,
+        vec![
+            Level::Full,
+            Level::NoTrail,
+            Level::SlowCadence,
+            Level::Frozen
+        ],
+        "the satellite's own frames shed in MT-02's order"
+    );
+    // Frozen, the plate asks for no frame of its own: the wait left pending
+    // fires once and is not renewed.
+    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.run_until_parked();
+    draw(cx);
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_waiting()),
+        "a frozen plate asks for no frame of its own"
+    );
+    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.run_until_parked();
+    draw(cx);
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_waiting()),
+        "and still none after another interval"
+    );
+}
+
 /// Orrery's dark sky in a window: the 381 × 118 plate stands at the same anchor
 /// inside LY-01's ceilings, its orb box is the art's own disc, and folding keeps
 /// the 28 px orb with no stub.
