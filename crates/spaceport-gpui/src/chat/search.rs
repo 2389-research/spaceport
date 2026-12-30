@@ -156,8 +156,11 @@ fn refresh_text(reason: Refresh) -> String {
     }
 }
 
-/// Why an ask was refused, in plain words.
-fn refusal_text(refused: &Refused) -> String {
+/// Why an ask was refused, in plain words. Every reason the shared ranges
+/// module raises has its own sentence, including the two this view cannot
+/// reach today (see `chat/tests/search/notices.rs`'s
+/// `every_refusal_reason_keeps_its_own_sentence`).
+pub(super) fn refusal_text(refused: &Refused) -> String {
     match refused {
         Refused::EmptyTerm => fl!("chat-search-term-empty"),
         Refused::LongTerm { chars } => fl!(
@@ -165,9 +168,16 @@ fn refusal_text(refused: &Refused) -> String {
             chars = *chars,
             limit = MAX_TERM_CHARS
         ),
+        // The ranges module raises this one (`briefing_ranges.rs`) but this
+        // view cannot: a copy is only retained under the boot the reading names
+        // at that moment, so a boot that moved draws the place-moved sentence
+        // first. Kept distinct so the reader is never told the wrong thing.
         Refused::Range(Refusal::Boot) => fl!("chat-search-range-boot"),
         Refused::Range(Refusal::Conversation) => fl!("chat-search-range-conversation"),
         Refused::Range(Refusal::Elsewhere) => fl!("chat-search-range-elsewhere"),
+        // Also raised by the ranges module for a `Newest { facts: 0 }` range,
+        // which this view never asks for: an empty copy answers with
+        // `Cutoff::NoRecord` instead (PR #1813 pinned the empty-answer path).
         Refused::Range(Refusal::EmptyRange) => fl!("chat-search-range-empty"),
         Refused::Range(Refusal::Generation) => fl!("chat-search-range-generation"),
     }
@@ -301,6 +311,10 @@ impl ChatSearch {
             reasons.push(fl!("chat-search-clipped", count = MAX_HITS));
         }
         if reasons.is_empty() {
+            // Unreachable from this view today: a copy is read with
+            // `Origin::First` or `Evicted`, so an answer that found nothing
+            // carries a cutoff and is answered in the loop above. Kept for the
+            // day a copy is retained over a whole conversation (#1812).
             return answer.is_empty().then(|| fl!("chat-search-no-match"));
         }
         Some(reasons.join(" "))
