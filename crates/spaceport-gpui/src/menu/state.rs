@@ -72,6 +72,8 @@ pub(crate) struct MenuState {
     /// The link the open-link question is about.
     pub(super) open_link: Option<super::LinkQuestion>,
     pub(super) devices_scroll: ScrollHandle,
+    /// The footer menu's list, so a row the keyboard selects scrolls into view.
+    pub(super) footer_scroll: ScrollHandle,
     pub(super) catalog_keys: super::devices::catalog_keys::Keys,
     /// The picker line to scroll into view once the list has been laid out:
     /// on the frame it first appears, GPUI drops a scroll request unapplied.
@@ -151,6 +153,7 @@ impl MenuState {
             folding: None,
             open_link: None,
             devices_scroll: ScrollHandle::new(),
+            footer_scroll: ScrollHandle::new(),
             catalog_keys: Default::default(),
             devices_reveal: std::cell::Cell::new(None),
             usage_scroll: ScrollHandle::new(),
@@ -215,6 +218,7 @@ impl MenuState {
         self.folding = None;
         self.open_link = None;
         self.devices_scroll.set_offset(Point::default());
+        self.footer_scroll.set_offset(Point::default());
         self.catalog_keys = Default::default();
         self.devices_reveal.set(None);
         self.usage_scroll.set_offset(Point::default());

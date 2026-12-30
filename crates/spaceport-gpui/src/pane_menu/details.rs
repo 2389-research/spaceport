@@ -167,6 +167,7 @@ impl SpaceportWindow {
                     max_width: None,
                 }),
                 mark: None,
+                ..Row::default()
             })
             .collect();
         div().flex().flex_col().children(list(

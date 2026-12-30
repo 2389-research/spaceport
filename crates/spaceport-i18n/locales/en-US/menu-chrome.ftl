@@ -19,4 +19,14 @@ menu-chrome-whats-new = what's new
 # Leaves the daemon and its terminals running, as closing the window does.
 menu-chrome-detach = detach
 menu-chrome-reconnect = reconnect
+# The three group headings the footer menu draws above its rows.
+menu-chrome-section-navigation = NAVIGATION
+menu-chrome-section-application = APPLICATION
+menu-chrome-section-no-command = NO CATALOG COMMAND
+# Names the second line of a row the catalog has no command for.
+menu-chrome-no-command = no Command — named exception
+# Why the reload-settings row has no catalog command behind it.
+menu-chrome-why-reload-gui-config = rereads this client's settings only; the reload_config command also rereads the daemon's file
+menu-chrome-why-reload-daemon-config = shown only while connected, and no catalog command reloads the daemon alone
+menu-chrome-why-release-notes = exists only while the daemon's last snapshot carries an update or release notes; check-for-updates is a different action
 menu-chrome-reload-config-failed = Reload config: { $error }

@@ -37,6 +37,9 @@ pub const ADD_DEVICE_WIDTH: f32 = 640.;
 pub const ADD_DEVICE_HEIGHT: f32 = 620.;
 /// The width the All Devices picker's panel takes.
 pub const DEVICES_MENU_WIDTH: f32 = 280.;
+/// The width the app menu's panel takes: room for a row's label, its command
+/// name and the keycaps beside them.
+pub const MENU_WIDTH: f32 = 260.;
 /// The gap that panel keeps above the footer control that opened it.
 pub const DEVICES_MENU_GAP: f32 = 12.;
 

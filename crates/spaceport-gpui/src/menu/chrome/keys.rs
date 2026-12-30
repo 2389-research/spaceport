@@ -241,6 +241,11 @@ impl SpaceportWindow {
                             (Some(index), "up") => (index + count - 1) % count,
                             (Some(index), _) => (index + 1) % count,
                         });
+                    if let Some(selected) = self.menu.selected {
+                        self.menu
+                            .footer_scroll
+                            .scroll_to_item(self.menu_child(selected));
+                    }
                 }
                 cx.notify();
             }
