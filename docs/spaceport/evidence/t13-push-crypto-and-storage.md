@@ -264,17 +264,17 @@ is counted for diagnostics as "stale or unauthenticated" without the pair name.
 ## 7. Relay credentials, token custody and rotation
 
 There are no bearer tokens on this path. Every relay request from either device
-is signed:
+is signed with that device's Ed25519 key over:
 
 ```
 "spaceport-push/v1/request" || pair_id || relay_origin || method || path || sha256(body) || issued_at u64 seconds || counter u64
 ```
 
-with every field in the canonical serialisation of §5, so the signature covers
-the canonical `relay_origin` as well as the method, path, body hash, time and
-counter (V21).
+where every field uses the canonical serialisation of §5, so the signature
+covers the canonical `relay_origin` as well as the method, path, body hash,
+time and counter (V21).
 
-signed with that device's Ed25519 key. The relay stores the signer public keys
+The relay stores the signer public keys
 registered at pairing, the highest counter per signer, and rejects any request
 whose counter is not greater than the stored one, or whose `issued_at` is more
 than 300 seconds away from the relay's clock. Clock skew inside that window is
@@ -499,7 +499,8 @@ stays open until the owner assigns it.
    let it forge requests and is strictly worse. The trade stays open for the
    owner to confirm.
 4. **Skew window and request lifetime.** 300 seconds is proposed for
-   `issued_at`. A desktop whose clock jumps forward would be refused until it
+   `issued_at`, and the same 300 seconds is proposed for the object-expiry skew
+   in §6. A desktop whose clock jumps forward would be refused until it
    catches up; a monotonic counter does not fix a wall-clock jump in the other
    direction.
    **Reviewer's verdict:** accepted with the added clarification that 300
@@ -579,9 +580,10 @@ stays open until the owner assigns it.
 - No implementation, no crate, no relay, no Worker, no client change.
 - No APNs credential, topic, certificate or provider key.
 - No vector executed, no storage check run, no leg recorded.
-- The D76 review approved this sketch with the clarifications folded in; the
-  review did not run code, vectors or proofs. The §13 decisions remain open
-  until the owner assigns them.
+- The D76 review approved this sketch with seven required clarifications,
+  which are folded in here; the review did not see the fold and did not run
+  code, vectors or proofs. The §13 decisions remain open until the owner
+  assigns them.
 
 G-PUSH-CRYPTO closes when the vectors run against an implementation behind #593
 and #596 and the §9 proof procedure has run on macOS, Windows and Linux. Until
