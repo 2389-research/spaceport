@@ -50,8 +50,10 @@ mod sphere;
 
 use sphere::BANDS;
 #[cfg(test)]
-pub(crate) use sphere::{MAX_SIDE, building, clear_window, held_for, raster, shaded_sphere};
-pub(crate) use sphere::{Sphere, bands, build, cached, claim, release, side};
+pub(crate) use sphere::{
+    MAX_SIDE, building, clear_window, held_for, raster, release, shaded_sphere,
+};
+pub(crate) use sphere::{Sphere, bands, build, cached, claim, side};
 
 /// The treatment ID Orrery draws (PRD §28).
 pub(crate) const TREATMENT: u8 = 3;
