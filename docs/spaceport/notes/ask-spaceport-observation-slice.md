@@ -8,14 +8,18 @@ workspaces and devices, with installed agents owning model routing and sign-in.
 This note records the first slice built on `main` and what each later slice
 still needs.
 
-The issue's canonical records (`overview-meta-chat.md`,
+The issue's design notes (`overview-meta-chat.md`,
 `ask-spaceport-implementation.md`, `ask-spaceport-runtime-evidence.md`, and the
-Ask decision it calls D70) exist only on `feat/overview-meta-chat`, one commit
-of 132 files and 10,042 insertions. That branch is 1,838 commits behind `main`
-and predates the `sheprd-*` to `spaceport-*` crate rename, so no part of it is
-mergeable. On `main`, D70 is the different decision about the Herdr install
-card: the Ask scope needs a decision number the owner assigns, and this slice
-invents none.
+Ask decision it calls D70) existed only on `feat/overview-meta-chat`, one
+commit of 132 files and 10,042 insertions. That branch (1,838 commits behind
+`main` when this slice landed, and predating the `sheprd-*` to `spaceport-*`
+crate rename) is not mergeable. Under the 2026-12-30 operator ruling (option
+b), the three notes were archived at
+https://artifacts.folk-fujita.ts.net/p/spaceport-974-ask-branch-notes/, the
+remote branch was deleted, and issue #974 was re-scoped against current main —
+the re-scope, its first seam and its non-goals live there. On `main`, D70 is
+the different decision about the Herdr install card: the Ask scope needs a
+decision number the owner assigns, and this slice invents none.
 
 ## What the first slice is
 
