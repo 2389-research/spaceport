@@ -12,6 +12,8 @@ mod hidden_cup;
 mod offline_host;
 #[cfg(target_os = "macos")]
 mod power_assertions;
+#[cfg(target_os = "linux")]
+mod private_bus;
 mod right_click;
 mod scope;
 mod toggle;

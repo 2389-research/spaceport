@@ -991,7 +991,7 @@ impl SpaceportWindow {
 
 // The fixtures drive the real client over bound Unix sockets and POSIX processes.
 #[cfg(all(test, unix))]
-mod lifecycle_tests;
+pub(crate) mod lifecycle_tests;
 
 #[cfg(test)]
 pub(crate) mod tests;
