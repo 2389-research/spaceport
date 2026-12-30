@@ -193,26 +193,38 @@ struct Spheres {
     held: HashMap<(u64, Sphere), Arc<RenderImage>>,
 }
 
-/// Whether this call starts the build of `key` for `window`, answering `false`
-/// when the sphere is held already or another frame is building it: the window
-/// claims a raster before handing it to the background executor, so a missing
-/// raster is built once and not once per frame that misses it.
-pub(crate) fn claim(window: u64, key: Sphere) -> bool {
-    let mut spheres = spheres().lock().unwrap_or_else(|held| held.into_inner());
-    if spheres.held.contains_key(&(window, key)) {
-        return false;
-    }
-    spheres.building.insert((window, key))
+/// One window's claim on building a globe. It ends when the guard is dropped,
+/// whether the build landed, failed or the task that carried it was dropped, so
+/// a raster is never left unclaimable.
+pub(crate) struct Claim {
+    /// The window the claim was taken for.
+    window: u64,
+    /// The globe the claim names.
+    key: Sphere,
 }
 
-/// Ends the claim [`claim`] took, once the build has landed or failed: a later
-/// miss of the same key may claim it again.
-pub(crate) fn release(window: u64, key: Sphere) {
-    spheres()
-        .lock()
-        .unwrap_or_else(|held| held.into_inner())
-        .building
-        .remove(&(window, key));
+impl Drop for Claim {
+    fn drop(&mut self) {
+        spheres()
+            .lock()
+            .unwrap_or_else(|held| held.into_inner())
+            .building
+            .remove(&(self.window, self.key));
+    }
+}
+
+/// Takes the claim on building `key` for `window`, answering `None` when the
+/// sphere is held already or another frame holds the claim: the window claims a
+/// raster before handing it to the background executor, so a missing raster is
+/// built once and not once per frame that misses it. Dropping the [`Claim`]
+/// (when the build has landed, or when the task that carried it is dropped)
+/// lets a later miss claim it again.
+pub(crate) fn claim(window: u64, key: Sphere) -> Option<Claim> {
+    let mut spheres = spheres().lock().unwrap_or_else(|held| held.into_inner());
+    if spheres.held.contains_key(&(window, key)) || !spheres.building.insert((window, key)) {
+        return None;
+    }
+    Some(Claim { window, key })
 }
 
 /// The sphere held for `window` and `key`, if one is: touches it so the cache

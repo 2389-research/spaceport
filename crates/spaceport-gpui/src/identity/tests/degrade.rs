@@ -222,10 +222,11 @@ fn a_reduced_cadence_reclaims_its_rung_again() {
 }
 
 #[test]
-fn a_raw_wait_is_read_in_the_motion_clock_under_slow_animations() {
-    // Slow Animations makes the motion clock serve a tenth of the real time: a
-    // raw executor wait of FRAMES spans a tenth of it in the clock the governor
-    // reads. The frame's own cost is still measured there, so a frame that took
+fn the_governor_reads_its_cost_in_motion_seconds() {
+    // The handoff keeps `asked` in the motion clock's own units: under Slow
+    // Animations a raw executor wait of FRAMES spans a tenth of it there
+    // (`spaceport_motion::ticks`, pinned in spaceport-motion's own tests). The
+    // governor subtracts that from the motion-clock gap, so a frame that took
     // 500 ms of real time (50 ms of motion) is heavy and sheds.
     let asked = FRAMES / 10;
     let (_, light) = waited(

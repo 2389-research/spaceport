@@ -261,15 +261,17 @@ impl SpaceportWindow {
 /// window.
 pub(crate) fn prepare_sphere<V: 'static>(key: Sphere, window: &Window, cx: &mut Context<V>) {
     let painter = window.window_handle().window_id().as_u64();
-    if !orrery::claim(painter, key) {
+    let Some(claim) = orrery::claim(painter, key) else {
         return;
-    }
+    };
     let work = cx.background_executor().spawn(async move {
         orrery::build(painter, key);
+        // The claim ends with the build it names, not with the foreground task
+        // that waits for it: a dropped task cannot strand the claim.
+        drop(claim);
     });
     cx.spawn_in(window, async move |this, cx| {
         let _ = work.await;
-        orrery::release(painter, key);
         let _ = this.update(cx, |_, cx| cx.notify());
     })
     .detach();

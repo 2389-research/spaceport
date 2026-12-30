@@ -921,12 +921,9 @@ fn a_missing_globe_is_claimed_once_and_held_once_built() {
         side: 8,
     };
     orrery::clear_window(window);
+    let claim = orrery::claim(window, key).expect("the first miss claims the build");
     assert!(
-        orrery::claim(window, key),
-        "the first miss claims the build"
-    );
-    assert!(
-        !orrery::claim(window, key),
+        orrery::claim(window, key).is_none(),
         "another frame while it builds claims nothing"
     );
     assert!(
@@ -934,17 +931,19 @@ fn a_missing_globe_is_claimed_once_and_held_once_built() {
         "the canvas has nothing to paint yet"
     );
     let built = orrery::build(window, key);
+    drop(claim);
     assert!(
-        !orrery::claim(window, key),
+        orrery::claim(window, key).is_none(),
         "a held globe is claimed no more"
     );
     let got = orrery::cached(window, key).expect("the globe is held now");
     assert!(Arc::ptr_eq(&built, &got));
-    orrery::release(window, key);
     orrery::clear_window(window);
+    // A claim dropped without a build (a task dropped before it ran) ends with
+    // the guard, so a later miss claims the globe again instead of stranding it.
+    drop(orrery::claim(window, key).expect("a cleared store lets it be claimed again"));
     assert!(
-        orrery::claim(window, key),
-        "a cleared store lets the globe be built again"
+        orrery::claim(window, key).is_some(),
+        "a dropped claim is not stranded"
     );
-    orrery::release(window, key);
 }
