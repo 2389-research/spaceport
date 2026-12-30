@@ -224,6 +224,14 @@ impl ChatSearch {
         self.search.is_searching()
     }
 
+    /// Leaves the search saying its ask stopped without an answer, so the bar's
+    /// Stopped wording can be drawn in a test: no fixture can force a worker
+    /// not to take the ask.
+    #[cfg(test)]
+    pub(crate) fn stop_for_test(&mut self) {
+        self.search.stop_for_test();
+    }
+
     /// Whether the newest ask has an answer or a refusal to draw.
     #[cfg(test)]
     pub(crate) fn answered(&self) -> bool {

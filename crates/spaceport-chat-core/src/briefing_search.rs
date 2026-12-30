@@ -269,6 +269,14 @@ impl<H, T, C> Search<H, T, C> {
         matches!(self.state, State::Searching)
     }
 
+    /// Leaves this search saying its ask stopped without an answer, which no
+    /// fixture can force: a worker that never took the ask is not a thread this
+    /// code can fail to start on purpose.
+    #[cfg(feature = "test-support")]
+    pub fn stop_for_test(&mut self) {
+        self.state = State::Stopped;
+    }
+
     /// What this search holds now.
     pub fn state(&self) -> &State {
         &self.state
