@@ -180,3 +180,23 @@ fn empty_and_over_long_terms_say_why(cx: &mut TestAppContext) {
         view.chats.pane(PANE).unwrap().search.is_searching()
     }));
 }
+
+#[gpui::test]
+fn an_empty_answer_says_what_it_could_not_read_rather_than_no_match(cx: &mut TestAppContext) {
+    // The whole conversation retained, with the term nowhere in it. The copy a
+    // desktop keeps is never read from the start of the conversation, so an
+    // answer that found nothing still states the stretch it covers rather than
+    // claiming the conversation holds no such wording.
+    let (view, _peer, program, _stream, cx) = opened(cx, tall(20, &[]));
+    scroll_to(&view, 0, 0., cx);
+    open_search(&view, cx);
+    poll(&view, &program, cx);
+    type_term(&view, "needle", cx);
+    wait_for_answer(&view, &program, cx);
+    redraw(&view, cx);
+    let none = shown(&view, cx);
+    assert_eq!(none.hits, 0);
+    assert_eq!(none.count, None);
+    assert_eq!(none.notice, Some(fl!("chat-search-cutoff-unobserved")));
+    assert_ne!(none.notice, Some(fl!("chat-search-no-match")));
+}
