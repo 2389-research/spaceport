@@ -70,9 +70,10 @@ pub(crate) struct Ink<'a> {
     pub(crate) opaque: bool,
     /// Where a tinted treatment's hue comes from.
     pub(crate) tint: Tint,
-    /// Whether the treatment's own motion runs: an agent that is working, in the
-    /// window the reader is looking at, at a cadence that still animates
-    /// (ID-05, MT-02). Orrery's satellite reads it; every other plate is frozen.
+    /// Whether the treatment's own motion runs: an agent that is working, in
+    /// the window the reader is looking at, at a cadence that still animates
+    /// (ID-05, MT-02). Orrery's satellite and Sprite's creature read it; every
+    /// other plate is frozen.
     pub(crate) animates: bool,
 }
 
@@ -103,9 +104,11 @@ pub(crate) fn badge(
         Style::Callsign => callsign_body(placement, metrics, reading, ink, plate),
         Style::Waybill => super::waybill::body(placement, metrics, reading, ink, plate),
         Style::Orrery => super::orrery::body(placement, metrics, reading, ink, plate),
+        Style::Sprite => super::sprite::body(placement, metrics, reading, ink, plate),
         Style::Silk => super::silk::body(placement, metrics, reading, ink, plate),
     };
-    div()
+    let sprite_plate = style == Style::Sprite && display.density == Density::Expanded;
+    let badge = div()
         .id("identity-badge")
         .debug_selector(|| "identity-badge".into())
         .absolute()
@@ -113,16 +116,22 @@ pub(crate) fn badge(
         .top(px(plate.top))
         .w(px(plate.width()))
         .h(px(plate.height()))
-        .overflow_hidden()
-        .rounded_tl(px(metrics.corners_left))
-        .rounded_tr(px(metrics.corners_right))
-        .rounded_bl(px(metrics.corners_left))
-        .rounded_br(px(metrics.corners_bottom_right))
-        .border_1()
-        .border_color(rgb(edge))
-        .bg(rgb(ground))
-        .children(smeared(trail, plate, edge))
-        .child(body)
+        .overflow_hidden();
+    // Sprite's expanded plate draws its own stepped chassis and border in its
+    // body; every other plate is the rounded box the measure step gave it.
+    let badge = if sprite_plate {
+        badge
+    } else {
+        badge
+            .rounded_tl(px(metrics.corners_left))
+            .rounded_tr(px(metrics.corners_right))
+            .rounded_bl(px(metrics.corners_left))
+            .rounded_br(px(metrics.corners_bottom_right))
+            .border_1()
+            .border_color(rgb(edge))
+            .bg(rgb(ground))
+    };
+    badge.children(smeared(trail, plate, edge)).child(body)
 }
 
 /// The Callsign body inside the plate: the 24-sign mark in its opaque stock
@@ -224,11 +233,12 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
     Reading::of(wash(placement, ink, field), field, ink.theme)
 }
 
-/// The field the treatment's plate stands on: Orrery always draws its dark sky
-/// (PRD §28), and every other treatment keeps the polarity of the interface.
+/// The field the treatment's plate stands on: Orrery and Sprite always draw
+/// their dark plate (PRD §28, §29), and every other treatment keeps the
+/// polarity of the interface.
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
     match Style::of(placement.display.commit.art.treatment) {
-        Style::Orrery => Field::Deep,
+        Style::Orrery | Style::Sprite => Field::Deep,
         Style::Callsign | Style::Waybill | Style::Silk => {
             Field::of(crate::caption::dark(ink.theme))
         }
