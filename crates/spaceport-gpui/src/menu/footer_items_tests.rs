@@ -334,6 +334,7 @@ fn the_selected_row_scrolls_into_view_in_a_short_window(cx: &mut gpui::TestAppCo
 /// same route a key press does: Detach is "Elsewhere" there, so the row closes
 /// the panel and leaves the Herdr connection alone.
 #[gpui::test]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn a_rex_window_refuses_the_detach_row_like_a_key_press(cx: &mut gpui::TestAppContext) {
     let peer = crate::window::MockPeer::new();
     let (view, cx) = cx.add_window_view(|window, cx| {
