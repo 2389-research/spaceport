@@ -27,8 +27,9 @@ Re-runnable flags: --conditions, --effects, --repeats, --seconds, --warmup,
 --keep-roots. With no --herdr, `herdr` is taken from PATH.
 
 Sampling is 1 Hz; an interval later than 1 s + 0.25 s fails the run instead of
-recording a catch-up sample, and SIGTERM/SIGINT route through the cleanup blocks
-so only the children this script started are stopped.
+recording a catch-up sample. SIGTERM/SIGINT stop the run at the next safe point:
+cleanup blocks finish stopping the children this script started before the
+signal ends the run, and the exit code is 128 + the signal number.
 """
 
 from __future__ import annotations
@@ -76,16 +77,45 @@ class Terminated(Exception):
         super().__init__(f"terminated by signal {signum}")
         self.signum = signum
 
-_terminating = False
+_pending_signal = None
+_cleanup_depth = 0
+
+class cleanup:
+    """Marks a cleanup block that a termination signal must not interrupt.
+
+    While the depth is above zero the signal handler records the signal and
+    returns; the caller checks take_pending_signal() after the last step has
+    run, so a signal cannot skip stopping the remaining children.
+    """
+
+    def __enter__(self):
+        global _cleanup_depth
+        _cleanup_depth += 1
+        return self
+
+    def __exit__(self, _exc_type, _exc, _tb):
+        global _cleanup_depth
+        _cleanup_depth -= 1
+        return False
+
+def take_pending_signal():
+    """Returns and clears the signal recorded since the last call."""
+    global _pending_signal
+    signum = _pending_signal
+    _pending_signal = None
+    return signum
 
 def install_signal_handlers():
     """Route SIGTERM and SIGINT through the cleanup blocks."""
+    global _pending_signal
+    _pending_signal = None
+
     def handler(signum, _frame):
-        global _terminating
-        if _terminating:
-            return
-        _terminating = True
-        raise Terminated(signum)
+        global _pending_signal
+        if _pending_signal is None:
+            _pending_signal = signum
+        if _cleanup_depth == 0:
+            raise Terminated(_pending_signal)
 
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, handler)
@@ -284,15 +314,16 @@ def herdr_snapshot(herdr, env):
 
 def start_daemon(herdr, root, env, log_path):
     log = open(log_path, "wb")  # noqa: SIM115 — handed to Popen and closed with the daemon
+    proc = None
     daemon_env = dict(env)
     daemon_env["XDG_CONFIG_HOME"] = str(root / "server")
     daemon_env["XDG_STATE_HOME"] = str(root / "server" / "state")
-    proc = subprocess.Popen(
-        [str(herdr), "server"], env=daemon_env, cwd=root, stdin=subprocess.DEVNULL,
-        stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-    deadline = time.monotonic() + 20
-    socket = root / "a-client.sock"
     try:
+        proc = subprocess.Popen(
+            [str(herdr), "server"], env=daemon_env, cwd=root, stdin=subprocess.DEVNULL,
+            stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        deadline = time.monotonic() + 20
+        socket = root / "a-client.sock"
         while not socket.exists():
             if proc.poll() is not None:
                 raise RuntimeError(f"herdr server exited early ({proc.returncode})")
@@ -300,8 +331,9 @@ def start_daemon(herdr, root, env, log_path):
                 raise TimeoutError("herdr server did not create its client socket")
             time.sleep(0.05)
     except BaseException:
-        terminate(proc)
-        log.close()
+        with cleanup():
+            terminate(proc)
+            log.close()
         raise
     return proc, log
 
@@ -344,24 +376,27 @@ def start_xvfb(screen, log_path):
     if not xvfb:
         raise RuntimeError("Xvfb is not installed")
     log = open(log_path, "wb")  # noqa: SIM115 — handed to Popen and closed with Xvfb
-    proc = subprocess.Popen(
-        [xvfb, "-displayfd", "1", "-screen", "0", screen, "-dpi", "96",
-         "-nolisten", "tcp", "-noreset", "-ac"],
-        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=log, start_new_session=True)
-    import select
-
+    proc = None
     try:
+        proc = subprocess.Popen(
+            [xvfb, "-displayfd", "1", "-screen", "0", screen, "-dpi", "96",
+             "-nolisten", "tcp", "-noreset", "-ac"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=log, start_new_session=True)
+        import select
+
         ready, _, _ = select.select([proc.stdout], [], [], 15)
         if not ready:
             raise TimeoutError("Xvfb did not report a display number")
         line = proc.stdout.readline().decode().strip()
         if not line:
             raise RuntimeError("Xvfb exited before reporting a display number")
+        display = int(line)
     except BaseException:
-        terminate(proc)
-        log.close()
+        with cleanup():
+            terminate(proc)
+            log.close()
         raise
-    return proc, log, int(line)
+    return proc, log, display
 
 def display_env(display):
     return {"PATH": "/usr/bin:/bin", "DISPLAY": f":{display}"}
@@ -514,6 +549,14 @@ def terminate(proc, timeout=5):
             proc.wait(timeout=3)
     return proc.returncode
 
+def _argv_has_marker(pid, marker):
+    """True when one argv element of `pid` is exactly the stub pi path."""
+    try:
+        raw = Path(f"/proc/{pid}/cmdline").read_bytes()
+    except OSError:
+        return False
+    return any(part.decode(errors="replace") == marker for part in raw.split(b"\0") if part)
+
 def kill_pi_children(pi_path):
     """Stops only the stub pi this run started, matched by its exact path."""
     marker = str(pi_path)
@@ -521,19 +564,18 @@ def kill_pi_children(pi_path):
     for entry in Path("/proc").iterdir():
         if not entry.name.isdigit() or int(entry.name) == os.getpid():
             continue
-        try:
-            cmdline = (entry / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
-        except OSError:
+        if not _argv_has_marker(entry.name, marker):
             continue
-        if marker in cmdline:
-            try:
-                os.kill(int(entry.name), signal.SIGTERM)
-                killed.append(int(entry.name))
-            except ProcessLookupError:
-                pass
+        try:
+            os.kill(int(entry.name), signal.SIGTERM)
+            killed.append(int(entry.name))
+        except ProcessLookupError:
+            pass
     if killed:
         time.sleep(0.3)
         for pid in killed:
+            if not _argv_has_marker(pid, marker):
+                continue
             try:
                 os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
@@ -668,37 +710,45 @@ def run_condition(args, herdr, binary, display, out, condition, effects, repeat,
         record["ended_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         record["loadavg_at_end"] = Path("/proc/loadavg").read_text().strip()
     except Terminated as error:
+        take_pending_signal()
         record["status"] = "failed"
         record["error"] = f"Terminated: {error}"
         record["terminated_signal"] = error.signum
     except Exception as error:  # noqa: BLE001 - recorded per run, raised at the end
         record["status"] = "failed"
         record["error"] = f"{type(error).__name__}: {error}"
-        try:
-            logs = out / "logs"
-            logs.mkdir(parents=True, exist_ok=True)
-            for name, path in (("app", root / "app.log"), ("herdr", root / "server.log")):
-                if path.is_file():
-                    shutil.copyfile(path, logs / f"{replay}-{name}.log")
-        except OSError:
-            pass
     finally:
-        if app is not None:
-            record["app_exit_code"] = terminate(app)
-            if record.get("app_exit_code") is not None:
-                record.setdefault("app_stopped_with", record["app_exit_code"])
-        if daemon is not None:
-            terminate(daemon)
-        if pi is not None:
-            kill_pi_children(pi)
-        if daemon_log is not None:
-            daemon_log.close()
-        if log_handle is not None:
-            log_handle.close()
-        if not args.keep_roots:
-            shutil.rmtree(root, ignore_errors=True)
-        else:
-            record["root"] = str(root)
+        with cleanup():
+            if app is not None:
+                record["app_exit_code"] = terminate(app)
+                if record.get("app_exit_code") is not None:
+                    record.setdefault("app_stopped_with", record["app_exit_code"])
+            if daemon is not None:
+                terminate(daemon)
+            if pi is not None:
+                kill_pi_children(pi)
+            if daemon_log is not None:
+                daemon_log.close()
+            if log_handle is not None:
+                log_handle.close()
+            if record["status"] != "ok":
+                try:
+                    logs = out / "logs"
+                    logs.mkdir(parents=True, exist_ok=True)
+                    for name, path in (("app", root / "app.log"), ("herdr", root / "server.log")):
+                        if path.is_file():
+                            shutil.copyfile(path, logs / f"{replay}-{name}.log")
+                except OSError:
+                    pass
+            if not args.keep_roots:
+                shutil.rmtree(root, ignore_errors=True)
+            else:
+                record["root"] = str(root)
+        pending = take_pending_signal()
+        if pending is not None:
+            record["status"] = "failed"
+            record["error"] = f"Terminated: terminated by signal {pending}"
+            record["terminated_signal"] = pending
     return record
 
 def main(argv=None):
@@ -780,50 +830,56 @@ def main(argv=None):
     install_signal_handlers()
     xvfb = None
     xvfb_log = None
+    exit_code = 0
     try:
         xvfb, xvfb_log, display = start_xvfb(args.screen, out / "xvfb.log")
         print(f"trace display: Xvfb :{display} {args.screen}", flush=True)
-        index = 0
-        for effect in effects:
-            for condition in conditions:
-                for repeat in range(1, args.repeats + 1):
-                    index += 1
-                    replay = f"{condition}-{effect}-r{repeat}"
-                    print(
-                        f"[{index}] {replay}: warmup {args.warmup}s, sample {args.seconds}s ...",
-                        flush=True,
-                    )
-                    record = run_condition(
-                        args, herdr, binary, display, out, condition, effect, repeat, index
-                    )
-                    meta["runs"].append(record)
-                    if record["status"] == "failed":
-                        print(f"[{index}] FAILED: {record.get('error')}", flush=True)
-                        write_outputs(out, meta)
-                        if record.get("terminated_signal"):
-                            return 128 + record["terminated_signal"]
-                        return 1
-                    summary = record["summary"]
-                    print(
-                        f"[{index}] {replay}: mean {summary['mean_cpu_percent']:.2f}% "
-                        f"median {summary['median_cpu_percent']:.2f}% RSS "
-                        f"{summary['median_rss_kb'] / 1024:.1f} MiB threads "
-                        f"{summary['median_threads']:.0f}",
-                        flush=True,
-                    )
-                    write_outputs(out, meta)
+        matrix = [(effect, condition, repeat)
+                  for effect in effects
+                  for condition in conditions
+                  for repeat in range(1, args.repeats + 1)]
+        for index, (effect, condition, repeat) in enumerate(matrix, 1):
+            replay = f"{condition}-{effect}-r{repeat}"
+            print(
+                f"[{index}] {replay}: warmup {args.warmup}s, sample {args.seconds}s ...",
+                flush=True,
+            )
+            record = run_condition(
+                args, herdr, binary, display, out, condition, effect, repeat, index
+            )
+            meta["runs"].append(record)
+            if record["status"] == "failed":
+                print(f"[{index}] FAILED: {record.get('error')}", flush=True)
+                signal_number = record.get("terminated_signal")
+                exit_code = 128 + signal_number if signal_number else 1
+                break
+            summary = record["summary"]
+            print(
+                f"[{index}] {replay}: mean {summary['mean_cpu_percent']:.2f}% "
+                f"median {summary['median_cpu_percent']:.2f}% RSS "
+                f"{summary['median_rss_kb'] / 1024:.1f} MiB threads "
+                f"{summary['median_threads']:.0f}",
+                flush=True,
+            )
+            write_outputs(out, meta)
     except Terminated as error:
+        take_pending_signal()
         write_outputs(out, meta)
         print(f"terminated by signal {error.signum}", flush=True)
-        return 128 + error.signum
+        exit_code = 128 + error.signum
     finally:
-        if xvfb is not None:
-            terminate(xvfb)
-        if xvfb_log is not None:
-            xvfb_log.close()
+        with cleanup():
+            if xvfb is not None:
+                terminate(xvfb)
+            if xvfb_log is not None:
+                xvfb_log.close()
+    pending = take_pending_signal()
+    if pending is not None and exit_code == 0:
+        exit_code = 128 + pending
     write_outputs(out, meta)
-    print(f"wrote {out / 'traces.json'} and {out / 'report.md'}", flush=True)
-    return 0
+    if exit_code == 0:
+        print(f"wrote {out / 'traces.json'} and {out / 'report.md'}", flush=True)
+    return exit_code
 
 
 if __name__ == "__main__":
