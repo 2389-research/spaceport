@@ -274,6 +274,7 @@ impl SpaceportWindow {
         let covered = self.identity.control.covered(self.selection_dragging());
         let spinning = self.identity_spinning(
             placement.display.commit.art.treatment,
+            placement.display.density,
             placement.display.commit.art.inputs.is_some(),
             covered,
         );

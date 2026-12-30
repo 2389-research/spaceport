@@ -25,10 +25,11 @@
 //!   so the travel is drawn twenty times a second rather than at whatever the
 //!   display offers. A frame that arrives late skips the ticks it missed,
 //!   because the shape is a function of the clock.
-//! - **A spinning plate is timed the same way.** Orrery's satellite and Silk's
-//!   ribbon ask for the corner's frames through the same cadence and shed their
-//!   motion under the same load, so they never repaint at the display's own
-//!   rate.
+//! - **A spinning plate is timed the same way.** Orrery's satellite, Silk's
+//!   ribbon and Sprite's creature ask for the corner's frames through the same
+//!   cadence and shed their motion under the same load, so they never repaint
+//!   at the display's own rate. Sprite's folded tab draws no motion, so only its
+//!   expanded plate asks.
 
 use std::time::Duration;
 
@@ -37,7 +38,7 @@ use spaceport_settings::Treatment;
 
 use super::SpaceportWindow;
 use crate::identity::degrade::{FRAMES, Level};
-use crate::identity::display::Style;
+use crate::identity::display::{Density, Style};
 use crate::identity::handoff;
 use crate::identity::measure::{Placement, Rect};
 
@@ -78,13 +79,22 @@ impl super::Identity {
 impl SpaceportWindow {
     /// Whether the plate's own art runs this frame: Orrery's satellite and
     /// Silk's ribbon move for a working agent in the active window when the
-    /// plate has a dyed slot to draw them from, and ask for the corner's frames
-    /// as a travel does (ID-05, MT-02, PRD §28, §30).
-    pub(crate) fn identity_spinning(&self, treatment: Treatment, art: bool, covered: bool) -> bool {
-        self.identity.animates
-            && !covered
-            && art
-            && matches!(Style::of(treatment), Style::Orrery | Style::Silk)
+    /// plate has a dyed slot to draw them from, and Sprite's creature does so
+    /// only on the expanded plate, its folded tab drawing no motion. They ask
+    /// for the corner's frames as a travel does (ID-05, MT-02, PRD §28–§30).
+    pub(crate) fn identity_spinning(
+        &self,
+        treatment: Treatment,
+        density: Density,
+        art: bool,
+        covered: bool,
+    ) -> bool {
+        let moves = match Style::of(treatment) {
+            Style::Orrery | Style::Silk => true,
+            Style::Sprite => density == Density::Expanded,
+            Style::Callsign | Style::Waybill => false,
+        };
+        self.identity.animates && !covered && art && moves
     }
 
     /// Steps the corner's travel on for the frame being drawn, answering the
@@ -92,8 +102,8 @@ impl SpaceportWindow {
     /// reduced motion, or a window the reader is not looking at. `owed` is
     /// whether the corner owes its next frame: a covered badge owes none.
     /// `spinning` is whether the plate's own art runs this frame (Orrery's
-    /// satellite, Silk's ribbon), which asks for frames and times the load as a
-    /// travel does.
+    /// satellite, Silk's ribbon, Sprite's creature), which asks for frames and
+    /// times the load as a travel does.
     pub(super) fn step_identity_handoff(
         &mut self,
         target: &Placement,

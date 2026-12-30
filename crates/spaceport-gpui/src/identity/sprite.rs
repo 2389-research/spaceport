@@ -534,8 +534,6 @@ struct Sketch {
     cells: Vec<Cell>,
     /// The plate's density: the tab rasterizes one logical pixel a cell.
     density: Density,
-    /// Whether the plate requests the next frame.
-    animates: bool,
 }
 
 /// The scene one plate draws from `ink`, or `None` where the workspace holds
@@ -543,9 +541,10 @@ struct Sketch {
 fn sketch(placement: &Placement, ink: &PlateInk<'_>) -> Option<Sketch> {
     let inputs = placement.display.commit.art.inputs?;
     let density = placement.display.density;
+    // Only the expanded plate moves; its folded tab is still, and the corner
+    // asks for the plate's frames through `identity_spinning`.
     let animates = ink.animates && density == Density::Expanded;
     Some(Sketch {
-        animates,
         cells: cells(
             inputs.form,
             inputs.cut,
@@ -659,9 +658,6 @@ fn art(scene: Sketch, mask: Rect, reading: Reading) -> AnyElement {
                 canvas(
                     |_, _, _| (),
                     move |bounds, _, window, _| {
-                        if scene.animates {
-                            window.request_animation_frame();
-                        }
                         let (ox, oy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
                         for cell_ in &scene.cells {
                             let colour = match cell_.ink {
