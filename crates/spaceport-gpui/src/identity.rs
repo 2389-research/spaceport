@@ -122,6 +122,9 @@ pub(crate) mod label;
     reason = "2026-12-21: B3 asks for one rung at a time; `place` is the one-step answer the measure proofs drive"
 )]
 pub(crate) mod measure;
+/// Treatment 03's orrery: the dark sky, the ringed globe, the moons and the
+/// satellite (#1381).
+pub(crate) mod orrery;
 #[allow(
     dead_code,
     reason = "2026-12-21: B2 fits a sign's contours to the mark's box; the segment accessor is read by the mark proofs"

@@ -36,7 +36,8 @@ fn the_expanded_plate_is_283_by_78_with_a_49_px_mark() {
     assert_eq!(expanded.width, 283.);
     assert_eq!(expanded.height, 78.);
     assert_eq!(expanded.inset, 14.);
-    assert_eq!(expanded.corners, 13.);
+    assert_eq!(expanded.corners_left, 13.);
+    assert_eq!(expanded.corners_right, 13.);
     assert_eq!(expanded.mark, 49.);
     // The folded tab keeps the silhouette at 19 px before the initials.
     let tab = Density::Tab.metrics();

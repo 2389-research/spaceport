@@ -75,6 +75,9 @@ impl SettingsWindow {
                 theme: &self.theme,
                 opaque: false,
                 tint: identity.tint,
+                // The preview is the page the reader is looking at, never the
+                // window's own corner: its plates are frozen (ID-05).
+                animates: false,
             };
             Some(Preview {
                 expanded: preview_badge(expanded, &ink, "identity-preview-expanded"),

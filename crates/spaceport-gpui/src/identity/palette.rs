@@ -258,7 +258,7 @@ fn nudge(ink: u32, backing: u32, extreme: u32, target: f32) -> u32 {
 
 /// `base` mixed `share` of the way to `over`, sRGB channels independently and
 /// rounding half up (PRD VS-05).
-fn blend(base: u32, over: u32, share: f32) -> u32 {
+pub(crate) fn blend(base: u32, over: u32, share: f32) -> u32 {
     let share = share.clamp(0., 1.);
     let channel = |shift: u32| {
         let base = ((base >> shift) & 255) as f32;

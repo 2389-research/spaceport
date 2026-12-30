@@ -292,6 +292,7 @@ impl SpaceportWindow {
             theme: &self.theme,
             opaque: drawn.level.opaque(),
             tint: self.config.session_identity.tint,
+            animates: self.identity.animates && self.identity.load.level().animates(),
         };
         let status = wording::focused_status(self);
         let label = wording::accessible_name(&placement, status.as_deref());

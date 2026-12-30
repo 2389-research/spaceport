@@ -32,6 +32,7 @@
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::display::{Density, Display, Metrics, Part, Role, Style};
+use super::orrery;
 use super::state::Commit;
 use super::waybill;
 
@@ -272,8 +273,9 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 }
 
 /// The expanded plate at the anchor: Callsign's 283 × 78 with the project line
-/// elided to the column its 49 px mark leaves, or Waybill's 376 × 103 ticket
-/// whose stub takes 88 px from the right (PRD §26, §27, LY-01).
+/// elided to the column its 49 px mark leaves, Waybill's 376 × 103 ticket whose
+/// stub takes 88 px from the right, or Orrery's 381 × 118 dark sky whose art
+/// zone takes 143 px from the left (PRD §26–§28, LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -284,12 +286,12 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
     if !within_ceilings(metrics, metrics.width, usable) {
         return None;
     }
-    let room = metrics.width - 2. * metrics.inset - style.stub() - metrics.mark - metrics.mark_gap;
+    let room = metrics.width - style.lead() - style.trail();
     // Waybill's project row has no symbol in front of it, so it takes the whole
     // main zone; the host row keeps the room the symbol and its gap leave.
     let project_room = match style {
         Style::Waybill => metrics.width - 2. * metrics.inset - style.stub(),
-        Style::Callsign => room,
+        Style::Callsign | Style::Orrery => room,
     };
     let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
     // Waybill's stub carries the authoritative tab number, so it is measured at
@@ -379,7 +381,7 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
         body_height(style.project_size(text_size))
             + body_height(text_size)
             + metrics.gap
-            + 2. * metrics.inset,
+            + 2. * style.pad(),
     )
 }
 
@@ -403,20 +405,29 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 }
 
 /// The placement of `display` on `rect`: Callsign's mark box centered on the
-/// side the interface reads from, or Waybill's punched symbol box placed in the
-/// expanded ticket's host row.
+/// side the interface reads from, Waybill's punched symbol box placed in the
+/// expanded ticket's host row, or Orrery's globe and its folded tab's orb box,
+/// which stays on the physical left in every locale (PRD §27, §28).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
-    let mask = if style == Style::Waybill && display.density == Density::Expanded {
-        waybill::symbol_box(rect, metrics, text_size, display.rtl)
-    } else {
-        let lead = if display.rtl {
-            rect.right - metrics.inset - metrics.mark
-        } else {
-            rect.left + metrics.inset
-        };
-        let top = rect.top + (metrics.height - metrics.mark) / 2.;
-        Rect::new(lead, top, metrics.mark, metrics.mark)
+    let mask = match (style, display.density) {
+        (Style::Waybill, Density::Expanded) => {
+            waybill::symbol_box(rect, metrics, text_size, display.rtl)
+        }
+        (Style::Orrery, Density::Expanded) => {
+            let cut = display.commit.art.inputs.map_or(0, |inputs| inputs.cut);
+            orrery::orb_box(rect, cut)
+        }
+        (Style::Orrery, Density::Tab) => orrery::tab_orb_box(rect, metrics),
+        _ => {
+            let lead = if display.rtl {
+                rect.right - metrics.inset - metrics.mark
+            } else {
+                rect.left + metrics.inset
+            };
+            let top = rect.top + (metrics.height - metrics.mark) / 2.;
+            Rect::new(lead, top, metrics.mark, metrics.mark)
+        }
     };
     Placement {
         display,

@@ -208,6 +208,73 @@ fn waybill_draws_its_ticket_at_the_anchor_and_its_twenty_px_tab_glyph(cx: &mut T
     );
 }
 
+/// Orrery's dark sky in a window: the 381 × 118 plate stands at the same anchor
+/// inside LY-01's ceilings, its orb box is the art's own disc, and folding keeps
+/// the 28 px orb with no stub.
+#[gpui::test]
+fn orrery_draws_its_sky_at_the_anchor_and_its_twenty_eight_px_orb(cx: &mut TestAppContext) {
+    let (view, cx) = window_with(140, 45, Treatment::new(3).unwrap(), cx);
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the Orrery sky is drawn over the focused pane");
+    assert!(
+        cx.debug_bounds("identity-full").is_some(),
+        "a pane with this much room draws the expanded sky"
+    );
+    let corner = cells(&view, cx);
+    let cell_width = view.read_with(cx, |view, _| view.cell_width);
+    let pane_right = corner.origin.x + px(140. * cell_width);
+    assert_eq!(
+        plate.right(),
+        pane_right - px(12.),
+        "the anchor is unchanged"
+    );
+    assert_eq!(plate.top(), corner.origin.y + px(12.));
+    assert_eq!(plate.size.width, px(381.));
+    assert_eq!(plate.size.height, px(118.));
+    // The orb box is the globe's own disc, at the cut the focused pane's dye
+    // reads.
+    let cut = view
+        .read_with(cx, |view, _| {
+            view.identity_preview()
+                .and_then(|preview| preview.commit.art.inputs)
+                .map_or(0, |inputs| inputs.cut)
+        })
+        .min(3);
+    let orb = cx.debug_bounds("identity-mark").expect("the orb box");
+    assert_eq!(
+        orb.size.width,
+        px(2. * crate::identity::orrery::RADII[usize::from(cut)])
+    );
+    assert!(orb.left() >= plate.left() && orb.right() <= plate.right());
+    assert!(
+        cx.debug_bounds("identity-orb").is_some(),
+        "the globe is drawn"
+    );
+    assert!(
+        cx.debug_bounds("identity-orrery").is_some(),
+        "the star field is drawn"
+    );
+    assert!(
+        cx.debug_bounds("identity-stub").is_none(),
+        "Orrery draws no stub"
+    );
+    // Folding to the tab keeps the 28 px orb and the rings around it.
+    reframe(&view, 30, 8, cx);
+    advance(&view, crate::identity::handoff::FOLD, cx);
+    assert!(
+        cx.debug_bounds("identity-tab").is_some(),
+        "the folded tab is drawn"
+    );
+    let tab_orb = cx
+        .debug_bounds("identity-mark")
+        .expect("the folded tab draws its orb");
+    assert_eq!(tab_orb.size.width, px(28.));
+    assert_eq!(tab_orb.size.height, px(28.));
+    assert!(cx.debug_bounds("identity-orrery-rings").is_some());
+    assert!(cx.debug_bounds("identity-stub").is_none());
+}
+
 #[gpui::test]
 fn the_switch_off_paints_nothing(cx: &mut TestAppContext) {
     let (view, cx) = window(100, 30, cx);

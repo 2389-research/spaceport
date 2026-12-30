@@ -119,7 +119,7 @@ fn the_waybill_geometry_pins_the_ticket_and_the_folded_tab() {
     let expanded = waybill::EXPANDED;
     assert_eq!(expanded.width, 376.);
     assert_eq!(expanded.height, 103.);
-    assert_eq!(expanded.corners, 5.);
+    assert_eq!((expanded.corners_left, expanded.corners_right), (5., 5.));
     assert_eq!(expanded.inset, 17.);
     assert_eq!(expanded.mark, 22.);
     assert_eq!(expanded.mark_gap, 8.);
@@ -136,10 +136,26 @@ fn the_waybill_geometry_pins_the_ticket_and_the_folded_tab() {
     assert_eq!(waybill::STUB, 88.);
     assert_eq!(waybill::BARCODE_WIDTH, 62.);
     assert_eq!(waybill::BARCODE_HEIGHT, 15.);
-    // Treatment 02 is Waybill; 01 and every other treatment draw Callsign.
-    assert_eq!(Style::of(Treatment::new(2).unwrap()), Style::Waybill);
-    assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
-    assert_eq!(Style::of(Treatment::new(3).unwrap()), Style::Callsign);
+}
+
+#[test]
+fn style_of_maps_two_to_waybill_three_to_orrery_and_the_rest_to_callsign() {
+    // Treatment 02 is Waybill, 03 is Orrery; 01 and the treatments past the
+    // published drawings keep Callsign.
+    assert_eq!(
+        (
+            Style::of(Treatment::new(2).unwrap()),
+            Style::of(Treatment::CALLSIGN),
+            Style::of(Treatment::new(3).unwrap()),
+            Style::of(Treatment::new(4).unwrap()),
+        ),
+        (
+            Style::Waybill,
+            Style::Callsign,
+            Style::Orrery,
+            Style::Callsign
+        )
+    );
     assert_eq!(Style::Waybill.metrics(Density::Expanded), waybill::EXPANDED);
     assert_eq!(Style::Waybill.metrics(Density::Tab), waybill::TAB);
     assert_eq!(
