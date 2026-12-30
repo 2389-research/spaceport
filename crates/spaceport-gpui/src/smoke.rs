@@ -77,6 +77,7 @@ fixtures! {
     briefing_surface: "smoke_briefing_surface.rs", Some("HERDR_TEST_BRIEFING_SURFACE_SHOT");
     #[cfg(target_os = "macos")]
     hosts: "smoke_hosts.rs", Some("HERDR_TEST_SIDEBAR_ROUTING");
+    identity_shot: "smoke_identity.rs", Some("HERDR_TEST_IDENTITY_SHOT");
     #[cfg(target_os = "linux")]
     input: "smoke_input.rs", Some("HERDR_TEST_INPUT_SHUTDOWN");
     local_controls: "smoke_local_controls.rs", Some("HERDR_TEST_LOCAL_CONTROLS_ONLY");
