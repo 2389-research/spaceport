@@ -300,6 +300,17 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Run {
+        // A terminal find bar whose field holds the keyboard keeps Find: the
+        // keystroke returns to that field, even where a chat is drawn over the
+        // pane the bar searches.
+        if self
+            .find
+            .as_ref()
+            .is_some_and(|bar| bar.focused(window, cx))
+        {
+            self.open_find(window, cx);
+            return Run::Done;
+        }
         // A chat view on screen searches its own conversation; everything else
         // keeps the terminal's scrollback find bar.
         if let Some(pane_id) = self.focused_chat_pane(window, cx) {

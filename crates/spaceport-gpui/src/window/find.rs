@@ -48,6 +48,11 @@ pub(crate) struct FindBar {
 }
 
 impl FindBar {
+    /// Whether the bar's field holds the keyboard.
+    pub(super) fn focused(&self, window: &Window, cx: &App) -> bool {
+        self.input.read(cx).focus.is_focused(window)
+    }
+
     /// Plants an error label of the test's choosing on the bar's search.
     #[cfg(test)]
     pub(crate) fn set_error_for_test(&mut self, error: String) {
