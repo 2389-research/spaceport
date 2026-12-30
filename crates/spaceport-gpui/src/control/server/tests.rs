@@ -7,6 +7,8 @@ mod core_status;
 mod pipe_status;
 mod rex;
 mod rex_attention;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod rex_propose;
 mod rex_watch;
 // The windowless reads name the saved Rex devices, which exist on macOS and
 // Linux only.

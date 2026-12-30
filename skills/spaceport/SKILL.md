@@ -41,6 +41,7 @@ for what only Spaceport shows or keeps.
 | Explain a stale Rex pane or a device that will not connect, without joining a session or changing trust | `spaceport rex doctor --json`, and `spaceport rex doctor --probe` for one bounded read of a device that is not connected |
 | Confirm which Rex devices this machine has saved, without starting Spaceport | `spaceport rex devices --json`, and `spaceport rex devices show DEVICE --json` for one device's address and the identity it was verified against |
 | Change a saved Rex device's address, verified against the same server first | `spaceport rex devices readdress DEVICE ADDRESS` |
+| Ask the running app to show its Add Device confirmation for an SSH alias you already know the expected server and account of, and learn what the person did there | `spaceport rex devices propose ALIAS --label LABEL --expected-host-id ID --expected-account ACCOUNT`, then `spaceport rex devices propose ALIAS --label LABEL --expected-host-id ID --expected-account ACCOUNT --json` for the outcome |
 | Collapse or expand the sidebar’s workspace list | `spaceport ui workspaces off` or `spaceport ui workspaces on` |
 | Move a workspace one row up or down its sidebar list, as dragging its row does | `spaceport workspace move up` or `spaceport workspace move down` |
 | Open a dev server in your system browser, forwarding a remote port to this machine first | `spaceport ports open 3000`. It waits up to 20 seconds for the tunnel or forward before it answers |

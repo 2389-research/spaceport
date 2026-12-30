@@ -12,6 +12,23 @@ use gpui::AppContext as _;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 use gpui::Global;
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod propose;
+
+/// The destination a propose request names and the identity it expects it to
+/// answer with.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(super) struct Proposed {
+    pub(super) alias: String,
+    pub(super) expected_account: String,
+    pub(super) expected_host_id: String,
+    pub(super) label: String,
+}
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+pub(in crate::control::server) use propose::{
+    catalog_answer, check_outcome, check_with, waiting_standing, waiting_verifying,
+};
+
 pub(super) fn serve(
     call: Call<RexOp>,
     incoming: socket::Incoming,
@@ -49,6 +66,41 @@ pub(super) fn serve(
         )),
         RexOp::LaunchPreset { device, name } => {
             incoming.respond(launch(&call.caller, &device, &name, cx))
+        }
+        RexOp::ProposeDevice {
+            alias,
+            label,
+            expected_host_id,
+            expected_account,
+        } => {
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            propose(
+                &call.caller,
+                Proposed {
+                    alias,
+                    expected_account,
+                    expected_host_id,
+                    label,
+                },
+                incoming,
+                watches,
+                cx,
+            );
+            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+            {
+                let _ = (
+                    alias,
+                    label,
+                    expected_host_id,
+                    expected_account,
+                    watches,
+                    cx,
+                );
+                incoming.respond(Response::error(
+                    ErrorCode::Unsupported,
+                    "Rex observation is disabled",
+                ));
+            }
         }
         RexOp::Doctor { device, probe } => explain(device.as_deref(), probe, incoming, watches, cx),
         RexOp::Attention {
@@ -438,6 +490,19 @@ fn end(_caller: &Caller, _session_id: String, _target: Option<String>, _cx: &mut
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn launch(_caller: &Caller, _device: &str, _preset: &str, _cx: &mut App) -> Response {
     Response::error(ErrorCode::Unsupported, "Rex observation is disabled")
+}
+
+/// Ask the window to show its Add Device confirmation for a verified SSH
+/// target, then park until the person answers there or the wait runs out.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn propose(
+    caller: &Caller,
+    proposed: Proposed,
+    incoming: socket::Incoming,
+    watches: &mut Watches,
+    cx: &mut App,
+) {
+    propose::serve(caller, proposed, incoming, watches, cx);
 }
 
 fn list(_cx: &mut App) -> Response {

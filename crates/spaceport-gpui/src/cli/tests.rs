@@ -7,6 +7,7 @@ mod language;
 mod links;
 mod observe;
 mod overview;
+mod rex_devices;
 mod share;
 mod ui_panel;
 

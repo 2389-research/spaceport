@@ -335,6 +335,43 @@ fn readdress_at(dir: &Path, target: &str, typed: &str) -> Result<Host, Error> {
     Ok(addressed)
 }
 
+/// Run on the background executor, before anything is written. An SSH alias a
+/// local caller proposed, verified over both SSH channels and bound to the
+/// server ID and account the caller expected. The alias must be an SSH
+/// target, and a different identity is refused; nothing is saved or
+/// installed here, because the person answers in the app's own Add Device
+/// dialog.
+pub(crate) fn proposed(
+    alias: &str,
+    label: &str,
+    expected_host_id: &str,
+    expected_account: &str,
+) -> Result<Host, Error> {
+    let target = address(alias)?;
+    if !matches!(Target::parse(&target), Some(Target::Ssh(_))) {
+        return Err(Error::Invalid);
+    }
+    let pin = verify::address(&target)?;
+    proposed_pin(&target, label, expected_host_id, expected_account, &pin)
+}
+
+/// The record a verified pin makes for a proposed target, or why it is not
+/// the one the caller expected. Kept apart from the dial so tests use the
+/// same comparison with a pin fixture.
+fn proposed_pin(
+    target: &str,
+    label: &str,
+    expected_host_id: &str,
+    expected_account: &str,
+    pin: &[u8],
+) -> Result<Host, Error> {
+    let host = Host::new(target, label, pin)?;
+    if host.host_id() != expected_host_id || host.account() != expected_account {
+        return Err(Error::Identity);
+    }
+    Ok(host)
+}
+
 /// Run on the background executor. The saved device a command line named by
 /// its label or its address. A name that answers to one device's label and
 /// another's address is refused rather than guessed, because the two are

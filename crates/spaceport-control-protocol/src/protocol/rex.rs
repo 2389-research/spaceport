@@ -36,6 +36,9 @@ pub const TESTED_SERVER_VERSIONS: &[&str] = &["1.0.1", "1.1.0-preview.4"];
 /// How long a doctor may take when it probes, and so how long its request
 /// waits before it answers with what it has.
 pub const DOCTOR_PROBE_WAIT_SECONDS: u64 = 25;
+/// How long a proposed device may wait for the person to accept or cancel it
+/// in the app's own Add Device dialog, in seconds.
+pub const PROPOSE_WAIT_SECONDS: u64 = 60;
 /// The most recovery records one device reports. Older ones are dropped, so a
 /// long-running window cannot grow its answer without bound.
 pub const MAX_RECOVERY: usize = 8;
@@ -159,15 +162,34 @@ pub enum RexOp {
         /// only names the request for the person reading it.
         name: String,
     },
+    /// Ask the app to show its Add Device confirmation for one SSH target a
+    /// caller proposes, wait for the person to accept or cancel it there,
+    /// and report what became of it. The app verifies the target over both
+    /// SSH channels and refuses one that does not answer as the expected
+    /// server ID and account; nothing is saved without the person's answer,
+    /// so a first trust always stays in the app. A target already saved
+    /// under the same identity is reported as such and left alone.
+    ProposeDevice {
+        /// The SSH alias or address the caller names, as typed.
+        alias: String,
+        /// The label the saved device takes once the person accepts.
+        label: String,
+        /// The server ID the caller expects the target to answer with.
+        expected_host_id: String,
+        /// The account the caller expects the target to answer with.
+        expected_account: String,
+    },
 }
 
 impl RexOp {
-    /// Only a doctor that probes and a watch that waits park; every other
-    /// operation answers from what the app already holds.
+    /// Only a doctor that probes, a watch that waits and a proposed device
+    /// waiting for the person's answer park; every other operation answers
+    /// from what the app already holds.
     pub fn wait_seconds(&self) -> u64 {
         match self {
             Self::Watch { wait_seconds, .. } => *wait_seconds,
             Self::Doctor { probe: true, .. } => DOCTOR_PROBE_WAIT_SECONDS,
+            Self::ProposeDevice { .. } => PROPOSE_WAIT_SECONDS,
             Self::List {}
             | Self::Agents {}
             | Self::Focus { .. }
@@ -181,6 +203,47 @@ impl RexOp {
             | Self::LaunchPreset { .. } => 0,
         }
     }
+}
+
+/// What became of a proposed SSH device once the app checked it and the
+/// person answered in the app's own Add Device dialog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProposeOutcome {
+    /// The app showed the verified destination and the person has not
+    /// accepted or cancelled it in time; the catalog is unchanged.
+    PendingConfirmation,
+    /// The catalog already holds this target under this label and identity;
+    /// nothing changed, so a disabled or disconnected device stays so.
+    AlreadyVerified,
+    /// The address could not be verified now, or the catalog could not be
+    /// read.
+    Unavailable,
+    /// The target or label is taken by another saved device, or the address
+    /// did not answer as the identity the caller expected.
+    Conflict,
+    /// The person closed the confirmation without accepting it.
+    Cancelled,
+    /// The person accepted it and the app saved the verified device.
+    Enrolled,
+}
+
+/// What a propose request answered: the outcome and, when the app verified
+/// them, the label, target, server ID and account the device is known by.
+/// No credential ever reaches it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProposeReport {
+    pub outcome: ProposeOutcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 
 /// Bumped with [`DOCTOR_SCHEMA`] when the shape of a report changes.

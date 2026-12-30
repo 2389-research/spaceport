@@ -50,6 +50,7 @@ add-device-rex-missing = That device is already gone. Close this panel and open 
 # A connect answered after the saved record it was started from changed or
 # left the catalog (an address moved or a device forgotten while it ran).
 add-device-rex-saved-changed = This device's saved record changed while it was connecting. Connect it again from its row.
+add-device-rex-proposal-changed = That address answered as a different Rex server or account than the proposal expected. Nothing was saved.
 # The address is the identity, so it is changed in its own step and checked
 # against the server that answers before anything is saved.
 add-device-rex-change-address = Change address…

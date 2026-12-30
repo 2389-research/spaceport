@@ -7,6 +7,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 mod disable;
 mod forget;
 mod moved;
+mod proposed;
 mod readdress;
 mod resolve;
 

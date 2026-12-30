@@ -24,6 +24,7 @@ mod manage;
 #[cfg(all(target_os = "macos", feature = "integration-test"))]
 mod native;
 mod presets;
+pub(in crate::menu) mod propose;
 mod reopen;
 mod settle;
 mod startup;
@@ -111,6 +112,13 @@ pub(crate) struct Devices {
     /// The saved presets read beside the saved devices, and the preview the
     /// panel draws for the one opened.
     presets: presets::Panel,
+    /// A verified SSH target a local caller proposed, while Add Device holds
+    /// its confirmation and until the request that proposed it reads the answer.
+    proposal: Option<propose::Proposal>,
+    /// The proposal checks a test answers itself: nothing in a test reads
+    /// this machine's saved devices or dials an SSH alias.
+    #[cfg(test)]
+    proposes: Vec<futures_channel::oneshot::Sender<propose::Checked>>,
     /// The preset reads a test answers itself: nothing in a test reads this
     /// machine's preset file or checks what its file system holds.
     #[cfg(test)]
@@ -129,6 +137,8 @@ pub(crate) struct Devices {
 /// One request to open a device: what to open, the saved record it must still
 /// match, and who asked.
 struct Opening {
+    /// The server ID and account a proposal verified before the person accepted.
+    expected: Option<(String, String)>,
     keys: Keys,
     label: String,
     saved: Option<Host>,
@@ -177,6 +187,7 @@ async fn open_rex(
     label: String,
     saved: Option<Host>,
     add: bool,
+    expected: Option<(String, String)>,
     request: Weak<()>,
 ) -> Result<Ready, Refusal> {
     if request.strong_count() == 0 {
@@ -211,6 +222,9 @@ async fn open_rex(
     // The class of this failure is what the doctor reports later.
     let ready = ready.map_err(Refusal::connection)?;
     if add {
+        // The identity that answered now must still be the one the proposal
+        // verified; a changed server is refused before anything is saved.
+        propose::enrollable(&expected, &ready.host)?;
         let _approved = request
             .upgrade()
             .ok_or_else(|| Refusal::new(Failure::Unreachable, fl!("add-device-rex-failed")))?;
@@ -623,6 +637,9 @@ impl SpaceportWindow {
         }
         self.connect_rex(
             Opening {
+                expected: add
+                    .then(|| propose::expectation(cx, self.window_id, &target))
+                    .flatten(),
                 keys,
                 label,
                 saved,
@@ -664,6 +681,7 @@ impl SpaceportWindow {
         let saved_device = opening.saved.is_some();
         let moved = opening.saved.as_ref().is_some_and(Host::moved);
         let Opening {
+            expected,
             keys,
             label,
             saved,
@@ -677,7 +695,10 @@ impl SpaceportWindow {
         let name = label.clone();
         let app = cx.to_async();
         let job = cx.update_global::<Devices, _>(|devices, cx| {
-            devices.start_connect_job(open_rex(target, label, saved, add, ticket.clone()), cx)
+            devices.start_connect_job(
+                open_rex(target, label, saved, add, expected, ticket.clone()),
+                cx,
+            )
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
