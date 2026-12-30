@@ -27,9 +27,10 @@
 //!   because the shape is a function of the clock.
 //! - **A spinning plate is timed the same way.** Orrery's satellite, Silk's
 //!   ribbon and Sprite's creature ask for the corner's frames through the same
-//!   cadence and shed their motion under the same load, so they never repaint
-//!   at the display's own rate. Sprite's folded tab draws no motion, so only its
-//!   expanded plate asks.
+//!   cadence — at PRD §21's linework rate while the load is light (twenty a
+//!   second) — and shed their motion under the same load, so they never
+//!   repaint at the display's own rate. Sprite's folded tab draws no motion,
+//!   so only its expanded plate asks.
 
 use std::time::Duration;
 
@@ -37,10 +38,11 @@ use gpui::{Context, Window};
 use spaceport_settings::Treatment;
 
 use super::SpaceportWindow;
-use crate::identity::degrade::{FRAMES, Level};
+use crate::identity::degrade::{FRAMES, Level, SPIN_FRAMES};
 use crate::identity::display::{Density, Style};
 use crate::identity::handoff;
 use crate::identity::measure::{Placement, Rect};
+use crate::identity::orrery::{self, Sphere};
 
 /// What one frame draws of the corner's travel.
 pub(super) struct Drawn {
@@ -114,10 +116,11 @@ impl SpaceportWindow {
         cx: &mut Context<Self>,
     ) -> Drawn {
         let now = self.identity.now;
-        // A travel in flight, or a spinning plate, is timed here: the gap since
-        // the frame before it is the cost MT-02 sheds decoration by.
+        // A travel in flight, or a spinning plate, is timed here: the time a
+        // frame took beyond the wait the corner asked for is the cost MT-02
+        // sheds decoration by.
         if self.identity.handoff.is_some() || spinning {
-            self.identity.load.observe(now);
+            self.identity.load.observe(now, self.identity.asked);
         }
         let level = self.identity.load.level();
         // The plate keeps asking for its art's frames at the level's cadence
@@ -150,7 +153,7 @@ impl SpaceportWindow {
             }
         }
         if (moving || spinning) && owed {
-            self.ask_for_frame(level, window, cx);
+            self.ask_for_frame(level, moving, window, cx);
         }
         Drawn {
             clip,
@@ -168,12 +171,66 @@ impl SpaceportWindow {
         self.identity.waiting
     }
 
+    /// Has the globe's raster built off the UI thread (MT-02): the orb's
+    /// canvas paints a flat disc until the raster lands and the window then
+    /// draws the globe itself. A key already held or being built asks nothing.
+    pub(super) fn prepare_identity_sphere(
+        &mut self,
+        key: Sphere,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        let painter = window.window_handle().window_id().as_u64();
+        if !orrery::claim(painter, key) {
+            return;
+        }
+        let work = cx.background_executor().spawn(async move {
+            orrery::build(painter, key);
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let _ = work.await;
+            orrery::release(painter, key);
+            let _ = this.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
+    }
+
+    /// The badge's click handler: the keyboard's Enter or Space toggles the
+    /// fold (AX-01), while the pointer's press and release are the window's own
+    /// gesture, so a pointer click arrives with no work to do.
+    pub(super) fn identity_toggle(
+        cx: &mut Context<Self>,
+    ) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static {
+        cx.listener(
+            |this: &mut SpaceportWindow, event: &gpui::ClickEvent, _, cx| {
+                if matches!(event, gpui::ClickEvent::Keyboard(_)) {
+                    this.toggle_identity_size(cx);
+                }
+            },
+        )
+    }
+
+    /// The wait the corner last asked the executor for (MT-02): the cadence
+    /// its next frame is due at.
+    #[cfg(test)]
+    pub(crate) fn identity_asked(&self) -> Duration {
+        self.identity.asked
+    }
+
     /// Asks for the corner's next frame, at the cadence `level` allows: one
     /// frame on the executor per interval, no faster than
-    /// `spaceport_motion::MARK_MAX_FPS` at the full cadence, and through
-    /// `motion::duration` once the cadence is reduced so the window's Slow
-    /// Animations switch stretches that wait as it stretches every other motion.
-    fn ask_for_frame(&mut self, level: Level, window: &Window, cx: &mut Context<Self>) {
+    /// `spaceport_motion::MARK_MAX_FPS` while a travel moves, at [`SPIN_FRAMES`]
+    /// while a plate only spins, and through `motion::duration` once the cadence
+    /// is reduced so the window's Slow Animations switch stretches that wait as
+    /// it stretches every other motion. The wait it asks for is kept so the
+    /// governor can read the next frame's cost against it (MT-02).
+    fn ask_for_frame(
+        &mut self,
+        level: Level,
+        moving: bool,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
         // One delayed frame at a time: a window that drew for another reason is
         // not owed a second.
         if self.identity.waiting {
@@ -182,15 +239,22 @@ impl SpaceportWindow {
         self.identity.waiting = true;
         // At the full cadence the wait is the mark cap's own interval — sixty a
         // second, as every repeating mark is capped — and is not stretched with
-        // the motion clock: Slow Animations slows the art, not the cadence. Once
-        // the cadence is reduced, the wait is stretched with everything else, or
-        // a slowed travel would draw ten frames for every one the reduced
-        // cadence asks for.
-        let delay = if level.interval() == FRAMES {
+        // the motion clock: Slow Animations slows the art, not the cadence. A
+        // plate that only spins asks at PRD §21's linework rate instead. Once
+        // the cadence is reduced the wait is the level's own, stretched with
+        // everything else, or a slowed travel would draw ten frames for every
+        // one the reduced cadence asks for.
+        let wait = if moving {
+            level.interval()
+        } else {
+            SPIN_FRAMES
+        };
+        let delay = if wait == FRAMES {
             Duration::from_secs_f32(1. / spaceport_motion::MARK_MAX_FPS)
         } else {
-            crate::motion::duration(level.interval())
+            crate::motion::duration(wait)
         };
+        self.identity.asked = delay;
         cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(delay).await;
             let _ = this.update(cx, |this, cx| {

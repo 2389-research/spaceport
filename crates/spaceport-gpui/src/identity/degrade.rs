@@ -37,7 +37,6 @@ pub(crate) const SLOW_FRAMES: Duration = Duration::from_millis(50);
 /// The frame gap past which a 30-a-second picture is not being delivered, so the
 /// trail behind the edge goes first.
 pub(super) const TRAIL_GAP: Duration = Duration::from_millis(34);
-
 /// The gap past which the cadence drops to [`SLOW_FRAMES`].
 pub(super) const CADENCE_GAP: Duration = Duration::from_millis(50);
 
@@ -48,6 +47,12 @@ pub(super) const FREEZE_GAP: Duration = Duration::from_millis(100);
 /// The gap past which the plate takes the theme's own opaque surface instead of
 /// the session's material (VS-06's substitute).
 pub(super) const MATERIAL_GAP: Duration = Duration::from_millis(250);
+
+/// The soonest a plate's own art asks for its next frame: twenty a second.
+/// PRD §21 caps continuous decorative motion at thirty a second and prefers
+/// twelve to twenty for pixels and linework, which Orrery's rings, trail and
+/// satellite are.
+pub(crate) const SPIN_FRAMES: Duration = Duration::from_millis(50);
 
 /// How many heavy frames in a row shed one rung.
 pub(super) const HEAVY: u32 = 3;
@@ -155,10 +160,16 @@ impl Governor {
         self.level
     }
 
-    /// One frame of the handoff, at the instant it was drawn: the gap since the
-    /// frame before it is the load this frame saw. The first frame of a travel
-    /// has no frame before it in that travel, so it times nothing.
-    pub(crate) fn observe(&mut self, now: Instant) {
+    /// One frame of the handoff, at the instant it was drawn and after `asked`,
+    /// the wait the corner had scheduled for it: the time the frame took
+    /// beyond that wait is the load this frame saw. A wait the corner chose
+    /// itself — the reduced cadence's own interval, or a spinning plate's
+    /// [`SPIN_FRAMES`] — is never read as load, and a reduced cadence can
+    /// reclaim its rung again.
+    ///
+    /// The first frame of a travel has no frame before it in that travel, so it
+    /// times nothing.
+    pub(crate) fn observe(&mut self, now: Instant, asked: Duration) {
         let Some(last) = self.last.replace(now) else {
             return;
         };
@@ -168,14 +179,15 @@ impl Governor {
         if gap.is_zero() {
             return;
         }
-        if let Some(next) = self.level.shed().filter(|next| gap >= threshold(*next)) {
+        let cost = gap.saturating_sub(asked);
+        if let Some(next) = self.level.shed().filter(|next| cost >= budget(*next)) {
             self.light = 0;
             self.heavy = self.heavy.saturating_add(1);
             if self.heavy >= HEAVY {
                 self.level = next;
                 self.heavy = 0;
             }
-        } else if self.level != Level::Full && gap < threshold(self.level) {
+        } else if self.level != Level::Full && cost < budget(self.level) {
             self.heavy = 0;
             self.light = self.light.saturating_add(1);
             if self.light >= LIGHT
@@ -216,4 +228,11 @@ impl Governor {
 /// caller asking for one is asking about a rung that is shed.
 fn threshold(level: Level) -> Duration {
     level.gap().unwrap_or(Duration::MAX)
+}
+
+/// What one of `level`'s frames may cost beyond the wait the corner asked for:
+/// the gap [`threshold`] names for it, less the full cadence's own wait
+/// [`FRAMES`]. A frame's load is what it took, not the time it waited for.
+fn budget(level: Level) -> Duration {
+    threshold(level).saturating_sub(FRAMES)
 }

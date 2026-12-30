@@ -56,7 +56,7 @@ use crate::identity::{
     handoff::Handoff,
     label::{self, Label, Source, Words},
     measure::{self, Placement, Rect},
-    owner,
+    orrery, owner,
     paint::{self, Ink},
     state::{self, Claim, Commit, Connection, Corner, FrameProof, Shown, Signals},
 };
@@ -91,6 +91,9 @@ pub(crate) struct Identity {
     allocator: Allocator,
     /// Whether the last drawn claim allowed the art to animate (ID-05, AX-02).
     animates: bool,
+    /// The wait the corner last asked the executor for before its next frame,
+    /// which the governor reads a frame's cost against (MT-02).
+    asked: std::time::Duration,
     /// The owner the corner last committed its mark to, which a held corner
     /// shows in place of a destination it no longer has.
     bound: Option<Owner>,
@@ -141,6 +144,7 @@ impl Default for Identity {
         Self {
             allocator: Allocator::new(),
             animates: false,
+            asked: std::time::Duration::ZERO,
             bound: None,
             control: gesture::Control::default(),
             current: None,
@@ -288,9 +292,7 @@ impl SpaceportWindow {
             window,
             cx,
         );
-        // The rung a release in hand is measured against, which a resize
-        // remeasures and a travel does not: the travel cuts the same plate's
-        // shape, so a press made during one still lands (PRD §06, MT-01).
+        // The rung a release in hand is measured against (PRD §06, MT-01).
         self.identity.current = Some(placement.clone());
         if covered {
             return None;
@@ -308,15 +310,9 @@ impl SpaceportWindow {
         let status = wording::focused_status(self);
         let label = wording::accessible_name(&placement, status.as_deref());
         let expanded = placement.display.density == Density::Expanded;
-        let ring = paint::focus_ring(&self.theme, paint::reading(&placement, &ink).ground);
-        let toggle = cx.listener(|this: &mut SpaceportWindow, event: &ClickEvent, _, cx| {
-            // The pointer's press and release are the window's own gesture
-            // (identity_mouse_up); the control's click is the keyboard's
-            // Enter or Space (AX-01).
-            if matches!(event, ClickEvent::Keyboard(_)) {
-                this.toggle_identity_size(cx);
-            }
-        });
+        let reading = paint::reading(&placement, &ink);
+        let ring = paint::focus_ring(&self.theme, reading.ground);
+        let toggle = Self::identity_toggle(cx);
         let badge = paint::badge(&drawn.copy, Some(drawn.clip), &drawn.trail, &ink)
             .role(gpui::Role::Button)
             .aria_label(label)
@@ -325,6 +321,9 @@ impl SpaceportWindow {
         let badge =
             self.chrome_stop_ring(crate::window::chrome_focus::Region::Identity, badge, ring);
         let tooltip = self.identity_tooltip(&placement, self.identity.now);
+        if let Some(key) = orrery::sphere_key(&placement, reading, drawn.clip) {
+            self.prepare_identity_sphere(key, window, cx);
+        }
         Some((
             drawn.plate(),
             div()

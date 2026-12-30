@@ -13,9 +13,8 @@
 //! store is charged to [`cache::Budget`] in the raster's own bytes, CPU and GPU
 //! alike (MT-02), and [`clear`] empties it.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-use std::sync::Arc;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use gpui::RenderImage;
 use image::RgbaImage;
@@ -174,45 +173,87 @@ pub(crate) struct Sphere {
     pub(crate) side: u16,
 }
 
-thread_local! {
-    /// The spheres this thread paints with, and the budget they are charged to.
-    static SPHERES: RefCell<Spheres> = RefCell::default();
+/// The process's sphere store: one for every thread, because the raster is
+/// built on the background executor and painted on the UI thread.
+fn spheres() -> &'static Mutex<Spheres> {
+    static SPHERES: OnceLock<Mutex<Spheres>> = OnceLock::new();
+    SPHERES.get_or_init(|| Mutex::new(Spheres::default()))
 }
 
-/// One thread's cached spheres: the budget accounting, and the spheres it holds.
+/// The spheres the windows hold: the budget they are charged to, and the
+/// spheres themselves.
 #[derive(Default)]
 struct Spheres {
     /// Which window holds what, and what it costs.
     budget: Budget<Sphere>,
+    /// The rasters being built off the UI thread right now, so one raster is
+    /// built once however many frames see it missing.
+    building: HashSet<(u64, Sphere)>,
     /// The spheres themselves, by the window that paints them and their key.
     held: HashMap<(u64, Sphere), Arc<RenderImage>>,
 }
 
-/// The shaded sphere for `window`, built once from the sheet's formula and held
-/// while both of [`super::cache`]'s ceilings allow it (PRD §28, MT-02).
+/// Whether this call starts the build of `key` for `window`, answering `false`
+/// when the sphere is held already or another frame is building it: the window
+/// claims a raster before handing it to the background executor, so a missing
+/// raster is built once and not once per frame that misses it.
+pub(crate) fn claim(window: u64, key: Sphere) -> bool {
+    let mut spheres = spheres().lock().unwrap_or_else(|held| held.into_inner());
+    if spheres.held.contains_key(&(window, key)) {
+        return false;
+    }
+    spheres.building.insert((window, key))
+}
+
+/// Ends the claim [`claim`] took, once the build has landed or failed: a later
+/// miss of the same key may claim it again.
+pub(crate) fn release(window: u64, key: Sphere) {
+    spheres()
+        .lock()
+        .unwrap_or_else(|held| held.into_inner())
+        .building
+        .remove(&(window, key));
+}
+
+/// The sphere held for `window` and `key`, if one is: touches it so the cache
+/// keeps what the window paints, and builds nothing. A paint callback renders
+/// from prepared state only (MT-02), so a miss answers `None` and [`build`] is
+/// what fills it, off the UI thread.
+pub(crate) fn cached(window: u64, key: Sphere) -> Option<Arc<RenderImage>> {
+    let mut spheres = spheres().lock().unwrap_or_else(|held| held.into_inner());
+    if spheres.budget.touch(window, &key) {
+        return spheres.held.get(&(window, key)).cloned();
+    }
+    None
+}
+
+/// Builds `key`'s raster from the sheet's formula and holds it for `window`
+/// while both of [`super::cache`]'s ceilings allow it (PRD §28, MT-02): what
+/// the background executor runs for the miss [`cached`] answered.
+pub(crate) fn build(window: u64, key: Sphere) -> Arc<RenderImage> {
+    let built = Arc::new(texture(shaded_sphere(
+        u32::from(key.side),
+        key.detail,
+        key.bands,
+        key.form,
+    )));
+    let mut spheres = spheres().lock().unwrap_or_else(|held| held.into_inner());
+    let charged = spheres.budget.charge(window, key, cost(key));
+    for (window, gone) in charged.dropped {
+        spheres.held.remove(&(window, gone));
+    }
+    if charged.held {
+        spheres.held.insert((window, key), built.clone());
+    }
+    built
+}
+
+/// The shaded sphere for `window`: the one held, or one built now. A window
+/// paints through [`cached`] and fills a miss through [`build`]; this one-step
+/// form is what a test asks for.
+#[cfg(test)]
 pub(crate) fn raster(window: u64, key: Sphere) -> Arc<RenderImage> {
-    SPHERES.with(|spheres| {
-        let mut spheres = spheres.borrow_mut();
-        if spheres.budget.touch(window, &key)
-            && let Some(held) = spheres.held.get(&(window, key))
-        {
-            return held.clone();
-        }
-        let built = Arc::new(texture(shaded_sphere(
-            u32::from(key.side),
-            key.detail,
-            key.bands,
-            key.form,
-        )));
-        let charged = spheres.budget.charge(window, key, cost(key));
-        for (window, gone) in charged.dropped {
-            spheres.held.remove(&(window, gone));
-        }
-        if charged.held {
-            spheres.held.insert((window, key), built.clone());
-        }
-        built
-    })
+    cached(window, key).unwrap_or_else(|| build(window, key))
 }
 
 /// What holding one sphere costs: the raster's own buffer and the texture the
@@ -234,15 +275,20 @@ fn texture(mut pixels: RgbaImage) -> RenderImage {
     RenderImage::new(vec![image::Frame::new(pixels)])
 }
 
-/// Forgets every sphere this thread holds, so a store that has grown under a
+/// Forgets every sphere the process holds, so a store that has grown under a
 /// long session starts again from nothing.
 #[cfg(test)]
 pub(crate) fn clear() {
-    SPHERES.with(|spheres| *spheres.borrow_mut() = Spheres::default());
+    let mut spheres = spheres().lock().unwrap_or_else(|held| held.into_inner());
+    *spheres = Spheres::default();
 }
 
-/// How many spheres this thread holds: the bounded store's own count.
+/// How many spheres the store holds: its own count.
 #[cfg(test)]
 pub(crate) fn held() -> usize {
-    SPHERES.with(|spheres| spheres.borrow().held.len())
+    spheres()
+        .lock()
+        .unwrap_or_else(|held| held.into_inner())
+        .held
+        .len()
 }

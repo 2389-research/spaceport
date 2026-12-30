@@ -241,12 +241,20 @@ fn the_orrery_satellites_frames_feed_the_governor_and_stop_when_frozen(cx: &mut 
         view.read_with(cx, |view, _| view.identity_waiting()),
         "the corner owes the satellite its next frame"
     );
-    // A spinning plate's frames are timed like a travel's: gaps past each rung's
-    // threshold shed it one rung at a time, down to frozen.
+    // A spinning plate asks at PRD §21's linework cadence — one frame per
+    // SPIN_FRAMES — never the mark's sixty a second.
+    use crate::identity::degrade::SPIN_FRAMES;
+    let asked = view.read_with(cx, |view, _| view.identity_asked());
+    assert!(
+        asked <= SPIN_FRAMES && SPIN_FRAMES - asked <= Duration::from_micros(1),
+        "a working Orrery asks at the linework cadence: {asked:?}"
+    );
+    // Its frames are timed by what they cost beyond that wait: a frame that
+    // took past each rung's budget sheds it one rung at a time, down to frozen.
     let mut rungs = vec![level(&view, cx)];
-    for gap in [60_u64, 120] {
+    for cost in [20_u64, 40, 100] {
         for _ in 0..12 {
-            advance(&view, Duration::from_millis(gap), cx);
+            advance(&view, SPIN_FRAMES + Duration::from_millis(cost), cx);
             let now = level(&view, cx);
             if rungs.last() != Some(&now) {
                 rungs.push(now);

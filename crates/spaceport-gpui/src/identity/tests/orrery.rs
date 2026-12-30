@@ -766,7 +766,9 @@ fn the_sphere_store_is_bounded_and_clears() {
         "the store grew past its entry ceiling: {held}"
     );
     assert!(orrery::held() <= crate::identity::cache::ENTRIES);
-    // A key used twice is charged once and rebuilds nothing.
+    // A key used twice is charged once and rebuilds nothing: the store is the
+    // process's, so another test's spheres may be held beside this one and the
+    // checks here are the allocation and the ceilings, not an exact count.
     let key = orrery::Sphere {
         bands: orrery::bands(deep(0, ColorMode::Full, &theme)),
         detail: 1_441_777_707,
@@ -774,13 +776,17 @@ fn the_sphere_store_is_bounded_and_clears() {
         side: 8,
     };
     let once = orrery::raster(window, key);
-    let before = orrery::held();
     let twice = orrery::raster(window, key);
     assert!(Arc::ptr_eq(&once, &twice), "the second use is the held one");
-    assert_eq!(orrery::held(), before, "a repeated key adds no entry");
-    // Clearing empties the store.
+    assert!(orrery::held() <= crate::identity::cache::ENTRIES);
+    // Clearing empties the store: the same key builds again rather than
+    // answering the raster that was held before it.
     orrery::clear();
-    assert_eq!(orrery::held(), 0, "the store starts again from nothing");
+    let again = orrery::raster(window, key);
+    assert!(
+        !Arc::ptr_eq(&once, &again),
+        "the store starts again from nothing"
+    );
 }
 
 /// The production path picks the deep field for Orrery on both themes, and the
