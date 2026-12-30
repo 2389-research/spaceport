@@ -17,6 +17,7 @@ use spaceport_client::{
     protocol::{ClientMessage as HerdrMessage, ClientPaneInputEvent},
 };
 
+mod controls;
 mod keys;
 mod notices;
 mod refresh;
