@@ -229,6 +229,22 @@ impl RexFixture {
     /// Start this fixture's server and wait until it serves the socket. A fresh
     /// fixture is asked not to restore a previous run's state.
     pub fn start(&mut self) {
+        self.start_with("--restore=false");
+    }
+
+    /// Start this fixture's server so it saves the state it holds when it stops
+    /// cleanly, and restores the state an earlier server on this root saved.
+    ///
+    /// An isolated server started with `--restore=true` writes a snapshot on a
+    /// clean stop and starts the saved blocks again on the next start; a server
+    /// started with `--restore=false` neither loads nor saves one.
+    pub fn start_restoring(&mut self) {
+        self.start_with("--restore=true");
+    }
+
+    /// The one place that starts a server, so `--restore` is the only difference
+    /// between a fresh fixture and a restoring one.
+    fn start_with(&mut self, restore: &str) {
         assert!(self.running.is_none(), "the fixture is already running");
         let binary = rex_binary();
         let version = self.binary_version(&binary);
@@ -239,7 +255,7 @@ impl RexFixture {
             .arg(self.socket())
             .arg("--state-dir")
             .arg(self.dir.join("state"))
-            .args(["--restore=false", "--no-fs", "--config"])
+            .args([restore, "--no-fs", "--config"])
             .arg(self.config())
             .spawn()
             .unwrap();

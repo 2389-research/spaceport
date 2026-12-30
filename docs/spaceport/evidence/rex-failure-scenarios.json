@@ -302,8 +302,18 @@
       "kind": "live",
       "command": "SPACEPORT_REX_TEST_BINARY=/absolute/path/to/rex cargo test --locked -p spaceport-rex-client --all-features --test rex_fixture -- --exact --ignored restarting_the_fixture_reconciles_the_sessions_it_holds --nocapture",
       "proofs": [],
-      "reason": "Needs a Rex binary named by SPACEPORT_REX_TEST_BINARY on a disposable fixture. The no-restore live half passed on lab-rex (Ubuntu 24.04, Linux x86_64) over the local Unix socket on 2026-12-30 (evidence/lab-rex-gate-20261230.md); the test stays ignored and the --restore=true half is not built yet.",
+      "reason": "Needs a Rex binary named by SPACEPORT_REX_TEST_BINARY on a disposable fixture. The no-restore live half passed on lab-rex (Ubuntu 24.04, Linux x86_64) over the local Unix socket on 2026-12-30 (evidence/lab-rex-gate-20261230.md); the test stays ignored. The --restore=true half is built as fixture-restart-restore.",
       "expect": "After the fixture restarts, the client ends the old observation, targets no stale session, and lists only the session it asked the restarted server for."
+    },
+    {
+      "id": "fixture-restart-restore",
+      "rx": ["RX17", "RX19"],
+      "channel": "control",
+      "kind": "live",
+      "command": "SPACEPORT_REX_TEST_BINARY=/absolute/path/to/rex cargo test --locked -p spaceport-rex-client --all-features --test rex_fixture -- --exact --ignored restoring_the_fixture_reuses_the_saved_session_and_block_ids --nocapture",
+      "proofs": [],
+      "reason": "Needs a Rex binary named by SPACEPORT_REX_TEST_BINARY on a disposable fixture. Passed on lab-rex (Ubuntu 24.04, Linux x86_64, rex 1.0.1) over the local Unix socket on 2026-12-30 (evidence/lab-rex-restore-20261230.md); the test stays ignored.",
+      "expect": "A clean stop with --restore=true saves the session, and the next server on the same root restores the saved session and block under the same IDs while the restart changes the instance identity."
     },
     {
       "id": "pane-taken-by-second-client",

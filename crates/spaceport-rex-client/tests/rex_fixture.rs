@@ -157,6 +157,65 @@ fn restarting_the_fixture_reconciles_the_sessions_it_holds() {
 
 #[test]
 #[ignore = "requires SPACEPORT_REX_TEST_BINARY naming a disposable rex server"]
+fn restoring_the_fixture_reuses_the_saved_session_and_block_ids() {
+    let pending = Arc::new(());
+    let mut fixture = RexFixture::new();
+    fixture.start_restoring();
+    eprintln!("{}", fixture.scenario().line());
+    eprintln!("private fixture dir={}", fixture.dir.display());
+
+    // A fresh fixture lists nothing; one creation is the session a clean stop
+    // saves and the next start restores.
+    let (sessions, pin) = observe(&fixture, &pending);
+    assert!(sessions.is_empty(), "a fresh fixture listed {sessions:?}");
+    let created = create(&fixture, &pin, "kept");
+    let (sessions, _) = observe(&fixture, &pending);
+    assert_eq!(
+        sessions,
+        vec![(created.session_id.clone(), vec![created.block_id.clone()])],
+        "the created session must be listed once with the one block it asked for"
+    );
+
+    // A clean stop saves the session; the next server on the same root restores
+    // it, and the restart changes the instance identity.
+    fixture.stop();
+    fixture.start_restoring();
+    let (after, restored) = observe(&fixture, &pending);
+    eprintln!("sessions_after_restore={}", after.len());
+    eprintln!(
+        "blocks_after_restore={}",
+        after.iter().map(|(_, blocks)| blocks.len()).sum::<usize>()
+    );
+    assert_ne!(
+        restored, pin,
+        "a restart must change the verified identity, so no request is repeated across it"
+    );
+    assert_eq!(
+        after,
+        vec![(created.session_id.clone(), vec![created.block_id.clone()])],
+        "the restored server must hold the one saved session and block, under the same IDs"
+    );
+
+    // The restored session is live: one more creation adds exactly one session
+    // beside it, and two connections agree on both.
+    let added = create(&fixture, &restored, "added");
+    let (sessions, _) = observe(&fixture, &pending);
+    assert_eq!(
+        sessions.len(),
+        2,
+        "the restored session and one new one, listed {sessions:?}"
+    );
+    assert!(sessions.contains(&(created.session_id.clone(), vec![created.block_id.clone()])));
+    assert!(sessions.contains(&(added.session_id.clone(), vec![added.block_id.clone()])));
+    let (independent, _) = observe(&fixture, &pending);
+    assert_eq!(
+        independent, sessions,
+        "two connections must agree on the roster after the restore"
+    );
+}
+
+#[test]
+#[ignore = "requires SPACEPORT_REX_TEST_BINARY naming a disposable rex server"]
 fn ending_one_workspace_leaves_the_other_running() {
     let pending = Arc::new(());
     let mut fixture = RexFixture::new();
