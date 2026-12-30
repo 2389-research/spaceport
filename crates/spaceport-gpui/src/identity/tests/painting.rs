@@ -2,7 +2,7 @@
 // ABOUTME: A GPUI test: the shaped width is the window's, so the model stays pinned headless.
 use super::*;
 
-use crate::identity::waybill;
+use crate::identity::{orrery, waybill};
 use crate::window::identity::shaped;
 use display::{Density, Role};
 use fixtures::{FIRST, commit};
@@ -19,6 +19,8 @@ const TEXT_SIZE: f32 = 12.;
 /// One badge on an empty plate, drawn where the measure step placed it, in one
 /// colour mode.
 struct Badge {
+    /// Whether the treatment's own motion runs this frame (ID-05, MT-02).
+    animates: bool,
     color_mode: ColorMode,
     placement: measure::Placement,
 }
@@ -35,6 +37,7 @@ impl Render for Badge {
             theme: &theme,
             opaque: false,
             tint: Tint::Theme,
+            animates: self.animates,
         };
         div()
             .relative()
@@ -75,6 +78,7 @@ fn both_densities_draw_inside_the_plate_they_measured(cx: &mut TestAppContext) {
             )
             .unwrap();
             Badge {
+                animates: false,
                 color_mode: ColorMode::Full,
                 placement,
             }
@@ -163,6 +167,7 @@ fn mono_draws_the_same_mark_box_and_sign(cx: &mut TestAppContext) {
                 )
                 .unwrap();
                 Badge {
+                    animates: false,
                     color_mode,
                     placement,
                 }
@@ -245,6 +250,7 @@ fn draw_waybill(cx: &mut TestAppContext, identity: state::Commit, density: Densi
         )
         .unwrap();
         Badge {
+            animates: false,
             color_mode: ColorMode::Full,
             placement,
         }
@@ -384,6 +390,7 @@ fn assert_waybill_empty_slot(cx: &mut TestAppContext, treatment: Treatment) {
         )
         .unwrap();
         Badge {
+            animates: false,
             color_mode: ColorMode::Full,
             placement,
         }
@@ -422,6 +429,7 @@ fn assert_symbol_box_not_tiled(
             theme: &theme,
             opaque: false,
             tint: Tint::Theme,
+            animates: false,
         };
         paint::reading(placed, &ink).stock
     };
@@ -470,4 +478,224 @@ fn waybill_draws_the_reverse_block_and_rails_and_rules(cx: &mut TestAppContext) 
             draw_waybill(cx, identity, density);
         }
     }
+}
+
+/// Orrery in the real painter: the measured dark sky, the orb box at the mask,
+/// the sky and ring layers, and the words 143 px past the nose at both sizes.
+#[gpui::test]
+fn orrery_draws_the_sky_the_orb_and_the_rings(cx: &mut TestAppContext) {
+    let treatment = Treatment::new(3).unwrap();
+    for density in [Density::Expanded, Density::Tab] {
+        let identity = commit(FIRST, "Sidebar rewrite", "tinyboi", Some(1), Some("KJ"))
+            .at_treatment(treatment);
+        check_orrery(cx, identity, density);
+    }
+    assert_orrery_empty_slot(cx, treatment);
+}
+
+/// Draws one Orrery badge at `density` in `color_mode`, answering the placement,
+/// the plate the window painted and the context its window is drawn in.
+fn draw_orrery(
+    cx: &mut TestAppContext,
+    identity: state::Commit,
+    density: Density,
+    color_mode: ColorMode,
+    animates: bool,
+) -> (&mut VisualTestContext, measure::Placement, Bounds<Pixels>) {
+    let usable = Rect::new(0., 0., 800., 600.);
+    let (view, cx) = cx.add_window_view(move |window, _| {
+        let config = crate::config::Config::default();
+        let run = |role: Role, text: &str, at: f32| shaped(window, &config, role, text, at);
+        let placement = place(
+            &identity,
+            &Inputs {
+                advance: &run,
+                obstacles: &[],
+                rtl: false,
+                start: density,
+                text_size: TEXT_SIZE,
+                usable,
+            },
+        )
+        .unwrap();
+        Badge {
+            animates,
+            color_mode,
+            placement,
+        }
+    });
+    cx.simulate_resize(size(px(800.), px(600.)));
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let placed = view.read_with(cx, |badge, _| badge.placement.clone());
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .unwrap_or_else(|| panic!("{density:?}: no plate is drawn"));
+    (cx, placed, plate)
+}
+
+/// The Orrery plate, its orb box and its art layers at `density`.
+fn check_orrery(cx: &mut TestAppContext, identity: state::Commit, density: Density) {
+    let (cx, placed, plate) = draw_orrery(cx, identity, density, ColorMode::Full, false);
+    let close = |left: Pixels, right: f32| (f32::from(left) - right).abs() <= 0.5;
+    assert!(close(plate.left(), placed.rect.left), "{density:?}");
+    assert!(close(plate.top(), placed.rect.top), "{density:?}");
+    assert!(close(plate.size.width, placed.rect.width()), "{density:?}");
+    assert!(
+        close(plate.size.height, placed.rect.height()),
+        "{density:?}"
+    );
+    // The orb's box is the mask the measure step returned, inside the plate's
+    // 1 px border.
+    const BORDER: f32 = 1.;
+    let mark = cx
+        .debug_bounds("identity-mark")
+        .unwrap_or_else(|| panic!("{density:?}: no orb box is drawn"));
+    assert_eq!(mark.size.width, px(placed.mask.width()), "{density:?}");
+    assert_eq!(mark.size.height, px(placed.mask.height()), "{density:?}");
+    assert!(
+        close(mark.left(), placed.mask.left + BORDER),
+        "{density:?}: {mark:?} against {:?}",
+        placed.mask
+    );
+    assert!(
+        close(mark.top(), placed.mask.top + BORDER),
+        "{density:?}: {mark:?} against {:?}",
+        placed.mask
+    );
+    assert!(mark.left() >= plate.left() && mark.right() <= plate.right());
+    // The globe is painted inside that box, and the sky and ring layers cover
+    // the plate inside its border.
+    let orb = cx
+        .debug_bounds("identity-orb")
+        .unwrap_or_else(|| panic!("{density:?}: the globe is not drawn"));
+    assert!(orb.left() >= mark.left() && orb.right() <= mark.right());
+    assert!(orb.top() >= mark.top() && orb.bottom() <= mark.bottom());
+    for selector in ["identity-orrery", "identity-orrery-rings"] {
+        let layer = cx
+            .debug_bounds(selector)
+            .unwrap_or_else(|| panic!("{density:?}: {selector} is not drawn"));
+        assert_eq!(layer.size.width, plate.size.width - px(2.), "{selector}");
+        assert_eq!(layer.size.height, plate.size.height - px(2.), "{selector}");
+    }
+    assert!(
+        cx.debug_bounds("identity-stub").is_none(),
+        "Orrery draws no stub"
+    );
+    // Every part the measure step fitted is drawn, inside the plate and past
+    // the 143 px art zone in the expanded plate.
+    for part in &placed.display.line {
+        let selector = selector(part.role);
+        let drawn = cx
+            .debug_bounds(selector)
+            .unwrap_or_else(|| panic!("{density:?}: {selector} is not drawn"));
+        assert!(drawn.left() >= plate.left() && drawn.right() <= plate.right());
+        assert!(drawn.top() >= plate.top() && drawn.bottom() <= plate.bottom());
+        if density == Density::Expanded {
+            assert!(
+                f32::from(drawn.left()) >= placed.rect.left + orrery::TEXT_LEAD,
+                "{selector} at {drawn:?} stands in the art zone"
+            );
+        }
+    }
+    if density == Density::Expanded {
+        let project = cx
+            .debug_bounds("identity-project")
+            .expect("the expanded sky draws its project line");
+        assert!(project.right() <= plate.right());
+        assert!(
+            f32::from(project.left()) >= placed.rect.left + orrery::TEXT_LEAD,
+            "the project line stands in the art zone"
+        );
+    } else {
+        let ordinal = cx
+            .debug_bounds("identity-ordinal")
+            .expect("the tab keeps its literal ordinal in the line");
+        assert!(ordinal.left() >= mark.right(), "the words clear the orb");
+    }
+}
+
+/// One colour mode's drawn Orrery: the plate, the orb box and the sky layer.
+type DrawnOrrery = (ColorMode, Bounds<Pixels>, Bounds<Pixels>, Bounds<Pixels>);
+
+/// The colour modes re-derive the plate's material and move nothing structural:
+/// the plate, the orb box, the globe and the layers stand where they did.
+#[gpui::test]
+fn orrery_draws_the_same_geometry_in_every_colour_mode(cx: &mut TestAppContext) {
+    let treatment = Treatment::new(3).unwrap();
+    let mut drawn: Vec<DrawnOrrery> = Vec::new();
+    for mode in [ColorMode::Full, ColorMode::Monochrome, ColorMode::Tinted] {
+        let identity = commit(FIRST, "Sidebar rewrite", "tinyboi", Some(1), Some("KJ"))
+            .at_treatment(treatment);
+        let (cx, placed, plate) = draw_orrery(cx, identity, Density::Expanded, mode, false);
+        let mark = cx
+            .debug_bounds("identity-mark")
+            .unwrap_or_else(|| panic!("{mode:?}: no orb box is drawn"));
+        let sky = cx
+            .debug_bounds("identity-orrery")
+            .unwrap_or_else(|| panic!("{mode:?}: no sky is drawn"));
+        assert_eq!(mark.size.width, px(placed.mask.width()), "{mode:?}");
+        drawn.push((mode, plate, mark, sky));
+    }
+    for mode in [ColorMode::Monochrome, ColorMode::Tinted] {
+        let found = |want: ColorMode| {
+            drawn
+                .iter()
+                .find(|(mode, ..)| *mode == want)
+                .map(|(_, plate, mark, sky)| (*plate, *mark, *sky))
+                .unwrap()
+        };
+        let (full_plate, full_mark, full_sky) = found(ColorMode::Full);
+        let (plate, mark, sky) = found(mode);
+        assert_eq!(plate, full_plate, "{mode:?}");
+        assert_eq!(mark, full_mark, "{mode:?}");
+        assert_eq!(sky, full_sky, "{mode:?}");
+    }
+}
+
+/// The plate's own canvases ask for no frame of their own: the corner schedules
+/// the satellite's frames at the cadence MT-02 allows, as it does a travel's
+/// (pinned in `window/tests/identity.rs`).
+#[gpui::test]
+fn an_orrery_canvas_asks_for_no_frame_of_its_own(cx: &mut TestAppContext) {
+    let treatment = Treatment::new(3).unwrap();
+    let identity =
+        commit(FIRST, "Sidebar rewrite", "tinyboi", Some(1), Some("KJ")).at_treatment(treatment);
+    for animates in [false, true] {
+        let (cx, _, _) = draw_orrery(
+            cx,
+            identity.clone(),
+            Density::Expanded,
+            ColorMode::Full,
+            animates,
+        );
+        let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+        assert_eq!(
+            asked, 0,
+            "animates={animates}: a canvas asks for no frame of its own"
+        );
+    }
+}
+
+/// A workspace that holds every slot has no accepted dye: the plate and its
+/// words stay, the orb box is measured, and no sky, globe or ring is drawn.
+fn assert_orrery_empty_slot(cx: &mut TestAppContext, treatment: Treatment) {
+    let mut identity =
+        commit(FIRST, "Sidebar rewrite", "tinyboi", Some(1), Some("KJ")).at_treatment(treatment);
+    identity.art = state::Art::of(&identity.owner, None, treatment);
+    identity.slot = None;
+    let (cx, _, _) = draw_orrery(cx, identity, Density::Expanded, ColorMode::Full, false);
+    assert!(
+        cx.debug_bounds("identity-mark").is_some(),
+        "the orb box is still measured"
+    );
+    assert!(
+        cx.debug_bounds("identity-orb").is_none(),
+        "no accepted slot draws no globe"
+    );
+    assert!(
+        cx.debug_bounds("identity-orrery").is_none(),
+        "no accepted slot seeds no star field"
+    );
+    assert!(cx.debug_bounds("identity-orrery-rings").is_none());
+    assert!(cx.debug_bounds("identity-host").is_some());
 }

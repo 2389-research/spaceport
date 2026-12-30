@@ -18,6 +18,7 @@ mod labels;
 mod marks;
 mod matrix;
 mod measuring;
+mod orrery;
 mod owners;
 mod painting;
 mod qa20;

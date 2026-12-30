@@ -19,16 +19,24 @@
 //! - **Reduced motion, an inactive window and a frozen level draw the
 //!   destination**, so nothing moves where the reader or the OS asked it not to.
 //! - **The corner asks for its own frames, at the cadence the level allows.**
-//!   At the full cadence that is the next frame; at the reduced one it is a
-//!   frame on the executor after that interval (through `motion::duration`, so
-//!   Slow Animations stretches it), so the travel is drawn twenty times a second
-//!   rather than at whatever the display offers. A frame that arrives late skips
-//!   the ticks it missed, because the shape is a function of the clock.
+//!   At the full cadence it asks for one frame on the executor every mark
+//!   interval — no faster than `MARK_MAX_FPS` — and at the reduced one after
+//!   that interval through `motion::duration`, so Slow Animations stretches it,
+//!   so the travel is drawn twenty times a second rather than at whatever the
+//!   display offers. A frame that arrives late skips the ticks it missed,
+//!   because the shape is a function of the clock.
+//! - **A spinning plate is timed the same way.** Orrery's satellite asks for
+//!   the corner's frames through the same cadence and sheds its motion under the
+//!   same load, so it never repaints at the display's own rate.
+
+use std::time::Duration;
 
 use gpui::{Context, Window};
+use spaceport_settings::Treatment;
 
 use super::SpaceportWindow;
 use crate::identity::degrade::{FRAMES, Level};
+use crate::identity::display::Style;
 use crate::identity::handoff;
 use crate::identity::measure::{Placement, Rect};
 
@@ -61,30 +69,46 @@ impl super::Identity {
     /// frames until the next one.
     pub(super) fn rest(&mut self) {
         self.handoff = None;
+        self.spinning = false;
         self.load.settle();
     }
 }
 
 impl SpaceportWindow {
+    /// Whether the plate's own art runs this frame: Orrery's satellite moves
+    /// for a working agent in the active window when the plate has a dyed slot
+    /// to draw it from, and asks for the corner's frames as a travel does
+    /// (ID-05, MT-02, PRD §28).
+    pub(crate) fn identity_spinning(&self, treatment: Treatment, art: bool, covered: bool) -> bool {
+        self.identity.animates && !covered && art && Style::of(treatment) == Style::Orrery
+    }
+
     /// Steps the corner's travel on for the frame being drawn, answering the
     /// plate to paint. `animate` is false where the corner may not move at all:
     /// reduced motion, or a window the reader is not looking at. `owed` is
     /// whether the corner owes its next frame: a covered badge owes none.
+    /// `spinning` is whether the plate's own art runs this frame (Orrery's
+    /// satellite), which asks for frames and times the load as a travel does.
     pub(super) fn step_identity_handoff(
         &mut self,
         target: &Placement,
         animate: bool,
         owed: bool,
+        spinning: bool,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Drawn {
         let now = self.identity.now;
-        // A travel in flight is timed here: the gap since the frame before it is
-        // the cost MT-02 sheds decoration by.
-        if self.identity.handoff.is_some() {
+        // A travel in flight, or a spinning plate, is timed here: the gap since
+        // the frame before it is the cost MT-02 sheds decoration by.
+        if self.identity.handoff.is_some() || spinning {
             self.identity.load.observe(now);
         }
         let level = self.identity.load.level();
+        // The plate keeps asking for its art's frames at the level's cadence
+        // even while the level has frozen the motion: those frames are how the
+        // governor sees a load that has recovered and reclaims the rungs.
+        self.identity.spinning = spinning && owed;
         self.identity.handoff = handoff::step(
             self.identity.handoff.take(),
             self.identity.plate.as_ref(),
@@ -101,13 +125,17 @@ impl SpaceportWindow {
             ),
             None => (target.clone(), target.rect, Vec::new(), false),
         };
-        if moving && owed {
-            self.ask_for_frame(level, window, cx);
-        } else if !moving {
+        if !moving {
             // The travel has ended: the plate at rest is the destination, and
-            // the corner stops asking for frames of its own.
+            // the finished handoff is put away even while the plate's own art
+            // spins, so a same-density change never starts one.
             self.identity.handoff = None;
-            self.identity.load.settle();
+            if !spinning {
+                self.identity.load.settle();
+            }
+        }
+        if (moving || spinning) && owed {
+            self.ask_for_frame(level, window, cx);
         }
         Drawn {
             clip,
@@ -117,33 +145,44 @@ impl SpaceportWindow {
         }
     }
 
-    /// Asks for the corner's next frame, at the cadence `level` allows: the next
-    /// frame at the full cadence, and a frame on the executor after the reduced
-    /// interval once the cadence is reduced, through `motion::duration` so the
-    /// window's Slow Animations switch stretches that wait as it stretches every
-    /// other motion.
+    /// Whether the corner has a frame of its own asked for on the executor
+    /// (MT-02): a travel at the reduced cadence, or a spinning plate's next
+    /// frame.
+    #[cfg(test)]
+    pub(crate) fn identity_waiting(&self) -> bool {
+        self.identity.waiting
+    }
+
+    /// Asks for the corner's next frame, at the cadence `level` allows: one
+    /// frame on the executor per interval, no faster than
+    /// `spaceport_motion::MARK_MAX_FPS` at the full cadence, and through
+    /// `motion::duration` once the cadence is reduced so the window's Slow
+    /// Animations switch stretches that wait as it stretches every other motion.
     fn ask_for_frame(&mut self, level: Level, window: &Window, cx: &mut Context<Self>) {
-        if level.interval() == FRAMES {
-            window.request_animation_frame();
-            return;
-        }
         // One delayed frame at a time: a window that drew for another reason is
         // not owed a second.
         if self.identity.waiting {
             return;
         }
         self.identity.waiting = true;
-        // The wait is stretched with everything else: QA's Slow Animations must
-        // reach the cadence too, or a slowed travel would draw ten frames for
-        // every one the reduced cadence asks for.
-        let delay = crate::motion::duration(level.interval());
+        // At the full cadence the wait is the mark cap's own interval — sixty a
+        // second, as every repeating mark is capped — and is not stretched with
+        // the motion clock: Slow Animations slows the art, not the cadence. Once
+        // the cadence is reduced, the wait is stretched with everything else, or
+        // a slowed travel would draw ten frames for every one the reduced
+        // cadence asks for.
+        let delay = if level.interval() == FRAMES {
+            Duration::from_secs_f32(1. / spaceport_motion::MARK_MAX_FPS)
+        } else {
+            crate::motion::duration(level.interval())
+        };
         cx.spawn_in(window, async move |this, cx| {
             cx.background_executor().timer(delay).await;
             let _ = this.update(cx, |this, cx| {
                 this.identity.waiting = false;
-                // A travel that has ended owes nothing: the frame before it drew
+                // A frame nothing owes is not drawn: the frame before it drew
                 // the plate at rest.
-                if this.identity.handoff.is_some() {
+                if this.identity.handoff.is_some() || this.identity.spinning {
                     cx.notify();
                 }
             });

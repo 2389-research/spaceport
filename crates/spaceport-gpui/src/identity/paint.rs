@@ -21,6 +21,11 @@
 //! A workspace that holds every slot has no accepted slot, so it has no sign and
 //! no dye: the plate falls back to the theme's own surface and edge, which is
 //! the art H-06 keeps for it.
+//!
+//! Which field a treatment's plate stands on is the treatment's own: Callsign and
+//! Waybill keep the polarity of the interface, and Orrery always draws its dark
+//! sky (PRD §28), so the material is derived on [`Field::Deep`] whichever theme
+//! the window is in.
 
 use gpui::{
     AnyElement, Bounds, BoxShadow, Div, FontWeight, Pixels, Stateful, canvas, div, point,
@@ -65,6 +70,10 @@ pub(crate) struct Ink<'a> {
     pub(crate) opaque: bool,
     /// Where a tinted treatment's hue comes from.
     pub(crate) tint: Tint,
+    /// Whether the treatment's own motion runs: an agent that is working, in the
+    /// window the reader is looking at, at a cadence that still animates
+    /// (ID-05, MT-02). Orrery's satellite reads it; every other plate is frozen.
+    pub(crate) animates: bool,
 }
 
 /// The badge, drawn in the box MT-01's handoff cuts the plate to, or in the
@@ -93,6 +102,7 @@ pub(crate) fn badge(
     let body = match style {
         Style::Callsign => callsign_body(placement, metrics, reading, ink, plate),
         Style::Waybill => super::waybill::body(placement, metrics, reading, ink, plate),
+        Style::Orrery => super::orrery::body(placement, metrics, reading, ink, plate),
     };
     div()
         .id("identity-badge")
@@ -103,7 +113,10 @@ pub(crate) fn badge(
         .w(px(plate.width()))
         .h(px(plate.height()))
         .overflow_hidden()
-        .rounded(px(metrics.corners))
+        .rounded_tl(px(metrics.corners_left))
+        .rounded_tr(px(metrics.corners_right))
+        .rounded_bl(px(metrics.corners_left))
+        .rounded_br(px(metrics.corners_right))
         .border_1()
         .border_color(rgb(edge))
         .bg(rgb(ground))
@@ -206,13 +219,22 @@ fn band(x: f32, y: f32, width: f32, height: f32, edge: u32, alpha: u32) -> AnyEl
 /// The final colours the badge paints with for `placement`, after AX-02's
 /// backing-first contrast adjustment.
 pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
-    let field = Field::of(crate::caption::dark(ink.theme));
-    Reading::of(wash(placement, ink), field, ink.theme)
+    let field = field(placement, ink);
+    Reading::of(wash(placement, ink, field), field, ink.theme)
+}
+
+/// The field the treatment's plate stands on: Orrery always draws its dark sky
+/// (PRD §28), and every other treatment keeps the polarity of the interface.
+fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
+    match Style::of(placement.display.commit.art.treatment) {
+        Style::Orrery => Field::Deep,
+        Style::Callsign | Style::Waybill => Field::of(crate::caption::dark(ink.theme)),
+    }
 }
 
 /// The session's material for the accepted slot, or `None` when the workspace
 /// holds every slot and the badge keeps the theme's own plate.
-fn wash(placement: &Placement, ink: &Ink<'_>) -> Option<Wash> {
+fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
     // MT-02's last step: the session's material goes and the theme's own opaque
     // plate stands in, which is the same substitute VS-06 states for a blur the
     // window cannot draw.
@@ -220,7 +242,6 @@ fn wash(placement: &Placement, ink: &Ink<'_>) -> Option<Wash> {
         return None;
     }
     let slot = placement.display.commit.slot?;
-    let field = Field::of(crate::caption::dark(ink.theme));
     Wash::of(
         slot.dye,
         ink.color_mode,

@@ -8,6 +8,10 @@
 //! host, its ordinal and the pane's code on one line, with the mark's
 //! silhouette leading (PRD §26).
 //!
+//! The two lists are the treatment's own: Callsign, Waybill and Orrery differ in
+//! geometry and art (PRD §26–§28) and state the same facts in the same order,
+//! so the list a painter draws is composed here once.
+//!
 //! Both lists read one [`Commit`] — the label ID-01 resolved, the suffix ID-02
 //! allocated, the accepted slot and the owner — which A3 prepared. Nothing here
 //! hashes, probes, allocates or compares labels, so a density change repaints
@@ -19,13 +23,15 @@
 
 use spaceport_settings::Treatment;
 
+use super::orrery;
 use super::state::Commit;
 use super::waybill;
 
 /// The geometry the expanded plate draws at: 283 × 78, a 14 px inset, 13 px
 /// corners and a 49 px mark (PRD §26).
 const EXPANDED: Metrics = Metrics {
-    corners: 13.,
+    corners_left: 13.,
+    corners_right: 13.,
     gap: 4.,
     height: 78.,
     inset: 14.,
@@ -40,7 +46,8 @@ const EXPANDED: Metrics = Metrics {
 /// tightening to 112, with the 19 px silhouette in front of the initials (PRD
 /// §26, LY-01). The 8 px corners are the app's control radius.
 const TAB: Metrics = Metrics {
-    corners: crate::config::corners::CONTROL,
+    corners_left: crate::config::corners::CONTROL,
+    corners_right: crate::config::corners::CONTROL,
     gap: 4.,
     height: 32.,
     inset: 6.,
@@ -64,8 +71,11 @@ pub(crate) enum Density {
 /// The geometry one density draws at, in logical pixels (PRD §26, LY-01).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Metrics {
-    /// The plate's corner radius.
-    pub(crate) corners: f32,
+    /// The plate's leading corner radius: the two left corners, which Orrery
+    /// rounds to a 67 px nose (PRD §28).
+    pub(crate) corners_left: f32,
+    /// The plate's trailing corner radius: the two right corners.
+    pub(crate) corners_right: f32,
     /// The gap between two parts of one line.
     pub(crate) gap: f32,
     /// The plate's height.
@@ -95,24 +105,27 @@ impl Density {
     }
 }
 
-/// Which of the published treatments' drawings a badge paints (PRD §27): 02
-/// Waybill, and Callsign for 01 or any treatment this build does not draw.
+/// Which of the published treatments' drawings a badge paints (PRD §27, §28):
+/// 02 Waybill, 03 Orrery, and Callsign for 01 or any treatment this build does
+/// not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
     /// Treatment 01, Callsign: the washed plate with a 24-sign mark.
     Callsign,
     /// Treatment 02, Waybill: the ticket with the die-cut glyph and barcode.
     Waybill,
+    /// Treatment 03, Orrery: the dark sky with the ringed globe.
+    Orrery,
 }
 
 impl Style {
-    /// The style `treatment` draws: Waybill for 02, and Callsign for every
-    /// other treatment (PRD EN-03).
+    /// The style `treatment` draws: Waybill for 02, Orrery for 03, and Callsign
+    /// for every other treatment (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
-        if treatment.id() == waybill::TREATMENT {
-            Self::Waybill
-        } else {
-            Self::Callsign
+        match treatment.id() {
+            waybill::TREATMENT => Self::Waybill,
+            orrery::TREATMENT => Self::Orrery,
+            _ => Self::Callsign,
         }
     }
 
@@ -124,25 +137,61 @@ impl Style {
                 Density::Expanded => waybill::EXPANDED,
                 Density::Tab => waybill::TAB,
             },
+            Self::Orrery => match density {
+                Density::Expanded => orrery::EXPANDED,
+                Density::Tab => orrery::TAB,
+            },
         }
     }
 
     /// The size the project line is shaped and drawn at, against the body's
-    /// `text_size`: Waybill doubles it (PRD §27), Callsign draws it at the body
-    /// size.
+    /// `text_size`: Waybill and Orrery double it (PRD §27, §28), Callsign draws
+    /// it at the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
             Self::Waybill => text_size * waybill::PROJECT_SCALE,
+            Self::Orrery => text_size * orrery::PROJECT_SCALE,
         }
     }
 
     /// The width the stub takes from the plate's right edge: Waybill's
-    /// perforation, and nothing for Callsign.
+    /// perforation, and nothing for Callsign and Orrery.
     pub(crate) fn stub(self) -> f32 {
         match self {
-            Self::Callsign => 0.,
+            Self::Callsign | Self::Orrery => 0.,
             Self::Waybill => waybill::STUB,
+        }
+    }
+
+    /// The inset between the expanded plate's leading edge and the text it
+    /// carries: the plate's own inset, or Orrery's 143 px lead past the art
+    /// zone (PRD §28).
+    pub(crate) fn lead(self) -> f32 {
+        match self {
+            Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
+            Self::Orrery => orrery::TEXT_LEAD,
+        }
+    }
+
+    /// The room the expanded plate keeps between its text and its trailing
+    /// edge: its inset and the mark beside the text, Waybill's perforated stub
+    /// included, or Orrery's 12 px right inset (PRD §28).
+    pub(crate) fn trail(self) -> f32 {
+        let metrics = self.metrics(Density::Expanded);
+        match self {
+            Self::Callsign => metrics.inset + metrics.mark + metrics.mark_gap,
+            Self::Waybill => metrics.inset + waybill::STUB + metrics.mark + metrics.mark_gap,
+            Self::Orrery => orrery::TEXT_TRAIL,
+        }
+    }
+
+    /// The padding the expanded plate keeps above and below its two lines: the
+    /// plate's inset, except Orrery, whose inset is the text lead (PRD §28).
+    pub(crate) fn pad(self) -> f32 {
+        match self {
+            Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
+            Self::Orrery => orrery::V_PAD,
         }
     }
 }
@@ -212,7 +261,8 @@ pub(crate) struct Display {
     /// which keeps initials and never shrinks a whole title card into its tab.
     pub(crate) project: Option<String>,
     /// Waybill's stub text: the two-digit ordinal centred above the barcode,
-    /// `None` in Callsign, in the folded tab, and where the label has no tab.
+    /// `None` in Callsign and Orrery, in the folded tab, and where the label has
+    /// no tab.
     pub(crate) stub: Option<Part>,
     /// Whether the interface reads right to left, so the mark leads from the
     /// right of the plate. The plate itself stays at the physical upper right

@@ -208,6 +208,205 @@ fn waybill_draws_its_ticket_at_the_anchor_and_its_twenty_px_tab_glyph(cx: &mut T
     );
 }
 
+/// A working agent's Orrery asks for the next frame on its own, at the cadence
+/// MT-02's level allows: the mark interval while the load is light, the slow
+/// one once the corner has shed to it (stretched through the motion clock), and
+/// no frame once the level is frozen.
+#[gpui::test]
+fn the_orrery_satellites_frames_feed_the_governor_and_stop_when_frozen(cx: &mut TestAppContext) {
+    use crate::identity::degrade::Level;
+    use std::time::Duration;
+    let (view, cx) = window_with(140, 45, Treatment::new(3).unwrap(), cx);
+    let level = |view: &Entity<SpaceportWindow>, cx: &mut VisualTestContext| {
+        view.read_with(cx, |view, _| view.identity_level())
+    };
+    assert!(
+        view.read_with(cx, |view, _| view.identity_animates()),
+        "the fixture's working agent lets the satellite run"
+    );
+    // The window's own clock is moved well ahead of the wall clock first, so
+    // the gaps below are the steps given here and never how long a slow test
+    // run took between two draws.
+    view.update(cx, |view, _| {
+        let ahead = view.identity_now() + Duration::from_secs(3_600);
+        view.identity_advance_to(ahead);
+    });
+    // A posed full level draws once with no frame before it to time, so the
+    // start of the run does not depend on how slowly the first frame came.
+    view.update(cx, |view, _| view.identity_pose_level(Level::Full));
+    draw(cx);
+    assert_eq!(level(&view, cx), Level::Full);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the satellite its next frame"
+    );
+    // A spinning plate's frames are timed like a travel's: gaps past each rung's
+    // threshold shed it one rung at a time, down to frozen.
+    let mut rungs = vec![level(&view, cx)];
+    for gap in [60_u64, 120] {
+        for _ in 0..12 {
+            advance(&view, Duration::from_millis(gap), cx);
+            let now = level(&view, cx);
+            if rungs.last() != Some(&now) {
+                rungs.push(now);
+            }
+            if now == Level::Frozen {
+                break;
+            }
+        }
+        if level(&view, cx) == Level::Frozen {
+            break;
+        }
+    }
+    assert_eq!(
+        rungs,
+        vec![
+            Level::Full,
+            Level::NoTrail,
+            Level::SlowCadence,
+            Level::Frozen
+        ],
+        "the satellite's own frames shed in MT-02's order"
+    );
+    // Frozen, the plate keeps asking at the slow cadence so the governor can
+    // see a load that has recovered: a light run of 30 frames reclaims the
+    // rung and the satellite moves again at the reduced cadence.
+    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.run_until_parked();
+    draw(cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "a frozen plate still samples the load"
+    );
+    for _ in 0..30 {
+        advance(&view, Duration::from_millis(50), cx);
+    }
+    assert_eq!(
+        level(&view, cx),
+        Level::SlowCadence,
+        "the satellite's own frames reclaim the rung once the load is light"
+    );
+}
+
+/// Orrery's dark sky in a window: the 381 × 118 plate stands at the same anchor
+/// inside LY-01's ceilings, its orb box is the art's own disc, and folding keeps
+/// the 28 px orb with no stub.
+#[gpui::test]
+fn orrery_draws_its_sky_at_the_anchor_and_its_twenty_eight_px_orb(cx: &mut TestAppContext) {
+    let (view, cx) = window_with(140, 45, Treatment::new(3).unwrap(), cx);
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the Orrery sky is drawn over the focused pane");
+    assert!(
+        cx.debug_bounds("identity-full").is_some(),
+        "a pane with this much room draws the expanded sky"
+    );
+    let corner = cells(&view, cx);
+    let cell_width = view.read_with(cx, |view, _| view.cell_width);
+    let pane_right = corner.origin.x + px(140. * cell_width);
+    assert_eq!(
+        plate.right(),
+        pane_right - px(12.),
+        "the anchor is unchanged"
+    );
+    assert_eq!(plate.top(), corner.origin.y + px(12.));
+    assert_eq!(plate.size.width, px(381.));
+    assert_eq!(plate.size.height, px(118.));
+    // The orb box is the globe's own disc, at the cut the focused pane's dye
+    // reads.
+    let cut = view
+        .read_with(cx, |view, _| {
+            view.identity_preview()
+                .and_then(|preview| preview.commit.art.inputs)
+                .map_or(0, |inputs| inputs.cut)
+        })
+        .min(3);
+    let orb = cx.debug_bounds("identity-mark").expect("the orb box");
+    assert_eq!(
+        orb.size.width,
+        px(2. * crate::identity::orrery::RADII[usize::from(cut)])
+    );
+    assert!(orb.left() >= plate.left() && orb.right() <= plate.right());
+    assert!(
+        cx.debug_bounds("identity-orb").is_some(),
+        "the globe is drawn"
+    );
+    assert!(
+        cx.debug_bounds("identity-orrery").is_some(),
+        "the star field is drawn"
+    );
+    assert!(
+        cx.debug_bounds("identity-stub").is_none(),
+        "Orrery draws no stub"
+    );
+    // Folding to the tab keeps the 28 px orb and the rings around it.
+    reframe(&view, 30, 8, cx);
+    advance(&view, crate::identity::handoff::FOLD, cx);
+    assert!(
+        cx.debug_bounds("identity-tab").is_some(),
+        "the folded tab is drawn"
+    );
+    let tab_orb = cx
+        .debug_bounds("identity-mark")
+        .expect("the folded tab draws its orb");
+    assert_eq!(tab_orb.size.width, px(28.));
+    assert_eq!(tab_orb.size.height, px(28.));
+    assert!(cx.debug_bounds("identity-orrery-rings").is_some());
+    assert!(cx.debug_bounds("identity-stub").is_none());
+    // The fold finished while the working agent's satellite was spinning. A
+    // rename on the same density still snaps to the new words at once: the
+    // finished handoff was put away, so it never turns into a travel.
+    let (before, _) = view
+        .read_with(cx, |view, _| view.identity_drawn_label())
+        .expect("the folded tab names the session");
+    let mut shown = view.read_with(cx, |view, _| {
+        (*view.live.snapshot.clone().expect("a snapshot")).clone()
+    });
+    shown.agents[0].display_agent = Some("Nightlies".into());
+    view.update(cx, |view, _| {
+        view.live.snapshot = Some(Arc::new(shown.clone()));
+        view.live.surface = Some(Arc::new(surface(&shown, 30, 8)));
+    });
+    draw(cx);
+    let (after, _) = view
+        .read_with(cx, |view, _| view.identity_drawn_label())
+        .expect("the folded tab names the session");
+    assert_ne!(after, before, "the renamed words are up on the frame");
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_moving()),
+        "a same-density change does not travel"
+    );
+}
+
+/// Only an Orrery plate with art to move spins: a covered badge, a plate with
+/// no dyed slot and every other treatment ask for no frames of their own
+/// (ID-05, MT-02, PRD §28).
+#[gpui::test]
+fn an_orrery_spins_only_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let orrery = Treatment::new(3).unwrap();
+    let (view, cx) = window_with(140, 45, orrery, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(orrery, true, false)),
+        "a working agent's Orrery plate with art spins"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(orrery, false, false)),
+        "a plate with no accepted slot draws no art to move"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(orrery, true, true)),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            Treatment::CALLSIGN,
+            true,
+            false
+        )),
+        "Callsign and Waybill draw no moving art"
+    );
+}
+
 #[gpui::test]
 fn the_switch_off_paints_nothing(cx: &mut TestAppContext) {
     let (view, cx) = window(100, 30, cx);

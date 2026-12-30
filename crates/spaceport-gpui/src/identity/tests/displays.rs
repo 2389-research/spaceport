@@ -82,7 +82,8 @@ fn each_density_carries_the_published_geometry() {
     assert_eq!(expanded.width, 283.);
     assert_eq!(expanded.height, 78.);
     assert_eq!(expanded.inset, 14.);
-    assert_eq!(expanded.corners, 13.);
+    assert_eq!(expanded.corners_left, 13.);
+    assert_eq!(expanded.corners_right, 13.);
     assert_eq!(expanded.mark, 49.);
     assert_eq!(expanded.narrowest, expanded.widest);
     let tab = Density::Tab.metrics();
