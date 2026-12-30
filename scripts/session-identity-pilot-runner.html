@@ -1,0 +1,203 @@
+<!doctype html>
+<!-- The trial runner's page. scripts/session-identity-pilot.py replaces the
+     /*PLAN*/null marker with the schedule and the frame map; nothing here
+     reaches the network. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Session identity recognition pilot</title>
+<style>
+body { font: 15px/1.45 system-ui, sans-serif; margin: 0 auto; max-width: 46rem; padding: 2rem 1rem; }
+h1 { font-size: 1.4rem; }
+.placeholder { border: 2px dashed #a33; padding: 1rem; margin-bottom: 1rem; color: #333; }
+.placeholder .why { color: #a33; font-weight: 600; display: block; margin-bottom: .25rem; }
+.target { font-family: ui-monospace, monospace; }
+#frame img { max-width: 100%; border: 1px solid #999; display: block; margin-bottom: 1rem; }
+#options { list-style: none; padding: 0; display: grid; gap: .5rem; }
+#options button { width: 100%; text-align: left; font: inherit; padding: .6rem .75rem; }
+.identity { display: flex; gap: .5rem; font-family: ui-monospace, monospace; }
+.identity.expanded, .identity.challenger { flex-direction: column; gap: .1rem; }
+.identity.sidebar span + span::before { content: "·"; }
+.identity.compact span + span::before { content: "·"; }
+.identity.expanded span + span::before { content: ""; }
+</style>
+</head>
+<body>
+<main>
+<section id="intro">
+<h1>Session identity recognition pilot</h1>
+<p>For each frame, answer <strong>Which session would receive your input?</strong> by choosing the
+candidate row that matches the destination the frame shows. Your first committed answer is recorded.
+Five seconds without an answer is recorded as a timeout.</p>
+<p>Only the condition, the trial's codes, your response code and the elapsed time are kept.</p>
+<p><label>Participant <select id="participant"></select></label>
+<button id="start" type="button">Start</button></p>
+</section>
+<section id="trial" hidden>
+<header id="stage"></header>
+<p id="question">Which session would receive your input?</p>
+<div id="frame"></div>
+<ol id="options"></ol>
+</section>
+<section id="done" hidden>
+<h2>Done</h2>
+<p id="summary"></p>
+<button id="export" type="button">Export responses</button>
+</section>
+</main>
+<script>
+const DATA = /*PLAN*/null;
+const TIMEOUT_MS = DATA.timeout_ms;
+const el = (id) => document.getElementById(id);
+let plan = null;
+let cursor = 0;
+let current = null;
+let records = [];
+let startedAt = null;
+let timer = null;
+let answered = false;
+
+function label(condition) {
+  return {sidebar: "Sidebar alone", expanded: "Expanded Callsign", compact: "Compact Callsign", challenger: "Expressive challenger"}[condition];
+}
+
+function parts(option, condition) {
+  const code = option.suffix ? " · " + option.suffix : "";
+  if (condition === "sidebar") return [option.host, option.label, "#" + option.tab];
+  if (condition === "compact") return [option.initials, option.host, "#" + option.tab + code];
+  return [option.label, option.host + " #" + option.tab + code];
+}
+
+function identity(option, condition) {
+  const wrap = document.createElement("span");
+  wrap.className = "identity " + condition;
+  for (const part of parts(option, condition)) {
+    const span = document.createElement("span");
+    span.textContent = part;
+    wrap.appendChild(span);
+  }
+  return wrap;
+}
+
+function beginTiming() {
+  if (startedAt !== null) return;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    startedAt = performance.now();
+    timer = setTimeout(() => commit(null), TIMEOUT_MS);
+  }));
+}
+
+function commit(index) {
+  if (answered || startedAt === null) return;
+  answered = true;
+  clearTimeout(timer);
+  const timeout = index === null;
+  const response = timeout ? "" : current.options[index].code;
+  records.push({
+    participant: plan.participant,
+    block: current.block,
+    trial: current.trial,
+    condition: current.condition,
+    subset: current.subset,
+    monochrome: current.monochrome ? "true" : "false",
+    target_code: current.target.code,
+    response_code: response,
+    elapsed_ms: timeout ? TIMEOUT_MS : Math.max(0, Math.round(performance.now() - startedAt)),
+    timeout: timeout ? "true" : "false",
+    error: (!timeout && response !== current.target.code) ? "true" : "false"
+  });
+  cursor += 1;
+  if (cursor >= plan.trials.length) finish(); else showTrial();
+}
+
+function showTrial() {
+  answered = false;
+  startedAt = null;
+  clearTimeout(timer);
+  current = plan.trials[cursor];
+  const seen = plan.trials.slice(0, cursor + 1).filter((trial) => trial.block === current.block);
+  const size = plan.trials.filter((trial) => trial.block === current.block).length;
+  el("stage").textContent = (current.block === 0 ? "Practice" : "Block " + current.block + " of " + Object.keys(plan.condition_order).length) + " · Trial " + seen.length + " of " + size;
+  const frame = el("frame");
+  frame.textContent = "";
+  const placeholder = document.createElement("div");
+  placeholder.className = "placeholder";
+  const why = document.createElement("span");
+  why.className = "why";
+  why.textContent = "PLACEHOLDER FRAME — not for participant runs";
+  placeholder.appendChild(why);
+  const facts = document.createElement("span");
+  facts.textContent = label(current.condition) + " · " + (current.monochrome ? "monochrome" : "colour") + " · " + current.subset + " · ";
+  placeholder.appendChild(facts);
+  const destination = document.createElement("span");
+  destination.className = "target";
+  destination.textContent = parts(current.target, current.condition).join(" · ");
+  placeholder.appendChild(destination);
+  frame.appendChild(placeholder);
+  const source = DATA.frames[current.condition + ":" + (current.monochrome ? "monochrome" : "color")];
+  if (source) {
+    const img = document.createElement("img");
+    img.alt = label(current.condition) + " frame";
+    img.onload = () => { placeholder.remove(); beginTiming(); };
+    img.onerror = () => { img.remove(); beginTiming(); };
+    img.src = source;
+    frame.appendChild(img);
+  } else {
+    beginTiming();
+  }
+  const list = el("options");
+  list.textContent = "";
+  current.options.forEach((option, index) => {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.appendChild(identity(option, current.condition));
+    button.addEventListener("click", () => commit(index), { once: true });
+    item.appendChild(button);
+    list.appendChild(item);
+  });
+}
+
+function finish() {
+  el("trial").hidden = true;
+  el("done").hidden = false;
+  el("summary").textContent = records.length + " trials recorded for " + plan.participant + ". Export the responses to the study lead.";
+}
+
+function csvCell(value) {
+  const text = String(value === null || value === undefined ? "" : value);
+  return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+}
+
+function exportCsv() {
+  const columns = ["participant", "block", "trial", "condition", "subset", "monochrome", "target_code", "response_code", "elapsed_ms", "timeout", "error"];
+  const lines = [columns.join(",")];
+  for (const record of records) lines.push(columns.map((column) => csvCell(record[column])).join(","));
+  const blob = new Blob([lines.join("\n") + "\n"], { type: "text/csv" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "responses-" + plan.participant + ".csv";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
+const select = el("participant");
+for (const code of Object.keys(DATA.participants)) {
+  const option = document.createElement("option");
+  option.value = code;
+  option.textContent = code;
+  select.appendChild(option);
+}
+el("start").addEventListener("click", () => {
+  plan = DATA.participants[select.value];
+  records = [];
+  cursor = 0;
+  el("intro").hidden = true;
+  el("trial").hidden = false;
+  showTrial();
+});
+el("export").addEventListener("click", exportCsv);
+</script>
+</body>
+</html>
