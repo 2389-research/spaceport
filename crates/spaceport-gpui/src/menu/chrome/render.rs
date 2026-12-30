@@ -354,6 +354,8 @@ impl SpaceportWindow {
         // A row whose command this window refuses while a Rex workspace is
         // shown says so: the row then does nothing, exactly as its shortcut
         // does, which never reaches the Herdr host behind a Rex workspace.
+        // `crate::rex` is only built where a Rex surface can be drawn.
+        #[cfg(any(target_os = "macos", target_os = "linux", test))]
         let spoken = spoken.map(|spoken| {
             let refused = item.command().is_some_and(|command| {
                 rex && crate::rex::route(command)
@@ -365,6 +367,8 @@ impl SpaceportWindow {
                 spoken
             }
         });
+        #[cfg(not(any(target_os = "macos", target_os = "linux", test)))]
+        let _ = rex;
         Row {
             label: item.label(),
             selector: format!("menu-{}", item.selector()),
