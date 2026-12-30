@@ -77,6 +77,17 @@ pub(crate) enum Level {
 }
 
 impl Level {
+    /// The rung's own name, as the MT-02 diagnostic writes it (issue #1850).
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::NoTrail => "no-trail",
+            Self::SlowCadence => "slow-cadence",
+            Self::Frozen => "frozen",
+            Self::Opaque => "opaque",
+        }
+    }
+
     /// How many samples trail the moving edge at this level.
     pub(crate) fn trail(self) -> usize {
         match self {
@@ -141,6 +152,18 @@ impl Level {
     }
 }
 
+/// What one observed frame cost and where it left the governor: the whole of
+/// what MT-02's diagnostic records of a frame (issue #1850).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Sample {
+    /// What the frame cost beyond the wait the corner asked for.
+    pub(crate) cost: Duration,
+    /// The level the corner draws at after this frame.
+    pub(crate) level: Level,
+    /// Whether this frame moved the level.
+    pub(crate) changed: bool,
+}
+
 /// The level the corner draws at, and the frames it counts toward the next one.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Governor {
@@ -168,17 +191,18 @@ impl Governor {
     /// reclaim its rung again.
     ///
     /// The first frame of a travel has no frame before it in that travel, so it
-    /// times nothing.
-    pub(crate) fn observe(&mut self, now: Instant, asked: Duration) {
-        let Some(last) = self.last.replace(now) else {
-            return;
-        };
+    /// times nothing, and two frames at one instant are one frame's work; both
+    /// answer `None`. Every other frame answers what it cost and where it left
+    /// the level, which is what [its diagnostic](super::trace) records.
+    pub(crate) fn observe(&mut self, now: Instant, asked: Duration) -> Option<Sample> {
+        let last = self.last.replace(now)?;
         let gap = now.saturating_duration_since(last);
         // Two frames at one instant are one frame's work: the motion clock can
         // stand still between them, so the gap says nothing about the load.
         if gap.is_zero() {
-            return;
+            return None;
         }
+        let before = self.level;
         let cost = gap.saturating_sub(asked);
         if let Some(next) = self.level.shed().filter(|next| cost >= budget(*next)) {
             self.light = 0;
@@ -202,6 +226,11 @@ impl Governor {
             self.heavy = 0;
             self.light = 0;
         }
+        Some(Sample {
+            cost,
+            level: self.level,
+            changed: self.level != before,
+        })
     }
 
     /// The handoff ended: the next one times its own frames from its own first
@@ -226,13 +255,13 @@ impl Governor {
 
 /// The gap at which `level` becomes the answer. [`Level::Full`] has none, so a
 /// caller asking for one is asking about a rung that is shed.
-fn threshold(level: Level) -> Duration {
+pub(crate) fn threshold(level: Level) -> Duration {
     level.gap().unwrap_or(Duration::MAX)
 }
 
 /// What one of `level`'s frames may cost beyond the wait the corner asked for:
 /// the gap [`threshold`] names for it, less the full cadence's own wait
 /// [`FRAMES`]. A frame's load is what it took, not the time it waited for.
-fn budget(level: Level) -> Duration {
+pub(crate) fn budget(level: Level) -> Duration {
     threshold(level).saturating_sub(FRAMES)
 }

@@ -11,6 +11,7 @@ mod displays;
 mod fit;
 mod fixtures;
 mod gesture;
+mod governor_trace;
 mod handoff;
 mod harness;
 mod hashing;

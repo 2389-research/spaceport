@@ -198,3 +198,45 @@ Cost: only the moving pane's region repaints, every display frame while the
 gesture lasts and for 48 ms after it. Other panes replay their cached scene, and
 a resting pane keeps its cached paint. The extra main-thread time is mostly Metal
 drawing and presenting those frames, not terminal painting.
+
+## Identity Governor Rungs (MT-02)
+
+The session identity corner sheds decoration by the frame cost of its own
+animation (`crates/spaceport-gpui/src/identity/degrade.rs`): the trail, then
+the cadence, then the motion, then the material. A native trace could read the
+process's cost but not which rung it was drawing at, so issue #1850 added a
+record of the governor's own decisions.
+
+Set `HERDR_TEST_IDENTITY_TRACE` to any value in an `integration-test` build and
+the window keeps the last 64 rung changes
+(`crates/spaceport-gpui/src/identity/trace.rs`). Each change carries:
+
+| Field | Meaning |
+| --- | --- |
+| `rung` | The level the corner draws at from that frame: `full`, `no-trail`, `slow-cadence`, `frozen` or `opaque` |
+| `cost_ms` | What the frame that moved the level cost beyond the wait the corner asked for |
+| `frames` | How many frames the corner drew at the rung before it |
+| `worst_ms` | The heaviest of those frames |
+| `at_ms` | When the frame was drawn, from the first frame the record saw |
+
+Each change is also written as one `spaceport::identity::governor` info log
+line with those fields. Nothing is written per frame, so a long run costs the
+same as a short one, and the record holds rung names, counts and durations
+only: no pane, no title, no key, no terminal content.
+
+A window that never moves off `full` records nothing, so a run that shed
+nothing and a run that recorded nothing mean the same thing. In any other
+build the environment is ignored and the record stays off, so a release build
+writes no trace line whatever the environment says. A native trace reads the
+log lines; a test reads the same changes in memory through
+`SpaceportWindow::identity_transitions`, which is compiled in tests only.
+
+The unit suite pins the recorded series, the frame counts and the ring's bound
+(`crates/spaceport-gpui/src/identity/tests/governor_trace.rs`); the window test
+`the_governor_records_the_rungs_a_forced_heavy_run_sheds` drives forced heavy
+frames through the real badge and checks the record against the rungs it
+shed. Run both without a display:
+
+```sh
+cargo test --locked -p spaceport-gpui --bin spaceport -- identity::tests::governor_trace identity_handoff::the_governor
+```
