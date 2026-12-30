@@ -120,3 +120,28 @@ fn the_find_commands_open_and_step_the_chat_search_then_fall_back_to_the_termina
         view.chats.pane(PANE).unwrap().search.is_open()
     }));
 }
+
+#[gpui::test]
+fn find_keeps_the_terminal_bar_while_its_field_holds_the_keyboard(cx: &mut TestAppContext) {
+    let (view, _peer, _program, _stream, cx) = opened(cx, tall(20, &[(4, "needle")]));
+    view.update(cx, |view, _| view.live.supports_copy_search = true);
+    cx.update(|window, cx| view.update(cx, |view, cx| view.open_find(window, cx)));
+    redraw(&view, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.find.is_some()),
+        "the terminal find bar is open"
+    );
+
+    // Find pressed again while the terminal bar's field holds the keyboard
+    // returns to that field, even though a chat is drawn over the pane.
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.command(Command::Find, window, cx));
+    });
+    redraw(&view, cx);
+    assert!(
+        !view.read_with(cx, |view, _| {
+            view.chats.pane(PANE).unwrap().search.is_open()
+        }),
+        "Find did not open the chat search over the bar that had the keyboard"
+    );
+}

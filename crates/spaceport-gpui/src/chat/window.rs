@@ -329,23 +329,32 @@ impl SpaceportWindow {
         let target = self.focused_chat_handle(window, cx);
         // A herdr-core pane's chat keeps the keyboard as its terminal view
         // would; Herdr's focused pane has no say over it.
+        //
+        // The chat holds the keyboard through its composer, its reader or the
+        // field of an open search bar, and the pane it belongs to decides
+        // whether Herdr's focus has moved on: a bar still open over the pane
+        // Herdr now focuses keeps its field.
         let holding = self
             .chats
             .panes()
             .filter(|pane| pane.target.surface == super::Surface::Herdr)
             .find_map(|pane| {
-                let focus = pane
-                    .focus_handles(cx)
-                    .find(|focus| focus.is_focused(window))?;
-                Some((focus, &pane.target.pane_id))
+                let focused = pane.focus_handles(cx).any(|focus| focus.is_focused(window))
+                    || pane.search.focused(window, cx);
+                focused.then(|| pane.target.pane_id.clone())
             });
+        let daemon = self
+            .live
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| snapshot.focused_pane_id.clone());
         // A click or a selection in another chat gives it the keyboard at
         // once and asks Herdr to focus its pane. Until Herdr answers, its
         // focused pane is still the old one: keep the keyboard where the user
         // put it, or Cmd-C would go to the old pane's composer. A chat that
         // ended in the meantime is not on screen, so its keys go back to the
         // window at the next tick as before.
-        if let Some((_, pane_id)) = &holding
+        if let Some(pane_id) = &holding
             && self
                 .chats
                 .pane(pane_id)
@@ -354,8 +363,8 @@ impl SpaceportWindow {
         {
             return;
         }
-        match (holding.map(|(focus, _)| focus), target) {
-            (Some(holding), target) if target.as_ref() != Some(&holding) => {
+        match (holding, target) {
+            (Some(holding), target) if daemon.as_deref() != Some(holding.as_str()) => {
                 let focus = target.unwrap_or_else(|| self.focus.clone());
                 window.focus(&focus, cx);
             }

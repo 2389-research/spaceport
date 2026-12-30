@@ -388,3 +388,35 @@ fn an_acknowledged_focus_change_still_keeps_the_keyboard(cx: &mut TestAppContext
         })
     });
 }
+
+/// The bar's field holds the keyboard while Herdr focuses another pane: the
+/// keyboard follows the daemon's focus rather than staying in a bar drawn over
+/// a pane nobody is looking at, as it does for a composer or a reader.
+#[gpui::test]
+fn a_search_field_gives_the_keyboard_back_when_herdr_focus_moves(cx: &mut TestAppContext) {
+    let (view, _mock, _peers, _program, cx) = attached(cx);
+    let surface = view.read_with(cx, |view, _| view.live.surface.clone().unwrap());
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.open_chat_search("w1:p1", window, cx);
+            assert!(
+                view.chats.pane("w1:p1").unwrap().search.focused(window, cx),
+                "the bar's field took the keyboard"
+            );
+            land(view, &surface, "w1:p2");
+            view.poll_chats(window, cx);
+            assert!(
+                !view.chats.pane("w1:p1").unwrap().search.focused(window, cx),
+                "the bar gave the keyboard back"
+            );
+            assert!(
+                view.chats
+                    .pane("w1:p2")
+                    .unwrap()
+                    .focus_handles(cx)
+                    .any(|focus| focus.is_focused(window)),
+                "the pane Herdr now focuses has it"
+            );
+        })
+    });
+}
