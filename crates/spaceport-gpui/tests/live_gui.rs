@@ -42,6 +42,10 @@ mod briefing_return;
 #[path = "live_gui/briefing_surface.rs"]
 mod briefing_surface;
 
+#[cfg(target_os = "macos")]
+#[path = "live_gui/footer_menu.rs"]
+mod footer_menu;
+
 #[path = "live_gui/chat_start.rs"]
 mod chat_start;
 #[path = "live_gui/diagnostics.rs"]
@@ -480,6 +484,8 @@ enum Fixture {
     #[cfg(target_os = "macos")]
     BriefingSurfaceShot,
     #[cfg(target_os = "macos")]
+    FooterMenuShot,
+    #[cfg(target_os = "macos")]
     RosterShot,
     #[cfg(target_os = "macos")]
     RosterDetailShot,
@@ -557,6 +563,8 @@ fn native_fixture(fixture: Fixture) {
         #[cfg(target_os = "macos")]
         Fixture::BriefingSurfaceShot => "BRIEFING SURFACE native PASS:",
         #[cfg(target_os = "macos")]
+        Fixture::FooterMenuShot => "FOOTER MENU native PASS:",
+        #[cfg(target_os = "macos")]
         Fixture::RosterShot => "ROSTER native PASS:",
         #[cfg(target_os = "macos")]
         Fixture::RosterDetailShot => "ROSTER DETAIL native PASS:",
@@ -617,6 +625,7 @@ fn fixture_capture_environment(
         Fixture::SidebarRouting => Some(sidebar_capture(command, sandbox, baselines)),
         Fixture::BriefingReturnShot => Some(briefing_return_capture(command, sandbox, baselines)),
         Fixture::BriefingSurfaceShot => Some(briefing_surface_capture(command, sandbox, baselines)),
+        Fixture::FooterMenuShot => Some(footer_menu::capture(command, sandbox, baselines)),
         Fixture::RosterShot => Some(roster_capture(command, sandbox, baselines)),
         Fixture::RosterDetailShot => Some(roster_detail_capture(command, sandbox, baselines)),
         _ => None,
@@ -647,6 +656,7 @@ fn run_fixture(fixture: &Fixture) -> Option<(ExitStatus, String)> {
         Fixture::SidebarRouting
         | Fixture::BriefingReturnShot
         | Fixture::BriefingSurfaceShot
+        | Fixture::FooterMenuShot
         | Fixture::RosterShot
         | Fixture::RosterDetailShot => {}
         #[cfg(target_os = "macos")]
@@ -741,6 +751,15 @@ fn assert_capture(sandbox: &Sandbox, capture: &Capture, log: &str) {
         if capture.fixture == "SIDEBAR" {
             expected
                 .extend([1280, 390].map(|width| root.join(format!("sidebar-idle-{width}.png"))));
+        }
+        if capture.fixture == "FOOTER MENU" {
+            expected.extend(
+                [
+                    "footer-menu-connected-notes.png",
+                    "footer-menu-last-row.png",
+                ]
+                .map(|name| root.join(name)),
+            );
         }
         assert_eq!(saved_frames(log, capture.fixture), expected, "{log}");
         for path in expected {

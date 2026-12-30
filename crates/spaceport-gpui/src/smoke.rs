@@ -74,6 +74,8 @@ fixtures! {
     #[cfg(target_os = "macos")]
     briefing_surface: "smoke_briefing_surface.rs", Some("HERDR_TEST_BRIEFING_SURFACE_SHOT");
     #[cfg(target_os = "macos")]
+    footer_menu: "smoke_footer_menu.rs", Some("HERDR_TEST_FOOTER_MENU_SHOT");
+    #[cfg(target_os = "macos")]
     hosts: "smoke_hosts.rs", Some("HERDR_TEST_SIDEBAR_ROUTING");
     #[cfg(target_os = "linux")]
     input: "smoke_input.rs", Some("HERDR_TEST_INPUT_SHUTDOWN");
