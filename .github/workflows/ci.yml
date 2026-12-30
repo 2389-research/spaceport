@@ -94,8 +94,10 @@ jobs:
       # title over the limit turns main red after the merge instead of here. The
       # range above checks the branch's commits, not the title the merge will
       # use. Runs when the pull request is opened or pushed to; a title edited
-      # after the last push is still only caught on main, because `pull_request`
-      # has no `edited` trigger and adding one would re-run the whole matrix.
+      # after the last push is still only caught on main, because this
+      # workflow's `pull_request` trigger does not include `edited`. Adding it
+      # here would re-run the whole matrix; a separate one-step workflow on that
+      # type could cover an edit cheaply, and is not done here.
       - name: Check the pull request title the squash merge will use
         if: github.event_name == 'pull_request'
         env:
