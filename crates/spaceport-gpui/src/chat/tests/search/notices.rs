@@ -1,0 +1,182 @@
+//! What the bar says when the answer is not simply "found": a stretch it could
+//! not read, an answer it clipped, a reading with no fresh answer, a chat that
+//! names no conversation, and a term that is empty or too long.
+
+use super::*;
+
+#[gpui::test]
+fn zero_hits_with_a_cutoff_says_what_was_not_searched(cx: &mut TestAppContext) {
+    // No wording at all: nothing was ever read of the conversation.
+    let (view, _peer, program, mut stream, cx) = opened(cx, Vec::new());
+    open_search(&view, cx);
+    poll(&view, &program, cx);
+    type_term(&view, "needle", cx);
+    wait_for_answer(&view, &program, cx);
+    redraw(&view, cx);
+    let no_record = shown(&view, cx);
+    assert_eq!(no_record.hits, 0);
+    assert_eq!(no_record.count, None);
+    assert_eq!(no_record.notice, Some(fl!("chat-search-cutoff-no-record")));
+    assert_ne!(no_record.notice, Some(fl!("chat-search-no-match")));
+
+    // Older history the program dropped is its own sentence too, never "no
+    // match".
+    cx.simulate_keystrokes("escape");
+    redraw(&view, cx);
+    let entries: Vec<Entry> = (1..=5)
+        .map(|id| said(id, &format!("Entry {id} words with no term.")))
+        .collect();
+    send(
+        &mut stream,
+        &conversation(
+            cursor(1, 1),
+            entries,
+            Status::Idle,
+            true,
+            Some(CONVERSATION),
+        ),
+    );
+    wait_for_transcript(
+        &view,
+        &program,
+        |transcript| transcript.entries.len() == 5,
+        cx,
+    );
+    redraw(&view, cx);
+    open_search(&view, cx);
+    poll(&view, &program, cx);
+    type_term(&view, "needle", cx);
+    wait_for_answer(&view, &program, cx);
+    redraw(&view, cx);
+    let evicted = shown(&view, cx);
+    assert_eq!(evicted.hits, 0);
+    assert_eq!(evicted.count, None);
+    assert_eq!(evicted.notice, Some(fl!("chat-search-cutoff-evicted")));
+    assert_ne!(evicted.notice, Some(fl!("chat-search-no-match")));
+}
+
+#[gpui::test]
+fn a_clipped_answer_says_it_stopped_at_the_limit(cx: &mut TestAppContext) {
+    let marks: Vec<(u64, &str)> = (1..=70).map(|id| (id, "needle")).collect();
+    let (view, _peer, program, _stream, cx) = opened(cx, tall(70, &marks));
+    open_search(&view, cx);
+    poll(&view, &program, cx);
+    type_term(&view, "needle", cx);
+    wait_for_answer(&view, &program, cx);
+    redraw(&view, cx);
+    let clipped = shown(&view, cx);
+    assert_eq!(clipped.hits, MAX_HITS);
+    assert_eq!(
+        clipped.notice,
+        Some(format!(
+            "{} {}",
+            fl!("chat-search-cutoff-unobserved"),
+            fl!("chat-search-clipped", count = MAX_HITS)
+        ))
+    );
+    assert_eq!(
+        clipped.count,
+        Some(fl!("chat-search-found", total = MAX_HITS))
+    );
+}
+
+#[gpui::test]
+fn a_reading_without_a_fresh_answer_says_so(cx: &mut TestAppContext) {
+    let (view, _peer, program, stream, cx) = opened(cx, tall(20, &[(2, "needle")]));
+    // The connection is briefly gone while the transcript stays on screen: the
+    // copy is retained from a reading with no fresh answer.
+    drop(stream);
+    wait_until(|| {
+        poll(&view, &program, cx);
+        view.read_with(cx, |view, _| !view.chats.pane(PANE).unwrap().attached())
+    });
+    open_search(&view, cx);
+    poll(&view, &program, cx);
+    type_term(&view, "needle", cx);
+    wait_for_answer(&view, &program, cx);
+    redraw(&view, cx);
+    let answer = shown(&view, cx);
+    assert_eq!(answer.hits, 1);
+    assert_eq!(
+        answer.notice,
+        Some(format!(
+            "{} {}",
+            fl!("chat-search-cutoff-unobserved"),
+            fl!("chat-search-no-answer")
+        ))
+    );
+    assert_ne!(answer.notice, Some(fl!("chat-search-no-match")));
+}
+
+#[gpui::test]
+fn a_chat_without_a_conversation_cannot_be_searched(cx: &mut TestAppContext) {
+    let (view, _peer, program, _stream, cx) =
+        opened_with(cx, tall(20, &[(2, "needle")]), Status::Idle, false, None);
+    scroll_to(&view, 0, 0., cx);
+    let before = place(&view, cx);
+    open_search(&view, cx);
+    poll(&view, &program, cx);
+    redraw(&view, cx);
+    let empty = shown(&view, cx);
+    assert_eq!(empty.notice, Some(fl!("chat-search-no-conversation")));
+    assert_eq!(empty.count, None);
+
+    type_term(&view, "needle", cx);
+    redraw(&view, cx);
+    let typed = shown(&view, cx);
+    assert_eq!(typed.term, "needle");
+    assert_eq!(typed.hits, 0);
+    assert_eq!(typed.notice, Some(fl!("chat-search-no-conversation")));
+    assert_eq!(typed.count, None);
+
+    // No step jumps anywhere, and no hit is invented for a pane.
+    cx.simulate_keystrokes("enter");
+    redraw(&view, cx);
+    assert_eq!(place(&view, cx), before);
+    assert_eq!(
+        shown(&view, cx).notice,
+        Some(fl!("chat-search-no-conversation"))
+    );
+}
+
+#[gpui::test]
+fn empty_and_over_long_terms_say_why(cx: &mut TestAppContext) {
+    let (view, _peer, program, _stream, cx) = opened(cx, tall(20, &[(2, "needle")]));
+    open_search(&view, cx);
+    poll(&view, &program, cx);
+    redraw(&view, cx);
+    assert_eq!(shown(&view, cx).notice, Some(fl!("chat-search-term-empty")));
+
+    type_term(&view, "needle", cx);
+    wait_for_answer(&view, &program, cx);
+    redraw(&view, cx);
+    assert_eq!(
+        shown(&view, cx).notice,
+        Some(fl!("chat-search-cutoff-unobserved"))
+    );
+
+    // Clearing the term explains it rather than claiming no match.
+    type_term(&view, "", cx);
+    redraw(&view, cx);
+    let empty = shown(&view, cx);
+    assert_eq!(empty.notice, Some(fl!("chat-search-term-empty")));
+    assert_eq!(empty.count, None);
+
+    // Past the character ceiling the refusal names both counts.
+    let long = "a".repeat(MAX_TERM_CHARS + 1);
+    type_term(&view, &long, cx);
+    redraw(&view, cx);
+    let refused = shown(&view, cx);
+    assert_eq!(
+        refused.notice,
+        Some(fl!(
+            "chat-search-term-long",
+            chars = MAX_TERM_CHARS + 1,
+            limit = MAX_TERM_CHARS
+        ))
+    );
+    assert_eq!(refused.count, None);
+    assert!(!view.read_with(cx, |view, _| {
+        view.chats.pane(PANE).unwrap().search.is_searching()
+    }));
+}
