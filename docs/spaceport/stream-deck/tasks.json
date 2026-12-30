@@ -1,0 +1,610 @@
+{
+  "schema": 1,
+  "status": "SD01/SD02 Ready for studies only; 24 children Icebox; epic Backlog; no integration implementation authorized",
+  "children": [
+    {
+      "id": "SD01",
+      "title": "Verify which Spaceport runtimes a deck can safely observe",
+      "size": "S",
+      "phase": "0",
+      "dependencies": [],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nPublish a versioned capability matrix for Herdr 1, Core and opt-in Rex; unsupported means unsupported, never an empty successful roster.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Record executable/protocol identities and source revisions without starting a daemon.\n- [ ] Use disposable fixtures to distinguish supported, disabled, unknown and stale coverage.\n- [ ] Settle the no-new-service architecture: bounded CLI adapter by default; record any requested exception without implementing it.\n\n## Size\n**S** \u2014 one known bounded change or evidence result, one review pass.\n\n## Out of scope\nA documentation-only evidence change. No new APIs, automatic daemon startup or universal roster claims.\n\n## Approach\nPlanning ID **SD01**, phase **0**. Dependencies: none.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned; studies and evidence only.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Ready ticket authorizes studies and evidence only; no integration implementation is authorized.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment; physical checks require Clint's Mac indigo and operator coordination (connected Stream Deck+ verified 2026-12-30, operator-assisted hardware trial). This handoff itself performs no hardware writes. SD01 studies use disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user approved promoting SD01 and SD02 to Ready on 2026-12-30 for studies and evidence only. No live-session control, no persistent device/profile changes and no integration implementation are authorized.\n\n## Revisit and gates\nPromoted to **Ready for studies only** on 2026-12-30; revisit on **2027-01-13**, or earlier when: Product owner selects the Stream Deck pilot and approves the design/capability decision. Further promotion or any integration implementation requires explicit promotion; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:small",
+        "priority:p3"
+      ],
+      "status": "ready",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "A documentation-only evidence change. No new APIs, automatic daemon startup or universal roster claims.",
+      "issue": 1862,
+      "url": "https://github.com/2389-research/spaceport/issues/1862",
+      "board_key": "g1862",
+      "epic": 1860
+    },
+    {
+      "id": "SD02",
+      "title": "Review the physical deck layout with realistic edge states",
+      "size": "S",
+      "phase": "0",
+      "dependencies": [],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nApprove or revise the eight-key/four-knob interaction map against the real Stream Deck+.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Capture the current starter deck using sample data; existing mockup baseline is schematic, not native proof.\n- [ ] Check readable names and status at normal desk distance, narrow review page and reduced motion.\n- [ ] Record a short turn-select/press-open usability trial and a mapping decision, including unavailable touchscreen input.\n\n## Size\n**S** \u2014 one known bounded change or evidence result, one review pass.\n\n## Out of scope\nOne design/evidence change, not a second implementation mockup framework.\n\n## Approach\nPlanning ID **SD02**, phase **0**. Dependencies: none.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned; studies and evidence only.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Ready ticket authorizes studies and evidence only; no integration implementation is authorized.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment; physical checks require Clint's Mac indigo and operator coordination (connected Stream Deck+ verified 2026-12-30, operator-assisted hardware trial). This handoff itself performs no hardware writes, but the SD02 study may display synthetic fixtures temporarily through Decker with operator participation, restoring the prior display/profile afterward. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user approved promoting SD01 and SD02 to Ready on 2026-12-30 for studies and evidence only. No live-session control, no persistent device/profile changes and no integration implementation are authorized.\n\n## Revisit and gates\nPromoted to **Ready for studies only** on 2026-12-30; revisit on **2027-01-13**, or earlier when: Product owner selects the Stream Deck pilot and approves the design/capability decision. Further promotion or any integration implementation requires explicit promotion; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n\n\n## Physical-screen acceptance \u2014 operator clarification 2026-12-30\nVisibility means the literal Stream Deck+ screens, not larger webpage controls. Use native **120\u00d7120 key** and **800\u00d7100 strip** images (four 200\u00d7100 segments). Proposed minimum template: key label 24px bold, status 20px, symbol 40px; strip heading 20px, primary 28px, optional second line 22px; meaningful strokes at least 2px. Shorten/wrap/move detail instead of shrinking text. Preserve app appearance through contrast-safe tokens; readability wins over exact style fidelity.\n\nVerify artwork on the actual deck at normal desk distance, room light and preferred brightness, with light/dark themes and stale/disabled/long-name states during the operator-assisted hardware trial on Clint's Mac indigo (connected Stream Deck+ verified 2026-12-30; coordinate with the operator). The SD02 study may display synthetic fixtures temporarily through Decker with operator participation, restoring the prior display/profile afterward; this handoff itself performs no hardware writes, and no live-session control or persistent profile changes are authorized. Native raster dimensions and browser screenshots are design evidence only; the operator must identify the target/state at a glance on hardware. No physical pass or device deployment is claimed by the mockup. See the PRD Physical-screen clarification and SD-R12/14.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:small",
+        "priority:p3"
+      ],
+      "status": "ready",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "One design/evidence change, not a second implementation mockup framework.",
+      "issue": 1863,
+      "url": "https://github.com/2389-research/spaceport/issues/1863",
+      "board_key": "g1863",
+      "epic": 1860
+    },
+    {
+      "id": "SD03",
+      "title": "Specify the Decker capabilities needed for a live attention desk",
+      "size": "M",
+      "phase": "0",
+      "dependencies": [
+        "SD01"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nGive Decker maintainers a bounded integration contract and separate suggested upstream bites.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Document transient eight-key/four-segment render frames, bounded input events and session invalidation requirements.\n- [ ] Specify local-only action allowlisting, frame generations, rate limits, stale expiry, sole HID ownership and acknowledgement of displayed frames.\n- [ ] Provide fixtures and a compatibility checklist; mark each capability missing/present against a pinned Decker version.\n- [ ] Record Decker maintainer acceptance or a no-go with exact issue/version links; no-go blocks SD08/SD11/SD24 while static controls proceed.\n- [ ] Propose upstream bites D1 transient frames (M), D2 bounded encoder/button input and expiry (M), D3 reconnect/ownership qualification (M); these are external dependencies, not Spaceport implementation scope.\n\n## Size\n**M** \u2014 one thin workflow slice with focused tests and an integration check.\n\n## Out of scope\nContract and fixtures only. Does not change Decker or promise upstream acceptance; no new persistent Spaceport service.\n\n## Approach\nPlanning ID **SD03**, phase **0**. Dependencies: SD01.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD01 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:medium",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "Contract and fixtures only. Does not change Decker or promise upstream acceptance; no new persistent Spaceport service.",
+      "issue": 1864,
+      "url": "https://github.com/2389-research/spaceport/issues/1864",
+      "board_key": "g1864",
+      "epic": 1860
+    },
+    {
+      "id": "SD04",
+      "title": "Open Spaceport from a simple opt-in deck profile",
+      "size": "M",
+      "phase": "1",
+      "dependencies": [
+        "SD01",
+        "SD02"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nInstall a manually launched starter profile that opens Overview and uses bounded native commands without keyboard injection.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Provide dry-run preview and explicit install; preserve existing Decker config byte-for-byte in a recoverable backup.\n- [ ] Use an explicit executable path and argv, not interpolated labels; absent app and missing feature produce helpful messages.\n- [ ] Verify one button opens the intended Spaceport window. Dry-run writes nothing; uninstall restores a backup only if the live profile still matches what was installed.\n- [ ] Test user edits after install: preserve the edited file and report the restore conflict rather than overwriting it.\n\n## Size\n**M** \u2014 one thin workflow slice with focused tests and an integration check.\n\n## Out of scope\nNavigation only. No live telemetry, install-at-login, agent creation, touch gestures or global hotkey fallback.\n\n## Approach\nPlanning ID **SD04**, phase **1**. Dependencies: SD01, SD02.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD01, SD02 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:medium",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "Navigation only. No live telemetry, install-at-login, agent creation, touch gestures or global hotkey fallback.",
+      "issue": 1865,
+      "url": "https://github.com/2389-research/spaceport/issues/1865",
+      "board_key": "g1865",
+      "epic": 1860
+    },
+    {
+      "id": "SD05",
+      "title": "Read an honest agent roster for the deck",
+      "size": "M",
+      "phase": "1",
+      "dependencies": [
+        "SD01"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nExpose a bounded deck-oriented snapshot with aliases, reported state, coverage and monotonic observation age.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Read documented Spaceport CLI/control data only; preserve runtime identity and unknown/disabled coverage.\n- [ ] Test working/blocked/done/unknown, empty vs unreadable, duplicate labels, pagination and daemon boot changes.\n- [ ] One bounded read finishes or returns a typed timeout (proposed 750ms budget below the 2s Decker tick; no overlapping reads). No transcript or filesystem path in output.\n\n## Size\n**M** \u2014 one thin workflow slice with focused tests and an integration check.\n\n## Out of scope\nNo new Core runtime APIs or persistent polling service; the first supported roster is Herdr 1 only.\n\n## Approach\nPlanning ID **SD05**, phase **1**. Dependencies: SD01.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD01 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:medium",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "No new Core runtime APIs or persistent polling service; the first supported roster is Herdr 1 only.",
+      "issue": 1866,
+      "url": "https://github.com/2389-research/spaceport/issues/1866",
+      "board_key": "g1866",
+      "epic": 1860
+    },
+    {
+      "id": "SD06",
+      "title": "Open the exact observed agent without following accidental focus",
+      "size": "L",
+      "phase": "1",
+      "dependencies": [
+        "SD05"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nSelect a roster target and navigate only to that target after validating its current identity.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Bind window, runtime, host, boot and pane identity; reject disappeared or reincarnated targets.\n- [ ] A frontmost-window change, duplicate label or delayed reply cannot redirect navigation.\n- [ ] Unknown outcomes trigger re-observation, never a blind retry; test modal/busy and stale observations.\n- [ ] Add one bounded exact-observed-target focus command (proposed spelling: spaceport observe open TARGET; not an existing API). Validate against the app current reading and publish CLI help/native proof. Every window-scoped call explicitly passes the observed --window ID after the command word.\n\n## Size\n**L** \u2014 one end-to-end outcome with a settled approach before Ready; coordinated review and native evidence, one PR.\n\n## Out of scope\nOne exact-target navigation outcome for the supported first runtime; no input, acknowledgement or other-runtime adapter. Suggested internal cuts: target reducer + failure fixtures, command integration, native proof (one PR; split into separate child issues if it exceeds L).\n\n## Approach\nPlanning ID **SD06**, phase **1**. Dependencies: SD05.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD05 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:large",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "One exact-target navigation outcome for the supported first runtime; no input, acknowledgement or other-runtime adapter. Suggested internal cuts: target reducer + failure fixtures, command integration, native proof (one PR; split into separate child issues if it exceeds L).",
+      "issue": 1867,
+      "url": "https://github.com/2389-research/spaceport/issues/1867",
+      "board_key": "g1867",
+      "epic": 1860
+    },
+    {
+      "id": "SD07",
+      "title": "Browse agents without the deck moving targets under your fingers",
+      "size": "M",
+      "phase": "1",
+      "dependencies": [
+        "SD05",
+        "SD02"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nKeep four visible agent slots stable while a knob selects among agents and pages.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Turning changes selection only; pressing is the explicit open action.\n- [ ] Freeze displayed target/frame generation through a press; new arrivals do not reshuffle a key during interaction.\n- [ ] Test more than four agents, deleted selection, rapid detents, duplicate aliases and no selection.\n\n## Size\n**M** \u2014 one thin workflow slice with focused tests and an integration check.\n\n## Out of scope\nPure selection/presentation and its bounded adapter path, not a second roster implementation or sorting editor.\n\n## Approach\nPlanning ID **SD07**, phase **1**. Dependencies: SD05, SD02.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD05, SD02 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:medium",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "Pure selection/presentation and its bounded adapter path, not a second roster implementation or sorting editor.",
+      "issue": 1868,
+      "url": "https://github.com/2389-research/spaceport/issues/1868",
+      "board_key": "g1868",
+      "epic": 1860
+    },
+    {
+      "id": "SD08",
+      "title": "See live agent tiles and the selected identity on the deck",
+      "size": "M",
+      "phase": "1",
+      "dependencies": [
+        "SD03",
+        "SD07"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nRender the first useful attention surface through a qualified transient Decker interface.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Show four agent keys plus Needs you (blocked count), Latest alert-unavailable, Briefing-disabled and Privacy controls in the approved 4x2 layout. Phase 1 has no alert-reading feed; do not invent an event count.\n- [ ] Show selected alias/machine, reported state, observation age and coverage on four LCD segments.\n- [ ] Use text plus shape, ellipsis with full selected identity, reduced motion and coalesced changed-only frames.\n- [ ] Do not rewrite config per status change; absent upstream capability fails closed with installation guidance.\n\n## Size\n**M** \u2014 one thin workflow slice with focused tests and an integration check.\n\n## Out of scope\nSpaceport adapter/rendering only. Blocked on external D1/D2 acceptance and a pinned compatible Decker build.\n\n## Approach\nPlanning ID **SD08**, phase **1**. Dependencies: SD03, SD07. External prerequisite: qualified Decker D1/D2/D3 contract, input and ownership build; Spaceport cannot implement these upstream changes inside this ticket.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD03, SD07 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:medium",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "Spaceport adapter/rendering only. Blocked on external D1/D2 acceptance and a pinned compatible Decker build.",
+      "issue": 1869,
+      "url": "https://github.com/2389-research/spaceport/issues/1869",
+      "board_key": "g1869",
+      "epic": 1860
+    },
+    {
+      "id": "SD09",
+      "title": "See when the deck is stale and recover without replaying actions",
+      "size": "M",
+      "phase": "1",
+      "dependencies": [
+        "SD08",
+        "SD06"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nDisable actions when either application or the USB deck is unavailable, then recover with a fresh roster.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Proposed 2-second cadence scheduled by Decker and 10-second stale threshold are configurable test targets, not measured claims.\n- [ ] Immediate known disconnect disables actions; elapsed staleness invalidates displayed target generations.\n- [ ] Test app exit, bridge/adapter timeout, USB unplug, machine sleep and runtime restart without killing sessions.\n- [ ] Reconnect never replays queued clicks; monotonic clocks are injected in tests.\n\n## Size\n**M** \u2014 one thin workflow slice with focused tests and an integration check.\n\n## Out of scope\nRecovery for the MVP path only; no service manager or automatic runtime launch.\n\n## Approach\nPlanning ID **SD09**, phase **1**. Dependencies: SD08, SD06. External prerequisite: qualified Decker D1/D2/D3 contract, input and ownership build; Spaceport cannot implement these upstream changes inside this ticket.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD08, SD06 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:medium",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "Recovery for the MVP path only; no service manager or automatic runtime launch.",
+      "issue": 1870,
+      "url": "https://github.com/2389-research/spaceport/issues/1870",
+      "board_key": "g1870",
+      "epic": 1860
+    },
+    {
+      "id": "SD10",
+      "title": "Hide agent details on a shared desk",
+      "size": "M",
+      "phase": "1",
+      "dependencies": [
+        "SD08"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nA privacy button switches to generic aliases and aggregate counts, without leaking labels in diagnostics.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Aliases are the default; real names require explicit opt-in.\n- [ ] Privacy takes effect on keys, strip, status/error text and buffered frames.\n- [ ] Tests cover long/untrusted labels and error messages; no terminal content, secrets or shell interpolation.\n\n## Size\n**M** \u2014 one thin workflow slice with focused tests and an integration check.\n\n## Out of scope\nLocal redaction, not access control for a shared OS account or cloud sync.\n\n## Approach\nPlanning ID **SD10**, phase **1**. Dependencies: SD08. External prerequisite: qualified Decker D1/D2/D3 contract, input and ownership build; Spaceport cannot implement these upstream changes inside this ticket.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD08 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:medium",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "Local redaction, not access control for a shared OS account or cloud sync.",
+      "issue": 1871,
+      "url": "https://github.com/2389-research/spaceport/issues/1871",
+      "board_key": "g1871",
+      "epic": 1860
+    },
+    {
+      "id": "SD11",
+      "title": "Qualify the first navigation-only deck pilot",
+      "size": "S",
+      "phase": "1",
+      "dependencies": [
+        "SD04",
+        "SD06",
+        "SD09",
+        "SD10",
+        "SD26"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nProduce an honest go/no-go report from the user\u2019s Mac and Stream Deck+ before expanding scope.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Run scripted navigation, wrong-window, stale, unplug and restore-profile trials with disposable sessions.\n- [ ] Measure proposed targets: selection feedback p95 <=100ms, local open dispatch p95 <=500ms, observation-to-frame <=3s; record environment and failures.\n- [ ] Confirm no terminal input/approval/session spawn/kill in traces, no configuration churn, and no changed runtime ownership.\n- [ ] Document operator feedback and explicitly accept or reject phase 2 promotion.\n\n## Size\n**S** \u2014 one known bounded change or evidence result, one review pass.\n\n## Out of scope\nOne qualification report and evidence set; no fixing unrelated failures inside this ticket.\n\n## Approach\nPlanning ID **SD11**, phase **1**. Dependencies: SD04, SD06, SD09, SD10, SD26. External prerequisite: qualified Decker D1/D2/D3 contract, input and ownership build; Spaceport cannot implement these upstream changes inside this ticket.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD04, SD06, SD09, SD10, SD26 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n\n\n## Appearance requirement \u2014 2026-12-30\nAlso blocked by #1891 (SD26): inherit the selected app theme/style with contrast-safe, physically readable graphics. This is a pilot gate, not optional polish. See PRD SD-R14.\n\n\n## Physical-screen acceptance \u2014 operator clarification 2026-12-30\nVisibility means the literal Stream Deck+ screens, not larger webpage controls. Use native **120\u00d7120 key** and **800\u00d7100 strip** images (four 200\u00d7100 segments). Proposed minimum template: key label 24px bold, status 20px, symbol 40px; strip heading 20px, primary 28px, optional second line 22px; meaningful strokes at least 2px. Shorten/wrap/move detail instead of shrinking text. Preserve app appearance through contrast-safe tokens; readability wins over exact style fidelity.\n\nVerify artwork on the actual deck at normal desk distance, room light and preferred brightness, with light/dark themes and stale/disabled/long-name states. Native raster dimensions and browser screenshots are design evidence only; the operator must identify the target/state at a glance on hardware. No physical pass or device deployment is claimed by the mockup. See the PRD Physical-screen clarification and SD-R12/14.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:small",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "One qualification report and evidence set; no fixing unrelated failures inside this ticket.",
+      "issue": 1872,
+      "url": "https://github.com/2389-research/spaceport/issues/1872",
+      "board_key": "g1872",
+      "epic": 1860
+    },
+    {
+      "id": "SD12",
+      "title": "Browse unread Briefing changes from the deck",
+      "size": "M",
+      "phase": "2",
+      "dependencies": [
+        "SD11"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nShow a selected supported session\u2019s unread count, observation age and coverage gaps on a Briefing page.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Use existing briefing status/open with explicit pane and window; handle Briefing disabled without enabling it.\n- [ ] Browse and open do not mark anything reviewed.\n- [ ] Cache the exact through boundary with the displayed frame and show unknown intervals distinctly.\n\n## Size\n**M** \u2014 one thin workflow slice with focused tests and an integration check.\n\n## Out of scope\nRead/navigation only; no local summarization, transcript capture or review-marker mutation.\n\n## Approach\nPlanning ID **SD12**, phase **2**. Dependencies: SD11.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD11 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:medium",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "Read/navigation only; no local summarization, transcript capture or review-marker mutation.",
+      "issue": 1873,
+      "url": "https://github.com/2389-research/spaceport/issues/1873",
+      "board_key": "g1873",
+      "epic": 1860
+    },
+    {
+      "id": "SD13",
+      "title": "Mark only the Briefing changes actually displayed as reviewed",
+      "size": "M",
+      "phase": "2",
+      "dependencies": [
+        "SD12"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nA deliberate Reviewed key advances only through the boundary shown on the deck.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Send the displayed boundary verbatim; never fetch a newer boundary just before mark.\n- [ ] New changes arriving during review remain unread; repeat marks are harmless.\n- [ ] Refuse target/window/boot mismatch and invalid boundaries; ambiguous timeout is reconciled rather than blindly retried.\n\n## Size\n**M** \u2014 one thin workflow slice with focused tests and an integration check.\n\n## Out of scope\nOne review-marker action; not an agent reply, permission approval or bulk mark-all.\n\n## Approach\nPlanning ID **SD13**, phase **2**. Dependencies: SD12.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD12 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:medium",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "One review-marker action; not an agent reply, permission approval or bulk mark-all.",
+      "issue": 1874,
+      "url": "https://github.com/2389-research/spaceport/issues/1874",
+      "board_key": "g1874",
+      "epic": 1860
+    },
+    {
+      "id": "SD14",
+      "title": "Browse the opt-in Rex attention inbox from the deck",
+      "size": "M",
+      "phase": "2",
+      "dependencies": [
+        "SD11"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nView and open blocked/error/done inbox records with exact device/session/block targets.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Rex remains opt-in; disabled shows unavailable, never starts Rex or routes it through Herdr.\n- [ ] Use rex attention/watch only for Rex; preserve gaps, offline history and missing targets.\n- [ ] Opening does not acknowledge or snooze; label historical events separately from live agent state.\n\n## Size\n**M** \u2014 one thin workflow slice with focused tests and an integration check.\n\n## Out of scope\nRex inbox read/navigation only, not global OS notification enumeration.\n\n## Approach\nPlanning ID **SD14**, phase **2**. Dependencies: SD11.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD11 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:medium",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "Rex inbox read/navigation only, not global OS notification enumeration.",
+      "issue": 1875,
+      "url": "https://github.com/2389-research/spaceport/issues/1875",
+      "board_key": "g1875",
+      "epic": 1860
+    },
+    {
+      "id": "SD15",
+      "title": "Acknowledge or snooze one selected Rex notification",
+      "size": "M",
+      "phase": "2",
+      "dependencies": [
+        "SD14"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nSettle the selected attention record without granting authority over its agent.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Separate Open, Acknowledge and Snooze; turn through 5m/15m/1h/1d then press to commit.\n- [ ] Bind exact event ID and device/frame generation; a new event stays unread.\n- [ ] Show pending/success/unknown outcome and refuse stale targets; never send an approval or terminal input. Test duplicate press and reconcile timeout before any retry.\n\n## Size\n**M** \u2014 one thin workflow slice with focused tests and an integration check.\n\n## Out of scope\nOne inbox disposition workflow; no bulk actions or background approval automation.\n\n## Approach\nPlanning ID **SD15**, phase **2**. Dependencies: SD14.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD14 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:medium",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "One inbox disposition workflow; no bulk actions or background approval automation.",
+      "issue": 1877,
+      "url": "https://github.com/2389-research/spaceport/issues/1877",
+      "board_key": "g1877",
+      "epic": 1860
+    },
+    {
+      "id": "SD16",
+      "title": "Stop one explicitly selected chat turn from the deck",
+      "size": "M",
+      "phase": "3",
+      "dependencies": [
+        "SD11"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nStop a supported current chat turn with a clear target-specific confirmation.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Show alias, machine and window before explicit Confirm/Cancel.\n- [ ] A selection/boot/status change cancels confirmation; unsupported chat cannot fall through to shell signals.\n- [ ] Verify via fresh chat status that the turn stops while terminal/session survives and queued prompts remain held; the command reply is request acceptance, not completion. Pass observed --window ID explicitly.\n\n## Size\n**M** \u2014 one thin workflow slice with focused tests and an integration check.\n\n## Out of scope\nStop selected turn only; no kill, clear queue, global emergency stop or long-press dependency.\n\n## Approach\nPlanning ID **SD16**, phase **3**. Dependencies: SD11.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD11 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:medium",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "Stop selected turn only; no kill, clear queue, global emergency stop or long-press dependency.",
+      "issue": 1878,
+      "url": "https://github.com/2389-research/spaceport/issues/1878",
+      "board_key": "g1878",
+      "epic": 1860
+    },
+    {
+      "id": "SD17",
+      "title": "Resume one held chat prompt deliberately",
+      "size": "M",
+      "phase": "3",
+      "dependencies": [
+        "SD16"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nResume the oldest held prompt for the selected supported chat, once.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Show target and held count before confirmation; distinguish busy, empty and unsupported.\n- [ ] Debounce duplicate press; never replay after timeout/reconnect; reconcile uncertain outcomes.\n- [ ] Verify via fresh chat status that exactly one existing queued prompt is submitted and no new text is generated; command acknowledgement alone is not success. Pass observed --window ID explicitly.\n\n## Size\n**M** \u2014 one thin workflow slice with focused tests and an integration check.\n\n## Out of scope\nExisting queue resume only; no queue editor, new prompt creation or automatic continuation.\n\n## Approach\nPlanning ID **SD17**, phase **3**. Dependencies: SD16.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD16 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:medium",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "Existing queue resume only; no queue editor, new prompt creation or automatic continuation.",
+      "issue": 1879,
+      "url": "https://github.com/2389-research/spaceport/issues/1879",
+      "board_key": "g1879",
+      "epic": 1860
+    },
+    {
+      "id": "SD18",
+      "title": "Read host health and navigate to the chosen machine",
+      "size": "M",
+      "phase": "3",
+      "dependencies": [
+        "SD11"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nA host page shows connection status, CPU and correct memory semantics without false healthy readings.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Use sampled host load; macOS memory pressure is not a percent.\n- [ ] Missing, stale and disconnected data are explicit; selection press navigates only to the named host.\n- [ ] Test 0/4/many hosts and aliases with collisions; no remote process control.\n\n## Size\n**M** \u2014 one thin workflow slice with focused tests and an integration check.\n\n## Out of scope\nHost gauges/navigation only; no service-port automation or extra monitoring daemon.\n\n## Approach\nPlanning ID **SD18**, phase **3**. Dependencies: SD11.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD11 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:medium",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "Host gauges/navigation only; no service-port automation or extra monitoring daemon.",
+      "issue": 1880,
+      "url": "https://github.com/2389-research/spaceport/issues/1880",
+      "board_key": "g1880",
+      "epic": 1860
+    },
+    {
+      "id": "SD19",
+      "title": "Adjust Spaceport text size with a physical knob",
+      "size": "S",
+      "phase": "3",
+      "dependencies": [
+        "SD04"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nTurn one knob to change the explicitly selected window\u2019s font size and press to reset.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Use native +/-/reset commands bound by explicit --window ID to the selected window session. Qualify actual session/window scope before claiming isolation.\n- [ ] Coalesce rapid detents, respect native limits and show unsupported/busy states.\n- [ ] Verify reset and documented scope using two windows: changes may affect windows sharing a session, but never another session. Changed/closed selected window or stale frame generation refuses the detent and re-observes.\n\n## Size\n**S** \u2014 one known bounded change or evidence result, one review pass.\n\n## Out of scope\nOne known control, not window zoom, arbitrary preferences or keyboard injection.\n\n## Approach\nPlanning ID **SD19**, phase **3**. Dependencies: SD04. Static direct CLI control may use existing Decker encoder actions; dynamic window/selection controls require qualified D2 generation-tagged input and D3 ownership. Capability checks must distinguish these paths.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD04 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:small",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "One known control, not window zoom, arbitrary preferences or keyboard injection.",
+      "issue": 1881,
+      "url": "https://github.com/2389-research/spaceport/issues/1881",
+      "board_key": "g1881",
+      "epic": 1860
+    },
+    {
+      "id": "SD20",
+      "title": "Adjust Spaceport notification volume with a physical knob",
+      "size": "S",
+      "phase": "3",
+      "dependencies": [
+        "SD04"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nTurn one knob through the native notification volume range and press for mute/restore.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Clamp to 0..100 and serialize read-modify-write; preserve user changes detected between writes.\n- [ ] Use Spaceport notification volume, not system alert/media volume; do not play sounds during setup.\n- [ ] Mute uses config set sound.volume 0 with saved prior value; test restore, serialized concurrent changes and explicit user-triggered feedback. If ownership is uncertain, require explicit restore rather than clobber a user preference.\n\n## Size\n**S** \u2014 one known bounded change or evidence result, one review pass.\n\n## Out of scope\nOne preference control; no music, sound generation or system-wide volume integration.\n\n## Approach\nPlanning ID **SD20**, phase **3**. Dependencies: SD04. Static direct CLI control may use existing Decker encoder actions; dynamic window/selection controls require qualified D2 generation-tagged input and D3 ownership. Capability checks must distinguish these paths.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD04 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:small",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "One preference control; no music, sound generation or system-wide volume integration.",
+      "issue": 1882,
+      "url": "https://github.com/2389-research/spaceport/issues/1882",
+      "board_key": "g1882",
+      "epic": 1860
+    },
+    {
+      "id": "SD21",
+      "title": "Enter and leave a reversible focus preset",
+      "size": "L",
+      "phase": "3",
+      "dependencies": [
+        "SD11",
+        "SD18"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nQuiet selected host notifications for a deliberate focus session and restore only settings still owned by that session.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Preview affected hosts and duration; require explicit start and offer immediate end.\n- [ ] Qualify the installed status --json schema before Ready: read windows[].hosts[].muted keyed by exact host identity where supported; absent/ambiguous muted fields refuse start and require explicit user-directed restore, never blind unmute.\n- [ ] Persist a small bounded restoration record; restore only a still-matching written value. Equality is not proof of ownership: concurrent/ABA changes need a native revision/CAS contract or explicit user-confirmed restore; never blind unmute.\n- [ ] Specify restart/expiry behavior without a new service: Decker owns ticks and a visible restore-on-next-run path handles interruption.\n- [ ] Test offline hosts, manual changes, repeated end and crashed adapter; no agent scheduling.\n\n## Size\n**L** \u2014 one end-to-end outcome with a settled approach before Ready; coordinated review and native evidence, one PR.\n\n## Out of scope\nOne focus-preset lifecycle. Suggested internal cuts: restore ownership reducer, start/end integration, crash/expiry evidence. Split before Ready if a persistent service or second outcome is needed.\n\n## Approach\nPlanning ID **SD21**, phase **3**. Dependencies: SD11, SD18. External prerequisite: qualified Decker D1/D2/D3 contract, input and ownership build; Spaceport cannot implement these upstream changes inside this ticket.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD11, SD18 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:large",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "One focus-preset lifecycle. Suggested internal cuts: restore ownership reducer, start/end integration, crash/expiry evidence. Split before Ready if a persistent service or second outcome is needed.",
+      "issue": 1883,
+      "url": "https://github.com/2389-research/spaceport/issues/1883",
+      "board_key": "g1883",
+      "epic": 1860
+    },
+    {
+      "id": "SD22",
+      "title": "Decide whether Orrery can work on the physical LCD strip",
+      "size": "M",
+      "phase": "4",
+      "dependencies": [
+        "SD11"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nDeliver a bounded rendering and readability feasibility study before committing to Orrery implementation.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Use synthetic session identities and compare static/reduced-motion variants at physical strip scale.\n- [ ] Measure rendering budget on approved hardware; document no existing Spaceport image export.\n- [ ] Choose shared pure renderer, deck-specific adaptation or no-go; preserve Settings-only identity enablement.\n- [ ] Publish a decision and settled implementation seam; do not mark animation implemented.\n\n## Size\n**M** \u2014 one thin workflow slice with focused tests and an integration check.\n\n## Out of scope\nStudy/prototype and decision only. No production renderer, service or enabling session identity.\n\n## Approach\nPlanning ID **SD22**, phase **4**. Dependencies: SD11.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD11 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:medium",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "Study/prototype and decision only. No production renderer, service or enabling session identity.",
+      "issue": 1884,
+      "url": "https://github.com/2389-research/spaceport/issues/1884",
+      "board_key": "g1884",
+      "epic": 1860
+    },
+    {
+      "id": "SD23",
+      "title": "Show an optional session-identity Orrery on the deck",
+      "size": "L",
+      "phase": "4",
+      "dependencies": [
+        "SD22",
+        "SD09",
+        "SD26"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nRender an approved optional session-identity treatment for the explicitly selected supported session.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Proceed only after a positive SD22 decision and explicit opt-in; preserve identity settings and reduced motion.\n- [ ] Animate only observed working state; stale/offline freezes and labels it, not idle or done.\n- [ ] Bound frame work and prove selection/status/identity continuity on hardware; text remains available.\n\n## Size\n**L** \u2014 one end-to-end outcome with a settled approach before Ready; coordinated review and native evidence, one PR.\n\n## Out of scope\nOne renderer path after feasibility. Suggested cuts: pure rendering fixture, adapter binding, hardware budgets. If architecture remains unproven, split a new study rather than promote this L.\n\n## Approach\nPlanning ID **SD23**, phase **4**. Dependencies: SD22, SD09, SD26.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD22, SD09, SD26 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n\n\n## Appearance requirement \u2014 2026-12-30\nAlso blocked by #1891 (SD26): inherit the selected app theme/style with contrast-safe, physically readable graphics. This is a pilot gate, not optional polish. See PRD SD-R14.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:large",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "One renderer path after feasibility. Suggested cuts: pure rendering fixture, adapter binding, hardware budgets. If architecture remains unproven, split a new study rather than promote this L.",
+      "issue": 1885,
+      "url": "https://github.com/2389-research/spaceport/issues/1885",
+      "board_key": "g1885",
+      "epic": 1860
+    },
+    {
+      "id": "SD24",
+      "title": "Install and remove the qualified deck integration without disturbing sessions",
+      "size": "M",
+      "phase": "1",
+      "dependencies": [
+        "SD11"
+      ],
+      "body": "## Problem\nSpaceport users must repeatedly return to the desktop UI to locate agent work. The proposed physical attention desk must expose only verified capabilities and never act on the wrong session.\n\n## Outcome\nShip a documented opt-in supported MVP profile with a version compatibility check and reversible removal.\n\n## Users\nDevelopers operating several terminal/agent sessions from a macOS desk with an Elgato Stream Deck+.\n\n## Success\n- [ ] Check Spaceport/Decker versions and physical device access before changing config; explain Elgato app conflicts.\n- [ ] No login startup or services by default; use explicit adapter executable paths and a bounded documented invocation.\n- [ ] Document release gates, supported runtimes, settings backup/restore and uninstall; verify agents survive uninstall.\n- [ ] Extend the SD04 installer, not a second one; test user-edited-config restore conflicts without overwrites.\n- [ ] Record native evidence and rollback commands; later phases stay unavailable until separately qualified.\n\n## Size\n**M** \u2014 one thin workflow slice with focused tests and an integration check.\n\n## Out of scope\nRelease packaging/docs for the navigation pilot only; no full desktop app bundling or cross-platform promise.\n\n## Approach\nPlanning ID **SD24**, phase **1**. Dependencies: SD11. External prerequisite: qualified Decker D1/D2/D3 contract, input and ownership build; Spaceport cannot implement these upstream changes inside this ticket.\nUpstream issue/version links: **unassigned \u2014 required before any upstream-dependent promotion**. Product decision owner: **Clint Ecker**; implementation assignee: unassigned until promotion.\nUse existing native command/control contracts. Decker remains the only HID owner and owns scheduled sampling; each Spaceport adapter invocation is bounded and exits. No sampling continues after its Decker profile is disabled. No new persistent Spaceport service; a different architecture needs a recorded maintainer decision. Test clocks are injected. No live personal sessions as fixtures.\n\n## Rollout\nOpt-in only; no automatic installs, daemon starts, login startup or changed runtime ownership. Remove the profile/adapter and restore its saved config to roll back; terminals and agents keep running. This Icebox ticket authorizes no implementation.\n\n## Access and approval\nAccess: Spaceport repository and macOS Apple-silicon development environment. Physical qualification: Clint's connected Stream Deck+ on this Mac; coordinate access before testing. Disposable local runtime fixtures only; no personal transcripts, credentials or cloud access required. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, **not execution or promotion to Ready**.\n\n## Icebox revisit\nRevisit on **2027-01-13**, or earlier when: Dependencies SD11 accepted and product owner chooses this phase. Owner/delegate must explicitly promote; dependent tickets remain Icebox when prerequisites land.\n\n## Design and risks\n[PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Interactive proposed design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Read requirement sections before promotion; reconcile any changed contract with this task.\nRisks: wrong-target actions, stale observations, privacy leakage, unsupported runtimes and upstream Decker capability gaps. The acceptance checks bound this ticket; remaining unknowns block promotion instead of inflating its scope.\n\n## Sequencing and sizing rule\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): `icebox.revisit-date`, `ready.reviewable-change`, `size.xl-never-ready`. S/M/L are scope, not elapsed-time promises. Newly discovered outcomes become new tickets.\n",
+      "labels": [
+        "spaceport",
+        "enhancement",
+        "effort:medium",
+        "priority:p3"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "suggested_breakdown": "Release packaging/docs for the navigation pilot only; no full desktop app bundling or cross-platform promise.",
+      "issue": 1886,
+      "url": "https://github.com/2389-research/spaceport/issues/1886",
+      "board_key": "g1886",
+      "epic": 1860
+    },
+    {
+      "id": "SD25",
+      "title": "Read the selected target\u2019s resolved app appearance",
+      "size": "M",
+      "phase": "1",
+      "dependencies": [
+        "SD01"
+      ],
+      "body": "Part of #1860. **Icebox \u2014 planning only.** Planning ID SD25, phase 1. Depends on #1862 (SD01).\n\n## Problem\nThe deck must inherit Spaceport's actual appearance, but existing theme commands select/list themes; they do not export the resolved visual tokens used by the selected window. Re-parsing files or guessing from a theme name would diverge on system appearance, custom themes and device overrides.\n\n## Outcome\nA bounded, read-only local command returns the effective appearance for an explicitly selected window/target, using the app's existing resolver.\n\n## Users\nPeople using a Stream Deck+ as a Spaceport attention desk.\n\n## Success\n- [ ] Add one versioned read-only appearance snapshot operation with explicit target/window scope; proposed API spelling is not an existing capability.\n- [ ] Reuse resolved Appearance/Theme and supported effective device overrides, active light/dark side, accent and contrast preferences. Never introduce a second theme-file parser.\n- [ ] Export only allowlisted resolved visual tokens and enabled identity treatment/color mode/tint/motion preferences, with source scope, revision and supported/unsupported status. No prompts, custom token strings, theme-file paths or credentials.\n- [ ] Honor existing identity opt-in and qualify the actual app reduced-motion source; reading never enables identity or changes settings.\n- [ ] Test light/dark/system-side switch, custom palette, device override, missing target, stale window and unsupported source. Return unavailable rather than invent a palette.\n- [ ] Keep existing bounded invocation/protocol limits; document the schema and CLI. No new service, HID access or persistent listener.\n\n## Size\n**M** \u2014 one read-only capability across existing model/protocol/CLI boundaries; focused fixture tests and one integration check, one PR.\n\n## Out of scope\nDeck rendering, native Orrery export, installing or changing themes, exporting arbitrary custom sidebar content, and changes to Decker.\n\n## Approach\nReuse the app's resolved Appearance/Theme. Carry explicit scope and an appearance revision separate from session identity. This provides SD26's input. Source: [theme resolver](https://github.com/2389-research/spaceport/blob/31df26442c24f352cfa07fa3c74cee6e3c084c11/crates/spaceport-settings/src/theme.rs).\n\n## Rollout\nOptional read-only API; preserve existing CLI behavior. Unsupported consumers fall back safely. No automatic startup or runtime enablement.\n\n## Access and approval\nSpaceport repo and disposable macOS fixtures; no live personal sessions or secrets. Clint requested theme/style inheritance with readability preserved on 2026-12-30. Approval is to update design and Icebox planning, not implementation. Product owner: Clint Ecker; implementation unassigned.\n\n## Icebox revisit\n2027-01-13, or when SD01 is accepted and the owner selects the deck pilot. Explicit promotion required.\n\n## Design and risk\n[PRD, SD-R14](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Theme previews](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Risk: wrong window/theme scope or sensitive custom-token export. Verify scope and export only resolved visual values.\n\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): icebox.revisit-date; ready.reviewable-change; size.xl-never-ready.\n",
+      "labels": [
+        "enhancement",
+        "effort:medium",
+        "priority:p3",
+        "spaceport"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "issue": 1890,
+      "url": "https://github.com/2389-research/spaceport/issues/1890",
+      "board_key": "g1890",
+      "epic": 1860
+    },
+    {
+      "id": "SD26",
+      "title": "Carry app themes and styles onto readable deck graphics",
+      "size": "M",
+      "phase": "1",
+      "dependencies": [
+        "SD08",
+        "SD25"
+      ],
+      "body": "Part of #1860. **Icebox \u2014 planning only.** Planning ID SD26, phase 1. Depends on SD25 (resolved appearance snapshot) and #1869 (SD08 live rendering). Required before #1872 (SD11 pilot) and #1885 (SD23 optional identity rendering).\n\n## Problem\nA deck with unrelated colors feels disconnected from Spaceport. Literal app colors, tiny text or detailed decorations can become unreadable on small physical displays.\n\n## Outcome\nDeck graphics follow the selected Spaceport target's resolved theme and already-enabled supported visual style, with readability taking precedence over exact color reproduction.\n\n## Users\nSpaceport users with a Stream Deck+ at normal desk distance.\n\n## Success\n- [ ] Consume SD25's scoped resolved appearance; inherit active palette/accent, contrast preference and applicable enabled identity color/tint/motion. Do not guess from theme names or independently parse config files.\n- [ ] Map visual tokens to button and strip surfaces. Simplify details for the hardware; keep decoration away from labels. Unsupported style uses a clearly labeled plain fallback; identity-off stays off. Production Orrery remains gated by SD22/SD23.\n- [ ] Enforce >=4.5:1 normal text and >=3:1 large text/meaningful graphics against actual rendered backgrounds, including selected, disabled, blocked and stale states. Keep status words/shapes; never rely on hue or animation alone.\n- [ ] Preserve theme hue where possible, otherwise use a safe foreground/background pair and report the accessibility adjustment in appearance status. Test deliberately low-contrast and light/dark/custom theme fixtures.\n- [ ] Honor reduced motion and privacy independently. Apply theme changes atomically on the next bounded sample without resetting selection, changing action identity or replaying input.\n- [ ] Missing/stale appearance data yields a labeled neutral fallback, not guessed inheritance. Target capability/freshness rules remain authoritative.\n- [ ] Qualify physical label/icon size and desk-distance readability on the attached Stream Deck+; browser CSS sizes are review aids, not device acceptance evidence.\n\n## Size\n**M** \u2014 one themed-frame mapping outcome over the SD08 renderer and SD25 snapshot, with fixture contrast checks and one hardware integration check. One PR; new rendering systems or additional treatments must split out.\n\n## Out of scope\nA new theme editor, overriding app preferences, enabling identity, full native art export, new Orrery treatments, cloud sync and Decker implementation.\n\n## Approach\nUse allowlisted resolved tokens and the existing app's contrast helpers where applicable, then validate actual deck foreground/background pairs. Keep appearance revision separate from action/target identity. External qualified Decker D1\u2013D3 is still required through SD08.\n\n## Rollout\nOpt-in pilot; safe neutral rendering is the rollback. No theme changes in Spaceport and no session lifecycle effects. This is a prerequisite for pilot qualification, not a new phase launch.\n\n## Access and approval\nSpaceport repo, disposable theme/runtime fixtures and Clint's Mac with Stream Deck+; coordinate physical access. No personal transcripts, secrets or network credentials. Clint requested inheritance without lost readability on 2026-12-30. Planning approval only; owner Clint Ecker, implementation unassigned.\n\n## Icebox revisit\n2027-01-13 or after SD08 and SD25 are accepted and the owner selects the pilot. Explicit promotion required.\n\n## Design and risks\n[PRD, SD-R12/SD-R14](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) \u00b7 [Large-control theme previews](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/). Risks: low contrast, unsupported style fidelity, per-device scope, motion and wrong-target updates. Use fixtures plus native proof; do not claim all app artwork can already be exported.\n\n[2389 work rules](https://artifacts.folk-fujita.ts.net/p/ethos-work/): icebox.revisit-date; ready.reviewable-change; size.split-new-scope.\n\n\n## Physical-screen acceptance \u2014 operator clarification 2026-12-30\nVisibility means the literal Stream Deck+ screens, not larger webpage controls. Use native **120\u00d7120 key** and **800\u00d7100 strip** images (four 200\u00d7100 segments). Proposed minimum template: key label 24px bold, status 20px, symbol 40px; strip heading 20px, primary 28px, optional second line 22px; meaningful strokes at least 2px. Shorten/wrap/move detail instead of shrinking text. Preserve app appearance through contrast-safe tokens; readability wins over exact style fidelity.\n\nVerify artwork on the actual deck at normal desk distance, room light and preferred brightness, with light/dark themes and stale/disabled/long-name states. Native raster dimensions and browser screenshots are design evidence only; the operator must identify the target/state at a glance on hardware. No physical pass or device deployment is claimed by the mockup. See the PRD Physical-screen clarification and SD-R12/14.\n",
+      "labels": [
+        "enhancement",
+        "effort:medium",
+        "priority:p3",
+        "spaceport"
+      ],
+      "status": "icebox",
+      "revisit": "2027-01-13",
+      "issue": 1891,
+      "url": "https://github.com/2389-research/spaceport/issues/1891",
+      "board_key": "g1891",
+      "epic": 1860
+    }
+  ]
+}
