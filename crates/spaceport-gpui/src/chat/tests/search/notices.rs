@@ -291,3 +291,26 @@ fn a_term_asked_for_another_conversation_states_the_copy_is_not_its_own(cx: &mut
     assert_eq!(refused.hits, 0);
     assert_eq!(refused.notice, Some(fl!("chat-search-range-conversation")));
 }
+
+#[gpui::test]
+fn a_search_whose_ask_stopped_says_so_rather_than_that_nothing_matched(cx: &mut TestAppContext) {
+    let (view, _peer, program, _stream, cx) = opened(cx, tall(20, &[(2, "needle")]));
+    scroll_to(&view, 0, 0., cx);
+    open_search(&view, cx);
+    poll(&view, &program, cx);
+    type_term(&view, "needle", cx);
+    wait_for_answer(&view, &program, cx);
+    assert_eq!(shown(&view, cx).hits, 1);
+
+    // The search stops without an answer, which no fixture can force: the bar
+    // states that, rather than claiming a search that found nothing. (A real
+    // stopped ask has no answer in hand; this one is left over from the answer
+    // before it, so the count beside the field is not what this pins.)
+    view.update(cx, |view, _| {
+        view.chats.pane_mut(PANE).unwrap().search.stop_for_test();
+    });
+    redraw(&view, cx);
+    let stopped = shown(&view, cx);
+    assert_eq!(stopped.notice, Some(fl!("chat-search-stopped")));
+    assert_ne!(stopped.notice, Some(fl!("chat-search-no-match")));
+}

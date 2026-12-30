@@ -93,6 +93,7 @@ winresource.workspace = true
 flate2.workspace = true
 gpui = { features = ["test-support"], workspace = true }
 spaceport-browser = { features = ["test-support"], workspace = true }
+spaceport-chat-core = { features = ["test-support"], workspace = true }
 spaceport-client = { features = ["test-support"], workspace = true }
 spaceport-reorder = { features = ["test-support"], workspace = true }
 spaceport-settings = { features = ["test-support"], workspace = true }

@@ -38,3 +38,10 @@ uuid.workspace                    = true
 [dev-dependencies]
 spaceport-remote = { features = ["test-support"], workspace = true }
 tempfile.workspace = true
+
+[features]
+# A search state no fixture can force (a worker that never took the ask) is
+# reached from the app's tests. A cargo feature, not `cfg(test)`, because the
+# probe is used from the app's test binary, where this crate's `cfg(test)` is
+# false.
+test-support = []
