@@ -214,14 +214,14 @@ fn a_record_that_is_off_keeps_nothing() {
 }
 
 #[test]
-fn a_build_without_the_integration_fixture_never_records_from_the_environment() {
-    // The environment is read in every build; only an `integration-test` build
-    // lets it turn the record on, and the unit suite is not one.
-    #[cfg(not(feature = "integration-test"))]
-    assert!(!Trace::from_env().is_on());
-    // A window made by the fixture is off for the same reason.
+fn a_record_is_on_only_when_it_was_asked_for() {
     assert!(!Trace::new(false).is_on());
     assert!(Trace::new(true).is_on());
+    // The environment is read in every build, but only an `integration-test`
+    // build lets it turn the record on. This suite is not one, so `from_env`
+    // answers off even when the variable is set in the environment that ran it.
+    #[cfg(not(feature = "integration-test"))]
+    assert!(!Trace::from_env().is_on());
 }
 
 #[test]

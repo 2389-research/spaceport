@@ -23,6 +23,12 @@
 //! `integration-test` build and answers an off record in every other build. A
 //! release build therefore neither records nor logs, whatever the environment
 //! says.
+//!
+//! A native trace reads the changes from the `spaceport::identity::governor`
+//! log lines. A test reads the same changes in memory through
+//! `SpaceportWindow::identity_transitions`, which is compiled in tests only:
+//! the build that can record is the `integration-test` build, and that build has
+//! no such method.
 
 use std::collections::VecDeque;
 use std::time::{Duration, Instant};
@@ -34,8 +40,8 @@ use super::degrade::{Level, Sample};
 pub(crate) const LOG: usize = 64;
 
 /// The environment variable that turns the diagnostic on in an
-/// `integration-test` build. Any value turns it on; the trace reads the record
-/// through [`SpaceportWindow::identity_transitions`](crate::SpaceportWindow).
+/// `integration-test` build. Any value turns it on; a native trace then reads
+/// the `spaceport::identity::governor` log lines.
 pub(crate) const TRACE_ENV: &str = "HERDR_TEST_IDENTITY_TRACE";
 
 /// One level change the governor made, and what the frames at the rung before
