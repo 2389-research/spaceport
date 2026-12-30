@@ -54,6 +54,8 @@ CONDITION_LABEL = {
 # The challenger the `challenger` condition draws until review swaps it; the
 # plan records the name so a run says which treatment its fourth block showed.
 CHALLENGER = "orrery"
+# The treatment name the report prints when `analyse` is not told which one ran.
+CHALLENGER_NAME = "Orrery"
 
 # The three look-alike subsets the schedule balances, 4 of each per block.
 SUBSETS = ("same-name-hosts", "same-host-tabs", "identical-splits")
@@ -65,6 +67,10 @@ BLOCK_TRIALS = 12
 OPTIONS = 4
 SUBSET_TRIALS = BLOCK_TRIALS // len(SUBSETS)
 TIMEOUT_MS = 5000
+# A click or key inside this window after the frame paints is ignored, so the
+# second half of a double-click cannot answer the next trial; the time still
+# counts from the paint instant, not from the end of the settle.
+SETTLE_MS = 200
 
 # ID-02's base-32 alphabet without the characters that read as each other.
 CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -412,9 +418,15 @@ def scored(paths: list[Path]) -> list[dict]:
 
 
 def outcome(record: dict) -> str:
-    """PRD §24's split: a timeout, an error, or a correct first answer."""
+    """PRD §24's split: a timeout, an error, or a correct first answer.
+
+    A row the sheet marks `error` stays an error even when its codes agree, so
+    a wrong-host event the study lead marked by hand is never counted correct.
+    """
     if record["timeout"]:
         return "timeout"
+    if record["error"]:
+        return "error"
     if record["response_code"] and record["response_code"] == record["target_code"]:
         return "correct"
     return "error"
@@ -512,12 +524,19 @@ def evaluate_gates(records: list[dict], cells: dict, counts: dict) -> dict:
     gates: dict[str, dict] = {}
 
     # Recognition: expanded against sidebar alone, baseline as measured.
-    baseline = counts[BASELINE]["median"]
-    expanded = counts["expanded"]["median"]
-    if baseline is None or expanded is None or baseline <= 0:
+    baseline_cell, expanded_cell = counts[BASELINE], counts["expanded"]
+    baseline, expanded = baseline_cell["median"], expanded_cell["median"]
+    if not baseline_cell["trials"] or not expanded_cell["trials"]:
         gates["recognition"] = gate(
             "insufficient-data",
-            "no median correct time for sidebar alone or expanded Callsign",
+            "no scored trials for sidebar alone or expanded Callsign",
+        )
+    elif baseline is None or expanded is None or baseline <= 0:
+        gates["recognition"] = gate(
+            "fail",
+            "no median correct time to compare: sidebar alone "
+            f"{baseline_cell['correct']}/{baseline_cell['trials']} correct, expanded "
+            f"{expanded_cell['correct']}/{expanded_cell['trials']} correct",
         )
     else:
         reduction = (baseline - expanded) / baseline
@@ -611,7 +630,7 @@ def confused_pairs(records: list[dict]) -> list[tuple[tuple, int]]:
     return sorted(counts.items(), key=lambda item: (-item[1], item[0]))
 
 
-def report(records: list[dict], top: int) -> str:
+def report(records: list[dict], top: int, challenger: str = CHALLENGER_NAME) -> str:
     cells = tally(records)
     counts = {condition: condition_counts(cells, condition) for condition in CONDITIONS}
     medians = participant_medians(cells)
@@ -629,6 +648,7 @@ def report(records: list[dict], top: int) -> str:
         "",
         f"- Participants with scored trials: **{len(cells)}**",
         f"- Scored trials: **{len(records)}**",
+        f"- Expressive challenger condition ran **{challenger}**",
         "",
         "## Counts by condition",
         "",
@@ -754,17 +774,21 @@ def command_analyse(args: argparse.Namespace) -> int:
     records = scored(paths)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(report(records, args.top), encoding="utf-8")
+    out.write_text(report(records, args.top, args.challenger), encoding="utf-8")
     print(f"wrote the pilot report to {out}")
     return 0
 
 
-def read_frames(plan_dir: Path, out_dir: Path) -> dict[str, str]:
-    """The condition frames the runner may draw, keyed `<condition>:<color|monochrome>`.
+def read_frames(plan_dir: Path, out_dir: Path, trials: set[str] | None = None) -> dict[str, str]:
+    """The frames the runner may draw, keyed `<condition>:<color|monochrome>[:<trial>]`.
 
-    `frames/manifest.json` holds one image per condition and colour mode, each a
-    path relative to the manifest's own directory; a missing image is a warning
-    and the runner keeps its placeholder frame for it.
+    `frames/manifest.json` holds one backdrop image per condition and colour
+    mode, and one optional image per condition, colour mode and trial that
+    replaces the backdrop on that trial, so a capture can show the trial's own
+    destination. Each value is a path relative to the manifest's own directory.
+    A missing image is a warning and the runner falls back — to the condition's
+    backdrop, else its placeholder frame — and so is a key naming a trial the
+    plan does not have when `trials` is given.
     """
     manifest = plan_dir / "frames" / "manifest.json"
     if not manifest.is_file():
@@ -774,13 +798,21 @@ def read_frames(plan_dir: Path, out_dir: Path) -> dict[str, str]:
         raise SystemExit(f"{manifest}: no \"frames\" object")
     resolved: dict[str, str] = {}
     for key, relative in sorted(frames.items()):
-        condition, _, mode = key.partition(":")
-        if condition not in CONDITIONS or mode not in ("color", "monochrome"):
-            raise SystemExit(f"{manifest}: {key!r} is not <condition>:<color|monochrome>")
+        parts = str(key).split(":")
+        if (
+            len(parts) not in (2, 3)
+            or parts[0] not in CONDITIONS
+            or parts[1] not in ("color", "monochrome")
+        ):
+            raise SystemExit(
+                f"{manifest}: {key!r} is not <condition>:<color|monochrome>[:<trial>]"
+            )
+        if len(parts) == 3 and (not parts[2] or (trials is not None and parts[2] not in trials)):
+            raise SystemExit(f"{manifest}: {key!r} names no trial in the plan")
         path = (manifest.parent / str(relative)).resolve()
         if not path.is_file():
             print(
-                f"render: {key}: {relative} is missing; the runner draws its placeholder",
+                f"render: {key}: {relative} is missing; the runner falls back for it",
                 file=sys.stderr,
             )
             continue
@@ -788,9 +820,10 @@ def read_frames(plan_dir: Path, out_dir: Path) -> dict[str, str]:
     return resolved
 
 
-# The runner's page, with /*PLAN*/null replaced by the schedule and the frame map.
-# A trial shows its frame, then the four candidate rows as the response; the
-# clock starts on the second animation frame after the frame is painted and
+# The runner's page, with /*PLAN*/null replaced by the schedule and the frame
+# map. A trial shows its frame, then the four candidate rows as the response;
+# the clock starts on the second animation frame after the frame is painted,
+# clicks and the 1-4 keys are ignored for SETTLE_MS after that, and the clock
 # stops at the first committed answer or after five seconds.
 RUNNER_PAGE = Path(__file__).with_name("session-identity-pilot-runner.html")
 RUNNER_MARKER = "/*PLAN*/null"
@@ -802,8 +835,14 @@ def read_runner_page() -> str:
 
 
 def runner_page(schedules: list[dict], frames: dict[str, str]) -> str:
-    """The self-contained runner: the schedule and frame map inlined, no network."""
+    """The runner page: the schedule and frame map inlined, no network.
+
+    The page itself refers to no network; the frames it names are paths beside
+    it, so it is self-contained only in placeholder mode.
+    """
     data = {
+        "blocks": BLOCKS,
+        "settle_ms": SETTLE_MS,
         "timeout_ms": TIMEOUT_MS,
         "frames": frames,
         "participants": {plan["participant"]: plan for plan in schedules},
@@ -813,14 +852,23 @@ def runner_page(schedules: list[dict], frames: dict[str, str]) -> str:
     return read_runner_page().replace(RUNNER_MARKER, encoded)
 
 
+def plan_trials(schedules: list[dict]) -> set[str]:
+    """Every trial id the plans carry, for checking a capture's key names one."""
+    return {trial["trial"] for plan in schedules for trial in plan["trials"]}
+
+
 def command_render(args: argparse.Namespace) -> int:
     plan_dir = Path(args.plan)
     schedules = read_plans(plan_dir)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    frames = read_frames(plan_dir, out.parent)
+    frames = read_frames(plan_dir, out.parent, plan_trials(schedules))
     out.write_text(runner_page(schedules, frames), encoding="utf-8")
-    shown = "captured frames" if frames else "placeholder frames only — not for participant runs"
+    shown = (
+        f"{len(frames)} captured frames"
+        if frames
+        else "placeholder frames only — not for participant runs"
+    )
     print(f"wrote the trial runner to {out} ({shown})")
     return 0
 
@@ -848,6 +896,11 @@ def main(argv: list[str] | None = None) -> int:
     analyse.add_argument("--responses", required=True, help="directory of filled response CSVs")
     analyse.add_argument("--out", required=True, help="the Markdown report to write")
     analyse.add_argument("--top", type=int, default=10, help="how many slowest correct trials to list")
+    analyse.add_argument(
+        "--challenger",
+        default=CHALLENGER_NAME,
+        help="the treatment the challenger block ran, printed in the report",
+    )
     analyse.set_defaults(run=command_analyse)
 
     render = commands.add_parser("render", help="write the self-contained trial runner page")

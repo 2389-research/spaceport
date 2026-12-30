@@ -1,6 +1,6 @@
 # Session identity MT-02 — Linux process-cost trace
 
-Generated 2026-12-30T18:59:36Z by `scripts/session-identity-traces.py`.
+Generated 2026-12-30T19:58:30Z by `scripts/session-identity-traces.py`.
 
 **What this is:** a Linux whole-process cost trace for issue #1384. The repository's native
 `--performance-test` harness refuses Linux and `Window::render_to_image()` is unimplemented
@@ -11,8 +11,10 @@ input-latency measurement and it does not observe the MT-02 governor's `Level`.
 ## Metadata
 
 - Commit: `73e1862c062d0dde8e65945ff526ac0b77494014` (branch `feat/1384-traces`), built at release
-- Binary: `/home/clint/spaceport/.worktrees/1384-traces/target-1384/release/spaceport` (sha256 `715b81e8f4ab52fab61523bb2ff252d32c91590389b2153b1dab8bf9083eb5e9`)
+- Started: `2026-12-30T18:59:36Z`; report generated: `2026-12-30T19:58:30Z`
+- Binary: `target-1384/release/spaceport` (sha256 `715b81e8f4ab52fab61523bb2ff252d32c91590389b2153b1dab8bf9083eb5e9`)
 - Build info: `worktree=1; branch=feat/1384-traces; pr=`
+- Features: `integration-test spaceport-keymap/test-support`
 - CPU: 11th Gen Intel(R) Core(TM) i7-1160G7 @ 1.20GHz (8 logical threads); memory 15.3 GiB
 - Kernel/OS: 7.3.7-200.fc44.x86_64; Fedora Linux 44 (Workstation Edition)
 - GPU: 00:02.0 VGA compatible controller [0300]: Intel Corporation Tiger Lake-UP4 GT2 [Iris Xe Graphics] [8086:9a40] (rev 01); monospace font: NotoSansMono[wght].ttf: "Noto Sans Mono" "Regular"
@@ -21,6 +23,7 @@ input-latency measurement and it does not observe the MT-02 governor's `Level`.
 - Trace display: Xvfb 1600x1000x24 24-bit, scale 1.0, refresh none (Xvfb virtual, no vsync)
 - Vulkan driver: `/usr/share/vulkan/icd.d/lvp_icd.x86_64.json` (lavapipe, software)
 - Matrix: conditions ['off', 'callsign', 'orrery', 'sprite']; effects ['off', 'on'] (on style `garden`); repeats 3; warm-up 10 s; sample 60 s
+- Condition choice: Sprite (04), chosen as the fourth condition — Silk (05) is also implemented and was not traced in this run
 - Runs recorded: 24; ok: 24
 - Verification: window focused 24/24; moving transcript 24/24; agent Working at sample end 24/24
 
@@ -108,8 +111,7 @@ Every run's 420x140 corner crop is `screenshots/<condition>-<effects>-r<repeat>-
 the first repeat of each condition/effects pair also has an 800 px full-window frame named
 `screenshots/<condition>-<effects>-full.png`. Paths are in `traces.json`.
 `verification/animation-check.md`, when present, records a one-off focused Working
-check that Orrery and Sprite art moved between two crops 0.5 s apart while Callsign
-did not.
+check that Orrery and Sprite art moved between two crops 0.5 s apart while Callsign did not.
 
 ## What was NOT measured, and why
 
@@ -137,8 +139,9 @@ did not.
   busy developer machine is a rough comparison, not a confidence interval or a cross-machine
   guarantee. The host carried other desktop and agent workloads (load average at start is
   recorded above), and repeat-to-repeat spread reached tens of percentage points of one
-  core. A single negative delta (Callsign with effects on) is noise, not a saving; trust
-  only large, repeatable differences.
+  core (Orrery/off run means: 228.62 → 248.59 → 264.08%). The run order was fixed (effects → conditions →
+  repeats), not interleaved or randomised, so per-cell drift is possible. A single negative delta
+  (Callsign with effects on) is noise, not a saving; trust only large, repeatable differences.
 - **Screenshots as evidence:** the corner and full frames show the window, badge and moving
   transcript existed per condition; they are not automated pixel diffs or a treatment
   recognition test.

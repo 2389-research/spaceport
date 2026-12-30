@@ -15,10 +15,16 @@ GPU work, input-to-present latency, vsync or governor `Level` telemetry is
 observable here. `report.md` states those limits beside the table.
 
     python3 scripts/session-identity-traces.py \
-      --out docs/spaceport/evidence/session-identity-pilot/traces-20261230
+      --out docs/spaceport/evidence/session-identity-pilot/traces-20261230 \
+      --features "integration-test spaceport-keymap/test-support"
+
+    # regenerate report.md from an existing traces.json (no matrix run)
+    python3 scripts/session-identity-traces.py report \
+      --traces traces.json --out report.md
 
 Re-runnable flags: --conditions, --effects, --repeats, --seconds, --warmup,
---out, plus --binary, --herdr, --ambient-style, --screen, --keep-roots.
+--out, --features, plus --binary, --herdr, --ambient-style, --screen,
+--keep-roots. With no --herdr, `herdr` is taken from PATH.
 """
 
 from __future__ import annotations
@@ -40,17 +46,15 @@ from pathlib import Path
 CLK_TCK = os.sysconf("SC_CLK_TCK")
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BINARY = REPO_ROOT / "target-1384" / "release" / "spaceport"
-DEFAULT_HERDR = Path("/home/clint/.local/bin/herdr")
-DEFAULT_OUT = (
-    REPO_ROOT / "docs/spaceport/evidence/session-identity-pilot/traces-20261230"
-)
+DEFAULT_OUT = REPO_ROOT / "docs/spaceport/evidence/session-identity-pilot/traces-20261230"
 LVP_ICD_CANDIDATES = (
     Path("/usr/share/vulkan/icd.d/lvp_icd.x86_64.json"),
     Path("/usr/share/vulkan/icd.d/lvp_icd.json"),
 )
 
 # Condition -> (session_identity.enabled, treatment id). Treatment 1 Callsign,
-# 3 Orrery, 4 Sprite (this build draws 01-05; Sprite is the heaviest drawn one).
+# 3 Orrery, 4 Sprite (04), chosen as the fourth condition — Silk (05) is also
+# implemented and was not traced in this run.
 CONDITIONS = {
     "off": (False, 1),
     "callsign": (True, 1),
@@ -110,13 +114,9 @@ def git_value(*args):
     return result.stdout.strip() if result.returncode == 0 else None
 
 def read_build_info(binary):
-    result = subprocess.run(
-        [str(binary), "--build-info"], check=False, capture_output=True, text=True, timeout=30
-    )
+    result = subprocess.run([str(binary), "--build-info"], check=False, capture_output=True, text=True, timeout=30)
     if result.returncode != 0:
-        raise RuntimeError(
-            f"{binary} --build-info failed: {result.stderr.strip() or result.stdout.strip()}"
-        )
+        raise RuntimeError(f"{binary} --build-info failed: {result.stderr.strip() or result.stdout.strip()}")
     return result.stdout.strip()
 
 def file_sha256(path):
@@ -126,12 +126,19 @@ def file_sha256(path):
             digest.update(chunk)
     return digest.hexdigest()
 
+def utc_now():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+def binary_path_for_metadata(binary):
+    resolved = binary.resolve()
+    try:
+        return str(resolved.relative_to(REPO_ROOT))
+    except ValueError:
+        return str(resolved)
+
 def first_line(path, prefix):
     try:
-        return next(
-            (line for line in Path(path).read_text().splitlines() if line.startswith(prefix)),
-            None,
-        )
+        return next((line for line in Path(path).read_text().splitlines() if line.startswith(prefix)), None)
     except OSError:
         return None
 
@@ -149,9 +156,7 @@ def host_metadata():
             gpu = "; ".join(matches) or None
     mono = None
     if fc_match := shutil.which("fc-match"):
-        result = subprocess.run(
-            [fc_match, "monospace"], check=False, capture_output=True, text=True
-        )
+        result = subprocess.run([fc_match, "monospace"], check=False, capture_output=True, text=True)
         mono = result.stdout.strip() or None if result.returncode == 0 else None
     desktop = None
     niri = shutil.which("niri")
@@ -162,10 +167,8 @@ def host_metadata():
             if not Path(socket).exists():
                 continue
             result = subprocess.run(
-                [niri, "msg", "outputs"],
-                check=False,
+                [niri, "msg", "outputs"], check=False, capture_output=True, text=True,
                 env={"PATH": "/usr/bin:/bin", "NIRI_SOCKET": socket},
-                capture_output=True, text=True,
             )
             if result.returncode == 0:
                 desktop = {"socket": socket, "outputs": result.stdout.strip()}
@@ -176,31 +179,21 @@ def host_metadata():
         "memory_total_kb": int(mem_line.split()[1]) if mem_line else None,
         "kernel": platform.release(),
         "os": os_line.split("=", 1)[1].strip().strip('"') if os_line else None,
-        "gpu": gpu,
-        "monospace_font": mono,
-        "host_desktop_display": desktop,
+        "gpu": gpu, "monospace_font": mono, "host_desktop_display": desktop,
         "loadavg_at_start": Path("/proc/loadavg").read_text().strip(),
     }
 
 def herdr_env(root, herdr_path, display=None):
     env = {
-        "HOME": str(root / "home"),
-        "XDG_CONFIG_HOME": str(root / "config"),
-        "XDG_STATE_HOME": str(root / "state"),
-        "XDG_DATA_HOME": str(root / "data"),
-        "XDG_CACHE_HOME": str(root / "cache"),
-        "XDG_RUNTIME_DIR": str(root / "run"),
-        "TMPDIR": str(root / "tmp"),
-        "HERDR_CONFIG_PATH": str(root / "config.toml"),
+        "HOME": str(root / "home"), "XDG_CONFIG_HOME": str(root / "config"),
+        "XDG_STATE_HOME": str(root / "state"), "XDG_DATA_HOME": str(root / "data"),
+        "XDG_CACHE_HOME": str(root / "cache"), "XDG_RUNTIME_DIR": str(root / "run"),
+        "TMPDIR": str(root / "tmp"), "HERDR_CONFIG_PATH": str(root / "config.toml"),
         "HERDR_SOCKET_PATH": str(root / "a.sock"),
         "HERDR_CLIENT_SOCKET_PATH": str(root / "a-client.sock"),
-        "HERDR_STARTUP_CWD": str(root / "work"),
-        "SHELL": "/bin/sh",
-        "TERM": "xterm-256color",
-        "PS1": "TRACE> ",
-        "LANG": "C.UTF-8",
-        "LC_ALL": "C.UTF-8",
-        "PATH": f"{root / 'bin'}:/usr/bin:/bin:/usr/sbin:/sbin",
+        "HERDR_STARTUP_CWD": str(root / "work"), "SHELL": "/bin/sh",
+        "TERM": "xterm-256color", "PS1": "TRACE> ", "LANG": "C.UTF-8",
+        "LC_ALL": "C.UTF-8", "PATH": f"{root / 'bin'}:/usr/bin:/bin:/usr/sbin:/sbin",
     }
     if display is not None:
         env["DISPLAY"] = f":{display}"
@@ -235,12 +228,7 @@ def write_app_config(root, condition, ambient):
 
 def herdr_cli(herdr, env, *args, timeout=20):
     result = subprocess.run(
-        [str(herdr), *args],
-        check=False,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
+        [str(herdr), *args], check=False, env=env, capture_output=True, text=True, timeout=timeout
     )
     if result.returncode != 0:
         raise RuntimeError(
@@ -259,8 +247,7 @@ def start_daemon(herdr, root, env, log_path):
     daemon_env["XDG_STATE_HOME"] = str(root / "server" / "state")
     proc = subprocess.Popen(
         [str(herdr), "server"], env=daemon_env, cwd=root, stdin=subprocess.DEVNULL,
-        stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
-    )
+        stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
     deadline = time.monotonic() + 20
     socket = root / "a-client.sock"
     while not socket.exists():
@@ -313,9 +300,7 @@ def start_xvfb(screen, log_path):
     proc = subprocess.Popen(
         [xvfb, "-displayfd", "1", "-screen", "0", screen, "-dpi", "96",
          "-nolisten", "tcp", "-noreset", "-ac"],
-        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=log,
-        start_new_session=True,
-    )
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=log, start_new_session=True)
     import select
 
     ready, _, _ = select.select([proc.stdout], [], [], 15)
@@ -333,12 +318,8 @@ def display_env(display):
 
 def xdotool(env, *args, timeout=10):
     result = subprocess.run(
-        [shutil.which("xdotool") or "xdotool", *args],
-        check=False,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
+        [shutil.which("xdotool") or "xdotool", *args], check=False, env=env,
+        capture_output=True, text=True, timeout=timeout,
     )
     return result
 
@@ -400,11 +381,9 @@ def magick(*args, timeout=20):
     return run([tool, *args], timeout=timeout)
 
 def capture_root(display, path):
-    result = run(
+    return run(
         [shutil.which("magick") or "magick", "import", "-window", "root", str(path)],
-        env=display_env(display),
-    )
-    return result
+        env=display_env(display))
 
 def image_signature(path):
     result = magick("identify", "-format", "%#", str(path))
@@ -424,10 +403,7 @@ def wait_for_moving_transcript(display, tmp, log_path, timeout=15):
             b.unlink(missing_ok=True)
             return True
         if time.monotonic() >= deadline:
-            raise RuntimeError(
-                "the window never showed a changing frame; "
-                f"log: {app_log_tail(log_path)}"
-            )
+            raise RuntimeError(f"the window never showed a changing frame; log: {app_log_tail(log_path)}")
         time.sleep(0.3)
 
 def capture_evidence(display, geometry, corner_path, full_path, root_size):
@@ -448,8 +424,7 @@ def capture_evidence(display, geometry, corner_path, full_path, root_size):
            "+repage", "-strip", "-define", "png:compression-level=9", str(corner_path))
     if full_path is not None:
         magick(str(tmp), "-crop", f"{width}x{height}+{x}+{y}", "+repage",
-               "-resize", "800x", "-strip", "-define", "png:compression-level=9",
-               str(full_path))
+               "-resize", "800x", "-strip", "-define", "png:compression-level=9", str(full_path))
     tmp.unlink(missing_ok=True)
     return {"corner": str(corner_path), "full": None if full_path is None else str(full_path)}
 
@@ -548,8 +523,7 @@ def summarize_samples(samples):
     rss = [s["rss_kb"] for s in samples if s["rss_kb"] is not None]
     threads = [s["threads"] for s in samples if s["threads"] is not None]
     return {
-        "samples": len(samples),
-        "mean_cpu_percent": round(statistics.mean(cpu), 3),
+        "samples": len(samples), "mean_cpu_percent": round(statistics.mean(cpu), 3),
         "median_cpu_percent": round(statistics.median(cpu), 3),
         "mean_cpu_ms_per_s": round(statistics.mean(ms), 3),
         "median_cpu_ms_per_s": round(statistics.median(ms), 3),
@@ -571,8 +545,7 @@ def run_condition(args, herdr, binary, display, out, condition, effects, repeat,
         "effects": effects, "ambient_style": ambient, "motion": "system",
         "repeat": repeat, "warmup_seconds": args.warmup, "sample_seconds": args.seconds,
         "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(started)),
-        "loadavg_at_start": Path("/proc/loadavg").read_text().strip(),
-        "status": "running",
+        "loadavg_at_start": Path("/proc/loadavg").read_text().strip(), "status": "running",
     }
     daemon = daemon_log = app = app_log = log_handle = pi = None
     try:
@@ -588,8 +561,7 @@ def run_condition(args, herdr, binary, display, out, condition, effects, repeat,
         record["pane_id"] = pane
         record["agent"] = {
             "kind": agent.get("agent"), "status_at_start": agent.get("agent_status"),
-            "name": agent.get("name"),
-            "transcript": "stub pi printing Working... and test lines every 0.2 s",
+            "name": agent.get("name"), "transcript": "stub pi printing Working... and test lines every 0.2 s",
         }
         aenv = herdr_env(root, None, display)
         aenv["VK_DRIVER_FILES"] = str(lvp_icd())
@@ -624,13 +596,10 @@ def run_condition(args, herdr, binary, display, out, condition, effects, repeat,
         corner_path = shots / f"{replay}-corner.png"
         full_path = shots / f"{condition}-{effects}-full.png" if repeat == 1 else None
         screen_w, screen_h = [int(v) for v in args.screen.split("x")[:2]]
-        shots_record = capture_evidence(
-            display, geometry, corner_path, full_path, (screen_w, screen_h)
-        )
+        shots_record = capture_evidence(display, geometry, corner_path, full_path, (screen_w, screen_h))
         record["screenshots"] = {
             "corner": os.path.relpath(shots_record["corner"], out),
-            "full": None if shots_record["full"] is None
-            else os.path.relpath(shots_record["full"], out),
+            "full": None if shots_record["full"] is None else os.path.relpath(shots_record["full"], out),
         }
         record["status"] = "ok"
         stop_code = terminate(app)
@@ -670,10 +639,7 @@ def run_condition(args, herdr, binary, display, out, condition, effects, repeat,
     return record
 
 def aggregate(runs, effects, condition):
-    group = [
-        r for r in runs
-        if r["effects"] == effects and r["condition"] == condition and r["status"] == "ok"
-    ]
+    group = [r for r in runs if r["effects"] == effects and r["condition"] == condition and r["status"] == "ok"]
     samples = [s for run in group for s in run.get("samples", [])]
     if not samples:
         return None
@@ -683,10 +649,8 @@ def aggregate(runs, effects, condition):
     threads = [s["threads"] for s in samples if s["threads"] is not None]
     return {
         "runs": len(group), "samples": len(samples),
-        "mean_cpu_percent": statistics.mean(cpu),
-        "median_cpu_percent": statistics.median(cpu),
-        "mean_cpu_ms_per_s": statistics.mean(ms),
-        "median_cpu_ms_per_s": statistics.median(ms),
+        "mean_cpu_percent": statistics.mean(cpu), "median_cpu_percent": statistics.median(cpu),
+        "mean_cpu_ms_per_s": statistics.mean(ms), "median_cpu_ms_per_s": statistics.median(ms),
         "median_rss_kb": statistics.median(rss) if rss else None,
         "median_threads": statistics.median(threads) if threads else None,
     }
@@ -696,7 +660,7 @@ def fmt(value, digits=2, suffix=""):
         return "—"
     return f"{value:.{digits}f}{suffix}"
 
-def build_report(meta, args):
+def build_report(meta):
     runs, host, trace, matrix = meta["runs"], meta["host"], meta["trace_display"], meta["matrix"]
     desktop = host.get("host_desktop_display")
     desktop_text = " | ".join(
@@ -709,6 +673,14 @@ def build_report(meta, args):
         1 for r in runs if (r.get("agent") or {}).get("status_at_end") == "working"
     )
     memory = f"{host['memory_total_kb'] / 1024 / 1024:.1f} GiB" if host.get("memory_total_kb") else "—"
+    features = meta.get("cargo_features") or ""
+    feature_line = f"- Features: `{features}`" if features else "- Features: —"
+    drift_means = [
+        f"{run['summary']['mean_cpu_percent']:.2f}"
+        for run in runs
+        if run["condition"] == "orrery" and run["effects"] == "off" and run.get("summary")
+    ]
+    drift_text = " → ".join(drift_means) if drift_means else "not recorded"
     lines = [
         "# Session identity MT-02 — Linux process-cost trace",
         "",
@@ -723,8 +695,10 @@ def build_report(meta, args):
         "## Metadata",
         "",
         f"- Commit: `{meta['commit']}` (branch `{meta['branch']}`), built at {meta['build_profile']}",
+        f"- Started: `{meta.get('started_at') or '—'}`; report generated: `{meta['generated_at']}`",
         f"- Binary: `{meta['binary']['path']}` (sha256 `{meta['binary']['sha256']}`)",
         f"- Build info: `{meta['binary']['build_info'].replace(chr(10), '; ')}`",
+        feature_line,
         f"- CPU: {host['cpu_model']} ({host['cpu_threads']} logical threads); memory {memory}",
         f"- Kernel/OS: {host['kernel']}; {host['os']}",
         f"- GPU: {host['gpu'] or '—'}; monospace font: {host['monospace_font'] or '—'}",
@@ -740,6 +714,10 @@ def build_report(meta, args):
             f"- Matrix: conditions {matrix['conditions']}; effects {matrix['effects']} "
             f"(on style `{matrix['ambient_style_for_on']}`); repeats {matrix['repeats']}; "
             f"warm-up {matrix['warmup_seconds']} s; sample {matrix['sample_seconds']} s"
+        ),
+        (
+            "- Condition choice: Sprite (04), chosen as the fourth condition — Silk (05) is "
+            "also implemented and was not traced in this run"
         ),
         f"- Runs recorded: {len(runs)}; ok: {ok_runs}",
         (
@@ -760,7 +738,7 @@ def build_report(meta, args):
         "herdr pane run w1:p1 $ROOT/bin/pi   # prints Working... + test lines every 0.2 s",
         "",
         "# 2. Xvfb + Spaceport GUI",
-        "Xvfb -displayfd 1 -screen 0 " + args.screen + " -dpi 96 -nolisten tcp -noreset -ac",
+        "Xvfb -displayfd 1 -screen 0 " + trace["screen"] + " -dpi 96 -nolisten tcp -noreset -ac",
         "DISPLAY=:N VK_DRIVER_FILES=" + trace["vk_driver_files"] + " \\",
         "  HOME=$ROOT/home XDG_CONFIG_HOME=$ROOT/config ... \\",
         "  target-1384/release/spaceport --socket $ROOT/a-client.sock",
@@ -828,8 +806,7 @@ def build_report(meta, args):
         "the first repeat of each condition/effects pair also has an 800 px full-window frame named",
         "`screenshots/<condition>-<effects>-full.png`. Paths are in `traces.json`.",
         "`verification/animation-check.md`, when present, records a one-off focused Working",
-        "check that Orrery and Sprite art moved between two crops 0.5 s apart while Callsign",
-        "did not.",
+        "check that Orrery and Sprite art moved between two crops 0.5 s apart while Callsign did not.",
         "",
         "## What was NOT measured, and why",
         "",
@@ -857,8 +834,9 @@ def build_report(meta, args):
         "  busy developer machine is a rough comparison, not a confidence interval or a cross-machine",
         "  guarantee. The host carried other desktop and agent workloads (load average at start is",
         "  recorded above), and repeat-to-repeat spread reached tens of percentage points of one",
-        "  core. A single negative delta (Callsign with effects on) is noise, not a saving; trust",
-        "  only large, repeatable differences.",
+        f"  core (Orrery/off run means: {drift_text}%). The run order was fixed (effects → conditions →",
+        "  repeats), not interleaved or randomised, so per-cell drift is possible. A single negative delta",
+        "  (Callsign with effects on) is noise, not a saving; trust only large, repeatable differences.",
         "- **Screenshots as evidence:** the corner and full frames show the window, badge and moving",
         "  transcript existed per condition; they are not automated pixel diffs or a treatment",
         "  recognition test.",
@@ -880,25 +858,44 @@ def build_report(meta, args):
     ]
     return "\n".join(lines) + "\n"
 
-def write_outputs(out, meta, args):
+def write_outputs(out, meta):
+    meta["generated_at"] = utc_now()
     (out / "traces.json").write_text(json.dumps(meta, indent=2) + "\n")
-    (out / "report.md").write_text(build_report(meta, args))
+    (out / "report.md").write_text(build_report(meta))
+
+def regenerate_report(traces_path, out_path):
+    meta = json.loads(Path(traces_path).read_text())
+    meta["generated_at"] = utc_now()
+    out = Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(build_report(meta))
+    return meta["generated_at"]
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
+    parser.add_argument("command", nargs="?", default="run", choices=("run", "report"))
+    parser.add_argument("--traces", help="existing traces.json for the report subcommand")
     parser.add_argument("--conditions", default="off,callsign,orrery,sprite")
     parser.add_argument("--effects", default="off,on", help="comma list of off,on")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--warmup", type=int, default=10)
-    parser.add_argument("--out", default=str(DEFAULT_OUT))
+    parser.add_argument("--out", help="output directory (run) or report.md path (report)")
     parser.add_argument("--binary", default=str(DEFAULT_BINARY))
-    parser.add_argument("--herdr", default=str(DEFAULT_HERDR))
+    parser.add_argument("--herdr", help="herdr executable (default: herdr on PATH)")
+    parser.add_argument("--features", default="", help="cargo features the binary was built with")
     parser.add_argument("--ambient-style", default="garden")
     parser.add_argument("--screen", default="1600x1000x24")
     parser.add_argument("--build-profile", default="release")
     parser.add_argument("--keep-roots", action="store_true")
     args = parser.parse_args(argv)
+    if args.command == "report":
+        if not args.traces:
+            parser.error("report requires --traces TRACES_JSON")
+        out_path = args.out or str(Path(args.traces).with_name("report.md"))
+        stamp = regenerate_report(args.traces, out_path)
+        print(f"wrote {out_path} (generated {stamp})", flush=True)
+        return 0
     conditions = [value.strip() for value in args.conditions.split(",") if value.strip()]
     effects = [value.strip() for value in args.effects.split(",") if value.strip()]
     if not conditions or any(value not in CONDITIONS for value in conditions):
@@ -915,36 +912,38 @@ def main(argv=None):
         if shutil.which(tool) is None:
             parser.error(f"{tool} is required")
     binary = Path(args.binary).resolve()
-    herdr = Path(args.herdr).resolve()
     if not binary.is_file():
         parser.error(f"binary not found: {binary}")
-    if not herdr.is_file():
-        parser.error(f"herdr not found: {herdr}")
-    out = Path(args.out).resolve()
+    if args.herdr:
+        herdr = Path(args.herdr).resolve()
+        if not herdr.is_file():
+            parser.error(f"herdr not found: {herdr}")
+    elif found := shutil.which("herdr"):
+        herdr = Path(found).resolve()
+    else:
+        parser.error("herdr not found on PATH; pass --herdr PATH")
+    out = Path(args.out or DEFAULT_OUT).resolve()
     (out / "screenshots").mkdir(parents=True, exist_ok=True)
+    started = utc_now()
     meta = {
-        "schema": "session-identity-traces/1",
-        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "schema": "session-identity-traces/1", "started_at": started, "generated_at": started,
         "commit": git_value("rev-parse", "HEAD"),
         "branch": git_value("rev-parse", "--abbrev-ref", "HEAD"),
-        "binary": {"path": str(binary), "sha256": file_sha256(binary),
+        "binary": {"path": binary_path_for_metadata(binary), "sha256": file_sha256(binary),
                    "build_info": read_build_info(binary)},
-        "build_profile": args.build_profile,
+        "build_profile": args.build_profile, "cargo_features": " ".join(args.features.split()),
         "host": host_metadata(),
         "trace_display": {
             "server": "Xvfb", "screen": args.screen, "scale": 1.0, "refresh_hz": None,
-            "vk_driver_files": str(lvp_icd()),
-            "note": "lavapipe software Vulkan; no compositor, no vsync",
+            "vk_driver_files": str(lvp_icd()), "note": "lavapipe software Vulkan; no compositor, no vsync",
         },
         "method": {
             "measurement": "whole-process CPU time (utime+stime), VmRSS, threads at 1 Hz",
-            "not_measured": ["frame paint cost", "GPU cost", "input-to-present latency",
-                             "vsync/presentation", "governor Level telemetry"],
+            "not_measured": ["frame paint cost", "GPU cost", "input-to-present latency", "vsync/presentation", "governor Level telemetry"],
         },
         "matrix": {
-            "conditions": conditions, "effects": effects,
-            "ambient_style_for_on": args.ambient_style, "repeats": args.repeats,
-            "warmup_seconds": args.warmup, "sample_seconds": args.seconds,
+            "conditions": conditions, "effects": effects, "ambient_style_for_on": args.ambient_style,
+            "repeats": args.repeats, "warmup_seconds": args.warmup, "sample_seconds": args.seconds,
         },
         "runs": [],
     }
@@ -969,7 +968,7 @@ def main(argv=None):
                     meta["runs"].append(record)
                     if record["status"] == "failed":
                         print(f"[{index}] FAILED: {record.get('error')}", flush=True)
-                        write_outputs(out, meta, args)
+                        write_outputs(out, meta)
                         return 1
                     summary = record["summary"]
                     print(
@@ -979,13 +978,13 @@ def main(argv=None):
                         f"{summary['median_threads']:.0f}",
                         flush=True,
                     )
-                    write_outputs(out, meta, args)
+                    write_outputs(out, meta)
     finally:
         if xvfb is not None:
             terminate(xvfb)
         if xvfb_log is not None:
             xvfb_log.close()
-    write_outputs(out, meta, args)
+    write_outputs(out, meta)
     print(f"wrote {out / 'traces.json'} and {out / 'report.md'}", flush=True)
     return 0
 

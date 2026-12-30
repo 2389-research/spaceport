@@ -30,7 +30,9 @@ often the answer is wrong, and how often five seconds pass with no answer.
 The study is within-person: every participant completes every condition, so
 each person is compared against their own sidebar-alone baseline.
 
-Recruit **8–12 people who regularly use several agent terminals**. Include
+Recruit **8–12 people who regularly use several agent terminals**; the
+counterbalanced schedule needs a cohort that is a multiple of four, so the
+study's sizes are **8 or 12** and `plan` refuses any other. Include
 keyboard-first users and participants who prefer reduced motion. Reduced motion
 is a property of the participant, not a condition: the treatments are shown
 still in every condition, and the session is run so a participant who prefers
@@ -47,14 +49,16 @@ that response times are measured with the browser's own clock, stored with the
 participant's code as `elapsed_ms`, and that the answers are recorded, not the
 person.
 
-Store **condition, target code, response code and elapsed time only**. Nothing
-about a participant's name, voice, machine, terminal content or prompt is
-recorded or written to disk. The reading sheet and the runner's export carry
-the trial identifiers and the design columns the analysis has to join on
-(`participant` code, `block`, `trial`, `condition`, `subset`, `monochrome`,
-`target_code`) and the recorded fields (`response_code`, `elapsed_ms`,
-`timeout`, `error`); a participant is referred to only by the code `P01`,
-`P02`, … handed out at recruitment, kept apart from any name list.
+**The stored fields are the PRD's four response fields plus the design columns
+the gates join on.** PRD §24 allows condition, target code, response code and
+elapsed time. The reading sheet and the runner's export hold those four
+(`condition`, `target_code`, `response_code`, `elapsed_ms`) with the trial
+identifiers (`participant` code, `block`, `trial`), the design columns the
+analysis joins on (`subset`, `monochrome`) and the `timeout` and `error` flags
+— and nothing else. Nothing about a participant's name, voice, machine,
+terminal content or prompt is recorded or written to disk; a participant is
+referred to only by the code `P01`, `P02`, … handed out at recruitment, kept
+apart from any name list.
 
 **Withdrawal is allowed at any time**, including mid-block: the participant
 stops, the rows already recorded are dropped at their request, and the run is
@@ -75,11 +79,12 @@ Four conditions, one per block:
 Silk, PRD §27–§30) before any participant runs, if review prefers another
 expressive design: the question the pilot asks is whether *an* expressive
 treatment helps recognition enough to keep, not whether Orrery alone does. If
-the challenger is swapped, the report says which treatment ran and why, and
-the schedule is regenerated with the same seed so the design stays balanced.
-Every participant's condition is the same across their block, so the two
-look-alike-heavy comparisons (`expanded` and `compact`) are never mixed with
-the challenger in one block.
+the challenger is swapped, regenerate the schedule with the same seed
+(`plan --challenger waybill`, which records the name in every participant's
+JSON), give the treatment's name to `analyse --challenger Waybill` so the
+report prints it, and say why in the report. Every participant's condition is
+the same across their block, so the two look-alike-heavy comparisons
+(`expanded` and `compact`) are never mixed with the challenger in one block.
 
 ## Materials
 
@@ -114,6 +119,12 @@ three candidate conditions wherever two candidates' visible labels collide
 `same-host-tabs`). The baseline shows no code, exactly as the sidebar alone
 does not.
 
+The item model has no host identity apart from the display alias: a
+`same-name-hosts` item is four rows that all show the same alias and label, so
+the two hosts are separated by the study code alone (the stand-in for ID-02's
+suffix). PRD §24's randomisation of which host is correct is realised as the
+balanced shuffle of which candidate row is the target.
+
 **The correct option is randomized**: each item's correct option index is
 drawn from a balanced pool so that each of the four candidate positions is
 correct **three times in every block of 12**. **Half the trials are
@@ -147,12 +158,16 @@ draws one. Only the treatment changes.
    size is a multiple of four for that reason; 8 and 12 satisfy it. Within
    each block the 12 trials are presented in a per-participant shuffled order.
 4. **One trial.** A frame appears; the participant answers “Which session
-   would receive your input?” by choosing one of the four candidate rows.
-   **Start the clock when the matching terminal frame appears** — the frame
-   the condition draws for the destination — not when the trial is announced.
+   would receive your input?” by choosing one of the four candidate rows, by
+   click or by the **1–4** key printed on the row. **Start the clock when the
+   matching terminal frame appears** — the frame the condition draws for the
+   destination — not when the trial is announced. The first **200 ms** after
+   the frame paints are a settle window: a click or key in it does nothing, so
+   the second half of a double-click cannot answer the unseen next trial; the
+   time still counts from the paint, so the settle is inside the response time.
 5. **Stop at the first committed answer.** A second click, a hover, a
-   pointer move or a click after the timeout changes nothing. The recorded
-   response is the first committed one.
+   pointer move, or a click or key after the timeout changes nothing. The
+   recorded response is the first committed one.
 6. **Errors and timeouts are recorded separately.** A wrong-host or wrong-pane
    answer is an **error** (`response_code` differs from `target_code`). No
    answer within **five seconds** is a **timeout** (`timeout` true,
@@ -204,9 +219,17 @@ them as `pass`, `fail` or `insufficient-data`, with the counts behind each.
 | Compact usefulness | At least 95% correct on the duplicate-host subset in tab mode. If users need to expand repeatedly, increase the host’s prominence. |
 | Reading cost | Add a separate copy task with a covered path. All participants must retrieve it without changing sessions. Any lost input, stale binding or broken selection blocks release. |
 
-Two rules sit outside the numeric gates and still bind: a gate with no
-participants or no correct trial in the condition it names is
-`insufficient-data`, never `pass`; and no result here turns the feature on.
+A gate is `insufficient-data` only when the responses hold no trial for what
+the gate reads: no scored trials for sidebar alone or a candidate, or no
+compact trial on the duplicate-host subset. Trials that exist and all came out
+wrong answer `fail` — 0% correct is a measured 0%, and a recognition condition
+with no correct trial has no median to compare — never `pass` and never
+`insufficient-data`. The gates evaluate on whatever responses are in the
+directory, so a partial cohort is analysable: the report prints the participant
+count `n` beside each median, and recognition compares the medians of the
+participants who have at least one correct trial in that condition. One rule
+sits outside the numeric gates and still binds: no result here turns the
+feature on.
 
 ## Caveat
 
@@ -250,16 +273,33 @@ library only, with the runner's page in
 | --- | --- |
 | `plan --participants N --seed S --out dir` | Writes the deterministic schedule: one JSON and one CSV per participant. `N` must be a multiple of four; 8 and 12 are the protocol's cohort sizes. |
 | `sheet --plan dir --out file` | Writes the blank recording sheet: one header, then the prefilled trial, condition and target columns with the response fields empty. |
-| `analyse --responses dir --out report.md` | Reads the filled response CSVs, drops practice trials, computes the medians, counts, deltas, accuracy and slowest cases (`--top k`, 10 by default), evaluates the four gates and emits the caveat. |
-| `render --plan dir --out page.html` | Writes the self-contained trial runner: the participant picks their code, runs the practice and four blocks, and exports the filled CSV. |
+| `analyse --responses dir --out report.md` | Reads the filled response CSVs, drops practice trials, computes the medians, counts, deltas, accuracy and slowest cases (`--top k`, 10 by default), evaluates the four gates and emits the caveat. `--challenger NAME` names the treatment the challenger block ran; it defaults to Orrery and is printed in the report. |
+| `render --plan dir --out page.html` | Writes the trial runner: the participant picks their code, runs the practice and four blocks, and exports the filled CSV. |
 
-The runner's condition visuals come from `frames/manifest.json` beside the
-plan when it is present: one image per condition and colour mode, keyed
-`"<condition>:<color|monochrome>"` with a path relative to the manifest's own
-directory. With no manifest — or a missing image — the runner draws a clearly
-labelled placeholder frame and the trial's own fields, which is enough to test
-the page but **not for participant runs**. Dropping the captures into the
-manifest replaces the placeholders with no code change.
+The runner's frames come from `frames/manifest.json` beside the plan when it is
+present. A key is `"<condition>:<color|monochrome>"` for a **backdrop** image of
+that treatment, or `"<condition>:<color|monochrome>:<trial>"` for **that trial's
+own frame**, where `<trial>` is the trial id the plan carries (`PR01`…`PR06`,
+`S01`…`S48`; every participant meets the same ids). Each value is a path
+relative to the manifest's own directory. The runner shows the trial's own
+frame when the manifest has one; failing that the condition's backdrop with the
+trial's destination printed as text beside it; and with neither — or a missing
+image file — a clearly labelled placeholder frame that is enough to test the
+page but **not for participant runs**. A key outside those forms, or a
+per-trial key naming no trial the plan has, is refused.
+
+Because the page reads the captures by relative path, the rendered `run.html`
+is self-contained only in placeholder mode: with captures it has to be opened
+from the directory that holds `frames/`.
+
+A complete capture set is one image per condition and trial — **4 × 54 = 216
+images** — because a trial's colour mode is fixed by the item while its block's
+condition rotates, so each item meets each condition once across a
+four-participant rotation. Capture each one from the native client on a
+disposable session with that condition's treatment and that trial's destination
+on screen, and list them in `frames/manifest.json`. A backdrop-only manifest is
+a partial set: it shows the treatments, and needs the destination text the
+runner prints beside it.
 
 The recorded columns are `participant, block, trial, condition, subset,
 monochrome, target_code, response_code, elapsed_ms, timeout, error`; the first

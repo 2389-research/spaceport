@@ -466,6 +466,45 @@ class AnalysisTests(unittest.TestCase):
         self.assertIn("Expanded Callsign", gates["correctness"]["measured"])
         self.assertEqual(gates["compact"]["verdict"], "pass")
 
+    def test_a_hand_marked_error_is_never_counted_correct(self):
+        records = [dict(record) for record in records_from(self.plan, condition_times())]
+        marked = next(record for record in records if record["condition"] == "expanded")
+        marked["error"] = True
+        self.assertEqual(marked["response_code"], marked["target_code"])
+        self.assertEqual(pilot.outcome(marked), "error")
+        _, counts, _ = self.summary(records)
+        self.assertEqual(counts["expanded"]["errors"], 1)
+        self.assertEqual(counts["expanded"]["correct"], 47)
+        self.assertEqual(counts["expanded"]["median"], 900)
+
+    def test_trials_with_zero_correct_are_fail_not_insufficient_data(self):
+        def choose(participant, trial):
+            if trial["block"] == 0:
+                return trial["target"]["code"], 9999, False
+            return wrong_answer(trial), 900, False
+
+        records = records_from(self.plan, choose)
+        _, counts, gates = self.summary(records)
+        self.assertEqual(counts["sidebar"]["trials"], 48)
+        self.assertEqual(counts["sidebar"]["correct"], 0)
+        self.assertEqual(gates["recognition"]["verdict"], "fail")
+        self.assertIn("no median correct time to compare", gates["recognition"]["measured"])
+        self.assertEqual(gates["correctness"]["verdict"], "fail")
+        self.assertEqual(gates["compact"]["verdict"], "fail")
+        self.assertEqual(gates["reading"]["verdict"], "insufficient-data")
+
+    def test_analyse_prints_the_challenger_the_run_used(self):
+        records = records_from(self.plan, condition_times())
+        self.assertIn("Expressive challenger condition ran **Orrery**", pilot.report(records, 10))
+        self.assertIn(
+            "Expressive challenger condition ran **Waybill**",
+            pilot.report(records, 10, challenger="Waybill"),
+        )
+        responses = fill(self.plan, self.plan / "responses", condition_times())
+        report = self.plan / "report.md"
+        run(["analyse", "--responses", str(responses), "--out", str(report), "--challenger", "Silk"])
+        self.assertIn("Expressive challenger condition ran **Silk**", report.read_text(encoding="utf-8"))
+
     def test_slowest_cases_are_sorted_and_capped(self):
         records = records_from(self.plan, condition_times())
         slowest = pilot.slowest(records, 3)
@@ -559,6 +598,12 @@ class RenderTests(unittest.TestCase):
         self.plan = Path(self.directory.name)
         run(["plan", "--participants", "4", "--seed", "4", "--out", str(self.plan)])
 
+    def write_manifest(self, frames: dict) -> Path:
+        directory = self.plan / "frames"
+        directory.mkdir(exist_ok=True)
+        (directory / "manifest.json").write_text(json.dumps({"frames": frames}), encoding="utf-8")
+        return directory
+
     def page(self, html: str) -> str:
         self.assertIn("Which session would receive your input?", html)
         self.assertIn("PLACEHOLDER FRAME — not for participant runs", html)
@@ -579,7 +624,18 @@ class RenderTests(unittest.TestCase):
         for code in ("P01", "P02", "P03", "P04"):
             self.assertIn(f'"{code}"', html)
 
-    def test_a_frame_manifest_drops_captures_in_without_touching_the_page(self):
+    def test_the_runner_arms_after_a_settle_and_keeps_each_button_alive(self):
+        template = pilot.read_runner_page()
+        self.assertNotIn("{once: true}", template)
+        self.assertNotIn("{ once: true }", template)
+        self.assertIn("const SETTLE_MS = DATA.settle_ms;", template)
+        self.assertIn("settleTimer = setTimeout", template)
+        self.assertIn('document.addEventListener("keydown"', template)
+        self.assertIn('DATA.frames[current.condition + ":" + mode + ":" + current.trial]', template)
+        self.assertIn("DATA.blocks", template)
+        self.assertNotIn("Object.keys(plan.condition_order).length", template)
+
+    def test_a_frame_manifest_drops_captures_in_by_relative_path(self):
         frames = self.plan / "frames"
         frames.mkdir()
         (frames / "expanded-color.png").write_bytes(b"\x89PNG\r\n\x1a\n")
@@ -591,6 +647,48 @@ class RenderTests(unittest.TestCase):
         html = self.page(out.read_text(encoding="utf-8"))
         self.assertIn('"expanded:color": "frames/expanded-color.png"', html)
         self.assertNotIn('"expanded:monochrome"', html)
+
+    def test_a_per_trial_capture_sits_beside_the_condition_backdrop(self):
+        frames = self.write_manifest(
+            {"expanded:color": "expanded-color.png", "expanded:color:S01": "expanded-color-S01.png"}
+        )
+        for name in ("expanded-color.png", "expanded-color-S01.png"):
+            (frames / name).write_bytes(b"\x89PNG\r\n\x1a\n")
+        out = self.plan / "run.html"
+        run(["render", "--plan", str(self.plan), "--out", str(out)])
+        html = self.page(out.read_text(encoding="utf-8"))
+        self.assertIn('"expanded:color": "frames/expanded-color.png"', html)
+        self.assertIn('"expanded:color:S01": "frames/expanded-color-S01.png"', html)
+        resolved = pilot.read_frames(
+            self.plan, out.parent, pilot.plan_trials(pilot.read_plans(self.plan))
+        )
+        self.assertIn("expanded:color", resolved)
+        self.assertIn("expanded:color:S01", resolved)
+
+    def test_a_per_trial_key_naming_no_plan_trial_is_refused(self):
+        frames = self.write_manifest({"expanded:color:ZZ99": "expanded-color.png"})
+        (frames / "expanded-color.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        with self.assertRaises(SystemExit) as caught:
+            pilot.read_frames(self.plan, self.plan, {"S01", "PR01"})
+        self.assertIn("names no trial in the plan", str(caught.exception))
+        with self.assertRaises(SystemExit) as caught:
+            run(["render", "--plan", str(self.plan), "--out", str(self.plan / "run.html")])
+        self.assertIn("names no trial in the plan", str(caught.exception))
+
+    def test_a_missing_per_trial_capture_leaves_the_backdrop_to_fall_back_to(self):
+        frames = self.write_manifest(
+            {"expanded:color": "expanded-color.png", "expanded:color:S01": "absent.png"}
+        )
+        (frames / "expanded-color.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        with contextlib.redirect_stderr(io.StringIO()):
+            resolved = pilot.read_frames(self.plan, self.plan, {"S01"})
+        self.assertEqual(resolved, {"expanded:color": "frames/expanded-color.png"})
+        out = self.plan / "run.html"
+        run(["render", "--plan", str(self.plan), "--out", str(out)])
+        html = self.page(out.read_text(encoding="utf-8"))
+        self.assertIn('"expanded:color": "frames/expanded-color.png"', html)
+        self.assertNotIn("expanded:color:S01", html)
+        self.assertNotIn("absent.png", html)
 
     def test_a_missing_frame_falls_back_to_the_placeholder(self):
         frames = self.plan / "frames"

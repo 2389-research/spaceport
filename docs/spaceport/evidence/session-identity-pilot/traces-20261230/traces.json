@@ -1,14 +1,16 @@
 {
   "schema": "session-identity-traces/1",
-  "generated_at": "2026-12-30T18:59:36Z",
+  "started_at": "2026-12-30T18:59:36Z",
+  "generated_at": "2026-12-30T19:58:30Z",
   "commit": "73e1862c062d0dde8e65945ff526ac0b77494014",
   "branch": "feat/1384-traces",
   "binary": {
-    "path": "/home/clint/spaceport/.worktrees/1384-traces/target-1384/release/spaceport",
+    "path": "target-1384/release/spaceport",
     "sha256": "715b81e8f4ab52fab61523bb2ff252d32c91590389b2153b1dab8bf9083eb5e9",
     "build_info": "worktree=1\nbranch=feat/1384-traces\npr="
   },
   "build_profile": "release",
+  "cargo_features": "integration-test spaceport-keymap/test-support",
   "host": {
     "cpu_model": "11th Gen Intel(R) Core(TM) i7-1160G7 @ 1.20GHz",
     "cpu_threads": 8,
