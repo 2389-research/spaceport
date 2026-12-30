@@ -324,3 +324,53 @@ fn escape_follows_the_reading_entry_after_the_program_dropped_older_ones(cx: &mu
     assert_eq!(back.item_ix, 0, "the entry the person was reading");
     assert_eq!(back.offset_in_item, px(7.), "at the offset into it");
 }
+
+#[gpui::test]
+fn a_search_opened_on_an_empty_conversation_walks_after_a_refresh(cx: &mut TestAppContext) {
+    // A named conversation whose list holds nothing yet: the bar opens with no
+    // entry the person was reading.
+    let (view, _peer, program, mut stream, cx) =
+        opened_with(cx, Vec::new(), Status::Idle, false, Some(CONVERSATION));
+    open_search(&view, cx);
+    poll(&view, &program, cx);
+    type_term(&view, "needle", cx);
+    wait_for_answer(&view, &program, cx);
+    assert_eq!(shown(&view, cx).hits, 0);
+
+    // The replies arrive while the bar is open, and an explicit Refresh reads
+    // the wording they brought.
+    send(
+        &mut stream,
+        &conversation(
+            cursor(1, 1),
+            tall(20, &[(2, "needle"), (12, "needle")]),
+            Status::Idle,
+            false,
+            Some(CONVERSATION),
+        ),
+    );
+    wait_for_transcript(
+        &view,
+        &program,
+        |transcript| transcript.entries.len() == 20,
+        cx,
+    );
+    view.update(cx, |view, cx| view.refresh_chat_search(PANE, cx));
+    wait_for_answer(&view, &program, cx);
+    redraw(&view, cx);
+    let found = shown(&view, cx);
+    assert_eq!(found.hits, 2);
+    assert_eq!(found.count, Some(fl!("chat-search-found", total = 2)));
+
+    // Next and Previous walk the hits the Refresh found, rather than doing
+    // nothing for want of an entry to begin at.
+    cx.simulate_keystrokes("enter");
+    redraw(&view, cx);
+    let stepped = shown(&view, cx);
+    assert_eq!(stepped.shown, Some(EntryId(12)));
+    assert_eq!(
+        stepped.count,
+        Some(fl!("chat-search-match", current = 2, total = 2))
+    );
+    assert_eq!(place(&view, cx).item_ix, 11);
+}

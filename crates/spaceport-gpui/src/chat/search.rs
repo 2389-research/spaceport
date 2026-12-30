@@ -442,7 +442,18 @@ impl ChatSearch {
     /// Kicks off the walk on the first answer and keeps its place across a
     /// later one, in the conversation the copy was retained for.
     fn start_or_replace_walk(&mut self, answer: Answer) {
-        let (Some(owner), Some(reading)) = (self.owner.clone(), self.reading) else {
+        let Some(owner) = self.owner.clone() else {
+            self.walk = None;
+            self.walk_owner = None;
+            return;
+        };
+        // A bar opened on a conversation whose list held nothing has no entry
+        // the person was reading, so the walk begins at the newest hit the
+        // answer found: the reply that arrived while the bar was open.
+        let Some(reading) = self
+            .reading
+            .or_else(|| answer.hits().last().map(Hit::entry))
+        else {
             self.walk = None;
             self.walk_owner = None;
             return;
