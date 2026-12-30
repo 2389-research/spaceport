@@ -731,7 +731,9 @@ def run_condition(args, herdr, binary, display, out, condition, effects, repeat,
                 daemon_log.close()
             if log_handle is not None:
                 log_handle.close()
-            if record["status"] != "ok":
+            # A signal deferred during this cleanup still marks the run failed
+            # below, so keep its logs too.
+            if record["status"] != "ok" or _pending_signal is not None:
                 try:
                     logs = out / "logs"
                     logs.mkdir(parents=True, exist_ok=True)
@@ -831,6 +833,7 @@ def main(argv=None):
     xvfb = None
     xvfb_log = None
     exit_code = 0
+    written_runs = 0
     try:
         xvfb, xvfb_log, display = start_xvfb(args.screen, out / "xvfb.log")
         print(f"trace display: Xvfb :{display} {args.screen}", flush=True)
@@ -862,21 +865,27 @@ def main(argv=None):
                 flush=True,
             )
             write_outputs(out, meta)
+            written_runs = len(meta["runs"])
     except Terminated as error:
         take_pending_signal()
-        write_outputs(out, meta)
         print(f"terminated by signal {error.signum}", flush=True)
-        exit_code = 128 + error.signum
+        if exit_code == 0:
+            exit_code = 128 + error.signum
     finally:
         with cleanup():
             if xvfb is not None:
                 terminate(xvfb)
             if xvfb_log is not None:
                 xvfb_log.close()
-    pending = take_pending_signal()
-    if pending is not None and exit_code == 0:
-        exit_code = 128 + pending
-    write_outputs(out, meta)
+        pending = take_pending_signal()
+        if pending is not None and exit_code == 0:
+            exit_code = 128 + pending
+        if exit_code != 0 or written_runs != len(meta["runs"]):
+            try:
+                write_outputs(out, meta)
+            except Terminated as error:
+                if exit_code == 0:
+                    exit_code = 128 + error.signum
     if exit_code == 0:
         print(f"wrote {out / 'traces.json'} and {out / 'report.md'}", flush=True)
     return exit_code

@@ -254,20 +254,20 @@ class RunConditionTest(unittest.TestCase):
         traces._pending_signal = None
         traces._cleanup_depth = 0
 
-    def _run(self, tmp, *, focus=False, moving_error=None):
-        root = tmp / "root"
+    def _run(self, tmp, *, focus=False, moving_error=None, pending_during_cleanup=None):
         out = tmp / "out"
         (out / "screenshots").mkdir(parents=True, exist_ok=True)
         args = types.SimpleNamespace(
             keep_roots=False, warmup=0, seconds=1, screen="1600x1000x24",
             ambient_style="garden",
         )
-        pi_path = root / "bin" / "pi"
+        seen = {}
 
         def fake_prepare_root(path):
+            seen["root"] = path
             path.mkdir(parents=True, exist_ok=True)
             (path / "bin").mkdir(exist_ok=True)
-            return pi_path
+            return path / "bin" / "pi"
 
         daemon_log = FakeLog()
         app_log_handle = {}
@@ -280,6 +280,11 @@ class RunConditionTest(unittest.TestCase):
             if moving_error is not None:
                 raise moving_error
             return True
+
+        def fake_terminate(proc, timeout=5):
+            if pending_during_cleanup is not None:
+                traces._pending_signal = pending_during_cleanup
+            return 0
 
         patches = [
             mock.patch.object(traces, "prepare_root", fake_prepare_root),
@@ -296,7 +301,14 @@ class RunConditionTest(unittest.TestCase):
             mock.patch.object(traces, "window_geometry",
                               lambda *_a, **_k: {"X": 0, "Y": 0, "WIDTH": 100, "HEIGHT": 100}),
             mock.patch.object(traces, "wait_for_moving_transcript", fake_moving),
-            mock.patch.object(traces, "terminate", lambda proc, timeout=5: 0),
+            mock.patch.object(traces.time, "sleep", lambda _seconds: None),
+            mock.patch.object(traces, "sample_run", lambda *_a, **_k: []),
+            mock.patch.object(traces, "capture_evidence",
+                              lambda *_a, **_k: {
+                                  "corner": str(out / "screenshots" / "c.png"),
+                                  "full": None,
+                              }),
+            mock.patch.object(traces, "terminate", fake_terminate),
             mock.patch.object(traces, "kill_pi_children", lambda pi: []),
         ]
         with contextlib.ExitStack() as stack:
@@ -306,27 +318,39 @@ class RunConditionTest(unittest.TestCase):
                 args, Path("/fake/herdr"), Path("/fake/binary"), 99, out,
                 "off", "off", 1, 1,
             )
-        return record, out, root, daemon_log
+        return record, out, seen["root"], daemon_log
 
     def test_unfocused_window_fails_the_run_and_keeps_its_logs(self):
         with tempfile.TemporaryDirectory() as tmp:
-            record, _out, root, daemon_log = self._run(Path(tmp), focus=False)
+            record, out, root, daemon_log = self._run(Path(tmp), focus=False)
             self.assertEqual(record["status"], "failed")
             self.assertIs(record["window_focused"], False)
             self.assertIn("never took focus", record["error"])
             self.assertTrue(daemon_log.closed)
             self.assertFalse(root.exists())
-            self.assertTrue((_out / "logs" / "off-off-r1-app.log").exists())
+            self.assertTrue((out / "logs" / "off-off-r1-app.log").exists())
 
     def test_terminated_run_records_the_signal_and_still_cleans_up(self):
         with tempfile.TemporaryDirectory() as tmp:
-            record, _out, root, daemon_log = self._run(
+            record, out, root, daemon_log = self._run(
                 Path(tmp), focus=True, moving_error=traces.Terminated(signal.SIGTERM))
             self.assertEqual(record["status"], "failed")
             self.assertEqual(record["terminated_signal"], signal.SIGTERM)
             self.assertIn("Terminated", record["error"])
             self.assertTrue(daemon_log.closed)
             self.assertFalse(root.exists())
+            self.assertTrue((out / "logs" / "off-off-r1-app.log").exists())
+
+    def test_signal_deferred_during_cleanup_marks_the_run_failed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            record, out, root, daemon_log = self._run(
+                Path(tmp), focus=True, pending_during_cleanup=signal.SIGTERM)
+            self.assertEqual(record["status"], "failed")
+            self.assertEqual(record["terminated_signal"], signal.SIGTERM)
+            self.assertIn("terminated by signal 15", record["error"])
+            self.assertTrue(daemon_log.closed)
+            self.assertFalse(root.exists())
+            self.assertTrue((out / "logs" / "off-off-r1-app.log").exists())
 
 
 class MainTest(unittest.TestCase):
@@ -387,6 +411,37 @@ class MainTest(unittest.TestCase):
         self.assertEqual(code, 143)
         self.assertTrue(written)
         self.assertEqual(written[-1]["runs"], [])
+
+    def test_ok_run_returns_0_and_writes_once(self):
+        record = {
+            "condition": "off", "effects": "off", "repeat": 1, "status": "ok",
+            "summary": {"mean_cpu_percent": 1.0, "median_cpu_percent": 1.0,
+                        "median_rss_kb": 1024.0, "median_threads": 2.0},
+        }
+        xvfb = (FakeProc(), FakeLog(), 99)
+        with tempfile.TemporaryDirectory() as tmp:
+            code, written = self._main(
+                tmp, start_xvfb=lambda *_a: xvfb, run_condition=lambda *_a: dict(record))
+        self.assertEqual(code, 0)
+        self.assertEqual(len(written), 1)
+
+    def test_signal_during_xvfb_cleanup_exits_143(self):
+        class SignalLog(FakeLog):
+            def close(self):
+                super().close()
+                traces._pending_signal = signal.SIGTERM
+
+        record = {
+            "condition": "off", "effects": "off", "repeat": 1, "status": "ok",
+            "summary": {"mean_cpu_percent": 1.0, "median_cpu_percent": 1.0,
+                        "median_rss_kb": 1024.0, "median_threads": 2.0},
+        }
+        xvfb = (FakeProc(), SignalLog(), 99)
+        with tempfile.TemporaryDirectory() as tmp:
+            code, written = self._main(
+                tmp, start_xvfb=lambda *_a: xvfb, run_condition=lambda *_a: dict(record))
+        self.assertEqual(code, 143)
+        self.assertTrue(written)
 
     def _main_raise(self, start_xvfb):
         # start_xvfb raising leaves xvfb as None, so the finally needs no handle.
