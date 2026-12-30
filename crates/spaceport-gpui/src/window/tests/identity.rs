@@ -224,6 +224,13 @@ fn the_orrery_satellites_frames_feed_the_governor_and_stop_when_frozen(cx: &mut 
         view.read_with(cx, |view, _| view.identity_animates()),
         "the fixture's working agent lets the satellite run"
     );
+    // The window's own clock is moved well ahead of the wall clock first, so
+    // the gaps below are the steps given here and never how long a slow test
+    // run took between two draws.
+    view.update(cx, |view, _| {
+        let ahead = view.identity_now() + Duration::from_secs(3_600);
+        view.identity_advance_to(ahead);
+    });
     // A posed full level draws once with no frame before it to time, so the
     // start of the run does not depend on how slowly the first frame came.
     view.update(cx, |view, _| view.identity_pose_level(Level::Full));
@@ -261,21 +268,23 @@ fn the_orrery_satellites_frames_feed_the_governor_and_stop_when_frozen(cx: &mut 
         ],
         "the satellite's own frames shed in MT-02's order"
     );
-    // Frozen, the plate asks for no frame of its own: the wait left pending
-    // fires once and is not renewed.
+    // Frozen, the plate keeps asking at the slow cadence so the governor can
+    // see a load that has recovered: a light run of 30 frames reclaims the
+    // rung and the satellite moves again at the reduced cadence.
     cx.executor().advance_clock(Duration::from_millis(200));
     cx.run_until_parked();
     draw(cx);
     assert!(
-        !view.read_with(cx, |view, _| view.identity_waiting()),
-        "a frozen plate asks for no frame of its own"
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "a frozen plate still samples the load"
     );
-    cx.executor().advance_clock(Duration::from_millis(200));
-    cx.run_until_parked();
-    draw(cx);
-    assert!(
-        !view.read_with(cx, |view, _| view.identity_waiting()),
-        "and still none after another interval"
+    for _ in 0..30 {
+        advance(&view, Duration::from_millis(50), cx);
+    }
+    assert_eq!(
+        level(&view, cx),
+        Level::SlowCadence,
+        "the satellite's own frames reclaim the rung once the load is light"
     );
 }
 

@@ -339,6 +339,7 @@ pub(crate) fn tab_orb_box(rect: Rect, metrics: Metrics) -> Rect {
 
 /// The satellite's angle `elapsed` seconds after the plate was first drawn:
 /// [`SATELLITE_START`], advancing [`SATELLITE_RATE`] radians a second (PRD §28).
+#[cfg(test)]
 pub(crate) fn satellite_angle(elapsed: f32) -> f32 {
     SATELLITE_START + elapsed * SATELLITE_RATE
 }
@@ -356,10 +357,15 @@ pub(crate) fn phase(animates: bool) -> f32 {
     if !animates {
         return SATELLITE_START;
     }
+    // The elapsed time is reduced to one orbit while it still has an `f64`'s
+    // precision, so a window open for weeks never loses the satellite's place
+    // to an `f32` second count; the angle wrapped into [0, τ) is the same one
+    // the unbounded product names.
     let elapsed = crate::motion::now()
         .saturating_duration_since(epoch())
-        .as_secs_f32();
-    satellite_angle(elapsed)
+        .as_secs_f64();
+    let angle = (elapsed * f64::from(SATELLITE_RATE)) % std::f64::consts::TAU;
+    SATELLITE_START + angle as f32
 }
 
 /// Where one plate's art stands inside the plate, in the plate's own pixels: the
@@ -656,13 +662,40 @@ fn layer(
         .into_any_element()
 }
 
+/// Whether `(x, y)` of a `width` × `height` plate is inside its rounded
+/// corners, which clip the star field the way the plate's own `overflow` clips
+/// its rings and words (PRD §28).
+pub(crate) fn inside_plate(x: f32, y: f32, width: f32, height: f32) -> bool {
+    let (left, right) = (EXPANDED.corners_left, EXPANDED.corners_right);
+    let corner = |cx: f32, cy: f32, radius: f32| {
+        (x - cx) * (x - cx) + (y - cy) * (y - cy) <= radius * radius
+    };
+    if x < left && y < left {
+        return corner(left, left, left);
+    }
+    if x < left && y > height - left {
+        return corner(left, height - left, left);
+    }
+    if x > width - right && y < right {
+        return corner(width - right, right, right);
+    }
+    if x > width - right && y > height - right {
+        return corner(width - right, height - right, right);
+    }
+    true
+}
+
 /// The sky behind the orb: the star field in the expanded plate, then the rear
 /// halves of the rings, then the satellite where it is behind the globe (PRD
 /// §28).
 fn back(scene: Sketch, plate: Rect) -> AnyElement {
     layer("identity-orrery", plate, move |bounds, window| {
         let (ox, oy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+        let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
         for star in &scene.stars {
+            if !inside_plate(star.x, star.y, width, height) {
+                continue;
+            }
             let alpha = (star.alpha.clamp(0., 1.) * 255.) as u8;
             square(
                 window,

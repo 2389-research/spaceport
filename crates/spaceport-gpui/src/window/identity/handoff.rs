@@ -105,8 +105,10 @@ impl SpaceportWindow {
             self.identity.load.observe(now);
         }
         let level = self.identity.load.level();
-        let spinning = spinning && level.animates();
-        self.identity.spinning = spinning;
+        // The plate keeps asking for its art's frames at the level's cadence
+        // even while the level has frozen the motion: those frames are how the
+        // governor sees a load that has recovered and reclaims the rungs.
+        self.identity.spinning = spinning && owed;
         self.identity.handoff = handoff::step(
             self.identity.handoff.take(),
             self.identity.plate.as_ref(),

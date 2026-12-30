@@ -156,6 +156,12 @@ fn the_sheet_tables_pin_the_orb_the_moons_and_the_satellite() {
         (64., 0.85, 0.74)
     );
     assert_eq!((orrery::STARS, orrery::STAR_LEAD), (114, 138.));
+    // A star in the rounded nose or a trailing corner is outside the plate the
+    // way the plate's own rounding clips it; the body of the plate is inside.
+    assert!(!orrery::inside_plate(4., 4., 381., 118.));
+    assert!(!orrery::inside_plate(380., 117., 381., 118.));
+    assert!(orrery::inside_plate(143., 59., 381., 118.));
+    assert!(orrery::inside_plate(40., 40., 381., 118.));
 }
 
 #[test]
@@ -637,10 +643,14 @@ fn the_satellite_turns_at_074_rad_a_second_and_rests_where_it_is_frozen() {
     // A plate that may not animate stands at the sheet's resting angle.
     assert_eq!(orrery::phase(false), 0.85);
     assert_eq!(orrery::phase(false), orrery::SATELLITE_START);
-    // A plate that may animate is on the orbit from the process's own epoch on.
+    // A plate that may animate is on the orbit from the process's own epoch on,
+    // wrapped into one turn so no clock ever leaves the orbit's own range.
     let running = orrery::phase(true);
     assert!(running >= orrery::SATELLITE_START, "{running}");
-    assert!(running < orrery::SATELLITE_START + 10., "{running}");
+    assert!(
+        running < orrery::SATELLITE_START + std::f32::consts::TAU,
+        "{running}"
+    );
     // The head is drawn at 2.6 px and the trail dots at 1 px, in the sheet's
     // units.
     assert_eq!(orrery::TRAIL_DOTS, 26);
