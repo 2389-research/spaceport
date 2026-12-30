@@ -1,5 +1,6 @@
 use super::super::{Posted, REGISTRY_LIMIT, SpaceportWindow};
 use super::*;
+mod private_bus;
 use gpui::{WindowHandle, WindowId};
 use std::{
     sync::{Arc, Mutex},

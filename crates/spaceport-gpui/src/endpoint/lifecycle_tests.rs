@@ -82,7 +82,7 @@ mod wheel_slides;
 mod window_notices;
 mod workspace_menu_navigation;
 
-struct Server {
+pub(crate) struct Server {
     stream: UnixStream,
     path: PathBuf,
 }
@@ -239,7 +239,7 @@ fn wait_until(mut ready: impl FnMut() -> bool) {
     }
 }
 
-fn connected_endpoint(id: &str) -> (Endpoint, Server) {
+pub(crate) fn connected_endpoint(id: &str) -> (Endpoint, Server) {
     connected_endpoint_reporting(id, None)
 }
 

@@ -127,6 +127,8 @@ mod performance;
 mod response_envelope_tests;
 #[cfg(feature = "integration-test")]
 mod smoke;
+#[cfg(all(test, target_os = "linux"))]
+mod test_bus;
 #[cfg(all(test, unix))]
 #[path = "../../test-support/executable.rs"]
 mod test_executable;
