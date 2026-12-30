@@ -47,7 +47,7 @@ pub mod stage;
 mod strain;
 pub mod study;
 
-pub use fleet::{Creature, Fleet, FleetCounts, Surroundings, Turn};
+pub use fleet::{Creature, Fleet, FleetCounts, Ripple, RippleField, Surroundings, Turn};
 pub use gap::GapTarget;
 pub use occupancy::Occupancy;
 
@@ -230,6 +230,15 @@ pub fn draws(ambient: Ambient) -> bool {
 /// `gap` is the empty box as the ambient gallery's click target: it watches
 /// the same box the garden's playfield does, and offers the pointer over it,
 /// so a click on the gap opens the gallery while a row keeps its own click.
+///
+/// `ripple` is the fleet weather's press: a press anywhere on the panel flares
+/// the nodes near it and settles, and no other style keeps one.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "2026-12-30: the scene, its inks, the fleet, the occupancy, the garden's
+playfield, the weather's press and the gap target: the two pointer inputs are
+one argument each, as the garden's playfield was."
+)]
 #[allow(
     clippy::too_many_lines,
     reason = "2026-12-20: 114 lines; the gap target's pointer watch and idle
@@ -242,6 +251,7 @@ pub fn layer(
     fleet: Fleet,
     occupancy: &Occupancy,
     playfield: Option<Playfield>,
+    ripple: Option<RippleField>,
     gap: Option<GapTarget>,
 ) -> Option<impl IntoElement> {
     let scene = study::scene(ambient)?;
@@ -266,6 +276,9 @@ pub fn layer(
                 let paints = scene.paints(&fleet);
                 // The pointer's place and the click the frame is settling.
                 let input = playfield.as_ref().map_or_default(Playfield::input);
+                // The press the fleet weather is still settling, if one landed
+                // on the panel: one ripple, read once for this frame.
+                let press = ripple.as_ref().and_then(RippleField::ripple);
                 // The lane the sidebar locked, if any: a study draws in it
                 // rather than in the roomiest run the rows leave.
                 let lane = seen.as_ref().and_then(|seen| seen.lane);
@@ -286,6 +299,17 @@ pub fn layer(
                         }
                         garden.frame
                     }
+                    Scene::Weather => fleet::frame_retaining_in(
+                        seen.width,
+                        seen.height,
+                        seconds,
+                        &seen.bands,
+                        fleet.counts(),
+                        retained,
+                        lane,
+                        fleet.mood(),
+                        press,
+                    ),
                     _ => study::frame_retaining_in(
                         scene,
                         seen.width,
@@ -297,6 +321,9 @@ pub fn layer(
                         lane,
                     ),
                 });
+                if let Some(field) = &ripple {
+                    field.settle(seconds);
+                }
                 // Drop the parts the config leaves out before the frame is cut.
                 if let Some(frame) = &mut drawn {
                     frame.retain_parts(ornaments);
@@ -308,12 +335,19 @@ pub fn layer(
                 // there is no box to point at.
                 let boxed = drawn.as_ref().is_some_and(|frame| frame.draws.len() > 1);
                 let gap_idle = gap.clone();
+                let press_watch = ripple.clone();
                 layer
                     .child(
                         canvas(
                             |_, _, _| (),
                             move |bounds, _, window, _| {
                                 measured.see_panel(bounds);
+                                // The panel's own box, not a hitbox: a press
+                                // anywhere inside it starts the weather's
+                                // ripple, and rows keep their clicks.
+                                if let Some(field) = &press_watch {
+                                    field.watch(bounds, seconds, window);
+                                }
                                 if !bare {
                                     paint_floor(&ink, bounds, window);
                                 }

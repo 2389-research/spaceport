@@ -9,7 +9,7 @@ use crate::endpoint::{Endpoint, LOCAL};
 use crate::sidebar::SidebarView;
 use crate::sidebar::layout_tests::{fixture_window, full_draw, run_frames, snapshot};
 use crate::state::{ConnectionStatus, LiveState};
-use gpui::{Entity, TestAppContext, VisualTestContext, px, size};
+use gpui::{Entity, Modifiers, TestAppContext, VisualTestContext, point, px, size};
 use spaceport_client::{ConnectTarget, protocol::AgentStatus};
 use spaceport_settings::{Ambient, AmbientColours};
 use spaceport_sidebar::ambient::{
@@ -727,4 +727,93 @@ fn a_scene_draws_the_inks_the_setting_asks_for(cx: &mut TestAppContext) {
         cx,
     );
     assert_eq!(beacon, spaceport_sidebar::ambient::Ink::of(&theme));
+}
+
+/// A window whose sidebar draws the fleet weather over two agents, one
+/// working and one idle, with the live snapshot the weather reads.
+fn weather_window(cx: &mut TestAppContext) -> (Entity<SpaceportWindow>, &mut VisualTestContext) {
+    let (panel, cx) = cx.add_window_view(move |window, cx| {
+        let mut view = fixture_window(window, cx);
+        view.config.sidebar_style.ambient = Ambient::Weather;
+        let mut listing = snapshot(2);
+        if let Some(agent) = listing.agents.first_mut() {
+            agent.agent_status = AgentStatus::Working;
+        }
+        view.live.snapshot = Some(Arc::new(listing));
+        view.live.status = ConnectionStatus::Connected;
+        view
+    });
+    cx.simulate_resize(size(px(1000.), px(800.)));
+    (panel, cx)
+}
+
+/// The press the fleet weather's field is still settling, as it keeps it.
+fn weather_ripple(
+    panel: &Entity<SpaceportWindow>,
+    cx: &mut VisualTestContext,
+) -> Option<spaceport_sidebar::ambient::fleet::Ripple> {
+    panel.read_with(cx, |panel, cx| panel.ambient_view.read(cx).weather_ripple())
+}
+
+/// A press inside the sidebar panel starts one ripple through the fleet
+/// weather, where the pointer landed; a press outside the panel is the
+/// window's and leaves the field alone. The ripple paints only: it adds no
+/// accessibility node (the scene's own check covers every style, this one
+/// included) and claims no hitbox.
+#[gpui::test]
+fn a_press_in_the_panel_ripples_the_weather_and_one_outside_does_not(cx: &mut TestAppContext) {
+    let (panel, cx) = weather_window(cx);
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    run_frames(cx, 2, Duration::from_millis(20));
+    let layer = cx
+        .debug_bounds("sidebar-ambient")
+        .expect("the weather is drawn");
+    // The terminal side of the window is outside the panel's own box: a press
+    // there is not the field's.
+    let outside = point(layer.right() + px(120.), layer.center().y);
+    cx.simulate_mouse_down(outside, gpui::MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(outside, gpui::MouseButton::Left, Modifiers::default());
+    assert_eq!(
+        weather_ripple(&panel, cx),
+        None,
+        "a press outside the panel rippled the field"
+    );
+
+    // A press inside the panel records one ripple at the place it landed, in
+    // the panel's own pixels.
+    let inside = layer.center();
+    cx.simulate_mouse_down(inside, gpui::MouseButton::Left, Modifiers::default());
+    let ripple = weather_ripple(&panel, cx).expect("a press inside the panel left no ripple");
+    let wanted = (
+        f32::from(inside.x - layer.left()),
+        f32::from(inside.y - layer.top()),
+    );
+    assert!(
+        (ripple.place.0 - wanted.0).abs() < 1. && (ripple.place.1 - wanted.1).abs() < 1.,
+        "the ripple landed at {:?}, not {wanted:?}",
+        ripple.place
+    );
+    cx.simulate_mouse_up(inside, gpui::MouseButton::Left, Modifiers::default());
+}
+
+/// The weather's press listener takes no hitbox of its own: a click on a
+/// workspace row still selects that workspace, exactly as it does with the
+/// style off, and nothing of the scene takes the row's own click.
+#[gpui::test]
+fn a_click_on_a_row_is_still_the_row_s_own_with_the_weather_on(cx: &mut TestAppContext) {
+    let (panel, cx) = weather_window(cx);
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    run_frames(cx, 2, Duration::from_millis(20));
+    let row = cx
+        .debug_bounds("row-herdr")
+        .expect("the fixture's first workspace row is drawn")
+        .center();
+    cx.simulate_click(row, Modifiers::default());
+    panel.read_with(cx, |panel, _| {
+        assert_eq!(
+            panel.pending_navigation,
+            Some(crate::NavigationTarget::Workspace("w0".into())),
+            "the row took the click the weather could have taken"
+        );
+    });
 }
