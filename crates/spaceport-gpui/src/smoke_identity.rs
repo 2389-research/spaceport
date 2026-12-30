@@ -34,6 +34,10 @@ use crate::identity::display::{Density, Role, Style};
 use crate::identity::measure;
 use crate::smoke::{conclude, draw};
 
+#[cfg(test)]
+#[path = "smoke_identity/tests/options.rs"]
+mod options_tests;
+
 /// The focused pane both the snapshot and the frame name.
 const PANE: &str = "p0";
 /// How long the window has to reach the asked size and draw the badge.
@@ -44,7 +48,7 @@ const DEFAULT_HOLD_MS: u64 = 3_000;
 const MAX_HOLD_MS: u64 = 60_000;
 
 /// What the harness asks this run to draw.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Options {
     color: ColorMode,
     density: StartingSize,
@@ -58,7 +62,36 @@ struct Options {
 
 impl Options {
     fn env() -> Result<Self> {
-        let treatment = match variable("HERDR_TEST_IDENTITY_TREATMENT") {
+        let treatment = variable("HERDR_TEST_IDENTITY_TREATMENT");
+        let density = variable("HERDR_TEST_IDENTITY_DENSITY");
+        let color = variable("HERDR_TEST_IDENTITY_COLOR");
+        let motion = variable("HERDR_TEST_IDENTITY_MOTION");
+        let theme = variable("HERDR_TEST_IDENTITY_THEME");
+        let hold = variable("HERDR_TEST_IDENTITY_HOLD_MS");
+        let size = variable("HERDR_TEST_IDENTITY_SIZE");
+        Self::parse(
+            treatment.as_deref(),
+            density.as_deref(),
+            color.as_deref(),
+            motion.as_deref(),
+            theme.as_deref(),
+            hold.as_deref(),
+            size.as_deref(),
+        )
+    }
+
+    /// The settings the given raw values name, refusing anything this fixture
+    /// cannot draw.
+    fn parse(
+        treatment: Option<&str>,
+        density: Option<&str>,
+        color: Option<&str>,
+        motion: Option<&str>,
+        theme: Option<&str>,
+        hold: Option<&str>,
+        size: Option<&str>,
+    ) -> Result<Self> {
+        let treatment = match treatment {
             Some(value) => {
                 let id: u8 = value.parse().with_context(|| {
                     format!("HERDR_TEST_IDENTITY_TREATMENT expects a number, not {value:?}")
@@ -69,14 +102,14 @@ impl Options {
             }
             None => Treatment::CALLSIGN,
         };
-        let density = match variable("HERDR_TEST_IDENTITY_DENSITY").as_deref() {
+        let density = match density {
             None | Some("expanded") => StartingSize::Expanded,
             Some("tab") => StartingSize::Tab,
             Some(other) => {
                 bail!("HERDR_TEST_IDENTITY_DENSITY expects expanded or tab, not {other:?}")
             }
         };
-        let color = match variable("HERDR_TEST_IDENTITY_COLOR").as_deref() {
+        let color = match color {
             None | Some("full") => ColorMode::Full,
             Some("mono") => ColorMode::Monochrome,
             Some("tinted") => ColorMode::Tinted,
@@ -84,19 +117,19 @@ impl Options {
                 bail!("HERDR_TEST_IDENTITY_COLOR expects full, mono or tinted, not {other:?}")
             }
         };
-        let motion = match variable("HERDR_TEST_IDENTITY_MOTION").as_deref() {
+        let motion = match motion {
             None | Some("still") => Motion::Still,
             Some("system") => Motion::System,
             Some(other) => {
                 bail!("HERDR_TEST_IDENTITY_MOTION expects still or system, not {other:?}")
             }
         };
-        let light = match variable("HERDR_TEST_IDENTITY_THEME").as_deref() {
+        let light = match theme {
             None | Some("dark") => false,
             Some("light") => true,
             Some(other) => bail!("HERDR_TEST_IDENTITY_THEME expects dark or light, not {other:?}"),
         };
-        let hold = match variable("HERDR_TEST_IDENTITY_HOLD_MS") {
+        let hold = match hold {
             Some(value) => Duration::from_millis(
                 value
                     .parse::<u64>()
@@ -107,8 +140,8 @@ impl Options {
             ),
             None => Duration::from_millis(DEFAULT_HOLD_MS),
         };
-        let (width, height) = match variable("HERDR_TEST_IDENTITY_SIZE") {
-            Some(value) => parse_size(&value)?,
+        let (width, height) = match size {
+            Some(value) => parse_size(value)?,
             None => (DEFAULT_WIDTH, DEFAULT_HEIGHT),
         };
         Ok(Self {
