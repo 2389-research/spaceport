@@ -344,6 +344,58 @@ fn orrery_draws_its_sky_at_the_anchor_and_its_twenty_eight_px_orb(cx: &mut TestA
     assert_eq!(tab_orb.size.height, px(28.));
     assert!(cx.debug_bounds("identity-orrery-rings").is_some());
     assert!(cx.debug_bounds("identity-stub").is_none());
+    // The fold finished while the working agent's satellite was spinning. A
+    // rename on the same density still snaps to the new words at once: the
+    // finished handoff was put away, so it never turns into a travel.
+    let (before, _) = view
+        .read_with(cx, |view, _| view.identity_drawn_label())
+        .expect("the folded tab names the session");
+    let mut shown = view.read_with(cx, |view, _| {
+        (*view.live.snapshot.clone().expect("a snapshot")).clone()
+    });
+    shown.agents[0].display_agent = Some("Nightlies".into());
+    view.update(cx, |view, _| {
+        view.live.snapshot = Some(Arc::new(shown.clone()));
+        view.live.surface = Some(Arc::new(surface(&shown, 30, 8)));
+    });
+    draw(cx);
+    let (after, _) = view
+        .read_with(cx, |view, _| view.identity_drawn_label())
+        .expect("the folded tab names the session");
+    assert_ne!(after, before, "the renamed words are up on the frame");
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_moving()),
+        "a same-density change does not travel"
+    );
+}
+
+/// Only an Orrery plate with art to move spins: a covered badge, a plate with
+/// no dyed slot and every other treatment ask for no frames of their own
+/// (ID-05, MT-02, PRD §28).
+#[gpui::test]
+fn an_orrery_spins_only_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let orrery = Treatment::new(3).unwrap();
+    let (view, cx) = window_with(140, 45, orrery, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(orrery, true, false)),
+        "a working agent's Orrery plate with art spins"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(orrery, false, false)),
+        "a plate with no accepted slot draws no art to move"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(orrery, true, true)),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            Treatment::CALLSIGN,
+            true,
+            false
+        )),
+        "Callsign and Waybill draw no moving art"
+    );
 }
 
 #[gpui::test]

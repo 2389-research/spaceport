@@ -32,9 +32,11 @@
 use std::time::Duration;
 
 use gpui::{Context, Window};
+use spaceport_settings::Treatment;
 
 use super::SpaceportWindow;
 use crate::identity::degrade::{FRAMES, Level};
+use crate::identity::display::Style;
 use crate::identity::handoff;
 use crate::identity::measure::{Placement, Rect};
 
@@ -67,11 +69,20 @@ impl super::Identity {
     /// frames until the next one.
     pub(super) fn rest(&mut self) {
         self.handoff = None;
+        self.spinning = false;
         self.load.settle();
     }
 }
 
 impl SpaceportWindow {
+    /// Whether the plate's own art runs this frame: Orrery's satellite moves
+    /// for a working agent in the active window when the plate has a dyed slot
+    /// to draw it from, and asks for the corner's frames as a travel does
+    /// (ID-05, MT-02, PRD §28).
+    pub(crate) fn identity_spinning(&self, treatment: Treatment, art: bool, covered: bool) -> bool {
+        self.identity.animates && !covered && art && Style::of(treatment) == Style::Orrery
+    }
+
     /// Steps the corner's travel on for the frame being drawn, answering the
     /// plate to paint. `animate` is false where the corner may not move at all:
     /// reduced motion, or a window the reader is not looking at. `owed` is
@@ -112,16 +123,17 @@ impl SpaceportWindow {
             ),
             None => (target.clone(), target.rect, Vec::new(), false),
         };
-        if (moving || spinning) && owed {
-            self.ask_for_frame(level, window, cx);
-        } else if !moving {
+        if !moving {
             // The travel has ended: the plate at rest is the destination, and
-            // the corner stops asking for frames of its own unless its art is
-            // still spinning.
+            // the finished handoff is put away even while the plate's own art
+            // spins, so a same-density change never starts one.
             self.identity.handoff = None;
             if !spinning {
                 self.identity.load.settle();
             }
+        }
+        if (moving || spinning) && owed {
+            self.ask_for_frame(level, window, cx);
         }
         Drawn {
             clip,

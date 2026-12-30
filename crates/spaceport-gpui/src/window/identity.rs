@@ -272,12 +272,11 @@ impl SpaceportWindow {
         // nothing is looking at asks for no frames of its own: a covered corner
         // that still travels a little is never asked to move.
         let covered = self.identity.control.covered(self.selection_dragging());
-        // Whether the plate's own art runs this frame: Orrery's satellite moves
-        // for a working agent in the active window and asks for the corner's
-        // frames as a travel does (ID-05, MT-02, PRD §28).
-        let spinning = self.identity.animates
-            && !covered
-            && Style::of(placement.display.commit.art.treatment) == Style::Orrery;
+        let spinning = self.identity_spinning(
+            placement.display.commit.art.treatment,
+            placement.display.commit.art.inputs.is_some(),
+            covered,
+        );
         // MT-01: the plate the corner draws is the one the ladder measured,
         // unless the handoff is taking it to that one from the size before.
         let drawn = self.step_identity_handoff(
