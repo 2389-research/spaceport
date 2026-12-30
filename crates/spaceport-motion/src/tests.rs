@@ -65,3 +65,31 @@ fn the_ambient_scene_runs_at_a_sidebar_effect_rate() {
         assert!(AMBIENT_MAX_FPS <= MARK_MAX_FPS);
     };
 }
+
+/// `ticks` is the reverse of `duration` for the clock [`now`] reads: a wait an
+/// animation stretched reads back as its own length in motion seconds, and a
+/// wait the executor timed raw (not through `duration`) spans a tenth of it
+/// while Slow Animations is on. Slow motion is process-wide, so the test sets
+/// it and puts it back.
+#[test]
+fn ticks_reads_a_wait_in_the_motion_clock() {
+    let wait = Duration::from_millis(50);
+    set_slow(false);
+    assert_eq!(ticks(wait), wait, "the clock serves real time");
+    set_slow(true);
+    let stretched = duration(wait);
+    let stretched_ticks = ticks(stretched);
+    let raw_ticks = ticks(wait);
+    set_slow(false);
+    assert_eq!(stretched, Duration::from_millis(500));
+    assert_eq!(
+        stretched_ticks, wait,
+        "a stretched wait spans itself in the motion clock"
+    );
+    assert_eq!(
+        raw_ticks,
+        Duration::from_millis(5),
+        "a raw wait spans a tenth of the motion clock"
+    );
+    assert_eq!(ticks(wait), wait, "and real time again once it is off");
+}
