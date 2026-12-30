@@ -196,8 +196,8 @@ fn restoring_the_fixture_reuses_the_saved_session_and_block_ids() {
         "the restored server must hold the one saved session and block, under the same IDs"
     );
 
-    // The restored session is live: one more creation adds exactly one session
-    // beside it, and two connections agree on both.
+    // The restored roster still accepts a new session: one more creation adds
+    // exactly one session beside the restored one, and two connections agree.
     let added = create(&fixture, &restored, "added");
     let (sessions, _) = observe(&fixture, &pending);
     assert_eq!(

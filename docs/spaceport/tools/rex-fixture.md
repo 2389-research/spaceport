@@ -162,7 +162,6 @@ shape that would produce the evidence; none runs here.
   `spaceport-rex-runtime`'s `session::tests` and `spaceport-rex-client`'s
   `control::tests::flood`. It needs
   a real binary, which no run here had.
-- A `--restore=true` restart variant, once a real binary confirms the state file.
 - A second client on one fixture session, to prove a removal revokes input against
   a live server instead of a scripted one.
 - The fixture as the parent of the SSH probe's local target, so one command covers
