@@ -314,6 +314,8 @@ fn the_ribbon_is_clipped_to_the_plates_rounded_shape() {
         .iter()
         .map(Vec::len)
         .sum();
+    // The whole sheet canvas, wide open on both sides: what the line draws
+    // before the plate's own width clips it.
     let whole: usize = silk::clipped(
         &line,
         frame,
@@ -324,6 +326,41 @@ fn the_ribbon_is_clipped_to_the_plates_rounded_shape() {
     .map(Vec::len)
     .sum();
     assert!(drawn < whole, "{drawn} against {whole}");
+    // A plate grown for larger text still clips the ribbon at the sheet's own
+    // 118 px height, so the curves below the sheet's canvas never appear.
+    let tall = silk::clip_plate(Rect::new(1., 1., 403., 172.));
+    assert_eq!((tall.left, tall.top, tall.width()), (0., 0., 405.));
+    assert_eq!(tall.height(), silk::CANVAS_HEIGHT);
+    for cut in 0..4u8 {
+        for line in silk::ribbon_lines(1, cut, 0.) {
+            for run in silk::clipped(&line, frame, silk::tilt(1), tall) {
+                for &(_, y) in &run {
+                    assert!(y <= silk::CANVAS_HEIGHT + 1e-3, "C={cut}: y = {y}");
+                }
+            }
+        }
+    }
+}
+
+/// The ribbon's canvas stands on the destination mask, not the handoff's
+/// moving clip: the expanded frame is the canvas's own origin at the sheet's
+/// scale, and the tab frame its 22 px art box.
+#[test]
+fn the_ribbon_frame_stands_on_the_destination_canvas_not_the_clip() {
+    let identity = silk_identity("Sidebar rewrite");
+    let expanded = placed(&identity, Density::Expanded);
+    assert_eq!(
+        silk::frame_of(&expanded, Style::Silk.metrics(Density::Expanded)),
+        silk::Frame {
+            x: 0.,
+            y: 0.,
+            unit: 1.,
+        }
+    );
+    let tab = placed(&identity, Density::Tab);
+    let frame = silk::frame_of(&tab, Style::Silk.metrics(Density::Tab));
+    assert_eq!((frame.x, frame.y), (0., 0.));
+    assert!((frame.unit - 22. / 32.).abs() < 1e-6, "{}", frame.unit);
 }
 
 #[test]
@@ -848,6 +885,20 @@ fn the_ribbon_drifts_at_048_rad_a_second_and_rests_at_phase_zero() {
     assert_eq!(silk::DRIFT, 0.48);
     // A plate that may not animate stands at the sheet's phase-zero frame.
     assert_eq!(silk::phase(false), 0.);
+    // The drift is DRIFT radians a second, wrapped into one turn.
+    assert_eq!(silk::drift_at(0.), 0.);
+    assert!(
+        (silk::drift_at(1.) - 0.48).abs() < 1e-5,
+        "{}",
+        silk::drift_at(1.)
+    );
+    let period = f64::from(std::f32::consts::TAU) / f64::from(silk::DRIFT);
+    assert!(
+        silk::drift_at(period).abs() < 1e-4,
+        "{}",
+        silk::drift_at(period)
+    );
+    assert!((silk::drift_at(1. + period) - silk::drift_at(1.)).abs() < 1e-4);
     // A plate that may animate drifts from the process's own epoch, wrapped
     // into one turn so no clock ever leaves the phase's own range.
     let running = silk::phase(true);

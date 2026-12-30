@@ -38,7 +38,8 @@ use std::sync::OnceLock;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, Bounds, PathBuilder, Pixels, Window, canvas, div, point, prelude::*, px, rgb, rgba,
+    AnyElement, Bounds, FontWeight, PathBuilder, Pixels, Window, canvas, div, point, prelude::*,
+    px, rgb, rgba,
 };
 use spaceport_settings::contrast::ink_on_chrome;
 use spaceport_widgets::fonts::StyledFont;
@@ -111,6 +112,9 @@ pub(crate) const TAB: Metrics = Metrics {
 /// The sheet's expanded canvas width, which the ribbon's frame maps one sheet
 /// pixel to one pixel at (PRD §30).
 pub(crate) const CANVAS_WIDTH: f32 = 405.;
+/// The sheet's canvas height: the ribbon is the sheet's own 405 × 118 drawing,
+/// so a plate grown for larger text still clips it at this height (PRD §30).
+pub(crate) const CANVAS_HEIGHT: f32 = 118.;
 
 /// The ribbon transform's own squeeze and shift, and the point the full tilt
 /// turns it about (PRD §30).
@@ -273,8 +277,8 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
-    /// The expanded plate's frame: the sheet's 405 × 118 canvas drawn from the
-    /// plate's own origin, one sheet pixel to one pixel at the sheet's width.
+    /// The expanded plate's frame: the sheet's 405 × 118 canvas from the
+    /// canvas's own origin, one sheet pixel to one pixel at the plate's width.
     pub(crate) fn expanded(area: Rect) -> Self {
         Self {
             x: area.left,
@@ -345,9 +349,11 @@ pub(crate) fn tab_ribbon_box(rect: Rect, metrics: Metrics) -> Rect {
 }
 
 /// The ribbon's ink at `v` over `reading`: the session's dye blended into the
-/// second ink and on into the accent ink (PRD §30), held to
+/// second ink and on into the accent ink (PRD §30), its ink held to
 /// [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST) over the plate it is drawn
-/// on (AX-02).
+/// on (AX-02). The sheet's 0.85 stroke opacity composites on top of that ink.
+/// On a pale field the second ink is also the accent ink (`edge == contour`),
+/// so the last half of the blend is one stop there.
 pub(crate) fn ink(v: f32, reading: Reading) -> u32 {
     let v = v.clamp(0., 1.);
     let blended = if v < BLEND_MID {
@@ -397,11 +403,17 @@ fn epoch() -> Instant {
     *EPOCH.get_or_init(crate::motion::now)
 }
 
+/// The drift angle `elapsed` seconds after the plate was first drawn:
+/// [`DRIFT`] radians a second, reduced to one turn in `f64` before the cast so
+/// a window open for weeks never loses the ribbon's place to an `f32` second
+/// count (PRD §30).
+pub(crate) fn drift_at(elapsed: f64) -> f32 {
+    ((elapsed * f64::from(DRIFT)) % std::f64::consts::TAU) as f32
+}
+
 /// The ribbon's drift angle now: frozen at zero, the sheet's phase-zero frame,
 /// where the plate may not animate (ID-05, MT-02), and advancing [`DRIFT`]
-/// radians a second otherwise. The elapsed time is reduced to one turn while
-/// it still has an `f64`'s precision, so a window open for weeks never loses
-/// the ribbon's place to an `f32` second count.
+/// radians a second otherwise.
 pub(crate) fn phase(animates: bool) -> f32 {
     if !animates {
         return 0.;
@@ -409,8 +421,7 @@ pub(crate) fn phase(animates: bool) -> f32 {
     let elapsed = crate::motion::now()
         .saturating_duration_since(epoch())
         .as_secs_f64();
-    let drift = (elapsed * f64::from(DRIFT)) % std::f64::consts::TAU;
-    drift as f32
+    drift_at(elapsed)
 }
 
 /// Whether `(x, y)` of a `width` × `height` plate is inside its rounded
@@ -443,6 +454,19 @@ pub(crate) fn inside_plate(x: f32, y: f32, width: f32, height: f32) -> bool {
         return corner(width - sweep, height - sweep, sweep);
     }
     true
+}
+
+/// The plate the expanded ribbon is clipped to, from the canvas's own rect:
+/// the 1 px border grown back on each side, capped at the sheet's 118 px
+/// canvas height so a plate grown for larger text keeps the sheet's drawing
+/// (PRD §30).
+pub(crate) fn clip_plate(canvas: Rect) -> Rect {
+    Rect::new(
+        canvas.left - BORDER,
+        canvas.top - BORDER,
+        canvas.width() + 2. * BORDER,
+        (canvas.height() + 2. * BORDER).min(CANVAS_HEIGHT),
+    )
 }
 
 /// A point `t` of the way along `cubic`, in the sheet's canvas.
@@ -553,22 +577,25 @@ struct Sketch {
     lines: Vec<Line>,
 }
 
+/// Where the ribbon's canvas stands for `placement`, from the canvas's own
+/// origin: the canvas is pinned to the destination mask, so the frame never
+/// follows the handoff's moving clip (MT-01).
+pub(crate) fn frame_of(placement: &Placement, metrics: Metrics) -> Frame {
+    match placement.display.density {
+        Density::Expanded => {
+            let rect = placement.rect;
+            Frame::expanded(Rect::new(0., 0., rect.width(), rect.height()))
+        }
+        Density::Tab => Frame::tab(metrics),
+    }
+}
+
 /// The scene one plate draws from `ink`, or `None` where the workspace holds
 /// every slot and there is no form or cut to draw (H-06).
-fn sketch(placement: &Placement, metrics: Metrics, plate: Rect, ink: &Ink<'_>) -> Option<Sketch> {
+fn sketch(placement: &Placement, metrics: Metrics, ink: &Ink<'_>) -> Option<Sketch> {
     let display = &placement.display;
     let inputs = display.commit.art.inputs?;
-    let rect = placement.rect;
-    let area = Rect::new(
-        rect.left - plate.left,
-        rect.top - plate.top,
-        rect.width(),
-        rect.height(),
-    );
-    let frame = match display.density {
-        Density::Expanded => Frame::expanded(area),
-        Density::Tab => Frame::tab(metrics),
-    };
+    let frame = frame_of(placement, metrics);
     let drift = phase(ink.animates);
     Some(Sketch {
         cut: inputs.cut,
@@ -610,7 +637,7 @@ pub(crate) fn body(
         .w(px(mask.width()))
         .h(px(mask.height()))
         .overflow_hidden();
-    let box_ = match sketch(placement, metrics, plate, ink) {
+    let box_ = match sketch(placement, metrics, ink) {
         Some(scene) => box_.child(ribbon(scene, reading)),
         None => box_,
     };
@@ -668,15 +695,15 @@ fn words(
 }
 
 /// The expanded plate's project line: the configured project face at
-/// [`PROJECT_SCALE`] the body size, in the face's configured regular weight —
-/// the sheet draws Silk's title at 400 — above the host line (PRD §30).
+/// [`PROJECT_SCALE`] the body size, at the semibold weight the measure step
+/// shapes it in, so the fitted room and the painted words agree (PRD §30).
 fn project_line(project: &str, reading: Reading, ink: &Ink<'_>) -> AnyElement {
     div()
         .debug_selector(|| "identity-project".into())
         .flex_none()
         .text_size(px(Style::Silk.project_size(ink.text_size)))
         .text_font(ink.project)
-        .font_weight(crate::config::font_for(ink.project).weight)
+        .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(reading.text))
         .whitespace_nowrap()
         .child(crate::sidebar::label_text(project))
@@ -712,12 +739,12 @@ fn paint(bounds: Bounds<Pixels>, window: &mut Window, scene: &Sketch, reading: R
             // The canvas sits inside the plate's 1 px border, so the plate's
             // own rounded shape is the canvas grown by that border on each
             // side: what the ribbon is clipped to (PRD §30).
-            let plate = Rect::new(
-                ox - BORDER,
-                oy - BORDER,
-                f32::from(bounds.size.width) + 2. * BORDER,
-                f32::from(bounds.size.height) + 2. * BORDER,
-            );
+            let plate = clip_plate(Rect::new(
+                ox,
+                oy,
+                f32::from(bounds.size.width),
+                f32::from(bounds.size.height),
+            ));
             for line in &scene.lines {
                 let colour = (ink(line.v, reading) << 8) | u32::from(alpha);
                 for points in clipped(line, frame, angle, plate) {
