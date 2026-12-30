@@ -706,3 +706,85 @@ fn a_proposal_open_in_one_window_refuses_another_window_as_busy(cx: &mut gpui::T
     assert_eq!(answered.outcome, ProposeOutcome::Cancelled);
     assert!(app.state.watches.0.is_empty());
 }
+
+#[gpui::test]
+fn a_request_after_a_cancelled_proposal_asks_the_person_again(cx: &mut gpui::TestAppContext) {
+    let (mut app, view, cx) = harness(cx, Vec::new());
+    let host = saved("alex@lab", "Lab");
+    let first = app.start(
+        proposal_op("alex@lab", "Lab", "machine", "alex"),
+        &mut cx.cx,
+    );
+    answer_proposal(&mut cx.cx, RexProposalCheck::Verified(host.clone()));
+    app.tick(&mut cx.cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.menu.page, Some(Page::AddDevice));
+    });
+    view.update_in(cx, |view, window, cx| view.dismiss_menu(window, cx));
+    app.tick(&mut cx.cx);
+    assert_eq!(report(first).outcome, ProposeOutcome::Cancelled);
+    // The person cancelled, so a later request for the same device asks them
+    // again instead of answering from the question that already settled.
+    let second = app.start(
+        proposal_op("alex@lab", "Lab", "machine", "alex"),
+        &mut cx.cx,
+    );
+    answer_proposal(&mut cx.cx, RexProposalCheck::Verified(host));
+    app.tick(&mut cx.cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.menu.page, Some(Page::AddDevice));
+    });
+    assert_eq!(app.state.watches.0.len(), 1);
+    view.update_in(cx, |view, window, cx| view.dismiss_menu(window, cx));
+    app.tick(&mut cx.cx);
+    assert_eq!(report(second).outcome, ProposeOutcome::Cancelled);
+    assert!(app.state.watches.0.is_empty());
+}
+
+#[gpui::test]
+fn a_proposal_left_by_a_closed_window_does_not_keep_another_window_busy(
+    cx: &mut gpui::TestAppContext,
+) {
+    cx.update(|cx| {
+        crate::bind_keys(cx);
+        crate::rex_feature::install(true, cx);
+        cx.set_global(RexDevices::default());
+    });
+    let first = cx.add_window(fixture_window);
+    let second = cx.add_window(fixture_window);
+    for handle in [first, second] {
+        handle
+            .update(cx, |view, _, _| {
+                view.endpoints[0].connection.target = spaceport_client::ConnectTarget::Local;
+            })
+            .unwrap();
+    }
+    // A verified proposal holds the first window's Add Device form after the
+    // request that proposed it answered pending confirmation, so nothing is
+    // parked to notice the window closing.
+    first
+        .update(cx, |view, window, cx| {
+            assert!(view.propose_rex_device("alex@lab", "Lab", "alex", "machine", window, cx));
+        })
+        .unwrap();
+    first
+        .update(cx, |_, window, _| window.remove_window())
+        .unwrap();
+    cx.run_until_parked();
+    assert_eq!(cx.read(|cx| cx.windows().len()), 1);
+    let mut app = App::new();
+    let host = saved("alex@lab", "Lab");
+    let caller = app.start_in(
+        proposal_op("alex@lab", "Lab", "machine", "alex"),
+        Some(second.window_id().as_u64()),
+        cx,
+    );
+    answer_proposal(cx, RexProposalCheck::Verified(host));
+    app.tick(cx);
+    assert_eq!(app.state.watches.0.len(), 1);
+    second
+        .update(cx, |view, window, cx| view.dismiss_menu(window, cx))
+        .unwrap();
+    app.tick(cx);
+    assert_eq!(report(caller).outcome, ProposeOutcome::Cancelled);
+}

@@ -173,6 +173,42 @@ impl Devices {
         cx.global_mut::<Self>()
             .cancel_open_proposal(owner, Some(target));
     }
+
+    /// Records a cancel for a window that closed with its question unanswered,
+    /// whichever destination it held, so a dead owner does not keep the other
+    /// windows from proposing a device.
+    pub(crate) fn cancel_dead_owner(cx: &mut App, owner: WindowId) {
+        if cx.try_global::<Self>().is_none() {
+            return;
+        }
+        cx.global_mut::<Self>().cancel_open_proposal(owner, None);
+    }
+
+    /// Drops the answer a settled proposal left when a fresh request for the
+    /// same destination asks again, so it is not answered from a question it
+    /// took no part in.
+    pub(crate) fn forget_settled_answer(
+        cx: &mut App,
+        owner: WindowId,
+        target: &str,
+        label: &str,
+        account: &str,
+        host_id: &str,
+    ) {
+        let stale = cx.try_global::<Self>().is_some_and(|devices| {
+            devices.proposal.as_ref().is_some_and(|proposal| {
+                proposal.owner == owner
+                    && proposal.outcome.is_some()
+                    && proposal.target == target
+                    && proposal.label == label
+                    && proposal.account == account
+                    && proposal.host_id == host_id
+            })
+        });
+        if stale {
+            cx.global_mut::<Self>().proposal = None;
+        }
+    }
 }
 
 /// The identity the open proposal for this add expects the address to answer

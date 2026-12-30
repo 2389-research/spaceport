@@ -57,9 +57,15 @@ pub(super) fn serve(
     };
     let window = handle.window_id();
     // An open proposal belongs to the window that asked for it: no other
-    // window may replace its question.
-    if RexDevices::open_proposal_owner(cx).is_some_and(|owner| owner != window) {
-        return incoming.respond(Response::error(ErrorCode::WindowBusy, BUSY));
+    // window may replace its question. A window that closed since takes its
+    // question with it, so its dead owner cannot keep the others out.
+    if let Some(owner) = RexDevices::open_proposal_owner(cx)
+        && owner != window
+    {
+        if window_exists(cx, owner) {
+            return incoming.respond(Response::error(ErrorCode::WindowBusy, BUSY));
+        }
+        RexDevices::cancel_dead_owner(cx, owner);
     }
     let open = window_open(
         handle,
@@ -103,18 +109,14 @@ pub(super) fn serve(
             park(incoming, waiting, watches, cx);
         }
         Open::Free => {
-            let done = Arc::new(Mutex::new(None));
-            let job = {
-                let target = target.clone();
-                let label = label.clone();
-                let expected_host_id = expected_host_id.clone();
-                let expected_account = expected_account.clone();
-                async move { check(target, label, expected_host_id, expected_account) }
-            };
-            cx.update_global::<RexDevices, _>(|devices, cx| {
-                devices.start_propose_job(job, done.clone(), cx)
-            })
-            .detach();
+            let done = start_check(
+                cx,
+                window,
+                &target,
+                &label,
+                &expected_account,
+                &expected_host_id,
+            );
             let waiting = Waiting::verifying(
                 handle,
                 target,
@@ -127,6 +129,41 @@ pub(super) fn serve(
             park(incoming, waiting, watches, cx);
         }
     }
+}
+
+/// Whether a window with this id is still open in the app.
+fn window_exists(cx: &App, window: WindowId) -> bool {
+    cx.windows()
+        .iter()
+        .any(|handle| handle.window_id() == window)
+}
+
+/// Starts the catalog and address check for a fresh proposal on the background
+/// executor, and returns the slot its answer lands in. A fresh request for a
+/// destination the person already answered asks again: the old answer belongs
+/// to the question that settled it, not to this one.
+fn start_check(
+    cx: &mut App,
+    window: WindowId,
+    target: &str,
+    label: &str,
+    account: &str,
+    host_id: &str,
+) -> Arc<Mutex<Option<RexProposalCheck>>> {
+    RexDevices::forget_settled_answer(cx, window, target, label, account, host_id);
+    let done = Arc::new(Mutex::new(None));
+    let job = {
+        let target = target.to_owned();
+        let label = label.to_owned();
+        let expected_host_id = host_id.to_owned();
+        let expected_account = account.to_owned();
+        async move { check(target, label, expected_host_id, expected_account) }
+    };
+    cx.update_global::<RexDevices, _>(|devices, cx| {
+        devices.start_propose_job(job, done.clone(), cx)
+    })
+    .detach();
+    done
 }
 
 /// What the window holds now for a proposal: free, this same proposal
