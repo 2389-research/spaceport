@@ -35,7 +35,7 @@ Native PNG fixtures are attached to the design artifact. These images have not b
 - [390px browser capture](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/@files/phone.png)
 - [Stale-state browser capture](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/@files/stale.png)
 
-These are browser captures of synthetic design fixtures, not Spaceport native screenshots or physical Stream Deck evidence. Actual native/hardware capture is still an SD02/SD11 gate.
+These are browser captures of synthetic design fixtures, not Spaceport native screenshots or physical Stream Deck evidence. Actual native/hardware capture is still an SD02/SD11 gate. The copies committed under `docs/spaceport/stream-deck/review/` are the canonical record; the artifact links are review copies of the same images.
 
 ## Product review (historical — initial 24-ticket publication)
 
