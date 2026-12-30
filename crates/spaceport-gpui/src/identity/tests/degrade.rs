@@ -1,9 +1,9 @@
 // ABOUTME: Pins MT-02's order: the trail, the cadence, the motion, then the material.
-// ABOUTME: The load is a frame gap handed in, so a forced heavy run never sleeps.
+// ABOUTME: The load is a frame's own cost handed in, so a forced heavy run never sleeps.
 
 // The module under test shares this file's name, so the path names the crate's.
 use crate::identity::degrade::{
-    CADENCE_GAP, FRAMES, Governor, HEAVY, LIGHT, Level, SLOW_FRAMES, TRAIL, TRAIL_GAP,
+    CADENCE_GAP, FRAMES, Governor, HEAVY, LIGHT, Level, SLOW_FRAMES, SPIN_FRAMES, TRAIL, TRAIL_GAP,
 };
 use std::time::{Duration, Instant};
 
@@ -12,14 +12,30 @@ fn start() -> Instant {
     Instant::now()
 }
 
-/// `count` frames' worth of gaps after `now`, answering the level the last one
-/// left. The frame before the first gap only starts the clock, as the first
-/// frame of a travel does.
+/// `count` frames' worth of gaps after `now`, with no wait asked for before
+/// any of them, answering the level the last one left. The frame before the
+/// first gap only starts the clock, as the first frame of a travel does.
 fn frames(load: &mut Governor, now: Instant, gap: Duration, count: u32) -> (Instant, Level) {
     let mut at = now;
     for _ in 0..=count {
         at += gap;
-        load.observe(at);
+        load.observe(at, Duration::ZERO);
+    }
+    (at, load.level())
+}
+
+/// `count` frames that each waited `wait` and took `cost` after it.
+fn waited(
+    load: &mut Governor,
+    now: Instant,
+    wait: Duration,
+    cost: Duration,
+    count: u32,
+) -> (Instant, Level) {
+    let mut at = now;
+    for _ in 0..=count {
+        at += wait + cost;
+        load.observe(at, wait);
     }
     (at, load.level())
 }
@@ -36,7 +52,7 @@ fn a_heavy_load_sheds_the_trail_then_the_cadence_then_the_motion_then_the_materi
     let (at, level) = frames(&mut load, at, TRAIL_GAP, 1);
     assert_eq!(level, Level::NoTrail, "the trail goes first");
     // A gap between the rungs holds the level where it is.
-    let (at, level) = frames(&mut load, at, CADENCE_GAP - Duration::from_millis(1), 9);
+    let (at, level) = frames(&mut load, at, Duration::from_millis(25), 9);
     assert_eq!(level, Level::NoTrail, "a gap between two rungs held");
     let (at, level) = frames(&mut load, at, CADENCE_GAP, HEAVY);
     assert_eq!(level, Level::SlowCadence, "the cadence goes next");
@@ -48,10 +64,10 @@ fn a_heavy_load_sheds_the_trail_then_the_cadence_then_the_motion_then_the_materi
 
 #[test]
 fn a_long_heavy_run_sheds_one_rung_at_a_time() {
-    // Three frames at 40 ms take the trail; the next nine do not take the
-    // cadence with it, because 40 ms is still under the cadence's own gap.
+    // Three frames costing 25 ms take the trail; the next nine do not take the
+    // cadence with it, because 25 ms is still under the cadence's own budget.
     let mut load = Governor::default();
-    let (_, level) = frames(&mut load, start(), TRAIL_GAP, HEAVY * 4);
+    let (_, level) = frames(&mut load, start(), Duration::from_millis(25), HEAVY * 4);
     assert_eq!(level, Level::NoTrail);
     // A run heavy enough for every rung still steps once per HEAVY frames.
     let mut load = Governor::default();
@@ -135,7 +151,7 @@ fn a_settled_corner_starts_its_next_travel_untimed() {
     load.settle();
     // The first frame of the next travel has no frame before it in that travel,
     // so it reads no gap and cannot shed a second rung on its own.
-    load.observe(at + Duration::from_secs(5));
+    load.observe(at + Duration::from_secs(5), Duration::ZERO);
     assert_eq!(
         load.level(),
         Level::NoTrail,
@@ -148,4 +164,88 @@ fn a_settled_corner_starts_its_next_travel_untimed() {
         HEAVY,
     );
     assert_eq!(level, Level::SlowCadence);
+}
+
+#[test]
+fn the_wait_the_corner_asked_for_is_never_read_as_load() {
+    // A plate that only spins asks for a frame every SPIN_FRAMES: a frame that
+    // arrives on schedule took almost nothing.
+    let mut load = Governor::default();
+    let (at, level) = waited(
+        &mut load,
+        start(),
+        SPIN_FRAMES,
+        Duration::from_millis(2),
+        LIGHT * 2,
+    );
+    assert_eq!(level, Level::Full, "an on-schedule spin shed nothing");
+    // A frame that took past the rung's budget still sheds, in the same order.
+    let (at, level) = waited(&mut load, at, SPIN_FRAMES, Duration::from_millis(25), HEAVY);
+    assert_eq!(
+        level,
+        Level::NoTrail,
+        "a 25 ms frame past the wait takes the trail"
+    );
+    let (at, level) = waited(&mut load, at, SPIN_FRAMES, Duration::from_millis(40), HEAVY);
+    assert_eq!(level, Level::SlowCadence);
+    let (_, level) = waited(
+        &mut load,
+        at,
+        SPIN_FRAMES,
+        Duration::from_millis(100),
+        HEAVY,
+    );
+    assert_eq!(level, Level::Frozen, "a 100 ms frame freezes the motion");
+}
+
+#[test]
+fn a_reduced_cadence_reclaims_its_rung_again() {
+    let mut load = Governor::default();
+    let mut at = start();
+    for _ in 0..LIGHT {
+        let (next, _) = frames(&mut load, at, Duration::from_millis(400), HEAVY);
+        at = next;
+    }
+    assert_eq!(load.level(), Level::Opaque);
+    // The reduced cadence's own wait is SLOW_FRAMES: frames that arrive on
+    // schedule for it are light, and the rungs come back one at a time.
+    for expected in [
+        Level::Frozen,
+        Level::SlowCadence,
+        Level::NoTrail,
+        Level::Full,
+    ] {
+        let (next, level) = waited(&mut load, at, SLOW_FRAMES, Duration::from_millis(2), LIGHT);
+        at = next;
+        assert_eq!(level, expected);
+    }
+}
+
+#[test]
+fn a_raw_wait_is_read_in_the_motion_clock_under_slow_animations() {
+    // Slow Animations makes the motion clock serve a tenth of the real time: a
+    // raw executor wait of FRAMES spans a tenth of it in the clock the governor
+    // reads. The frame's own cost is still measured there, so a frame that took
+    // 500 ms of real time (50 ms of motion) is heavy and sheds.
+    let asked = FRAMES / 10;
+    let (_, light) = waited(
+        &mut Governor::default(),
+        start(),
+        asked,
+        Duration::from_millis(2),
+        LIGHT * 2,
+    );
+    assert_eq!(light, Level::Full, "a light frame holds at Full");
+    let (_, heavy) = waited(
+        &mut Governor::default(),
+        start(),
+        asked,
+        Duration::from_millis(50),
+        HEAVY,
+    );
+    assert_eq!(
+        heavy,
+        Level::NoTrail,
+        "a heavy frame still sheds under slow motion"
+    );
 }

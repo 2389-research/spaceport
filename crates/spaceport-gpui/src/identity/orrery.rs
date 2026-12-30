@@ -17,7 +17,7 @@
 //! raster, turned with `F`'s tilt as the sheet blits it, held independently of
 //! the orbital phase in a bounded store charged to MT-02's ceilings. The corner
 //! asks for the satellite's frames itself, at the cadence MT-02's level allows
-//! and no faster than sixty a second, as the handoff's travel does.
+//! and no faster than PRD §21's twenty a second for linework.
 //!
 //! A working agent in the window the reader is looking at moves the satellite
 //! (ID-05); any other plate is frozen at the satellite's resting angle. The
@@ -50,8 +50,8 @@ mod sphere;
 
 use sphere::BANDS;
 #[cfg(test)]
-pub(crate) use sphere::{MAX_SIDE, clear, held, shaded_sphere};
-pub(crate) use sphere::{Sphere, bands, raster, side};
+pub(crate) use sphere::{MAX_SIDE, clear_window, held_for, raster, shaded_sphere};
+pub(crate) use sphere::{Sphere, bands, build, cached, claim, release, side};
 
 /// The treatment ID Orrery draws (PRD §28).
 pub(crate) const TREATMENT: u8 = 3;
@@ -194,6 +194,10 @@ impl Seed {
     /// The generator seeded with `seed`. Zero is the one fixed point of the
     /// sheet's multiplicative generator — every later value would be the same
     /// negative fraction — so a `D` of 0 starts the sequence at 1 instead.
+    /// `D` is the 32-bit hash of the session, so zero is one residue in four
+    /// billion; it is moved to 1 anyway so a zero seed still draws a varied
+    /// sky. Recorded deviation from PRD H-03 ("Handle the zero residue as a
+    /// constant stream for atlas parity"), ruled by the owner 2026-12-30.
     pub(crate) fn of(seed: u32) -> Self {
         Self(u64::from(seed.max(1)))
     }
@@ -515,6 +519,35 @@ struct Sketch {
     stars: Vec<Star>,
 }
 
+/// The sphere raster this plate needs, if it draws one: the key is a pure
+/// function of the plate's reading and measurement, the same one the orb's
+/// canvas asks the cache for, so the window can have it built before that
+/// callback paints (MT-02).
+pub(crate) fn sphere_key(placement: &Placement, reading: Reading, plate: Rect) -> Option<Sphere> {
+    let display = &placement.display;
+    if Style::of(display.commit.art.treatment) != Style::Orrery {
+        return None;
+    }
+    let inputs = display.commit.art.inputs?;
+    let rect = placement.rect;
+    let area = Rect::new(
+        rect.left - plate.left,
+        rect.top - plate.top,
+        rect.width(),
+        rect.height(),
+    );
+    let frame = match display.density {
+        Density::Expanded => Frame::expanded(area),
+        Density::Tab => Frame::tab(area, Style::Orrery.metrics(Density::Tab)),
+    };
+    Some(Sphere {
+        bands: bands(reading),
+        detail: inputs.detail,
+        form: inputs.form,
+        side: side(globe_radius(inputs.cut) * frame.unit),
+    })
+}
+
 /// The scene one plate draws from `reading` and `ink`, or `None` where the
 /// workspace holds every slot and no accepted dye can seed the sky (H-06).
 fn sketch(placement: &Placement, reading: Reading, ink: &Ink<'_>, plate: Rect) -> Option<Sketch> {
@@ -786,14 +819,21 @@ fn orb(scene: Option<Sketch>, mask: Rect) -> AnyElement {
                             side: side(radius),
                         };
                         let painter = window.window_handle().window_id().as_u64();
-                        let _ = window.paint_image(
-                            at,
-                            at,
-                            Corners::default(),
-                            raster(painter, key),
-                            0,
-                            false,
-                        );
+                        if let Some(image) = cached(painter, key) {
+                            let _ = window.paint_image(at, at, Corners::default(), image, 0, false);
+                        } else {
+                            // The raster is built off this callback: the mid
+                            // stop stands in until it lands and the window
+                            // draws the orb itself.
+                            disc(
+                                window,
+                                f32::from(centre.x),
+                                f32::from(centre.y),
+                                radius,
+                                scene.bands[3],
+                                u8::MAX,
+                            );
+                        }
                     },
                 )
                 .absolute()

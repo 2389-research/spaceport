@@ -195,6 +195,18 @@ impl<K: Clone + Eq + Hash> Budget<K> {
         }
     }
 
+    /// Forgets everything `window` holds, answering the entries dropped: what
+    /// a store's per-window reset needs so another window's share, and the
+    /// process total, stay as they were.
+    #[cfg(test)]
+    pub(crate) fn forget(&mut self, window: u64) -> Vec<K> {
+        let Some(share) = self.windows.remove(&window) else {
+            return Vec::new();
+        };
+        self.total = self.total.saturating_sub(share.bytes);
+        share.held.into_keys().collect()
+    }
+
     /// The bytes every window holds together.
     #[cfg(test)]
     pub(crate) fn total(&self) -> u64 {
