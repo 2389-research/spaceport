@@ -169,7 +169,7 @@ impl Drop for Stub {
 }
 
 #[gpui::test]
-#[ignore = "needs SPACEPORT_TEST_PRIVATE_BUS=1 on a private dbus-run-session bus"]
+#[ignore = "needs SPACEPORT_TEST_PRIVATE_BUS=1 with both DBUS_*_ADDRESS on one dbus-run-session private bus; never on a real session bus"]
 fn keepawake_holds_display_and_system_scopes_on_a_private_bus(cx: &mut gpui::TestAppContext) {
     test_bus::require_private_bus();
     let _bus = test_bus::lock();

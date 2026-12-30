@@ -1,5 +1,5 @@
 // ABOUTME: Gate and polling helpers for checks that need an isolated D-Bus bus.
-// ABOUTME: Refuses to run unless SPACEPORT_TEST_PRIVATE_BUS opts in on a private bus.
+// ABOUTME: Refuses to run unless SPACEPORT_TEST_PRIVATE_BUS=1 opts in on one private bus.
 #![allow(clippy::unwrap_used)]
 
 use std::{
@@ -15,23 +15,28 @@ const POLLS: usize = 10_000_000;
 
 static BUS: Mutex<()> = Mutex::new(());
 
-/// Refuses to run unless the check was launched on an isolated bus.
+/// Refuses to run unless the check was launched on one isolated bus.
 ///
 /// Run under `dbus-run-session` with `SPACEPORT_TEST_PRIVATE_BUS=1`, and point
-/// `DBUS_SYSTEM_BUS_ADDRESS` at the same private daemon, so a check never
-/// reaches a user's real session or system bus.
+/// both `DBUS_SESSION_BUS_ADDRESS` and `DBUS_SYSTEM_BUS_ADDRESS` at that same
+/// private daemon, so a check never reaches a user's real session or system
+/// bus. Never run one of these checks on a real desktop session's bus.
 pub(crate) fn require_private_bus() {
     assert!(
-        std::env::var_os("SPACEPORT_TEST_PRIVATE_BUS").is_some(),
-        "set SPACEPORT_TEST_PRIVATE_BUS=1 under dbus-run-session to run this check"
+        std::env::var("SPACEPORT_TEST_PRIVATE_BUS").as_deref() == Ok("1"),
+        "set SPACEPORT_TEST_PRIVATE_BUS=1 under dbus-run-session to run this check; never on a real session bus"
     );
-    for name in ["DBUS_SESSION_BUS_ADDRESS", "DBUS_SYSTEM_BUS_ADDRESS"] {
-        let address = std::env::var(name).unwrap_or_default();
-        assert!(
-            !address.is_empty(),
-            "{name} must name the private bus; run this check under dbus-run-session"
-        );
-    }
+    let address = |name: &str| std::env::var(name).unwrap_or_default();
+    let session = address("DBUS_SESSION_BUS_ADDRESS");
+    let system = address("DBUS_SYSTEM_BUS_ADDRESS");
+    assert!(
+        !session.is_empty(),
+        "DBUS_SESSION_BUS_ADDRESS must name the private bus; run this check under dbus-run-session"
+    );
+    assert_eq!(
+        session, system,
+        "DBUS_SYSTEM_BUS_ADDRESS must name the same private bus as DBUS_SESSION_BUS_ADDRESS, never the real system bus"
+    );
 }
 
 /// Serializes checks that own the same well-known bus names.

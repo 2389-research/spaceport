@@ -263,7 +263,7 @@ const TAG: &str = "herdr:ssh:notify:boot-v1:w1:p1";
 const BUS_ID: u32 = 7000;
 
 #[gpui::test]
-#[ignore = "needs SPACEPORT_TEST_PRIVATE_BUS=1 on a private dbus-run-session bus"]
+#[ignore = "needs SPACEPORT_TEST_PRIVATE_BUS=1 with both DBUS_*_ADDRESS on one dbus-run-session private bus; never on a real session bus"]
 fn freedesktop_notification_click_opens_its_pane_on_a_private_bus(cx: &mut TestAppContext) {
     test_bus::require_private_bus();
     let _bus_lock = test_bus::lock();
