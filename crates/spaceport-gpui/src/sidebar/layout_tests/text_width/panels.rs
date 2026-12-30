@@ -161,7 +161,8 @@ pub(super) fn check_keybinds_panel(
     assert!(cx.debug_bounds("menu-panel").is_some());
     assert!(cx.debug_bounds("menu-reload GUI config").is_some());
     crate::menu::workspace_tests::check_menu_interactions(view, cx);
-    cx.simulate_keystrokes("down down enter");
+    // Workspaces, settings, then shortcuts: three rows down to the page.
+    cx.simulate_keystrokes("down down down enter");
     cx.update(|window, cx| {
         full_draw(window, cx).clear(cx);
         assert!(view.read(cx).menu.page == Some(crate::menu::Page::Keybinds));

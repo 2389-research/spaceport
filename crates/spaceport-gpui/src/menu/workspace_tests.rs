@@ -56,7 +56,7 @@ pub(crate) fn check_menu_interactions(
             view.menu.selected
         }
     };
-    let (page, count, first, second) = cx.update(|_, cx| {
+    let (page, count, first, second, second_index) = cx.update(|_, cx| {
         let view = view.read(cx);
         assert_eq!(view.menu.selected, None);
         if view.menu.page == Some(super::Page::Workspace) {
@@ -68,13 +68,17 @@ pub(crate) fn check_menu_interactions(
                 // Debug selectors are static; leaking two test labels is fine.
                 &*items[0].selector().leak(),
                 &*items[1].selector().leak(),
+                1,
             )
         } else {
+            // The navigation row leads the menu; the shortcuts row is the
+            // second app row under it, at index 2.
             (
                 super::Page::Menu,
                 view.menu_items().len(),
                 "menu-workspaces",
-                "menu-settings",
+                "menu-shortcuts",
+                2,
             )
         }
     });
@@ -84,10 +88,16 @@ pub(crate) fn check_menu_interactions(
         assert_eq!(view.read(cx).menu.selected, None);
         assert!(view.read(cx).menu.input.is_none());
     });
-    let first = cx.debug_bounds(first).unwrap().center();
-    let second = cx.debug_bounds(second).unwrap().center();
+    let first_selector = first;
+    let second_selector = second;
+    let first = cx.debug_bounds(first_selector).unwrap().center();
+    let second = cx.debug_bounds(second_selector).unwrap().center();
     let outside = point(px(790.), px(590.));
-    for (position, selected) in [(second, Some(1)), (first, Some(0)), (outside, None)] {
+    for (position, selected) in [
+        (second, Some(second_index)),
+        (first, Some(0)),
+        (outside, None),
+    ] {
         cx.simulate_mouse_move(position, None, Modifiers::default());
         cx.update(|window, cx| {
             window.draw(cx).clear(cx);
@@ -97,18 +107,23 @@ pub(crate) fn check_menu_interactions(
     // Leaving the hovered row also leaves Enter inert.
     cx.simulate_keystrokes("enter");
     cx.update(|_, cx| assert!(view.read(cx).menu.page == Some(page)));
+    let down_to_second = "down ".repeat(second_index + 1).trim().to_owned();
     for (keys, selected) in [
-        ("up", count - 1),
-        ("down", 0),
-        ("up", count - 1),
-        ("down down", 1),
+        ("up".to_owned(), count - 1),
+        ("down".to_owned(), 0),
+        ("up".to_owned(), count - 1),
+        (down_to_second, second_index),
     ] {
-        cx.simulate_keystrokes(keys);
+        cx.simulate_keystrokes(&keys);
         cx.update(|window, cx| {
             window.draw(cx).clear(cx);
             assert_eq!(selection(view.read(cx)), Some(selected));
         });
     }
+    // The keyboard scrolls the selected row into view, so the rows the
+    // pointer takes next are read where they are drawn now.
+    let first = cx.debug_bounds(first_selector).unwrap().center();
+    let second = cx.debug_bounds(second_selector).unwrap().center();
     cx.simulate_mouse_move(first, None, Modifiers::default());
     cx.update(|window, cx| {
         window.draw(cx).clear(cx);
@@ -123,7 +138,7 @@ pub(crate) fn check_menu_interactions(
     cx.simulate_mouse_move(second, None, Modifiers::default());
     cx.update(|window, cx| {
         window.draw(cx).clear(cx);
-        assert_eq!(selection(view.read(cx)), Some(1));
+        assert_eq!(selection(view.read(cx)), Some(second_index));
     });
     cx.simulate_mouse_move(outside, None, Modifiers::default());
     cx.update(|window, cx| {
@@ -135,7 +150,7 @@ pub(crate) fn check_menu_interactions(
     cx.simulate_mouse_move(second, None, Modifiers::default());
     cx.update(|window, cx| {
         window.draw(cx).clear(cx);
-        assert_eq!(selection(view.read(cx)), Some(1));
+        assert_eq!(selection(view.read(cx)), Some(second_index));
     });
     let second_action = cx.update(|_, cx| {
         let view = view.read(cx);
