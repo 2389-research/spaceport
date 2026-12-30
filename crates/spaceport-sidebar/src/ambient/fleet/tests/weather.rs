@@ -664,3 +664,36 @@ fn slow_motion_stretches_the_ripple_decay() {
         "Slow Animations did not stretch the loop the ripple decays on"
     );
 }
+
+/// A press just before the loop wraps is still young just after it, a spent
+/// press is dropped so the wrap cannot draw it a second time, and a second
+/// press replaces the first.
+#[test]
+fn a_wrapped_press_stays_young_and_a_spent_one_is_dropped() {
+    let ripple = Ripple {
+        place: (W / 2., H / 2.),
+        since: LOOP - 0.25,
+    };
+    let young = ripple.left(0.25);
+    assert!(
+        (young - (1. - 0.5 / RIPPLE_SETTLE)).abs() < 1e-6,
+        "a press across the wrap aged out: {young}"
+    );
+    let field = RippleField::new();
+    field.ripple.set(Some(ripple));
+    field.settle(0.25);
+    assert_eq!(field.ripple(), Some(ripple), "a young press was dropped");
+    field.settle(0.25 + RIPPLE_SETTLE);
+    assert_eq!(field.ripple(), None, "a spent press stayed for the wrap");
+    let second = Ripple {
+        place: (10., 20.),
+        since: 5.,
+    };
+    field.ripple.set(Some(ripple));
+    field.ripple.set(Some(second));
+    assert_eq!(
+        field.ripple(),
+        Some(second),
+        "a later press did not replace the first"
+    );
+}

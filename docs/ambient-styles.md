@@ -289,7 +289,12 @@ fleet shapes: a storm presses a hollow into it and a cyclone draws it up. A flee
 past the lattice fills every slot and folds the agents left out into the light
 of the slots their state holds, so the draw count is the lattice's own whatever
 the size of the house. Empty slots draw no weather, and a fleet with no agent in
-it draws the floor alone. The wind and the rain are the ornaments
+it draws the floor alone. A press anywhere on the panel sends one ripple
+through the field: the systems within 56 px of where it landed have their light
+lifted by up to 0.35 of the ceiling, and the flare settles to none over 1.2 loop
+seconds, so QA > Slow Animations stretches the decay with the loop. A press
+outside the panel and a ripple past its decay draw the weather as it stands;
+only a press starts one. The wind and the rain are the ornaments
 `ambient_ornaments` drops. The figure is drawn in
 `crates/spaceport-sidebar/src/ambient/fleet/weather.rs`. The flat design it
 replaced is at
@@ -705,10 +710,12 @@ so a test can pin the shapes rather than the pixels.
   every time term in a scene is a whole number of turns in it, so the loop
   repeats without a seam.
 - The garden's frame takes the fleet and the pointer over the playfield, both
-  passed in by the layer; it is the only scene that takes the pointer. The
-  weather takes the fleet as `FleetCounts`, one count per state. A Night Shift
-  study takes the fleet too, and never the pointer. None reads a clock, so two
-  frames of one fleet at one instant are the same frame.
+  passed in by the layer. The weather takes the fleet as `FleetCounts`, one
+  count per state, and a press on the panel as a `Ripple` (place in panel
+  pixels, loop second) — the only other scene that takes the pointer, and only a
+  press: no hover, no hitbox. A Night Shift study takes the fleet too, and
+  never the pointer. None reads a clock, so two frames of one fleet at one
+  instant are the same frame.
 - A frame's phase is the loop's seconds rounded to a step of 1e-8 s and wrapped
   in the loop's 1.2e9 steps (`crates/spaceport-sidebar/src/ambient/stage.rs`),
   so the same instant always gives the same geometry, however the clock reached

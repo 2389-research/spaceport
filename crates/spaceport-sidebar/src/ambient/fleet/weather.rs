@@ -151,9 +151,10 @@ impl Weather {
     /// pixels — is near, by `left`, the share of the ripple still to show: each
     /// node's light is lifted by [`RIPPLE_FLARE`] at the press itself and eases
     /// to none by [`RIPPLE_REACH`] away from it, capped at the ceiling every
-    /// other light already sits under. A node stands where the frame draws it,
-    /// the point just over its ground, projected to the panel as the draw
-    /// projects it.
+    /// other light already sits under. A node stands where the frame draws it:
+    /// its ground point under the relief, projected to the panel as the draw
+    /// projects it, so a press on the body of a tall cloud or cyclone flares at
+    /// partial strength.
     fn flare(&mut self, place: (f32, f32), left: f32, stage: Stage, unit: Unit) {
         let flares: Vec<f32> = self
             .systems

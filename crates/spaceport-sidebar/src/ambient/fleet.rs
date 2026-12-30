@@ -308,6 +308,9 @@ const RIPPLE_REACH: f32 = 56.;
 /// How much of the ambient ceiling a node at the press itself gains at the
 /// instant it lands: enough for a dozing or finished node to read brighter
 /// without pushing a blocked one past the ceiling every draw is already under.
+/// A state whose slots have saturated that ceiling (a fleet past the lattice
+/// folds its extra agents into their light) has nothing left to lift, so those
+/// nodes do not brighten.
 const RIPPLE_FLARE: f32 = 0.35;
 
 /// How long a press on the panel flares the fleet weather, in loop seconds:
