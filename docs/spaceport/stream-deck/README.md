@@ -1,6 +1,6 @@
 # Stream Deck Mission Control — programmer entrypoint
 
-Current authorized state (2026-12-30 local check-in): **SD01 / #1862** and **SD02 / #1863** are **Ready for studies only**. The other 24 children remain **Icebox**; epic #1860 is a **Backlog container**. **SD03 / #1864 waits on SD01.** **No integration implementation is authorized.**
+Current authorized state (2026-12-30 local check-in): **SD01 / #1862** and **SD02 / #1863** are **Ready for studies only**. The other 26 children remain **Icebox**; epic #1860 is a **Backlog container**. **SD03 / #1864 waits on SD01.** **No integration implementation is authorized.**
 
 ## Read first
 
@@ -12,7 +12,7 @@ Current authorized state (2026-12-30 local check-in): **SD01 / #1862** and **SD0
 ## First tasks
 
 1. **SD01 / #1862 — Ready for studies only.** Verify which Spaceport runtimes a deck can safely observe. Produce the versioned capability matrix and evidence; no new APIs, daemon, autostart or integration implementation.
-2. **SD02 / #1863 — Ready for studies only.** Review the physical deck layout with realistic edge states. This is an operator-assisted hardware trial on Clint's Mac indigo; connected Stream Deck+ verified 2026-12-30. Browser checks and native rasters do not pass the physical gate. With the operator, temporarily display synthetic fixtures through Decker and restore the prior display/profile; no live-session control or persistent profile changes.
+2. **SD02 / #1863 — Ready for studies only** (unowned; needs an owner and one operator session on indigo). Review the physical deck layout with realistic edge states. This is an operator-assisted hardware trial on Clint's Mac indigo; connected Stream Deck+ verified 2026-12-30. Browser checks and native rasters do not pass the physical gate. With the operator, temporarily display synthetic fixtures through Decker and restore the prior display/profile; no live-session control or persistent profile changes.
 3. **SD03 / #1864 — Icebox; waits on SD01.** Specify the Decker capabilities needed for a live attention desk and record acceptance or a no-go.
 
 The other children stay Icebox. Do not start integration implementation from this handoff.
@@ -24,6 +24,7 @@ The other children stay Icebox. Do not start integration implementation from thi
 - SD09 needs SD08 and SD06; SD11 needs SD04, SD06, SD09, SD10 and SD26; SD23 needs SD22, SD09 and SD26.
 - SD25 supplies the resolved-appearance snapshot to SD26; SD26 gates the SD11 pilot and SD23 identity rendering.
 - Upstream Decker D1–D3 (transient frames, bounded generation-tagged input, ownership/reconnect) are external prerequisites, not Spaceport tickets. They are filed upstream as [D1 / decker#1](https://github.com/2389-research/decker/issues/1), [D2 / decker#2](https://github.com/2389-research/decker/issues/2) and [D3 / decker#3](https://github.com/2389-research/decker/issues/3) (2026-12-30). SD08/SD11/SD24 cannot promote until D1–D3 are accepted with pinned issue/version links. No Decker changes are authorized.
+- SD27 (#1898, sample-state fixture set) needs SD01; SD28 (#1899, post-pilot design mockups) needs SD02. Both were added as Icebox children by the 2026-12-30 product-steward sweep; the repo totals are 28 children / 38 dependency edges.
 - Revisit **2027-01-13**, or earlier on a named dependency/design decision. Further promotion is explicit by the product owner/delegate.
 - Full arrays and prose: [tasks.json](tasks.json) and [SEQUENCE.md](SEQUENCE.md).
 
