@@ -73,7 +73,10 @@ use serde::{Deserialize, Serialize};
 /// 57: added the `rex propose_device` request and its report, so a local
 /// caller can ask the running app to show its Add Device confirmation for a
 /// verified SSH target.
-pub const PROTOCOL_VERSION: u32 = 57;
+/// 58: added the `rex connect_device` and `rex detach_device` requests and
+/// their report, so a local caller can ask the running app to open or end one
+/// saved Rex device.
+pub const PROTOCOL_VERSION: u32 = 58;
 
 /// Bounds a request and a response alike.
 pub const MAX_MESSAGE: usize = 256 * 1024;

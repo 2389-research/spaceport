@@ -89,7 +89,12 @@ impl SpaceportWindow {
             // and a device they switched off, or switched off automatic for,
             // is not opted in either. Skipping it is not a refusal, so it does
             // not keep its place and hold the devices behind it.
-            if host.unconfirmed || !host.automatic_active() {
+            if host.unconfirmed
+                || !host.automatic_active()
+                || cx
+                    .try_global::<Devices>()
+                    .is_some_and(|devices| devices.is_detached(&host.target))
+            {
                 continue;
             }
             let address = host.target.clone();

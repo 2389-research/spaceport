@@ -161,3 +161,4 @@ add-device-label = Label (optional)
 add-device-session = Remote session (optional)
 add-device-submit = Add device
 add-device-submit-checking = Checking…
+add-device-rex-detached = The device was detached before it finished opening

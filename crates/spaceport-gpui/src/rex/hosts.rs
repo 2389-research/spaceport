@@ -380,7 +380,7 @@ pub(crate) fn resolve(device: &str) -> Result<Host, Error> {
     resolve_in(&load()?, device)
 }
 
-fn resolve_in(hosts: &[Host], device: &str) -> Result<Host, Error> {
+pub(crate) fn resolve_in(hosts: &[Host], device: &str) -> Result<Host, Error> {
     let mut matches = hosts
         .iter()
         .filter(|host| host.label == device || host.target == device);

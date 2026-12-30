@@ -11,6 +11,7 @@ mod rex_agents;
 mod rex_attention;
 mod rex_lines;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+mod rex_link;
 mod rex_propose;
 mod rex_receipt;
 mod rex_watch_recovery;

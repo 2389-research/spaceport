@@ -15,11 +15,12 @@ use gpui::{prelude::*, *};
 use spaceport_control_protocol::protocol::rex::Failure;
 use spaceport_rex_client::device::Target;
 use std::{
-    collections::VecDeque,
+    collections::{BTreeSet, VecDeque},
     sync::{Arc, Weak},
 };
 mod abilities;
 mod jobs;
+mod link;
 mod manage;
 #[cfg(all(target_os = "macos", feature = "integration-test"))]
 mod native;
@@ -32,6 +33,8 @@ mod startup;
 mod tests;
 mod version;
 
+pub(crate) use link::LinkAnswer as RexLinkAnswer;
+pub(crate) use link::LinkSlot as RexLinkSlot;
 pub(in crate::menu) use manage::Manage as RexDevice;
 pub(crate) use reopen::{Keys, Landing};
 
@@ -101,6 +104,10 @@ pub(crate) struct Devices {
     /// The number of the catalog write a panel is starting, which every answer
     /// is compared against so only the newest list reaches the window.
     catalog_writes: u64,
+    /// The devices ended in this app run, which automation must not reopen:
+    /// their saved record and automatic preference stay as they were, and only
+    /// a later manual Connect clears the entry.
+    detached: BTreeSet<String>,
     error: Option<String>,
     hosts: Vec<Host>,
     input_workers: Vec<futures_channel::oneshot::Receiver<()>>,
@@ -108,6 +115,9 @@ pub(crate) struct Devices {
     /// window that closes before the app quits saves it, and the quit that
     /// follows must not write the empty state shutdown left in its place.
     layout_saved: bool,
+    /// The slot a parked call for one saved device's connection reads, set
+    /// while that attempt runs and dropped when the request answers or leaves.
+    link: Option<link::LinkSlot>,
     pending: Option<Pending>,
     /// The saved presets read beside the saved devices, and the preview the
     /// panel draws for the one opened.
@@ -521,6 +531,7 @@ impl SpaceportWindow {
     }
 
     fn disconnect_rex(&mut self, target: &str, cx: &mut Context<Self>) {
+        Devices::mark_detached(cx, target);
         if Monitor::try_current(cx).and_then(|m| m.device.as_deref()) == Some(target) {
             self.clear_pending_input();
             // A shared window that was showing the device keeps the Rex
@@ -702,8 +713,9 @@ impl SpaceportWindow {
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
-            let outcome =
-                app.update(|cx| settle::settle_outcome(cx, &ticket, result, saved_device));
+            let outcome = app.update(|cx| {
+                settle::settle_outcome(cx, &ticket, result, saved_device, keys == Keys::Person)
+            });
             let Some(result) = outcome else {
                 return;
             };
