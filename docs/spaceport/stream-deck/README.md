@@ -63,6 +63,6 @@ The stdlib validator checks unique task IDs and issues, dependency existence and
 
 ## Source state and stable links
 
-Repository sources in this directory are canonical; see Git history for the handoff commit. Earlier uncommitted planning notes are historical. Artifact pages are review copies, with a [source archive](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/@files/stream-deck-handoff.zip) attached for programmers. The branch has not been pushed and no PR is open. Remote GitHub/board metadata records the two approved Ready studies.
+Repository sources in this directory are canonical; see Git history for the handoff commit. Earlier uncommitted planning notes are historical. Artifact pages are review copies, with a [source archive](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/@files/stream-deck-handoff.zip) attached for programmers. The handoff is pushed for review as PR #1896 (docs only); no integration PR is open. Remote GitHub/board metadata records the two approved Ready studies.
 
 Stable review links: [PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) · [interactive design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/) · [Epic #1860](https://github.com/2389-research/spaceport/issues/1860).

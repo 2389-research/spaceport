@@ -8,7 +8,7 @@ Date: 2026-12-30. Scope of the initial receipt below: PRD, design mockup and tas
 - Physical checks are an **operator-assisted hardware trial** on **Clint's Mac indigo**; the connected Stream Deck+ was verified **2026-12-30**. Access requires indigo and operator participation. SD02 may temporarily display synthetic fixtures through Decker with the operator and restore the prior display/profile; no live-session control or persistent profile changes. This handoff performs no hardware writes.
 - Mockup fictional named hosts and projects illustrate the **explicit opt-in display**, not the production default. The default uses privacy aliases and shows no real host, session or project labels; the approved silly names and visual layout remain in the opt-in view.
 - SD11 and SD23 dependency prose and SEQUENCE rows now include SD26, matching the dependency arrays (26 children — 5 S, 18 M, 3 L; 36 dependency edges).
-- Sources in this directory are canonical; the operator authorized the handoff commit and SD01/SD02 promotion. See Git history for the commit. The branch is not pushed and no PR is open; the artifact source archive makes this handoff available to programmers.
+- Sources in this directory are canonical; the operator authorized the handoff commit and SD01/SD02 promotion. See Git history for the commit. The handoff is pushed for review as PR #1896 (docs only); no integration PR is open; the artifact source archive makes this handoff available to programmers.
 
 ## Physical-screen correction — 2026-12-30
 
