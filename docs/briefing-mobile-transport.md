@@ -1,4 +1,76 @@
-# Briefing on mobile: conversation access is blocked
+# Briefing on mobile: the conversation route (E1)
+
+**Route decision for [#720](https://github.com/2389-research/spaceport/issues/720), 2026-12-30.** Design owner: `gary.b.wexler`, named by the operator under the mobile-first direction of [#1658](https://github.com/2389-research/spaceport/issues/1658). This records the route E1 approves and the trust boundary it sets. It is a decision, not a build: the transport epic that follows it builds the gate below, and until that gate passes its five checks, native conversation access on Apple and Android stays blocked and [#742](https://github.com/2389-research/spaceport/issues/742) stays blocked with it.
+
+This decision replaces the "no route" verdict of the 2026-12-15 source review at the end of this file. That review's findings about what existed at `f1ad2cc151` still stand as history.
+
+Everything below comes from reading the source at `c3236004a6`. No phone was attached to a chat, no native window was captured, and no synthetic-peer exercise was run; each section says what was read and what was not run.
+
+## The route
+
+**The phone runs Spaceport's own gateway on the host over the SSH channel it already has, and the gateway attaches to that chat's program on the host's private socket.** No new service, no new daemon owner, no shell scraping, no second terminal.
+
+1. **Producer: the `sheprd-acp` program that already owns the chat.** One process per chat, on the host, from this repository (`crates/spaceport-acp`). It already owns the conversation and already accepts attached clients on a private socket under the host user's private directory (`crates/spaceport-acp/src/attach.rs`). Herdr and Herdr 2 stay out of it: a terminal daemon owns terminals, not conversations.
+2. **Transport: an SSH exec channel in the operator's account, opened with the phone's own key.** The phone runs one command over it, and that command relays its standard input and output to the chat program's socket. The desktop already crosses a machine boundary exactly this way for a chat on an SSH host: `sheprd-acp connect ID` (`crates/spaceport-acp/src/relay.rs`, `docs/cli.md` § Chats on SSH hosts). Bytes pass through unread, so the attach protocol runs end to end.
+3. **Discovery: the chat's endpoint id, from the pane labels the phone already receives.** A chat the daemon starts announces its endpoint id in its pane's labels, and the desktop reads it there (`crates/spaceport-gpui/src/chat/core_pane.rs:56`, `spaceport_chat_protocol::TOKEN`). The phone already holds that snapshot. No registry, no new port, no directory service.
+
+The phone's side of the attach is the existing attach client (`spaceport-chat-protocol`): the same transcript, questions, approvals and commands the desktop speaks.
+
+## The trust boundary
+
+The boundary is the **device**, not the operator's account, and the chat program is the authority.
+
+- **One key per device.** Each phone enrolls its own key into the host's `~/.ssh/authorized_keys` (`mobile/rust/src/ssh/enroll.rs`). No two devices share a key.
+- **The key is narrowed.** The enrolled line must carry OpenSSH's `restrict` option and a forced `command=` that runs only the gateway. That key can then open no shell, forward no port and run no other command. Today's enrollment writes the plain key with no options, so this is a change the epic makes.
+- **A grant names what the device may do.** The gateway presents the device id and its grant to the chat program when it attaches. Grants are per operation, not per session: `read` (transcript and status), `prompt`, `answer` (permission requests and structured questions), `steer` (cancel, stop, clear queue, resume queue), `settings` (mode, options, auto-accept). The program refuses a command the grant does not name, and refuses the whole attach when the grant is absent, expired or revoked.
+- **Fail closed against an old program.** The attach greeting carries no credential today (`crates/spaceport-chat-protocol/src/wire.rs`, `ClientMessage::Hello`), and an older program would ignore a field it does not know and treat the phone as an ordinary local client. The gateway therefore refuses to relay to a program that does not declare grant support. A protocol revision alone is not enough, because the program and the app ship separately on a host.
+
+## Expiry and invalidation
+
+Already true of the chat program, by reading:
+
+- **Generation change.** When the conversation changes under a chat — the agent starts over, or another process continues its session — the program withdraws the open questions and approvals, and an answer arriving afterwards is refused rather than reaching the new conversation (`crates/spaceport-acp/src/session/generation.rs`).
+- **A replaced or resolved request.** An answer names its permission id, and a permission the chat no longer holds is refused (`Rejection::UnknownPermission`, `crates/spaceport-acp/src/session/commands.rs:242`).
+- **No replay.** A command carries its own id, kept across reconnects so a resend is recognised (`crates/spaceport-chat-protocol/src/wire.rs:48`), and a repeated id is answered from the chat's handled set instead of running again (`crates/spaceport-acp/src/session/commands.rs:21`). A cursor from before a generation change is answered with a snapshot, not with the changes before it.
+
+Owed by the epic:
+
+- **Lease expiry.** A grant holds an expiry time, and an expired grant refuses the attach.
+- **Revoke on unpair.** Removing the device removes its grant, not only its SSH key.
+- **Invalidate on program restart, host reboot and target replacement.** Each needs a device-visible instance identity in the grant check, so a grant issued by a program that is gone opens nothing in the program that replaced it.
+- **Connection loss.** Closing the SSH channel ends the attach. The program already drops a subscriber whose queue fails (`crates/spaceport-acp/src/session.rs`, `send_to`); the epic proves that on a real channel drop.
+
+## Provider by operation
+
+Support is recorded per operation and per chat, never per provider name:
+
+- **Read is not write.** The observed route for an existing Codex or Claude conversation (`sheprd-acp observe`) is read-only by construction: it renders a transcript that another process owns.
+- **Working is not steerable.** A command a program version does not implement is refused, as `chat stop`, `chat resume` and `chat clear-queue` already are for a program too old for them (`docs/cli.md` § A chat's turn and queue).
+- **The gateway reports what the attached program supports**, and the phone offers only those actions. A grant for an action the program cannot do is not an error to hide: the row does not appear.
+
+## How this decision was established
+
+| Piece of evidence | Status |
+| --- | --- |
+| Authorized producer and discovery, per host and backend | Read: `sheprd-acp` per chat (`crates/spaceport-acp/src/attach.rs`), endpoint id in the daemon's pane labels (`crates/spaceport-gpui/src/chat/core_pane.rs:56`) |
+| Revocable, authenticated reader with per-device permissions | **Not available today.** The attach greeting has no credential, and the relay keeps the program's own rule: the host user's private directory is the whole trust boundary (`crates/spaceport-acp/src/relay.rs`) |
+| Expiry and invalidation, no replay | Partly read (generation change, replaced request, command id, cursor floor); the lease, revoke and instance identity are owed |
+| Provider-by-operation support | Read: `Rejection` variants per command and the program's version refusals |
+| Synthetic-peer exercise | **Not run.** Owed: a revoked device refused at attach, and a request replaced during review refused with nothing dispatched |
+
+## The five checks the transport epic must pass
+
+1. A phone key, enrolled with `restrict` and the forced gateway command, reaches the chat and nothing else on the host.
+2. A grant names its device and its actions. A command outside the grant is refused by the program, and the phone is told which action it lacks.
+3. A grant expires. Unpair, program restart, host reboot and target replacement all invalidate it. A resent command runs once, and a stale cursor replays nothing.
+4. Each chat reports which operations it supports, and the phone offers only those.
+5. A synthetic peer run shows a revoked device refused at attach and a request replaced during review refused, with nothing dispatched.
+
+Until all five pass, native conversation access stays blocked on Apple and Android, and [#742](https://github.com/2389-research/spaceport/issues/742), [#747](https://github.com/2389-research/spaceport/issues/747), [#756](https://github.com/2389-research/spaceport/issues/756), [#781](https://github.com/2389-research/spaceport/issues/781) and [#786](https://github.com/2389-research/spaceport/issues/786) stay held.
+
+---
+
+# The 2026-12-15 source review: conversation access is blocked
 
 **Decision for [#720](https://github.com/2389-research/spaceport/issues/720): proceed with the roster and the existing interactive terminal. Do not enable native conversation access on Apple or Android** until a mobile conversation route exists. This is a source review at `f1ad2cc151`, not a live device test. It covers Pi, Claude Code, Codex and every other provider. No phone conversation route meets the conditions below.
 
