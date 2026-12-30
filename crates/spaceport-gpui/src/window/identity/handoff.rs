@@ -25,9 +25,10 @@
 //!   so the travel is drawn twenty times a second rather than at whatever the
 //!   display offers. A frame that arrives late skips the ticks it missed,
 //!   because the shape is a function of the clock.
-//! - **A spinning plate is timed the same way.** Orrery's satellite asks for
-//!   the corner's frames through the same cadence and sheds its motion under the
-//!   same load, so it never repaints at the display's own rate.
+//! - **A spinning plate is timed the same way.** Orrery's satellite and Silk's
+//!   ribbon ask for the corner's frames through the same cadence and shed their
+//!   motion under the same load, so they never repaint at the display's own
+//!   rate.
 
 use std::time::Duration;
 
@@ -75,12 +76,15 @@ impl super::Identity {
 }
 
 impl SpaceportWindow {
-    /// Whether the plate's own art runs this frame: Orrery's satellite moves
-    /// for a working agent in the active window when the plate has a dyed slot
-    /// to draw it from, and asks for the corner's frames as a travel does
-    /// (ID-05, MT-02, PRD §28).
+    /// Whether the plate's own art runs this frame: Orrery's satellite and
+    /// Silk's ribbon move for a working agent in the active window when the
+    /// plate has a dyed slot to draw them from, and ask for the corner's frames
+    /// as a travel does (ID-05, MT-02, PRD §28, §30).
     pub(crate) fn identity_spinning(&self, treatment: Treatment, art: bool, covered: bool) -> bool {
-        self.identity.animates && !covered && art && Style::of(treatment) == Style::Orrery
+        self.identity.animates
+            && !covered
+            && art
+            && matches!(Style::of(treatment), Style::Orrery | Style::Silk)
     }
 
     /// Steps the corner's travel on for the frame being drawn, answering the
@@ -88,7 +92,8 @@ impl SpaceportWindow {
     /// reduced motion, or a window the reader is not looking at. `owed` is
     /// whether the corner owes its next frame: a covered badge owes none.
     /// `spinning` is whether the plate's own art runs this frame (Orrery's
-    /// satellite), which asks for frames and times the load as a travel does.
+    /// satellite, Silk's ribbon), which asks for frames and times the load as a
+    /// travel does.
     pub(super) fn step_identity_handoff(
         &mut self,
         target: &Placement,

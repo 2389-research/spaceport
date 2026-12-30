@@ -35,6 +35,7 @@ pub(crate) const PROJECT_SCALE: f32 = 2.;
 /// 17 px inset, a 22 px punched symbol, an 8 px mark gap and a 9 px line gap
 /// (PRD §27). The width is fixed, so the narrowest and widest plates are one.
 pub(crate) const EXPANDED: Metrics = Metrics {
+    corners_bottom_right: 5.,
     corners_left: 5.,
     corners_right: 5.,
     gap: 9.,
@@ -49,6 +50,7 @@ pub(crate) const EXPANDED: Metrics = Metrics {
 
 /// Waybill's folded tab: Callsign's tab with the die cut at 20 px (PRD §27).
 pub(crate) const TAB: Metrics = Metrics {
+    corners_bottom_right: crate::config::corners::CONTROL,
     corners_left: crate::config::corners::CONTROL,
     corners_right: crate::config::corners::CONTROL,
     gap: 4.,
