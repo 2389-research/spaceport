@@ -104,7 +104,7 @@ struct HostList: View {
                             sessions.detach(presentation)
                             path = []
                         }, briefingReviewed: { key in
-                            briefingReviewed(key, for: presentation.connection.profile)
+                            HostListBriefing.reviewed(key, on: presentation.connection.profile, in: catalog)
                         }, markBriefingReviewed: { key, live in
                             markBriefingReviewed(key, live: live,
                                                  for: presentation.connection.profile)
@@ -530,21 +530,12 @@ struct HostList: View {
 
     /// Opens the agent a person tapped on Home or in a session's ancestor browser.
     ///
-    /// A row tap is the one visit the saved Briefing entry choice answers for.
-    /// A Briefing choice opens the session's Briefing roster (#753) with that
-    /// agent's row seeded, reading the projection without focusing a pane; the
-    /// terminal stays a separate step in that screen. An existing choice opens
-    /// the agent's own terminal in its live pane, as this row always has.
-    /// Reading the choice decides this visit only: no session ends, reconnects,
-    /// replays input or drops a draft, and a terminal already on screen keeps
-    /// what it shows unless the Briefing landing replaces it below. Resume
-    /// Terminal, a shortcut, the widget, Compose and a session restored at
-    /// relaunch name their own destination, so none of them comes through here.
+    /// A row tap reads the saved Briefing entry choice through
+    /// ``HostListBriefing/landing(for:in:)``: a Briefing choice opens that
+    /// session's Briefing roster with the agent's row seeded; any other choice
+    /// opens the agent's own terminal in its live pane, as this row always has.
     private func visit(_ row: HomeAgent) {
-        let landing = BriefingEntry(storedIn: .standard).landing(
-            for: .agentRow,
-            briefingRow: BriefingRosterSeed(bootId: row.agent.bootId, paneId: row.agent.paneId))
-        guard case .briefing = landing else {
+        guard let landing = HostListBriefing.landing(for: row) else {
             open(row.profile, agent: row.agent)
             return
         }
@@ -901,25 +892,9 @@ struct HostList: View {
         }
     }
 
-    /// The saved agent row a Briefing row's stable key names on `profile`, or
-    /// `nil` when the catalog no longer holds that exact boot and pane.
-    private func briefingAgent(_ key: BriefingRosterKey, on profile: HostProfile,
-                               in catalog: HostCatalog) -> HomeAgent? {
-        catalog.observedAgents.first {
-            $0.profile.id == profile.id && $0.agent.bootId == key.bootId &&
-            $0.agent.paneId == key.paneId
-        }
-    }
-
-    /// Whether one Briefing row already carries the local review marker.
-    private func briefingReviewed(_ key: BriefingRosterKey, for profile: HostProfile) -> Bool {
-        briefingAgent(key, on: profile, in: catalog)?.agent.marks?.settled == true
-    }
-
-    /// Marks exactly one Briefing row reviewed through the existing local
-    /// review marker path. The live projection row and the saved row must both
-    /// still be current finished work in the same daemon state; otherwise the
-    /// tap is refused with a notice rather than writing nothing silently. No
+    /// Marks exactly one Briefing row reviewed through the local review marker
+    /// path (`ProfileStore.markBriefingReviewed`) and refreshes the catalog; a
+    /// refused tap shows its notice rather than writing nothing silently. No
     /// other row's marker changes and no terminal is written.
     private func markBriefingReviewed(_ key: BriefingRosterKey, live: MobileAgentObservation?,
                                       for profile: HostProfile) {
