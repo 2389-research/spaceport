@@ -182,6 +182,7 @@ fn entries(actions: &[Action]) -> Vec<Entry> {
                     Some(icon) => Mark::Icon(icon),
                     None => Mark::Room,
                 }),
+                ..Row::default()
             },
             section: action.section(),
             heading: action.heading(),

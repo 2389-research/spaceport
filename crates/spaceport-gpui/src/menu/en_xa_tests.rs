@@ -50,7 +50,23 @@ fn check(
 fn the_menu_and_its_own_pages_show_only_messages_under_en_xa() {
     under_en_xa("menu en-XA leak", |cx, recorder| {
         let (view, cx) = window(cx, recorder);
-        check(&view, cx, recorder, "Menu", &[], |view, window, cx| {
+        // The rows show their catalog command's own name under the label and
+        // the keymap's own caps beside it: data, as a host name is, and never
+        // translated.
+        let data: Vec<String> = view.read_with(cx, |view, _| {
+            view.menu_items()
+                .into_iter()
+                .flat_map(|item| {
+                    let name = item.command_name().map(str::to_owned);
+                    let caps = item.command().map(|command| {
+                        spaceport_menu::keybinds::render::keycaps(view.keymap().primary(command))
+                            .collect::<Vec<_>>()
+                    });
+                    name.into_iter().chain(caps.into_iter().flatten())
+                })
+                .collect()
+        });
+        check(&view, cx, recorder, "Menu", &data, |view, window, cx| {
             view.open_menu(window, cx);
         });
         for (host, mismatch) in [

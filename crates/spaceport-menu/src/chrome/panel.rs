@@ -3,7 +3,7 @@
 
 use super::{
     ADD_DEVICE_HEIGHT, ADD_DEVICE_WIDTH, DEVICES_MENU_GAP, DEVICES_MENU_WIDTH, Hosts, Layer,
-    MENU_MARGIN, footer_room,
+    MENU_MARGIN, MENU_WIDTH, footer_room,
 };
 use crate::page::Page;
 use gpui::prelude::*;
@@ -317,7 +317,13 @@ pub fn anchor_footer_panel(
 ) -> Stateful<Div> {
     let (room, above) = footer_room(anchor, viewport, chrome);
     let list = page == Page::Devices;
-    let width = if list { DEVICES_MENU_WIDTH } else { 180. };
+    let width = if list {
+        DEVICES_MENU_WIDTH
+    } else if page == Page::Menu {
+        MENU_WIDTH
+    } else {
+        180.
+    };
     // From the window's start edge, which right to left is its right.
     let start = match direction::is_rtl() {
         false => anchor.x,

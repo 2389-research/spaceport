@@ -93,6 +93,7 @@ impl Destination {
                 max_width: None,
             }),
             mark: None,
+            ..Row::default()
         }
     }
 }

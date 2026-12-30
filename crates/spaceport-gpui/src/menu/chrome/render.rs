@@ -3,13 +3,14 @@
 
 use super::super::appear::{self, Kept};
 use super::super::devices::rail;
-use super::{Page, metrics, text};
+use super::{Item, Page, metrics, text};
 use crate::SpaceportWindow;
 use crate::actions;
+use crate::i18n::fl;
 use gpui::{prelude::*, *};
 use spaceport_menu::chrome::{self, Hosts, Layer};
 use spaceport_menu::page_title;
-use spaceport_menu::rows::{self, Row};
+use spaceport_menu::rows::{self, Row, Sub};
 
 /// How far past its panel a popover counts as covering, for the Windows
 /// pages that hide under it.
@@ -283,38 +284,80 @@ impl SpaceportWindow {
         panel
     }
 
-    /// The app menu's own rows, each an item the window runs.
+    /// The app menu's rows, grouped under their headings. A row that names a
+    /// catalog command shows the command's own name under its label and its
+    /// shortcut caps beside it; a row with no command says so and carries the
+    /// reason as its description.
     fn menu_item_list(&self, panel: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
-        let items = self.menu_items();
-        let rows: Vec<Row> = items
-            .iter()
-            .map(|item| Row {
-                label: item.label(),
-                selector: format!("menu-{}", item.selector()),
-                ..Row::default()
-            })
-            .collect();
-        panel.children(rows::list(
-            &text(&self.config.ui),
-            &self.theme,
-            &rows,
-            self.menu.selected,
-            |index, row| {
-                let item = items[index];
-                row.on_hover(cx.listener(move |this, hovered, _, cx| {
-                    if *hovered {
-                        this.menu.selected = Some(index);
-                    } else if this.menu.selected == Some(index) {
-                        this.menu.selected = None;
-                    }
-                    cx.notify();
-                }))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    cx.stop_propagation();
-                    this.activate_menu(item, window, cx);
-                }))
-            },
-        ))
+        let text = text(&self.config.ui);
+        let mut children: Vec<AnyElement> = Vec::new();
+        let mut index = 0usize;
+        for section in self.menu_sections() {
+            children.push(rows::heading(&text, &self.theme, &section.heading).into_any_element());
+            for item in section.items {
+                let row = self.menu_row(item);
+                let drawn = rows::line(&text, &self.theme, &row, self.menu.selected == Some(index));
+                let row_index = index;
+                index += 1;
+                children.push(
+                    drawn
+                        .on_hover(cx.listener(move |this, hovered, _, cx| {
+                            if *hovered {
+                                this.menu.selected = Some(row_index);
+                            } else if this.menu.selected == Some(row_index) {
+                                this.menu.selected = None;
+                            }
+                            cx.notify();
+                        }))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.activate_menu(item, window, cx);
+                        }))
+                        .into_any_element(),
+                );
+            }
+        }
+        panel
+            .track_scroll(&self.menu.footer_scroll)
+            .children(children)
+    }
+
+    /// One footer menu row as `rows` paints it: the label, the command name
+    /// (or the exception's line) under it, the shortcut caps, and the words a
+    /// reader hears.
+    fn menu_row(&self, item: Item) -> Row {
+        let (sub_text, accent, why) = match item.command_name() {
+            Some(name) => (name.to_owned(), false, None),
+            None => (fl!("menu-chrome-no-command"), true, item.why()),
+        };
+        let shortcut = item
+            .command()
+            .map(|command| self.keymap().primary(command).to_owned())
+            .filter(|keys| !keys.is_empty());
+        let spoken = why
+            .clone()
+            .or_else(|| match (item.command_name(), &shortcut) {
+                (Some(name), Some(keys)) => {
+                    let keys: Vec<String> =
+                        spaceport_menu::keybinds::render::keycaps(keys).collect();
+                    Some(format!("{name} — {}", keys.join(" ")))
+                }
+                (Some(name), None) => Some(name.to_owned()),
+                _ => None,
+            });
+        Row {
+            label: item.label(),
+            selector: format!("menu-{}", item.selector()),
+            sub: Some(Sub {
+                selector: format!("menu-{}-id", item.selector()),
+                text: sub_text,
+                accent,
+            }),
+            shortcut,
+            description: spoken,
+            focus_ring: true,
+            ..Row::default()
+        }
     }
 
     /// What the menu covers, for the Windows pages that hide under it: a
