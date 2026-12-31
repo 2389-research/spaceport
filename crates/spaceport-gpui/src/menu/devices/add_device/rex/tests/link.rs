@@ -127,3 +127,38 @@ fn only_a_persons_connect_after_the_detach_reopens_the_device() {
     let attached = Devices::with_hosts(vec![saved]);
     assert!(!reopens(&attached, Keys::Person, "lab"));
 }
+
+#[gpui::test]
+fn a_caller_connect_refused_while_an_attempt_runs_leaves_the_panel_alone(cx: &mut TestAppContext) {
+    let (view, cx) = window(cx);
+    view.update_in(cx, |view, window, cx| {
+        // A person's own reconnect holds the app's one attempt.
+        assert!(view.join_rex(
+            "lab".into(),
+            "Lab".into(),
+            Some(host("lab", true)),
+            Keys::Person,
+            window,
+            cx,
+        ));
+        assert!(cx.global::<Devices>().pending.is_some());
+        assert_eq!(cx.global::<Devices>().error, None);
+        // A caller's connect is refused without touching that attempt and
+        // without writing its busy words into the panel.
+        assert!(!view.link_rex_connect("lab", window, cx));
+        assert!(cx.global::<Devices>().pending.is_some());
+        assert_eq!(cx.global::<Devices>().error, None);
+    });
+}
+
+#[gpui::test]
+fn a_caller_connect_does_not_open_over_an_open_page(cx: &mut TestAppContext) {
+    let (view, cx) = window(cx);
+    view.update_in(cx, |view, window, cx| {
+        assert!(view.open_menu(window, cx));
+        assert_eq!(view.menu.page, Some(crate::menu::Page::Menu));
+        assert!(!view.link_rex_connect("lab", window, cx));
+        assert!(cx.global::<Devices>().pending.is_none());
+        assert_eq!(cx.global::<Devices>().error, None);
+    });
+}

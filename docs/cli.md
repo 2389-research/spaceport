@@ -581,7 +581,7 @@ on the remote. Every outcome exits 0, and `--json` carries `requested`,
 observed afterwards in `rex doctor`'s words (`live`, `connecting`, `stale`,
 `denied`, `error`, `disconnected`) and the `failure` that stopped it, when one
 did. `rex agents --target TARGET --json` and `rex doctor --device DEVICE` are
-the live reads behind that state.
+the live reads behind that state. Exits 8 when Rex is disabled.
 
 `detach DEVICE --expected-host-id ID --expected-account ACCOUNT` asks the
 running app to end one saved device's local connection, and needs Spaceport
@@ -596,6 +596,7 @@ outcome exits 0, and `--json` carries the same fields as `connect`. A manual
 disconnect, whether this command's or the person's own Disconnect row, wins
 over automation: an automatic retry leaves the device closed until a person
 opens it again. A restart is still governed by `automatic`, not by that run.
+Exits 8 when Rex is disabled.
 
 `rex list` reads the running app's last Rex observation. It never starts Rex,
 joins a session or requests a refresh. Rex is off by default, and a run with
