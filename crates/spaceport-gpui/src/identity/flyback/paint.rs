@@ -178,12 +178,24 @@ fn words(
 ) -> AnyElement {
     let display = &placement.display;
     let rect = placement.rect;
-    let line = div().flex().items_center().gap(px(metrics.gap)).children(
-        display
-            .line
-            .iter()
-            .map(|part| super::super::paint::part_of(part.role, &part.shaped(), reading, ink)),
-    );
+    // The Atlas places the host line one unit in from the text lead
+    // (`mono(detail, 129, 88, 17)` beside the rule's 129), the same offset the
+    // rule keeps; the folded tab's line starts at its own inset.
+    let host_lead = match display.density {
+        Density::Expanded => RULE_LEAD,
+        Density::Tab => 0.,
+    };
+    let line = div()
+        .flex()
+        .items_center()
+        .gap(px(metrics.gap))
+        .ml(px(host_lead))
+        .children(
+            display
+                .line
+                .iter()
+                .map(|part| super::super::paint::part_of(part.role, &part.shaped(), reading, ink)),
+        );
     let column = match &display.project {
         Some(project) => div()
             .flex()

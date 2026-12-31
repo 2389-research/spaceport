@@ -14,13 +14,13 @@
 //! for the five-minute indices, 0.8 × 4 in the accent for the rest), `1 + F`
 //! subdials spaced equally on radius 25 from noon (a 10-unit paper disc ringed
 //! in the ink, a 7-unit dyed disc and a 1.5-unit paper stub), a 12-unit centre
-//! ring in the accent, the 3-unit centre accent stub to (x + 11, y + 5) in the
+//! ring in the accent, the 3-unit centre stub to (x + 11, y + 5) in the
 //! light ink, the project name at (128, 54), the 0.7-unit rule from (129, 63)
 //! to (338, 63) and the host line at (129, 88).
 //!
 //! `F` picks the subdial count `1 + F` and the sweep hand's rest angle
-//! `-1.05 + F·1.3`; `C` sets the fixed hand's angle `0.67 + C·π/2` with `F`'s
-//! 4-unit stroke. The sweep hand is the plate's only motion: a 1.5-unit hand
+//! `-1.05 + F·1.3`; `C` sets the fixed hand's angle `0.67 + C·π/2` in the ink
+//! `F` at a 4-unit stroke. The sweep hand is the plate's only motion: a 1.5-unit hand
 //! from 11 units behind the centre to 41 units ahead of it, turning 0.77 rad/s
 //! about the centre, with its 4-unit accent hub and 2-unit deep pin. It is
 //! drawn after the fixed hand with a narrower stroke than the fixed hand's 4
@@ -173,8 +173,8 @@ pub(crate) const SUBDIAL_RING: f32 = 1.;
 pub(crate) const SUBDIAL_STUB: (f32, f32) = (4., -4.);
 pub(crate) const SUBDIAL_STUB_STROKE: f32 = 1.5;
 
-/// The centre: a 12-unit accent ring, the accent stub to `(x + 11, y + 5)` in
-/// the light ink at 3 units, and the fixed hand of `C` (Atlas `disk(x,y,12,
+/// The centre: a 12-unit accent ring, the 3-unit stub to `(x + 11, y + 5)` in
+/// the light ink, and the fixed hand of `C` (Atlas `disk(x,y,12,
 /// null,Y,.5); ln(x,y,x+11,y+5,L,3); at(x,y,.67+cut*PI/2, () =>
 /// ln(0,0,42,0,F,4))`).
 pub(crate) const CENTRE_RING: f32 = 12.;
@@ -254,7 +254,7 @@ pub(crate) const Y_SHARE: f32 = 0.45;
 /// frame time — the native frame and GPU cost stays owed on #1384.
 #[cfg(test)]
 pub(crate) const MAX_PRIMITIVES: usize =
-    BEZEL_SEGMENTS + 1 + 1 + TICKS + 5 * (2 + 1 + 1) + 1 + 1 + 1 + 1 + 1 + 1;
+    BEZEL_SEGMENTS + 1 + 1 + TICKS + (1 + 4) * (2 + 1 + 1) + 1 + 1 + 1 + 1 + 1 + 1;
 
 /// How many draw operations one plate paints for `form` and `density`: the
 /// bezel, the face and inner ring, the 60 ticks, `1 + F` subdials, the centre
@@ -532,7 +532,7 @@ pub(crate) fn light(reading: Reading, mode: ColorMode, hue: u32) -> u32 {
 }
 
 /// The deep ink `D`: on the dark stock it is the study's paper, the reading's
-/// stock.
+/// ground.
 pub(crate) fn deep(reading: Reading) -> u32 {
     reading.ground
 }
