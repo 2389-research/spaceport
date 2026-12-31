@@ -39,6 +39,7 @@ mod punchcard_painting;
 mod qa20;
 mod relief;
 mod requests;
+mod sheet;
 mod silk;
 mod slots;
 mod sprite;
