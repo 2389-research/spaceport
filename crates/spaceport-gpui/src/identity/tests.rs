@@ -41,6 +41,8 @@ mod measuring;
 mod orrery;
 mod owners;
 mod painting;
+mod patchbay;
+mod patchbay_painting;
 mod pennant;
 mod pilot;
 mod primary;

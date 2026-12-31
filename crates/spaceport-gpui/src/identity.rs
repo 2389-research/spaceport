@@ -208,6 +208,7 @@ pub(crate) mod outline;
 pub(crate) mod owner;
 pub(crate) mod paint;
 pub(crate) mod palette;
+pub(crate) mod patchbay;
 /// Treatment 06's pennant: the flag cloth, its seam and second-ink strip and
 /// the folded tab's 26 px flag (#1838).
 pub(crate) mod pennant;

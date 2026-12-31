@@ -31,6 +31,7 @@ use super::exlibris;
 use super::flyback;
 use super::gridline;
 use super::orrery;
+use super::patchbay;
 use super::pennant;
 use super::primary;
 use super::punchcard;
@@ -177,6 +178,9 @@ pub(crate) enum Style {
     /// Treatment 22, Flyback: the mechanical chronograph with its metallic
     /// bezel, ticks, subdials, fixed hand and sweeping hand.
     Flyback,
+    /// Treatment 24, Patchbay: the socket grid with two cables and the chasing
+    /// lamp strip.
+    Patchbay,
 }
 
 impl Style {
@@ -203,6 +207,7 @@ impl Style {
             cassette::TREATMENT => Self::Cassette,
             primary::TREATMENT => Self::Primary,
             flyback::TREATMENT => Self::Flyback,
+            patchbay::TREATMENT => Self::Patchbay,
             _ => Self::Callsign,
         }
     }
@@ -275,6 +280,10 @@ impl Style {
                 Density::Expanded => flyback::EXPANDED,
                 Density::Tab => flyback::TAB,
             },
+            Self::Patchbay => match density {
+                Density::Expanded => patchbay::EXPANDED,
+                Density::Tab => patchbay::TAB,
+            },
         }
     }
 
@@ -308,6 +317,7 @@ impl Style {
             Self::Cassette => text_size * cassette::PROJECT_SCALE,
             Self::Primary => text_size * primary::PROJECT_SCALE,
             Self::Flyback => text_size * flyback::PROJECT_SCALE,
+            Self::Patchbay => text_size * patchbay::PROJECT_SCALE,
         }
     }
 
@@ -333,6 +343,7 @@ impl Style {
             | Self::Cassette
             | Self::Primary
             | Self::Flyback => 0.,
+            Self::Patchbay => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
@@ -367,6 +378,7 @@ impl Style {
             Self::Cassette => cassette::TEXT_LEAD,
             Self::Primary => primary::TEXT_LEAD,
             Self::Flyback => flyback::TEXT_LEAD,
+            Self::Patchbay => patchbay::TEXT_LEAD,
         }
     }
 
@@ -399,6 +411,7 @@ impl Style {
             Self::Cassette => cassette::TEXT_TRAIL,
             Self::Primary => primary::TEXT_TRAIL,
             Self::Flyback => flyback::TEXT_TRAIL,
+            Self::Patchbay => patchbay::TEXT_TRAIL,
         }
     }
 
@@ -425,6 +438,7 @@ impl Style {
             Self::Cassette => cassette::V_PAD,
             Self::Primary => primary::V_PAD,
             Self::Flyback => flyback::V_PAD,
+            Self::Patchbay => patchbay::V_PAD,
         }
     }
 }

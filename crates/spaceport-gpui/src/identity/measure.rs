@@ -38,6 +38,7 @@ use super::exlibris;
 use super::flyback;
 use super::gridline;
 use super::orrery;
+use super::patchbay;
 use super::pennant;
 use super::primary;
 use super::punchcard;
@@ -562,6 +563,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Primary, Density::Tab) => primary::tab_box(rect, metrics),
         (Style::Flyback, Density::Expanded) => flyback::art_box(rect),
         (Style::Flyback, Density::Tab) => flyback::tab_box(rect, metrics),
+        (Style::Patchbay, Density::Expanded) => patchbay::art_box(rect),
+        (Style::Patchbay, Density::Tab) => patchbay::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark

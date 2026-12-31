@@ -18,6 +18,7 @@ mod cassette;
 mod exlibris;
 mod flyback;
 mod gridline;
+mod patchbay;
 mod primary;
 mod rosewindow;
 mod truss;
