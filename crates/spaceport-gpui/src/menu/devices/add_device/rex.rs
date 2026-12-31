@@ -12,6 +12,7 @@ use crate::{
     },
 };
 use gpui::{prelude::*, *};
+use settle::Pending;
 use spaceport_control_protocol::protocol::rex::Failure;
 use spaceport_rex_client::device::Target;
 use std::{
@@ -197,22 +198,6 @@ impl Refusal {
     }
 }
 
-/// What a proposed device's accept must still hold before it is saved: the
-/// request that asked for it is live, and the identity that answered is still
-/// the one the proposal verified, so a changed server is refused before
-/// anything is written. Returns the handle that keeps the request live while
-/// the save runs.
-fn approved(
-    request: &Weak<()>,
-    expected: &Option<(String, String)>,
-    host: &Host,
-) -> Result<Arc<()>, Refusal> {
-    propose::enrollable(expected, host)?;
-    request
-        .upgrade()
-        .ok_or_else(|| Refusal::new(Failure::Unreachable, fl!("add-device-rex-failed")))
-}
-
 /// Opens one device off the UI thread: reload the saved record it must still
 /// match, verify the identity, and save a new device once both streams and its
 /// first roster pass. Run on the background executor.
@@ -256,27 +241,12 @@ async fn open_rex(
     // The class of this failure is what the doctor reports later.
     let ready = ready.map_err(Refusal::connection)?;
     if add {
-        let _approved = approved(&request, &expected, &ready.host)?;
+        let _approved = propose::approved(&request, &expected, &ready.host)?;
         ready
             .save()
             .map_err(|_| Refusal::new(Failure::Unreachable, fl!("add-device-rex-store")))?;
     }
     Ok(ready)
-}
-
-// Closing the form cancels its request. A reconnect belongs to the main window.
-enum Pending {
-    Add(Weak<()>),
-    Reconnect(Arc<()>),
-}
-
-impl Pending {
-    fn matches(&self, ticket: &Weak<()>) -> bool {
-        match self {
-            Self::Add(id) => Weak::ptr_eq(id, ticket),
-            Self::Reconnect(id) => Weak::ptr_eq(&Arc::downgrade(id), ticket),
-        }
-    }
 }
 
 impl Global for Devices {}

@@ -1,6 +1,6 @@
 // ABOUTME: Check a proposed Rex device opens in Add Device prefilled and records what the person does.
 // ABOUTME: Prove a repeated proposal keeps one dialog, one window owns it, and a changed identity never enrolls it.
-use super::super::propose::{Answer, enrollable, expectation, matches};
+use super::super::propose::{Answer, approved, enrollable, expectation, matches};
 use super::*;
 use crate::menu::Page;
 use crate::rex::restore::Resume;

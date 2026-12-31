@@ -4,6 +4,21 @@
 
 use super::*;
 
+// Closing the form cancels its request. A reconnect belongs to the main window.
+pub(super) enum Pending {
+    Add(Weak<()>),
+    Reconnect(Arc<()>),
+}
+
+impl Pending {
+    pub(super) fn matches(&self, ticket: &Weak<()>) -> bool {
+        match self {
+            Self::Add(id) => Weak::ptr_eq(id, ticket),
+            Self::Reconnect(id) => Weak::ptr_eq(&Arc::downgrade(id), ticket),
+        }
+    }
+}
+
 /// Whether the attempt a person is starting may reopen a device the person
 /// ended: only a person's own Connect, and only when the device was already
 /// detached when the request began, so a detach that arrives while the attempt

@@ -264,6 +264,25 @@ pub(super) fn enrollable(
     ))
 }
 
+/// What a proposed device's accept must still hold before it is saved: the
+/// request that asked for it is live, and the identity that answered is still
+/// the one the proposal verified, so a changed server is refused before
+/// anything is written. Returns the handle that keeps the request live while
+/// the save runs.
+pub(super) fn approved(
+    request: &std::sync::Weak<()>,
+    expected: &Option<(String, String)>,
+    host: &Host,
+) -> Result<std::sync::Arc<()>, super::Refusal> {
+    enrollable(expected, host)?;
+    request.upgrade().ok_or_else(|| {
+        super::Refusal::new(
+            Failure::Unreachable,
+            crate::i18n::fl!("add-device-rex-failed"),
+        )
+    })
+}
+
 impl SpaceportWindow {
     /// Show the Add Device form for a verified SSH target a local caller
     /// proposed. The verified address and label are filled in for the person
