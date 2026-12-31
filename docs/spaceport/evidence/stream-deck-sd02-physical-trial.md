@@ -34,12 +34,15 @@ the explicit fictional opt-in):
 
 ## Interaction trial
 
-Harmless actions only (echo to a log file). The operator did: turn O1 one detent,
-press O1, turn O2 one detent, press O2, press K1. Every gesture arrived
-(`O1-turn-right`, `O1-press` ×2, `O2-turn-*`, `K1-press`), plus earlier K7/K8
-presses. Nothing changed on the deck screen for a knob turn because config-only
-Decker cannot repaint a live `SELECTED` border — the D1/D2 transient-frame gap,
-not a wiring fault.
+Harmless actions only (echo to a log file). The operator was asked to: turn O1
+one detent, press O1, turn O2 one detent, press O2, press K1. The echo log
+recorded `O1-turn-right` ×14 and `O1-turn-left` ×6, `O1-press` ×2,
+`O2-turn-left` ×6 and `O2-turn-right` ×3, `K1-press` ×1, plus earlier K7/K8
+presses; it recorded **no `O2-press`** (either the press was not made or it did
+not register — the log cannot say which), and O1 press registered twice. Nothing
+changed on the deck screen for a knob turn because config-only Decker cannot
+repaint a live `SELECTED` border — the D1 transient-frame gap of the D1–D3
+interface, not a wiring fault.
 
 **Mapping decision (operator, 2026-12-30): right as designed** — turn O1 =
 select, press O1 = open the selected target, turn O2 = page, press O2 =
