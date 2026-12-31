@@ -2,6 +2,8 @@
 // ABOUTME: Keeps persistence and configuration watches separate from window rendering.
 //! Independent native preferences window. Disk work never owns a window or a socket.
 // i18n: migrated
+#[cfg(feature = "integration-test")]
+pub(crate) mod capture;
 mod catalog;
 mod controls;
 mod drafts;

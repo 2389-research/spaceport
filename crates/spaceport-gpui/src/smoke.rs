@@ -16,6 +16,7 @@ use anyhow::anyhow;
 use gpui::{App, WindowHandle};
 
 mod support;
+pub(crate) use identity_shot::{install_identity, refit};
 pub(crate) use support::*;
 
 #[cfg(test)]
@@ -111,6 +112,10 @@ static OWNED_ELSEWHERE: &[Fixture] = &[
     Fixture {
         variable: Some("HERDR_TEST_RICH_CHAT"),
         start: crate::chat::preview::start,
+    },
+    Fixture {
+        variable: Some("HERDR_TEST_SETTINGS_IDENTITY_SHOT"),
+        start: crate::settings_window::capture::start,
     },
     // keep-sorted end
 ];
