@@ -15,14 +15,14 @@
 //! they pass behind anything. The machines' load is the wind: more streams of it, and
 //! leaves on them. It brings no lightning, since a bolt means a blocked agent.
 
-use super::{COLUMNS, Node, ORDER, ROWS, SPIN};
+use super::{COLUMNS, Node, ORDER, RIPPLE_FLARE, RIPPLE_REACH, ROWS, Ripple, SPIN};
 use crate::ambient::{
     census::Unit,
     draw::{G, Ink, Part},
     fleet::Mood,
     herald,
-    space::{Finish, Pose, Space, V3, add, near, round, scale, sub},
-    stage::{TAU, fract, hash, ramp},
+    space::{Finish, Pose, Space, V3, add, near, project, round, scale, sub},
+    stage::{Stage, TAU, fract, hash, ramp},
     strain,
 };
 use spaceport_client::protocol::AgentStatus;
@@ -145,6 +145,33 @@ impl Weather {
     /// The stage's point `up` over the ground at a place on it.
     fn over(&self, at: (f32, f32), up: f32) -> V3 {
         self.pose.place([at.0, -self.relief(at) - up, at.1])
+    }
+
+    /// Flares the systems the press at `place` — a point in the panel's own
+    /// pixels — is near, by `left`, the share of the ripple still to show: each
+    /// node's light is lifted by [`RIPPLE_FLARE`] at the press itself and eases
+    /// to none by [`RIPPLE_REACH`] away from it, capped at the ceiling every
+    /// other light already sits under. A node stands where the frame draws it:
+    /// its ground point under the relief, projected to the panel as the draw
+    /// projects it, so a press on the body of a tall cloud or cyclone flares at
+    /// partial strength.
+    fn flare(&mut self, place: (f32, f32), left: f32, stage: Stage, unit: Unit) {
+        let flares: Vec<f32> = self
+            .systems
+            .iter()
+            .map(|system| {
+                let (x, y) = project(self.over(system.at, 0.));
+                let panel = (
+                    stage.x + stage.scale_x * unit.x(x),
+                    stage.y + stage.scale_y * unit.y(y),
+                );
+                let away = ((panel.0 - place.0).powi(2) + (panel.1 - place.1).powi(2)).sqrt();
+                ripple_gain(away, left)
+            })
+            .collect();
+        for (system, flare) in self.systems.iter_mut().zip(flares) {
+            system.light = (system.light + flare).min(1.);
+        }
     }
 
     /// The solids of this instant.
@@ -523,12 +550,23 @@ impl Weather {
     }
 }
 
-/// Draws the weather of `nodes` into the gap `g` is staged in.
-pub(super) fn plot(g: &mut G, unit: Unit, nodes: &[(usize, Node)]) {
+/// How much a node `away` panel pixels from the press gains at `left`: the
+/// full [`RIPPLE_FLARE`] at the press itself, easing to none exactly at
+/// [`RIPPLE_REACH`] and staying there for every place past it.
+pub(super) fn ripple_gain(away: f32, left: f32) -> f32 {
+    (1. - away / RIPPLE_REACH).clamp(0., 1.) * RIPPLE_FLARE * left
+}
+
+/// Draws the weather of `nodes` into the gap `g` is staged in, with `ripple` —
+/// a press on the panel still settling and the share of it left — flaring the
+/// nodes near where it landed.
+pub(super) fn plot(g: &mut G, unit: Unit, nodes: &[(usize, Node)], ripple: Option<(Ripple, f32)>) {
     let half = (g.stage.x / unit.u, g.stage.room / (2. * unit.u));
-    Weather::at(g.t, half, nodes, g.mood).space().draw_through(
-        g,
-        |(x, y)| (unit.x(x), unit.y(y)),
-        unit.width(1.),
-    );
+    let mut weather = Weather::at(g.t, half, nodes, g.mood);
+    if let Some((ripple, left)) = ripple {
+        weather.flare(ripple.place, left, g.stage, unit);
+    }
+    weather
+        .space()
+        .draw_through(g, |(x, y)| (unit.x(x), unit.y(y)), unit.width(1.));
 }

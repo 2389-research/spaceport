@@ -9,15 +9,19 @@
 //! the pixels. It draws an ordered list of quads, strokes and fills, laid in the
 //! gap the panel's rows leave, and everything after its floor is cut to that
 //! gap. Bright shapes are small, so the rows painted over them keep their
-//! contrast, and no accessibility node is made. The one style that takes the
-//! pointer is the fleet garden, and only over the gap: its creatures are
-//! highlighted under the pointer and a click on one opens the row the creature
-//! stands for, while everything outside the gap is the rows' own. The gap box
-//! is also the ambient gallery's click target, whatever the style: a click
-//! there that lands on no creature opens the gallery, and the pointer shows it
-//! can. That watch is the window's own, in the capture phase, so it adds no
-//! hitbox and no accessibility node, and the garden's ripple still plays for
-//! the same click.
+//! contrast, and no accessibility node is made. One style takes the pointer
+//! over the gap — the fleet garden: its creatures are highlighted under the
+//! pointer and a click on one opens the row the creature stands for, while
+//! everything outside the gap is the rows' own. The gap box is also the ambient
+//! gallery's click target, whatever the style: a click there that lands on no
+//! creature opens the gallery, and the pointer shows it can. That watch is the
+//! window's own, in the capture phase, so it adds no hitbox and no accessibility
+//! node, and the garden's ripple still plays for the same click.
+//!
+//! The fleet weather takes a press too, anywhere on the panel: the nodes near
+//! where it landed flare and settle over a loop second. That watch is the
+//! panel's own box in the capture phase as well, so a press on a row is still
+//! the row's; there is no hover and no hitbox.
 //!
 //! The app drives the loop on the synced motion clock at [`AMBIENT_MAX_FPS`],
 //! so QA > Slow Animations slows it with every other motion and GPUI holds
@@ -47,7 +51,7 @@ pub mod stage;
 mod strain;
 pub mod study;
 
-pub use fleet::{Creature, Fleet, FleetCounts, Surroundings, Turn};
+pub use fleet::{Creature, Fleet, FleetCounts, Ripple, RippleField, Surroundings, Turn};
 pub use gap::GapTarget;
 pub use occupancy::Occupancy;
 
@@ -230,10 +234,20 @@ pub fn draws(ambient: Ambient) -> bool {
 /// `gap` is the empty box as the ambient gallery's click target: it watches
 /// the same box the garden's playfield does, and offers the pointer over it,
 /// so a click on the gap opens the gallery while a row keeps its own click.
+///
+/// `ripple` is the fleet weather's press: a press anywhere on the panel flares
+/// the nodes near it and settles, and no other style keeps one.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "2026-12-30: the scene, its inks, the fleet, the occupancy, the garden's
+playfield, the weather's press and the gap target: the two pointer inputs are
+one argument each, as the garden's playfield was."
+)]
 #[allow(
     clippy::too_many_lines,
-    reason = "2026-12-20: 114 lines; the gap target's pointer watch and idle
-joined the layer. Split the frame closure out before the next addition."
+    reason = "2026-12-30: 158 lines; the weather's press joined the layer
+beside the garden's playfield. Split the frame builder out before the next
+addition."
 )]
 pub fn layer(
     ambient: Ambient,
@@ -242,6 +256,7 @@ pub fn layer(
     fleet: Fleet,
     occupancy: &Occupancy,
     playfield: Option<Playfield>,
+    ripple: Option<RippleField>,
     gap: Option<GapTarget>,
 ) -> Option<impl IntoElement> {
     let scene = study::scene(ambient)?;
@@ -266,6 +281,9 @@ pub fn layer(
                 let paints = scene.paints(&fleet);
                 // The pointer's place and the click the frame is settling.
                 let input = playfield.as_ref().map_or_default(Playfield::input);
+                // The press the fleet weather is still settling, if one landed
+                // on the panel: one ripple, read once for this frame.
+                let press = ripple.as_ref().and_then(RippleField::ripple);
                 // The lane the sidebar locked, if any: a study draws in it
                 // rather than in the roomiest run the rows leave.
                 let lane = seen.as_ref().and_then(|seen| seen.lane);
@@ -286,6 +304,17 @@ pub fn layer(
                         }
                         garden.frame
                     }
+                    Scene::Weather => fleet::frame_retaining_in(
+                        seen.width,
+                        seen.height,
+                        seconds,
+                        &seen.bands,
+                        fleet.counts(),
+                        retained,
+                        lane,
+                        fleet.mood(),
+                        press,
+                    ),
                     _ => study::frame_retaining_in(
                         scene,
                         seen.width,
@@ -297,6 +326,9 @@ pub fn layer(
                         lane,
                     ),
                 });
+                if let Some(field) = &ripple {
+                    field.settle(seconds);
+                }
                 // Drop the parts the config leaves out before the frame is cut.
                 if let Some(frame) = &mut drawn {
                     frame.retain_parts(ornaments);
@@ -308,12 +340,25 @@ pub fn layer(
                 // there is no box to point at.
                 let boxed = drawn.as_ref().is_some_and(|frame| frame.draws.len() > 1);
                 let gap_idle = gap.clone();
+                let press_watch = ripple.clone();
+                let press_cover = gap.clone();
                 layer
                     .child(
                         canvas(
                             |_, _, _| (),
                             move |bounds, _, window, _| {
                                 measured.see_panel(bounds);
+                                // The panel's own box, not a hitbox: a press
+                                // anywhere inside it starts the weather's
+                                // ripple, and rows keep their clicks. A press a
+                                // surface over the panel owns is not the field's.
+                                if let Some(field) = &press_watch {
+                                    let covered: Rc<dyn Fn(&mut App) -> bool> = match &press_cover {
+                                        Some(gap) => gap.covered(),
+                                        None => Rc::new(|_: &mut App| false),
+                                    };
+                                    field.watch(bounds, seconds, covered, window);
+                                }
                                 if !bare {
                                     paint_floor(&ink, bounds, window);
                                 }
