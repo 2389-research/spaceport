@@ -127,6 +127,11 @@
 //!   contrasting ink, the five forms (`F`) with their four cuts (`C`), the
 //!   little rule turning at 0.84 rad/s on the lower disc, and the folded tab's
 //!   heavy baseline with its square bites.
+//! - [`flyback`] is treatment 22's drawing (PRD §47): a 370 × 116 px
+//!   mechanical chronograph with a metallic 55-unit bezel centred at (60, 58),
+//!   60 ticks, `1 + F` subdials on radius 25 from noon, the fixed hand at
+//!   `0.67 + C·π/2` and a sweep hand turning at 0.77 rad/s, and the folded
+//!   tab's 12-unit rim at rest.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -165,6 +170,9 @@ pub(crate) mod exlibris;
 /// LY-01's ladder, LY-02's restore window and LY-03's yield, read by the window
 /// that draws the corner (#1375).
 pub(crate) mod fit;
+/// Treatment 22's flyback chronograph: the metallic bezel, ticks, subdials,
+/// fixed and sweep hands and the folded rim (#1950).
+pub(crate) mod flyback;
 /// B4's gestures over the corner: the click that folds it, Peek, Hide, the
 /// timed reveal and the tooltip's dwell (#1376).
 pub(crate) mod gesture;
