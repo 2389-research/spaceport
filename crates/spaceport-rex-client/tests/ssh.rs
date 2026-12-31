@@ -61,6 +61,8 @@ fn passive_ssh() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// Cutting the transport is `pkill -x socat` on the login, so this test needs the
+/// ignored target run with `--test-threads=1` when another SSH test is in flight.
 #[test]
 #[ignore = "requires SPACEPORT_REX_TEST_HOST with an already running Linux Rex"]
 fn an_interrupted_ssh_ends_the_observation_without_a_reconnect()

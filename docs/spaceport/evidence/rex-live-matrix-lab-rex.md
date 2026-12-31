@@ -22,9 +22,9 @@ network path).
 
 | Leg | How it ran | Observation | Result |
 | --- | --- | --- | --- |
-| **Interrupted SSH** | New ignored live test `an_interrupted_ssh_ends_the_observation_without_a_reconnect` in `crates/spaceport-rex-client/tests/ssh.rs`: connect, settle one roster and activate the guard, hold the observation open, cut the SSH channels on the guest (`pkill -x socat`), then wait for the outcome with a bound. Command: `SPACEPORT_REX_TEST_HOST=clint@10.20.2.60 cargo test --locked -p spaceport-rex-client --test ssh -- --ignored --test-threads=1` | One settled frame before the cut; the cut ends the observation **with an error** — no reconnect, no replay, no further publication. `passive_ssh` passes beside it (2 passed, ~3.5 s) | **pass** |
+| **Interrupted SSH** | New ignored live test `an_interrupted_ssh_ends_the_observation_without_a_reconnect` in `crates/spaceport-rex-client/tests/ssh.rs`: connect, settle one roster and activate the guard, hold the observation open, cut the SSH channels on the guest (`pkill -x socat`), then wait for the outcome with a bound. Command: `SPACEPORT_REX_TEST_HOST=clint@10.20.2.60 cargo test --locked -p spaceport-rex-client --test ssh -- --ignored --test-threads=1` | At least one settled frame before the cut; the cut ends the observation **with an error** — no reconnect, no replay, no further publication. `passive_ssh` passes beside it (2 passed, ~3.5 s) | **pass** |
 | **Restart** | Restarted the guest's `rex` (SIGTERM, then the same `rex server run … --restore=false` command); compared `rex … whoami --json` before and after; reran both SSH tests against the new instance | instance id `213ae2a5-…` → `eb9f05aa-…`; host id `f3402d84-…` unchanged; fresh SSH connect verifies the new pin; 2 passed after the restart | **pass** |
-| **Identity mismatch** | Compare a pin held before the restart with the restarted server; deterministic proofs of the refusal path | Changed instance identity → a held pin cannot match and the restart is refused, never silently re-trusted (`ssh/tests::reject_a_restart_between_independently_verified_channels`; `spaceport-rex-client` `tests::watch::refuse_a_changed_source_or_older_view_before_publication`) | **pass** (refusal demonstrated; no silent re-trust) |
+| **Identity mismatch** | Compare a pin held before the restart with the restarted server; deterministic proofs of the refusal path | Changed instance identity → a held pin cannot match and the restart is refused, never silently re-trusted (`crates/spaceport-rex-client/src/ssh/tests/mod.rs::reject_a_restart_between_independently_verified_channels`; `crates/spaceport-rex-client/src/tests/watch.rs::refuse_a_changed_source_or_older_view_before_publication`) | **pass** (refusal demonstrated; no silent re-trust) |
 | **Wake** | needs a real machine sleep | `not_run` — a guest cannot supply a physical sleep; no clock may be injected for a live leg | **not_run** |
 | **Network switch** | needs a second network path leaving one session | `not_run` — lab-rex had one path in this run; no second network to switch to | **not_run** |
 
@@ -39,8 +39,8 @@ network path).
   [the failure harness](rex-failure-harness.md) `host-key-changed`).
 - **RX04 Exact targets** — the target is bound to the daemon boot and pane; a
   target issued before a daemon restart names no row
-  (`observe/tests::a_target_from_before_a_daemon_restart_names_no_row`); the
-  restarted instance is a new identity (above).
+  (`crates/spaceport-gpui/src/control/server/observe/tests.rs::a_target_from_before_a_daemon_restart_names_no_row`);
+  the restarted instance is a new identity (above).
 - **RX05 Observation handoff** — the observation settles exactly one frame and
   ends at the cut; the next connect is a fresh epoch with no replayed state.
 - **RX16 Connection loss** — an interrupted SSH transport ends the epoch; there
