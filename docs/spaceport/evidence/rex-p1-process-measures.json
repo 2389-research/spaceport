@@ -1,8 +1,7 @@
 {
-  "note": "docs/spaceport/evidence/rex-p1-process-measures.md",
+  "note": "evidence/rex-p1-process-measures.md",
   "slice": "g1641 / #1641 / #1071 acceptance bullets 1 and 2 (process measures against a live fixture)",
   "provenance": {
-    "spaceport_commit": "dbcb1cc6eb65dfdb5da50532675ab4cd0084a31a",
     "spaceport_main": "87b642b13a545ea941b1c281d05c478e028e12aa",
     "branch": "test/rex-process-measures",
     "date": "2026-12-31",
@@ -15,7 +14,8 @@
     "cargo": "1.100.0 (3acc79c0c 2026-11-05)",
     "profile": "test (unoptimized client)",
     "rex_version": "rex 1.0.1 (commit fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0, api revision 31)",
-    "fixture_root_pattern": "rx<pid>-<nanos>-<counter>"
+    "fixture_root_pattern": "rx<pid>-<nanos>-<counter>",
+    "spaceport_commit_measured": "dbcb1cc6eb65dfdb5da50532675ab4cd0084a31a"
   },
   "command": "SPACEPORT_REX_TEST_BINARY=/bin/rex SPACEPORT_REX_TEST_TMPDIR=/tmp cargo test --locked -p spaceport-rex-client --test process_measures -- --ignored --nocapture",
   "result": "1 passed in 2.72s",
@@ -208,5 +208,6 @@
       }
     },
     "tick_ms": 100
-  }
+  },
+  "issue": "https://github.com/2389-research/spaceport/issues/1641"
 }

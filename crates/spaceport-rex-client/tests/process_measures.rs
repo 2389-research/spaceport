@@ -3,7 +3,7 @@
 #![cfg(target_os = "linux")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-#[allow(dead_code)]
+#[allow(dead_code)] // 2026-12-31: the shared fixture module carries items this harness does not call.
 #[path = "../../test-support/rex.rs"]
 mod rex;
 
@@ -157,7 +157,9 @@ fn server_pid(socket: &Path) -> u32 {
     panic!("no process names the fixture socket on its command line");
 }
 
-/// One pacing tick of a sampling window; nothing is ever sent on the channel.
+/// One pacing tick of a sampling window. Bounded pacing without `thread::sleep`,
+/// which the repository's test conventions forbid; the receiver has no sender, so
+/// every call waits exactly the tick or stops early when the window is over.
 fn pace(step: Duration) {
     let (_sender, receiver) = mpsc::channel::<()>();
     let _ = receiver.recv_timeout(step);
@@ -445,7 +447,12 @@ fn quiet_peer_during_flood(lab: &Lab, pin: &[u8]) -> Value {
         }
         let _ = done_tx.send(cycles);
     });
+    let started = Instant::now();
     while progress.load(Ordering::SeqCst) == 0 {
+        assert!(
+            started.elapsed() < WAIT,
+            "the flood thread published no cycle within the bound"
+        );
         pace(SAMPLE_STEP);
     }
     let peer = Observer::open(&lab.socket, pin);
@@ -483,7 +490,7 @@ fn quiet_peer_during_flood(lab: &Lab, pin: &[u8]) -> Value {
     });
     assert!(
         during,
-        "the quiet peer's roster read must complete while the flood is still running: {report}"
+        "the flood ran its whole cap before the quiet peer settled (workload exhausted, not a client failure): {report}"
     );
     report
 }

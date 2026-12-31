@@ -17,12 +17,12 @@ Contract: [Rex contract](../docs/09-rex-contract.md) · slice g1641 / #1641 of
 
 | Input | Value |
 | --- | --- |
-| Spaceport commit | `dbcb1cc6eb65dfdb5da50532675ab4cd0084a31a` (branch `test/rex-process-measures`, based on `main` `87b642b13a545ea941b1c281d05c478e028e12aa`); the harness, the `libc` dependency for `FIONREAD` and this note are the only additions |
+| Measured at | harness commit `dbcb1cc6eb65dfdb5da50532675ab4cd0084a31a` (branch `test/rex-process-measures`, based on `main` `87b642b13a545ea941b1c281d05c478e028e12aa`); the harness, the `libc` dependency for `FIONREAD` and this note are the additions (this note and reviewer follow-ups landed in later commits of the same PR) |
 | Date | 2026-12-31 |
 | Machine | disposable Ubuntu 24.04.5 guest `lab-rex` (VM 210 on pmx-04): 12th Gen Intel Core i5-12500T, 4 vCPU, 16 GiB (`MemTotal 16 376 968 kB`), load average `0.03 0.01 0.00` at the run |
 | Kernel | `Linux 6.8.0-155-generic x86_64` |
 | Toolchain | `rustc 1.100.0 (0ef1bc386 2026-11-09)`, `cargo 1.100.0 (3acc79c0c 2026-11-05)`, default `test` profile (unoptimized client) |
-| Rex server | `rex 1.0.1`, commit `fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0`, api revision 31 (supports 0 to 31), at `/bin/rex`; started by `RexFixture` as `rex server run --listen <root>/server.sock --state-dir <root>/state --restore=false --no-fs --config <root>/init.lua` (its `--version` line prints `server=no --version line`; expected) |
+| Rex server | `rex 1.0.1`, commit `fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0`, api revision 31 (supports 0 to 31), at `/bin/rex`; started by `RexFixture` as `rex server run --listen <root>/server.sock --state-dir <root>/state --restore=false --no-fs --config <root>/init.lua` (the fixture's scenario line prints `server=no --version line` because `rex --version` exits 2 without printing on 1.0.1) |
 | Fixture root | `rx<pid>-<nanos>-<counter>` under `/tmp`, mode `0700`, private socket; the fixture stops only the child it started |
 | Client process | the integration test process itself (in-process `spaceport-rex-client` client, test profile), plus one observer thread per state |
 | Sampling | 100 ms tick: `/proc/<pid>/status` (`VmRSS`, `Threads`), `/proc/<pid>/fd` count, `/proc/<pid>/stat` utime+stime at 100 Hz ticks (10 ms granularity), `FIONREAD` on a dup of the observer socket for queued bytes |
@@ -46,8 +46,8 @@ One fresh fixture, then five states in order, each on its own connection(s):
 | --- | --- |
 | Idle | one observer attached, no activity for a 2 s window |
 | Busy | 20 sessions created in a tight loop (unique idempotency keys) while one observer drains events; the observer must settle at 20 sessions; then all 20 are ended and it must settle at 0 |
-| Slow consumer | one observer whose publisher blocks on its first settled frame (it stops reading); 20 sessions are created meanwhile; the blocked socket's unread bytes are read; the gate is released, the observer must drain to 0 bytes and settle at 20 sessions; then all are ended |
-| Quiet peer during flood | a flood thread loops create+end cycles without pause (cap 300 cycles); a fresh peer connection does one roster read while it runs; the peer's settle time and the cycle the flood had reached are recorded; the flood is told to stop and the peer and cleaner settle at 0 sessions |
+| Slow consumer | one observer whose publisher blocks on its first settled frame (it stops reading); 20 sessions are created meanwhile; the blocked socket's unread bytes are read; the gate is released, the harness reads the drained bytes and asserts the observer settles at 20 sessions; then all are ended |
+| Quiet peer during flood | a flood thread loops create+end cycles without pause (cap 300 cycles); a fresh peer connection does one roster read while it runs; the peer's settle time, its settled roster and the cycle the flood had reached are recorded; the flood is told to stop, the peer is closed, and a cleaner observer settles at 0 sessions |
 | Reconnect | 10 rounds of connect → settle one roster → close; client and server descriptors and threads are compared before and after |
 
 `/proc` failures to read a sample only drop that sample; the roster assertions
@@ -77,10 +77,11 @@ server, and the observer's socket stayed at 0 queued bytes.
 | Client | 7 744 → 8 188 → 8 188 | 6 → 6 → 6 | 4 → 4 → 4 | 60 ms |
 | Server | 49 436 → 59 456 → 59 456 | 8 → 113 → 112 | 10 → 30 → 30 | 180 ms |
 
-About 122 creates/s (≈ 6 settled frames/s). The window is 163 ms of creates
-plus the settle wait, so CPU is 60 ms client / 180 ms server for 20 creates —
-about 3 ms client and 9 ms server per created session. Client RSS rose 444 KiB
-and stayed; server RSS rose 10.0 MiB while the 20 sessions (and their shell
+About 122 creates/s; 6 settled frames in the 163 ms create window (≈ 37/s).
+The CPU columns cover the creates plus the settle wait, so CPU is 60 ms client
+/ 180 ms server for 20 creates — about 3 ms client and 9 ms server per created
+session. Client RSS rose 444 KiB
+and stayed; server RSS rose 9.8 MiB while the 20 sessions (and their shell
 children) were alive. The `final` server row is sampled with the 20 sessions
 still present, before cleanup; the cleanup ended all 20 and the slow-consumer
 state's base shows the server back at 11 descriptors / 11 threads (see
@@ -140,7 +141,7 @@ a limit below.
 - **Idle costs nothing observable**: 0 ms CPU on both processes over 2 s, no
   queue bytes, 1 settled frame, 4 KiB RSS drift on the client.
 - **The server does most of the busy work**: about 9 ms server CPU against
-  3 ms client CPU per created session, and +10.0 MiB server RSS for 20 live
+  3 ms client CPU per created session, and +9.8 MiB server RSS for 20 live
   sessions against +0.4 MiB on the client.
 - **A slow consumer backlogs in the socket, then drains**: 23.7 KB queued for
   20 changes at flat client memory, drained to 0 bytes without error when the
@@ -150,11 +151,27 @@ a limit below.
 - **Reconnect leaves no residue**: 10 rounds at 2–3 ms each, descriptor and
   thread counts unchanged on both processes.
 - **The client stays small**: 3–4 threads (test harness plus at most one
-  observer thread) and 7.4–8.5 MiB RSS through every state; the server stays
+  observer thread) and 7.3–8.3 MiB RSS through every state; the server stays
   at 10–11 threads except while session shells are alive (30).
+
+## Verification
+
+- On `lab-rex`: `SPACEPORT_REX_TEST_BINARY=/bin/rex SPACEPORT_REX_TEST_TMPDIR=/tmp
+  cargo test --locked -p spaceport-rex-client --test process_measures --
+  --ignored --nocapture` passed: 1 passed in 2.72 s (the run recorded in the
+  JSON above).
+- On `lab-rex`: `cargo clippy --locked -p spaceport-rex-client --tests --
+  -D warnings` passed, covering the Linux build of this harness.
+- `cargo fmt --check -p spaceport-rex-client`, `just check-spec` and
+  `scripts/check-conventions.py` passed; the test compiles to an empty target
+  on macOS (Linux-only `/proc` harness).
 
 ## Limits and not measured
 
+- **Peak readings in the reconnect and quiet-peer states are endpoint maxima**:
+  those states take samples only before and after their work, so a transient
+  inside the window is not sampled (`peak_*` equals the larger of the two
+  endpoints there). Idle, busy and slow-consumer sample across every create.
 - **One run, one machine, test profile.** These are single-run readings on
   `lab-rex` with an unoptimized test build; no tolerances, percentiles or
   budgets are calibrated here (unlike the three-run decoder cells in

@@ -272,7 +272,8 @@ slower crosses the recorded number and fails by name.
 The live process measures that table leaves `not_run` (CPU, RSS, descriptors,
 threads, queue bytes across idle, busy, slow-consumer, flood-peer and reconnect
 states) are recorded separately against a live fixture on `lab-rex` in
-[rex-p1-process-measures.md](rex-p1-process-measures.md) (2026-12-31, g1641).
+[rex-p1-process-measures.md](rex-p1-process-measures.md) (2026-12-31, g1641);
+the rows above describe the 2026-12-17 in-process run, which started no server.
 
 ## Updating the baseline
 

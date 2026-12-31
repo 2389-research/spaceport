@@ -21,8 +21,6 @@ tungstenite.workspace = true
 base64.workspace = true
 crc32c.workspace = true
 flate2.workspace = true
-# Tests read unread socket bytes with FIONREAD (process-measure harness).
-libc.workspace = true
 # `signal` stops the fixture server the way a stop means it (see test-support).
 nix = { features = ["poll", "signal"], workspace = true }
 rustls.workspace = true
@@ -32,3 +30,7 @@ unicode-width.workspace = true
 webpki-roots.workspace = true
 # Child processes use the workspace's shared command constructor.
 spaceport-client.workspace = true
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# The process-measure test reads unread socket bytes with FIONREAD.
+libc.workspace = true
