@@ -116,6 +116,6 @@ What ran on 2026-12-30 (all read-only; no daemon started; labels redacted):
 
 - [PRD](../stream-deck/PRD.md) SD-R01 (capability truth) · SD-R09 (local-only
   architecture) · [SEQUENCE](../stream-deck/SEQUENCE.md) SD01
-- [CLI contract](../../cli.md): `status`, `observe sessions`/`show`/`agents`,
-  `rex list`/`agents`/`attention`/`doctor`
+- CLI contract (`docs/cli.md` at the repository root): `status`, `observe
+  sessions`/`show`/`agents`, `rex list`/`agents`/`attention`/`doctor`
 - Issue #1862 (SD01) · epic #1860 · PRD SD-R14 (appearance belongs to SD25/SD26)
