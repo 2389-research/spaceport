@@ -562,8 +562,10 @@ fn haze(z: f32) -> f32 {
     clamp(FAR_SHARE + (1. - FAR_SHARE) * ramp(-HAZE, 0.7 * HAZE, z))
 }
 
-/// Where the camera sees `p`, in the stage's local units.
-fn project(p: V3) -> (f32, f32) {
+/// Where the camera sees `p`, in the stage's local units: the fleet weather
+/// projects a node through the same lens the solids are drawn through, so its
+/// ripple measures from the point the frame draws it at.
+pub(super) fn project(p: V3) -> (f32, f32) {
     let near = near(p[2]);
     (p[0] * near, p[1] * near)
 }

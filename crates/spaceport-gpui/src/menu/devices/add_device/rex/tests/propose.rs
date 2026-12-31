@@ -41,13 +41,13 @@ fn host_as(account: &str, host_id: &str, target: &str, label: &str) -> Host {
 
 fn cancelled(cx: &App, owner: WindowId, target: &str) -> bool {
     matches!(
-        Devices::proposal_answer(cx, owner, target),
+        Devices::proposal_answer(cx, owner, target, Devices::proposal_round(cx)),
         Some(Answer::Cancelled)
     )
 }
 
 fn enrolled(cx: &App, owner: WindowId, target: &str) -> Option<Host> {
-    match Devices::proposal_answer(cx, owner, target) {
+    match Devices::proposal_answer(cx, owner, target, Devices::proposal_round(cx)) {
         Some(Answer::Enrolled(host)) => Some(host),
         _ => None,
     }
@@ -167,7 +167,7 @@ fn a_refused_submit_leaves_the_form_open_and_the_proposal_unanswered(cx: &mut Te
         };
         assert!(matches!(form.step, Step::Form));
         assert!(form.error.is_some());
-        assert!(Devices::proposal_answer(cx, owner, "lab").is_none());
+        assert!(Devices::proposal_answer(cx, owner, "lab", Devices::proposal_round(cx)).is_none());
         assert_eq!(view.menu.page, Some(Page::AddDevice));
         assert!(Devices::saved(cx).is_empty());
     });
@@ -186,7 +186,7 @@ fn accepting_the_form_enrolls_the_proposal_into_one_saved_record(cx: &mut TestAp
         };
         assert!(matches!(form.step, Step::RexConnecting(_)));
         assert!(cx.global::<Devices>().pending.is_some());
-        assert!(Devices::proposal_answer(cx, owner, "lab").is_none());
+        assert!(Devices::proposal_answer(cx, owner, "lab", Devices::proposal_round(cx)).is_none());
         // The Add Device path saved the verified device before the connect
         // landed, and the landing remembers it and answers the proposal.
         cx.global_mut::<Devices>().remember(host.clone());
@@ -367,15 +367,23 @@ fn a_proposed_add_is_saved_only_while_the_identity_and_the_request_hold() {
     let host = host_as("alex", "machine", "alex@lab", "Lab");
     let expected = Some(("alex".to_string(), "machine".to_string()));
     let live = Arc::new(());
-    assert!(approved(&Arc::downgrade(&live), &expected, &host).is_ok());
-    // Another server answering than the proposal verified is refused first.
+    let approved_now = approved(&Arc::downgrade(&live), &expected, &host);
+    assert!(approved_now.is_ok());
+    // The handle it returns is what keeps the request live while the save runs.
+    assert_eq!(Arc::strong_count(&live), 2);
+    drop(approved_now);
+    assert_eq!(Arc::strong_count(&live), 1);
+    // Another server answering than the proposal verified is refused first,
+    // even when the request itself has already ended.
     let other = host_as("sam", "machine", "alex@lab", "Lab");
     let changed = approved(&Arc::downgrade(&live), &expected, &other);
     assert!(changed.is_err_and(|refusal| refusal.failure == Failure::ChangedIdentity));
-    // A request the person already cancelled saves nothing either.
     let ended = Arc::new(());
     let ticket = Arc::downgrade(&ended);
     drop(ended);
+    let late_other = approved(&ticket, &expected, &other);
+    assert!(late_other.is_err_and(|refusal| refusal.failure == Failure::ChangedIdentity));
+    // A matching server for a request the person already cancelled saves nothing.
     let cancelled = approved(&ticket, &expected, &host);
     assert!(cancelled.is_err_and(|refusal| refusal.failure == Failure::Unreachable));
 }
@@ -394,5 +402,33 @@ fn a_proposal_does_not_replace_a_form_waiting_for_a_core_add(cx: &mut TestAppCon
         assert!(gate.begin(request).is_ok());
         assert!(!view.propose_rex_device("lab", "Lab", "alex", "machine", window, cx));
         assert_eq!(view.menu.page, None);
+    });
+}
+
+#[gpui::test]
+fn a_request_bound_to_an_earlier_round_reads_no_answer_from_a_newer_proposal(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx) = window(cx);
+    let owner = view.read_with(cx, |view, _| view.window_id);
+    view.update_in(cx, |view, window, cx| {
+        assert!(view.propose_rex_device("lab", "Lab", "alex", "machine", window, cx));
+        let first = Devices::proposal_round(cx);
+        // The person closes it unanswered, and another request for the same
+        // target under another label takes the next round.
+        view.dismiss_menu(window, cx);
+        assert!(matches!(
+            Devices::proposal_answer(cx, owner, "lab", first),
+            Some(Answer::Cancelled)
+        ));
+        assert!(view.propose_rex_device("lab", "Work", "alex", "machine", window, cx));
+        let second = Devices::proposal_round(cx);
+        assert!(second > first);
+        // A request bound to the earlier round reads nothing from the newer
+        // question: it was not its answer.
+        assert!(Devices::proposal_answer(cx, owner, "lab", first).is_none());
+        assert!(Devices::proposal_answer(cx, owner, "lab", second).is_none());
+        assert!(!Devices::proposal_held(cx, owner, "lab", first));
+        assert!(Devices::proposal_held(cx, owner, "lab", second));
     });
 }

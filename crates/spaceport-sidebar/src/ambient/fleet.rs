@@ -25,8 +25,9 @@ use super::{
     draw::{Draw, G, Ink, Part},
     stage,
 };
-use gpui::SharedString;
+use gpui::{App, Bounds, DispatchPhase, MouseButton, MouseDownEvent, Pixels, SharedString, Window};
 use spaceport_client::protocol::AgentStatus;
+use std::{cell::Cell, rc::Rc};
 
 mod weather;
 
@@ -299,6 +300,24 @@ const CONTROL: f32 = 0.5;
 /// move in step.
 const SPIN: i32 = 1;
 
+/// How far from a press on the panel, in panel pixels, a node still flares: a
+/// quarter of the sidebar's own width, so a press lights the weather around it
+/// and nothing across the panel.
+const RIPPLE_REACH: f32 = 56.;
+
+/// How much of the ambient ceiling a node at the press itself gains at the
+/// instant it lands: enough for a dozing or finished node to read brighter
+/// without pushing a blocked one past the ceiling every draw is already under.
+/// A state whose slots have saturated that ceiling (a fleet past the lattice
+/// folds its extra agents into their light) has nothing left to lift, so those
+/// nodes do not brighten.
+const RIPPLE_FLARE: f32 = 0.35;
+
+/// How long a press on the panel flares the fleet weather, in loop seconds:
+/// the flare is at its strongest where the press landed and gone by this age,
+/// so QA > Slow Animations stretches it with the rest of the loop.
+const RIPPLE_SETTLE: f32 = 1.2;
+
 /// The states the lattice fills in, in the census's own priority order: blocked
 /// first, so a blocked agent always has a slot however large the fleet is, and
 /// the state the daemon has not named last.
@@ -368,6 +387,139 @@ pub fn frame(w: f32, h: f32, seconds: f32, bands: &[(f32, f32)], fleet: FleetCou
     frame_retaining(w, h, seconds, bands, fleet, None)
 }
 
+/// Whether `style` is the fleet weather, the one scene that takes a press
+/// anywhere on the panel as a ripple through its field.
+pub fn draws(style: spaceport_settings::Ambient) -> bool {
+    super::study::scene(style) == Some(super::study::Scene::Weather)
+}
+
+/// A press on the panel, as the fleet weather draws it: where it landed, in
+/// panel pixels, and the loop's second it did.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ripple {
+    /// Where the press landed, in panel pixels.
+    pub place: (f32, f32),
+    /// The loop's second the press landed at.
+    pub since: f32,
+}
+
+impl Ripple {
+    /// How much of the ripple is left at `seconds` of the loop: 1 at the press,
+    /// 0 once it has settled and for every frame past it. The age is read
+    /// through the loop, so a press just before the wrap is still young just
+    /// after it, and Slow Animations stretches it with the loop.
+    pub fn left(&self, seconds: f32) -> f32 {
+        let age = (seconds - self.since).rem_euclid(crate::ambient::LOOP);
+        (1. - age / RIPPLE_SETTLE).clamp(0., 1.)
+    }
+}
+
+/// The fleet weather's pointer: a press anywhere on the panel, in panel pixels,
+/// and the loop's second it landed at — one ripple at a time, a later press
+/// replacing it. Shared between the ambient layer's pointer watch and the
+/// frame, the way the garden's playfield is for that scene.
+///
+/// The watch is the window's own, in the capture phase: it stops no event, makes
+/// no hitbox and adds no accessibility node, so a row under the press keeps its
+/// click exactly as it does with the style off.
+#[derive(Clone)]
+pub struct RippleField {
+    ripple: Rc<Cell<Option<Ripple>>>,
+    /// The loop's second the last painted frame drew at, which a press is
+    /// stamped with: the listener takes no clock of its own.
+    now: Rc<Cell<f32>>,
+    /// The wall instant the press landed at. The loop's own second cannot tell
+    /// a full loop from a pause — it wraps — so a painting gap about a loop
+    /// long is read against this clock instead and a spent press stays spent.
+    at: Rc<Cell<Option<std::time::Instant>>>,
+}
+
+impl RippleField {
+    /// A field nothing has pressed yet.
+    pub fn new() -> Self {
+        Self {
+            ripple: Rc::new(Cell::new(None)),
+            now: Rc::new(Cell::new(0.)),
+            at: Rc::new(Cell::new(None)),
+        }
+    }
+
+    /// The ripple the frames after the press still draw, or `None` while nothing
+    /// has landed: whether any of it is left at a given second is the frame's
+    /// own question ([`Ripple::left`]).
+    pub fn ripple(&self) -> Option<Ripple> {
+        self.ripple.get()
+    }
+
+    /// Drops the ripple once it has settled at `seconds`. The frames after a
+    /// press draw it and the frame past its decay finds none of it left, so
+    /// dropping it here is what keeps the loop — which repeats every twelve
+    /// seconds — from drawing the same press a second time.
+    pub fn settle(&self, seconds: f32) {
+        let spent = self
+            .ripple
+            .get()
+            .is_some_and(|ripple| ripple.left(seconds) <= 0.);
+        // A painting gap that lasts about a loop wraps the loop's second back
+        // into the young half, so the press would be drawn once more; the wall
+        // it landed at has long passed its decay and drops it instead.
+        let stale = self.at.get().is_some_and(|at| at.elapsed() >= self.decay());
+        if spent || stale {
+            self.ripple.set(None);
+            self.at.set(None);
+        }
+    }
+
+    /// How much wall time one ripple's decay takes: [`RIPPLE_SETTLE`] of the
+    /// loop, so QA > Slow Animations stretches it with the loop the flare is
+    /// read against.
+    fn decay(&self) -> std::time::Duration {
+        let loop_wall = crate::ambient::animation().duration.as_secs_f32();
+        std::time::Duration::from_secs_f32(loop_wall * RIPPLE_SETTLE / crate::ambient::LOOP)
+    }
+
+    /// Takes the pointer for one frame: `panel` is the box of the whole sidebar
+    /// panel in window pixels, `seconds` the loop's second the frame is drawn
+    /// at, which a press is stamped with, and `covered` says whether a surface
+    /// over the panel — an open menu or gallery — owns the press, the same
+    /// question the gap's own click check asks before it opens anything. A
+    /// press outside `panel`, or one a surface owns, is not the weather's and
+    /// records nothing.
+    ///
+    /// Nothing here stops an event or claims a hitbox: a click on a row is the
+    /// row's, exactly as it is with the style off.
+    pub fn watch(
+        &self,
+        panel: Bounds<Pixels>,
+        seconds: f32,
+        covered: Rc<dyn Fn(&mut App) -> bool>,
+        window: &mut Window,
+    ) {
+        self.now.set(seconds);
+        let held = self.clone();
+        window.on_mouse_event(move |event: &MouseDownEvent, phase, _, cx| {
+            if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
+                return;
+            }
+            if covered(cx) || !panel.contains(&event.position) {
+                return;
+            }
+            let local = event.position - panel.origin;
+            held.ripple.set(Some(Ripple {
+                place: (f32::from(local.x), f32::from(local.y)),
+                since: held.now.get(),
+            }));
+            held.at.set(Some(std::time::Instant::now()));
+        });
+    }
+}
+
+impl Default for RippleField {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// The same frame, keeping `retained` — the gap the ambient layer last drew a
 /// figure in, in panel pixels — while it is still in contention with the
 /// roomiest run the rows leave.
@@ -379,15 +531,27 @@ pub fn frame_retaining(
     fleet: FleetCounts,
     retained: Option<(f32, f32)>,
 ) -> Frame {
-    frame_retaining_in(w, h, seconds, bands, fleet, retained, None, Mood::default())
+    frame_retaining_in(
+        w,
+        h,
+        seconds,
+        bands,
+        fleet,
+        retained,
+        None,
+        Mood::default(),
+        None,
+    )
 }
 
 /// The same frame in the fixed `lane` gap a locked ambient lane gives, in panel
 /// pixels from the panel's top edge, rather than in the roomiest run the rows
-/// leave.
+/// leave, with `ripple` — a press on the panel still settling — flaring the
+/// nodes near it; one already settled, or placed outside the panel, draws the
+/// weather as it stands.
 #[allow(
     clippy::too_many_arguments,
-    reason = "2026-12-28: the frame's five inputs, the retained gap, the locked lane and the mood"
+    reason = "2026-12-30: the frame's five inputs, the retained gap, the locked lane, the mood and the press"
 )]
 pub fn frame_retaining_in(
     w: f32,
@@ -398,6 +562,7 @@ pub fn frame_retaining_in(
     retained: Option<(f32, f32)>,
     lane: Option<(f32, f32)>,
     mood: Mood,
+    ripple: Option<Ripple>,
 ) -> Frame {
     let stage = stage::stage_span_retaining_in(SPAN, w, h, bands, false, retained, lane);
     let mut frame = Frame {
@@ -436,7 +601,12 @@ pub fn frame_retaining_in(
     let unit = Unit::new(stage.scale_x, stage.scale_y, stage.span, stage.room);
     let mut g = G::new(0, w, seconds, CONTROL, stage, &mut frame.draws);
     g.mood = mood;
-    weather::plot(&mut g, unit, &placed);
+    let ripple = ripple.and_then(|ripple| {
+        let left = ripple.left(seconds);
+        let inside = (0. ..=w).contains(&ripple.place.0) && (0. ..=h).contains(&ripple.place.1);
+        (left > 0. && inside).then_some((ripple, left))
+    });
+    weather::plot(&mut g, unit, &placed, ripple);
     frame
 }
 

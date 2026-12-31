@@ -11,12 +11,14 @@
 //! The view fills the panel the rows sit in and lays the panel's own colour
 //! before the scene, because the rows paint over it: a scene has to read as the
 //! panel's light rather than as a picture on nothing. It makes no accessibility
-//! node, and the one style it takes the pointer with — the fleet garden — is
+//! node. One style takes the pointer over the gap — the fleet garden: it is
 //! handed a playfield of its own and the fleet the window's hosts report, so a
 //! hover draws this view again, a click opens the row a creature stands for, and
 //! a click in the gap nudges the creature under it or ripples where it landed.
-//! Every style is also handed the gap as the ambient gallery's click target, so
-//! a click on the empty space opens the gallery beside the sidebar.
+//! The fleet weather is handed a press of its own as well: a press anywhere on
+//! the panel ripples its field, with no hover and no hitbox. Every style is also
+//! handed the gap as the ambient gallery's click target, so a click on the empty
+//! space opens the gallery beside the sidebar.
 
 use crate::{sidebar::surroundings::Swell, window::SpaceportWindow};
 use gpui::{
@@ -33,6 +35,10 @@ pub(crate) struct AmbientView {
     /// dropped when this view draws again under a style that does not, so only
     /// the garden holds any of it.
     playfield: Option<ambient::garden::Playfield>,
+    /// The press the fleet weather takes anywhere on the panel: one ripple at a
+    /// time, made while the weather draws and dropped when this view draws a
+    /// style that does not take the pointer.
+    ripple: Option<ambient::fleet::RippleField>,
     /// The gap box as the ambient gallery's click target, made once and shared
     /// into every frame's layer from then on. Every style draws it; a style
     /// with no gap box registers no listener.
@@ -53,6 +59,7 @@ impl AmbientView {
         Self {
             window,
             playfield: None,
+            ripple: None,
             gap: None,
             drawn_fleet: None,
             load: Swell::default(),
@@ -112,6 +119,15 @@ impl AmbientView {
         self.playfield
             .as_ref()
             .and_then(ambient::garden::Playfield::released_at)
+    }
+
+    /// The ripple the fleet weather is still settling, for a test that presses
+    /// the panel: where it landed and the loop's second it did.
+    #[cfg(test)]
+    pub(crate) fn weather_ripple(&self) -> Option<ambient::fleet::Ripple> {
+        self.ripple
+            .as_ref()
+            .and_then(ambient::fleet::RippleField::ripple)
     }
 
     /// The cursor the gap offered the window on the last painted frame, for a
@@ -190,6 +206,14 @@ impl AmbientView {
         self.playfield = Some(playfield.clone());
         playfield
     }
+
+    /// The press the fleet weather keeps between frames, made once and shared
+    /// into the layer's pointer watch from then on.
+    fn ripple_field(&mut self) -> ambient::fleet::RippleField {
+        self.ripple
+            .get_or_insert_with(ambient::fleet::RippleField::new)
+            .clone()
+    }
 }
 
 impl Render for AmbientView {
@@ -212,6 +236,22 @@ impl Render for AmbientView {
             self.playfield = None;
         }
         let playfield = pointer_style.then(|| self.playfield(cx));
+        // The fleet weather is the one scene a press anywhere on the panel
+        // ripples, and no other style keeps a press across its frames.
+        let tap_style = self
+            .window
+            .read_with(cx, |view, _| {
+                ambient::fleet::draws(view.config.sidebar_style.ambient)
+            })
+            .unwrap_or(false);
+        // Under Reduce Motion GPUI holds the loop at its first second (delta
+        // 0), so a press would never age: the weather takes no ripple then at
+        // all and a press draws the held frame, as the un-pressed one does.
+        let reduced = cx.reduce_motion();
+        if !tap_style || reduced {
+            self.ripple = None;
+        }
+        let ripple = (tap_style && !reduced).then(|| self.ripple_field());
         let gap = self.gap_target(cx);
         let fleet = self
             .window
@@ -219,7 +259,7 @@ impl Render for AmbientView {
             .unwrap_or_default();
         // What `see_fleet` compares the fleet the window reports next against.
         self.drawn_fleet = Some(fleet.clone());
-        let fleet = if cx.reduce_motion() {
+        let fleet = if reduced {
             fleet.at_rest()
         } else {
             let load = self.load.toward(fleet.load(), crate::motion::now());
@@ -242,6 +282,7 @@ impl Render for AmbientView {
                         fleet,
                         &view.ambient_occupancy,
                         playfield,
+                        ripple,
                         Some(gap),
                     ))
                     .into_any_element()

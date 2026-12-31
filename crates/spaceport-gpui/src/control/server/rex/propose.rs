@@ -18,6 +18,9 @@ use std::sync::{Arc, Mutex, Weak};
 /// A dialog or menu holds the window, so a proposal has nothing to open into.
 const BUSY: &str = "A dialog is open in the window; close it first";
 
+/// A Core add still settling holds Add Device, so a proposal waits for it.
+const CORE_WAIT: &str = "A Core add is still settling; try again once it finishes";
+
 /// The proposed destination's wording when the app cannot report its answer.
 const FAILED: &str = "The Rex device proposal cannot be reported";
 
@@ -51,7 +54,7 @@ pub(super) fn serve(
             return incoming.respond(failed(&error.to_string(), Some(&target), None));
         }
     };
-    let handle = match window_for(caller, cx) {
+    let handle = match proposal_window(caller, cx) {
         Ok(handle) => handle,
         Err(response) => return incoming.respond(response),
     };
@@ -107,18 +110,13 @@ pub(super) fn serve(
                 deadline,
                 RexDevices::proposal_round(cx),
             );
+
             park(incoming, waiting, watches, cx);
         }
         Open::Free => {
             let round = RexDevices::proposal_round(cx);
-            let (done, ticket) = start_check(
-                cx,
-                window,
-                &target,
-                &label,
-                &expected_account,
-                &expected_host_id,
-            );
+            let (done, ticket) =
+                start_check(cx, &target, &label, &expected_account, &expected_host_id);
             let waiting = Waiting::verifying(
                 handle,
                 target,
@@ -134,6 +132,18 @@ pub(super) fn serve(
     }
 }
 
+/// The window a proposal acts in, or the response that refuses it: a Core add
+/// still settling holds Add Device, and without a window nothing is shown.
+fn proposal_window(
+    caller: &Caller,
+    cx: &mut App,
+) -> Result<WindowHandle<SpaceportWindow>, Response> {
+    if RexDevices::proposal_blocked(cx) {
+        return Err(Response::error(ErrorCode::WindowBusy, CORE_WAIT));
+    }
+    window_for(caller, cx)
+}
+
 /// Whether a window with this id is still open in the app.
 fn window_exists(cx: &App, window: WindowId) -> bool {
     cx.windows()
@@ -147,13 +157,11 @@ fn window_exists(cx: &App, window: WindowId) -> bool {
 /// to the question that settled it, not to this one.
 fn start_check(
     cx: &mut App,
-    window: WindowId,
     target: &str,
     label: &str,
     account: &str,
     host_id: &str,
 ) -> (Arc<Mutex<Option<RexProposalCheck>>>, Arc<()>) {
-    RexDevices::forget_settled_answer(cx, window, target, label, account, host_id);
     let done = Arc::new(Mutex::new(None));
     let ticket = Arc::new(());
     let job = {
@@ -244,6 +252,9 @@ struct Waiting {
     /// The proposal round this request started in: a record settled earlier is
     /// not taken for a sibling's answer.
     round: u64,
+    /// The round of the proposal this request is bound to, once it is showing:
+    /// its answers are read from that round only.
+    bound: u64,
     target: String,
     /// Keeps this request's check alive: the request that owns it is dropped
     /// when the caller hangs up or the wait ends, and the check stops.
@@ -278,6 +289,7 @@ impl Waiting {
             opening: true,
             opened: false,
             round,
+            bound: 0,
             target,
             _ticket: ticket,
             window: handle.window_id(),
@@ -304,6 +316,7 @@ impl Waiting {
             opening: false,
             opened: true,
             round,
+            bound: round,
             target,
             _ticket: Arc::new(()),
             window: handle.window_id(),
@@ -340,11 +353,15 @@ impl Waiting {
             }
         }
         if self.opened
-            && let Some(answer) = RexDevices::proposal_answer(cx, self.window, &self.target)
+            && let Some(answer) =
+                RexDevices::proposal_answer(cx, self.window, &self.target, self.bound)
         {
             return Some(self.settled(answer));
         }
-        if self.opened && self.handle.update(cx, |_, _, _| ()).is_err() {
+        if self.handle.update(cx, |_, _, _| ()).is_err() {
+            // A window that closed before the device was confirmed, or while
+            // it was still verifying, ends the request: the ticket drops and
+            // the check's dial stops with it.
             RexDevices::cancel_proposal_for(cx, self.window, &self.target);
             return Some(self.answer(
                 ProposeOutcome::Cancelled,
@@ -367,7 +384,7 @@ impl Waiting {
         // A request that joined a dialog whose proposal is gone waited on a
         // question nobody holds any more: it answers cancelled rather than
         // wait out its deadline for a form that closed long ago.
-        if self.opened && !RexDevices::proposal_held(cx, self.window, &self.target) {
+        if self.opened && !RexDevices::proposal_held(cx, self.window, &self.target, self.bound) {
             return Some(self.answer(
                 ProposeOutcome::Cancelled,
                 Some("The proposal ended before the person answered it".into()),
@@ -383,14 +400,18 @@ impl Waiting {
         if RexDevices::open_proposal_owner(cx).is_some_and(|owner| owner != self.window) {
             return Some(Response::error(ErrorCode::WindowBusy, BUSY));
         }
-        if let Some(answer) = RexDevices::matching_answer(
-            cx,
-            self.window,
-            &self.target,
-            &self.label,
-            &self.account,
-            &self.host_id,
-        ) {
+        // Only an answer another request reached after this one began is this
+        // question's: a record settled before it is not.
+        if RexDevices::proposal_round(cx) > self.round
+            && let Some(answer) = RexDevices::matching_answer(
+                cx,
+                self.window,
+                &self.target,
+                &self.label,
+                &self.account,
+                &self.host_id,
+            )
+        {
             return Some(self.settled(answer));
         }
         if matches!(
@@ -424,6 +445,7 @@ impl Waiting {
         match opened {
             Ok(true) => {
                 self.opened = true;
+                self.bound = RexDevices::proposal_round(cx);
                 None
             }
             Ok(false) => {

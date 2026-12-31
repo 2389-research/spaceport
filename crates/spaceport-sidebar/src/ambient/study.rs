@@ -294,6 +294,7 @@ pub fn frame_retaining_in(
             retained,
             lane,
             fleet.mood(),
+            None,
         ),
     }
 }

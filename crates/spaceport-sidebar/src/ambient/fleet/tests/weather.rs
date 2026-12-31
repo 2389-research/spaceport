@@ -469,6 +469,7 @@ fn a_locked_lane_is_the_weather_s_gap() {
         None,
         Some(lane),
         Mood::default(),
+        None,
     );
     assert_eq!((drawn.stage.top, drawn.stage.bottom), lane);
     assert!(drawn.draws.len() > 1, "the lane drew nothing");
@@ -548,4 +549,248 @@ fn the_ground_moves_without_a_jump() {
         };
         assert!((at(k + 1) - at(k)).abs() < 1., "{k}");
     }
+}
+
+/// A press inside the gap flares the nodes near it and settles: at the press
+/// the frame differs from the un-rippled one, and by the ripple's decay it is
+/// the weather as it stands again.
+#[test]
+fn a_press_inside_the_gap_flares_the_field_and_settles() {
+    let fleet = counted(2, 40, 14, 8, 0);
+    let since = 2.;
+    let plain = frame(W, H, since, BANDS, fleet);
+    let clip = plain.clip();
+    let pressed = |place: (f32, f32), seconds: f32| {
+        frame_retaining_in(
+            W,
+            H,
+            seconds,
+            BANDS,
+            fleet,
+            None,
+            None,
+            Mood::default(),
+            Some(Ripple { place, since }),
+        )
+    };
+    // A press somewhere inside the gap changes what the field draws.
+    let mut found = None;
+    for x in 0..8 {
+        for y in 0..8 {
+            let place = (
+                clip.x + clip.w * (x as f32 + 0.5) / 8.,
+                clip.y + clip.h * (y as f32 + 0.5) / 8.,
+            );
+            if pressed(place, since) != plain {
+                found = Some(place);
+                break;
+            }
+        }
+        if found.is_some() {
+            break;
+        }
+    }
+    let place = found.expect("a press inside the gap changed nothing");
+    // At the press the ripple is whole; by its decay the frame is the weather
+    // as it stands.
+    let ripple = Ripple { place, since };
+    assert_eq!(ripple.left(since), 1., "{place:?}");
+    assert!(
+        ripple.left(since + RIPPLE_SETTLE / 2.) > 0.,
+        "{place:?}: half-way through the decay the ripple was spent"
+    );
+    // Half-way through the decay the drawn frame still differs from the
+    // un-rippled one, not only the scalar share: the flare reaches the frame.
+    let mid = since + RIPPLE_SETTLE / 2.;
+    assert_ne!(
+        pressed(place, mid),
+        frame(W, H, mid, BANDS, fleet),
+        "the ripple drew nothing half-way through its decay at {place:?}"
+    );
+    let settled = since + RIPPLE_SETTLE;
+    assert_eq!(ripple.left(settled), 0., "{place:?}");
+    let after = pressed(place, settled);
+    assert_eq!(
+        after,
+        frame(W, H, settled, BANDS, fleet),
+        "a settled ripple still drew at {place:?}"
+    );
+}
+
+/// A press exactly [`RIPPLE_REACH`] away from a node leaves it as dark as the
+/// weather left it; one pixel nearer still lifts it. An empty fleet has no node
+/// to flare, and a panel whose rows leave no gap draws nothing past its floor,
+/// so a press on either draws the field as it stands.
+#[test]
+fn a_press_at_the_reach_changes_nothing_and_a_nearer_one_does() {
+    let gain = |away: f32| crate::ambient::fleet::weather::ripple_gain(away, 1.);
+    assert!(
+        (gain(0.) - RIPPLE_FLARE).abs() < 1e-6,
+        "the press itself: {:?}",
+        gain(0.)
+    );
+    assert_eq!(gain(RIPPLE_REACH), 0., "exactly one reach away");
+    assert_eq!(gain(RIPPLE_REACH + 1.), 0., "past the reach");
+    assert!(gain(RIPPLE_REACH - 1.) > 0., "just inside the reach");
+    assert_eq!(gain(0.), RIPPLE_FLARE);
+    assert_eq!(crate::ambient::fleet::weather::ripple_gain(0., 0.), 0.);
+
+    let since = 2.;
+    let ripple = Ripple {
+        place: (W / 2., H / 2.),
+        since,
+    };
+    // No agent is counted, so the floor is the whole frame.
+    let empty = counted(0, 0, 0, 0, 0);
+    assert_eq!(
+        frame_retaining_in(
+            W,
+            H,
+            since,
+            BANDS,
+            empty,
+            None,
+            None,
+            Mood::default(),
+            Some(ripple),
+        ),
+        frame(W, H, since, BANDS, empty),
+        "a press over an empty fleet drew"
+    );
+    // The rows take the whole panel: no gap, so no figure and no flare.
+    let full = counted(1, 1, 1, 1, 1);
+    let filled = &[(0., H)];
+    assert_eq!(
+        frame_retaining_in(
+            W,
+            H,
+            since,
+            filled,
+            full,
+            None,
+            None,
+            Mood::default(),
+            Some(ripple),
+        ),
+        frame(W, H, since, filled, full),
+        "a press with no gap drew"
+    );
+}
+
+/// A press outside the panel is the window's, not the field's: the frame is the
+/// weather as it stands wherever the press landed.
+#[test]
+fn a_press_outside_the_panel_changes_nothing() {
+    let fleet = counted(2, 2, 2, 1, 0);
+    let since = 2.;
+    let plain = frame(W, H, since, BANDS, fleet);
+    for place in [
+        (-4., H / 2.),
+        (W + 4., H / 2.),
+        (W / 2., -4.),
+        (W / 2., H + 4.),
+        (-400., -400.),
+    ] {
+        let drawn = frame_retaining_in(
+            W,
+            H,
+            since,
+            BANDS,
+            fleet,
+            None,
+            None,
+            Mood::default(),
+            Some(Ripple { place, since }),
+        );
+        assert_eq!(drawn, plain, "a press outside the panel at {place:?} drew");
+    }
+}
+
+/// Slow Animations stretches the ripple's decay with the loop it is read
+/// against: the decay is in loop seconds, and the loop's own animation is ten
+/// times longer while the switch is on.
+#[test]
+fn slow_motion_stretches_the_ripple_decay() {
+    let ripple = Ripple {
+        place: (W / 2., H / 2.),
+        since: 2.,
+    };
+    assert_eq!(ripple.left(2.), 1., "a fresh press is whole");
+    assert_eq!(
+        ripple.left(2. + RIPPLE_SETTLE),
+        0.,
+        "a press past its decay is spent"
+    );
+    spaceport_motion::set_slow(false);
+    let plain = crate::ambient::animation().duration;
+    spaceport_motion::set_slow(true);
+    let slow = crate::ambient::animation().duration;
+    spaceport_motion::set_slow(false);
+    assert_eq!(
+        slow,
+        plain * 10,
+        "Slow Animations did not stretch the loop the ripple decays on"
+    );
+}
+
+/// A press just before the loop wraps is still young just after it, a spent
+/// press is dropped so the wrap cannot draw it a second time, and a second
+/// press replaces the first.
+#[test]
+fn a_wrapped_press_stays_young_and_a_spent_one_is_dropped() {
+    let ripple = Ripple {
+        place: (W / 2., H / 2.),
+        since: LOOP - 0.25,
+    };
+    let young = ripple.left(0.25);
+    assert!(
+        (young - (1. - 0.5 / RIPPLE_SETTLE)).abs() < 1e-6,
+        "a press across the wrap aged out: {young}"
+    );
+    let field = RippleField::new();
+    field.ripple.set(Some(ripple));
+    field.settle(0.25);
+    assert_eq!(field.ripple(), Some(ripple), "a young press was dropped");
+    field.settle(0.25 + RIPPLE_SETTLE);
+    assert_eq!(field.ripple(), None, "a spent press stayed for the wrap");
+    let second = Ripple {
+        place: (10., 20.),
+        since: 5.,
+    };
+    field.ripple.set(Some(ripple));
+    field.ripple.set(Some(second));
+    assert_eq!(
+        field.ripple(),
+        Some(second),
+        "a later press did not replace the first"
+    );
+}
+
+/// A painting gap about a loop long wraps the loop's second back into the young
+/// half: the wall the press landed at has long passed its decay and drops it,
+/// so the same press is not drawn a second time.
+#[test]
+fn a_spent_press_is_not_replayed_after_the_loop_wraps() {
+    let field = RippleField::new();
+    let ripple = Ripple {
+        place: (W / 2., H / 2.),
+        since: 2.,
+    };
+    field.ripple.set(Some(ripple));
+    // The press landed a loop and a quarter ago; no frame painted since.
+    field.at.set(Some(
+        std::time::Instant::now() - std::time::Duration::from_secs_f32(LOOP + 0.25),
+    ));
+    // The loop's second wrapped back to just after the press.
+    field.settle(2.05);
+    assert_eq!(
+        field.ripple(),
+        None,
+        "a spent press replayed after the loop wrapped"
+    );
+    // A press that landed a moment ago is kept by the same check.
+    field.ripple.set(Some(ripple));
+    field.at.set(Some(std::time::Instant::now()));
+    field.settle(2.05);
+    assert_eq!(field.ripple(), Some(ripple), "a fresh press was dropped");
 }

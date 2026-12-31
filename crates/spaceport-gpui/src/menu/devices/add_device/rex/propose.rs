@@ -36,6 +36,9 @@ pub(crate) struct Proposal {
     pub(crate) outcome: Option<Answer>,
     /// The window whose Add Device form holds this question.
     pub(crate) owner: WindowId,
+    /// The round this question was put in. Each new proposal takes the next
+    /// one, so a request bound to a round never reads another's answer.
+    pub(crate) round: u64,
     pub(crate) target: String,
 }
 
@@ -88,10 +91,16 @@ impl Devices {
 
     /// What the person has done with the proposal for `target` in `owner`,
     /// once the dialog has their answer. A request that joined the open
-    /// dialog reads the same answer as the one that opened it.
-    pub(crate) fn proposal_answer(cx: &App, owner: WindowId, target: &str) -> Option<Answer> {
+    /// dialog reads the same answer as the one that opened it; a request bound
+    /// to another round reads nothing, because the record is another question.
+    pub(crate) fn proposal_answer(
+        cx: &App,
+        owner: WindowId,
+        target: &str,
+        round: u64,
+    ) -> Option<Answer> {
         let proposal = cx.try_global::<Self>()?.proposal.as_ref()?;
-        (proposal.owner == owner && proposal.target == target)
+        (proposal.owner == owner && proposal.target == target && proposal.round == round)
             .then(|| proposal.outcome.clone())
             .flatten()
     }
@@ -134,13 +143,22 @@ impl Devices {
             .map_or(0, |devices| devices.proposal_rounds)
     }
 
-    /// Whether this window still holds a proposal for `target`, answered or
-    /// open: a request that joined the dialog reads this to tell a question
-    /// that ended from one that is still being asked.
-    pub(crate) fn proposal_held(cx: &App, owner: WindowId, target: &str) -> bool {
+    /// Whether a Core add still waiting for its outcome holds Add Device, so a
+    /// proposal cannot be shown there now.
+    pub(crate) fn proposal_blocked(cx: &App) -> bool {
+        cx.try_global::<super::super::core::Gate>()
+            .is_some_and(|gate| !matches!(gate.state(), super::super::core::State::Idle))
+    }
+
+    /// Whether this window still holds the proposal for `target` in `round`,
+    /// answered or open: a request bound to that round reads this to tell the
+    /// question it joined from one that ended or was replaced.
+    pub(crate) fn proposal_held(cx: &App, owner: WindowId, target: &str, round: u64) -> bool {
         cx.try_global::<Self>()
             .and_then(|devices| devices.proposal.as_ref())
-            .is_some_and(|proposal| proposal.owner == owner && proposal.target == target)
+            .is_some_and(|proposal| {
+                proposal.owner == owner && proposal.target == target && proposal.round == round
+            })
     }
 
     /// Records the saved record an add finished with as the proposal's
@@ -200,32 +218,6 @@ impl Devices {
         }
         cx.global_mut::<Self>().cancel_open_proposal(owner, None);
     }
-
-    /// Drops the answer a settled proposal left when a fresh request for the
-    /// same destination asks again, so it is not answered from a question it
-    /// took no part in.
-    pub(crate) fn forget_settled_answer(
-        cx: &mut App,
-        owner: WindowId,
-        target: &str,
-        label: &str,
-        account: &str,
-        host_id: &str,
-    ) {
-        let stale = cx.try_global::<Self>().is_some_and(|devices| {
-            devices.proposal.as_ref().is_some_and(|proposal| {
-                proposal.owner == owner
-                    && proposal.outcome.is_some()
-                    && proposal.target == target
-                    && proposal.label == label
-                    && proposal.account == account
-                    && proposal.host_id == host_id
-            })
-        });
-        if stale {
-            cx.global_mut::<Self>().proposal = None;
-        }
-    }
 }
 
 /// The identity the open proposal for this add expects the address to answer
@@ -283,6 +275,20 @@ pub(super) fn approved(
     })
 }
 
+/// Test seam: puts a Core add in flight, so a proposal that arrives now finds
+/// Add Device held.
+#[cfg(test)]
+impl Devices {
+    pub(crate) fn hold_for_core_add(cx: &mut App) {
+        use super::super::core::{Gate, Request};
+        Gate::install(cx);
+        let Some(request) = Request::new("core@host", "", "") else {
+            return;
+        };
+        let _ = cx.global::<Gate>().begin(request);
+    }
+}
+
 impl SpaceportWindow {
     /// Show the Add Device form for a verified SSH target a local caller
     /// proposed. The verified address and label are filled in for the person
@@ -312,10 +318,7 @@ impl SpaceportWindow {
         }
         // A form waiting for a Core add to settle is not a page a proposal may
         // replace: the pending Core add would be hidden behind it.
-        if cx
-            .try_global::<super::super::core::Gate>()
-            .is_some_and(|gate| !matches!(gate.state(), super::super::core::State::Idle))
-        {
+        if Devices::proposal_blocked(cx) {
             return false;
         }
         if self.menu.page.is_some() {
@@ -356,6 +359,7 @@ impl SpaceportWindow {
                 label: label.to_owned(),
                 outcome: None,
                 owner,
+                round: devices.proposal_rounds,
                 target: target.to_owned(),
             });
         }
