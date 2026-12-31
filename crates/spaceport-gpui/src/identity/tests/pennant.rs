@@ -85,6 +85,35 @@ fn on_plate(points: &[(f32, f32)]) -> bool {
         .all(|&(x, y)| pennant::inside_plate(x, y, pennant::CANVAS_WIDTH, pennant::CANVAS_HEIGHT))
 }
 
+/// Whether `(x, y)` is inside the closed polygon `points`, by ray casting.
+fn inside_polygon(points: &[(f32, f32)], (x, y): (f32, f32)) -> bool {
+    let mut inside = false;
+    for (index, &(x0, y0)) in points.iter().enumerate() {
+        let (x1, y1) = points[(index + 1) % points.len()];
+        if (y0 > y) != (y1 > y) && x < (x1 - x0) * (y - y0) / (y1 - y0) + x0 {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+/// Whether every point along every edge of `points` is inside the notched
+/// plate: a vertex check alone misses an edge that crosses the cut.
+fn edges_inside(points: &[(f32, f32)]) -> bool {
+    points.iter().enumerate().all(|(index, &from)| {
+        let to = points[(index + 1) % points.len()];
+        (0..=16).all(|step| {
+            let t = step as f32 / 16.;
+            pennant::inside_plate(
+                from.0 + (to.0 - from.0) * t,
+                from.1 + (to.1 - from.1) * t,
+                pennant::CANVAS_WIDTH,
+                pennant::CANVAS_HEIGHT,
+            )
+        })
+    })
+}
+
 #[test]
 fn the_pennant_sheet_fixture_is_row_one_at_treatment_six() {
     let fixture = &fixtures::FIXTURES[FIRST];
@@ -237,9 +266,16 @@ fn the_flag_pieces_pin_the_cloth_the_checks_the_seam_and_the_strip() {
         (seam_right - pennant::FIELD_WIDTH).abs() < 1e-3,
         "{seam_right}"
     );
-    // Every shape stays inside the notched plate the canvas draws in.
-    for piece in &pieces {
-        assert!(on_plate(&piece.points), "{piece:?}");
+    // Cut to the plate's notched shape, every piece stays inside it — every
+    // vertex and every point along every edge, not the vertices alone.
+    for piece in &pennant::pieces(1, 0) {
+        let parts =
+            pennant::cut_plate(&piece.points, pennant::CANVAS_WIDTH, pennant::CANVAS_HEIGHT);
+        assert!(!parts.is_empty(), "{piece:?}");
+        for part in &parts {
+            assert!(on_plate(part), "{part:?}");
+            assert!(edges_inside(part), "{part:?} crosses the notch");
+        }
     }
 }
 
@@ -317,18 +353,50 @@ fn each_cut_selects_its_own_division() {
 }
 
 #[test]
+fn the_cut_keeps_the_notch_out_of_every_shape_it_cuts() {
+    // The bug the reviewers caught: a clip that interpolates across the notch's
+    // kink painted the removed flag tail. No cut piece may cover a point in
+    // the notch, and the cloth past it must be covered.
+    let cloth = pennant::pieces(1, 0)
+        .into_iter()
+        .next()
+        .expect("the cloth leads")
+        .points;
+    let parts = pennant::cut_plate(&cloth, pennant::CANVAS_WIDTH, pennant::CANVAS_HEIGHT);
+    let covered = |point: (f32, f32)| parts.iter().any(|part| inside_polygon(part, point));
+    for notch in [
+        (0.5, 54.),
+        (4., 54.),
+        (9.5, 54.),
+        (18.5, 54.),
+        (2., 30.),
+        (1., 80.),
+    ] {
+        assert!(!covered(notch), "the notch at {notch:?} was painted");
+    }
+    assert!(covered((20., 54.)), "the cloth past the notch went missing");
+    assert!(covered((30., 0.)), "the cloth's top row went missing");
+    assert!(covered((30., 100.)), "the cloth's bottom rows went missing");
+    // A plate grown for larger text cuts against its own taller notch: at its
+    // mid height the notch is 5% of the width, and the flag's cloth (which
+    // keeps the sheet's 89 px height) still stops inside it.
+    let tall = pennant::cut_plate(&cloth, 340., 133.);
+    assert!(!tall.iter().any(|part| inside_polygon(part, (3., 66.5))));
+    assert!(tall.iter().any(|part| inside_polygon(part, (20., 66.5))));
+}
+
+#[test]
 fn the_plate_outline_has_the_flag_tail_cut_into_its_left_edge() {
-    let plate = pennant::plate_points();
+    // The sheet's own 380 x 108 canvas, and a plate grown for larger text: the
+    // notch is 5% of the width, deepest at that plate's mid height.
+    let plate = pennant::plate_outline(380., 108.);
     assert_eq!(plate.len(), 5);
-    assert_eq!(
-        plate[4],
-        (
-            pennant::CANVAS_WIDTH * pennant::NOTCH_SHARE,
-            pennant::NOTCH_Y
-        )
-    );
-    assert_eq!(plate[4].0, 19.);
-    assert_eq!(plate[4].1, 54.);
+    assert_eq!(plate[4], (19., 54.));
+    let grown = pennant::plate_outline(340., 133.);
+    assert_eq!(grown.len(), 5);
+    assert!((grown[4].0 - 17.).abs() < 1e-4);
+    assert!((grown[4].1 - 66.5).abs() < 1e-4);
+    assert_eq!(grown[2], (340., 133.));
     // Twenty sheet units in are on the plate at every height; four are not,
     // at mid height.
     assert!(pennant::inside_plate(20., 0., 380., 108.));

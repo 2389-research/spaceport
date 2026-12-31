@@ -133,9 +133,6 @@ pub(crate) const STRIP_WIDTH: f32 = 4.;
 /// The flag tail's notch: 5% of the plate width, at mid height (the Atlas
 /// `.t5` clip-path).
 pub(crate) const NOTCH_SHARE: f32 = 0.05;
-/// Where the notch bites deepest, down the canvas: mid height.
-pub(crate) const NOTCH_Y: f32 = CANVAS_HEIGHT / 2.;
-
 /// The cloth's sheen: the span it crosses in sheet units, the rate it drifts
 /// at in radians a second, the bands it is laid in and the gradient's peak and
 /// trough alpha out of 255 (PRD §31; the sheet's `#0001 → #ffffff44 → #0002`).
@@ -242,18 +239,6 @@ pub(crate) fn clamped_cut(cut: u8) -> u8 {
     if cut < CUTS { cut } else { 0 }
 }
 
-/// The plate's outline in the sheet's canvas: the 380 × 108 rectangle with the
-/// flag tail cut out of its left edge.
-pub(crate) fn plate_points() -> Vec<(f32, f32)> {
-    vec![
-        (0., 0.),
-        (CANVAS_WIDTH, 0.),
-        (CANVAS_WIDTH, CANVAS_HEIGHT),
-        (0., CANVAS_HEIGHT),
-        (CANVAS_WIDTH * NOTCH_SHARE, NOTCH_Y),
-    ]
-}
-
 /// `points` cut to the half-plane where `keep(x, y) >= 0`, by the plain
 /// Sutherland–Hodgman walk.
 fn clip(points: &[(f32, f32)], keep: impl Fn(f32, f32) -> f32) -> Vec<(f32, f32)> {
@@ -281,22 +266,63 @@ fn clip(points: &[(f32, f32)], keep: impl Fn(f32, f32) -> f32) -> Vec<(f32, f32)
     out
 }
 
-/// `points` cut to the plate's notched shape: one polygon on the quiet side of
-/// the notch, and one in the tail's own wedge, which together cover the shape
-/// without overlapping (so a translucent band and an opaque fill both draw
-/// once).
-pub(crate) fn on_plate(points: &[(f32, f32)]) -> Vec<Vec<(f32, f32)>> {
-    // The removed tail is where the canvas is left of both notch lines; the
-    // kept shape is everything else.
-    let reach = CANVAS_WIDTH * NOTCH_SHARE;
-    let first = |x: f32, y: f32| reach * (y / NOTCH_Y).min(1.) - x;
-    let second = |x: f32, y: f32| reach * (1. - (y - NOTCH_Y).abs() / NOTCH_Y) - x;
-    let quiet = clip(points, |x, y| -first(x, y));
-    let tail = clip(&clip(points, first), |x, y| -second(x, y));
-    [quiet, tail]
-        .into_iter()
-        .filter(|part| part.len() >= 3)
-        .collect()
+/// The plate's outline in its own pixels: the rectangle `width` × `height`
+/// with the flag tail notched out of its left edge (PRD §31; the Atlas `.t5`
+/// clip-path polygon). The notch is deepest at mid height, where it reaches
+/// [`NOTCH_SHARE`] of the width.
+pub(crate) fn plate_outline(width: f32, height: f32) -> Vec<(f32, f32)> {
+    vec![
+        (0., 0.),
+        (width, 0.),
+        (width, height),
+        (0., height),
+        (width * NOTCH_SHARE, height / 2.),
+    ]
+}
+
+/// `points`, in a `width` × `height` plate's own pixels, cut to the plate's
+/// notched shape as disjoint pieces. The notch boundary has a kink at mid
+/// height, so the polygon is split there first and each half is one straight
+/// half-plane clip: the plate's side of the boundary line, never the notch.
+pub(crate) fn cut_plate(points: &[(f32, f32)], width: f32, height: f32) -> Vec<Vec<(f32, f32)>> {
+    let reach = width * NOTCH_SHARE;
+    let half = (height / 2.).max(f32::EPSILON);
+    let mut pieces = Vec::new();
+    // Top half: the notch line runs from (0, 0) to (reach, half), so the plate
+    // is where x >= reach * y / half. Bottom half: from (reach, half) to
+    // (0, height), so it is where x >= reach * (height - y) / half.
+    let halves = [
+        (clip(points, |_, y| half - y), true),
+        (clip(points, |_, y| y - half), false),
+    ];
+    for (part, top) in halves {
+        if part.len() < 3 {
+            continue;
+        }
+        let edge = move |x: f32, y: f32| -> f32 {
+            if top {
+                x - reach * y / half
+            } else {
+                x - reach * (height - y) / half
+            }
+        };
+        let quiet = clip(&part, edge);
+        if quiet.len() >= 3 && area(&quiet) > 1e-3 {
+            pieces.push(quiet);
+        }
+    }
+    pieces
+}
+
+/// The area of `points` by the shoelace formula: a clip that only grazes a
+/// line leaves a sliver of zero area behind, and nothing draws that.
+fn area(points: &[(f32, f32)]) -> f32 {
+    let mut doubled = 0.;
+    for (index, &(x0, y0)) in points.iter().enumerate() {
+        let (x1, y1) = points[(index + 1) % points.len()];
+        doubled += x0 * y1 - x1 * y0;
+    }
+    doubled.abs() / 2.
 }
 
 /// A disk of radius `radius` around `(cx, cy)` as a polygon, in the sheet's
@@ -402,7 +428,8 @@ pub(crate) fn division(cut: u8) -> Vec<(Wear, Vec<(f32, f32)>)> {
 }
 
 /// The flag in the sheet's canvas, in draw order: the cloth, the charge, the
-/// division, the seam and the strip, each cut to the plate's notched shape.
+/// division, the seam and the strip. The drawing cuts them to the plate's
+/// notched shape with [`cut_plate`], in the plate's own pixels.
 pub(crate) fn pieces(form: u8, cut: u8) -> Vec<Piece> {
     let mut drawn: Vec<(Wear, Vec<(f32, f32)>)> =
         vec![(Wear::Cloth, rect(0., 0., FIELD_WIDTH, FIELD_HEIGHT))];
@@ -415,11 +442,7 @@ pub(crate) fn pieces(form: u8, cut: u8) -> Vec<Piece> {
     ));
     drawn
         .into_iter()
-        .flat_map(|(wear, points)| {
-            on_plate(&points)
-                .into_iter()
-                .map(move |points| Piece { wear, points })
-        })
+        .map(|(wear, points)| Piece { wear, points })
         .collect()
 }
 
@@ -575,7 +598,7 @@ pub(crate) fn phase(animates: bool) -> f32 {
 
 /// Whether `(x, y)` of a `width` × `height` plate is inside its notched shape:
 /// the 5% flag tail cut into the left edge (PRD §31). The proofs read it; the
-/// drawing cuts the shapes themselves with [`on_plate`].
+/// drawing cuts the shapes themselves with [`cut_plate`].
 #[cfg(test)]
 pub(crate) fn inside_plate(x: f32, y: f32, width: f32, height: f32) -> bool {
     if x < 0. || y < 0. || x > width || y > height {
@@ -588,54 +611,41 @@ pub(crate) fn inside_plate(x: f32, y: f32, width: f32, height: f32) -> bool {
     x >= depth
 }
 
-/// Everything one plate's canvas paints, as plain data: the form `F`, the cut
-/// `C`, the sheen's phase and the shapes `F` and `C` resolve.
+/// Everything one plate's canvas paints besides the plate itself: the flag's
+/// shapes and the sheen's bands, both empty where the workspace holds every
+/// slot and there is no form or cut to draw (H-06).
 #[derive(Clone, Debug)]
 struct Sketch {
-    /// The plate's density: the flag cloth or the tab's miniature.
-    density: Density,
-    /// Where the flag stands in the plate.
-    frame: Frame,
-    /// The flag's shapes, cut to the plate's notched shape.
+    /// The flag's shapes, in the sheet's canvas, in draw order.
     pieces: Vec<Piece>,
     /// The sheen's bands; empty in the folded tab, which draws no sheen.
     bands: Vec<Band>,
 }
 
-/// Where the flag's canvas stands for `placement`, from the canvas's own
-/// origin: the canvas is pinned to the destination mask, so the frame never
-/// follows the handoff's moving clip (MT-01).
-pub(crate) fn frame_of(placement: &Placement, metrics: Metrics) -> Frame {
-    match placement.display.density {
-        Density::Expanded => {
-            let rect = placement.rect;
-            Frame::expanded(Rect::new(0., 0., rect.width(), rect.height()))
-        }
-        Density::Tab => Frame::tab(metrics),
-    }
-}
-
-/// The scene one plate draws from `ink`, or `None` where the workspace holds
-/// every slot and there is no form or cut to draw (H-06).
-fn sketch(placement: &Placement, metrics: Metrics, ink: &Ink<'_>) -> Option<Sketch> {
+/// The scene one plate draws from `ink`. A workspace that holds every slot
+/// keeps the plate and its words and draws no flag (H-06).
+fn sketch(placement: &Placement, ink: &Ink<'_>) -> Sketch {
     let display = &placement.display;
-    let inputs = display.commit.art.inputs?;
-    let frame = frame_of(placement, metrics);
+    let Some(inputs) = display.commit.art.inputs else {
+        return Sketch {
+            pieces: Vec::new(),
+            bands: Vec::new(),
+        };
+    };
     let phase = phase(ink.animates);
-    Some(Sketch {
-        density: display.density,
-        frame,
+    Sketch {
         bands: match display.density {
             Density::Expanded => sheen(phase),
             Density::Tab => Vec::new(),
         },
         pieces: pieces(inputs.form, inputs.cut),
-    })
+    }
 }
 
 /// The Pennant body inside `paint::badge`'s plate: the flag's canvas covering
-/// the plate (or the tab's 26 px art box), and the words in the column the
-/// lead leaves.
+/// the plate (or the tab's 26 px flag box), and the words in the column the
+/// lead leaves. The expanded plate's own notched outline is drawn here, so it
+/// is drawn whether or not the workspace gave the plate a flag to fly.
 pub(crate) fn body(
     placement: &Placement,
     metrics: Metrics,
@@ -643,30 +653,65 @@ pub(crate) fn body(
     ink: &Ink<'_>,
     plate: Rect,
 ) -> AnyElement {
-    // The mask is the canvas in the window's coordinates; the badge's 1 px
+    let display = &placement.display;
+    let scene = sketch(placement, ink);
+    let art = match display.density {
+        Density::Expanded => expanded_art(scene, reading),
+        Density::Tab => tab_art(placement, plate, scene, reading),
+    };
+    div()
+        .child(art)
+        .child(words(placement, metrics, reading, ink, plate))
+        .into_any_element()
+}
+
+/// The expanded plate's canvas: the notched plate itself, filled with the
+/// reading's ground and stroked once in its edge, then the flag's shapes and
+/// the sheen's bands cut to that shape (PRD §31).
+fn expanded_art(scene: Sketch, reading: Reading) -> AnyElement {
+    div()
+        .debug_selector(|| "identity-pennant".into())
+        .absolute()
+        .size_full()
+        .child(
+            canvas(
+                |_, _, _| (),
+                move |bounds, _, window, _| paint_expanded(bounds, window, &scene, reading),
+            )
+            .absolute()
+            .size_full(),
+        )
+        .into_any_element()
+}
+
+/// The folded tab's 26 px flag box, at the tab's leading inset, under
+/// `identity-pennant`. The plate behind it is the badge's own rounded box.
+fn tab_art(placement: &Placement, plate: Rect, scene: Sketch, reading: Reading) -> AnyElement {
+    // The mask is the art box in the window's coordinates; the badge's 1 px
     // border shifts every child inward by that pixel, so the element subtracts
-    // it to sit exactly on the canvas the measure step returned.
+    // it to sit exactly on the box the measure step returned.
     let mask = Rect::new(
         placement.mask.left - plate.left - BORDER,
         placement.mask.top - plate.top - BORDER,
         placement.mask.width(),
         placement.mask.height(),
     );
-    let box_ = div()
-        .debug_selector(|| "identity-mark".into())
+    div()
+        .debug_selector(|| "identity-pennant".into())
         .absolute()
         .left(px(mask.left))
         .top(px(mask.top))
         .w(px(mask.width()))
         .h(px(mask.height()))
-        .overflow_hidden();
-    let box_ = match sketch(placement, metrics, ink) {
-        Some(scene) => box_.child(flag(scene, reading)),
-        None => box_,
-    };
-    div()
-        .child(box_)
-        .child(words(placement, metrics, reading, ink, plate))
+        .overflow_hidden()
+        .child(
+            canvas(
+                |_, _, _| (),
+                move |bounds, _, window, _| paint_tab(bounds, window, &scene, reading),
+            )
+            .absolute()
+            .size_full(),
+        )
         .into_any_element()
 }
 
@@ -718,36 +763,24 @@ fn words(
 }
 
 /// The expanded plate's project line: the configured project face at
-/// [`PROJECT_SCALE`] the body size, at the bold weight the measure step shapes
-/// it in, so the fitted room and the painted words agree (PRD §31).
+/// [`PROJECT_SCALE`] the body size, at the semibold weight the measure step
+/// shapes it in, so the fitted room and the painted words agree (PRD §31).
 fn project_line(project: &str, reading: Reading, ink: &Ink<'_>) -> AnyElement {
     div()
         .debug_selector(|| "identity-project".into())
         .flex_none()
         .text_size(px(Style::Pennant.project_size(ink.text_size)))
         .text_font(ink.project)
-        .font_weight(FontWeight::BOLD)
+        .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(reading.text))
         .whitespace_nowrap()
         .child(crate::sidebar::label_text(project))
         .into_any_element()
 }
 
-/// The flag's canvas inside the mask box, under `identity-pennant`.
-fn flag(scene: Sketch, reading: Reading) -> AnyElement {
-    div()
-        .debug_selector(|| "identity-pennant".into())
-        .absolute()
-        .size_full()
-        .child(
-            canvas(
-                |_, _, _| (),
-                move |bounds, _, window, _| paint(bounds, window, &scene, reading),
-            )
-            .absolute()
-            .size_full(),
-        )
-        .into_any_element()
+/// `points` in the window's pixels, shifted by the canvas origin.
+fn shift(points: &[(f32, f32)], ox: f32, oy: f32) -> Vec<(f32, f32)> {
+    points.iter().map(|&(x, y)| (ox + x, oy + y)).collect()
 }
 
 /// Fills `points` — already in the window's pixels — with `colour`.
@@ -767,6 +800,27 @@ fn fill(window: &mut Window, points: &[(f32, f32)], colour: u32) {
     builder.close();
     if let Ok(path) = builder.build() {
         window.paint_path(path, rgb(colour));
+    }
+}
+
+/// Fills `points` — already in the window's pixels — with a colour whose low
+/// byte is its alpha.
+fn fill_alpha(window: &mut Window, points: &[(f32, f32)], colour: u32) {
+    if points.len() < 3 {
+        return;
+    }
+    let mut builder = PathBuilder::fill();
+    for (index, &(x, y)) in points.iter().enumerate() {
+        let to = point(px(x), px(y));
+        if index == 0 {
+            builder.move_to(to);
+        } else {
+            builder.line_to(to);
+        }
+    }
+    builder.close();
+    if let Ok(path) = builder.build() {
+        window.paint_path(path, rgba(colour));
     }
 }
 
@@ -790,59 +844,57 @@ fn stroke(window: &mut Window, points: &[(f32, f32)], colour: u32, width: f32) {
     }
 }
 
-/// Paints the flag: the plate's own shape first when this density draws it,
-/// then the cloth, the charge, the division, the seam, the strip and the
-/// sheen's bands (PRD §31).
-fn paint(bounds: Bounds<Pixels>, window: &mut Window, scene: &Sketch, reading: Reading) {
+/// Paints the expanded plate: its notched outline at the plate's measured
+/// size, then the flag's shapes cut to that outline, then the sheen's bands
+/// (PRD §31).
+fn paint_expanded(bounds: Bounds<Pixels>, window: &mut Window, scene: &Sketch, reading: Reading) {
     let (ox, oy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
-    let frame = scene.frame.at(ox, oy);
-    let place = |points: &[(f32, f32)]| -> Vec<(f32, f32)> {
-        points.iter().map(|&(x, y)| frame.point(x, y)).collect()
-    };
-    if scene.density == Density::Expanded {
-        // The plate a badge with corners cannot draw: square corners and the
-        // flag tail's notch, filled with the reading's ground and stroked once
-        // in its edge.
-        let plate = place(&plate_points());
-        fill(window, &plate, reading.ground);
-        stroke(window, &plate, reading.edge, BORDER);
+    let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+    let outline = shift(&plate_outline(width, height), ox, oy);
+    fill(window, &outline, reading.ground);
+    stroke(window, &outline, reading.edge, BORDER);
+    if scene.pieces.is_empty() {
+        return;
     }
+    // The flag keeps the sheet's own vertical scale inside the plate's width,
+    // so a plate grown for larger text shows more plate below the flag rather
+    // than a taller flag; the cut follows the plate's measured outline.
+    let frame = Frame::expanded(Rect::new(0., 0., width, height));
     for piece in &scene.pieces {
+        let drawn: Vec<(f32, f32)> = piece
+            .points
+            .iter()
+            .map(|&(x, y)| frame.point(x, y))
+            .collect();
         let colour = ink(piece.wear, reading);
-        if frame.ux == 0. {
-            continue;
+        for part in cut_plate(&drawn, width, height) {
+            fill(window, &shift(&part, ox, oy), colour);
         }
-        fill(window, &place(&piece.points), colour);
     }
-    if !scene.bands.is_empty() {
-        for band in &scene.bands {
-            let band_points = rect(band.x0, 0., band.x1 - band.x0, CANVAS_HEIGHT);
-            for part in on_plate(&band_points) {
-                let filled = place(&part);
-                let colour = (0xffffff << 8) | u32::from(band.alpha.max(1));
-                fill_alpha(window, &filled, colour);
-            }
+    for band in &scene.bands {
+        let strip = rect(band.x0, 0., band.x1 - band.x0, CANVAS_HEIGHT);
+        let drawn: Vec<(f32, f32)> = strip.iter().map(|&(x, y)| frame.point(x, y)).collect();
+        let colour = (0xffffff << 8) | u32::from(band.alpha.max(1));
+        for part in cut_plate(&drawn, width, height) {
+            fill_alpha(window, &shift(&part, ox, oy), colour);
         }
     }
 }
 
-/// Fills `points` — already in the window's pixels — with a colour whose low
-/// byte is its alpha.
-fn fill_alpha(window: &mut Window, points: &[(f32, f32)], colour: u32) {
-    if points.len() < 3 {
+/// Paints the folded tab's flag: the field scaled into the 26 px box, with no
+/// notch cut, as the sheet's own mini canvas draws it (PRD §31).
+fn paint_tab(bounds: Bounds<Pixels>, window: &mut Window, scene: &Sketch, reading: Reading) {
+    if scene.pieces.is_empty() {
         return;
     }
-    let mut builder = PathBuilder::fill();
-    for (index, &(x, y)) in points.iter().enumerate() {
-        let to = point(px(x), px(y));
-        if index == 0 {
-            builder.move_to(to);
-        } else {
-            builder.line_to(to);
-        }
-    }
-    builder.close();
-    if let Ok(path) = builder.build() {
-        window.paint_path(path, rgba(colour));
+    let (ox, oy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+    let frame = Frame::tab(Style::Pennant.metrics(Density::Tab)).at(ox, oy);
+    for piece in &scene.pieces {
+        let drawn: Vec<(f32, f32)> = piece
+            .points
+            .iter()
+            .map(|&(x, y)| frame.point(x, y))
+            .collect();
+        fill(window, &drawn, ink(piece.wear, reading));
     }
 }
