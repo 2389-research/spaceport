@@ -158,14 +158,12 @@ impl Observer {
         let pin = pin.to_vec();
         let halted = Arc::clone(&stop);
         let thread = thread::spawn(move || {
-            let outcome = control::observe(stream, &pin, |frame| {
+            let _ = control::observe(stream, &pin, |frame| {
                 if let Observed::Settled(roster) = frame {
-                    eprintln!("[obs] settled {}", roster.sessions.len());
                     let _ = settled_tx.send(roster.sessions.len());
                 }
                 Ok(!halted.load(Ordering::SeqCst))
             });
-            eprintln!("[obs] observe ended: {outcome:?}");
             let _ = done_tx.send(());
         });
         Observer {
@@ -286,9 +284,8 @@ fn measure_roster_lag(
     for round in 0..LAG_ROUNDS {
         observer.drain();
         watch.sample(observer, probes);
-        eprintln!("[lag] round {round} {tag}: drained, creating");
         let began = Instant::now();
-        let temp = create(socket, pin, &format!("{tag}-{round}"));
+        let temp = create(socket, pin, &format!("tmp-{tag}-{round}"));
         observer.settle();
         lags.push(began.elapsed().as_millis() as u64);
         watch.sample(observer, probes);
@@ -440,69 +437,4 @@ fn quiet_peer_holds_up_while_one_connection_floods() {
     eprintln!("FLOOD_PEER_JSON {report}");
     fixture.stop();
     assert!(batches > 0, "the flood delivered no painted update");
-}
-
-#[test]
-#[ignore = "probe: does a live observer see a session created by another connection"]
-fn probe_observer_events() {
-    for (open_flood_terminal, type_keys) in
-        [(false, false), (true, false), (true, true), (false, true)]
-    {
-        let mut fixture = RexFixture::new();
-        fixture.start();
-        let socket = fixture.socket();
-        let pending = Arc::new(());
-        let connection =
-            device::connect_pending(&fixture.address(), Arc::downgrade(&pending)).unwrap();
-        let pin = connection.pin.clone();
-        drop(connection);
-        let flood = create(&socket, &pin, "flood");
-        let quiet = create(&socket, &pin, "quiet");
-        let selection = Arc::new(());
-        let (mut qterm, _q_probes) = open_terminal(
-            &socket,
-            &pin,
-            &quiet.session_id,
-            &quiet.block_id,
-            &selection,
-        );
-        consume_restore(&mut qterm);
-        let observer = Observer::open(&socket, &pin);
-        let initial = observer.settle();
-        let _fterm = if open_flood_terminal {
-            let (mut fterm, _probes) = open_terminal(
-                &socket,
-                &pin,
-                &flood.session_id,
-                &flood.block_id,
-                &selection,
-            );
-            consume_restore(&mut fterm);
-            Some(fterm)
-        } else {
-            None
-        };
-        if type_keys {
-            for _ in 0..33 {
-                qterm
-                    .input(&ClientPaneInputEvent::TextCommit(PROMPT.into()))
-                    .unwrap();
-                qterm.next(WAIT).unwrap();
-            }
-        }
-        let mut drained = 0;
-        while observer.settled.try_recv().is_ok() {
-            drained += 1;
-        }
-        let _temp = create(&socket, &pin, "temp");
-        let outcome = match observer.settled.recv_timeout(Duration::from_secs(5)) {
-            Ok(n) => format!("settle {n}"),
-            Err(e) => format!("no settle: {e:?}"),
-        };
-        eprintln!(
-            "fterm={open_flood_terminal} keys={type_keys} initial={initial} drained={drained} after create: {outcome}"
-        );
-        observer.close();
-        fixture.stop();
-    }
 }
