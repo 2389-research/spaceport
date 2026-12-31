@@ -31,6 +31,7 @@ LOGICAL_WIDTH = 960
 LOGICAL_HEIGHT = 780
 HOLD_MS = 6000
 READY_TIMEOUT = 60
+READY_PREFIX = "SETTINGS IDENTITY native READY "
 
 # The app themes the two sides load: the shipped default for the dark frame and
 # the built-in light theme the badge capture names.
@@ -214,6 +215,7 @@ def inspect_png(path):
 
 
 def capture(args, frame, output_dir):
+    """Captures one frame: its own sandbox, X server and window, then checks the PNG."""
     name = frame.name
     logs = output_dir / "logs"
     logs.mkdir(parents=True, exist_ok=True)
@@ -223,10 +225,6 @@ def capture(args, frame, output_dir):
     output.unlink(missing_ok=True)
     expected_width = round(LOGICAL_WIDTH * frame.scale)
     expected_height = round(LOGICAL_HEIGHT * frame.scale)
-    screen_width = max(1600, expected_width + 320)
-    screen_height = max(1000, expected_height + 320)
-    reader, writer = os.pipe()
-    server = app = None
     try:
         with tempfile.TemporaryDirectory(prefix="herdr-session-identity-") as temporary:
             sandbox = Path(temporary)
@@ -242,104 +240,18 @@ def capture(args, frame, output_dir):
                     "HERDR_TEST_SETTINGS_IDENTITY_HOLD_MS": str(HOLD_MS),
                 }
             )
-            server_env = {
-                k: v
-                for k, v in os.environ.items()
-                if k not in ("DISPLAY", "WAYLAND_DISPLAY")
-            }
-            with xvfb_log.open("w") as server_output:
-                server = subprocess.Popen(
-                    [
-                        str(args.xvfb),
-                        "-displayfd",
-                        str(writer),
-                        "-screen",
-                        "0",
-                        f"{screen_width}x{screen_height}x24",
-                        "-nolisten",
-                        "tcp",
-                        "-ac",
-                        "-noreset",
-                    ],
-                    pass_fds=(writer,),
-                    stdout=server_output,
-                    stderr=subprocess.STDOUT,
-                    env=server_env,
-                )
-                os.close(writer)
-                writer = None
-                if not select.select([reader], [], [], 10)[0]:
-                    raise RuntimeError("private X server did not become ready")
-                number = os.read(reader, 32).decode().strip()
-                if not number.isdigit():
-                    raise RuntimeError("private X server returned an invalid display")
-                env["DISPLAY"] = f":{number}"
-                with app_log.open("w") as app_output:
-                    app = subprocess.Popen(
-                        [str(args.binary), "--sidebar-test"],
-                        env=env,
-                        stdout=app_output,
-                        stderr=subprocess.STDOUT,
-                    )
-                    deadline = time.monotonic() + READY_TIMEOUT
-                    ready = None
-                    while ready is None:
-                        text = app_log.read_text(errors="replace")
-                        for line in text.splitlines():
-                            if line.startswith("SETTINGS IDENTITY native READY "):
-                                ready = line
-                                break
-                        if ready is not None:
-                            break
-                        if app.poll() is not None:
-                            raise RuntimeError(f"fixture exited {app.returncode} before READY")
-                        if time.monotonic() >= deadline:
-                            raise TimeoutError(f"fixture did not print READY within {READY_TIMEOUT}s")
-                        time.sleep(0.1)
-                check_ready(ready, frame)
-                window_id, width, height = find_window(
-                    env, app.pid, expected_width, expected_height
-                )
-                run_checked(
-                    ["xdotool", "windowmove", window_id, "0", "0"],
-                    env,
-                    "xdotool windowmove",
-                    timeout=10,
-                )
-                geometry = parse_geometry(
-                    run_checked(
-                        ["xdotool", "getwindowgeometry", "--shell", window_id],
-                        env,
-                        "xdotool getwindowgeometry",
-                        timeout=10,
-                    )
-                )
-                width = int(geometry.get("WIDTH", width))
-                height = int(geometry.get("HEIGHT", height))
-                if abs(width - expected_width) > 1 or abs(height - expected_height) > 1:
-                    raise RuntimeError(
-                        f"window {window_id} is {width}x{height}, expected "
-                        f"{expected_width}x{expected_height} at scale {frame.scale:g}"
-                    )
-                run_checked(
-                    [
-                        "magick",
-                        "import",
-                        "-display",
-                        env["DISPLAY"],
-                        "-window",
-                        window_id,
-                        str(output),
-                    ],
-                    env,
-                    "magick import",
-                    timeout=20,
-                )
-                status = app.wait(timeout=HOLD_MS / 1000 + 30)
-                if status != 0 or "SETTINGS IDENTITY native PASS" not in app_log.read_text(
-                    errors="replace"
-                ):
-                    raise RuntimeError(f"fixture did not pass (exit {status})")
+            # The window is grabbed before the sandbox goes away, and the
+            # children that use the sandbox are stopped before the sandbox does.
+            capture_window(
+                args,
+                frame,
+                env,
+                app_log,
+                xvfb_log,
+                output,
+                expected_width,
+                expected_height,
+            )
         if not output.is_file() or output.stat().st_size == 0:
             raise RuntimeError(f"capture is empty: {output}")
         png_width, png_height, colors, mean, deviation = inspect_png(output)
@@ -356,12 +268,117 @@ def capture(args, frame, output_dir):
             f"colors={colors} mean={mean:.4f} deviation={deviation:.4f})",
             flush=True,
         )
-        return png_width, png_height
     except Exception as error:
         raise RuntimeError(
             f"{name} failed: {error}\n--- app log tail ---\n{log_tail(app_log)}"
             f"\n--- xvfb log tail ---\n{log_tail(xvfb_log, 1000)}"
         ) from error
+
+
+def capture_window(
+    args, frame, env, app_log, xvfb_log, output, expected_width, expected_height
+):
+    """Starts the private X server and the app, grabs the Settings window, stops both."""
+    screen_width = max(1600, expected_width + 320)
+    screen_height = max(1000, expected_height + 320)
+    reader, writer = os.pipe()
+    server = app = None
+    try:
+        server_env = {
+            k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")
+        }
+        with xvfb_log.open("w") as server_output:
+            server = subprocess.Popen(
+                [
+                    str(args.xvfb),
+                    "-displayfd",
+                    str(writer),
+                    "-screen",
+                    "0",
+                    f"{screen_width}x{screen_height}x24",
+                    "-nolisten",
+                    "tcp",
+                    "-ac",
+                    "-noreset",
+                ],
+                pass_fds=(writer,),
+                stdout=server_output,
+                stderr=subprocess.STDOUT,
+                env=server_env,
+            )
+            os.close(writer)
+            writer = None
+            if not select.select([reader], [], [], 10)[0]:
+                raise RuntimeError("private X server did not become ready")
+            number = os.read(reader, 32).decode().strip()
+            if not number.isdigit():
+                raise RuntimeError("private X server returned an invalid display")
+            env["DISPLAY"] = f":{number}"
+            with app_log.open("w") as app_output:
+                app = subprocess.Popen(
+                    [str(args.binary), "--sidebar-test"],
+                    env=env,
+                    stdout=app_output,
+                    stderr=subprocess.STDOUT,
+                )
+                deadline = time.monotonic() + READY_TIMEOUT
+                ready = None
+                while ready is None:
+                    text = app_log.read_text(errors="replace")
+                    for line in text.splitlines(keepends=True):
+                        # Only a line the fixture finished says it is ready.
+                        if line.endswith("\n") and line.startswith(READY_PREFIX):
+                            ready = line.rstrip("\n")
+                            break
+                    if ready is not None:
+                        break
+                    if app.poll() is not None:
+                        raise RuntimeError(f"fixture exited {app.returncode} before READY")
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(f"fixture did not print READY within {READY_TIMEOUT}s")
+                    time.sleep(0.1)
+            check_ready(ready, frame)
+            window_id, width, height = find_window(env, app.pid, expected_width, expected_height)
+            run_checked(
+                ["xdotool", "windowmove", window_id, "0", "0"],
+                env,
+                "xdotool windowmove",
+                timeout=10,
+            )
+            geometry = parse_geometry(
+                run_checked(
+                    ["xdotool", "getwindowgeometry", "--shell", window_id],
+                    env,
+                    "xdotool getwindowgeometry",
+                    timeout=10,
+                )
+            )
+            width = int(geometry.get("WIDTH", width))
+            height = int(geometry.get("HEIGHT", height))
+            if abs(width - expected_width) > 1 or abs(height - expected_height) > 1:
+                raise RuntimeError(
+                    f"window {window_id} is {width}x{height}, expected "
+                    f"{expected_width}x{expected_height} at scale {frame.scale:g}"
+                )
+            run_checked(
+                [
+                    "magick",
+                    "import",
+                    "-display",
+                    env["DISPLAY"],
+                    "-window",
+                    window_id,
+                    str(output),
+                ],
+                env,
+                "magick import",
+                timeout=20,
+            )
+            status = app.wait(timeout=HOLD_MS / 1000 + 30)
+            if status != 0 or "SETTINGS IDENTITY native PASS" not in app_log.read_text(
+                errors="replace"
+            ):
+                raise RuntimeError(f"fixture did not pass (exit {status})")
     finally:
         stop(app)
         stop(server)
@@ -370,37 +387,11 @@ def capture(args, frame, output_dir):
             os.close(writer)
 
 
-def verify_scale_ladder(results):
-    """The same frame at more than one scale must grow with its scale factor."""
-    families = {}
-    for frame, width, height in results:
-        key = (frame.treatment, frame.theme)
-        families.setdefault(key, []).append((frame.scale, width, height))
-    for key, entries in families.items():
-        entries.sort()
-        base_scale, base_width, base_height = entries[0]
-        for scale, width, height in entries[1:]:
-            expected_width = base_width * scale / base_scale
-            expected_height = base_height * scale / base_scale
-            if abs(width - expected_width) > 2 or abs(height - expected_height) > 2:
-                raise RuntimeError(
-                    f"scale ladder {key}: {scale:g}x is {width}x{height}, expected "
-                    f"{expected_width:.0f}x{expected_height:.0f} from "
-                    f"{base_scale:g}x {base_width}x{base_height}"
-                )
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/debug/spaceport"))
     parser.add_argument("--output", type=Path, default=Path("target/session-identity-native"))
     parser.add_argument("--xvfb", type=Path, default=Path("/usr/bin/Xvfb"))
-    parser.add_argument(
-        "--max-scale",
-        type=float,
-        default=1.0,
-        help="Skip frames above this scale factor (default 1.0)",
-    )
     parser.add_argument(
         "--frames",
         help="Comma-separated frame names (without .png) to capture instead of the matrix",
@@ -409,11 +400,9 @@ def main():
     args.binary = args.binary.resolve()
     if not args.binary.is_file():
         parser.error(f"--binary does not name a file: {args.binary}")
-    if args.max_scale <= 0:
-        parser.error("--max-scale must be positive")
     output_dir = args.output.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-    frames = [frame for frame in DEFAULT_MATRIX if frame.scale <= args.max_scale]
+    frames = list(DEFAULT_MATRIX)
     if args.frames:
         wanted = {name.strip() for name in args.frames.split(",") if name.strip()}
         known = {frame.name for frame in DEFAULT_MATRIX}
@@ -423,12 +412,9 @@ def main():
         frames = [frame for frame in DEFAULT_MATRIX if frame.name in wanted]
     if not frames:
         parser.error("no frames selected")
-    results = []
     for frame in frames:
-        width, height = capture(args, frame, output_dir)
-        results.append((frame, width, height))
-    verify_scale_ladder(results)
-    print(f"Captured {len(results)} frame(s) in {output_dir}", flush=True)
+        capture(args, frame, output_dir)
+    print(f"Captured {len(frames)} frame(s) in {output_dir}", flush=True)
 
 
 if __name__ == "__main__":

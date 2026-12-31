@@ -38,36 +38,7 @@ impl SettingsWindow {
         // window's map, painted with the draft values in force at both sizes
         // and the look this window draws with.
         let preview = |identity: &SessionIdentity| -> Option<Preview> {
-            let source = self.source_window.identity.as_ref()?;
-            let advance =
-                |role: Role, text: &str, at: f32| shaped(window, &self.config, role, text, at);
-            // The commit the draft treatment draws, and the corner band that
-            // treatment protects: the saved treatment's band may be smaller, so
-            // the reserved surfaces are filtered with the draft's own.
-            let commit = source.commit.at_treatment(identity.treatment);
-            let style = Style::of(identity.treatment);
-            let mut plate = style.metrics(Density::Expanded);
-            plate.height = measure::expanded_height(style, self.config.ui.size);
-            let band = measure::corner_band(source.anchor_right, source.anchor_top, plate);
-            let obstacles: Vec<measure::Rect> = source
-                .reserved
-                .iter()
-                .copied()
-                .filter(|obstacle| measure::overlaps(&band, obstacle))
-                .collect();
-            let inputs = Inputs {
-                advance: &advance,
-                obstacles: &obstacles,
-                rtl: crate::direction::is_rtl(),
-                start: Density::Expanded,
-                text_size: self.config.ui.size,
-                usable: source.usable,
-            };
-            // Both sizes must fit the focused pane's room; a pane only the
-            // tab fits keeps the page's sample, as the line under the preview
-            // promises both sizes were drawn over the pane.
-            let expanded = measure::fit(&commit, &inputs, Density::Expanded)?;
-            let tab = measure::fit(&commit, &inputs, Density::Tab)?;
+            let (expanded, tab) = self.preview_plates(window, identity)?;
             // The ink is the Settings window's own look — its theme and font
             // configuration, as the page around it — while the colour mode and
             // tint come from the draft: the preview shows what saving these
@@ -285,6 +256,58 @@ impl SettingsWindow {
 /// One size's badge in a box of the plate's own size, ready to sit in the
 /// page's preview row: the painter hangs the plate at the placement's corner,
 /// which the preview moves to the box's origin.
+impl SettingsWindow {
+    /// The two plates the page's preview draws for `identity`: both sizes must
+    /// fit the focused pane's room, and a pane only the tab fits keeps the
+    /// page's sample, as the line under the preview promises both sizes were
+    /// drawn over the pane.
+    fn preview_plates(
+        &self,
+        window: &Window,
+        identity: &SessionIdentity,
+    ) -> Option<(Placement, Placement)> {
+        let source = self.source_window.identity.as_ref()?;
+        let advance =
+            |role: Role, text: &str, at: f32| shaped(window, &self.config, role, text, at);
+        // The commit the draft treatment draws, and the corner band that
+        // treatment protects: the saved treatment's band may be smaller, so
+        // the reserved surfaces are filtered with the draft's own.
+        let commit = source.commit.at_treatment(identity.treatment);
+        let style = Style::of(identity.treatment);
+        let mut plate = style.metrics(Density::Expanded);
+        plate.height = measure::expanded_height(style, self.config.ui.size);
+        let band = measure::corner_band(source.anchor_right, source.anchor_top, plate);
+        let obstacles: Vec<measure::Rect> = source
+            .reserved
+            .iter()
+            .copied()
+            .filter(|obstacle| measure::overlaps(&band, obstacle))
+            .collect();
+        let inputs = Inputs {
+            advance: &advance,
+            obstacles: &obstacles,
+            rtl: crate::direction::is_rtl(),
+            start: Density::Expanded,
+            text_size: self.config.ui.size,
+            usable: source.usable,
+        };
+        let expanded = measure::fit(&commit, &inputs, Density::Expanded)?;
+        let tab = measure::fit(&commit, &inputs, Density::Tab)?;
+        Some((expanded, tab))
+    }
+
+    /// Whether the page's preview draws `identity` at both sizes over the
+    /// focused pane rather than falling back to its sample. The native capture
+    /// fixture asks this before it reports the page ready.
+    pub(in crate::settings_window) fn preview_draws(
+        &self,
+        window: &Window,
+        identity: &SessionIdentity,
+    ) -> bool {
+        self.preview_plates(window, identity).is_some()
+    }
+}
+
 fn preview_badge(mut placement: Placement, ink: &Ink<'_>, selector: &'static str) -> AnyElement {
     let width = placement.rect.width();
     let height = placement.rect.height();

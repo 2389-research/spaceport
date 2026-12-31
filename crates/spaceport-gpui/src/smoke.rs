@@ -6,7 +6,9 @@
 //!
 //! Each fixture lives in its own `smoke_*.rs` file, exposes one
 //! `pub(crate) fn start`, and is registered once in the `fixtures!` table below,
-//! so a new native check edits one file and adds one row. Files that a larger
+//! so a new native check edits one file and adds one row. A fixture that must
+//! read another module's private state — the Settings capture beside that
+//! window — lives in that module and is registered in `OWNED_ELSEWHERE`. Files that a larger
 //! fixture calls mid-sequence (`smoke_about`, `smoke_bidi`, `smoke_clipboard`,
 //! `smoke_preferences`, `smoke_selection`) are checks, not fixtures, and keep a
 //! descriptive name instead. Every fixture inherits the UI-thread rules in
@@ -96,8 +98,9 @@ fixtures! {
     // keep-sorted end
 }
 
-/// Fixtures whose module already exists for other reasons: the chat preview and
-/// start fixtures, and Linux's application menu bar.
+/// Fixtures whose module exists elsewhere: the chat preview and start fixtures,
+/// Linux's application menu bar, and the Settings capture, which reads the
+/// Settings window's private state and so lives beside that window.
 static OWNED_ELSEWHERE: &[Fixture] = &[
     // keep-sorted start
     #[cfg(target_os = "linux")]

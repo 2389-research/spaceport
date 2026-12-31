@@ -23,6 +23,10 @@ use super::{Section, SettingsWindow, open_settings};
 use crate::SpaceportWindow;
 use crate::smoke::{conclude, draw, install_identity, refit};
 
+#[cfg(test)]
+#[path = "capture/tests/options.rs"]
+mod options_tests;
+
 /// How long the Settings window has to show the asked page and treatment.
 const WAIT: Duration = Duration::from_secs(20);
 /// Ticks the window must stay ready before READY prints. The app rewrites its
@@ -50,8 +54,24 @@ struct Options {
 
 impl Options {
     fn env() -> Result<Self> {
-        let treatment = variable("HERDR_TEST_SETTINGS_IDENTITY_TREATMENT")
-            .context("HERDR_TEST_SETTINGS_IDENTITY_TREATMENT is not set")?;
+        Self::parse(
+            variable("HERDR_TEST_SETTINGS_IDENTITY_TREATMENT").as_deref(),
+            variable("HERDR_TEST_SETTINGS_IDENTITY_THEME").as_deref(),
+            variable("HERDR_TEST_SETTINGS_IDENTITY_THEME_NAME").as_deref(),
+            variable("HERDR_TEST_SETTINGS_IDENTITY_HOLD_MS").as_deref(),
+        )
+    }
+
+    /// Parses the four variables from explicit values, so a test names exactly
+    /// what a run asked for.
+    fn parse(
+        treatment: Option<&str>,
+        theme: Option<&str>,
+        theme_name: Option<&str>,
+        hold: Option<&str>,
+    ) -> Result<Self> {
+        let treatment =
+            treatment.with_context(|| "HERDR_TEST_SETTINGS_IDENTITY_TREATMENT is not set")?;
         let id: u8 = treatment
             .parse()
             .ok()
@@ -65,17 +85,18 @@ impl Options {
             })?;
         let treatment = Treatment::new(id)
             .with_context(|| format!("treatment {id} is not one this build draws"))?;
-        let theme = variable("HERDR_TEST_SETTINGS_IDENTITY_THEME")
-            .context("HERDR_TEST_SETTINGS_IDENTITY_THEME is not set")?;
-        let light = match theme.as_str() {
+        let theme = theme.with_context(|| "HERDR_TEST_SETTINGS_IDENTITY_THEME is not set")?;
+        let light = match theme {
             "dark" | "light" => theme == "light",
             other => {
                 bail!("HERDR_TEST_SETTINGS_IDENTITY_THEME expects dark or light, not {other:?}")
             }
         };
-        let theme = variable("HERDR_TEST_SETTINGS_IDENTITY_THEME_NAME")
-            .context("HERDR_TEST_SETTINGS_IDENTITY_THEME_NAME is not set")?;
-        let hold = match variable("HERDR_TEST_SETTINGS_IDENTITY_HOLD_MS") {
+        let theme = theme_name
+            .filter(|name| !name.is_empty())
+            .with_context(|| "HERDR_TEST_SETTINGS_IDENTITY_THEME_NAME is not set")?
+            .to_owned();
+        let hold = match hold {
             None => Duration::from_millis(DEFAULT_HOLD_MS),
             Some(value) => Duration::from_millis(
                 value
@@ -247,14 +268,20 @@ fn settings_shot(cx: &mut AsyncApp, options: &Options) -> Result<Option<Shot>> {
         return Ok(None);
     };
     AnyWindowHandle::from(settings).update(cx, |_, window, cx| draw(window, cx))?;
-    let shot = settings.update(cx, |view, window, _| Shot {
-        height: f32::from(window.viewport_size().height),
-        idle: !view.busy(),
-        preview: view.source_window.identity.is_some(),
-        section: view.section == Section::SessionIdentity,
-        theme: view.config.theme == options.theme,
-        treatment: view.config.session_identity.treatment == options.treatment,
-        width: f32::from(window.viewport_size().width),
+    let shot = settings.update(cx, |view, window, _| {
+        // The page draws the draft, which starts from the loaded file; the
+        // preview falls back to its sample when the plate does not fit the
+        // focused pane, so both are what the frame has to show.
+        let shown = view.session_identity.shown();
+        Shot {
+            height: f32::from(window.viewport_size().height),
+            idle: !view.busy(),
+            preview: view.preview_draws(window, &shown),
+            section: view.section == Section::SessionIdentity,
+            theme: view.config.theme == options.theme,
+            treatment: shown.treatment == options.treatment,
+            width: f32::from(window.viewport_size().width),
+        }
     })?;
     Ok(Some(shot))
 }
