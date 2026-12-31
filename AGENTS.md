@@ -119,6 +119,9 @@ Only explicit disposable test fixtures may launch a test server.
 - Run `cargo test --locked -p spaceport-sidebar --lib ambient::` for the styles in `crates/spaceport-sidebar/src/ambient/`.
   This covers the 3D camera, light and solids in `space.rs` and `space/solids.rs`, the shared agent marks in `bench/solid.rs`, and every style.
   Its `tests/reactive.rs` checks what styles do about machine load and changes of agent state.
+  Its `momentum::` tests check throwing, catching and coming to rest in `momentum.rs`, `momentum/body.rs` and `momentum/air.rs`.
+  Run `cargo test --locked -p spaceport-gpui --features integration-test --bin spaceport -- sidebar::tests::ambient`
+  for the pointer in `crates/spaceport-gpui/src/sidebar/view/ambient.rs`.
   Run `cargo test --locked -p spaceport-gpui --features integration-test --bin spaceport -- sidebar::surroundings`
   for the load and history the app hands them in `crates/spaceport-gpui/src/sidebar/surroundings.rs`.
   Run the ignored `ambient_cost` test in release for the time a frame takes.

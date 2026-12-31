@@ -11,7 +11,7 @@ use spaceport_rex_runtime::{
     device::DeviceKey, recovery::Disposition, registry::HasSession, session::Session,
 };
 mod actions;
-pub(crate) use actions::{Refusal, Route, route};
+pub(crate) use actions::{Refusal, Route, refuses_silently, route};
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(crate) mod abilities;
 pub(crate) mod attention;

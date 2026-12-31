@@ -65,7 +65,8 @@ mounts it absolute over the panel, under the rows.
   pointer, and only a press: the whole panel's own box, in the capture phase
   as well, flares the nodes near where it landed and settles over a loop
   second, with no hover and no hitbox, and it takes no ripple under reduced
-  motion or while a menu or gallery owns the press. Everything the pointer
+  motion or while a menu or gallery owns the press. Flashover, Xenotype and the
+  garden can also be thrown there (below). Everything the pointer
   does over a row is the row's, as it is with the style off.
 - A style that draws nothing adds no element at all: `off` paints exactly what
   the sidebar painted before the layer existed.
@@ -102,6 +103,35 @@ command opens, beside the sidebar. The reviewed mockup is at
   accessibility tree is unchanged for every style.
 - With the garden on, an empty-gap click still ripples the garden and also
   opens the gallery; a click on a creature opens only its row.
+
+## Throwing a scene
+
+Drag on the empty gap to throw Flashover, Xenotype or the garden. The reviewed
+mockup is at
+[spaceport-ambient-fidget](https://artifacts.folk-fujita.ts.net/p/spaceport-ambient-fidget/).
+
+- Flashover and Xenotype turn on their own axis. Flashover is heavy and takes a few
+  shoves; Xenotype is light. Flicks add up, and a press catches a turning figure.
+- Loose parts lag behind the body and swing past it when it stops. A drag above or
+  below the middle also tips the axis. A fast turn throws sparks. The air holds the
+  speed to a little over two turns a second.
+- A drag in the garden blows wind. Grass bends and springs back, leaves lift and
+  land, and creatures brace. Fallen leaves lie on this garden before any wind; they
+  are ornaments, and previews leave them out.
+- A turning figure rocks to rest at its usual place. A scene at rest runs no
+  simulation. The motion never speeds up the scene's own loop.
+- A drag of more than 6 pixels opens nothing, even if it comes back to where it
+  began. A press that catches a turning figure opens nothing either. A plain click
+  still opens the gallery, or the row of the creature under it.
+- Under reduced motion Flashover and Xenotype follow the hand and go back when it
+  lets go. The garden's air stays still.
+- The motion belongs to one window's view. Nothing stores it, and a change of style
+  drops it. There is no keyboard equivalent, because it changes nothing but the
+  decoration.
+
+The simulation is in `crates/spaceport-sidebar/src/ambient/momentum.rs`, with the
+turning figures in `momentum/body.rs` and the garden's air in `momentum/air.rs`. It
+runs 240 steps a second on the app's motion clock, so QA > Slow Animations slows it.
 
 ## The 77 styles
 
@@ -716,7 +746,7 @@ so a test can pin the shapes rather than the pixels.
 - The garden's frame takes the fleet and the pointer over the playfield, both
   passed in by the layer. The weather takes the fleet as `FleetCounts`, one
   count per state, and a press on the panel as a `Ripple` (place in panel
-  pixels, loop second) — the only other scene that takes the pointer, and only a
+  pixels, loop second) — the only scene beside those a hand can throw that takes the pointer, and only a
   press: no hover, no hitbox. A Night Shift study takes the fleet too, and
   never the pointer. None reads a clock, so two frames of one fleet at one
   instant are the same frame.

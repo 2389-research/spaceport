@@ -23,6 +23,10 @@
 //! panel's own box in the capture phase as well, so a press on a row is still
 //! the row's; there is no hover and no hitbox.
 //!
+//! Flashover, Xenotype and the garden can be thrown as well: a drag on the gap
+//! turns the figure or blows the air, which runs on after the hand lets go. See
+//! [`momentum`]. A drag, or a press that catches a turning figure, opens nothing.
+//!
 //! The app drives the loop on the synced motion clock at [`AMBIENT_MAX_FPS`],
 //! so QA > Slow Animations slows it with every other motion and GPUI holds
 //! the first frame under reduced motion. Off by default; a style that is on
@@ -41,6 +45,7 @@ pub mod fleet;
 pub mod gap;
 pub mod garden;
 mod herald;
+pub mod momentum;
 pub mod nearfield;
 pub mod night_shift;
 pub mod occupancy;
@@ -53,6 +58,7 @@ pub mod study;
 
 pub use fleet::{Creature, Fleet, FleetCounts, Ripple, RippleField, Surroundings, Turn};
 pub use gap::GapTarget;
+pub use momentum::Momentum;
 pub use occupancy::Occupancy;
 
 use self::draw::{Clip, Draw, Frame};
@@ -204,6 +210,115 @@ pub fn draws(ambient: Ambient) -> bool {
     study::scene(ambient).is_some()
 }
 
+/// What the scene takes the pointer with, each kept by the ambient view between
+/// frames and `None` where the style does not take it.
+#[derive(Clone, Default)]
+pub struct Pointer {
+    /// The garden's hover and its clicks.
+    pub playfield: Option<Playfield>,
+    /// The fleet weather's press: a press anywhere on the panel flares the nodes
+    /// near it and settles.
+    pub ripple: Option<RippleField>,
+    /// The hand that throws Flashover and Xenotype and blows the garden's air.
+    pub momentum: Option<Momentum>,
+    /// The empty box as the ambient gallery's click target: it watches the same box
+    /// the garden's playfield does, and offers the pointer over it, so a click on
+    /// the gap opens the gallery while a row keeps its own click.
+    pub gap: Option<GapTarget>,
+}
+
+impl Pointer {
+    /// The frame `scene` makes in the panel `seen` measured, with whatever the
+    /// pointer has done to it so far.
+    fn compose(
+        &self,
+        scene: Scene,
+        fleet: &Fleet,
+        seen: &occupancy::Occupied,
+        retained: Option<(f32, f32)>,
+        seconds: f32,
+    ) -> Frame {
+        let (width, height, bands, lane) = (seen.width, seen.height, &seen.bands, seen.lane);
+        match scene {
+            Scene::Garden => {
+                let mut input = self.playfield.as_ref().map_or_default(Playfield::input);
+                input.air = self.momentum.as_ref().and_then(Momentum::air);
+                let garden =
+                    garden::played_in(fleet, width, height, seconds, bands, input, retained, lane);
+                if let Some(playfield) = &self.playfield {
+                    playfield.drew(garden.glyphs.clone(), seconds);
+                }
+                garden.frame
+            }
+            Scene::Weather => fleet::frame_retaining_in(
+                width,
+                height,
+                seconds,
+                bands,
+                fleet.counts(),
+                retained,
+                lane,
+                fleet.mood(),
+                self.ripple.as_ref().and_then(RippleField::ripple),
+            ),
+            _ => study::frame_retaining_in(
+                scene,
+                width,
+                height,
+                seconds,
+                bands,
+                fleet,
+                retained,
+                lane,
+                &self.momentum.as_ref().map_or_default(Momentum::whirl),
+            ),
+        }
+    }
+
+    /// Lets the gap's pointer go: a frame that boxes no gap registers no listener
+    /// to see it leave.
+    fn idle(&self) {
+        if let Some(gap) = &self.gap {
+            gap.idle();
+        }
+        if let Some(momentum) = &self.momentum {
+            momentum.idle();
+        }
+    }
+
+    /// Whether an open menu or gallery owns a press on the panel.
+    fn covered(&self) -> Rc<dyn Fn(&mut App) -> bool> {
+        self.gap
+            .as_ref()
+            .map_or_else(|| Rc::new(|_: &mut App| false) as Rc<_>, GapTarget::covered)
+    }
+
+    /// Takes the pointer over `bounds`, the box the frame is cut to, for one frame.
+    fn watch(
+        &self,
+        frame: &Frame,
+        bounds: Bounds<Pixels>,
+        seconds: f32,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let clip = frame.clip();
+        let momentum = self.momentum.as_ref();
+        // First, so the others know how far a press went when it lets go.
+        if let Some(momentum) = momentum {
+            let scale = frame.stage.scale_x;
+            momentum.watch(bounds, clip, scale, self.covered(), window);
+        }
+        if let Some(playfield) = &self.playfield {
+            playfield.watch(bounds, clip, seconds, momentum, window);
+        }
+        if let Some(gap) = &self.gap {
+            gap.watch(bounds, clip, self.playfield.as_ref(), momentum, window);
+            gap.offer(bounds, momentum.and_then(Momentum::cursor), cx, window);
+        }
+    }
+}
+
 /// The scene behind the sidebar's rows, filling the panel it is given, or
 /// none when the ambient animation is off. It makes no accessibility nodes and
 /// paints no hitbox of its own, and it reads the fleet as the state of the
@@ -231,33 +346,13 @@ pub fn draws(ambient: Ambient) -> bool {
 /// made, before the painter lists or cuts it, so the scene draws its floor and
 /// its figure and nothing about them.
 ///
-/// `gap` is the empty box as the ambient gallery's click target: it watches
-/// the same box the garden's playfield does, and offers the pointer over it,
-/// so a click on the gap opens the gallery while a row keeps its own click.
-///
-/// `ripple` is the fleet weather's press: a press anywhere on the panel flares
-/// the nodes near it and settles, and no other style keeps one.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "2026-12-30: the scene, its inks, the fleet, the occupancy, the garden's
-playfield, the weather's press and the gap target: the two pointer inputs are
-one argument each, as the garden's playfield was."
-)]
-#[allow(
-    clippy::too_many_lines,
-    reason = "2026-12-30: 158 lines; the weather's press joined the layer
-beside the garden's playfield. Split the frame builder out before the next
-addition."
-)]
 pub fn layer(
     ambient: Ambient,
     ornaments: AmbientOrnaments,
     ink: Ink,
     fleet: Fleet,
     occupancy: &Occupancy,
-    playfield: Option<Playfield>,
-    ripple: Option<RippleField>,
-    gap: Option<GapTarget>,
+    pointer: Pointer,
 ) -> Option<impl IntoElement> {
     let scene = study::scene(ambient)?;
     let seen = occupancy.occupied();
@@ -279,54 +374,14 @@ pub fn layer(
                     .as_ref()
                     .and_then(|seen| watched.retained_gap(&seen.bands));
                 let paints = scene.paints(&fleet);
-                // The pointer's place and the click the frame is settling.
-                let input = playfield.as_ref().map_or_default(Playfield::input);
-                // The press the fleet weather is still settling, if one landed
-                // on the panel: one ripple, read once for this frame.
-                let press = ripple.as_ref().and_then(RippleField::ripple);
-                // The lane the sidebar locked, if any: a study draws in it
-                // rather than in the roomiest run the rows leave.
-                let lane = seen.as_ref().and_then(|seen| seen.lane);
-                let mut drawn = seen.as_ref().filter(|_| paints).map(|seen| match scene {
-                    Scene::Garden => {
-                        let garden = garden::played_in(
-                            &fleet,
-                            seen.width,
-                            seen.height,
-                            seconds,
-                            &seen.bands,
-                            input,
-                            retained,
-                            lane,
-                        );
-                        if let Some(playfield) = &playfield {
-                            playfield.drew(garden.glyphs.clone(), seconds);
-                        }
-                        garden.frame
-                    }
-                    Scene::Weather => fleet::frame_retaining_in(
-                        seen.width,
-                        seen.height,
-                        seconds,
-                        &seen.bands,
-                        fleet.counts(),
-                        retained,
-                        lane,
-                        fleet.mood(),
-                        press,
-                    ),
-                    _ => study::frame_retaining_in(
-                        scene,
-                        seen.width,
-                        seen.height,
-                        seconds,
-                        &seen.bands,
-                        &fleet,
-                        retained,
-                        lane,
-                    ),
-                });
-                if let Some(field) = &ripple {
+                if let Some(momentum) = &pointer.momentum {
+                    momentum.advance(spaceport_motion::now());
+                }
+                let mut drawn = seen
+                    .as_ref()
+                    .filter(|_| paints)
+                    .map(|seen| pointer.compose(scene, &fleet, seen, retained, seconds));
+                if let Some(field) = &pointer.ripple {
                     field.settle(seconds);
                 }
                 // Drop the parts the config leaves out before the frame is cut.
@@ -335,13 +390,9 @@ pub fn layer(
                 }
                 // A scene with nothing to draw leaves the panel bare, not washed.
                 let bare = !paints || drawn.as_ref().is_some_and(|frame| frame.draws.is_empty());
-                // A frame that boxes no gap registers no listener to see the
-                // pointer leave it, so the box's pointer is cleared while
-                // there is no box to point at.
                 let boxed = drawn.as_ref().is_some_and(|frame| frame.draws.len() > 1);
-                let gap_idle = gap.clone();
-                let press_watch = ripple.clone();
-                let press_cover = gap.clone();
+                let pressed = pointer.clone();
+                let watching = pointer.clone();
                 layer
                     .child(
                         canvas(
@@ -352,18 +403,14 @@ pub fn layer(
                                 // anywhere inside it starts the weather's
                                 // ripple, and rows keep their clicks. A press a
                                 // surface over the panel owns is not the field's.
-                                if let Some(field) = &press_watch {
-                                    let covered: Rc<dyn Fn(&mut App) -> bool> = match &press_cover {
-                                        Some(gap) => gap.covered(),
-                                        None => Rc::new(|_: &mut App| false),
-                                    };
-                                    field.watch(bounds, seconds, covered, window);
+                                if let Some(field) = &pressed.ripple {
+                                    field.watch(bounds, seconds, pressed.covered(), window);
                                 }
                                 if !bare {
                                     paint_floor(&ink, bounds, window);
                                 }
-                                if !boxed && let Some(gap) = &gap_idle {
-                                    gap.idle();
+                                if !boxed {
+                                    pressed.idle();
                                 }
                             },
                         )
@@ -386,25 +433,12 @@ pub fn layer(
                                     .h(px(clip.h))
                                     .overflow_hidden()
                                     .child(
-                                        canvas(|_, _, _| (), {
-                                            let playfield = playfield.clone();
-                                            let gap = gap.clone();
+                                        // The pointer is taken only over this
+                                        // box, which is the gap the rows left.
+                                        canvas(
+                                            |_, _, _| (),
                                             move |bounds, _, window, cx| {
-                                                // The pointer is taken only
-                                                // over this box, which is the
-                                                // gap the rows left.
-                                                if let Some(playfield) = &playfield {
-                                                    playfield.watch(bounds, clip, seconds, window);
-                                                }
-                                                if let Some(gap) = &gap {
-                                                    gap.watch(
-                                                        bounds,
-                                                        clip,
-                                                        playfield.as_ref(),
-                                                        window,
-                                                    );
-                                                    gap.offer(bounds, cx, window);
-                                                }
+                                                watching.watch(&frame, bounds, seconds, window, cx);
                                                 paint_frame(
                                                     &frame,
                                                     &ink,
@@ -412,8 +446,8 @@ pub fn layer(
                                                     1.,
                                                     window,
                                                 );
-                                            }
-                                        })
+                                            },
+                                        )
                                         .size_full(),
                                     ),
                             )

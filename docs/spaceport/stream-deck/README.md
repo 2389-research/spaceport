@@ -1,6 +1,6 @@
 # Stream Deck Mission Control — programmer entrypoint
 
-Current authorized state (2026-12-30 local check-in): **SD01 / #1862** and **SD02 / #1863** are **Ready for studies only**. The other 26 children remain **Icebox**; epic #1860 is a **Backlog container**. **SD03 / #1864 waits on SD01.** **No integration implementation is authorized.**
+Current authorized state (2026-12-31 operator promotion): **SD01 / #1862** and **SD02 / #1863** are complete and closed (studies). **SD03 / #1864**, **SD04 / #1865** and **SD07 / #1868** are **Ready** (product-owner promotion, 2026-12-31). The other 23 children remain **Icebox**; epic #1860 is a **Backlog container**. SD07 also depends on SD05 / #1866, which is still Icebox.
 
 ## Read first
 
@@ -11,15 +11,17 @@ Current authorized state (2026-12-30 local check-in): **SD01 / #1862** and **SD0
 
 ## First tasks
 
-1. **SD01 / #1862 — Ready for studies only.** Verify which Spaceport runtimes a deck can safely observe. Produce the versioned capability matrix and evidence; no new APIs, daemon, autostart or integration implementation.
-2. **SD02 / #1863 — Ready for studies only.** Review the physical deck layout with realistic edge states. This is an operator-assisted hardware trial on Clint's Mac indigo; connected Stream Deck+ verified 2026-12-30. Browser checks and native rasters do not pass the physical gate. With the operator, temporarily display synthetic fixtures through Decker and restore the prior display/profile; no live-session control or persistent profile changes.
-3. **SD03 / #1864 — Icebox; waits on SD01.** Specify the Decker capabilities needed for a live attention desk and record acceptance or a no-go.
+1. **SD01 / #1862 — done (study).** Capability matrix closed; evidence in `docs/spaceport/evidence/stream-deck-capability-matrix.{md,json}` (PR #1911).
+2. **SD02 / #1863 — done (study).** Operator-assisted physical trial on Clint's Mac indigo closed 2026-12-30 (connected Stream Deck+, mapping approved as designed, config restored); evidence in `docs/spaceport/evidence/stream-deck-sd02-physical-trial.md` (PR #1908).
+3. **SD03 / #1864 — Ready** (SD01 satisfied). Specify the Decker capabilities needed for a live attention desk and record acceptance or a no-go. The contract is written: [`decker-contract.md`](decker-contract.md) and its checklist [`decker-capabilities.json`](decker-capabilities.json), pinned to Decker `main` `a563fe5d01` (no release tag exists); no maintainer has answered D1–D3 yet, so the acceptance record is still open.
+4. **SD04 / #1865 — Ready** (SD01 and SD02 satisfied). Open Spaceport from a simple opt-in deck profile.
+5. **SD07 / #1868 — Ready** (SD02 satisfied; SD05 / #1866 is still Icebox). Browse agents without the deck moving targets under your fingers.
 
-The other children stay Icebox. Do not start integration implementation from this handoff.
+The other children stay Icebox. Each child needs its own explicit promotion.
 
 ## Dependency contracts
 
-- Phase 0: SD01 and SD02 are the only Ready studies; SD03 waits on SD01.
+- Phase 0: SD01 and SD02 studies are done; SD03 is Ready (SD01 satisfied). SD04 and SD07 are Ready too (SD02 satisfied; SD07 still needs SD05, which is Icebox).
 - SD04 needs SD01 and SD02; SD05 and SD25 need SD01; SD06 needs SD05; SD08 needs SD03 and SD07.
 - SD09 needs SD08 and SD06; SD11 needs SD04, SD06, SD09, SD10 and SD26; SD23 needs SD22, SD09 and SD26.
 - SD25 supplies the resolved-appearance snapshot to SD26; SD26 gates the SD11 pilot and SD23 identity rendering.
@@ -60,10 +62,10 @@ The script reads `mockup.html`, writes review captures and native raster fixture
 python3 docs/spaceport/stream-deck/validate_plan.py
 ```
 
-The stdlib validator checks unique task IDs and issues, dependency existence and cycles, dependency arrays versus the task body prose, only SD01/SD02 Ready with the rest Icebox, SD11/SD23 including SD26, and absence of blanket Icebox wording in current instructions. It derives counts from `tasks.json` rather than asserting a fixed total.
+The stdlib validator checks unique task IDs and issues, dependency existence and cycles, dependency arrays versus the task body prose, the Ready set SD03/SD04/SD07 with SD01/SD02 done and the rest Icebox, SD11/SD23 including SD26, and absence of blanket Icebox wording in current instructions. It derives counts from `tasks.json` rather than asserting a fixed total.
 
 ## Source state and stable links
 
-Repository sources in this directory are canonical; see Git history for the handoff commit. Earlier uncommitted planning notes are historical. Artifact pages are review copies, with a [source archive](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/@files/stream-deck-handoff.zip) attached for programmers. The handoff is pushed for review as PR #1896 (docs only); no integration PR is open. Remote GitHub/board metadata records the two approved Ready studies.
+Repository sources in this directory are canonical; see Git history for the handoff commit. Earlier uncommitted planning notes are historical. Artifact pages are review copies, with a [source archive](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/@files/stream-deck-handoff.zip) attached for programmers. The handoff is pushed for review as PR #1896 (docs only); no integration PR is open. Remote GitHub/board metadata records the completed studies and the promoted Ready set.
 
 Stable review links: [PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) · [interactive design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/) · [Epic #1860](https://github.com/2389-research/spaceport/issues/1860).

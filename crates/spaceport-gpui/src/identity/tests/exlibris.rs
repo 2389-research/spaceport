@@ -263,14 +263,16 @@ fn the_exlibris_lead_trail_and_frame_pin_the_sheet() {
 #[test]
 fn exlibris_is_style_eleven_and_keeps_its_own_lead_trail_and_pad() {
     // Treatment 11 is Ex Libris, and the treatments this test names beside it
-    // are their own: 10 is Waterfall, 12 is Gridline, 13 is Truss and 14 is past
-    // the drawings this build paints.
+    // are their own: 10 is Waterfall, 12 is Gridline, 13 is Truss, 14 is Rose
+    // Window, 15 is Cassette and 16 is not drawn yet.
     assert_eq!(Style::of(Treatment::new(11).unwrap()), Style::ExLibris);
     assert_eq!(Style::of(Treatment::new(10).unwrap()), Style::Waterfall);
     assert_eq!(Style::of(Treatment::new(9).unwrap()), Style::Departures);
     assert_eq!(Style::of(Treatment::new(12).unwrap()), Style::Gridline);
     assert_eq!(Style::of(Treatment::new(13).unwrap()), Style::Truss);
-    assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
+    assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
+    assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Callsign);
     assert_eq!(
         Style::ExLibris.metrics(Density::Expanded),
         exlibris::EXPANDED

@@ -18,7 +18,7 @@ An **opt-in ambient scene** painted behind the sidebar's rows. A *study* is a sm
 - Owner control: pick a scene (with previews), cycle it, choose inks, hide the frames and dressing, or lock the effect's own height.
 
 **Non-goals**
-- No pointer interaction inside the scene beyond the fleet garden's existing row-select; no games, cartridges or frameworks (separate shaped track).
+- No pointer interaction that a user needs: the scene may answer a press, a drag or the fleet garden's row-select, and may be thrown for its own sake (Flashover, Xenotype and the garden), but it holds no control, score or goal. No games, cartridges or frameworks (separate shaped track).
 - No names, titles, pane addresses, terminal text or per-agent identity in any scene; status marks count categories, never a pane.
 - No network, clock, random stream, storage or accessibility nodes in the layer.
 - No sound.

@@ -269,6 +269,12 @@ slower crosses the recorded number and fails by name.
 | 100 agents / 10 servers, 72-hour soak, week return ([#1054](https://github.com/2389-research/spaceport/issues/1054)) | `not_run` | Opt-in automation on disposable fixtures with checkpoints and reports. #1071 says no fleet size or duration gates delivery, and none was built. |
 | Live disposable-fixture checks | `not_run` | No Rex binary was run: this slice needs none, and no private data was read, so nothing is redacted here. |
 
+The live process measures that table leaves `not_run` (CPU, RSS, descriptors,
+threads, queue bytes across idle, busy, slow-consumer, flood-peer and reconnect
+states) are recorded separately against a live fixture on `lab-rex` in
+[rex-p1-process-measures.md](rex-p1-process-measures.md) (2026-12-31, g1641);
+the rows above describe the 2026-12-17 in-process run, which started no server.
+
 ## Updating the baseline
 
 1. Run `just test-perf-rex` three times on a quiet machine, on the commit you

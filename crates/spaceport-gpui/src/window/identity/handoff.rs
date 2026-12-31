@@ -82,12 +82,12 @@ impl SpaceportWindow {
     /// Whether the plate's own art runs this frame: Orrery's satellite and
     /// Silk's ribbon move for a working agent in the active window when the
     /// plate has a dyed slot to draw them from, and Sprite's creature, Pennant's
-    /// sheen, Punchcard's read head, Relief's ring, Departures' lamps and
-    /// Waterfall's playhead and Truss's pitch do so only on the expanded plate,
-    /// their folded tabs drawing no motion. They ask for the corner's frames as
-    /// a travel does (ID-05, MT-02, PRD §28–§35, §38). Ex Libris holds its
-    /// engraving still and Gridline its livery: neither asks for frames (PRD
-    /// §36, §37).
+    /// sheen, Punchcard's read head, Relief's ring, Departures' lamps,
+    /// Waterfall's playhead, Truss's pitch, Rose Window's facets and Cassette's
+    /// teeth do so only on the expanded plate, their folded tabs drawing no
+    /// motion. They ask for the corner's frames as a travel does (ID-05, MT-02,
+    /// PRD §28–§35, §38, §39, §40). Ex Libris holds its engraving still and
+    /// Gridline its livery: neither asks for frames (PRD §36, §37).
     pub(crate) fn identity_spinning(
         &self,
         treatment: Treatment,
@@ -103,7 +103,9 @@ impl SpaceportWindow {
             | Style::Relief
             | Style::Departures
             | Style::Waterfall
-            | Style::Truss => density == Density::Expanded,
+            | Style::Truss
+            | Style::RoseWindow
+            | Style::Cassette => density == Density::Expanded,
             Style::Callsign | Style::Waybill | Style::ExLibris | Style::Gridline => false,
         };
         self.identity.animates && !covered && art && moves

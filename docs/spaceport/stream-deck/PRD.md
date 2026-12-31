@@ -1,8 +1,8 @@
 # Spaceport Stream Deck+ integration — Mission Control PRD
 
-**Status:** Draft v1 — 2026-12-30, updated with the local planning check-in. **SD01 and SD02 are Ready for studies only**; the other 26 children stay **Icebox**, and the epic is a **Backlog container**. No integration implementation is authorized. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, then approved promoting only SD01/SD02 to Ready for studies and evidence on 2026-12-30. Physical checks are an operator-assisted hardware trial on Clint's Mac indigo (connected Stream Deck+ verified 2026-12-30); no permission to drive live sessions or change the persistent device/profile.
+**Status:** Draft v1 — 2026-12-30, updated 2026-12-31 for the operator promotion. **SD01 and SD02 studies are complete and closed; SD03, SD04 and SD07 are Ready** (product-owner promotion 2026-12-31); the other 23 children stay **Icebox**, and the epic is a **Backlog container**. Approval on record: user requested the PRD and Icebox decomposition on 2026-12-30, approved promoting SD01/SD02 to Ready for studies on 2026-12-30, then promoted SD03/SD04/SD07 to Ready on 2026-12-31. Physical checks are an operator-assisted hardware trial on Clint's Mac indigo (connected Stream Deck+ verified 2026-12-30); no permission to drive live sessions or change the persistent device/profile.
 
-**Epic:** [#1860 — Control Spaceport attention from a Stream Deck+](https://github.com/2389-research/spaceport/issues/1860). **28 children — SD01/SD02 Ready for studies only, 26 Icebox: 7 S, 18 M, 3 L**, with native sub-issue and blocked-by links. SD03 waits on SD01. Revisit 2027-01-13; further promotion remains explicit.
+**Epic:** [#1860 — Control Spaceport attention from a Stream Deck+](https://github.com/2389-research/spaceport/issues/1860). **28 children — SD03/SD04/SD07 Ready, SD01/SD02 done, 23 Icebox: 7 S, 18 M, 3 L**, with native sub-issue and blocked-by links. SD07 still needs SD05, which is Icebox. Revisit 2027-01-13; further promotion remains explicit.
 
 **Artifacts:** [PRD review copy](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) · [Interactive design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/) (source `mockup.html`, authored separately). The published design is schematic, not native proof; no screenshots or measurements are claimed here.
 
@@ -183,12 +183,12 @@ All values are **TARGETS or constraints**, not observations. SD11 records enviro
 
 ## 9. Release phases and gates
 
-- **Phase 0 — Decide (SD01–SD03; capability gate):** capability matrix, physical layout review and Decker contract. SD01 and SD02 are Ready for studies only; SD03 waits on SD01. G0 requires a reviewed capability/coverage matrix, approved key/strip map, and external D1–D3 contract; no runtime/service claims.
+- **Phase 0 — Decide (SD01–SD03; capability gate):** capability matrix, physical layout review and Decker contract. SD01 and SD02 studies are done; SD03 is Ready (SD01 satisfied); SD04 and SD07 are Ready too (SD02 satisfied). G0 requires a reviewed capability/coverage matrix, approved key/strip map, and external D1–D3 contract; no runtime/service claims.
 - **Phase 1 — Navigate (SD04–SD11, SD24–SD27):** opt-in profile, honest roster, exact open, stable browsing, live tiles, stale recovery, privacy, pilot. SD04 plus SD06 CLI proof can proceed without the new upstream interface; SD08/SD11/SD24 cannot promote until Decker D1–D3 are accepted with pinned issue/version links. SD25 (resolved app appearance), SD26 (themes onto deck graphics) and SD27 (shared sample-state fixture set) sit in this phase too, and SD11 also depends on SD26. SD03 records acceptance or a no-go; a no-go blocks live-display work without blocking static controls. G1 is the go/no-go pilot report; SD24 packages only the qualified MVP.
 - **Phase 2 — Catch up (SD12–SD15, SD28):** Briefing browse/review and opt-in Rex inbox/acknowledge-or-snooze; SD28 supplies the approved post-pilot view mockups before those visible views are built. Each is separately promoted; focus never acknowledges.
 - **Phase 3 — Control deliberately (SD16–SD21):** chat stop/resume, host gauges/navigation, text size, notification volume, reversible focus preset. Each needs separate promotion; focus preset must settle restore ownership before Ready.
 - **Phase 4 — Explore (SD22–SD23):** Orrery feasibility study gates any production renderer. A no-go ends Orrery work without blocking the useful deck.
-- **Epic policy:** SD01 and SD02 are Ready for studies only; the other 26 children remain Icebox; no integration implementation is authorized. SD03 waits on SD01. Revisit **2027-01-13**, or earlier on a named dependency/design decision. Further promotion is explicit by the product owner/delegate.
+- **Epic policy:** SD01 and SD02 studies are done; SD03, SD04 and SD07 are Ready (promoted 2026-12-31); the other 23 children remain Icebox. Revisit **2027-01-13**, or earlier on a named dependency/design decision. Further promotion is explicit by the product owner/delegate.
 
 ## 10. Orrery R&D (separate gate)
 
@@ -196,7 +196,7 @@ Orrery is Spaceport's expressive session-identity treatment; exporting it to the
 
 ## 11. Sized, sequenced children under the epic
 
-**Epic:** Stream Deck Mission Control — Backlog container; SD01 and SD02 are Ready for studies only, the other 26 children are Icebox, and no integration implementation is authorized; SD03 waits on SD01. Revisit **2027-01-13** or a named dependency/design decision. Companion planning files `SEQUENCE.md` and `tasks.json` mirror this table and carry the same status.
+**Epic:** Stream Deck Mission Control — Backlog container; SD01 and SD02 studies are done, SD03/SD04/SD07 are Ready, the other 23 children are Icebox. Revisit **2027-01-13** or a named dependency/design decision. Companion planning files `SEQUENCE.md` and `tasks.json` mirror this table and carry the same status.
 
 **S/M/L definition:** **S** = one bounded known change or evidence result, one review pass. **M** = one thin workflow slice with focused tests and an integration check. **L** = one settled end-to-end outcome, one PR, approach settled before Ready; an unproven approach is a study first, never an optimistic L. S/M/L are scope, not elapsed-time promises; newly discovered outcomes become new tickets.
 

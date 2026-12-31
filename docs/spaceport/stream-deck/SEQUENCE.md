@@ -2,7 +2,7 @@
 
 [PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) · [Interactive design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/)
 
-**SD01 and SD02 are Ready for studies only.** The other 26 children stay **Icebox**. The epic is a **Backlog container**, not permission to start integration implementation; no integration implementation is authorized. SD03 waits on SD01. Revisit: **2027-01-13**, or a named dependency/design decision.
+**SD01 and SD02 studies are complete and closed; SD03, SD04 and SD07 are Ready** (product-owner promotion 2026-12-31). The other 23 children stay **Icebox**. The epic is a **Backlog container**, not permission to start the other children; each needs its own explicit promotion. SD07 also depends on SD05, which is still Icebox. Revisit: **2027-01-13**, or a named dependency/design decision.
 
 S = one bounded known change; M = one thin workflow slice; L = one settled end-to-end outcome, one PR. Unproven approach means a study first, not an optimistic L.
 
@@ -40,7 +40,7 @@ S = one bounded known change; M = one thin workflow slice; L = one settled end-t
 | [SD25 / #1890](https://github.com/2389-research/spaceport/issues/1890) | 1 | M | Read the selected target's resolved app appearance | [SD01 / #1862](https://github.com/2389-research/spaceport/issues/1862) |
 | [SD26 / #1891](https://github.com/2389-research/spaceport/issues/1891) | 1 | M | Carry app themes and styles onto readable deck graphics | [SD08 / #1869](https://github.com/2389-research/spaceport/issues/1869); [SD25 / #1890](https://github.com/2389-research/spaceport/issues/1890) |
 
-SD11 / #1872 and SD23 / #1885 also depend on SD26 / #1891. The original table above is extended by these gates. Total: **28 children — SD01/SD02 Ready for studies only, 26 Icebox; 7 S / 18 M / 3 L** (SD27 and SD28 added by the 2026-12-30 product-steward sweep, below). App appearance is inherited through the selected target's resolved tokens; readability overrides exact color matching. See PRD SD-R14.
+SD11 / #1872 and SD23 / #1885 also depend on SD26 / #1891. The original table above is extended by these gates. Total: **28 children — SD03/SD04/SD07 Ready, SD01/SD02 done, 23 Icebox; 7 S / 18 M / 3 L** (SD27 and SD28 added by the 2026-12-30 product-steward sweep, below). App appearance is inherited through the selected target's resolved tokens; readability overrides exact color matching. See PRD SD-R14.
 
 ## Product-steward additions — 2026-12-30
 
@@ -53,7 +53,7 @@ SD27 gives deck studies and tests one shared privacy-safe fixture set; SD28 exte
 
 ## Phase gates
 
-0. **Decide:** SD01 and SD02 are Ready for studies only; SD03 waits on SD01. SD01–03 settle runtime coverage, physical mapping and Decker ownership. Physical checks are an operator-assisted hardware trial on Clint's Mac indigo (connected Stream Deck+ verified 2026-12-30) and require access to that machine and operator participation. SD02 may temporarily display synthetic, privacy-safe fixtures through Decker and restore the prior display/profile; no live-session control or persistent profile changes. No integration implementation is authorized. External D1–D3 are filed upstream (decker#1–#3), not bundled Spaceport changes.
+0. **Decide:** SD01 and SD02 studies are done; SD03 is Ready (SD01 satisfied), and SD04 and SD07 are Ready (SD02 satisfied; SD07 also needs SD05, which stays Icebox). SD01–03 settle runtime coverage, physical mapping and Decker ownership. Physical checks are an operator-assisted hardware trial on Clint's Mac indigo (connected Stream Deck+ verified 2026-12-30) and require access to that machine and operator participation. SD02 trial record: `docs/spaceport/evidence/stream-deck-sd02-physical-trial.md`. External D1–D3 are filed upstream (decker#1–#3), not bundled Spaceport changes. SD03's contract is written in [`decker-contract.md`](decker-contract.md) with its checklist in [`decker-capabilities.json`](decker-capabilities.json), pinned to Decker `main` `a563fe5d01` — no maintainer answer yet, so the acceptance record stays open.
 1. **Navigate:** SD04 plus SD06 CLI proof can proceed without the new upstream interface. SD08/SD11/SD24 cannot promote until Decker D1–D3 are accepted with pinned issue/version links. SD25 (resolved app appearance), SD26 (themes onto deck graphics) and SD27 (shared sample-state fixture set) are phase 1, and SD11 also depends on SD26. SD03 records upstream acceptance or a no-go; no-go blocks live-display work without blocking static controls. SD11 rendering metrics apply only to the qualified build; SD24 extends the SD04 installer for that MVP.
 2. **Catch up:** Briefing SD12→13 and opt-in Rex SD14→15 can proceed independently after the pilot. SD28 supplies the approved post-pilot view mockups.
 3. **Control deliberately:** SD16→17 (chat), SD18 (hosts), SD19/20 (comfort controls), then SD21 (focus restoration). Each needs separate promotion.
@@ -69,4 +69,4 @@ Upstream maintainer acceptance and exact issue/version links are required before
 
 ## Publication
 
-[Epic #1860](https://github.com/2389-research/spaceport/issues/1860). All 28 children have native GitHub sub-issue relationships and blocked-by dependencies. Authorized planning state: SD01/SD02 Ready for studies only; the other 26 children Icebox; no integration implementation authorized. Remote GitHub/board metadata is maintained by the product owner/delegate; the planning files in this directory carry the source state. The operator authorized checking in the handoff; see Git history for its commit. The handoff landed as PR #1896 (docs only); the product-steward sync is PR #1907; no integration PR is open. Artifact links are the review copies, with a source archive attached for programmers.
+[Epic #1860](https://github.com/2389-research/spaceport/issues/1860). All 28 children have native GitHub sub-issue relationships and blocked-by dependencies. Authorized planning state: SD01/SD02 studies done; SD03/SD04/SD07 Ready; the other 23 children Icebox. Remote GitHub/board metadata is maintained by the product owner/delegate; the planning files in this directory carry the source state. The operator authorized checking in the handoff; see Git history for its commit. The handoff landed as PR #1896 (docs only); the product-steward sync is PR #1907; no integration PR is open. Artifact links are the review copies, with a source archive attached for programmers.

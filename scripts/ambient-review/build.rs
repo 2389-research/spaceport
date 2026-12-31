@@ -1,5 +1,5 @@
 // ABOUTME: Collect the ambient drawing code from a Spaceport checkout so it can build for the web.
-// ABOUTME: AMBIENT_SOURCE names the checkout; its files are used as they are, less the garden's pointer handling.
+// ABOUTME: AMBIENT_SOURCE names the checkout; its files are used as they are, less the parts that take the pointer.
 use std::{env, fs, path::Path};
 
 /// The modules a frame is made from. The rest of the layer needs a window.
@@ -22,11 +22,21 @@ fn main() {
     let tree = out.join("ambient");
     let _ = fs::remove_dir_all(&tree);
     copy(&ambient, &tree);
-    let garden = fs::read_to_string(ambient.join("garden.rs")).expect("the garden");
-    let garden = garden
-        .replace("pub use playfield::Playfield;", "")
-        .replace("mod playfield;", "");
-    fs::write(tree.join("garden.rs"), garden).expect("write the garden");
+    // The files that take the pointer need a window, so each is left out of the
+    // scene it belongs to. An older checkout has only some of them.
+    for (scene, file, name) in [
+        ("garden", "playfield", "Playfield"),
+        ("fleet", "press", "RippleField"),
+        ("momentum", "hand", "Momentum"),
+    ] {
+        let path = tree.join(format!("{scene}.rs"));
+        if let Ok(text) = fs::read_to_string(&path) {
+            let text = text
+                .replace(&format!("pub use {file}::{name};"), "")
+                .replace(&format!("mod {file};"), "");
+            fs::write(path, text).expect("write the scene");
+        }
+    }
 
     // A checkout from before the styles reacted to anything has no surroundings.
     println!("cargo:rustc-check-cfg=cfg(reactive)");
@@ -41,7 +51,7 @@ fn main() {
          pub use self::draw::{Clip, Draw, Frame};\npub use self::fleet::{Creature, Fleet, FleetCounts};\n",
     );
     // An older checkout lacks the modules that came later.
-    for module in MODULES.into_iter().chain(["herald", "space", "strain"]) {
+    for module in MODULES.into_iter().chain(["herald", "momentum", "space", "strain"]) {
         if tree.join(format!("{module}.rs")).exists() {
             root += &format!("pub mod {module};\n");
         }

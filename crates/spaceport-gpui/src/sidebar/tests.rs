@@ -34,6 +34,7 @@ mod ambient;
 mod ambient_cycle;
 mod ambient_gap;
 mod ambient_garden;
+mod ambient_momentum;
 mod ambient_picker;
 mod hierarchy;
 mod listing;

@@ -16,6 +16,7 @@
 use super::{
     draw::{G, Part},
     fleet::Mood,
+    momentum::Whirl,
     readouts, stage,
 };
 
@@ -102,15 +103,16 @@ pub(super) fn frame_retaining(
         retained,
         None,
         Mood::default(),
+        &Whirl::default(),
     )
 }
 
 /// The same frame in the fixed `lane` gap a locked ambient lane gives, in panel
 /// pixels from the panel's top edge, rather than in the roomiest run the rows
-/// leave, reacting to `mood`.
+/// leave, reacting to `mood` and standing as `whirl` has turned it.
 #[allow(
     clippy::too_many_arguments,
-    reason = "2026-12-28: the frame's seven inputs are the handoff's contract; the retained gap, the locked lane and the mood are the rest"
+    reason = "2026-12-28: the frame's seven inputs are the handoff's contract; the retained gap, the locked lane, the mood and the turning are the rest"
 )]
 pub(super) fn frame_retaining_in(
     i: usize,
@@ -123,6 +125,7 @@ pub(super) fn frame_retaining_in(
     retained: Option<(f32, f32)>,
     lane: Option<(f32, f32)>,
     mood: Mood,
+    whirl: &Whirl,
 ) -> Frame {
     let stage = stage::stage_retaining_in(i, w, h, bands, off, retained, lane);
     let mut draws = Vec::new();
@@ -145,6 +148,7 @@ pub(super) fn frame_retaining_in(
     }
     let mut g = G::new(i, w, seconds, control, stage, &mut draws);
     g.mood = mood;
+    g.whirl = whirl.clone();
     readouts::draw(&mut g);
     if let Some(Some(plot)) = INSTRUMENTS.get(i) {
         plot(&mut g);

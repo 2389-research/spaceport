@@ -113,6 +113,15 @@
 //!   vertical hatching, `C`'s dyed top face reversed in the ground and a
 //!   breathing pitch of at most 1.9 units around 20; its folded tab stacks
 //!   four diamonds with the selected one filled.
+//! - [`rosewindow`] is treatment 14's drawing (PRD §39): a 370 × 111 px
+//!   stained-glass plate with a 56 px rounded nose, a 50-unit rosette at
+//!   (57, 54) of `F`'s sectors split into lead-lined facets whose brightness
+//!   fades at 0.7 rad/s, the leadwork spokes and `C`'s boss, and the folded
+//!   tab's 26 px rosette at rest.
+//! - [`cassette`] is treatment 15's drawing (PRD §40): a 386 × 114 px tape
+//!   plate with a paper label of two dyed stripes, a dark recessed window of
+//!   two reels turning at 0.88 rad/s and nine lamps, and the folded tab's
+//!   single reel at rest.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -133,6 +142,9 @@
 pub(crate) mod allocator;
 /// MT-02's ceilings on the artwork cache: one window, then the process.
 pub(crate) mod cache;
+/// Treatment 15's cassette: the tape plate, its label stripes, the recessed
+/// window of two reels and the folded tab's single reel (#1847).
+pub(crate) mod cassette;
 pub(crate) mod collision;
 /// MT-02's degradation order and the load it answers, read by the window that
 /// draws the corner (#1379).
@@ -202,6 +214,9 @@ pub(crate) mod relief;
     reason = "2026-12-21: no window fences a late identity answer yet; the request generation lands with the lookup it fences (#1372)"
 )]
 pub(crate) mod request;
+/// Treatment 14's rose window: the stained-glass rosette, its sectors,
+/// facets, leadwork spokes and boss, and the folded rosette (#1846).
+pub(crate) mod rosewindow;
 pub(crate) mod sign;
 #[allow(
     dead_code,

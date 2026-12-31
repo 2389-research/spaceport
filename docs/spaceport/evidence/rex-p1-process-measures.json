@@ -1,0 +1,213 @@
+{
+  "note": "evidence/rex-p1-process-measures.md",
+  "slice": "g1641 / #1641 / #1071 acceptance bullets 1 and 2 (process measures against a live fixture)",
+  "provenance": {
+    "spaceport_main": "87b642b13a545ea941b1c281d05c478e028e12aa",
+    "branch": "test/rex-process-measures",
+    "date": "2026-12-31",
+    "machine": "lab-rex disposable Ubuntu 24.04.5 guest (VM 210 on pmx-04)",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12500T, 4 vCPU",
+    "memory_kb": 16376968,
+    "kernel": "Linux 6.8.0-155-generic x86_64",
+    "loadavg_at_run": "0.03 0.01 0.00",
+    "rustc": "1.100.0 (0ef1bc386 2026-11-09)",
+    "cargo": "1.100.0 (3acc79c0c 2026-11-05)",
+    "profile": "test (unoptimized client)",
+    "rex_version": "rex 1.0.1 (commit fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0, api revision 31)",
+    "fixture_root_pattern": "rx<pid>-<nanos>-<counter>",
+    "spaceport_commit_measured": "dbcb1cc6eb65dfdb5da50532675ab4cd0084a31a"
+  },
+  "command": "SPACEPORT_REX_TEST_BINARY=/bin/rex SPACEPORT_REX_TEST_TMPDIR=/tmp cargo test --locked -p spaceport-rex-client --test process_measures -- --ignored --nocapture",
+  "result": "1 passed in 2.72s",
+  "run": {
+    "baseline": {
+      "client": {
+        "cpu_ms": 0,
+        "fds": 4,
+        "rss_kb": 7436,
+        "threads": 4
+      },
+      "server": {
+        "cpu_ms": 20,
+        "fds": 7,
+        "rss_kb": 49252,
+        "threads": 10
+      }
+    },
+    "client": "the integration test process (spaceport-rex-client, test profile)",
+    "client_exe": "/home/clint/spaceport/target/debug/build/spaceport-rex-client/c1ad24522b641d62/out/process_measures-c1ad24522b641d62",
+    "client_pid": 9163,
+    "fixture_root_pattern": "rx<pid>-<nanos>-<counter>",
+    "harness": "crates/spaceport-rex-client/tests/process_measures.rs",
+    "server": "platform=linux-x86_64 transport=unix server=no --version line",
+    "server_pid": 9173,
+    "states": {
+      "busy": {
+        "client": {
+          "base_fds": 6,
+          "base_rss_kb": 7744,
+          "base_threads": 4,
+          "cpu_ms": 60,
+          "final_fds": 6,
+          "final_rss_kb": 8188,
+          "final_threads": 4,
+          "peak_fds": 6,
+          "peak_rss_kb": 8188,
+          "peak_threads": 4
+        },
+        "creates": 20,
+        "creates_per_s": 122.69938650306749,
+        "frames_per_s": 36.809815950920246,
+        "queue_peak_bytes": 670,
+        "server": {
+          "base_fds": 8,
+          "base_rss_kb": 49436,
+          "base_threads": 10,
+          "cpu_ms": 180,
+          "final_fds": 112,
+          "final_rss_kb": 59456,
+          "final_threads": 30,
+          "peak_fds": 113,
+          "peak_rss_kb": 59456,
+          "peak_threads": 30
+        },
+        "settled_frames": 6,
+        "window_ms": 163
+      },
+      "idle": {
+        "client": {
+          "base_fds": 6,
+          "base_rss_kb": 7736,
+          "base_threads": 4,
+          "cpu_ms": 0,
+          "final_fds": 6,
+          "final_rss_kb": 7740,
+          "final_threads": 4,
+          "peak_fds": 6,
+          "peak_rss_kb": 7740,
+          "peak_threads": 4
+        },
+        "queue_peak_bytes": 0,
+        "server": {
+          "base_fds": 8,
+          "base_rss_kb": 49332,
+          "base_threads": 10,
+          "cpu_ms": 0,
+          "final_fds": 8,
+          "final_rss_kb": 49332,
+          "final_threads": 10,
+          "peak_fds": 8,
+          "peak_rss_kb": 49332,
+          "peak_threads": 10
+        },
+        "settled_frames": 1,
+        "window_ms": 2005
+      },
+      "quiet_peer_during_flood": {
+        "client": {
+          "base_fds": 4,
+          "base_rss_kb": 8316,
+          "base_threads": 3,
+          "cpu_ms": 10,
+          "final_fds": 6,
+          "final_rss_kb": 8504,
+          "final_threads": 4,
+          "peak_fds": 6,
+          "peak_rss_kb": 8504,
+          "peak_threads": 4
+        },
+        "flood_cycle_cap": 300,
+        "flood_cycles": 9,
+        "flood_cycles_when_peer_settled": 8,
+        "quiet_peer_completed_during_flood": true,
+        "quiet_peer_ms": 3,
+        "quiet_peer_settled_sessions": 1,
+        "server": {
+          "base_fds": 11,
+          "base_rss_kb": 60884,
+          "base_threads": 11,
+          "cpu_ms": 50,
+          "final_fds": 11,
+          "final_rss_kb": 60436,
+          "final_threads": 11,
+          "peak_fds": 11,
+          "peak_rss_kb": 60884,
+          "peak_threads": 11
+        },
+        "window_ms": 112
+      },
+      "reconnect": {
+        "client": {
+          "base_fds": 4,
+          "base_rss_kb": 8488,
+          "base_threads": 3,
+          "cpu_ms": 0,
+          "final_fds": 4,
+          "final_rss_kb": 8488,
+          "final_threads": 3,
+          "peak_fds": 4,
+          "peak_rss_kb": 8488,
+          "peak_threads": 3
+        },
+        "rounds": 10,
+        "server": {
+          "base_fds": 11,
+          "base_rss_kb": 60444,
+          "base_threads": 11,
+          "cpu_ms": 10,
+          "final_fds": 11,
+          "final_rss_kb": 59456,
+          "final_threads": 11,
+          "peak_fds": 11,
+          "peak_rss_kb": 60444,
+          "peak_threads": 11
+        },
+        "settle_ms": [
+          3,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2,
+          2
+        ]
+      },
+      "slow_consumer": {
+        "client": {
+          "base_fds": 6,
+          "base_rss_kb": 8200,
+          "base_threads": 4,
+          "cpu_ms": 20,
+          "final_fds": 6,
+          "final_rss_kb": 8332,
+          "final_threads": 4,
+          "peak_fds": 6,
+          "peak_rss_kb": 8332,
+          "peak_threads": 4
+        },
+        "creates": 20,
+        "queue_after_drain_bytes": 0,
+        "queue_while_blocked_bytes": 23718,
+        "server": {
+          "base_fds": 11,
+          "base_rss_kb": 59868,
+          "base_threads": 11,
+          "cpu_ms": 80,
+          "final_fds": 112,
+          "final_rss_kb": 60792,
+          "final_threads": 30,
+          "peak_fds": 112,
+          "peak_rss_kb": 60792,
+          "peak_threads": 30
+        },
+        "settled_frames": 2,
+        "window_ms": 126
+      }
+    },
+    "tick_ms": 100
+  },
+  "issue": "https://github.com/2389-research/spaceport/issues/1641"
+}

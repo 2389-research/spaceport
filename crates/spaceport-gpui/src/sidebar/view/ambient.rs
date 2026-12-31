@@ -18,7 +18,8 @@
 //! The fleet weather is handed a press of its own as well: a press anywhere on
 //! the panel ripples its field, with no hover and no hitbox. Every style is also
 //! handed the gap as the ambient gallery's click target, so a click on the empty
-//! space opens the gallery beside the sidebar.
+//! space opens the gallery beside the sidebar. Flashover, Xenotype and the garden
+//! can be thrown there too, and keep their motion here between frames.
 
 use crate::{sidebar::surroundings::Swell, window::SpaceportWindow};
 use gpui::{
@@ -39,6 +40,9 @@ pub(crate) struct AmbientView {
     /// time, made while the weather draws and dropped when this view draws a
     /// style that does not take the pointer.
     ripple: Option<ambient::fleet::RippleField>,
+    /// The motion a hand has given the scene, made while a style that can be thrown
+    /// draws and dropped with it.
+    momentum: Option<ambient::Momentum>,
     /// The gap box as the ambient gallery's click target, made once and shared
     /// into every frame's layer from then on. Every style draws it; a style
     /// with no gap box registers no listener.
@@ -60,6 +64,7 @@ impl AmbientView {
             window,
             playfield: None,
             ripple: None,
+            momentum: None,
             gap: None,
             drawn_fleet: None,
             load: Swell::default(),
@@ -130,6 +135,13 @@ impl AmbientView {
             .and_then(ambient::fleet::RippleField::ripple)
     }
 
+    /// The motion a hand has given the scene, for a test or a native run that
+    /// throws it.
+    #[cfg(any(test, feature = "integration-test"))]
+    pub(crate) fn thrown(&self) -> Option<ambient::Momentum> {
+        self.momentum.clone()
+    }
+
     /// The cursor the gap offered the window on the last painted frame, for a
     /// test that drives the pointer onto the gap and onto a row beside it.
     #[cfg(test)]
@@ -150,6 +162,9 @@ impl AmbientView {
     pub(crate) fn gap_idle(&self) {
         if let Some(gap) = &self.gap {
             gap.idle();
+        }
+        if let Some(momentum) = &self.momentum {
+            momentum.idle();
         }
     }
 
@@ -207,6 +222,26 @@ impl AmbientView {
         playfield
     }
 
+    /// The motion the scene keeps between frames, kept while the style and the
+    /// motion setting stay as they are.
+    fn momentum(&mut self, reduced: bool, cx: &mut Context<Self>) -> Option<ambient::Momentum> {
+        let kind = self
+            .window
+            .read_with(cx, |view, _| view.config.sidebar_style.ambient)
+            .ok()
+            .and_then(ambient::momentum::Kind::of);
+        self.momentum = kind.map(|kind| match self.momentum.take() {
+            Some(momentum) if momentum.suits(kind, reduced) => momentum,
+            _ => {
+                let me = cx.entity().downgrade();
+                ambient::Momentum::new(kind, reduced, move |cx: &mut App| {
+                    let _ = me.update(cx, |_, cx| cx.notify());
+                })
+            }
+        });
+        self.momentum.clone()
+    }
+
     /// The press the fleet weather keeps between frames, made once and shared
     /// into the layer's pointer watch from then on.
     fn ripple_field(&mut self) -> ambient::fleet::RippleField {
@@ -252,7 +287,12 @@ impl Render for AmbientView {
             self.ripple = None;
         }
         let ripple = (tap_style && !reduced).then(|| self.ripple_field());
-        let gap = self.gap_target(cx);
+        let pointer = ambient::Pointer {
+            playfield,
+            ripple,
+            momentum: self.momentum(reduced, cx),
+            gap: Some(self.gap_target(cx)),
+        };
         let fleet = self
             .window
             .read_with(cx, |view, _| view.ambient_fleet())
@@ -281,9 +321,7 @@ impl Render for AmbientView {
                         view.ambient_ink(),
                         fleet,
                         &view.ambient_occupancy,
-                        playfield,
-                        ripple,
-                        Some(gap),
+                        pointer,
                     ))
                     .into_any_element()
             })
