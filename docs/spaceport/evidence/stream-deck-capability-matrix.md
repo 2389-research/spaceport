@@ -14,8 +14,8 @@ saw, or says plainly that it has no such read, is off, is stale or is unknown.
 
 | Surface | Identity (observed 2026-12-30) | How it is read, no daemon started |
 | --- | --- | --- |
-| Spaceport app | version `20261229.1`, control protocol `56` (indigo, running app) | `spaceport status --json` → `version`, `protocol` |
-| Herdr 1 | `herdr --version` → `herdr 0.9.5` (lab-rex, disposable guest) | executable version; a connected host's rows carry the daemon `boot` id and snapshot `revision` (one live reading: `boot` like `1098-…`, `revision` 7984) |
+| Spaceport app | version `20261229.1`, control protocol `56` as observed from the running installed build (indigo, 2026-12-30); `main` at this writing already declares protocol 57 | `spaceport status --json` → `version`, `protocol` |
+| Herdr 1 | `herdr --version` → `herdr 0.9.5` (disposable lab-rex guest, `/usr/local/bin/herdr`, observed 2026-12-30 for this study) | executable version; a connected host's rows carry the daemon `boot` id and snapshot `revision` (one live reading: `boot` like `1098-…`, `revision` 7984) |
 | Herdr Core | `core_catalog` in `status --json`: `{"state":"not_started","epoch":null,"machine_count":null,"error":null}` when Core is not started | `status --json`; states are `not_started`, `synchronizing`, `current` (with `machine_count` and `epoch`), `disconnected` (stale, `epoch` moves), `unavailable` (refused) |
 | Rex (opt-in) | `rex version` → `rex 1.0.1`, commit `fd6318a2…`, api revision `31` (supports 0 to 31), sha256 `302dffb0…` (lab-rex) | `/bin/rex version`; a roster carries `rex_version`, `api_revision`, `host_id`, `instance_id`, `endpoint`, `account`, `principal` |
 
@@ -87,7 +87,8 @@ What ran on 2026-12-30 (all read-only; no daemon started; labels redacted):
    api rev 31; the isolated `rex_fixture` tests (5/5, including the restore
    scenario) ran against the guest's own fixture servers — no personal daemon
    or config — see [lab-rex gate](lab-rex-gate-20261230.md) and
-   [lab-rex restore](lab-rex-restore-20261230.md).
+   [lab-rex restore](lab-rex-restore-20261230.md) for the rex fixture runs
+   (those notes do not record `herdr --version`; that reading is recorded here).
 5. **Deterministic proofs that pin the vocabulary**:
    - `crates/spaceport-gpui/src/control/server/observe/tests.rs`:
      `a_host_this_app_could_not_read_says_why` (`Disabled`, `NoSnapshot`),

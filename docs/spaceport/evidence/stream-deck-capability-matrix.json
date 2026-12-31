@@ -10,7 +10,8 @@
     "spaceport": {
       "app_version": "20261229.1",
       "control_protocol": 56,
-      "observed": "indigo, running app, spaceport status --json"
+      "observed": "indigo, running app, spaceport status --json",
+      "note": "installed build at observation time; main at this writing declares protocol 57"
     },
     "herdr1": {
       "executable": "herdr 0.9.5",
@@ -162,7 +163,8 @@
     "crates/spaceport-gpui/src/control/server/observe/tests.rs::a_window_showing_no_herdr_host_says_so",
     "crates/spaceport-gpui/src/control/server/observe/tests.rs::a_target_from_before_a_daemon_restart_names_no_row",
     "crates/spaceport-gpui/src/control/server/app/tests/core_catalog.rs::status_distinguishes_missing_stale_empty_and_refused_core_catalog",
-    "crates/spaceport-gpui/src/control/client/tests/rex_lines.rs::rex_reports_connection_state_without_a_roster"
+    "crates/spaceport-gpui/src/control/client/tests/rex_lines.rs::rex_reports_connection_state_without_a_roster",
+    "crates/spaceport-rex-client/src/tests/watch.rs::refuse_a_changed_source_or_older_view_before_publication"
   ],
   "limits": [
     "Herdr Core has no per-agent roster surface in Spaceport today: a deck shows unavailable/not_started, never zero agents",
