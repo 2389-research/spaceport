@@ -25,9 +25,9 @@
 //! Which field a treatment's plate stands on is the treatment's own: Callsign,
 //! Waybill, Silk, Pennant, Ex Libris and Truss keep the polarity of the
 //! interface, Orrery always draws its dark sky (PRD §28), Rose Window its dark
-//! glass (PRD §39) and Punchcard, Gridline and Cassette always draw their pale
-//! stock (PRD §32, §37, §40), so those materials are derived on the field their
-//! sheet states whichever theme the window is in.
+//! glass (PRD §39) and Punchcard, Gridline, Cassette and Afterimage always draw
+//! their pale stock (PRD §32, §37, §40, §45), so those materials are derived on
+//! the field their sheet states whichever theme the window is in.
 
 use gpui::{
     AnyElement, Bounds, BoxShadow, Div, FontWeight, Pixels, Stateful, canvas, div, point,
@@ -121,6 +121,7 @@ pub(crate) fn badge(
         Style::Truss => super::truss::body(placement, metrics, reading, ink, plate),
         Style::RoseWindow => super::rosewindow::body(placement, metrics, reading, ink, plate),
         Style::Cassette => super::cassette::body(placement, metrics, reading, ink, plate),
+        Style::Afterimage => super::afterimage::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis, Pennant's notched flag plate,
@@ -262,10 +263,11 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// card on a pale field (PRD §32); Gridline always draws its off-white stock
 /// (PRD §37; the Atlas `newInk` `dark` is false for `k = 11` in both themes);
 /// Cassette always draws its pale stock (PRD §40; the Atlas `newInk` `dark` is
-/// false for `k = 14` in both themes); and Callsign, Waybill, Silk, Pennant,
-/// Ex Libris and Truss keep the polarity of the interface (PRD §36: Ex Libris
-/// draws on book paper in a light theme and on its deep ground in a dark one;
-/// PRD §38: the Atlas `newInk` `dark` for `k = 12` is `theme === 1`).
+/// false for `k = 14` in both themes); Afterimage always draws its lightly
+/// dyed paper (PRD §45); and Callsign, Waybill, Silk, Pennant, Ex Libris and
+/// Truss keep the polarity of the interface (PRD §36: Ex Libris draws on book
+/// paper in a light theme and on its deep ground in a dark one; PRD §38: the
+/// Atlas `newInk` `dark` for `k = 12` is `theme === 1`).
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
     match Style::of(placement.display.commit.art.treatment) {
         Style::Orrery
@@ -274,7 +276,7 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Departures
         | Style::Waterfall
         | Style::RoseWindow => Field::Deep,
-        Style::Punchcard | Style::Gridline | Style::Cassette => Field::Pale,
+        Style::Punchcard | Style::Gridline | Style::Cassette | Style::Afterimage => Field::Pale,
         Style::Callsign
         | Style::Waybill
         | Style::Silk
@@ -307,6 +309,7 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         Style::Gridline => super::gridline::stock(wash, ink.color_mode, field),
         Style::Truss => super::truss::stock(wash, ink.color_mode, field),
         Style::Cassette => super::cassette::stock(wash, ink.color_mode),
+        Style::Afterimage => super::afterimage::stock(wash, ink.color_mode),
         _ => wash,
     })
 }
@@ -453,7 +456,7 @@ pub(crate) fn focus_ring(theme: &Theme, ground: u32) -> Vec<BoxShadow> {
 }
 
 /// The debug selector one part of a display list is read back by.
-fn selector(role: Role) -> &'static str {
+pub(super) fn selector(role: Role) -> &'static str {
     match role {
         Role::Code => "identity-code",
         Role::Host => "identity-host",

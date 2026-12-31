@@ -122,6 +122,10 @@
 //!   plate with a paper label of two dyed stripes, a dark recessed window of
 //!   two reels turning at 0.88 rad/s and nine lamps, and the folded tab's
 //!   single reel at rest.
+//! - [`afterimage`] is treatment 20's drawing (PRD §45): a 379 × 108 px
+//!   op-art plate with a warped checker field under a 240 × 84 opaque rounded
+//!   nameplate centred on the host and smaller project and ordinal, and the
+//!   folded tab's rotated `2 + F` checker.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -135,6 +139,9 @@
 // The fit ladder (#1375) reads slots, labels, suffixes, states and the painter
 // from the window now, so the modules that are wholly read here have no
 // allowance; the ones that keep one name the item a later slice still owns.
+/// Treatment 20's afterimage: the warped checker field, its opaque nameplate
+/// and the folded tab's rotated checker (#1948).
+pub(crate) mod afterimage;
 #[allow(
     dead_code,
     reason = "2026-12-21: B3 allocates the focused pane's slot; saving, restoring and retiring the map is the session store's (#1372)"

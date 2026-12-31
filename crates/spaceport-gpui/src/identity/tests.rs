@@ -2,6 +2,10 @@
 use super::*;
 
 mod accessibility;
+mod afterimage;
+mod afterimage_cases;
+mod afterimage_colours;
+mod afterimage_painting;
 mod cache;
 mod callsign;
 mod cassette;

@@ -31,6 +31,7 @@
 
 use unicode_segmentation::UnicodeSegmentation;
 
+use super::afterimage;
 use super::cassette;
 use super::departures;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
@@ -298,9 +299,10 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// whose 35% lead and 12 px trailing margin leave 226.55 px or Truss's
 /// 383 × 116 exploded axonometric whose 38% lead and 12 px trailing margin
 /// leave 225.46 px, Rose Window's 370 × 111 stained-glass plate whose 33% lead
-/// and 12 px trailing margin leave 235.9 px or Cassette's 386 × 114 tape plate
-/// whose 5% lead and 154.4 px window strip leave 212.3 px (PRD §26–§40,
-/// LY-01).
+/// and 12 px trailing margin leave 235.9 px, Cassette's 386 × 114 tape plate
+/// whose 5% lead and 154.4 px window strip leave 212.3 px or Afterimage's
+/// 379 × 108 op-art plate whose centred 240 px nameplate's margin and 10 px pad
+/// leave 220 px (PRD §26–§40, §45, LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -554,6 +556,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::RoseWindow, Density::Tab) => rosewindow::tab_box(rect, metrics),
         (Style::Cassette, Density::Expanded) => cassette::art_box(rect),
         (Style::Cassette, Density::Tab) => cassette::tab_box(rect, metrics),
+        (Style::Afterimage, Density::Expanded) => afterimage::art_box(rect),
+        (Style::Afterimage, Density::Tab) => afterimage::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark
