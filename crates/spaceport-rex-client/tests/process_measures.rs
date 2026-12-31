@@ -3,6 +3,7 @@
 #![cfg(target_os = "linux")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+#[allow(dead_code)]
 #[path = "../../test-support/rex.rs"]
 mod rex;
 
@@ -30,7 +31,7 @@ use std::{
 const SAMPLE_STEP: Duration = Duration::from_millis(100);
 const IDLE_WINDOW: Duration = Duration::from_secs(2);
 const BUSY_SESSIONS: usize = 20;
-const FLOOD_SESSIONS: usize = 40;
+const FLOOD_CYCLES: usize = 300;
 const RECONNECT_ROUNDS: usize = 10;
 const WAIT: Duration = Duration::from_secs(20);
 
@@ -404,9 +405,10 @@ fn slow_consumer(lab: &Lab, pin: &[u8]) -> Value {
     })
 }
 
-/// A quiet peer's fresh roster read runs while a flood of session changes is under way.
+/// A quiet peer's fresh roster read runs while a flood of create/end cycles is
+/// under way; the flood keeps going until the peer has settled, up to a cap.
 fn quiet_peer_during_flood(lab: &Lab, pin: &[u8]) -> Value {
-    let done = Arc::new(AtomicBool::new(false));
+    let stop = Arc::new(AtomicBool::new(false));
     let progress = Arc::new(AtomicUsize::new(0));
     let mut client = Window::default();
     let mut server = Window::default();
@@ -414,15 +416,15 @@ fn quiet_peer_during_flood(lab: &Lab, pin: &[u8]) -> Value {
     client.record(c);
     server.record(s);
     let began = Instant::now();
-    let (created_tx, created_rx) = mpsc::channel();
-    let flood_done = Arc::clone(&done);
+    let (done_tx, done_rx) = mpsc::channel();
+    let flood_stop = Arc::clone(&stop);
     let flood_progress = Arc::clone(&progress);
     let socket = lab.socket.clone();
     let flood_pin = pin.to_vec();
     let flood = thread::spawn(move || {
-        let mut ids = Vec::with_capacity(FLOOD_SESSIONS);
-        for i in 0..FLOOD_SESSIONS {
-            let key = format!("flood-{i}");
+        let mut cycles = 0usize;
+        while !flood_stop.load(Ordering::SeqCst) && cycles < FLOOD_CYCLES {
+            let key = format!("flood-{cycles}");
             let session = create_session(
                 local::connect(&socket).unwrap(),
                 &flood_pin,
@@ -431,11 +433,17 @@ fn quiet_peer_during_flood(lab: &Lab, pin: &[u8]) -> Value {
                 || false,
             )
             .unwrap();
-            ids.push(session.session_id);
+            end_session(
+                local::connect(&socket).unwrap(),
+                &flood_pin,
+                &session.session_id,
+                || false,
+            )
+            .unwrap();
+            cycles += 1;
             flood_progress.fetch_add(1, Ordering::SeqCst);
         }
-        flood_done.store(true, Ordering::SeqCst);
-        let _ = created_tx.send(ids);
+        let _ = done_tx.send(cycles);
     });
     while progress.load(Ordering::SeqCst) == 0 {
         pace(SAMPLE_STEP);
@@ -447,36 +455,37 @@ fn quiet_peer_during_flood(lab: &Lab, pin: &[u8]) -> Value {
         .recv_timeout(WAIT)
         .expect("the quiet peer published no settled roster");
     let quiet_ms = quiet_began.elapsed().as_millis() as u64;
-    let during = !done.load(Ordering::SeqCst);
     let flood_at_settle = progress.load(Ordering::SeqCst);
-    let (c, s) = lab.sample();
-    client.record(c);
-    server.record(s);
-    peer.close();
-    let ids = created_rx
+    let during = flood_at_settle < FLOOD_CYCLES;
+    stop.store(true, Ordering::SeqCst);
+    let cycles = done_rx
         .recv_timeout(WAIT)
         .expect("the flood did not finish");
     flood.join().unwrap();
+    let (c, s) = lab.sample();
+    client.record(c);
+    server.record(s);
     let window_ms = began.elapsed().as_millis() as u64;
+    peer.close();
     let cleaner = Observer::open(&lab.socket, pin);
-    let _ = cleaner.settled.recv_timeout(WAIT);
-    end_all(&lab.socket, pin, &ids);
     assert_eq!(wait_for(&cleaner.settled, 0), 0);
     cleaner.close();
-    assert!(
-        during,
-        "the quiet peer's roster read must complete while the flood is still running"
-    );
-    json!({
+    let report = json!({
         "window_ms": window_ms,
         "quiet_peer_ms": quiet_ms,
         "quiet_peer_settled_sessions": quiet_seen,
         "quiet_peer_completed_during_flood": during,
-        "flood_created_when_peer_settled": flood_at_settle,
-        "flood_sessions": ids.len(),
+        "flood_cycles_when_peer_settled": flood_at_settle,
+        "flood_cycles": cycles,
+        "flood_cycle_cap": FLOOD_CYCLES,
         "client": client.json(),
         "server": server.json(),
-    })
+    });
+    assert!(
+        during,
+        "the quiet peer's roster read must complete while the flood is still running: {report}"
+    );
+    report
 }
 
 /// Connect, settle one roster and close, repeatedly; descriptors and threads return.
