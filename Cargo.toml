@@ -77,6 +77,7 @@ futures-channel      = "0.3"
 futures-lite         = "2"
 gpui                 = { version = "=0.3.0" }
 gpui_platform        = { version = "=0.3.0" }
+gpui_renderer_wgpu   = { version = "=0.3.0" }
 spaceport-activation    = { path = "crates/spaceport-activation" }
 spaceport-ago           = { path = "crates/spaceport-ago" }
 spaceport-backend       = { path = "crates/spaceport-backend" }

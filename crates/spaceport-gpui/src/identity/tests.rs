@@ -24,6 +24,7 @@ mod owners;
 mod painting;
 mod qa20;
 mod requests;
+mod sheet;
 mod silk;
 mod slots;
 mod sprite;
