@@ -30,11 +30,11 @@ use std::{
 
 const WAIT: Duration = Duration::from_secs(20);
 /// Keys measured per run state, after one warm-up key.
-const KEYS: usize = 32;
+const KEYS: usize = 64;
 /// Roster changes timed per run state.
-const LAG_ROUNDS: usize = 6;
-/// The flood program: about 1.3 MB of shell output into the flooded session.
-const FLOOD_COMMAND: &str = "seq 1 200000\n";
+const LAG_ROUNDS: usize = 8;
+/// The flood program: about 6.9 MB of shell output into the flooded session.
+const FLOOD_COMMAND: &str = "seq 1 1000000\n";
 const PROMPT: &str = "x";
 
 /// What one keystroke cost and the rows it painted.
@@ -311,13 +311,14 @@ fn drain_flood(
     stop: Arc<AtomicBool>,
     seen: Arc<AtomicUsize>,
     first_batch: mpsc::Sender<()>,
-) -> thread::JoinHandle<(u64, u64)> {
+) -> thread::JoinHandle<(u64, u64, u64)> {
     thread::spawn(move || {
         terminal
             .input(&ClientPaneInputEvent::TextCommit(FLOOD_COMMAND.into()))
             .unwrap();
         let mut batches = 0u64;
         let mut rows = 0u64;
+        let mut last = Instant::now();
         while !stop.load(Ordering::SeqCst) {
             let updates = match terminal.next(Duration::from_millis(50)) {
                 Ok(updates) => updates,
@@ -327,12 +328,13 @@ fn drain_flood(
             if painted > 0 {
                 batches += 1;
                 rows += painted as u64;
+                last = Instant::now();
                 if seen.fetch_add(1, Ordering::SeqCst) == 0 {
                     let _ = first_batch.send(());
                 }
             }
         }
-        (batches, rows)
+        (batches, rows, last.elapsed().as_millis() as u64)
     })
 }
 
@@ -402,7 +404,7 @@ fn quiet_peer_holds_up_while_one_connection_floods() {
     let flooded = run_state(&socket, &pin, &mut qterm, &observer, &q_probes, "flood");
     let flood_window_ms = flood_began.elapsed().as_millis() as u64;
     stop.store(true, Ordering::SeqCst);
-    let (batches, rows) = drainer.join().unwrap();
+    let (batches, rows, since_last_ms) = drainer.join().unwrap();
 
     observer.close();
     end_session(
@@ -430,6 +432,7 @@ fn quiet_peer_holds_up_while_one_connection_floods() {
             "batches": batches,
             "rows": rows,
             "window_ms": flood_window_ms,
+            "ms_since_last_update_at_stop": since_last_ms,
         },
         "quiet_baseline": baseline,
         "during_flood": flooded,
