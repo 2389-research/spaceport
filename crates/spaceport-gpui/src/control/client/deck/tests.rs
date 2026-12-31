@@ -42,7 +42,9 @@ impl Ask for Fake {
 /// executable standing in for the one the profile would run.
 fn place() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let temp = tempfile::tempdir().unwrap();
-    let config = temp.path().join("decker/config.toml");
+    // Joined component by component, so the path reads the same on every
+    // platform as the absolute one the installer writes out.
+    let config = temp.path().join("decker").join("config.toml");
     let app = temp.path().join("spaceport");
     std::fs::write(&app, "#!/bin/sh\n").unwrap();
     (temp, config, app)
