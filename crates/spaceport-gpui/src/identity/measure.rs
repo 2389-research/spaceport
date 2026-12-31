@@ -34,6 +34,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::orrery;
 use super::pennant;
+use super::punchcard;
 use super::relief;
 use super::silk;
 use super::sprite;
@@ -280,8 +281,10 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// elided to the column its 49 px mark leaves, Waybill's 376 × 103 ticket whose
 /// stub takes 88 px from the right, Orrery's 381 × 118 dark sky whose art zone
 /// takes 143 px from the left, Sprite's 368 × 103 stepped chassis with its
-/// 100 px art zone on the left, or Silk's 405 × 118 frosted plate whose ribbon
-/// leaves 22 px ahead of its title (PRD §26–§30, LY-01).
+/// 100 px art zone on the left, Silk's 405 × 118 frosted plate whose ribbon
+/// leaves 22 px ahead of its title, Pennant's 340 × 89 notched plate, or
+/// Punchcard's 380 × 104 card whose host-code cell leaves 121 px (PRD §26–§32,
+/// LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -302,6 +305,7 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         | Style::Sprite
         | Style::Silk
         | Style::Pennant
+        | Style::Punchcard
         | Style::Relief => room,
     };
     let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
@@ -409,15 +413,22 @@ pub(crate) fn body_height(text_size: f32) -> f32 {
 
 /// The expanded plate's height at `text_size`: the style's own height or the
 /// two-line content grown with the text, whichever is taller. The corner band
-/// reads this so a grown plate is still protected (LY-01, AX-02).
+/// reads this so a grown plate is still protected (LY-01, AX-02). Punchcard's
+/// fixed matrix band sits below its title area, so a grown card adds that band
+/// to the content and title height rather than letting the words cross the rule.
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
-    metrics.height.max(
-        body_height(style.project_size(text_size))
-            + body_height(text_size)
-            + metrics.gap
-            + 2. * style.pad(),
-    )
+    let content = body_height(style.project_size(text_size)) + body_height(text_size) + metrics.gap;
+    let standard = content + 2. * style.pad();
+    if style == Style::Punchcard {
+        let band = punchcard::matrix_height(metrics.width);
+        return if content <= metrics.height - band {
+            metrics.height
+        } else {
+            standard + band
+        };
+    }
+    metrics.height.max(standard)
 }
 
 /// The box the badge could occupy at the corner anchor (`right` and `top` in
@@ -442,9 +453,10 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// The placement of `display` on `rect`: Callsign's mark box centered on the
 /// side the interface reads from, Waybill's punched symbol box placed in the
 /// expanded ticket's host row, Orrery's globe and its folded tab's orb box,
-/// Sprite's creature zone and its folded tab's art box, or Silk's ribbon canvas
-/// and the tab's 22 px art box, which stay on the physical left in every locale
-/// (PRD §27–§30).
+/// Sprite's creature zone and its folded tab's art box, Silk's ribbon canvas
+/// and the tab's 22 px art box, Pennant's flag box and its 26 px tab flag, or
+/// Punchcard's own card and its tab's 26 px hole patch, which stay on the
+/// physical left in every locale (PRD §27–§32).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -462,6 +474,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Silk, Density::Tab) => silk::tab_ribbon_box(rect, metrics),
         (Style::Pennant, Density::Expanded) => pennant::flag_box(rect),
         (Style::Pennant, Density::Tab) => pennant::tab_flag_box(rect, metrics),
+        (Style::Punchcard, Density::Expanded) => punchcard::card_box(rect),
+        (Style::Punchcard, Density::Tab) => punchcard::tab_box(rect, metrics),
         (Style::Relief, Density::Expanded) => relief::map_box(rect),
         (Style::Relief, Density::Tab) => relief::tab_map_box(rect, metrics),
         _ => {

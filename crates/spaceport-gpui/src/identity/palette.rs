@@ -26,7 +26,7 @@
 //! mode, the tint and the accent `Tint::Theme` means, and gets sRGB colours
 //! back.
 
-use spaceport_settings::contrast::{Contrast, ink_on_chrome, ratio};
+use spaceport_settings::contrast::{Contrast, ink_on_chrome, luminance, ratio};
 use spaceport_settings::{ColorMode, Theme, Tint};
 
 /// The 20 session dyes in sRGB, at the index `R` (PRD §15 VS-04). The order is
@@ -219,8 +219,14 @@ impl Reading {
             mark = adjusted;
         }
         // The edge is the boundary between the plate and the surface the
-        // badge floats over, so it answers 3:1 on both sides.
+        // badge floats over, so it answers 3:1 on both sides. A pale card over
+        // a dark page cannot take one pole that clears both: if the edge does
+        // not clear both sides, take the grey nearest it that does, so the
+        // outline stays visible on the stock and on the page.
         edge = ink_on_chrome(edge, [ground, theme.background, ground], GRAPHIC_CONTRAST);
+        if field == Field::Pale {
+            edge = edge_on_pale(edge, ground, theme.background);
+        }
         contour = ink_on_chrome(contour, [stock; 3], GRAPHIC_CONTRAST);
         Self {
             contour,
@@ -233,6 +239,49 @@ impl Reading {
             text: ink_on_chrome(theme.foreground, [ground; 3], TEXT_CONTRAST),
         }
     }
+}
+
+thread_local! {
+    static EDGE_CACHE: std::cell::RefCell<std::collections::HashMap<(u32, u32, u32), u32>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// The edge for a pale plate when one pole clears only one side: the grey
+/// nearest `edge` that clears both `ground` and `background` at the graphic
+/// contrast floor, or `edge` when it already clears both or no grey can. The
+/// scan is remembered per `(edge, ground, background)` because `Reading::of`
+/// asks on every spinning frame.
+fn edge_on_pale(edge: u32, ground: u32, background: u32) -> u32 {
+    let key = (edge, ground, background);
+    if let Some(found) = EDGE_CACHE.with(|cache| cache.borrow().get(&key).copied()) {
+        return found;
+    }
+    let computed = scan_edge_on_pale(edge, ground, background);
+    EDGE_CACHE.with(|cache| {
+        cache.borrow_mut().insert(key, computed);
+    });
+    computed
+}
+
+fn scan_edge_on_pale(edge: u32, ground: u32, background: u32) -> u32 {
+    let clears = |colour: u32| {
+        ratio(colour, ground) >= GRAPHIC_CONTRAST && ratio(colour, background) >= GRAPHIC_CONTRAST
+    };
+    if clears(edge) {
+        return edge;
+    }
+    let target = luminance(edge);
+    let mut best = edge;
+    let mut distance = f32::INFINITY;
+    for step in 0..=1000 {
+        let candidate = blend(0x000000, 0xffffff, step as f32 / 1000.);
+        let gap = (luminance(candidate) - target).abs();
+        if clears(candidate) && gap < distance {
+            best = candidate;
+            distance = gap;
+        }
+    }
+    best
 }
 
 /// `ink` over `backing`, moving `backing` toward `extreme` only as far as

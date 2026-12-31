@@ -89,6 +89,8 @@
 //! - [`pennant`] is treatment 06's drawing (PRD §31): a 340 × 89 px plate with
 //!   a notched left edge and a flag cloth of dye and pale ink in a 111 × 108
 //!   field.
+//! - [`punchcard`] is treatment 07's drawing (PRD §32): a 380 × 104 px warm
+//!   stock card with a ruled title area, host code and a 45 × 3 hole matrix.
 //! - [`relief`] is treatment 08's drawing (PRD §33): a 400 × 116 px dark
 //!   plate with a nested-contour map and its survey ring.
 //!
@@ -160,6 +162,9 @@ pub(crate) mod pennant;
     reason = "2026-12-21: no window reads a treatment's permutation yet; the 75 sheets are proofed by the treatment tests (#1374)"
 )]
 pub(crate) mod permutation;
+/// Treatment 07's punchcard: the punch table, the D-filled matrix, the read
+/// head and the folded tab's four leading columns (#1839).
+pub(crate) mod punchcard;
 /// Treatment 08's relief: the nested-contour map, its fade and the survey
 /// ring (#1840).
 pub(crate) mod relief;
