@@ -441,3 +441,46 @@ fn quiet_peer_holds_up_while_one_connection_floods() {
     fixture.stop();
     assert!(batches > 0, "the flood delivered no painted update");
 }
+
+#[test]
+#[ignore = "probe: does a live observer see a session created by another connection"]
+fn probe_observer_events() {
+    for with_terminal in [false, true] {
+        let mut fixture = RexFixture::new();
+        fixture.start();
+        let socket = fixture.socket();
+        let pending = Arc::new(());
+        let connection =
+            device::connect_pending(&fixture.address(), Arc::downgrade(&pending)).unwrap();
+        let pin = connection.pin.clone();
+        drop(connection);
+        let first = create(&socket, &pin, "first");
+        let selection = Arc::new(());
+        let _held = if with_terminal {
+            Some(
+                open_terminal(
+                    &socket,
+                    &pin,
+                    &first.session_id,
+                    &first.block_id,
+                    &selection,
+                )
+                .0,
+            )
+        } else {
+            None
+        };
+        let observer = Observer::open(&socket, &pin);
+        eprintln!(
+            "with_terminal={with_terminal} initial settle={}",
+            observer.settle()
+        );
+        let _second = create(&socket, &pin, "second");
+        match observer.settled.recv_timeout(Duration::from_secs(5)) {
+            Ok(n) => eprintln!("with_terminal={with_terminal} after create settle={n}"),
+            Err(e) => eprintln!("with_terminal={with_terminal} no settle: {e:?}"),
+        }
+        observer.close();
+        fixture.stop();
+    }
+}
