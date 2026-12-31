@@ -2254,11 +2254,15 @@
       "legs": {
         "rex.macos": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/rex-p0-restore.md"
+          ]
         },
         "rex.linux": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/rex-p0-restore.md"
+          ]
         },
         "rex.windows": {
           "status": "not_run",
@@ -2324,11 +2328,15 @@
       "legs": {
         "rex.macos": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/rex-p0-restore.md"
+          ]
         },
         "rex.linux": {
           "status": "not_run",
-          "evidence": []
+          "evidence": [
+            "evidence/rex-p0-restore.md"
+          ]
         },
         "rex.windows": {
           "status": "not_run",

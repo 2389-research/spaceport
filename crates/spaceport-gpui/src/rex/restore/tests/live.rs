@@ -100,6 +100,9 @@ fn a_live_recorded_pane_reopens_after_a_restoring_restart_and_a_wiped_server_ope
         schema: SCHEMA.to_owned(),
     };
     let temp = tempfile::tempdir()?;
+    // The record requires a private directory; a permissive umask can leave the temporary one
+    // group-writable, so set the mode the app keeps in its own state directory.
+    fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o700))?;
     save_in(temp.path(), &record)?;
     assert_eq!(load_from(temp.path())?, Some(record.clone()));
     let row = observation
@@ -160,6 +163,9 @@ fn an_older_schema_record_is_refused_against_a_live_roster() -> anyhow::Result<(
     let saved = saved(&observation, "lab", &created.session_id, &created.block_id);
 
     let temp = tempfile::tempdir()?;
+    // The record requires a private directory; a permissive umask can leave the temporary one
+    // group-writable, so set the mode the app keeps in its own state directory.
+    fs::set_permissions(temp.path(), fs::Permissions::from_mode(0o700))?;
     let mut older = serde_json::to_value(Record {
         devices: vec![saved],
         saved_at: 7,
