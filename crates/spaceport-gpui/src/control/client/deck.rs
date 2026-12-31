@@ -102,13 +102,17 @@ struct Plan {
     profile: String,
     app: PathBuf,
     window: u64,
+    /// Whether a config was already there to keep when the install was
+    /// planned. Read once, so what the answer says stays true after the
+    /// profile replaces the config.
+    kept: bool,
 }
 
 impl Plan {
-    /// Whether a config is already there to keep before the profile replaces
+    /// Whether a config was already there to keep before the profile replaced
     /// it.
     fn keeps_existing(&self) -> bool {
-        self.config.is_file()
+        self.kept
     }
 
     /// The planned files as one JSON document for a program.
@@ -334,6 +338,7 @@ fn plan(options: &DeckOptions, window: Option<u64>, ask: &dyn Ask) -> crate::Res
     Ok(Plan {
         backup: sidecar(&config, BACKUP_SUFFIX),
         record: sidecar(&config, RECORD_SUFFIX),
+        kept: config.is_file(),
         config,
         profile,
         app,

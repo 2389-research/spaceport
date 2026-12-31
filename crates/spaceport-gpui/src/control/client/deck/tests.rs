@@ -200,9 +200,14 @@ fn an_install_keeps_the_existing_config_byte_for_byte_and_uninstall_restores_it(
     let fake = Fake::one_window(4);
     let installed = install(&options(&config, &app), None, &fake).unwrap();
     assert_eq!(installed.status, 0);
+    assert_eq!(
+        installed.json["backup"],
+        backup_path(&config).display().to_string()
+    );
+    assert!(installed.text.contains("kept byte-for-byte"));
     // The backup is the earlier file, byte for byte, and the live config is
     // the starter profile.
-    let backup = sidecar(&config, BACKUP_SUFFIX);
+    let backup = backup_path(&config);
     assert_eq!(std::fs::read(&backup).unwrap(), earlier);
     let live = std::fs::read(&config).unwrap();
     assert_eq!(live, profile(&app, 4).as_bytes());
@@ -229,10 +234,23 @@ fn an_install_keeps_the_existing_config_byte_for_byte_and_uninstall_restores_it(
 fn an_install_with_no_earlier_config_removes_it_on_uninstall() {
     let (_temp, config, app) = place();
     let fake = Fake::one_window(2);
-    install(&options(&config, &app), None, &fake).unwrap();
+    let installed = install(&options(&config, &app), None, &fake).unwrap();
     assert!(config.is_file());
-    let backup = sidecar(&config, BACKUP_SUFFIX);
+    let backup = backup_path(&config);
     assert!(!backup.exists());
+    // The answer says what was actually kept: no backup exists, so the JSON
+    // carries none and the text does not claim one.
+    assert!(installed.json["backup"].is_null(), "{}", installed.json);
+    assert!(
+        !installed.text.contains("kept byte-for-byte"),
+        "{}",
+        installed.text
+    );
+    assert!(
+        installed.text.contains("nothing to back up"),
+        "{}",
+        installed.text
+    );
     let record_path = sidecar(&config, RECORD_SUFFIX);
     let record: Record = serde_json::from_slice(&std::fs::read(&record_path).unwrap()).unwrap();
     assert!(!record.backup);
@@ -254,7 +272,7 @@ fn an_edited_config_is_kept_and_the_conflict_reported() {
     // A person edits the installed profile: their file must survive.
     let edited = b"edited after install\n".to_vec();
     std::fs::write(&config, &edited).unwrap();
-    let backup = sidecar(&config, BACKUP_SUFFIX);
+    let backup = backup_path(&config);
     let record_path = sidecar(&config, RECORD_SUFFIX);
     let conflict = uninstall(Some(&config)).unwrap();
     assert_eq!(conflict.status, exit::REFUSED);
@@ -271,6 +289,11 @@ fn an_edited_config_is_kept_and_the_conflict_reported() {
     assert_eq!(std::fs::read(&config).unwrap(), edited);
     assert_eq!(std::fs::read(&backup).unwrap(), earlier);
     assert!(record_path.is_file());
+}
+
+/// The backup path an install keeps beside `config`.
+fn backup_path(config: &Path) -> PathBuf {
+    sidecar(config, BACKUP_SUFFIX)
 }
 
 /// `path`'s unix mode, the way a person reads it.
@@ -447,7 +470,7 @@ fn a_destination_that_is_not_a_file_refuses_the_install_before_anything_changes(
     assert!(!sidecar(&config, BACKUP_SUFFIX).exists());
     // The backup path in the way refuses the same way.
     std::fs::remove_dir(&record_path).unwrap();
-    let backup = sidecar(&config, BACKUP_SUFFIX);
+    let backup = backup_path(&config);
     std::fs::create_dir_all(&backup).unwrap();
     let message = refusal(install(&options(&config, &app), None, &Fake::one_window(1)));
     assert!(message.contains(&backup.display().to_string()), "{message}");
