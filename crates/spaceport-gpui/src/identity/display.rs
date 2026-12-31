@@ -25,6 +25,7 @@ use spaceport_settings::Treatment;
 
 use super::orrery;
 use super::pennant;
+use super::relief;
 use super::silk;
 use super::sprite;
 use super::state::Commit;
@@ -131,6 +132,8 @@ pub(crate) enum Style {
     Silk,
     /// Treatment 06, Pennant: the notched plate with a flag cloth.
     Pennant,
+    /// Treatment 08, Relief: the dark plate with a nested-contour map.
+    Relief,
 }
 
 impl Style {
@@ -144,6 +147,7 @@ impl Style {
             sprite::TREATMENT => Self::Sprite,
             silk::TREATMENT => Self::Silk,
             pennant::TREATMENT => Self::Pennant,
+            relief::TREATMENT => Self::Relief,
             _ => Self::Callsign,
         }
     }
@@ -172,6 +176,10 @@ impl Style {
                 Density::Expanded => pennant::EXPANDED,
                 Density::Tab => pennant::TAB,
             },
+            Self::Relief => match density {
+                Density::Expanded => relief::EXPANDED,
+                Density::Tab => relief::TAB,
+            },
         }
     }
 
@@ -188,6 +196,7 @@ impl Style {
             Self::Sprite => text_size * sprite::PROJECT_SCALE,
             Self::Silk => text_size * silk::PROJECT_SCALE,
             Self::Pennant => text_size * pennant::PROJECT_SCALE,
+            Self::Relief => text_size * relief::PROJECT_SCALE,
         }
     }
 
@@ -195,7 +204,12 @@ impl Style {
     /// perforation, and nothing for Callsign, Orrery, Sprite, Silk and Pennant.
     pub(crate) fn stub(self) -> f32 {
         match self {
-            Self::Callsign | Self::Orrery | Self::Sprite | Self::Silk | Self::Pennant => 0.,
+            Self::Callsign
+            | Self::Orrery
+            | Self::Sprite
+            | Self::Silk
+            | Self::Pennant
+            | Self::Relief => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
@@ -212,6 +226,7 @@ impl Style {
             Self::Sprite => sprite::TEXT_LEAD,
             Self::Silk => silk::TEXT_LEAD,
             Self::Pennant => pennant::TEXT_LEAD,
+            Self::Relief => relief::TEXT_LEAD,
         }
     }
 
@@ -228,6 +243,7 @@ impl Style {
             Self::Sprite => sprite::TEXT_TRAIL,
             Self::Silk => silk::TEXT_TRAIL,
             Self::Pennant => pennant::TEXT_TRAIL,
+            Self::Relief => relief::TEXT_TRAIL,
         }
     }
 
@@ -241,6 +257,7 @@ impl Style {
             Self::Sprite => sprite::V_PAD,
             Self::Silk => silk::V_PAD,
             Self::Pennant => pennant::V_PAD,
+            Self::Relief => relief::V_PAD,
         }
     }
 }
