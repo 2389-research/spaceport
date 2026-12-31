@@ -5,7 +5,7 @@
 //! talks to it. Only this user's local processes can reach it: an agent on
 //! an SSH host has no path to this machine's socket.
 
-mod client;
+pub(crate) mod client;
 mod server;
 mod targets;
 

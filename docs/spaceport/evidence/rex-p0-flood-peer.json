@@ -1,0 +1,74 @@
+{
+  "note": "evidence/rex-p0-device-budgets.md",
+  "issue": "https://github.com/2389-research/spaceport/issues/1616",
+  "slice": "g1616 / #1616 / #1063 acceptance bullet 3 (quiet peer during a flood, live)",
+  "provenance": {
+    "spaceport_commit_measured": "32af1a47ce70c5547166598e6fbdeba6c1347386",
+    "spaceport_main": "fd935aabb2",
+    "branch": "test/flood-peer",
+    "date": "2026-12-31",
+    "machine": "lab-rex disposable Ubuntu 24.04.5 guest (VM 210 on pmx-04)",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12500T, 4 vCPU",
+    "kernel": "Linux 6.8.0-155-generic x86_64",
+    "rustc": "1.100.0 (0ef1bc386 2026-11-09)",
+    "cargo": "1.100.0 (3acc79c0c 2026-11-05)",
+    "profile": "test (unoptimized client)",
+    "rex_version": "rex 1.0.1 (commit fd6318a2a8b1aeb29f554dc25d55aaaa8febbdb0, api revision 31)",
+    "transport": "local Unix socket in the fixture root (no SSH, no TLS, no native window)"
+  },
+  "command": "SPACEPORT_REX_TEST_BINARY=/bin/rex SPACEPORT_REX_TEST_TMPDIR=/tmp cargo test --locked -p spaceport-rex-client --test flood_peer -- --ignored --nocapture quiet_peer_holds_up_while_one_connection_floods",
+  "result": "1 passed in 0.59s",
+  "run": {
+    "client": "the integration test process (spaceport-rex-client, test profile)",
+    "during_flood": {
+      "client_threads": 5,
+      "key_to_paint_us": {
+        "max": 2809,
+        "n": 64,
+        "p50": 559.0,
+        "p95": 1822.0
+      },
+      "max_quiet_gap_ms": 2,
+      "queue_depth": {
+        "observer_socket_bytes": 0,
+        "terminal_socket_bytes": 0
+      },
+      "roster_lag_ms": {
+        "max": 35,
+        "n": 16,
+        "p50": 14.0,
+        "p95": 35.0
+      }
+    },
+    "flood": {
+      "batches": 44,
+      "command": "seq 1 1000000",
+      "ms_since_last_update_at_stop": 0,
+      "rows": 1034,
+      "window_ms": 312
+    },
+    "harness": "crates/spaceport-rex-client/tests/flood_peer.rs",
+    "quiet_baseline": {
+      "client_threads": 4,
+      "key_to_paint_us": {
+        "max": 324,
+        "n": 64,
+        "p50": 232.0,
+        "p95": 277.0
+      },
+      "max_quiet_gap_ms": 0,
+      "queue_depth": {
+        "observer_socket_bytes": 0,
+        "terminal_socket_bytes": 0
+      },
+      "roster_lag_ms": {
+        "max": 11,
+        "n": 16,
+        "p50": 9.0,
+        "p95": 11.0
+      }
+    },
+    "server": "platform=linux-x86_64 transport=unix server=no --version line",
+    "transport": "unix socket in the fixture root (rx<pid>-<nanos>-<counter>)"
+  }
+}

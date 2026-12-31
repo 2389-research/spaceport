@@ -495,6 +495,7 @@ fn the_pointer_marks_only_the_creature_it_is_on() {
         Input {
             at: Some(spot),
             touch: None,
+            ..Input::default()
         },
         None,
     );
@@ -516,7 +517,8 @@ fn the_pointer_marks_only_the_creature_it_is_on() {
             BANDS,
             Input {
                 at: Some(beside),
-                touch: None
+                touch: None,
+                ..Input::default()
             },
             None
         )
@@ -589,6 +591,7 @@ fn clicked(touch: Touch) -> Input {
     Input {
         at: None,
         touch: Some(touch),
+        ..Input::default()
     }
 }
 

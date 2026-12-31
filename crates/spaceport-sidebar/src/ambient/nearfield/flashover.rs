@@ -17,6 +17,7 @@ use crate::ambient::{
         solid::{badge, fitted, glow, mix},
     },
     draw::{G, Ink, Part},
+    momentum::Whirl,
     space::{Finish, Pose, Space, V3, add, round, scale, sub},
     stage::{TAU, fract, hash, ramp},
 };
@@ -64,7 +65,12 @@ pub(super) fn plot(g: &mut G, bench: Bench) {
         } / size;
         let lit = relay(story, bay.i, bay.n) as f32;
         let load = bench.load() as f32;
-        let pair = Pair::at(g.t, (load, lit, near), (bay.i, high as f32));
+        let pair = Pair::at(
+            g.t,
+            (load, lit, near),
+            (bay.i, high as f32),
+            g.whirl.clone(),
+        );
         pair.draw(g, bench.inset((bay.x, bay.y), size), &bay);
     }
 }
@@ -82,12 +88,30 @@ struct Pair {
     tall: f32,
     /// The floor, its Z axis straight up.
     pose: Pose,
+    /// The same floor without its turning, which sparks fly over.
+    still: Pose,
+    whirl: Whirl,
 }
 
 impl Pair {
-    fn at(t: f32, (load, lit, near): (f32, f32, f32), (i, high): (usize, f32)) -> Self {
+    fn at(
+        t: f32,
+        (load, lit, near): (f32, f32, f32),
+        (i, high): (usize, f32),
+        whirl: Whirl,
+    ) -> Self {
+        // Thrown outward, the crowns lean apart and the arcs have further to go.
+        let near = near * (1. + 0.24 * whirl.flare);
+        let load = load + (1. - load) * whirl.vigor();
         let q = TAU * t + 2.3 * i as f32;
         let tall = (0.86 * high - 84.).clamp(112., 290.);
+        let still = Pose::FRONT
+            .standing_at([0., 0.5 * tall + 14., 0.])
+            .turned([0., 0., 1.], whirl.roll)
+            .turned(
+                [1., 0., 0.],
+                0.25 * TAU - 0.24 - 0.05 * q.cos() + whirl.pitch,
+            );
         Self {
             t,
             load,
@@ -95,10 +119,9 @@ impl Pair {
             near,
             i,
             tall,
-            pose: Pose::FRONT
-                .standing_at([0., 0.5 * tall + 14., 0.])
-                .turned([1., 0., 0.], 0.25 * TAU - 0.24 - 0.05 * q.cos())
-                .turned([0., 0., 1.], 0.5 * q.sin()),
+            pose: still.turned([0., 0., 1.], 0.5 * q.sin() - whirl.spin),
+            still,
+            whirl,
         }
     }
 
@@ -114,6 +137,7 @@ impl Pair {
         }
         self.flash(&mut space);
         self.sparks(&mut space);
+        space.motes(&self.still, self.tall + 6., &self.whirl.motes);
         let n = bay.c.len();
         let r = if n > 20 { 3.3 } else { 4.2 };
         let beat = 0.5 + 0.5 * (4. * TAU * self.t).sin();
@@ -136,8 +160,14 @@ impl Pair {
     /// The point of the tower on `side`, `u` of the way up it, `out` from its axis
     /// away from the other tower.
     fn spine(&self, side: f32, u: f32, out: f32) -> V3 {
-        self.pose
-            .place([side * (self.aside(u) + out), 0., u * self.tall])
+        self.bent([side * (self.aside(u) + out), 0., u * self.tall])
+    }
+
+    /// The stage's point for the floor's own point `p`: the higher it is, the more
+    /// it lags behind the turning and swings past when that stops.
+    fn bent(&self, p: V3) -> V3 {
+        let up = (p[2] / self.tall).max(0.);
+        self.pose.place(self.whirl.trail_z(p, up.powf(1.4)))
     }
 
     /// One tower: a stack of ribbed sheds on a core, from its foot to a ringed
@@ -283,7 +313,7 @@ impl Pair {
         };
         let bow = (12. + 16. * u) * hold;
         let loose = (3. + 7. * u + 3. * strand as f32) * hold.sqrt();
-        self.pose.place([
+        self.bent([
             x * reach,
             loose * jag(9., 23.),
             u * self.tall + bow + loose * jag(13., 19.),
@@ -310,24 +340,18 @@ impl Pair {
     /// The ring hung round the crowns, and its stays.
     fn cage(&self, space: &mut Space) {
         let level = self.tall + 9.;
+        let ring = self.pose.turned([0., 0., 1.], -self.whirl.sweep);
         for (lift, a) in [(0., 0.55), (5., 0.34)] {
-            space.arc(
-                &self.pose,
-                (CAGE, level + lift),
-                (0., TAU),
-                a,
-                1.4,
-                Ink::Primary,
-            );
+            space.arc(&ring, (CAGE, level + lift), (0., TAU), a, 1.4, Ink::Primary);
         }
         for n in 0..12 {
             let p = TAU * n as f32 / 12.;
-            let stay = [0., 5.].map(|z| self.pose.place(round(CAGE, p, level + z)));
+            let stay = [0., 5.].map(|z| self.bent(round(CAGE, p, level + z)));
             space.line(&stay, 0.5, 1.2, Ink::Primary);
         }
         for n in 0..4 {
             let p = TAU * (n as f32 + 0.5) / 4.;
-            let leg = |z: f32| self.pose.place(round(CAGE - 1., p, z));
+            let leg = |z: f32| self.bent(round(CAGE - 1., p, z));
             space.line(&[leg(-8.), leg(0.5 * level)], 0.26, 1., Ink::Primary);
             space.line(&[leg(0.5 * level), leg(level)], 0.26, 1., Ink::Primary);
         }
@@ -346,7 +370,7 @@ impl Pair {
             // Each bolt walks a little way round the ring as it burns.
             let base = if side > 0. { 0. } else { 0.5 * TAU };
             let p = base + (n / 2) as f32 * 0.62 - 0.93 + 0.2 * (3. * q + TAU * seed(1)).sin();
-            let to = self.pose.place(round(CAGE, p, self.tall + 11.));
+            let to = self.bent(round(CAGE, p, self.tall + 11.));
             let live = self.lit * (0.55 + 0.45 * ((13 + n) as f32 * q + TAU * seed(2)).sin());
             const STEPS: usize = 9;
             let points: Vec<V3> = (0..=STEPS)

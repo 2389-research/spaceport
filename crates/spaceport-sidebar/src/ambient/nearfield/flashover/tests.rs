@@ -7,7 +7,7 @@ use super::*;
 use crate::ambient::bench::solid::seen;
 
 fn at(share: f32, near: f32, high: f32) -> Pair {
-    Pair::at(share, (0.5, 0., near), (0, high))
+    Pair::at(share, (0.5, 0., near), (0, high), Whirl::default())
 }
 
 /// How far `a` is from `b`.

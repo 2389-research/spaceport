@@ -21,7 +21,7 @@
 //! drag leaves neither.
 
 use super::{Glyph, Input, Touch, near, picked};
-use crate::ambient::draw::Clip;
+use crate::ambient::{draw::Clip, momentum::Momentum};
 use gpui::{
     App, Bounds, DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
     Point, Window,
@@ -157,6 +157,7 @@ impl Playfield {
         Input {
             at: self.at(),
             touch: self.touch(),
+            air: None,
         }
     }
 
@@ -179,7 +180,14 @@ impl Playfield {
     ///
     /// Nothing here stops an event or claims a hitbox: a click over a row is the
     /// row's, exactly as it is with the style off.
-    pub fn watch(&self, gap: Bounds<Pixels>, clip: Clip, seconds: f32, window: &mut Window) {
+    pub fn watch(
+        &self,
+        gap: Bounds<Pixels>,
+        clip: Clip,
+        seconds: f32,
+        momentum: Option<&Momentum>,
+        window: &mut Window,
+    ) {
         self.now.set(seconds);
         let moved = self.clone();
         window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
@@ -211,9 +219,17 @@ impl Playfield {
             *held.pressed.borrow_mut() = held.noted();
         });
         let released = self.clone();
+        let hand = momentum.cloned();
         window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
             if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
                 return;
+            }
+            // A drag that comes back to the creature it left was wind, not a click.
+            if hand
+                .as_ref()
+                .is_some_and(|hand| hand.strayed() > super::PITCH)
+            {
+                released.press.set(None);
             }
             released.let_go(gap, clip, event.position, window, cx);
         });

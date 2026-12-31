@@ -39,6 +39,7 @@ use super::{
     census::{self, Unit},
     draw::{Draw, Frame, G, Ink, Part},
     fleet::Fleet,
+    momentum::Whirl,
     stage,
 };
 
@@ -96,20 +97,30 @@ const CONTROL: f32 = 0.5;
 /// Nothing here reads the clock: the caller passes the loop's seconds, and the
 /// same arguments always give the same frame.
 pub fn frame(i: usize, w: f32, h: f32, seconds: f32, bands: &[(f32, f32)], fleet: &Fleet) -> Frame {
-    frame_retaining_in(i, w, h, seconds, bands, fleet, None, None)
+    frame_retaining_in(
+        i,
+        w,
+        h,
+        seconds,
+        bands,
+        fleet,
+        None,
+        None,
+        &Whirl::default(),
+    )
 }
 
 /// The same frame, keeping `retained` — the gap the ambient layer last drew a
 /// figure in, in panel pixels — while it is still in contention with the roomiest
 /// run the rows leave, and in the fixed `lane` gap a locked ambient lane gives
-/// when the sidebar locks one.
+/// when the sidebar locks one. `whirl` is how a hand has set the figure turning.
 ///
 /// Off never reaches a study: [`super::study::scene`] answers [`None`] for it, so
 /// the stage is asked for the animating one and a gap with no room for a figure
 /// fades its own strength away instead.
 #[allow(
     clippy::too_many_arguments,
-    reason = "2026-12-18: the frame's six inputs are the handoff's contract; the retained gap and the locked lane are the seventh and eighth"
+    reason = "2026-12-18: the frame's six inputs are the handoff's contract; the retained gap, the locked lane and the turning are the rest"
 )]
 pub(super) fn frame_retaining_in(
     i: usize,
@@ -120,6 +131,7 @@ pub(super) fn frame_retaining_in(
     fleet: &Fleet,
     retained: Option<(f32, f32)>,
     lane: Option<(f32, f32)>,
+    whirl: &Whirl,
 ) -> Frame {
     // An index past the table is not a study: it lays out at the first one's span
     // rather than panicking on a caller's arithmetic.
@@ -165,6 +177,7 @@ pub(super) fn frame_retaining_in(
     let bench = Bench::new(&census, unit, half, fine);
     let mut g = G::new(i, w, seconds, CONTROL, stage, &mut draws);
     g.hear(fleet.mood(), &census);
+    g.whirl = whirl.clone();
     if let Some(Some(plot)) = STUDIES.get(i) {
         plot(&mut g, bench);
     }

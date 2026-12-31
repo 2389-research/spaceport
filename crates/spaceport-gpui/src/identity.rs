@@ -122,6 +122,11 @@
 //!   plate with a paper label of two dyed stripes, a dark recessed window of
 //!   two reels turning at 0.88 rad/s and nine lamps, and the folded tab's
 //!   single reel at rest.
+//! - [`primary`] is treatment 16's drawing (PRD §41): a 362 × 104 px plate with
+//!   a 96 × 88 framed study at the left, four quadrants of stock, dye and
+//!   contrasting ink, the five forms (`F`) with their four cuts (`C`), the
+//!   little rule turning at 0.84 rad/s on the lower disc, and the folded tab's
+//!   heavy baseline with its square bites.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -203,6 +208,7 @@ pub(crate) mod pennant;
     reason = "2026-12-21: no window reads a treatment's permutation yet; the 75 sheets are proofed by the treatment tests (#1374)"
 )]
 pub(crate) mod permutation;
+pub(crate) mod primary;
 /// Treatment 07's punchcard: the punch table, the D-filled matrix, the read
 /// head and the folded tab's four leading columns (#1839).
 pub(crate) mod punchcard;

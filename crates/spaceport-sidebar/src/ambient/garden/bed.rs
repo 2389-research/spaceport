@@ -19,10 +19,12 @@ use super::{
 use crate::ambient::{
     draw::{G, Ink, Part},
     fleet::Turn,
+    momentum::Air,
     space::{EYE, Finish, Pose, Space, V3, add, near, round, scale},
     stage::{TAU, fract, hash, ramp},
 };
 use spaceport_client::protocol::AgentStatus;
+use std::rc::Rc;
 
 /// How far the camera looks down on the middle of the bed, in radians from
 /// level.
@@ -101,18 +103,21 @@ pub(super) struct Bed {
     /// How hard the machines are working, from 0 to 1.
     pub(super) load: f32,
     pub(super) gusts: Vec<Gust>,
+    /// What a hand has done to the air, or `None` where none can.
+    air: Option<Rc<Air>>,
 }
 
 impl Bed {
     /// The bed in the gap `clip`, `t` of the way through the loop, with no wind and
     /// nobody new in it.
-    fn still(clip: Clip, t: f32) -> Self {
+    fn still(clip: Clip, t: f32, air: Option<Rc<Air>>) -> Self {
         Self {
             middle: (clip.x + clip.w / 2., clip.y + clip.h / 2.),
             half: (clip.w / 2., clip.h / 2.),
             t,
             load: 0.,
             gusts: Vec::new(),
+            air,
         }
     }
 
@@ -290,19 +295,47 @@ impl Bed {
         (idle + 6. * self.breeze(foot)) * (1. + 1.3 * self.load) + 9. * self.gusts(foot)
     }
 
+    /// How far the hand's wind leans the grass at `foot`: across, and toward the
+    /// viewer.
+    fn blown(&self, foot: V3) -> (f32, f32) {
+        let size = near(foot[2]);
+        let lean = self
+            .air
+            .as_ref()
+            .map_or([0.; 2], |air| air.lean((foot[0] * size, foot[1] * size)));
+        (lean[0], 0.8 * lean[1])
+    }
+
     /// Blades of grass, bent over by the breeze.
     fn tuft(&self, space: &mut Space, foot: V3, id: i32) {
         let bend = self.bend(foot, id);
         let tall = 11. + 7. * hash(id, 75);
+        let (across, ahead) = self.blown(foot);
+        let bend = bend + across;
+        let flat = stoop((across, ahead), 27.);
         for blade in -2..=2_i32 {
             let side = blade as f32;
             let points: [V3; 4] = core::array::from_fn(|n| {
                 let up = n as f32 / 3.;
                 let lean = side * (1.2 + 2.3 * up) + bend * up * up;
                 let tall = tall * (1. - 0.12 * side.abs());
-                Self::over(add(foot, [lean, 0., 0.]), tall * up)
+                Self::over(Self::along(foot, lean, ahead * up * up), tall * up * flat)
             });
             space.line(&points, 0.44, 1.1, Ink::Primary);
+        }
+    }
+
+    /// Fallen leaves, which the hand's wind picks up and drops.
+    fn litter(&self, space: &mut Space) {
+        for leaf in self.air.iter().flat_map(|air| &air.leaves) {
+            let place = (self.middle.0 + leaf.at[0], self.middle.1 + leaf.at[1]);
+            let at = Self::over(self.ground(place), leaf.at[2] + 1.);
+            let (sin, cos) = leaf.angle.sin_cos();
+            let edge = 1.2 + 0.8 * (2.3 * leaf.angle).sin();
+            let [tip, left, stem, right] = [(4.4, 0.), (0., edge), (-4.4, 0.), (0., -edge)]
+                .map(|(x, y)| add(at, [x * cos - y * sin, x * sin + y * cos, 0.]));
+            space.sheet(&[tip, left, stem, right], 0.7, Ink::Primary);
+            space.line(&[tip, left, stem, right, tip], 0.5, 0.8, Ink::Primary);
         }
     }
 
@@ -328,12 +361,19 @@ impl Bed {
     fn flower(&self, space: &mut Space, foot: V3, id: i32) {
         let bend = self.bend(foot, id);
         let tall = 14. + 8. * hash(id, 75);
+        let (across, ahead) = self.blown(foot);
+        let bend = bend + across;
+        let flat = stoop((across, ahead), 30.);
         let stalk: [V3; 4] = core::array::from_fn(|n| {
             let up = n as f32 / 3.;
-            Self::over(add(foot, [bend * up * up, 0., 0.]), tall * up)
+            Self::over(
+                Self::along(foot, bend * up * up, ahead * up * up),
+                tall * up * flat,
+            )
         });
         space.line(&stalk, 0.42, 1., Ink::Muted);
-        let open = 0.35 + 0.65 * self.breeze(foot).max(self.gusts(foot).abs());
+        let wind = (across.hypot(ahead) / 14.).min(1.);
+        let open = 0.35 + 0.65 * self.breeze(foot).max(self.gusts(foot).abs()).max(wind);
         let head = Self::stand(stalk[3], 0.).turned([1., 0., 0.], TAU / 4.);
         for petal in 0..6 {
             let angle = TAU * petal as f32 / 6.;
@@ -472,7 +512,9 @@ impl Bed {
         if resident.hovered {
             bearing.light = 0.6;
         }
-        (pose, bearing)
+        // It braces against the wind here, so the pointer finds it as it is drawn.
+        let brace = (0.02 * self.blown(foot).0).clamp(-0.4, 0.4);
+        (pose.turned([0., 0., 1.], brace), bearing)
     }
 
     /// The point of the small round a working creature runs about its spot.
@@ -623,8 +665,13 @@ impl Bed {
 
 /// The body and the head each of `residents` is drawn with in the gap `clip`, `t`
 /// of the way through the loop.
-pub(super) fn outlines(clip: Clip, t: f32, residents: &[Resident]) -> Vec<Vec<Oval>> {
-    let bed = Bed::still(clip, t);
+pub(super) fn outlines(
+    clip: Clip,
+    t: f32,
+    residents: &[Resident],
+    air: Option<&Rc<Air>>,
+) -> Vec<Vec<Oval>> {
+    let bed = Bed::still(clip, t, air.cloned());
     let oval = |(at, reach): (V3, (f32, f32))| {
         let size = near(at[2]);
         Oval {
@@ -641,9 +688,15 @@ pub(super) fn outlines(clip: Clip, t: f32, residents: &[Resident]) -> Vec<Vec<Ov
         .collect()
 }
 
+/// How much of its height a blade keeps once the wind leans it by `lean` pixels: it
+/// keeps its length, so it comes down as it goes over. `most` lays it flat.
+fn stoop(lean: (f32, f32), most: f32) -> f32 {
+    (1. - (lean.0.hypot(lean.1) / most).powi(2)).max(0.1).sqrt()
+}
+
 /// Draws the bed and its `residents` into the gap `clip` of the panel.
-pub(super) fn plot(g: &mut G, clip: Clip, residents: &[Resident]) {
-    let mut bed = Bed::still(clip, g.t);
+pub(super) fn plot(g: &mut G, clip: Clip, residents: &[Resident], air: Option<Rc<Air>>) {
+    let mut bed = Bed::still(clip, g.t, air);
     bed.load = g.mood.load;
     bed.gusts = residents
         .iter()
@@ -655,6 +708,7 @@ pub(super) fn plot(g: &mut G, clip: Clip, residents: &[Resident]) {
     space.part(Part::Atmosphere, |space| {
         bed.fireflies(space);
         bed.leaves(space);
+        bed.litter(space);
     });
     for resident in residents {
         bed.resident(&mut space, resident);
