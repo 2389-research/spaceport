@@ -85,7 +85,8 @@ impl SpaceportWindow {
     /// sheen, Punchcard's read head, Relief's ring, Departures' lamps and
     /// Waterfall's playhead do so only on the expanded plate, their folded tabs
     /// drawing no motion. They ask for the corner's frames as a travel does
-    /// (ID-05, MT-02, PRD §28–§35).
+    /// (ID-05, MT-02, PRD §28–§35). Ex Libris holds its engraving still and
+    /// asks for no frames (PRD §36).
     pub(crate) fn identity_spinning(
         &self,
         treatment: Treatment,
@@ -101,7 +102,7 @@ impl SpaceportWindow {
             | Style::Relief
             | Style::Departures
             | Style::Waterfall => density == Density::Expanded,
-            Style::Callsign | Style::Waybill => false,
+            Style::Callsign | Style::Waybill | Style::ExLibris => false,
         };
         self.identity.animates && !covered && art && moves
     }

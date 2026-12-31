@@ -645,6 +645,39 @@ fn a_waterfall_plate_spins_only_expanded_with_art_under_a_working_agent(cx: &mut
     );
 }
 
+/// An Ex Libris plate holds its engraving still: a working agent, an idle one
+/// and a covered badge all draw the same frame and ask for none of their own
+/// (ID-05, MT-02, PRD §36).
+#[gpui::test]
+fn an_exlibris_plate_holds_its_engraving_still(cx: &mut TestAppContext) {
+    let exlibris = Treatment::new(11).unwrap();
+    let (view, cx) = window_with(140, 45, exlibris, cx);
+    for density in [Density::Expanded, Density::Tab] {
+        for art in [false, true] {
+            for covered in [false, true] {
+                assert!(
+                    !view.read_with(cx, |view, _| view
+                        .identity_spinning(exlibris, density, art, covered)),
+                    "the engraving never moves: {density:?} art={art} covered={covered}"
+                );
+            }
+        }
+    }
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the engraving no frame of its own"
+    );
+    // Advancing the corner's clock changes no drawn word or plate.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(344.));
+    assert_eq!(plate.size.height, px(100.));
+    assert!(cx.debug_bounds("identity-exlibris").is_some());
+    assert!(!view.read_with(cx, |view, _| view.identity_waiting()));
+}
+
 #[gpui::test]
 fn the_switch_off_paints_nothing(cx: &mut TestAppContext) {
     let (view, cx) = window(100, 30, cx);
