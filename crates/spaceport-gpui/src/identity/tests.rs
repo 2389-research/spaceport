@@ -38,6 +38,8 @@ mod orrery;
 mod owners;
 mod painting;
 mod pennant;
+mod primary;
+mod primary_painting;
 mod punchcard;
 mod punchcard_painting;
 mod qa20;

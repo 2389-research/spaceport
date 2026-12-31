@@ -117,6 +117,7 @@ pub(crate) fn badge(
         Style::Departures => super::departures::body(placement, metrics, reading, ink, plate),
         Style::Waterfall => super::waterfall::body(placement, metrics, reading, ink, plate),
         Style::ExLibris => super::exlibris::body(placement, metrics, reading, ink, plate),
+        Style::Primary => super::primary::body(placement, metrics, reading, ink, plate),
         Style::Gridline => super::gridline::body(placement, metrics, reading, ink, plate),
         Style::Truss => super::truss::body(placement, metrics, reading, ink, plate),
         Style::RoseWindow => super::rosewindow::body(placement, metrics, reading, ink, plate),
@@ -274,7 +275,7 @@ fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
         | Style::Departures
         | Style::Waterfall
         | Style::RoseWindow => Field::Deep,
-        Style::Punchcard | Style::Gridline | Style::Cassette => Field::Pale,
+        Style::Punchcard | Style::Gridline | Style::Cassette | Style::Primary => Field::Pale,
         Style::Callsign
         | Style::Waybill
         | Style::Silk
@@ -307,6 +308,7 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         Style::Gridline => super::gridline::stock(wash, ink.color_mode, field),
         Style::Truss => super::truss::stock(wash, ink.color_mode, field),
         Style::Cassette => super::cassette::stock(wash, ink.color_mode),
+        Style::Primary => super::primary::stock(wash, ink.color_mode, field),
         _ => wash,
     })
 }

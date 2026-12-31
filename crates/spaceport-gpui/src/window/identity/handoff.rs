@@ -105,7 +105,8 @@ impl SpaceportWindow {
             | Style::Waterfall
             | Style::Truss
             | Style::RoseWindow
-            | Style::Cassette => density == Density::Expanded,
+            | Style::Cassette
+            | Style::Primary => density == Density::Expanded,
             Style::Callsign | Style::Waybill | Style::ExLibris | Style::Gridline => false,
         };
         self.identity.animates && !covered && art && moves
