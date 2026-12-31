@@ -30,6 +30,7 @@ use super::departures;
 use super::exlibris;
 use super::gridline;
 use super::orrery;
+use super::patchbay;
 use super::pennant;
 use super::primary;
 use super::punchcard;
@@ -173,6 +174,9 @@ pub(crate) enum Style {
     /// Treatment 16, Primary: the framed Bauhaus study with its five forms and
     /// the little rule that turns on the lower disc.
     Primary,
+    /// Treatment 24, Patchbay: the socket grid with two cables and the chasing
+    /// lamp strip.
+    Patchbay,
 }
 
 impl Style {
@@ -198,6 +202,7 @@ impl Style {
             rosewindow::TREATMENT => Self::RoseWindow,
             cassette::TREATMENT => Self::Cassette,
             primary::TREATMENT => Self::Primary,
+            patchbay::TREATMENT => Self::Patchbay,
             _ => Self::Callsign,
         }
     }
@@ -266,6 +271,10 @@ impl Style {
                 Density::Expanded => primary::EXPANDED,
                 Density::Tab => primary::TAB,
             },
+            Self::Patchbay => match density {
+                Density::Expanded => patchbay::EXPANDED,
+                Density::Tab => patchbay::TAB,
+            },
         }
     }
 
@@ -298,6 +307,7 @@ impl Style {
             Self::RoseWindow => text_size * rosewindow::PROJECT_SCALE,
             Self::Cassette => text_size * cassette::PROJECT_SCALE,
             Self::Primary => text_size * primary::PROJECT_SCALE,
+            Self::Patchbay => text_size * patchbay::PROJECT_SCALE,
         }
     }
 
@@ -321,7 +331,8 @@ impl Style {
             | Self::Truss
             | Self::RoseWindow
             | Self::Cassette
-            | Self::Primary => 0.,
+            | Self::Primary
+            | Self::Patchbay => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
@@ -355,6 +366,7 @@ impl Style {
             Self::RoseWindow => rosewindow::TEXT_LEAD,
             Self::Cassette => cassette::TEXT_LEAD,
             Self::Primary => primary::TEXT_LEAD,
+            Self::Patchbay => patchbay::TEXT_LEAD,
         }
     }
 
@@ -386,6 +398,7 @@ impl Style {
             Self::RoseWindow => rosewindow::TEXT_TRAIL,
             Self::Cassette => cassette::TEXT_TRAIL,
             Self::Primary => primary::TEXT_TRAIL,
+            Self::Patchbay => patchbay::TEXT_TRAIL,
         }
     }
 
@@ -411,6 +424,7 @@ impl Style {
             Self::RoseWindow => rosewindow::V_PAD,
             Self::Cassette => cassette::V_PAD,
             Self::Primary => primary::V_PAD,
+            Self::Patchbay => patchbay::V_PAD,
         }
     }
 }

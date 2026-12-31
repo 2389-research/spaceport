@@ -524,3 +524,65 @@ fn a_primary_plate_spins_only_expanded_with_art_under_a_working_agent(cx: &mut T
     assert_eq!(moved, plate);
     assert!(cx.debug_bounds("identity-project").is_some());
 }
+
+/// Patchbay's lamp strip chases one lamp at a time on the expanded plate while
+/// a working agent's badge holds an accepted dye, and stands still on the
+/// folded tab, without a dye, when covered, or when the plate may not animate
+/// (PRD §49: "Only the independent lamp strip chases").
+#[gpui::test]
+fn a_patchbay_plate_chases_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let patchbay = Treatment::new(24).unwrap();
+    let (view, cx) = window_with(143, 48, patchbay, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            patchbay,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Patchbay plate with a dye chases its lamps"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            patchbay,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its runs at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            patchbay,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no patched lamps"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            patchbay,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the lamps their next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(382.));
+    assert_eq!(plate.size.height, px(111.));
+    assert!(cx.debug_bounds("identity-patchbay").is_some());
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+}
