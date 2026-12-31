@@ -126,6 +126,23 @@ impl Devices {
             .flatten()
     }
 
+    /// The round the app's proposal record is on: a request captures it when
+    /// it starts, so a record settled before that is not taken for a sibling's
+    /// answer.
+    pub(crate) fn proposal_round(cx: &App) -> u64 {
+        cx.try_global::<Self>()
+            .map_or(0, |devices| devices.proposal_rounds)
+    }
+
+    /// Whether this window still holds a proposal for `target`, answered or
+    /// open: a request that joined the dialog reads this to tell a question
+    /// that ended from one that is still being asked.
+    pub(crate) fn proposal_held(cx: &App, owner: WindowId, target: &str) -> bool {
+        cx.try_global::<Self>()
+            .and_then(|devices| devices.proposal.as_ref())
+            .is_some_and(|proposal| proposal.owner == owner && proposal.target == target)
+    }
+
     /// Records the saved record an add finished with as the proposal's
     /// answer, only when it is this window's open proposal for that target
     /// and the record still answers as the identity the proposal verified.
@@ -247,6 +264,25 @@ pub(super) fn enrollable(
     ))
 }
 
+/// What a proposed device's accept must still hold before it is saved: the
+/// request that asked for it is live, and the identity that answered is still
+/// the one the proposal verified, so a changed server is refused before
+/// anything is written. Returns the handle that keeps the request live while
+/// the save runs.
+pub(super) fn approved(
+    request: &std::sync::Weak<()>,
+    expected: &Option<(String, String)>,
+    host: &Host,
+) -> Result<std::sync::Arc<()>, super::Refusal> {
+    enrollable(expected, host)?;
+    request.upgrade().ok_or_else(|| {
+        super::Refusal::new(
+            Failure::Unreachable,
+            crate::i18n::fl!("add-device-rex-failed"),
+        )
+    })
+}
+
 impl SpaceportWindow {
     /// Show the Add Device form for a verified SSH target a local caller
     /// proposed. The verified address and label are filled in for the person
@@ -272,6 +308,14 @@ impl SpaceportWindow {
         // An open proposal belongs to the window asking for it: another
         // window's question cannot be replaced from here.
         if Devices::open_proposal_owner(cx).is_some_and(|other| other != owner) {
+            return false;
+        }
+        // A form waiting for a Core add to settle is not a page a proposal may
+        // replace: the pending Core add would be hidden behind it.
+        if cx
+            .try_global::<super::super::core::Gate>()
+            .is_some_and(|gate| !matches!(gate.state(), super::super::core::State::Idle))
+        {
             return false;
         }
         if self.menu.page.is_some() {
@@ -303,14 +347,18 @@ impl SpaceportWindow {
         form.fields[0].update(cx, |input, cx| input.set_text_at(target, target.len(), cx));
         form.fields[1].update(cx, |input, cx| input.set_text_at(label, label.len(), cx));
         let focus = form.fields[0].read(cx).focus.clone();
-        cx.global_mut::<Devices>().proposal = Some(Proposal {
-            account: account.to_owned(),
-            host_id: host_id.to_owned(),
-            label: label.to_owned(),
-            outcome: None,
-            owner,
-            target: target.to_owned(),
-        });
+        {
+            let devices = cx.global_mut::<Devices>();
+            devices.proposal_rounds += 1;
+            devices.proposal = Some(Proposal {
+                account: account.to_owned(),
+                host_id: host_id.to_owned(),
+                label: label.to_owned(),
+                outcome: None,
+                owner,
+                target: target.to_owned(),
+            });
+        }
         window.focus(&focus, cx);
         cx.notify();
         true

@@ -1,6 +1,6 @@
 // ABOUTME: Check a proposed Rex device opens in Add Device prefilled and records what the person does.
 // ABOUTME: Prove a repeated proposal keeps one dialog, one window owns it, and a changed identity never enrolls it.
-use super::super::propose::{Answer, enrollable, expectation, matches};
+use super::super::propose::{Answer, approved, enrollable, expectation, matches};
 use super::*;
 use crate::menu::Page;
 use crate::rex::restore::Resume;
@@ -357,5 +357,42 @@ fn a_proposal_belongs_to_the_window_that_asked_for_it(cx: &mut TestAppContext) {
     });
     asker.read_with(cx, |view, _| {
         assert_eq!(view.menu.page, Some(Page::AddDevice));
+    });
+}
+
+/// A proposed add is saved only while the identity that answered is the one
+/// the proposal verified and the request that asked for it is still live.
+#[test]
+fn a_proposed_add_is_saved_only_while_the_identity_and_the_request_hold() {
+    let host = host_as("alex", "machine", "alex@lab", "Lab");
+    let expected = Some(("alex".to_string(), "machine".to_string()));
+    let live = Arc::new(());
+    assert!(approved(&Arc::downgrade(&live), &expected, &host).is_ok());
+    // Another server answering than the proposal verified is refused first.
+    let other = host_as("sam", "machine", "alex@lab", "Lab");
+    let changed = approved(&Arc::downgrade(&live), &expected, &other);
+    assert!(changed.is_err_and(|refusal| refusal.failure == Failure::ChangedIdentity));
+    // A request the person already cancelled saves nothing either.
+    let ended = Arc::new(());
+    let ticket = Arc::downgrade(&ended);
+    drop(ended);
+    let cancelled = approved(&ticket, &expected, &host);
+    assert!(cancelled.is_err_and(|refusal| refusal.failure == Failure::Unreachable));
+}
+
+#[gpui::test]
+fn a_proposal_does_not_replace_a_form_waiting_for_a_core_add(cx: &mut TestAppContext) {
+    let (view, cx) = window(cx);
+    view.update_in(cx, |view, window, cx| {
+        let gate = {
+            crate::menu::devices::add_device::core::Gate::install(cx);
+            cx.global::<crate::menu::devices::add_device::core::Gate>()
+                .clone()
+        };
+        let request = crate::menu::devices::add_device::core::Request::new("core@host", "", "")
+            .unwrap_or_else(|| panic!("fixture request"));
+        assert!(gate.begin(request).is_ok());
+        assert!(!view.propose_rex_device("lab", "Lab", "alex", "machine", window, cx));
+        assert_eq!(view.menu.page, None);
     });
 }

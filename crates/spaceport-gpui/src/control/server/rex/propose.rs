@@ -13,7 +13,7 @@ use crate::menu::Page;
 use crate::menu::devices::{RexDevices, RexProposalAnswer, RexProposalCheck};
 use crate::rex::hosts::{self, Host};
 use gpui::{BorrowAppContext as _, WindowId};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 /// A dialog or menu holds the window, so a proposal has nothing to open into.
 const BUSY: &str = "A dialog is open in the window; close it first";
@@ -105,11 +105,13 @@ pub(super) fn serve(
                 expected_account,
                 expected_host_id,
                 deadline,
+                RexDevices::proposal_round(cx),
             );
             park(incoming, waiting, watches, cx);
         }
         Open::Free => {
-            let done = start_check(
+            let round = RexDevices::proposal_round(cx);
+            let (done, ticket) = start_check(
                 cx,
                 window,
                 &target,
@@ -125,6 +127,7 @@ pub(super) fn serve(
                 expected_host_id,
                 done,
                 deadline,
+                (round, ticket),
             );
             park(incoming, waiting, watches, cx);
         }
@@ -149,21 +152,23 @@ fn start_check(
     label: &str,
     account: &str,
     host_id: &str,
-) -> Arc<Mutex<Option<RexProposalCheck>>> {
+) -> (Arc<Mutex<Option<RexProposalCheck>>>, Arc<()>) {
     RexDevices::forget_settled_answer(cx, window, target, label, account, host_id);
     let done = Arc::new(Mutex::new(None));
+    let ticket = Arc::new(());
     let job = {
         let target = target.to_owned();
         let label = label.to_owned();
         let expected_host_id = host_id.to_owned();
         let expected_account = account.to_owned();
-        async move { check(target, label, expected_host_id, expected_account) }
+        let pending = Arc::downgrade(&ticket);
+        async move { check(target, label, expected_host_id, expected_account, pending) }
     };
     cx.update_global::<RexDevices, _>(|devices, cx| {
         devices.start_propose_job(job, done.clone(), cx)
     })
     .detach();
-    done
+    (done, ticket)
 }
 
 /// What the window holds now for a proposal: free, this same proposal
@@ -236,13 +241,23 @@ struct Waiting {
     opening: bool,
     /// Whether the dialog is showing, so what remains is the person's answer.
     opened: bool,
+    /// The proposal round this request started in: a record settled earlier is
+    /// not taken for a sibling's answer.
+    round: u64,
     target: String,
+    /// Keeps this request's check alive: the request that owns it is dropped
+    /// when the caller hangs up or the wait ends, and the check stops.
+    _ticket: Arc<()>,
     /// The window that asked, which owns the proposal it opens.
     window: WindowId,
 }
 
 impl Waiting {
     /// A request that has to verify the target before the dialog opens.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "2026-12-31: the window, the filed destination, its check slot, its round and its ticket"
+    )]
     fn verifying(
         handle: WindowHandle<SpaceportWindow>,
         target: String,
@@ -251,6 +266,7 @@ impl Waiting {
         host_id: String,
         checked: Arc<Mutex<Option<RexProposalCheck>>>,
         deadline: Instant,
+        (round, ticket): (u64, Arc<()>),
     ) -> Self {
         Self {
             account,
@@ -261,7 +277,9 @@ impl Waiting {
             checked: Some(checked),
             opening: true,
             opened: false,
+            round,
             target,
+            _ticket: ticket,
             window: handle.window_id(),
         }
     }
@@ -274,6 +292,7 @@ impl Waiting {
         account: String,
         host_id: String,
         deadline: Instant,
+        round: u64,
     ) -> Self {
         Self {
             account,
@@ -284,7 +303,9 @@ impl Waiting {
             checked: None,
             opening: false,
             opened: true,
+            round,
             target,
+            _ticket: Arc::new(()),
             window: handle.window_id(),
         }
     }
@@ -330,20 +351,29 @@ impl Waiting {
                 Some("The window closed before the device was confirmed".into()),
             ));
         }
-        if Instant::now() < self.deadline {
-            return None;
+        if Instant::now() >= self.deadline {
+            return Some(if self.opened {
+                self.answer(
+                    ProposeOutcome::PendingConfirmation,
+                    Some("The confirmation is still open in Spaceport".into()),
+                )
+            } else {
+                self.report(
+                    ProposeOutcome::Unavailable,
+                    Some("The device could not be verified in time".into()),
+                )
+            });
         }
-        if self.opened {
-            Some(self.answer(
-                ProposeOutcome::PendingConfirmation,
-                Some("The confirmation is still open in Spaceport".into()),
-            ))
-        } else {
-            Some(self.report(
-                ProposeOutcome::Unavailable,
-                Some("The device could not be verified in time".into()),
-            ))
+        // A request that joined a dialog whose proposal is gone waited on a
+        // question nobody holds any more: it answers cancelled rather than
+        // wait out its deadline for a form that closed long ago.
+        if self.opened && !RexDevices::proposal_held(cx, self.window, &self.target) {
+            return Some(self.answer(
+                ProposeOutcome::Cancelled,
+                Some("The proposal ended before the person answered it".into()),
+            ));
         }
+        None
     }
 
     /// Answers from a sibling request that already settled this proposal,
@@ -366,7 +396,10 @@ impl Waiting {
         if matches!(
             RexDevices::answered_target(cx, self.window, &self.target),
             Some(RexProposalAnswer::Enrolled(_))
-        ) {
+        ) && RexDevices::proposal_round(cx) > self.round
+        {
+            // Only an enrollment another request reached after this one began
+            // blocks it: a record settled earlier is not this question's answer.
             return Some(self.report(
                 ProposeOutcome::Conflict,
                 Some("That target is already saved as a different device".into()),
@@ -499,6 +532,7 @@ fn check(
     label: String,
     expected_host_id: String,
     expected_account: String,
+    pending: Weak<()>,
 ) -> RexProposalCheck {
     let saved = match hosts::load() {
         Ok(saved) => saved,
@@ -510,7 +544,7 @@ fn check(
         &label,
         &expected_host_id,
         &expected_account,
-        hosts::proposed,
+        |target, label, host_id, account| hosts::proposed(target, label, host_id, account, pending),
     )
 }
 
@@ -635,7 +669,7 @@ pub(in crate::control::server) fn waiting_standing(
     host_id: String,
     deadline: Instant,
 ) -> impl FnMut(&mut App) -> Option<Response> {
-    let mut waiting = Waiting::standing(handle, target, label, account, host_id, deadline);
+    let mut waiting = Waiting::standing(handle, target, label, account, host_id, deadline, 0);
     move |cx| waiting.check(cx)
 }
 
@@ -649,6 +683,15 @@ pub(in crate::control::server) fn waiting_verifying(
     done: Arc<Mutex<Option<RexProposalCheck>>>,
     deadline: Instant,
 ) -> impl FnMut(&mut App) -> Option<Response> {
-    let mut waiting = Waiting::verifying(handle, target, label, account, host_id, done, deadline);
+    let mut waiting = Waiting::verifying(
+        handle,
+        target,
+        label,
+        account,
+        host_id,
+        done,
+        deadline,
+        (0, Arc::new(())),
+    );
     move |cx| waiting.check(cx)
 }

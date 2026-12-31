@@ -12,6 +12,7 @@ use crate::{
     },
 };
 use gpui::{prelude::*, *};
+use settle::Pending;
 use spaceport_control_protocol::protocol::rex::Failure;
 use spaceport_rex_client::device::Target;
 use std::{
@@ -125,6 +126,10 @@ pub(crate) struct Devices {
     /// A verified SSH target a local caller proposed, while Add Device holds
     /// its confirmation and until the request that proposed it reads the answer.
     proposal: Option<propose::Proposal>,
+    /// How many proposals this run has put: each new one takes the next round,
+    /// so a request can tell a record that answered after it began from one
+    /// that settled before it.
+    proposal_rounds: u64,
     /// The proposal checks a test answers itself: nothing in a test reads
     /// this machine's saved devices or dials an SSH alias.
     #[cfg(test)]
@@ -236,32 +241,12 @@ async fn open_rex(
     // The class of this failure is what the doctor reports later.
     let ready = ready.map_err(Refusal::connection)?;
     if add {
-        // The identity that answered now must still be the one the proposal
-        // verified; a changed server is refused before anything is saved.
-        propose::enrollable(&expected, &ready.host)?;
-        let _approved = request
-            .upgrade()
-            .ok_or_else(|| Refusal::new(Failure::Unreachable, fl!("add-device-rex-failed")))?;
+        let _approved = propose::approved(&request, &expected, &ready.host)?;
         ready
             .save()
             .map_err(|_| Refusal::new(Failure::Unreachable, fl!("add-device-rex-store")))?;
     }
     Ok(ready)
-}
-
-// Closing the form cancels its request. A reconnect belongs to the main window.
-enum Pending {
-    Add(Weak<()>),
-    Reconnect(Arc<()>),
-}
-
-impl Pending {
-    fn matches(&self, ticket: &Weak<()>) -> bool {
-        match self {
-            Self::Add(id) => Weak::ptr_eq(id, ticket),
-            Self::Reconnect(id) => Weak::ptr_eq(&Arc::downgrade(id), ticket),
-        }
-    }
 }
 
 impl Global for Devices {}
