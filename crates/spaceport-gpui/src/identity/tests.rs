@@ -2,6 +2,10 @@
 use super::*;
 
 mod accessibility;
+mod broadside;
+mod broadside_cases;
+mod broadside_colours;
+mod broadside_painting;
 mod cache;
 mod callsign;
 mod cassette;

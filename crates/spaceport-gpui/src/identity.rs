@@ -122,6 +122,11 @@
 //!   plate with a paper label of two dyed stripes, a dark recessed window of
 //!   two reels turning at 0.88 rad/s and nine lamps, and the folded tab's
 //!   single reel at rest.
+//! - [`broadside`] is treatment 18's drawing (PRD §43): a 390 × 108 px
+//!   Constructivist plate with a dyed 52 px disc and the ordinal inside it,
+//!   cross diagonal wedges behind a −0.172 radian title, 1 + F parallel shards
+//!   rotated by F's angle and 0.73C, and the folded tab's shards in a 20-unit
+//!   square.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -140,6 +145,9 @@
     reason = "2026-12-21: B3 allocates the focused pane's slot; saving, restoring and retiring the map is the session store's (#1372)"
 )]
 pub(crate) mod allocator;
+/// Treatment 18's broadside: the dyed disc, the cross diagonal wedges, the
+/// shard group and the folded shards (#1946).
+pub(crate) mod broadside;
 /// MT-02's ceilings on the artwork cache: one window, then the process.
 pub(crate) mod cache;
 /// Treatment 15's cassette: the tape plate, its label stripes, the recessed
