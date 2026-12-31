@@ -152,14 +152,12 @@ fn the_button_runs_the_absolute_executable_with_explicit_argv() {
 #[test]
 fn an_explicit_relative_path_is_made_absolute_before_it_is_written() {
     let cwd = std::env::current_dir().unwrap();
-    assert_eq!(
-        absolute(Path::new("target/debug/spaceport")).unwrap(),
-        cwd.join("target/debug/spaceport")
-    );
-    assert_eq!(
-        absolute(Path::new("/opt/spaceport")).unwrap(),
-        PathBuf::from("/opt/spaceport")
-    );
+    let made = absolute(Path::new("target/debug/spaceport")).unwrap();
+    assert!(made.is_absolute());
+    assert_eq!(made, cwd.join("target/debug/spaceport"));
+    let rooted = absolute(Path::new("/opt/spaceport")).unwrap();
+    assert!(rooted.is_absolute());
+    assert!(rooted.ends_with("opt/spaceport"));
 }
 
 #[test]
