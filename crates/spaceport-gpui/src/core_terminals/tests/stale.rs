@@ -107,6 +107,9 @@ fn refuse_stale(peer: &mut std::os::unix::net::UnixStream, request: &serde_json:
 #[test]
 fn a_normal_start_is_untouched() {
     let (backend, mut peer) = super::scripted_core::connect("hub-a");
+    // The spawn worker owns its clone; keep one open so the peer stays
+    // connected: macOS refuses a read timeout on a socket whose peer closed.
+    let joined = backend.clone();
     let (send, started) = mpsc::sync_channel(1);
     spawning::spawn_worker(backend, Spawn::default(), send).expect("the spawn worker starts");
     let called = super::scripted_core::request(&mut peer);
@@ -119,6 +122,7 @@ fn a_normal_start_is_untouched() {
     let Spawned { result } = completed(&started);
     let info = result.expect("a normal start succeeds");
     assert_eq!(info.id.as_str(), "t1");
+    assert!(!joined.core().is_lost(), "the core stays connected");
     assert!(
         super::scripted_core::maybe_request(&mut peer).is_none(),
         "a normal start is sent once"
