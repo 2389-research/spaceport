@@ -15,6 +15,7 @@ use spaceport_settings_window::pages::session_identity::Report;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 mod exlibris;
+mod gridline;
 mod waterfall;
 
 /// The store the Session identity page writes through in a test, with a switch

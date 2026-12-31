@@ -34,6 +34,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use super::departures;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::exlibris;
+use super::gridline;
 use super::orrery;
 use super::pennant;
 use super::punchcard;
@@ -289,8 +290,10 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// Punchcard's 380 × 104 card whose host-code cell leaves 121 px, Relief's
 /// 400 × 116 dark plate, Departures' 379 × 92 board whose arrow and lamps
 /// leave 131.65 px, Waterfall's 372 × 112 spectrum plate whose meter marks
-/// leave 115.52 px or Ex Libris's 344 × 100 bookplate whose 30% lead and
-/// hairline-frame margin leave 233.56 px (PRD §26–§36, LY-01).
+/// leave 115.52 px, Ex Libris's 344 × 100 bookplate whose 30% lead and
+/// hairline-frame margin leave 233.56 px or Gridline's 367 × 92 racing plate
+/// whose 35% lead and 12 px trailing margin leave 226.55 px (PRD §26–§37,
+/// LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -443,7 +446,9 @@ pub(crate) fn body_height(text_size: f32) -> f32 {
 /// fixed matrix band sits below its title area and Waterfall's reserved lower
 /// strip sits below its spectrum, so a grown card or plate adds that band or
 /// strip to the content and title height rather than letting the words cross
-/// it.
+/// it. Gridline's racing stripe takes the lower 10/108 of its stretched
+/// canvas, so a grown plate grows the title area above the stripe by that
+/// share.
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     let content = body_height(style.project_size(text_size)) + body_height(text_size) + metrics.gap;
@@ -462,6 +467,14 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
             metrics.height
         } else {
             standard + strip
+        };
+    }
+    if style == Style::Gridline {
+        let title = gridline::title_height(metrics.height);
+        return if content <= title {
+            metrics.height
+        } else {
+            standard * gridline::CANVAS_HEIGHT / gridline::STRIPE_TOP
         };
     }
     metrics.height.max(standard)
@@ -493,9 +506,10 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// and the tab's 22 px art box, Pennant's flag box and its 26 px tab flag,
 /// Punchcard's own card and its tab's 26 px hole patch, Relief's map box and
 /// its tab's 23 px map box, Departures' board and its tab's 26 px departure
-/// box, Waterfall's spectrum plate and its tab's 26 px spectrum box or Ex
-/// Libris's bookplate and its tab's 26 px seal box, which stay on the physical
-/// left in every locale (PRD §27–§36).
+/// box, Waterfall's spectrum plate and its tab's 26 px spectrum box, Ex
+/// Libris's bookplate and its tab's 26 px seal box or Gridline's racing plate
+/// and its tab's 26 px grid box, which stay on the physical left in every
+/// locale (PRD §27–§37).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -523,6 +537,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Waterfall, Density::Tab) => waterfall::tab_box(rect, metrics),
         (Style::ExLibris, Density::Expanded) => exlibris::art_box(rect),
         (Style::ExLibris, Density::Tab) => exlibris::tab_box(rect, metrics),
+        (Style::Gridline, Density::Expanded) => gridline::art_box(rect),
+        (Style::Gridline, Density::Tab) => gridline::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark

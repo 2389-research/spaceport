@@ -678,6 +678,40 @@ fn an_exlibris_plate_holds_its_engraving_still(cx: &mut TestAppContext) {
     assert!(!view.read_with(cx, |view, _| view.identity_waiting()));
 }
 
+/// A Gridline plate holds its livery still: a working agent, an idle one and a
+/// covered badge all draw the same frame and ask for none of their own
+/// (ID-05, MT-02, PRD §37).
+#[gpui::test]
+fn a_gridline_plate_holds_its_livery_still(cx: &mut TestAppContext) {
+    let gridline = Treatment::new(12).unwrap();
+    let (view, cx) = window_with(140, 45, gridline, cx);
+    for density in [Density::Expanded, Density::Tab] {
+        for art in [false, true] {
+            for covered in [false, true] {
+                assert!(
+                    !view.read_with(cx, |view, _| view
+                        .identity_spinning(gridline, density, art, covered)),
+                    "the livery never moves: {density:?} art={art} covered={covered}"
+                );
+            }
+        }
+    }
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the livery no frame of its own"
+    );
+    // Advancing the corner's clock changes no drawn word or plate.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(367.));
+    assert_eq!(plate.size.height, px(92.));
+    assert!(cx.debug_bounds("identity-gridline-plate").is_some());
+    assert!(cx.debug_bounds("identity-gridline").is_some());
+    assert!(!view.read_with(cx, |view, _| view.identity_waiting()));
+}
+
 #[gpui::test]
 fn the_switch_off_paints_nothing(cx: &mut TestAppContext) {
     let (view, cx) = window(100, 30, cx);
