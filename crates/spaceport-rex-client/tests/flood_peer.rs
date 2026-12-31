@@ -158,12 +158,14 @@ impl Observer {
         let pin = pin.to_vec();
         let halted = Arc::clone(&stop);
         let thread = thread::spawn(move || {
-            let _ = control::observe(stream, &pin, |frame| {
+            let outcome = control::observe(stream, &pin, |frame| {
                 if let Observed::Settled(roster) = frame {
+                    eprintln!("[obs] settled {}", roster.sessions.len());
                     let _ = settled_tx.send(roster.sessions.len());
                 }
                 Ok(!halted.load(Ordering::SeqCst))
             });
+            eprintln!("[obs] observe ended: {outcome:?}");
             let _ = done_tx.send(());
         });
         Observer {
@@ -284,6 +286,7 @@ fn measure_roster_lag(
     for round in 0..LAG_ROUNDS {
         observer.drain();
         watch.sample(observer, probes);
+        eprintln!("[lag] round {round} {tag}: drained, creating");
         let began = Instant::now();
         let temp = create(socket, pin, &format!("{tag}-{round}"));
         observer.settle();
