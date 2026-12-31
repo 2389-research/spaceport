@@ -692,6 +692,86 @@ fn stepping_the_treatment_previews_silk(cx: &mut TestAppContext) {
     );
 }
 
+/// Stepping the treatment to 07 previews Punchcard's 380 × 104 warm-stock card
+/// with its holes, read head and host code at the expanded size, and its 26 px
+/// hole patch in the folded tab, in both a dark and a light theme, without
+/// writing the file or changing the source window's own treatment.
+#[gpui::test]
+fn stepping_the_treatment_previews_punchcard_in_both_themes(cx: &mut TestAppContext) {
+    let mut expanded = Vec::new();
+    for name in ["Default", "Catppuccin Latte"] {
+        let store = Store::new();
+        let source = source_with_focused_pane(cx);
+        let weak = cx_update_weak(cx, &source);
+        let io = store.io();
+        let theme = Theme::builtin(name).unwrap_or_else(|| panic!("built-in theme {name}"));
+        let (view, cx) = cx.add_window_view(move |window, cx| {
+            let mut view = SettingsWindow::new(weak, cx);
+            view.session_identity_io = Some(io);
+            view.section = Section::SessionIdentity;
+            view.theme = theme;
+            window.focus(&view.focus, cx);
+            view
+        });
+        cx.simulate_resize(size(px(960.), px(1400.)));
+        draw(cx);
+        report(
+            &view,
+            cx,
+            Report::Preview(SessionIdentityChange::Treatment(
+                Treatment::new(crate::identity::punchcard::TREATMENT).unwrap(),
+            )),
+        );
+        draw(cx);
+        let card = cx
+            .debug_bounds("identity-preview-expanded")
+            .unwrap_or_else(|| panic!("{name}: Punchcard's card is painted"));
+        assert_eq!(card.size.width, px(380.), "{name}");
+        assert_eq!(card.size.height, px(104.), "{name}");
+        assert!(
+            cx.debug_bounds("identity-punchcard-card").is_some(),
+            "{name}: the preview draws the card's own outline"
+        );
+        assert!(
+            cx.debug_bounds("identity-punchcard").is_some(),
+            "{name}: the preview draws the hole matrix"
+        );
+        assert!(
+            cx.debug_bounds("identity-reader").is_some(),
+            "{name}: the preview draws the read head at phase zero"
+        );
+        assert!(
+            cx.debug_bounds("identity-host-code").is_some(),
+            "{name}: the preview draws the host code"
+        );
+        let tab = cx
+            .debug_bounds("identity-preview-tab")
+            .unwrap_or_else(|| panic!("{name}: the folded tab is painted"));
+        assert!(tab.size.height >= px(32.), "{name}");
+        assert!(
+            tab.size.width >= px(148.) && tab.size.width <= px(240.),
+            "{name}"
+        );
+        assert!(
+            cx.debug_bounds("identity-mark").is_some(),
+            "{name}: the folded tab draws its hole patch box"
+        );
+        expanded.push(card);
+        assert!(
+            store.writes.lock().unwrap().is_empty(),
+            "a preview writes nothing"
+        );
+        assert_eq!(
+            source
+                .read_with(cx, |source, _| source.config.session_identity.treatment)
+                .unwrap_or_else(|_| panic!("the source window is alive")),
+            Treatment::CALLSIGN,
+            "the source window keeps its saved treatment"
+        );
+    }
+    assert_eq!(expanded[0], expanded[1], "both themes draw the same card");
+}
+
 /// The source window's `WeakEntity`, for a fixture closure that runs after the
 /// test's source window is created.
 fn cx_update_weak(

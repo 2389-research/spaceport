@@ -107,11 +107,13 @@ pub(crate) fn badge(
         Style::Sprite => super::sprite::body(placement, metrics, reading, ink, plate),
         Style::Silk => super::silk::body(placement, metrics, reading, ink, plate),
         Style::Pennant => super::pennant::body(placement, metrics, reading, ink, plate),
+        Style::Punchcard => super::punchcard::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
-    // its body: Sprite's stepped chassis and Pennant's notched flag plate.
-    let own_plate =
-        matches!(style, Style::Sprite | Style::Pennant) && display.density == Density::Expanded;
+    // its body: Sprite's stepped chassis, Pennant's notched flag plate and
+    // Punchcard's cut-corner card.
+    let own_plate = matches!(style, Style::Sprite | Style::Pennant | Style::Punchcard)
+        && display.density == Density::Expanded;
     let badge = div()
         .id("identity-badge")
         .debug_selector(|| "identity-badge".into())
@@ -121,8 +123,9 @@ pub(crate) fn badge(
         .w(px(plate.width()))
         .h(px(plate.height()))
         .overflow_hidden();
-    // Sprite's and Pennant's expanded plates draw their own outline in their
-    // body; every other plate is the rounded box the measure step gave it.
+    // Sprite's, Pennant's and Punchcard's expanded plates draw their own
+    // outline in their body; every other plate is the rounded box the measure
+    // step gave it.
     let badge = if own_plate {
         badge
     } else {
@@ -238,11 +241,13 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 }
 
 /// The field the treatment's plate stands on: Orrery and Sprite always draw
-/// their dark plate (PRD §28, §29), and every other treatment keeps the
-/// polarity of the interface.
+/// their dark plate (PRD §28, §29), Punchcard always draws its warm stock card
+/// on a pale field (PRD §32), and every other treatment keeps the polarity of
+/// the interface.
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
     match Style::of(placement.display.commit.art.treatment) {
         Style::Orrery | Style::Sprite => Field::Deep,
+        Style::Punchcard => Field::Pale,
         Style::Callsign | Style::Waybill | Style::Silk | Style::Pennant => {
             Field::of(crate::caption::dark(ink.theme))
         }
@@ -259,13 +264,17 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         return None;
     }
     let slot = placement.display.commit.slot?;
-    Wash::of(
+    let wash = Wash::of(
         slot.dye,
         ink.color_mode,
         field,
         ink.tint,
         ink.theme.primary(),
-    )
+    )?;
+    Some(match Style::of(placement.display.commit.art.treatment) {
+        Style::Punchcard => super::punchcard::stock(wash, ink.color_mode),
+        _ => wash,
+    })
 }
 
 /// What a mark is drawn from: the sign the accepted slot indexes, the colours it

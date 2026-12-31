@@ -23,6 +23,8 @@ mod orrery;
 mod owners;
 mod painting;
 mod pennant;
+mod punchcard;
+mod punchcard_painting;
 mod qa20;
 mod requests;
 mod silk;

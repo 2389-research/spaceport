@@ -34,6 +34,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::orrery;
 use super::pennant;
+use super::punchcard;
 use super::silk;
 use super::sprite;
 use super::state::Commit;
@@ -279,8 +280,10 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// elided to the column its 49 px mark leaves, Waybill's 376 × 103 ticket whose
 /// stub takes 88 px from the right, Orrery's 381 × 118 dark sky whose art zone
 /// takes 143 px from the left, Sprite's 368 × 103 stepped chassis with its
-/// 100 px art zone on the left, or Silk's 405 × 118 frosted plate whose ribbon
-/// leaves 22 px ahead of its title (PRD §26–§30, LY-01).
+/// 100 px art zone on the left, Silk's 405 × 118 frosted plate whose ribbon
+/// leaves 22 px ahead of its title, Pennant's 340 × 89 notched plate, or
+/// Punchcard's 380 × 104 card whose host-code cell leaves 121 px (PRD §26–§32,
+/// LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -296,7 +299,12 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
     // main zone; the host row keeps the room the symbol and its gap leave.
     let project_room = match style {
         Style::Waybill => metrics.width - 2. * metrics.inset - style.stub(),
-        Style::Callsign | Style::Orrery | Style::Sprite | Style::Silk | Style::Pennant => room,
+        Style::Callsign
+        | Style::Orrery
+        | Style::Sprite
+        | Style::Silk
+        | Style::Pennant
+        | Style::Punchcard => room,
     };
     let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
     // Waybill's stub carries the authoritative tab number, so it is measured at
@@ -436,9 +444,10 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// The placement of `display` on `rect`: Callsign's mark box centered on the
 /// side the interface reads from, Waybill's punched symbol box placed in the
 /// expanded ticket's host row, Orrery's globe and its folded tab's orb box,
-/// Sprite's creature zone and its folded tab's art box, or Silk's ribbon canvas
-/// and the tab's 22 px art box, which stay on the physical left in every locale
-/// (PRD §27–§30).
+/// Sprite's creature zone and its folded tab's art box, Silk's ribbon canvas
+/// and the tab's 22 px art box, Pennant's flag box and its 26 px tab flag, or
+/// Punchcard's own card and its tab's 26 px hole patch, which stay on the
+/// physical left in every locale (PRD §27–§32).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -456,6 +465,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Silk, Density::Tab) => silk::tab_ribbon_box(rect, metrics),
         (Style::Pennant, Density::Expanded) => pennant::flag_box(rect),
         (Style::Pennant, Density::Tab) => pennant::tab_flag_box(rect, metrics),
+        (Style::Punchcard, Density::Expanded) => punchcard::card_box(rect),
+        (Style::Punchcard, Density::Tab) => punchcard::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark
