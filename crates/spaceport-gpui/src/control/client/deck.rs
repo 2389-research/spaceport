@@ -198,7 +198,10 @@ fn install(options: &DeckOptions, window: Option<u64>, ask: &dyn Ask) -> crate::
         copy_verified(&plan.config, &plan.backup)?;
     }
     write_atomic(&plan.config, plan.profile.as_bytes())?;
-    keep_permissions(&plan.config, permissions.as_ref())?;
+    if let Err(error) = keep_permissions(&plan.config, permissions.as_ref()) {
+        undo(&plan, kept);
+        return Err(error);
+    }
     let record = Record {
         sha256: digest(plan.profile.as_bytes()),
         backup: kept,
@@ -291,7 +294,7 @@ fn uninstall(config: Option<&Path>) -> crate::Result<Output> {
         &json!({
             "config": config.display().to_string(),
             "restored": restored,
-            "backup": backup.display().to_string(),
+            "backup": restored.then(|| backup.display().to_string()),
         }),
     )
 }
@@ -325,8 +328,16 @@ fn conflict(config: &Path, backup: &Path, had_backup: bool) -> Output {
 /// refuse it, before one byte is written.
 fn plan(options: &DeckOptions, window: Option<u64>, ask: &dyn Ask) -> crate::Result<Plan> {
     let config = config_path(options.config.as_deref())?;
-    if sidecar(&config, RECORD_SUFFIX).is_file() {
+    let record = sidecar(&config, RECORD_SUFFIX);
+    if record.is_file() {
         return Err(Error::AlreadyInstalled { config }.into());
+    }
+    // A backup with no record is what an install that stopped between its
+    // writes leaves behind: installing again would copy the starter profile
+    // over the person's own config, so it is refused until they decide.
+    let backup = sidecar(&config, BACKUP_SUFFIX);
+    if backup.is_file() {
+        return Err(Error::OrphanBackup { backup, config }.into());
     }
     let app = app_path(options.app.as_deref())?;
     if !app.is_file() {
@@ -651,17 +662,43 @@ fn owner_only(_path: &Path) -> std::io::Result<()> {
 /// a reader never sees half a config.
 fn write_atomic(path: &Path, bytes: &[u8]) -> crate::Result<()> {
     let temporary = sidecar(path, ".spaceport-part");
-    std::fs::write(&temporary, bytes).map_err(|source| Error::Io {
+    write_part(&temporary, bytes).map_err(|source| Error::Io {
         action: "write",
         path: temporary.clone(),
         source,
     })?;
-    std::fs::rename(&temporary, path).map_err(|source| Error::Io {
-        action: "write",
-        path: path.to_path_buf(),
-        source,
-    })?;
+    if let Err(source) = std::fs::rename(&temporary, path) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(Error::Io {
+            action: "write",
+            path: path.to_path_buf(),
+            source,
+        }
+        .into());
+    }
     Ok(())
+}
+
+/// Writes the temporary file the rename will put in place. On Unix it is
+/// created owner-only before any byte is written, so the profile is never
+/// briefly wider than the config it stands in for or the caller then sets.
+#[cfg(unix)]
+fn write_part(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?;
+    file.write_all(bytes)
+}
+
+/// Elsewhere the temporary file takes what the directory gives it.
+#[cfg(not(unix))]
+fn write_part(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    std::fs::write(path, bytes)
 }
 
 /// Removes `path`, saying which file refused.

@@ -1,6 +1,7 @@
 //! `deck`'s refusals: what stops an install or an uninstall, said in a
-//! sentence a person reads. Every one of them is checked before a file is
-//! touched, so a refusal leaves every file as it was.
+//! sentence a person reads. Every refusal but an I/O failure is decided before
+//! a file is touched, so it leaves every file as it was; an I/O failure mid
+//! install puts back what the install had written.
 use std::path::PathBuf;
 
 #[derive(Debug, thiserror::Error)]
@@ -45,6 +46,18 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// A backup from an install that stopped before writing its record: the
+    /// person's original config is still there, and installing again over it
+    /// would replace it with the starter profile.
+    #[error(
+        "{}",
+        crate::i18n::fl!(
+            "deck-orphan-backup",
+            backup = backup.display().to_string(),
+            config = config.display().to_string()
+        )
+    )]
+    OrphanBackup { backup: PathBuf, config: PathBuf },
     /// A backup or record destination exists and is not a plain file.
     #[error("{}", crate::i18n::fl!("deck-destination", path = path.display().to_string()))]
     Destination { path: PathBuf },

@@ -12,6 +12,7 @@ deck-windows-unreadable = { $app } answered `window list --json` with something 
 deck-windows-unavailable = { $app } did not answer `window list`: is Spaceport running? Start it and retry, or pass --window ID from `spaceport window list`.
 deck-window-none = No Spaceport window is open for the Overview button to bind to. Start Spaceport and open a window, or pass --window ID.
 deck-window-many = Spaceport has { $count } windows open and none active. Pass --window ID from `spaceport window list` to pick the one the deck opens.
+deck-orphan-backup = An earlier install left { $backup } without a record, so Spaceport will not replace { $config } over it. Copy the backup back to the config path, or delete the backup, and try again.
 deck-preview-title = Spaceport deck profile preview: nothing was written.
 deck-preview-write = Would write { $config } with one Overview button for window { $window } of { $app }.
 deck-preview-backup = Would keep the existing Decker config byte-for-byte as { $backup }.

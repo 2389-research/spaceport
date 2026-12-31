@@ -259,6 +259,7 @@ fn an_install_with_no_earlier_config_removes_it_on_uninstall() {
     assert!(!config.exists());
     assert!(!record_path.exists());
     assert_eq!(removed.json["restored"], false);
+    assert!(removed.json["backup"].is_null(), "{}", removed.json);
 }
 
 #[test]
@@ -367,6 +368,24 @@ fn a_second_install_refuses_while_a_record_is_there() {
     // The first install's files are untouched by the refused second one.
     assert!(config.is_file());
     assert!(sidecar(&config, RECORD_SUFFIX).is_file());
+}
+
+#[test]
+fn an_install_refuses_an_orphan_backup_left_by_an_interrupted_install() {
+    let (_temp, config, app) = place();
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    let earlier = b"the person's own config\n";
+    std::fs::write(&config, b"the starter profile\n").unwrap();
+    std::fs::write(sidecar(&config, BACKUP_SUFFIX), earlier).unwrap();
+    let message = refusal(install(&options(&config, &app), None, &Fake::one_window(1)));
+    assert!(message.contains("without a record"), "{message}");
+    assert!(message.contains(&config.display().to_string()), "{message}");
+    // Neither file was touched, so the person's config is still recoverable.
+    assert_eq!(
+        std::fs::read(sidecar(&config, BACKUP_SUFFIX)).unwrap(),
+        earlier
+    );
+    assert_eq!(std::fs::read(&config).unwrap(), b"the starter profile\n");
 }
 
 #[test]

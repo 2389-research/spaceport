@@ -32,6 +32,9 @@ installed config when there was none) only while the live config still matches t
 digest, and reports an edited or deleted config as a conflict instead of overwriting
 it. Decker stays the sole HID owner: the installer touches no device, no daemon and
 no login item, and the profile is launched by hand with `decker run --config PATH`.
+The button's command is POSIX shell quoting (single quotes), matching Decker's
+`sh -c` shell action on macOS and Linux; a Windows Decker runner would need its own
+quoting.
 
 ## Dependency contracts
 
