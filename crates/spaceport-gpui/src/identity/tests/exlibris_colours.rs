@@ -196,9 +196,9 @@ fn exlibris_inks_hold_their_contrast_in_every_mode_on_both_themes() {
     for theme in &themes {
         for mode in [ColorMode::Full, ColorMode::Monochrome, ColorMode::Tinted] {
             // The extreme white tint collapses the shared model's pale stops
-            // to white, so distinct dyes can share a painted colour there; only
-            // the Full-colour distinctness proof excludes it, and every floor
-            // still holds.
+            // to white, so distinct dyes can share a painted colour there; the
+            // distinctness proof in `exlibris_cases.rs` excludes it, and every
+            // floor still holds.
             let tints: &[Tint] = match mode {
                 ColorMode::Tinted => &[
                     Tint::Theme,
