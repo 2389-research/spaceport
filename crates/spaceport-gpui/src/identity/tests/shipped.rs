@@ -23,6 +23,7 @@ pub(super) const SHIPPED: &[(u8, &str)] = &[
     (crate::identity::exlibris::TREATMENT, "exlibris"),
     (crate::identity::gridline::TREATMENT, "gridline"),
     (crate::identity::truss::TREATMENT, "truss"),
+    (crate::identity::rosewindow::TREATMENT, "rosewindow"),
     (crate::identity::cassette::TREATMENT, "cassette"),
 ];
 
