@@ -10,6 +10,7 @@ mod disabled;
 mod focus;
 mod forced_exit;
 mod forget;
+mod live;
 mod merge;
 
 fn probe() -> Value {
