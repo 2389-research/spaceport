@@ -181,14 +181,14 @@ fn project_line(project: &str, reading: Reading, ink: &Ink<'_>) -> AnyElement {
 }
 
 /// One solid rectangle at `(x, y)` in the window's pixels, `width` by `height`,
-/// in `colour` (`rrggbbaa`).
+/// in `colour` (`0xRRGGBB`, as the palette returns it), painted opaque.
 fn quad(window: &mut Window, x: f32, y: f32, width: f32, height: f32, colour: u32) {
     if width <= 0. || height <= 0. {
         return;
     }
     window.paint_quad(fill(
         Bounds::new(point(px(x), px(y)), size(px(width), px(height))),
-        rgba(colour),
+        rgba(((colour & 0x00ff_ffff) << 8) | 0xff),
     ));
 }
 

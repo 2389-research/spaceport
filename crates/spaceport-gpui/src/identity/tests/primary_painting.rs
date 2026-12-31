@@ -148,3 +148,71 @@ fn primary_draws_the_folded_tab_with_its_study_box(cx: &mut TestAppContext) {
         "the folded tab leads with initials"
     );
 }
+
+/// Every solid rectangle the plate paints is opaque and in the palette's own
+/// `0xRRGGBB` at full alpha: the plate stock is the study paper
+/// `mix(#f5ecd7, dye, .18)`. A palette colour handed straight to `rgba`
+/// (`0xRRGGBBAA`) would shift every channel and paint it translucent.
+#[gpui::test]
+fn every_solid_quad_is_painted_opaque_in_the_study_paper(cx: &mut TestAppContext) {
+    use palette::{Reading, Wash};
+    use spaceport_settings::Theme;
+    use spaceport_settings::{ColorMode, Tint};
+
+    let (cx, plate) = draw(cx, Density::Expanded, false);
+    let theme = Theme::builtin("Default").expect("the default theme");
+    let wash = Wash::of(
+        0,
+        ColorMode::Full,
+        palette::Field::Pale,
+        Tint::Theme,
+        theme.primary(),
+    )
+    .expect("a wash for fixture 01's dye 0");
+    let reading = Reading::of(Some(wash), palette::Field::Pale, &theme);
+    let want = primary::paper(reading.mark, crate::caption::dark(&theme));
+    let (want_r, want_g, want_b) = (
+        (want >> 16 & 255) as f32 / 255.,
+        (want >> 8 & 255) as f32 / 255.,
+        (want & 255) as f32 / 255.,
+    );
+    let origin = (f32::from(plate.origin.x), f32::from(plate.origin.y));
+    let (opaque, stock) = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let mut opaque = true;
+        let mut stock = false;
+        for quad in window.painted_quads() {
+            let Some(solid) = quad.background.as_solid().map(gpui::Rgba::from) else {
+                continue;
+            };
+            let left = quad.bounds.origin.x.0 / scale;
+            let top = quad.bounds.origin.y.0 / scale;
+            let width = quad.bounds.size.width.0 / scale;
+            let height = quad.bounds.size.height.0 / scale;
+            if left < origin.0 - 1.
+                || top < origin.1 - 1.
+                || left + width > origin.0 + primary::PLATE_WIDTH + 1.
+                || top + height > origin.1 + primary::PLATE_HEIGHT + 1.
+            {
+                continue;
+            }
+            if (solid.a - 1.).abs() > 1e-3 {
+                opaque = false;
+            }
+            if (width - primary::PLATE_WIDTH).abs() <= 1.5
+                && (height - primary::PLATE_HEIGHT).abs() <= 1.5
+                && (solid.r - want_r).abs() < 1e-2
+                && (solid.g - want_g).abs() < 1e-2
+                && (solid.b - want_b).abs() < 1e-2
+            {
+                stock = true;
+            }
+        }
+        (opaque, stock)
+    });
+    assert!(opaque, "every solid quad the plate paints is opaque");
+    assert!(
+        stock,
+        "the plate stock quad is the study paper in 0xRRGGBB at full alpha"
+    );
+}
