@@ -33,6 +33,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use super::departures;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
+use super::exlibris;
 use super::orrery;
 use super::pennant;
 use super::punchcard;
@@ -287,8 +288,9 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// leaves 22 px ahead of its title, Pennant's 340 × 89 notched plate,
 /// Punchcard's 380 × 104 card whose host-code cell leaves 121 px, Relief's
 /// 400 × 116 dark plate, Departures' 379 × 92 board whose arrow and lamps
-/// leave 131.65 px or Waterfall's 372 × 112 spectrum plate whose meter marks
-/// leave 115.52 px (PRD §26–§35, LY-01).
+/// leave 131.65 px, Waterfall's 372 × 112 spectrum plate whose meter marks
+/// leave 115.52 px or Ex Libris's 344 × 100 bookplate whose 30% lead and
+/// hairline-frame margin leave 233.56 px (PRD §26–§36, LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -302,17 +304,10 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
     let room = metrics.width - style.lead() - style.trail();
     // Waybill's project row has no symbol in front of it, so it takes the whole
     // main zone; the host row keeps the room the symbol and its gap leave.
+    // Every other treatment's project row takes the same column as its host.
     let project_room = match style {
         Style::Waybill => metrics.width - 2. * metrics.inset - style.stub(),
-        Style::Callsign
-        | Style::Orrery
-        | Style::Sprite
-        | Style::Silk
-        | Style::Pennant
-        | Style::Punchcard
-        | Style::Relief
-        | Style::Departures
-        | Style::Waterfall => room,
+        _ => room,
     };
     let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
     // Waybill's stub carries the authoritative tab number, so it is measured at
@@ -498,8 +493,9 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// and the tab's 22 px art box, Pennant's flag box and its 26 px tab flag,
 /// Punchcard's own card and its tab's 26 px hole patch, Relief's map box and
 /// its tab's 23 px map box, Departures' board and its tab's 26 px departure
-/// box or Waterfall's spectrum plate and its tab's 26 px spectrum box, which
-/// stay on the physical left in every locale (PRD §27–§35).
+/// box, Waterfall's spectrum plate and its tab's 26 px spectrum box or Ex
+/// Libris's bookplate and its tab's 26 px seal box, which stay on the physical
+/// left in every locale (PRD §27–§36).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -525,6 +521,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Departures, Density::Tab) => departures::tab_box(rect, metrics),
         (Style::Waterfall, Density::Expanded) => waterfall::art_box(rect),
         (Style::Waterfall, Density::Tab) => waterfall::tab_box(rect, metrics),
+        (Style::ExLibris, Density::Expanded) => exlibris::art_box(rect),
+        (Style::ExLibris, Density::Tab) => exlibris::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark

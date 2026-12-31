@@ -132,7 +132,8 @@ fn relief_is_style_eight_and_keeps_its_own_lead_trail_and_pad() {
     assert_eq!(Style::of(Treatment::new(7).unwrap()), Style::Punchcard);
     assert_eq!(Style::of(Treatment::new(9).unwrap()), Style::Departures);
     assert_eq!(Style::of(Treatment::new(10).unwrap()), Style::Waterfall);
-    assert_eq!(Style::of(Treatment::new(11).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(11).unwrap()), Style::ExLibris);
+    assert_eq!(Style::of(Treatment::new(12).unwrap()), Style::Callsign);
     assert_eq!(Style::Relief.metrics(Density::Expanded), relief::EXPANDED);
     assert_eq!(Style::Relief.stub(), 0.);
     assert_eq!(Style::Relief.project_size(16.), 16. * 2.16);

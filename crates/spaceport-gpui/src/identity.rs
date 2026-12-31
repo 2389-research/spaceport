@@ -100,6 +100,10 @@
 //!   spectrum plate with 122 frequency columns in a reserved lower strip, five
 //!   meter marks beside the heading and a white playhead that sweeps them in
 //!   four seconds.
+//! - [`exlibris`] is treatment 11's drawing (PRD §36): a 344 × 100 px bookplate
+//!   with a double hairline frame, a seal of 32 overlapping ellipses at (55, 54)
+//!   and a central rosette knocked out of the dyed disc; its engraving is
+//!   still.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -129,6 +133,9 @@ pub(crate) mod degrade;
 pub(crate) mod departures;
 pub(crate) mod display;
 pub mod error;
+/// Treatment 11's ex libris: the bookplate, its double hairline frame and the
+/// engraved seal (#1843).
+pub(crate) mod exlibris;
 /// LY-01's ladder, LY-02's restore window and LY-03's yield, read by the window
 /// that draws the corner (#1375).
 pub(crate) mod fit;
