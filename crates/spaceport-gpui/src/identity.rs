@@ -113,6 +113,12 @@
 //!   vertical hatching, `C`'s dyed top face reversed in the ground and a
 //!   breathing pitch of at most 1.9 units around 20; its folded tab stacks
 //!   four diamonds with the selected one filled.
+//! - [`rosewindow`] is treatment 14's drawing (PRD §39): a 370 × 111 px
+//!   stained-glass plate with a 50-unit disc about (57, 54), `F`'s five to
+//!   thirteen sectors split into leaded facets, a spoke star and `C`'s boss,
+//!   opening or outer ring; its companion facets breathe gently while the
+//!   leadwork stays fixed, and its folded tab centres the rosette at 26 px
+//!   with `C`'s hub redrawn above the petals.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -202,6 +208,9 @@ pub(crate) mod relief;
     reason = "2026-12-21: no window fences a late identity answer yet; the request generation lands with the lookup it fences (#1372)"
 )]
 pub(crate) mod request;
+/// Treatment 14's rose window: the stained-glass rosette, its facets, lead
+/// lines, spoke star, boss and folded hub (#1846).
+pub(crate) mod rosewindow;
 pub(crate) mod sign;
 #[allow(
     dead_code,

@@ -39,6 +39,7 @@ use super::orrery;
 use super::pennant;
 use super::punchcard;
 use super::relief;
+use super::rosewindow;
 use super::silk;
 use super::sprite;
 use super::state::Commit;
@@ -295,7 +296,8 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// hairline-frame margin leave 233.56 px, Gridline's 367 × 92 racing plate
 /// whose 35% lead and 12 px trailing margin leave 226.55 px or Truss's
 /// 383 × 116 exploded axonometric whose 38% lead and 12 px trailing margin
-/// leave 225.46 px (PRD §26–§38, LY-01).
+/// leave 225.46 px or Rose Window's 370 × 111 stained-glass plate whose 33%
+/// lead and 12 px trailing margin leave 235.9 px (PRD §26–§39, LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -510,9 +512,10 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// its tab's 23 px map box, Departures' board and its tab's 26 px departure
 /// box, Waterfall's spectrum plate and its tab's 26 px spectrum box, Ex
 /// Libris's bookplate and its tab's 26 px seal box, Gridline's racing plate
-/// and its tab's 26 px grid box or Truss's exploded axonometric and its tab's
-/// 26 px diamond box, which stay on the physical left in every locale (PRD
-/// §27–§38).
+/// and its tab's 26 px grid box, Truss's exploded axonometric and its tab's
+/// 26 px diamond box or Rose Window's stained-glass plate and its tab's 26 px
+/// rosette box, which stay on the physical left in every locale (PRD
+/// §27–§39).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -544,6 +547,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Gridline, Density::Tab) => gridline::tab_box(rect, metrics),
         (Style::Truss, Density::Expanded) => truss::art_box(rect),
         (Style::Truss, Density::Tab) => truss::tab_box(rect, metrics),
+        (Style::RoseWindow, Density::Expanded) => rosewindow::art_box(rect),
+        (Style::RoseWindow, Density::Tab) => rosewindow::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark

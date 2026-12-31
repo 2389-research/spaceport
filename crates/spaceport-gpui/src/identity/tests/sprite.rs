@@ -189,7 +189,8 @@ fn the_sheet_style_table_maps_treatments_to_drawing() {
     assert_eq!(Style::of(Treatment::new(11).unwrap()), Style::ExLibris);
     assert_eq!(Style::of(Treatment::new(12).unwrap()), Style::Gridline);
     assert_eq!(Style::of(Treatment::new(13).unwrap()), Style::Truss);
-    assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
+    assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Callsign);
 }
 
 #[test]

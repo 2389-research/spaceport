@@ -775,6 +775,73 @@ fn a_truss_plate_breathes_only_expanded_with_art_under_a_working_agent(cx: &mut 
     assert!(cx.debug_bounds("identity-project").is_some());
 }
 
+/// A Rose Window plate varies its companion facets' brightness only while it
+/// is expanded and has a rosette: its folded tab draws no motion, and a covered
+/// badge or a plate with no accepted slot asks for no frames (ID-05, MT-02,
+/// PRD §39).
+#[gpui::test]
+fn a_rosewindow_plate_breathes_only_expanded_with_art_under_a_working_agent(
+    cx: &mut TestAppContext,
+) {
+    let rosewindow = Treatment::new(14).unwrap();
+    let (view, cx) = window_with(140, 45, rosewindow, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            rosewindow,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Rose Window plate with a rosette moves"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            rosewindow,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws no moving facets"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            rosewindow,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted slot draws no rosette to breathe"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            rosewindow,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the facets their next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(370.));
+    assert_eq!(plate.size.height, px(111.));
+    assert!(cx.debug_bounds("identity-rosewindow").is_some());
+    assert!(cx.debug_bounds("identity-rosewindow-tab").is_none());
+    // Advancing the corner's clock never moves the words or the art box: only
+    // the companion facets' brightness inside the canvas breathes.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+}
+
 #[gpui::test]
 fn the_switch_off_paints_nothing(cx: &mut TestAppContext) {
     let (view, cx) = window(100, 30, cx);

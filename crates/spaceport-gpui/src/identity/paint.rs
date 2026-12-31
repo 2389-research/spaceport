@@ -24,10 +24,13 @@
 //!
 //! Which field a treatment's plate stands on is the treatment's own: Callsign,
 //! Waybill, Silk, Pennant, Ex Libris and Truss keep the polarity of the
-//! interface, Orrery always draws its dark sky (PRD §28) and Punchcard and
-//! Gridline always draw their pale stock (PRD §32, §37), so those materials
-//! are derived on the field their sheet states whichever theme the window is
-//! in.
+//! interface, Orrery always draws its dark sky (PRD §28), Sprite its dark
+//! chassis (PRD §29), Relief its dark plate (PRD §33), Departures its dark
+//! board (PRD §34), Waterfall its dark spectrum (PRD §35) and Rose Window its
+//! deep stained glass (PRD §39; the Atlas `newInk` `dark` for `k = 13` holds in
+//! both themes), and Punchcard and Gridline always draw their pale stock (PRD
+//! §32, §37), so those materials are derived on the field their sheet states
+//! whichever theme the window is in.
 
 use gpui::{
     AnyElement, Bounds, BoxShadow, Div, FontWeight, Pixels, Stateful, canvas, div, point,
@@ -76,8 +79,9 @@ pub(crate) struct Ink<'a> {
     /// the window the reader is looking at, at a cadence that still animates
     /// (ID-05, MT-02). Orrery's satellite, Silk's ribbon, Sprite's creature,
     /// Pennant's sheen, Punchcard's read head, Relief's ring, Departures'
-    /// lamps, Waterfall's playhead and Truss's pitch read it; Callsign,
-    /// Waybill, Ex Libris and Gridline are frozen.
+    /// lamps, Waterfall's playhead, Truss's pitch and Rose Window's facet
+    /// brightness read it; Callsign, Waybill, Ex Libris and Gridline are
+    /// frozen.
     pub(crate) animates: bool,
 }
 
@@ -118,6 +122,7 @@ pub(crate) fn badge(
         Style::ExLibris => super::exlibris::body(placement, metrics, reading, ink, plate),
         Style::Gridline => super::gridline::body(placement, metrics, reading, ink, plate),
         Style::Truss => super::truss::body(placement, metrics, reading, ink, plate),
+        Style::RoseWindow => super::rosewindow::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis, Pennant's notched flag plate,
@@ -253,19 +258,23 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 }
 
 /// The field the treatment's plate stands on: Orrery, Sprite, Relief,
-/// Departures and Waterfall always draw their dark plate (PRD §28, §29, §33,
-/// §34, §35); Punchcard always draws its warm stock card on a pale field (PRD
-/// §32); Gridline always draws its off-white stock (PRD §37; the Atlas
-/// `newInk` `dark` is false for `k = 11` in both themes); and Callsign,
-/// Waybill, Silk, Pennant, Ex Libris and Truss keep the polarity of the
-/// interface (PRD §36: Ex Libris draws on book paper in a light theme and on
-/// its deep ground in a dark one; PRD §38: the Atlas `newInk` `dark` for
-/// `k = 12` is `theme === 1`).
+/// Departures, Waterfall and Rose Window always draw their dark plate (PRD
+/// §28, §29, §33, §34, §35, §39); Punchcard always draws its warm stock card on
+/// a pale field (PRD §32); Gridline always draws its off-white stock (PRD
+/// §37; the Atlas `newInk` `dark` is false for `k = 11` in both themes); and
+/// Callsign, Waybill, Silk, Pennant, Ex Libris and Truss keep the polarity of
+/// the interface (PRD §36: Ex Libris draws on book paper in a light theme and
+/// on its deep ground in a dark one; PRD §38: the Atlas `newInk` `dark` for
+/// `k = 12` is `theme === 1`). The Atlas `newInk` `dark` for `k = 13` is in
+/// `[7,8,9,13]`, so Rose Window keeps the deep field in either theme.
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
     match Style::of(placement.display.commit.art.treatment) {
-        Style::Orrery | Style::Sprite | Style::Relief | Style::Departures | Style::Waterfall => {
-            Field::Deep
-        }
+        Style::Orrery
+        | Style::Sprite
+        | Style::Relief
+        | Style::Departures
+        | Style::Waterfall
+        | Style::RoseWindow => Field::Deep,
         Style::Punchcard | Style::Gridline => Field::Pale,
         Style::Callsign
         | Style::Waybill

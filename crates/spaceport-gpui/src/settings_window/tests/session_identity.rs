@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 mod exlibris;
 mod gridline;
+mod rosewindow;
 mod truss;
 mod waterfall;
 
