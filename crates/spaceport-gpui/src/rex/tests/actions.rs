@@ -100,6 +100,13 @@ fn a_rex_workspace_refuses_exactly_the_actions_it_documents() {
             !matches!(reason, Refusal::Elsewhere),
             "{command:?}"
         );
+        // The rule the dispatcher and the menu row's description both read:
+        // a refusal nobody is told about is the silent one.
+        assert_eq!(
+            refuses_silently(*command),
+            !reason.explains(),
+            "{command:?}"
+        );
     }
     for info in crate::controls::COMMANDS {
         if REFUSED.iter().any(|(command, _)| *command == info.command) {
@@ -110,6 +117,7 @@ fn a_rex_workspace_refuses_exactly_the_actions_it_documents() {
             "{} is refused without a documented reason",
             info.name
         );
+        assert!(!refuses_silently(info.command), "{}", info.name);
     }
 }
 

@@ -27,6 +27,9 @@ menu-chrome-section-no-command = NO CATALOG COMMAND
 menu-chrome-no-command = no Command — named exception
 # Why the reload-settings row has no catalog command behind it.
 menu-chrome-why-reload-gui-config = rereads this client's settings only; the reload_config command also rereads the daemon's file
+# Added to a row's accessible description when its command does nothing in a
+# window showing a Rex workspace, exactly as its shortcut also does.
+menu-chrome-rex-refused = unavailable while a Rex workspace is shown
 menu-chrome-why-reload-daemon-config = shown only while connected, and no catalog command reloads the daemon alone
 menu-chrome-why-release-notes = exists only while the daemon's last snapshot carries an update or release notes; check-for-updates is a different action
 menu-chrome-reload-config-failed = Reload config: { $error }
