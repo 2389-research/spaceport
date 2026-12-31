@@ -456,7 +456,7 @@ fn probe_observer_events() {
         drop(connection);
         let first = create(&socket, &pin, "first");
         let selection = Arc::new(());
-        let _held = if with_terminal {
+        let mut held = if with_terminal {
             Some(
                 open_terminal(
                     &socket,
@@ -475,6 +475,16 @@ fn probe_observer_events() {
             "with_terminal={with_terminal} initial settle={}",
             observer.settle()
         );
+        if let Some(terminal) = held.as_mut() {
+            consume_restore(terminal);
+            for _ in 0..33 {
+                terminal
+                    .input(&ClientPaneInputEvent::TextCommit(PROMPT.into()))
+                    .unwrap();
+                terminal.next(WAIT).unwrap();
+            }
+            eprintln!("with_terminal={with_terminal} typed 33 keys");
+        }
         let _second = create(&socket, &pin, "second");
         match observer.settled.recv_timeout(Duration::from_secs(5)) {
             Ok(n) => eprintln!("with_terminal={with_terminal} after create settle={n}"),
