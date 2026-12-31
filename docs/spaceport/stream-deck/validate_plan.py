@@ -12,7 +12,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 TASKS = HERE / "tasks.json"
 CURRENT_FILES = ("PRD.md", "SEQUENCE.md", "REVIEW.md", "README.md", "mockup.html")
-FIRST_STUDY_IDS = ("SD01", "SD02")
+DONE_IDS = ("SD01", "SD02")
+READY_IDS = ("SD03", "SD04", "SD07")
 REQUIRED_SD26_DEPENDENTS = ("SD11", "SD23")
 
 BLANKET_ICEBOX = (
@@ -135,21 +136,27 @@ def validate_task_graph(data: dict) -> list[str]:
     ready = sorted(
         child.get("id") for child in children if child.get("status") == "ready"
     )
-    if tuple(ready) != FIRST_STUDY_IDS:
+    if tuple(ready) != READY_IDS:
         errors.append(
-            f"ready tasks {ready} != named first-study policy {list(FIRST_STUDY_IDS)}"
+            f"ready tasks {ready} != promoted Ready policy {list(READY_IDS)}"
         )
-    non_first_bad = [
+    done = sorted(
+        child.get("id") for child in children if child.get("status") == "done"
+    )
+    if tuple(done) != DONE_IDS:
+        errors.append(f"done tasks {done} != completed study set {list(DONE_IDS)}")
+    others_bad = [
         child.get("id")
         for child in children
-        if child.get("id") not in FIRST_STUDY_IDS and child.get("status") != "icebox"
+        if child.get("id") not in READY_IDS + DONE_IDS
+        and child.get("status") != "icebox"
     ]
-    if non_first_bad:
-        errors.append(f"non-first-study tasks not Icebox: {sorted(non_first_bad)}")
+    if others_bad:
+        errors.append(f"non-promoted tasks not Icebox: {sorted(others_bad)}")
 
     top_status = str(data.get("status", ""))
-    if not re.search(r"ready for studies", top_status, re.I):
-        errors.append("tasks.json top-level status must name the studies-only Ready policy")
+    if not re.search(r"\bready\b", top_status, re.I):
+        errors.append("tasks.json top-level status must name the Ready policy")
     if not re.search(r"icebox", top_status, re.I):
         errors.append("tasks.json top-level status must state the remaining Icebox state")
     if re.search(r"icebox\s+planning\s+only", top_status, re.I):
@@ -171,8 +178,8 @@ def validate_current_instructions() -> list[str]:
                     errors.append(f"{filename}:{lineno}: blanket Icebox wording: {line.strip()}")
     for filename in ("PRD.md", "SEQUENCE.md", "REVIEW.md", "README.md"):
         path = HERE / filename
-        if path.exists() and not re.search(r"ready for studies", path.read_text(), re.I):
-            errors.append(f"{filename}: missing current studies-only Ready state")
+        if path.exists() and not re.search(r"\bready\b", path.read_text(), re.I):
+            errors.append(f"{filename}: missing current Ready state")
     return errors
 
 
@@ -194,9 +201,10 @@ def main() -> int:
     children = data["children"]
     statuses = Counter(child.get("status") for child in children)
     edges = sum(len(child.get("dependencies", [])) for child in children)
-    ready = ", ".join(FIRST_STUDY_IDS)
+    ready = ", ".join(READY_IDS)
+    done = ", ".join(DONE_IDS)
     print(
-        f"PASS: {len(children)} tasks; Ready for studies only: {ready}; "
+        f"PASS: {len(children)} tasks; Ready: {ready}; Done: {done}; "
         f"Icebox: {statuses.get('icebox', 0)}; {edges} dependency edges"
     )
     return 0
