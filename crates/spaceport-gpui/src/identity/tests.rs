@@ -26,6 +26,7 @@ mod pennant;
 mod punchcard;
 mod punchcard_painting;
 mod qa20;
+mod relief;
 mod requests;
 mod silk;
 mod slots;

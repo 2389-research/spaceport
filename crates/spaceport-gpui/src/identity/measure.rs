@@ -35,6 +35,7 @@ use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::orrery;
 use super::pennant;
 use super::punchcard;
+use super::relief;
 use super::silk;
 use super::sprite;
 use super::state::Commit;
@@ -304,7 +305,8 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         | Style::Sprite
         | Style::Silk
         | Style::Pennant
-        | Style::Punchcard => room,
+        | Style::Punchcard
+        | Style::Relief => room,
     };
     let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
     // Waybill's stub carries the authoritative tab number, so it is measured at
@@ -467,6 +469,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Pennant, Density::Tab) => pennant::tab_flag_box(rect, metrics),
         (Style::Punchcard, Density::Expanded) => punchcard::card_box(rect),
         (Style::Punchcard, Density::Tab) => punchcard::tab_box(rect, metrics),
+        (Style::Relief, Density::Expanded) => relief::map_box(rect),
+        (Style::Relief, Density::Tab) => relief::tab_map_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark

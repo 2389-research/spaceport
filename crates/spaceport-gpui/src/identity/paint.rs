@@ -108,6 +108,7 @@ pub(crate) fn badge(
         Style::Silk => super::silk::body(placement, metrics, reading, ink, plate),
         Style::Pennant => super::pennant::body(placement, metrics, reading, ink, plate),
         Style::Punchcard => super::punchcard::body(placement, metrics, reading, ink, plate),
+        Style::Relief => super::relief::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis, Pennant's notched flag plate and
@@ -240,13 +241,13 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
     Reading::of(wash(placement, ink, field), field, ink.theme)
 }
 
-/// The field the treatment's plate stands on: Orrery and Sprite always draw
-/// their dark plate (PRD §28, §29), Punchcard always draws its warm stock card
-/// on a pale field (PRD §32), and every other treatment keeps the polarity of
-/// the interface.
+/// The field the treatment's plate stands on: Orrery, Sprite and Relief always
+/// draw their dark plate (PRD §28, §29, §33), Punchcard always draws its warm
+/// stock card on a pale field (PRD §32), and every other treatment keeps the
+/// polarity of the interface.
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
     match Style::of(placement.display.commit.art.treatment) {
-        Style::Orrery | Style::Sprite => Field::Deep,
+        Style::Orrery | Style::Sprite | Style::Relief => Field::Deep,
         Style::Punchcard => Field::Pale,
         Style::Callsign | Style::Waybill | Style::Silk | Style::Pennant => {
             Field::of(crate::caption::dark(ink.theme))

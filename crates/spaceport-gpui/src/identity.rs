@@ -91,6 +91,8 @@
 //!   field.
 //! - [`punchcard`] is treatment 07's drawing (PRD §32): a 380 × 104 px warm
 //!   stock card with a ruled title area, host code and a 45 × 3 hole matrix.
+//! - [`relief`] is treatment 08's drawing (PRD §33): a 400 × 116 px dark
+//!   plate with a nested-contour map and its survey ring.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -163,6 +165,9 @@ pub(crate) mod permutation;
 /// Treatment 07's punchcard: the punch table, the D-filled matrix, the read
 /// head and the folded tab's four leading columns (#1839).
 pub(crate) mod punchcard;
+/// Treatment 08's relief: the nested-contour map, its fade and the survey
+/// ring (#1840).
+pub(crate) mod relief;
 #[allow(
     dead_code,
     reason = "2026-12-21: no window fences a late identity answer yet; the request generation lands with the lookup it fences (#1372)"
