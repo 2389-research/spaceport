@@ -133,8 +133,28 @@ fn the_silk_plate_pins_the_405_by_118_frosted_plate_with_its_65_px_corner() {
     assert_eq!(silk::CANVAS_WIDTH, 405.);
     assert_eq!(silk::PROJECT_SCALE, 2.47);
     // Treatment 05 is Silk, and the other treatments this test names are not.
-    assert_eq!(Style::of(Treatment::new(5).unwrap()), Style::Silk);
-    assert_eq!(Style::of(Treatment::new(7).unwrap()), Style::Callsign);
+    assert_eq!(
+        (
+            Style::of(Treatment::new(5).unwrap()),
+            Style::of(Treatment::new(8).unwrap()),
+            Style::of(Treatment::new(9).unwrap()),
+            Style::of(Treatment::new(10).unwrap()),
+            Style::of(Treatment::new(11).unwrap()),
+            Style::of(Treatment::new(12).unwrap()),
+            Style::of(Treatment::new(13).unwrap()),
+            Style::of(Treatment::new(14).unwrap()),
+        ),
+        (
+            Style::Silk,
+            Style::Relief,
+            Style::Departures,
+            Style::Waterfall,
+            Style::ExLibris,
+            Style::Gridline,
+            Style::Truss,
+            Style::Callsign,
+        )
+    );
     assert_eq!(Style::Silk.metrics(Density::Expanded), silk::EXPANDED);
     assert_eq!(Style::Silk.stub(), 0.);
     assert_eq!(Style::Silk.project_size(16.), 16. * 2.47);

@@ -23,9 +23,11 @@
 //! the art H-06 keeps for it.
 //!
 //! Which field a treatment's plate stands on is the treatment's own: Callsign,
-//! Waybill and Silk keep the polarity of the interface, and Orrery always draws
-//! its dark sky (PRD §28), so its material is derived on [`Field::Deep`]
-//! whichever theme the window is in.
+//! Waybill, Silk, Pennant, Ex Libris and Truss keep the polarity of the
+//! interface, Orrery always draws its dark sky (PRD §28) and Punchcard and
+//! Gridline always draw their pale stock (PRD §32, §37), so those materials
+//! are derived on the field their sheet states whichever theme the window is
+//! in.
 
 use gpui::{
     AnyElement, Bounds, BoxShadow, Div, FontWeight, Pixels, Stateful, canvas, div, point,
@@ -72,8 +74,10 @@ pub(crate) struct Ink<'a> {
     pub(crate) tint: Tint,
     /// Whether the treatment's own motion runs: an agent that is working, in
     /// the window the reader is looking at, at a cadence that still animates
-    /// (ID-05, MT-02). Orrery's satellite and Sprite's creature read it; every
-    /// other plate is frozen.
+    /// (ID-05, MT-02). Orrery's satellite, Silk's ribbon, Sprite's creature,
+    /// Pennant's sheen, Punchcard's read head, Relief's ring, Departures'
+    /// lamps, Waterfall's playhead and Truss's pitch read it; Callsign,
+    /// Waybill, Ex Libris and Gridline are frozen.
     pub(crate) animates: bool,
 }
 
@@ -107,11 +111,21 @@ pub(crate) fn badge(
         Style::Sprite => super::sprite::body(placement, metrics, reading, ink, plate),
         Style::Silk => super::silk::body(placement, metrics, reading, ink, plate),
         Style::Pennant => super::pennant::body(placement, metrics, reading, ink, plate),
+        Style::Punchcard => super::punchcard::body(placement, metrics, reading, ink, plate),
+        Style::Relief => super::relief::body(placement, metrics, reading, ink, plate),
+        Style::Departures => super::departures::body(placement, metrics, reading, ink, plate),
+        Style::Waterfall => super::waterfall::body(placement, metrics, reading, ink, plate),
+        Style::ExLibris => super::exlibris::body(placement, metrics, reading, ink, plate),
+        Style::Gridline => super::gridline::body(placement, metrics, reading, ink, plate),
+        Style::Truss => super::truss::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
-    // its body: Sprite's stepped chassis and Pennant's notched flag plate.
-    let own_plate =
-        matches!(style, Style::Sprite | Style::Pennant) && display.density == Density::Expanded;
+    // its body: Sprite's stepped chassis, Pennant's notched flag plate,
+    // Punchcard's cut-corner card and Gridline's cut leading edge.
+    let own_plate = matches!(
+        style,
+        Style::Sprite | Style::Pennant | Style::Punchcard | Style::Gridline
+    ) && display.density == Density::Expanded;
     let badge = div()
         .id("identity-badge")
         .debug_selector(|| "identity-badge".into())
@@ -121,8 +135,9 @@ pub(crate) fn badge(
         .w(px(plate.width()))
         .h(px(plate.height()))
         .overflow_hidden();
-    // Sprite's and Pennant's expanded plates draw their own outline in their
-    // body; every other plate is the rounded box the measure step gave it.
+    // Sprite's, Pennant's, Punchcard's and Gridline's expanded plates draw
+    // their own outline in their body; every other plate is the rounded box
+    // the measure step gave it.
     let badge = if own_plate {
         badge
     } else {
@@ -237,15 +252,27 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
     Reading::of(wash(placement, ink, field), field, ink.theme)
 }
 
-/// The field the treatment's plate stands on: Orrery and Sprite always draw
-/// their dark plate (PRD §28, §29), and every other treatment keeps the
-/// polarity of the interface.
+/// The field the treatment's plate stands on: Orrery, Sprite, Relief,
+/// Departures and Waterfall always draw their dark plate (PRD §28, §29, §33,
+/// §34, §35); Punchcard always draws its warm stock card on a pale field (PRD
+/// §32); Gridline always draws its off-white stock (PRD §37; the Atlas
+/// `newInk` `dark` is false for `k = 11` in both themes); and Callsign,
+/// Waybill, Silk, Pennant, Ex Libris and Truss keep the polarity of the
+/// interface (PRD §36: Ex Libris draws on book paper in a light theme and on
+/// its deep ground in a dark one; PRD §38: the Atlas `newInk` `dark` for
+/// `k = 12` is `theme === 1`).
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
     match Style::of(placement.display.commit.art.treatment) {
-        Style::Orrery | Style::Sprite => Field::Deep,
-        Style::Callsign | Style::Waybill | Style::Silk | Style::Pennant => {
-            Field::of(crate::caption::dark(ink.theme))
+        Style::Orrery | Style::Sprite | Style::Relief | Style::Departures | Style::Waterfall => {
+            Field::Deep
         }
+        Style::Punchcard | Style::Gridline => Field::Pale,
+        Style::Callsign
+        | Style::Waybill
+        | Style::Silk
+        | Style::Pennant
+        | Style::ExLibris
+        | Style::Truss => Field::of(crate::caption::dark(ink.theme)),
     }
 }
 
@@ -259,13 +286,20 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         return None;
     }
     let slot = placement.display.commit.slot?;
-    Wash::of(
+    let wash = Wash::of(
         slot.dye,
         ink.color_mode,
         field,
         ink.tint,
         ink.theme.primary(),
-    )
+    )?;
+    Some(match Style::of(placement.display.commit.art.treatment) {
+        Style::Punchcard => super::punchcard::stock(wash, ink.color_mode),
+        Style::ExLibris => super::exlibris::stock(wash, ink.color_mode, field),
+        Style::Gridline => super::gridline::stock(wash, ink.color_mode, field),
+        Style::Truss => super::truss::stock(wash, ink.color_mode, field),
+        _ => wash,
+    })
 }
 
 /// What a mark is drawn from: the sign the accepted slot indexes, the colours it

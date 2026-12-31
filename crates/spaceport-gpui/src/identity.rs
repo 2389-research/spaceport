@@ -89,6 +89,30 @@
 //! - [`pennant`] is treatment 06's drawing (PRD §31): a 340 × 89 px plate with
 //!   a notched left edge and a flag cloth of dye and pale ink in a 111 × 108
 //!   field.
+//! - [`punchcard`] is treatment 07's drawing (PRD §32): a 380 × 104 px warm
+//!   stock card with a ruled title area, host code and a 45 × 3 hole matrix.
+//! - [`relief`] is treatment 08's drawing (PRD §33): a 400 × 116 px dark
+//!   plate with a nested-contour map and its survey ring.
+//! - [`departures`] is treatment 09's drawing (PRD §34): a 379 × 92 px dark
+//!   board with split-flap project cells, the host on its lower rail, an arrow
+//!   in its housing and six lamps at two steps a second.
+//! - [`waterfall`] is treatment 10's drawing (PRD §35): a 372 × 112 px dark
+//!   spectrum plate with 122 frequency columns in a reserved lower strip, five
+//!   meter marks beside the heading and a white playhead that sweeps them in
+//!   four seconds.
+//! - [`exlibris`] is treatment 11's drawing (PRD §36): a 344 × 100 px bookplate
+//!   with a double hairline frame, a seal of 32 overlapping ellipses at (55, 54)
+//!   and a central rosette knocked out of the dyed disc; its engraving is
+//!   still.
+//! - [`gridline`] is treatment 12's drawing (PRD §37): a 367 × 92 px racing
+//!   plate with its leading edge cut 7%, a slanted number panel sheared by
+//!   −0.23, `F`'s livery strokes and vertical bars, a `1 + C`-track racing
+//!   stripe and a folded grid sheared by −0.19; its livery is fixed.
+//! - [`truss`] is treatment 13's drawing (PRD §38): a 383 × 116 px exploded
+//!   axonometric of four isometric plates around x = 68 with back rims,
+//!   vertical hatching, `C`'s dyed top face reversed in the ground and a
+//!   breathing pitch of at most 1.9 units around 20; its folded tab stacks
+//!   four diamonds with the selected one filled.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -113,14 +137,23 @@ pub(crate) mod collision;
 /// MT-02's degradation order and the load it answers, read by the window that
 /// draws the corner (#1379).
 pub(crate) mod degrade;
+/// Treatment 09's departures: the split-flap board, its arrow housing and the
+/// six lamps (#1841).
+pub(crate) mod departures;
 pub(crate) mod display;
 pub mod error;
+/// Treatment 11's ex libris: the bookplate, its double hairline frame and the
+/// engraved seal (#1843).
+pub(crate) mod exlibris;
 /// LY-01's ladder, LY-02's restore window and LY-03's yield, read by the window
 /// that draws the corner (#1375).
 pub(crate) mod fit;
 /// B4's gestures over the corner: the click that folds it, Peek, Hide, the
 /// timed reveal and the tooltip's dwell (#1376).
 pub(crate) mod gesture;
+/// Treatment 12's gridline: the slanted number panel, livery, racing stripe
+/// and folded grid (#1844).
+pub(crate) mod gridline;
 /// MT-01's density handoff between the expanded plate and the folded tab
 /// (#1379).
 pub(crate) mod handoff;
@@ -158,6 +191,12 @@ pub(crate) mod pennant;
     reason = "2026-12-21: no window reads a treatment's permutation yet; the 75 sheets are proofed by the treatment tests (#1374)"
 )]
 pub(crate) mod permutation;
+/// Treatment 07's punchcard: the punch table, the D-filled matrix, the read
+/// head and the folded tab's four leading columns (#1839).
+pub(crate) mod punchcard;
+/// Treatment 08's relief: the nested-contour map, its fade and the survey
+/// ring (#1840).
+pub(crate) mod relief;
 #[allow(
     dead_code,
     reason = "2026-12-21: no window fences a late identity answer yet; the request generation lands with the lookup it fences (#1372)"
@@ -185,6 +224,12 @@ mod tests;
 /// MT-02's governor diagnostic: the rung changes and frame costs a native trace
 /// reads, bounded and off unless that build asks for them (#1850).
 pub(crate) mod trace;
+/// Treatment 13's truss: the four isometric plates, their hatching and the
+/// folded stacked diamonds (#1845).
+pub(crate) mod truss;
+/// Treatment 10's waterfall: the spectrum plate, its 122 frequency columns,
+/// the five meter marks and the playhead (#1842).
+pub(crate) mod waterfall;
 /// Treatment 02's ticket: its geometry, die-cut atlas, deterministic barcode
 /// and painted body (#1380).
 pub(crate) mod waybill;

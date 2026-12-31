@@ -8,9 +8,11 @@
 //! host, its ordinal and the pane's code on one line, with the mark's
 //! silhouette leading (PRD §26).
 //!
-//! The two lists are the treatment's own: Callsign, Waybill, Orrery, Sprite and
-//! Silk differ in geometry and art (PRD §26–§30) and state the same facts in
-//! the same order, so the list a painter draws is composed here once.
+//! The two lists are the treatment's own: Callsign, Waybill, Orrery, Sprite,
+//! Silk, Pennant, Punchcard, Relief, Departures, Waterfall, Ex Libris,
+//! Gridline and Truss differ in geometry and art (PRD §26–§38) and state the
+//! same facts in the same order, so the list a painter draws is composed here
+//! once.
 //!
 //! Both lists read one [`Commit`] — the label ID-01 resolved, the suffix ID-02
 //! allocated, the accepted slot and the owner — which A3 prepared. Nothing here
@@ -23,11 +25,18 @@
 
 use spaceport_settings::Treatment;
 
+use super::departures;
+use super::exlibris;
+use super::gridline;
 use super::orrery;
 use super::pennant;
+use super::punchcard;
+use super::relief;
 use super::silk;
 use super::sprite;
 use super::state::Commit;
+use super::truss;
+use super::waterfall;
 use super::waybill;
 
 /// The geometry the expanded plate draws at: 283 × 78, a 14 px inset, 13 px
@@ -114,9 +123,10 @@ impl Density {
     }
 }
 
-/// Which of the published treatments' drawings a badge paints (PRD §27–§31):
-/// 02 Waybill, 03 Orrery, 04 Sprite, 05 Silk, 06 Pennant, and Callsign for 01
-/// or any treatment this build does not draw.
+/// Which of the published treatments' drawings a badge paints (PRD §27–§38):
+/// 02 Waybill, 03 Orrery, 04 Sprite, 05 Silk, 06 Pennant, 07 Punchcard,
+/// 08 Relief, 09 Departures, 10 Waterfall, 11 Ex Libris, 12 Gridline, 13 Truss,
+/// and Callsign for 01 or any treatment this build does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
     /// Treatment 01, Callsign: the washed plate with a 24-sign mark.
@@ -131,12 +141,32 @@ pub(crate) enum Style {
     Silk,
     /// Treatment 06, Pennant: the notched plate with a flag cloth.
     Pennant,
+    /// Treatment 07, Punchcard: the warm-stock card with its hole matrix.
+    Punchcard,
+    /// Treatment 08, Relief: the dark plate with a nested-contour map.
+    Relief,
+    /// Treatment 09, Departures: the dark board with split-flap cells, an
+    /// arrow in its housing and six lamps.
+    Departures,
+    /// Treatment 10, Waterfall: the dark spectrum plate with 122 frequency
+    /// columns and five meter marks.
+    Waterfall,
+    /// Treatment 11, Ex Libris: the bookplate with its double hairline frame
+    /// and engraved seal.
+    ExLibris,
+    /// Treatment 12, Gridline: the racing plate with its slanted number panel,
+    /// livery, racing stripe and folded open grid.
+    Gridline,
+    /// Treatment 13, Truss: the exploded axonometric of four isometric plates
+    /// with their hatching and the folded tab's stacked diamonds.
+    Truss,
 }
 
 impl Style {
     /// The style `treatment` draws: Waybill for 02, Orrery for 03, Sprite for
-    /// 04, Silk for 05, Pennant for 06, and Callsign for every other treatment
-    /// (PRD EN-03).
+    /// 04, Silk for 05, Pennant for 06, Punchcard for 07, Relief for 08,
+    /// Departures for 09, Waterfall for 10, Ex Libris for 11, Gridline for 12,
+    /// Truss for 13, and Callsign for every other treatment (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
@@ -144,6 +174,13 @@ impl Style {
             sprite::TREATMENT => Self::Sprite,
             silk::TREATMENT => Self::Silk,
             pennant::TREATMENT => Self::Pennant,
+            punchcard::TREATMENT => Self::Punchcard,
+            relief::TREATMENT => Self::Relief,
+            departures::TREATMENT => Self::Departures,
+            waterfall::TREATMENT => Self::Waterfall,
+            exlibris::TREATMENT => Self::ExLibris,
+            gridline::TREATMENT => Self::Gridline,
+            truss::TREATMENT => Self::Truss,
             _ => Self::Callsign,
         }
     }
@@ -172,14 +209,46 @@ impl Style {
                 Density::Expanded => pennant::EXPANDED,
                 Density::Tab => pennant::TAB,
             },
+            Self::Punchcard => match density {
+                Density::Expanded => punchcard::EXPANDED,
+                Density::Tab => punchcard::TAB,
+            },
+            Self::Relief => match density {
+                Density::Expanded => relief::EXPANDED,
+                Density::Tab => relief::TAB,
+            },
+            Self::Departures => match density {
+                Density::Expanded => departures::EXPANDED,
+                Density::Tab => departures::TAB,
+            },
+            Self::Waterfall => match density {
+                Density::Expanded => waterfall::EXPANDED,
+                Density::Tab => waterfall::TAB,
+            },
+            Self::ExLibris => match density {
+                Density::Expanded => exlibris::EXPANDED,
+                Density::Tab => exlibris::TAB,
+            },
+            Self::Gridline => match density {
+                Density::Expanded => gridline::EXPANDED,
+                Density::Tab => gridline::TAB,
+            },
+            Self::Truss => match density {
+                Density::Expanded => truss::EXPANDED,
+                Density::Tab => truss::TAB,
+            },
         }
     }
 
     /// The size the project line is shaped and drawn at, against the body's
     /// `text_size`: Waybill and Orrery double it (PRD §27, §28), Sprite shapes
     /// it 1.5× (PRD §29), Silk draws it at 2.47× the body (PRD §30), Pennant
-    /// draws it at 2.02× the body (PRD §31), and Callsign draws it at the body
-    /// size.
+    /// draws it at 2.02× the body (PRD §31), Punchcard draws it at 2.06× the
+    /// body (PRD §32), Relief draws it at 2.16× the body (PRD §33), Departures
+    /// draws it at 2.2235× the body (PRD §34), Waterfall draws it at 2.108× the
+    /// body (PRD §35), Ex Libris draws it at 2.093× the body (PRD §36),
+    /// Gridline draws it at 2.2903× the body (PRD §37), Truss draws it at
+    /// 1.8537× (PRD §38), and Callsign draws it at the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -188,14 +257,33 @@ impl Style {
             Self::Sprite => text_size * sprite::PROJECT_SCALE,
             Self::Silk => text_size * silk::PROJECT_SCALE,
             Self::Pennant => text_size * pennant::PROJECT_SCALE,
+            Self::Punchcard => text_size * punchcard::PROJECT_SCALE,
+            Self::Relief => text_size * relief::PROJECT_SCALE,
+            Self::Departures => text_size * departures::PROJECT_SCALE,
+            Self::Waterfall => text_size * waterfall::PROJECT_SCALE,
+            Self::ExLibris => text_size * exlibris::PROJECT_SCALE,
+            Self::Gridline => text_size * gridline::PROJECT_SCALE,
+            Self::Truss => text_size * truss::PROJECT_SCALE,
         }
     }
 
     /// The width the stub takes from the plate's right edge: Waybill's
-    /// perforation, and nothing for Callsign, Orrery, Sprite, Silk and Pennant.
+    /// perforation, and nothing for Callsign, Orrery, Sprite, Silk, Pennant,
+    /// Punchcard, Relief, Departures, Waterfall, Ex Libris, Gridline and Truss.
     pub(crate) fn stub(self) -> f32 {
         match self {
-            Self::Callsign | Self::Orrery | Self::Sprite | Self::Silk | Self::Pennant => 0.,
+            Self::Callsign
+            | Self::Orrery
+            | Self::Sprite
+            | Self::Silk
+            | Self::Pennant
+            | Self::Punchcard
+            | Self::Relief
+            | Self::Departures
+            | Self::Waterfall
+            | Self::ExLibris
+            | Self::Gridline
+            | Self::Truss => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
@@ -203,8 +291,13 @@ impl Style {
     /// The inset between the expanded plate's leading edge and the text it
     /// carries: the plate's own inset, Orrery's 143 px lead past the art zone
     /// (PRD §28), Sprite's 100 px art zone (PRD §29), Silk's 22 px lead ahead
-    /// of its project line (PRD §30) or Pennant's 115.6 px past the flag's
-    /// strip (PRD §31).
+    /// of its project line (PRD §30), Pennant's 115.6 px past the flag's strip
+    /// (PRD §31), Punchcard's 19 px inside the title area (PRD §32), Relief's
+    /// 20 px past the map's fade (PRD §33), Departures' 15.16 px, 4% of its
+    /// 379 px board (PRD §34), Waterfall's 18.6 px, 5% of its 372 px plate
+    /// (PRD §35), Ex Libris's 103.2 px, 30% of its 344 px plate (PRD §36) or
+    /// Gridline's 128.45 px, 35% of its 367 px plate (PRD §37) or Truss's
+    /// 145.54 px, 38% of its 383 px plate (PRD §38).
     pub(crate) fn lead(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -212,13 +305,23 @@ impl Style {
             Self::Sprite => sprite::TEXT_LEAD,
             Self::Silk => silk::TEXT_LEAD,
             Self::Pennant => pennant::TEXT_LEAD,
+            Self::Punchcard => punchcard::TEXT_LEAD,
+            Self::Relief => relief::TEXT_LEAD,
+            Self::Departures => departures::TEXT_LEAD,
+            Self::Waterfall => waterfall::TEXT_LEAD,
+            Self::ExLibris => exlibris::TEXT_LEAD,
+            Self::Gridline => gridline::TEXT_LEAD,
+            Self::Truss => truss::TEXT_LEAD,
         }
     }
 
     /// The room the expanded plate keeps between its text and its trailing
     /// edge: its inset and the mark beside the text, Waybill's perforated stub
-    /// included, or Orrery's, Sprite's, Silk's and Pennant's 12 px right inset
-    /// (PRD §28, §29, §30, §31).
+    /// included, Orrery's, Sprite's, Silk's, Pennant's and Relief's 12 px right
+    /// inset, Punchcard's 121 px host-code cell (PRD §28, §29, §30, §31, §32,
+    /// §33), Departures' arrow-and-lamp zone (PRD §34), Waterfall's meter-mark
+    /// zone (PRD §35), Ex Libris's hairline-frame margin (PRD §36) or
+    /// Gridline's 12 px trailing margin (PRD §37) or Truss's 12 px (PRD §38).
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
@@ -228,12 +331,21 @@ impl Style {
             Self::Sprite => sprite::TEXT_TRAIL,
             Self::Silk => silk::TEXT_TRAIL,
             Self::Pennant => pennant::TEXT_TRAIL,
+            Self::Punchcard => punchcard::TEXT_TRAIL,
+            Self::Relief => relief::TEXT_TRAIL,
+            Self::Departures => departures::TEXT_TRAIL,
+            Self::Waterfall => waterfall::TEXT_TRAIL,
+            Self::ExLibris => exlibris::TEXT_TRAIL,
+            Self::Gridline => gridline::TEXT_TRAIL,
+            Self::Truss => truss::TEXT_TRAIL,
         }
     }
 
     /// The padding the expanded plate keeps above and below its two lines: the
-    /// plate's inset, except Orrery's, Sprite's, Silk's and Pennant's 12 px,
-    /// whose insets are their text leads (PRD §28, §29, §30, §31).
+    /// plate's inset, except Orrery's, Sprite's, Silk's, Pennant's, Punchcard's,
+    /// Relief's, Departures', Waterfall's, Ex Libris's, Gridline's and Truss's
+    /// 12 px, whose insets are their text leads (PRD §28, §29, §30, §31, §32,
+    /// §33, §34, §35, §36, §37, §38).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -241,6 +353,13 @@ impl Style {
             Self::Sprite => sprite::V_PAD,
             Self::Silk => silk::V_PAD,
             Self::Pennant => pennant::V_PAD,
+            Self::Punchcard => punchcard::V_PAD,
+            Self::Relief => relief::V_PAD,
+            Self::Departures => departures::V_PAD,
+            Self::Waterfall => waterfall::V_PAD,
+            Self::ExLibris => exlibris::V_PAD,
+            Self::Gridline => gridline::V_PAD,
+            Self::Truss => truss::V_PAD,
         }
     }
 }
