@@ -533,7 +533,7 @@ fn a_window_that_closes_before_its_answer_is_recorded_as_cancelled(cx: &mut gpui
     assert_eq!(answered.outcome, ProposeOutcome::Cancelled);
     assert!(answered.message.is_some());
     assert!(cx.cx.update(|cx| matches!(
-        RexDevices::proposal_answer(cx, owner, "alex@lab"),
+        RexDevices::proposal_answer(cx, owner, "alex@lab", RexDevices::proposal_round(cx)),
         Some(RexProposalAnswer::Cancelled)
     )));
     assert!(
@@ -578,7 +578,7 @@ fn a_slower_identical_check_answers_from_the_cancelled_proposal_instead_of_reope
         assert_eq!(view.menu.page, None);
     });
     assert!(cx.cx.update(|cx| matches!(
-        RexDevices::proposal_answer(cx, owner, "alex@lab"),
+        RexDevices::proposal_answer(cx, owner, "alex@lab", RexDevices::proposal_round(cx)),
         Some(RexProposalAnswer::Cancelled)
     )));
     assert!(app.state.watches.0.is_empty());
@@ -880,5 +880,40 @@ fn a_joined_request_whose_proposal_is_gone_answers_cancelled(cx: &mut gpui::Test
     view.update_in(cx, |view, window, cx| view.dismiss_menu(window, cx));
     app.tick(&mut cx.cx);
     assert_eq!(report(fresh).outcome, ProposeOutcome::Cancelled);
+    assert!(app.state.watches.0.is_empty());
+}
+
+#[gpui::test]
+fn a_window_that_closes_while_the_device_verifies_answers_cancelled(cx: &mut gpui::TestAppContext) {
+    let (mut app, view, cx) = harness(cx, Vec::new());
+    let owner = view.read_with(cx, |view, _| view.window_id);
+    let caller = app.start_in(
+        proposal_op("alex@lab", "Lab", "machine", "alex"),
+        Some(owner.as_u64()),
+        &mut cx.cx,
+    );
+    assert_eq!(app.state.watches.0.len(), 1);
+    // The window closes before the background check answers: the request ends
+    // now instead of holding the caller and the dial until the wait runs out.
+    view.update_in(cx, |_, window, _| {
+        window.remove_window();
+    });
+    app.tick(&mut cx.cx);
+    assert_eq!(report(caller).outcome, ProposeOutcome::Cancelled);
+    assert!(app.state.watches.0.is_empty());
+}
+
+#[gpui::test]
+fn a_proposal_is_refused_as_busy_while_a_core_add_is_settling(cx: &mut gpui::TestAppContext) {
+    let (mut app, _view, cx) = harness(cx, Vec::new());
+    cx.cx.update(RexDevices::hold_for_core_add);
+    let caller = app.start(
+        proposal_op("alex@lab", "Lab", "machine", "alex"),
+        &mut cx.cx,
+    );
+    let (code, message) = refused(caller);
+    assert_eq!(code, ErrorCode::WindowBusy);
+    assert!(message.contains("Core add"), "{message}");
+    // Nothing was dialled or parked for it.
     assert!(app.state.watches.0.is_empty());
 }

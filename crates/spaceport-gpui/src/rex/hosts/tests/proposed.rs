@@ -86,3 +86,16 @@ fn a_proposal_saves_nothing_to_the_catalog() -> anyhow::Result<()> {
     assert_eq!(load_from(&dir)?, [host]);
     Ok(())
 }
+
+#[test]
+fn a_proposed_alias_dials_nothing_when_its_request_is_already_gone() {
+    // A ticket with no owner is a request the caller dropped: the SSH dial
+    // refuses it before spawning anything.
+    let ended = Arc::new(());
+    let ticket = Arc::downgrade(&ended);
+    drop(ended);
+    assert!(matches!(
+        proposed("alex@lab", "Lab", "machine", "alex", ticket),
+        Err(Error::Probe(_))
+    ));
+}
