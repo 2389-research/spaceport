@@ -29,6 +29,10 @@ fn strict_ssh(host: &str, command: &str) -> std::process::Command {
         "-o",
         "ClearAllForwardings=yes",
         "-o",
+        "ServerAliveInterval=5",
+        "-o",
+        "ServerAliveCountMax=2",
+        "-o",
         "ConnectTimeout=8",
     ])
     .args(["--", host, command]);
@@ -154,11 +158,11 @@ struct SwitchRule<'a> {
 impl SwitchRule<'_> {
     fn restore(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         if self.active {
-            self.active = false;
             remote(
                 self.alt,
                 &format!("sudo -n iptables -D INPUT {}", self.spec),
             )?;
+            self.active = false;
         }
         Ok(())
     }
@@ -166,7 +170,15 @@ impl SwitchRule<'_> {
 
 impl Drop for SwitchRule<'_> {
     fn drop(&mut self) {
-        let _ = self.restore();
+        // Never assert while another assertion may be unwinding: a failed delete
+        // leaves the rule for the operator rather than aborting the test process.
+        if self.active {
+            let _ = strict_ssh(
+                self.alt,
+                &format!("sudo -n iptables -D INPUT {}", self.spec),
+            )
+            .status();
+        }
     }
 }
 
@@ -236,11 +248,14 @@ fn a_network_switch_ends_the_observation_and_a_fresh_path_recovers()
         "the switched primary path must no longer answer"
     );
     remote(&alt, "true")?;
-    let outcome = result_rx.recv_timeout(Duration::from_secs(90));
-    observation.join().unwrap();
+    // The client's own SSH keepalives end the reset transport within ~10 s, so
+    // 30 s bounds a stuck run; restore the path before joining so a stuck
+    // observation fails here with the rule already gone.
+    let outcome = result_rx.recv_timeout(Duration::from_secs(30));
     rule.restore()?;
     let (ended, frames) =
         outcome.expect("the switched network must end the observation instead of hanging");
+    observation.join().unwrap();
     assert!(
         ended,
         "switching away from the path must end the observation with an error"

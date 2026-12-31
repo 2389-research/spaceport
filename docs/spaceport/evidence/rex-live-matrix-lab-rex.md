@@ -56,17 +56,14 @@ wake leg remains `not_run` (it needs a real machine sleep).
 
 ## What changed
 
-- `crates/spaceport-rex-client/tests/ssh.rs`: the two new ignored live tests
-  above, a `strict_ssh` command builder shared by `remote(host, command)`,
-  `remote_stdout(host, command)` and `reachable(host)` (used only to cut the
-  channels or install the switch rule from the host side), and a `SwitchRule`
-  guard that removes the rule on drop. `passive_ssh` is unchanged. No production
-  code changed.
+- `crates/spaceport-rex-client/tests/ssh.rs`: the new ignored network-switch
+  test above (the interrupted-SSH test was already on `main`), a `strict_ssh`
+  command builder shared by `remote(host, command)`, `remote_stdout(host,
+  command)` and `reachable(host)` (used only to cut the channels or install the
+  switch rule from the host side), and a `SwitchRule` guard that removes the
+  rule on drop. `passive_ssh` is unchanged. No production code changed.
 - `docs/spaceport/plan/acceptance.json`: `evidence/rex-live-matrix-lab-rex.md`
-  was already cited by RX02–RX05 and RX16; no status change (each scenario has
-  legs beyond this matrix).
-- `docs/spaceport/plan/acceptance.json`: `evidence/rex-live-matrix-lab-rex.md`
-  added to the RX02–RX05 and RX16 legs (status stays `not_run`: each scenario
+  was already cited by RX02–RX05 and RX16; no status change here (each scenario
   has legs beyond this matrix).
 
 ## Not run / limits
