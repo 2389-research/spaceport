@@ -33,6 +33,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::orrery;
+use super::pennant;
 use super::silk;
 use super::sprite;
 use super::state::Commit;
@@ -295,7 +296,7 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
     // main zone; the host row keeps the room the symbol and its gap leave.
     let project_room = match style {
         Style::Waybill => metrics.width - 2. * metrics.inset - style.stub(),
-        Style::Callsign | Style::Orrery | Style::Sprite | Style::Silk => room,
+        Style::Callsign | Style::Orrery | Style::Sprite | Style::Silk | Style::Pennant => room,
     };
     let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
     // Waybill's stub carries the authoritative tab number, so it is measured at
@@ -453,6 +454,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Sprite, Density::Tab) => sprite::tab_art_box(rect, metrics),
         (Style::Silk, Density::Expanded) => silk::ribbon_box(rect),
         (Style::Silk, Density::Tab) => silk::tab_ribbon_box(rect, metrics),
+        (Style::Pennant, Density::Expanded) => pennant::flag_box(rect),
+        (Style::Pennant, Density::Tab) => pennant::tab_flag_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark

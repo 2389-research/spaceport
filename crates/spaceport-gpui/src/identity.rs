@@ -86,6 +86,9 @@
 //!   otherwise.
 //! - [`silk`] is treatment 05's drawing (PRD §30): a 405 × 118 px frosted
 //!   plate with a ribbon of cubic curves and the folded tab's sine strokes.
+//! - [`pennant`] is treatment 06's drawing (PRD §31): a 340 × 89 px plate with
+//!   a notched left edge and a flag cloth of dye and pale ink in a 111 × 108
+//!   field.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -147,6 +150,9 @@ pub(crate) mod outline;
 pub(crate) mod owner;
 pub(crate) mod paint;
 pub(crate) mod palette;
+/// Treatment 06's pennant: the flag cloth, its seam and second-ink strip and
+/// the folded tab's 26 px flag (#1838).
+pub(crate) mod pennant;
 #[allow(
     dead_code,
     reason = "2026-12-21: no window reads a treatment's permutation yet; the 75 sheets are proofed by the treatment tests (#1374)"
