@@ -38,6 +38,7 @@ mod orrery;
 mod owners;
 mod painting;
 mod pennant;
+mod pilot;
 mod punchcard;
 mod punchcard_painting;
 mod qa20;
