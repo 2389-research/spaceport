@@ -445,7 +445,9 @@ fn quiet_peer_holds_up_while_one_connection_floods() {
 #[test]
 #[ignore = "probe: does a live observer see a session created by another connection"]
 fn probe_observer_events() {
-    for open_flood_terminal in [false, true] {
+    for (open_flood_terminal, type_keys) in
+        [(false, false), (true, false), (true, true), (false, true)]
+    {
         let mut fixture = RexFixture::new();
         fixture.start();
         let socket = fixture.socket();
@@ -466,10 +468,7 @@ fn probe_observer_events() {
         );
         consume_restore(&mut qterm);
         let observer = Observer::open(&socket, &pin);
-        eprintln!(
-            "open_flood_terminal={open_flood_terminal} initial settle={}",
-            observer.settle()
-        );
+        let initial = observer.settle();
         let _fterm = if open_flood_terminal {
             let (mut fterm, _probes) = open_terminal(
                 &socket,
@@ -483,19 +482,26 @@ fn probe_observer_events() {
         } else {
             None
         };
-        for _ in 0..33 {
-            qterm
-                .input(&ClientPaneInputEvent::TextCommit(PROMPT.into()))
-                .unwrap();
-            qterm.next(WAIT).unwrap();
-        }
-        let _temp = create(&socket, &pin, "temp");
-        match observer.settled.recv_timeout(Duration::from_secs(5)) {
-            Ok(n) => eprintln!("open_flood_terminal={open_flood_terminal} after create settle={n}"),
-            Err(e) => {
-                eprintln!("open_flood_terminal={open_flood_terminal} no settle: {e:?}");
+        if type_keys {
+            for _ in 0..33 {
+                qterm
+                    .input(&ClientPaneInputEvent::TextCommit(PROMPT.into()))
+                    .unwrap();
+                qterm.next(WAIT).unwrap();
             }
         }
+        let mut drained = 0;
+        while observer.settled.try_recv().is_ok() {
+            drained += 1;
+        }
+        let _temp = create(&socket, &pin, "temp");
+        let outcome = match observer.settled.recv_timeout(Duration::from_secs(5)) {
+            Ok(n) => format!("settle {n}"),
+            Err(e) => format!("no settle: {e:?}"),
+        };
+        eprintln!(
+            "fterm={open_flood_terminal} keys={type_keys} initial={initial} drained={drained} after create: {outcome}"
+        );
         observer.close();
         fixture.stop();
     }
