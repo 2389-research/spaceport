@@ -106,8 +106,12 @@ pub(crate) fn badge(
         Style::Orrery => super::orrery::body(placement, metrics, reading, ink, plate),
         Style::Sprite => super::sprite::body(placement, metrics, reading, ink, plate),
         Style::Silk => super::silk::body(placement, metrics, reading, ink, plate),
+        Style::Pennant => super::pennant::body(placement, metrics, reading, ink, plate),
     };
-    let sprite_plate = style == Style::Sprite && display.density == Density::Expanded;
+    // A treatment whose plate is not the rounded box draws its own outline in
+    // its body: Sprite's stepped chassis and Pennant's notched flag plate.
+    let own_plate =
+        matches!(style, Style::Sprite | Style::Pennant) && display.density == Density::Expanded;
     let badge = div()
         .id("identity-badge")
         .debug_selector(|| "identity-badge".into())
@@ -117,9 +121,9 @@ pub(crate) fn badge(
         .w(px(plate.width()))
         .h(px(plate.height()))
         .overflow_hidden();
-    // Sprite's expanded plate draws its own stepped chassis and border in its
+    // Sprite's and Pennant's expanded plates draw their own outline in their
     // body; every other plate is the rounded box the measure step gave it.
-    let badge = if sprite_plate {
+    let badge = if own_plate {
         badge
     } else {
         badge
@@ -239,7 +243,7 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
     match Style::of(placement.display.commit.art.treatment) {
         Style::Orrery | Style::Sprite => Field::Deep,
-        Style::Callsign | Style::Waybill | Style::Silk => {
+        Style::Callsign | Style::Waybill | Style::Silk | Style::Pennant => {
             Field::of(crate::caption::dark(ink.theme))
         }
     }

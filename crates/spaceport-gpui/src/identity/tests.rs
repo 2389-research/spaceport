@@ -22,6 +22,7 @@ mod measuring;
 mod orrery;
 mod owners;
 mod painting;
+mod pennant;
 mod qa20;
 mod requests;
 mod silk;
