@@ -40,6 +40,7 @@ use super::relief;
 use super::silk;
 use super::sprite;
 use super::state::Commit;
+use super::waterfall;
 use super::waybill;
 
 /// The inset from the usable area's top and right edges (PRD LY-01).
@@ -285,8 +286,9 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// 100 px art zone on the left, Silk's 405 × 118 frosted plate whose ribbon
 /// leaves 22 px ahead of its title, Pennant's 340 × 89 notched plate,
 /// Punchcard's 380 × 104 card whose host-code cell leaves 121 px, Relief's
-/// 400 × 116 dark plate or Departures' 379 × 92 board whose arrow and lamps
-/// leave 131.65 px (PRD §26–§34, LY-01).
+/// 400 × 116 dark plate, Departures' 379 × 92 board whose arrow and lamps
+/// leave 131.65 px or Waterfall's 372 × 112 spectrum plate whose meter marks
+/// leave 115.52 px (PRD §26–§35, LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -309,7 +311,8 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         | Style::Pennant
         | Style::Punchcard
         | Style::Relief
-        | Style::Departures => room,
+        | Style::Departures
+        | Style::Waterfall => room,
     };
     let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
     // Waybill's stub carries the authoritative tab number, so it is measured at
@@ -442,8 +445,10 @@ pub(crate) fn body_height(text_size: f32) -> f32 {
 /// The expanded plate's height at `text_size`: the style's own height or the
 /// two-line content grown with the text, whichever is taller. The corner band
 /// reads this so a grown plate is still protected (LY-01, AX-02). Punchcard's
-/// fixed matrix band sits below its title area, so a grown card adds that band
-/// to the content and title height rather than letting the words cross the rule.
+/// fixed matrix band sits below its title area and Waterfall's reserved lower
+/// strip sits below its spectrum, so a grown card or plate adds that band or
+/// strip to the content and title height rather than letting the words cross
+/// it.
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
     let content = body_height(style.project_size(text_size)) + body_height(text_size) + metrics.gap;
@@ -454,6 +459,14 @@ pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
             metrics.height
         } else {
             standard + band
+        };
+    }
+    if style == Style::Waterfall {
+        let strip = waterfall::strip_height(metrics.width);
+        return if content <= metrics.height - strip {
+            metrics.height
+        } else {
+            standard + strip
         };
     }
     metrics.height.max(standard)
@@ -483,9 +496,10 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// expanded ticket's host row, Orrery's globe and its folded tab's orb box,
 /// Sprite's creature zone and its folded tab's art box, Silk's ribbon canvas
 /// and the tab's 22 px art box, Pennant's flag box and its 26 px tab flag,
-/// Punchcard's own card and its tab's 26 px hole patch, or Departures' board
-/// and its tab's 26 px departure box, which stay on the physical left in every
-/// locale (PRD §27–§34).
+/// Punchcard's own card and its tab's 26 px hole patch, Relief's map box and
+/// its tab's 23 px map box, Departures' board and its tab's 26 px departure
+/// box or Waterfall's spectrum plate and its tab's 26 px spectrum box, which
+/// stay on the physical left in every locale (PRD §27–§35).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -509,6 +523,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Relief, Density::Tab) => relief::tab_map_box(rect, metrics),
         (Style::Departures, Density::Expanded) => departures::art_box(rect),
         (Style::Departures, Density::Tab) => departures::tab_box(rect, metrics),
+        (Style::Waterfall, Density::Expanded) => waterfall::art_box(rect),
+        (Style::Waterfall, Density::Tab) => waterfall::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark

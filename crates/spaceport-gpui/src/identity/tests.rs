@@ -37,6 +37,10 @@ mod sprite;
 mod sprite_painting;
 mod states;
 mod treatments;
+mod waterfall;
+mod waterfall_cases;
+mod waterfall_colours;
+mod waterfall_painting;
 mod waybill;
 
 /// The assignment the PRD's §12 table states for row `index` of the golden
