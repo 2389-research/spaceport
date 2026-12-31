@@ -398,20 +398,42 @@ fn install(
     cx: &mut Context<SpaceportWindow>,
     options: &Options,
 ) -> Result<()> {
-    view.config.session_identity = SessionIdentity {
-        color_mode: options.color,
-        enabled: true,
-        motion: options.motion,
-        starting_size: options.density,
-        tint: Tint::Theme,
-        treatment: options.treatment,
-    };
-    view.theme = if options.light {
+    install_identity(
+        view,
+        window,
+        cx,
+        SessionIdentity {
+            color_mode: options.color,
+            enabled: true,
+            motion: options.motion,
+            starting_size: options.density,
+            tint: Tint::Theme,
+            treatment: options.treatment,
+        },
+        options.light,
+        (options.width, options.height),
+    )
+}
+
+/// Installs the fixture's one state: a connected local daemon, one focused
+/// agent pane with its synthetic surface, the identity badge on for the
+/// treatment asked for and the theme asked for, at the size asked for. The
+/// badge capture and the Settings capture both start from it.
+pub(crate) fn install_identity(
+    view: &mut SpaceportWindow,
+    window: &mut Window,
+    cx: &mut Context<SpaceportWindow>,
+    identity: SessionIdentity,
+    light: bool,
+    (width, height): (f32, f32),
+) -> Result<()> {
+    view.config.session_identity = identity;
+    view.theme = if light {
         view.config.theme_named("Catppuccin Latte", true)? // i18n: data
     } else {
         crate::config::Theme::default()
     };
-    view.theme_light = options.light;
+    view.theme_light = light;
     view.config.sidebar_style.activity_bar = false;
     view.sidebar_width = Some(220.);
     let mut snapshot = crate::sidebar::layout_tests::snapshot(1);
@@ -427,10 +449,16 @@ fn install(
     view.live.supports_surface = true;
     *view.endpoints[0].live_mut() = view.live.clone();
     view.active = true;
-    window.resize(size(px(options.width), px(options.height)));
+    window.resize(size(px(width), px(height)));
     fit_surface(view)?;
     cx.notify();
     Ok(())
+}
+
+/// Rebuilds the synthetic frame to the terminal cells the window holds now,
+/// so the focused pane's identity a Settings preview reads stays in step.
+pub(crate) fn refit(view: &mut SpaceportWindow) -> Result<()> {
+    fit_surface(view)
 }
 
 /// Rebuilds the synthetic frame to fill the terminal area's cells at the

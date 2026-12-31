@@ -24,7 +24,9 @@
 //!   `exit(0)` inside `cx.quit()`, which would bypass the code `main` returns.
 //!
 //! A new fixture is one `smoke_*.rs` file exposing `pub(crate) fn start`, plus
-//! its row in the driver's `fixtures!` table. It inherits every rule above.
+//! its row in the driver's `fixtures!` table; one that needs a module's private
+//! state lives beside that module and registers in `OWNED_ELSEWHERE` instead.
+//! It inherits every rule above.
 use crate::{
     Command, LiveState, SpaceportWindow,
     sidebar::layout_tests::{PaintedProbes, VerifyChildGeometry},
