@@ -93,6 +93,9 @@
 //!   stock card with a ruled title area, host code and a 45 × 3 hole matrix.
 //! - [`relief`] is treatment 08's drawing (PRD §33): a 400 × 116 px dark
 //!   plate with a nested-contour map and its survey ring.
+//! - [`departures`] is treatment 09's drawing (PRD §34): a 379 × 92 px dark
+//!   board with split-flap project cells, the host on its lower rail, an arrow
+//!   in its housing and six lamps at two steps a second.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -117,6 +120,9 @@ pub(crate) mod collision;
 /// MT-02's degradation order and the load it answers, read by the window that
 /// draws the corner (#1379).
 pub(crate) mod degrade;
+/// Treatment 09's departures: the split-flap board, its arrow housing and the
+/// six lamps (#1841).
+pub(crate) mod departures;
 pub(crate) mod display;
 pub mod error;
 /// LY-01's ladder, LY-02's restore window and LY-03's yield, read by the window
