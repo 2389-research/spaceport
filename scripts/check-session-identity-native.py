@@ -23,6 +23,7 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import select
+import signal
 import subprocess
 import tempfile
 import time
@@ -95,6 +96,52 @@ def stop(process):
     except subprocess.TimeoutExpired:
         process.kill()
         process.wait(timeout=5)
+
+
+def install_stop_handler():
+    """Unwinds through the `finally` cleanup when this script alone gets SIGTERM."""
+
+    def stop(*_):
+        raise SystemExit(143)
+
+    signal.signal(signal.SIGTERM, stop)
+
+
+def wait_ready(app, log, deadline):
+    """Reads the app's output into `log` until its READY line, and returns it."""
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"fixture did not print READY within {READY_TIMEOUT}s")
+        readable, _, _ = select.select([app.stdout], [], [], remaining)
+        if not readable:
+            continue
+        line = app.stdout.readline()
+        if not line:
+            raise RuntimeError(f"fixture exited {app.poll()} before READY")
+        log.write(line)
+        log.flush()
+        if line.startswith(READY_PREFIX):
+            return line.rstrip("\n")
+
+
+def wait_exit(app, log, timeout):
+    """Reads the app's remaining output into `log` until it exits, and returns its status."""
+    deadline = time.monotonic() + timeout
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"fixture did not exit within {timeout:g}s")
+        readable, _, _ = select.select([app.stdout], [], [], remaining)
+        if not readable:
+            continue
+        line = app.stdout.readline()
+        if line:
+            log.write(line)
+            log.flush()
+            continue
+        log.flush()
+        return app.wait()
 
 
 def log_tail(path, limit=4000):
@@ -283,6 +330,7 @@ def capture_window(
     screen_height = max(1000, expected_height + 320)
     reader, writer = os.pipe()
     server = app = None
+    log = app_log.open("w")
     try:
         server_env = {
             k: v for k, v in os.environ.items() if k not in ("DISPLAY", "WAYLAND_DISPLAY")
@@ -314,29 +362,15 @@ def capture_window(
             if not number.isdigit():
                 raise RuntimeError("private X server returned an invalid display")
             env["DISPLAY"] = f":{number}"
-            with app_log.open("w") as app_output:
-                app = subprocess.Popen(
-                    [str(args.binary), "--sidebar-test"],
-                    env=env,
-                    stdout=app_output,
-                    stderr=subprocess.STDOUT,
-                )
-                deadline = time.monotonic() + READY_TIMEOUT
-                ready = None
-                while ready is None:
-                    text = app_log.read_text(errors="replace")
-                    for line in text.splitlines(keepends=True):
-                        # Only a line the fixture finished says it is ready.
-                        if line.endswith("\n") and line.startswith(READY_PREFIX):
-                            ready = line.rstrip("\n")
-                            break
-                    if ready is not None:
-                        break
-                    if app.poll() is not None:
-                        raise RuntimeError(f"fixture exited {app.returncode} before READY")
-                    if time.monotonic() >= deadline:
-                        raise TimeoutError(f"fixture did not print READY within {READY_TIMEOUT}s")
-                    time.sleep(0.1)
+            app = subprocess.Popen(
+                [str(args.binary), "--sidebar-test"],
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                bufsize=1,
+            )
+            ready = wait_ready(app, log, time.monotonic() + READY_TIMEOUT)
             check_ready(ready, frame)
             window_id, width, height = find_window(env, app.pid, expected_width, expected_height)
             run_checked(
@@ -374,7 +408,8 @@ def capture_window(
                 "magick import",
                 timeout=20,
             )
-            status = app.wait(timeout=HOLD_MS / 1000 + 30)
+            status = wait_exit(app, log, HOLD_MS / 1000 + 30)
+            log.flush()
             if status != 0 or "SETTINGS IDENTITY native PASS" not in app_log.read_text(
                 errors="replace"
             ):
@@ -382,12 +417,14 @@ def capture_window(
     finally:
         stop(app)
         stop(server)
+        log.close()
         os.close(reader)
         if writer is not None:
             os.close(writer)
 
 
 def main():
+    install_stop_handler()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, default=Path("target/debug/spaceport"))
     parser.add_argument("--output", type=Path, default=Path("target/session-identity-native"))

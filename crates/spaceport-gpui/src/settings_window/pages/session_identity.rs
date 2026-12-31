@@ -253,9 +253,8 @@ impl SettingsWindow {
     }
 }
 
-/// One size's badge in a box of the plate's own size, ready to sit in the
-/// page's preview row: the painter hangs the plate at the placement's corner,
-/// which the preview moves to the box's origin.
+/// The page's preview plates, and whether this window can draw them: what the
+/// render paints and the native capture fixture's ready check reads.
 impl SettingsWindow {
     /// The two plates the page's preview draws for `identity`: both sizes must
     /// fit the focused pane's room, and a pane only the tab fits keeps the
@@ -309,6 +308,9 @@ impl SettingsWindow {
     }
 }
 
+/// One size's badge in a box of the plate's own size, ready to sit in the
+/// page's preview row: the painter hangs the plate at the placement's corner,
+/// which the preview moves to the box's origin.
 fn preview_badge(mut placement: Placement, ink: &Ink<'_>, selector: &'static str) -> AnyElement {
     let width = placement.rect.width();
     let height = placement.rect.height();

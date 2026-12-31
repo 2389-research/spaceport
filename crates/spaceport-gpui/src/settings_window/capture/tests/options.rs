@@ -69,10 +69,42 @@ fn a_treatment_must_be_a_drawn_id() {
             "{bad:?} was accepted"
         );
     }
-    for good in ["1", "2", "5", "75"] {
+    for good in ["1", "2", "3", "4", "5"] {
         assert!(
             parse(Some(good), Some("dark"), Some("Default"), None).is_ok(),
             "{good:?} was refused"
+        );
+    }
+}
+
+#[test]
+fn a_treatment_this_build_does_not_draw_is_refused() {
+    let undrawn = (Treatment::MIN..=Treatment::MAX)
+        .filter_map(Treatment::new)
+        .find(|treatment| {
+            *treatment != Treatment::CALLSIGN && Style::of(*treatment) == Style::Callsign
+        })
+        .unwrap();
+    assert!(
+        parse(
+            Some(&undrawn.id().to_string()),
+            Some("dark"),
+            Some("Default"),
+            None
+        )
+        .is_err(),
+        "undrawn treatment {} was accepted",
+        undrawn.id()
+    );
+    let drawn: Vec<String> = (Treatment::MIN..=Treatment::MAX)
+        .filter_map(Treatment::new)
+        .filter(|treatment| draws(*treatment))
+        .map(|treatment| treatment.id().to_string())
+        .collect();
+    for id in drawn {
+        assert!(
+            parse(Some(&id), Some("dark"), Some("Default"), None).is_ok(),
+            "drawn treatment {id} was refused"
         );
     }
 }
