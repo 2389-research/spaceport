@@ -39,9 +39,7 @@ fn off_builds_no_layer_and_a_study_builds_one() {
             INK,
             fleet.clone(),
             &measured,
-            None,
-            None,
-            None
+            Pointer::default(),
         )
         .is_none()
     );
@@ -52,9 +50,7 @@ fn off_builds_no_layer_and_a_study_builds_one() {
             INK,
             fleet.clone(),
             &measured,
-            None,
-            None,
-            None
+            Pointer::default(),
         )
         .is_some()
     );
@@ -65,9 +61,7 @@ fn off_builds_no_layer_and_a_study_builds_one() {
             INK,
             fleet.clone(),
             &measured,
-            None,
-            None,
-            None
+            Pointer::default(),
         )
         .is_some()
     );
@@ -78,9 +72,7 @@ fn off_builds_no_layer_and_a_study_builds_one() {
             INK,
             fleet.clone(),
             &measured,
-            None,
-            None,
-            None
+            Pointer::default(),
         )
         .is_some()
     );
@@ -91,9 +83,7 @@ fn off_builds_no_layer_and_a_study_builds_one() {
             INK,
             fleet.clone(),
             &measured,
-            None,
-            None,
-            None
+            Pointer::default(),
         )
         .is_some()
     );
@@ -104,9 +94,7 @@ fn off_builds_no_layer_and_a_study_builds_one() {
             INK,
             fleet,
             &measured,
-            None,
-            None,
-            None
+            Pointer::default(),
         )
         .is_some()
     );

@@ -21,6 +21,7 @@
 
 use super::draw::Clip;
 use super::garden::Playfield;
+use super::momentum::Momentum;
 use gpui::{
     App, Bounds, CursorStyle, DispatchPhase, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, Point, Window, point, px,
@@ -110,7 +111,8 @@ impl GapTarget {
     /// Takes the pointer over `gap` for one frame: `gap` is the box in window
     /// pixels, `clip` is the same box in the frame's own pixels so a place in
     /// it can be read as a place in the frame, and `playfield` is the garden's,
-    /// whose creatures keep their own clicks.
+    /// whose creatures keep their own clicks. A press that threw or caught the
+    /// scene through `momentum` is no click.
     ///
     /// Nothing here stops an event or claims a hitbox: a click over a row is
     /// the row's, exactly as it is with the style off.
@@ -119,6 +121,7 @@ impl GapTarget {
         gap: Bounds<Pixels>,
         clip: Clip,
         playfield: Option<&Playfield>,
+        momentum: Option<&Momentum>,
         window: &mut Window,
     ) {
         let moved = self.clone();
@@ -145,6 +148,7 @@ impl GapTarget {
         });
         let released = self.clone();
         let garden = playfield.cloned();
+        let hand = momentum.cloned();
         window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
             if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
                 return;
@@ -154,6 +158,7 @@ impl GapTarget {
                 .filter(|_| !on_creature(garden.as_ref(), gap, clip, event.position));
             if let (Some(press), Some(landed)) = (press, landed)
                 && near(press, landed)
+                && !hand.as_ref().is_some_and(Momentum::played)
             {
                 (released.opened)(window, cx);
             }
@@ -162,17 +167,25 @@ impl GapTarget {
 
     /// Offers the pointer over `gap` for this frame: the pointing hand while
     /// the recorded pointer is still inside the box and no overlay owns the
-    /// click, and nothing anywhere else. Reading the box the frame is drawing
+    /// click, `dragging` while a hand has hold of the scene wherever it has gone,
+    /// and nothing anywhere else. Reading the box the frame is drawing
     /// keeps a place an earlier box recorded from showing the hand after the
     /// box moved or reappeared without a new mouse move. Called from the gap's
     /// own paint, so the frame carries the cursor and the layer adds no
     /// hitbox.
-    pub fn offer(&self, gap: Bounds<Pixels>, cx: &mut App, window: &mut Window) {
+    pub fn offer(
+        &self,
+        gap: Bounds<Pixels>,
+        dragging: Option<CursorStyle>,
+        cx: &mut App,
+        window: &mut Window,
+    ) {
         let inside = self
             .at
             .get()
             .is_some_and(|(x, y)| gap.contains(&point(px(x), px(y))));
-        let style = (inside && !(self.covered)(cx)).then_some(CursorStyle::PointingHand);
+        let hand = (inside && !(self.covered)(cx)).then_some(CursorStyle::PointingHand);
+        let style = dragging.or(hand);
         self.cursor.set(style);
         if let Some(style) = style {
             window.set_window_cursor_style(style);

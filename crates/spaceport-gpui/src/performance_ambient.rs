@@ -127,6 +127,9 @@ async fn measure(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Re
         (window.viewport_size(), window.scale_factor(), load)
     })?;
     eprintln!("PERF ambient viewport={viewport:?} scale={scale} agents={AGENTS} load={load}");
+    if std::env::var_os("HERDR_PERF_AMBIENT_THROW").is_some() {
+        return throw(handle, cx).await;
+    }
     let mut samples = vec![(vec![], vec![]); Ambient::ALL.len()];
     for _ in 0..ROUNDS {
         for (ambient, (draw, render)) in Ambient::ALL.iter().zip(&mut samples) {
@@ -153,12 +156,167 @@ async fn measure(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Re
             percentile(render, 95),
         );
     }
-    capture(handle, cx).await
+    capture(handle, cx).await?;
+    throw(handle, cx).await
 }
 
-/// Saves the window as each style paints it, a file to a style, in the folder that
+/// The styles a hand can throw.
+const THROWN: [Ambient; 3] = [Ambient::Flashover, Ambient::Xenotype, Ambient::Garden];
+
+/// Sends the window one pointer event, as the platform would.
+fn point_at(
+    handle: WindowHandle<SpaceportWindow>,
+    event: PlatformInput,
+    cx: &mut AsyncApp,
+) -> Result<()> {
+    AnyWindowHandle::from(handle).update(cx, |_, window, cx| {
+        window.dispatch_event(event, cx);
+    })
+}
+
+/// Flicks the gap at `from` to the right through the window's own pointer events,
+/// drawing a tick between each.
+async fn flick(
+    handle: WindowHandle<SpaceportWindow>,
+    from: Point<Pixels>,
+    cx: &mut AsyncApp,
+) -> Result<()> {
+    let timer = cx.background_executor().clone();
+    let button = MouseButton::Left;
+    let press = MouseDownEvent {
+        button,
+        position: from,
+        click_count: 1,
+        ..Default::default()
+    };
+    point_at(handle, PlatformInput::MouseDown(press), cx)?;
+    let mut position = from;
+    for _ in 0..8 {
+        position.x += px(18.);
+        let drag = MouseMoveEvent {
+            position,
+            pressed_button: Some(button),
+            ..Default::default()
+        };
+        point_at(handle, PlatformInput::MouseMove(drag), cx)?;
+        timer.timer(STEP).await;
+        tick(handle, cx)?;
+    }
+    let release = MouseUpEvent {
+        button,
+        position,
+        click_count: 1,
+        ..Default::default()
+    };
+    point_at(handle, PlatformInput::MouseUp(release), cx)
+}
+
+/// Throws each style that can be thrown, prints what its ticks cost before and
+/// after, and saves the window before, at speed and just after it was caught.
+async fn throw(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<()> {
+    const TICKS: usize = 60;
+    let timer = cx.background_executor().clone();
+    for ambient in THROWN {
+        handle.update(cx, |view, _, cx| {
+            view.config.sidebar_style.ambient = ambient;
+            cx.notify();
+        })?;
+        for _ in 0..WARMUP {
+            timer.timer(STEP).await;
+            tick(handle, cx)?;
+        }
+        // The middle of the roomiest run the rows leave. The panel ends where the
+        // window does.
+        let from = handle.update(cx, |view, window, _| {
+            let seen = view
+                .ambient_occupancy
+                .occupied()
+                .context("no panel was measured")?;
+            let mut top = 0.;
+            let mut gap = (0., 0.);
+            for (from, to) in seen
+                .bands
+                .iter()
+                .copied()
+                .chain([(seen.height, seen.height)])
+            {
+                if from - top > gap.1 - gap.0 {
+                    gap = (top, from);
+                }
+                top = to;
+            }
+            let panel = f32::from(window.viewport_size().height) - seen.height;
+            // Above the middle, so the axis tips too.
+            Ok::<_, anyhow::Error>(point(px(90.), px(panel + 0.7 * gap.0 + 0.3 * gap.1)))
+        })??;
+        let mut costs = [vec![], vec![]];
+        let spent = async |costs: &mut Vec<f64>, cx: &mut AsyncApp| -> Result<()> {
+            for _ in 0..TICKS {
+                timer.timer(STEP).await;
+                costs.push(tick(handle, cx)?.0);
+            }
+            Ok(())
+        };
+        spent(&mut costs[0], cx).await?;
+        save(handle, &format!("throw-{ambient:?}-before"), cx).await?;
+        for _ in 0..3 {
+            flick(handle, from, cx).await?;
+        }
+        let thrown = handle.update(cx, |view, _, cx| {
+            let momentum = view.ambient_view.read(cx).thrown();
+            momentum.is_some_and(|momentum| !momentum.at_rest())
+        })?;
+        anyhow::ensure!(thrown, "the pointer did not throw {ambient:?} at {from:?}");
+        save(handle, &format!("throw-{ambient:?}-thrown"), cx).await?;
+        spent(&mut costs[1], cx).await?;
+        // It has coasted through the ticks above, and only a turning figure is caught.
+        flick(handle, from, cx).await?;
+        let speed = handle.update(cx, |view, _, cx| {
+            let momentum = view.ambient_view.read(cx).thrown();
+            momentum.map(|momentum| momentum.whirl().speed)
+        })?;
+        let catch = MouseDownEvent {
+            button: MouseButton::Left,
+            position: from,
+            click_count: 1,
+            ..Default::default()
+        };
+        point_at(handle, PlatformInput::MouseDown(catch), cx)?;
+        for _ in 0..12 {
+            timer.timer(STEP).await;
+            tick(handle, cx)?;
+        }
+        save(handle, &format!("throw-{ambient:?}-caught"), cx).await?;
+        let release = MouseUpEvent {
+            button: MouseButton::Left,
+            position: from,
+            click_count: 1,
+            ..Default::default()
+        };
+        point_at(handle, PlatformInput::MouseUp(release), cx)?;
+        if ambient != Ambient::Garden {
+            let page = handle.update(cx, |view, _, _| view.menu.page)?;
+            anyhow::ensure!(
+                page.is_none(),
+                "catching {ambient:?} at {speed:?} rad/s opened {page:?}"
+            );
+        }
+        handle.update(cx, |view, window, cx| view.dismiss_menu(window, cx))?;
+        let [still, thrown] = &mut costs;
+        eprintln!(
+            "PERF ambient throw={ambient:?} caught_at={speed:?} still_p50={:.3} still_p95={:.3} thrown_p50={:.3} thrown_p95={:.3}",
+            percentile(still, 50),
+            percentile(still, 95),
+            percentile(thrown, 50),
+            percentile(thrown, 95),
+        );
+    }
+    Ok(())
+}
+
+/// Saves the window as it stands to `name`.png in the folder that
 /// `HERDR_PERF_AMBIENT_CAPTURE` names. Nothing is saved when it names none.
-async fn capture(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<()> {
+async fn save(handle: WindowHandle<SpaceportWindow>, name: &str, cx: &mut AsyncApp) -> Result<()> {
     let Some(root) = std::env::var_os("HERDR_PERF_AMBIENT_CAPTURE") else {
         return Ok(());
     };
@@ -167,6 +325,18 @@ async fn capture(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Re
         root.is_absolute(),
         "the ambient capture folder must be absolute"
     );
+    let pixels = handle.update(cx, |_, window, _| window.render_to_image())??;
+    let path = root.join(format!("{name}.png"));
+    cx.background_spawn(async move { pixels.save(&path) })
+        .await?;
+    Ok(())
+}
+
+/// Saves the window as each style paints it, a file to a style.
+async fn capture(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Result<()> {
+    if std::env::var_os("HERDR_PERF_AMBIENT_CAPTURE").is_none() {
+        return Ok(());
+    }
     let timer = cx.background_executor().clone();
     for ambient in Ambient::ALL {
         handle.update(cx, |view, _, cx| {
@@ -177,10 +347,7 @@ async fn capture(handle: WindowHandle<SpaceportWindow>, cx: &mut AsyncApp) -> Re
             timer.timer(STEP).await;
             tick(handle, cx)?;
         }
-        let pixels = handle.update(cx, |_, window, _| window.render_to_image())??;
-        let path = root.join(format!("{ambient:?}.png"));
-        cx.background_spawn(async move { pixels.save(&path) })
-            .await?;
+        save(handle, &format!("{ambient:?}"), cx).await?;
     }
     Ok(())
 }

@@ -33,6 +33,7 @@ use super::{
     Frame,
     draw::{self, Clip, Draw, G, Ink, Part},
     fleet::{Creature, Fleet},
+    momentum::Air,
     stage::{self, Stage, TAU},
 };
 use gpui::SharedString;
@@ -121,6 +122,9 @@ pub struct Input {
     pub at: Option<(f32, f32)>,
     /// The click the playfield is settling, or `None` while nothing is.
     pub touch: Option<Touch>,
+    /// What a hand has done to the air, or `None` where none can: a preview, or a
+    /// test that pins the garden as it grows.
+    pub air: Option<Rc<Air>>,
 }
 
 /// What a click in the gap left the garden: the creature it nudged or the place
@@ -325,7 +329,7 @@ pub fn played_in(
     g.mood = fleet.mood();
     let glyphs: Rc<[Glyph]> = cast
         .iter()
-        .zip(bed::outlines(clip, g.t, &residents))
+        .zip(bed::outlines(clip, g.t, &residents, input.air.as_ref()))
         .map(|((creature, place), drawn)| Glyph {
             endpoint: creature.endpoint.clone(),
             pane: creature.pane.clone(),
@@ -337,7 +341,7 @@ pub fn played_in(
     if let Some(index) = input.at.and_then(|point| picked(&glyphs, point)) {
         residents[index].hovered = true;
     }
-    bed::plot(&mut g, clip, &residents);
+    bed::plot(&mut g, clip, &residents, input.air.clone());
     // A click clear of every creature draws after them all, so its ring reads
     // over the garden rather than under it.
     if let Some((Touch::Ripple { place, .. }, left)) = settling {

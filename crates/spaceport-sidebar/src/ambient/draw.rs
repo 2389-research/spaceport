@@ -11,6 +11,7 @@
 use super::{
     census::Census,
     fleet::Mood,
+    momentum::Whirl,
     stage::{Stage, TAU, phase, sample},
 };
 use spaceport_client::protocol::AgentStatus;
@@ -218,6 +219,8 @@ pub struct G<'a> {
     pub stage: Stage,
     /// What the figure may react to beside the loop.
     pub mood: Mood,
+    /// How a hand has set the figure turning, for the studies that can be thrown.
+    pub whirl: Whirl,
     /// The marks of each state still to be drawn, by the state's own number: see
     /// [`G::hear`].
     left: [usize; 5],
@@ -255,6 +258,7 @@ impl<'a> G<'a> {
             unit_h: stage.room / stage.scale_y,
             stage,
             mood: Mood::default(),
+            whirl: Whirl::default(),
             left: [0; 5],
             w,
             part: Part::Figure,

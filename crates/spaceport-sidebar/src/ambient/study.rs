@@ -9,8 +9,8 @@
 //! same arguments always give the same frame.
 
 use super::{
-    alien, beacon, draw::Frame, duty_cycle, exo, far_reach, fleet, fleet::Fleet, garden, nearfield,
-    night_shift,
+    alien, beacon, draw::Frame, duty_cycle, exo, far_reach, fleet, fleet::Fleet, garden,
+    momentum::Whirl, nearfield, night_shift,
 };
 use spaceport_settings::Ambient;
 
@@ -200,15 +200,26 @@ pub fn frame_retaining(
     fleet: &Fleet,
     retained: Option<(f32, f32)>,
 ) -> Frame {
-    frame_retaining_in(scene, width, height, seconds, bands, fleet, retained, None)
+    frame_retaining_in(
+        scene,
+        width,
+        height,
+        seconds,
+        bands,
+        fleet,
+        retained,
+        None,
+        &Whirl::default(),
+    )
 }
 
 /// The same frame in the fixed `lane` gap a locked ambient lane gives, in panel
 /// pixels from the panel's top edge, rather than in the roomiest run the rows
-/// leave.
+/// leave. `whirl` is how a hand has set the figure turning, which Flashover and
+/// Xenotype read.
 #[allow(
     clippy::too_many_arguments,
-    reason = "2026-12-18: the frame's seven inputs; the locked lane is the eighth"
+    reason = "2026-12-30: the frame's seven inputs, the locked lane and the turning"
 )]
 pub fn frame_retaining_in(
     scene: Scene,
@@ -219,6 +230,7 @@ pub fn frame_retaining_in(
     fleet: &Fleet,
     retained: Option<(f32, f32)>,
     lane: Option<(f32, f32)>,
+    whirl: &Whirl,
 ) -> Frame {
     match scene {
         Scene::Study(Study::Alien(i)) => alien::frame_retaining_in(
@@ -232,6 +244,7 @@ pub fn frame_retaining_in(
             retained,
             lane,
             fleet.mood(),
+            whirl,
         ),
         Scene::Study(Study::DutyCycle(i)) => duty_cycle::frame_retaining_in(
             i,
@@ -263,9 +276,9 @@ pub fn frame_retaining_in(
         Scene::Study(Study::NightShift(i)) => {
             night_shift::frame_retaining_in(i, width, height, seconds, bands, fleet, retained, lane)
         }
-        Scene::Study(Study::Nearfield(i)) => {
-            nearfield::frame_retaining_in(i, width, height, seconds, bands, fleet, retained, lane)
-        }
+        Scene::Study(Study::Nearfield(i)) => nearfield::frame_retaining_in(
+            i, width, height, seconds, bands, fleet, retained, lane, whirl,
+        ),
         Scene::Beacon => beacon::frame_retaining_in(
             width,
             height,

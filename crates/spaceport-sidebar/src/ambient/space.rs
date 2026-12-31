@@ -12,6 +12,7 @@
 
 use super::{
     draw::{G, Ink, Part, RUNE_POINTS, RUNE_STROKES},
+    momentum::Mote,
     stage::{TAU, clamp, ramp},
 };
 use spaceport_client::protocol::AgentStatus;
@@ -365,6 +366,17 @@ impl Space {
     pub(super) fn dot(&mut self, at: V3, r: f32, a: f32, ink: Ink) {
         let r = r * near(at[2]);
         self.push(&[at], at, a, ink, Shape::Dot { r });
+    }
+
+    /// Sparks in flight over `floor`, whose Z axis points up, from `rim` up it: each
+    /// a short streak the way it came.
+    pub(super) fn motes(&mut self, floor: &Pose, rim: f32, motes: &[Mote]) {
+        for mote in motes {
+            let head = add(mote.at, [0., 0., rim]);
+            let tail = add(head, scale(mote.speed, -0.045));
+            let streak = [floor.place(tail), floor.place(head)];
+            self.line(&streak, 0.6 * mote.light().sqrt(), 2., Ink::Muted);
+        }
     }
 
     /// A glow about a bright stud, as [`G::light`] draws one.
