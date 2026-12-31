@@ -32,29 +32,30 @@ the pinned commit does today. The state words are `present`, `partial`,
 
 | | Capability | What Spaceport asks | Accepted when | Pinned commit |
 | --- | --- | --- | --- | --- |
-| **C1** | Transient frames | Push a complete frame — eight 120 × 120 key images and four 200 × 100 strip images — to a page **without rewriting the config**, and let it expire. A still image per strip segment, not only a video loop. | A frame shows on the deck within one tick and the config file is byte-identical afterwards; a frame with `expires_in_ms` is replaced or cleared when it lapses. | **missing** — every key and strip image is a config entry; `LcdContent` has no image variant, so the trial served a 6 s / 2 fps mp4 per segment and a single PNG over HTTP drew zero frames (SD02 findings 1); a knob turn repainted nothing because config-only Decker cannot redraw a live border (D1). |
+| **C1** | Transient frames | Push a complete frame — eight 120 × 120 key images and four 200 × 100 strip images — to a page **without rewriting the config**, and let it expire. A still image per strip segment, not only a video loop. | A frame shows on the deck within one tick and the config file is byte-identical afterwards; a frame with `expires_in_ms` is replaced or cleared when it lapses. | **missing** — every key and strip image is a config entry; `LcdContent` has no image variant, so the trial served a 6 s / 2 fps mp4 per segment and a single PNG over HTTP drew zero frames (SD02 finding 1); a knob turn repainted nothing because config-only Decker cannot redraw a live border (SD02 interaction trial, D1). |
 | **C2** | Frame generations and the displayed-frame acknowledgement | Every pushed frame carries a generation; Decker reports which generation it actually put on the glass, so Spaceport knows what a person is looking at before it acts on a press. | A frame tagged `g` is acknowledged only when `g` is what is displayed; a superseded frame is never acknowledged. | **missing** — no frame identity crosses the boundary today (D1). |
 | **C3** | Bounded, generation-tagged input | Deliver key presses and dial turns **and dial presses** as events tagged with the frame and connection generation they were shown against; nothing is delivered when that generation is gone. | An event names `{page, key|dial, direction, generation, at}`; a press on an expired or replaced frame is refused or delivered marked stale, never as a fresh action. | **missing** — the SD02 trial's echo log recorded `O1-press` twice and **no `O2-press`**: the log cannot say whether the press was not made or did not register. An event carries no generation (D2). |
 | **C4** | Local-only action allowlist | Run only the argv Spaceport names in an allowlist — one absolute executable and fixed arguments — with no shell, no network, no arbitrary interpolation of deck content. | Only allowlisted argv runs; a frame cannot introduce a command; the deck's content never becomes a command word. | **missing** — no allowlist concept exists; the deck acts on config-defined actions (the trial used a harmless append-to-file echo). |
-| **C5** | Expiry and invalidation | Make a frame expire on its own, and invalidate every frame and in-flight event on unplug, sleep, Spaceport exit, Decker restart or a page switch away from the live page. | After an invalidation no stale frame is drawn and no event for it is acted on; recovery needs a fresh read, never a replay. | **partial (as a defect)** — the LCD loop **dies on a page switch** away from a page with `stream` segments (`LiveStreamReader::drop` cancels the shared engine shutdown token, `decker/src/video.rs`), and the loop stays dead until Decker restarts (SD02 finding 2). This is the invalidation the desk needs, except it never recovers. |
+| **C5** | Expiry and invalidation | Make a frame expire on its own, and invalidate every frame and in-flight event on unplug, sleep, Spaceport exit, Decker restart or a page switch away from the live page. | After an invalidation no stale frame is drawn and no event for it is acted on; recovery needs a fresh read, never a replay. | **partial (as a defect)** — the LCD loop **dies on a page switch** away from a page with `stream` segments (`LiveStreamReader::drop` cancels the shared engine shutdown token, `decker/src/video.rs`), and the loop stays dead until Decker restarts (SD02 finding 2). This is the invalidation the desk needs, except it never recovers; reported on [decker#1](https://github.com/2389-research/decker/issues/1#issuecomment-8263703511) 2026-12-31, so that issue now carries it. |
 | **C6** | Ownership, reconnect and cleanup | Name the one owner of the device, hand the device back cleanly (config restored, no leftover processes), and publish a build and tests that qualify it on a real Stream Deck+. | Owner, reconnect and cleanup are qualified on hardware with a published version and tests; a second claimant is refused rather than sharing the device. | **missing** — one `decker run --web` instance owned the deck in the trial; nothing qualifies a second claimant or a reconnect (D3). |
 
 ## What Spaceport keeps, so Decker can rely on it
 
-These are the SD-R limits the adapter holds itself to. They are the budget a
-Decker-side change can be designed against.
+These are the limits the adapter holds itself to: the PRD's proposed targets,
+which no measurement has settled yet (PRD §8), and one bound of the adapter's
+own. They are the budget a Decker-side change can be designed against.
 
 | Promise | Value | Where it comes from |
 | --- | --- | --- |
-| Sampling cadence | ≥ 2 s between reads | SD-R03 |
-| Read deadline | 750 ms, shorter than the cadence | SD-R09 |
+| Sampling cadence | proposed target: one read every 2 s | SD-R03 |
+| Read deadline | proposed: 750 ms, shorter than the cadence | SD-R09 |
 | Reads in flight | at most one; a late tick is skipped or coalesced | SD-R09 |
 | Staleness | an observation older than 10 s is stale, its actions disabled, and it says so | SD-R03 |
-| Frame rate | changed-only frames, at most 2 per second per surface | SD-R12 |
-| Surface size | 8 keys at 120 × 120 px, 4 strip segments at 200 × 100 px | SD-R12 |
+| Frames | changed-only, coalesced; at most 2 per second per surface — the adapter's own bound, chosen to match the fps Decker's `stream` already decodes at (SD02 finding 1) | SD08 (changed-only); adapter bound |
+| Surface size | 8 keys at 120 × 120 px and a 800 × 100 strip of 4 × 200 × 100 segments | PRD §2 verified source dimensions; SD-R12 for the key and strip sizes |
 | Mutation rules | bounded dispatch, never retried on timeout; status is a later read; no queued click is replayed | SD-R04, SD-R09, SD-R10 |
-| Privacy | aliases and counts only; no label, prompt, terminal content or secret reaches a frame, a log or a counter | SD-R11 |
-| Processes | no HID, no listener, no autostart, no login item, no process manager; every call exits | SD-R09 |
+| Privacy | aliases and aggregate counts by default; real labels only with the explicit opt-in the Privacy control records; never prompts, terminal content, paths, drafts, secrets or credentials on a frame, in a log or in a counter | PRD §5 Privacy; SD-R11 |
+| Processes | no HID, no autostart, no login item, no process manager, no new service; every call exits; no network listener | SD-R09, SD-R11 |
 
 ## Fixtures
 
@@ -78,7 +79,7 @@ authorized by this document:
 
 | Bite | Size | Issue | State |
 | --- | --- | --- | --- |
-| **D1** transient button and strip frames without config writes, with expiry and displayed-generation acknowledgement, and the LCD loop that dies on a page switch (C1, C2, C5) | M | [decker#1](https://github.com/2389-research/decker/issues/1) | open, no reply |
+| **D1** transient button and strip frames without config writes, with expiry and displayed-generation acknowledgement (C1, C2); carries the LCD-loop defect on a page switch (C5) from our 2026-12-31 comment | M | [decker#1](https://github.com/2389-research/decker/issues/1) | open, no reply |
 | **D2** bounded, generation-tagged dial and button events to an external controller (C3) | M | [decker#2](https://github.com/2389-research/decker/issues/2) | open, no reply |
 | **D3** ownership, reconnect and cleanup qualified on a real Stream Deck+ (C6), with a published compatible version and tests | M | [decker#3](https://github.com/2389-research/decker/issues/3) | open, no reply |
 

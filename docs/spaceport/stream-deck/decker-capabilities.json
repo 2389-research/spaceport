@@ -21,7 +21,7 @@
       "asks": "Push a complete frame (8 keys at 120x120, 4 strip segments at 200x100, still images allowed) without rewriting the config, and let it expire.",
       "accepted_when": "A frame shows within one tick with the config file byte-identical afterwards; a frame with expires_in_ms is replaced or cleared when it lapses.",
       "state": "missing",
-      "evidence": "Every key and strip image is a config entry; LcdContent has no image variant, so the trial served a 6 s / 2 fps mp4 per segment and a single PNG over HTTP drew zero frames; a knob turn repainted nothing (SD02 findings 1, D1).",
+      "evidence": "Every key and strip image is a config entry; LcdContent has no image variant, so the trial served a 6 s / 2 fps mp4 per segment and a single PNG over HTTP drew zero frames (SD02 finding 1); a knob turn repainted nothing (SD02 interaction trial, D1).",
       "upstream": "https://github.com/2389-research/decker/issues/1"
     },
     {
@@ -57,7 +57,7 @@
       "asks": "A frame expires on its own; every frame and in-flight event is invalidated on unplug, sleep, Spaceport exit, Decker restart or a page switch away from the live page.",
       "accepted_when": "After an invalidation no stale frame is drawn and no event for it is acted on; recovery needs a fresh read, never a replay.",
       "state": "partial",
-      "evidence": "The LCD loop dies on a page switch away from a page with stream segments (LiveStreamReader::drop cancels the shared engine shutdown token, decker/src/video.rs) and stays dead until Decker restarts (SD02 finding 2): the invalidation happens, the recovery does not.",
+      "evidence": "The LCD loop dies on a page switch away from a page with stream segments (LiveStreamReader::drop cancels the shared engine shutdown token, decker/src/video.rs) and stays dead until Decker restarts (SD02 finding 2): the invalidation happens, the recovery does not. Reported on decker#1 2026-12-31 (issuecomment-8263703511).",
       "upstream": "https://github.com/2389-research/decker/issues/1"
     },
     {
