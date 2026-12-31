@@ -26,7 +26,11 @@ fn attach(routes: &PtyRoutes) -> Arc<MobilePty> {
     state.surface(Arc::new(crate::tests::surface()));
     let target = state.target().unwrap();
     routes
-        .attach(Arc::new(Mutex::new(state)), target, 80, 24)
+        .attach(
+            Arc::new(Mutex::new(state)),
+            target,
+            PtySize::new(80, 24, 9, 20).unwrap(),
+        )
         .unwrap()
 }
 

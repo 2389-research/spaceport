@@ -250,12 +250,12 @@ impl server::Handler for Peer {
         term: &str,
         cols: u32,
         rows: u32,
-        _: u32,
-        _: u32,
+        width: u32,
+        height: u32,
         _: &[(russh::Pty, u32)],
         session: &mut server::Session,
     ) -> Result<(), Self::Error> {
-        if (term, cols, rows) == ("xterm-256color", 80, 24) {
+        if (term, cols, rows, width, height) == ("xterm-256color", 80, 24, 720, 480) {
             let _ = self.events.send(ChannelEvent::AllocatedPty(channel));
             session.channel_success(channel)
         } else {
@@ -268,11 +268,11 @@ impl server::Handler for Peer {
         channel: ChannelId,
         cols: u32,
         rows: u32,
-        _: u32,
-        _: u32,
+        width: u32,
+        height: u32,
         session: &mut server::Session,
     ) -> Result<(), Self::Error> {
-        if (cols, rows) == (83, 25) {
+        if (cols, rows, width, height) == (83, 25, 747, 500) {
             session.data(channel, b"resized".to_vec())?;
         }
         Ok(())
