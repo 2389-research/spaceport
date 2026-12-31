@@ -4,7 +4,6 @@
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use super::identity::{advance, window_with};
-use super::*;
 use crate::identity::display::Density;
 use gpui::{TestAppContext, px};
 use spaceport_settings::Treatment;
