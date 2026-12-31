@@ -445,7 +445,7 @@ fn quiet_peer_holds_up_while_one_connection_floods() {
 #[test]
 #[ignore = "probe: does a live observer see a session created by another connection"]
 fn probe_observer_events() {
-    for with_terminal in [false, true] {
+    for open_flood_terminal in [false, true] {
         let mut fixture = RexFixture::new();
         fixture.start();
         let socket = fixture.socket();
@@ -454,41 +454,47 @@ fn probe_observer_events() {
             device::connect_pending(&fixture.address(), Arc::downgrade(&pending)).unwrap();
         let pin = connection.pin.clone();
         drop(connection);
-        let first = create(&socket, &pin, "first");
+        let flood = create(&socket, &pin, "flood");
+        let quiet = create(&socket, &pin, "quiet");
         let selection = Arc::new(());
-        let mut held = if with_terminal {
-            Some(
-                open_terminal(
-                    &socket,
-                    &pin,
-                    &first.session_id,
-                    &first.block_id,
-                    &selection,
-                )
-                .0,
-            )
+        let (mut qterm, _q_probes) = open_terminal(
+            &socket,
+            &pin,
+            &quiet.session_id,
+            &quiet.block_id,
+            &selection,
+        );
+        consume_restore(&mut qterm);
+        let observer = Observer::open(&socket, &pin);
+        eprintln!(
+            "open_flood_terminal={open_flood_terminal} initial settle={}",
+            observer.settle()
+        );
+        let _fterm = if open_flood_terminal {
+            let (mut fterm, _probes) = open_terminal(
+                &socket,
+                &pin,
+                &flood.session_id,
+                &flood.block_id,
+                &selection,
+            );
+            consume_restore(&mut fterm);
+            Some(fterm)
         } else {
             None
         };
-        let observer = Observer::open(&socket, &pin);
-        eprintln!(
-            "with_terminal={with_terminal} initial settle={}",
-            observer.settle()
-        );
-        if let Some(terminal) = held.as_mut() {
-            consume_restore(terminal);
-            for _ in 0..33 {
-                terminal
-                    .input(&ClientPaneInputEvent::TextCommit(PROMPT.into()))
-                    .unwrap();
-                terminal.next(WAIT).unwrap();
-            }
-            eprintln!("with_terminal={with_terminal} typed 33 keys");
+        for _ in 0..33 {
+            qterm
+                .input(&ClientPaneInputEvent::TextCommit(PROMPT.into()))
+                .unwrap();
+            qterm.next(WAIT).unwrap();
         }
-        let _second = create(&socket, &pin, "second");
+        let _temp = create(&socket, &pin, "temp");
         match observer.settled.recv_timeout(Duration::from_secs(5)) {
-            Ok(n) => eprintln!("with_terminal={with_terminal} after create settle={n}"),
-            Err(e) => eprintln!("with_terminal={with_terminal} no settle: {e:?}"),
+            Ok(n) => eprintln!("open_flood_terminal={open_flood_terminal} after create settle={n}"),
+            Err(e) => {
+                eprintln!("open_flood_terminal={open_flood_terminal} no settle: {e:?}");
+            }
         }
         observer.close();
         fixture.stop();
