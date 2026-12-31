@@ -155,3 +155,81 @@ fn core_loss_keeps_a_pending_shell_start(cx: &mut TestAppContext) {
         })
         .unwrap();
 }
+
+#[gpui::test]
+fn a_stale_fallback_shell_warns_once_and_waits_for_a_new_connection(cx: &mut TestAppContext) {
+    let (window, backend, mut peer) = connected(cx);
+    window
+        .update(cx, |view, _, cx| view.poll_core_fallback(cx))
+        .unwrap();
+    let run = scripted_core::request(&mut peer);
+    assert_eq!(run["method"], "terminal.run");
+    let reply = json!({
+        "jsonrpc": "2.0", "id": run["id"],
+        "error": {
+            "code": -1,
+            "message": "no holder: holder build 1:2:3:4 / login None is not current for core build 1:2:5:6 / login None (draining=false)",
+            "data": {"kind": "unavailable"}
+        }
+    });
+    peer.write_all(
+        &frame::encode(0, frame::Kind::Data, &serde_json::to_vec(&reply).unwrap()).unwrap(),
+    )
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let settled = window
+            .update(cx, |view, _, cx| {
+                view.poll_core_fallback(cx);
+                matches!(view.core_terminals.fallback, Fallback::Stale)
+            })
+            .unwrap();
+        if settled {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the stale fallback never settled"
+        );
+        std::thread::yield_now();
+    }
+    let (flash, still_stale) = window
+        .update(cx, |view, _, cx| {
+            let flash = view.flash.as_ref().map(|(flash, _)| flash.text.to_string());
+            view.poll_core_fallback(cx);
+            (
+                flash,
+                matches!(view.core_terminals.fallback, Fallback::Stale),
+            )
+        })
+        .unwrap();
+    let flash = flash.expect("a stale fallback shows the restart guidance");
+    assert!(flash.contains("herdr-core server restart"), "{flash}");
+    assert!(flash.contains("running programs keep running"), "{flash}");
+    assert!(
+        still_stale,
+        "the failed state stays until the connection changes"
+    );
+    assert!(
+        scripted_core::maybe_request(&mut peer).is_none(),
+        "no shell start is sent again while the core stays stale"
+    );
+    scripted_core::lose(&backend, peer);
+    window
+        .update(cx, |view, window, cx| {
+            view.poll_core_terminals(window, cx);
+            assert!(matches!(view.core_terminals.fallback, Fallback::Off));
+        })
+        .unwrap();
+    let (rejoined, _peer) = scripted_core::connect("hub-a");
+    window
+        .update(cx, |view, _, cx| {
+            view.core_terminals.hub.set_backend_for_test(rejoined);
+            view.poll_core_fallback(cx);
+            assert!(matches!(
+                view.core_terminals.fallback,
+                Fallback::Starting(_)
+            ));
+        })
+        .unwrap();
+}

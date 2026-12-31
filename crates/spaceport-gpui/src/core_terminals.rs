@@ -645,7 +645,10 @@ impl SpaceportWindow {
                 }
                 self.core_terminals.views.clear();
                 // A shown shell lost its worker too.
-                if matches!(self.core_terminals.fallback, fallback::Fallback::Shown(_)) {
+                if matches!(
+                    self.core_terminals.fallback,
+                    fallback::Fallback::Shown(_) | fallback::Fallback::Stale
+                ) {
                     self.core_terminals.fallback = fallback::Fallback::Off;
                 }
             }

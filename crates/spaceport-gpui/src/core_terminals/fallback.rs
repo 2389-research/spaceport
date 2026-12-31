@@ -7,7 +7,7 @@
 //! unavailable too does the status bar report the Core connection problem.
 
 use super::{CoreTerminalView, Start, worker};
-use crate::SpaceportWindow;
+use crate::{SpaceportWindow, i18n::fl, window::Flash};
 use gpui::{prelude::*, *};
 use spaceport_backend::{Role, Size, Spawn, TerminalId, TerminalInfo};
 use spaceport_core_client::CoreBackend;
@@ -35,6 +35,10 @@ pub(crate) enum Fallback {
     /// lists it.
     Starting(mpsc::Receiver<ShellStart>),
     Shown(Shell),
+    /// The core refused the shell because its executable was replaced while it
+    /// ran. The person was told to restart the core; no start is attempted
+    /// again until the connection changes.
+    Stale,
 }
 
 /// A stand-in shell's start: the shell it found.
@@ -114,13 +118,32 @@ impl SpaceportWindow {
                 }
             },
             Fallback::Shown(_) => {}
+            Fallback::Stale => {
+                if self.core_terminals.hub.backend().is_none() {
+                    // A lost or replaced connection can be a restarted core:
+                    // let the next fresh connection try once more.
+                    self.core_terminals.fallback = Fallback::Off;
+                }
+            }
         }
     }
 
-    /// Shows the shell a start found, or gives up on it for this tick.
+    /// Shows the shell a start found, or gives up on it for this tick. A
+    /// stale refusal tells the person once and waits for a new connection.
     fn shell_started(&mut self, found: Result<TerminalId, super::Error>, cx: &mut Context<Self>) {
         match found {
             Ok(terminal) => self.show_fallback_shell(terminal, cx),
+            Err(error @ super::Error::StaleCore(_)) => {
+                tracing::warn!(%error, "The herdr-core fallback shell needs a restarted core");
+                self.core_terminals.fallback = Fallback::Stale;
+                self.show_flash(
+                    Flash::warning(fl!(
+                        "core-terminals-start-failed",
+                        reason = error.to_string()
+                    )),
+                    cx,
+                );
+            }
             Err(error) => {
                 tracing::warn!(%error, "Could not start the herdr-core shell");
                 self.core_terminals.fallback = Fallback::Off;
