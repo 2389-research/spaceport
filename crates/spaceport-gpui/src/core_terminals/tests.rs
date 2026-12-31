@@ -26,7 +26,6 @@ mod panes;
 mod paste;
 #[cfg(unix)]
 mod program_end;
-mod restart;
 mod saved_state;
 mod screen;
 #[cfg(unix)]
@@ -36,6 +35,7 @@ mod shortcuts;
 mod sidebar_ports;
 mod spawn_identity;
 mod spawn_queue;
+mod stale;
 #[cfg(unix)]
 mod tab_close;
 mod tab_close_ask;

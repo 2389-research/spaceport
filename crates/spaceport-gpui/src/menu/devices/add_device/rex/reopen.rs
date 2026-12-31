@@ -63,9 +63,15 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        let busy = cx
+        // A device the person ended stays closed: automation never undoes a
+        // manual disconnect, whatever the loss that came after it.
+        let detached = cx
             .try_global::<Devices>()
-            .is_none_or(|devices| devices.pending.is_some());
+            .is_some_and(|devices| devices.is_detached(target));
+        let busy = detached
+            || cx
+                .try_global::<Devices>()
+                .is_none_or(|devices| devices.pending.is_some());
         let held_elsewhere = Monitor::find(Some(target), cx)
             .is_some_and(|monitor| monitor.drawn_by_any() && !monitor.holds(self.window_id));
         if !self.rex_enabled || self.device_setup_unavailable().is_some() || busy || held_elsewhere
@@ -123,6 +129,11 @@ impl SpaceportWindow {
             target,
         } = landing;
         let person = keys == Keys::Person;
+        if person && cx.try_global::<Devices>().is_some() {
+            // A person's own Connect is the one answer that lets automation
+            // return to this device again.
+            cx.global_mut::<Devices>().clear_detached(&target);
+        }
         if add {
             // A device this add saved finishes the proposal that asked for it,
             // recorded before dismissing the dialog reads as a cancellation.

@@ -1,6 +1,6 @@
 # Stream Deck Mission Control — programmer entrypoint
 
-Current authorized state (2026-12-30 local check-in): **SD01 / #1862** and **SD02 / #1863** are **Ready for studies only**. The other 24 children remain **Icebox**; epic #1860 is a **Backlog container**. **SD03 / #1864 waits on SD01.** **No integration implementation is authorized.**
+Current authorized state (2026-12-30 local check-in): **SD01 / #1862** and **SD02 / #1863** are **Ready for studies only**. The other 26 children remain **Icebox**; epic #1860 is a **Backlog container**. **SD03 / #1864 waits on SD01.** **No integration implementation is authorized.**
 
 ## Read first
 
@@ -24,6 +24,7 @@ The other children stay Icebox. Do not start integration implementation from thi
 - SD09 needs SD08 and SD06; SD11 needs SD04, SD06, SD09, SD10 and SD26; SD23 needs SD22, SD09 and SD26.
 - SD25 supplies the resolved-appearance snapshot to SD26; SD26 gates the SD11 pilot and SD23 identity rendering.
 - Upstream Decker D1–D3 (transient frames, bounded generation-tagged input, ownership/reconnect) are external prerequisites, not Spaceport tickets. They are filed upstream as [D1 / decker#1](https://github.com/2389-research/decker/issues/1), [D2 / decker#2](https://github.com/2389-research/decker/issues/2) and [D3 / decker#3](https://github.com/2389-research/decker/issues/3) (2026-12-30). SD08/SD11/SD24 cannot promote until D1–D3 are accepted with pinned issue/version links. No Decker changes are authorized.
+- SD27 (#1898, sample-state fixture set) needs SD01; SD28 (#1899, post-pilot design mockups) needs SD02. Both were added as Icebox children by the 2026-12-30 product-steward sweep; the repo totals are 28 children / 38 dependency edges.
 - Revisit **2027-01-13**, or earlier on a named dependency/design decision. Further promotion is explicit by the product owner/delegate.
 - Full arrays and prose: [tasks.json](tasks.json) and [SEQUENCE.md](SEQUENCE.md).
 

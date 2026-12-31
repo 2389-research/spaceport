@@ -7,10 +7,7 @@
 use super::Error;
 use spaceport_core_client::{Core, CoreBackend, Endpoint, PROGRAM};
 use std::{
-    sync::{
-        Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -22,19 +19,13 @@ const START_TIMEOUT: Duration = Duration::from_secs(20);
 /// that is not running costs one attempt now and then, not one per tick.
 const JOIN_RETRY: Duration = Duration::from_secs(2);
 
-/// How many times this process restarted its local core (`repair`). A start
-/// that found the core stale restarts it only if no other start did since it
-/// began, so two windows refused at once restart it once, and the second joins
-/// the core the first started instead of interrupting its retry.
-static RESTARTS: AtomicU64 = AtomicU64::new(0);
+/// Held by each join so two windows that find no core at once run one
+/// `herdr-core server start` rather than two; the second joins the core the
+/// first started instead of starting another.
+static START: Mutex<()> = Mutex::new(());
 
-/// Held while this process restarts its local core (`repair`) and by each
-/// join, so a window joining meanwhile reaches the new core instead of finding
-/// none in the gap, reading it as missing, and starting another.
-static RESTART: Mutex<()> = Mutex::new(());
-
-fn restart_lock() -> MutexGuard<'static, ()> {
-    RESTART.lock().unwrap_or_else(PoisonError::into_inner)
+fn start_lock() -> MutexGuard<'static, ()> {
+    START.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Where the window's herdr-core connection stands.
@@ -96,7 +87,6 @@ pub(crate) struct Hub {
 
 /// Inputs accepted by the hub's single lifecycle owner.
 enum Event {
-    Adopt(CoreBackend),
     BindExact(String),
     ClearExact,
     Connect(Start),
@@ -200,7 +190,7 @@ impl Hub {
     }
 
     #[cfg(all(test, unix))]
-    pub(super) fn set_backend_for_test(&mut self, backend: CoreBackend) {
+    pub(crate) fn set_backend_for_test(&mut self, backend: CoreBackend) {
         self.transition(Event::SetState(State::Ready(backend)));
     }
 
@@ -226,13 +216,6 @@ impl Hub {
         self.join = join;
     }
 
-    /// Takes a link a start made to the core it restarted (`repair`) in place
-    /// of the link to the old one, whose terminals it must attach anew. An
-    /// attempt in flight is left to end unread.
-    pub(crate) fn adopt(&mut self, backend: CoreBackend) {
-        self.transition(Event::Adopt(backend));
-    }
-
     /// Connects on a background thread unless already connected or trying.
     /// A join-only ask waits a moment after a failure; asking to start
     /// always tries, and upgrades a join-only attempt in flight.
@@ -249,7 +232,6 @@ impl Hub {
     /// Owns connection lifecycle writes, including exact-target start suppression.
     fn transition(&mut self, event: Event) -> bool {
         match event {
-            Event::Adopt(backend) => self.state = State::Ready(backend),
             Event::BindExact(core_id) => {
                 self.expected_core = Some(core_id);
                 if let State::Connecting { upgrade, .. } = &mut self.state {
@@ -347,7 +329,7 @@ fn spawn_attempt(join: Join, start: Start) -> std::io::Result<Attempt> {
 
 /// Blocking: joins the session's core, starting one first when allowed.
 fn join(start: Start) -> Result<CoreBackend, Error> {
-    let _restart = restart_lock();
+    let _start = start_lock();
     let endpoint = Endpoint::resolve(spaceport_client::login_env::var)?;
     let start = may_start(start, !endpoint.explicit);
     let first = match Core::connect(&endpoint) {
@@ -362,35 +344,6 @@ fn join(start: Start) -> Result<CoreBackend, Error> {
     dial_started(&endpoint)
 }
 
-/// How many restarts `repair` has made, read when a start begins.
-pub(super) fn restarts() -> u64 {
-    RESTARTS.load(Ordering::Acquire)
-}
-
-/// Blocking: a link to this computer's core for a start that began after
-/// `seen` restarts and found the core stale, starting no terminals because its
-/// executable was replaced while it ran. The core is restarted from the same
-/// `herdr-core` a start would use, unless another start restarted it since,
-/// when this joins the new one; programs in its terminals keep running. A core
-/// behind an explicit socket (`Endpoint::explicit`) is only joined, since the
-/// app starts nothing there (decision D58).
-pub(super) fn repair(seen: u64) -> Result<CoreBackend, Error> {
-    let _restart = restart_lock();
-    let endpoint = Endpoint::resolve(spaceport_client::login_env::var)?;
-    if restarts_now(!endpoint.explicit, seen, restarts()) {
-        let binary = crate::bundled::locate_installed(PROGRAM).ok_or(Error::NotInstalled)?;
-        spaceport_core_client::restart(&binary, spaceport_client::login_env::apply, START_TIMEOUT)?;
-        RESTARTS.fetch_add(1, Ordering::Release);
-    }
-    dial_started(&endpoint)
-}
-
-/// Whether `repair` restarts the core: only one this app may start, and only
-/// when no restart happened since the start began.
-pub(super) fn restarts_now(startable: bool, seen: u64, now: u64) -> bool {
-    startable && seen == now
-}
-
 /// The start a window's ask becomes: an explicit socket
 /// (`Endpoint::explicit`) may forward a core on another machine, so a join
 /// there never becomes a start (decision D58).
@@ -401,7 +354,7 @@ pub(super) fn may_start(start: Start, startable: bool) -> Start {
     }
 }
 
-/// Joins a core `server start` or `server restart` just reported listening.
+/// Joins a core `server start` just reported listening.
 fn dial_started(endpoint: &Endpoint) -> Result<CoreBackend, Error> {
     // The command returns once the core listens; a slow file system can
     // still refuse the first dial.

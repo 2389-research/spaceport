@@ -12,14 +12,16 @@ use crate::{
     },
 };
 use gpui::{prelude::*, *};
+use settle::Pending;
 use spaceport_control_protocol::protocol::rex::Failure;
 use spaceport_rex_client::device::Target;
 use std::{
-    collections::VecDeque,
+    collections::{BTreeSet, VecDeque},
     sync::{Arc, Weak},
 };
 mod abilities;
 mod jobs;
+mod link;
 mod manage;
 #[cfg(all(target_os = "macos", feature = "integration-test"))]
 mod native;
@@ -32,6 +34,8 @@ mod startup;
 mod tests;
 mod version;
 
+pub(crate) use link::LinkAnswer as RexLinkAnswer;
+pub(crate) use link::LinkSlot as RexLinkSlot;
 pub(in crate::menu) use manage::Manage as RexDevice;
 pub(crate) use reopen::{Keys, Landing};
 
@@ -101,6 +105,10 @@ pub(crate) struct Devices {
     /// The number of the catalog write a panel is starting, which every answer
     /// is compared against so only the newest list reaches the window.
     catalog_writes: u64,
+    /// The devices ended in this app run, which automation must not reopen:
+    /// their saved record and automatic preference stay as they were, and only
+    /// a later manual Connect clears the entry.
+    detached: BTreeSet<String>,
     error: Option<String>,
     hosts: Vec<Host>,
     input_workers: Vec<futures_channel::oneshot::Receiver<()>>,
@@ -108,6 +116,9 @@ pub(crate) struct Devices {
     /// window that closes before the app quits saves it, and the quit that
     /// follows must not write the empty state shutdown left in its place.
     layout_saved: bool,
+    /// The slot a parked call for one saved device's connection reads, set
+    /// while that attempt runs and dropped when the request answers or leaves.
+    link: Option<link::LinkSlot>,
     pending: Option<Pending>,
     /// The saved presets read beside the saved devices, and the preview the
     /// panel draws for the one opened.
@@ -115,6 +126,10 @@ pub(crate) struct Devices {
     /// A verified SSH target a local caller proposed, while Add Device holds
     /// its confirmation and until the request that proposed it reads the answer.
     proposal: Option<propose::Proposal>,
+    /// How many proposals this run has put: each new one takes the next round,
+    /// so a request can tell a record that answered after it began from one
+    /// that settled before it.
+    proposal_rounds: u64,
     /// The proposal checks a test answers itself: nothing in a test reads
     /// this machine's saved devices or dials an SSH alias.
     #[cfg(test)]
@@ -141,6 +156,10 @@ struct Opening {
     expected: Option<(String, String)>,
     keys: Keys,
     label: String,
+    /// Whether this is a person's own Connect that began after the device was
+    /// detached, which is the one answer that reopens it. An attempt that
+    /// began before a detach does not.
+    reopens: bool,
     saved: Option<Host>,
     target: String,
 }
@@ -222,32 +241,12 @@ async fn open_rex(
     // The class of this failure is what the doctor reports later.
     let ready = ready.map_err(Refusal::connection)?;
     if add {
-        // The identity that answered now must still be the one the proposal
-        // verified; a changed server is refused before anything is saved.
-        propose::enrollable(&expected, &ready.host)?;
-        let _approved = request
-            .upgrade()
-            .ok_or_else(|| Refusal::new(Failure::Unreachable, fl!("add-device-rex-failed")))?;
+        let _approved = propose::approved(&request, &expected, &ready.host)?;
         ready
             .save()
             .map_err(|_| Refusal::new(Failure::Unreachable, fl!("add-device-rex-store")))?;
     }
     Ok(ready)
-}
-
-// Closing the form cancels its request. A reconnect belongs to the main window.
-enum Pending {
-    Add(Weak<()>),
-    Reconnect(Arc<()>),
-}
-
-impl Pending {
-    fn matches(&self, ticket: &Weak<()>) -> bool {
-        match self {
-            Self::Add(id) => Weak::ptr_eq(id, ticket),
-            Self::Reconnect(id) => Weak::ptr_eq(&Arc::downgrade(id), ticket),
-        }
-    }
 }
 
 impl Global for Devices {}
@@ -521,6 +520,7 @@ impl SpaceportWindow {
     }
 
     fn disconnect_rex(&mut self, target: &str, cx: &mut Context<Self>) {
+        Devices::mark_detached(cx, target);
         if Monitor::try_current(cx).and_then(|m| m.device.as_deref()) == Some(target) {
             self.clear_pending_input();
             // A shared window that was showing the device keeps the Rex
@@ -631,6 +631,9 @@ impl SpaceportWindow {
             }
             return false;
         }
+        let reopens = cx
+            .try_global::<Devices>()
+            .is_some_and(|devices| settle::reopens(devices, keys, &target));
         let ticket = self.begin_rex(add, window, cx);
         if let Some(monitor) = Monitor::find_mut(Some(&target), cx) {
             monitor.attempting();
@@ -642,6 +645,7 @@ impl SpaceportWindow {
                     .flatten(),
                 keys,
                 label,
+                reopens,
                 saved,
                 target,
             },
@@ -684,6 +688,7 @@ impl SpaceportWindow {
             expected,
             keys,
             label,
+            reopens,
             saved,
             target,
         } = opening;
@@ -703,7 +708,7 @@ impl SpaceportWindow {
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
             let outcome =
-                app.update(|cx| settle::settle_outcome(cx, &ticket, result, saved_device));
+                app.update(|cx| settle::settle_outcome(cx, &ticket, result, saved_device, reopens));
             let Some(result) = outcome else {
                 return;
             };

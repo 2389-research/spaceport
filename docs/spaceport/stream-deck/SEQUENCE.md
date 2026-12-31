@@ -2,7 +2,7 @@
 
 [PRD](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck-prd/) · [Interactive design](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/)
 
-**SD01 and SD02 are Ready for studies only.** The other 24 children stay **Icebox**. The epic is a **Backlog container**, not permission to start integration implementation; no integration implementation is authorized. SD03 waits on SD01. Revisit: **2027-01-13**, or a named dependency/design decision.
+**SD01 and SD02 are Ready for studies only.** The other 26 children stay **Icebox**. The epic is a **Backlog container**, not permission to start integration implementation; no integration implementation is authorized. SD03 waits on SD01. Revisit: **2027-01-13**, or a named dependency/design decision.
 
 S = one bounded known change; M = one thin workflow slice; L = one settled end-to-end outcome, one PR. Unproven approach means a study first, not an optimistic L.
 
@@ -40,13 +40,22 @@ S = one bounded known change; M = one thin workflow slice; L = one settled end-t
 | [SD25 / #1890](https://github.com/2389-research/spaceport/issues/1890) | 1 | M | Read the selected target's resolved app appearance | [SD01 / #1862](https://github.com/2389-research/spaceport/issues/1862) |
 | [SD26 / #1891](https://github.com/2389-research/spaceport/issues/1891) | 1 | M | Carry app themes and styles onto readable deck graphics | [SD08 / #1869](https://github.com/2389-research/spaceport/issues/1869); [SD25 / #1890](https://github.com/2389-research/spaceport/issues/1890) |
 
-SD11 / #1872 and SD23 / #1885 also depend on SD26 / #1891. The original table above is extended by these gates. Total: **26 children — SD01/SD02 Ready for studies only, 24 Icebox; 5 S / 18 M / 3 L**. App appearance is inherited through the selected target's resolved tokens; readability overrides exact color matching. See PRD SD-R14.
+SD11 / #1872 and SD23 / #1885 also depend on SD26 / #1891. The original table above is extended by these gates. Total: **28 children — SD01/SD02 Ready for studies only, 26 Icebox; 7 S / 18 M / 3 L** (SD27 and SD28 added by the 2026-12-30 product-steward sweep, below). App appearance is inherited through the selected target's resolved tokens; readability overrides exact color matching. See PRD SD-R14.
+
+## Product-steward additions — 2026-12-30
+
+| Issue | Phase | Size | Outcome | Depends on |
+|---|---|---|---|---|
+| [SD27 / #1898](https://github.com/2389-research/spaceport/issues/1898) | 1 | S | Reuse one privacy-safe sample-state fixture set across deck studies and tests | [SD01 / #1862](https://github.com/2389-research/spaceport/issues/1862) |
+| [SD28 / #1899](https://github.com/2389-research/spaceport/issues/1899) | 2 | S | Approve interactive design mockups for the Briefing, Rex, host, chat and comfort-control deck views | [SD02 / #1863](https://github.com/2389-research/spaceport/issues/1863) |
+
+SD27 gives deck studies and tests one shared privacy-safe fixture set; SD28 extends the interactive design with the post-pilot deck views before any of them is built.
 
 ## Phase gates
 
 0. **Decide:** SD01 and SD02 are Ready for studies only; SD03 waits on SD01. SD01–03 settle runtime coverage, physical mapping and Decker ownership. Physical checks are an operator-assisted hardware trial on Clint's Mac indigo (connected Stream Deck+ verified 2026-12-30) and require access to that machine and operator participation. SD02 may temporarily display synthetic, privacy-safe fixtures through Decker and restore the prior display/profile; no live-session control or persistent profile changes. No integration implementation is authorized. External D1–D3 are filed upstream (decker#1–#3), not bundled Spaceport changes.
-1. **Navigate:** SD04 plus SD06 CLI proof can proceed without the new upstream interface. SD08/SD11/SD24 cannot promote until Decker D1–D3 are accepted with pinned issue/version links. SD25 (resolved app appearance) and SD26 (themes onto deck graphics) are phase 1, and SD11 also depends on SD26. SD03 records upstream acceptance or a no-go; no-go blocks live-display work without blocking static controls. SD11 rendering metrics apply only to the qualified build; SD24 extends the SD04 installer for that MVP.
-2. **Catch up:** Briefing SD12→13 and opt-in Rex SD14→15 can proceed independently after the pilot.
+1. **Navigate:** SD04 plus SD06 CLI proof can proceed without the new upstream interface. SD08/SD11/SD24 cannot promote until Decker D1–D3 are accepted with pinned issue/version links. SD25 (resolved app appearance), SD26 (themes onto deck graphics) and SD27 (shared sample-state fixture set) are phase 1, and SD11 also depends on SD26. SD03 records upstream acceptance or a no-go; no-go blocks live-display work without blocking static controls. SD11 rendering metrics apply only to the qualified build; SD24 extends the SD04 installer for that MVP.
+2. **Catch up:** Briefing SD12→13 and opt-in Rex SD14→15 can proceed independently after the pilot. SD28 supplies the approved post-pilot view mockups.
 3. **Control deliberately:** SD16→17 (chat), SD18 (hosts), SD19/20 (comfort controls), then SD21 (focus restoration). Each needs separate promotion.
 4. **Explore:** SD22 gates SD23. A no-go ends Orrery work without blocking the useful deck.
 
@@ -60,4 +69,4 @@ Upstream maintainer acceptance and exact issue/version links are required before
 
 ## Publication
 
-[Epic #1860](https://github.com/2389-research/spaceport/issues/1860). All 26 children have native GitHub sub-issue relationships and blocked-by dependencies. Authorized planning state: SD01/SD02 Ready for studies only; the other 24 children Icebox; no integration implementation authorized. Remote GitHub/board metadata is maintained by the product owner/delegate; the planning files in this directory carry the source state. The operator authorized checking in the handoff; see Git history for its commit. The handoff is pushed for review as PR #1896 (docs only); no integration PR is open. Artifact links are the review copies, with a source archive attached for programmers.
+[Epic #1860](https://github.com/2389-research/spaceport/issues/1860). All 28 children have native GitHub sub-issue relationships and blocked-by dependencies. Authorized planning state: SD01/SD02 Ready for studies only; the other 26 children Icebox; no integration implementation authorized. Remote GitHub/board metadata is maintained by the product owner/delegate; the planning files in this directory carry the source state. The operator authorized checking in the handoff; see Git history for its commit. The handoff landed as PR #1896 (docs only); the product-steward sync is PR #1907; no integration PR is open. Artifact links are the review copies, with a source archive attached for programmers.

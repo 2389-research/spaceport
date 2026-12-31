@@ -484,8 +484,8 @@ the request may still be running; neither is a reason to launch again, so
 for New Workspace, and `rex receipt` reports it afterwards.
 
 `spaceport rex devices` reads and changes the saved Rex device catalog in
-this machine's private `rex-hosts.json`. Every verb but `propose` works
-without asking the running app. `list`
+this machine's private `rex-hosts.json`. Every verb but `propose`, `connect`
+and `detach` works without asking the running app. `list`
 prints each saved label, its address, whether the device is enabled and whether
 it connects by itself, in the order Spaceport opens them. `show DEVICE` adds the
 account and server ID the address was verified against and whether the device's
@@ -556,6 +556,47 @@ refused as `conflict` with `message`, carrying the parsed `target` when the
 alias parsed and no unparsed field; conflicts from the catalog name the label
 and target. Exits 8 when Rex is disabled. No command answers a first trust, no
 connection command is accepted, and no credential is logged.
+
+`connect DEVICE --expected-host-id ID --expected-account ACCOUNT` asks the
+running app to open one saved SSH device, and needs Spaceport running. `DEVICE`
+is a saved label or its saved address, and must resolve to one saved device
+whose record answers as server ID `ID` under account `ACCOUNT`: a name that
+answers to two devices or to none is refused as `ambiguous` or `unknown`, and a
+record that answers differently as `changed_identity`, with nothing dialled.
+Automated return needs the device's prior opt-in (`automatic on`), so a device
+without it answers `needs_opt_in`. A disabled device answers `disabled`, one
+whose next Connect still waits for a person answers `pending_confirmation`, and
+one the person disconnected in this app run answers `manual_disconnect`; none
+of them is opened and none of those states changes. A device already connected
+and live answers `already_connected` and is left alone, so no second stream,
+focus change or replayed key follows, and an attempt lands in the window
+drawing the device without taking the keyboard. Otherwise the app runs the same
+verified connect a person's Connect row runs, and the answer is `connected`
+(the roster is live), `connecting` (the attempt was still opening after 30
+seconds), `changed_identity` (the address answered as another server or
+account, which needs review) or `unavailable` (the address could not be reached
+or the app could not start the attempt). Nothing is saved, enabled or stopped
+on the remote. Every outcome exits 0, and `--json` carries `requested`,
+`outcome`, `label`, `target`, `host_id`, `account`, the `state` the app
+observed afterwards in `rex doctor`'s words (`live`, `connecting`, `stale`,
+`denied`, `error`, `disconnected`) and the `failure` that stopped it, when one
+did. `rex agents --target TARGET --json` and `rex doctor --device DEVICE` are
+the live reads behind that state. Exits 8 when Rex is disabled.
+
+`detach DEVICE --expected-host-id ID --expected-account ACCOUNT` asks the
+running app to end one saved device's local connection, and needs Spaceport
+running. `DEVICE`, `ID` and `ACCOUNT` must name the connected saved device the
+way `connect` does. Pending input is cleared, the device's streams stop and no
+automatic retry reopens it in this app run; its remote terminal keeps running,
+and its saved record, its automatic preference and its enable flag are left as
+they were. The answer is `detached`, `already_detached` (nothing was connected,
+and the device still counts as one the person ended), or the `changed_identity`,
+`unknown` or `ambiguous` that stopped it before anything was ended. Every
+outcome exits 0, and `--json` carries the same fields as `connect`. A manual
+disconnect, whether this command's or the person's own Disconnect row, wins
+over automation: an automatic retry leaves the device closed until a person
+opens it again. A restart is still governed by `automatic`, not by that run.
+Exits 8 when Rex is disabled.
 
 `rex list` reads the running app's last Rex observation. It never starts Rex,
 joins a session or requests a refresh. Rex is off by default, and a run with
@@ -1065,7 +1106,7 @@ One JSON request line, one JSON response line, then the socket closes. Every
 request but `status` is `{"method", "caller", "op"}`, where `caller` carries
 the pane, workspace, daemon socket, and window, and `op` is tagged with
 `"op"`. `status` carries those caller fields beside `"method": "status"`
-instead, with no `op`. It reports the protocol version, currently 57.
+instead, with no `op`. It reports the protocol version, currently 58.
 Requests and responses are bounded to 256 KiB. A request that waits says for
 how long (at most 600 seconds), and the app answers at most a few requests at
 a time.

@@ -587,3 +587,146 @@ fn a_move_tab_request_names_both_workspaces_and_the_tab() {
         r#"{"method":"rex","caller":{"pane_id":null,"workspace_id":null,"daemon_socket":null},"op":{"op":"move_tab","session_id":"s1","window_id":"w1","to_session_id":"s2"}}"#
     );
 }
+
+#[test]
+fn a_connected_device_waits_and_a_detach_answers_at_once() {
+    let connect = || RexOp::ConnectDevice {
+        device: "Lab".into(),
+        expected_host_id: "machine".into(),
+        expected_account: "alex".into(),
+    };
+    let detach = || RexOp::DetachDevice {
+        device: "Lab".into(),
+        expected_host_id: "machine".into(),
+        expected_account: "alex".into(),
+    };
+    assert_eq!(
+        Request::Rex(call(connect())).wait_seconds(),
+        CONNECT_WAIT_SECONDS
+    );
+    assert_eq!(Request::Rex(call(detach())).wait_seconds(), 0);
+    assert_eq!(
+        serde_json::to_string(&Request::Rex(call(connect()))).unwrap(),
+        r#"{"method":"rex","caller":{"pane_id":null,"workspace_id":null,"daemon_socket":null},"op":{"op":"connect_device","device":"Lab","expected_host_id":"machine","expected_account":"alex"}}"#
+    );
+    assert_eq!(
+        serde_json::to_string(&Request::Rex(call(detach()))).unwrap(),
+        r#"{"method":"rex","caller":{"pane_id":null,"workspace_id":null,"daemon_socket":null},"op":{"op":"detach_device","device":"Lab","expected_host_id":"machine","expected_account":"alex"}}"#
+    );
+    for (wire, op) in [
+        (
+            r#"{"method":"rex","caller":{},"op":{"op":"connect_device","device":"Lab","expected_host_id":"machine","expected_account":"alex"}}"#,
+            connect(),
+        ),
+        (
+            r#"{"method":"rex","caller":{},"op":{"op":"detach_device","device":"Lab","expected_host_id":"machine","expected_account":"alex"}}"#,
+            detach(),
+        ),
+    ] {
+        assert_eq!(
+            serde_json::from_str::<Request>(wire).unwrap(),
+            Request::Rex(call(op))
+        );
+    }
+    // A caller names a saved device and the identity it expects, and no
+    // connection command, control socket or extra field is accepted.
+    for invalid in [
+        r#"{"op":"connect_device","device":"Lab","expected_host_id":"machine"}"#,
+        r#"{"op":"connect_device","device":"Lab","expected_host_id":"machine","expected_account":"alex","command":"ssh lab"}"#,
+        r#"{"op":"connect_device","device":"Lab","expected_host_id":"machine","expected_account":"alex","enabled":true}"#,
+        r#"{"op":"connect_device","device":7,"expected_host_id":"machine","expected_account":"alex"}"#,
+        r#"{"op":"connect_device"}"#,
+        r#"{"op":"detach_device","device":"Lab","expected_host_id":"machine"}"#,
+        r#"{"op":"detach_device","device":"Lab","expected_host_id":"machine","expected_account":"alex","socket":"/tmp/rex.sock"}"#,
+        r#"{"op":"detach_device"}"#,
+    ] {
+        let request = format!(r#"{{"method":"rex","caller":{{}},"op":{invalid}}}"#);
+        assert!(
+            serde_json::from_str::<Request>(&request).is_err(),
+            "{request}"
+        );
+    }
+}
+
+#[test]
+fn every_device_outcome_has_its_own_word_and_a_report_skips_missing_fields() {
+    let outcomes: std::collections::BTreeSet<String> = [
+        DeviceOutcome::Connected,
+        DeviceOutcome::AlreadyConnected,
+        DeviceOutcome::Connecting,
+        DeviceOutcome::Detached,
+        DeviceOutcome::AlreadyDetached,
+        DeviceOutcome::PendingConfirmation,
+        DeviceOutcome::Disabled,
+        DeviceOutcome::NeedsOptIn,
+        DeviceOutcome::ManualDisconnect,
+        DeviceOutcome::ChangedIdentity,
+        DeviceOutcome::Unknown,
+        DeviceOutcome::Ambiguous,
+        DeviceOutcome::Unavailable,
+    ]
+    .into_iter()
+    .map(|outcome| serde_json::to_string(&outcome).unwrap())
+    .collect();
+    assert_eq!(outcomes.len(), 13);
+    for word in [
+        r#""connected""#,
+        r#""already_connected""#,
+        r#""connecting""#,
+        r#""detached""#,
+        r#""already_detached""#,
+        r#""pending_confirmation""#,
+        r#""disabled""#,
+        r#""needs_opt_in""#,
+        r#""manual_disconnect""#,
+        r#""changed_identity""#,
+        r#""unknown""#,
+        r#""ambiguous""#,
+        r#""unavailable""#,
+    ] {
+        assert!(outcomes.contains(word), "{word}");
+    }
+    let connected = DeviceReport {
+        requested: DeviceRequest::Connect,
+        outcome: DeviceOutcome::Connected,
+        label: Some("Lab".into()),
+        target: Some("alex@lab".into()),
+        host_id: Some("machine".into()),
+        account: Some("alex".into()),
+        state: Some(State::Live),
+        failure: None,
+        message: None,
+    };
+    let text = serde_json::to_string(&Response::Rex {
+        reply: serde_json::to_value(&connected).unwrap(),
+    })
+    .unwrap();
+    assert!(!text.contains("message"), "{text}");
+    assert!(!text.contains("failure"), "{text}");
+    assert!(text.contains(r#""requested":"connect""#), "{text}");
+    assert!(text.contains(r#""state":"live""#), "{text}");
+    // A report with no fields answers from what it has: the request that was
+    // made, what became of it, and nothing it could not observe.
+    assert_eq!(
+        serde_json::from_str::<DeviceReport>(r#"{"requested":"detach","outcome":"detached"}"#)
+            .unwrap(),
+        DeviceReport {
+            requested: DeviceRequest::Detach,
+            outcome: DeviceOutcome::Detached,
+            label: None,
+            target: None,
+            host_id: None,
+            account: None,
+            state: None,
+            failure: None,
+            message: None,
+        }
+    );
+    assert!(serde_json::from_str::<DeviceReport>(r#"{"outcome":"detached"}"#).is_err());
+    assert!(
+        serde_json::from_str::<DeviceReport>(
+            r#"{"requested":"detach","outcome":"detached","state":"open"}"#
+        )
+        .is_err()
+    );
+}

@@ -4,11 +4,21 @@ Date: 2026-12-30. Scope of the initial receipt below: PRD, design mockup and tas
 
 ## Current authorized status — 2026-12-30 check-in
 
-- **SD01 / #1862** and **SD02 / #1863** are **Ready for studies only**; the other 24 children remain **Icebox**; epic #1860 stays a **Backlog container**. **SD03 / #1864 waits on SD01.** No integration implementation is authorized.
+- **SD01 / #1862** and **SD02 / #1863** are **Ready for studies only**; the other 26 children remain **Icebox**; epic #1860 stays a **Backlog container**. **SD03 / #1864 waits on SD01.** No integration implementation is authorized.
 - Physical checks are an **operator-assisted hardware trial** on **Clint's Mac indigo**; the connected Stream Deck+ was verified **2026-12-30**. Access requires indigo and operator participation. SD02 may temporarily display synthetic fixtures through Decker with the operator and restore the prior display/profile; no live-session control or persistent profile changes. This handoff performs no hardware writes.
 - Mockup fictional named hosts and projects illustrate the **explicit opt-in display**, not the production default. The default uses privacy aliases and shows no real host, session or project labels; the approved silly names and visual layout remain in the opt-in view.
-- SD11 and SD23 dependency prose and SEQUENCE rows now include SD26, matching the dependency arrays (26 children — 5 S, 18 M, 3 L; 36 dependency edges).
-- Sources in this directory are canonical; the operator authorized the handoff commit and SD01/SD02 promotion. See Git history for the commit. The handoff is pushed for review as PR #1896 (docs only); no integration PR is open; the artifact source archive makes this handoff available to programmers.
+- SD11 and SD23 dependency prose and SEQUENCE rows now include SD26, matching the dependency arrays (28 children — 7 S, 18 M, 3 L; 38 dependency edges after the product-steward sweep above).
+- Sources in this directory are canonical; the operator authorized the handoff commit and SD01/SD02 promotion. See Git history for the commit. The handoff landed as PR #1896 (docs only) and the product-steward sync is PR #1907; no integration PR is open; the artifact source archive makes this handoff available to programmers.
+
+## Product-steward sweep — 2026-12-30
+
+An independent product-steward sweep (report-only) reviewed the 26-child set against the PRD, SEQUENCE, README, `tasks.json`, the GitHub issues, the crew board and the Spaceport repo conventions. The supervisor applied the accepted changes to the issues, the epic, the crew board and these files:
+
+- **Upstream links pinned in every child body.** The placeholder "Upstream issue/version links: unassigned" is replaced with the filed upstream issues ([decker#1](https://github.com/2389-research/decker/issues/1) D1, [decker#2](https://github.com/2389-research/decker/issues/2) D2, [decker#3](https://github.com/2389-research/decker/issues/3) D3, open, not accepted), per ticket: the acceptance gate for SD03/SD08/SD09/SD10/SD11/SD21/SD24/SD23, the static-versus-dynamic distinction for SD19/SD20, and "none in this ticket" for the rest.
+- **Repo-convention acceptance lines added** to SD02 (trial result artifact addendum), SD04 and SD05 (docs/cli.md "Adding a command" and i18n where a command is new), SD06 and SD25 (the full command deliverable set), SD11 (local-only/privacy audit per SD-R11 and a recorded product-owner accept/reject of phase 2), SD24 (troubleshooting + user-facing docs link) and SD26 (interactive mockup + before/after native captures before Ready).
+- **Epic #1860 governance added:** upstream status, promotion gates (G0/G1, who decides, evidence per gate), pause/stop criteria, scope guardrails (macOS Apple-silicon first, one deck, out-of-scope platforms and gestures), repo conventions and the board-as-source-of-truth status pointer.
+- **Two new Icebox children** from the sweep's expansions: [SD27 / #1898](https://github.com/2389-research/spaceport/issues/1898) (S, phase 1, depends SD01) — one shared privacy-safe sample-state fixture set; [SD28 / #1899](https://github.com/2389-research/spaceport/issues/1899) (S, phase 2, depends SD02) — interactive mockups for the six post-pilot deck views. Both have GitHub sub-issue and blocked-by links and crew cards g1898/g1899.
+- **Totals:** 28 children — SD01/SD02 Ready for studies only, 26 Icebox; 7 S / 18 M / 3 L; 38 dependency edges. No integration implementation is authorized. SD02's operator-assisted physical trial is recorded on #1863 and PR #1908 (mapping approved as designed, config restored); SD01 is in progress on card g1862.
 
 ## Physical-screen correction — 2026-12-30
 
@@ -23,7 +33,7 @@ Native PNG fixtures are attached to the design artifact. These images have not b
 - Browser checks pass at 320, 390, 740, 800 and 1440px: no body overflow, no clipped key contents, keyboard and stale guards retained. Four palette/fallback cases meet 4.5:1 for tested key/strip text. Physical device qualification is still pending.
 - Independent review found no P0/P1; follow-up notes addressed clipping, theme-safe danger ink, scroll discoverability, stale-appearance preview and mobile hit-area checks.
 - PRD SD-R14 requires the selected target's resolved app theme and already-enabled style, with readability overriding exact color matching.
-- Added [SD25 / #1890](https://github.com/2389-research/spaceport/issues/1890) and [SD26 / #1891](https://github.com/2389-research/spaceport/issues/1891), both M/Icebox. Pilot SD11 and optional identity SD23 now depend on SD26. Current total: **26 children — 5 S, 18 M, 3 L**; 36 dependency edges. The initial 24-ticket receipt below is historical.
+- Added [SD25 / #1890](https://github.com/2389-research/spaceport/issues/1890) and [SD26 / #1891](https://github.com/2389-research/spaceport/issues/1891), both M/Icebox. Pilot SD11 and optional identity SD23 now depend on SD26. Current total: **28 children — 7 S, 18 M, 3 L**; 38 dependency edges after the product-steward sweep above. The initial 24-ticket receipt below is historical.
 - [Light-theme large-control capture](https://artifacts.folk-fujita.ts.net/p/spaceport-stream-deck/@files/light-theme.png).
 
 ## Published

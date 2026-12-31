@@ -13,6 +13,8 @@ use gpui::AppContext as _;
 use gpui::Global;
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+mod link;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod propose;
 
 /// The destination a propose request names and the identity it expects it to
@@ -24,6 +26,8 @@ pub(super) struct Proposed {
     pub(super) expected_host_id: String,
     pub(super) label: String,
 }
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+pub(in crate::control::server) use link::waiting_link;
 #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
 pub(in crate::control::server) use propose::{
     catalog_answer, check_outcome, check_with, waiting_standing, waiting_verifying,
@@ -102,6 +106,9 @@ pub(super) fn serve(
                 ));
             }
         }
+        op @ (RexOp::ConnectDevice { .. } | RexOp::DetachDevice { .. }) => {
+            device_op(&call.caller, op, incoming, watches, cx)
+        }
         RexOp::Doctor { device, probe } => explain(device.as_deref(), probe, incoming, watches, cx),
         RexOp::Attention {
             query,
@@ -178,6 +185,34 @@ fn replied(reply: impl serde::Serialize, failed: &'static str) -> Response {
             Response::error(ErrorCode::Failed, failed)
         }
     }
+}
+
+/// One connect or detach request for a saved device, on the platforms that
+/// hold Rex at all; elsewhere it is refused like every other Rex operation.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn device_op(
+    caller: &Caller,
+    op: RexOp,
+    incoming: socket::Incoming,
+    watches: &mut Watches,
+    cx: &mut App,
+) {
+    link::op(caller, op, incoming, watches, cx);
+}
+
+/// Windows has no Rex device connection to open or end.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn device_op(
+    _caller: &Caller,
+    _op: RexOp,
+    incoming: socket::Incoming,
+    _watches: &mut Watches,
+    _cx: &mut App,
+) {
+    incoming.respond(Response::error(
+        ErrorCode::Unsupported,
+        "Rex observation is disabled",
+    ));
 }
 
 /// Windows has no Rex attention inbox, so there is nothing to list.

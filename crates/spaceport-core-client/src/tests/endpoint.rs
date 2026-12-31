@@ -101,7 +101,7 @@ fn an_explicit_socket_wins_over_config_and_defaults() {
 }
 
 /// A socket the user named, in the environment or the config, may forward a
-/// core on another machine, so the app never starts or restarts one there
+/// core on another machine, so the app never starts one there
 /// (decision D58). A session's own socket stays the app's to start.
 #[test]
 fn only_a_named_socket_is_explicit() {

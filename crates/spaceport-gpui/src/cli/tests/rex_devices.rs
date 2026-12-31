@@ -145,6 +145,69 @@ fn rex_device_propose_names_the_alias_label_and_expected_identity() {
 }
 
 #[test]
+fn rex_device_connect_and_detach_name_the_device_and_expected_identity() {
+    // A live connect or detach names one saved device and the identity it has
+    // to answer with; the options may come before or after the device.
+    let connect = ControlCommand::RexDevices(RexDevicesCommand::Connect {
+        device: "Lab".into(),
+        expected_account: "alex".into(),
+        expected_host_id: "machine".into(),
+    });
+    let detach = ControlCommand::RexDevices(RexDevicesCommand::Detach {
+        device: "Lab".into(),
+        expected_account: "alex".into(),
+        expected_host_id: "machine".into(),
+    });
+    for verb in ["connect", "detach"] {
+        let target = if verb == "connect" {
+            connect.clone()
+        } else {
+            detach.clone()
+        };
+        assert_eq!(
+            command(&[
+                "rex",
+                "devices",
+                verb,
+                "Lab",
+                "--expected-host-id",
+                "machine",
+                "--expected-account",
+                "alex",
+            ]),
+            target
+        );
+        assert_eq!(
+            command(&[
+                "rex",
+                "devices",
+                verb,
+                "--expected-host-id",
+                "machine",
+                "--expected-account",
+                "alex",
+                "Lab",
+            ]),
+            target
+        );
+        let invocation = parse(&[
+            "rex",
+            "devices",
+            verb,
+            "Lab",
+            "--expected-host-id",
+            "machine",
+            "--expected-account",
+            "alex",
+            "--json",
+        ])
+        .unwrap();
+        assert!(invocation.json);
+        assert_eq!(invocation.command, target);
+    }
+}
+
+#[test]
 fn rex_device_commands_refuse_what_they_cannot_read() {
     for (args, error) in [
         (
@@ -247,6 +310,77 @@ fn rex_device_commands_refuse_what_they_cannot_read() {
             },
         ),
     ] {
+        assert_eq!(parse(args).unwrap_err(), error, "{args:?}");
+    }
+}
+
+#[test]
+fn rex_device_connect_and_detach_refuse_what_they_cannot_read() {
+    let cases: [(&[&str], CliError); 6] = [
+        // A connect or detach names all three: the saved device and the
+        // identity it has to answer with.
+        (
+            &["rex", "devices", "connect", "Lab"],
+            CliError::MissingValue("--expected-host-id"),
+        ),
+        (
+            &[
+                "rex",
+                "devices",
+                "connect",
+                "Lab",
+                "--expected-host-id",
+                "machine",
+            ],
+            CliError::MissingValue("--expected-account"),
+        ),
+        (
+            &[
+                "rex",
+                "devices",
+                "connect",
+                "--expected-host-id",
+                "machine",
+                "--expected-account",
+                "alex",
+            ],
+            CliError::MissingArgument {
+                command: "rex",
+                what: "DEVICE",
+            },
+        ),
+        (
+            &["rex", "devices", "detach", "Lab"],
+            CliError::MissingValue("--expected-host-id"),
+        ),
+        (
+            &[
+                "rex",
+                "devices",
+                "detach",
+                "Lab",
+                "--expected-host-id",
+                "machine",
+            ],
+            CliError::MissingValue("--expected-account"),
+        ),
+        (
+            &[
+                "rex",
+                "devices",
+                "detach",
+                "--expected-host-id",
+                "machine",
+                "--expected-account",
+                "alex",
+            ],
+            CliError::MissingArgument {
+                command: "rex",
+                what: "DEVICE",
+            },
+        ),
+    ];
+    for (args, error) in cases {
         assert_eq!(parse(args).unwrap_err(), error, "{args:?}");
     }
 }
