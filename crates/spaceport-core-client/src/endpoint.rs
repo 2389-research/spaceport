@@ -18,7 +18,7 @@ pub struct Endpoint {
     /// The socket was named by `HC_SOCKET` or the config's `socket` rather
     /// than derived from the session, so it may forward a core on another
     /// machine. Attach-only under decision D58: the app joins a core there and
-    /// starts or restarts none.
+    /// starts none.
     pub explicit: bool,
 }
 

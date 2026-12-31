@@ -176,6 +176,9 @@ pub(crate) mod sprite;
 pub(crate) mod state;
 #[cfg(test)]
 mod tests;
+/// MT-02's governor diagnostic: the rung changes and frame costs a native trace
+/// reads, bounded and off unless that build asks for them (#1850).
+pub(crate) mod trace;
 /// Treatment 02's ticket: its geometry, die-cut atlas, deterministic barcode
 /// and painted body (#1380).
 pub(crate) mod waybill;

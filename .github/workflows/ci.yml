@@ -90,6 +90,23 @@ jobs:
             BASE="$HEAD_SHA~1"
           fi
           python3 scripts/release/check-commit-messages.py range "$BASE..$HEAD_SHA"
+      # A squash merge writes the pull request title as the commit subject, so a
+      # title over the limit turns main red after the merge instead of here. The
+      # range above checks the branch's commits, not the title the merge will
+      # use. Runs when the pull request is opened or pushed to; a title edited
+      # after the last push is still only caught on main, because this
+      # workflow's `pull_request` trigger does not include `edited`. Adding it
+      # here would re-run the whole matrix; a separate one-step workflow on that
+      # type could cover an edit cheaply, and is not done here.
+      - name: Check the pull request title the squash merge will use
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$TITLE" > "$RUNNER_TEMP/pull-request-title.txt"
+          python3 scripts/release/check-commit-messages.py message "$RUNNER_TEMP/pull-request-title.txt"
       # Runs here, not in `checks`, because a specification-only change is
       # Markdown and JSON and would skip the build and test jobs.
       - name: Check the Spaceport specification
@@ -111,6 +128,7 @@ jobs:
           python3 scripts/test_briefing_evaluation.py
           python3 scripts/test_briefing_pair_baseline.py
           python3 scripts/test_session_identity_pilot.py
+          python3 scripts/test_session_identity_traces.py
           PYTHONPATH=scripts python3 -m unittest scripts.test_rich_chat_native_input
           python3 -m unittest \
             scripts.test_vibes_fixtures \

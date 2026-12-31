@@ -8,6 +8,7 @@ use std::{
     fs, io,
     os::unix::fs::{DirBuilderExt, MetadataExt},
     path::{Path, PathBuf},
+    sync::{Arc, Weak},
 };
 
 mod verify;
@@ -328,11 +329,56 @@ pub(crate) fn readdress(target: &str, typed: &str) -> Result<Host, Error> {
 fn readdress_at(dir: &Path, target: &str, typed: &str) -> Result<Host, Error> {
     let saved = resolve_in(&load_from(dir)?, target)?;
     let address = address(typed)?;
-    let addressed = Host::new(&address, &saved.label, &verify::address(&address)?)?;
+    // A readdress has no parked request behind it, so it keeps its own ticket
+    // alive: the dial stops only with this call.
+    let ticket = Arc::new(());
+    let addressed = Host::new(
+        &address,
+        &saved.label,
+        &verify::address(&address, Arc::downgrade(&ticket))?,
+    )?;
     if !addressed.answers_like(&saved) {
         return Err(Error::Identity);
     }
     Ok(addressed)
+}
+
+/// Run on the background executor, before anything is written. An SSH alias a
+/// local caller proposed, verified over both SSH channels and bound to the
+/// server ID and account the caller expected. The alias must be an SSH
+/// target, and a different identity is refused; nothing is saved or
+/// installed here, because the person answers in the app's own Add Device
+/// dialog.
+pub(crate) fn proposed(
+    alias: &str,
+    label: &str,
+    expected_host_id: &str,
+    expected_account: &str,
+    ticket: Weak<()>,
+) -> Result<Host, Error> {
+    let target = address(alias)?;
+    if !matches!(Target::parse(&target), Some(Target::Ssh(_))) {
+        return Err(Error::Invalid);
+    }
+    let pin = verify::address(&target, ticket)?;
+    proposed_pin(&target, label, expected_host_id, expected_account, &pin)
+}
+
+/// The record a verified pin makes for a proposed target, or why it is not
+/// the one the caller expected. Kept apart from the dial so tests use the
+/// same comparison with a pin fixture.
+fn proposed_pin(
+    target: &str,
+    label: &str,
+    expected_host_id: &str,
+    expected_account: &str,
+    pin: &[u8],
+) -> Result<Host, Error> {
+    let host = Host::new(target, label, pin)?;
+    if host.host_id() != expected_host_id || host.account() != expected_account {
+        return Err(Error::Identity);
+    }
+    Ok(host)
 }
 
 /// Run on the background executor. The saved device a command line named by
@@ -343,7 +389,7 @@ pub(crate) fn resolve(device: &str) -> Result<Host, Error> {
     resolve_in(&load()?, device)
 }
 
-fn resolve_in(hosts: &[Host], device: &str) -> Result<Host, Error> {
+pub(crate) fn resolve_in(hosts: &[Host], device: &str) -> Result<Host, Error> {
     let mut matches = hosts
         .iter()
         .filter(|host| host.label == device || host.target == device);

@@ -1,8 +1,10 @@
 // ABOUTME: Start the catalog writes and connect attempts a Rex panel asks for.
 // ABOUTME: Order their answers, and let a test answer them itself.
 use super::presets;
+use super::propose::Checked;
 use super::{Devices, Host, hosts};
 use gpui::*;
+use std::sync::{Arc, Mutex};
 
 impl Devices {
     /// The number of the catalog write a panel is starting.
@@ -74,6 +76,54 @@ impl Devices {
     ) -> Task<T> {
         drop(job);
         cx.background_spawn(std::future::pending())
+    }
+
+    /// One proposal check on the background executor, whose answer the
+    /// parked request reads from `done`. A test answers it itself: nothing in
+    /// a test reads this machine's saved devices or dials an SSH alias.
+    #[cfg(not(test))]
+    pub(crate) fn start_propose_job(
+        &mut self,
+        job: impl Future<Output = Checked> + Send + 'static,
+        done: Arc<Mutex<Option<Checked>>>,
+        cx: &mut App,
+    ) -> Task<()> {
+        let _ = self;
+        cx.background_spawn(async move {
+            let checked = job.await;
+            if let Ok(mut slot) = done.lock() {
+                *slot = Some(checked);
+            }
+        })
+    }
+
+    /// The check is dropped unrun and waits for the answer a test gives.
+    #[cfg(test)]
+    pub(crate) fn start_propose_job(
+        &mut self,
+        job: impl Future<Output = Checked> + Send + 'static,
+        done: Arc<Mutex<Option<Checked>>>,
+        cx: &mut App,
+    ) -> Task<()> {
+        drop(job);
+        let (answer, wait) = futures_channel::oneshot::channel();
+        self.proposes.push(answer);
+        cx.background_spawn(async move {
+            let checked = wait
+                .await
+                .unwrap_or_else(|_| Checked::Unavailable("dropped".into()));
+            if let Ok(mut slot) = done.lock() {
+                *slot = Some(checked);
+            }
+        })
+    }
+
+    /// Answers the proposal check a request started, as the check would.
+    #[cfg(test)]
+    pub(crate) fn answer_propose(&mut self, checked: Checked) -> bool {
+        self.proposes
+            .pop()
+            .is_some_and(|answer| answer.send(checked).is_ok())
     }
 
     /// Answers the catalog job a panel started, as the catalog would. Answers

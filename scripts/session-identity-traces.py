@@ -25,6 +25,11 @@ observable here. `report.md` states those limits beside the table.
 Re-runnable flags: --conditions, --effects, --repeats, --seconds, --warmup,
 --out, --features, plus --binary, --herdr, --ambient-style, --screen,
 --keep-roots. With no --herdr, `herdr` is taken from PATH.
+
+Sampling is 1 Hz; an interval later than 1 s + 0.25 s fails the run instead of
+recording a catch-up sample. SIGTERM/SIGINT stop the run at the next safe point:
+cleanup blocks finish stopping the children this script started before the
+signal ends the run, and the exit code is 128 + the signal number.
 """
 
 from __future__ import annotations
@@ -43,6 +48,13 @@ import sys
 import time
 from pathlib import Path
 
+# The report renderer lives in a sibling module so each script stays under the
+# 1,000-line source ceiling; running this file directly already puts scripts/
+# on sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from session_identity_report import regenerate_report, write_outputs
+
 CLK_TCK = os.sysconf("SC_CLK_TCK")
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_BINARY = REPO_ROOT / "target-1384" / "release" / "spaceport"
@@ -51,6 +63,66 @@ LVP_ICD_CANDIDATES = (
     Path("/usr/share/vulkan/icd.d/lvp_icd.x86_64.json"),
     Path("/usr/share/vulkan/icd.d/lvp_icd.json"),
 )
+
+# Sampling is 1 Hz. A sample that arrives later than the target plus this
+# tolerance means the loop was starved; the run fails instead of recording a
+# catch-up sample that would misstate CPU per second.
+SAMPLE_INTERVAL_SECONDS = 1.0
+SAMPLE_TOLERANCE_SECONDS = 0.25
+
+class Terminated(Exception):
+    """A termination signal arrived; raising lets every finally block clean up."""
+
+    def __init__(self, signum):
+        super().__init__(f"terminated by signal {signum}")
+        self.signum = signum
+
+_pending_signal = None
+_cleanup_depth = 0
+
+class cleanup:
+    """Marks a cleanup block that a termination signal must not interrupt.
+
+    While the depth is above zero the signal handler records the signal and
+    returns; the caller checks take_pending_signal() after the last step has
+    run, so a signal cannot skip stopping the remaining children.
+    """
+
+    def __enter__(self):
+        global _cleanup_depth
+        _cleanup_depth += 1
+        return self
+
+    def __exit__(self, _exc_type, _exc, _tb):
+        global _cleanup_depth
+        _cleanup_depth -= 1
+        return False
+
+def take_pending_signal():
+    """Returns and clears the signal recorded since the last call."""
+    global _pending_signal
+    signum = _pending_signal
+    _pending_signal = None
+    return signum
+
+def install_signal_handlers():
+    """Route SIGTERM and SIGINT through the cleanup blocks."""
+    global _pending_signal
+    _pending_signal = None
+
+    def handler(signum, _frame):
+        global _pending_signal
+        if _pending_signal is None:
+            _pending_signal = signum
+        if _cleanup_depth == 0:
+            raise Terminated(_pending_signal)
+
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, handler)
+
+def sample_interval_exceeded(dt, tolerance=SAMPLE_TOLERANCE_SECONDS):
+    """True when a sampling interval ran past 1 s plus the allowed tolerance."""
+    return dt > SAMPLE_INTERVAL_SECONDS + tolerance
 
 # Condition -> (session_identity.enabled, treatment id). Treatment 1 Callsign,
 # 3 Orrery, 4 Sprite (04), chosen as the fourth condition — Silk (05) is also
@@ -242,20 +314,27 @@ def herdr_snapshot(herdr, env):
 
 def start_daemon(herdr, root, env, log_path):
     log = open(log_path, "wb")  # noqa: SIM115 — handed to Popen and closed with the daemon
+    proc = None
     daemon_env = dict(env)
     daemon_env["XDG_CONFIG_HOME"] = str(root / "server")
     daemon_env["XDG_STATE_HOME"] = str(root / "server" / "state")
-    proc = subprocess.Popen(
-        [str(herdr), "server"], env=daemon_env, cwd=root, stdin=subprocess.DEVNULL,
-        stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-    deadline = time.monotonic() + 20
-    socket = root / "a-client.sock"
-    while not socket.exists():
-        if proc.poll() is not None:
-            raise RuntimeError(f"herdr server exited early ({proc.returncode})")
-        if time.monotonic() >= deadline:
-            raise TimeoutError("herdr server did not create its client socket")
-        time.sleep(0.05)
+    try:
+        proc = subprocess.Popen(
+            [str(herdr), "server"], env=daemon_env, cwd=root, stdin=subprocess.DEVNULL,
+            stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        deadline = time.monotonic() + 20
+        socket = root / "a-client.sock"
+        while not socket.exists():
+            if proc.poll() is not None:
+                raise RuntimeError(f"herdr server exited early ({proc.returncode})")
+            if time.monotonic() >= deadline:
+                raise TimeoutError("herdr server did not create its client socket")
+            time.sleep(0.05)
+    except BaseException:
+        with cleanup():
+            terminate(proc)
+            log.close()
+        raise
     return proc, log
 
 def start_fake_agent(herdr, env, pane_id, pi):
@@ -297,21 +376,27 @@ def start_xvfb(screen, log_path):
     if not xvfb:
         raise RuntimeError("Xvfb is not installed")
     log = open(log_path, "wb")  # noqa: SIM115 — handed to Popen and closed with Xvfb
-    proc = subprocess.Popen(
-        [xvfb, "-displayfd", "1", "-screen", "0", screen, "-dpi", "96",
-         "-nolisten", "tcp", "-noreset", "-ac"],
-        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=log, start_new_session=True)
-    import select
+    proc = None
+    try:
+        proc = subprocess.Popen(
+            [xvfb, "-displayfd", "1", "-screen", "0", screen, "-dpi", "96",
+             "-nolisten", "tcp", "-noreset", "-ac"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=log, start_new_session=True)
+        import select
 
-    ready, _, _ = select.select([proc.stdout], [], [], 15)
-    if not ready:
-        terminate(proc)
-        raise TimeoutError("Xvfb did not report a display number")
-    line = proc.stdout.readline().decode().strip()
-    if not line:
-        terminate(proc)
-        raise RuntimeError("Xvfb exited before reporting a display number")
-    return proc, log, int(line)
+        ready, _, _ = select.select([proc.stdout], [], [], 15)
+        if not ready:
+            raise TimeoutError("Xvfb did not report a display number")
+        line = proc.stdout.readline().decode().strip()
+        if not line:
+            raise RuntimeError("Xvfb exited before reporting a display number")
+        display = int(line)
+    except BaseException:
+        with cleanup():
+            terminate(proc)
+            log.close()
+        raise
+    return proc, log, display
 
 def display_env(display):
     return {"PATH": "/usr/bin:/bin", "DISPLAY": f":{display}"}
@@ -464,6 +549,14 @@ def terminate(proc, timeout=5):
             proc.wait(timeout=3)
     return proc.returncode
 
+def _argv_has_marker(pid, marker):
+    """True when one argv element of `pid` is exactly the stub pi path."""
+    try:
+        raw = Path(f"/proc/{pid}/cmdline").read_bytes()
+    except OSError:
+        return False
+    return any(part.decode(errors="replace") == marker for part in raw.split(b"\0") if part)
+
 def kill_pi_children(pi_path):
     """Stops only the stub pi this run started, matched by its exact path."""
     marker = str(pi_path)
@@ -471,19 +564,18 @@ def kill_pi_children(pi_path):
     for entry in Path("/proc").iterdir():
         if not entry.name.isdigit() or int(entry.name) == os.getpid():
             continue
-        try:
-            cmdline = (entry / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
-        except OSError:
+        if not _argv_has_marker(entry.name, marker):
             continue
-        if marker in cmdline:
-            try:
-                os.kill(int(entry.name), signal.SIGTERM)
-                killed.append(int(entry.name))
-            except ProcessLookupError:
-                pass
+        try:
+            os.kill(int(entry.name), signal.SIGTERM)
+            killed.append(int(entry.name))
+        except ProcessLookupError:
+            pass
     if killed:
         time.sleep(0.3)
         for pid in killed:
+            if not _argv_has_marker(pid, marker):
+                continue
             try:
                 os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
@@ -501,9 +593,14 @@ def sample_run(pid, seconds):
         if target > now:
             time.sleep(target - now)
         now = time.monotonic()
+        dt = now - prev_wall
+        if sample_interval_exceeded(dt):
+            raise RuntimeError(
+                f"missed sampling interval at t={index}: {dt:.3f} s exceeded "
+                f"{SAMPLE_INTERVAL_SECONDS:.1f} s + {SAMPLE_TOLERANCE_SECONDS:.2f} s"
+            )
         ticks, stat_threads = read_ticks(pid)
         rss_kb, status_threads = read_status(pid)
-        dt = now - prev_wall
         cpu_ms = (ticks - prev_ticks) * 1000.0 / CLK_TCK
         cpu_percent = cpu_ms / (dt * 1000.0) * 100.0
         samples.append({
@@ -576,7 +673,11 @@ def run_condition(args, herdr, binary, display, out, condition, effects, repeat,
         record["pid"] = app.pid
         window = find_window(display, app.pid, app, app_log)
         record["window_id"] = window
-        record["window_focused"] = focus_window(display, window)
+        focused = focus_window(display, window)
+        record["window_focused"] = focused
+        if not focused:
+            raise RuntimeError(
+                f"the spaceport window never took focus; log: {app_log_tail(app_log)}")
         time.sleep(1.0)
         geometry = window_geometry(display, window)
         record["window_geometry"] = geometry
@@ -608,268 +709,49 @@ def run_condition(args, herdr, binary, display, out, condition, effects, repeat,
         log_handle.close()
         record["ended_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         record["loadavg_at_end"] = Path("/proc/loadavg").read_text().strip()
+    except Terminated as error:
+        take_pending_signal()
+        record["status"] = "failed"
+        record["error"] = f"Terminated: {error}"
+        record["terminated_signal"] = error.signum
     except Exception as error:  # noqa: BLE001 - recorded per run, raised at the end
         record["status"] = "failed"
         record["error"] = f"{type(error).__name__}: {error}"
-        try:
-            logs = out / "logs"
-            logs.mkdir(parents=True, exist_ok=True)
-            for name, path in (("app", root / "app.log"), ("herdr", root / "server.log")):
-                if path.is_file():
-                    shutil.copyfile(path, logs / f"{replay}-{name}.log")
-        except OSError:
-            pass
     finally:
-        if app is not None:
-            record["app_exit_code"] = terminate(app)
-            if record.get("app_exit_code") is not None:
-                record.setdefault("app_stopped_with", record["app_exit_code"])
-        if daemon is not None:
-            terminate(daemon)
-        if pi is not None:
-            kill_pi_children(pi)
-        if daemon_log is not None:
-            daemon_log.close()
-        if log_handle is not None:
-            log_handle.close()
-        if not args.keep_roots:
-            shutil.rmtree(root, ignore_errors=True)
-        else:
-            record["root"] = str(root)
+        with cleanup():
+            if app is not None:
+                record["app_exit_code"] = terminate(app)
+                if record.get("app_exit_code") is not None:
+                    record.setdefault("app_stopped_with", record["app_exit_code"])
+            if daemon is not None:
+                terminate(daemon)
+            if pi is not None:
+                kill_pi_children(pi)
+            if daemon_log is not None:
+                daemon_log.close()
+            if log_handle is not None:
+                log_handle.close()
+            # A signal deferred during this cleanup still marks the run failed
+            # below, so keep its logs too.
+            if record["status"] != "ok" or _pending_signal is not None:
+                try:
+                    logs = out / "logs"
+                    logs.mkdir(parents=True, exist_ok=True)
+                    for name, path in (("app", root / "app.log"), ("herdr", root / "server.log")):
+                        if path.is_file():
+                            shutil.copyfile(path, logs / f"{replay}-{name}.log")
+                except OSError:
+                    pass
+            if not args.keep_roots:
+                shutil.rmtree(root, ignore_errors=True)
+            else:
+                record["root"] = str(root)
+        pending = take_pending_signal()
+        if pending is not None:
+            record["status"] = "failed"
+            record["error"] = f"Terminated: terminated by signal {pending}"
+            record["terminated_signal"] = pending
     return record
-
-def aggregate(runs, effects, condition):
-    group = [r for r in runs if r["effects"] == effects and r["condition"] == condition and r["status"] == "ok"]
-    samples = [s for run in group for s in run.get("samples", [])]
-    if not samples:
-        return None
-    cpu = [s["cpu_percent_of_one_core"] for s in samples]
-    ms = [s["cpu_ms"] for s in samples]
-    rss = [s["rss_kb"] for s in samples if s["rss_kb"] is not None]
-    threads = [s["threads"] for s in samples if s["threads"] is not None]
-    return {
-        "runs": len(group), "samples": len(samples),
-        "mean_cpu_percent": statistics.mean(cpu), "median_cpu_percent": statistics.median(cpu),
-        "mean_cpu_ms_per_s": statistics.mean(ms), "median_cpu_ms_per_s": statistics.median(ms),
-        "median_rss_kb": statistics.median(rss) if rss else None,
-        "median_threads": statistics.median(threads) if threads else None,
-    }
-
-def fmt(value, digits=2, suffix=""):
-    if value is None:
-        return "—"
-    return f"{value:.{digits}f}{suffix}"
-
-def build_report(meta):
-    runs, host, trace, matrix = meta["runs"], meta["host"], meta["trace_display"], meta["matrix"]
-    desktop = host.get("host_desktop_display")
-    desktop_text = " | ".join(
-        line.strip() for line in desktop["outputs"].splitlines()[:8]
-    ) if desktop else "not queried"
-    ok_runs = sum(1 for r in runs if r["status"] == "ok")
-    focused = sum(1 for r in runs if r.get("window_focused"))
-    moving = sum(1 for r in runs if r.get("moving_transcript_verified"))
-    working_end = sum(
-        1 for r in runs if (r.get("agent") or {}).get("status_at_end") == "working"
-    )
-    memory = f"{host['memory_total_kb'] / 1024 / 1024:.1f} GiB" if host.get("memory_total_kb") else "—"
-    features = meta.get("cargo_features") or ""
-    feature_line = f"- Features: `{features}`" if features else "- Features: —"
-    drift_means = [
-        f"{run['summary']['mean_cpu_percent']:.2f}"
-        for run in runs
-        if run["condition"] == "orrery" and run["effects"] == "off" and run.get("summary")
-    ]
-    drift_text = " → ".join(drift_means) if drift_means else "not recorded"
-    lines = [
-        "# Session identity MT-02 — Linux process-cost trace",
-        "",
-        f"Generated {meta['generated_at']} by `scripts/session-identity-traces.py`.",
-        "",
-        "**What this is:** a Linux whole-process cost trace for issue #1384. The repository's native",
-        "`--performance-test` harness refuses Linux and `Window::render_to_image()` is unimplemented",
-        "there, so this measures the `spaceport` GUI process's CPU time (`utime+stime` from",
-        "`/proc/<pid>/stat`), VmRSS and thread count at 1 Hz. It is **not** a per-frame, GPU, or",
-        "input-latency measurement and it does not observe the MT-02 governor's `Level`.",
-        "",
-        "## Metadata",
-        "",
-        f"- Commit: `{meta['commit']}` (branch `{meta['branch']}`), built at {meta['build_profile']}",
-        f"- Started: `{meta.get('started_at') or '—'}`; report generated: `{meta['generated_at']}`",
-        f"- Binary: `{meta['binary']['path']}` (sha256 `{meta['binary']['sha256']}`)",
-        f"- Build info: `{meta['binary']['build_info'].replace(chr(10), '; ')}`",
-        feature_line,
-        f"- CPU: {host['cpu_model']} ({host['cpu_threads']} logical threads); memory {memory}",
-        f"- Kernel/OS: {host['kernel']}; {host['os']}",
-        f"- GPU: {host['gpu'] or '—'}; monospace font: {host['monospace_font'] or '—'}",
-        f"- Load average at trace start: {host.get('loadavg_at_start') or '—'}",
-        f"- Host desktop (niri, not the trace display): {desktop_text}",
-        (
-            f"- Trace display: {trace['server']} {trace['screen']} 24-bit, "
-            f"scale {trace['scale']}, "
-            f"refresh {trace['refresh_hz'] or 'none (Xvfb virtual, no vsync)'}"
-        ),
-        f"- Vulkan driver: `{trace['vk_driver_files']}` (lavapipe, software)",
-        (
-            f"- Matrix: conditions {matrix['conditions']}; effects {matrix['effects']} "
-            f"(on style `{matrix['ambient_style_for_on']}`); repeats {matrix['repeats']}; "
-            f"warm-up {matrix['warmup_seconds']} s; sample {matrix['sample_seconds']} s"
-        ),
-        (
-            "- Condition choice: Sprite (04), chosen as the fourth condition — Silk (05) is "
-            "also implemented and was not traced in this run"
-        ),
-        f"- Runs recorded: {len(runs)}; ok: {ok_runs}",
-        (
-            f"- Verification: window focused {focused}/{len(runs)}; moving transcript "
-            f"{moving}/{len(runs)}; agent Working at sample end {working_end}/{len(runs)}"
-        ),
-        "",
-        "## Method",
-        "",
-        "Each run used a fresh throwaway root under `/tmp/1384-trace-*` for `HOME`, `XDG_*`, the",
-        "disposable Herdr config/socket, and a stub `pi` executable.",
-        "",
-        "```sh",
-        "# 1. Disposable Herdr daemon",
-        "HOME=$ROOT/home XDG_CONFIG_HOME=$ROOT/config HERDR_CONFIG_PATH=$ROOT/config.toml \\",
-        "  HERDR_SOCKET_PATH=$ROOT/a.sock HERDR_CLIENT_SOCKET_PATH=$ROOT/a-client.sock \\",
-        "  PATH=$ROOT/bin:/usr/bin:/bin herdr server",
-        "herdr pane run w1:p1 $ROOT/bin/pi   # prints Working... + test lines every 0.2 s",
-        "",
-        "# 2. Xvfb + Spaceport GUI",
-        "Xvfb -displayfd 1 -screen 0 " + trace["screen"] + " -dpi 96 -nolisten tcp -noreset -ac",
-        "DISPLAY=:N VK_DRIVER_FILES=" + trace["vk_driver_files"] + " \\",
-        "  HOME=$ROOT/home XDG_CONFIG_HOME=$ROOT/config ... \\",
-        "  target-1384/release/spaceport --socket $ROOT/a-client.sock",
-        "```",
-        "",
-        "`config.local.toml` under the throwaway root set `[session_identity]`",
-        "`enabled`/`treatment`/`motion = \"system\"` and `[sidebar] ambient`.",
-        "After the window appeared and was focused with `xdotool windowfocus`, two root screenshots",
-        "0.5 s apart had to differ (moving busy transcript) before warm-up. Each run then recorded",
-        "`/proc/<pid>/stat` and `/proc/<pid>/status` once a second, captured a 420x140 corner crop",
-        "and (first repeat) an 800 px full-window frame, and terminated only its own children.",
-        "",
-        "## Results",
-        "",
-        "CPU is percent of one core (100% = 1000 ms/s; the GUI is multi-threaded, so it can exceed",
-        "100%). Each row aggregates the 1 Hz samples of every completed repeat in that group.",
-        "",
-    ]
-    for effect in matrix["effects"]:
-        lines += [
-            f"### Sidebar ambient effects: {effect}",
-            "",
-            (
-                "| Condition | Runs | Samples | Mean CPU % | Median CPU % | Δ mean vs off (pp) | "
-                "Δ median vs off (pp) | Mean CPU ms/s | RSS median MiB | Threads median |"
-            ),
-            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
-        ]
-        baseline = aggregate(runs, effect, "off")
-        for condition in matrix["conditions"]:
-            agg = aggregate(runs, effect, condition)
-            if agg is None:
-                continue
-            delta_mean = delta_median = None
-            if baseline is not None and condition != "off":
-                delta_mean = agg["mean_cpu_percent"] - baseline["mean_cpu_percent"]
-                delta_median = agg["median_cpu_percent"] - baseline["median_cpu_percent"]
-            rss_mib = fmt(agg["median_rss_kb"] / 1024) if agg["median_rss_kb"] else "—"
-            lines.append(
-                f"| {condition} | {agg['runs']} | {agg['samples']} | "
-                f"{fmt(agg['mean_cpu_percent'])} | {fmt(agg['median_cpu_percent'])} | "
-                f"{fmt(delta_mean)} | {fmt(delta_median)} | {fmt(agg['mean_cpu_ms_per_s'])} | "
-                f"{rss_mib} | {fmt(agg['median_threads'], 1)} |"
-            )
-        lines.append("")
-    lines += [
-        "### Per-run summary",
-        "",
-        "| Condition | Effects | Repeat | Status | Mean CPU % | Median CPU % | RSS median MiB | Threads median |",
-        "| --- | --- | ---: | --- | ---: | ---: | ---: | ---: |",
-    ]
-    for run in runs:
-        summary = run.get("summary") or {}
-        rss_mib = fmt(summary["median_rss_kb"] / 1024) if summary.get("median_rss_kb") else "—"
-        lines.append(
-            f"| {run['condition']} | {run['effects']} | {run['repeat']} | {run['status']} | "
-            f"{fmt(summary.get('mean_cpu_percent'))} | {fmt(summary.get('median_cpu_percent'))} | "
-            f"{rss_mib} | {fmt(summary.get('median_threads'), 1)} |"
-        )
-    lines += [
-        "",
-        "## Evidence images",
-        "",
-        "Every run's 420x140 corner crop is `screenshots/<condition>-<effects>-r<repeat>-corner.png`;",
-        "the first repeat of each condition/effects pair also has an 800 px full-window frame named",
-        "`screenshots/<condition>-<effects>-full.png`. Paths are in `traces.json`.",
-        "`verification/animation-check.md`, when present, records a one-off focused Working",
-        "check that Orrery and Sprite art moved between two crops 0.5 s apart while Callsign did not.",
-        "",
-        "## What was NOT measured, and why",
-        "",
-        "- **Frame paint p50/p95, per-frame budgets, GPU cost and input-to-present latency:** the native",
-        "  `--performance-test` driver refuses Linux (`UnsupportedPerformancePlatform` in",
-        "  `crates/spaceport-gpui/src/cli.rs`), `tests/performance_gui.rs` is macOS/Windows-only, and",
-        "  `Window::render_to_image()` is unimplemented on Linux. `magick import` captures pixels but",
-        "  gives no frame timing. Process CPU is not a per-frame budget and must not be read as one.",
-        "- **Governor `Level` telemetry:** the MT-02 rungs (`Full`, `NoTrail`, `SlowCadence`, `Frozen`,",
-        "  `Opaque`) are not emitted by the live binary. `identity_level()` is `#[cfg(test)]` only and",
-        "  `Governor::observe` writes no log/counter. Unit and window governor tests are the only Level",
-        "  evidence; this trace cannot say which rung was active.",
-        "- **Hardware GPU / real display:** this trace ran under Xvfb at scale 1.0 with lavapipe",
-        "  software Vulkan and no compositor vsync, not on the host's Intel Iris Xe / niri",
-        "  2160x1350@59.744 Hz logical 1440x900 scale 1.5 desktop. The host desktop was queried for",
-        "  metadata only and not used for the runs.",
-        "- **Real agent session:** the Working focused agent is a stub `pi` script in a disposable",
-        "  daemon printing `Working...` plus synthetic test lines every 0.2 s. It makes the focused",
-        "  pane animate and keeps the transcript busy, but it is not a real coding-agent session or",
-        "  its tool workload.",
-        "- **Attribution inside the process:** whole-process CPU includes terminal painting, sidebar",
-        "  rows, ambient effects, identity art, daemon-event handling and diagnostics. Deltas against",
-        "  the same-effects `off` row are whole-process deltas, not the badge's isolated cost.",
-        "- **Statistical strength and shared-machine noise:** three 60 s repeats per cell on one",
-        "  busy developer machine is a rough comparison, not a confidence interval or a cross-machine",
-        "  guarantee. The host carried other desktop and agent workloads (load average at start is",
-        "  recorded above), and repeat-to-repeat spread reached tens of percentage points of one",
-        f"  core (Orrery/off run means: {drift_text}%). The run order was fixed (effects → conditions →",
-        "  repeats), not interleaved or randomised, so per-cell drift is possible. A single negative delta",
-        "  (Callsign with effects on) is noise, not a saving; trust only large, repeatable differences.",
-        "- **Screenshots as evidence:** the corner and full frames show the window, badge and moving",
-        "  transcript existed per condition; they are not automated pixel diffs or a treatment",
-        "  recognition test.",
-        "",
-        "## What a native macOS/Windows or GPU runner still needs",
-        "",
-        "For the PRD §24 MT-02 rows this trace cannot produce:",
-        "",
-        "- A native perf fixture that drives the real identity treatments and sidebar ambient effects",
-        "  through the existing AppKit/Win32 event adapters and reports CPU paint p50/p95 per frame",
-        "  next to GPU/present cost.",
-        "- A Linux-capable frame-timing or `render_to_image()` path (or a macOS/Windows runner with",
-        "  the real GPU and display) for frame, GPU and input-to-present latency rows.",
-        "- Live governor `Level` observability (a debug-only log or counter around `Governor::observe`)",
-        "  so the degradation order can be observed under real load, not only in unit/window tests.",
-        "- A real display/scale/refresh and hardware GPU run (on tinyboi's niri session or another",
-        "  desk) so scale 1.5, 59.744 Hz and the Intel GPU are represented in the evidence.",
-        "",
-    ]
-    return "\n".join(lines) + "\n"
-
-def write_outputs(out, meta):
-    meta["generated_at"] = utc_now()
-    (out / "traces.json").write_text(json.dumps(meta, indent=2) + "\n")
-    (out / "report.md").write_text(build_report(meta))
-
-def regenerate_report(traces_path, out_path):
-    meta = json.loads(Path(traces_path).read_text())
-    meta["generated_at"] = utc_now()
-    out = Path(out_path)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(build_report(meta))
-    return meta["generated_at"]
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
@@ -947,46 +829,66 @@ def main(argv=None):
         },
         "runs": [],
     }
+    install_signal_handlers()
     xvfb = None
     xvfb_log = None
+    exit_code = 0
+    written_runs = 0
     try:
         xvfb, xvfb_log, display = start_xvfb(args.screen, out / "xvfb.log")
         print(f"trace display: Xvfb :{display} {args.screen}", flush=True)
-        index = 0
-        for effect in effects:
-            for condition in conditions:
-                for repeat in range(1, args.repeats + 1):
-                    index += 1
-                    replay = f"{condition}-{effect}-r{repeat}"
-                    print(
-                        f"[{index}] {replay}: warmup {args.warmup}s, sample {args.seconds}s ...",
-                        flush=True,
-                    )
-                    record = run_condition(
-                        args, herdr, binary, display, out, condition, effect, repeat, index
-                    )
-                    meta["runs"].append(record)
-                    if record["status"] == "failed":
-                        print(f"[{index}] FAILED: {record.get('error')}", flush=True)
-                        write_outputs(out, meta)
-                        return 1
-                    summary = record["summary"]
-                    print(
-                        f"[{index}] {replay}: mean {summary['mean_cpu_percent']:.2f}% "
-                        f"median {summary['median_cpu_percent']:.2f}% RSS "
-                        f"{summary['median_rss_kb'] / 1024:.1f} MiB threads "
-                        f"{summary['median_threads']:.0f}",
-                        flush=True,
-                    )
-                    write_outputs(out, meta)
+        matrix = [(effect, condition, repeat)
+                  for effect in effects
+                  for condition in conditions
+                  for repeat in range(1, args.repeats + 1)]
+        for index, (effect, condition, repeat) in enumerate(matrix, 1):
+            replay = f"{condition}-{effect}-r{repeat}"
+            print(
+                f"[{index}] {replay}: warmup {args.warmup}s, sample {args.seconds}s ...",
+                flush=True,
+            )
+            record = run_condition(
+                args, herdr, binary, display, out, condition, effect, repeat, index
+            )
+            meta["runs"].append(record)
+            if record["status"] == "failed":
+                print(f"[{index}] FAILED: {record.get('error')}", flush=True)
+                signal_number = record.get("terminated_signal")
+                exit_code = 128 + signal_number if signal_number else 1
+                break
+            summary = record["summary"]
+            print(
+                f"[{index}] {replay}: mean {summary['mean_cpu_percent']:.2f}% "
+                f"median {summary['median_cpu_percent']:.2f}% RSS "
+                f"{summary['median_rss_kb'] / 1024:.1f} MiB threads "
+                f"{summary['median_threads']:.0f}",
+                flush=True,
+            )
+            write_outputs(out, meta)
+            written_runs = len(meta["runs"])
+    except Terminated as error:
+        take_pending_signal()
+        print(f"terminated by signal {error.signum}", flush=True)
+        if exit_code == 0:
+            exit_code = 128 + error.signum
     finally:
-        if xvfb is not None:
-            terminate(xvfb)
-        if xvfb_log is not None:
-            xvfb_log.close()
-    write_outputs(out, meta)
-    print(f"wrote {out / 'traces.json'} and {out / 'report.md'}", flush=True)
-    return 0
+        with cleanup():
+            if xvfb is not None:
+                terminate(xvfb)
+            if xvfb_log is not None:
+                xvfb_log.close()
+        pending = take_pending_signal()
+        if pending is not None and exit_code == 0:
+            exit_code = 128 + pending
+        if exit_code != 0 or written_runs != len(meta["runs"]):
+            try:
+                write_outputs(out, meta)
+            except Terminated as error:
+                if exit_code == 0:
+                    exit_code = 128 + error.signum
+    if exit_code == 0:
+        print(f"wrote {out / 'traces.json'} and {out / 'report.md'}", flush=True)
+    return exit_code
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
 use super::*;
 use crate::device_tags::{MAX_TAG_CHARS, MAX_TAGS};
 use control::{
-    AppOp, BriefingOp, ConfigCommand, ControlCommand, Cursor, FontSize, HostOp, Invocation,
-    RexDevicesCommand, RexOp, Size, Switch, TabOp, UiOp, WaitFor, WindowOp, WorkOp, WorkspaceOp,
+    AppOp, BriefingOp, ConfigCommand, ControlCommand, Cursor, FontSize, HostOp, Invocation, RexOp,
+    Size, Switch, TabOp, UiOp, WaitFor, WindowOp, WorkOp, WorkspaceOp,
 };
 
 fn parse(args: &[&str]) -> Result<Invocation, CliError> {
@@ -839,145 +839,6 @@ fn rex_preset_layout_options_refuse_a_mismatch() {
         (
             &["rex", "preset", "add", "x"],
             CliError::MissingValue("--device"),
-        ),
-    ] {
-        assert_eq!(parse(args).unwrap_err(), error, "{args:?}");
-    }
-}
-
-#[test]
-fn rex_device_commands_name_one_saved_device_each() {
-    assert_eq!(
-        command(&["rex", "devices"]),
-        ControlCommand::RexDevices(RexDevicesCommand::List)
-    );
-    assert_eq!(
-        command(&["rex", "devices", "list"]),
-        ControlCommand::RexDevices(RexDevicesCommand::List)
-    );
-    assert_eq!(
-        command(&["rex", "devices", "show", "Lab"]),
-        ControlCommand::RexDevices(RexDevicesCommand::Show {
-            device: "Lab".into()
-        })
-    );
-    // A name is one argument, so a rename takes the words it was quoted into.
-    assert_eq!(
-        command(&["rex", "devices", "rename", "alex@lab", "Test bench"]),
-        ControlCommand::RexDevices(RexDevicesCommand::Rename {
-            device: "alex@lab".into(),
-            label: "Test bench".into(),
-        })
-    );
-    assert_eq!(
-        command(&["rex", "devices", "forget", "Lab"]),
-        ControlCommand::RexDevices(RexDevicesCommand::Forget {
-            device: "Lab".into()
-        })
-    );
-    assert_eq!(
-        command(&["rex", "devices", "automatic", "Lab", "on"]),
-        ControlCommand::RexDevices(RexDevicesCommand::Automatic {
-            device: "Lab".into(),
-            on: true,
-        })
-    );
-    assert_eq!(
-        command(&["rex", "devices", "automatic", "Lab", "off"]),
-        ControlCommand::RexDevices(RexDevicesCommand::Automatic {
-            device: "Lab".into(),
-            on: false,
-        })
-    );
-    assert_eq!(
-        command(&["rex", "devices", "move", "Lab", "down"]),
-        ControlCommand::RexDevices(RexDevicesCommand::Move {
-            device: "Lab".into(),
-            up: false,
-        })
-    );
-    assert_eq!(
-        command(&["rex", "devices", "disable", "Lab"]),
-        ControlCommand::RexDevices(RexDevicesCommand::Disable {
-            device: "Lab".into()
-        })
-    );
-    assert_eq!(
-        command(&["rex", "devices", "enable", "Lab"]),
-        ControlCommand::RexDevices(RexDevicesCommand::Enable {
-            device: "Lab".into()
-        })
-    );
-    assert_eq!(
-        command(&["rex", "devices", "readdress", "Lab", "alex@bench"]),
-        ControlCommand::RexDevices(RexDevicesCommand::Readdress {
-            address: "alex@bench".into(),
-            device: "Lab".into(),
-        })
-    );
-}
-
-#[test]
-fn rex_device_commands_refuse_what_they_cannot_read() {
-    for (args, error) in [
-        (
-            &["rex", "devices", "show"][..],
-            CliError::MissingArgument {
-                command: "rex",
-                what: "DEVICE",
-            },
-        ),
-        (
-            &["rex", "devices", "rename", "Lab"],
-            CliError::MissingArgument {
-                command: "rex",
-                what: "NAME",
-            },
-        ),
-        // A preference is set, never toggled: a caller that does not say which
-        // way it wants leaves the saved device alone.
-        (
-            &["rex", "devices", "automatic", "Lab", "toggle"],
-            CliError::InvalidValue("on|off"),
-        ),
-        (
-            &["rex", "devices", "automatic", "Lab"],
-            CliError::MissingArgument {
-                command: "rex",
-                what: "on|off",
-            },
-        ),
-        (
-            &["rex", "devices", "move", "Lab", "sideways"],
-            CliError::InvalidValue("up|down"),
-        ),
-        (
-            &["rex", "devices", "remove", "Lab"],
-            CliError::UnknownCommand {
-                family: "rex devices",
-                command: "remove".into(),
-            },
-        ),
-        (
-            &["rex", "devices", "disable"],
-            CliError::MissingArgument {
-                command: "rex",
-                what: "DEVICE",
-            },
-        ),
-        (
-            &["rex", "devices", "enable"],
-            CliError::MissingArgument {
-                command: "rex",
-                what: "DEVICE",
-            },
-        ),
-        (
-            &["rex", "devices", "readdress", "Lab"],
-            CliError::MissingArgument {
-                command: "rex",
-                what: "ADDRESS",
-            },
         ),
     ] {
         assert_eq!(parse(args).unwrap_err(), error, "{args:?}");

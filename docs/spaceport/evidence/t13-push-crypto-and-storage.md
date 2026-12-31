@@ -1,6 +1,11 @@
 # T13 push pairing, key custody and revocation — protocol sketch
 
-**Status: draft for the D76 protocol review. No reviewer is named yet.**
+**Status: the independent D76 protocol review
+([verdict](https://github.com/2389-research/spaceport/issues/592#issuecomment-8231046357),
+`douglas.r.sutton`) approved this sketch with seven required clarifications and
+four added vectors. Those clarifications, the vectors and the reviewer's
+verdicts are folded in below; no reviewer re-verification of the fold is
+claimed, and the §13 decisions stay open until the owner assigns them.**
 Nothing here is implemented, deployed or proved. The sketch serves gap
 **G-PUSH-CRYPTO** under task T13, requirement SP-027, decision D76 and
 [the G-PUSH-CRYPTO record](../plan/gaps.json) — issue
@@ -70,12 +75,19 @@ Every key has one purpose and one owner. No key is reused for a second purpose.
 | Phone signing key, Ed25519 | Phone, at pairing | The life of the pair | Signs the phone's relay requests, token writes and self-retire. Its public key is pinned by the desktop and registered with the relay. |
 | Desktop key-agreement key, X25519 | Desktop, at pair creation | The life of the pair | HPKE recipient static key. Its fingerprint is in the QR. Rotated only by re-pairing. |
 | Phone key-agreement key, X25519 | Phone, per pairing attempt | One pairing attempt | HPKE sender key. Never reused across pairings. |
-| Publisher content key, 32 bytes | Both sides, derived by HKDF from the HPKE export | The life of the epoch | Seals envelopes the phone opens. |
-| Receiver control key, 32 bytes | Both sides, derived by HKDF from the HPKE export | The life of the epoch | Seals the phone's own small control objects. |
+| Publisher content key, 32 bytes | Both sides, derived per epoch by HKDF-SHA256 from the HPKE export (§3 below) | The life of the epoch | Seals envelopes the phone opens. |
+| Receiver control key, 32 bytes | Both sides, derived per epoch by HKDF-SHA256 from the HPKE export (§3 below) | The life of the epoch | Seals the phone's own small control objects. |
 
 Key separation is by purpose, by lifetime and by signer. The signing keys never
 encrypt, the content keys never sign, and the pairing secret never outlives the
 ceremony. Editing the document later must not merge them.
+
+The epoch keys are derived per epoch, not once for the pair:
+`content_key(n) = HKDF-SHA256(export, info = "spaceport-push/v1/content" || epoch_be)`
+and `control_key(n) = HKDF-SHA256(export, info = "spaceport-push/v1/control" || epoch_be)`,
+where `epoch_be` is the epoch number as a big-endian `u64`. Both labels are
+distinct from the pairing and confirmation labels in §5, so an epoch key is
+never also a pairing key.
 
 `pair_id` is 16 random bytes chosen by the desktop. It names the pair on the
 relay and in every envelope. It is not a secret, but the relay only ever sees
@@ -113,6 +125,19 @@ different `relay_origin` than the one it printed.
 `expires_at` is five minutes after the code appears. A code is single-use:
 `pair_id` is retired on success, on refusal and on expiry.
 
+When it shows the code, the desktop publishes `pair_id`, its two public keys
+and the expiry to the relay, so the relay can serve them at
+`GET /v1/pair/<pair_id>` and refuse a code past its expiry.
+
+The relay publishes the two desktop public keys at `GET /v1/pair/<pair_id>`,
+unauthenticated, because `pair_id` is the pseudonym the phone already holds.
+The phone fetches both keys, hashes each raw 32-byte key with SHA-256 and
+compares the results against both QR fingerprints, `desktop_signing_fp` and
+`desktop_agreement_fp`, **before** it runs HPKE Seal or sends any
+secret-derived material. A mismatch is V5's refusal. The desktop signing key
+that signs `control.epoch` and the confirmation is the key whose fingerprint
+the phone scanned, so the same check pins both keys.
+
 ## 5. Receiver registration and key confirmation
 
 The relay is not trusted during pairing, so the registration is
@@ -120,10 +145,12 @@ MAC-verified and both key confirmations are checked.
 
 1. The phone generates its signing key and its per-attempt agreement key, and
    keeps both until the pair succeeds or fails.
-2. The phone runs HPKE Seal in psk mode to the desktop's agreement key, reached
-   through the fingerprint in the QR. The pre-shared key is the 32-byte QR
-   secret, and `pair_id` plus `relay_origin` plus `expires_at` are bound into the
-   key schedule as info.
+2. The phone fetches both desktop public keys from `GET /v1/pair/<pair_id>` and
+   checks both SHA-256 fingerprints against the QR as §4 requires; any mismatch
+   is V5's refusal and no secret-derived material is sent. Only then does it run
+   HPKE Seal in psk mode to the desktop's agreement key. The pre-shared key is
+   the 32-byte QR secret, and `pair_id` plus `relay_origin` plus `expires_at`
+   are bound into the key schedule as info.
 3. The phone sends `POST /v1/pair` with `pair_id`, `phone_signing_pub`,
    `phone_agreement_pub`, the HPKE encapsulation, `encrypted_payload`, and
    `mac = HMAC-SHA256(secret, "spaceport-push/v1/register" || pair_id ||
@@ -136,21 +163,50 @@ MAC-verified and both key confirmations are checked.
 6. The desktop answers with `confirmation = HMAC-SHA256(secret,
    "spaceport-push/v1/confirm" || transcript_hash || desktop_signing_fp)` and its
    agreement public key, so the phone can compare the key it used against the
-   fingerprint it scanned. `transcript_hash` is SHA-256 over the canonical QR
-   fields in §4 followed by the two phone public keys, so neither side can
+   fingerprint it scanned. `desktop_signing_fp` is the fingerprint of the
+   desktop signing key the phone scanned, and that key signs `control.epoch`
+   and later desktop requests. `transcript_hash` is SHA-256 over the canonical
+   QR fields in §4 followed by the two phone public keys, so neither side can
    renegotiate a field after the fact.
 7. The phone checks the confirmation and the fingerprint. Both sides derive the
    publisher and receiver keys from the HPKE export with HKDF-SHA256, under
-   distinct labels.
-8. Both sides delete the pairing secret. The desktop writes its pair record to
+   the epoch labels in §3.
+8. The desktop keeps the pair pending and writes its pair record to
    platform-protected storage; the phone writes its record to the Keychain.
-9. The desktop registers the phone's signing public key with the relay in a
-   desktop-signed request. From here on the relay authorises against signatures,
-   not against the pairing secret.
+   Both sides delete the pairing secret.
+9. The phone signs `transcript_hash` as an ACK, or sends its first signed relay
+   request. The desktop marks the pair active only after that phone-signed ACK
+   or first signed request. The desktop then registers the phone's signing
+   public key with the relay in a desktop-signed request, and the relay
+   authorises that key only for this pending-to-active transition. From here on
+   the relay authorises against signatures, not against the pairing secret.
 
 A failed step at either side aborts the whole pair and deletes every key
 generated for it. The relay is told to drop the attempt. There is no partial
-pair and no resumed attempt: the user scans a new code.
+pair and no resumed attempt: the user scans a new code. A confirmation lost on
+the way back leaves an orphan pending pair at the desktop; it never becomes
+active, and a later registration for the same `pair_id` is refused because the
+`pair_id` is retired on any outcome (§4, §8, V20).
+
+### Canonical encodings
+
+The registration MAC, the confirmation and `transcript_hash` in this section,
+and the signed relay requests in §7, all use one canonical serialisation:
+
+- integers are fixed-width big-endian;
+- public keys are raw 32 bytes; a fingerprint is the SHA-256 hash of the raw
+  key. The QR in §4 carries fingerprints as 64-character lowercase hex, and
+  `transcript_hash` hashes the decoded raw 32-byte fingerprint wherever a
+  fingerprint appears in a canonical input;
+- strings are length-prefixed with a `u16` big-endian length, or otherwise
+  self-delimiting;
+- `relay_origin` is canonical: lowercase scheme and host, default port omitted,
+  no trailing slash, and both sides reject a non-canonical origin;
+- `method` is uppercase;
+- `path` is the raw path and query exactly as sent;
+- each context carries its own distinct label (`spaceport-push/v1/register`,
+  `spaceport-push/v1/confirm` and `spaceport-push/v1/request`), so a value
+  signed or MACed for one context cannot be presented in another.
 
 The `POST /v1/pair` shape is the implementation design of #593, not a frozen
 contract. The MAC input list above is the part that must not change silently,
@@ -189,12 +245,18 @@ The phone keeps, per pair and per stream, the highest `epoch` and the highest
 - `epoch` is below its stored epoch, or
 - `epoch` equals its stored epoch and `seq` is at or below its stored sequence, or
 - `epoch` is above its stored epoch by more than one, or
+- `expires_at` is in the past beyond a bounded skew (proposed 300 s, owned with
+  §13.4), or `created_at` is in the future beyond that skew (V18), or
 - the object does not authenticate under its epoch's key.
 
-An epoch advance is accepted only when a signed `control.epoch` object under the
-pinned desktop signing key names the new epoch and the new fingerprints. A bare
-higher epoch in an envelope is a refusal. This is what stops a relay from
-inventing an epoch to reset a sequence floor.
+An epoch advance is accepted only when a `control.epoch` object is sealed under
+the current accepted epoch's control key (not the new epoch's key, which the
+phone cannot open yet), is signed by the pinned desktop signing key, and names
+the new epoch and the new fingerprints. It is accepted only when the epoch it
+names is exactly `stored + 1`; naming the stored epoch or a non-adjacent epoch
+is a refusal, and the stored epoch does not change (V19). A bare higher epoch in
+an envelope is a refusal. This is what stops a relay from inventing an epoch to
+reset a sequence floor.
 
 A refused object changes no stored value and produces no user-visible content. It
 is counted for diagnostics as "stale or unauthenticated" without the pair name.
@@ -202,13 +264,17 @@ is counted for diagnostics as "stale or unauthenticated" without the pair name.
 ## 7. Relay credentials, token custody and rotation
 
 There are no bearer tokens on this path. Every relay request from either device
-is signed:
+is signed with that device's Ed25519 key over:
 
 ```
-pair_id || method || path || sha256(body) || issued_at u64 seconds || counter u64
+"spaceport-push/v1/request" || pair_id || relay_origin || method || path || sha256(body) || issued_at u64 seconds || counter u64
 ```
 
-signed with that device's Ed25519 key. The relay stores the signer public keys
+where every field uses the canonical serialisation of §5, so the signature
+covers the canonical `relay_origin` as well as the method, path, body hash,
+time and counter (V21).
+
+The relay stores the signer public keys
 registered at pairing, the highest counter per signer, and rejects any request
 whose counter is not greater than the stored one, or whose `issued_at` is more
 than 300 seconds away from the relay's clock. Clock skew inside that window is
@@ -256,7 +322,8 @@ matters.
 
 Tombstones are kept for at least the snapshot TTL so a straggler push cannot be
 re-stored. Losing a tombstone costs future delivery only: the phone's stored
-epoch and sequence floor still refuse every object minted before the revoke.
+epoch and sequence floor still refuse any object it has already accepted, and
+`expires_at` refuses older objects once their time has passed (V15, V16, V18).
 
 Reinstall and re-pair follow the same rules. A reinstall destroys the Keychain
 items, so the phone holds no floor and no pinned key; the user pairs again with
@@ -279,11 +346,28 @@ The desktop stores one record per pair: its signing key, its agreement key, the
 phone's two public keys and fingerprints, the derived content keys for the
 current epoch, and the counters it has issued.
 
+The phone stores one record per pair too: the pinned desktop signing and
+agreement public keys with their SHA-256 fingerprints, the current epoch's
+content and control keys, the per-stream `(epoch, seq)` floors, its own request
+counter, and its `installation_id`. The phone writes that record atomically in
+its Keychain item. A reinstall that loses the record, including the request
+counter and the floors, is covered by pairing again with a new `pair_id`, as §8
+says; the old pair is revoked at the desktop.
+
 | Target | Store | Named detail | Refusal instead of fallback |
 | --- | --- | --- | --- |
-| macOS | Login Keychain, generic password item | service `ai.2389.spaceport.push`, account `pair:<pair_id>`, `kSecUseDataProtectionKeychain` with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, added through Security.framework `SecItemAdd`/`SecItemCopyMatching` and readable only by the app's own code signature | A locked or unavailable keychain disables publishing. The client does not write the key to disk. |
+| macOS | Data Protection Keychain, generic password item | service `ai.2389.spaceport.push`, account `pair:<pair_id>`, `kSecUseDataProtectionKeychain` with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`, added through Security.framework `SecItemAdd`/`SecItemCopyMatching` and readable only through the app's own (app-only) Keychain access group | A locked or unavailable keychain disables publishing. The client does not write the key to disk. |
 | Windows | Credential Manager, `CRED_TYPE_GENERIC` | target `Spaceport/Push/<pair_id>`, user scope, `CRED_PERSIST_LOCAL_MACHINE` so the item survives logon sessions and still never roams | `CredentialBlob` is capped at 2560 bytes; a record that does not fit moves as one blob under DPAPI (`CryptProtectData`, user scope, `CRYPTPROTECT_LOCAL_MACHINE` unset) in the per-user app state directory. No plaintext file either way. |
 | Linux | Secret Service, `org.freedesktop.secrets` | collection `login`, attributes `application=spaceport`, `purpose=push-pair`, `pair=<pair_id>`, via `oo7` 0.6, which the workspace already depends on for the Linux notification bus | No reachable Secret Service provider means pairing is refused with an explicit error. A headless session does not get a weaker store. |
+
+The macOS model is the Data Protection Keychain only. `kSecUseDataProtectionKeychain`
+requires a signed app with the `application-identifier` and
+`keychain-access-groups` entitlements. The legacy file-based Login Keychain item
+cannot take the data-protection accessibility attribute, so it is not a
+fallback; a build that cannot carry those entitlements refuses pairing instead
+of writing a weaker item. The phone side follows the same choice: its app and
+its extensions share a Keychain access group for the pair record, which is the
+access-group question §13.7 records.
 
 Rules that hold on every target:
 
@@ -298,9 +382,11 @@ Rules that hold on every target:
   it.
 - Unpairing deletes the item, and a delete that fails is reported, not ignored.
 - The phone side is out of this section's scope but not out of the protocol: its
-  signing and agreement keys live in the Keychain, accessible only to the app,
-  the notification service extension and the widget extension, and its
-  `kSecAttrAccessible` choice is qualified with G-PUSH-ACTIVITY, not here.
+  pair record, including its signing and agreement keys, lives in the Data
+  Protection Keychain. The record's access group is shared with the notification
+  service extension and the widget extension so they can read the content key
+  (§13.7); the phone signing key stays app-only. Its `kSecAttrAccessible` choice
+  is qualified with G-PUSH-ACTIVITY, not here.
 
 ### Proof procedure that would close the storage half of the gap
 
@@ -321,7 +407,7 @@ a scheduling constraint for #593, not a protocol question.
 | Party | Learns | Must not learn |
 | --- | --- | --- |
 | Relay, storing a pair | `pair_id`, both public keys, ciphertext sizes, request times, source IPs, push type and topic, device tokens | Plaintext, keys, host names, agent names, terminals, counts, notification bodies, snapshot contents |
-| Relay, during pairing | `pair_id`, `relay_origin`, expiry, the two phone public keys, the HPKE encapsulation, the MAC | The pairing secret, the phone's private keys, anything about the user |
+| Relay, during pairing | `pair_id`, both desktop public keys (published when the code is shown), `relay_origin`, expiry, the two phone public keys, the HPKE encapsulation, the MAC | The pairing secret, the phone's private keys, anything about the user |
 | APNs and Apple | Device token, topic, push type, payload size, delivery time, and whatever plaintext the payload holds — in strict mode, generic text only | Anything the envelope protects; but a single generic payload is still a beacon that a phone is being poked |
 | Network observers | TLS endpoints and timing | Ciphertext contents; pairing traffic is TLS as well as end-to-end |
 | Spaceport desktop | Everything it publishes; nothing it does not choose to publish | — |
@@ -351,13 +437,17 @@ Each row is a case the path must refuse or contain, and each row is unrun. The
 | V12 | Send a request with a `counter` at or below the stored one | Relay refuses | No state change |
 | V13 | Send a request whose `issued_at` is 10 minutes off the relay clock | Relay refuses | No state change |
 | V14 | Sign a request with a key that is not the registered one | Relay refuses | No state change |
-| V15 | Deliver after the desktop revoked the pair | Relay refuses because the pair is tombstoned | No push reaches the device; the phone's stored floor still refuses anything minted before the revoke |
-| V16 | Serve an old snapshot after a relay lost its tombstone | Phone refuses on the epoch and sequence floor | Stored floor unchanged |
+| V15 | Deliver after the desktop revoked the pair | Relay refuses because the pair is tombstoned | No push reaches the device; the phone refuses anything it already accepted by its stored floor, and anything older by expiry |
+| V16 | Serve an old snapshot after a relay lost its tombstone | Phone refuses on `expires_at` beyond the skew, or on the epoch and sequence floor for a non-expired object | Stored floor unchanged; expired objects refused by expiry, not by the floor |
 | V17 | Emit a Live Activity or alert with a destination that no longer exists | Navigation falls back to the agent list; no execution attempted | Existing boot-fence behaviour in `crates/spaceport-live/src/notifications.rs` is the reference |
+| V18 | Serve an expired envelope within the epoch with a `seq` above the stored floor | Phone refuses on `expires_at` beyond the skew window | Stored floor unchanged; no content shown |
+| V19 | Replay a stale `control.epoch` naming the stored epoch or a non-adjacent epoch | Phone refuses; stored epoch does not change | Stored epoch unchanged |
+| V20 | Replay a registration for a `pair_id` after the pair completed | Desktop refuses; `pair_id` is retired | The active pair keeps working unchanged |
+| V21 | Present a request signed for `relay_origin` A at origin B | Relay refuses; the signature covers the canonical origin | No state change |
 
-V1–V16 are the G-PUSH-CRYPTO vectors. V17 belongs to A59's navigation half and
-is listed so the reader does not assume push navigation reuses the toast path
-without checking the boot fence.
+V1–V16 and V18–V21 are the G-PUSH-CRYPTO vectors. V17 belongs to A59's
+navigation half and is listed so the reader does not assume push navigation
+reuses the toast path without checking the boot fence.
 
 ## 12. Where the publisher reads its facts
 
@@ -373,14 +463,21 @@ stale honestly.
 
 ## 13. Unresolved decisions
 
-Each one needs a decision before implementation, and none is decided here.
+Each one needs a decision before implementation, and none is decided here. The
+verdicts recorded below are the D76 reviewer's, not operator rulings; an item
+stays open until the owner assigns it.
 
 1. **Reviewer (D76).** The owner names the reviewer; this sketch is not approved
    until then. The review should cover §5 (what the relay could substitute),
    §6 (freshness), §8 (revocation semantics and the honest limit) and §9
    (per-platform storage). The author of epic #337 is a natural
    first reader; a second reviewer with a cryptographic or an Apple-platform
-   background would cover what one reader tends to miss. Neither is assigned.
+   background would cover what one reader tends to miss.
+   **Reviewer's verdict:** accepted; the independent review is recorded with
+   this sketch (`douglas.r.sutton`). The reviewer recommends a second reader
+   with an Apple-platform background for §9 and §13.7, where one reader is most
+   likely to miss a platform fact. That second reader is not assigned, so the
+   item stays open for the owner.
 2. **Primitive set and crates.** HPKE (RFC 9180) psk mode with
    X25519/HKDF-SHA256/ChaCha20Poly1305, Ed25519 signatures, HMAC-SHA256 and
    XChaCha20-Poly1305 envelopes are proposed. None of those crates
@@ -388,51 +485,106 @@ Each one needs a decision before implementation, and none is decided here.
    `sha2` and `zeroize` already are. Adding three crypto crates is a dependency
    decision with audit and `cargo-deny` consequences, and it belongs to the
    review.
+   **Reviewer's verdict:** agreed, with the clarification that `hpke`,
+   `ed25519-dalek` and `chacha20poly1305` are RustCrypto crates, `cargo-deny`
+   licences and advisories must be checked, exact versions pinned, and no extra
+   crate added beyond those named. The dependency decision still belongs to
+   the owner, so the item stays open.
 3. **What the relay must hold.** Signature verification requires the relay to
    store both public keys, which makes a stable per-pair pseudonym visible to
    it. The alternative — a shared symmetric key at the relay — would let the
    relay forge requests. This sketch chooses signatures and accepts the
    pseudonym; confirm that trade.
+   **Reviewer's verdict:** accepted; a shared symmetric key at the relay would
+   let it forge requests and is strictly worse. The trade stays open for the
+   owner to confirm.
 4. **Skew window and request lifetime.** 300 seconds is proposed for
-   `issued_at`. A desktop whose clock jumps forward would be refused until it
+   `issued_at`, and the same 300 seconds is proposed for the object-expiry skew
+   in §6. A desktop whose clock jumps forward would be refused until it
    catches up; a monotonic counter does not fix a wall-clock jump in the other
    direction.
+   **Reviewer's verdict:** accepted with the added clarification that 300
+   seconds is freshness only and the monotonic counter is the replay
+   protection, so counters must be persisted before a request is sent. The
+   reviewer adds that the relay should return its clock in the refusal body
+   (unauthenticated is fine), so a skewed client can say "your clock is off"
+   instead of failing silently. Both stay open for the owner.
 5. **Snapshot TTL and size.** 24 hours and 16 KiB are proposed. #596 owns the
    final bound.
+   **Reviewer's verdict:** accepted as proposals, #596 owns the final bounds,
+   conditional on the phone enforcing `expires_at` (§6, P1-3). Open for the
+   owner and #596.
 6. **Epoch authority.** Only the desktop advances the epoch, and only with a
-   signed `control.epoch`. Whether the phone may force an advance after a
-   suspected relay rollback is open.
+   `control.epoch` object sealed under the current epoch's key and signed by
+   the pinned desktop signing key (§6). Whether the phone may force an advance
+   after a suspected relay rollback is open.
+   **Reviewer's verdict:** accepted that only the desktop advances the epoch;
+   the phone should not force an advance. Its remedy for a suspected rollback
+   is refusing the object and surfacing a re-pair, and no phone-initiated epoch
+   exists in v1. Open for the owner to confirm.
 7. **Widget and extension keys.** Whether the notification service extension and
    the widget extension get the same pair key or their own is a G-PUSH-ACTIVITY
    question with a storage consequence on the desktop side, so it stays open
    here.
+   **Reviewer's verdict:** agreed that it stays open; the extensions need to
+   decrypt received payloads, so they read the same pair record's content key
+   through the shared Keychain access group, while the phone signing key stays
+   app-only because extensions do not sign relay requests in v1. Final wording
+   stays with G-PUSH-ACTIVITY, and the access group follows from the Data
+   Protection Keychain choice in §9.
 8. **Windows storage API.** Credential Manager first with DPAPI for oversized
    records is proposed. The reverse order is defensible and simpler to test.
+   **Reviewer's verdict:** prefers DPAPI first — one user-scope DPAPI blob in
+   the per-user app state directory is a single code path, avoids the
+   2560-byte split and is simpler to prove, with no plaintext file either way.
+   Credential Manager first with a DPAPI fallback is acceptable if the split is
+   tested; the §9 proof already asks for an oversized record. Open for the
+   owner.
 9. **Headless or provider-less Linux.** This sketch refuses pairing. Whether a
    desktop user with no Secret Service provider is better served by a refusal or
    by a passphrase-protected file is a product decision, not a crypto one.
+   **Reviewer's verdict:** refuse pairing; no weaker store. A
+   passphrase-protected file is a separate product option, not the default of
+   this protocol. Open for the owner.
 10. **Multi-publisher.** SP-027 fixes one publisher per phone. Multi-publisher
     ownership is out of v1 and should not be designed here.
+    **Reviewer's verdict:** agreed; out of v1, one publisher per phone. Open for
+    the owner to close.
 11. **APNs credentials and relay deployment.** Both stay gated: #594 proves
     transport, and no provider key, topic or deployment is created by this
     document. The relay is a Worker plus a Durable Object that must remain
     forkable, and its self-hosting story is #601's.
+    **Reviewer's verdict:** agreed; both stay gated (#594, #601), nothing here
+    creates a credential, topic or deployment, and the Worker plus Durable
+    Object stays forkable. Open for the owner.
 12. **`relay_origin` pinning.** The desktop refuses a registration naming a
     different origin. Should the phone also refuse a TLS certificate change or a
     redirect at that origin? Proposed: refuse redirects, do not pin certificates.
+    **Reviewer's verdict:** agreed; the phone refuses redirects at that origin
+    and does not pin certificates. The reviewer also requires the exact
+    canonical origin in every signed transcript and request (P1-4). Open for
+    the owner to confirm.
 13. **CLI surface.** AGENTS.md requires a `spaceport` command when a feature adds
     something an agent could ask the running app for, so `spaceport push status`,
     `spaceport push pairs` and `spaceport push revoke` arrive with #593, not
     here. Their shapes are not designed yet.
+    **Reviewer's verdict:** agreed that the three commands arrive with #593,
+    and suggests `spaceport push status [--json]`, `spaceport push pairs
+    [--json]` and `spaceport push revoke <pair-id>` with an explicit
+    confirmation step — the desktop must show a confirmation before revoking
+    (§8), and the CLI must not bypass it with a bare flag. Shapes stay open
+    until #593.
 
 ## 14. What this record does not prove
 
 - No implementation, no crate, no relay, no Worker, no client change.
 - No APNs credential, topic, certificate or provider key.
 - No vector executed, no storage check run, no leg recorded.
-- No review completed. The D76 review is the gate, and it has not started.
+- The D76 review approved this sketch with seven required clarifications,
+  which are folded in here; the review did not see the fold and did not run
+  code, vectors or proofs. The §13 decisions remain open until the owner
+  assigns them.
 
-G-PUSH-CRYPTO closes when the review approves this sketch, the vectors run
-against an implementation behind #593 and #596, and the §9 proof procedure has
-run on macOS, Windows and Linux. Until then it stays `open` and T13 stays
-`blocked`.
+G-PUSH-CRYPTO closes when the vectors run against an implementation behind #593
+and #596 and the §9 proof procedure has run on macOS, Windows and Linux. Until
+then it stays `open` and T13 stays `blocked`.

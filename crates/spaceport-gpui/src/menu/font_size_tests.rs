@@ -27,9 +27,10 @@ fn the_in_app_menu_applies_a_size_and_dismisses(cx: &mut gpui::TestAppContext) {
         ] {
             assert!(items.contains(&item), "{item:?} missing from {items:?}");
         }
-        // Other tests locate these two rows by selector; keep their places.
-        assert_eq!(items[0], Item::Settings);
-        assert_eq!(items[1], Item::Shortcuts);
+        // Other tests locate these rows by selector; keep their places.
+        // The navigation picker leads the menu, the application rows after it.
+        assert_eq!(items[0], Item::Workspaces);
+        assert_eq!(items[1], Item::Settings);
     });
 
     for (item, expected) in [

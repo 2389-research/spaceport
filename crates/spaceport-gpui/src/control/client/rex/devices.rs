@@ -1,17 +1,22 @@
 //! `rex devices`: the saved Rex devices, read and changed from the catalog
 //! file itself. No app is needed, so every answer describes what is on disk.
-use super::super::{Context, Output};
+use super::super::{Context, Output, unexpected};
 use super::transport;
 use crate::{
     cli::control::RexDevicesCommand,
+    control::protocol::{
+        Request, Response, RexOp,
+        rex::{DeviceOutcome, DeviceReport, DeviceRequest, ProposeOutcome, ProposeReport},
+    },
     rex::{
         doctor::transport_of,
         hosts::{self, Host, Mutation},
     },
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::fmt::Write as _;
 
-pub(crate) fn run(command: RexDevicesCommand, _context: &Context) -> crate::Result<Output> {
+pub(crate) fn run(command: RexDevicesCommand, context: &Context) -> crate::Result<Output> {
     match command {
         RexDevicesCommand::List => list(),
         RexDevicesCommand::Show { device } => show(&device),
@@ -21,7 +26,188 @@ pub(crate) fn run(command: RexDevicesCommand, _context: &Context) -> crate::Resu
         RexDevicesCommand::Disable { device } => set_enabled(&device, false),
         RexDevicesCommand::Enable { device } => set_enabled(&device, true),
         RexDevicesCommand::Move { device, up } => move_device(&device, up),
+        RexDevicesCommand::Connect {
+            device,
+            expected_account,
+            expected_host_id,
+        } => link(
+            DeviceRequest::Connect,
+            &device,
+            &expected_host_id,
+            &expected_account,
+            context,
+        ),
+        RexDevicesCommand::Detach {
+            device,
+            expected_account,
+            expected_host_id,
+        } => link(
+            DeviceRequest::Detach,
+            &device,
+            &expected_host_id,
+            &expected_account,
+            context,
+        ),
+        RexDevicesCommand::Propose {
+            alias,
+            expected_account,
+            expected_host_id,
+            label,
+        } => propose(
+            &alias,
+            &label,
+            &expected_host_id,
+            &expected_account,
+            context,
+        ),
         RexDevicesCommand::Readdress { device, address } => readdress(&device, &address),
+    }
+}
+
+/// `rex devices propose`: ask the running app to show its Add Device
+/// confirmation for a verified SSH alias, and print what became of it. Every
+/// outcome is a successful read, like `rex receipt`, because it is what the
+/// app recorded and not a verdict on the caller.
+fn propose(
+    alias: &str,
+    label: &str,
+    expected_host_id: &str,
+    expected_account: &str,
+    context: &Context,
+) -> crate::Result<Output> {
+    let request = RexOp::ProposeDevice {
+        alias: alias.to_owned(),
+        label: label.to_owned(),
+        expected_host_id: expected_host_id.to_owned(),
+        expected_account: expected_account.to_owned(),
+    };
+    match context.call(Request::Rex, request)? {
+        Response::Rex { reply } => proposal_output(reply),
+        Response::Done { message } => Ok(Output::message(message)),
+        response => Err(unexpected(response)),
+    }
+}
+
+/// The proposal report as a person reads it: the outcome, the destination
+/// when the app verified it, and the reason when the outcome names one.
+pub(crate) fn proposal_output(json: serde_json::Value) -> crate::Result<Output> {
+    let report = ProposeReport::deserialize(&json).map_err(crate::control::Error::Json)?;
+    let mut text = format!("Rex device proposal  {}", outcome_word(report.outcome));
+    if let Some(label) = &report.label {
+        let _ = write!(text, "\n  label  {label}");
+    }
+    if let Some(target) = &report.target {
+        let _ = write!(text, "\n  target  {target}");
+    }
+    if let Some(account) = &report.account {
+        let _ = write!(text, "\n  account  {account}");
+    }
+    if let Some(host_id) = &report.host_id {
+        let _ = write!(text, "\n  host id  {host_id}");
+    }
+    if let Some(message) = &report.message {
+        let _ = write!(text, "\n  {message}");
+    }
+    Output::data(text, &report)
+}
+
+/// `rex devices connect` and `rex devices detach`: ask the running app to open
+/// or end one saved device and print what it requested and then observed.
+/// Every outcome is a successful read, like `rex receipt`, because it is what
+/// the app recorded and not a verdict on the caller.
+fn link(
+    requested: DeviceRequest,
+    device: &str,
+    expected_host_id: &str,
+    expected_account: &str,
+    context: &Context,
+) -> crate::Result<Output> {
+    let device = device.to_owned();
+    let expected_host_id = expected_host_id.to_owned();
+    let expected_account = expected_account.to_owned();
+    let request = match requested {
+        DeviceRequest::Connect => RexOp::ConnectDevice {
+            device,
+            expected_host_id,
+            expected_account,
+        },
+        DeviceRequest::Detach => RexOp::DetachDevice {
+            device,
+            expected_host_id,
+            expected_account,
+        },
+    };
+    match context.call(Request::Rex, request)? {
+        Response::Rex { reply } => link_output(reply),
+        Response::Done { message } => Ok(Output::message(message)),
+        response => Err(unexpected(response)),
+    }
+}
+
+/// The report as a person reads it: what was asked, what the app did, what it
+/// observed about the device, and the diagnosis that stopped it when one did.
+pub(crate) fn link_output(json: serde_json::Value) -> crate::Result<Output> {
+    let report = DeviceReport::deserialize(&json).map_err(crate::control::Error::Json)?;
+    let requested = match report.requested {
+        DeviceRequest::Connect => "connect",
+        DeviceRequest::Detach => "detach",
+    };
+    let mut text = format!(
+        "Rex device {requested}  {}\n  requested  {requested}",
+        device_word(report.outcome)
+    );
+    if let Some(label) = &report.label {
+        let _ = write!(text, "\n  label  {label}");
+    }
+    if let Some(target) = &report.target {
+        let _ = write!(text, "\n  target  {target}");
+    }
+    if let Some(account) = &report.account {
+        let _ = write!(text, "\n  account  {account}");
+    }
+    if let Some(host_id) = &report.host_id {
+        let _ = write!(text, "\n  host id  {host_id}");
+    }
+    if let Some(state) = report.state {
+        let _ = write!(text, "\n  observed  {}", super::state(state));
+    }
+    if let Some(failure) = report.failure {
+        let _ = write!(text, "\n  diagnosis  {}", super::failure_of(failure));
+    }
+    if let Some(message) = &report.message {
+        let _ = write!(text, "\n  {message}");
+    }
+    Output::data(text, &report)
+}
+
+/// The word a connect or detach outcome prints, the same one the JSON carries.
+fn device_word(outcome: DeviceOutcome) -> &'static str {
+    match outcome {
+        DeviceOutcome::AlreadyConnected => "already_connected",
+        DeviceOutcome::AlreadyDetached => "already_detached",
+        DeviceOutcome::Ambiguous => "ambiguous",
+        DeviceOutcome::ChangedIdentity => "changed_identity",
+        DeviceOutcome::Connected => "connected",
+        DeviceOutcome::Connecting => "connecting",
+        DeviceOutcome::Detached => "detached",
+        DeviceOutcome::Disabled => "disabled",
+        DeviceOutcome::ManualDisconnect => "manual_disconnect",
+        DeviceOutcome::NeedsOptIn => "needs_opt_in",
+        DeviceOutcome::PendingConfirmation => "pending_confirmation",
+        DeviceOutcome::Unavailable => "unavailable",
+        DeviceOutcome::Unknown => "unknown",
+    }
+}
+
+/// The word a proposal outcome prints, the same one the JSON carries.
+fn outcome_word(outcome: ProposeOutcome) -> &'static str {
+    match outcome {
+        ProposeOutcome::AlreadyVerified => "already_verified",
+        ProposeOutcome::Cancelled => "cancelled",
+        ProposeOutcome::Conflict => "conflict",
+        ProposeOutcome::Enrolled => "enrolled",
+        ProposeOutcome::PendingConfirmation => "pending_confirmation",
+        ProposeOutcome::Unavailable => "unavailable",
     }
 }
 

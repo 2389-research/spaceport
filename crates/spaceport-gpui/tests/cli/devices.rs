@@ -318,3 +318,31 @@ fn device_commands_keep_a_saved_device_without_opening_it() {
     let text = String::from_utf8_lossy(&shown.stdout);
     assert!(text.contains("enabled  on"), "{text}");
 }
+
+/// A proposal is the one device command that asks the running app, so with no
+/// app it is the transport exit 3 and the saved catalog is untouched.
+#[test]
+fn a_proposed_device_without_the_running_app_exits_3_and_changes_nothing() {
+    let state = root("spcli-devices-propose");
+    let hosts = catalog(state.path());
+    let before = std::fs::read_to_string(&hosts).unwrap();
+    let output = isolated(
+        &[
+            "rex",
+            "devices",
+            "propose",
+            "alex@lab",
+            "--label",
+            "Lab",
+            "--expected-host-id",
+            "machine",
+            "--expected-account",
+            "alex",
+            "--json",
+        ],
+        state.path(),
+    );
+    assert_eq!(output.status.code(), Some(3), "{output:?}");
+    assert_eq!(json(&output)["error"]["code"], "not_running");
+    assert_eq!(std::fs::read_to_string(&hosts).unwrap(), before);
+}

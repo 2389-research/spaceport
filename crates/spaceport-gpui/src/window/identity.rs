@@ -35,6 +35,8 @@ use spaceport_client::protocol::{ClientShellSnapshot, PaneSurfaceFrame, PaneSurf
 use spaceport_settings::{Motion, StartingSize};
 
 mod actions;
+#[cfg(test)]
+mod diagnostic;
 mod elision;
 mod geometry;
 pub(crate) mod handoff;
@@ -132,6 +134,9 @@ pub(crate) struct Identity {
     spinning: bool,
     /// The suffixes this window allocated its labels (ID-02).
     suffixes: Suffixes,
+    /// What the corner's frames have cost and the rungs they shed to, when this
+    /// build was asked to record them (MT-02, issue #1850).
+    trace: crate::identity::trace::Trace,
     /// Whether a frame of a travelling handoff or a spinning plate is already
     /// asked for on the executor (MT-02).
     waiting: bool,
@@ -158,6 +163,7 @@ impl Default for Identity {
             shown: None,
             spinning: false,
             suffixes: Suffixes::new(),
+            trace: crate::identity::trace::Trace::from_env(),
             waiting: false,
         }
     }
@@ -360,13 +366,6 @@ impl SpaceportWindow {
                 plate.display.commit.owner.clone(),
             )
         })
-    }
-
-    /// What the corner's own frames have cost, and what it has shed for it
-    /// (MT-02).
-    #[cfg(test)]
-    pub(crate) fn identity_level(&self) -> crate::identity::degrade::Level {
-        self.identity.load.level()
     }
 
     /// Poses the level MT-02's order reaches, which a test that must observe one

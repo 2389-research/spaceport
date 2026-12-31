@@ -11,6 +11,7 @@ mod render;
 
 use super::Page;
 use crate::SpaceportWindow;
+use crate::controls::{COMMANDS, Command};
 use crate::i18n::fl;
 use crate::{config::FontConfig, fonts::StyledFont};
 use gpui::{prelude::*, *};
@@ -18,6 +19,10 @@ use spaceport_menu::chrome::{Metrics, Text};
 
 impl SpaceportWindow {
     pub(crate) fn open_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // Replacing an open proposal form with another page cancels the
+        // proposal instead of stranding its request until the wait runs out.
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        self.cancel_proposal(cx);
         self.shift_taps.cancel();
         // A gallery left open by an earlier page gives back the style it
         // previewed, as closing it would.
@@ -56,6 +61,11 @@ impl SpaceportWindow {
         {
             crate::rex::Monitor::current_mut(cx).resume_page = None;
         }
+        // A proposed device whose Add Device dialog closes unanswered is
+        // cancelled: the request that proposed it is told so and the catalog
+        // stays as it was.
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
+        self.cancel_proposal(cx);
         // Whatever the pointer was resting on, this dismissal ends that intent.
         self.hover = None;
         self.hover_menu = None;
@@ -124,8 +134,8 @@ impl SpaceportWindow {
         }
     }
 
-    pub(super) fn menu_items(&self) -> Vec<Item> {
-        let mut items = vec![
+    pub(super) fn menu_sections(&self) -> Vec<MenuSection> {
+        let mut application = vec![
             Item::Settings,
             Item::Shortcuts,
             Item::Themes,
@@ -133,15 +143,9 @@ impl SpaceportWindow {
             Item::DecreaseFontSize,
             Item::ResetFontSize,
             Item::CommandPalette,
-            Item::Workspaces,
-            Item::ReloadGuiConfig,
             Item::About,
         ];
-        if self.live.status.is_connected() {
-            items.push(Item::ReloadDaemonConfig);
-        }
-        items.extend(self.release_notes_item());
-        items.push(
+        application.push(
             if self.endpoints[self.selected_endpoint]
                 .connection
                 .handle
@@ -152,54 +156,75 @@ impl SpaceportWindow {
                 Item::Reconnect
             },
         );
-        items
+        let mut exceptions = vec![Item::ReloadGuiConfig];
+        if self.live.status.is_connected() {
+            exceptions.push(Item::ReloadDaemonConfig);
+        }
+        exceptions.extend(self.release_notes_item());
+        vec![
+            MenuSection {
+                id: "navigation",
+                heading: fl!("menu-chrome-section-navigation"),
+                items: vec![Item::Workspaces],
+            },
+            MenuSection {
+                id: "application",
+                heading: fl!("menu-chrome-section-application"),
+                items: application,
+            },
+            MenuSection {
+                id: "no-command",
+                heading: fl!("menu-chrome-section-no-command"),
+                items: exceptions,
+            },
+        ]
     }
 
+    /// Every row the footer menu offers, in the order it draws them.
+    pub(super) fn menu_items(&self) -> Vec<Item> {
+        self.menu_sections()
+            .into_iter()
+            .flat_map(|section| section.items)
+            .collect()
+    }
+
+    /// Where the row at `index` sits among the panel's children, which the
+    /// panel's scroll handle addresses by index: each group's heading is a
+    /// child of its own before the rows it lists.
+    pub(super) fn menu_child(&self, index: usize) -> usize {
+        let mut rows = 0;
+        for (groups, section) in self.menu_sections().iter().enumerate() {
+            rows += section.items.len();
+            if index < rows {
+                return index + groups + 1;
+            }
+        }
+        index
+    }
+
+    /// Runs the row `item` names. A row that names a catalog command closes the
+    /// panel and runs it through the window's own dispatcher, which refuses
+    /// while a menu page holds the window, as a key press does. The three rows
+    /// with no command act here.
     pub(super) fn activate_menu(
         &mut self,
         item: Item,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        use crate::config::FONT_SIZE_STEP;
+        if let Some(command) = item.command() {
+            self.dismiss_menu(window, cx);
+            self.command(command, window, cx);
+            return;
+        }
         match item {
-            Item::About => self.open_about(window, cx),
-            Item::Settings => self.open_preferences(window, cx),
-            Item::Shortcuts => self.open_keybinds(window, cx),
-            Item::Themes => {
-                self.dismiss_menu(window, cx);
-                crate::settings_window::open_theme(cx.weak_entity(), cx);
-            }
-            // `command` refuses to act while a page is open, so the font
-            // size rows apply here.
-            Item::IncreaseFontSize => {
-                self.set_terminal_font_size(self.config.terminal.size + FONT_SIZE_STEP, cx);
-                self.dismiss_menu(window, cx);
-            }
-            Item::DecreaseFontSize => {
-                self.set_terminal_font_size(self.config.terminal.size - FONT_SIZE_STEP, cx);
-                self.dismiss_menu(window, cx);
-            }
-            Item::ResetFontSize => {
-                self.set_terminal_font_size(self.configured_terminal_size, cx);
-                self.dismiss_menu(window, cx);
-            }
-            Item::CommandPalette => self.open_palette(crate::palette::Filter::All, window, cx),
-            Item::Workspaces => self.open_palette(crate::palette::Filter::Navigation, window, cx),
             Item::UpdateReady | Item::WhatsNew => self.menu.page = Some(Page::Update),
             Item::ReloadGuiConfig => self.reload_gui_config(window, cx),
             Item::ReloadDaemonConfig => {
                 self.reload_daemon_config();
                 self.dismiss_menu(window, cx);
             }
-            Item::Detach => {
-                self.detach_endpoint(cx);
-                self.dismiss_menu(window, cx);
-            }
-            Item::Reconnect => {
-                self.reconnect(cx);
-                self.dismiss_menu(window, cx);
-            }
+            _ => {}
         }
         cx.notify();
     }
@@ -277,6 +302,16 @@ impl SpaceportWindow {
     }
 }
 
+/// One group of the footer menu: the heading it draws and the rows under it.
+pub(super) struct MenuSection {
+    /// The heading's own stable name, which its element id is built from.
+    pub id: &'static str,
+    /// The heading above the rows, as the app words it.
+    pub heading: String,
+    /// The rows in draw order.
+    pub items: Vec<Item>,
+}
+
 /// The font the popup chrome is set in.
 pub(crate) fn text(ui: &FontConfig) -> Text {
     Text {
@@ -339,6 +374,48 @@ items! {
 }
 
 impl Item {
+    /// The catalog command this row runs, or `None` for a row that has no
+    /// command to be.
+    pub(super) fn command(self) -> Option<Command> {
+        Some(match self {
+            Self::Settings => Command::Settings,
+            Self::Shortcuts => Command::Keybinds,
+            Self::Themes => Command::Themes,
+            Self::IncreaseFontSize => Command::IncreaseFontSize,
+            Self::DecreaseFontSize => Command::DecreaseFontSize,
+            Self::ResetFontSize => Command::ResetFontSize,
+            Self::CommandPalette => Command::Palette,
+            Self::Workspaces => Command::WorkspacePicker,
+            Self::About => Command::About,
+            Self::Detach => Command::Detach,
+            Self::Reconnect => Command::Reconnect,
+            Self::ReloadGuiConfig
+            | Self::ReloadDaemonConfig
+            | Self::UpdateReady
+            | Self::WhatsNew => return None,
+        })
+    }
+
+    /// The command's own name in the catalog (the `[keybindings]` key), which
+    /// the row shows under its label; `None` for a row with no command.
+    pub(super) fn command_name(self) -> Option<&'static str> {
+        let command = self.command()?;
+        COMMANDS
+            .iter()
+            .find(|info| info.command == command)
+            .map(|info| info.name)
+    }
+
+    /// Why the row has no catalog command, for the second line's reader.
+    pub(super) fn why(self) -> Option<String> {
+        match self {
+            Self::ReloadGuiConfig => Some(fl!("menu-chrome-why-reload-gui-config")),
+            Self::ReloadDaemonConfig => Some(fl!("menu-chrome-why-reload-daemon-config")),
+            Self::UpdateReady | Self::WhatsNew => Some(fl!("menu-chrome-why-release-notes")),
+            _ => None,
+        }
+    }
+
     /// What the menu shows for the row.
     pub(super) fn label(self) -> String {
         match self {

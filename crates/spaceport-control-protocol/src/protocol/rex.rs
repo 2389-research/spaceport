@@ -36,6 +36,13 @@ pub const TESTED_SERVER_VERSIONS: &[&str] = &["1.0.1", "1.1.0-preview.4"];
 /// How long a doctor may take when it probes, and so how long its request
 /// waits before it answers with what it has.
 pub const DOCTOR_PROBE_WAIT_SECONDS: u64 = 25;
+/// How long a proposed device may wait for the person to accept or cancel it
+/// in the app's own Add Device dialog, in seconds.
+pub const PROPOSE_WAIT_SECONDS: u64 = 60;
+/// How long a connect request may wait for the app to open and verify a saved
+/// device, in seconds. A connection still opening at the deadline is reported
+/// as such, with what the app last observed, never as connected.
+pub const CONNECT_WAIT_SECONDS: u64 = 30;
 /// The most recovery records one device reports. Older ones are dropped, so a
 /// long-running window cannot grow its answer without bound.
 pub const MAX_RECOVERY: usize = 8;
@@ -159,15 +166,62 @@ pub enum RexOp {
         /// only names the request for the person reading it.
         name: String,
     },
+    /// Ask the app to show its Add Device confirmation for one SSH target a
+    /// caller proposes, wait for the person to accept or cancel it there,
+    /// and report what became of it. The app verifies the target over both
+    /// SSH channels and refuses one that does not answer as the expected
+    /// server ID and account; nothing is saved without the person's answer,
+    /// so a first trust always stays in the app. A target already saved
+    /// under the same identity is reported as such and left alone.
+    ProposeDevice {
+        /// The SSH alias or address the caller names, as typed.
+        alias: String,
+        /// The label the saved device takes once the person accepts.
+        label: String,
+        /// The server ID the caller expects the target to answer with.
+        expected_host_id: String,
+        /// The account the caller expects the target to answer with.
+        expected_account: String,
+    },
+    /// Ask the running app to connect one saved SSH device and report what it
+    /// requested and what it then observed. The device must be saved and
+    /// unambiguous, and must still be the server ID and account the caller
+    /// expects; a disabled device, a pending trust prompt or a person's own
+    /// disconnect is preserved, and an automated return needs the device's
+    /// automatic opt-in. Nothing is saved, enabled or stopped on the remote.
+    ConnectDevice {
+        /// The saved device's label or its saved address, as typed.
+        device: String,
+        /// The server ID the caller expects the saved device to be.
+        expected_host_id: String,
+        /// The account the caller expects the saved device to be.
+        expected_account: String,
+    },
+    /// Ask the running app to end one saved device's local connection without
+    /// stopping its remote terminal or changing what is saved about it. The
+    /// device must be saved and unambiguous and must be the server ID and
+    /// account the caller expects; the person's own disconnect wins over any
+    /// later automated return in this app run.
+    DetachDevice {
+        /// The saved device's label or its saved address, as typed.
+        device: String,
+        /// The server ID the caller expects the saved device to be.
+        expected_host_id: String,
+        /// The account the caller expects the saved device to be.
+        expected_account: String,
+    },
 }
 
 impl RexOp {
-    /// Only a doctor that probes and a watch that waits park; every other
-    /// operation answers from what the app already holds.
+    /// Only a doctor that probes, a watch that waits, a proposed device
+    /// waiting for the person's answer and a device that is connecting park;
+    /// every other operation answers from what the app already holds.
     pub fn wait_seconds(&self) -> u64 {
         match self {
             Self::Watch { wait_seconds, .. } => *wait_seconds,
             Self::Doctor { probe: true, .. } => DOCTOR_PROBE_WAIT_SECONDS,
+            Self::ProposeDevice { .. } => PROPOSE_WAIT_SECONDS,
+            Self::ConnectDevice { .. } => CONNECT_WAIT_SECONDS,
             Self::List {}
             | Self::Agents {}
             | Self::Focus { .. }
@@ -178,9 +232,129 @@ impl RexOp {
             | Self::Acknowledge { .. }
             | Self::Snooze { .. }
             | Self::Receipt {}
-            | Self::LaunchPreset { .. } => 0,
+            | Self::LaunchPreset { .. }
+            | Self::DetachDevice { .. } => 0,
         }
     }
+}
+
+/// What became of a proposed SSH device once the app checked it and the
+/// person answered in the app's own Add Device dialog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProposeOutcome {
+    /// The app showed the verified destination and the person has not
+    /// accepted or cancelled it in time; the catalog is unchanged.
+    PendingConfirmation,
+    /// The catalog already holds this target under this label and identity;
+    /// nothing changed, so a disabled or disconnected device stays so.
+    AlreadyVerified,
+    /// The address could not be verified now, or the catalog could not be
+    /// read.
+    Unavailable,
+    /// The target or label is taken by another saved device, or the address
+    /// did not answer as the identity the caller expected.
+    Conflict,
+    /// The person closed the confirmation without accepting it.
+    Cancelled,
+    /// The person accepted it and the app saved the verified device.
+    Enrolled,
+}
+
+/// What a propose request answered: the outcome and, when the app verified
+/// them, the label, target, server ID and account the device is known by.
+/// No credential ever reaches it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProposeReport {
+    pub outcome: ProposeOutcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+/// What a caller asked the app to do with one saved device.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceRequest {
+    Connect,
+    Detach,
+}
+
+/// What became of a connect or detach request, told apart from what the app
+/// last observed about the device, so a request that was accepted never
+/// reads as a device that is connected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DeviceOutcome {
+    /// The app verified the device and its roster is live.
+    Connected,
+    /// The device already had a live connection with the expected identity;
+    /// nothing was opened, closed or selected again.
+    AlreadyConnected,
+    /// The attempt was still opening when the request's wait ran out.
+    Connecting,
+    /// The device's local connection ended. Its remote terminal keeps
+    /// running and nothing saved about it changed.
+    Detached,
+    /// The device had no local connection to end; nothing changed.
+    AlreadyDetached,
+    /// The device's next Connect still has to be confirmed by a person in
+    /// the app; nothing was dialled.
+    PendingConfirmation,
+    /// The saved device is disabled; nothing was dialled.
+    Disabled,
+    /// The device has no automatic opt-in, so it is not an automated return
+    /// the app will make without a person.
+    NeedsOptIn,
+    /// The person ended this device's connection in this app run; automation
+    /// does not undo that.
+    ManualDisconnect,
+    /// The saved device or the live connection answers a different server ID
+    /// or account than the caller expects, or than the record holds; a person
+    /// has to review it.
+    ChangedIdentity,
+    /// No saved device answers to the name the caller used.
+    Unknown,
+    /// More than one saved device answers to the name the caller used, so
+    /// neither is touched.
+    Ambiguous,
+    /// The address could not be reached or verified now, the catalog could not
+    /// be read, or the app could not start the attempt.
+    Unavailable,
+}
+
+/// What a connect or detach request answered: what was asked, what the app
+/// did, and what it then observed, so a caller can tell a device it just
+/// connected from one that is stale, denied or gone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceReport {
+    pub requested: DeviceRequest,
+    pub outcome: DeviceOutcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
+    /// The state the app observed for the device after the request, in the
+    /// same words `rex doctor` uses, when there was a device to observe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<State>,
+    /// The diagnosis the app holds for a device that is not live, when there
+    /// is one: what a person has to look at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<Failure>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 
 /// Bumped with [`DOCTOR_SCHEMA`] when the shape of a report changes.

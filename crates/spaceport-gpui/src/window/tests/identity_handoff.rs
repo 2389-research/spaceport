@@ -321,3 +321,52 @@ fn the_opaque_material_keeps_the_text_and_the_press(cx: &mut TestAppContext) {
     click_badge(cx);
     assert_ne!(view.read_with(cx, |view, _| view.identity_size()), before);
 }
+
+#[gpui::test]
+fn the_governor_records_the_rungs_a_forced_heavy_run_sheds(cx: &mut TestAppContext) {
+    let (view, cx) = window(100, 30, cx);
+    // A window records nothing unless it was asked to, and a test asks the way
+    // a native trace does (issue #1850).
+    assert!(!view.read_with(cx, |view, _| view.identity_recording()));
+    view.update(cx, |view, _| view.identity_record_transitions());
+    assert!(view.read_with(cx, |view, _| view.identity_recording()));
+    for gap in [40_u64, 60, 120] {
+        for _ in 0..6 {
+            run(&view, Command::ToggleSessionIdentitySize, cx);
+            for _ in 0..4 {
+                advance(&view, Duration::from_millis(gap), cx);
+            }
+            if view.read_with(cx, |view, _| view.identity_level()) == Level::Frozen {
+                break;
+            }
+        }
+        if view.read_with(cx, |view, _| view.identity_level()) == Level::Frozen {
+            break;
+        }
+    }
+    let recorded = view.read_with(cx, |view, _| view.identity_transitions());
+    let rungs: Vec<Level> = recorded.iter().map(|change| change.level).collect();
+    assert_eq!(
+        rungs,
+        vec![Level::NoTrail, Level::SlowCadence, Level::Frozen],
+        "the record names each rung the run shed, in order"
+    );
+    // Each change carries the frame that made it and the frames before it: a
+    // rung is shed on a cost, never on a level nobody timed.
+    assert!(
+        recorded
+            .iter()
+            .all(|change| change.cost >= crate::identity::degrade::budget(change.level)),
+        "every recorded change was made by a frame heavy for its new rung: {recorded:?}"
+    );
+    assert!(
+        recorded
+            .iter()
+            .all(|change| change.worst >= change.cost || change.frames == 0),
+        "the rung's heaviest frame is its own or heavier: {recorded:?}"
+    );
+    assert!(
+        recorded.windows(2).all(|pair| pair[1].at > pair[0].at),
+        "the record is in the order the frames were drawn: {recorded:?}"
+    );
+}

@@ -1,5 +1,65 @@
 # a5ks stage 3 — adversarial: A38 and A41 headless halves (macOS)
 
+## Addendum — 2026-12-30: refreshed on `main` `49b30e8722`
+
+**Newest first.** The headless halves were re-run two weeks after the first record. The two
+runtime legs are still `not_run` (nothing native ran), but three limits under [Limits](#limits) are
+no longer true of `main`, and the counts moved.
+
+What is lifted:
+
+- **Correlation is now settled (SP-021).** `crates/spaceport-client/src/correlation.rs` names a
+  connection (endpoint, epoch, boot) and an operation (one command dispatch); the app publishes its
+  selected connection (`crates/spaceport-gpui/src/endpoint/polling.rs`) and a worker enters its own
+  attempt (`connection.rs`, `spaceport-client/src/connect.rs`, `session.rs`);
+  `crates/spaceport-diagnostics/src/lib.rs` reads them into every record (`Record.correlation`, the
+  `correlation.endpoint`, `correlation.epoch`, `correlation.boot` and `correlation.operation`
+  fields). Fixtures: the four `spaceport_diagnostics::tests::correlation::*` cases
+  (`a_record_names_its_threads_connection_and_operation`,
+  `a_record_without_correlation_omits_it_from_the_file_and_the_line`,
+  `a_file_line_written_before_correlation_still_parses`,
+  `correlation_terms_are_bounded_and_stripped_like_untrusted_text`), and
+  `spaceport-client/src/session/barrier/tests.rs` (a response record names the dispatch that
+  asked, and the operation scope ends with the response). This was
+  filed as "Correlation is unproven" at `8f34b11e5e` and landed in `111171e01a`/`bd8059f920` that
+  day.
+- **`spaceport-protocol` now carries framing and validation fixtures.** `cargo test --locked -p
+  spaceport-protocol` runs 29 integration tests across `tests/clipboard.rs` (3),
+  `tests/compatibility.rs` (9, including `framing_limits_truncation_trailing_bytes_and_hostile_lengths`
+  and `patch_validation_is_atomic`), `tests/host_theme.rs` (3, including
+  `malformed_host_theme_updates_fail_closed`), `tests/surface_encodings.rs` (10) and
+  `tests/surface_prefix.rs` (4); `crates/spaceport-protocol/tests/fixtures/` holds the pinned
+  v1 binaries. The earlier record left the crate out because it had no such fixtures.
+- **The counts below are the first record's.** See the table here.
+
+| Command (on `49b30e8722`) | Result |
+| --- | --- |
+| `cargo test --locked -p spaceport-osc52 -p spaceport-truncate -p spaceport-web-url -p spaceport-release-notes --lib` | 22 passed (3 + 7 + 3 + 9), 0 failed |
+| `cargo test --locked -p spaceport-terminal --lib` | 83 passed, 0 failed |
+| `cargo test --locked -p spaceport-chat-core --lib -- briefing_pending::` | 16 passed, 0 failed |
+| `cargo test --locked -p spaceport-acp --bins -- codex::bridge::tests:: mirror::transcript::tests::` | 102 passed, 0 failed |
+| `cargo test --locked -p spaceport-acp --bins -- session::tests::contract::` | 20 passed, 0 failed |
+| `cargo test --locked -p spaceport-gpui --bin spaceport -- config_diagnostic:: log_window:: log_targets:: window::clipboard:: links::` | 277 passed, 0 failed |
+| `cargo test --locked -p spaceport-diagnostics -p spaceport-control-protocol --lib` | 38 passed, 1 ignored (diagnostics) and 117 passed (control-protocol) |
+| `cargo test --locked -p spaceport-client -p spaceport-core-client -p spaceport-chat-protocol --lib` | 103 + 723 (2 ignored) + 98 (17 ignored), 0 failed |
+| `cargo test --locked -p spaceport-protocol` | 29 passed, 0 failed |
+
+What still stands, unchanged by this refresh:
+
+- **Both runtime legs stay `not_run`.** No window, daemon, socket, relay or network was touched.
+- **Correlation of a real action is still only fixture-proven.** The mechanism and its unit fixtures
+  exist; a live daemon's default log carrying the fields of one real action was not read here.
+- **Seeded transcript text is still not pushed through the product log.** The only seeded-secret
+  proof is the ACP `Trace` export fixture in
+  `crates/spaceport-acp/src/session/tests/contract/trace.rs`; `log_window` still has no test for a
+  seeded secret.
+- **The connector-failure debug line still has no test.**
+  `crates/spaceport-gpui/src/connection.rs:355` is still only a code read.
+- **One platform, macOS 26.7.1 arm64.**
+
+Nothing in this addendum changes `A38`/`A41` in [`plan/acceptance.json`](../plan/acceptance.json);
+they keep `not_run`.
+
 First filed record for the two adversarial scenarios of #324. **A38 and A41 stay `not_run` on both
 runtime legs** in [`plan/acceptance.json`](../plan/acceptance.json). This file records the
 deterministic test halves of each pass rule on one machine. Neither pass rule is met: no hostile

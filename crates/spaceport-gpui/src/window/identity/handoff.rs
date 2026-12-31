@@ -119,8 +119,10 @@ impl SpaceportWindow {
         // A travel in flight, or a spinning plate, is timed here: the time a
         // frame took beyond the wait the corner asked for is the cost MT-02
         // sheds decoration by.
-        if self.identity.handoff.is_some() || spinning {
-            self.identity.load.observe(now, self.identity.asked);
+        if (self.identity.handoff.is_some() || spinning)
+            && let Some(sample) = self.identity.load.observe(now, self.identity.asked)
+        {
+            self.identity.trace.note(sample, now);
         }
         let level = self.identity.load.level();
         // The plate keeps asking for its art's frames at the level's cadence

@@ -12,6 +12,27 @@ use gpui::AppContext as _;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 use gpui::Global;
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod link;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod propose;
+
+/// The destination a propose request names and the identity it expects it to
+/// answer with.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(super) struct Proposed {
+    pub(super) alias: String,
+    pub(super) expected_account: String,
+    pub(super) expected_host_id: String,
+    pub(super) label: String,
+}
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+pub(in crate::control::server) use link::waiting_link;
+#[cfg(all(test, any(target_os = "macos", target_os = "linux")))]
+pub(in crate::control::server) use propose::{
+    catalog_answer, check_outcome, check_with, waiting_standing, waiting_verifying,
+};
+
 pub(super) fn serve(
     call: Call<RexOp>,
     incoming: socket::Incoming,
@@ -49,6 +70,44 @@ pub(super) fn serve(
         )),
         RexOp::LaunchPreset { device, name } => {
             incoming.respond(launch(&call.caller, &device, &name, cx))
+        }
+        RexOp::ProposeDevice {
+            alias,
+            label,
+            expected_host_id,
+            expected_account,
+        } => {
+            #[cfg(any(target_os = "macos", target_os = "linux"))]
+            propose(
+                &call.caller,
+                Proposed {
+                    alias,
+                    expected_account,
+                    expected_host_id,
+                    label,
+                },
+                incoming,
+                watches,
+                cx,
+            );
+            #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+            {
+                let _ = (
+                    alias,
+                    label,
+                    expected_host_id,
+                    expected_account,
+                    watches,
+                    cx,
+                );
+                incoming.respond(Response::error(
+                    ErrorCode::Unsupported,
+                    "Rex observation is disabled",
+                ));
+            }
+        }
+        op @ (RexOp::ConnectDevice { .. } | RexOp::DetachDevice { .. }) => {
+            device_op(&call.caller, op, incoming, watches, cx)
         }
         RexOp::Doctor { device, probe } => explain(device.as_deref(), probe, incoming, watches, cx),
         RexOp::Attention {
@@ -126,6 +185,34 @@ fn replied(reply: impl serde::Serialize, failed: &'static str) -> Response {
             Response::error(ErrorCode::Failed, failed)
         }
     }
+}
+
+/// One connect or detach request for a saved device, on the platforms that
+/// hold Rex at all; elsewhere it is refused like every other Rex operation.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn device_op(
+    caller: &Caller,
+    op: RexOp,
+    incoming: socket::Incoming,
+    watches: &mut Watches,
+    cx: &mut App,
+) {
+    link::op(caller, op, incoming, watches, cx);
+}
+
+/// Windows has no Rex device connection to open or end.
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn device_op(
+    _caller: &Caller,
+    _op: RexOp,
+    incoming: socket::Incoming,
+    _watches: &mut Watches,
+    _cx: &mut App,
+) {
+    incoming.respond(Response::error(
+        ErrorCode::Unsupported,
+        "Rex observation is disabled",
+    ));
 }
 
 /// Windows has no Rex attention inbox, so there is nothing to list.
@@ -438,6 +525,19 @@ fn end(_caller: &Caller, _session_id: String, _target: Option<String>, _cx: &mut
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn launch(_caller: &Caller, _device: &str, _preset: &str, _cx: &mut App) -> Response {
     Response::error(ErrorCode::Unsupported, "Rex observation is disabled")
+}
+
+/// Ask the window to show its Add Device confirmation for a verified SSH
+/// target, then park until the person answers there or the wait runs out.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn propose(
+    caller: &Caller,
+    proposed: Proposed,
+    incoming: socket::Incoming,
+    watches: &mut Watches,
+    cx: &mut App,
+) {
+    propose::serve(caller, proposed, incoming, watches, cx);
 }
 
 fn list(_cx: &mut App) -> Response {

@@ -42,6 +42,17 @@ fn parking() -> Vec<Request> {
             instance: Some(3),
             wait_seconds: 1,
         })),
+        Request::Rex(call(RexOp::ProposeDevice {
+            alias: "alex@lab".into(),
+            label: "Lab".into(),
+            expected_host_id: "machine".into(),
+            expected_account: "alex".into(),
+        })),
+        Request::Rex(call(RexOp::ConnectDevice {
+            device: "Lab".into(),
+            expected_host_id: "machine".into(),
+            expected_account: "alex".into(),
+        })),
     ];
     for switch in [Switch::On, Switch::Off, Switch::Toggle] {
         for seconds in [None, Some(60)] {
@@ -104,6 +115,11 @@ fn reading_a_rex_roster_or_focusing_a_pane_does_not_wait() {
         RexOp::LaunchPreset {
             device: "alex@lab".into(),
             name: "spaceport".into(),
+        },
+        RexOp::DetachDevice {
+            device: "Lab".into(),
+            expected_host_id: "machine".into(),
+            expected_account: "alex".into(),
         },
     ] {
         assert_eq!(Request::Rex(call(op)).wait_seconds(), 0);
