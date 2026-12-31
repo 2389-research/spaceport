@@ -286,53 +286,53 @@
     },
     {
       "cell": "idle and busy CPU",
-      "status": "not_run",
-      "reason": "process measure with a live server; no server was started"
+      "status": "recorded",
+      "reason": "2026-12-31: recorded against a live fixture on lab-rex in evidence/rex-p1-process-measures.md (idle and busy states)"
     },
     {
       "cell": "resident memory",
-      "status": "not_run",
-      "reason": "process measure of a running client"
+      "status": "recorded",
+      "reason": "2026-12-31: recorded in evidence/rex-p1-process-measures.md (VmRSS per state)"
     },
     {
       "cell": "descriptor count",
-      "status": "not_run",
-      "reason": "process measure of a running client"
+      "status": "recorded",
+      "reason": "2026-12-31: recorded in evidence/rex-p1-process-measures.md (per state and reconnect rounds)"
     },
     {
       "cell": "worker threads",
-      "status": "not_run",
-      "reason": "process measure of a running client"
+      "status": "recorded",
+      "reason": "2026-12-31: recorded in evidence/rex-p1-process-measures.md (client and server threads)"
     },
     {
       "cell": "queue depth",
-      "status": "not_run",
-      "reason": "bounded queues are pinned by tests; usage needs a live server"
+      "status": "recorded",
+      "reason": "2026-12-31: unread socket bytes recorded in evidence/rex-p1-process-measures.md (slow consumer: 23 718 B queued, drained to 0 B) and evidence/rex-p0-device-budgets.md (quiet peer: 0 B during flood)"
     },
     {
       "cell": "roster traffic rate",
       "status": "not_run",
-      "reason": "needs a live server to sample; one reply's bytes and decode cost are recorded"
+      "reason": "2026-12-31: settled-frame rates are in evidence/rex-p1-process-measures.md (busy state) and quiet-peer key-to-paint and roster lag in evidence/rex-p0-device-budgets.md; per-second bytes were not sampled"
     },
     {
       "cell": "slow consumer",
-      "status": "not_run",
-      "reason": "needs two live clients on one server"
+      "status": "recorded",
+      "reason": "2026-12-31: live slow-consumer state in evidence/rex-p1-process-measures.md (23 718 B queued, drained to 0 B on release)"
     },
     {
       "cell": "quiet peer during a flood",
-      "status": "not_run",
-      "reason": "issue #1063 scenario; needs a live server with two clients"
+      "status": "recorded",
+      "reason": "2026-12-31: live flood-vs-quiet run in evidence/rex-p0-device-budgets.md (Flood-vs-quiet live run) and evidence/rex-p1-process-measures.md"
     },
     {
       "cell": "reconnect against a real server",
-      "status": "not_run",
-      "reason": "transport half lives in the live GUI suite and the macOS probe"
+      "status": "recorded",
+      "reason": "2026-12-31: 10 connect/settle/close rounds in evidence/rex-p1-process-measures.md; interrupted SSH and a network switch in evidence/rex-live-matrix-lab-rex.md"
     },
     {
       "cell": "resource leak under repetition",
       "status": "proxy",
-      "reason": "a leak shows in a process's memory and descriptors over time, and those process measures stay not_run; the flake-free proxy is built: repeated_restores_keep_scrollback_and_image_memory_at_their_bounds restores the reconnect snapshot 16 times keeping retained scrollback at its bound, and the tiles snapshot 16 times keeping the image inside PIXELS with nothing retained after it is taken"
+      "reason": "2026-12-31 note: process measures are now recorded in evidence/rex-p1-process-measures.md; the +4 descriptor / +1 thread server residue after session churn is named there as a limit"
     },
     {
       "cell": "100 agents / 10 servers",
