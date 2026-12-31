@@ -24,6 +24,7 @@ mod owners;
 mod painting;
 mod pennant;
 mod qa20;
+mod relief;
 mod requests;
 mod silk;
 mod slots;

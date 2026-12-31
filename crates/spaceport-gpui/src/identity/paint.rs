@@ -107,6 +107,7 @@ pub(crate) fn badge(
         Style::Sprite => super::sprite::body(placement, metrics, reading, ink, plate),
         Style::Silk => super::silk::body(placement, metrics, reading, ink, plate),
         Style::Pennant => super::pennant::body(placement, metrics, reading, ink, plate),
+        Style::Relief => super::relief::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis and Pennant's notched flag plate.
@@ -242,7 +243,7 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// polarity of the interface.
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
     match Style::of(placement.display.commit.art.treatment) {
-        Style::Orrery | Style::Sprite => Field::Deep,
+        Style::Orrery | Style::Sprite | Style::Relief => Field::Deep,
         Style::Callsign | Style::Waybill | Style::Silk | Style::Pennant => {
             Field::of(crate::caption::dark(ink.theme))
         }

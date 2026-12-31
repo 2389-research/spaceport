@@ -93,7 +93,7 @@ impl SpaceportWindow {
     ) -> bool {
         let moves = match Style::of(treatment) {
             Style::Orrery | Style::Silk => true,
-            Style::Sprite | Style::Pennant => density == Density::Expanded,
+            Style::Sprite | Style::Pennant | Style::Relief => density == Density::Expanded,
             Style::Callsign | Style::Waybill => false,
         };
         self.identity.animates && !covered && art && moves
