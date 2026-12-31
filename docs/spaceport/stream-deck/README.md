@@ -13,7 +13,7 @@ Current authorized state (2026-12-31 operator promotion): **SD01 / #1862** and *
 
 1. **SD01 / #1862 — done (study).** Capability matrix closed; evidence in `docs/spaceport/evidence/stream-deck-capability-matrix.{md,json}` (PR #1911).
 2. **SD02 / #1863 — done (study).** Operator-assisted physical trial on Clint's Mac indigo closed 2026-12-30 (connected Stream Deck+, mapping approved as designed, config restored); evidence in `docs/spaceport/evidence/stream-deck-sd02-physical-trial.md` (PR #1908).
-3. **SD03 / #1864 — Ready** (SD01 satisfied). Specify the Decker capabilities needed for a live attention desk and record acceptance or a no-go.
+3. **SD03 / #1864 — Ready** (SD01 satisfied). Specify the Decker capabilities needed for a live attention desk and record acceptance or a no-go. The contract is written: [`decker-contract.md`](decker-contract.md) and its checklist [`decker-capabilities.json`](decker-capabilities.json), pinned to Decker `main` `a563fe5d01` (no release tag exists); no maintainer has answered D1–D3 yet, so the acceptance record is still open.
 4. **SD04 / #1865 — Ready** (SD01 and SD02 satisfied). Open Spaceport from a simple opt-in deck profile.
 5. **SD07 / #1868 — Ready** (SD02 satisfied; SD05 / #1866 is still Icebox). Browse agents without the deck moving targets under your fingers.
 

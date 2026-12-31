@@ -1,0 +1,82 @@
+{
+  "schema": "spaceport.stream-deck.decker-capabilities.v1",
+  "study": "SD03",
+  "issue": "https://github.com/2389-research/spaceport/issues/1864",
+  "epic": "https://github.com/2389-research/spaceport/issues/1860",
+  "recorded": "2026-12-31",
+  "pinned": {
+    "repository": "2389-research/decker",
+    "ref": "main",
+    "commit": "a563fe5d01d2d0422fb69651854d9a5df042acb9",
+    "commit_date": "2026-08-10T21:34:07Z",
+    "release_tag": null,
+    "note": "The repository publishes no release tag; this commit is the pin. It predates decker#1-#3 (filed 2026-12-30)."
+  },
+  "tried_on": "decker run --web on indigo, 2026-12-30 (docs/spaceport/evidence/stream-deck-sd02-physical-trial.md)",
+  "states": ["present", "partial", "missing", "unknown"],
+  "capabilities": [
+    {
+      "id": "C1",
+      "name": "Transient frames",
+      "asks": "Push a complete frame (8 keys at 120x120, 4 strip segments at 200x100, still images allowed) without rewriting the config, and let it expire.",
+      "accepted_when": "A frame shows within one tick with the config file byte-identical afterwards; a frame with expires_in_ms is replaced or cleared when it lapses.",
+      "state": "missing",
+      "evidence": "Every key and strip image is a config entry; LcdContent has no image variant, so the trial served a 6 s / 2 fps mp4 per segment and a single PNG over HTTP drew zero frames; a knob turn repainted nothing (SD02 findings 1, D1).",
+      "upstream": "https://github.com/2389-research/decker/issues/1"
+    },
+    {
+      "id": "C2",
+      "name": "Frame generations and displayed-frame acknowledgement",
+      "asks": "Every pushed frame carries a generation; Decker reports which generation it put on the glass.",
+      "accepted_when": "A frame tagged g is acknowledged only when g is displayed; a superseded frame is never acknowledged.",
+      "state": "missing",
+      "evidence": "No frame identity crosses the boundary today (D1).",
+      "upstream": "https://github.com/2389-research/decker/issues/1"
+    },
+    {
+      "id": "C3",
+      "name": "Bounded, generation-tagged input",
+      "asks": "Key presses, dial turns and dial presses delivered as events tagged with the frame and connection generation they were shown against.",
+      "accepted_when": "An event names {page, key|dial, direction, generation, at}; a press on an expired or replaced frame is refused or delivered marked stale.",
+      "state": "missing",
+      "evidence": "The SD02 echo log recorded O1-press twice and no O2-press; the log cannot say whether the press did not register. No event carries a generation (D2).",
+      "upstream": "https://github.com/2389-research/decker/issues/2"
+    },
+    {
+      "id": "C4",
+      "name": "Local-only action allowlist",
+      "asks": "Run only the argv Spaceport allowlists: one absolute executable and fixed arguments, no shell, no network, no interpolation of deck content.",
+      "accepted_when": "Only allowlisted argv runs; a frame cannot introduce a command; deck content never becomes a command word.",
+      "state": "missing",
+      "evidence": "No allowlist concept exists; the deck acts on config-defined actions (the trial used a harmless append-to-file echo).",
+      "upstream": null
+    },
+    {
+      "id": "C5",
+      "name": "Expiry and invalidation",
+      "asks": "A frame expires on its own; every frame and in-flight event is invalidated on unplug, sleep, Spaceport exit, Decker restart or a page switch away from the live page.",
+      "accepted_when": "After an invalidation no stale frame is drawn and no event for it is acted on; recovery needs a fresh read, never a replay.",
+      "state": "partial",
+      "evidence": "The LCD loop dies on a page switch away from a page with stream segments (LiveStreamReader::drop cancels the shared engine shutdown token, decker/src/video.rs) and stays dead until Decker restarts (SD02 finding 2): the invalidation happens, the recovery does not.",
+      "upstream": "https://github.com/2389-research/decker/issues/1"
+    },
+    {
+      "id": "C6",
+      "name": "Ownership, reconnect and cleanup",
+      "asks": "Name the one owner of the device, hand it back cleanly, and publish a version and tests qualified on a real Stream Deck+.",
+      "accepted_when": "Owner, reconnect and cleanup are qualified on hardware with a published version and tests; a second claimant is refused rather than sharing the device.",
+      "state": "missing",
+      "evidence": "One decker run --web instance owned the deck in the trial; nothing qualifies a second claimant or a reconnect (D3).",
+      "upstream": "https://github.com/2389-research/decker/issues/3"
+    }
+  ],
+  "upstream_bites": [
+    { "id": "D1", "size": "M", "issue": "https://github.com/2389-research/decker/issues/1", "state": "open", "capabilities": ["C1", "C2", "C5"] },
+    { "id": "D2", "size": "M", "issue": "https://github.com/2389-research/decker/issues/2", "state": "open", "capabilities": ["C3"] },
+    { "id": "D3", "size": "M", "issue": "https://github.com/2389-research/decker/issues/3", "state": "open", "capabilities": ["C6"] }
+  ],
+  "acceptance": {
+    "recorded": false,
+    "note": "No maintainer answer. SD08, SD11 and SD24 cannot promote until D1-D3 are accepted with exact issue and version links; a no-go ends the live-display line without blocking SD04, SD05, SD19 or SD20."
+  }
+}
