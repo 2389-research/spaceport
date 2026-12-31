@@ -362,7 +362,7 @@ fn the_lamps_take_the_dye_at_the_form_and_the_light_elsewhere() {
     for form in 0..5u8 {
         for index in 0..cassette::LAMPS {
             let want = if index == usize::from(form) {
-                reading.mark
+                cassette::lamp_lit(reading)
             } else {
                 cassette::light(reading)
             };
@@ -373,7 +373,11 @@ fn the_lamps_take_the_dye_at_the_form_and_the_light_elsewhere() {
             );
         }
     }
-    assert_ne!(cassette::light(reading), reading.mark);
+    // Fixture 01's dye already clears the floor over the deep strip, so its lit
+    // lamp is the dye itself; the lit lamp always differs from the light ink
+    // the unlit lamps take.
+    assert_eq!(cassette::lamp_lit(reading), reading.mark);
+    assert_ne!(cassette::light(reading), cassette::lamp_lit(reading));
 }
 
 #[test]

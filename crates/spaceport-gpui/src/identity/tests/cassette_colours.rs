@@ -128,11 +128,22 @@ fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, label: &str) 
         ratio(deep, reading.ground)
     );
     // The rims, the unlit lamps and the folded tab's face stand in the light
-    // ink over the deep ink.
+    // ink over the deep ink, and the lit lamp's ink is held to the floor over
+    // the deep strip it stands on.
     assert!(
         ratio(light, deep) >= palette::GRAPHIC_CONTRAST,
         "{label}: the light ink ({light:06x}) on the deep ink ({deep:06x}, {:.2})",
         ratio(light, deep)
+    );
+    let lit = cassette::lamp_lit(reading);
+    assert!(
+        ratio(lit, deep) >= palette::GRAPHIC_CONTRAST,
+        "{label}: the lit lamp ({lit:06x}) on the deep strip ({deep:06x}, {:.2})",
+        ratio(lit, deep)
+    );
+    assert_ne!(
+        lit, light,
+        "{label}: the lit lamp is its own ink, not the unlit lamps' light ink"
     );
     // The two reel inks are the dye and the second ink; an extreme custom tint
     // may collapse the whole ramp (as the Tinted white collapsing the stock
@@ -175,6 +186,7 @@ fn check_reading(reading: Reading, mode: ColorMode, theme: &Theme, label: &str) 
         reading.contour,
         deep,
         light,
+        lit,
         left,
         right,
     ] {

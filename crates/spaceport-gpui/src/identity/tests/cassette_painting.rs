@@ -246,14 +246,11 @@ fn check_expanded_words(cx: &mut VisualTestContext, placed: &measure::Placement)
         .debug_bounds("identity-project")
         .expect("the expanded plate draws its project line");
     assert!(
-        close(
-            project.left(),
-            rect.left + cassette::BORDER + cassette::TEXT_LEAD
-        ),
-        "the project starts at the 5% lead"
+        close(project.left(), rect.left + cassette::TEXT_LEAD),
+        "the project starts at the 5% lead from the plate's outer edge"
     );
     assert!(
-        f32::from(project.right()) <= rect.right - cassette::BORDER - cassette::TEXT_TRAIL + 0.5,
+        f32::from(project.right()) <= rect.right - cassette::TEXT_TRAIL + 0.5,
         "the project crossed the window strip: {project:?}"
     );
     assert!(project.top() >= px(rect.top) && project.bottom() <= px(rect.bottom));
@@ -265,7 +262,7 @@ fn check_expanded_words(cx: &mut VisualTestContext, placed: &measure::Placement)
         assert!(drawn.left() >= px(rect.left) && drawn.right() <= px(rect.right));
         assert!(drawn.top() >= px(rect.top) && drawn.bottom() <= px(rect.bottom));
         assert!(
-            f32::from(drawn.right()) <= rect.right - cassette::BORDER - cassette::TEXT_TRAIL + 0.5,
+            f32::from(drawn.right()) <= rect.right - cassette::TEXT_TRAIL + 0.5,
             "{selector} at {drawn:?} crossed the window strip"
         );
         assert!(
@@ -319,16 +316,17 @@ fn cassette_draws_the_label_the_window_the_reels_and_the_lamps(cx: &mut TestAppC
     assert!(count <= cassette::MAX_PRIMITIVES, "{count}");
     assert_eq!(count, 32, "the pinned frame's bounded operation count");
     // The sheet rectangles the assembly paints as quads, in their own inks:
-    // the window strip and its inner window in the deep ink, the recess's black
-    // frame, the two paper stripes, the lit lamp in the dye and the eight
-    // unlit lamps in the light ink.
+    // the inner window in the deep ink, the recess's black frame, the first
+    // paper stripe and the lit lamp in the dye and the eight unlit lamps in the
+    // light ink. The window strip and the lower stripe touch the plate's 10 px
+    // corners, so they are clipped paths and never appear among the quads.
     let theme = crate::config::Theme::default();
     let reading = super::cassette::reading_of(inputs.dye, ColorMode::Full, Tint::Theme, &theme);
     let quads = painted_in(cx, placed.rect);
     assert_eq!(
         counted(&quads, cassette::deep(reading), Some(0xff)),
-        2,
-        "the window strip and the inner window"
+        1,
+        "the inner window"
     );
     assert_eq!(
         counted(&quads, cassette::BLACK, Some(0xff)),
@@ -342,19 +340,30 @@ fn cassette_draws_the_label_the_window_the_reels_and_the_lamps(cx: &mut TestAppC
     );
     assert_eq!(
         counted(&quads, reading.contour, Some(0xff)),
-        1,
-        "the second stripe"
+        0,
+        "the lower stripe is cut by the rounded corner and painted as a path"
     );
     assert_eq!(
         counted(&quads, cassette::light(reading), Some(0xff)),
         cassette::LAMPS - 1,
         "the eight unlit lamps"
     );
-    // The second paper stripe runs from the plate's leading edge to the window
+    // The first paper stripe runs from the plate's leading edge to the window
     // strip: 228 of the sheet's 380 units.
     let scale = cx.update(|window, _| window.scale_factor());
     let ux = (placed.rect.width() / cassette::CANVAS_WIDTH) * scale;
-    let stripe = only_quad(&quads, reading.contour);
+    let target = rgb(reading.mark);
+    let stripe = quads
+        .iter()
+        .filter(|quad| {
+            let near = |a: f32, b: f32| (a - b).abs() <= 2. / 255.;
+            near(quad.solid.r, target.r)
+                && near(quad.solid.g, target.g)
+                && near(quad.solid.b, target.b)
+                && near(quad.solid.a, 1.)
+        })
+        .max_by(|a, b| (a.right - a.left).total_cmp(&(b.right - b.left)))
+        .expect("the first stripe is painted as a quad");
     assert!(
         (stripe.left - placed.rect.left * scale).abs() <= 1.,
         "{} against the plate's leading edge",
@@ -591,8 +600,7 @@ fn cassette_holds_a_wide_glyph_and_a_long_heading_inside_the_plate_at_two_hundre
         .debug_bounds("identity-project")
         .expect("the grown plate draws its project line");
     assert!(
-        f32::from(project.right())
-            <= placed.rect.right - cassette::BORDER - cassette::TEXT_TRAIL + 0.5,
+        f32::from(project.right()) <= placed.rect.right - cassette::TEXT_TRAIL + 0.5,
         "the CJK heading crossed the window strip: {project:?}"
     );
     assert!(

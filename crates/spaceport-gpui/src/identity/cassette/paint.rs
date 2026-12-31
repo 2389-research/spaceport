@@ -157,10 +157,13 @@ fn words(
             metrics.inset,
         ),
     };
+    // The badge's 1 px border shifts absolute children inward; the atlas
+    // measures the lead and the art box from the plate's outer edge, so the
+    // column subtracts that pixel as the art canvas does.
     div()
         .absolute()
-        .left(px(rect.left - plate.left))
-        .top(px(rect.top - plate.top))
+        .left(px(rect.left - plate.left - BORDER))
+        .top(px(rect.top - plate.top - BORDER))
         .w(px(rect.width()))
         .h(px(rect.height()))
         .flex()
@@ -207,30 +210,118 @@ fn quad(window: &mut Window, x: f32, y: f32, width: f32, height: f32, colour: u3
     ));
 }
 
-/// A sheet rectangle through `frame`, painted as one solid quad in `colour`:
-/// the corner points arrive in sheet order and the frame stretches them to the
-/// plate's own pixels.
-fn quad_sheet(window: &mut Window, frame: &Frame, points: &[(f32, f32)], colour: u32) {
+/// How many points one rounded corner is sampled into when the art canvas's
+/// shape is built.
+const CORNER_STEPS: usize = 12;
+
+/// The art canvas's own shape in the window's pixels: the plate's rounded box
+/// inset by its 1 px border, its corners reduced to the inner radius and
+/// sampled [`CORNER_STEPS`] times each, clockwise from the upper left. GPUI
+/// 0.3 clips a canvas's children to a rectangle, so the sheet's rectangles are
+/// cut to this shape before they are painted, as Silk's ribbon is: the dark
+/// window strip and the lower stripe would otherwise show square corners past
+/// the plate's 10 px rounding.
+fn plate_shape(plate: Rect, corners: f32) -> Vec<(f32, f32)> {
+    let radius = (corners - BORDER).max(0.);
+    let (left, top) = (plate.left + BORDER, plate.top + BORDER);
+    let (right, bottom) = (plate.right - BORDER, plate.bottom - BORDER);
+    let mut points = Vec::with_capacity(4 * (CORNER_STEPS + 1));
+    let quarter = std::f32::consts::FRAC_PI_2;
+    let half = std::f32::consts::PI;
+    for (cx, cy, from, to) in [
+        (left + radius, top + radius, half, half + quarter),
+        (right - radius, top + radius, -quarter, 0.),
+        (right - radius, bottom - radius, 0., quarter),
+        (left + radius, bottom - radius, quarter, half),
+    ] {
+        for step in 0..=CORNER_STEPS {
+            let angle = from + (to - from) * step as f32 / CORNER_STEPS as f32;
+            points.push((cx + radius * angle.cos(), cy + radius * angle.sin()));
+        }
+    }
+    points
+}
+
+/// Where the segment `p`–`q` crosses the infinite edge `a`–`b`.
+fn crossing(p: (f32, f32), q: (f32, f32), a: (f32, f32), b: (f32, f32)) -> (f32, f32) {
+    let d = (q.0 - p.0, q.1 - p.1);
+    let e = (b.0 - a.0, b.1 - a.1);
+    let denominator = d.0 * e.1 - d.1 * e.0;
+    if denominator.abs() < f32::EPSILON {
+        return q;
+    }
+    let t = ((a.0 - p.0) * e.1 - (a.1 - p.1) * e.0) / denominator;
+    (p.0 + d.0 * t, p.1 + d.1 * t)
+}
+
+/// The part of the convex `subject` polygon inside the convex clockwise `clip`
+/// polygon (Sutherland–Hodgman), in the window's pixels.
+fn clip_convex(subject: &[(f32, f32)], clip: &[(f32, f32)]) -> Vec<(f32, f32)> {
+    let mut output: Vec<(f32, f32)> = subject.to_vec();
+    for index in 0..clip.len() {
+        if output.is_empty() {
+            break;
+        }
+        let a = clip[index];
+        let b = clip[(index + 1) % clip.len()];
+        // Clockwise in screen coordinates (y down): the interior lies where
+        // this cross product is positive.
+        let inside = |p: (f32, f32)| (b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0) >= -1e-4;
+        let mut next: Vec<(f32, f32)> = Vec::with_capacity(output.len() + 2);
+        for current in 0..output.len() {
+            let point = output[current];
+            let previous = output[(current + output.len() - 1) % output.len()];
+            match (inside(point), inside(previous)) {
+                (true, true) => next.push(point),
+                (true, false) => {
+                    next.push(crossing(previous, point, a, b));
+                    next.push(point);
+                }
+                (false, true) => next.push(crossing(previous, point, a, b)),
+                (false, false) => {}
+            }
+        }
+        output = next;
+    }
+    output
+}
+
+/// A sheet rectangle through `frame`, cut to the plate's rounded `shape` and
+/// painted in `colour`: an untouched rectangle is one solid quad (so a proof
+/// reads it as a quad), and one the plate's rounding cuts — the dark window
+/// strip, the lower stripe — is a path of the clipped polygon.
+fn quad_sheet(
+    window: &mut Window,
+    frame: &Frame,
+    shape: &[(f32, f32)],
+    points: &[(f32, f32)],
+    colour: u32,
+) {
     if points.is_empty() {
         return;
     }
-    let (mut left, mut top) = (f32::INFINITY, f32::INFINITY);
-    let (mut right, mut bottom) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
-    for &(x, y) in points {
-        let (x, y) = frame.point(x, y);
-        left = left.min(x);
-        right = right.max(x);
-        top = top.min(y);
-        bottom = bottom.max(y);
+    let placed: Vec<(f32, f32)> = points.iter().map(|&(x, y)| frame.point(x, y)).collect();
+    let clipped = clip_convex(&placed, shape);
+    if clipped.len() == placed.len() {
+        let (mut left, mut top) = (f32::INFINITY, f32::INFINITY);
+        let (mut right, mut bottom) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+        for &(x, y) in &placed {
+            left = left.min(x);
+            right = right.max(x);
+            top = top.min(y);
+            bottom = bottom.max(y);
+        }
+        quad(
+            window,
+            left,
+            top,
+            right - left,
+            bottom - top,
+            with_alpha(colour, 0xff),
+        );
+    } else if clipped.len() >= 3 {
+        fill_points(window, &clipped, colour);
     }
-    quad(
-        window,
-        left,
-        top,
-        right - left,
-        bottom - top,
-        with_alpha(colour, 0xff),
-    );
 }
 
 /// Fills `points` — already in the window's pixels — with `colour`.
@@ -319,7 +410,7 @@ fn paint(
                 width + 2. * BORDER,
                 height + 2. * BORDER,
             );
-            paint_expanded(window, Frame::expanded(plate), scene, reading);
+            paint_expanded(window, plate, Frame::expanded(plate), scene, reading);
         }
         Density::Tab => paint_tab(window, Frame::tab(metrics).at(ox, oy), scene, reading),
     }
@@ -328,17 +419,20 @@ fn paint(
 /// The expanded plate: the window strip, the label stripes, the recess and its
 /// inner window, the two reels and the nine lamps (Atlas `device()` block,
 /// `k === 14`).
-fn paint_expanded(window: &mut Window, frame: Frame, scene: &Scene, reading: Reading) {
+fn paint_expanded(window: &mut Window, plate: Rect, frame: Frame, scene: &Scene, reading: Reading) {
     let deep_ink = deep(reading);
     let light_ink = light(reading);
+    // The art canvas's own rounded shape: the plate's corners less its 1 px
+    // border, which cuts the strip and the lower stripe at the rounded corners.
+    let shape = plate_shape(plate, super::EXPANDED.corners_right);
     // The window's dark strip on the right, the paper label's two stripes
     // along the lower left, and the recessed window's black frame and inner
     // window.
-    quad_sheet(window, &frame, &window_strip(), deep_ink);
-    quad_sheet(window, &frame, &stripe_dye(), reading.mark);
-    quad_sheet(window, &frame, &stripe_second(), reading.contour);
-    quad_sheet(window, &frame, &recess(), BLACK);
-    quad_sheet(window, &frame, &inner_window(), deep_ink);
+    quad_sheet(window, &frame, &shape, &window_strip(), deep_ink);
+    quad_sheet(window, &frame, &shape, &stripe_dye(), reading.mark);
+    quad_sheet(window, &frame, &shape, &stripe_second(), reading.contour);
+    quad_sheet(window, &frame, &shape, &recess(), BLACK);
+    quad_sheet(window, &frame, &shape, &inner_window(), deep_ink);
     // Two reels, identical in construction: the outer disc with its light rim,
     // the face, the hub hole, `F`'s teeth turned by the clock, the reinforced
     // rim, the hub, its rim and the upright centre bar.
@@ -380,7 +474,7 @@ fn paint_expanded(window: &mut Window, frame: Frame, scene: &Scene, reading: Rea
             );
         }
         if clamped_cut(scene.cut) == 3 {
-            quad_sheet(window, &frame, &hub_bar(centre.0), deep_ink);
+            quad_sheet(window, &frame, &shape, &hub_bar(centre.0), deep_ink);
         }
     }
     // Nine lamps along the window's foot: the `F`-th in the dye, the rest lit.
@@ -388,6 +482,7 @@ fn paint_expanded(window: &mut Window, frame: Frame, scene: &Scene, reading: Rea
         quad_sheet(
             window,
             &frame,
+            &shape,
             &lamp(index),
             lamp_ink(index, scene.form, reading),
         );
@@ -401,6 +496,17 @@ fn paint_expanded(window: &mut Window, frame: Frame, scene: &Scene, reading: Rea
 fn paint_tab(window: &mut Window, frame: Frame, scene: &Scene, reading: Reading) {
     let deep_ink = deep(reading);
     let light_ink = light(reading);
+    // The tab's 26-unit art box is well inside the plate's 6 px corners, so
+    // the box itself is its own shape, in the window's pixels.
+    let tab_shape: Vec<(f32, f32)> = [
+        (0., 0.),
+        (super::TAB_BOX, 0.),
+        (super::TAB_BOX, super::TAB_BOX),
+        (0., super::TAB_BOX),
+    ]
+    .iter()
+    .map(|&(x, y)| frame.point(x, y))
+    .collect();
     let centre = (TAB_CENTRE, TAB_CENTRE);
     fill_circle(window, &frame, centre, TAB_OUTER, deep_ink);
     fill_circle(window, &frame, centre, TAB_FACE, light_ink);
@@ -425,6 +531,6 @@ fn paint_tab(window: &mut Window, frame: Frame, scene: &Scene, reading: Reading)
         );
     }
     if clamped_cut(scene.cut) == 3 {
-        quad_sheet(window, &frame, &tab_bar(), deep_ink);
+        quad_sheet(window, &frame, &tab_shape, &tab_bar(), deep_ink);
     }
 }

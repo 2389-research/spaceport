@@ -41,12 +41,23 @@
 //!
 //! AX-02: the reading's own contrast pass already holds the plate's words, the
 //! dye, the second ink, the edge and the deep ink over the plate at their
-//! floors; the reel details (teeth, rims, hub and the centre bar) take the
-//! Atlas's own `deep` and `light` inks over the faces, as `device()` draws
-//! them. For a dark dye even black sits at 2.88:1 on its own dye and for a
-//! bright one the light rim at 2.85:1, so those face details are the Atlas's
-//! pairs, not re-derived: the reel's silhouette (the face over the deep outer
-//! disc), the hub, the lamps and the words clear the floor.
+//! floors, and the lit lamp's ink is held to
+//! [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST) over the deep strip it
+//! stands on ([`lamp_lit`]), which the reading's pass does not check. The reel
+//! details (teeth, rims, hub and the centre bar) take the Atlas's own `deep`
+//! and `light` inks over the faces, as `device()` draws them; for a dark dye
+//! even black sits at 2.88:1 on its own dye and for a bright one the light rim
+//! at 2.85:1, so those face details are the Atlas's pairs, not re-derived:
+//! the reel's silhouette (the face over the deep outer disc), the hub, the
+//! lamps and the words clear the floor.
+//!
+//! The sheet's rectangles are cut to the plate's rounded shape (its 10 px
+//! corners less the 1 px border) before they are painted, because GPUI 0.3's
+//! overflow clips only to a rectangle: the dark window strip and the lower
+//! stripe would otherwise show square corners past the rounding. The text
+//! column subtracts that border pixel too, so its lead is the 5% from the
+//! plate's outer edge the Atlas states, and the trailing margin lands exactly
+//! on the window strip.
 //!
 //! The reels' teeth turn at 0.88 rad/s: `phase(t) = t·0.88`, reduced in `f64`
 //! so a window open for weeks keeps the teeth's place. The hub and the `C` 3
@@ -75,6 +86,7 @@ use std::sync::OnceLock;
 use std::time::Instant;
 
 use spaceport_settings::ColorMode;
+use spaceport_settings::contrast::ink_on_chrome;
 
 use super::display::Metrics;
 use super::measure::Rect;
@@ -349,11 +361,20 @@ pub(crate) fn lamp(index: usize) -> [(f32, f32); 4] {
     )
 }
 
+/// The lit lamp's ink on the window's dark strip: the session's dye held to
+/// [`GRAPHIC_CONTRAST`](palette::GRAPHIC_CONTRAST) over the deep ink (AX-02),
+/// since the reading's own contrast pass checks the dye against the paper
+/// stock rather than the dark strip the lamps stand on.
+pub(crate) fn lamp_lit(reading: Reading) -> u32 {
+    let deep = deep(reading);
+    ink_on_chrome(reading.mark, [deep; 3], palette::GRAPHIC_CONTRAST)
+}
+
 /// The ink lamp `index` takes: the `F`-th in the dye and the rest in the light
 /// ink (Atlas `j === id ? a : light`).
 pub(crate) fn lamp_ink(index: usize, form: u8, reading: Reading) -> u32 {
     if index == usize::from(clamped_form(form)) {
-        reading.mark
+        lamp_lit(reading)
     } else {
         light(reading)
     }
