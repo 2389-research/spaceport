@@ -53,9 +53,10 @@ class Frame:
         return f"{self.treatment}-{self.theme}-{self.scale:g}x"
 
 
-# The matrix: the four drawn treatments past Callsign, each at both themes, at
-# 1x. Every frame names its theme explicitly so the config file and the READY
-# line carry the same value.
+# The matrix: every drawn treatment past Callsign (02–15), each at both themes,
+# at 1x. Every frame names its theme explicitly so the config file and the READY
+# line carry the same value. The names are the shipped treatment list's
+# (crates/spaceport-gpui/src/identity/tests/shipped.rs).
 DEFAULT_MATRIX = tuple(
     Frame(treatment, treatment_id, theme, theme_name, 1.0)
     for treatment, treatment_id in (
@@ -63,6 +64,16 @@ DEFAULT_MATRIX = tuple(
         ("03-orrery", 3),
         ("04-sprite", 4),
         ("05-silk", 5),
+        ("06-pennant", 6),
+        ("07-punchcard", 7),
+        ("08-relief", 8),
+        ("09-departures", 9),
+        ("10-waterfall", 10),
+        ("11-exlibris", 11),
+        ("12-gridline", 12),
+        ("13-truss", 13),
+        ("14-rosewindow", 14),
+        ("15-cassette", 15),
     )
     for theme, theme_name in (("dark", DARK_THEME), ("light", LIGHT_THEME))
 )
