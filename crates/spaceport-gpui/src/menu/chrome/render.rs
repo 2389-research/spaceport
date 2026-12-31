@@ -357,10 +357,9 @@ impl SpaceportWindow {
         // `crate::rex` is only built where a Rex surface can be drawn.
         #[cfg(any(target_os = "macos", target_os = "linux", test))]
         let spoken = spoken.map(|spoken| {
-            let refused = item.command().is_some_and(|command| {
-                rex && crate::rex::route(command)
-                    == crate::rex::Route::Refused(crate::rex::Refusal::Elsewhere)
-            });
+            let refused = item
+                .command()
+                .is_some_and(|command| rex && crate::rex::refuses_silently(command));
             if refused {
                 format!("{spoken} — {}", fl!("menu-chrome-rex-refused"))
             } else {
