@@ -4,6 +4,7 @@
 mod app;
 mod briefing;
 mod chat;
+pub(crate) mod deck;
 mod events;
 pub(crate) mod help;
 mod hosts;
@@ -431,6 +432,7 @@ pub(crate) fn run(invocation: Invocation) -> ExitCode {
         ControlCommand::Chat(command) => chat::chat(command, &context),
         ControlCommand::Briefing(op) => briefing::briefing(op, &context),
         ControlCommand::Observe(op) => observe::observe(op, &context),
+        ControlCommand::Deck(command) => deck::deck(command, &context),
         ControlCommand::Share(command) => share::share(command),
         ControlCommand::Notes(command) => work::notes(command, &context),
         ControlCommand::Worktree(command) => work::worktree(command, &context),

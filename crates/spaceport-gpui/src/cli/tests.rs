@@ -2,6 +2,7 @@ use super::*;
 
 mod chat;
 mod control_commands;
+mod deck;
 mod development_links;
 mod language;
 mod links;
