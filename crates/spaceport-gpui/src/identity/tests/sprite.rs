@@ -174,8 +174,8 @@ fn the_sheet_tables_have_the_heads_and_suits_the_sheet_names() {
 #[test]
 fn the_sheet_style_table_maps_treatments_to_drawing() {
     // Treatment 04 is Sprite; the published drawings are Waybill, Orrery, Silk,
-    // Pennant, Punchcard, Relief, Departures, Waterfall and Ex Libris, and
-    // everything else keeps Callsign.
+    // Pennant, Punchcard, Relief, Departures, Waterfall, Ex Libris and
+    // Gridline, and everything else keeps Callsign.
     assert_eq!(Style::of(Treatment::new(4).unwrap()), Style::Sprite);
     assert_eq!(Style::of(Treatment::new(2).unwrap()), Style::Waybill);
     assert_eq!(Style::of(Treatment::CALLSIGN), Style::Callsign);
@@ -187,7 +187,8 @@ fn the_sheet_style_table_maps_treatments_to_drawing() {
     assert_eq!(Style::of(Treatment::new(9).unwrap()), Style::Departures);
     assert_eq!(Style::of(Treatment::new(10).unwrap()), Style::Waterfall);
     assert_eq!(Style::of(Treatment::new(11).unwrap()), Style::ExLibris);
-    assert_eq!(Style::of(Treatment::new(12).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(12).unwrap()), Style::Gridline);
+    assert_eq!(Style::of(Treatment::new(13).unwrap()), Style::Callsign);
 }
 
 #[test]

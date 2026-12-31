@@ -104,6 +104,10 @@
 //!   with a double hairline frame, a seal of 32 overlapping ellipses at (55, 54)
 //!   and a central rosette knocked out of the dyed disc; its engraving is
 //!   still.
+//! - [`gridline`] is treatment 12's drawing (PRD §37): a 367 × 92 px racing
+//!   plate with its leading edge cut 7%, a slanted number panel sheared by
+//!   −0.23, `F`'s livery strokes and vertical bars, a `1 + C`-track racing
+//!   stripe and a folded grid sheared by −0.19; its livery is fixed.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -142,6 +146,9 @@ pub(crate) mod fit;
 /// B4's gestures over the corner: the click that folds it, Peek, Hide, the
 /// timed reveal and the tooltip's dwell (#1376).
 pub(crate) mod gesture;
+/// Treatment 12's gridline: the slanted number panel, livery, racing stripe
+/// and folded grid (#1844).
+pub(crate) mod gridline;
 /// MT-01's density handoff between the expanded plate and the folded tab
 /// (#1379).
 pub(crate) mod handoff;

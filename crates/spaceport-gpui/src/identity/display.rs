@@ -9,9 +9,9 @@
 //! silhouette leading (PRD §26).
 //!
 //! The two lists are the treatment's own: Callsign, Waybill, Orrery, Sprite,
-//! Silk, Pennant, Punchcard, Relief, Departures, Waterfall and Ex Libris differ
-//! in geometry and art (PRD §26–§36) and state the same facts in the same
-//! order, so the list a painter draws is composed here once.
+//! Silk, Pennant, Punchcard, Relief, Departures, Waterfall, Ex Libris and
+//! Gridline differ in geometry and art (PRD §26–§37) and state the same facts
+//! in the same order, so the list a painter draws is composed here once.
 //!
 //! Both lists read one [`Commit`] — the label ID-01 resolved, the suffix ID-02
 //! allocated, the accepted slot and the owner — which A3 prepared. Nothing here
@@ -26,6 +26,7 @@ use spaceport_settings::Treatment;
 
 use super::departures;
 use super::exlibris;
+use super::gridline;
 use super::orrery;
 use super::pennant;
 use super::punchcard;
@@ -120,10 +121,10 @@ impl Density {
     }
 }
 
-/// Which of the published treatments' drawings a badge paints (PRD §27–§36):
+/// Which of the published treatments' drawings a badge paints (PRD §27–§37):
 /// 02 Waybill, 03 Orrery, 04 Sprite, 05 Silk, 06 Pennant, 07 Punchcard,
-/// 08 Relief, 09 Departures, 10 Waterfall, 11 Ex Libris, and Callsign for 01
-/// or any treatment this build does not draw.
+/// 08 Relief, 09 Departures, 10 Waterfall, 11 Ex Libris, 12 Gridline, and
+/// Callsign for 01 or any treatment this build does not draw.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Style {
     /// Treatment 01, Callsign: the washed plate with a 24-sign mark.
@@ -151,13 +152,16 @@ pub(crate) enum Style {
     /// Treatment 11, Ex Libris: the bookplate with its double hairline frame
     /// and engraved seal.
     ExLibris,
+    /// Treatment 12, Gridline: the racing plate with its slanted number panel,
+    /// livery, racing stripe and folded open grid.
+    Gridline,
 }
 
 impl Style {
     /// The style `treatment` draws: Waybill for 02, Orrery for 03, Sprite for
     /// 04, Silk for 05, Pennant for 06, Punchcard for 07, Relief for 08,
-    /// Departures for 09, Waterfall for 10, Ex Libris for 11, and Callsign for
-    /// every other treatment (PRD EN-03).
+    /// Departures for 09, Waterfall for 10, Ex Libris for 11, Gridline for 12,
+    /// and Callsign for every other treatment (PRD EN-03).
     pub(crate) fn of(treatment: Treatment) -> Self {
         match treatment.id() {
             waybill::TREATMENT => Self::Waybill,
@@ -170,6 +174,7 @@ impl Style {
             departures::TREATMENT => Self::Departures,
             waterfall::TREATMENT => Self::Waterfall,
             exlibris::TREATMENT => Self::ExLibris,
+            gridline::TREATMENT => Self::Gridline,
             _ => Self::Callsign,
         }
     }
@@ -218,6 +223,10 @@ impl Style {
                 Density::Expanded => exlibris::EXPANDED,
                 Density::Tab => exlibris::TAB,
             },
+            Self::Gridline => match density {
+                Density::Expanded => gridline::EXPANDED,
+                Density::Tab => gridline::TAB,
+            },
         }
     }
 
@@ -227,8 +236,9 @@ impl Style {
     /// draws it at 2.02× the body (PRD §31), Punchcard draws it at 2.06× the
     /// body (PRD §32), Relief draws it at 2.16× the body (PRD §33), Departures
     /// draws it at 2.2235× the body (PRD §34), Waterfall draws it at 2.108× the
-    /// body (PRD §35), Ex Libris draws it at 2.093× the body (PRD §36), and
-    /// Callsign draws it at the body size.
+    /// body (PRD §35), Ex Libris draws it at 2.093× the body (PRD §36),
+    /// Gridline draws it at 2.2903× the body (PRD §37), and Callsign draws it
+    /// at the body size.
     pub(crate) fn project_size(self, text_size: f32) -> f32 {
         match self {
             Self::Callsign => text_size,
@@ -242,12 +252,13 @@ impl Style {
             Self::Departures => text_size * departures::PROJECT_SCALE,
             Self::Waterfall => text_size * waterfall::PROJECT_SCALE,
             Self::ExLibris => text_size * exlibris::PROJECT_SCALE,
+            Self::Gridline => text_size * gridline::PROJECT_SCALE,
         }
     }
 
     /// The width the stub takes from the plate's right edge: Waybill's
     /// perforation, and nothing for Callsign, Orrery, Sprite, Silk, Pennant,
-    /// Punchcard, Relief, Departures, Waterfall and Ex Libris.
+    /// Punchcard, Relief, Departures, Waterfall, Ex Libris and Gridline.
     pub(crate) fn stub(self) -> f32 {
         match self {
             Self::Callsign
@@ -259,7 +270,8 @@ impl Style {
             | Self::Relief
             | Self::Departures
             | Self::Waterfall
-            | Self::ExLibris => 0.,
+            | Self::ExLibris
+            | Self::Gridline => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
@@ -271,7 +283,8 @@ impl Style {
     /// (PRD §31), Punchcard's 19 px inside the title area (PRD §32), Relief's
     /// 20 px past the map's fade (PRD §33), Departures' 15.16 px, 4% of its
     /// 379 px board (PRD §34), Waterfall's 18.6 px, 5% of its 372 px plate
-    /// (PRD §35) or Ex Libris's 103.2 px, 30% of its 344 px plate (PRD §36).
+    /// (PRD §35), Ex Libris's 103.2 px, 30% of its 344 px plate (PRD §36) or
+    /// Gridline's 128.45 px, 35% of its 367 px plate (PRD §37).
     pub(crate) fn lead(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -284,6 +297,7 @@ impl Style {
             Self::Departures => departures::TEXT_LEAD,
             Self::Waterfall => waterfall::TEXT_LEAD,
             Self::ExLibris => exlibris::TEXT_LEAD,
+            Self::Gridline => gridline::TEXT_LEAD,
         }
     }
 
@@ -292,7 +306,8 @@ impl Style {
     /// included, Orrery's, Sprite's, Silk's, Pennant's and Relief's 12 px right
     /// inset, Punchcard's 121 px host-code cell (PRD §28, §29, §30, §31, §32,
     /// §33), Departures' arrow-and-lamp zone (PRD §34), Waterfall's meter-mark
-    /// zone (PRD §35) or Ex Libris's hairline-frame margin (PRD §36).
+    /// zone (PRD §35), Ex Libris's hairline-frame margin (PRD §36) or
+    /// Gridline's 12 px trailing margin (PRD §37).
     pub(crate) fn trail(self) -> f32 {
         let metrics = self.metrics(Density::Expanded);
         match self {
@@ -307,13 +322,15 @@ impl Style {
             Self::Departures => departures::TEXT_TRAIL,
             Self::Waterfall => waterfall::TEXT_TRAIL,
             Self::ExLibris => exlibris::TEXT_TRAIL,
+            Self::Gridline => gridline::TEXT_TRAIL,
         }
     }
 
     /// The padding the expanded plate keeps above and below its two lines: the
     /// plate's inset, except Orrery's, Sprite's, Silk's, Pennant's, Punchcard's,
-    /// Relief's, Departures', Waterfall's and Ex Libris's 12 px, whose insets
-    /// are their text leads (PRD §28, §29, §30, §31, §32, §33, §34, §35, §36).
+    /// Relief's, Departures', Waterfall's, Ex Libris's and Gridline's 12 px,
+    /// whose insets are their text leads (PRD §28, §29, §30, §31, §32, §33,
+    /// §34, §35, §36, §37).
     pub(crate) fn pad(self) -> f32 {
         match self {
             Self::Callsign | Self::Waybill => self.metrics(Density::Expanded).inset,
@@ -326,6 +343,7 @@ impl Style {
             Self::Departures => departures::V_PAD,
             Self::Waterfall => waterfall::V_PAD,
             Self::ExLibris => exlibris::V_PAD,
+            Self::Gridline => gridline::V_PAD,
         }
     }
 }
