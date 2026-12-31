@@ -14,7 +14,7 @@ fn a_proposed_alias_must_be_an_ssh_target_before_anything_dials() {
     ] {
         assert!(
             matches!(
-                proposed(refused, "Lab", "machine", "alex"),
+                proposed(refused, "Lab", "machine", "alex", Weak::new()),
                 Err(Error::Invalid)
             ),
             "{refused:?} was proposed"

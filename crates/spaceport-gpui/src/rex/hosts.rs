@@ -8,6 +8,7 @@ use std::{
     fs, io,
     os::unix::fs::{DirBuilderExt, MetadataExt},
     path::{Path, PathBuf},
+    sync::Weak,
 };
 
 mod verify;
@@ -328,7 +329,11 @@ pub(crate) fn readdress(target: &str, typed: &str) -> Result<Host, Error> {
 fn readdress_at(dir: &Path, target: &str, typed: &str) -> Result<Host, Error> {
     let saved = resolve_in(&load_from(dir)?, target)?;
     let address = address(typed)?;
-    let addressed = Host::new(&address, &saved.label, &verify::address(&address)?)?;
+    let addressed = Host::new(
+        &address,
+        &saved.label,
+        &verify::address(&address, Weak::new())?,
+    )?;
     if !addressed.answers_like(&saved) {
         return Err(Error::Identity);
     }
@@ -346,12 +351,13 @@ pub(crate) fn proposed(
     label: &str,
     expected_host_id: &str,
     expected_account: &str,
+    ticket: Weak<()>,
 ) -> Result<Host, Error> {
     let target = address(alias)?;
     if !matches!(Target::parse(&target), Some(Target::Ssh(_))) {
         return Err(Error::Invalid);
     }
-    let pin = verify::address(&target)?;
+    let pin = verify::address(&target, ticket)?;
     proposed_pin(&target, label, expected_host_id, expected_account, &pin)
 }
 

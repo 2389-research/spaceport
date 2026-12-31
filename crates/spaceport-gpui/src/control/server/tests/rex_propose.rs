@@ -30,6 +30,11 @@ fn identity() -> Vec<u8> {
 }
 
 fn saved(target: &str, label: &str) -> Host {
+    saved_as(target, label)
+}
+
+/// One saved device under any label, with the identity every fixture holds.
+fn saved_as(target: &str, label: &str) -> Host {
     let Ok(host) = Host::new(target, label, &identity()) else {
         panic!("invalid fixture identity")
     };
@@ -787,4 +792,93 @@ fn a_proposal_left_by_a_closed_window_does_not_keep_another_window_busy(
         .unwrap();
     app.tick(cx);
     assert_eq!(report(caller).outcome, ProposeOutcome::Cancelled);
+}
+
+#[gpui::test]
+fn a_fresh_proposal_after_an_earlier_enrollment_is_not_refused_by_it(
+    cx: &mut gpui::TestAppContext,
+) {
+    let host = saved("alex@lab", "Lab");
+    let (mut app, view, cx) = harness(cx, vec![host.clone()]);
+    // One proposal enrolls the target under "Lab".
+    let first = app.start(
+        proposal_op("alex@lab", "Lab", "machine", "alex"),
+        &mut cx.cx,
+    );
+    answer_proposal(&mut cx.cx, RexProposalCheck::Verified(host.clone()));
+    app.tick(&mut cx.cx);
+    cx.update(|window, cx| crate::sidebar::layout_tests::full_draw(window, cx).clear(cx));
+    cx.simulate_keystrokes("enter");
+    view.update_in(cx, |view, window, cx| {
+        view.finish_rex_reconnect(
+            RexLanding {
+                keys: RexKeys::Person,
+                moved_to: None,
+                resumed: Resume::None,
+                restore: None,
+                shown: None,
+                target: "alex@lab".into(),
+            },
+            true,
+            false,
+            window,
+            cx,
+        );
+    });
+    app.tick(&mut cx.cx);
+    assert_eq!(report(first).outcome, ProposeOutcome::Enrolled);
+    // A later request naming the same target under another label is asked
+    // again: an enrollment that settled before it began is not its answer.
+    let renamed = saved_as("alex@lab", "Work");
+    let second = app.start(
+        proposal_op("alex@lab", "Work", "machine", "alex"),
+        &mut cx.cx,
+    );
+    answer_proposal(&mut cx.cx, RexProposalCheck::Verified(renamed));
+    app.tick(&mut cx.cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.menu.page, Some(Page::AddDevice));
+    });
+    assert_eq!(app.state.watches.0.len(), 1);
+    view.update_in(cx, |view, window, cx| view.dismiss_menu(window, cx));
+    app.tick(&mut cx.cx);
+    assert_eq!(report(second).outcome, ProposeOutcome::Cancelled);
+}
+
+#[gpui::test]
+fn a_joined_request_whose_proposal_is_gone_answers_cancelled(cx: &mut gpui::TestAppContext) {
+    let host = saved("alex@lab", "Lab");
+    let (mut app, view, cx) = harness(cx, Vec::new());
+    let first = app.start(
+        proposal_op("alex@lab", "Lab", "machine", "alex"),
+        &mut cx.cx,
+    );
+    answer_proposal(&mut cx.cx, RexProposalCheck::Verified(host.clone()));
+    app.tick(&mut cx.cx);
+    let joined = app.start(
+        proposal_op("alex@lab", "Lab", "machine", "alex"),
+        &mut cx.cx,
+    );
+    assert_eq!(app.state.watches.0.len(), 2);
+    // The person cancels, and before the next tick a fresh request clears the
+    // settled record both joiners read their answer from.
+    view.update_in(cx, |view, window, cx| view.dismiss_menu(window, cx));
+    let fresh = app.start(
+        proposal_op("alex@lab", "Lab", "machine", "alex"),
+        &mut cx.cx,
+    );
+    app.tick(&mut cx.cx);
+    assert_eq!(report(first).outcome, ProposeOutcome::Cancelled);
+    assert_eq!(report(joined).outcome, ProposeOutcome::Cancelled);
+    // The fresh request verifies and opens its own dialog, and the person's
+    // answer there is its answer alone.
+    answer_proposal(&mut cx.cx, RexProposalCheck::Verified(host));
+    app.tick(&mut cx.cx);
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.menu.page, Some(Page::AddDevice));
+    });
+    view.update_in(cx, |view, window, cx| view.dismiss_menu(window, cx));
+    app.tick(&mut cx.cx);
+    assert_eq!(report(fresh).outcome, ProposeOutcome::Cancelled);
+    assert!(app.state.watches.0.is_empty());
 }

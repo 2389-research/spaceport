@@ -115,6 +115,10 @@ pub(crate) struct Devices {
     /// A verified SSH target a local caller proposed, while Add Device holds
     /// its confirmation and until the request that proposed it reads the answer.
     proposal: Option<propose::Proposal>,
+    /// How many proposals this run has put: each new one takes the next round,
+    /// so a request can tell a record that answered after it began from one
+    /// that settled before it.
+    proposal_rounds: u64,
     /// The proposal checks a test answers itself: nothing in a test reads
     /// this machine's saved devices or dials an SSH alias.
     #[cfg(test)]
@@ -179,6 +183,22 @@ impl Refusal {
     }
 }
 
+/// What a proposed device's accept must still hold before it is saved: the
+/// request that asked for it is live, and the identity that answered is still
+/// the one the proposal verified, so a changed server is refused before
+/// anything is written. Returns the handle that keeps the request live while
+/// the save runs.
+fn approved(
+    request: &Weak<()>,
+    expected: &Option<(String, String)>,
+    host: &Host,
+) -> Result<Arc<()>, Refusal> {
+    propose::enrollable(expected, host)?;
+    request
+        .upgrade()
+        .ok_or_else(|| Refusal::new(Failure::Unreachable, fl!("add-device-rex-failed")))
+}
+
 /// Opens one device off the UI thread: reload the saved record it must still
 /// match, verify the identity, and save a new device once both streams and its
 /// first roster pass. Run on the background executor.
@@ -222,12 +242,7 @@ async fn open_rex(
     // The class of this failure is what the doctor reports later.
     let ready = ready.map_err(Refusal::connection)?;
     if add {
-        // The identity that answered now must still be the one the proposal
-        // verified; a changed server is refused before anything is saved.
-        propose::enrollable(&expected, &ready.host)?;
-        let _approved = request
-            .upgrade()
-            .ok_or_else(|| Refusal::new(Failure::Unreachable, fl!("add-device-rex-failed")))?;
+        let _approved = approved(&request, &expected, &ready.host)?;
         ready
             .save()
             .map_err(|_| Refusal::new(Failure::Unreachable, fl!("add-device-rex-store")))?;
