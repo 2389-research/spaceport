@@ -4,6 +4,7 @@
 deck-already-installed = A Spaceport deck profile is already recorded at { $config }. Run `spaceport deck uninstall` there first, so its backup is not replaced by a second install.
 deck-app-missing = The Spaceport executable { $app } was not found. Pass --app PATH to the build the deck's button should run.
 deck-feature-missing = { $app } does not offer `ui panel overview`, so its Overview button would do nothing. Use a Spaceport build that has it (`spaceport ui --help` lists the panel command).
+deck-destination = { $path } is in the way: it exists and is not a file. Move it aside and try again.
 deck-no-home = The home directory is not set, so Decker's config path is unknown. Pass --config PATH.
 deck-io = Could not { $action } { $path }: { $reason }
 deck-not-installed = No Spaceport deck profile is recorded at { $config }: there is nothing to restore.

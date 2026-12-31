@@ -72,7 +72,7 @@ struct Record {
 trait Ask {
     /// Runs `app` with `args`, answering whether it exited successfully and
     /// what it printed, or why it could not be run at all.
-    fn run(&self, app: &Path, args: &[&str]) -> Result<(bool, String), String>;
+    fn run(&self, app: &Path, args: &[&str]) -> std::io::Result<(bool, String)>;
 }
 
 /// The real executable: `spaceport` spawned through `spaceport-client`'s
@@ -80,12 +80,11 @@ trait Ask {
 struct Run;
 
 impl Ask for Run {
-    fn run(&self, app: &Path, args: &[&str]) -> Result<(bool, String), String> {
+    fn run(&self, app: &Path, args: &[&str]) -> std::io::Result<(bool, String)> {
         let output = spaceport_client::new_command(app)
             .args(args)
             .stdin(Stdio::null())
-            .output()
-            .map_err(|error| error.to_string())?;
+            .output()?;
         let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
         if !output.status.success() {
             text.push_str(&String::from_utf8_lossy(&output.stderr));
@@ -187,6 +186,7 @@ fn preview(options: &DeckOptions, window: Option<u64>, ask: &dyn Ask) -> crate::
 /// and record what was written.
 fn install(options: &DeckOptions, window: Option<u64>, ask: &dyn Ask) -> crate::Result<Output> {
     let plan = plan(options, window, ask)?;
+    check_destinations(&plan)?;
     ensure_parent(&plan.config, "create the directory")?;
     let kept = plan.keeps_existing();
     if kept {
@@ -199,8 +199,36 @@ fn install(options: &DeckOptions, window: Option<u64>, ask: &dyn Ask) -> crate::
         app: plan.app.display().to_string(),
         window: plan.window,
     };
-    write_atomic(&plan.record, &record_bytes(&record)?)?;
+    if let Err(error) = write_atomic(&plan.record, &record_bytes(&record)?) {
+        // The profile is in place but not recorded: put back what was there,
+        // so a second install can never copy the starter profile over the
+        // one backup the person's own config was kept in.
+        undo(&plan, kept);
+        return Err(error);
+    }
     Output::data(plan.installed_text(), &plan.data(false))
+}
+
+/// Refuses a backup or record path that exists and is not a plain file: a
+/// directory there would fail after the config was already replaced.
+fn check_destinations(plan: &Plan) -> crate::Result<()> {
+    for path in [&plan.backup, &plan.record] {
+        if path.exists() && !path.is_file() {
+            return Err(Error::Destination { path: path.clone() }.into());
+        }
+    }
+    Ok(())
+}
+
+/// Puts back the config as it was before install, best effort, after the
+/// record could not be written.
+fn undo(plan: &Plan, kept: bool) {
+    if kept {
+        let _ = copy_verified(&plan.backup, &plan.config);
+        let _ = remove(&plan.backup);
+    } else {
+        let _ = remove(&plan.config);
+    }
 }
 
 /// `deck uninstall`: restore what was there before, but only while the live
@@ -311,12 +339,26 @@ fn plan(options: &DeckOptions, window: Option<u64>, ask: &dyn Ask) -> crate::Res
     })
 }
 
-/// The config path: the one named, else Decker's own for this platform.
+/// The config path: the one named, made absolute so it means the same
+/// wherever Decker is run from, else Decker's own for this platform.
 fn config_path(explicit: Option<&Path>) -> crate::Result<PathBuf> {
     if let Some(path) = explicit {
-        return Ok(path.to_path_buf());
+        return absolute(path);
     }
     default_config().ok_or_else(|| Error::NoHome.into())
+}
+
+/// `path` made absolute against this process's directory, as the installer
+/// must write it: Decker runs the button command from its own directory.
+fn absolute(path: &Path) -> crate::Result<PathBuf> {
+    std::path::absolute(path).map_err(|source| {
+        Error::Io {
+            action: "resolve",
+            path: path.to_path_buf(),
+            source,
+        }
+        .into()
+    })
 }
 
 /// Decker's default config on this machine: read from the environment.
@@ -341,10 +383,11 @@ fn default_in(home: &Path, xdg: Option<PathBuf>, macos: bool) -> PathBuf {
     }
 }
 
-/// The executable the profile's button runs: the one named, else this one.
+/// The executable the profile's button runs: the one named, made absolute,
+/// else this one.
 fn app_path(explicit: Option<&Path>) -> crate::Result<PathBuf> {
     if let Some(path) = explicit {
-        return Ok(path.to_path_buf());
+        return absolute(path);
     }
     std::env::current_exe().map_err(|source| {
         Error::Io {
@@ -407,6 +450,8 @@ fn pick(rows: &[WindowRow]) -> crate::Result<u64> {
 /// that names the executable at its absolute path with explicit argv.
 fn profile(app: &Path, window: u64) -> String {
     let exe = quoted(app);
+    let command =
+        format!("{exe} window focus {window} && {exe} ui panel overview --window {window}");
     format!(
         "# Spaceport's Stream Deck+ starter profile, written by `spaceport deck install`.\n\
          # One button opens Spaceport's Overview; Decker remains the only HID owner.\n\
@@ -423,12 +468,30 @@ fn profile(app: &Path, window: u64) -> String {
          [[pages.{page}.buttons]]\n\
          position = 0\n\
          label = \"{label}\"\n\
-         action = {{ type = \"shell\", command = \"{exe} window focus {window} && {exe} ui panel overview --window {window}\" }}\n",
+         action = {{ type = \"shell\", command = \"{command}\" }}\n",
         page = PAGE,
         label = BUTTON,
-        exe = exe,
-        window = window
+        command = toml_basic(&command),
     )
+}
+
+/// `text` as the inside of one TOML basic string: a backslash or a double
+/// quote is escaped, and any other control character becomes a `\uXXXX`
+/// escape, so a path with an apostrophe, a quote or a backslash in it
+/// survives the round trip into the profile Decker reads.
+fn toml_basic(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            c if (c as u32) < 0x20 || c == '\u{7f}' => {
+                out.push_str(&format!("\\u{:04X}", c as u32));
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// `path` as one POSIX shell word: single-quoted, with an apostrophe written

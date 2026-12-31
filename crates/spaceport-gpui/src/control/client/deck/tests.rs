@@ -8,8 +8,8 @@ use crate::cli::control::DeckOptions;
 /// A Spaceport executable that answers the two reads from canned text, and
 /// counts how often it was asked for the windows.
 struct Fake {
-    ui: Result<(bool, String), String>,
-    windows: Result<(bool, String), String>,
+    ui: Result<(bool, String), std::io::ErrorKind>,
+    windows: Result<(bool, String), std::io::ErrorKind>,
     asked: std::cell::Cell<usize>,
 }
 
@@ -25,15 +25,16 @@ impl Fake {
 }
 
 impl Ask for Fake {
-    fn run(&self, _app: &Path, args: &[&str]) -> Result<(bool, String), String> {
-        match args.first().copied() {
+    fn run(&self, _app: &Path, args: &[&str]) -> std::io::Result<(bool, String)> {
+        let answer = match args.first().copied() {
             Some("ui") => self.ui.clone(),
             Some("window") => {
                 self.asked.set(self.asked.get() + 1);
                 self.windows.clone()
             }
             other => panic!("the installer asked the executable for {other:?}"),
-        }
+        };
+        answer.map_err(std::io::Error::from)
     }
 }
 
@@ -110,16 +111,55 @@ fn the_button_runs_the_absolute_executable_with_explicit_argv() {
     // No bare program name and no label interpolated into the command: the
     // executable is quoted at its absolute path and every word is literal.
     assert!(!text.contains("command = \"spaceport"));
-    // An apostrophe in a path cannot break out of the shell word.
-    let odd = Path::new("/Users/o'connor/spaceport");
-    assert_eq!(quoted(odd), "'/Users/o'\\''connor/spaceport'");
-    assert!(profile(odd, 3).contains("'/Users/o'\\''connor/spaceport' window focus 3"));
     // The profile parses as TOML with the one page and one button Decker reads.
     let parsed: toml::Value = toml::from_str(&text).expect("the profile is valid TOML");
     let button = &parsed["pages"]["main"]["buttons"][0];
     assert_eq!(button["position"].as_integer(), Some(0));
     assert_eq!(button["label"].as_str(), Some("Overview"));
     assert_eq!(button["action"]["type"].as_str(), Some("shell"));
+    // A path with an apostrophe, a double quote or a backslash cannot break
+    // either the shell word or the TOML string: what Decker reads decodes to
+    // exactly the command the shell must run.
+    for (path, shell_word) in [
+        (
+            "/Users/o'connor/spaceport",
+            "'/Users/o'\\''connor/spaceport'",
+        ),
+        (
+            "/Users/a\"quoted\"/spaceport",
+            "'/Users/a\"quoted\"/spaceport'",
+        ),
+        (
+            "/Users/back\\slash/spaceport",
+            "'/Users/back\\slash/spaceport'",
+        ),
+    ] {
+        let odd = Path::new(path);
+        assert_eq!(quoted(odd), shell_word);
+        let doc = profile(odd, 3);
+        let parsed: toml::Value = toml::from_str(&doc).unwrap_or_else(|e| panic!("{path}: {e}"));
+        assert_eq!(
+            parsed["pages"]["main"]["buttons"][0]["action"]["command"].as_str(),
+            Some(
+                format!("{shell_word} window focus 3 && {shell_word} ui panel overview --window 3")
+                    .as_str()
+            ),
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn an_explicit_relative_path_is_made_absolute_before_it_is_written() {
+    let cwd = std::env::current_dir().unwrap();
+    assert_eq!(
+        absolute(Path::new("target/debug/spaceport")).unwrap(),
+        cwd.join("target/debug/spaceport")
+    );
+    assert_eq!(
+        absolute(Path::new("/opt/spaceport")).unwrap(),
+        PathBuf::from("/opt/spaceport")
+    );
 }
 
 #[test]
@@ -308,7 +348,7 @@ fn an_install_refuses_an_executable_without_the_overview_panel() {
     assert!(!config.exists());
     // An executable that cannot be run at all refuses the same way.
     let silent = Fake {
-        ui: Err("permission denied".into()),
+        ui: Err(std::io::ErrorKind::PermissionDenied),
         windows: Ok((true, "[]".into())),
         asked: std::cell::Cell::new(0),
     };
@@ -348,13 +388,40 @@ fn an_explicit_window_skips_the_window_read() {
     let (_temp, config, app) = place();
     let fake = Fake {
         ui: Ok((true, "panel overview".into())),
-        windows: Err("the app is not running".into()),
+        windows: Err(std::io::ErrorKind::NotConnected),
         asked: std::cell::Cell::new(0),
     };
     let output = preview(&options(&config, &app), Some(9), &fake).unwrap();
     assert_eq!(output.json["window"], 9);
     assert!(output.text.contains("window focus 9"));
     assert_eq!(fake.asked.get(), 0, "the named window was not observed");
+}
+
+#[test]
+fn a_destination_that_is_not_a_file_refuses_the_install_before_anything_changes() {
+    let (_temp, config, app) = place();
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    let earlier = b"earlier\n";
+    std::fs::write(&config, earlier).unwrap();
+    // A directory where the record would go, as a half-finished earlier run
+    // could leave: the config and its backup must both stay untouched.
+    let record_path = sidecar(&config, RECORD_SUFFIX);
+    std::fs::create_dir_all(&record_path).unwrap();
+    let message = refusal(install(&options(&config, &app), None, &Fake::one_window(1)));
+    assert!(
+        message.contains(&record_path.display().to_string()),
+        "{message}"
+    );
+    assert!(message.contains("in the way"), "{message}");
+    assert_eq!(std::fs::read(&config).unwrap(), earlier);
+    assert!(!sidecar(&config, BACKUP_SUFFIX).exists());
+    // The backup path in the way refuses the same way.
+    std::fs::remove_dir(&record_path).unwrap();
+    let backup = sidecar(&config, BACKUP_SUFFIX);
+    std::fs::create_dir_all(&backup).unwrap();
+    let message = refusal(install(&options(&config, &app), None, &Fake::one_window(1)));
+    assert!(message.contains(&backup.display().to_string()), "{message}");
+    assert_eq!(std::fs::read(&config).unwrap(), earlier);
 }
 
 #[test]

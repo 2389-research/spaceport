@@ -45,6 +45,9 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// A backup or record destination exists and is not a plain file.
+    #[error("{}", crate::i18n::fl!("deck-destination", path = path.display().to_string()))]
+    Destination { path: PathBuf },
     /// The home directory is not set, so Decker's own config path is unknown.
     #[error("{}", crate::i18n::fl!("deck-no-home"))]
     NoHome,
