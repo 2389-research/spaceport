@@ -179,11 +179,13 @@ impl Observer {
         queued_bytes(&self.socket)
     }
 
-    /// Wait for the next settled roster; stale queued frames drain first.
-    fn settle(&self, drain: bool) -> usize {
-        if drain {
-            while self.settled.try_recv().is_ok() {}
-        }
+    /// Drop frames queued but not yet read, so a wait starts from now.
+    fn drain(&self) {
+        while self.settled.try_recv().is_ok() {}
+    }
+
+    /// Wait for the next settled roster.
+    fn settle(&self) -> usize {
         self.settled
             .recv_timeout(WAIT)
             .expect("the quiet observer published no settled roster")
@@ -280,11 +282,11 @@ fn measure_roster_lag(
 ) -> Vec<u64> {
     let mut lags = Vec::with_capacity(LAG_ROUNDS * 2);
     for round in 0..LAG_ROUNDS {
-        observer.settle(true);
+        observer.drain();
         watch.sample(observer, probes);
         let began = Instant::now();
         let temp = create(socket, pin, &format!("{tag}-{round}"));
-        observer.settle(false);
+        observer.settle();
         lags.push(began.elapsed().as_millis() as u64);
         watch.sample(observer, probes);
         let ended = Instant::now();
@@ -295,7 +297,7 @@ fn measure_roster_lag(
             || false,
         )
         .unwrap();
-        observer.settle(false);
+        observer.settle();
         lags.push(ended.elapsed().as_millis() as u64);
         watch.sample(observer, probes);
     }
