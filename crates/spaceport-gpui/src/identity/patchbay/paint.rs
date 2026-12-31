@@ -392,7 +392,6 @@ fn paint_expanded(window: &mut Window, frame: Frame, scene: &Scene, inks: &Inks,
         let rim = circle_points(cx, cy, LAMP_RADIUS * frame.u);
         stroke_path(window, &rim, inks.node, LAMP_RIM * frame.u);
     }
-    let _ = route(scene.form, scene.cut);
 }
 
 /// The socket's 12-unit shell: the Atlas's vertical gradient `L → F → L` laid
