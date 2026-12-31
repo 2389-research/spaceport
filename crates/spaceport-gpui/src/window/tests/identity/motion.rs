@@ -460,3 +460,67 @@ fn a_rosewindow_plate_fades_only_expanded_with_art_under_a_working_agent(cx: &mu
     assert_eq!(moved, plate);
     assert!(cx.debug_bounds("identity-project").is_some());
 }
+
+/// Primary's little rule turns on the expanded plate while a working agent's
+/// badge holds an accepted dye, and stands still on the folded tab, without a
+/// dye, when covered, or when the plate may not animate (PRD §41: "Spin only
+/// the little rule on the lower disc").
+#[gpui::test]
+fn a_primary_plate_spins_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let primary = Treatment::new(16).unwrap();
+    let (view, cx) = window_with(141, 46, primary, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            primary,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Primary plate with a dye turns its rule"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            primary,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws its study at rest"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            primary,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted dye draws no study to turn"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            primary,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the study its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(362.));
+    assert_eq!(plate.size.height, px(104.));
+    assert!(cx.debug_bounds("identity-primary").is_some());
+    // Advancing the corner's clock never moves the words or the study: only
+    // the little rule inside the canvas moves.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+}

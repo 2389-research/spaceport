@@ -31,6 +31,7 @@ use super::exlibris;
 use super::gridline;
 use super::orrery;
 use super::pennant;
+use super::primary;
 use super::punchcard;
 use super::relief;
 use super::rosewindow;
@@ -125,7 +126,7 @@ impl Density {
     }
 }
 
-/// Which of the published treatments' drawings a badge paints (PRD §27–§40):
+/// Which of the published treatments' drawings a badge paints (PRD §27–§41):
 /// 02 Waybill, 03 Orrery, 04 Sprite, 05 Silk, 06 Pennant, 07 Punchcard,
 /// 08 Relief, 09 Departures, 10 Waterfall, 11 Ex Libris, 12 Gridline, 13 Truss,
 /// 14 Rose Window, 15 Cassette, and Callsign for 01 or any treatment this build
@@ -169,6 +170,9 @@ pub(crate) enum Style {
     /// Treatment 15, Cassette: the tape plate with its paper label stripes, a
     /// recessed window of two reels and the folded tab's single reel.
     Cassette,
+    /// Treatment 16, Primary: the framed Bauhaus study with its five forms and
+    /// the little rule that turns on the lower disc.
+    Primary,
 }
 
 impl Style {
@@ -193,6 +197,7 @@ impl Style {
             truss::TREATMENT => Self::Truss,
             rosewindow::TREATMENT => Self::RoseWindow,
             cassette::TREATMENT => Self::Cassette,
+            primary::TREATMENT => Self::Primary,
             _ => Self::Callsign,
         }
     }
@@ -257,6 +262,10 @@ impl Style {
                 Density::Expanded => cassette::EXPANDED,
                 Density::Tab => cassette::TAB,
             },
+            Self::Primary => match density {
+                Density::Expanded => primary::EXPANDED,
+                Density::Tab => primary::TAB,
+            },
         }
     }
 
@@ -288,6 +297,7 @@ impl Style {
             Self::Truss => text_size * truss::PROJECT_SCALE,
             Self::RoseWindow => text_size * rosewindow::PROJECT_SCALE,
             Self::Cassette => text_size * cassette::PROJECT_SCALE,
+            Self::Primary => text_size * primary::PROJECT_SCALE,
         }
     }
 
@@ -310,7 +320,8 @@ impl Style {
             | Self::Gridline
             | Self::Truss
             | Self::RoseWindow
-            | Self::Cassette => 0.,
+            | Self::Cassette
+            | Self::Primary => 0.,
             Self::Waybill => waybill::STUB,
         }
     }
@@ -343,6 +354,7 @@ impl Style {
             Self::Truss => truss::TEXT_LEAD,
             Self::RoseWindow => rosewindow::TEXT_LEAD,
             Self::Cassette => cassette::TEXT_LEAD,
+            Self::Primary => primary::TEXT_LEAD,
         }
     }
 
@@ -373,6 +385,7 @@ impl Style {
             Self::Truss => truss::TEXT_TRAIL,
             Self::RoseWindow => rosewindow::TEXT_TRAIL,
             Self::Cassette => cassette::TEXT_TRAIL,
+            Self::Primary => primary::TEXT_TRAIL,
         }
     }
 
@@ -397,6 +410,7 @@ impl Style {
             Self::Truss => truss::V_PAD,
             Self::RoseWindow => rosewindow::V_PAD,
             Self::Cassette => cassette::V_PAD,
+            Self::Primary => primary::V_PAD,
         }
     }
 }

@@ -38,6 +38,7 @@ use super::exlibris;
 use super::gridline;
 use super::orrery;
 use super::pennant;
+use super::primary;
 use super::punchcard;
 use super::relief;
 use super::rosewindow;
@@ -554,6 +555,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::RoseWindow, Density::Tab) => rosewindow::tab_box(rect, metrics),
         (Style::Cassette, Density::Expanded) => cassette::art_box(rect),
         (Style::Cassette, Density::Tab) => cassette::tab_box(rect, metrics),
+        (Style::Primary, Density::Expanded) => primary::art_box(rect),
+        (Style::Primary, Density::Tab) => primary::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark

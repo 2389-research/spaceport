@@ -39,6 +39,8 @@ mod owners;
 mod painting;
 mod pennant;
 mod pilot;
+mod primary;
+mod primary_painting;
 mod punchcard;
 mod punchcard_painting;
 mod qa20;
