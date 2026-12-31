@@ -131,8 +131,9 @@ pub(crate) const CANVAS_HEIGHT: f32 = 108.;
 pub(crate) const PLATE_WIDTH: f32 = 372.;
 pub(crate) const PLATE_HEIGHT: f32 = 112.;
 
-/// The folded tab's 26 × 26 mini canvas (Atlas `.more.mini` box and the mini
-/// `device()` coordinates), drawn into the tab's 26 px art box.
+/// The folded tab's 26 × 26 art box: the mini `device()` canvas coordinates
+/// drawn at their own scale (the Atlas `.more.mini .device` CSS box is
+/// 23 × 22), matching Departures' and Punchcard's 26 px tab box.
 pub(crate) const TAB_BOX: f32 = 26.;
 
 /// The frequency columns: 122 across the expanded plate (PRD §35), 12 in the

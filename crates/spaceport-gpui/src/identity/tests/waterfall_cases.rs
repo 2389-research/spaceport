@@ -98,14 +98,14 @@ fn the_playhead_sweeps_in_four_seconds_and_the_spectrum_reads_without_it() {
         let lit = columns(phase);
         assert!(!lit.is_empty() && lit.len() <= 6, "{phase}: {lit:?}");
     }
-    // The spectrum never depends on the clock: the playhead is an overlay, so
-    // the same form, cut and D give the same shape at every phase.
+    // The spectrum never depends on the clock: `fixed_shape` takes no phase,
+    // and another profile at the same D gives a different shape.
     let detail = 1_209_971_899;
-    let before = fixed_shape(2, 0, detail, Density::Expanded);
-    assert_eq!(
-        before,
-        fixed_shape(2, 0, detail, Density::Expanded),
-        "the spectrum is a fixed point of the clock"
+    let shape = fixed_shape(2, 0, detail, Density::Expanded);
+    assert_ne!(
+        shape,
+        fixed_shape(3, 0, detail, Density::Expanded),
+        "the profile must move the spectrum"
     );
     // With the playhead removed the twenty fixtures are still twenty distinct
     // displays, and the reduced-motion frame keeps every one of them legible.

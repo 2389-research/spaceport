@@ -439,9 +439,9 @@ fn waterfall_draws_the_plate_the_122_columns_and_the_five_meters(cx: &mut TestAp
     check_spectrum_quads(cx, &placed, reading, 0.);
     check_meter_quads(cx, &placed, reading);
     // The plate's bounded frame this host can count: one quad per segment of
-    // the fixture's spectrum plus the five meter marks, inside the 122 × 10 + 5
-    // rectangle ceiling of the treatment. No wall-clock timing: the native
-    // frame and GPU cost stays owed on #1384.
+    // the fixture's spectrum plus the five meter marks, inside the 122 × 10
+    // segment ceiling (the five meter marks are a separate five quads). No
+    // wall-clock timing: the native frame and GPU cost stays owed on #1384.
     let segments = waterfall::spectrum(2, 0, 1_209_971_899, Density::Expanded);
     assert_eq!(segments.len(), 756);
     let ceiling = waterfall::COLUMNS * waterfall::SEGMENTS;
