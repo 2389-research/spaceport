@@ -482,22 +482,18 @@ pub(in crate::control::server) fn waiting_link(
 
 /// Parks a connect request until its attempt answers or its wait runs out.
 fn parked(incoming: socket::Incoming, mut waiting: Waiting, watches: &mut Watches, cx: &mut App) {
+    // The watch outlives the request's own deadline, so this only answers when
+    // a tick stalled past it: it is the same report `check` gives at the
+    // deadline, with the state the app observed then.
     let message = Some("The device is still opening; check it with rex doctor".into());
-    let saved = waiting.saved.clone();
-    let request = waiting.request;
-    let expired = replied(
-        DeviceReport {
-            requested: request,
-            outcome: DeviceOutcome::Connecting,
-            label: Some(saved.label.clone()),
-            target: Some(saved.target.clone()),
-            host_id: Some(saved.host_id().to_owned()),
-            account: Some(saved.account().to_owned()),
-            state: None,
-            failure: None,
-            message,
-        },
-        FAILED,
+    let (saved, request) = (waiting.saved.clone(), waiting.request);
+    let expired = answer(
+        cx,
+        request,
+        DeviceOutcome::Connecting,
+        &saved,
+        None,
+        message,
     );
     watches.add(
         incoming,

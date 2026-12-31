@@ -136,6 +136,15 @@ impl SpaceportWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        // A window with a page open is busy, and an attempt already in flight
+        // is not this request's: refuse before the funnel can write its own
+        // busy words into the panel for another attempt's device.
+        let busy = cx
+            .try_global::<Devices>()
+            .is_none_or(|devices| devices.pending.is_some());
+        if busy || self.menu.page.is_some() {
+            return false;
+        }
         let Some(host) = cx
             .try_global::<Devices>()
             .and_then(|devices| devices.hosts.iter().find(|h| h.target == target))
