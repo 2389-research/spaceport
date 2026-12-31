@@ -6,6 +6,7 @@ use std::prelude::v1::test;
 mod abilities;
 mod address;
 mod disconnect_destination;
+mod link;
 mod manage;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod multi_window;

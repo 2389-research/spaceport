@@ -58,10 +58,33 @@ then holds a third observation open, stops the server under it, and asserts:
   against the server and not against the client's own memory.
 
 `--restore=true` (the same state directory, sessions resurrected after the
-restart) is **not built here**: it needs a real binary to confirm what the server
-restores for a session whose shell is gone. Until then this scenario covers the
-no-replay and no-duplicate half of the acceptance box and reports
+restart) is a separate scenario below, `fixture-restart-restore`. This scenario
+covers the no-replay and no-duplicate half of the acceptance box and reports
 `sessions_after_restart=` so the evidence records what the server held.
+
+## `fixture-restart-restore` — live
+
+```sh
+SPACEPORT_REX_TEST_BINARY=/absolute/path/to/rex \
+  cargo test --locked -p spaceport-rex-client --test rex_fixture -- \
+  --exact --ignored restoring_the_fixture_reuses_the_saved_session_and_block_ids --nocapture
+```
+
+Starts one fixture with `--restore=true` (`RexFixture::start_restoring`), creates
+one session, stops the server cleanly, and starts a new server on the same
+private root with `--restore=true`. The real `rex` 1.0.1 saves its sessions on a
+clean stop and starts their blocks again on the next start; the test asserts:
+
+- the restored server verifies a new instance identity, so no request crosses
+  the restart unchanged;
+- it holds the one saved session and its one block under the same session and
+  block IDs (not a new session, not a duplicate);
+- one more creation beside the restored session yields exactly one new session,
+  and two separate connections agree on the roster.
+
+It reports `sessions_after_restore=` and `blocks_after_restore=` for the
+evidence block. A server started with `--restore=false` neither loads nor saves
+a snapshot — `fixture-restart-reconcile` above relies on that.
 
 ## `flood-quiet-peer` — deterministic
 
@@ -139,7 +162,6 @@ shape that would produce the evidence; none runs here.
   `spaceport-rex-runtime`'s `session::tests` and `spaceport-rex-client`'s
   `control::tests::flood`. It needs
   a real binary, which no run here had.
-- A `--restore=true` restart variant, once a real binary confirms the state file.
 - A second client on one fixture session, to prove a removal revokes input against
   a live server instead of a scripted one.
 - The fixture as the parent of the SSH probe's local target, so one command covers

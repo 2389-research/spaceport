@@ -2,13 +2,14 @@
 
 **Every failure and load scenario #1053 names is listed once, with one command
 to run it. Twenty-seven of them are deterministic and run offline in this crate; the
-other ten need a live fixture server, a native window or a physical event, and
+other eleven need a live fixture server, a native window or a physical event, and
 are `not_run` below with the reason and the command that would run them.**
 The deterministic run itself starts no Rex server, socket, tunnel or window, and
-reads no personal daemon or configuration. The one live scenario with a built
-test, `fixture-restart-reconcile`, starts an isolated fixture server from
-`SPACEPORT_REX_TEST_BINARY` and stays `#[ignore]`d; it passed on the disposable
-lab-rex guest on 2026-12-30 ([lab-rex gate](lab-rex-gate-20261230.md)).
+reads no personal daemon or configuration. The two live scenarios with a built
+test, `fixture-restart-reconcile` and `fixture-restart-restore`, start an isolated
+fixture server from `SPACEPORT_REX_TEST_BINARY` and stay `#[ignore]`d; both
+passed on the disposable lab-rex guest on 2026-12-30
+([lab-rex gate](lab-rex-gate-20261230.md), [lab-rex restore](lab-rex-restore-20261230.md)).
 
 The machine-readable index is
 [`rex-failure-scenarios.json`](rex-failure-scenarios.json); a test in
@@ -155,11 +156,17 @@ that would produce the evidence; the reason says why it did not run here.
 - `fixture-restart-reconcile` · RX17 · RX19 · control — after the fixture
   restarts, the client ends the old observation, targets no stale session, and
   lists only the session it asked the restarted server for. Built as an ignored
-  live test over `crates/test-support/rex.rs`. The no-restore live half passed on
-  lab-rex over the local Unix socket on 2026-12-30
-  ([lab-rex gate](lab-rex-gate-20261230.md)); the `--restore=true` half is not
-  built yet, and that is what stays `not_run`.
+  live test over `crates/test-support/rex.rs`. Passed on lab-rex over the local
+  Unix socket on 2026-12-30 ([lab-rex gate](lab-rex-gate-20261230.md)); the
+  `--restore=true` half is `fixture-restart-restore` below.
   `SPACEPORT_REX_TEST_BINARY=/absolute/path/to/rex cargo test --locked -p spaceport-rex-client --all-features --test rex_fixture -- --exact --ignored restarting_the_fixture_reconciles_the_sessions_it_holds --nocapture`
+- `fixture-restart-restore` · RX17 · RX19 · control — a clean stop with
+  `--restore=true` saves the session, and the next server on the same root
+  restores the one saved session and block under the same IDs while the restart
+  changes the instance identity. Built as an ignored live test over
+  `crates/test-support/rex.rs`; passed on lab-rex over the local Unix socket on
+  2026-12-30 ([lab-rex restore](lab-rex-restore-20261230.md)).
+  `SPACEPORT_REX_TEST_BINARY=/absolute/path/to/rex cargo test --locked -p spaceport-rex-client --all-features --test rex_fixture -- --exact --ignored restoring_the_fixture_reuses_the_saved_session_and_block_ids --nocapture`
 - `pane-taken-by-second-client` · RX14 · RX18 · data — a block removed or taken
   by the second client stops input, and a replacement block receives nothing.
   Needs a second live client on one fixture session.
@@ -319,7 +326,11 @@ test time, with no server or socket.
   ignored; the `control::tests::flood` topics passed 5 tests; and all four
   ignored live tests in `rex_fixture` passed, with
   `sessions_after_restart=0` in the restart scenario
-  ([lab-rex gate](lab-rex-gate-20261230.md)).
+  ([lab-rex gate](lab-rex-gate-20261230.md)). The new
+  `restoring_the_fixture_reuses_the_saved_session_and_block_ids` live test then
+  passed there too (`sessions_after_restore=1`, `blocks_after_restore=1`), and
+  the full ignored `rex_fixture` target passed 5 tests
+  ([lab-rex restore](lab-rex-restore-20261230.md)).
 
 The live and native rows above are the honest gap: this slice built the index,
 the commands, the isolation contract and the offline proofs, and it recorded the
@@ -331,8 +342,8 @@ the two scenarios built on it
 On 2026-12-30 the disposable Ubuntu guest `lab-rex` ran that test against a real
 `rex` 1.0.1 and it passed, together with the three other ignored live fixture
 tests (#1723, #1724); see [the lab-rex gate](lab-rex-gate-20261230.md). The
-`--restore=true` half is still not built, so the scenario's remaining gap stays
-named here.
+`--restore=true` half is now built as `fixture-restart-restore` and passed on the
+same guest ([lab-rex restore](lab-rex-restore-20261230.md)).
 
 The direct-transport slice added `direct-https-interactive` and
 [`probe-rex-direct.sh`](../tools/probe-rex-direct.sh). It ran that probe's
