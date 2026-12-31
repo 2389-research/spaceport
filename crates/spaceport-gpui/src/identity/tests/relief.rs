@@ -223,9 +223,11 @@ fn the_cut_scales_the_map_about_the_summit_and_fills_it_only_for_three() {
     assert!(!relief::filled(0));
     assert!(relief::filled(3));
     assert!(relief::summit_fill(0).is_none());
+    // The summit fill sits under the cut's own scale: 31 × 0.82 = 25.42.
     let fill = relief::summit_fill(3).expect("C = 3 fills the summit");
     let (left, _, right, _) = bounds(&fill);
-    assert!(((right - left) - 2. * relief::SUMMIT_FILL).abs() < 0.5);
+    let half = (right - left) / 2.;
+    assert!((half - relief::SUMMIT_FILL * 0.82).abs() < 0.2, "{half}");
     // Past the sheet's four cuts and five forms the first is read.
     assert_eq!(relief::clamped_cut(4), 0);
     assert_eq!(relief::clamped_form(5), 0);
@@ -319,8 +321,16 @@ fn the_folded_tab_draws_three_contours_of_radii_14_30_and_46() {
         assert!(half <= reach + 1., "{index}: {half} over {reach}");
         assert!(half > 0.6 * reach, "{index}: {half} under {reach}");
     }
-    // The tab keeps the cut scale and the summit fill.
-    assert!(relief::mini_contours(0, 3).len() == 3);
+    // The tab keeps the cut scale and the summit fill, and the Atlas's mini
+    // loop draws its rings round: no 0.78 squash.
+    assert_eq!(relief::mini_contours(0, 3).len(), 3);
+    // For F = 0 the radius is ring × (1 + 0.24 cos(2θ)): at θ = 0 that is
+    // 1.24 × ring across, and at θ = π/2 it is 0.76 × ring down. A 0.78 y
+    // squash would put the height at 0.59 × ring.
+    let (left, top, right, bottom) = bounds(&mini[1]);
+    let (half_w, half_h) = ((right - left) / 2., (bottom - top) / 2.);
+    assert!((half_w - 30. * 1.24).abs() < 1., "{half_w}");
+    assert!((half_h - 30. * 0.76).abs() < 1., "{half_h}");
 }
 
 #[test]
@@ -349,7 +359,7 @@ fn the_relief_placements_pin_the_plate_the_lead_and_the_map_box() {
     assert_eq!(tab.mask, relief::tab_map_box(tab.rect, relief::TAB));
     assert_eq!(tab.mask.left, tab.rect.left + 8.);
     assert!((tab.mask.width() - 23.).abs() < 1e-4);
-    assert!((tab.mask.height() - 23.).abs() < 1e-4);
+    assert!((tab.mask.height() - 22.).abs() < 1e-4);
     assert_eq!(
         roles(&tab.display),
         vec![Role::Initials, Role::Host, Role::Ordinal, Role::Code]

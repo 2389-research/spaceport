@@ -170,6 +170,7 @@ pub(crate) const MINI_STROKE: f32 = 6.;
 pub(crate) const MINI_SAMPLES: usize = 65;
 /// The Atlas draws the tab's map in a 23 × 22 box.
 pub(crate) const TAB_BOX: f32 = 23.;
+pub(crate) const TAB_BOX_HEIGHT: f32 = 22.;
 
 /// How many lobes `F` sets: 2 + F (PRD §33; "F sets 2+F lobes").
 pub(crate) fn lobes(form: u8) -> f32 {
@@ -228,7 +229,7 @@ pub(crate) fn scaled(points: Vec<(f32, f32)>, cut: u8) -> Vec<(f32, f32)> {
 pub(crate) fn contour(form: u8, cut: u8, index: usize) -> Vec<(f32, f32)> {
     let points = (0..CONTOUR_SAMPLES)
         .map(|step| {
-            let turn = std::f32::consts::TAU * step as f32 / CONTOUR_SAMPLES as f32;
+            let turn = std::f32::consts::TAU * step as f32 / (CONTOUR_SAMPLES - 1) as f32;
             let r = radius(form, index, turn);
             (
                 SUMMIT.0 + r * turn.cos(),
@@ -248,8 +249,9 @@ pub(crate) fn contours(form: u8, cut: u8) -> Vec<Vec<(f32, f32)>> {
 }
 
 /// The folded tab's three contours: radii 14, 30 and 46 multiplied by
-/// `1 + 0.24 cos((F + 2)θ)`, squashed like the expanded map's `0.78` y and cut
-/// to the cut's scale (PRD §33).
+/// `1 + 0.24 cos((F + 2)θ)` and cut to the cut's scale. The Atlas's mini loop
+/// draws them round — no 0.78 y squash, which only the expanded map has
+/// (PRD §33: "Match the summit fill and aspect" — the aspect is the cut's).
 pub(crate) fn mini_contours(form: u8, cut: u8) -> Vec<Vec<(f32, f32)>> {
     MINI_RADII
         .iter()
@@ -258,10 +260,7 @@ pub(crate) fn mini_contours(form: u8, cut: u8) -> Vec<Vec<(f32, f32)>> {
                 .map(|step| {
                     let turn = std::f32::consts::TAU * step as f32 / (MINI_SAMPLES - 1) as f32;
                     let r = ring * (1. + MINI_SWING * (lobes(clamped_form(form)) * turn).cos());
-                    (
-                        SUMMIT.0 + r * turn.cos(),
-                        SUMMIT.1 + r * CONTOUR_SQUASH * turn.sin(),
-                    )
+                    (SUMMIT.0 + r * turn.cos(), SUMMIT.1 + r * turn.sin())
                 })
                 .collect();
             scaled(points, cut)
@@ -269,9 +268,11 @@ pub(crate) fn mini_contours(form: u8, cut: u8) -> Vec<Vec<(f32, f32)>> {
         .collect()
 }
 
-/// The summit disk as a polygon when `C` fills it, in the sheet's canvas.
+/// The summit disk as a polygon when `C` fills it, in the sheet's canvas,
+/// under the cut's own scale (the Atlas draws it inside the cut transform, so
+/// C = 3 fills 31 × 0.82 = 25.42 units).
 pub(crate) fn summit_fill(cut: u8) -> Option<Vec<(f32, f32)>> {
-    filled(cut).then(|| circle(SUMMIT.0, SUMMIT.1, SUMMIT_FILL))
+    filled(cut).then(|| scaled(circle(SUMMIT.0, SUMMIT.1, SUMMIT_FILL), cut))
 }
 
 /// A filled or stroked circle of `radius` around `(cx, cy)` as a polygon.
@@ -437,9 +438,9 @@ pub(crate) fn map_box(rect: Rect) -> Rect {
 pub(crate) fn tab_map_box(rect: Rect, metrics: Metrics) -> Rect {
     Rect::new(
         rect.left + metrics.inset,
-        rect.top + (rect.height() - metrics.mark) / 2.,
+        rect.top + (rect.height() - TAB_BOX_HEIGHT) / 2.,
         metrics.mark,
-        metrics.mark,
+        TAB_BOX_HEIGHT,
     )
 }
 
@@ -647,7 +648,13 @@ fn stroke_faded(
     for &(x, y) in points {
         let here = fade_at(x);
         if here != level {
+            // The segment from the last point of the old band is part of the
+            // new run too, so the polyline never breaks at a band boundary.
+            let last = run.last().copied();
             flush(window, &mut run, level);
+            if let Some(last) = last {
+                run.push(last);
+            }
             level = here;
         }
         run.push((x, y));
