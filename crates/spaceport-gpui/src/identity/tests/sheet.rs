@@ -151,16 +151,16 @@ fn sheet_height() -> f32 {
     PAD * 2. + rows * CELL_HEIGHT + (rows - 1.) * GAP
 }
 
-/// A treatment's short name for the capture file names, for the five shipped
-/// treatments the sheet covers.
+/// A treatment's short name for the capture file names: its ID and the name
+/// [`shipped::SHIPPED`] gives it, or a bare treatment name for one the list does
+/// not carry.
 fn treatment_slug(treatment: Treatment) -> String {
-    match treatment.id() {
-        1 => "01-callsign".to_owned(),
-        2 => "02-waybill".to_owned(),
-        3 => "03-orrery".to_owned(),
-        4 => "04-sprite".to_owned(),
-        5 => "05-silk".to_owned(),
-        id => format!("treatment-{id:02}"),
+    match shipped::SHIPPED
+        .iter()
+        .find(|(id, _)| *id == treatment.id())
+    {
+        Some((id, name)) => format!("{id:02}-{name}"),
+        None => format!("treatment-{:02}", treatment.id()),
     }
 }
 
@@ -270,8 +270,10 @@ fn scale_name(scale: f32, color_mode: ColorMode) -> String {
     format!("{scale}x-{mode}")
 }
 
-/// The contact sheet for the five shipped treatments: twenty fixtures per
-/// column, labelled with their fixtures, at 1×, 2× and 1.5× Mono.
+/// The contact sheet for every shipped treatment: twenty fixtures per column,
+/// labelled with their fixtures, at 1×, 2× and 1.5× Mono. The treatments it
+/// draws are the one declared list [`shipped::SHIPPED`], so a treatment that
+/// lands is captured without editing this test.
 #[::std::prelude::v1::test]
 #[ignore = "renders PNGs: set HERDR_TEST_IDENTITY_SHEET_DIR and run with --ignored"]
 fn the_contact_sheet_renders_twenty_fixtures_at_both_scales_and_fractional_mono() {
@@ -287,8 +289,8 @@ fn the_contact_sheet_renders_twenty_fixtures_at_both_scales_and_fractional_mono(
         Arc::new(()),
         gpui_platform::current_headless_renderer,
     );
-    for id in 1..=5u8 {
-        let treatment = Treatment::new(id).expect("a shipped treatment id");
+    for (id, _) in shipped::SHIPPED {
+        let treatment = Treatment::new(*id).expect("a shipped treatment id");
         for (scale, color_mode) in scales() {
             let (path, image) = capture(
                 &mut context,

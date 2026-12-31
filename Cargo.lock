@@ -8530,6 +8530,7 @@ dependencies = [
  "base64 0.23.1",
  "crc32c",
  "flate2",
+ "libc",
  "nix",
  "rustls",
  "serde",
