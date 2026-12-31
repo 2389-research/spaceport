@@ -353,11 +353,10 @@ pub fn layer(
                                 // ripple, and rows keep their clicks. A press a
                                 // surface over the panel owns is not the field's.
                                 if let Some(field) = &press_watch {
-                                    let covered: Rc<dyn Fn(&mut App) -> bool> =
-                                        match &press_cover {
-                                            Some(gap) => gap.covered(),
-                                            None => Rc::new(|_: &mut App| false),
-                                        };
+                                    let covered: Rc<dyn Fn(&mut App) -> bool> = match &press_cover {
+                                        Some(gap) => gap.covered(),
+                                        None => Rc::new(|_: &mut App| false),
+                                    };
                                     field.watch(bounds, seconds, covered, window);
                                 }
                                 if !bare {
