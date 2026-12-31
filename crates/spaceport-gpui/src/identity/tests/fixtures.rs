@@ -180,10 +180,30 @@ pub(super) fn commit(
     tab: Option<usize>,
     code: Option<&str>,
 ) -> state::Commit {
+    commit_at(
+        index,
+        headline,
+        host,
+        tab,
+        code,
+        spaceport_settings::Treatment::CALLSIGN,
+    )
+}
+
+/// The identity A3 prepared for row `index` at `treatment`: as [`commit`], for
+/// the treatment the caller asks for instead of Callsign.
+pub(super) fn commit_at(
+    index: usize,
+    headline: &str,
+    host: &str,
+    tab: Option<usize>,
+    code: Option<&str>,
+    treatment: spaceport_settings::Treatment,
+) -> state::Commit {
     let owner = owner(index);
     let slot = allocator::Assignment::of(FIXTURES[index].slot);
     state::Commit {
-        art: state::Art::of(&owner, slot, spaceport_settings::Treatment::CALLSIGN),
+        art: state::Art::of(&owner, slot, treatment),
         label: label::Label {
             compact: label::compact(headline, None),
             headline: headline.to_owned(),

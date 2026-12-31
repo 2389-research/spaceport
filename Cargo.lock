@@ -8285,6 +8285,7 @@ dependencies = [
  "futures-lite",
  "gpui",
  "gpui_platform",
+ "gpui_renderer_wgpu",
  "image",
  "interprocess",
  "keepawake",

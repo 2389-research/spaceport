@@ -43,6 +43,7 @@ mod rosewindow;
 mod rosewindow_cases;
 mod rosewindow_colours;
 mod rosewindow_painting;
+mod sheet;
 mod silk;
 mod slots;
 mod sprite;
