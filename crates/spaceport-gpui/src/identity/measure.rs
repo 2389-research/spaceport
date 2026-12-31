@@ -35,6 +35,7 @@ use super::cassette;
 use super::departures;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::exlibris;
+use super::flyback;
 use super::gridline;
 use super::orrery;
 use super::patchbay;
@@ -300,9 +301,10 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// whose 35% lead and 12 px trailing margin leave 226.55 px or Truss's
 /// 383 × 116 exploded axonometric whose 38% lead and 12 px trailing margin
 /// leave 225.46 px, Rose Window's 370 × 111 stained-glass plate whose 33% lead
-/// and 12 px trailing margin leave 235.9 px or Cassette's 386 × 114 tape plate
-/// whose 5% lead and 154.4 px window strip leave 212.3 px (PRD §26–§40,
-/// LY-01).
+/// and 12 px trailing margin leave 235.9 px, Cassette's 386 × 114 tape plate
+/// whose 5% lead and 154.4 px window strip leave 212.3 px or Flyback's
+/// 370 × 116 chronograph plate whose 128 px text lead and 32 px trailing margin
+/// leave 210 px (PRD §26–§40, §47, LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -519,8 +521,9 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// Libris's bookplate and its tab's 26 px seal box, Gridline's racing plate
 /// and its tab's 26 px grid box, Truss's exploded axonometric and its tab's
 /// 26 px diamond box, Rose Window's stained-glass plate and its tab's 26 px
-/// rosette box or Cassette's tape plate and its tab's 26 px reel box, which
-/// stay on the physical left in every locale (PRD §27–§40).
+/// rosette box, Cassette's tape plate and its tab's 26 px reel box or
+/// Flyback's chronograph plate and its tab's 26 px watch box, which stay on the
+/// physical left in every locale (PRD §27–§40, §47).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -558,6 +561,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Cassette, Density::Tab) => cassette::tab_box(rect, metrics),
         (Style::Primary, Density::Expanded) => primary::art_box(rect),
         (Style::Primary, Density::Tab) => primary::tab_box(rect, metrics),
+        (Style::Flyback, Density::Expanded) => flyback::art_box(rect),
+        (Style::Flyback, Density::Tab) => flyback::tab_box(rect, metrics),
         (Style::Patchbay, Density::Expanded) => patchbay::art_box(rect),
         (Style::Patchbay, Density::Tab) => patchbay::tab_box(rect, metrics),
         _ => {
