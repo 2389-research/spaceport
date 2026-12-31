@@ -12,7 +12,7 @@ Current authorized state (2026-12-30 local check-in): **SD01 / #1862** and **SD0
 ## First tasks
 
 1. **SD01 / #1862 — Ready for studies only.** Verify which Spaceport runtimes a deck can safely observe. Produce the versioned capability matrix and evidence; no new APIs, daemon, autostart or integration implementation.
-2. **SD02 / #1863 — Ready for studies only** (unowned; needs an owner and one operator session on indigo). Review the physical deck layout with realistic edge states. This is an operator-assisted hardware trial on Clint's Mac indigo; connected Stream Deck+ verified 2026-12-30. Browser checks and native rasters do not pass the physical gate. With the operator, temporarily display synthetic fixtures through Decker and restore the prior display/profile; no live-session control or persistent profile changes.
+2. **SD02 / #1863 — Ready for studies only.** Review the physical deck layout with realistic edge states. This is an operator-assisted hardware trial on Clint's Mac indigo; connected Stream Deck+ verified 2026-12-30. Browser checks and native rasters do not pass the physical gate. With the operator, temporarily display synthetic fixtures through Decker and restore the prior display/profile; no live-session control or persistent profile changes.
 3. **SD03 / #1864 — Icebox; waits on SD01.** Specify the Decker capabilities needed for a live attention desk and record acceptance or a no-go.
 
 The other children stay Icebox. Do not start integration implementation from this handoff.
