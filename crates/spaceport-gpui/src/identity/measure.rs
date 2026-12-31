@@ -31,6 +31,7 @@
 
 use unicode_segmentation::UnicodeSegmentation;
 
+use super::departures;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::orrery;
 use super::pennant;
@@ -282,9 +283,10 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// stub takes 88 px from the right, Orrery's 381 × 118 dark sky whose art zone
 /// takes 143 px from the left, Sprite's 368 × 103 stepped chassis with its
 /// 100 px art zone on the left, Silk's 405 × 118 frosted plate whose ribbon
-/// leaves 22 px ahead of its title, Pennant's 340 × 89 notched plate, or
-/// Punchcard's 380 × 104 card whose host-code cell leaves 121 px (PRD §26–§32,
-/// LY-01).
+/// leaves 22 px ahead of its title, Pennant's 340 × 89 notched plate,
+/// Punchcard's 380 × 104 card whose host-code cell leaves 121 px, Relief's
+/// 400 × 116 dark plate or Departures' 379 × 92 board whose arrow and lamps
+/// leave 131.65 px (PRD §26–§34, LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -306,7 +308,8 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
         | Style::Silk
         | Style::Pennant
         | Style::Punchcard
-        | Style::Relief => room,
+        | Style::Relief
+        | Style::Departures => room,
     };
     let mut display = Display::of(commit, Density::Expanded, inputs.rtl);
     // Waybill's stub carries the authoritative tab number, so it is measured at
@@ -348,6 +351,31 @@ fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> O
                 project,
                 project_room,
                 &sprite_inputs,
+                Role::Project,
+                project_size,
+            )
+        } else if style == Style::Departures {
+            // Departures sets the project in fixed cells, one per uppercased
+            // character, so the room it takes is the cells it fills rather than
+            // the shaped width the project face gives (PRD §34).
+            let flap_advance = |role: Role, text: &str, at: f32| -> f32 {
+                if role == Role::Project {
+                    return departures::project_width(text);
+                }
+                (inputs.advance)(role, text, at)
+            };
+            let flap_inputs = Inputs {
+                advance: &flap_advance,
+                obstacles: inputs.obstacles,
+                rtl: inputs.rtl,
+                start: inputs.start,
+                text_size: inputs.text_size,
+                usable: inputs.usable,
+            };
+            elide(
+                project,
+                project_room,
+                &flap_inputs,
                 Role::Project,
                 project_size,
             )
@@ -454,9 +482,10 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// side the interface reads from, Waybill's punched symbol box placed in the
 /// expanded ticket's host row, Orrery's globe and its folded tab's orb box,
 /// Sprite's creature zone and its folded tab's art box, Silk's ribbon canvas
-/// and the tab's 22 px art box, Pennant's flag box and its 26 px tab flag, or
-/// Punchcard's own card and its tab's 26 px hole patch, which stay on the
-/// physical left in every locale (PRD §27–§32).
+/// and the tab's 22 px art box, Pennant's flag box and its 26 px tab flag,
+/// Punchcard's own card and its tab's 26 px hole patch, or Departures' board
+/// and its tab's 26 px departure box, which stay on the physical left in every
+/// locale (PRD §27–§34).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -478,6 +507,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Punchcard, Density::Tab) => punchcard::tab_box(rect, metrics),
         (Style::Relief, Density::Expanded) => relief::map_box(rect),
         (Style::Relief, Density::Tab) => relief::tab_map_box(rect, metrics),
+        (Style::Departures, Density::Expanded) => departures::art_box(rect),
+        (Style::Departures, Density::Tab) => departures::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark
