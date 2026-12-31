@@ -747,6 +747,8 @@ fn paint_expanded(
     }
     fill(window, &place(&bore()), reading.text);
     stroke(window, &place(&ring(scene.phase)), reading.text, unit);
+    // The Atlas mask is on the whole canvas, so the foot ticks fade in with
+    // the rest of the map.
     for (x, width, height) in ticks() {
         let bar = [
             (x, TICK_Y),
@@ -754,7 +756,37 @@ fn paint_expanded(
             (x + width, TICK_Y + height),
             (x, TICK_Y + height),
         ];
-        fill(window, &place(&bar), reading.contour);
+        let level = fade(x + width / 2.);
+        if level <= 0. {
+            continue;
+        }
+        let alpha = (255. * level).round().clamp(0., 255.) as u8;
+        fill_alpha(
+            window,
+            &place(&bar),
+            (reading.contour << 8) | u32::from(alpha),
+        );
+    }
+}
+
+/// Fills `points` — already in the window's pixels — with a colour whose low
+/// byte is its alpha.
+fn fill_alpha(window: &mut Window, points: &[(f32, f32)], colour: u32) {
+    if points.len() < 3 {
+        return;
+    }
+    let mut builder = PathBuilder::fill();
+    for (index, &(x, y)) in points.iter().enumerate() {
+        let to = point(px(x), px(y));
+        if index == 0 {
+            builder.move_to(to);
+        } else {
+            builder.line_to(to);
+        }
+    }
+    builder.close();
+    if let Ok(path) = builder.build() {
+        window.paint_path(path, rgba(colour));
     }
 }
 
