@@ -189,10 +189,12 @@ fn install(options: &DeckOptions, window: Option<u64>, ask: &dyn Ask) -> crate::
     check_destinations(&plan)?;
     ensure_parent(&plan.config, "create the directory")?;
     let kept = plan.keeps_existing();
+    let permissions = kept.then(|| permissions_of(&plan.config)).transpose()?;
     if kept {
         copy_verified(&plan.config, &plan.backup)?;
     }
     write_atomic(&plan.config, plan.profile.as_bytes())?;
+    keep_permissions(&plan.config, permissions.as_ref())?;
     let record = Record {
         sha256: digest(plan.profile.as_bytes()),
         backup: kept,
@@ -559,15 +561,24 @@ fn ensure_parent(path: &Path, action: &'static str) -> crate::Result<()> {
     })
 }
 
-/// Copies `from` to `to` and proves the bytes arrived: the copy must read
-/// back equal, so a backup is never reported that a later read cannot restore.
+/// Copies `from` to `to`, keeps `from`'s own permissions on the copy, and
+/// proves the bytes arrived: the copy must read back equal, so a backup is
+/// never reported that a later read cannot restore. Decker keeps its config
+/// owner-only because it may hold credentials, and a copy a person made wider
+/// than that would expose them.
 fn copy_verified(from: &Path, to: &Path) -> crate::Result<()> {
     let bytes = std::fs::read(from).map_err(|source| Error::Io {
         action: "read",
         path: from.to_path_buf(),
         source,
     })?;
+    let permissions = permissions_of(from)?;
     write_atomic(to, &bytes)?;
+    std::fs::set_permissions(to, permissions).map_err(|source| Error::Io {
+        action: "set permissions on",
+        path: to.to_path_buf(),
+        source,
+    })?;
     let back = std::fs::read(to).map_err(|source| Error::Io {
         action: "read",
         path: to.to_path_buf(),
@@ -581,6 +592,53 @@ fn copy_verified(from: &Path, to: &Path) -> crate::Result<()> {
         }
         .into());
     }
+    Ok(())
+}
+
+/// The permissions `path` carries now.
+fn permissions_of(path: &Path) -> crate::Result<std::fs::Permissions> {
+    std::fs::metadata(path)
+        .map(|meta| meta.permissions())
+        .map_err(|source| {
+            Error::Io {
+                action: "read the permissions of",
+                path: path.to_path_buf(),
+                source,
+            }
+            .into()
+        })
+}
+
+/// Gives `path` the permissions `kept` names — the ones the config had before
+/// the install — or owner-only when there were none, as Decker creates its
+/// own config.
+fn keep_permissions(path: &Path, kept: Option<&std::fs::Permissions>) -> crate::Result<()> {
+    let set = match kept {
+        Some(permissions) => std::fs::set_permissions(path, permissions.clone()),
+        None => owner_only(path),
+    };
+    set.map_err(|source| {
+        Error::Io {
+            action: "set permissions on",
+            path: path.to_path_buf(),
+            source,
+        }
+        .into()
+    })
+}
+
+/// Owner-only, as Decker creates its config: nothing in the profile is a
+/// secret, but the file a person reads expects the config to be theirs alone.
+#[cfg(unix)]
+fn owner_only(path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+}
+
+/// Windows has no owner-only mode here: the file keeps what the directory
+/// gives it.
+#[cfg(not(unix))]
+fn owner_only(_path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 

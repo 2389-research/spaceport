@@ -273,6 +273,36 @@ fn an_edited_config_is_kept_and_the_conflict_reported() {
     assert!(record_path.is_file());
 }
 
+/// `path`'s unix mode, the way a person reads it.
+#[cfg(unix)]
+fn mode(path: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+#[cfg(unix)]
+#[test]
+fn the_backup_and_the_restored_config_keep_the_original_permissions() {
+    let (_temp, config, app) = place();
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::write(&config, b"token_env = \"HA\"\n").unwrap();
+    std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o600)).unwrap();
+    install(&options(&config, &app), None, &Fake::one_window(1)).unwrap();
+    assert_eq!(mode(&sidecar(&config, BACKUP_SUFFIX)), 0o600);
+    assert_eq!(mode(&config), 0o600, "the profile keeps the config's mode");
+    uninstall(Some(&config)).unwrap();
+    assert_eq!(mode(&config), 0o600, "the restored config keeps its mode");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_fresh_profile_is_owner_only() {
+    let (_temp, config, app) = place();
+    install(&options(&config, &app), None, &Fake::one_window(1)).unwrap();
+    assert_eq!(mode(&config), 0o600);
+}
+
 #[test]
 fn a_deleted_config_reports_a_conflict_rather_than_restoring() {
     let (_temp, config, app) = place();
