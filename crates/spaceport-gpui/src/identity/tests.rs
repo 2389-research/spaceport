@@ -22,6 +22,7 @@ mod measuring;
 mod orrery;
 mod owners;
 mod painting;
+mod pilot;
 mod qa20;
 mod requests;
 mod sheet;
