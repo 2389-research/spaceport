@@ -31,6 +31,7 @@
 
 use unicode_segmentation::UnicodeSegmentation;
 
+use super::cassette;
 use super::departures;
 use super::display::{Density, Display, Metrics, Part, Role, Style};
 use super::exlibris;
@@ -297,7 +298,9 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// whose 35% lead and 12 px trailing margin leave 226.55 px or Truss's
 /// 383 × 116 exploded axonometric whose 38% lead and 12 px trailing margin
 /// leave 225.46 px or Rose Window's 370 × 111 stained-glass plate whose 33%
-/// lead and 12 px trailing margin leave 235.9 px (PRD §26–§39, LY-01).
+/// lead and 12 px trailing margin leave 235.9 px or Cassette's 386 × 114 tape
+/// plate whose 5% lead and 154.4 px window strip leave 212.3 px (PRD §26–§40,
+/// LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -513,9 +516,9 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// box, Waterfall's spectrum plate and its tab's 26 px spectrum box, Ex
 /// Libris's bookplate and its tab's 26 px seal box, Gridline's racing plate
 /// and its tab's 26 px grid box, Truss's exploded axonometric and its tab's
-/// 26 px diamond box or Rose Window's stained-glass plate and its tab's 26 px
-/// rosette box, which stay on the physical left in every locale (PRD
-/// §27–§39).
+/// 26 px diamond box, Rose Window's stained-glass plate and its tab's 26 px
+/// rosette box or Cassette's tape plate and its tab's 26 px reel box, which
+/// stay on the physical left in every locale (PRD §27–§40).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -549,6 +552,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::Truss, Density::Tab) => truss::tab_box(rect, metrics),
         (Style::RoseWindow, Density::Expanded) => rosewindow::art_box(rect),
         (Style::RoseWindow, Density::Tab) => rosewindow::tab_box(rect, metrics),
+        (Style::Cassette, Density::Expanded) => cassette::art_box(rect),
+        (Style::Cassette, Density::Tab) => cassette::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark

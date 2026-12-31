@@ -417,7 +417,7 @@ impl SpaceportWindow {
                 // Rex request for is said aloud rather than leaving the key
                 // silent. Another backend's command keeps that silence.
                 crate::rex::Route::Refused(reason) => {
-                    if reason.explains() {
+                    if !crate::rex::refuses_silently(command) {
                         self.refuse_rex_command(command, reason, cx);
                     }
                     return Ok(());

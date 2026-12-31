@@ -392,3 +392,70 @@ fn a_rex_window_refuses_the_detach_row_like_a_key_press(cx: &mut gpui::TestAppCo
         );
     });
 }
+
+/// A command row that does nothing in a Rex window says so to a reader: the
+/// Detach row's accessible description carries the refusal clause there, and a
+/// window with no Rex surface announces its row without it.
+#[gpui::test]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn a_rex_window_says_the_detach_row_is_unavailable_to_a_reader(cx: &mut gpui::TestAppContext) {
+    let peer = crate::window::MockPeer::new();
+    let (view, cx) = cx.add_window_view(|window, cx| {
+        let mut monitor = crate::rex::tests::spaces::rex_device();
+        monitor.publish(crate::rex::tests::spaces::workspace_sample());
+        monitor.register(cx);
+        cx.set_global(crate::menu::devices::RexDevices::default());
+        fixture_window(window, cx)
+    });
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    view.update(cx, |view, _| {
+        view.endpoints[0].connection.handle = Some(peer.client.handle.clone());
+    });
+    draw(cx);
+    assert!(view.read_with(cx, |view, cx| view.rex_visible(cx)));
+    cx.simulate_accessibility_activation();
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.open_menu(window, cx));
+        window.draw(cx).clear(cx);
+    });
+    let tree = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .unwrap();
+    let tree: serde_json::Value = serde_json::from_str(&tree).unwrap();
+    let node = tree["nodes"]
+        .as_object()
+        .unwrap()
+        .values()
+        .find(|node| node["aria"]["label"] == fl!("menu-chrome-detach"))
+        .unwrap_or_else(|| panic!("the detach row is drawn"));
+    let description = node["aria"]["description"].as_str().unwrap_or_default();
+    assert!(
+        description.ends_with(fl!("menu-chrome-rex-refused").as_str()),
+        "a Rex window hid the refusal from a reader: {description}"
+    );
+
+    // Control: a window with no Rex surface announces the row without it.
+    let (view, cx) = cx.add_window_view(fixture_window);
+    cx.simulate_resize(size(px(1280.), px(780.)));
+    draw(cx);
+    cx.simulate_accessibility_activation();
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.open_menu(window, cx));
+        window.draw(cx).clear(cx);
+    });
+    let tree = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .unwrap();
+    let tree: serde_json::Value = serde_json::from_str(&tree).unwrap();
+    let node = tree["nodes"]
+        .as_object()
+        .unwrap()
+        .values()
+        .find(|node| node["aria"]["label"] == fl!("menu-chrome-reconnect"))
+        .unwrap_or_else(|| panic!("the reconnect row is drawn"));
+    let description = node["aria"]["description"].as_str().unwrap_or_default();
+    assert!(
+        !description.contains(fl!("menu-chrome-rex-refused").as_str()),
+        "a window with no Rex surface announced the refusal: {description}"
+    );
+}

@@ -151,3 +151,10 @@ pub(crate) fn route(command: Command) -> Route {
         | ShowTabPanes => Route::Local,
     }
 }
+
+/// Whether the window silently does nothing when `command` is run while a Rex
+/// workspace is shown: refused for a reason the person is not told, so the
+/// dispatcher and the menu row's description read the one rule.
+pub(crate) fn refuses_silently(command: Command) -> bool {
+    matches!(route(command), Route::Refused(reason) if !reason.explains())
+}

@@ -632,13 +632,14 @@ pub(super) fn expanded_plan(
 fn rosewindow_is_style_fourteen_and_keeps_its_own_lead_trail_and_pad() {
     // Treatment 14 is Rose Window, and the treatments this test names beside
     // it are their own: 13 is Truss, 12 is Gridline, 11 is Ex Libris, 10 is
-    // Waterfall, and 15 is past the drawings this build paints.
+    // Waterfall, 15 is Cassette and 16 is past the drawings this build paints.
     assert_eq!(Style::of(Treatment::new(14).unwrap()), Style::RoseWindow);
     assert_eq!(Style::of(Treatment::new(13).unwrap()), Style::Truss);
     assert_eq!(Style::of(Treatment::new(12).unwrap()), Style::Gridline);
     assert_eq!(Style::of(Treatment::new(11).unwrap()), Style::ExLibris);
     assert_eq!(Style::of(Treatment::new(10).unwrap()), Style::Waterfall);
-    assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(15).unwrap()), Style::Cassette);
+    assert_eq!(Style::of(Treatment::new(16).unwrap()), Style::Callsign);
     assert_eq!(
         Style::RoseWindow.metrics(Density::Expanded),
         rosewindow::EXPANDED
