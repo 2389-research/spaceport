@@ -6,7 +6,7 @@ use crate::{
     cli::control::RexDevicesCommand,
     control::protocol::{
         Request, Response, RexOp,
-        rex::{ProposeOutcome, ProposeReport},
+        rex::{DeviceOutcome, DeviceReport, DeviceRequest, ProposeOutcome, ProposeReport},
     },
     rex::{
         doctor::transport_of,
@@ -26,6 +26,28 @@ pub(crate) fn run(command: RexDevicesCommand, context: &Context) -> crate::Resul
         RexDevicesCommand::Disable { device } => set_enabled(&device, false),
         RexDevicesCommand::Enable { device } => set_enabled(&device, true),
         RexDevicesCommand::Move { device, up } => move_device(&device, up),
+        RexDevicesCommand::Connect {
+            device,
+            expected_account,
+            expected_host_id,
+        } => link(
+            DeviceRequest::Connect,
+            &device,
+            &expected_host_id,
+            &expected_account,
+            context,
+        ),
+        RexDevicesCommand::Detach {
+            device,
+            expected_account,
+            expected_host_id,
+        } => link(
+            DeviceRequest::Detach,
+            &device,
+            &expected_host_id,
+            &expected_account,
+            context,
+        ),
         RexDevicesCommand::Propose {
             alias,
             expected_account,
@@ -87,6 +109,94 @@ pub(crate) fn proposal_output(json: serde_json::Value) -> crate::Result<Output> 
         let _ = write!(text, "\n  {message}");
     }
     Output::data(text, &report)
+}
+
+/// `rex devices connect` and `rex devices detach`: ask the running app to open
+/// or end one saved device and print what it requested and then observed.
+/// Every outcome is a successful read, like `rex receipt`, because it is what
+/// the app recorded and not a verdict on the caller.
+fn link(
+    requested: DeviceRequest,
+    device: &str,
+    expected_host_id: &str,
+    expected_account: &str,
+    context: &Context,
+) -> crate::Result<Output> {
+    let device = device.to_owned();
+    let expected_host_id = expected_host_id.to_owned();
+    let expected_account = expected_account.to_owned();
+    let request = match requested {
+        DeviceRequest::Connect => RexOp::ConnectDevice {
+            device,
+            expected_host_id,
+            expected_account,
+        },
+        DeviceRequest::Detach => RexOp::DetachDevice {
+            device,
+            expected_host_id,
+            expected_account,
+        },
+    };
+    match context.call(Request::Rex, request)? {
+        Response::Rex { reply } => link_output(reply),
+        Response::Done { message } => Ok(Output::message(message)),
+        response => Err(unexpected(response)),
+    }
+}
+
+/// The report as a person reads it: what was asked, what the app did, what it
+/// observed about the device, and the diagnosis that stopped it when one did.
+pub(crate) fn link_output(json: serde_json::Value) -> crate::Result<Output> {
+    let report = DeviceReport::deserialize(&json).map_err(crate::control::Error::Json)?;
+    let requested = match report.requested {
+        DeviceRequest::Connect => "connect",
+        DeviceRequest::Detach => "detach",
+    };
+    let mut text = format!(
+        "Rex device {requested}  {}\n  requested  {requested}",
+        device_word(report.outcome)
+    );
+    if let Some(label) = &report.label {
+        let _ = write!(text, "\n  label  {label}");
+    }
+    if let Some(target) = &report.target {
+        let _ = write!(text, "\n  target  {target}");
+    }
+    if let Some(account) = &report.account {
+        let _ = write!(text, "\n  account  {account}");
+    }
+    if let Some(host_id) = &report.host_id {
+        let _ = write!(text, "\n  host id  {host_id}");
+    }
+    if let Some(state) = report.state {
+        let _ = write!(text, "\n  observed  {}", super::state(state));
+    }
+    if let Some(failure) = report.failure {
+        let _ = write!(text, "\n  diagnosis  {}", super::failure_of(failure));
+    }
+    if let Some(message) = &report.message {
+        let _ = write!(text, "\n  {message}");
+    }
+    Output::data(text, &report)
+}
+
+/// The word a connect or detach outcome prints, the same one the JSON carries.
+fn device_word(outcome: DeviceOutcome) -> &'static str {
+    match outcome {
+        DeviceOutcome::AlreadyConnected => "already_connected",
+        DeviceOutcome::AlreadyDetached => "already_detached",
+        DeviceOutcome::Ambiguous => "ambiguous",
+        DeviceOutcome::ChangedIdentity => "changed_identity",
+        DeviceOutcome::Connected => "connected",
+        DeviceOutcome::Connecting => "connecting",
+        DeviceOutcome::Detached => "detached",
+        DeviceOutcome::Disabled => "disabled",
+        DeviceOutcome::ManualDisconnect => "manual_disconnect",
+        DeviceOutcome::NeedsOptIn => "needs_opt_in",
+        DeviceOutcome::PendingConfirmation => "pending_confirmation",
+        DeviceOutcome::Unavailable => "unavailable",
+        DeviceOutcome::Unknown => "unknown",
+    }
 }
 
 /// The word a proposal outcome prints, the same one the JSON carries.

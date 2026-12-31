@@ -12,6 +12,20 @@ pub(crate) enum RexDevicesCommand {
         device: String,
         on: bool,
     },
+    /// Ask the running app to open one saved SSH device and report what it
+    /// requested and observed.
+    Connect {
+        device: String,
+        expected_account: String,
+        expected_host_id: String,
+    },
+    /// Ask the running app to end one saved device's local connection, leaving
+    /// its remote terminal and its saved record alone.
+    Detach {
+        device: String,
+        expected_account: String,
+        expected_host_id: String,
+    },
     /// Keep a saved device without opening it, or let it be opened again.
     Disable {
         device: String,
@@ -84,6 +98,25 @@ pub(super) fn devices(args: &mut Args) -> Result<RexDevicesCommand, CliError> {
             RexDevicesCommand::Move {
                 device,
                 up: direction(args.required_text("up|down")?)?,
+            }
+        }
+        Some("connect") => {
+            // The flags are read first: none of their values is the device.
+            let expected_host_id = required(args, "--expected-host-id")?;
+            let expected_account = required(args, "--expected-account")?;
+            RexDevicesCommand::Connect {
+                device: args.required_text("DEVICE")?,
+                expected_account,
+                expected_host_id,
+            }
+        }
+        Some("detach") => {
+            let expected_host_id = required(args, "--expected-host-id")?;
+            let expected_account = required(args, "--expected-account")?;
+            RexDevicesCommand::Detach {
+                device: args.required_text("DEVICE")?,
+                expected_account,
+                expected_host_id,
             }
         }
         Some("propose") => {
