@@ -712,6 +712,69 @@ fn a_gridline_plate_holds_its_livery_still(cx: &mut TestAppContext) {
     assert!(!view.read_with(cx, |view, _| view.identity_waiting()));
 }
 
+/// A Truss plate breathes its pitch only while it is expanded and has an
+/// assembly: its folded tab draws no moving stack, and a covered badge or a
+/// plate with no accepted slot asks for no frames (ID-05, MT-02, PRD §38).
+#[gpui::test]
+fn a_truss_plate_breathes_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let truss = Treatment::new(13).unwrap();
+    let (view, cx) = window_with(140, 45, truss, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            truss,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Truss plate with an assembly moves"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            truss,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws no moving stack"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            truss,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted slot draws no assembly to breathe"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            truss,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the assembly its next frame"
+    );
+    let plate = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(plate.size.width, px(383.));
+    assert_eq!(plate.size.height, px(116.));
+    assert!(cx.debug_bounds("identity-truss").is_some());
+    // Advancing the corner's clock never moves the words or the art box: only
+    // the plates' pitch inside the canvas breathes.
+    advance(&view, std::time::Duration::from_secs(2), cx);
+    let moved = cx
+        .debug_bounds("identity-badge")
+        .expect("the plate stays drawn");
+    assert_eq!(moved, plate);
+    assert!(cx.debug_bounds("identity-project").is_some());
+}
+
 #[gpui::test]
 fn the_switch_off_paints_nothing(cx: &mut TestAppContext) {
     let (view, cx) = window(100, 30, cx);

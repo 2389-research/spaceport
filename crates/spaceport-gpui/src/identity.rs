@@ -108,6 +108,11 @@
 //!   plate with its leading edge cut 7%, a slanted number panel sheared by
 //!   −0.23, `F`'s livery strokes and vertical bars, a `1 + C`-track racing
 //!   stripe and a folded grid sheared by −0.19; its livery is fixed.
+//! - [`truss`] is treatment 13's drawing (PRD §38): a 383 × 116 px exploded
+//!   axonometric of four isometric plates around x = 68 with back rims,
+//!   vertical hatching, `C`'s dyed top face reversed in the ground and a
+//!   breathing pitch of at most 1.9 units around 20; its folded tab stacks
+//!   four diamonds with the selected one filled.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -219,6 +224,9 @@ mod tests;
 /// MT-02's governor diagnostic: the rung changes and frame costs a native trace
 /// reads, bounded and off unless that build asks for them (#1850).
 pub(crate) mod trace;
+/// Treatment 13's truss: the four isometric plates, their hatching and the
+/// folded stacked diamonds (#1845).
+pub(crate) mod truss;
 /// Treatment 10's waterfall: the spectrum plate, its 122 frequency columns,
 /// the five meter marks and the playhead (#1842).
 pub(crate) mod waterfall;
