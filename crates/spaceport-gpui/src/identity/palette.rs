@@ -241,10 +241,29 @@ impl Reading {
     }
 }
 
+thread_local! {
+    static EDGE_CACHE: std::cell::RefCell<std::collections::HashMap<(u32, u32, u32), u32>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
 /// The edge for a pale plate when one pole clears only one side: the grey
 /// nearest `edge` that clears both `ground` and `background` at the graphic
-/// contrast floor, or `edge` when it already clears both or no grey can.
+/// contrast floor, or `edge` when it already clears both or no grey can. The
+/// scan is remembered per `(edge, ground, background)` because `Reading::of`
+/// asks on every spinning frame.
 fn edge_on_pale(edge: u32, ground: u32, background: u32) -> u32 {
+    let key = (edge, ground, background);
+    if let Some(found) = EDGE_CACHE.with(|cache| cache.borrow().get(&key).copied()) {
+        return found;
+    }
+    let computed = scan_edge_on_pale(edge, ground, background);
+    EDGE_CACHE.with(|cache| {
+        cache.borrow_mut().insert(key, computed);
+    });
+    computed
+}
+
+fn scan_edge_on_pale(edge: u32, ground: u32, background: u32) -> u32 {
     let clears = |colour: u32| {
         ratio(colour, ground) >= GRAPHIC_CONTRAST && ratio(colour, background) >= GRAPHIC_CONTRAST
     };
