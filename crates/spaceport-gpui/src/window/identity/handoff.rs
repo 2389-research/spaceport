@@ -82,9 +82,10 @@ impl SpaceportWindow {
     /// Whether the plate's own art runs this frame: Orrery's satellite and
     /// Silk's ribbon move for a working agent in the active window when the
     /// plate has a dyed slot to draw them from, and Sprite's creature, Pennant's
-    /// sheen, Punchcard's read head, Relief's ring and Departures' lamps do so
-    /// only on the expanded plate, their folded tabs drawing no motion. They ask
-    /// for the corner's frames as a travel does (ID-05, MT-02, PRD §28–§34).
+    /// sheen, Punchcard's read head, Relief's ring, Departures' lamps and
+    /// Waterfall's playhead do so only on the expanded plate, their folded tabs
+    /// drawing no motion. They ask for the corner's frames as a travel does
+    /// (ID-05, MT-02, PRD §28–§35).
     pub(crate) fn identity_spinning(
         &self,
         treatment: Treatment,
@@ -98,7 +99,8 @@ impl SpaceportWindow {
             | Style::Pennant
             | Style::Punchcard
             | Style::Relief
-            | Style::Departures => density == Density::Expanded,
+            | Style::Departures
+            | Style::Waterfall => density == Density::Expanded,
             Style::Callsign | Style::Waybill => false,
         };
         self.identity.animates && !covered && art && moves

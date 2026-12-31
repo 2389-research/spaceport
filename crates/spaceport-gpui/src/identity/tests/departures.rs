@@ -162,10 +162,12 @@ fn the_departures_lead_trail_and_flap_cell_pin_the_sheet() {
 #[test]
 fn departures_is_style_nine_and_keeps_its_own_lead_trail_and_pad() {
     // Treatment 09 is Departures, and the treatments this test names beside it
-    // are their own: 10 is past the drawings this build paints.
+    // are their own: 10 is Waterfall and 11 is past the drawings this build
+    // paints.
     assert_eq!(Style::of(Treatment::new(9).unwrap()), Style::Departures);
     assert_eq!(Style::of(Treatment::new(8).unwrap()), Style::Relief);
-    assert_eq!(Style::of(Treatment::new(10).unwrap()), Style::Callsign);
+    assert_eq!(Style::of(Treatment::new(10).unwrap()), Style::Waterfall);
+    assert_eq!(Style::of(Treatment::new(11).unwrap()), Style::Callsign);
     assert_eq!(
         Style::Departures.metrics(Density::Expanded),
         departures::EXPANDED

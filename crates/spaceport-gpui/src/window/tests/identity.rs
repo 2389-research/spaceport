@@ -596,6 +596,55 @@ fn a_sprite_plate_spins_only_expanded_with_art_under_a_working_agent(cx: &mut Te
     );
 }
 
+/// A Waterfall plate sweeps its playhead only while it is expanded and has a
+/// spectrum: its folded tab draws no motion, and a covered badge or a plate
+/// with no accepted slot asks for no frames (ID-05, MT-02, PRD §35).
+#[gpui::test]
+fn a_waterfall_plate_spins_only_expanded_with_art_under_a_working_agent(cx: &mut TestAppContext) {
+    let waterfall = Treatment::new(10).unwrap();
+    let (view, cx) = window_with(140, 45, waterfall, cx);
+    assert!(
+        view.read_with(cx, |view, _| view.identity_spinning(
+            waterfall,
+            Density::Expanded,
+            true,
+            false
+        )),
+        "a working agent's expanded Waterfall plate with a spectrum moves"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            waterfall,
+            Density::Tab,
+            true,
+            false
+        )),
+        "the folded tab draws no playhead"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            waterfall,
+            Density::Expanded,
+            false,
+            false
+        )),
+        "a plate with no accepted slot draws no spectrum to sweep"
+    );
+    assert!(
+        !view.read_with(cx, |view, _| view.identity_spinning(
+            waterfall,
+            Density::Expanded,
+            true,
+            true
+        )),
+        "a covered badge asks for no frames"
+    );
+    assert!(
+        view.read_with(cx, |view, _| view.identity_waiting()),
+        "the corner owes the playhead its next frame"
+    );
+}
+
 #[gpui::test]
 fn the_switch_off_paints_nothing(cx: &mut TestAppContext) {
     let (view, cx) = window(100, 30, cx);

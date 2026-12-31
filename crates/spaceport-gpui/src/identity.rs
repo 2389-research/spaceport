@@ -96,6 +96,10 @@
 //! - [`departures`] is treatment 09's drawing (PRD §34): a 379 × 92 px dark
 //!   board with split-flap project cells, the host on its lower rail, an arrow
 //!   in its housing and six lamps at two steps a second.
+//! - [`waterfall`] is treatment 10's drawing (PRD §35): a 372 × 112 px dark
+//!   spectrum plate with 122 frequency columns in a reserved lower strip, five
+//!   meter marks beside the heading and a white playhead that sweeps them in
+//!   four seconds.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -201,6 +205,9 @@ mod tests;
 /// MT-02's governor diagnostic: the rung changes and frame costs a native trace
 /// reads, bounded and off unless that build asks for them (#1850).
 pub(crate) mod trace;
+/// Treatment 10's waterfall: the spectrum plate, its 122 frequency columns,
+/// the five meter marks and the playhead (#1842).
+pub(crate) mod waterfall;
 /// Treatment 02's ticket: its geometry, die-cut atlas, deterministic barcode
 /// and painted body (#1380).
 pub(crate) mod waybill;

@@ -14,6 +14,8 @@ use spaceport_settings::{Motion, SessionIdentity, StartingSize, Tint, Treatment}
 use spaceport_settings_window::pages::session_identity::Report;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod waterfall;
+
 /// The store the Session identity page writes through in a test, with a switch
 /// that refuses the next write.
 struct Store {
