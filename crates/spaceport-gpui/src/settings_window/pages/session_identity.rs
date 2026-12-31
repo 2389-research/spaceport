@@ -299,6 +299,7 @@ impl SettingsWindow {
     /// Whether the page's preview draws `identity` at both sizes over the
     /// focused pane rather than falling back to its sample. The native capture
     /// fixture asks this before it reports the page ready.
+    #[cfg(feature = "integration-test")]
     pub(in crate::settings_window) fn preview_draws(
         &self,
         window: &Window,
