@@ -19,6 +19,20 @@ Current authorized state (2026-12-31 operator promotion): **SD01 / #1862** and *
 
 The other children stay Icebox. Each child needs its own explicit promotion.
 
+## SD04 installer
+
+`spaceport deck preview|install|uninstall` (no app needed; see `docs/cli.md`) writes the
+opt-in starter profile: one Decker page whose Overview button runs the Spaceport
+executable at its absolute path with explicit argv (`window focus ID`, then
+`ui panel overview --window ID`). `preview` prints the profile and the files it would
+touch and writes nothing; `install` keeps an existing Decker config byte-for-byte as
+`<config>.spaceport-backup` and records the installed digest in
+`<config>.spaceport-installed.json`; `uninstall` restores the backup (or removes the
+installed config when there was none) only while the live config still matches that
+digest, and reports an edited or deleted config as a conflict instead of overwriting
+it. Decker stays the sole HID owner: the installer touches no device, no daemon and
+no login item, and the profile is launched by hand with `decker run --config PATH`.
+
 ## Dependency contracts
 
 - Phase 0: SD01 and SD02 studies are done; SD03 is Ready (SD01 satisfied). SD04 and SD07 are Ready too (SD02 satisfied; SD07 still needs SD05, which is Icebox).

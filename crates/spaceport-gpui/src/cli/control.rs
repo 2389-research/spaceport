@@ -5,6 +5,7 @@
 mod app;
 mod briefing;
 mod chat;
+mod deck;
 mod hosts;
 mod observe;
 mod plain;
@@ -20,6 +21,7 @@ mod workspace;
 use super::CliError;
 pub(crate) use super::args::Args;
 pub use crate::control::{Cursor, EventKind, FontSize, Size, Sound, Switch};
+pub use deck::{DeckCommand, DeckOptions};
 pub(crate) use preset::PresetCommand;
 #[cfg(any(target_os = "macos", target_os = "linux", test))]
 pub(crate) use preset::{PresetDirection, PresetDraft, PresetLayout};
@@ -66,6 +68,8 @@ pub enum ControlCommand {
     Ui(UiOp),
     Tab(TabOp),
     Devices,
+    /// `deck`: the opt-in Stream Deck+ starter profile, written from files alone.
+    Deck(DeckCommand),
     Chat(ChatOp),
     /// `briefing`: what the window's reading says about one session, and the
     /// terminal one row of it names.
@@ -216,6 +220,12 @@ pub(crate) const FAMILIES: &[Family] = &[
         summary: "The sessions this app has read, read-only, and one of them by its target",
         usage: observe::OBSERVE_USAGE,
         parse: observe::observe,
+    },
+    Family {
+        name: "deck",
+        summary: "Preview, install, or remove the opt-in Stream Deck+ starter profile for Decker",
+        usage: deck::DECK_USAGE,
+        parse: |args| deck::deck(args).map(ControlCommand::Deck),
     },
     Family {
         name: "share",
