@@ -1,5 +1,7 @@
-//! Starting a core when none is running, or restarting one that cannot start
-//! terminals: the user's own `herdr-core`, or the copy bundled beside the app.
+//! Starting a core when none is running: the user's own `herdr-core`, or the
+//! copy bundled beside the app. Spaceport only runs `server start`; a core
+//! whose executable was replaced while it ran needs the person to run
+//! `herdr-core server restart` (`Error::stale_core`).
 
 use crate::{Error, Result};
 use std::{
@@ -26,19 +28,6 @@ const MAX_STDERR: u64 = 4 << 10;
 /// such as the login shell's. Blocking: never call it on the UI thread.
 pub fn start(binary: &Path, configure: impl FnOnce(&mut Command), timeout: Duration) -> Result<()> {
     server(binary, "start", configure, timeout)
-}
-
-/// Runs `binary server restart`, which replaces the session's core with one
-/// from `binary` and returns once it listens; the programs in its terminals
-/// keep running, and the session's state is kept. For a core that cannot
-/// start terminals because its executable was replaced under it
-/// ([`Error::stale_core`]). Blocking, as [`start`] is.
-pub fn restart(
-    binary: &Path,
-    configure: impl FnOnce(&mut Command),
-    timeout: Duration,
-) -> Result<()> {
-    server(binary, "restart", configure, timeout)
 }
 
 fn server(
