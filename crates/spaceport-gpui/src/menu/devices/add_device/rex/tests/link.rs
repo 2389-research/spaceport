@@ -1,7 +1,7 @@
 // ABOUTME: Check a caller's connect or detach keeps the person in charge of the device.
 // ABOUTME: A detach blocks automatic return in this run, and only a person's own Connect clears it.
 use super::*;
-use crate::menu::devices::add_device::rex::settle::{refusal, settle_outcome};
+use crate::menu::devices::add_device::rex::settle::{refusal, reopens, settle_outcome};
 use crate::rex::restore::tests::host;
 use crate::sidebar::layout_tests::fixture_window;
 
@@ -95,16 +95,16 @@ fn a_connect_that_ends_fills_the_slot_the_parked_request_reads(cx: &mut TestAppC
     });
 }
 
-/// A person's own Connect reopens a device they ended, while an attempt the
-/// app started by itself does not; a record that moved or was forgotten
-/// authorizes nothing either way.
+/// A person's own Connect that began after the detach reopens the device,
+/// while an attempt that began before it or was the app's own leaves it
+/// closed; a record that moved or was forgotten authorizes nothing either way.
 #[test]
-fn only_a_persons_connect_reopens_a_device_the_person_ended() {
+fn only_a_persons_connect_after_the_detach_reopens_the_device() {
     let saved = host("lab", true);
     let mut devices = Devices::with_hosts(vec![saved.clone()]);
     devices.detached.insert("lab".into());
-    // The person's own Connect: the answer opens the device and clears the
-    // veto in finish_rex_reconnect.
+    // The person's own Connect, asked for after the detach: the answer opens
+    // the device and clears the veto in finish_rex_reconnect.
     assert!(refusal(&devices, &saved, true, true).is_none());
     // An attempt the app made by itself leaves the device closed.
     let ended = refusal(&devices, &saved, true, false);
@@ -119,4 +119,11 @@ fn only_a_persons_connect_reopens_a_device_the_person_ended() {
     assert!(changed.is_some_and(|refusal| refusal.failure == Failure::ChangedIdentity));
     // A new device has no saved record to check.
     assert!(refusal(&moved, &saved, false, false).is_none());
+    // Only a person's Connect that begins after the detach is that answer: one
+    // that began before it, and the app's own attempt, are not.
+    assert!(reopens(&devices, Keys::Person, "lab"));
+    assert!(!reopens(&devices, Keys::Nobody, "lab"));
+    assert!(!reopens(&devices, Keys::Startup, "lab"));
+    let attached = Devices::with_hosts(vec![saved]);
+    assert!(!reopens(&attached, Keys::Person, "lab"));
 }

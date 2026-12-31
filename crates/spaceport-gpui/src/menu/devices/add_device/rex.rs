@@ -151,6 +151,10 @@ struct Opening {
     expected: Option<(String, String)>,
     keys: Keys,
     label: String,
+    /// Whether this is a person's own Connect that began after the device was
+    /// detached, which is the one answer that reopens it. An attempt that
+    /// began before a detach does not.
+    reopens: bool,
     saved: Option<Host>,
     target: String,
 }
@@ -642,6 +646,9 @@ impl SpaceportWindow {
             }
             return false;
         }
+        let reopens = cx
+            .try_global::<Devices>()
+            .is_some_and(|devices| settle::reopens(devices, keys, &target));
         let ticket = self.begin_rex(add, window, cx);
         if let Some(monitor) = Monitor::find_mut(Some(&target), cx) {
             monitor.attempting();
@@ -653,6 +660,7 @@ impl SpaceportWindow {
                     .flatten(),
                 keys,
                 label,
+                reopens,
                 saved,
                 target,
             },
@@ -695,6 +703,7 @@ impl SpaceportWindow {
             expected,
             keys,
             label,
+            reopens,
             saved,
             target,
         } = opening;
@@ -713,9 +722,8 @@ impl SpaceportWindow {
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = job.await;
-            let outcome = app.update(|cx| {
-                settle::settle_outcome(cx, &ticket, result, saved_device, keys == Keys::Person)
-            });
+            let outcome =
+                app.update(|cx| settle::settle_outcome(cx, &ticket, result, saved_device, reopens));
             let Some(result) = outcome else {
                 return;
             };
