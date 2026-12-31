@@ -344,12 +344,19 @@ pub(crate) fn unit_y(width: f32) -> f32 {
     (width / PLATE_WIDTH) * PLATE_HEIGHT / CANVAS_HEIGHT
 }
 
+/// The height of the matrix band below the rule on a `width`-wide card: the
+/// 37 sheet units from the rule to the canvas bottom at the card's vertical
+/// scale.
+pub(crate) fn matrix_height(width: f32) -> f32 {
+    (CANVAS_HEIGHT - RULE_Y) * unit_y(width)
+}
+
 /// The height the ruled title area keeps on a `width` × `height` card: the
 /// card less the 37 sheet units below the rule at the sheet's own vertical
 /// scale. A card grown for larger text grows the title area and keeps the
 /// matrix at its own scale along the bottom.
 pub(crate) fn title_height(width: f32, height: f32) -> f32 {
-    height - (CANVAS_HEIGHT - RULE_Y) * unit_y(width)
+    height - matrix_height(width)
 }
 
 /// The rule's y in the window's pixels for `area`: the card's top plus
@@ -689,6 +696,15 @@ fn reader(placement: &Placement, scene: &Sketch, reading: Reading, plate: Rect) 
         .into_any_element()
 }
 
+/// The host code's font size at `text_size` on a `width`-wide card: the Atlas
+/// 2.1429× body, capped so the app mono face's three-letter code stays inside
+/// its fixed 100-unit cell when the text doubles (AX-02; the widest mono
+/// advance is two-thirds of the size, so three letters take twice the size).
+pub(crate) fn host_code_size(text_size: f32, width: f32) -> f32 {
+    let cell = 2. * (CODE_CENTER_X - RULE_X) * (width / CANVAS_WIDTH);
+    (text_size * HOST_CODE_SCALE).min(cell / 2.)
+}
+
 /// The host code at the right of the title area, centred at x 309 in the dye
 /// (PRD §32: "Apply the dye to the reader and code").
 fn code_element(placement: &Placement, ink: &Ink<'_>, reading: Reading, plate: Rect) -> AnyElement {
@@ -707,7 +723,7 @@ fn code_element(placement: &Placement, ink: &Ink<'_>, reading: Reading, plate: R
         .flex()
         .items_center()
         .justify_center()
-        .text_size(px(ink.text_size * HOST_CODE_SCALE))
+        .text_size(px(host_code_size(ink.text_size, rect.width())))
         .text_font(ink.mono)
         .font_weight(FontWeight::BOLD)
         .text_color(rgb(reading.mark))

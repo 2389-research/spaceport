@@ -413,15 +413,22 @@ pub(crate) fn body_height(text_size: f32) -> f32 {
 
 /// The expanded plate's height at `text_size`: the style's own height or the
 /// two-line content grown with the text, whichever is taller. The corner band
-/// reads this so a grown plate is still protected (LY-01, AX-02).
+/// reads this so a grown plate is still protected (LY-01, AX-02). Punchcard's
+/// fixed matrix band sits below its title area, so a grown card adds that band
+/// to the content and title height rather than letting the words cross the rule.
 pub(crate) fn expanded_height(style: Style, text_size: f32) -> f32 {
     let metrics = style.metrics(Density::Expanded);
-    metrics.height.max(
-        body_height(style.project_size(text_size))
-            + body_height(text_size)
-            + metrics.gap
-            + 2. * style.pad(),
-    )
+    let content = body_height(style.project_size(text_size)) + body_height(text_size) + metrics.gap;
+    let standard = content + 2. * style.pad();
+    if style == Style::Punchcard {
+        let band = punchcard::matrix_height(metrics.width);
+        return if content <= metrics.height - band {
+            metrics.height
+        } else {
+            standard + band
+        };
+    }
+    metrics.height.max(standard)
 }
 
 /// The box the badge could occupy at the corner anchor (`right` and `top` in

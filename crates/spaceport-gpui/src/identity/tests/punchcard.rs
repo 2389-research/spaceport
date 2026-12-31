@@ -351,11 +351,6 @@ fn the_read_head_sweeps_over_five_seconds_and_never_inverts_a_column() {
         assert!(punchcard::HEAD_ALPHA < 0xff);
         assert!(punchcard::READER_WIDTH < punchcard::HOLE_PITCH_X);
     }
-    let word = punchcard::matrix(2, 2_695_809_351);
-    for step in 0..punchcard::HEAD_STEPS {
-        let _phase = step as f32 / punchcard::HEAD_STEPS as f32;
-        assert_eq!(word, punchcard::matrix(2, 2_695_809_351));
-    }
     // A plate that may not move stands at phase zero over the first column.
     assert_eq!(punchcard::phase(false), 0.);
     assert_eq!(punchcard::head_x(punchcard::phase(false)), 9.);
@@ -425,6 +420,18 @@ fn the_punchcard_host_code_is_the_hosts_first_three_letters_uppercased() {
     let identity = punchcard_identity("Sidebar rewrite");
     assert_eq!(identity.label.host, "tinyboi");
     assert_eq!(punchcard::host_code(&identity.label.host), "TIN");
+}
+
+#[test]
+fn the_host_code_stays_inside_its_cell_at_two_hundred_percent_text() {
+    let cell = 2. * (punchcard::CODE_CENTER_X - punchcard::RULE_X);
+    let base = punchcard::host_code_size(14., 380.);
+    assert!((base - 14. * punchcard::HOST_CODE_SCALE).abs() < 0.01);
+    let big = punchcard::host_code_size(28., 380.);
+    assert!(big < 28. * punchcard::HOST_CODE_SCALE, "{big}");
+    assert!(big <= cell / 2., "{big} in {cell}");
+    // Three letters at the widest mono advance (2/3 of the size) fit the cell.
+    assert!(3. * (big * 2. / 3.) <= cell);
 }
 
 #[test]
@@ -514,14 +521,21 @@ fn punchcard_colours_hold_their_contrast_in_every_mode_on_both_themes() {
                             >= palette::GRAPHIC_CONTRAST,
                         "{label}: the holes and rules on the card"
                     );
-                    // `Reading::of`'s edge pass moves toward one pole, so on a
-                    // warm card over a dark theme it clears the window behind
-                    // the card and the card's fill on the other pass; the dark
-                    // ink and the dye carry the reading checks above.
+                    // A pale card over a dark page cannot take one pole that
+                    // clears both sides; the edge inks on the card's own stock
+                    // while the pale fill carries the page boundary.
                     assert!(
-                        ratio(reading.edge, reading.ground) >= palette::GRAPHIC_CONTRAST
-                            || ratio(reading.edge, theme.background) >= palette::GRAPHIC_CONTRAST,
-                        "{label}: the card's edge"
+                        ratio(reading.edge, reading.ground) >= palette::GRAPHIC_CONTRAST,
+                        "{label}: the card's edge on its stock"
+                    );
+                    assert!(
+                        ratio(reading.edge, theme.background) >= palette::GRAPHIC_CONTRAST,
+                        "{label}: the card's edge on the page (edge {:06x} bg {:06x} ground {:06x}, ratios {:.2}/{:.2})",
+                        reading.edge,
+                        theme.background,
+                        reading.ground,
+                        ratio(reading.edge, theme.background),
+                        ratio(reading.edge, reading.ground)
                     );
                     // The card stands on a light stock in both themes, even
                     // dark ones.
@@ -687,10 +701,10 @@ fn punchcard_grows_its_plate_at_two_hundred_percent_text() {
         usable: Rect::new(0., 0., 1200., 720.),
     };
     let placement = place(&identity, &inputs).expect("the grown card still fits");
-    let expected = measure::body_height(big * punchcard::PROJECT_SCALE)
+    let content = measure::body_height(big * punchcard::PROJECT_SCALE)
         + measure::body_height(big)
-        + punchcard::EXPANDED.gap
-        + 2. * punchcard::V_PAD;
+        + punchcard::EXPANDED.gap;
+    let expected = content + 2. * punchcard::V_PAD + punchcard::matrix_height(380.);
     assert!(expected > punchcard::EXPANDED.height);
     assert!(
         (placement.rect.height() - expected).abs() < 0.01,
@@ -699,10 +713,15 @@ fn punchcard_grows_its_plate_at_two_hundred_percent_text() {
     );
     assert_eq!(placement.rect.width(), punchcard::EXPANDED.width);
     // The card's canvas follows the grown card, and the title area grows while
-    // the matrix keeps its own scale along the bottom.
+    // the matrix keeps its own scale along the bottom. The grown title area is
+    // at least as tall as the words it centres.
     assert_eq!(placement.mask, punchcard::card_box(placement.rect));
     assert_eq!(placement.mask.height(), placement.rect.height());
     let grown_title = punchcard::title_height(placement.rect.width(), placement.rect.height());
+    assert!(
+        grown_title >= content,
+        "the title area {grown_title} must hold the words {content}"
+    );
     assert!(
         grown_title > punchcard::title_height(380., 104.) + 20.,
         "{grown_title}"

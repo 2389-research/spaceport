@@ -229,7 +229,9 @@ fn punchcard_draws_the_expanded_card_the_holes_and_the_reader(cx: &mut TestAppCo
     check_expanded_art(cx, &placed);
     check_expanded_words(cx, &placed);
     // Fixture 01's reduced-motion frame paints all 135 holes: the word 0x842's
-    // 36 set bits opaque and 99 ghosts, the cost a frame pays.
+    // 36 set bits opaque and 99 ghosts — the bounded frame budget this host
+    // counts (no wall-clock timing: the native frame/GPU cost stays owed on
+    // #1384).
     let deep = punchcard::deep(reading_of(&placed, ColorMode::Full));
     let (total, punched, ghost) = expanded_holes(cx, plate, deep);
     assert_eq!((total, punched, ghost), (135, 36, 99));
