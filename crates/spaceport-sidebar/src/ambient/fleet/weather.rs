@@ -166,7 +166,7 @@ impl Weather {
                     stage.y + stage.scale_y * unit.y(y),
                 );
                 let away = ((panel.0 - place.0).powi(2) + (panel.1 - place.1).powi(2)).sqrt();
-                (1. - away / RIPPLE_REACH).clamp(0., 1.) * RIPPLE_FLARE * left
+                ripple_gain(away, left)
             })
             .collect();
         for (system, flare) in self.systems.iter_mut().zip(flares) {
@@ -548,6 +548,13 @@ impl Weather {
             space.line(&ends, system.light, 1.5, Ink::Unknown);
         }
     }
+}
+
+/// How much a node `away` panel pixels from the press gains at `left`: the
+/// full [`RIPPLE_FLARE`] at the press itself, easing to none exactly at
+/// [`RIPPLE_REACH`] and staying there for every place past it.
+pub(super) fn ripple_gain(away: f32, left: f32) -> f32 {
+    (1. - away / RIPPLE_REACH).clamp(0., 1.) * RIPPLE_FLARE * left
 }
 
 /// Draws the weather of `nodes` into the gap `g` is staged in, with `ripple` —

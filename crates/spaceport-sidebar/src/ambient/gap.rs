@@ -83,6 +83,14 @@ impl GapTarget {
         self.at.get().is_some()
     }
 
+    /// Whether a surface over the panel — an open menu or gallery — owns a
+    /// press right now, the question the gap's own click check asks. The
+    /// weather's press watch reads the same rule, so a press a surface took
+    /// does not ripple the field behind it.
+    pub fn covered(&self) -> Rc<dyn Fn(&mut App) -> bool> {
+        self.covered.clone()
+    }
+
     /// The cursor affordance the last painted gap offered, or `None` while it
     /// offered none.
     pub fn cursor(&self) -> Option<CursorStyle> {

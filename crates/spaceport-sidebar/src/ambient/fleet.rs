@@ -25,7 +25,7 @@ use super::{
     draw::{Draw, G, Ink, Part},
     stage,
 };
-use gpui::{Bounds, DispatchPhase, MouseButton, MouseDownEvent, Pixels, SharedString, Window};
+use gpui::{App, Bounds, DispatchPhase, MouseButton, MouseDownEvent, Pixels, SharedString, Window};
 use spaceport_client::protocol::AgentStatus;
 use std::{cell::Cell, rc::Rc};
 
@@ -428,6 +428,10 @@ pub struct RippleField {
     /// The loop's second the last painted frame drew at, which a press is
     /// stamped with: the listener takes no clock of its own.
     now: Rc<Cell<f32>>,
+    /// The wall instant the press landed at. The loop's own second cannot tell
+    /// a full loop from a pause — it wraps — so a painting gap about a loop
+    /// long is read against this clock instead and a spent press stays spent.
+    at: Rc<Cell<Option<std::time::Instant>>>,
 }
 
 impl RippleField {
@@ -436,6 +440,7 @@ impl RippleField {
         Self {
             ripple: Rc::new(Cell::new(None)),
             now: Rc::new(Cell::new(0.)),
+            at: Rc::new(Cell::new(None)),
         }
     }
 
@@ -455,26 +460,48 @@ impl RippleField {
             .ripple
             .get()
             .is_some_and(|ripple| ripple.left(seconds) <= 0.);
-        if spent {
+        // A painting gap that lasts about a loop wraps the loop's second back
+        // into the young half, so the press would be drawn once more; the wall
+        // it landed at has long passed its decay and drops it instead.
+        let stale = self.at.get().is_some_and(|at| at.elapsed() >= self.decay());
+        if spent || stale {
             self.ripple.set(None);
+            self.at.set(None);
         }
     }
 
+    /// How much wall time one ripple's decay takes: [`RIPPLE_SETTLE`] of the
+    /// loop, so QA > Slow Animations stretches it with the loop the flare is
+    /// read against.
+    fn decay(&self) -> std::time::Duration {
+        let loop_wall = crate::ambient::animation().duration.as_secs_f32();
+        std::time::Duration::from_secs_f32(loop_wall * RIPPLE_SETTLE / crate::ambient::LOOP)
+    }
+
     /// Takes the pointer for one frame: `panel` is the box of the whole sidebar
-    /// panel in window pixels, and `seconds` the loop's second the frame is drawn
-    /// at, which a press is stamped with. A press outside `panel` is the
-    /// window's and records nothing.
+    /// panel in window pixels, `seconds` the loop's second the frame is drawn
+    /// at, which a press is stamped with, and `covered` says whether a surface
+    /// over the panel — an open menu or gallery — owns the press, the same
+    /// question the gap's own click check asks before it opens anything. A
+    /// press outside `panel`, or one a surface owns, is not the weather's and
+    /// records nothing.
     ///
     /// Nothing here stops an event or claims a hitbox: a click on a row is the
     /// row's, exactly as it is with the style off.
-    pub fn watch(&self, panel: Bounds<Pixels>, seconds: f32, window: &mut Window) {
+    pub fn watch(
+        &self,
+        panel: Bounds<Pixels>,
+        seconds: f32,
+        covered: Rc<dyn Fn(&mut App) -> bool>,
+        window: &mut Window,
+    ) {
         self.now.set(seconds);
         let held = self.clone();
-        window.on_mouse_event(move |event: &MouseDownEvent, phase, _, _| {
+        window.on_mouse_event(move |event: &MouseDownEvent, phase, _, cx| {
             if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
                 return;
             }
-            if !panel.contains(&event.position) {
+            if covered(cx) || !panel.contains(&event.position) {
                 return;
             }
             let local = event.position - panel.origin;
@@ -482,6 +509,7 @@ impl RippleField {
                 place: (f32::from(local.x), f32::from(local.y)),
                 since: held.now.get(),
             }));
+            held.at.set(Some(std::time::Instant::now()));
         });
     }
 }

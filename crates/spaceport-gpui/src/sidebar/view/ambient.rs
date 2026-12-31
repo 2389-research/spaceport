@@ -244,10 +244,14 @@ impl Render for AmbientView {
                 ambient::fleet::draws(view.config.sidebar_style.ambient)
             })
             .unwrap_or(false);
-        if !tap_style {
+        // Under Reduce Motion GPUI holds the loop at its first second (delta
+        // 0), so a press would never age: the weather takes no ripple then at
+        // all and a press draws the held frame, as the un-pressed one does.
+        let reduced = cx.reduce_motion();
+        if !tap_style || reduced {
             self.ripple = None;
         }
-        let ripple = tap_style.then(|| self.ripple_field());
+        let ripple = (tap_style && !reduced).then(|| self.ripple_field());
         let gap = self.gap_target(cx);
         let fleet = self
             .window
@@ -255,7 +259,7 @@ impl Render for AmbientView {
             .unwrap_or_default();
         // What `see_fleet` compares the fleet the window reports next against.
         self.drawn_fleet = Some(fleet.clone());
-        let fleet = if cx.reduce_motion() {
+        let fleet = if reduced {
             fleet.at_rest()
         } else {
             let load = self.load.toward(fleet.load(), crate::motion::now());

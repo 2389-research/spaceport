@@ -61,8 +61,12 @@ mounts it absolute over the panel, under the rows.
   the gap box the frame is cut to: the garden's playfield reads the pointer
   there, and where a frame draws a figure that box is also the ambient
   gallery's click target, watched on the window in the capture phase with no
-  hitbox of its own. Everything the pointer does over a row is the row's, as
-  it is with the style off.
+  hitbox of its own. The fleet weather is the one other style that takes the
+  pointer, and only a press: the whole panel's own box, in the capture phase
+  as well, flares the nodes near where it landed and settles over a loop
+  second, with no hover and no hitbox, and it takes no ripple under reduced
+  motion or while a menu or gallery owns the press. Everything the pointer
+  does over a row is the row's, as it is with the style off.
 - A style that draws nothing adds no element at all: `off` paints exactly what
   the sidebar painted before the layer existed.
 

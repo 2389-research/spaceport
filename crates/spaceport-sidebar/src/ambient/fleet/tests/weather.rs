@@ -599,6 +599,14 @@ fn a_press_inside_the_gap_flares_the_field_and_settles() {
         ripple.left(since + RIPPLE_SETTLE / 2.) > 0.,
         "{place:?}: half-way through the decay the ripple was spent"
     );
+    // Half-way through the decay the drawn frame still differs from the
+    // un-rippled one, not only the scalar share: the flare reaches the frame.
+    let mid = since + RIPPLE_SETTLE / 2.;
+    assert_ne!(
+        pressed(place, mid),
+        frame(W, H, mid, BANDS, fleet),
+        "the ripple drew nothing half-way through its decay at {place:?}"
+    );
     let settled = since + RIPPLE_SETTLE;
     assert_eq!(ripple.left(settled), 0., "{place:?}");
     let after = pressed(place, settled);
@@ -606,6 +614,66 @@ fn a_press_inside_the_gap_flares_the_field_and_settles() {
         after,
         frame(W, H, settled, BANDS, fleet),
         "a settled ripple still drew at {place:?}"
+    );
+}
+
+/// A press exactly [`RIPPLE_REACH`] away from a node leaves it as dark as the
+/// weather left it; one pixel nearer still lifts it. An empty fleet has no node
+/// to flare, and a panel whose rows leave no gap draws nothing past its floor,
+/// so a press on either draws the field as it stands.
+#[test]
+fn a_press_at_the_reach_changes_nothing_and_a_nearer_one_does() {
+    let gain = |away: f32| crate::ambient::fleet::weather::ripple_gain(away, 1.);
+    assert!(
+        (gain(0.) - RIPPLE_FLARE).abs() < 1e-6,
+        "the press itself: {:?}",
+        gain(0.)
+    );
+    assert_eq!(gain(RIPPLE_REACH), 0., "exactly one reach away");
+    assert_eq!(gain(RIPPLE_REACH + 1.), 0., "past the reach");
+    assert!(gain(RIPPLE_REACH - 1.) > 0., "just inside the reach");
+    assert_eq!(gain(0.), RIPPLE_FLARE);
+    assert_eq!(crate::ambient::fleet::weather::ripple_gain(0., 0.), 0.);
+
+    let since = 2.;
+    let ripple = Ripple {
+        place: (W / 2., H / 2.),
+        since,
+    };
+    // No agent is counted, so the floor is the whole frame.
+    let empty = counted(0, 0, 0, 0, 0);
+    assert_eq!(
+        frame_retaining_in(
+            W,
+            H,
+            since,
+            BANDS,
+            empty,
+            None,
+            None,
+            Mood::default(),
+            Some(ripple),
+        ),
+        frame(W, H, since, BANDS, empty),
+        "a press over an empty fleet drew"
+    );
+    // The rows take the whole panel: no gap, so no figure and no flare.
+    let full = counted(1, 1, 1, 1, 1);
+    let filled = &[(0., H)];
+    assert_eq!(
+        frame_retaining_in(
+            W,
+            H,
+            since,
+            filled,
+            full,
+            None,
+            None,
+            Mood::default(),
+            Some(ripple),
+        ),
+        frame(W, H, since, filled, full),
+        "a press with no gap drew"
     );
 }
 
@@ -696,4 +764,33 @@ fn a_wrapped_press_stays_young_and_a_spent_one_is_dropped() {
         Some(second),
         "a later press did not replace the first"
     );
+}
+
+/// A painting gap about a loop long wraps the loop's second back into the young
+/// half: the wall the press landed at has long passed its decay and drops it,
+/// so the same press is not drawn a second time.
+#[test]
+fn a_spent_press_is_not_replayed_after_the_loop_wraps() {
+    let field = RippleField::new();
+    let ripple = Ripple {
+        place: (W / 2., H / 2.),
+        since: 2.,
+    };
+    field.ripple.set(Some(ripple));
+    // The press landed a loop and a quarter ago; no frame painted since.
+    field.at.set(Some(
+        std::time::Instant::now() - std::time::Duration::from_secs_f32(LOOP + 0.25),
+    ));
+    // The loop's second wrapped back to just after the press.
+    field.settle(2.05);
+    assert_eq!(
+        field.ripple(),
+        None,
+        "a spent press replayed after the loop wrapped"
+    );
+    // A press that landed a moment ago is kept by the same check.
+    field.ripple.set(Some(ripple));
+    field.at.set(Some(std::time::Instant::now()));
+    field.settle(2.05);
+    assert_eq!(field.ripple(), Some(ripple), "a fresh press was dropped");
 }

@@ -341,6 +341,7 @@ pub fn layer(
                 let boxed = drawn.as_ref().is_some_and(|frame| frame.draws.len() > 1);
                 let gap_idle = gap.clone();
                 let press_watch = ripple.clone();
+                let press_cover = gap.clone();
                 layer
                     .child(
                         canvas(
@@ -349,9 +350,15 @@ pub fn layer(
                                 measured.see_panel(bounds);
                                 // The panel's own box, not a hitbox: a press
                                 // anywhere inside it starts the weather's
-                                // ripple, and rows keep their clicks.
+                                // ripple, and rows keep their clicks. A press a
+                                // surface over the panel owns is not the field's.
                                 if let Some(field) = &press_watch {
-                                    field.watch(bounds, seconds, window);
+                                    let covered: Rc<dyn Fn(&mut App) -> bool> =
+                                        match &press_cover {
+                                            Some(gap) => gap.covered(),
+                                            None => Rc::new(|_: &mut App| false),
+                                        };
+                                    field.watch(bounds, seconds, covered, window);
                                 }
                                 if !bare {
                                     paint_floor(&ink, bounds, window);

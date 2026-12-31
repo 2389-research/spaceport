@@ -817,3 +817,81 @@ fn a_click_on_a_row_is_still_the_row_s_own_with_the_weather_on(cx: &mut TestAppC
         );
     });
 }
+
+/// Under Reduce Motion the weather's loop is held at its first second, so a
+/// press keeps no ripple: one kept would sit at full strength on every later
+/// re-render instead of settling, as it does when the loop runs.
+#[gpui::test]
+fn a_press_under_reduce_motion_leaves_no_ripple_behind(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (panel, cx) = weather_window(cx);
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    run_frames(cx, 2, Duration::from_millis(20));
+    let layer = cx
+        .debug_bounds("sidebar-ambient")
+        .expect("the weather is drawn");
+    let inside = layer.center();
+    cx.simulate_mouse_down(inside, gpui::MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(inside, gpui::MouseButton::Left, Modifiers::default());
+    // A fleet change draws this view again; the press must leave nothing then.
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    cx.run_until_parked();
+    assert_eq!(
+        weather_ripple(&panel, cx),
+        None,
+        "a press under Reduce Motion kept a ripple"
+    );
+}
+
+/// The weather takes the left button only: a right press is the window's and
+/// leaves no ripple behind it.
+#[gpui::test]
+fn a_right_press_leaves_no_ripple(cx: &mut TestAppContext) {
+    let (panel, cx) = weather_window(cx);
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    run_frames(cx, 2, Duration::from_millis(20));
+    let layer = cx
+        .debug_bounds("sidebar-ambient")
+        .expect("the weather is drawn");
+    let inside = layer.center();
+    cx.simulate_mouse_down(inside, gpui::MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(inside, gpui::MouseButton::Right, Modifiers::default());
+    assert_eq!(
+        weather_ripple(&panel, cx),
+        None,
+        "a right press rippled the field"
+    );
+}
+
+/// A press a surface over the panel owns — the ambient gallery opened beside
+/// it — is the surface's, the same rule the gap's own click check reads, and
+/// leaves no ripple behind it.
+#[gpui::test]
+fn a_press_while_the_gallery_is_open_leaves_no_ripple(cx: &mut TestAppContext) {
+    let (panel, cx) = weather_window(cx);
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    run_frames(cx, 2, Duration::from_millis(20));
+    panel.update_in(cx, |panel, window, cx| {
+        panel.command(crate::controls::Command::AmbientStyle, window, cx)
+    });
+    cx.update(|window, cx| full_draw(window, cx).clear(cx));
+    cx.run_until_parked();
+    panel.read_with(cx, |panel, _| {
+        assert_eq!(
+            panel.menu.page,
+            Some(crate::menu::Page::AmbientStyle),
+            "the gallery did not open"
+        );
+    });
+    let layer = cx
+        .debug_bounds("sidebar-ambient")
+        .expect("the weather is drawn");
+    let inside = layer.center();
+    cx.simulate_mouse_down(inside, gpui::MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(inside, gpui::MouseButton::Left, Modifiers::default());
+    assert_eq!(
+        weather_ripple(&panel, cx),
+        None,
+        "a press the open gallery owns rippled the field"
+    );
+}
