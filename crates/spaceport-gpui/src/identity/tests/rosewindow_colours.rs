@@ -24,7 +24,6 @@ fn the_rosewindow_plate_is_forced_deep_in_both_themes() {
     // The Atlas `newInk` sets `dark = [7,8,9,13].includes(k) || theme === 1 &&
     // ![6,11,14].includes(k)`. For `k = 13` the first list holds it, so `dark`
     // is true whichever theme is on and the plate keeps the deep field.
-    assert!([7u8, 8, 9, 13].contains(&13));
     for theme in [&dark, &light] {
         let reading = reading_of(0, ColorMode::Full, Tint::Theme, theme);
         assert_eq!(reading.mark, 0xED4816, "the fixture 01 dye");
