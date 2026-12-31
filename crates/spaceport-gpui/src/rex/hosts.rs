@@ -8,7 +8,7 @@ use std::{
     fs, io,
     os::unix::fs::{DirBuilderExt, MetadataExt},
     path::{Path, PathBuf},
-    sync::Weak,
+    sync::{Arc, Weak},
 };
 
 mod verify;
@@ -329,10 +329,13 @@ pub(crate) fn readdress(target: &str, typed: &str) -> Result<Host, Error> {
 fn readdress_at(dir: &Path, target: &str, typed: &str) -> Result<Host, Error> {
     let saved = resolve_in(&load_from(dir)?, target)?;
     let address = address(typed)?;
+    // A readdress has no parked request behind it, so it keeps its own ticket
+    // alive: the dial stops only with this call.
+    let ticket = Arc::new(());
     let addressed = Host::new(
         &address,
         &saved.label,
-        &verify::address(&address, Weak::new())?,
+        &verify::address(&address, Arc::downgrade(&ticket))?,
     )?;
     if !addressed.answers_like(&saved) {
         return Err(Error::Identity);
