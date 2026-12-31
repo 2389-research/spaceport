@@ -100,6 +100,33 @@ fn primary_draws_the_plate_and_the_study(cx: &mut TestAppContext) {
     );
 }
 
+/// A still or covered plate paints the rule at rest: an axis-aligned 30 × 3
+/// quad at the lower disc's centre, never a turned path (PRD §41: "Spin only
+/// the little rule on the lower disc"; ID-05, MT-02).
+#[gpui::test]
+fn primary_draws_the_rule_at_rest_when_it_may_not_animate(cx: &mut TestAppContext) {
+    let (cx, plate) = draw(cx, Density::Expanded, false);
+    let origin_x = f32::from(plate.origin.x);
+    let origin_y = f32::from(plate.origin.y);
+    // The disc sits at (79, 73) of the plate's 362 × 104 canvas, and the rule
+    // spans x −15..15 and y −1.5..1.5 about it.
+    let (want_x, want_y) = (origin_x + 79. - 15., origin_y + 73. - 1.5);
+    let found = cx.update(|window, _cx| {
+        let scale = window.scale_factor();
+        window.painted_quads().into_iter().any(|quad| {
+            let left = quad.bounds.origin.x.0 / scale;
+            let top = quad.bounds.origin.y.0 / scale;
+            let width = quad.bounds.size.width.0 / scale;
+            let height = quad.bounds.size.height.0 / scale;
+            (left - want_x).abs() <= 1.5
+                && (top - want_y).abs() <= 1.5
+                && (width - 30.).abs() <= 1.5
+                && (height - 3.).abs() <= 1.5
+        })
+    });
+    assert!(found, "the rule is painted at rest as a 30 × 3 quad");
+}
+
 /// The folded tab draws the study's 26 px box and no project line (PRD §41).
 #[gpui::test]
 fn primary_draws_the_folded_tab_with_its_study_box(cx: &mut TestAppContext) {

@@ -308,7 +308,9 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         Style::Gridline => super::gridline::stock(wash, ink.color_mode, field),
         Style::Truss => super::truss::stock(wash, ink.color_mode, field),
         Style::Cassette => super::cassette::stock(wash, ink.color_mode),
-        Style::Primary => super::primary::stock(wash, ink.color_mode, field),
+        Style::Primary => {
+            super::primary::stock(wash, ink.color_mode, field, crate::caption::dark(ink.theme))
+        }
         _ => wash,
     })
 }

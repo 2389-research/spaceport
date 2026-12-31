@@ -231,12 +231,16 @@ fn the_stock_follows_the_field_and_the_colour_mode() {
         theme.primary(),
     )
     .expect("a wash for dye 0");
-    let full = primary::stock(wash, ColorMode::Full, palette::Field::Pale);
+    let full = primary::stock(wash, ColorMode::Full, palette::Field::Pale, false);
     assert_eq!(full.ground, paper(wash.mark, false));
-    let mono = primary::stock(wash, ColorMode::Monochrome, palette::Field::Pale);
+    let mono = primary::stock(wash, ColorMode::Monochrome, palette::Field::Pale, false);
     assert_eq!(mono.ground, palette::blend(wash.mark, 0xffffff, 0.86));
-    let deep = primary::stock(wash, ColorMode::Full, palette::Field::Deep);
+    let deep = primary::stock(wash, ColorMode::Full, palette::Field::Deep, false);
     assert_eq!(deep.ground, wash.ground);
+    // A dark theme nudges the stock 6.2% toward black, as the plate does.
+    let dark = primary::stock(wash, ColorMode::Full, palette::Field::Pale, true);
+    assert_eq!(dark.ground, paper(wash.mark, true));
+    assert_ne!(dark.ground, full.ground);
 }
 
 /// The rule turns `0.84` radians a second on the expanded plate only, and the
@@ -287,12 +291,25 @@ fn the_art_boxes_pin_the_plate_and_the_tab_box() {
     );
 }
 
-/// The bounded primitive proxy is the sheet's largest expanded plate: stock,
-/// frame, panel, two quadrants, triangle and three foot marks (9), a cut
-/// form's two fills and two cut shapes (4), the disc (1) and the rule (1).
+/// The bounded primitive proxy is the most any form and cut paints on the
+/// expanded plate, and the folded tab paints strictly fewer.
 #[test]
-fn the_primitive_bound_covers_the_largest_plate() {
-    let plate = 1 + 1 + 1 + 2 + 1 + 3;
-    let form = 2 + 2;
-    assert_eq!(plate + form + 1 + 1, primary::MAX_PRIMITIVES);
+fn the_primitive_bound_covers_every_form_and_cut() {
+    let mut most = 0;
+    for form in 0..5 {
+        for cut in 0..4 {
+            let expanded = primary::primitive_count(form, cut, Density::Expanded);
+            let tab = primary::primitive_count(form, cut, Density::Tab);
+            assert!(expanded <= primary::MAX_PRIMITIVES, "form {form} cut {cut}");
+            assert!(tab < expanded, "the tab paints less than the plate");
+            most = most.max(expanded);
+        }
+    }
+    assert_eq!(most, primary::MAX_PRIMITIVES);
+    // The largest is the 13-tooth… no: the semicircle (2) with the eye (2)
+    // and three foot marks.
+    assert_eq!(
+        primary::primitive_count(3, 3, Density::Expanded),
+        primary::MAX_PRIMITIVES
+    );
 }

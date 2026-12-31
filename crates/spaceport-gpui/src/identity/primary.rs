@@ -224,13 +224,33 @@ pub(crate) const ACCENT_SHARE: f32 = 0.45;
 /// companion starts from).
 pub(crate) const SOFT_SHARE: f32 = 0.52;
 
-/// The drawing operations one expanded plate paints, at most: the stock, the
-/// frame, the paper panel, the two quadrants, the accent triangle and the three
-/// foot marks (9), a cut form's two fills and two cut shapes (4), the lower
-/// disc (1) and the turning rule (1). An explicit bounded proxy, not a frame
-/// time: the native frame and GPU cost stays owed on #1384.
+/// The drawing operations one expanded plate paints, at most, over every form
+/// and cut: an explicit bounded proxy, not a frame time — the native frame and
+/// GPU cost stays owed on #1384.
 #[cfg(test)]
-pub(crate) const MAX_PRIMITIVES: usize = 15;
+pub(crate) const MAX_PRIMITIVES: usize = 1 + 1 + 1 + 2 + 1 + 3 + 2 + 2 + 1 + 1;
+
+/// How many draw operations one plate paints for `form`, `cut` and `density`:
+/// the stock, frame, panel, the two quadrants, the triangle, the foot marks
+/// and the form, its cut, the disc and the rule (or the tab's baseline, bites
+/// and form). A bounded proxy, never a timing.
+#[cfg(test)]
+pub(crate) fn primitive_count(form: u8, cut: u8, density: Density) -> usize {
+    let form_ops = match shape(form) {
+        Shape::PerforatedSquare | Shape::Semicircle => 2,
+        Shape::Circle | Shape::Triangle | Shape::Diamond => 1,
+    };
+    let cut_ops = match cut_of(cut) {
+        Cut::Solid => 0,
+        Cut::Horizontal => 1,
+        Cut::Vertical => 2,
+        Cut::Eye => 2,
+    };
+    match density {
+        Density::Expanded => 1 + 1 + 1 + 2 + 1 + feet(cut) + form_ops + cut_ops + 1 + 1,
+        Density::Tab => 1 + feet(cut) + form_ops + cut_ops,
+    }
+}
 
 /// `F`'s clamped index: past the sheet's five forms the first is read.
 pub(crate) fn clamped_form(form: u8) -> u8 {
@@ -380,9 +400,9 @@ pub(crate) fn tab_box(rect: Rect, metrics: Metrics) -> Rect {
 /// The plate's stock for a session's wash: the Atlas's `#f5ecd7` study paper
 /// with 18% of the session's dye, nudged 6.2% toward black on a dark theme;
 /// the stock field is the plate itself (the frame carries no separate stock).
-pub(crate) fn stock(wash: Wash, mode: ColorMode, field: Field) -> Wash {
+pub(crate) fn stock(wash: Wash, mode: ColorMode, field: Field, dark: bool) -> Wash {
     let ground = match (field, mode) {
-        (Field::Pale, ColorMode::Full) => paper(wash.mark, false),
+        (Field::Pale, ColorMode::Full) => paper(wash.mark, dark),
         (Field::Pale, ColorMode::Monochrome | ColorMode::Tinted) => {
             palette::blend(wash.mark, 0xffffff, 0.86)
         }

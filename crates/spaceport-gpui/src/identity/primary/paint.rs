@@ -81,7 +81,7 @@ pub(crate) fn body(
         .h(px(mask.height()))
         .overflow_hidden();
     let box_ = match scene(placement, ink) {
-        Some(scene) => box_.child(art(scene, metrics, reading, ink)),
+        Some(scene) => box_.child(art(scene, metrics, reading, ink, ink.animates)),
         None => box_,
     };
     div()
@@ -91,7 +91,13 @@ pub(crate) fn body(
 }
 
 /// The study's canvas inside the mask box, under `identity-primary`.
-fn art(scene: Scene, metrics: Metrics, reading: Reading, ink: &Ink<'_>) -> AnyElement {
+fn art(
+    scene: Scene,
+    metrics: Metrics,
+    reading: Reading,
+    ink: &Ink<'_>,
+    animates: bool,
+) -> AnyElement {
     let dark = crate::caption::dark(ink.theme);
     div()
         .debug_selector(|| "identity-primary".into())
@@ -100,7 +106,9 @@ fn art(scene: Scene, metrics: Metrics, reading: Reading, ink: &Ink<'_>) -> AnyEl
         .child(
             canvas(
                 |_, _, _| (),
-                move |bounds, _, window, _| paint(bounds, window, &scene, metrics, reading, dark),
+                move |bounds, _, window, _| {
+                    paint(bounds, window, &scene, metrics, reading, dark, animates)
+                },
             )
             .absolute()
             .size_full(),
@@ -307,6 +315,7 @@ fn paint(
     metrics: Metrics,
     reading: Reading,
     dark: bool,
+    animates: bool,
 ) {
     let (ox, oy) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
     let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
@@ -325,7 +334,7 @@ fn paint(
                 width + 2. * BORDER,
                 height + 2. * BORDER,
             );
-            paint_expanded(window, Frame::expanded(plate), scene, &strokes);
+            paint_expanded(window, Frame::expanded(plate), scene, &strokes, animates);
         }
         Density::Tab => paint_tab(window, Frame::tab(metrics).at(ox, oy), scene, &strokes),
     }
@@ -348,7 +357,13 @@ struct Strokes {
 
 /// The expanded study: frame, panel, quadrants, triangle, the form, the foot
 /// marks, the lower disc and the turning rule (PRD §41).
-fn paint_expanded(window: &mut Window, frame: Frame, scene: &Scene, inks: &Strokes) {
+fn paint_expanded(
+    window: &mut Window,
+    frame: Frame,
+    scene: &Scene,
+    inks: &Strokes,
+    animates: bool,
+) {
     // The plate's stock under everything: the study sits on the paper itself.
     quad(
         window,
@@ -392,7 +407,7 @@ fn paint_expanded(window: &mut Window, frame: Frame, scene: &Scene, inks: &Strok
     // The lower disc, the paper disc and the rule that turns on it.
     let (dx, dy) = frame.point(super::DISC_CENTRE.0, super::DISC_CENTRE.1);
     disc(window, dx, dy, DISC_RADIUS * frame.u, inks.paper);
-    draw_rule(window, dx, dy, scene, inks, frame.u);
+    draw_rule(window, dx, dy, scene, inks, frame.u, animates);
 }
 
 /// The folded tab's mini study: the heavy baseline, its `C` square bites and
@@ -473,19 +488,35 @@ fn draw_form(
             }
         }
         Cut::Eye => {
-            disc(window, cx, cy - r * EYE_DROP, r * EYE_RADIUS, inks.paper);
+            // Atlas `disk(x, y - r*.31, r*.33, F, P, 1)`: the eye is filled in
+            // the ink and rimmed in the paper at one unit.
+            disc(window, cx, cy - r * EYE_DROP, r * EYE_RADIUS, inks.node);
             let rim = circle_points(cx, cy - r * EYE_DROP, r * EYE_RADIUS);
-            stroke_path(window, &rim, inks.node, unit.max(0.5));
+            stroke_path(window, &rim, inks.paper, unit);
         }
     }
 }
 
 /// The little rule on the lower disc, turned by [`super::rule_angle`] (Atlas
 /// `at(79, 73, t*.84, () => box(-15, -1.5, 30, 3, F))`).
-fn draw_rule(window: &mut Window, cx: f32, cy: f32, scene: &Scene, inks: &Strokes, unit: f32) {
-    let angle = rule_angle(true, scene.density);
-    let (sin, cos) = angle.sin_cos();
+fn draw_rule(
+    window: &mut Window,
+    cx: f32,
+    cy: f32,
+    scene: &Scene,
+    inks: &Strokes,
+    unit: f32,
+    animates: bool,
+) {
+    let angle = rule_angle(animates, scene.density);
     let (rx, ry, rw, rh) = (RULE.0 * unit, RULE.1 * unit, RULE.2 * unit, RULE.3 * unit);
+    // At rest the rule is an axis-aligned rectangle, so a still plate and its
+    // test see one plain quad; turned, it is a rotated path.
+    if angle == 0. {
+        quad(window, cx + rx, cy + ry, rw, rh, inks.node);
+        return;
+    }
+    let (sin, cos) = angle.sin_cos();
     let corners = [(rx, ry), (rx + rw, ry), (rx + rw, ry + rh), (rx, ry + rh)]
         .map(|(x, y)| (cx + x * cos - y * sin, cy + x * sin + y * cos));
     fill_path(window, &corners, inks.node);
