@@ -42,6 +42,7 @@ use super::relief;
 use super::silk;
 use super::sprite;
 use super::state::Commit;
+use super::truss;
 use super::waterfall;
 use super::waybill;
 
@@ -291,9 +292,10 @@ fn crosses_right(rect: &Rect, obstacle: &Rect) -> bool {
 /// 400 × 116 dark plate, Departures' 379 × 92 board whose arrow and lamps
 /// leave 131.65 px, Waterfall's 372 × 112 spectrum plate whose meter marks
 /// leave 115.52 px, Ex Libris's 344 × 100 bookplate whose 30% lead and
-/// hairline-frame margin leave 233.56 px or Gridline's 367 × 92 racing plate
-/// whose 35% lead and 12 px trailing margin leave 226.55 px (PRD §26–§37,
-/// LY-01).
+/// hairline-frame margin leave 233.56 px, Gridline's 367 × 92 racing plate
+/// whose 35% lead and 12 px trailing margin leave 226.55 px or Truss's
+/// 383 × 116 exploded axonometric whose 38% lead and 12 px trailing margin
+/// leave 225.46 px (PRD §26–§38, LY-01).
 fn expanded(commit: &Commit, inputs: &Inputs<'_>, free: Rect, usable: Rect) -> Option<Placement> {
     let style = Style::of(commit.art.treatment);
     let mut metrics = style.metrics(Density::Expanded);
@@ -507,9 +509,10 @@ fn within_ceilings(metrics: Metrics, width: f32, usable: Rect) -> bool {
 /// Punchcard's own card and its tab's 26 px hole patch, Relief's map box and
 /// its tab's 23 px map box, Departures' board and its tab's 26 px departure
 /// box, Waterfall's spectrum plate and its tab's 26 px spectrum box, Ex
-/// Libris's bookplate and its tab's 26 px seal box or Gridline's racing plate
-/// and its tab's 26 px grid box, which stay on the physical left in every
-/// locale (PRD §27–§37).
+/// Libris's bookplate and its tab's 26 px seal box, Gridline's racing plate
+/// and its tab's 26 px grid box or Truss's exploded axonometric and its tab's
+/// 26 px diamond box, which stay on the physical left in every locale (PRD
+/// §27–§38).
 fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Placement {
     let style = Style::of(display.commit.art.treatment);
     let mask = match (style, display.density) {
@@ -539,6 +542,8 @@ fn placed(display: Display, metrics: Metrics, rect: Rect, text_size: f32) -> Pla
         (Style::ExLibris, Density::Tab) => exlibris::tab_box(rect, metrics),
         (Style::Gridline, Density::Expanded) => gridline::art_box(rect),
         (Style::Gridline, Density::Tab) => gridline::tab_box(rect, metrics),
+        (Style::Truss, Density::Expanded) => truss::art_box(rect),
+        (Style::Truss, Density::Tab) => truss::tab_box(rect, metrics),
         _ => {
             let lead = if display.rtl {
                 rect.right - metrics.inset - metrics.mark

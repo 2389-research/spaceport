@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 mod exlibris;
 mod gridline;
+mod truss;
 mod waterfall;
 
 /// The store the Session identity page writes through in a test, with a switch

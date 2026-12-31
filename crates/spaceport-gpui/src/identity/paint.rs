@@ -23,10 +23,11 @@
 //! the art H-06 keeps for it.
 //!
 //! Which field a treatment's plate stands on is the treatment's own: Callsign,
-//! Waybill, Silk, Pennant and Ex Libris keep the polarity of the interface,
-//! Orrery always draws its dark sky (PRD §28) and Punchcard and Gridline
-//! always draw their pale stock (PRD §32, §37), so those materials are derived
-//! on the field their sheet states whichever theme the window is in.
+//! Waybill, Silk, Pennant, Ex Libris and Truss keep the polarity of the
+//! interface, Orrery always draws its dark sky (PRD §28) and Punchcard and
+//! Gridline always draw their pale stock (PRD §32, §37), so those materials
+//! are derived on the field their sheet states whichever theme the window is
+//! in.
 
 use gpui::{
     AnyElement, Bounds, BoxShadow, Div, FontWeight, Pixels, Stateful, canvas, div, point,
@@ -75,8 +76,8 @@ pub(crate) struct Ink<'a> {
     /// the window the reader is looking at, at a cadence that still animates
     /// (ID-05, MT-02). Orrery's satellite, Silk's ribbon, Sprite's creature,
     /// Pennant's sheen, Punchcard's read head, Relief's ring, Departures'
-    /// lamps and Waterfall's playhead read it; Callsign, Waybill, Ex Libris and
-    /// Gridline are frozen.
+    /// lamps, Waterfall's playhead and Truss's pitch read it; Callsign,
+    /// Waybill, Ex Libris and Gridline are frozen.
     pub(crate) animates: bool,
 }
 
@@ -116,6 +117,7 @@ pub(crate) fn badge(
         Style::Waterfall => super::waterfall::body(placement, metrics, reading, ink, plate),
         Style::ExLibris => super::exlibris::body(placement, metrics, reading, ink, plate),
         Style::Gridline => super::gridline::body(placement, metrics, reading, ink, plate),
+        Style::Truss => super::truss::body(placement, metrics, reading, ink, plate),
     };
     // A treatment whose plate is not the rounded box draws its own outline in
     // its body: Sprite's stepped chassis, Pennant's notched flag plate,
@@ -255,18 +257,22 @@ pub(crate) fn reading(placement: &Placement, ink: &Ink<'_>) -> Reading {
 /// §34, §35); Punchcard always draws its warm stock card on a pale field (PRD
 /// §32); Gridline always draws its off-white stock (PRD §37; the Atlas
 /// `newInk` `dark` is false for `k = 11` in both themes); and Callsign,
-/// Waybill, Silk, Pennant and Ex Libris keep the polarity of the interface
-/// (PRD §36: Ex Libris draws on book paper in a light theme and on its deep
-/// ground in a dark one).
+/// Waybill, Silk, Pennant, Ex Libris and Truss keep the polarity of the
+/// interface (PRD §36: Ex Libris draws on book paper in a light theme and on
+/// its deep ground in a dark one; PRD §38: the Atlas `newInk` `dark` for
+/// `k = 12` is `theme === 1`).
 fn field(placement: &Placement, ink: &Ink<'_>) -> Field {
     match Style::of(placement.display.commit.art.treatment) {
         Style::Orrery | Style::Sprite | Style::Relief | Style::Departures | Style::Waterfall => {
             Field::Deep
         }
         Style::Punchcard | Style::Gridline => Field::Pale,
-        Style::Callsign | Style::Waybill | Style::Silk | Style::Pennant | Style::ExLibris => {
-            Field::of(crate::caption::dark(ink.theme))
-        }
+        Style::Callsign
+        | Style::Waybill
+        | Style::Silk
+        | Style::Pennant
+        | Style::ExLibris
+        | Style::Truss => Field::of(crate::caption::dark(ink.theme)),
     }
 }
 
@@ -291,6 +297,7 @@ fn wash(placement: &Placement, ink: &Ink<'_>, field: Field) -> Option<Wash> {
         Style::Punchcard => super::punchcard::stock(wash, ink.color_mode),
         Style::ExLibris => super::exlibris::stock(wash, ink.color_mode, field),
         Style::Gridline => super::gridline::stock(wash, ink.color_mode, field),
+        Style::Truss => super::truss::stock(wash, ink.color_mode, field),
         _ => wash,
     })
 }
