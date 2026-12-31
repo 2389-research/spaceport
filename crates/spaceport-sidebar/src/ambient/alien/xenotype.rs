@@ -11,6 +11,7 @@
 
 use super::super::{
     draw::{G, Ink, Part},
+    momentum::Whirl,
     space::{Cover, Finish, Pose, Sector, Space, V3, add, cross, dot, round, scale, sub, unit},
     stage::{TAU, fract, hash, pulse},
 };
@@ -53,7 +54,7 @@ const RULES: i32 = 4;
 const SPORES: usize = 44;
 
 pub(super) fn plot(g: &mut G) {
-    let specimen = Specimen::at(g.t, g.m, g.mood.load);
+    let specimen = Specimen::at(g.t, g.m, g.mood.load, g.whirl.clone());
     let mut space = Space::behind(specimen.covers());
     specimen.rig(&mut space);
     specimen.scanner(&mut space);
@@ -65,6 +66,9 @@ pub(super) fn plot(g: &mut G) {
     specimen.tendrils(&mut space);
     specimen.spores(&mut space);
     specimen.strain(&mut space);
+    // The sparks fly over a floor whose Z axis points up; the rig's Y axis is down.
+    let floor = specimen.rig.turned([1., 0., 0.], TAU / 4.);
+    space.motes(&floor, 20., &specimen.whirl.motes);
     space.draw(g);
 }
 
@@ -98,15 +102,16 @@ struct Specimen {
     /// The rig, which stands still, and the animal turning in it.
     rig: Pose,
     body: Pose,
+    whirl: Whirl,
 }
 
 impl Specimen {
-    fn at(t: f32, m: f32, load: f32) -> Self {
+    fn at(t: f32, m: f32, load: f32, whirl: Whirl) -> Self {
         let q = TAU * t;
         // The rig leans toward the viewer, so the plane is seen from above.
         let rig = Pose::FRONT
-            .turned([0., 0., 1.], 0.05 * (q + 1.).sin())
-            .turned([1., 0., 0.], -0.36 - 0.06 * q.cos());
+            .turned([0., 0., 1.], 0.05 * (q + 1.).sin() + whirl.roll)
+            .turned([1., 0., 0.], -0.36 - 0.06 * q.cos() + whirl.pitch);
         Self {
             t,
             q,
@@ -114,7 +119,8 @@ impl Specimen {
             spread: 0.94 + 0.12 * m,
             scan: scan(t),
             rig,
-            body: rig.turned([0., 1., 0.], gaze(q) + 0.35 * m),
+            body: rig.turned([0., 1., 0.], gaze(q) + 0.35 * m + whirl.spin),
+            whirl,
         }
     }
 
@@ -187,11 +193,14 @@ impl Specimen {
         let beat =
             0.62 * (1. + 0.3 * self.load) * (3. * self.q - 1.5 * f - 0.5 * wing as f32).sin()
                 + self.flutter(wing, f);
-        let lift = 0.24 + beat * (0.35 + 0.65 * f);
+        // Thrown outward the wings pull flat; behind the turn they bend back.
+        let flat = (1. - 0.6 * self.whirl.flare).max(0.1);
+        let lift = (0.24 + beat * (0.35 + 0.65 * f)) * flat;
         // The membrane bellies between its edges, against the beat.
         let belly = 7. * swell * (PI * l).sin() * (3. * self.q - 1.2).cos();
         let (sin, cos) = lift.sin_cos();
-        [side * (out * cos - belly * sin), y, out * sin + belly * cos]
+        let at = [side * (out * cos - belly * sin), y, out * sin + belly * cos];
+        self.whirl.trail_y(at, f.powf(1.3))
     }
 
     /// The scanner's frame: a ring at each end, their ticks, and the rails.
@@ -479,11 +488,13 @@ impl Specimen {
         for side in [-1., 1.] {
             let at = |f: f32| {
                 let sway = 5. * f * (2. * self.q + 2.5 * f + 0.6 * side).sin();
-                [
-                    self.sway(HEAD) + side * (2. + 30. * f.powf(1.3)) + sway,
+                let out = 2. + 30. * f.powf(1.3) + 12. * self.whirl.flare * f;
+                let at = [
+                    self.sway(HEAD) + side * out + sway,
                     HEAD + 7. - 57. * f + 13. * f.powi(3),
                     16. * (PI * f).sin() + 0.5 * sway,
-                ]
+                ];
+                self.whirl.trail_y(at, 1.5 * f)
             };
             self.strand(space, FEELER_STEPS, 2, 0.55, 1.3, Ink::Primary, at);
             for step in 2..FEELER_STEPS {
@@ -540,11 +551,15 @@ impl Specimen {
             let at = |f: f32| {
                 let wave = (2. * self.q - 5. * f + 2.4 * n as f32).sin();
                 let thrash = self.thrash(n, f);
-                let r = 3. + 23. * f.powf(0.8) + 6. * f * wave + thrash;
-                let turn = p + 0.5 * f * (self.q + n as f32).sin();
+                let r = 3.
+                    + 23. * f.powf(0.8)
+                    + 6. * f * wave
+                    + thrash
+                    + 34. * self.whirl.flare * f.powf(1.3);
+                let turn = p + 0.5 * f * (self.q + n as f32).sin() - 1.9 * self.whirl.sweep * f;
                 [
                     self.sway(TAIL) + r * turn.cos(),
-                    TAIL - 5. + long * f,
+                    TAIL - 5. + long * f * (1. - 0.35 * self.whirl.flare),
                     r * turn.sin(),
                 ]
             };

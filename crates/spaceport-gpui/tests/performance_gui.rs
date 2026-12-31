@@ -64,7 +64,11 @@ fn ambient_paint_cost() -> Result<()> {
         .command(env!("CARGO_BIN_EXE_spaceport"), "gui.log");
     command.env("HERDR_PERF_AMBIENT", "1");
     // The sandbox clears the environment, so each option is handed on by name.
-    for option in ["HERDR_PERF_AMBIENT_BUSY", "HERDR_PERF_AMBIENT_CAPTURE"] {
+    for option in [
+        "HERDR_PERF_AMBIENT_BUSY",
+        "HERDR_PERF_AMBIENT_CAPTURE",
+        "HERDR_PERF_AMBIENT_THROW",
+    ] {
         if let Some(value) = std::env::var_os(option) {
             command.env(option, value);
         }

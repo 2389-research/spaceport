@@ -532,6 +532,7 @@ fn what_a_tick_of_each_cartridge_costs() {
                 garden::Input {
                     at: Some(at),
                     touch: None,
+                    air: None,
                 },
                 None,
             );

@@ -284,6 +284,7 @@ fn replay(script: &Script) -> Digest {
             crate::ambient::garden::Input {
                 at: pointer,
                 touch: None,
+                air: None,
             },
             None,
         );

@@ -27,6 +27,8 @@ cargo clippy --locked -p spaceport-gpui --all-targets --features integration-tes
 
 The machine counts as idle. To measure the reactions to a busy one, set
 `HERDR_PERF_AMBIENT_BUSY=1`.
+The run ends by throwing Flashover, Xenotype and the garden with real pointer events.
+Set `HERDR_PERF_AMBIENT_THROW=1` to run only that part.
 Set `HERDR_PERF_AMBIENT_CAPTURE` to an absolute folder to save a picture of the
 window in every style as well.
 
