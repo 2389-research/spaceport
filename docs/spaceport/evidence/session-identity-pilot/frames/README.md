@@ -57,6 +57,17 @@ trial gives the options a suffix (all four in `same-name-hosts` and
 `identical-splits`, none in `same-host-tabs`); the baseline never shows it.
 Every frame of a monochrome trial is drawn in Monochrome, the rest in Full.
 
+**Row order is not the button order.** The frame's four candidate rows are
+drawn in a fixed shuffle derived from the trial's id alone (`row_order` in
+`pilot.rs`: a permutation of the option indices, the same every run, never the
+options order); the runner's four answer buttons stay in `trial.options` order.
+A row's position on screen therefore never tells a participant which button it
+is — the trial is answered by reading host, label, tab, code and the plate, not
+by counting rows. `the_candidate_rows_are_drawn_off_the_option_order` (a normal
+test in `pilot.rs`, not ignored) pins that: a permutation, deterministic, never
+identity, and the focused row keeps the option index on fewer than half of the
+216 (trial, target) pairs.
+
 ## Re-capturing
 
 The frames come from the real badge painter (`paint::badge`) in a headless

@@ -19,6 +19,12 @@
 //! only where the trial gives the options a suffix (the colliding subsets);
 //! the baseline never shows it.
 //!
+//! The four candidate rows are drawn in a fixed shuffle derived from the
+//! trial's id alone ([`row_order`]), independent of the order of
+//! `trial.options` the runner's answer buttons keep: the focused row's
+//! position never encodes the right answer, so a participant has to read the
+//! row and the plate, not count rows.
+//!
 //! Nothing is written unless both variables name a plan directory (holding
 //! `P01.json`) and an output directory.
 
@@ -199,6 +205,37 @@ impl Render for PilotFrame {
     }
 }
 
+/// The order the trial's four candidate rows are drawn in: a fixed shuffle of
+/// their option indices, seeded by the trial's id alone (FNV-1a over the id,
+/// then a xorshift Fisher-Yates). It is the same every run, a permutation, and
+/// never the options order — so the focused row's position on screen is
+/// independent of the option index the runner's button for it carries and
+/// cannot answer the trial in place of reading it.
+fn row_order(trial: &str) -> [usize; 4] {
+    let mut state: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in trial.bytes() {
+        state ^= u64::from(byte);
+        state = state.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    let mut order = [0, 1, 2, 3];
+    for i in (1..4).rev() {
+        let j = (next() % (i as u64 + 1)) as usize;
+        order.swap(i, j);
+    }
+    if order == [0, 1, 2, 3] {
+        // A shuffle that came out as the identity is shuffled once more, so no
+        // trial keeps the options order.
+        order.swap(0, 1);
+    }
+    order
+}
+
 /// One candidate row's text in `condition`'s own rendering, as the runner's
 /// candidate buttons render it: the sidebar's row for the baseline, the
 /// folded tab's facts for `compact`, the plate's for the two expanded plates.
@@ -344,13 +381,13 @@ fn the_pilot_frames_render_every_trial_in_every_condition() {
         assert_eq!(options.len(), 4, "{id}: four candidate rows");
         let target = &options[correct];
         let mode = if mono { "monochrome" } else { "color" };
+        let order = row_order(id);
         for condition in CONDITIONS {
-            let rows = options
+            let rows = order
                 .iter()
-                .enumerate()
-                .map(|(index, option)| Row {
+                .map(|&index| Row {
                     focused: index == correct,
-                    text: row_text(option, condition),
+                    text: row_text(&options[index], condition),
                 })
                 .collect();
             // The destination wears one of the §12 fixtures' marks, picked
@@ -400,4 +437,51 @@ fn the_pilot_frames_render_every_trial_in_every_condition() {
     context
         .update_window(any, |_, window, _| window.remove_window())
         .expect("the window closes");
+}
+
+/// The rows are drawn in a fixed shuffle derived from the trial id alone: a
+/// permutation, deterministic, never the options order, and the focused row's
+/// position differs from the option index on most (trial, target) pairs — so
+/// position cannot stand in for reading the row and the plate. The runner's
+/// answer buttons keep the plan's options order.
+#[::std::prelude::v1::test]
+fn the_candidate_rows_are_drawn_off_the_option_order() {
+    let ids: Vec<String> = (1..=6)
+        .map(|n| format!("PR{n:02}"))
+        .chain((1..=48).map(|n| format!("S{n:02}")))
+        .collect();
+    assert_eq!(ids.len(), 54);
+    let mut same = 0usize;
+    let mut total = 0usize;
+    for id in &ids {
+        let order = row_order(id);
+        let mut sorted = order;
+        sorted.sort_unstable();
+        assert_eq!(sorted, [0, 1, 2, 3], "{id}: not a permutation");
+        assert_eq!(order, row_order(id), "{id}: not deterministic");
+        assert_ne!(
+            order,
+            [0, 1, 2, 3],
+            "{id}: the rows are drawn in the options order"
+        );
+        for correct in 0..4 {
+            let focused = order
+                .iter()
+                .position(|&index| index == correct)
+                .expect("a permutation names every index");
+            total += 1;
+            if focused == correct {
+                same += 1;
+            }
+        }
+    }
+    assert_eq!(total, 216);
+    assert!(
+        same > 0,
+        "the shuffle always moved the focused row off the option index; that is a fixed offset, not a shuffle"
+    );
+    assert!(
+        same * 2 < total,
+        "the focused row kept the option index on {same} of {total} (trial, target) pairs"
+    );
 }
