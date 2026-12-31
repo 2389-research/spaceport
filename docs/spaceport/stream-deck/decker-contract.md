@@ -52,7 +52,7 @@ own. They are the budget a Decker-side change can be designed against.
 | Reads in flight | at most one; a late tick is skipped or coalesced | SD-R09 |
 | Staleness | an observation older than 10 s is stale, its actions disabled, and it says so | SD-R03 |
 | Frames | changed-only, coalesced; at most 2 per second per surface — the adapter's own bound, chosen to match the fps Decker's `stream` already decodes at (SD02 finding 1) | SD08 (changed-only); adapter bound |
-| Surface size | 8 keys at 120 × 120 px and a 800 × 100 strip of 4 × 200 × 100 segments | PRD §2 verified source dimensions; SD-R12 for the key and strip sizes |
+| Surface size | 8 keys at 120 × 120 px and a 800 × 100 strip of 4 × 200 × 100 segments | PRD: the physical-screen clarification (verified source dimensions); SD-R12 for the key and strip sizes |
 | Mutation rules | bounded dispatch, never retried on timeout; status is a later read; no queued click is replayed | SD-R04, SD-R09, SD-R10 |
 | Privacy | aliases and aggregate counts by default; real labels only with the explicit opt-in the Privacy control records; never prompts, terminal content, paths, drafts, secrets or credentials on a frame, in a log or in a counter | PRD §5 Privacy; SD-R11 |
 | Processes | no HID, no autostart, no login item, no process manager, no new service; every call exits; no network listener | SD-R09, SD-R11 |
