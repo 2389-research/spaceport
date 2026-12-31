@@ -247,7 +247,7 @@ fn gridline_draws_the_folded_tab_with_the_open_grid(cx: &mut TestAppContext) {
     assert!(close(mark.size.height, 26.));
     assert!(close(mark.left(), placed.rect.left + 8.));
     let box_ = cx
-        .debug_bounds("identity-gridline")
+        .debug_bounds("identity-gridline-grid")
         .expect("the folded tab draws its open grid");
     assert!(close(box_.left(), f32::from(mark.left())));
     assert!(close(box_.top(), f32::from(mark.top())));

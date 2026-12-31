@@ -673,10 +673,7 @@ pub(crate) fn tab_box(rect: Rect, metrics: Metrics) -> Rect {
 pub(crate) fn stock(wash: Wash, mode: ColorMode, field: Field) -> Wash {
     let ground = match (field, mode) {
         (Field::Pale, ColorMode::Full) => palette::blend(STOCK, wash.mark, STOCK_SHARE),
-        (Field::Pale, ColorMode::Monochrome | ColorMode::Tinted) => {
-            palette::blend(wash.mark, 0xffffff, MODE_STOCK_SHARE)
-        }
-        (Field::Deep, _) => wash.ground,
+        _ => palette::blend(wash.mark, 0xffffff, MODE_STOCK_SHARE),
     };
     Wash {
         ground,

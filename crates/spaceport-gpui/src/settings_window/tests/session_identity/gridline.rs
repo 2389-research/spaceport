@@ -65,7 +65,7 @@ fn stepping_the_treatment_previews_gridline_in_both_themes(cx: &mut TestAppConte
         assert_eq!(mark.size.width, px(26.), "{name}");
         assert_eq!(mark.size.height, px(26.), "{name}");
         assert!(
-            cx.debug_bounds("identity-gridline").is_some(),
+            cx.debug_bounds("identity-gridline-grid").is_some(),
             "{name}: the folded tab draws its open grid"
         );
         expanded.push(plate);

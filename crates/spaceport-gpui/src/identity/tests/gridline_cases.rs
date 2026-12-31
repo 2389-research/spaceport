@@ -282,7 +282,7 @@ fn at_treatment_keeps_the_owner_and_reinterprets_the_art_for_gridline() {
 }
 
 #[test]
-fn the_livery_is_fixed_across_activity_and_the_clock() {
+fn the_livery_is_fixed_across_activity() {
     // The livery, panel, bars and stripe are the same while the agent works and
     // while it is idle: `shape` takes no clock and no state.
     let mut window = Harness::new();
@@ -372,7 +372,6 @@ fn gridline_continuity_keeps_the_owners_art_across_the_window() {
         .expect("the renamed plate draws its project");
     assert!(fitted.starts_with("agent-"), "{fitted:?}");
     assert!(fitted.contains(spaceport_truncate::ELLIPSIS), "{fitted:?}");
-    assert_ne!(fitted, "Sidebar rewrite");
     // Removing the neighbour leaves the survivor's livery untouched.
     assert!(window.remove(right));
     assert_eq!(art(&mut window), before);
