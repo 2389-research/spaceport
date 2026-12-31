@@ -202,6 +202,16 @@
       "expect": "One connection's event flood stops at the local queue bound while a second connection's roster read completes on its own first reply."
     },
     {
+      "id": "flood-quiet-peer-live",
+      "rx": ["RX20"],
+      "channel": "data",
+      "kind": "live",
+      "command": "SPACEPORT_REX_TEST_BINARY=/absolute/path/to/rex SPACEPORT_REX_TEST_TMPDIR=/tmp cargo test --locked -p spaceport-rex-client --test flood_peer -- --ignored --nocapture quiet_peer_holds_up_while_one_connection_floods",
+      "proofs": [],
+      "reason": "Needs a disposable rex binary on a Unix socket; the ignored live test floods one session with seq 1 1000000 while sampling the quiet peer. Passed on lab-rex on 2026-12-31 (evidence/rex-p0-device-budgets.md, Flood-vs-quiet live run).",
+      "expect": "A quiet peer's key-to-paint, roster lag and queue depth stay usable while one connection floods the server with a large output program, and its queues never pass the device budgets."
+    },
+    {
       "id": "reconnect-loop-bounds",
       "rx": ["RX16", "RX20"],
       "channel": "control",
@@ -349,10 +359,10 @@
       "id": "network-switch",
       "rx": ["RX16"],
       "channel": "ssh",
-      "kind": "physical",
-      "command": "bash docs/spaceport/tools/probe-rex-ssh.sh /absolute/path/to/rex [user@]verified-test-host /run/user/UID/rex/server.sock",
+      "kind": "live",
+      "command": "SPACEPORT_REX_TEST_HOST=clint@10.20.2.60 SPACEPORT_REX_TEST_HOST_ALT=lab-rex-alt cargo test --locked -p spaceport-rex-client --test ssh -- --ignored --test-threads=1 a_network_switch_ends_the_observation_and_a_fresh_path_recovers",
       "proofs": [],
-      "reason": "Needs a second network path and a real SSH fixture; one offline process cannot change networks.",
+      "reason": "Needs a second network path to one disposable Linux host; the ignored live test refuses the primary path's SSH packets on the guest's primary interface mid-observation and connects fresh on the alternate path. Passed on lab-rex on 2026-12-31 (evidence/rex-live-matrix-lab-rex.md, PR #1932).",
       "expect": "Switching networks mid-watch leaves stale state and stops instead of retrying silently."
     },
     {
