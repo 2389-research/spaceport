@@ -113,6 +113,10 @@
 //!   vertical hatching, `C`'s dyed top face reversed in the ground and a
 //!   breathing pitch of at most 1.9 units around 20; its folded tab stacks
 //!   four diamonds with the selected one filled.
+//! - [`cassette`] is treatment 15's drawing (PRD §40): a 386 × 114 px tape
+//!   plate with a paper label of two dyed stripes, a dark recessed window of
+//!   two reels turning at 0.88 rad/s and nine lamps, and the folded tab's
+//!   single reel at rest.
 //!
 //! Nothing here reads a clock, a title, a palette or a list position to decide
 //! anything: `H`, `D` and `P` come from the scope, the ID, the salt and the
@@ -133,6 +137,9 @@
 pub(crate) mod allocator;
 /// MT-02's ceilings on the artwork cache: one window, then the process.
 pub(crate) mod cache;
+/// Treatment 15's cassette: the tape plate, its label stripes, the recessed
+/// window of two reels and the folded tab's single reel (#1847).
+pub(crate) mod cassette;
 pub(crate) mod collision;
 /// MT-02's degradation order and the load it answers, read by the window that
 /// draws the corner (#1379).
