@@ -55,9 +55,9 @@ fn join_core(
     let (backend, peer) = core_terminals::connect_backend_for_test("core-a");
     view.update(cx, |view, _| {
         let mut hub = Hub::new(true);
-        // Keep each window's peer private and never dial a real core on retry.
+        // Connect only to this window's private peer and never dial a real core.
         hub.set_join_for_test(|_| Err(core_terminals::Error::NotInstalled));
-        hub.adopt(backend);
+        hub.set_backend_for_test(backend);
         view.core_terminals.hub = hub;
     });
     peer

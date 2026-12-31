@@ -2,8 +2,6 @@
 // ABOUTME: Coordinates real private Core connections without daemon lifecycle side effects.
 use super::*;
 use crate::browser::Scope;
-#[cfg(unix)]
-use crate::core_terminals::heal::spawn_worker;
 
 fn purpose() -> Purpose {
     Purpose::Tab {
@@ -92,12 +90,7 @@ fn connection_failure_discards_waiting_work_but_consumes_the_running_request_onc
 #[cfg(unix)]
 #[test]
 fn a_worker_launch_error_preserves_its_typed_io_source_until_completion() {
-    fn fail(
-        _: CoreBackend,
-        _: Spawn,
-        _: Option<String>,
-        _: mpsc::SyncSender<Spawned>,
-    ) -> std::io::Result<()> {
+    fn fail(_: CoreBackend, _: Spawn, _: mpsc::SyncSender<Spawned>) -> std::io::Result<()> {
         Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
             "fixture launch refusal",
@@ -124,23 +117,11 @@ fn a_worker_launch_error_preserves_its_typed_io_source_until_completion() {
 
 #[cfg(unix)]
 #[test]
-fn repair_is_pinned_for_core_tabs_and_all_splits_but_not_new_legacy_tabs() {
-    fn pinned(
-        _: CoreBackend,
-        _: Spawn,
-        target: Option<String>,
-        _: mpsc::SyncSender<Spawned>,
-    ) -> std::io::Result<()> {
-        assert_eq!(target.as_deref(), Some("hub-a"));
-        Ok(())
-    }
-    fn local(
-        _: CoreBackend,
-        _: Spawn,
-        target: Option<String>,
-        _: mpsc::SyncSender<Spawned>,
-    ) -> std::io::Result<()> {
-        assert!(target.is_none());
+fn every_purpose_runs_the_same_worker_with_no_replacement_backend() {
+    fn started(_: CoreBackend, _: Spawn, send: mpsc::SyncSender<Spawned>) -> std::io::Result<()> {
+        let _ = send.send(Spawned {
+            result: Err(super::super::Error::NotInstalled),
+        });
         Ok(())
     }
     let (backend, _peer) = crate::core_terminals::tests::scripted_core::connect("hub-a");
@@ -153,11 +134,7 @@ fn repair_is_pinned_for_core_tabs_and_all_splits_but_not_new_legacy_tabs() {
         at: spaceport_backend::TerminalId::new("t1").unwrap(),
         axis: spaceport_panes::Axis::Row,
     };
-    for (purpose, launch) in [
-        (Purpose::Tab { scope, workspace }, pinned as SpawnWorker),
-        (split, pinned),
-        (purpose(), local),
-    ] {
+    for purpose in [Purpose::Tab { scope, workspace }, split, purpose()] {
         let mut spawning = Spawning::default();
         spawning.transition(Event::Queue(
             purpose,
@@ -165,7 +142,13 @@ fn repair_is_pinned_for_core_tabs_and_all_splits_but_not_new_legacy_tabs() {
             Some("hub-a".into()),
             None,
         ));
-        spawning.transition(Event::Start(&backend, &Infos::default(), launch));
+        spawning.transition(Event::Start(&backend, &Infos::default(), started));
         assert!(matches!(spawning, Spawning::Running { .. }));
+        let Outcome::Finished(core, _, outcome, _) = spawning.transition(Event::Poll) else {
+            panic!("the worker's answer must finish the request");
+        };
+        let Spawned { result } = *outcome;
+        assert_eq!(core, "hub-a");
+        assert!(matches!(result, Err(super::super::Error::NotInstalled)));
     }
 }

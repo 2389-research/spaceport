@@ -26,7 +26,9 @@ fn connected(cx: &mut TestAppContext) -> (WindowHandle<SpaceportWindow>, CoreBac
             view.core_terminals
                 .hub
                 .set_join_for_test(|_| Err(Error::NotInstalled));
-            view.core_terminals.hub.adopt(backend.clone());
+            view.core_terminals
+                .hub
+                .set_backend_for_test(backend.clone());
         })
         .unwrap();
     (window, backend, peer)
@@ -88,10 +90,10 @@ fn a_shown_shell_reattaches_after_core_loss(cx: &mut TestAppContext) {
 
     let (rejoined, mut peer) = scripted_core::connect("hub-a");
     window
-        .update(cx, |view, window, cx| {
-            // An ordinary rejoin does not run adopt_local_core's view cleanup.
-            view.core_terminals.hub.adopt(rejoined);
-            view.poll_core_fallback(window, cx);
+        .update(cx, |view, _, cx| {
+            // A fresh connection after the loss, as the next tick's join would make.
+            view.core_terminals.hub.set_backend_for_test(rejoined);
+            view.poll_core_fallback(cx);
             assert!(matches!(
                 view.core_terminals.fallback,
                 Fallback::Starting(_)
@@ -102,8 +104,8 @@ fn a_shown_shell_reattaches_after_core_loss(cx: &mut TestAppContext) {
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
         let shell = window
-            .update(cx, |view, window, cx| {
-                view.poll_core_fallback(window, cx);
+            .update(cx, |view, _, cx| {
+                view.poll_core_fallback(cx);
                 view.core_fallback_view()
             })
             .unwrap();
@@ -125,9 +127,9 @@ fn a_shown_shell_reattaches_after_core_loss(cx: &mut TestAppContext) {
         }),
     );
     window
-        .update(cx, |view, window, cx| {
+        .update(cx, |view, _, cx| {
             view.live.missing_installation = false;
-            view.poll_core_fallback(window, cx);
+            view.poll_core_fallback(cx);
             assert!(matches!(view.core_terminals.fallback, Fallback::Off));
         })
         .unwrap();

@@ -114,10 +114,15 @@ fn only_the_origin_retries_and_worker_results_outlive_the_dispatching_window(
 }
 
 #[gpui::test]
-fn repaired_spawns_use_the_returned_core_and_refuse_a_mismatched_group(cx: &mut TestAppContext) {
+fn finished_spawns_use_their_queued_core_and_refuse_a_mismatched_group(cx: &mut TestAppContext) {
     let (window, key) = window_on(cx);
     let (scope, workspace) = key.parts();
-    let (backend, _peer) = scripted_core::connect("replacement");
+    let (backend, _peer) = scripted_core::connect("hub-b");
+    window
+        .update(cx, |view, _, _| {
+            view.core_terminals.hub.set_backend_for_test(backend);
+        })
+        .unwrap();
     let terminal = TerminalId::new("t1").unwrap();
     for purpose in [
         Purpose::Tab { scope, workspace },
@@ -135,7 +140,6 @@ fn repaired_spawns_use_the_returned_core_and_refuse_a_mismatched_group(cx: &mut 
         );
         let (send, started) = mpsc::sync_channel(1);
         send.send(Spawned {
-            replaced: Some(backend.clone()),
             result: Ok(TerminalInfo {
                 agent: spaceport_client::protocol::AgentStatus::Unknown,
                 close_status: None,
@@ -154,7 +158,7 @@ fn repaired_spawns_use_the_returned_core_and_refuse_a_mismatched_group(cx: &mut 
         window
             .update(cx, |view, window, cx| {
                 view.core_terminals.spawning = Spawning::Running {
-                    core: HUB.into(),
+                    core: "hub-b".into(),
                     purpose,
                     started,
                     queued: Default::default(),
@@ -167,13 +171,10 @@ fn repaired_spawns_use_the_returned_core_and_refuse_a_mismatched_group(cx: &mut 
             let created = receipt.try_recv().unwrap().unwrap();
             cx.update(|cx| {
                 Store::update(cx, |store| {
-                    assert_eq!(
-                        store.terminal_core(created.tab, &terminal),
-                        Some("replacement")
-                    );
+                    assert_eq!(store.terminal_core(created.tab, &terminal), Some("hub-b"));
                     store.close(created.tab).unwrap();
                     assert!(store.claim_ending(HUB, Instant::now()).is_none());
-                    assert!(store.claim_ending("replacement", Instant::now()).is_some());
+                    assert!(store.claim_ending("hub-b", Instant::now()).is_some());
                 })
             });
         } else {

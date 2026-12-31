@@ -18,7 +18,6 @@ mod commands;
 mod error;
 mod fallback;
 mod folder;
-mod heal;
 mod hub;
 mod infos;
 pub(crate) mod menu;
@@ -611,7 +610,7 @@ impl SpaceportWindow {
             terminals.spawning.transition(spawning::Event::Start(
                 backend,
                 &terminals.infos,
-                heal::spawn_worker
+                spawning::spawn_worker
             )),
             spawning::Outcome::Stale
         )
@@ -645,8 +644,7 @@ impl SpaceportWindow {
                     self.core_terminals.focus_wanted = Some(tab);
                 }
                 self.core_terminals.views.clear();
-                // A shown shell lost its worker too. A pending start may
-                // still deliver a repaired connection.
+                // A shown shell lost its worker too.
                 if matches!(self.core_terminals.fallback, fallback::Fallback::Shown(_)) {
                     self.core_terminals.fallback = fallback::Fallback::Off;
                 }
@@ -691,7 +689,7 @@ impl SpaceportWindow {
                 self.core_terminals.focus_wanted = None;
             }
         }
-        self.poll_core_fallback(window, cx);
+        self.poll_core_fallback(cx);
         self.refresh_core_looks(cx);
         if let Some(view) = self.core_fallback_view() {
             view.update(cx, |view, cx| view.poll(cx));
@@ -750,15 +748,7 @@ impl SpaceportWindow {
         else {
             return;
         };
-        let spawning::Spawned { replaced, result } = *outcome;
-        // A repaired start ran on the replacement, not the queued Core.
-        let actual = replaced
-            .as_ref()
-            .map_or(&core, |backend| &backend.core().hello().core.id)
-            .clone();
-        if let Some(backend) = replaced {
-            self.adopt_local_core(backend, window, cx);
-        }
+        let spawning::Spawned { result } = *outcome;
         let info = match result {
             Ok(info) => info,
             Err(error) => {
@@ -774,10 +764,9 @@ impl SpaceportWindow {
             }
         };
         // Never give a scoped tab authority over a different Core's terminal.
-        if !purpose_matches_core(&purpose, &actual)
-            || (matches!(purpose, Purpose::Split { .. }) && actual != core)
+        if !purpose_matches_core(&purpose, &core)
             || matches!(
-                self.core_terminals.hub.backend_for(&actual),
+                self.core_terminals.hub.backend_for(&core),
                 Err(Mismatch::Absent | Mismatch::Other)
             )
         {
@@ -791,7 +780,7 @@ impl SpaceportWindow {
         let placed = match purpose {
             Purpose::Tab { scope, workspace } => {
                 let opened = Store::update(cx, |store| {
-                    store.open_spawned(scope, &workspace, &terminal, &actual)
+                    store.open_spawned(scope, &workspace, &terminal, &core)
                 });
                 match opened {
                     Some(id) => {
@@ -806,7 +795,7 @@ impl SpaceportWindow {
                 opened
             }
             Purpose::Split { tab, at, axis } => self
-                .place_started_split(tab, &at, axis, (info.id, Some(&actual)), window, cx)
+                .place_started_split(tab, &at, axis, (info.id, Some(&core)), window, cx)
                 .then_some(tab),
         };
         if let Some(report) = report {
