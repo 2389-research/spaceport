@@ -54,6 +54,6 @@ the UI capture path (`capture(cx)`) stays pinned by
 
 - `crates/spaceport-gpui/src/rex/restore/tests/live.rs` (new ignored live
   tests) and `mod live;` in `crates/spaceport-gpui/src/rex/restore/tests.rs`.
-- `docs/spaceport/plan/acceptance.json`: this note is cited on the RX15 and
-  RX17 legs (`rex.macos`, `rex.linux`); status stays `not_run` — the scenarios
-  have legs beyond this matrix.
+- `docs/spaceport/plan/acceptance.json`: this note is cited on the RX17 legs
+  (`rex.macos`, `rex.linux`); status stays `not_run` — the scenario has legs
+  beyond this matrix.

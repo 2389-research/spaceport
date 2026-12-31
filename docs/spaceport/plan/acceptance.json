@@ -2254,15 +2254,11 @@
       "legs": {
         "rex.macos": {
           "status": "not_run",
-          "evidence": [
-            "evidence/rex-p0-restore.md"
-          ]
+          "evidence": []
         },
         "rex.linux": {
           "status": "not_run",
-          "evidence": [
-            "evidence/rex-p0-restore.md"
-          ]
+          "evidence": []
         },
         "rex.windows": {
           "status": "not_run",

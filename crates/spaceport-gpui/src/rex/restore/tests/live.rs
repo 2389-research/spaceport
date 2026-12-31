@@ -1,5 +1,6 @@
 // ABOUTME: Measure the saved Rex layout against one disposable Rex server.
 // ABOUTME: A live roster saves a pane a restoring restart reopens; a wiped server opens nothing; an older schema refuses.
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 use super::*;
 use spaceport_rex_client::{
     Roster,
@@ -8,6 +9,7 @@ use spaceport_rex_client::{
 };
 use std::sync::Arc;
 
+#[allow(clippy::duplicate_mod)]
 #[path = "../../../../../test-support/rex.rs"]
 mod fixture;
 
