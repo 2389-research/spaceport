@@ -179,3 +179,5 @@ Preserve the separate Herdr regression matrix. Do not infer a pass from another 
 | Attachments, uploads, downloads and loopback access | R6. Qualify each route separately. Test binary integrity, paths, overwrite policy, cancellation and staging lifetime. |
 | Native chat, browser and plugin blocks | No qualified route. Keep chat tied to a verified host adapter. Exclude browser and plugin rendering. |
 | Release | R7. Require rollback, budgets, native results and two weeks of opt-in dogfood evidence. Leave defaults unchanged. |
+
+Rollback note: a catalog saved by a build newer than the one you go back to is refused whole — `Host` carries `serde(deny_unknown_fields)`, so a `rex-hosts.json` holding a field that older build does not know (`unconfirmed`, saved since 2026-12-19; `automatic`, saved since 2026-12-17) makes it reject every saved device and list none until it is upgraded again or they are re-added, and its quit can then record an empty layout over the saved one, so quit it only after re-upgrading or expect the saved layout to be rebuilt.
