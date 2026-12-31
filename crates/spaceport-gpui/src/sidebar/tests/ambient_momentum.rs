@@ -8,8 +8,8 @@ use crate::menu::Page;
 use crate::sidebar::layout_tests::{fixture_window, full_draw, run_frames, snapshot};
 use crate::state::ConnectionStatus;
 use gpui::{
-    CursorStyle, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext, VisualTestContext,
-    point, px, size,
+    Bounds, CursorStyle, Entity, Modifiers, MouseButton, Pixels, Point, TestAppContext,
+    VisualTestContext, point, px, size,
 };
 use spaceport_client::protocol::AgentStatus;
 use spaceport_settings::Ambient;
@@ -57,6 +57,21 @@ fn page(panel: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> Option<P
     panel.read_with(cx, |panel, _| panel.menu.page)
 }
 
+/// How the gap box goes away on the frame that boxes no gap.
+#[derive(Clone, Copy, Debug)]
+enum Layer {
+    /// The ambient layer still paints, but the rows fill the panel so it boxes
+    /// no gap.
+    BoxingNoGap,
+    /// The ambient scene is off, so no frame draws the layer at all.
+    Unmounted,
+}
+
+/// The cursor the gap offered the window on the last painted frame.
+fn gap_cursor(panel: &Entity<SpaceportWindow>, cx: &mut VisualTestContext) -> Option<CursorStyle> {
+    panel.read_with(cx, |panel, cx| panel.ambient_view.read(cx).gap_cursor())
+}
+
 /// The gap's top left corner, which no garden creature stands in.
 fn corner(cx: &mut VisualTestContext) -> Point<Pixels> {
     let gap = cx
@@ -86,9 +101,11 @@ fn a_drag_moves_the_scene_and_opens_nothing_even_when_it_comes_back(cx: &mut Tes
         assert!(hand.at_rest());
         down(at, cx);
         drag(at + point(px(90.), px(0.)), cx);
-        // The clock the scene runs on, moved on by three frames.
+        // The clock the scene runs on, sampled at three frames from one start,
+        // so a slow loop chases the same frames rather than more of them.
+        let start = Instant::now();
         for frame in 1..=3 {
-            hand.advance(Instant::now() + Duration::from_millis(40 * frame));
+            hand.advance(start + Duration::from_millis(40 * frame));
         }
         assert!(!hand.at_rest(), "{style:?} did not move");
         if style != Ambient::Garden {
@@ -105,6 +122,112 @@ fn a_drag_moves_the_scene_and_opens_nothing_even_when_it_comes_back(cx: &mut Tes
             "{style:?}: a drag opened the gallery"
         );
         assert_eq!(hand.cursor(), None, "{style:?}");
+    }
+}
+
+/// A press that has not played offers no closed hand: the rule needs the press
+/// and something it did. The air on the garden is still at a press, so the
+/// pointing hand stays until the drag has gone past the slop.
+#[gpui::test]
+fn a_press_that_has_not_played_offers_no_closed_hand(cx: &mut TestAppContext) {
+    let (panel, cx) = window_with(Ambient::Garden, cx);
+    let at = corner(cx);
+    let hand = momentum(&panel, cx).expect("the style can be thrown");
+    // The pointer comes onto the gap first, as it would in a window.
+    cx.simulate_mouse_move(at, None, Modifiers::default());
+    drawn(cx);
+    assert_eq!(
+        gap_cursor(&panel, cx),
+        Some(CursorStyle::PointingHand),
+        "the hovering gap offered no pointing hand"
+    );
+    down(at, cx);
+    drawn(cx);
+    assert_eq!(
+        hand.cursor(),
+        None,
+        "a press that played nothing showed a closed hand"
+    );
+    assert_eq!(
+        gap_cursor(&panel, cx),
+        Some(CursorStyle::PointingHand),
+        "the gap stopped offering the pointing hand on a press"
+    );
+    drag(at + point(px(30.), px(0.)), cx);
+    drawn(cx);
+    assert_eq!(
+        hand.cursor(),
+        Some(CursorStyle::ClosedHand),
+        "a drag past the slop still offered no closed hand"
+    );
+    up(at + point(px(30.), px(0.)), cx);
+}
+
+/// The closed hand belongs to the press that played, not to where the pointer
+/// is: a drag that leaves the gap box still offers it, and a frame that boxes
+/// no gap — rows filling the panel, or the scene unmounted — lets the press go
+/// and clears it.
+#[gpui::test]
+fn a_drag_that_leaves_the_gap_keeps_the_closed_hand_until_no_gap_draws(cx: &mut TestAppContext) {
+    let window = Bounds::new(point(px(0.), px(0.)), size(px(1000.), px(800.)));
+    for layer in [Layer::BoxingNoGap, Layer::Unmounted] {
+        let (panel, cx) = window_with(Ambient::Xenotype, cx);
+        let gap = cx
+            .debug_bounds("sidebar-ambient-gap")
+            .expect("the scene draws in the gap");
+        let at = gap.origin + point(px(2.), px(2.));
+        let hand = momentum(&panel, cx).expect("the style can be thrown");
+        down(at, cx);
+        // Past the gap's right edge, still inside the window.
+        let outside = gap.origin + point(gap.size.width + px(60.), px(4.));
+        assert!(
+            window.contains(&outside),
+            "{layer:?}: the drag left the window"
+        );
+        drag(outside, cx);
+        drawn(cx);
+        assert_eq!(
+            hand.cursor(),
+            Some(CursorStyle::ClosedHand),
+            "{layer:?}: a drag out of the gap dropped the closed hand"
+        );
+        assert_eq!(
+            gap_cursor(&panel, cx),
+            Some(CursorStyle::ClosedHand),
+            "{layer:?}: the gap did not offer the closed hand outside it"
+        );
+        match layer {
+            // The rows grow and the panel shrinks until they fill it: the layer
+            // still paints, but it boxes no gap.
+            Layer::BoxingNoGap => {
+                panel.update(cx, |panel, cx| {
+                    panel.live.snapshot = Some(Arc::new(snapshot(40)));
+                    cx.notify();
+                });
+                cx.simulate_resize(size(px(1000.), px(320.)));
+            }
+            // The scene off unmounts the layer: no frame draws it at all.
+            Layer::Unmounted => panel.update(cx, |panel, cx| {
+                panel.config.sidebar_style.ambient = Ambient::Off;
+                cx.notify();
+            }),
+        }
+        drawn(cx);
+        assert!(
+            cx.debug_bounds("sidebar-ambient-gap").is_none(),
+            "{layer:?}: the gap box stayed drawn"
+        );
+        assert_eq!(
+            hand.cursor(),
+            None,
+            "{layer:?}: the press outlived the frame that boxed no gap"
+        );
+        assert_eq!(
+            gap_cursor(&panel, cx),
+            None,
+            "{layer:?}: the gap still offered a cursor with no box"
+        );
+        up(outside, cx);
     }
 }
 
